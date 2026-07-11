@@ -914,7 +914,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
   );
 }
 
-export function TaskLiaoranBanner({ task }: { task: Task }) {
+function TaskLiaoranBanner({ task }: { task: Task }) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const unreviewed = isAwaitingReviewTask(task);

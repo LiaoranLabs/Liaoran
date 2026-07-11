@@ -16,11 +16,6 @@ export interface WorkspaceGlobMatch {
   path: string;
 }
 
-interface ListResponse {
-  dir: string;
-  entries: WorkspaceFileEntry[];
-}
-
 interface FileResponse {
   path: string;
   content: string | null;
@@ -40,17 +35,6 @@ interface GlobResponse {
 function invalidateForPath(qc: QueryClient, path: string): void {
   qc.invalidateQueries({ queryKey: ["workspace-files", dirOf(path)] });
   qc.invalidateQueries({ queryKey: ["workspace-file", path] });
-}
-
-export function useWorkspaceFiles(dir: string, opts?: { enabled?: boolean }) {
-  return useQuery({
-    queryKey: ["workspace-files", dir],
-    queryFn: () =>
-      api.get<ListResponse>(
-        `/workspace/files?dir=${encodeURIComponent(dir)}`,
-      ),
-    enabled: opts?.enabled ?? true,
-  });
 }
 
 export function useWorkspaceFile(path: string | null) {

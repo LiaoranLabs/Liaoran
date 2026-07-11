@@ -2,7 +2,7 @@ import type { Task } from "@liaoran/shared";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ExternalLink, FileText, Loader2, X } from "lucide-react-native";
+import { ExternalLink, FileText, X } from "lucide-react-native";
 import { useMemo } from "react";
 import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
 import { CLOUD_URL } from "../lib/env";
@@ -222,7 +222,3 @@ async function handleOpen(uri: string): Promise<void> {
   const url = uri.startsWith("http") ? uri : `${CLOUD_URL}${uri}`;
   await WebBrowser.openBrowserAsync(url);
 }
-
-// Keep Loader2 exported alongside; consumers occasionally pull it from
-// this module rather than reaching into lucide directly.
-export { Loader2 };
