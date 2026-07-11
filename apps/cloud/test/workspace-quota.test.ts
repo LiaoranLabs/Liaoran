@@ -149,7 +149,7 @@ async function createBillingUser(options: {
       plan: "free",
       currentPeriodStart: PERIOD_START,
       currentPeriodEnd: PERIOD_END,
-      quotaOverrideJson: JSON.stringify({
+      overrideJson: JSON.stringify({
         workspaceBytes: options.workspaceBytes,
         maxFileBytes: options.maxFileBytes,
       }),

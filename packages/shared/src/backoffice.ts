@@ -76,6 +76,7 @@ export const BackofficeEffectiveEntitlementSchema = z.object({
   effectivePlan: BillingPlanSchema,
   effectiveSource: BackofficeEntitlementSourceSchema,
   baselinePlan: BillingPlanSchema,
+  planOverride: BillingPlanSchema.nullable(),
   currentPeriodStart: z.string(),
   currentPeriodEnd: z.string(),
   quotaOverride: BillingPlanQuotaSchema.partial().nullable(),

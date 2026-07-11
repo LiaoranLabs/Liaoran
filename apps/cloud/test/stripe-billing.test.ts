@@ -203,7 +203,7 @@ describe("Stripe billing", () => {
         plan: "pro",
         currentPeriodStart: now,
         currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-        quotaOverrideJson: null,
+        overrideJson: null,
         updatedAt: now,
       })
       .where(eq(control.userEntitlements.userId, userId));
@@ -234,7 +234,7 @@ describe("Stripe billing", () => {
         plan: "pro",
         currentPeriodStart: now,
         currentPeriodEnd,
-        quotaOverrideJson: null,
+        overrideJson: null,
         updatedAt: now,
       })
       .where(eq(control.userEntitlements.userId, userId));
@@ -298,7 +298,7 @@ describe("Stripe billing", () => {
         plan: "max",
         currentPeriodStart,
         currentPeriodEnd,
-        quotaOverrideJson: null,
+        overrideJson: null,
         updatedAt: now,
       })
       .where(eq(control.userEntitlements.userId, userId));
@@ -492,7 +492,7 @@ describe("Stripe billing", () => {
         plan: "pro",
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
-        quotaOverrideJson: null,
+        overrideJson: null,
         updatedAt: now,
       })
       .where(eq(control.userEntitlements.userId, userId));
@@ -660,7 +660,7 @@ describe("Stripe billing", () => {
         plan: "pro",
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
-        quotaOverrideJson: null,
+        overrideJson: null,
         updatedAt: now,
       })
       .where(eq(control.userEntitlements.userId, userId));
@@ -760,7 +760,7 @@ describe("Stripe billing", () => {
         plan: "pro",
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
-        quotaOverrideJson: null,
+        overrideJson: null,
         updatedAt: now,
       })
       .where(eq(control.userEntitlements.userId, userId));

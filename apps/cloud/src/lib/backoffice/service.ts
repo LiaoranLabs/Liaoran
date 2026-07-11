@@ -22,7 +22,7 @@ import {
 import { drizzle } from "drizzle-orm/d1";
 
 import * as control from "../../db/control/schema";
-import { setUserEntitlementPlan } from "../billing/entitlements";
+import { setUserEntitlementPlanOverride } from "../billing/entitlements";
 import {
   type BillingSubscriptionRow,
   selectActivePaidSubscriptionSummaries,
@@ -416,7 +416,14 @@ export async function setBackofficeUserPlanOverride(input: {
   const now = input.now ?? new Date();
   const db = drizzle(input.controlDb, { schema: control });
   await getExistingUser(db, input.userId);
-  await setUserEntitlementPlan(input.controlDb, input.userId, input.plan, now);
+  // "free" clears the grant: the override is a floor on the effective
+  // plan, so it can never demote below an active paid subscription.
+  await setUserEntitlementPlanOverride(
+    input.controlDb,
+    input.userId,
+    input.plan === "free" ? null : input.plan,
+    now,
+  );
 
   return getBackofficeUserDetail({
     controlDb: input.controlDb,

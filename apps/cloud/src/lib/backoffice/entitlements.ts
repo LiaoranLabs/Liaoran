@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/d1";
 
 import * as control from "../../db/control/schema";
 import {
+  PLAN_RANK,
   resolvePlanQuota,
   resolveUserEntitlement,
 } from "../billing/entitlements";
@@ -47,11 +48,8 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
     quotaOverride: baseline.quotaOverride,
   });
   const source: BackofficeEffectiveEntitlement["effectiveSource"] =
-    isBaselineOverrideSource({
-      plan: baseline.plan,
-      quotaOverride: baseline.quotaOverride,
-      activeSubscriptions,
-    })
+    baseline.quotaOverride ||
+    planOverrideIsEffective(baseline.planOverride, activeSubscriptions)
       ? "baseline_override"
       : "subscription";
 
@@ -59,6 +57,7 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
     effectivePlan: baseline.plan,
     effectiveSource: source,
     baselinePlan: baseline.plan,
+    planOverride: baseline.planOverride,
     currentPeriodStart: baseline.currentPeriodStart.toISOString(),
     currentPeriodEnd: baseline.currentPeriodEnd.toISOString(),
     quotaOverride: baseline.quotaOverride,
@@ -67,15 +66,14 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
   };
 }
 
-function isBaselineOverrideSource(input: {
-  plan: BillingPlan;
-  quotaOverride: unknown;
-  activeSubscriptions: BillingSubscriptionSummary[];
-}): boolean {
-  if (input.quotaOverride) return true;
-  const hasMatchingActiveSubscription = input.activeSubscriptions.some(
-    (subscription) => subscription.plan === input.plan,
+// The admin grant only shows as the effective source while it actually
+// outranks every active paid subscription.
+function planOverrideIsEffective(
+  planOverride: BillingPlan | null,
+  activeSubscriptions: BillingSubscriptionSummary[],
+): boolean {
+  if (!planOverride) return false;
+  return activeSubscriptions.every(
+    (subscription) => PLAN_RANK[subscription.plan] < PLAN_RANK[planOverride],
   );
-  if (hasMatchingActiveSubscription) return false;
-  return input.plan !== "free" || input.activeSubscriptions.length > 0;
 }

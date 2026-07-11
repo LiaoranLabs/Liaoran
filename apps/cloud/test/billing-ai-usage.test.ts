@@ -70,7 +70,7 @@ async function createBillingFixture(options: {
       plan: "free",
       currentPeriodStart: PERIOD_START,
       currentPeriodEnd: PERIOD_END,
-      quotaOverrideJson:
+      overrideJson:
         options.quotaOverride === undefined
           ? null
           : JSON.stringify(options.quotaOverride),

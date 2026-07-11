@@ -86,7 +86,12 @@ export const userEntitlements = sqliteTable("user_entitlements", {
   currentPeriodEnd: integer("current_period_end", {
     mode: "timestamp_ms",
   }).notNull(),
-  quotaOverrideJson: text("quota_override_json"),
+  // Admin override blob: {"plan"?: "pro"|"max", aiCredits?, workspaceBytes?,
+  // maxFileBytes?}. "plan" is a floor applied at read time: the `plan`
+  // column above stays subscription-derived (webhook-written) and
+  // resolveUserEntitlement returns max(plan, override plan), so webhook
+  // recomputes cannot revert an admin grant.
+  overrideJson: text("override_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });

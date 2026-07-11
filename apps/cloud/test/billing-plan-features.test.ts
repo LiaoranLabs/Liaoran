@@ -37,7 +37,7 @@ async function provisionBillingUser(plan: "free" | "pro" | "max") {
       plan,
       currentPeriodStart: PERIOD_START,
       currentPeriodEnd: PERIOD_END,
-      quotaOverrideJson: null,
+      overrideJson: null,
       updatedAt: NOW,
     })
     .where(eq(control.userEntitlements.userId, userId));

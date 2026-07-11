@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 
@@ -10,6 +11,11 @@ import {
   listBackofficeUsers,
   setBackofficeUserPlanOverride,
 } from "../src/lib/backoffice/service";
+import { resolveUserEntitlement } from "../src/lib/billing/entitlements";
+import {
+  recomputeUserEntitlementFromBillingSubscriptions,
+  upsertBillingSubscription,
+} from "../src/lib/billing/subscriptions";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 
@@ -321,7 +327,7 @@ describe("backoffice user list", () => {
         plan: index === 0 ? "pro" : "free",
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
-        quotaOverrideJson: null,
+        overrideJson: null,
         createdAt: now,
         updatedAt: now,
       })),
@@ -452,9 +458,141 @@ describe("backoffice user list", () => {
 
     expect(response.entitlement.effectivePlan).toBe("max");
     expect(response.entitlement.baselinePlan).toBe("max");
+    expect(response.entitlement.planOverride).toBe("max");
     expect(response.entitlement.effectiveSource).toBe("baseline_override");
     expect(response.entitlement.quotas.aiCredits).toBe(15);
     expect(response.entitlement.quotas.workspaceBytes).toBe(15000);
+  });
+
+  it("keeps an admin plan grant across provider webhook recomputes", async () => {
+    const { userId } = await provision(
+      `grant-survives-${crypto.randomUUID()}@test.local`,
+    );
+    const now = new Date("2026-06-28T00:00:00Z");
+
+    await setBackofficeUserPlanOverride({
+      controlDb: env.liaoran_control,
+      env: BILLING_ENV,
+      userId,
+      plan: "max",
+      now,
+    });
+
+    // A lower-plan subscription event lands afterwards (e.g. a renewal).
+    await upsertBillingSubscription({
+      controlDb: env.liaoran_control,
+      provider: "stripe",
+      userId,
+      providerCustomerId: "cus_grant",
+      providerSubscriptionId: `sub-${userId}`,
+      providerProductId: "prod_pro",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: now,
+      currentPeriodEnd: new Date("2026-07-28T00:00:00Z"),
+      environment: "test",
+      now,
+    });
+    await recomputeUserEntitlementFromBillingSubscriptions({
+      controlDb: env.liaoran_control,
+      userId,
+      now,
+    });
+
+    const entitlement = await resolveUserEntitlement(
+      env.liaoran_control,
+      userId,
+      now,
+    );
+    expect(entitlement.plan).toBe("max");
+    expect(entitlement.planOverride).toBe("max");
+
+    // The stored plan column stays subscription-derived; the grant is
+    // applied at read time.
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const row = await db.query.userEntitlements.findFirst({
+      where: eq(control.userEntitlements.userId, userId),
+    });
+    expect(row?.plan).toBe("pro");
+  });
+
+  it("does not demote an active paid subscriber below their subscription", async () => {
+    const { userId } = await provision(
+      `no-demote-${crypto.randomUUID()}@test.local`,
+    );
+    const now = new Date("2026-06-28T00:00:00Z");
+
+    await upsertBillingSubscription({
+      controlDb: env.liaoran_control,
+      provider: "stripe",
+      userId,
+      providerCustomerId: "cus_paid",
+      providerSubscriptionId: `sub-${userId}`,
+      providerProductId: "prod_pro",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: now,
+      currentPeriodEnd: new Date("2026-07-28T00:00:00Z"),
+      environment: "test",
+      now,
+    });
+    await recomputeUserEntitlementFromBillingSubscriptions({
+      controlDb: env.liaoran_control,
+      userId,
+      now,
+    });
+
+    const response = await setBackofficeUserPlanOverride({
+      controlDb: env.liaoran_control,
+      env: BILLING_ENV,
+      userId,
+      plan: "free",
+      now,
+    });
+
+    expect(response.entitlement.effectivePlan).toBe("pro");
+    expect(response.entitlement.planOverride).toBeNull();
+    expect(response.entitlement.effectiveSource).toBe("subscription");
+  });
+
+  it("preserves the quota override when setting a plan grant", async () => {
+    const { userId } = await provision(
+      `keep-quota-${crypto.randomUUID()}@test.local`,
+    );
+    const now = new Date("2026-06-28T00:00:00Z");
+    const db = drizzle(env.liaoran_control, { schema: control });
+    await db
+      .update(control.userEntitlements)
+      .set({ overrideJson: JSON.stringify({ aiCredits: 42 }) })
+      .where(eq(control.userEntitlements.userId, userId));
+
+    const response = await setBackofficeUserPlanOverride({
+      controlDb: env.liaoran_control,
+      env: BILLING_ENV,
+      userId,
+      plan: "max",
+      now,
+    });
+
+    expect(response.entitlement.quotaOverride).toEqual({ aiCredits: 42 });
+    expect(response.entitlement.quotas.aiCredits).toBe(42);
+    expect(response.entitlement.planOverride).toBe("max");
+
+    // Clearing the grant must also leave the quota keys untouched.
+    const cleared = await setBackofficeUserPlanOverride({
+      controlDb: env.liaoran_control,
+      env: BILLING_ENV,
+      userId,
+      plan: "free",
+      now,
+    });
+    expect(cleared.entitlement.planOverride).toBeNull();
+    expect(cleared.entitlement.quotaOverride).toEqual({ aiCredits: 42 });
+
+    const row = await db.query.userEntitlements.findFirst({
+      where: eq(control.userEntitlements.userId, userId),
+    });
+    expect(row?.overrideJson).toBe(JSON.stringify({ aiCredits: 42 }));
   });
 
   it("uses a stable cursor when users share the same created timestamp", async () => {

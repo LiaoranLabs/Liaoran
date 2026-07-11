@@ -7,16 +7,15 @@ import {
 } from "@liaoran/shared";
 
 import * as control from "../../db/control/schema";
-import { addOneMonth, createDefaultFreeEntitlement } from "./entitlements";
+import {
+  addOneMonth,
+  createDefaultFreeEntitlement,
+  PLAN_RANK,
+} from "./entitlements";
 
 export type BillingProvider = "stripe" | "apple" | "revenuecat";
 
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "grace"]);
-const PLAN_RANK: Record<BillingPlan, number> = {
-  free: 0,
-  pro: 1,
-  max: 2,
-};
 
 export interface BillingSubscriptionInput {
   controlDb: D1Database;

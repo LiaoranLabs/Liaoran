@@ -173,7 +173,7 @@ describe("billing usage periods", () => {
 
     expect(row).toBeDefined();
     expect(row?.plan).toBe("free");
-    expect(row?.quotaOverrideJson).toBeNull();
+    expect(row?.overrideJson).toBeNull();
     expect(row?.currentPeriodStart).toBeInstanceOf(Date);
     expect(row?.currentPeriodEnd).toBeInstanceOf(Date);
     expect(row?.currentPeriodEnd.getTime()).toBeGreaterThan(
@@ -195,6 +195,7 @@ describe("billing usage periods", () => {
     expect(entitlement).toEqual({
       userId,
       plan: "free",
+      planOverride: null,
       currentPeriodStart: now,
       currentPeriodEnd: new Date("2026-07-15T12:00:00.000Z"),
       quotaOverride: null,
@@ -222,7 +223,7 @@ describe("billing usage periods", () => {
       plan: "pro",
       currentPeriodStart: createdAt,
       currentPeriodEnd: new Date("2026-02-01T00:00:00.000Z"),
-      quotaOverrideJson: null,
+      overrideJson: null,
       createdAt,
       updatedAt: createdAt,
     });
@@ -259,7 +260,7 @@ describe("billing usage periods", () => {
       plan: "free",
       currentPeriodStart: createdAt,
       currentPeriodEnd: new Date("2026-02-28T00:00:00.000Z"),
-      quotaOverrideJson: null,
+      overrideJson: null,
       createdAt,
       updatedAt: createdAt,
     });
@@ -297,7 +298,7 @@ describe("billing usage periods", () => {
       plan: "free",
       currentPeriodStart: createdAt,
       currentPeriodEnd: new Date("2026-02-01T00:00:00.000Z"),
-      quotaOverrideJson: null,
+      overrideJson: null,
       createdAt,
       updatedAt: createdAt,
     });
@@ -342,7 +343,7 @@ describe("billing usage periods", () => {
       plan: "pro",
       currentPeriodStart: now,
       currentPeriodEnd: new Date("2026-07-01T00:00:00.000Z"),
-      quotaOverrideJson: JSON.stringify({ aiCredits: 4.5 }),
+      overrideJson: JSON.stringify({ aiCredits: 4.5 }),
       createdAt: now,
       updatedAt: now,
     });
@@ -371,7 +372,7 @@ describe("billing usage periods", () => {
       plan: "free",
       currentPeriodStart: now,
       currentPeriodEnd: new Date("2026-07-01T00:00:00.000Z"),
-      quotaOverrideJson: "{",
+      overrideJson: "{",
       createdAt: now,
       updatedAt: now,
     });
@@ -381,7 +382,7 @@ describe("billing usage periods", () => {
     ).rejects.toThrow(BillingConfigError);
     await expect(
       resolveUserEntitlement(env.liaoran_control, userId, now),
-    ).rejects.toThrow(/quota override/i);
+    ).rejects.toThrow(/override .* invalid JSON/i);
   });
 
   it("creates the current per-user usage period", async () => {

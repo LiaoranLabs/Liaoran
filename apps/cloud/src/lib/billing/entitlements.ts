@@ -16,6 +16,7 @@ import {
 export interface ResolvedUserEntitlement {
   userId: string;
   plan: BillingPlan;
+  planOverride: BillingPlan | null;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   quotaOverride: Partial<BillingPlanQuota> | null;
@@ -29,6 +30,12 @@ const ZERO_QUOTA: BillingPlanQuota = {
   aiCredits: 0,
   workspaceBytes: 0,
   maxFileBytes: 0,
+};
+
+export const PLAN_RANK: Record<BillingPlan, number> = {
+  free: 0,
+  pro: 1,
+  max: 2,
 };
 
 export type UserEntitlementRow =
@@ -101,29 +108,68 @@ function parseBillingPlan(row: UserEntitlementRow): BillingPlan {
   return result.data;
 }
 
-function parseQuotaOverride(
+export interface EntitlementOverride {
+  plan: BillingPlan | null;
+  quota: Partial<BillingPlanQuota> | null;
+}
+
+// The override blob is one flat JSON object: an optional "plan" key next
+// to optional quota keys, e.g. {"plan":"max","aiCredits":42}. Rows written
+// before the plan key existed hold quota keys only and stay valid.
+export function parseEntitlementOverride(
   row: UserEntitlementRow,
-): Partial<BillingPlanQuota> | null {
-  if (row.quotaOverrideJson == null) {
-    return null;
+): EntitlementOverride {
+  if (row.overrideJson == null) {
+    return { plan: null, quota: null };
   }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(row.quotaOverrideJson);
+    parsed = JSON.parse(row.overrideJson);
   } catch (error) {
     throw new BillingConfigError(
-      `Billing entitlement quota override for user ${row.userId} contains invalid JSON`,
+      `Billing entitlement override for user ${row.userId} contains invalid JSON`,
       { cause: error },
     );
   }
 
   if (parsed == null) {
-    return null;
+    return { plan: null, quota: null };
+  }
+  if (typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new BillingConfigError(
+      `Billing entitlement override for user ${row.userId} is not an object`,
+    );
   }
 
-  mergePlanQuotaOverride(ZERO_QUOTA, parsed);
-  return parsed as Partial<BillingPlanQuota>;
+  const { plan: rawPlan, ...quota } = parsed as Record<string, unknown>;
+  let plan: BillingPlan | null = null;
+  if (rawPlan != null) {
+    const result = BillingPlanSchema.safeParse(rawPlan);
+    if (!result.success) {
+      throw new BillingConfigError(
+        `Billing entitlement plan override is invalid for user ${row.userId}`,
+        { cause: result.error },
+      );
+    }
+    plan = result.data;
+  }
+
+  if (Object.keys(quota).length === 0) {
+    return { plan, quota: null };
+  }
+  mergePlanQuotaOverride(ZERO_QUOTA, quota);
+  return { plan, quota: quota as Partial<BillingPlanQuota> };
+}
+
+function serializeEntitlementOverride(
+  override: EntitlementOverride,
+): string | null {
+  const value = {
+    ...(override.plan ? { plan: override.plan } : {}),
+    ...(override.quota ?? {}),
+  };
+  return Object.keys(value).length > 0 ? JSON.stringify(value) : null;
 }
 
 function normalizeEntitlement(
@@ -131,13 +177,23 @@ function normalizeEntitlement(
 ): ResolvedUserEntitlement {
   const currentPeriodStart = row.currentPeriodStart;
   const currentPeriodEnd = row.currentPeriodEnd;
+  const override = parseEntitlementOverride(row);
+
+  // The stored plan is subscription-derived only; the admin override is
+  // applied here, at read time, as a floor. Writers never merge the two.
+  const basePlan = parseBillingPlan(row);
+  const plan =
+    override.plan && PLAN_RANK[override.plan] > PLAN_RANK[basePlan]
+      ? override.plan
+      : basePlan;
 
   return {
     userId: row.userId,
-    plan: parseBillingPlan(row),
+    plan,
+    planOverride: override.plan,
     currentPeriodStart,
     currentPeriodEnd,
-    quotaOverride: parseQuotaOverride(row),
+    quotaOverride: override.quota,
     period: {
       start: currentPeriodStart,
       end: currentPeriodEnd,
@@ -216,38 +272,46 @@ export async function createDefaultFreeEntitlement(
       plan: "free",
       currentPeriodStart: now,
       currentPeriodEnd: end,
-      quotaOverrideJson: null,
+      overrideJson: null,
       createdAt: now,
       updatedAt: now,
     })
     .onConflictDoNothing();
 }
 
-export async function setUserEntitlementPlan(
+// Writes only the admin-granted plan floor; it takes effect at read
+// time (normalizeEntitlement), so neither the stored plan column nor
+// the webhook recompute is involved. Quota keys already present in the
+// override blob are preserved.
+export async function setUserEntitlementPlanOverride(
   controlDb: D1Database,
   userId: string,
-  plan: BillingPlan,
+  planOverride: BillingPlan | null,
   now = new Date(),
 ): Promise<void> {
   const db = drizzle(controlDb, { schema: control });
   const end = addOneMonth(now);
+  const existing = await readEntitlementRow(controlDb, userId);
+  const overrideJson = serializeEntitlementOverride({
+    plan: planOverride,
+    quota: existing ? parseEntitlementOverride(existing).quota : null,
+  });
 
   await db
     .insert(control.userEntitlements)
     .values({
       userId,
-      plan,
+      plan: "free",
       currentPeriodStart: now,
       currentPeriodEnd: end,
-      quotaOverrideJson: null,
+      overrideJson,
       createdAt: now,
       updatedAt: now,
     })
     .onConflictDoUpdate({
       target: control.userEntitlements.userId,
       set: {
-        plan,
-        quotaOverrideJson: null,
+        overrideJson,
         updatedAt: now,
       },
     });
