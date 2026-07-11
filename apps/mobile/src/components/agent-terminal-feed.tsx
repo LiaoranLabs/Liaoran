@@ -15,7 +15,9 @@ import {
 } from "@liaoran/shared/agent/timeline";
 import {
   formatGtdToolResultText,
+  formatSandboxExecText,
   parseGtdToolResult,
+  parseSandboxExecResult,
 } from "@liaoran/shared/agent/tool-results";
 import {
   ChevronDown,
@@ -188,12 +190,15 @@ const ToolResultBody = memo(function ToolResultBody({
   resultText: string;
   isError: boolean;
 }) {
-  // Structured GTD payloads (JSON transcripts) render as the same
-  // readable markdown the model sees, via the shared formatter — no
-  // raw JSON on screen, no regex parsing.
+  // Structured payloads (JSON transcripts) render as the same readable
+  // text the model sees, via the shared formatters — no raw JSON on
+  // screen, no regex parsing. GTD results and sandbox exec results are
+  // the two structured kinds; everything else is already plain text.
   const displayText = useMemo(() => {
-    const payload = parseGtdToolResult(resultText);
-    return payload ? formatGtdToolResultText(payload) : resultText;
+    const gtd = parseGtdToolResult(resultText);
+    if (gtd) return formatGtdToolResultText(gtd);
+    const exec = parseSandboxExecResult(resultText);
+    return exec ? formatSandboxExecText(exec) : resultText;
   }, [resultText]);
   const lines = useMemo(() => displayText.split("\n"), [displayText]);
   return (

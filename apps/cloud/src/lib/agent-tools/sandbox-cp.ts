@@ -16,6 +16,7 @@
  * call-time plan gate); errors come back as data so the model
  * inspects and continues.
  */
+import { formatByteSize } from "@liaoran/shared";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import type { ToolDeps } from "./types";
@@ -80,27 +81,29 @@ export function createSandboxCpTool(deps: ToolDeps) {
       }
 
       try {
+        // Plain-text results (like start_server / expose_preview):
+        // the model and every log surface read the same line — no
+        // per-surface JSON rendering needed.
         if (wsSrc && sbxDest) {
           const { copied } = await execDeps.copyFromWorkspace({
             src: wsSrc.replace(/\/+$/, "") || "/",
             dest: resolveDest(sbxDest, wsSrc),
           });
-          return {
-            ok: true,
-            files: copied.length,
-            bytes: copied.reduce((sum, f) => sum + f.size, 0),
+          const bytes = copied.reduce((sum, f) => sum + f.size, 0);
+          return [
+            `Copied ${copied.length} file${copied.length === 1 ? "" : "s"} (${formatByteSize(bytes)}) into the sandbox:`,
             // Enough for the model to reference paths; capped so a
             // 200-file copy doesn't flood the transcript.
-            copied: copied.slice(0, 20).map((f) => f.dest),
-            truncated: copied.length > 20,
-          };
+            ...copied.slice(0, 20).map((f) => `  ${f.dest}`),
+            ...(copied.length > 20 ? [`  … +${copied.length - 20} more`] : []),
+          ].join("\n");
         }
         if (sbxSrc && wsDest) {
           const r = await execDeps.copyToWorkspace({
             src: sbxSrc.replace(/\/+$/, ""),
             dest: resolveDest(wsDest, sbxSrc),
           });
-          return { ok: true, files: 1, bytes: r.size, copied: [r.dest] };
+          return `Copied to workspace: ${r.dest} (${formatByteSize(r.size)})`;
         }
       } catch (e) {
         return `sandbox_cp failed: ${e instanceof Error ? e.message : String(e)}`;
