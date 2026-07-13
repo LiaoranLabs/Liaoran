@@ -14,7 +14,6 @@ import {
 } from "../sync/oplog.ts";
 import type {
   LocalDb,
-  LocalSqlStatement,
   PendingEntityChange,
   PendingEntityChangeCapture,
 } from "./types.ts";
@@ -23,7 +22,7 @@ export interface LocalFirstSyncRuntime {
   status: SyncStatusStore;
   pull(): Promise<void>;
   enqueueChanges(
-    optimisticStatements: readonly LocalSqlStatement[],
+    changes: readonly CanonicalEntityChange[],
   ): Promise<CanonicalEntityChange[]>;
   requestDrain(): void;
   drain(): Promise<void>;
@@ -503,14 +502,14 @@ export function createLocalFirstSyncRuntime({
   return {
     status,
     pull: requestReconciliation,
-    async enqueueChanges(optimisticStatements) {
+    async enqueueChanges(changes) {
       if (status.getSnapshot().upgradeRequired) {
         throw new Error(SYNC_UPGRADE_REQUIRED_ERROR);
       }
       let pending: PendingEntityChange[];
       try {
         pending = await db.enqueueLocalChanges(
-          optimisticStatements,
+          changes,
           new Date(now()).toISOString(),
         );
       } catch (error) {

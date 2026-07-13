@@ -202,27 +202,69 @@ test("destructively resets an intermediate v6 projection schema", async () => {
   await reopened.close();
 });
 
+test("unload clears in-memory account data without deleting its SQLite replica", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  await db.enqueueLocalChanges(
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Persisted") }],
+    NOW,
+  );
+  const revision = db.getRevision();
+
+  await db.unload();
+
+  assert.deepEqual(db.listProjects(), []);
+  assert.deepEqual(db.getPendingChanges(), []);
+  assert.equal(db.getWatermark(), 0);
+  assert.equal(db.getGeneration(), null);
+  assert.equal(db.getRevision(), revision + 1);
+
+  await db.restore();
+  assert.equal(db.listProjects()[0]?.name, "Persisted");
+  assert.equal(db.getPendingChanges().length, 1);
+  await db.close();
+});
+
+test("a failed adapter close still makes the unloaded account invisible", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  await db.enqueueLocalChanges(
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Account A") }],
+    NOW,
+  );
+  const revision = db.getRevision();
+  const close = adapter.close.bind(adapter);
+  adapter.close = async () => {
+    throw new Error("injected close failure");
+  };
+
+  await assert.rejects(() => db.unload(), /injected close failure/);
+
+  assert.deepEqual(db.listProjects(), []);
+  assert.deepEqual(db.getPendingChanges(), []);
+  assert.equal(db.getEntityRow("projects", [PROJECT_1]), null);
+  assert.equal(db.getWatermark(), 0);
+  assert.equal(db.getGeneration(), null);
+  assert.equal(db.isBootstrapRequired(), true);
+  assert.equal(db.getRevision(), revision + 1);
+
+  adapter.close = close;
+  await db.close();
+});
+
 test("atomically enqueues complete entity rows with their local projection", async () => {
   const adapter = createNodeSqliteTestAdapter();
   const db = createSqliteLocalDb({ adapter });
   await db.restore();
 
   const first = await db.enqueueLocalChanges(
-    [
-      {
-        sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-        params: [PROJECT_1, "One", "active"],
-      },
-    ],
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "One") }],
     NOW,
   );
   const second = await db.enqueueLocalChanges(
-    [
-      {
-        sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-        params: [PROJECT_2, "Two", "active"],
-      },
-    ],
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_2, "Two") }],
     NOW,
   );
 
@@ -247,26 +289,83 @@ test("atomically enqueues complete entity rows with their local projection", asy
   assert.equal("opId" in JSON.parse(stored[0]!.payload_json), false);
   assert.equal(stored[0]?.payload_json.includes('"entity_state"'), true);
 
-  await assert.rejects(() =>
-    db.enqueueLocalChanges(
-      [
-        {
-          sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-          params: [PROJECT_1, "Duplicate", "active"],
-        },
-      ],
-      NOW,
-    ),
+  const [replacement] = await db.enqueueLocalChanges(
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Latest") }],
+    "2026-07-13T00:00:01.000Z",
   );
+  assert.ok(replacement!.seq > first[0]!.seq);
   assert.deepEqual(
     db.getPendingChanges().map((row) => row.change.entity),
     ["projects", "projects"],
   );
-  assert.equal(db.listProjects()[0]?.name, "One");
+  assert.equal(db.listProjects()[0]?.name, "Latest");
+
+  await assert.rejects(
+    () =>
+      db.enqueueLocalChanges([
+        { op: "put", entity: "projects", row: projectRow(PROJECT_1, "A") },
+        { op: "put", entity: "projects", row: projectRow(PROJECT_1, "B") },
+      ]),
+    /unique entity keys/,
+  );
+  assert.equal(db.listProjects()[0]?.name, "Latest");
   const restored = createSqliteLocalDb({ adapter });
   await restored.restore();
   assert.equal(restored.getPendingChanges().length, 2);
   await restored.close();
+});
+
+test("canonical row lists and queued facts are stable by encoded entity key", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+
+  const queued = await db.enqueueLocalChanges([
+    { op: "put", entity: "projects", row: projectRow(PROJECT_2, "Two") },
+    { op: "put", entity: "projects", row: projectRow(PROJECT_1, "One") },
+  ]);
+
+  assert.deepEqual(
+    queued.map((pending) =>
+      pending.change.op === "put" && pending.change.entity === "projects"
+        ? pending.change.row.id
+        : null,
+    ),
+    [PROJECT_1, PROJECT_2],
+  );
+  assert.deepEqual(
+    db.listEntityRows("projects").map((row) => row.id),
+    [PROJECT_1, PROJECT_2],
+  );
+  await db.close();
+});
+
+test("an oversized local fact transaction writes neither projection nor outbox", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const commentId = "33333333-3333-4333-8333-333333333333";
+
+  await assert.rejects(
+    () =>
+      db.enqueueLocalChanges([
+        {
+          op: "put",
+          entity: "comments",
+          row: {
+            id: commentId,
+            taskId: TASK_1,
+            userId: PROJECT_1,
+            agentTaskId: null,
+            text: "x".repeat(1_000_000),
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        },
+      ]),
+    /exceeds the Push size limit/,
+  );
+  assert.equal(db.getEntityRow("comments", [commentId]), null);
+  assert.deepEqual(db.getPendingChanges(), []);
+  await db.close();
 });
 
 test("settles only an exact immutable Push capture", async () => {
@@ -275,22 +374,12 @@ test("settles only an exact immutable Push capture", async () => {
   await publishBootstrap(db, 0);
   assert.equal(db.isBootstrapRequired(), false);
   const [first] = await db.enqueueLocalChanges(
-    [
-      {
-        sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-        params: [PROJECT_1, "First", "active"],
-      },
-    ],
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "First") }],
     NOW,
   );
   assert.ok(first);
   const [pending] = await db.enqueueLocalChanges(
-    [
-      {
-        sql: "UPDATE projects SET name = ? WHERE id = ?",
-        params: ["Latest", PROJECT_1],
-      },
-    ],
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Latest") }],
     NOW,
   );
   assert.ok(pending);
@@ -364,12 +453,7 @@ test("applies a gap-tolerant Pull page atomically in dependency phases", async (
   );
 
   await db.enqueueLocalChanges(
-    [
-      {
-        sql: "UPDATE projects SET name = ? WHERE id = ?",
-        params: ["Local", PROJECT_1],
-      },
-    ],
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Local") }],
     NOW,
   );
   assert.equal(
@@ -388,6 +472,49 @@ test("applies a gap-tolerant Pull page atomically in dependency phases", async (
   );
   assert.equal(db.getWatermark(), 10);
   assert.equal(db.listProjects().length, 1);
+  await db.close();
+});
+
+test("ordinary Pull updates exact cache entries without reloading entity tables", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const selectedSql: string[] = [];
+  const select = adapter.select.bind(adapter);
+  adapter.select = async <T extends Record<string, unknown>>(
+    sql: string,
+    params = [],
+  ): Promise<T[]> => {
+    selectedSql.push(sql);
+    return select<T>(sql, params);
+  };
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  await publishBootstrap(db, 0);
+  selectedSql.length = 0;
+
+  assert.equal(
+    await db.applyPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_A,
+      nextSince: 1,
+      changes: [
+        {
+          seq: 1,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow(PROJECT_1, "Pulled"),
+          },
+        },
+      ],
+    }),
+    "applied",
+  );
+
+  assert.equal(db.getEntityRow("projects", [PROJECT_1])?.name, "Pulled");
+  assert.equal(
+    selectedSql.some((sql) => /\bFROM\s+"?(projects|sections|tasks|labels|task_labels|comments|notifications)"?\b/i.test(sql)),
+    false,
+  );
   await db.close();
 });
 
@@ -437,6 +564,44 @@ test("a full-row soft-delete Put clears nullable state without deleting the row"
     description: null,
     deleted_at: NOW,
   });
+  await db.close();
+});
+
+test("domain lists hide soft-deleted projects and labels while canonical rows remain", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  await db.enqueueLocalChanges([
+    {
+      op: "put",
+      entity: "projects",
+      row: {
+        ...projectRow(PROJECT_1, "Hidden project"),
+        status: "delete",
+        deletedAt: NOW,
+      },
+    },
+    {
+      op: "put",
+      entity: "tasks",
+      row: taskRow(TASK_1, PROJECT_1),
+    },
+    {
+      op: "put",
+      entity: "labels",
+      row: { ...labelRow("hidden"), deletedAt: NOW },
+    },
+    {
+      op: "put",
+      entity: "task_labels",
+      row: { taskId: TASK_1, labelName: "hidden" },
+    },
+  ]);
+
+  assert.deepEqual(db.listProjects(), []);
+  assert.deepEqual(db.listLabels(), []);
+  assert.deepEqual(db.listTasks()[0]?.labels, []);
+  assert.equal(db.getEntityRow("projects", [PROJECT_1])?.status, "delete");
+  assert.equal(db.getEntityRow("labels", ["hidden"])?.deletedAt, NOW);
   await db.close();
 });
 
@@ -668,10 +833,7 @@ test("pending local work prevents a staged bootstrap confirmation from publishin
     "staged",
   );
   await db.enqueueLocalChanges([
-    {
-      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-      params: [PROJECT_2, "Local", "active"],
-    },
+    { op: "put", entity: "projects", row: projectRow(PROJECT_2, "Local") },
   ]);
 
   assert.equal(

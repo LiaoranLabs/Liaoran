@@ -6,7 +6,6 @@ export * from "./billing/usage";
 export * from "./offline/sync-status";
 export * from "./local-db/client";
 export * from "./local-db/actions";
-export * from "./local-db/sql";
 export * from "./local-db/store";
 export * from "./local-db/sync-runtime";
 export * from "./local-db/types";

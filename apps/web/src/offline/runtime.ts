@@ -5,6 +5,7 @@ import {
 
 import { api } from "@/api/client";
 import { clearCachedSession, readCachedSession } from "@/lib/session-cache";
+import { switchAccountAfterUnload } from "./account-switch";
 import { createWebSqliteAdapter } from "./sqlite-adapter";
 
 const LOCAL_DB_VERSION = 1;
@@ -33,9 +34,13 @@ export const offlineRuntime = createLocalFirstSyncRuntime({
 export async function bindOfflineSession(userId: string): Promise<void> {
   if (activeUserId !== userId) {
     offlineRuntime.stop();
-    await localDb.close().catch(() => undefined);
-    activeUserId = userId;
-    await localDb.restore().catch(() => undefined);
+    await switchAccountAfterUnload({
+      unload: () => localDb.unload(),
+      switchAccount: () => {
+        activeUserId = userId;
+      },
+      openAccount: () => localDb.restore(),
+    });
   }
   await offlineRuntime.start();
 }
@@ -54,18 +59,23 @@ export async function clearOfflineState(): Promise<void> {
   offlineRuntime.stop();
   clearCachedSession();
   await offlineRuntime.clear();
-  await localDb.close().catch(() => undefined);
+  await localDb.unload();
   activeUserId = "anonymous";
 }
 
 export async function resetOfflineCacheForReload(userId: string): Promise<void> {
   offlineRuntime.stop();
   if (activeUserId !== userId) {
-    await localDb.close().catch(() => undefined);
-    activeUserId = userId;
+    await switchAccountAfterUnload({
+      unload: () => localDb.unload(),
+      switchAccount: () => {
+        activeUserId = userId;
+      },
+      openAccount: async () => undefined,
+    });
   }
   await offlineRuntime.clear();
-  await localDb.close().catch(() => undefined);
+  await localDb.unload();
 }
 
 export async function exportOfflineSqlite(): Promise<{

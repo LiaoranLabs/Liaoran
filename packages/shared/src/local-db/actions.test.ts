@@ -2,35 +2,39 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
 import {
+  archiveLocalSection,
+  attachLocalLabelToTask,
+  createLocalComment,
   createLocalProject,
+  createLocalSection,
   createLocalTask,
+  deleteLocalProject,
+  ensureLocalLabel,
+  renameLocalLabel,
+  updateLocalNotification,
+  updateLocalProject,
   updateLocalTask,
 } from "./actions.ts";
 import { createLocalFirstClient } from "./client.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
 import { createSqliteLocalDb } from "./store.ts";
 import type { LocalFirstSyncRuntime } from "./sync-runtime.ts";
-import type { LocalDb, LocalSqlStatement } from "./types.ts";
+import type { CanonicalEntityChange } from "../sync/oplog.ts";
+import type { LocalDb } from "./types.ts";
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
 
 function createQueuedClient(
   db: LocalDb,
-  mutateStatements: (
-    statements: readonly LocalSqlStatement[],
-  ) => readonly LocalSqlStatement[] = (statements) => statements,
 ) {
-  const optimisticBatches: LocalSqlStatement[][] = [];
+  const canonicalBatches: CanonicalEntityChange[][] = [];
   const sync: LocalFirstSyncRuntime = {
     status: createSyncStatusStore(),
     async pull() {},
-    async enqueueChanges(statements) {
-      optimisticBatches.push([...statements]);
-      const pending = await db.enqueueLocalChanges(
-        mutateStatements(statements),
-        NOW,
-      );
+    async enqueueChanges(changes) {
+      canonicalBatches.push([...changes]);
+      const pending = await db.enqueueLocalChanges(changes, NOW);
       return pending.map((row) => row.change);
     },
     requestDrain() {},
@@ -48,21 +52,27 @@ function createQueuedClient(
   };
   return {
     client: createLocalFirstClient({ db, sync }),
-    optimisticBatches,
+    canonicalBatches,
   };
 }
 
 test("project action queues one complete Project Put", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
-  const { client, optimisticBatches } = createQueuedClient(db);
+  const { client, canonicalBatches } = createQueuedClient(db);
 
   const project = await createLocalProject(client, {
     name: "Direct project",
     description: "No command layer",
   });
 
-  assert.match(optimisticBatches[0]?.[0]?.sql ?? "", /^INSERT INTO projects/);
+  assert.deepEqual(canonicalBatches[0], [
+    {
+      op: "put",
+      entity: "projects",
+      row: db.getEntityRow("projects", [project.id]),
+    },
+  ]);
   const pending = db.getPendingChanges();
   assert.equal(pending.length, 1);
   const change = pending[0]?.change;
@@ -77,6 +87,79 @@ test("project action queues one complete Project Put", async () => {
   assert.equal(pending[0]?.payloadJson.includes("sql"), false);
   assert.equal(pending[0]?.payloadJson.includes("opId"), false);
   assert.equal(db.listProjects()[0]?.id, project.id);
+  await db.close();
+});
+
+test("project status delete is a soft-delete Put that preserves dependents", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client, canonicalBatches } = createQueuedClient(db);
+  const project = await createLocalProject(client, { name: "Soft project" });
+  const section = await createLocalSection(client, {
+    projectId: project.id,
+    title: "Preserved section",
+  });
+  await createLocalTask(client, {
+    id: TASK_ID,
+    title: "Preserved task",
+    projectId: project.id,
+    sectionId: section.id,
+  });
+  canonicalBatches.length = 0;
+
+  const deleted = await updateLocalProject(client, project.id, {
+    status: "delete",
+  });
+
+  assert.equal(deleted.status, "delete");
+  const row = db.getEntityRow("projects", [project.id]);
+  assert.equal(row?.status, "delete");
+  assert.notEqual(row?.deletedAt, null);
+  assert.deepEqual(db.listProjects(), []);
+  assert.equal(db.getEntityRow("sections", [section.id])?.projectId, project.id);
+  assert.equal(db.getEntityRow("tasks", [TASK_ID])?.projectId, project.id);
+  assert.equal(canonicalBatches.length, 1);
+  assert.deepEqual(
+    canonicalBatches[0]?.map((change) => [change.op, change.entity]),
+    [["put", "projects"]],
+  );
+  await assert.rejects(
+    () => updateLocalProject(client, project.id, { name: "Hidden update" }),
+    /Project not found/,
+  );
+  await db.close();
+});
+
+test("project update merges hidden canonical columns and archived compatibility", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const project = await createLocalProject(client, { name: "Columns" });
+
+  const archived = await updateLocalProject(client, project.id, {
+    backgroundUrl: "https://example.test/background.png",
+    pmAgentId: "agent-1",
+    archived: true,
+  });
+
+  let row = db.getEntityRow("projects", [project.id]);
+  assert.equal(row?.backgroundUrl, "https://example.test/background.png");
+  assert.equal(row?.pmAgentId, "agent-1");
+  assert.equal(row?.status, "archived");
+  assert.notEqual(row?.archivedAt, null);
+  assert.equal(archived.status, "archived");
+
+  const active = await updateLocalProject(client, project.id, {
+    backgroundUrl: null,
+    pmAgentId: null,
+    archived: false,
+  });
+  row = db.getEntityRow("projects", [project.id]);
+  assert.equal(row?.backgroundUrl, null);
+  assert.equal(row?.pmAgentId, null);
+  assert.equal(row?.status, "active");
+  assert.equal(row?.archivedAt, null);
+  assert.equal(active.status, "active");
   await db.close();
 });
 
@@ -100,28 +183,69 @@ test("task creation derives complete Task, Label, and TaskLabel facts atomically
   );
   assert.equal(pending.every((row) => row.change.op === "put"), true);
   assert.deepEqual(
-    task.labels?.map((label) => ({ name: label.name, kind: label.kind })),
+    task.labels
+      ?.map((label) => ({ name: label.name, kind: label.kind }))
+      .sort((left, right) => left.name.localeCompare(right.name)),
     [
-      { name: "urgent", kind: "label" },
       { name: "@home", kind: "context" },
+      { name: "urgent", kind: "label" },
     ],
   );
   await db.close();
 });
 
-test("a local SQL failure rolls back both projection and direct facts", async () => {
+test("ensure label recreates a hidden canonical label as a visible Put", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
-  const { client } = createQueuedClient(db, (statements) => [
-    ...statements,
+  await db.enqueueLocalChanges([
     {
-      sql: "INSERT INTO table_that_does_not_exist (id) VALUES (?)",
-      params: ["x"],
+      op: "put",
+      entity: "labels",
+      row: {
+        name: "hidden",
+        kind: "label",
+        color: "#000000",
+        orderNum: null,
+        rev: null,
+        revBy: null,
+        deletedAt: NOW,
+        purgedAt: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
     },
   ]);
+  const { client, canonicalBatches } = createQueuedClient(db);
 
-  await assert.rejects(() =>
-    createLocalProject(client, { name: "Must roll back" }),
+  const label = await ensureLocalLabel(client, "hidden", "label");
+
+  assert.equal(label.name, "hidden");
+  assert.equal(db.getEntityRow("labels", ["hidden"])?.deletedAt, null);
+  assert.deepEqual(db.listLabels().map((row) => row.name), ["hidden"]);
+  assert.equal(canonicalBatches[0]?.[0]?.op, "put");
+  await db.close();
+});
+
+test("a local SQLite failure rolls back both projection and direct facts", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const exec = adapter.exec.bind(adapter);
+  adapter.exec = async (statements) => {
+    const outboxIndex = statements.findIndex((statement) =>
+      statement.sql.includes("INSERT INTO sync_ops"),
+    );
+    if (outboxIndex >= 0) {
+      await exec(statements.slice(0, outboxIndex));
+      throw new Error("injected outbox failure");
+    }
+    await exec(statements);
+  };
+
+  await assert.rejects(
+    () => createLocalProject(client, { name: "Must roll back" }),
+    /injected outbox failure/,
   );
 
   assert.deepEqual(db.listProjects(), []);
@@ -160,14 +284,16 @@ test("recurring completion coalesces to the complete next-occurrence Task Put", 
 test("derived task placement is captured as one complete replacement Put", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
-  const { client, optimisticBatches } = createQueuedClient(db);
+  const { client, canonicalBatches } = createQueuedClient(db);
   await createLocalTask(client, { id: TASK_ID, title: "Move me" });
-  optimisticBatches.length = 0;
+  canonicalBatches.length = 0;
   const projectId = "22222222-2222-4222-8222-222222222222";
 
   const updated = await updateLocalTask(client, TASK_ID, { projectId });
 
-  assert.equal(optimisticBatches.length, 1);
+  assert.equal(canonicalBatches.length, 1);
+  assert.equal(canonicalBatches[0]?.length, 1);
+  assert.equal(canonicalBatches[0]?.[0]?.op, "put");
   const pending = db.getPendingChanges();
   assert.equal(pending.length, 1);
   const change = pending[0]!.change;
@@ -181,5 +307,256 @@ test("derived task placement is captured as one complete replacement Put", async
   assert.equal(updated.projectId, projectId);
   assert.equal(updated.sectionId, null);
   assert.equal(updated.status, "next");
+  await db.close();
+});
+
+test("concurrent full-row task updates preserve unrelated fields", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  await createLocalTask(client, { id: TASK_ID, title: "Before" });
+
+  await Promise.all([
+    updateLocalTask(client, TASK_ID, { title: "After" }),
+    updateLocalTask(client, TASK_ID, { description: "Kept" }),
+  ]);
+
+  const row = db.getEntityRow("tasks", [TASK_ID]);
+  assert.equal(row?.title, "After");
+  assert.equal(row?.description, "Kept");
+  assert.equal(
+    db.getPendingChanges().filter((pending) => pending.change.entity === "tasks")
+      .length,
+    1,
+  );
+  await db.close();
+});
+
+test("section archive and task update serialize complete row construction", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const project = await createLocalProject(client, { name: "Project" });
+  const section = await createLocalSection(client, {
+    projectId: project.id,
+    title: "Section",
+  });
+  await createLocalTask(client, {
+    id: TASK_ID,
+    title: "Before",
+    projectId: project.id,
+    sectionId: section.id,
+  });
+
+  await Promise.all([
+    updateLocalTask(client, TASK_ID, { description: "Preserved" }),
+    archiveLocalSection(client, section.id),
+  ]);
+
+  const row = db.getEntityRow("tasks", [TASK_ID]);
+  assert.equal(row?.description, "Preserved");
+  assert.equal(row?.status, "archived");
+  assert.notEqual(row?.archivedAt, null);
+  await db.close();
+});
+
+test("concurrent label attaches preserve both links", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  await createLocalTask(client, { id: TASK_ID, title: "Labels" });
+
+  await Promise.all([
+    attachLocalLabelToTask(client, TASK_ID, "alpha"),
+    attachLocalLabelToTask(client, TASK_ID, "beta"),
+  ]);
+
+  assert.deepEqual(
+    db.listTasks()[0]?.labels?.map((label) => label.name).sort(),
+    ["alpha", "beta"],
+  );
+  await db.close();
+});
+
+test("soft deletion is a complete Put and blocks ordinary task mutations", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client, canonicalBatches } = createQueuedClient(db);
+  await createLocalTask(client, { id: TASK_ID, title: "Soft delete" });
+  canonicalBatches.length = 0;
+  const deletedAt = new Date("2026-07-13T01:00:00.000Z");
+
+  await updateLocalTask(client, TASK_ID, { deletedAt });
+
+  const row = db.getEntityRow("tasks", [TASK_ID]);
+  assert.equal(row?.deletedAt, deletedAt.toISOString());
+  assert.deepEqual(db.listTasks(), []);
+  assert.equal(canonicalBatches[0]?.[0]?.op, "put");
+  await assert.rejects(
+    () => updateLocalTask(client, TASK_ID, { title: "Revived" }),
+    /Task not found/,
+  );
+  await attachLocalLabelToTask(client, TASK_ID, "forbidden");
+  assert.equal(db.getEntityRow("task_labels", [TASK_ID, "forbidden"]), null);
+  assert.equal(db.getEntityRow("tasks", [TASK_ID])?.deletedAt, deletedAt.toISOString());
+  await db.close();
+});
+
+test("notification updates can explicitly clear nullable timestamps", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const notificationId = "33333333-3333-4333-8333-333333333333";
+  await db.enqueueLocalChanges([
+    {
+      op: "put",
+      entity: "notifications",
+      row: {
+        id: notificationId,
+        kind: "mention",
+        taskId: null,
+        entityId: null,
+        actorId: null,
+        payload: null,
+        readAt: NOW,
+        dismissedAt: NOW,
+        createdAt: NOW,
+      },
+    },
+  ]);
+  const { client, canonicalBatches } = createQueuedClient(db);
+
+  await updateLocalNotification(client, notificationId, {
+    readAt: null,
+    dismissedAt: null,
+  });
+
+  assert.equal(db.getEntityRow("notifications", [notificationId])?.readAt, null);
+  assert.equal(
+    db.getEntityRow("notifications", [notificationId])?.dismissedAt,
+    null,
+  );
+  const change = canonicalBatches[0]?.[0];
+  assert.equal(change?.op, "put");
+  if (change?.op === "put" && change.entity === "notifications") {
+    assert.equal(change.row.readAt, null);
+    assert.equal(change.row.dismissedAt, null);
+  }
+  await db.close();
+});
+
+test("project deletion emits the explicit dependent Delete footprint", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client, canonicalBatches } = createQueuedClient(db);
+  const project = await createLocalProject(client, { name: "Cascade" });
+  await createLocalTask(client, {
+    id: TASK_ID,
+    title: "Child",
+    projectId: project.id,
+    labelNames: ["urgent"],
+  });
+  const comment = await createLocalComment(client, {
+    taskId: TASK_ID,
+    text: "Remove me",
+    userId: "user-1",
+    author: null,
+  });
+  canonicalBatches.length = 0;
+
+  await deleteLocalProject(client, project.id);
+
+  assert.deepEqual(db.listProjects(), []);
+  assert.deepEqual(db.listTasks(), []);
+  assert.deepEqual(db.listCommentsForTask(TASK_ID), []);
+  const footprint = canonicalBatches[0] ?? [];
+  assert.equal(footprint.every((change) => change.op === "delete"), true);
+  assert.deepEqual(
+    footprint.map((change) => change.entity).sort(),
+    ["comments", "projects", "task_labels", "tasks"],
+  );
+  assert.equal(
+    footprint.some(
+      (change) =>
+        change.op === "delete" &&
+        change.entity === "comments" &&
+        change.key[0] === comment.id,
+    ),
+    true,
+  );
+  await db.close();
+});
+
+test("label rename emits old-key Deletes and new-key complete Puts", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client, canonicalBatches } = createQueuedClient(db);
+  await createLocalTask(client, {
+    id: TASK_ID,
+    title: "Rename label",
+    labelNames: ["old"],
+  });
+  canonicalBatches.length = 0;
+
+  await renameLocalLabel(client, "old", "new");
+
+  assert.deepEqual(db.listLabels().map((label) => label.name), ["new"]);
+  assert.deepEqual(
+    db.listTasks()[0]?.labels?.map((label) => label.name),
+    ["new"],
+  );
+  assert.deepEqual(
+    (canonicalBatches[0] ?? []).map((change) => [
+      change.op,
+      change.entity,
+      change.op === "delete"
+        ? change.key.join(":")
+        : change.entity === "labels"
+          ? change.row.name
+          : change.entity === "task_labels"
+            ? `${change.row.taskId}:${change.row.labelName}`
+            : "",
+    ]),
+    [
+      ["put", "labels", "new"],
+      ["delete", "labels", "old"],
+      ["put", "task_labels", `${TASK_ID}:new`],
+      ["delete", "task_labels", `${TASK_ID}:old`],
+    ],
+  );
+  await db.close();
+});
+
+test("one task update uses the exact cache row without scanning entity tables", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const selectedSql: string[] = [];
+  const select = adapter.select.bind(adapter);
+  adapter.select = async <T extends Record<string, unknown>>(
+    sql: string,
+    params = [],
+  ): Promise<T[]> => {
+    selectedSql.push(sql);
+    return select<T>(sql, params);
+  };
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  const { client, canonicalBatches } = createQueuedClient(db);
+  await createLocalTask(client, { id: TASK_ID, title: "Before" });
+  const createdAt = db.getEntityRow("tasks", [TASK_ID])!.createdAt;
+  selectedSql.length = 0;
+  canonicalBatches.length = 0;
+
+  await updateLocalTask(client, TASK_ID, { title: "After" });
+
+  assert.equal(
+    selectedSql.some((sql) => /\bFROM\s+"?(tasks|projects|sections|labels|task_labels|comments|notifications)"?\b/i.test(sql)),
+    false,
+  );
+  const change = canonicalBatches[0]?.[0];
+  assert.equal(change?.op, "put");
+  assert.equal(change?.entity, "tasks");
+  if (change?.op === "put" && change.entity === "tasks") {
+    assert.equal(change.row.title, "After");
+    assert.equal(change.row.createdAt, createdAt);
+  }
   await db.close();
 });

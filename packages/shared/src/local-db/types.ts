@@ -9,8 +9,13 @@ import type {
 import type {
   CanonicalEntityChange,
   SequencedEntityChange,
+  SyncEntityTypes,
   SyncGeneration,
 } from "../sync/oplog.ts";
+import type {
+  SyncEntityName,
+  SyncEntityRow,
+} from "../sync/entity-schema.ts";
 
 export type LocalSqlParam = string | number | boolean | null;
 
@@ -81,6 +86,8 @@ export interface LocalDb {
   flush(): Promise<void>;
   clear(): Promise<void>;
   close(): Promise<void>;
+  /** Close the adapter and forget only the in-memory replica projection. */
+  unload(): Promise<void>;
 
   getWatermark(): number;
   getGeneration(): SyncGeneration | null;
@@ -89,9 +96,14 @@ export interface LocalDb {
   getSchemaVersion(): string;
   isBootstrapRequired(): boolean;
   getPendingChanges(limit?: number): PendingEntityChange[];
+  getEntityRow<E extends SyncEntityName>(
+    entity: E,
+    key: SyncEntityTypes[E]["key"],
+  ): SyncEntityRow<E> | null;
+  listEntityRows<E extends SyncEntityName>(entity: E): SyncEntityRow<E>[];
 
   enqueueLocalChanges(
-    optimisticStatements: readonly LocalSqlStatement[],
+    changes: readonly CanonicalEntityChange[],
     recordedAt?: string,
   ): Promise<PendingEntityChange[]>;
   settlePushAttempt(

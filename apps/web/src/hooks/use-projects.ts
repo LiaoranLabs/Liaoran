@@ -4,6 +4,7 @@ import {
   updateLocalProject,
   type Project,
   type ProjectWithRole,
+  type UpdateLocalProjectPatch,
 } from "@liaoran/shared";
 import { localFirstClient } from "@/lib/local-first";
 import { useLocalMutation } from "@/lib/local-mutation";
@@ -32,14 +33,8 @@ export const useCreateProject = () =>
     errorToast: "Couldn't create project.",
   });
 
-interface UpdateProjectVars {
+interface UpdateProjectVars extends UpdateLocalProjectPatch {
   projectId: string;
-  name?: string;
-  description?: string | null;
-  backgroundUrl?: string | null;
-  pmAgentId?: string | null;
-  archived?: boolean;
-  orderNum?: number | null;
 }
 
 export const useUpdateProject = () =>

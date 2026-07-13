@@ -43,7 +43,9 @@ export function createNodeSqliteTestAdapter(): LocalSqliteAdapter {
       }
     },
     async close() {
-      db.close();
+      // Keep the in-memory database alive so tests can exercise adapter
+      // close/reopen boundaries (notably account unload) without replacing it
+      // with a filesystem-backed fixture. Production adapters really close.
     },
   };
 }

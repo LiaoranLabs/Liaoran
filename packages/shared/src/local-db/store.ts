@@ -7,20 +7,30 @@ import {
   TaskSchema,
 } from "../schemas/index.ts";
 import {
+  EntityPushRequestSchema,
   SequencedEntityChangeSchema,
   StoredEntityStateSchema,
   SYNC_ENTITY_COLUMNS,
   SYNC_ENTITY_NAMES,
+  SYNC_ENTITY_ROW_SCHEMAS,
   SYNC_META_TABLE_DDL,
   SYNC_OPS_TABLE_DDL,
   SYNC_PRIMARY_KEYS,
   SyncGenerationSchema,
   encodeCanonicalEntityChangeSyncKey,
-  entityRefFromCanonicalChange,
+  encodeEntityRefSyncKey,
   type CanonicalEntityChange,
+  type CommentSyncRow,
+  type LabelSyncRow,
+  type NotificationSyncRow,
+  type ProjectSyncRow,
+  type SectionSyncRow,
   type SyncGeneration,
   type SyncEntityName,
+  type SyncEntityTypes,
+  type TaskSyncRow,
 } from "../sync/oplog.ts";
+import type { SyncEntityRow } from "../sync/entity-schema.ts";
 import {
   CANONICAL_SELECT_LISTS,
   buildEntityDeleteStatement,
@@ -57,14 +67,12 @@ const BOOTSTRAP_WATERMARK_KEY = "bootstrap_staging_watermark";
 const BOOTSTRAP_GENERATION_KEY = "bootstrap_staging_generation";
 
 const SYNC_TABLES: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
-type SyncTable = SyncEntityName;
 const BOOTSTRAP_STAGE_TABLES = Object.fromEntries(
   SYNC_ENTITY_NAMES.map((entity) => [
     entity,
     `sync_bootstrap_${entity}`,
   ]),
 ) as Record<SyncEntityName, string>;
-type RawRow = Record<string, unknown>;
 type RawPendingRow = {
   seq: number;
   sync_key: string;
@@ -219,10 +227,41 @@ const DROP_ALL_LOCAL_TABLES: LocalSqlStatement[] = [
 const PUT_PHASE: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
 const DELETE_PHASE: readonly SyncEntityName[] = [...SYNC_ENTITY_NAMES].reverse();
 
-function emptyTables(): Record<SyncTable, RawRow[]> {
+type AnySyncEntityRow = SyncEntityRow<SyncEntityName>;
+type EntityRowCache = Record<
+  SyncEntityName,
+  Map<string, AnySyncEntityRow>
+>;
+
+function emptyEntityRows(): EntityRowCache {
   return Object.fromEntries(
-    SYNC_TABLES.map((table) => [table, []]),
-  ) as unknown as Record<SyncTable, RawRow[]>;
+    SYNC_TABLES.map((entity) => [entity, new Map()]),
+  ) as EntityRowCache;
+}
+
+function rowsFor<E extends SyncEntityName>(
+  cache: EntityRowCache,
+  entity: E,
+): Map<string, SyncEntityRow<E>> {
+  return cache[entity] as unknown as Map<string, SyncEntityRow<E>>;
+}
+
+function syncKeyForRow<E extends SyncEntityName>(
+  entity: E,
+  row: SyncEntityRow<E>,
+): string {
+  return encodeCanonicalEntityChangeSyncKey({
+    op: "put",
+    entity,
+    row,
+  } as CanonicalEntityChange);
+}
+
+function parseCanonicalRow<E extends SyncEntityName>(
+  entity: E,
+  row: unknown,
+): SyncEntityRow<E> {
+  return SYNC_ENTITY_ROW_SCHEMAS[entity].parse(row) as SyncEntityRow<E>;
 }
 
 function parseJson(value: unknown): unknown {
@@ -239,69 +278,80 @@ function toBool(value: unknown): boolean | null {
   return value === true || value === 1 || value === "1";
 }
 
-function rowDate(row: RawRow, key: string): unknown {
-  return row[key] ?? new Date().toISOString();
-}
-
-function rowToProject(row: RawRow): ProjectWithRole {
+function rowToProject(row: ProjectSyncRow): ProjectWithRole {
   return {
     ...ProjectSchema.parse({
-      id: String(row.id),
-      name: String(row.name ?? ""),
+      id: row.id,
+      name: row.name,
       description: row.description ?? null,
       status: row.status ?? "active",
-      supportNotes: row.support_notes ?? null,
-      isSequential: toBool(row.is_sequential),
-      isFocused: toBool(row.is_focused),
-      orderNum: row.order_num ?? null,
-      archivedAt: row.archived_at ?? null,
-      createdAt: rowDate(row, "created_at"),
-      updatedAt: rowDate(row, "updated_at"),
+      supportNotes: row.supportNotes ?? null,
+      isSequential: toBool(row.isSequential),
+      isFocused: toBool(row.isFocused),
+      orderNum: row.orderNum ?? null,
+      archivedAt: row.archivedAt ?? null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
     }),
     role: "admin",
   };
 }
 
-function rowToSection(row: RawRow) {
+function rowToSection(row: SectionSyncRow) {
   return SectionSchema.parse({
-    id: String(row.id),
-    projectId: String(row.project_id),
-    title: String(row.title ?? ""),
+    id: row.id,
+    projectId: row.projectId,
+    title: row.title,
     description: row.description ?? null,
-    orderNum: row.order_num ?? null,
-    isCollapsed: toBool(row.is_collapsed),
-    archivedAt: row.archived_at ?? null,
-    createdAt: rowDate(row, "created_at"),
-    updatedAt: rowDate(row, "updated_at"),
+    orderNum: row.orderNum ?? null,
+    isCollapsed: toBool(row.isCollapsed),
+    archivedAt: row.archivedAt ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   });
 }
 
-function rowToLabel(row: RawRow) {
+function rowToLabel(row: LabelSyncRow) {
   return LabelSchema.parse({
     kind: row.kind ?? "label",
-    name: String(row.name),
+    name: row.name,
     color: row.color ?? null,
-    orderNum: row.order_num ?? null,
-    createdAt: rowDate(row, "created_at"),
-    updatedAt: rowDate(row, "updated_at"),
+    orderNum: row.orderNum ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   });
+}
+
+function isVisibleProjectRow(row: ProjectSyncRow): boolean {
+  return row.deletedAt === null && row.status !== "delete";
+}
+
+function isVisibleLabelRow(row: LabelSyncRow): boolean {
+  return row.deletedAt === null;
 }
 
 interface TaskLabelLookup {
-  labelRowsByName: ReadonlyMap<string, RawRow>;
+  labelRowsByName: ReadonlyMap<string, LabelSyncRow>;
   labelNamesByTask: ReadonlyMap<string, string[]>;
 }
 
-function taskLabelLookup(tables: Record<SyncTable, RawRow[]>): TaskLabelLookup {
+function taskLabelLookup(cache: EntityRowCache): TaskLabelLookup {
+  const allLabelRowsByName = new Map(
+    [...rowsFor(cache, "labels").values()].map((row) => [row.name, row] as const),
+  );
   const labelRowsByName = new Map(
-    tables.labels.map((row) => [String(row.name), row]),
+    [...allLabelRowsByName.values()]
+      .filter(isVisibleLabelRow)
+      .map((row) => [row.name, row] as const),
   );
   const labelNamesByTask = new Map<string, string[]>();
-  for (const link of tables.task_labels) {
-    const taskId = String(link.task_id);
+  for (const link of rowsFor(cache, "task_labels").values()) {
+    const label = allLabelRowsByName.get(link.labelName);
+    if (label && !isVisibleLabelRow(label)) continue;
+    const taskId = link.taskId;
     const names = labelNamesByTask.get(taskId);
-    if (names) names.push(String(link.label_name));
-    else labelNamesByTask.set(taskId, [String(link.label_name)]);
+    if (names) names.push(link.labelName);
+    else labelNamesByTask.set(taskId, [link.labelName]);
   }
   return { labelRowsByName, labelNamesByTask };
 }
@@ -315,67 +365,67 @@ function labelsForTask(lookup: TaskLabelLookup, taskId: string) {
     .filter((label): label is NonNullable<typeof label> => !!label);
 }
 
-function rowToTask(lookup: TaskLabelLookup, row: RawRow) {
+function rowToTask(lookup: TaskLabelLookup, row: TaskSyncRow) {
   return TaskSchema.parse({
-    id: String(row.id),
-    title: String(row.title ?? ""),
+    id: row.id,
+    title: row.title,
     status: row.status ?? "inbox",
     kind: row.kind ?? "user",
     description: row.description ?? null,
     priority: row.priority ?? null,
-    energyLevel: row.energy_level ?? null,
-    isFocusedToday: toBool(row.is_focused_today),
-    dueDate: row.due_date ?? null,
-    startDate: row.start_date ?? null,
-    reviewAt: row.review_at ?? null,
-    completedAt: row.completed_at ?? null,
-    archivedAt: row.archived_at ?? null,
+    energyLevel: row.energyLevel ?? null,
+    isFocusedToday: toBool(row.isFocusedToday),
+    dueDate: row.dueDate ?? null,
+    startDate: row.startDate ?? null,
+    reviewAt: row.reviewAt ?? null,
+    completedAt: row.completedAt ?? null,
+    archivedAt: row.archivedAt ?? null,
     recurrence: parseJson(row.recurrence),
     attachments: parseJson(row.attachments),
     checklist: parseJson(row.checklist),
-    projectId: row.project_id ?? null,
-    sectionId: row.section_id ?? null,
-    parentTaskId: row.parent_task_id ?? null,
-    assigneeId: row.assignee_id ?? null,
-    agentLastRunId: row.agent_last_run_id ?? null,
-    agentLastTouchedAt: row.agent_last_touched_at ?? null,
-    agentReviewedAt: row.agent_reviewed_at ?? null,
-    blockerReason: row.blocker_reason ?? null,
-    blockedBy: parseJson(row.blocked_by),
+    projectId: row.projectId ?? null,
+    sectionId: row.sectionId ?? null,
+    parentTaskId: row.parentTaskId ?? null,
+    assigneeId: row.assigneeId ?? null,
+    agentLastRunId: row.agentLastRunId ?? null,
+    agentLastTouchedAt: row.agentLastTouchedAt ?? null,
+    agentReviewedAt: row.agentReviewedAt ?? null,
+    blockerReason: row.blockerReason ?? null,
+    blockedBy: parseJson(row.blockedBy),
     blocks: parseJson(row.blocks),
-    orderNums: parseJson(row.order_nums),
-    deletedAt: row.deleted_at ?? null,
-    purgedAt: row.purged_at ?? null,
-    createdAt: rowDate(row, "created_at"),
-    updatedAt: rowDate(row, "updated_at"),
-    labels: labelsForTask(lookup, String(row.id)),
+    orderNums: parseJson(row.orderNums),
+    deletedAt: row.deletedAt ?? null,
+    purgedAt: row.purgedAt ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    labels: labelsForTask(lookup, row.id),
   });
 }
 
-function rowToComment(row: RawRow) {
+function rowToComment(row: CommentSyncRow) {
   return CommentWithAuthorSchema.parse({
-    id: String(row.id),
-    taskId: String(row.task_id),
-    userId: String(row.user_id ?? ""),
-    agentTaskId: row.agent_task_id ?? null,
-    text: String(row.text ?? ""),
-    createdAt: rowDate(row, "created_at"),
-    updatedAt: rowDate(row, "updated_at"),
+    id: row.id,
+    taskId: row.taskId,
+    userId: row.userId,
+    agentTaskId: row.agentTaskId ?? null,
+    text: row.text,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
     author: null,
   });
 }
 
-function rowToNotification(row: RawRow) {
+function rowToNotification(row: NotificationSyncRow) {
   return NotificationSchema.parse({
-    id: String(row.id),
-    kind: String(row.kind ?? ""),
-    taskId: row.task_id ?? null,
-    entityId: row.entity_id ?? null,
-    actorId: row.actor_id ?? null,
+    id: row.id,
+    kind: row.kind,
+    taskId: row.taskId ?? null,
+    entityId: row.entityId ?? null,
+    actorId: row.actorId ?? null,
     payload: parseJson(row.payload),
-    readAt: row.read_at ?? null,
-    dismissedAt: row.dismissed_at ?? null,
-    createdAt: rowDate(row, "created_at"),
+    readAt: row.readAt ?? null,
+    dismissedAt: row.dismissedAt ?? null,
+    createdAt: row.createdAt,
   });
 }
 
@@ -544,86 +594,6 @@ function pendingEntityChangeFromRow(row: RawPendingRow): PendingEntityChange {
   };
 }
 
-interface LocalEntitySnapshotRow {
-  change: CanonicalEntityChange;
-  encoded: string;
-}
-
-type LocalEntitySnapshot = Map<string, LocalEntitySnapshotRow>;
-
-// Snapshot rows are read straight from our own projection through the
-// canonical select list, so the diff skips per-row schema validation; the few
-// changed rows are still fully validated before they are persisted.
-async function snapshotLocalEntity(
-  adapter: LocalSqliteAdapter,
-  entity: SyncEntityName,
-): Promise<LocalEntitySnapshot> {
-  const rows = await adapter.select<Record<string, unknown>>(
-    `SELECT ${CANONICAL_SELECT_LISTS[entity]} FROM ${quoteSqlIdentifier(entity)}`,
-  );
-  const snapshot: LocalEntitySnapshot = new Map();
-  for (const row of rows) {
-    const change = { op: "put", entity, row } as CanonicalEntityChange;
-    const syncKey = encodeCanonicalEntityChangeSyncKey(change);
-    snapshot.set(syncKey, { change, encoded: JSON.stringify(change) });
-  }
-  return snapshot;
-}
-
-function writtenSyncEntities(
-  statements: readonly LocalSqlStatement[],
-): SyncEntityName[] {
-  const entities = new Set<SyncEntityName>();
-  const writePattern =
-    /\b(?:insert\s+(?:or\s+\w+\s+)?into|update(?:\s+or\s+\w+)?|delete\s+from)\s+(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([a-zA-Z_][\w$]*))/giu;
-  for (const statement of statements) {
-    for (const match of statement.sql.matchAll(writePattern)) {
-      const table = (
-        match[1] ??
-        match[2] ??
-        match[3] ??
-        match[4] ??
-        ""
-      ).toLowerCase();
-      if (SYNC_ENTITY_NAMES.includes(table as SyncEntityName)) {
-        entities.add(table as SyncEntityName);
-      }
-    }
-  }
-  return SYNC_ENTITY_NAMES.filter((entity) => entities.has(entity));
-}
-
-function diffLocalEntitySnapshots(
-  before: ReadonlyMap<SyncEntityName, LocalEntitySnapshot>,
-  after: ReadonlyMap<SyncEntityName, LocalEntitySnapshot>,
-): CanonicalEntityChange[] {
-  const changed = new Map<string, CanonicalEntityChange>();
-  for (const entity of SYNC_ENTITY_NAMES) {
-    const previousRows = before.get(entity);
-    const nextRows = after.get(entity);
-    if (!previousRows || !nextRows) continue;
-    for (const [syncKey, previous] of previousRows) {
-      const next = nextRows.get(syncKey);
-      if (!next) {
-        const ref = entityRefFromCanonicalChange(previous.change);
-        changed.set(syncKey, {
-          op: "delete",
-          entity: ref.entity,
-          key: ref.key,
-        } as CanonicalEntityChange);
-      } else if (next.encoded !== previous.encoded) {
-        changed.set(syncKey, next.change);
-      }
-    }
-    for (const [syncKey, next] of nextRows) {
-      if (!previousRows.has(syncKey)) changed.set(syncKey, next.change);
-    }
-  }
-  return [...changed.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([, change]) => change);
-}
-
 function normalizeNonnegativeInt(value: number, label: string): number {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new Error(`${label} must be a non-negative safe integer`);
@@ -672,7 +642,7 @@ class SqliteLocalDb implements LocalDb {
   private schemaVersion = LOCAL_DB_SCHEMA_VERSION;
   private bootstrapRequired = true;
   private pendingChanges: PendingEntityChange[] = [];
-  private tables = emptyTables();
+  private entityRows = emptyEntityRows();
   private listeners = new Set<() => void>();
   private revision = 0;
   private operationQueue: Promise<void> = Promise.resolve();
@@ -686,7 +656,7 @@ class SqliteLocalDb implements LocalDb {
       await this.open();
       await this.loadMeta();
       await this.loadPendingChanges();
-      await this.refreshTables();
+      await this.refreshEntityRows();
       this.emit();
     });
   }
@@ -718,7 +688,7 @@ class SqliteLocalDb implements LocalDb {
       this.schemaVersion = LOCAL_DB_SCHEMA_VERSION;
       this.bootstrapRequired = true;
       this.pendingChanges = [];
-      this.tables = emptyTables();
+      this.entityRows = emptyEntityRows();
       this.emit();
     });
   }
@@ -755,42 +725,44 @@ class SqliteLocalDb implements LocalDb {
     return this.pendingChanges.slice(0, limit);
   }
 
+  getEntityRow<E extends SyncEntityName>(
+    entity: E,
+    key: SyncEntityTypes[E]["key"],
+  ): SyncEntityRow<E> | null {
+    const syncKey = encodeEntityRefSyncKey({ entity, key });
+    const row = rowsFor(this.entityRows, entity).get(syncKey);
+    return row ? ({ ...row } as SyncEntityRow<E>) : null;
+  }
+
+  listEntityRows<E extends SyncEntityName>(entity: E): SyncEntityRow<E>[] {
+    return [...rowsFor(this.entityRows, entity).entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([, row]) => ({ ...row }) as SyncEntityRow<E>);
+  }
+
   async enqueueLocalChanges(
-    optimisticStatements: readonly LocalSqlStatement[],
+    inputChanges: readonly CanonicalEntityChange[],
     recordedAt = new Date().toISOString(),
   ): Promise<PendingEntityChange[]> {
-    if (optimisticStatements.length === 0) return [];
+    if (inputChanges.length === 0) return [];
     if (!recordedAt) throw new Error("recordedAt is required");
-    const entities = writtenSyncEntities(optimisticStatements);
-    if (entities.length === 0) {
-      throw new Error("Local sync action does not write a synchronized entity");
-    }
 
     let committedKeys: string[] = [];
+    let committedChanges: CanonicalEntityChange[] = [];
     await this.serialize(async () => {
       await this.open();
       committedKeys = await this.adapter.transaction(async () => {
-        const before = new Map<SyncEntityName, LocalEntitySnapshot>();
-        for (const entity of entities) {
-          before.set(entity, await snapshotLocalEntity(this.adapter, entity));
-        }
-
-        await this.adapter.exec([...optimisticStatements]);
-
-        const after = new Map<SyncEntityName, LocalEntitySnapshot>();
-        for (const entity of entities) {
-          after.set(entity, await snapshotLocalEntity(this.adapter, entity));
-        }
-        const changes = diffLocalEntitySnapshots(before, after);
-        if (changes.length === 0) return [];
-        if (changes.length > 10_000) {
-          throw new Error(
-            "Local entity change transaction exceeds the Push row limit",
-          );
-        }
-
-        const encodedRequest = JSON.stringify({
+        const request = EntityPushRequestSchema.parse({
           schemaVersion: LOCAL_DB_SCHEMA_VERSION,
+          changes: inputChanges,
+        });
+        const changes = [...request.changes].sort((left, right) =>
+          encodeCanonicalEntityChangeSyncKey(left).localeCompare(
+            encodeCanonicalEntityChangeSyncKey(right),
+          ),
+        );
+        const encodedRequest = JSON.stringify({
+          schemaVersion: request.schemaVersion,
           changes,
         });
         if (textEncoder.encode(encodedRequest).byteLength > 1_000_000) {
@@ -806,8 +778,9 @@ class SqliteLocalDb implements LocalDb {
           );
           return { syncKey, payloadJson };
         });
-        await this.adapter.exec(
-          rows.map(({ syncKey, payloadJson }) => ({
+        await this.adapter.exec([
+          ...changeStatements(changes),
+          ...rows.map(({ syncKey, payloadJson }) => ({
             sql: `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
                   VALUES (?, ?, ?)
                   ON CONFLICT(sync_key) DO UPDATE SET
@@ -816,11 +789,12 @@ class SqliteLocalDb implements LocalDb {
                     recorded_at = excluded.recorded_at`,
             params: [syncKey, payloadJson, recordedAt],
           })),
-        );
+        ]);
+        committedChanges = changes;
         return rows.map((row) => row.syncKey);
       });
       await this.reloadPendingChangesFor(committedKeys);
-      await this.refreshTables(entities);
+      this.applyEntityChangesToCache(committedChanges);
       this.emit();
     });
 
@@ -920,9 +894,7 @@ class SqliteLocalDb implements LocalDb {
       });
       if (outcome !== "applied") return outcome;
       this.watermark = page.nextSince;
-      await this.refreshTables([
-        ...new Set(page.changes.map((item) => item.change.entity)),
-      ]);
+      this.applyEntityChangesToCache(page.changes.map((item) => item.change));
       this.emit();
       return "applied";
     });
@@ -1016,7 +988,7 @@ class SqliteLocalDb implements LocalDb {
       this.bootstrapWatermark = null;
       this.bootstrapGeneration = null;
       this.bootstrapRequired = false;
-      await this.refreshTables();
+      await this.refreshEntityRows();
       this.emit();
       return outcome;
     });
@@ -1096,38 +1068,66 @@ class SqliteLocalDb implements LocalDb {
   }
 
   listTasks() {
-    const lookup = taskLabelLookup(this.tables);
-    return this.tables.tasks
-      .filter((row) => row.deleted_at == null)
+    const lookup = taskLabelLookup(this.entityRows);
+    return [...rowsFor(this.entityRows, "tasks").values()]
+      .filter((row) => row.deletedAt == null)
       .map((row) => rowToTask(lookup, row));
   }
 
   listProjects() {
-    return this.tables.projects.map(rowToProject);
+    return [...rowsFor(this.entityRows, "projects").values()]
+      .filter(isVisibleProjectRow)
+      .map(rowToProject);
   }
 
   listSections() {
-    return this.tables.sections.map(rowToSection);
+    return [...rowsFor(this.entityRows, "sections").values()].map(rowToSection);
   }
 
   listLabels() {
-    return this.tables.labels.map(rowToLabel);
+    return [...rowsFor(this.entityRows, "labels").values()]
+      .filter(isVisibleLabelRow)
+      .map(rowToLabel);
   }
 
   listCommentsForTask(taskId: string) {
-    return this.tables.comments
-      .filter((row) => row.task_id === taskId)
+    return [...rowsFor(this.entityRows, "comments").values()]
+      .filter((row) => row.taskId === taskId)
       .map(rowToComment);
   }
 
   listNotifications() {
-    return this.tables.notifications.map(rowToNotification);
+    return [...rowsFor(this.entityRows, "notifications").values()].map(
+      rowToNotification,
+    );
   }
 
   async close(): Promise<void> {
     await this.serialize(async () => {
       await this.adapter.close();
       this.opened = false;
+    });
+  }
+
+  async unload(): Promise<void> {
+    await this.serialize(async () => {
+      try {
+        if (this.opened) await this.adapter.close();
+      } finally {
+        // Account isolation cannot depend on a successful adapter shutdown.
+        // Forget the old owner's projection even when close rejects, then let
+        // that error propagate so callers cannot proceed to another account.
+        this.opened = false;
+        this.watermark = 0;
+        this.generation = null;
+        this.bootstrapWatermark = null;
+        this.bootstrapGeneration = null;
+        this.schemaVersion = LOCAL_DB_SCHEMA_VERSION;
+        this.bootstrapRequired = true;
+        this.pendingChanges = [];
+        this.entityRows = emptyEntityRows();
+        this.emit();
+      }
     });
   }
 
@@ -1404,14 +1404,36 @@ class SqliteLocalDb implements LocalDb {
     this.pendingChanges = [...retained, ...loaded];
   }
 
-  private async refreshTables(
-    tables: readonly SyncTable[] = SYNC_TABLES,
+  private async refreshEntityRows(
+    entities: readonly SyncEntityName[] = SYNC_TABLES,
   ): Promise<void> {
-    const next = { ...this.tables };
-    for (const table of tables) {
-      next[table] = await this.adapter.select(`SELECT * FROM ${table}`);
+    const next = { ...this.entityRows } as EntityRowCache;
+    for (const entity of entities) {
+      const selected = await this.adapter.select<Record<string, unknown>>(
+        `SELECT ${CANONICAL_SELECT_LISTS[entity]} FROM ${quoteSqlIdentifier(entity)}`,
+      );
+      const loaded = new Map<string, AnySyncEntityRow>();
+      for (const raw of selected) {
+        const row = parseCanonicalRow(entity, raw);
+        loaded.set(syncKeyForRow(entity, row), row as AnySyncEntityRow);
+      }
+      next[entity] = loaded;
     }
-    this.tables = next;
+    this.entityRows = next;
+  }
+
+  private applyEntityChangesToCache(
+    changes: readonly CanonicalEntityChange[],
+  ): void {
+    for (const change of changes) {
+      const syncKey = encodeCanonicalEntityChangeSyncKey(change);
+      const cache = rowsFor(this.entityRows, change.entity);
+      if (change.op === "delete") {
+        cache.delete(syncKey);
+      } else {
+        cache.set(syncKey, { ...change.row } as never);
+      }
+    }
   }
 
   private async hasPendingRows(): Promise<boolean> {

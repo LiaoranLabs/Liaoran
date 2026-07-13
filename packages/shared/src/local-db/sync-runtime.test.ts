@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { ApiError } from "../http/errors.ts";
 import type { HttpClient } from "../http/types.ts";
 import type {
+  CommentSyncRow,
   EntityPushRequest,
   ProjectSyncRow,
 } from "../sync/oplog.ts";
@@ -77,8 +78,9 @@ async function enqueueProjects(db: LocalDb, count: number): Promise<void> {
     await db.enqueueLocalChanges(
       [
         {
-          sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-          params: [uuid(index), `Project ${index}`, "active"],
+          op: "put",
+          entity: "projects",
+          row: projectRow(`Project ${index}`, uuid(index)),
         },
       ],
       NOW,
@@ -834,12 +836,7 @@ test("a newer local Put cannot be deleted by an older in-flight Push", async () 
   await db.restore();
   await markBootstrapped(db);
   await db.enqueueLocalChanges(
-    [
-      {
-        sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-        params: [PROJECT_ID, "First", "active"],
-      },
-    ],
+    [{ op: "put", entity: "projects", row: projectRow("First") }],
     NOW,
   );
   let release!: (value: unknown) => void;
@@ -869,12 +866,7 @@ test("a newer local Put cannot be deleted by an older in-flight Push", async () 
   const starting = runtime.start();
   await firstStarted;
   await db.enqueueLocalChanges(
-    [
-      {
-        sql: "UPDATE projects SET name = ? WHERE id = ?",
-        params: ["Latest", PROJECT_ID],
-      },
-    ],
+    [{ op: "put", entity: "projects", row: projectRow("Latest") }],
     "2026-07-13T00:00:01.000Z",
   );
   release({ head: 1 });
@@ -1003,20 +995,17 @@ test("Push prefixes respect the encoded one-megabyte request limit", async () =>
   await db.restore();
   await markBootstrapped(db);
   for (let index = 1; index <= 40; index += 1) {
+    const row: CommentSyncRow = {
+      id: uuid(index),
+      taskId: PROJECT_ID,
+      userId: PROJECT_ID,
+      agentTaskId: null,
+      text: "x".repeat(30_000),
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
     await db.enqueueLocalChanges(
-      [
-        {
-          sql: "INSERT INTO comments (id, task_id, user_id, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-          params: [
-            uuid(index),
-            PROJECT_ID,
-            PROJECT_ID,
-            "x".repeat(30_000),
-            NOW,
-            NOW,
-          ],
-        },
-      ],
+      [{ op: "put", entity: "comments", row }],
       `${NOW}:${index}`,
     );
   }
