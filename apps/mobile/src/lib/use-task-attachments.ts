@@ -1,4 +1,4 @@
-import { syncTaskSnapshot, TaskSchema, type Task } from "@liaoran/shared";
+import { refreshLocalData, type Task } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { tokens } from "../auth/tokens";
 import { api } from "../api/client";
@@ -80,8 +80,8 @@ export function useUploadTaskAttachments() {
       const task = (await res.json()) as unknown;
       return { task };
     },
-    onSuccess: async ({ task }) => {
-      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
+    onSuccess: async () => {
+      await refreshLocalData(localFirstClient);
       queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });
@@ -94,8 +94,8 @@ export function useDeleteTaskAttachment() {
       api.delete<Task>(
         `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
-    onSuccess: async (task) => {
-      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
+    onSuccess: async () => {
+      await refreshLocalData(localFirstClient);
       queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });

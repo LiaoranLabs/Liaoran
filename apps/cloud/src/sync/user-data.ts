@@ -1,761 +1,650 @@
 import {
-  buildClientSyncOp,
-  buildSequencedSyncOp,
-  canonicalizeInsertStatement,
-  ClientSyncOpSchema,
-  GENESIS_SYNC_HASH,
-  hashSyncPayload,
-  SyncHashSchema,
-  type ClientSyncOp,
-  SequencedSyncOpSchema,
-  type SequencedSyncOp,
-  type SqlExecSyncPayload,
-  type SqlParam,
-  type SqlStatementSyncPayload,
-  type SyncBootstrapTable,
+  CANONICAL_SELECT_LISTS,
+  CanonicalEntityChangeSchema,
+  EntityBootstrapResponseSchema,
+  EntityPullResponseSchema,
+  EntityPushResponseSchema,
+  LOCAL_DB_SCHEMA_VERSION,
+  StoredEntityStateSchema,
+  SYNC_ENTITY_NAMES,
+  SYNC_ENTITY_ROW_SCHEMAS,
   SYNC_PRIMARY_KEYS,
-  upsertClause,
-  verifyClientSyncOpPayloadHash,
+  SyncEntityRefSchema,
+  buildEntityDeleteStatement,
+  buildEntityPutStatement,
+  buildEntitySelectByKeyStatement,
+  encodeCanonicalEntityChangeSyncKey,
+  encodeEntityRefSyncKey,
+  entityColumnForProperty,
+  entityRefFromCanonicalChange,
+  quoteSqlIdentifier,
+  type CanonicalEntityChange,
+  type EntityBootstrapResponse,
+  type EntityPullResponse,
+  type EntityPushResponse,
+  type SyncEntityName,
+  type SyncEntityRef,
 } from "@liaoran/shared";
-import {
-  analyzeSyncSql,
-  assertDoesNotWriteSyncMetadata,
-  assertSyncSqlAnalysisAllowed,
-  assertSyncSqlAllowed,
-  SyncSqlValidationError,
-} from "../lib/sync-sql";
-import {
-  interpolateSqlForLog,
-  traceSqlStorageExecution,
-} from "../lib/sql-log";
-import { errorMessage, log } from "../lib/log";
 
 type DurableSql = SqlStorage;
-const HEAD_HASH_META_KEY = "head_hash";
-const HEAD_SEQ_META_KEY = "head_seq";
-const DELETED_THROUGH_SEQ_META_KEY = "deleted_through_seq";
-const DEFAULT_USER_OPLOG_RETENTION_TAIL = 500;
-const DEFAULT_SYNC_PULL_MAX_DIFF_OPS = 500;
-export interface AppliedUserOp {
-  op: SequencedSyncOp;
-  result: unknown;
-}
+type SqlValue = string | number | boolean | null;
 
-export interface AppliedCloudSqlMutation {
-  op: SequencedSyncOp | null;
-  result: { statements: number; rows: unknown[][] };
-}
+const NORMAL_PAGE_ROWS = 500;
+const NORMAL_PAGE_BYTES = 1_000_000;
+const HARD_PAGE_BYTES = 4_000_000;
+const ENTITY_STATE_BYTES = 1_000_000;
+const ROW_OVERHEAD_BYTES = 128;
 
-interface OplogRow {
+interface SyncOpRow {
   [key: string]: SqlStorageValue;
   seq: number;
-  op_id: string;
-  client_id: string;
-  entity: string;
-  entity_id: string;
-  kind: string;
-  payload: string | null;
-  payload_hash: string;
-  parent_hash: string;
-  hash: string;
-  hlc: string;
-  applied: number;
-  created_at: number;
+  sync_key: string;
+  payload_json: string;
+  recorded_at: string;
 }
 
-function ensureDurableSqlColumn(
-  sql: DurableSql,
-  table: string,
-  column: string,
-  definition: string,
-): void {
-  const columns = [...sql.exec<{ name: string }>(`PRAGMA table_info(${table})`)];
-  if (columns.some((row) => row.name === column)) return;
-  sql.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+export interface EntityPushExecution {
+  response: EntityPushResponse;
+  head: number;
+  published: number;
 }
 
-// The oplog schema is fixed for the DO's lifetime, but nearly every
-// helper calls ensureUserOplogTables defensively so it can run in
-// isolation (and in tests). Guard the DDL behind a per-SqlStorage flag
-// so only the first call per DO instance does the CREATE/PRAGMA/ALTER
-// work; later calls are a WeakSet lookup.
-const ensuredTables = new WeakSet<DurableSql>();
-
-export function ensureUserOplogTables(sql: DurableSql): void {
-  if (ensuredTables.has(sql)) return;
-  sql.exec(`
-    CREATE TABLE IF NOT EXISTS user_oplog (
-      seq INTEGER PRIMARY KEY AUTOINCREMENT,
-      op_id TEXT NOT NULL UNIQUE,
-      client_id TEXT NOT NULL,
-      entity TEXT NOT NULL,
-      entity_id TEXT NOT NULL,
-      kind TEXT NOT NULL,
-      payload TEXT,
-      payload_hash TEXT NOT NULL DEFAULT '',
-      parent_hash TEXT NOT NULL DEFAULT '',
-      hash TEXT NOT NULL DEFAULT '',
-      hlc TEXT NOT NULL,
-      applied INTEGER NOT NULL,
-      created_at INTEGER NOT NULL
-    )
-  `);
-  ensureDurableSqlColumn(
-    sql,
-    "user_oplog",
-    "payload_hash",
-    "payload_hash TEXT NOT NULL DEFAULT ''",
-  );
-  ensureDurableSqlColumn(
-    sql,
-    "user_oplog",
-    "parent_hash",
-    "parent_hash TEXT NOT NULL DEFAULT ''",
-  );
-  ensureDurableSqlColumn(
-    sql,
-    "user_oplog",
-    "hash",
-    "hash TEXT NOT NULL DEFAULT ''",
-  );
-  sql.exec(`
-    CREATE TABLE IF NOT EXISTS sync_meta (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )
-  `);
-  ensuredTables.add(sql);
+export interface EntitySyncRecorder {
+  record(ref: SyncEntityRef): void;
+  recordMany(refs: Iterable<SyncEntityRef>): void;
+  recordRows(
+    entity: SyncEntityName,
+    rows: Iterable<Record<string, unknown>>,
+  ): void;
 }
 
-export function getUserOplogHead(sql: DurableSql): number {
-  ensureUserOplogTables(sql);
-  const rows = [
-    ...sql.exec<{ head: number }>(
-      "SELECT COALESCE(MAX(seq), 0) AS head FROM user_oplog",
-    ),
-  ];
-  return Math.max(rows[0]?.head ?? 0, getSyncMetaNumber(sql, HEAD_SEQ_META_KEY));
-}
-
-export function getUserOplogHeadHash(sql: DurableSql): string {
-  ensureUserOplogTables(sql);
-  const rows = [
-    ...sql.exec<{ hash: string }>(
-      "SELECT hash FROM user_oplog ORDER BY seq DESC LIMIT 1",
-    ),
-  ];
-  const hotHash = rows[0]?.hash;
-  if (SyncHashSchema.safeParse(hotHash).success) return hotHash;
-  const storedHash = getSyncMeta(sql, HEAD_HASH_META_KEY);
-  if (SyncHashSchema.safeParse(storedHash).success) return storedHash;
-  return GENESIS_SYNC_HASH;
-}
-
-export function getUserOplogDeletedThrough(sql: DurableSql): number {
-  ensureUserOplogTables(sql);
-  const stored = getSyncMetaNumber(sql, DELETED_THROUGH_SEQ_META_KEY);
-  const rows = [
-    ...sql.exec<{ minSeq: number | null }>(
-      "SELECT MIN(seq) AS minSeq FROM user_oplog",
-    ),
-  ];
-  const head = getUserOplogHead(sql);
-  const minSeq = rows[0]?.minSeq ?? null;
-  if (minSeq == null) return Math.max(stored, head);
-  // seq starts at 1, so minSeq - 1 is already >= 0.
-  return Math.max(stored, minSeq - 1);
-}
-
-// Every read path needs the oplog tables present. Run this once at
-// the request boundary rather than inside each accessor.
-export async function prepareUserOplog(sql: DurableSql): Promise<void> {
-  ensureUserOplogTables(sql);
-}
-
-export function listUserOpsSince(
-  sql: DurableSql,
-  since: number,
-): SequencedSyncOp[] {
-  ensureUserOplogTables(sql);
-  const rows = [
-    ...sql.exec<OplogRow>(
-      `SELECT seq, op_id, client_id, entity, entity_id, kind, payload, payload_hash, parent_hash, hash, hlc, applied, created_at
-       FROM user_oplog
-       WHERE seq > ?
-       ORDER BY seq ASC`,
-      since,
-    ),
-  ];
-  return rows.map(rowToSequencedOp);
-}
-
-export function countUserOpsSince(sql: DurableSql, since: number): number {
-  ensureUserOplogTables(sql);
-  const rows = [
-    ...sql.exec<{ count: number }>(
-      "SELECT COUNT(*) AS count FROM user_oplog WHERE seq > ?",
-      since,
-    ),
-  ];
-  return rows[0]?.count ?? 0;
-}
-
-
-export async function checkpointUserOps(params: {
+interface EntitySyncTransactionContext extends EntitySyncRecorder {
   sql: DurableSql;
-  env: Env;
-  userId: string;
-  retentionTail?: number;
-}): Promise<{ checkpointSeq: number; deletedThroughSeq: number }> {
-  await prepareUserOplog(params.sql);
-  const head = getUserOplogHead(params.sql);
-  const headHash = getUserOplogHeadHash(params.sql);
-  setSyncMeta(params.sql, HEAD_SEQ_META_KEY, String(head));
-  setSyncMeta(params.sql, HEAD_HASH_META_KEY, headHash);
-
-  const retentionTail =
-    params.retentionTail ?? syncOplogRetentionTail(params.env);
-  const requestedDeleteThrough = Math.max(0, head - retentionTail);
-  const deletedThroughSeq = Math.max(
-    getUserOplogDeletedThrough(params.sql),
-    requestedDeleteThrough,
-  );
-  if (deletedThroughSeq > 0) {
-    params.sql.exec(
-      "DELETE FROM user_oplog WHERE seq <= ?",
-      deletedThroughSeq,
-    );
-    setSyncMeta(
-      params.sql,
-      DELETED_THROUGH_SEQ_META_KEY,
-      String(deletedThroughSeq),
-    );
-  }
-  return { checkpointSeq: head, deletedThroughSeq };
 }
 
-export async function ingestUserOp(params: {
-  sql: DurableSql;
-  env: Env;
-  userId: string;
-  op: ClientSyncOp;
-}): Promise<AppliedUserOp> {
-  const { sql } = params;
-  const op = ClientSyncOpSchema.parse(params.op);
-  ensureUserOplogTables(sql);
-  try {
-    await verifyClientSyncOpPayloadHash(op);
-  } catch (err) {
-    throw new SyncSqlValidationError(
-      err instanceof Error ? err.message : String(err),
-    );
-  }
+export interface EntitySyncExecution<T> {
+  value: T;
+  published: number;
+  head: number;
+}
 
-  const existing = findOpById(sql, op.opId);
-  if (existing) {
-    return { op: existing, result: { deduped: true } };
-  }
+export interface EntitySqlOperation {
+  entity: SyncEntityName;
+  statement: string;
+  values?: readonly SqlValue[];
+  previousKeys?: readonly (readonly string[])[];
+  previousKeyFromReturned?: readonly (
+    | { column: string }
+    | { value: string }
+  )[];
+}
 
-  const canonicalOp = await canonicalizeUserSqlOp(op);
-  const result = await applySqlOp(sql, canonicalOp.payload.statements, {
-    env: params.env,
-    userId: params.userId,
-    opId: canonicalOp.opId,
-    clientId: canonicalOp.clientId,
+export interface EntitySqlBatchExecution {
+  results: Array<{ rows: unknown[][] }>;
+  published: number;
+  head: number;
+}
+
+export class EntityStateTooLargeError extends Error {}
+
+const textEncoder = new TextEncoder();
+
+function utf8Bytes(value: string): number {
+  return textEncoder.encode(value).byteLength;
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function rows<Row extends Record<string, SqlStorageValue>>(
+  sql: DurableSql,
+  statement: string,
+  ...params: SqlValue[]
+): Row[] {
+  return [...sql.exec<Row>(statement, ...params)];
+}
+
+function first<Row extends Record<string, SqlStorageValue>>(
+  sql: DurableSql,
+  statement: string,
+  ...params: SqlValue[]
+): Row | null {
+  return rows<Row>(sql, statement, ...params)[0] ?? null;
+}
+
+export function getEntitySyncHead(sql: DurableSql): number {
+  return (
+    first<{ head: number }>(
+      sql,
+      "SELECT COALESCE(MAX(seq), 0) AS head FROM sync_ops",
+    )?.head ?? 0
+  );
+}
+
+// Validates once through CanonicalEntityChangeSchema; the parsed result is
+// both the published change and the Zod-normalized payload source.
+function readEntityChange(
+  sql: DurableSql,
+  entityRef: SyncEntityRef,
+): CanonicalEntityChange {
+  const row = readCanonicalRow(sql, entityRef.entity, entityRef.key);
+  return CanonicalEntityChangeSchema.parse(
+    row
+      ? { op: "put", entity: entityRef.entity, row }
+      : { op: "delete", entity: entityRef.entity, key: entityRef.key },
+  );
+}
+
+function readCanonicalRow(
+  sql: DurableSql,
+  entity: SyncEntityName,
+  key: readonly string[],
+): Record<string, SqlStorageValue> | null {
+  const statement = buildEntitySelectByKeyStatement(entity, key);
+  return first(sql, statement.sql, ...statement.params);
+}
+
+function applyEntityChange(
+  sql: DurableSql,
+  change: CanonicalEntityChange,
+): SyncEntityRef {
+  const entityRef = entityRefFromCanonicalChange(change);
+  const statement =
+    change.op === "delete"
+      ? buildEntityDeleteStatement(change.entity, change.key)
+      : buildEntityPutStatement(
+          change.entity,
+          change.row as Record<string, unknown>,
+        );
+  sql.exec(statement.sql, ...statement.params);
+  return entityRef;
+}
+
+function entityRefFromRow(
+  entity: SyncEntityName,
+  row: Record<string, unknown>,
+): SyncEntityRef {
+  const key = SYNC_PRIMARY_KEYS[entity].map((property) => {
+    const column = entityColumnForProperty(entity, property);
+    const value = row[property] ?? row[column];
+    if (typeof value !== "string") {
+      throw new Error(`Entity writer must RETURNING ${column} for ${entity}`);
+    }
+    return value;
   });
-  const sequenced = await appendAppliedUserOp(sql, canonicalOp);
-
-  return { op: sequenced, result };
+  return SyncEntityRefSchema.parse({ entity, key });
 }
 
-export async function ingestCloudSqlMutation(params: {
+// `change` comes from readEntityChange, so it is already schema-validated and
+// key-order normalized; re-parsing it here would only repeat that work.
+function encodeState(
+  change: CanonicalEntityChange,
+  recordedAt: string,
+): {
+  syncKey: string;
+  payloadJson: string;
+} {
+  const syncKey = encodeCanonicalEntityChangeSyncKey(change);
+  const payloadJson = JSON.stringify({ kind: "entity_state", change });
+  const bytes =
+    utf8Bytes(syncKey) +
+    utf8Bytes(payloadJson) +
+    utf8Bytes(recordedAt) +
+    ROW_OVERHEAD_BYTES;
+  if (bytes > ENTITY_STATE_BYTES) {
+    throw new EntityStateTooLargeError(
+      "canonical entity state exceeds the storage limit",
+    );
+  }
+  return { syncKey, payloadJson };
+}
+
+export async function executeEntityPush(params: {
   storage: DurableObjectStorage;
-  sql: DurableSql;
-  env: Env;
-  userId: string;
-  statement: SqlStatementSyncPayload;
-}): Promise<AppliedCloudSqlMutation> {
-  ensureUserOplogTables(params.sql);
-  const analysis = analyzeSyncSql(params.sql, params.statement);
-  assertDoesNotWriteSyncMetadata(analysis);
-  if (!analysis.syncMutationTable) {
-    return {
-      op: null,
-      result: {
-        statements: 1,
-        rows: execRows(params.sql, params.statement, {
-          env: params.env,
-          userId: params.userId,
-        }),
+  changes: readonly CanonicalEntityChange[];
+}): Promise<EntityPushExecution> {
+  const execution = await withEntitySyncTransaction({
+    storage: params.storage,
+    run({ sql, record }) {
+      for (const change of params.changes) {
+        record(applyEntityChange(sql, change));
+      }
+    },
+  });
+  return {
+    response: EntityPushResponseSchema.parse({ head: execution.head }),
+    head: execution.head,
+    published: execution.published,
+  };
+}
+
+export async function pullEntityChanges(params: {
+  storage: DurableObjectStorage;
+  since: number;
+}): Promise<EntityPullResponse> {
+  return params.storage.transaction(async () => {
+    const sql = params.storage.sql;
+    const head = getEntitySyncHead(sql);
+    if (params.since > head) {
+      return EntityPullResponseSchema.parse({
+        mode: "bootstrap_required",
+        head,
+      });
+    }
+
+    const changes: Array<{ seq: number; change: CanonicalEntityChange }> = [];
+    const seenKeys = new Set<string>();
+    let bytes = 0;
+    let boundaryRecordedAt: string | null = null;
+    let lastRecordedAt: string | null = null;
+    let hasMore = false;
+    const cursor = sql.exec<SyncOpRow>(
+      `SELECT seq, sync_key, payload_json, recorded_at
+       FROM sync_ops
+       WHERE seq > ? AND seq <= ?
+       ORDER BY seq ASC`,
+      params.since,
+      head,
+    );
+    for (const row of cursor) {
+      const stored = StoredEntityStateSchema.parse(
+        JSON.parse(row.payload_json),
+      );
+      const derivedKey = encodeCanonicalEntityChangeSyncKey(stored.change);
+      if (derivedKey !== row.sync_key) {
+        throw new Error("sync_ops row has a mismatched sync_key");
+      }
+      if (seenKeys.has(derivedKey)) {
+        throw new Error("sync pull page contains a duplicate entity key");
+      }
+      // The stored payload wraps the same change the page item carries, so its
+      // length is an accurate page-sizing proxy without a second stringify.
+      const encodedBytes = utf8Bytes(row.payload_json);
+      const normalFull =
+        changes.length >= NORMAL_PAGE_ROWS ||
+        bytes + encodedBytes > NORMAL_PAGE_BYTES;
+      if (normalFull && changes.length > 0 && boundaryRecordedAt === null) {
+        boundaryRecordedAt = lastRecordedAt;
+      }
+      const extendingBoundary =
+        boundaryRecordedAt !== null && row.recorded_at === boundaryRecordedAt;
+      if (
+        changes.length > 0 &&
+        ((normalFull && !extendingBoundary) ||
+          bytes + encodedBytes > HARD_PAGE_BYTES)
+      ) {
+        hasMore = true;
+        break;
+      }
+      seenKeys.add(derivedKey);
+      changes.push({ seq: row.seq, change: stored.change });
+      bytes += encodedBytes;
+      lastRecordedAt = row.recorded_at;
+    }
+    const nextSince = hasMore ? changes.at(-1)!.seq : head;
+    return EntityPullResponseSchema.parse({
+      mode: "diff",
+      head,
+      nextSince,
+      changes,
+    });
+  });
+}
+
+function listCanonicalRows(
+  sql: DurableSql,
+  entity: SyncEntityName,
+): unknown[] {
+  const orderBy = SYNC_PRIMARY_KEYS[entity]
+    .map((property) =>
+      quoteSqlIdentifier(entityColumnForProperty(entity, property)),
+    )
+    .join(", ");
+  return rows<Record<string, SqlStorageValue>>(
+    sql,
+    `SELECT ${CANONICAL_SELECT_LISTS[entity]} FROM ${quoteSqlIdentifier(entity)} ORDER BY ${orderBy}`,
+  ).map((row) => SYNC_ENTITY_ROW_SCHEMAS[entity].parse(row));
+}
+
+export async function bootstrapEntitySnapshot(params: {
+  storage: DurableObjectStorage;
+}): Promise<EntityBootstrapResponse> {
+  return params.storage.transaction(async () => {
+    const sql = params.storage.sql;
+    return EntityBootstrapResponseSchema.parse({
+      mode: "snapshot",
+      schemaVersion: LOCAL_DB_SCHEMA_VERSION,
+      head: getEntitySyncHead(sql),
+      rows: Object.fromEntries(
+        SYNC_ENTITY_NAMES.map((entity) => [
+          entity,
+          listCanonicalRows(sql, entity),
+        ]),
+      ),
+    });
+  });
+}
+
+function publishEntityRefs(
+  sql: DurableSql,
+  entityRefs: readonly SyncEntityRef[],
+): number {
+  // Encode and validate every final fact before writing any sync metadata so
+  // an oversized/invalid row rolls the whole relational transaction back.
+  const recordedAt = nowIso();
+  const states = entityRefs.map((entityRef) =>
+    encodeState(readEntityChange(sql, entityRef), recordedAt),
+  );
+  for (const state of states) {
+    sql.exec(
+      `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(sync_key) DO UPDATE SET
+         seq = excluded.seq,
+         payload_json = excluded.payload_json,
+         recorded_at = excluded.recorded_at`,
+      state.syncKey,
+      state.payloadJson,
+      recordedAt,
+    );
+  }
+  return states.length;
+}
+
+export async function withEntitySyncTransaction<T>(params: {
+  storage: DurableObjectStorage;
+  run: (context: EntitySyncTransactionContext) => T | Promise<T>;
+}): Promise<EntitySyncExecution<T>> {
+  return params.storage.transaction(async () => {
+    // Cloudflare may retry a storage transaction callback. Keep its mutable
+    // footprint inside the callback so a failed attempt cannot leak refs.
+    const affected = new Map<string, SyncEntityRef>();
+    const record = (rawRef: SyncEntityRef) => {
+      const ref = SyncEntityRefSchema.parse(rawRef);
+      affected.set(encodeEntityRefSyncKey(ref), ref);
+    };
+    const recorder: EntitySyncRecorder = {
+      record,
+      recordMany(refs) {
+        for (const ref of refs) record(ref);
+      },
+      recordRows(entity, returnedRows) {
+        for (const row of returnedRows) record(entityRefFromRow(entity, row));
       },
     };
-  }
-  const canonicalTable = canonicalizableCloudMutationTable(analysis);
-  if (canonicalTable && isInsertSql(params.statement.sql)) {
-    return ingestCanonicalizedCloudSqlMutation({
-      ...params,
-      table: canonicalTable,
-    });
-  }
-
-  try {
-    assertSyncSqlAnalysisAllowed(analysis);
-    const op = await buildClientSyncOp({
-      opId: crypto.randomUUID(),
-      clientId: "cloud",
-      entity: "sql",
-      entityId: "user-db",
-      kind: "exec",
-      payload: { statements: [params.statement] },
-      createdAt: new Date().toISOString(),
-    });
-    const applied = await ingestUserOp({
-      sql: params.sql,
-      env: params.env,
-      userId: params.userId,
-      op,
-    });
+    const value = await params.run({ sql: params.storage.sql, ...recorder });
+    const entityRefs = [...affected.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([, ref]) => ref);
+    const published = publishEntityRefs(params.storage.sql, entityRefs);
     return {
-      op: applied.op,
-      result: applied.result as { statements: number; rows: unknown[][] },
+      value,
+      published,
+      head: getEntitySyncHead(params.storage.sql),
     };
-  } catch (err) {
-    if (!(err instanceof SyncSqlValidationError)) throw err;
-    if (!canonicalTable) throw err;
-    return ingestCanonicalizedCloudSqlMutation({
-      ...params,
-      table: canonicalTable,
-    });
-  }
-}
-
-async function appendAppliedUserOp(
-  sql: DurableSql,
-  op: ClientSyncOp,
-): Promise<SequencedSyncOp> {
-  const createdAtMs = Date.parse(op.createdAt);
-  const createdAt = Number.isFinite(createdAtMs) ? createdAtMs : Date.now();
-  const seq = getUserOplogHead(sql) + 1;
-  const sequenced = await buildSequencedSyncOp({
-    op,
-    seq,
-    parentHash: getUserOplogHeadHash(sql),
-    applied: true,
-  });
-  sql.exec(
-    `INSERT INTO user_oplog
-      (seq, op_id, client_id, entity, entity_id, kind, payload, payload_hash, parent_hash, hash, hlc, applied, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-    sequenced.seq,
-    sequenced.opId,
-    sequenced.clientId,
-    sequenced.entity,
-    sequenced.entityId,
-    sequenced.kind,
-    JSON.stringify(sequenced.payload ?? {}),
-    sequenced.payloadHash,
-    sequenced.parentHash,
-    sequenced.hash,
-    sequenced.hlc ?? "",
-    createdAt,
-  );
-  setSyncMeta(sql, HEAD_HASH_META_KEY, sequenced.hash);
-  setSyncMeta(sql, HEAD_SEQ_META_KEY, String(sequenced.seq));
-  return sequenced;
-}
-
-async function ingestCanonicalizedCloudSqlMutation(params: {
-  storage: DurableObjectStorage;
-  sql: DurableSql;
-  env: Env;
-  userId: string;
-  statement: SqlStatementSyncPayload;
-  table: SyncBootstrapTable;
-}): Promise<AppliedCloudSqlMutation> {
-  return params.storage.transaction(async () => {
-    const before = readSyncTableSnapshot(params.sql, params.table);
-    const rows = execRows(params.sql, params.statement, {
-      env: params.env,
-      userId: params.userId,
-    });
-    const after = readSyncTableSnapshot(params.sql, params.table);
-    const statements = diffSyncTable(params.table, before, after);
-    const op =
-      statements.length > 0
-        ? await appendAppliedUserOp(
-            params.sql,
-            await buildClientSyncOp({
-              opId: crypto.randomUUID(),
-              clientId: "cloud",
-              entity: "sql",
-              entityId: "user-db",
-              kind: "exec",
-              payload: { statements },
-              createdAt: new Date().toISOString(),
-            }),
-          )
-        : null;
-    return { op, result: { statements: 1, rows } };
   });
 }
 
-async function toClientOpWithPayload(
-  op: Pick<
-    SequencedSyncOp,
-    "opId" | "clientId" | "entity" | "entityId" | "kind" | "hlc" | "createdAt"
-  >,
-  payload: SqlExecSyncPayload,
-): Promise<ClientSyncOp> {
-  return ClientSyncOpSchema.parse({
-    opId: op.opId,
-    clientId: op.clientId,
-    entity: op.entity,
-    entityId: op.entityId,
-    kind: op.kind,
-    payload,
-    payloadHash: await hashSyncPayload(payload),
-    ...(op.hlc ? { hlc: op.hlc } : {}),
-    createdAt: op.createdAt,
-  });
+// Derived from the catalog so a newly synchronized entity is protected the
+// moment it exists; a hand-maintained list here would fail open.
+const PROTECTED_ENTITY_TABLES = new Set<string>(SYNC_ENTITY_NAMES);
+const PROTECTED_SYNC_TABLES = new Set<string>([
+  "sync_ops",
+  "sync_meta",
+]);
+
+// Tokenize only SQL syntax and identifiers. Comments and string literals are
+// discarded so callers cannot hide a protected write with legal whitespace or
+// comment placement (for example `UPDATE /* ... */ projects`).
+const QUOTED_IDENTIFIER_PREFIX = "quoted:";
+
+function sqlIdentifier(token: string): string {
+  return token.startsWith(QUOTED_IDENTIFIER_PREFIX)
+    ? token.slice(QUOTED_IDENTIFIER_PREFIX.length)
+    : token;
 }
 
-
-function canonicalizableCloudMutationTable(analysis: {
-  hasSchemaWrite: boolean;
-  syncMutationTable: SyncBootstrapTable | null;
-}): SyncBootstrapTable | null {
-  if (analysis.hasSchemaWrite) return null;
-  return analysis.syncMutationTable;
-}
-
-function isInsertSql(sql: string): boolean {
-  return /^\s*insert\b/i.test(sql);
-}
-
-type SnapshotRow = Record<string, SqlParam>;
-interface SyncTableSnapshot {
-  columns: string[];
-  rows: Map<string, SnapshotRow>;
-}
-
-interface SyncSqlOpLogContext {
-  env: Env;
-  userId: string;
-  opId: string;
-  clientId: string;
-}
-
-async function canonicalizeUserSqlOp(op: ClientSyncOp): Promise<ClientSyncOp> {
-  // canonicalizeInsertStatement returns its input object untouched when it
-  // has nothing to rewrite, so reference inequality means "changed".
-  const statements = op.payload.statements.map(canonicalizeInsertStatement);
-  const changed = statements.some(
-    (statement, index) => statement !== op.payload.statements[index],
-  );
-  return changed ? toClientOpWithPayload(op, { statements }) : op;
-}
-
-function readSyncTableSnapshot(
-  sql: DurableSql,
-  table: SyncBootstrapTable,
-): SyncTableSnapshot {
-  const columns = readSyncTableColumns(sql, table);
-  const rows = [
-    ...sql.exec<Record<string, SqlStorageValue>>(
-      `SELECT ${columns.map(quoteIdentifier).join(", ")} FROM ${quoteIdentifier(
-        table,
-      )}`,
-    ),
-  ];
-  const normalizedRows = new Map(
-    rows.map((row) => {
-      const normalized = Object.fromEntries(
-        columns.map((column) => [column, syncParamFromStorageValue(row[column])]),
-      );
-      return [rowKey(table, normalized), normalized];
-    }),
-  );
-  return { columns, rows: normalizedRows };
-}
-
-function diffSyncTable(
-  table: SyncBootstrapTable,
-  before: SyncTableSnapshot,
-  after: SyncTableSnapshot,
-): SqlStatementSyncPayload[] {
-  const statements: SqlStatementSyncPayload[] = [];
-  const deletedKeys = [...before.rows.keys()]
-    .filter((key) => !after.rows.has(key))
-    .sort();
-  for (const key of deletedKeys) {
-    statements.push(buildDeleteSnapshotStatement(table, before.rows.get(key)!));
-  }
-
-  const changedKeys = [...after.rows.keys()]
-    .filter((key) => {
-      const previous = before.rows.get(key);
-      const next = after.rows.get(key);
-      return !previous || JSON.stringify(previous) !== JSON.stringify(next);
-    })
-    .sort();
-  for (const key of changedKeys) {
-    statements.push(
-      buildUpsertSnapshotStatement(table, after.rows.get(key)!, after.columns),
-    );
-  }
-  return statements;
-}
-
-function readSyncTableColumns(
-  sql: DurableSql,
-  table: SyncBootstrapTable,
-): string[] {
-  return [
-    ...sql.exec<{ name: string }>(
-      `PRAGMA table_info(${quoteIdentifier(table)})`,
-    ),
-  ].map((row) => row.name);
-}
-
-function buildDeleteSnapshotStatement(
-  table: SyncBootstrapTable,
-  row: SnapshotRow,
-): SqlStatementSyncPayload {
-  const primaryKeys = SYNC_PRIMARY_KEYS[table];
-  return {
-    sql: `DELETE FROM ${table} WHERE ${primaryKeys
-      .map((column) => `${column} = ?`)
-      .join(" AND ")}`,
-    params: primaryKeys.map((column) => row[column] ?? null),
-  };
-}
-
-function buildUpsertSnapshotStatement(
-  table: SyncBootstrapTable,
-  row: SnapshotRow,
-  columns: readonly string[],
-): SqlStatementSyncPayload {
-  return {
-    sql: `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns
-      .map(() => "?")
-      .join(", ")})${upsertClause(table, columns)}`,
-    params: columns.map((column) => row[column] ?? null),
-  };
-}
-
-function rowKey(table: SyncBootstrapTable, row: SnapshotRow): string {
-  return JSON.stringify(SYNC_PRIMARY_KEYS[table].map((column) => row[column]));
-}
-
-function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replaceAll('"', '""')}"`;
-}
-
-function syncParamFromStorageValue(value: SqlStorageValue | undefined): SqlParam {
-  if (value == null) return null;
-  if (value instanceof ArrayBuffer) {
-    throw new SyncSqlValidationError("SQL op cannot sync binary values");
-  }
-  return value;
-}
-
-function execRows(
-  sql: DurableSql,
-  statement: SqlStatementSyncPayload,
-  trace: { env: Env; userId: string },
-): unknown[][] {
-  return traceSqlStorageExecution(
-    trace.env,
-    { db: "user-db", userId: trace.userId, source: "cloud-mutation" },
-    statement.sql,
-    statement.params,
-    () => {
-      const rows: unknown[][] = [];
-      for (const row of sql.exec(statement.sql, ...statement.params)) {
-        rows.push(Object.values(row as Record<string, unknown>));
+function sqlGuardTokens(statement: string): string[] {
+  const tokens: string[] = [];
+  let index = 0;
+  while (index < statement.length) {
+    const char = statement[index]!;
+    const next = statement[index + 1];
+    if (/\s/.test(char)) {
+      index += 1;
+      continue;
+    }
+    if (char === "-" && next === "-") {
+      index += 2;
+      while (index < statement.length && statement[index] !== "\n") index += 1;
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      const end = statement.indexOf("*/", index + 2);
+      if (end < 0) throw new Error("Unterminated SQL comment");
+      index = end + 2;
+      continue;
+    }
+    if (char === "'") {
+      index += 1;
+      while (index < statement.length) {
+        if (statement[index] !== "'") {
+          index += 1;
+          continue;
+        }
+        if (statement[index + 1] === "'") {
+          index += 2;
+          continue;
+        }
+        index += 1;
+        break;
       }
-      return rows;
-    },
-  );
+      continue;
+    }
+    if (char === '"' || char === "`" || char === "[") {
+      const closing = char === "[" ? "]" : char;
+      let value = "";
+      index += 1;
+      while (index < statement.length && statement[index] !== closing) {
+        value += statement[index];
+        index += 1;
+      }
+      if (statement[index] !== closing) throw new Error("Unterminated SQL identifier");
+      tokens.push(`${QUOTED_IDENTIFIER_PREFIX}${value.toLowerCase()}`);
+      index += 1;
+      continue;
+    }
+    if (/[A-Za-z0-9_$]/.test(char)) {
+      const start = index;
+      while (index < statement.length && /[A-Za-z0-9_$]/.test(statement[index]!)) {
+        index += 1;
+      }
+      tokens.push(statement.slice(start, index).toLowerCase());
+      continue;
+    }
+    if (char === ";") tokens.push(char);
+    index += 1;
+  }
+  return tokens;
 }
 
-function findOpById(sql: DurableSql, opId: string): SequencedSyncOp | null {
-  const rows = [
-    ...sql.exec<OplogRow>(
-      `SELECT seq, op_id, client_id, entity, entity_id, kind, payload, payload_hash, parent_hash, hash, hlc, applied, created_at
-       FROM user_oplog
-       WHERE op_id = ?
-       LIMIT 1`,
-      opId,
-    ),
-  ];
-  return rows[0] ? rowToSequencedOp(rows[0]) : null;
-}
-
-function getSyncMeta(sql: DurableSql, key: string): string {
-  ensureUserOplogTables(sql);
-  const rows = [
-    ...sql.exec<{ value: string }>(
-      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
-      key,
-    ),
-  ];
-  return rows[0]?.value ?? "";
-}
-
-function parseNonNegativeInt(raw: string, fallback: number): number {
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
-}
-
-function readNonNegativeIntEnv(
-  env: Env,
-  key: string,
-  fallback: number,
-): number {
-  const raw = (env as unknown as Record<string, unknown>)[key];
-  if (typeof raw !== "string" || raw.trim() === "") return fallback;
-  return parseNonNegativeInt(raw, fallback);
-}
-
-function getSyncMetaNumber(sql: DurableSql, key: string): number {
-  return parseNonNegativeInt(getSyncMeta(sql, key), 0);
-}
-
-function setSyncMeta(sql: DurableSql, key: string, value: string): void {
-  ensureUserOplogTables(sql);
-  sql.exec(
-    `INSERT INTO sync_meta (key, value)
-     VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    key,
-    value,
-  );
-}
-
-function syncOplogRetentionTail(env: Env): number {
-  return readNonNegativeIntEnv(
-    env,
-    "SYNC_OPLOG_RETENTION_TAIL",
-    DEFAULT_USER_OPLOG_RETENTION_TAIL,
-  );
-}
-
-export function syncPullMaxDiffOps(env: Env): number {
-  return readNonNegativeIntEnv(
-    env,
-    "SYNC_PULL_MAX_DIFF_OPS",
-    DEFAULT_SYNC_PULL_MAX_DIFF_OPS,
-  );
-}
-
-// The pull endpoint ships an op diff up to this many ops; past it, a
-// bootstrap dump is cheaper than replaying the tail. Coupled with the
-// retention tail above — the diff should never need to exceed it.
-export function shouldServeSyncPullDump(
-  opCount: number,
-  maxDiffOps = DEFAULT_SYNC_PULL_MAX_DIFF_OPS,
-): boolean {
-  return opCount > maxDiffOps;
-}
-
-function rowToSequencedOp(row: OplogRow): SequencedSyncOp {
-  return SequencedSyncOpSchema.parse({
-    seq: row.seq,
-    opId: row.op_id,
-    clientId: row.client_id,
-    entity: row.entity,
-    entityId: row.entity_id,
-    kind: row.kind,
-    payload: row.payload ? JSON.parse(row.payload) : {},
-    payloadHash: row.payload_hash,
-    parentHash: row.parent_hash,
-    hash: row.hash,
-    ...(row.hlc ? { hlc: row.hlc } : {}),
-    createdAt: new Date(row.created_at).toISOString(),
-    applied: row.applied === 1,
-  });
-}
-
-async function applySqlOp(
-  durableSql: DurableSql,
-  statements: Array<{
-    sql: string;
-    params: Array<string | number | boolean | null>;
-  }>,
-  context: SyncSqlOpLogContext,
-): Promise<{ statements: number; rows: unknown[][] }> {
-  const rows: unknown[][] = [];
-  for (const [statementIndex, statement] of statements.entries()) {
-    try {
-      assertSyncSqlAllowed(durableSql, statement);
-      const statementRows = traceSqlStorageExecution(
-        context.env,
-        { db: "user-db", userId: context.userId, source: "sync-push" },
-        statement.sql,
-        statement.params,
-        () => {
-          const out: unknown[][] = [];
-          for (const row of durableSql.exec(statement.sql, ...statement.params)) {
-            out.push(Object.values(row as Record<string, unknown>));
-          }
-          return out;
-        },
-      );
-      rows.push(...statementRows);
-    } catch (error) {
-      const failure: SyncSqlStatementFailure = {
-        statementIndex,
-        sql: interpolateSqlForLog(statement.sql, statement.params),
-      };
-      logSyncSqlStatementFailure({ context, failure, error });
-      markSyncSqlStatementFailure(error, failure);
-      throw error;
+function writtenTables(tokens: readonly string[]): Set<string> {
+  const tables = new Set<string>();
+  const addCandidate = (start: number) => {
+    for (let index = start; index < Math.min(tokens.length, start + 2); index += 1) {
+      const token = sqlIdentifier(tokens[index]!);
+      if (PROTECTED_ENTITY_TABLES.has(token) || PROTECTED_SYNC_TABLES.has(token)) {
+        tables.add(token);
+        return;
+      }
+    }
+  };
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === "insert" || token === "replace") {
+      let cursor = index + 1;
+      if (tokens[cursor] === "or") cursor += 2;
+      if (tokens[cursor] === "into") addCandidate(cursor + 1);
+    } else if (token === "update") {
+      let cursor = index + 1;
+      if (tokens[cursor] === "or") cursor += 2;
+      addCandidate(cursor);
+    } else if (token === "delete" && tokens[index + 1] === "from") {
+      addCandidate(index + 2);
     }
   }
-  return { statements: statements.length, rows };
+  return tables;
 }
 
-export interface SyncSqlStatementFailure {
-  statementIndex: number;
-  sql: string;
+interface SqlWriteInspection {
+  tokens: string[];
+  writes: Set<string>;
+  entityWrites: SyncEntityName[];
 }
 
-// Stamp the failing statement onto the thrown error so op-level handlers
-// (sync-push "op rejected" logging) can report which SQL broke without
-// re-threading the statement list. `sql` carries the interpolated,
-// replayable statement (params joined in).
-function markSyncSqlStatementFailure(
-  error: unknown,
-  failure: SyncSqlStatementFailure,
-): void {
-  if (!error || typeof error !== "object") return;
-  (error as Record<string, unknown>).syncSqlStatementFailure = failure;
+function inspectSqlWrite(statement: string): SqlWriteInspection {
+  const tokens = sqlGuardTokens(statement);
+  const writes = writtenTables(tokens);
+  if ([...writes].some((table) => PROTECTED_SYNC_TABLES.has(table))) {
+    throw new Error("Direct sync metadata writes are forbidden");
+  }
+  const mentionsProtected = tokens.some(
+    (token) => {
+      const identifier = sqlIdentifier(token);
+      return (
+        PROTECTED_ENTITY_TABLES.has(identifier) ||
+        PROTECTED_SYNC_TABLES.has(identifier)
+      );
+    },
+  );
+  const schemaMutation = tokens.some((token) =>
+    ["alter", "attach", "create", "detach", "drop", "reindex", "vacuum"].includes(token),
+  );
+  if (mentionsProtected && schemaMutation) {
+    throw new Error("Protected table schema writes are forbidden");
+  }
+  if (
+    tokens.includes("pragma") &&
+    tokens.some((token) => sqlIdentifier(token) === "writable_schema")
+  ) {
+    throw new Error("Writable SQLite schema access is forbidden");
+  }
+  return {
+    tokens,
+    writes,
+    entityWrites: [...writes].filter((table): table is SyncEntityName =>
+      PROTECTED_ENTITY_TABLES.has(table),
+    ),
+  };
 }
 
-export function syncSqlStatementFailureOf(
-  error: unknown,
-): SyncSqlStatementFailure | undefined {
-  if (!error || typeof error !== "object") return undefined;
-  const failure = (error as Record<string, unknown>).syncSqlStatementFailure;
-  if (!failure || typeof failure !== "object") return undefined;
-  const { statementIndex, sql } = failure as Partial<SyncSqlStatementFailure>;
-  return typeof statementIndex === "number" && typeof sql === "string"
-    ? { statementIndex, sql }
-    : undefined;
+export interface UserSqlResult {
+  rows: unknown[][];
+  head: number;
 }
 
-function logSyncSqlStatementFailure(params: {
-  context: SyncSqlOpLogContext;
-  failure: SyncSqlStatementFailure;
-  error: unknown;
-}): void {
-  log.warn("sync-sql", "statement failed", {
-    userId: params.context.userId,
-    opId: params.context.opId,
-    clientId: params.context.clientId,
-    statementIndex: params.failure.statementIndex,
-    sql: params.failure.sql,
-    error: errorMessage(params.error),
+// Generic UserData SQL is intentionally unable to mutate synchronized tables.
+// Repositories use executeEntitySqlBatch so actual RETURNING rows explicitly
+// define the transaction footprint.
+export async function executeUserSql(params: {
+  storage: DurableObjectStorage;
+  statement: string;
+  values?: readonly SqlValue[];
+}): Promise<UserSqlResult> {
+  const inspection = inspectSqlWrite(params.statement);
+  if (inspection.entityWrites.length > 0) {
+    throw new Error(
+      "Synchronized entity writes require an explicit entity transaction",
+    );
+  }
+  return params.storage.transaction(async () => {
+    const sql = params.storage.sql;
+    const cursor = sql.exec<Record<string, SqlStorageValue>>(
+      params.statement,
+      ...(params.values ?? []),
+    );
+    const resultRows: unknown[][] = [];
+    for (const row of cursor) resultRows.push(Object.values(row));
+    return { rows: resultRows, head: getEntitySyncHead(sql) };
   });
+}
+
+export async function executeEntitySqlBatch(params: {
+  storage: DurableObjectStorage;
+  operations: readonly EntitySqlOperation[];
+}): Promise<EntitySqlBatchExecution> {
+  const execution = await withEntitySyncTransaction({
+    storage: params.storage,
+    run({ sql, record, recordRows }) {
+      const results: Array<{ rows: unknown[][] }> = [];
+      for (const operation of params.operations) {
+        const inspection = inspectSqlWrite(operation.statement);
+        if (inspection.tokens.includes(";")) {
+          throw new Error(
+            "Entity transactions require one SQL statement per operation",
+          );
+        }
+        if (
+          inspection.entityWrites.length !== 1 ||
+          inspection.entityWrites[0] !== operation.entity
+        ) {
+          throw new Error(
+            `Entity transaction for ${operation.entity} must write only that synchronized table`,
+          );
+        }
+        const writeIndex = inspection.tokens.findIndex((token) =>
+          ["delete", "insert", "replace", "update"].includes(token),
+        );
+        const returningIndex = inspection.tokens.lastIndexOf("returning");
+        if (
+          writeIndex < 0 ||
+          returningIndex <= writeIndex ||
+          returningIndex === inspection.tokens.length - 1
+        ) {
+          throw new Error(
+            `Entity writer for ${operation.entity} must use RETURNING primary keys`,
+          );
+        }
+
+        const returnedRows = [
+          ...sql.exec<Record<string, SqlStorageValue>>(
+            operation.statement,
+            ...(operation.values ?? []),
+          ),
+        ];
+        recordRows(operation.entity, returnedRows);
+        // Key-changing UPDATEs explicitly provide the old identities. Only
+        // record them when RETURNING proves that the statement affected rows.
+        if (returnedRows.length > 0) {
+          for (const key of operation.previousKeys ?? []) {
+            record(SyncEntityRefSchema.parse({ entity: operation.entity, key }));
+          }
+          for (const row of returnedRows) {
+            if (!operation.previousKeyFromReturned) continue;
+            const key = operation.previousKeyFromReturned.map((part) => {
+              if ("value" in part) return part.value;
+              const value = row[part.column];
+              if (typeof value !== "string") {
+                throw new Error(
+                  `Entity writer did not return previous-key source ${part.column}`,
+                );
+              }
+              return value;
+            });
+            record(
+              SyncEntityRefSchema.parse({ entity: operation.entity, key }),
+            );
+          }
+        }
+        results.push({ rows: returnedRows.map((row) => Object.values(row)) });
+      }
+      return results;
+    },
+  });
+  return {
+    results: execution.value,
+    published: execution.published,
+    head: execution.head,
+  };
 }

@@ -9,6 +9,7 @@ import * as commentService from "../services/comment";
 import * as notificationService from "../services/notification";
 import * as taskService from "../services/task";
 import type { UserDb } from "./user-db";
+import { deriveStableEntityId } from "./stable-entity-id";
 
 // Match `@<token>` where token is the DB-owner's user id (UUID-ish).
 // Per-user D1 has exactly one human (the owner), so a mention IS a
@@ -20,6 +21,7 @@ function mentionsOwner(text: string, ownerUserId: string): boolean {
 
 export interface PostAgentCommentParams {
   taskId: string;
+  commentId?: string;
   /** Author — the agent's (bot) user id. */
   agentId: string;
   agentTaskId?: string;
@@ -58,6 +60,7 @@ export async function postAgentComment(
   if (!task) return { ok: false, reason: "task-not-found" };
 
   const comment = (await commentService.createComment(db, {
+    id: params.commentId,
     taskId: params.taskId,
     userId: params.agentId,
     text,
@@ -108,6 +111,7 @@ export async function postAgentComment(
   const preview = text.slice(0, 200);
   const agentName = author?.name ?? "Agent";
   await notificationService.createNotification(db, {
+    id: await deriveStableEntityId("agent-comment-notification", comment.id),
     kind: "agent_comment",
     taskId: params.taskId,
     entityId: comment.id,
@@ -121,6 +125,7 @@ export async function postAgentComment(
   });
   if (mentionsOwner(text, params.ownerUserId)) {
     await notificationService.createNotification(db, {
+      id: await deriveStableEntityId("mention-notification", comment.id),
       kind: "mention",
       taskId: params.taskId,
       entityId: comment.id,

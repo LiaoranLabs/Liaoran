@@ -26,7 +26,6 @@ import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { taskAttentionMarker } from "@/lib/diagnostics";
 import { useI18n } from "@/lib/i18n";
-import { buildMarkDonePatch } from "@/lib/recurring-task";
 import { dueDateTone, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import {
@@ -312,11 +311,8 @@ export function TaskItem({
         type="button"
         onClick={(e) => {
           stop(e);
-          // Recurring tasks bump on done — mirror the server so the
-          // optimistic UI doesn't flash `done` first. Toggling a
-          // completed task back works as before (inbox).
           optimisticPatch(
-            isDone ? { status: "inbox" as const } : buildMarkDonePatch(task),
+            isDone ? { status: "inbox" as const } : { status: "done" as const },
           );
         }}
         className={cn(

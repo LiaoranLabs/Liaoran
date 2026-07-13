@@ -15,7 +15,7 @@ import {
 } from "../src/lib/billing/plan-features";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
+import { getUserDb, runEntityWrite } from "../src/lib/user-db";
 
 const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
 const PERIOD_END = new Date("2026-07-01T00:00:00.000Z");
@@ -59,7 +59,13 @@ async function seedTasks(
     kind: "user",
   }));
   for (let i = 0; i < rows.length; i += 20) {
-    await db.insert(schema.tasks).values(rows.slice(i, i + 20));
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .insert(schema.tasks)
+        .values(rows.slice(i, i + 20))
+        .returning({ id: schema.tasks.id }),
+    });
   }
 }
 
@@ -68,10 +74,16 @@ async function seedProjects(
   count: number,
 ) {
   for (let i = 0; i < count; i += 1) {
-    await db.insert(schema.projects).values({
-      id: crypto.randomUUID(),
-      name: `Project ${i}`,
-      status: "active",
+    await runEntityWrite(db, {
+      entity: "projects",
+      statement: db
+        .insert(schema.projects)
+        .values({
+          id: crypto.randomUUID(),
+          name: `Project ${i}`,
+          status: "active",
+        })
+        .returning({ id: schema.projects.id }),
     });
   }
 }
@@ -123,11 +135,17 @@ describe("billing plan features", () => {
   it("allows idempotent task-create replays at the Free task limit", async () => {
     const { userId, db } = await provisionBillingUser("free");
     const existingTaskId = crypto.randomUUID();
-    await db.insert(schema.tasks).values({
-      id: existingTaskId,
-      title: "Existing task",
-      status: "inbox",
-      kind: "user",
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .insert(schema.tasks)
+        .values({
+          id: existingTaskId,
+          title: "Existing task",
+          status: "inbox",
+          kind: "user",
+        })
+        .returning({ id: schema.tasks.id }),
     });
     await seedTasks(db, 299);
 

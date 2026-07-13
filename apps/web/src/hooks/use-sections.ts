@@ -1,6 +1,7 @@
 import {
+  archiveLocalSection,
   createLocalSection,
-  deleteLocalSection,
+  unarchiveLocalSection,
   updateLocalSection,
   type Section,
 } from "@liaoran/shared";
@@ -51,11 +52,10 @@ interface ArchiveSectionVars {
   projectId: string;
 }
 
-// Local-first archive is currently a delete op for the section row.
 export const useArchiveSection = () =>
   useLocalMutation<ArchiveSectionVars>({
     run: async (vars) => {
-      await deleteLocalSection(localFirstClient, vars.sectionId);
+      await archiveLocalSection(localFirstClient, vars.sectionId);
     },
     errorToast: "Couldn't archive section.",
   });
@@ -70,12 +70,9 @@ interface UnarchiveSectionVars {
 // their pre-archive status. The user un-archives individual tasks
 // from the archived task view if needed.
 export const useUnarchiveSection = () =>
-  useLocalMutation<UnarchiveSectionVars, Section>({
+  useLocalMutation<UnarchiveSectionVars>({
     run: async ({ sectionId }) => {
-      return updateLocalSection(localFirstClient, sectionId, {
-        archivedAt: null,
-        updatedAt: new Date(),
-      });
+      await unarchiveLocalSection(localFirstClient, sectionId);
     },
     errorToast: "Couldn't un-archive section.",
   });

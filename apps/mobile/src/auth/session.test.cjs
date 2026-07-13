@@ -10,7 +10,7 @@ const mobileRoot = resolve(__dirname, "../..");
 function loadSession({
   calls = [],
   meId = "user-1",
-  refreshLocalData = async () => calls.push("local.refresh"),
+  getMe = async () => ({ id: meId }),
   storedUserId = null,
   exchangeSessionForAccessToken = async (token) => {
     calls.push(`exchange:${token}`);
@@ -37,7 +37,7 @@ function loadSession({
           api: {
             get: async (path) => {
               calls.push(`api.get:${path}`);
-              return { id: meId };
+              return getMe();
             },
           },
         };
@@ -57,16 +57,10 @@ function loadSession({
       }
       if (request === "../offline/runtime") {
         return {
+          bindOfflineUser: async (userId) =>
+            calls.push(`offline.bind:${userId}`),
           clearOfflineState: async () => calls.push("offline.clear"),
         };
-      }
-      if (request === "@liaoran/shared") {
-        return {
-          refreshLocalData,
-        };
-      }
-      if (request === "../lib/local-first") {
-        return { localFirstClient: {} };
       }
       if (request === "../lib/push-token-registration") {
         return {
@@ -115,42 +109,17 @@ test("applySession registers remote push after storing the access JWT", async ()
   );
 });
 
-test("applySession refreshes local sync data after storing the access JWT", async () => {
+test("applySession delegates initial reconciliation to the bound offline runtime", async () => {
   const calls = [];
   const { applySession } = loadSession({ calls });
 
   await applySession("session-token");
 
-  const accessTokenIndex = calls.indexOf("access.set:access-token");
-  const refreshIndex = calls.indexOf("local.refresh");
-  assert.ok(accessTokenIndex < refreshIndex);
+  assert.ok(calls.includes("offline.bind:user-1"));
+  assert.ok(!calls.includes("local.refresh"));
 });
 
-test("applySession does not wait for local sync refresh before resolving", async () => {
-  const calls = [];
-  const { applySession } = loadSession({
-    calls,
-    refreshLocalData: () => {
-      calls.push("local.refresh");
-      return new Promise(() => undefined);
-    },
-  });
-
-  const result = await Promise.race([
-    applySession("session-token").then(() => "resolved"),
-    new Promise((resolve) => setImmediate(() => resolve("pending"))),
-  ]);
-
-  assert.equal(result, "resolved");
-  assert.deepEqual(calls.slice(0, 3), [
-    "exchange:session-token",
-    "access.set:access-token",
-    "push.register",
-  ]);
-  assert.ok(calls.includes("local.refresh"));
-});
-
-test("applySession purges device offline state when a different user signs in", async () => {
+test("applySession binds the account-specific replica when a different user signs in", async () => {
   const calls = [];
   const { applySession } = loadSession({
     calls,
@@ -160,16 +129,13 @@ test("applySession purges device offline state when a different user signs in", 
 
   await applySession("session-token");
 
-  assert.ok(calls.includes("offline.clear"), "offline state purged");
+  assert.ok(calls.includes("offline.bind:user-B"));
+  assert.ok(!calls.includes("offline.clear"), "other account replica is preserved");
   assert.ok(calls.includes("store.set:liaoran-offline-last-user=user-B"));
-  // Purge must land before the authenticated refresh repopulates local data.
-  assert.ok(
-    calls.indexOf("offline.clear") <
-      calls.indexOf("local.refresh"),
-  );
+  assert.ok(!calls.includes("local.refresh"));
 });
 
-test("applySession keeps offline state when the same user re-authenticates", async () => {
+test("applySession rebinds the same account without clearing its offline state", async () => {
   const calls = [];
   const { applySession } = loadSession({
     calls,
@@ -179,6 +145,7 @@ test("applySession keeps offline state when the same user re-authenticates", asy
 
   await applySession("session-token");
 
+  assert.ok(calls.includes("offline.bind:user-A"));
   assert.ok(!calls.includes("offline.clear"), "queued offline work survives");
 });
 
@@ -188,8 +155,25 @@ test("applySession records the first user without purging", async () => {
 
   await applySession("session-token");
 
+  assert.ok(calls.includes("offline.bind:user-A"));
   assert.ok(!calls.includes("offline.clear"));
   assert.ok(calls.includes("store.set:liaoran-offline-last-user=user-A"));
+});
+
+test("applySession binds the last account replica during an offline restart", async () => {
+  const calls = [];
+  const { applySession } = loadSession({
+    calls,
+    storedUserId: "user-A",
+    getMe: async () => {
+      throw new Error("offline");
+    },
+  });
+
+  await applySession("session-token");
+
+  assert.ok(calls.includes("offline.bind:user-A"));
+  assert.ok(!calls.some((call) => call.includes("anonymous")));
 });
 
 test("clearLocalSessionData clears auth tokens, offline owner marker, and offline data", async () => {

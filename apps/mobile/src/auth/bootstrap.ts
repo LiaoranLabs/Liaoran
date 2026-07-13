@@ -7,7 +7,10 @@ export async function resolveInitialAccessToken(
   platform: string = Platform.OS,
 ): Promise<string | null> {
   const accessToken = await tokens.getAccessToken();
-  if (accessToken) return accessToken;
+  if (accessToken) {
+    await applyAccessToken(accessToken);
+    return accessToken;
+  }
   if (platform !== "web") return null;
 
   const cookieAccessToken = await fetchCookieAccessToken();

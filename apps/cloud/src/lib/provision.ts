@@ -1,13 +1,12 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import * as control from "../db/control/schema";
-import * as userSchema from "../db/user/schema";
 import * as agentService from "../services/agent";
 import { createDefaultFreeEntitlement } from "./billing/entitlements";
 import type { UserDataManager } from "./user-data-manager";
 import { log } from "./log";
 import { DEFAULT_PERSONAS } from "./personas";
+import { createUserDbProxy } from "./user-db";
 import { ensureUserDbCurrent } from "./user-migrations";
 
 export type ProvisionInput = {
@@ -58,14 +57,11 @@ export async function provisionUser(
   // Best-effort: if seeding fails the rest of provisioning still
   // succeeds and the user can open Agents → Add to recover.
   try {
-    const userDb = proxyDrizzle(
-      async (sql, params, method) => {
-        const { rows } = await userData.query(input.userId, sql, params);
-        if (method === "get") return { rows: rows[0] ?? [] };
-        return { rows };
-      },
-      { schema: userSchema },
-    );
+    const userDb = createUserDbProxy({
+      query: (sql, params) => userData.query(input.userId, sql, params),
+      entityBatch: (operations) =>
+        userData.entityBatch(input.userId, operations),
+    });
     await agentService.upsertHumanAgent(userDb, {
       id: input.userId,
       name: input.name,

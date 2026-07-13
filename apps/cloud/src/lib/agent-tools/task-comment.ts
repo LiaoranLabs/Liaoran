@@ -9,6 +9,7 @@ import {
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import { postAgentComment } from "../agent-comment";
+import { deriveStableEntityId } from "../stable-entity-id";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -35,7 +36,7 @@ export function createTaskCommentTool(deps: ToolDeps) {
     description:
       "Post a comment on a GTD task. Use to reply to the human, flag something the description can't carry, or hand off context to another agent.",
     inputSchema: jsonSchema<Args>(Parameters),
-    execute: async (args) => {
+    execute: async (args, { toolCallId }) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
         return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";
       }
@@ -49,6 +50,11 @@ export function createTaskCommentTool(deps: ToolDeps) {
         deps.db,
         {
           taskId,
+          commentId: await deriveStableEntityId(
+            "agent-comment",
+            deps.agentTaskId,
+            toolCallId,
+          ),
           agentId: deps.agentId,
           agentTaskId: deps.agentTaskId,
           linkCommentToRun: deps.linkCommentsToRun,

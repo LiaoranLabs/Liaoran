@@ -13,6 +13,7 @@ import {
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import { assertCanCreateTask } from "../billing/plan-features";
+import { deriveStableEntityId } from "../stable-entity-id";
 import * as taskService from "../../services/task";
 import type { ToolDeps } from "./types";
 
@@ -52,7 +53,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
     description:
       "Create a new GTD task. Defaults to a subtask of your current task, inheriting its project. Use to break work into smaller pieces or capture follow-ups.",
     inputSchema: jsonSchema<Args>(Parameters),
-    execute: async (args) => {
+    execute: async (args, { toolCallId }) => {
       await assertCanCreateTask({
         env: deps.billingEnv,
         controlDb: deps.controlDb,
@@ -70,6 +71,11 @@ export function createTaskCreateTool(deps: ToolDeps) {
       const task = await taskService.createTask(
         deps.db,
         {
+          id: await deriveStableEntityId(
+            "agent-task-create",
+            deps.agentTaskId,
+            toolCallId,
+          ),
           title: args.title,
           description: args.description ?? null,
           status: args.status ?? "inbox",

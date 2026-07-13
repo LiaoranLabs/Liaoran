@@ -62,7 +62,7 @@ function AuthRouteGate() {
   }, [publicRoute]);
 
   useEffect(() => {
-    if (publicRoute) return;
+    if (publicRoute || auth.status === "signed-in") return;
 
     let cancelled = false;
     void resolveInitialAccessToken()
@@ -78,7 +78,7 @@ function AuthRouteGate() {
     return () => {
       cancelled = true;
     };
-  }, [publicRoute, routeKey]);
+  }, [auth.status, publicRoute, routeKey]);
 
   useEffect(() => {
     if (decision !== "redirect-login") {

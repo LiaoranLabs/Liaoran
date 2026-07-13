@@ -40,7 +40,7 @@ describe("syncRouter", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ops: [] }),
+        body: JSON.stringify({ schemaVersion: "6", changes: [] }),
       },
       env,
     );
@@ -51,6 +51,25 @@ describe("syncRouter", () => {
       "user-sync-route",
     );
     expect(new URL(calls[0]?.url ?? "").pathname).toBe("/sync/push");
+  });
+
+  it("rejects an oversized push before forwarding it to UserData", async () => {
+    const app = new Hono<{ Bindings: Env }>();
+    app.route("/api/sync", syncRouter);
+    const { calls, env } = createEnv();
+
+    const res = await app.request(
+      "/api/sync/push",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "x".repeat(1_000_001),
+      },
+      env,
+    );
+
+    expect(res.status).toBe(413);
+    expect(calls).toHaveLength(0);
   });
 
   it("proxies pull with since to the user's UserData", async () => {
@@ -94,7 +113,7 @@ describe("syncRouter", () => {
     );
   });
 
-  it("proxies local bootstrap dump reads to the user's UserData", async () => {
+  it("does not expose the removed SQL bootstrap dump route", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
@@ -105,11 +124,7 @@ describe("syncRouter", () => {
       env,
     );
 
-    expect(res.status).toBe(200);
-    const url = new URL(calls[0]?.url ?? "");
-    expect(url.pathname).toBe("/sync/bootstrap/dump");
-    expect(url.searchParams.get("key")).toBe(
-      "sync:bootstrap:dump:0:abc",
-    );
+    expect(res.status).toBe(404);
+    expect(calls).toHaveLength(0);
   });
 });

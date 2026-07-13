@@ -14,13 +14,14 @@
  * one click after the walkthrough.
  */
 
-import { buildClientSyncOp, type SqlParam } from "@liaoran/shared";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
 import type { UserData } from "../user-data";
-import { submitUserOp } from "../lib/user-data";
-import type { UserDb as Db } from "../lib/user-db";
+import {
+  runEntitySyncTransaction,
+  type UserDb as Db,
+} from "../lib/user-db";
 
 /** Internal marker label, kind="label". */
 const SAMPLE_LABEL = "sample";
@@ -70,22 +71,6 @@ async function listSampleTaskIds(db: Db): Promise<string[]> {
   return rows.map((r: { taskId: string }) => r.taskId);
 }
 
-async function submitSampleInboxSqlOp(
-  userData: DurableObjectNamespace<UserData>,
-  userId: string,
-  statements: Array<{ sql: string; params: SqlParam[] }>,
-): Promise<void> {
-  await submitUserOp(userData, userId, await buildClientSyncOp({
-    opId: crypto.randomUUID(),
-    clientId: "cloud",
-    entity: "sql",
-    entityId: "user-db",
-    kind: "exec",
-    payload: { statements },
-    createdAt: new Date().toISOString(),
-  }));
-}
-
 /**
  * Seed the canonical 5 sample inbox items. Idempotent: if any sample
  * tasks already exist for this user's UserData SQLite store,
@@ -93,8 +78,8 @@ async function submitSampleInboxSqlOp(
  */
 export async function seedSampleInbox(
   db: Db,
-  userData: DurableObjectNamespace<UserData>,
-  userId: string,
+  _userData: DurableObjectNamespace<UserData>,
+  _userId: string,
 ): Promise<{ created: boolean; taskIds: string[] }> {
   const existing = await listSampleTaskIds(db);
   if (existing.length > 0) {
@@ -109,42 +94,57 @@ export async function seedSampleInbox(
   const baseMs = Date.now();
   const labelTimestamp = new Date(baseMs).toISOString();
   const newIds: string[] = [];
-  const statements: Array<{ sql: string; params: SqlParam[] }> = [
-    {
-      sql: "INSERT INTO labels (name, kind, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(name) DO NOTHING",
-      params: [
-        SAMPLE_LABEL,
-        "label",
-        "#64748b",
-        labelTimestamp,
-        labelTimestamp,
-      ],
-    },
-  ];
+  const taskRows: Array<typeof schema.tasks.$inferInsert> = [];
   for (let i = 0; i < SAMPLE_ITEMS.length; i++) {
     const item = SAMPLE_ITEMS[i]!;
     const number = i + 1;
     const createdAt = new Date(baseMs - i * 1000).toISOString();
     const id = crypto.randomUUID();
-    statements.push({
-      sql: "INSERT INTO tasks (id, title, description, status, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      params: [
-        id,
-        `${number}. ${item.title}`,
-        item.description,
-        "inbox",
-        "user",
-        createdAt,
-        createdAt,
-      ],
+    taskRows.push({
+      id,
+      title: `${number}. ${item.title}`,
+      description: item.description,
+      status: "inbox",
+      kind: "user",
+      createdAt,
+      updatedAt: createdAt,
     });
     newIds.push(id);
-    statements.push({
-      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?) ON CONFLICT(task_id, label_name) DO NOTHING",
-      params: [id, SAMPLE_LABEL],
-    });
   }
-  await submitSampleInboxSqlOp(userData, userId, statements);
+  await runEntitySyncTransaction(db, [
+    {
+      entity: "labels",
+      statement: db
+        .insert(schema.labels)
+        .values({
+          name: SAMPLE_LABEL,
+          kind: "label",
+          color: "#64748b",
+          createdAt: labelTimestamp,
+          updatedAt: labelTimestamp,
+        })
+        .onConflictDoNothing()
+        .returning({ name: schema.labels.name }),
+    },
+    {
+      entity: "tasks",
+      statement: db
+        .insert(schema.tasks)
+        .values(taskRows)
+        .returning({ id: schema.tasks.id }),
+    },
+    {
+      entity: "task_labels",
+      statement: db
+        .insert(schema.taskLabels)
+        .values(newIds.map((taskId) => ({ taskId, labelName: SAMPLE_LABEL })))
+        .onConflictDoNothing()
+        .returning({
+          taskId: schema.taskLabels.taskId,
+          labelName: schema.taskLabels.labelName,
+        }),
+    },
+  ]);
   return { created: true, taskIds: newIds };
 }
 
@@ -155,22 +155,36 @@ export async function seedSampleInbox(
  */
 export async function clearSampleInbox(
   db: Db,
-  userData: DurableObjectNamespace<UserData>,
-  userId: string,
+  _userData: DurableObjectNamespace<UserData>,
+  _userId: string,
 ): Promise<{ deleted: number }> {
   const taskIds = await listSampleTaskIds(db);
   if (taskIds.length === 0) return { deleted: 0 };
 
-  const placeholders = taskIds.map(() => "?").join(", ");
   const now = new Date().toISOString();
-  await submitSampleInboxSqlOp(userData, userId, [
+  await runEntitySyncTransaction(db, [
     {
-      sql: `DELETE FROM task_labels WHERE label_name = ? AND task_id IN (${placeholders})`,
-      params: [SAMPLE_LABEL, ...taskIds],
+      entity: "task_labels",
+      statement: db
+        .delete(schema.taskLabels)
+        .where(
+          and(
+            eq(schema.taskLabels.labelName, SAMPLE_LABEL),
+            inArray(schema.taskLabels.taskId, taskIds),
+          ),
+        )
+        .returning({
+          taskId: schema.taskLabels.taskId,
+          labelName: schema.taskLabels.labelName,
+        }),
     },
     {
-      sql: `UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id IN (${placeholders})`,
-      params: [now, now, ...taskIds],
+      entity: "tasks",
+      statement: db
+        .update(schema.tasks)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(inArray(schema.tasks.id, taskIds))
+        .returning({ id: schema.tasks.id }),
     },
   ]);
   return { deleted: taskIds.length };

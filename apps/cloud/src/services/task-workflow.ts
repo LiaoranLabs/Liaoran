@@ -15,7 +15,7 @@ import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
 import { parseTaskRelationIds } from "../lib/task-rules";
 
-import type { UserDb as Db } from "../lib/user-db";
+import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 // ── Inlined from apps/server/src/lib/task-rules.ts ────────
 // task-rules hasn't been fully ported yet; the type and transition
@@ -903,14 +903,18 @@ export async function syncParentTaskStatus(
   );
   if (blockedChild) {
     const blockerReason = buildExecutionBlockedReason(blockedChild.title);
-    await db
-      .update(schema.tasks)
-      .set({
-        status: "blocked",
-        blockerReason,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(eq(schema.tasks.id, parentTaskId));
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .update(schema.tasks)
+        .set({
+          status: "blocked",
+          blockerReason,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.tasks.id, parentTaskId))
+        .returning({ id: schema.tasks.id }),
+    });
     return;
   }
 
@@ -919,16 +923,20 @@ export async function syncParentTaskStatus(
       child.status === "next" || child.status === "in_progress",
   );
   if (hasActiveChildren) {
-    await db
-      .update(schema.tasks)
-      .set({
-        status: "in_progress",
-        blockerReason: isExecutionDerivedBlockerReason(parent.blockerReason)
-          ? null
-          : parent.blockerReason,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(eq(schema.tasks.id, parentTaskId));
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .update(schema.tasks)
+        .set({
+          status: "in_progress",
+          blockerReason: isExecutionDerivedBlockerReason(parent.blockerReason)
+            ? null
+            : parent.blockerReason,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.tasks.id, parentTaskId))
+        .returning({ id: schema.tasks.id }),
+    });
     return;
   }
 
@@ -937,15 +945,19 @@ export async function syncParentTaskStatus(
       child.status === "done" || child.status === "archived",
   );
   if (allChildrenClosed) {
-    await db
-      .update(schema.tasks)
-      .set({
-        status: "next",
-        blockerReason: isExecutionDerivedBlockerReason(parent.blockerReason)
-          ? null
-          : parent.blockerReason,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(eq(schema.tasks.id, parentTaskId));
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .update(schema.tasks)
+        .set({
+          status: "next",
+          blockerReason: isExecutionDerivedBlockerReason(parent.blockerReason)
+            ? null
+            : parent.blockerReason,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.tasks.id, parentTaskId))
+        .returning({ id: schema.tasks.id }),
+    });
   }
 }

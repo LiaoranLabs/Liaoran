@@ -1,7 +1,6 @@
 import {
   isAwaitingReviewTask,
   refreshLocalData,
-  syncTaskSnapshot,
   TaskSchema,
   useLocalDbSelector,
   type AgentRun,
@@ -94,12 +93,12 @@ export async function applyAckAgentReviewResult(
 ): Promise<void> {
   const parsed = result.task ? TaskSchema.safeParse(result.task) : null;
   if (parsed?.success) {
-    await syncTaskSnapshot(localFirstClient, parsed.data);
     if (parsed.data.agentReviewedAt) {
       useTaskOverridesStore.getState().setPatch(parsed.data.id, {
         agentReviewedAt: parsed.data.agentReviewedAt,
       });
     }
+    await refreshLocalData(localFirstClient);
   } else {
     await refreshLocalData(localFirstClient);
     void queryClient.invalidateQueries({ queryKey: ["tasks-query"] });

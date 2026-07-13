@@ -11,7 +11,7 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
 import { agentIsRunnable } from "./agent";
-import type { UserDb as Db } from "../lib/user-db";
+import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
 
@@ -56,18 +56,21 @@ export async function createComment(db: Db, params: CreateCommentParams) {
   const id = params.id ?? crypto.randomUUID();
   const now = sqliteNow();
   try {
-    const [comment] = await db
-      .insert(schema.comments)
-      .values({
-        id,
-        taskId: params.taskId,
-        userId: params.userId,
-        text: params.text,
-        agentTaskId: params.agentTaskId ?? null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
+    const [comment] = await runEntityWrite(db, {
+      entity: "comments",
+      statement: db
+        .insert(schema.comments)
+        .values({
+          id,
+          taskId: params.taskId,
+          userId: params.userId,
+          text: params.text,
+          agentTaskId: params.agentTaskId ?? null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning(),
+    });
     return comment;
   } catch (err) {
     if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
@@ -144,16 +147,30 @@ export async function updateComment(
   commentId: string,
   updates: Record<string, unknown>,
 ) {
-  const [updated] = await db
-    .update(schema.comments)
-    .set({ ...updates, updatedAt: sqliteNow() })
-    .where(eq(schema.comments.id, commentId))
-    .returning();
+  const nextId = updates.id;
+  const [updated] = await runEntityWrite(db, {
+    entity: "comments",
+    statement: db
+      .update(schema.comments)
+      .set({ ...updates, updatedAt: sqliteNow() })
+      .where(eq(schema.comments.id, commentId))
+      .returning(),
+    previousKeys:
+      typeof nextId === "string" && nextId !== commentId
+        ? [[commentId]]
+        : undefined,
+  });
   return updated ?? null;
 }
 
 export async function deleteComment(db: Db, commentId: string) {
-  await db.delete(schema.comments).where(eq(schema.comments.id, commentId));
+  await runEntityWrite(db, {
+    entity: "comments",
+    statement: db
+      .delete(schema.comments)
+      .where(eq(schema.comments.id, commentId))
+      .returning({ id: schema.comments.id }),
+  });
 }
 
 /** Get injected comments for steering (used by runner). */

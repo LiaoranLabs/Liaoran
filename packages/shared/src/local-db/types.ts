@@ -7,10 +7,9 @@ import type {
   Task,
 } from "../schemas/index.ts";
 import type {
-  ClientSyncOp,
-  SequencedSyncOp,
-  SyncHash,
-  SqlStatementSyncPayload,
+  CanonicalEntityChange,
+  EntityBootstrapResponse,
+  SequencedEntityChange,
 } from "../sync/oplog.ts";
 
 export type LocalSqlParam = string | number | boolean | null;
@@ -34,34 +33,60 @@ export interface LocalSqliteAdapter {
 
 export type ProjectWithRole = Project & { role: "admin" };
 
-export interface LocalDbSnapshot {
-  version: number;
-  watermark: number;
-  headHash: SyncHash;
-  tables: Record<string, Record<string, Record<string, unknown>>>;
-  pendingOps: ClientSyncOp[];
+export interface PendingEntityChange {
+  seq: number;
+  syncKey: string;
+  payloadJson: string;
+  recordedAt: string;
+  change: CanonicalEntityChange;
+}
+
+export type PendingEntityChangeCapture = Pick<
+  PendingEntityChange,
+  "seq" | "syncKey" | "payloadJson"
+>;
+
+export type LocalDbApplyResult = "applied" | "stale";
+export type PullPageApplyResult = LocalDbApplyResult | "unchanged";
+
+export interface PullPageApplyInput {
+  expectedWatermark: number;
+  nextSince: number;
+  changes: readonly SequencedEntityChange[];
+  isCurrent?: () => boolean;
+}
+
+export interface BootstrapReplaceInput {
+  expectedWatermark: number;
+  head: number;
+  rows: EntityBootstrapResponse["rows"];
+  isCurrent?: () => boolean;
 }
 
 export interface LocalDb {
   restore(): Promise<void>;
   flush(): Promise<void>;
   clear(): Promise<void>;
-  importSqlDump(
-    sql: string,
-    cursor: { watermark: number; headHash: SyncHash; schemaVersion?: string },
-  ): Promise<void>;
-  execute(statements: SqlStatementSyncPayload[]): Promise<void>;
-  applySequencedOp(op: SequencedSyncOp): Promise<void>;
+  close(): Promise<void>;
+
   getWatermark(): number;
-  /** Schema version the local tables are actually in (may exceed the app's build constant after a server-forced bootstrap). */
   getSchemaVersion(): string;
-  getHeadHash(): SyncHash;
-  setWatermark(seq: number): Promise<void>;
-  setSyncCursor(seq: number, headHash: SyncHash): Promise<void>;
-  getPendingOps(): ClientSyncOp[];
-  addPendingOp(op: ClientSyncOp): Promise<void>;
-  removePendingOps(opIds: readonly string[]): Promise<void>;
-  hasSyncedData(): boolean;
+  isBootstrapRequired(): boolean;
+  getPendingChanges(limit?: number): PendingEntityChange[];
+
+  enqueueLocalChanges(
+    optimisticStatements: readonly LocalSqlStatement[],
+    recordedAt?: string,
+  ): Promise<PendingEntityChange[]>;
+  settlePushAttempt(
+    captured: readonly PendingEntityChangeCapture[],
+    isCurrent?: () => boolean,
+  ): Promise<LocalDbApplyResult>;
+  applyPullPage(input: PullPageApplyInput): Promise<PullPageApplyResult>;
+  replaceFromBootstrap(
+    input: BootstrapReplaceInput,
+  ): Promise<LocalDbApplyResult>;
+
   subscribe(listener: () => void): () => void;
   getRevision(): number;
   listTasks(): Task[];
@@ -70,5 +95,4 @@ export interface LocalDb {
   listLabels(): Label[];
   listCommentsForTask(taskId: string): CommentWithAuthor[];
   listNotifications(): Notification[];
-  close(): Promise<void>;
 }

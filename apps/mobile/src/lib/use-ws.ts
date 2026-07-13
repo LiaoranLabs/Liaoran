@@ -12,28 +12,10 @@ let wsSubscriberCount = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let connectPromise: Promise<void> | null = null;
 let forceRefreshNextConnect = false;
-// Only RE-connects need the catch-up refetch — broadcasts sent while
-// the socket was down are gone; the boot fetch covers the first connect.
-let hadConnection = false;
-
-const SYNC_EVENT_PREFIXES = [
-  "task.",
-  "project.",
-  "section.",
-  "comment.",
-  "notification.",
-] as const;
-
-function shouldPullSync(type: string): boolean {
-  if (type === "sync.changed") return true;
-  return SYNC_EVENT_PREFIXES.some((prefix) => type.startsWith(prefix));
-}
 
 function handleMessage(msg: WsServerMessage) {
   if (msg.type === "sync.changed") {
     offlineRuntime.reconcile({ remoteHead: msg.head });
-  } else if (shouldPullSync(msg.type)) {
-    offlineRuntime.reconcile();
   }
 
   // Mobile-only: any agent.* event (queued, started, completed, failed)
@@ -123,15 +105,9 @@ function connect() {
     const socket = new WebSocket(buildWsUrl(auth.token));
     ws = socket;
     socket.onopen = () => {
-      // The live socket is the strongest online signal: drain pending
-      // SQL ops, and on re-connects pull the ordered oplog to recover
-      // changes missed while disconnected.
-      if (hadConnection) {
-        offlineRuntime.reconcile();
-      } else {
-        offlineRuntime.notifyWsConnected();
-      }
-      hadConnection = true;
+      // UserData immediately sends a head-bearing sync.changed message; it
+      // performs catch-up without a blind Pull on every reconnect.
+      offlineRuntime.notifyWsConnected();
     };
     socket.onmessage = (evt) => {
       try {

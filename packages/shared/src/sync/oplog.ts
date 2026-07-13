@@ -1,378 +1,357 @@
 import { z } from "zod";
-import { sha256Digest } from "../util/crypto-polyfill.ts";
+import {
+  SYNC_ENTITY_NAMES,
+  SYNC_ENTITY_ROW_SCHEMAS,
+  SYNC_PRIMARY_KEYS,
+  type SyncEntityName,
+  type SyncEntityRow,
+} from "./entity-schema.ts";
 
-const SYNC_HASH_PATTERN = /^sha256:[0-9a-f]{64}$/;
-export const GENESIS_SYNC_HASH =
-  "sha256:0000000000000000000000000000000000000000000000000000000000000000";
-export const SyncHashSchema = z.string().regex(SYNC_HASH_PATTERN);
-export type SyncHash = z.infer<typeof SyncHashSchema>;
+export {
+  SYNC_ENTITY_COLUMNS,
+  SYNC_ENTITY_NAMES,
+  SYNC_ENTITY_ROW_SCHEMAS,
+  SYNC_ENTITY_TABLES,
+  SYNC_PRIMARY_KEYS,
+} from "./entity-schema.ts";
+export type { SyncEntityName } from "./entity-schema.ts";
 
-export const SyncEntitySchema = z.enum(["sql"]);
-export type SyncEntity = z.infer<typeof SyncEntitySchema>;
+const EntityKeyPartSchema = z.string().min(1).max(255);
 
-export const SyncOpKindSchema = z.enum(["exec"]);
-export type SyncOpKind = z.infer<typeof SyncOpKindSchema>;
-const SyncOpBaseSchema = z.object({
-  opId: z.string().min(1),
-  clientId: z.string().min(1),
-  entityId: z.string().min(1),
-  payloadHash: SyncHashSchema,
-  hlc: z.string().min(1).optional(),
-  createdAt: z.string().min(1),
-});
+// Synchronized row types come directly from the canonical Drizzle schema.
+// The sync protocol never restates relational columns or soft-delete rules.
+export type ProjectSyncRow = SyncEntityRow<"projects">;
+export type SectionSyncRow = SyncEntityRow<"sections">;
+export type TaskSyncRow = SyncEntityRow<"tasks">;
+export type LabelSyncRow = SyncEntityRow<"labels">;
+export type TaskLabelSyncRow = SyncEntityRow<"task_labels">;
+export type CommentSyncRow = SyncEntityRow<"comments">;
+export type NotificationSyncRow = SyncEntityRow<"notifications">;
 
-export const SqlParamSchema = z.union([
-  z.string(),
-  z.number(),
-  z.boolean(),
-  z.null(),
+export const SyncEntityNameSchema = z.enum(SYNC_ENTITY_NAMES);
+type SyncKeyValues<T extends readonly string[]> = {
+  [K in keyof T]: string;
+};
+export type SyncEntityTypes = {
+  [E in SyncEntityName]: {
+    key: SyncKeyValues<(typeof SYNC_PRIMARY_KEYS)[E]>;
+    row: SyncEntityRow<E>;
+  };
+};
+
+export type SyncEntityRef = {
+  [E in SyncEntityName]: { entity: E; key: SyncEntityTypes[E]["key"] };
+}[SyncEntityName];
+
+export const SyncEntityRefSchema = z
+  .object({
+    entity: SyncEntityNameSchema,
+    key: z.array(EntityKeyPartSchema).min(1).max(2),
+  })
+  .strict()
+  .superRefine((entityRef, context) => {
+    const expected = SYNC_PRIMARY_KEYS[entityRef.entity].length;
+    if (entityRef.key.length !== expected) {
+      context.addIssue({
+        code: "custom",
+        path: ["key"],
+        message: `${entityRef.entity} requires ${expected} key part(s)`,
+      });
+    }
+  }) as unknown as z.ZodType<SyncEntityRef>;
+
+export type EntityPut = {
+  [E in SyncEntityName]: {
+    op: "put";
+    entity: E;
+    row: SyncEntityTypes[E]["row"];
+  };
+}[SyncEntityName];
+export type EntityDelete = {
+  [E in SyncEntityName]: {
+    op: "delete";
+    entity: E;
+    key: SyncEntityTypes[E]["key"];
+  };
+}[SyncEntityName];
+export type CanonicalEntityChange = EntityPut | EntityDelete;
+
+export const EntityPutSchema = z
+  .object({
+    op: z.literal("put"),
+    entity: SyncEntityNameSchema,
+    row: z.unknown(),
+  })
+  .strict()
+  .transform((put, context): EntityPut => {
+    const result = SYNC_ENTITY_ROW_SCHEMAS[put.entity].safeParse(put.row);
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        context.addIssue({
+          code: "custom",
+          path: ["row", ...issue.path],
+          message: issue.message,
+        });
+      }
+      return z.NEVER;
+    }
+    return { op: "put", entity: put.entity, row: result.data } as EntityPut;
+  });
+
+export const EntityDeleteSchema = z
+  .object({
+    op: z.literal("delete"),
+    entity: SyncEntityNameSchema,
+    key: z.array(EntityKeyPartSchema).min(1).max(2),
+  })
+  .strict()
+  .superRefine((deleted, context) => {
+    const result = SyncEntityRefSchema.safeParse({
+      entity: deleted.entity,
+      key: deleted.key,
+    });
+    if (!result.success) {
+      context.addIssue({
+        code: "custom",
+        path: ["key"],
+        message: result.error.issues[0]?.message ?? "Invalid entity key",
+      });
+    }
+  })
+  .transform((deleted): EntityDelete => deleted as EntityDelete);
+
+// There are exactly two downstream entity facts. Soft deletion is a Put
+// because the relational row still exists with its deletedAt/archivedAt state.
+export const CanonicalEntityChangeSchema = z.union([
+  EntityPutSchema,
+  EntityDeleteSchema,
 ]);
-export type SqlParam = z.infer<typeof SqlParamSchema>;
 
-export const SqlStatementSyncPayloadSchema = z.object({
-  sql: z.string().min(1),
-  params: z.array(SqlParamSchema).default([]),
-});
-export type SqlStatementSyncPayload = z.infer<
-  typeof SqlStatementSyncPayloadSchema
+export const SequencedEntityChangeSchema = z
+  .object({
+    seq: z.number().int().positive(),
+    change: CanonicalEntityChangeSchema,
+  })
+  .strict();
+export type SequencedEntityChange = z.infer<
+  typeof SequencedEntityChangeSchema
 >;
 
-export const SqlExecSyncPayloadSchema = z.object({
-  statements: z.array(SqlStatementSyncPayloadSchema).min(1).max(50),
-});
-export type SqlExecSyncPayload = z.infer<typeof SqlExecSyncPayloadSchema>;
+export const StoredEntityStateSchema = z
+  .object({ kind: z.literal("entity_state"), change: CanonicalEntityChangeSchema })
+  .strict();
+export type StoredEntityState = z.infer<typeof StoredEntityStateSchema>;
 
-export const ClientSqlExecOpSchema = SyncOpBaseSchema.extend({
-  entity: z.literal("sql"),
-  entityId: z.literal("user-db"),
-  kind: z.literal("exec"),
-  payload: SqlExecSyncPayloadSchema,
-});
+export const EntityPushRequestSchema = z
+  .object({
+    schemaVersion: z.string().min(1).max(64),
+    changes: z.array(CanonicalEntityChangeSchema).min(1).max(10_000),
+  })
+  .strict()
+  .refine(
+    (request) =>
+      new Set(request.changes.map(encodeCanonicalEntityChangeSyncKey)).size ===
+      request.changes.length,
+    "Push changes must have unique entity keys",
+  );
+export type EntityPushRequest = z.infer<typeof EntityPushRequestSchema>;
+export const EntityPushResponseSchema = z
+  .object({ head: z.number().int().nonnegative() })
+  .strict();
+export type EntityPushResponse = z.infer<typeof EntityPushResponseSchema>;
 
-export const ClientSyncOpSchema = ClientSqlExecOpSchema;
-export type ClientSyncOp = z.infer<typeof ClientSyncOpSchema>;
+export const SyncUpgradeRequiredSchema = z
+  .object({
+    mode: z.literal("upgrade_required"),
+    requiredSchemaVersion: z.string().min(1).max(64),
+  })
+  .strict();
+export type SyncUpgradeRequired = z.infer<typeof SyncUpgradeRequiredSchema>;
+export const EntityPushResultSchema = z.union([
+  EntityPushResponseSchema,
+  SyncUpgradeRequiredSchema,
+]);
+export type EntityPushResult = z.infer<typeof EntityPushResultSchema>;
 
-export const SequencedSyncOpSchema = ClientSqlExecOpSchema.extend({
-  seq: z.number().int().positive(),
-  parentHash: SyncHashSchema,
-  hash: SyncHashSchema,
-  applied: z.boolean(),
-});
-export type SequencedSyncOp = z.infer<typeof SequencedSyncOpSchema>;
+export const EntityPullDiffResponseSchema = z
+  .object({
+    mode: z.literal("diff"),
+    head: z.number().int().nonnegative(),
+    nextSince: z.number().int().nonnegative(),
+    changes: z.array(SequencedEntityChangeSchema),
+  })
+  .strict()
+  .superRefine((response, context) => {
+    if (response.nextSince > response.head) {
+      context.addIssue({
+        code: "custom",
+        path: ["nextSince"],
+        message: "nextSince exceeds head",
+      });
+    }
+    let previousSeq = 0;
+    const entityKeys = new Set<string>();
+    for (const [index, item] of response.changes.entries()) {
+      if (item.seq <= previousSeq || item.seq > response.head) {
+        context.addIssue({
+          code: "custom",
+          path: ["changes", index, "seq"],
+          message: "Change sequences must be strictly increasing and at most head",
+        });
+      }
+      previousSeq = item.seq;
+      const key = encodeCanonicalEntityChangeSyncKey(item.change);
+      if (entityKeys.has(key)) {
+        context.addIssue({
+          code: "custom",
+          path: ["changes", index],
+          message: "Pull pages cannot contain duplicate entity keys",
+        });
+      }
+      entityKeys.add(key);
+    }
+    const expectedNextSince =
+      response.changes.at(-1)?.seq ?? response.head;
+    if (response.nextSince !== expectedNextSince) {
+      context.addIssue({
+        code: "custom",
+        path: ["nextSince"],
+        message: "nextSince must equal the final change seq or head",
+      });
+    }
+  });
+export type EntityPullDiffResponse = z.infer<
+  typeof EntityPullDiffResponseSchema
+>;
+export const EntityPullBootstrapRequiredResponseSchema = z
+  .object({
+    mode: z.literal("bootstrap_required"),
+    head: z.number().int().nonnegative(),
+  })
+  .strict();
+export type EntityPullBootstrapRequiredResponse = z.infer<
+  typeof EntityPullBootstrapRequiredResponseSchema
+>;
+export const EntityPullResponseSchema = z.discriminatedUnion("mode", [
+  EntityPullDiffResponseSchema,
+  EntityPullBootstrapRequiredResponseSchema,
+]);
+export type EntityPullResponse = z.infer<typeof EntityPullResponseSchema>;
+export const EntityPullResultSchema = z.union([
+  EntityPullResponseSchema,
+  SyncUpgradeRequiredSchema,
+]);
+export type EntityPullResult = z.infer<typeof EntityPullResultSchema>;
 
-type ClientSyncOpBuildInput = Omit<ClientSyncOp, "payloadHash"> & {
-  payloadHash?: SyncHash;
-} & Record<string, unknown>;
+export type EntityBootstrapRows = {
+  [E in SyncEntityName]: SyncEntityTypes[E]["row"][];
+};
+const EntityBootstrapRowsShape = Object.fromEntries(
+  SYNC_ENTITY_NAMES.map((entity) => [
+    entity,
+    z.array(SYNC_ENTITY_ROW_SCHEMAS[entity]),
+  ]),
+) as {
+  [E in SyncEntityName]: z.ZodArray<(typeof SYNC_ENTITY_ROW_SCHEMAS)[E]>;
+};
+export const EntityBootstrapRowsSchema = z
+  .object(EntityBootstrapRowsShape)
+  .strict() as z.ZodType<EntityBootstrapRows>;
+export const EntityBootstrapResponseSchema = z
+  .object({
+    mode: z.literal("snapshot"),
+    schemaVersion: z.string().min(1).max(64),
+    head: z.number().int().nonnegative(),
+    rows: EntityBootstrapRowsSchema,
+  })
+  .strict();
+export type EntityBootstrapResponse = z.infer<
+  typeof EntityBootstrapResponseSchema
+>;
+export const EntityBootstrapResultSchema = z.union([
+  EntityBootstrapResponseSchema,
+  SyncUpgradeRequiredSchema,
+]);
+export type EntityBootstrapResult = z.infer<
+  typeof EntityBootstrapResultSchema
+>;
 
-function canonicalJson(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (typeof value === "object") {
-    const object = value as Record<string, unknown>;
-    const entries = Object.keys(object)
-      .filter((key) => object[key] !== undefined)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`);
-    return `{${entries.join(",")}}`;
+// Key encoding runs on every hot sync path (push prefixing, pull application,
+// server publication), so it validates ref shape directly instead of paying a
+// full Zod row validation. Boundary schemas remain the structural gate.
+export function encodeEntityRefSyncKey(ref: {
+  entity: SyncEntityName;
+  key: readonly string[];
+}): string {
+  const expected = SYNC_PRIMARY_KEYS[ref.entity] as readonly string[] | undefined;
+  if (!expected) throw new Error(`Unknown sync entity ${String(ref.entity)}`);
+  if (ref.key.length !== expected.length) {
+    throw new Error(`${ref.entity} requires ${expected.length} key part(s)`);
   }
-  return JSON.stringify(value);
+  for (const part of ref.key) {
+    if (typeof part !== "string" || part.length === 0 || part.length > 255) {
+      throw new Error(`${ref.entity} sync key parts must be 1-255 character strings`);
+    }
+  }
+  return JSON.stringify(["entity", ref.entity, ...ref.key]);
 }
 
-async function sha256(value: unknown): Promise<SyncHash> {
-  const bytes = new TextEncoder().encode(canonicalJson(value));
-  const digest = await sha256Digest(bytes);
-  const hex = [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  return `sha256:${hex}`;
+export function entityRefFromCanonicalChange(
+  change: CanonicalEntityChange,
+): SyncEntityRef {
+  if (change.op === "delete") {
+    return { entity: change.entity, key: [...change.key] } as SyncEntityRef;
+  }
+  const row = change.row as Record<string, unknown>;
+  const key = SYNC_PRIMARY_KEYS[change.entity].map((property) => {
+    const value = row[property];
+    if (typeof value !== "string" || value.length === 0) {
+      throw new Error(`${change.entity}.${property} is not a valid sync key`);
+    }
+    return value;
+  });
+  return { entity: change.entity, key } as SyncEntityRef;
 }
 
-export async function hashSyncPayload(
-  payload: ClientSyncOp["payload"],
-): Promise<SyncHash> {
-  return sha256(payload);
+export function encodeCanonicalEntityChangeSyncKey(
+  change: CanonicalEntityChange,
+): string {
+  return encodeEntityRefSyncKey(entityRefFromCanonicalChange(change));
 }
 
-export async function buildClientSyncOp(
-  input: ClientSyncOpBuildInput,
-): Promise<ClientSyncOp> {
-  const { payloadHash: _payloadHash, hlc: _hlc, ...rest } = input;
-  return ClientSyncOpSchema.parse({
-    ...rest,
-    payloadHash: await hashSyncPayload(rest.payload),
+export function decodeEntitySyncKey(syncKey: string): SyncEntityRef {
+  const parsed = z
+    .tuple([
+      z.literal("entity"),
+      SyncEntityNameSchema,
+      EntityKeyPartSchema,
+    ])
+    .rest(EntityKeyPartSchema)
+    .parse(JSON.parse(syncKey));
+  return SyncEntityRefSchema.parse({
+    entity: parsed[1],
+    key: parsed.slice(2),
   });
 }
 
-const ClientSyncOpBuildInputSchema = z.object({
-  opId: z.string().min(1),
-  clientId: z.string().min(1),
-  entity: z.literal("sql"),
-  entityId: z.literal("user-db"),
-  kind: z.literal("exec"),
-  payloadHash: SyncHashSchema.optional(),
-  hlc: z.string().min(1).optional(),
-  payload: SqlExecSyncPayloadSchema,
-  createdAt: z.string().min(1),
-});
-
-export async function normalizeClientSyncOp(
-  input: unknown,
-): Promise<ClientSyncOp> {
-  const raw = ClientSyncOpBuildInputSchema.parse(input);
-  const op = await buildClientSyncOp(raw);
-  if (raw.payloadHash && raw.payloadHash !== op.payloadHash) {
-    throw new Error(
-      `Sync op payload hash mismatch for ${op.opId}: expected ${op.payloadHash}, received ${raw.payloadHash}`,
-    );
-  }
-  return op;
-}
-
-export async function verifyClientSyncOpPayloadHash(
-  op: ClientSyncOp,
-): Promise<void> {
-  const expected = await hashSyncPayload(op.payload);
-  if (op.payloadHash !== expected) {
-    throw new Error(
-      `Sync op payload hash mismatch for ${op.opId}: expected ${expected}, received ${op.payloadHash}`,
-    );
-  }
-}
-
-function sequencedHashMaterial(op: Omit<SequencedSyncOp, "hash">) {
-  return {
-    seq: op.seq,
-    parentHash: op.parentHash,
-    opId: op.opId,
-    clientId: op.clientId,
-    entity: op.entity,
-    entityId: op.entityId,
-    kind: op.kind,
-    payloadHash: op.payloadHash,
-    ...(op.hlc ? { hlc: op.hlc } : {}),
-    createdAt: op.createdAt,
-    applied: op.applied,
-  };
-}
-
-export async function hashSequencedSyncOp(
-  op: Omit<SequencedSyncOp, "hash">,
-): Promise<SyncHash> {
-  return sha256(sequencedHashMaterial(op));
-}
-
-export async function buildSequencedSyncOp(params: {
-  op: ClientSyncOp;
-  seq: number;
-  parentHash: SyncHash;
-  applied?: boolean;
-}): Promise<SequencedSyncOp> {
-  const op = ClientSyncOpSchema.parse(params.op);
-  await verifyClientSyncOpPayloadHash(op);
-  const sequenced = {
-    ...op,
-    seq: params.seq,
-    parentHash: params.parentHash,
-    applied: params.applied ?? true,
-  };
-  return SequencedSyncOpSchema.parse({
-    ...sequenced,
-    hash: await hashSequencedSyncOp(sequenced),
-  });
-}
-
-export async function verifySequencedSyncOp(
-  op: SequencedSyncOp,
-  expectedParentHash?: SyncHash,
-): Promise<void> {
-  const parsed = SequencedSyncOpSchema.parse(op);
-  if (expectedParentHash && parsed.parentHash !== expectedParentHash) {
-    throw new Error(
-      `Sync op parent hash mismatch for seq ${parsed.seq}: expected ${expectedParentHash}, received ${parsed.parentHash}`,
-    );
-  }
-  await verifyClientSyncOpPayloadHash(parsed);
-  const { hash: receivedHash, ...withoutHash } = parsed;
-  const expectedHash = await hashSequencedSyncOp(withoutHash);
-  if (receivedHash !== expectedHash) {
-    throw new Error(
-      `Sync op hash mismatch for seq ${parsed.seq}: expected ${expectedHash}, received ${receivedHash}`,
-    );
-  }
-}
-
-export const SyncHelloMessageSchema = z.object({
-  t: z.literal("hello"),
-  clientId: z.string().min(1),
-  since: z.number().int().nonnegative().default(0),
-  pending: z.array(ClientSyncOpSchema).default([]),
-});
-export type SyncHelloMessage = z.infer<typeof SyncHelloMessageSchema>;
-
-export const SyncWelcomeMessageSchema = z.object({
-  t: z.literal("welcome"),
-  head: z.number().int().nonnegative(),
-});
-export type SyncWelcomeMessage = z.infer<typeof SyncWelcomeMessageSchema>;
-
-export const SyncOpMessageSchema = z.object({
-  t: z.literal("op"),
-  op: SequencedSyncOpSchema,
-});
-export type SyncOpMessage = z.infer<typeof SyncOpMessageSchema>;
-
-export const SyncAckMessageSchema = z.object({
-  t: z.literal("ack"),
-  opId: z.string().min(1),
-  seq: z.number().int().positive(),
-  applied: z.boolean(),
-  result: z.unknown().optional(),
-});
-export type SyncAckMessage = z.infer<typeof SyncAckMessageSchema>;
-
-export const SyncCatchupMessageSchema = z.object({
-  t: z.literal("catchup"),
-  ops: z.array(SequencedSyncOpSchema),
-  head: z.number().int().nonnegative(),
-});
-export type SyncCatchupMessage = z.infer<typeof SyncCatchupMessageSchema>;
-
-export const SyncClientMessageSchema = z.union([
-  SyncHelloMessageSchema,
-  z.object({ t: z.literal("op"), op: ClientSyncOpSchema }),
-]);
-export type SyncClientMessage = z.infer<typeof SyncClientMessageSchema>;
-
-export const SyncServerMessageSchema = z.union([
-  SyncWelcomeMessageSchema,
-  SyncOpMessageSchema,
-  SyncAckMessageSchema,
-  SyncCatchupMessageSchema,
-]);
-export type SyncServerMessage = z.infer<typeof SyncServerMessageSchema>;
+export const SYNC_META_TABLE_DDL = [
+  "CREATE TABLE IF NOT EXISTS sync_meta (",
+  "  key TEXT PRIMARY KEY,",
+  "  value TEXT NOT NULL",
+  ");",
+].join("\n");
+export const SYNC_OPS_TABLE_DDL = [
+  "CREATE TABLE IF NOT EXISTS sync_ops (",
+  "  seq INTEGER PRIMARY KEY AUTOINCREMENT,",
+  "  sync_key TEXT NOT NULL UNIQUE,",
+  "  payload_json TEXT NOT NULL,",
+  "  recorded_at TEXT NOT NULL",
+  ");",
+].join("\n");
+export const SYNC_STORAGE_DDL = [
+  SYNC_META_TABLE_DDL,
+  SYNC_OPS_TABLE_DDL,
+].join("\n");
 
 export const SYNC_UPGRADE_REQUIRED_ERROR = "upgrade_required";
-/** HTTP status the server answers with when the client's schema version is below the supported minimum. */
 export const SYNC_UPGRADE_REQUIRED_STATUS = 426;
-
-export const SyncUpgradeRequiredResponseSchema = z.object({
-  ok: z.literal(false),
-  error: z.literal(SYNC_UPGRADE_REQUIRED_ERROR),
-  minSchemaVersion: z.string().min(1),
-  serverSchemaVersion: z.string().min(1),
-});
-export type SyncUpgradeRequiredResponse = z.infer<
-  typeof SyncUpgradeRequiredResponseSchema
->;
-
-export const SyncPushRequestSchema = z.object({
-  ops: z.array(ClientSyncOpSchema).min(1),
-  /** The pushing client's local DB schema version; absent on legacy clients. */
-  schemaVersion: z.string().min(1).optional(),
-});
-export type SyncPushRequest = z.infer<typeof SyncPushRequestSchema>;
-
-export async function normalizeSyncPushRequest(
-  input: unknown,
-): Promise<SyncPushRequest> {
-  const raw = z
-    .object({
-      ops: z.array(z.unknown()).min(1),
-      schemaVersion: z.string().min(1).optional(),
-    })
-    .parse(input);
-  return {
-    ops: await Promise.all(raw.ops.map((op) => normalizeClientSyncOp(op))),
-    ...(raw.schemaVersion ? { schemaVersion: raw.schemaVersion } : {}),
-  };
-}
-
-export const SyncPushResultSchema = z.object({
-  op: SequencedSyncOpSchema,
-  result: z.unknown().optional(),
-});
-export type SyncPushResult = z.infer<typeof SyncPushResultSchema>;
-
-export const SyncPushResponseSchema = z.object({
-  ok: z.literal(true),
-  head: z.number().int().nonnegative(),
-  results: z.array(SyncPushResultSchema),
-});
-export type SyncPushResponse = z.infer<typeof SyncPushResponseSchema>;
-
-export const SyncPullDiffResponseSchema = z.object({
-  ok: z.literal(true),
-  ops: z.array(SequencedSyncOpSchema),
-  head: z.number().int().nonnegative(),
-  headHash: SyncHashSchema,
-});
-
-export const SYNC_BOOTSTRAP_TABLES = [
-  "projects",
-  "sections",
-  "tasks",
-  "labels",
-  "task_labels",
-  "comments",
-  "notifications",
-] as const;
-export const SyncBootstrapTableSchema = z.enum(SYNC_BOOTSTRAP_TABLES);
-export type SyncBootstrapTable = z.infer<typeof SyncBootstrapTableSchema>;
-
-export const SyncBootstrapSqlDumpSchema = z.object({
-  format: z.literal("sqlite-sql"),
-  url: z.string().min(1),
-  expiresAt: z.string().min(1).optional(),
-  tables: z.array(SyncBootstrapTableSchema).min(1),
-});
-export type SyncBootstrapSqlDump = z.infer<
-  typeof SyncBootstrapSqlDumpSchema
->;
-
-export const SyncBootstrapBaselineSchema = z.object({
-  seq: z.number().int().nonnegative(),
-  headHash: SyncHashSchema,
-  schemaVersion: z.string().min(1),
-  createdAt: z.string().min(1),
-  dump: SyncBootstrapSqlDumpSchema,
-});
-export type SyncBootstrapBaseline = z.infer<
-  typeof SyncBootstrapBaselineSchema
->;
-
-export const SyncBootstrapPendingResponseSchema = z.object({
-  ok: z.literal(true),
-  status: z.literal("pending"),
-  retryAfterMs: z.number().int().positive().optional(),
-  head: z.number().int().nonnegative(),
-  headHash: SyncHashSchema,
-});
-export type SyncBootstrapPendingResponse = z.infer<
-  typeof SyncBootstrapPendingResponseSchema
->;
-
-export const SyncBootstrapReadyResponseSchema = z.object({
-  ok: z.literal(true),
-  status: z.literal("ready"),
-  baseline: SyncBootstrapBaselineSchema,
-  ops: z.array(SequencedSyncOpSchema),
-  head: z.number().int().nonnegative(),
-  headHash: SyncHashSchema,
-});
-export type SyncBootstrapReadyResponse = z.infer<
-  typeof SyncBootstrapReadyResponseSchema
->;
-
-export const SyncPullResponseSchema = z.union([
-  SyncBootstrapReadyResponseSchema,
-  SyncPullDiffResponseSchema,
-]);
-export type SyncPullResponse = z.infer<typeof SyncPullResponseSchema>;
-
-export const SyncBootstrapResponseSchema = z.discriminatedUnion("status", [
-  SyncBootstrapPendingResponseSchema,
-  SyncBootstrapReadyResponseSchema,
-]);
-export type SyncBootstrapResponse = z.infer<
-  typeof SyncBootstrapResponseSchema
->;

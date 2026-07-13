@@ -9,7 +9,7 @@ import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AgentRunSummary } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 
-import type { UserDb as Db } from "../lib/user-db";
+import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 function parseRunSummary(raw: string | null): AgentRunSummary | null {
   if (!raw) return null;
@@ -178,10 +178,13 @@ export async function ackAgentReview(
   ) {
     return existing;
   }
-  const [row] = await db
-    .update(schema.tasks)
-    .set({ agentReviewedAt: new Date().toISOString() })
-    .where(eq(schema.tasks.id, taskId))
-    .returning();
+  const [row] = await runEntityWrite(db, {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set({ agentReviewedAt: new Date().toISOString() })
+      .where(eq(schema.tasks.id, taskId))
+      .returning(),
+  });
   return row ?? null;
 }

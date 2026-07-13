@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
+import { getUserDb, runEntityWrite } from "../src/lib/user-db";
 import { createTask, getTask, listTasks } from "../src/services/task";
 
 async function provisionedDb() {
@@ -38,13 +38,19 @@ describe("task orphan label contract", () => {
     await createTask(db, { id: taskId, title: "Orphan label" });
 
     await db.run(sql`PRAGMA foreign_keys = OFF`);
-    await db.insert(schema.taskLabels).values({
-      taskId,
-      labelName: "c",
+    await runEntityWrite(db, {
+      entity: "task_labels",
+      statement: db
+        .insert(schema.taskLabels)
+        .values({ taskId, labelName: "c" })
+        .returning(),
     });
-    await db.insert(schema.taskLabels).values({
-      taskId,
-      labelName: "@missing-context",
+    await runEntityWrite(db, {
+      entity: "task_labels",
+      statement: db
+        .insert(schema.taskLabels)
+        .values({ taskId, labelName: "@missing-context" })
+        .returning(),
     });
     await db.run(sql`PRAGMA foreign_keys = ON`);
 

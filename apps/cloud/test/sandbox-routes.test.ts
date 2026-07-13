@@ -8,6 +8,7 @@ import * as control from "../src/db/control/schema";
 import { getSandboxRow, touchSandbox } from "../src/agent/sandbox/registry";
 import { signAccessToken } from "../src/lib/access-token";
 import { projects } from "../src/db/user/schema";
+import { runEntityWrite } from "../src/lib/user-db";
 import { provisionTestUser } from "./user-fixture";
 import * as agentService from "../src/services/agent";
 import * as agentTaskService from "../src/services/agent-task";
@@ -186,12 +187,18 @@ describe("by-project gating (cost-control surface)", () => {
     const now = new Date().toISOString();
     const { userId } = fx;
     const db = fx.db;
-    await db.insert(projects).values({
-      id: projectId,
-      name: "Workbench Project",
-      createdAt: now,
-      updatedAt: now,
-    } as never);
+    await runEntityWrite(db, {
+      entity: "projects",
+      statement: db
+        .insert(projects)
+        .values({
+          id: projectId,
+          name: "Workbench Project",
+          createdAt: now,
+          updatedAt: now,
+        } as never)
+        .returning({ id: projects.id }),
+    });
     return { ...fx, projectId, userId };
   }
 

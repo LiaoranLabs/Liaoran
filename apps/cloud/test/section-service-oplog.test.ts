@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
+import { getUserDb, runEntityWrite } from "../src/lib/user-db";
 import {
   archiveSection,
   createSection,
@@ -21,9 +21,12 @@ async function provisionDb() {
   });
   const db = await getUserDb(userId, userData);
   const projectId = crypto.randomUUID();
-  await db.insert(schema.projects).values({
-    id: projectId,
-    name: "OpLog Project",
+  await runEntityWrite(db, {
+    entity: "projects",
+    statement: db
+      .insert(schema.projects)
+      .values({ id: projectId, name: "OpLog Project" })
+      .returning({ id: schema.projects.id }),
   });
   return { db, projectId };
 }
@@ -54,12 +57,18 @@ describe("section service oplog compatibility", () => {
       title: "Archive target",
     });
     const taskId = crypto.randomUUID();
-    await db.insert(schema.tasks).values({
-      id: taskId,
-      title: "Task in section",
-      status: "next",
-      projectId,
-      sectionId: section.id,
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .insert(schema.tasks)
+        .values({
+          id: taskId,
+          title: "Task in section",
+          status: "next",
+          projectId,
+          sectionId: section.id,
+        })
+        .returning({ id: schema.tasks.id }),
     });
 
     const archivedAt = "2026-06-28T00:03:00.000Z";

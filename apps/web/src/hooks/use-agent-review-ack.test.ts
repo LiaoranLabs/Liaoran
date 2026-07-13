@@ -1,5 +1,4 @@
 import {
-  buildInsertStatement,
   isAwaitingReviewTask,
   type LocalFirstSyncRuntime,
   type Task,
@@ -28,15 +27,15 @@ vi.mock("@/lib/local-first", async () => {
   const sync = {
     status: shared.createSyncStatusStore(),
     async pull() {},
-    async enqueueStatements(statements) {
-      await db.execute(statements);
-      for (const refetch of refetches) await refetch();
+    async enqueueChanges() {
+      throw new Error("enqueueChanges is not used by these tests");
     },
     requestDrain() {},
     async drain() {},
     reconcile() {},
     notifyWsConnected() {},
     async start() {},
+    stop() {},
     async clear() {
       await db.clear();
     },
@@ -94,19 +93,8 @@ function task(overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
-function taskToSqlRow(row: Task): Record<string, unknown> {
-  const { labels, ...rest } = row;
-  return rest;
-}
-
 async function clearLocalTasks() {
   await localFirstClient.db.clear().catch(() => undefined);
-}
-
-async function writeLocalTask(row: Task) {
-  await localFirstClient.db
-    .execute([buildInsertStatement("tasks", taskToSqlRow(row))])
-    .catch(() => undefined);
 }
 
 describe("applyAckAgentReviewResult", () => {
@@ -120,10 +108,12 @@ describe("applyAckAgentReviewResult", () => {
     useTaskOverridesStore.setState({ overrides: new Map() });
   });
 
-  it("writes the returned reviewed task into the shared local DB without refetching derived queries", async () => {
+  it("pulls canonical state and applies an immediate review override", async () => {
     const queryClient = new QueryClient();
+    const pull = vi
+      .spyOn(localFirstClient.sync, "pull")
+      .mockResolvedValue(undefined);
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    await writeLocalTask(task());
 
     await applyAckAgentReviewResult(
       {
@@ -136,11 +126,9 @@ describe("applyAckAgentReviewResult", () => {
       queryClient,
     );
 
-    const updated = localFirstClient.db
-      .listTasks()
-      .find((row) => row.id === "t1");
-    expect(updated?.agentReviewedAt).toBeInstanceOf(Date);
-    expect(isAwaitingReviewTask(updated!)).toBe(false);
+    const override = useTaskOverridesStore.getState().overrides.get("t1");
+    expect(override?.patch.agentReviewedAt).toBeInstanceOf(Date);
+    expect(pull).toHaveBeenCalledOnce();
     expect(invalidate).not.toHaveBeenCalled();
   });
 

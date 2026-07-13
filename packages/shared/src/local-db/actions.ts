@@ -16,15 +16,14 @@ import {
 import { buildOptimisticTask } from "../util/build-optimistic-task.ts";
 import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
 import { randomUUID } from "../util/uuid.ts";
-import type { SqlStatementSyncPayload } from "../sync/oplog.ts";
 import type { LocalFirstClient } from "./client.ts";
 import {
   buildDeleteStatement,
   buildInsertStatement,
   buildUpdateStatement,
-  canonicalizeInsertStatement,
+  buildUpsertStatement,
 } from "./sql.ts";
-import type { ProjectWithRole } from "./types.ts";
+import type { LocalSqlStatement, ProjectWithRole } from "./types.ts";
 
 export type OptimisticCommentAuthor = CommentAuthor | null;
 
@@ -33,69 +32,10 @@ export type CreateLocalTaskInput = Parameters<typeof buildOptimisticTask>[1] & {
   labelNames?: string[];
 };
 
-function taskToSqlRow(task: Partial<Task>): Record<string, unknown> {
-  const row = { ...task } as Record<string, unknown>;
-  delete row.labels;
-  return row;
-}
-
-function taskSnapshotUpdateRow(task: Task): Record<string, unknown> {
-  const row = taskToSqlRow(task);
-  delete row.id;
-  return row;
-}
-
-export function buildTaskUpdatePatch(
-  current: Task,
-  patch: Partial<Task>,
-): Partial<Task> {
-  let effective: Partial<Task> = { ...patch };
-
-  if (
-    effective.projectId !== undefined &&
-    effective.projectId !== current.projectId &&
-    effective.sectionId === undefined
-  ) {
-    effective = { ...effective, sectionId: null };
-  }
-
-  if (
-    effective.projectId !== undefined &&
-    effective.projectId !== null &&
-    effective.status === undefined &&
-    current.status === "inbox"
-  ) {
-    effective = { ...effective, status: "next" };
-  }
-
-  if (
-    effective.dueDate !== undefined &&
-    effective.dueDate !== null &&
-    effective.status === undefined &&
-    current.status !== "someday" &&
-    current.status !== "done" &&
-    current.status !== "archived"
-  ) {
-    effective = { ...effective, status: "next" };
-  }
-
-  if (effective.status !== undefined) {
-    const statusPatch = buildTaskStatusPatch(current, effective.status);
-    return { ...effective, ...statusPatch };
-  }
-
-  return effective;
-}
-
-function projectToSqlRow(project: Partial<ProjectWithRole>): Record<string, unknown> {
-  const row = { ...project } as Record<string, unknown>;
-  delete row.role;
-  return row;
-}
-
-function commentToSqlRow(comment: Partial<CommentWithAuthor>): Record<string, unknown> {
-  const row = { ...comment } as Record<string, unknown>;
-  delete row.author;
+// Strips a hydrated view field (labels/role/author) that has no SQL column.
+function toSqlRow(value: object, virtualField: string): Record<string, unknown> {
+  const row = { ...value } as Record<string, unknown>;
+  delete row[virtualField];
   return row;
 }
 
@@ -131,6 +71,52 @@ function getComment(
     .find((comment) => comment.id === commentId);
 }
 
+async function enqueue(
+  client: LocalFirstClient,
+  statements: readonly LocalSqlStatement[],
+): Promise<void> {
+  await client.sync.enqueueChanges(statements);
+}
+
+export function buildTaskUpdatePatch(
+  current: Task,
+  patch: Partial<Task>,
+): Partial<Task> {
+  let effective: Partial<Task> = { ...patch };
+  if (
+    effective.projectId !== undefined &&
+    effective.projectId !== current.projectId &&
+    effective.sectionId === undefined
+  ) {
+    effective = { ...effective, sectionId: null };
+  }
+  if (
+    effective.projectId !== undefined &&
+    effective.projectId !== null &&
+    effective.status === undefined &&
+    current.status === "inbox"
+  ) {
+    effective = { ...effective, status: "next" };
+  }
+  if (
+    effective.dueDate !== undefined &&
+    effective.dueDate !== null &&
+    effective.status === undefined &&
+    current.status !== "someday" &&
+    current.status !== "done" &&
+    current.status !== "archived"
+  ) {
+    effective = { ...effective, status: "next" };
+  }
+  if (effective.status !== undefined) {
+    return {
+      ...effective,
+      ...buildTaskStatusPatch(current, effective.status),
+    };
+  }
+  return effective;
+}
+
 export function getLocalTask(
   client: LocalFirstClient,
   taskId: string,
@@ -148,7 +134,7 @@ export function getLocalProject(
 export async function refreshLocalData(
   client: LocalFirstClient,
 ): Promise<void> {
-  await client.sync.pull().catch(() => undefined);
+  await client.sync.pull();
 }
 
 export async function createLocalProject(
@@ -170,8 +156,8 @@ export async function createLocalProject(
     updatedAt: now,
     role: "admin",
   };
-  await client.sync.enqueueStatements([
-    buildInsertStatement("projects", projectToSqlRow(project)),
+  await enqueue(client, [
+    buildInsertStatement("projects", toSqlRow(project, "role")),
   ]);
   return getProject(client, project.id) ?? project;
 }
@@ -181,8 +167,19 @@ export async function updateLocalProject(
   projectId: string,
   patch: Partial<Project>,
 ): Promise<ProjectWithRole> {
-  const statement = buildUpdateStatement("projects", "id", projectId, patch);
-  if (statement) await client.sync.enqueueStatements([statement]);
+  if (patch.status === "delete") {
+    const existing = getProject(client, projectId);
+    if (!existing) throw new Error("Project not found");
+    await deleteLocalProject(client, projectId);
+    return existing;
+  }
+  if (Object.keys(patch).length > 0) {
+    const statement = buildUpdateStatement("projects", "id", projectId, {
+      ...patch,
+      updatedAt: new Date(),
+    });
+    if (statement) await enqueue(client, [statement]);
+  }
   const project = getProject(client, projectId);
   if (!project) throw new Error("Project not found");
   return project;
@@ -192,9 +189,26 @@ export async function deleteLocalProject(
   client: LocalFirstClient,
   projectId: string,
 ): Promise<void> {
-  await client.sync.enqueueStatements([
-    buildDeleteStatement("projects", "id", projectId),
-  ]);
+  await enqueue(
+    client,
+    [
+      {
+        sql: "DELETE FROM task_labels WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?)",
+        params: [projectId],
+      },
+      {
+        sql: "DELETE FROM comments WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?)",
+        params: [projectId],
+      },
+      {
+        sql: "DELETE FROM notifications WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?)",
+        params: [projectId],
+      },
+      { sql: "DELETE FROM tasks WHERE project_id = ?", params: [projectId] },
+      { sql: "DELETE FROM sections WHERE project_id = ?", params: [projectId] },
+      buildDeleteStatement("projects", "id", projectId),
+    ],
+  );
 }
 
 export async function createLocalSection(
@@ -218,9 +232,7 @@ export async function createLocalSection(
     createdAt: now,
     updatedAt: now,
   };
-  await client.sync.enqueueStatements([
-    buildInsertStatement("sections", section),
-  ]);
+  await enqueue(client, [buildInsertStatement("sections", section)]);
   return getSection(client, section.id) ?? section;
 }
 
@@ -229,42 +241,82 @@ export async function updateLocalSection(
   sectionId: string,
   patch: Partial<Section>,
 ): Promise<Section> {
-  const statement = buildUpdateStatement("sections", "id", sectionId, patch);
-  if (statement) await client.sync.enqueueStatements([statement]);
+  if (patch.archivedAt !== undefined) {
+    if (patch.archivedAt) await archiveLocalSection(client, sectionId);
+    else await unarchiveLocalSection(client, sectionId);
+  }
+  const { archivedAt: _archivedAt, ...remainingPatch } = patch;
+  if (Object.keys(remainingPatch).length > 0) {
+    const statement = buildUpdateStatement("sections", "id", sectionId, {
+      ...remainingPatch,
+      updatedAt: new Date(),
+    });
+    if (statement) await enqueue(client, [statement]);
+  }
   const section = getSection(client, sectionId);
   if (!section) throw new Error("Section not found");
   return section;
+}
+
+export async function archiveLocalSection(
+  client: LocalFirstClient,
+  sectionId: string,
+): Promise<void> {
+  const now = new Date();
+  await enqueue(
+    client,
+    [
+      {
+        sql: "UPDATE tasks SET status = 'archived', archived_at = ?, updated_at = ? WHERE section_id = ?",
+        params: [now.toISOString(), now.toISOString(), sectionId],
+      },
+      buildUpdateStatement("sections", "id", sectionId, {
+        archivedAt: now,
+        updatedAt: now,
+      })!,
+    ],
+  );
+}
+
+export async function unarchiveLocalSection(
+  client: LocalFirstClient,
+  sectionId: string,
+): Promise<void> {
+  const now = new Date();
+  await enqueue(
+    client,
+    [
+      buildUpdateStatement("sections", "id", sectionId, {
+        archivedAt: null,
+        updatedAt: now,
+      })!,
+    ],
+  );
 }
 
 export async function deleteLocalSection(
   client: LocalFirstClient,
   sectionId: string,
 ): Promise<void> {
-  await client.sync.enqueueStatements([
-    buildDeleteStatement("sections", "id", sectionId),
-  ]);
-}
-
-export async function updateLocalTask(
-  client: LocalFirstClient,
-  taskId: string,
-  patch: Partial<Task>,
-): Promise<Task> {
-  const current = getTask(client, taskId);
-  const effectivePatch = {
-    ...(current ? buildTaskUpdatePatch(current, patch) : patch),
-    updatedAt: new Date(),
-  };
-  const statement = buildUpdateStatement(
-    "tasks",
-    "id",
-    taskId,
-    taskToSqlRow(effectivePatch),
+  await enqueue(
+    client,
+    [
+      {
+        sql: "DELETE FROM task_labels WHERE task_id IN (SELECT id FROM tasks WHERE section_id = ?)",
+        params: [sectionId],
+      },
+      {
+        sql: "DELETE FROM comments WHERE task_id IN (SELECT id FROM tasks WHERE section_id = ?)",
+        params: [sectionId],
+      },
+      {
+        sql: "DELETE FROM notifications WHERE task_id IN (SELECT id FROM tasks WHERE section_id = ?)",
+        params: [sectionId],
+      },
+      { sql: "DELETE FROM tasks WHERE section_id = ?", params: [sectionId] },
+      buildDeleteStatement("sections", "id", sectionId),
+    ],
   );
-  if (statement) await client.sync.enqueueStatements([statement]);
-  const task = getTask(client, taskId);
-  if (!task) throw new Error("Task not found");
-  return task;
 }
 
 export async function createLocalTask(
@@ -273,60 +325,81 @@ export async function createLocalTask(
 ): Promise<Task> {
   const { id = randomUUID(), labelNames = [], ...overrides } = input;
   const task = buildOptimisticTask(id, overrides);
-  await client.sync.enqueueStatements([
-    buildInsertStatement("tasks", taskToSqlRow(task)),
-  ]);
-  if (labelNames.length > 0) {
-    await syncLocalTaskLabels(client, id, labelNames, "label");
+  const labels = [...new Set(labelNames.filter(Boolean))];
+  const contexts = [
+    ...new Set(
+      (overrides.contexts ?? [])
+        .map(normalizeContextName)
+        .filter((name): name is string => name !== null),
+    ),
+  ];
+  const statements: LocalSqlStatement[] = [
+    buildInsertStatement("tasks", toSqlRow(task, "labels")),
+  ];
+  for (const [kind, names] of [
+    ["label", labels],
+    ["context", contexts],
+  ] as const) {
+    for (const name of names) {
+      const existing = getLabel(client, name);
+      if (!existing) {
+        statements.push(
+          buildUpsertStatement("labels", {
+            name,
+            kind,
+            color: null,
+            orderNum: null,
+            createdAt: task.createdAt,
+            updatedAt: task.updatedAt,
+          }),
+        );
+      }
+      statements.push(
+        buildUpsertStatement("task_labels", { taskId: id, labelName: name }),
+      );
+    }
   }
-  if (overrides.contexts && overrides.contexts.length > 0) {
-    await syncLocalTaskLabels(client, id, overrides.contexts, "context");
-  }
+  await enqueue(client, statements);
   return getTask(client, id) ?? task;
+}
+
+export async function updateLocalTask(
+  client: LocalFirstClient,
+  taskId: string,
+  patch: Partial<Task>,
+): Promise<Task> {
+  const current = getTask(client, taskId);
+  if (!current) throw new Error("Task not found");
+  const effectivePatch = {
+    ...buildTaskUpdatePatch(current, patch),
+    updatedAt: new Date(),
+  };
+  const statement = buildUpdateStatement(
+    "tasks",
+    "id",
+    taskId,
+    toSqlRow(effectivePatch, "labels"),
+  );
+  if (statement) await enqueue(client, [statement]);
+  const task = getTask(client, taskId);
+  if (!task) throw new Error("Task not found");
+  return task;
 }
 
 export async function deleteLocalTask(
   client: LocalFirstClient,
   taskId: string,
-): Promise<{ ok: true; action: "archived" | "deleted"; task?: Task }> {
-  const now = new Date();
-  await client.sync.enqueueStatements([
-    buildUpdateStatement("tasks", "id", taskId, {
-      deletedAt: now,
-      updatedAt: now,
-    })!,
-  ]);
-  const stillPresent = getTask(client, taskId);
-  return {
-    ok: true,
-    action: stillPresent ? "archived" : "deleted",
-    task: stillPresent ?? undefined,
-  };
-}
-
-export async function syncTaskSnapshot(
-  client: LocalFirstClient,
-  task: Task,
-): Promise<Task> {
-  // Local-only resurrect (never synced) — canonicalize so an existing row
-  // is refreshed from the snapshot instead of failing the insert.
-  await client.db
-    .execute([
-      canonicalizeInsertStatement(
-        buildInsertStatement("tasks", taskToSqlRow(task)),
-      ),
-    ])
-    .catch(() => undefined);
-  const statement = buildUpdateStatement(
-    "tasks",
-    "id",
-    task.id,
-    taskSnapshotUpdateRow(task),
+): Promise<{ ok: true; action: "deleted"; task?: Task }> {
+  await enqueue(
+    client,
+    [
+      { sql: "DELETE FROM task_labels WHERE task_id = ?", params: [taskId] },
+      { sql: "DELETE FROM comments WHERE task_id = ?", params: [taskId] },
+      { sql: "DELETE FROM notifications WHERE task_id = ?", params: [taskId] },
+      buildDeleteStatement("tasks", "id", taskId),
+    ],
   );
-  if (statement) {
-    await client.sync.enqueueStatements([statement]).catch(() => undefined);
-  }
-  return getTask(client, task.id) ?? task;
+  return { ok: true, action: "deleted" };
 }
 
 export function buildOptimisticComment(input: {
@@ -362,8 +435,8 @@ export async function createLocalComment(
 ): Promise<CommentWithAuthor> {
   const id = randomUUID();
   const comment = buildOptimisticComment({ id, ...input });
-  await client.sync.enqueueStatements([
-    buildInsertStatement("comments", commentToSqlRow(comment)),
+  await enqueue(client, [
+    buildInsertStatement("comments", toSqlRow(comment, "author")),
   ]);
   return getComment(client, id) ?? comment;
 }
@@ -377,7 +450,7 @@ export async function updateLocalComment(
     text,
     updatedAt: new Date(),
   });
-  if (statement) await client.sync.enqueueStatements([statement]);
+  if (statement) await enqueue(client, [statement]);
   const comment = getComment(client, commentId);
   if (!comment) throw new Error("Comment not found");
   return comment;
@@ -387,9 +460,35 @@ export async function deleteLocalComment(
   client: LocalFirstClient,
   commentId: string,
 ): Promise<void> {
-  await client.sync.enqueueStatements([
-    buildDeleteStatement("comments", "id", commentId),
-  ]);
+  await enqueue(
+    client,
+    [
+      {
+        sql: "DELETE FROM notifications WHERE entity_id = ? AND kind IN ('agent_comment', 'mention')",
+        params: [commentId],
+      },
+      buildDeleteStatement("comments", "id", commentId),
+    ],
+  );
+}
+
+async function enqueueNotificationIds(
+  client: LocalFirstClient,
+  ids: readonly string[],
+  field: "readAt" | "dismissedAt",
+  value: Date,
+): Promise<void> {
+  const sorted = [...new Set(ids)].sort();
+  for (let offset = 0; offset < sorted.length; offset += 1_000) {
+    const chunk = sorted.slice(offset, offset + 1_000);
+    if (chunk.length === 0) continue;
+    await enqueue(
+      client,
+      chunk.map((id) =>
+        buildUpdateStatement("notifications", "id", id, { [field]: value })!,
+      ),
+    );
+  }
 }
 
 export async function updateLocalNotification(
@@ -397,13 +496,26 @@ export async function updateLocalNotification(
   notificationId: string,
   changes: Partial<Pick<Notification, "readAt" | "dismissedAt">>,
 ): Promise<void> {
-  const statement = buildUpdateStatement(
-    "notifications",
-    "id",
-    notificationId,
-    changes,
-  );
-  if (statement) await client.sync.enqueueStatements([statement]);
+  if (changes.readAt instanceof Date) {
+    await enqueue(
+      client,
+      [
+        buildUpdateStatement("notifications", "id", notificationId, {
+          readAt: changes.readAt,
+        })!,
+      ],
+    );
+  }
+  if (changes.dismissedAt instanceof Date) {
+    await enqueue(
+      client,
+      [
+        buildUpdateStatement("notifications", "id", notificationId, {
+          dismissedAt: changes.dismissedAt,
+        })!,
+      ],
+    );
+  }
 }
 
 export async function updateLocalNotifications(
@@ -413,27 +525,36 @@ export async function updateLocalNotifications(
     notification: Notification,
   ) => Partial<Pick<Notification, "readAt" | "dismissedAt">> | null,
 ): Promise<void> {
-  const statements = notifications.flatMap((notification) => {
+  const read = new Map<string, Date>();
+  const dismissed = new Map<string, Date>();
+  for (const notification of notifications) {
     const changes = changesFor(notification);
-    if (!changes) return [];
-    const statement = buildUpdateStatement(
-      "notifications",
-      "id",
-      notification.id,
-      changes,
+    if (changes?.readAt instanceof Date) read.set(notification.id, changes.readAt);
+    if (changes?.dismissedAt instanceof Date) {
+      dismissed.set(notification.id, changes.dismissedAt);
+    }
+  }
+  if (read.size > 0) {
+    await enqueueNotificationIds(
+      client,
+      [...read.keys()],
+      "readAt",
+      [...read.values()][0]!,
     );
-    return statement ? [statement] : [];
-  });
-  if (statements.length > 0) await client.sync.enqueueStatements(statements);
+  }
+  if (dismissed.size > 0) {
+    await enqueueNotificationIds(
+      client,
+      [...dismissed.keys()],
+      "dismissedAt",
+      [...dismissed.values()][0]!,
+    );
+  }
 }
 
 export async function createLocalLabel(
   client: LocalFirstClient,
-  data: {
-    name: string;
-    kind?: LabelKind;
-    color?: string | null;
-  },
+  data: { name: string; kind?: LabelKind; color?: string | null },
 ): Promise<Label> {
   const now = new Date();
   const label: Label = {
@@ -444,8 +565,8 @@ export async function createLocalLabel(
     createdAt: now,
     updatedAt: now,
   };
-  await client.sync.enqueueStatements([
-    buildInsertStatement("labels", label),
+  await enqueue(client, [
+    buildUpsertStatement("labels", label),
   ]);
   return getLabel(client, data.name) ?? label;
 }
@@ -464,9 +585,13 @@ export async function deleteLocalLabel(
   client: LocalFirstClient,
   name: string,
 ): Promise<void> {
-  await client.sync.enqueueStatements([
-    buildDeleteStatement("labels", "name", name),
-  ]);
+  await enqueue(
+    client,
+    [
+      { sql: "DELETE FROM task_labels WHERE label_name = ?", params: [name] },
+      buildDeleteStatement("labels", "name", name),
+    ],
+  );
 }
 
 export async function renameLocalLabel(
@@ -477,19 +602,17 @@ export async function renameLocalLabel(
   const existing = getLabel(client, oldName);
   if (!existing) return;
   const now = new Date();
-  const statements: SqlStatementSyncPayload[] = [
-    buildInsertStatement("labels", {
-      ...existing,
-      name: newName,
-      updatedAt: now,
-    }),
-    buildUpdateStatement("task_labels", "labelName", oldName, {
-      labelName: newName,
-    })!,
-    buildDeleteStatement("labels", "name", oldName),
-  ];
-
-  await client.sync.enqueueStatements(statements);
+  await enqueue(
+    client,
+    [
+      buildInsertStatement("labels", { ...existing, name: newName, updatedAt: now }),
+      {
+        sql: "UPDATE task_labels SET label_name = ? WHERE label_name = ?",
+        params: [newName, oldName],
+      },
+      buildDeleteStatement("labels", "name", oldName),
+    ],
+  );
 }
 
 export async function setLocalLabelColor(
@@ -497,14 +620,16 @@ export async function setLocalLabelColor(
   name: string,
   color: string | null,
 ): Promise<void> {
-  const existing = getLabel(client, name);
-  if (!existing) return;
-  const statement = buildUpdateStatement("labels", "name", name, {
-    color,
-    updatedAt: new Date(),
-  });
-  if (!statement) return;
-  await client.sync.enqueueStatements([statement]);
+  if (!getLabel(client, name)) return;
+  await enqueue(
+    client,
+    [
+      buildUpdateStatement("labels", "name", name, {
+        color,
+        updatedAt: new Date(),
+      })!,
+    ],
+  );
 }
 
 export async function attachLocalLabelToTask(
@@ -512,9 +637,10 @@ export async function attachLocalLabelToTask(
   taskId: string,
   labelName: string,
 ): Promise<void> {
-  await client.sync.enqueueStatements([
-    buildInsertStatement("task_labels", { taskId, labelName }),
-  ]);
+  await syncLocalTaskLabels(client, taskId, [
+    ...currentTaskLabelNames(getTask(client, taskId), "label"),
+    labelName,
+  ], "label");
 }
 
 export async function detachLocalLabelFromTask(
@@ -522,12 +648,14 @@ export async function detachLocalLabelFromTask(
   taskId: string,
   labelName: string,
 ): Promise<void> {
-  await client.sync.enqueueStatements([
-    {
-      sql: "DELETE FROM task_labels WHERE task_id = ? AND label_name = ?",
-      params: [taskId, labelName],
-    },
-  ]);
+  const task = getTask(client, taskId);
+  if (!task) return;
+  await syncLocalTaskLabels(
+    client,
+    taskId,
+    currentTaskLabelNames(task, "label").filter((name) => name !== labelName),
+    "label",
+  );
 }
 
 function normalizeTaskLabelName(
@@ -560,17 +688,19 @@ export async function removeLocalTaskLabel(
   const kind = input.kind ?? "label";
   const labelName = normalizeTaskLabelName(input.labelName, kind);
   if (!labelName) return;
-  const current = currentTaskLabelNames(task, kind);
-  if (!current.includes(labelName)) return;
   await syncLocalTaskLabels(
     client,
     input.taskId,
-    current.filter((name) => name !== labelName),
+    currentTaskLabelNames(task, kind).filter((name) => name !== labelName),
     kind,
   );
 }
 
-function currentTaskLabelNames(task: Task, kind: "label" | "context"): string[] {
+function currentTaskLabelNames(
+  task: Task | undefined,
+  kind: "label" | "context",
+): string[] {
+  if (!task) return [];
   return kind === "context"
     ? contextNamesFromLabels(task.labels)
     : filterLabelsByKind(task.labels, "label").map((label) => label.name);
@@ -584,53 +714,42 @@ export async function syncLocalTaskLabels(
 ): Promise<void> {
   const task = getTask(client, taskId);
   if (!task) return;
-
-  const normalizedNextNames =
-    kind === "context"
-      ? Array.from(
-          new Set(
-            nextNames
-              .map((name) => normalizeContextName(name))
-              .filter((name): name is string => name !== null),
-          ),
-        )
-      : nextNames;
-  const currentNames = currentTaskLabelNames(task, kind);
-  const toAdd = normalizedNextNames.filter(
-    (name) => !currentNames.includes(name),
-  );
-  const toRemove = currentNames.filter(
-    (name) => !normalizedNextNames.includes(name),
-  );
-  if (toAdd.length === 0 && toRemove.length === 0) {
-    return;
-  }
-
+  const normalized = [
+    ...new Set(
+      (kind === "context"
+        ? nextNames.map(normalizeContextName).filter((name): name is string => !!name)
+        : nextNames
+      ).filter(Boolean),
+    ),
+  ];
+  const current = currentTaskLabelNames(task, kind);
+  const add = normalized.filter((name) => !current.includes(name));
+  const remove = current.filter((name) => !normalized.includes(name));
+  if (add.length === 0 && remove.length === 0) return;
   const now = new Date();
-  const statements: SqlStatementSyncPayload[] = [];
-  for (const name of toAdd) {
-    const existing = getLabel(client, name);
-    if (!existing) {
+  const statements: LocalSqlStatement[] = [];
+  for (const name of add) {
+    if (!getLabel(client, name)) {
       statements.push(
-        buildInsertStatement("labels", {
+        buildUpsertStatement("labels", {
           name,
           kind,
           color: null,
           orderNum: null,
           createdAt: now,
           updatedAt: now,
-        } satisfies Label),
+        }),
       );
     }
     statements.push(
-      buildInsertStatement("task_labels", { taskId, labelName: name }),
+      buildUpsertStatement("task_labels", { taskId, labelName: name }),
     );
   }
-  for (const name of toRemove) {
+  for (const name of remove) {
     statements.push({
       sql: "DELETE FROM task_labels WHERE task_id = ? AND label_name = ?",
       params: [taskId, name],
     });
   }
-  if (statements.length > 0) await client.sync.enqueueStatements(statements);
+  await enqueue(client, statements);
 }

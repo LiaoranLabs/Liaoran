@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
+import { getUserDb, runEntityWrite } from "../src/lib/user-db";
 import { updateTask } from "../src/services/task";
 
 describe("task recurrence contract", () => {
@@ -20,12 +20,18 @@ describe("task recurrence contract", () => {
     });
     const db = await getUserDb(userId, userData);
 
-    await db.insert(schema.tasks).values({
-      id: taskId,
-      title: "Weekly review",
-      status: "next",
-      dueDate: "2026-05-10T23:59:59.999Z",
-      recurrence: JSON.stringify({ rule: "weekly", strategy: "fluid" }),
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .insert(schema.tasks)
+        .values({
+          id: taskId,
+          title: "Weekly review",
+          status: "next",
+          dueDate: "2026-05-10T23:59:59.999Z",
+          recurrence: JSON.stringify({ rule: "weekly", strategy: "fluid" }),
+        })
+        .returning({ id: schema.tasks.id }),
     });
 
     const updated = await updateTask(db, taskId, { status: "done" });
@@ -48,12 +54,18 @@ describe("task recurrence contract", () => {
     });
     const db = await getUserDb(userId, userData);
 
-    await db.insert(schema.tasks).values({
-      id: taskId,
-      title: "Review plan",
-      status: "next",
-      dueDate: "2026-05-10T23:59:59.999Z",
-      recurrence: JSON.stringify({ rule: "weekly", strategy: "fluid" }),
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .insert(schema.tasks)
+        .values({
+          id: taskId,
+          title: "Review plan",
+          status: "next",
+          dueDate: "2026-05-10T23:59:59.999Z",
+          recurrence: JSON.stringify({ rule: "weekly", strategy: "fluid" }),
+        })
+        .returning({ id: schema.tasks.id }),
     });
 
     const updated = await updateTask(db, taskId, { dueDate: null });

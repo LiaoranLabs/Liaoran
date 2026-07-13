@@ -64,7 +64,7 @@ export interface BackofficeUserDataObjectStatus {
   ok?: boolean;
   tables?: string[];
   migrations?: string[] | null;
-  oplogHeadSeq?: number | null;
+  syncHeadSeq?: number | null;
   rowCounts?: Record<string, number | string>;
   error?: string;
 }

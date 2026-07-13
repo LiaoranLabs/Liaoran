@@ -7,12 +7,18 @@
  * with `withAuthedUserDb`.
  */
 
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { LabelSchema, type Label } from "@liaoran/shared";
 import { orphanLinkedLabel } from "@liaoran/shared/util/label-kind";
 import * as schema from "../db/user/schema";
 
-import type { UserDb as Db } from "../lib/user-db";
+import {
+  type EntitySyncStatement,
+  runEntitySyncTransaction,
+  runEntityWrite,
+  type UserDb as Db,
+} from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
 
@@ -66,36 +72,42 @@ export async function createLabel(
   const existing = await getLabelByNameIncludingDeleted(db, name);
   if (existing) {
     if (existing.deletedAt) {
-      const [revived] = await db
-        .update(schema.labels)
-        .set({
-          kind,
-          color:
-            params.color ??
-            existing.color ??
-            (kind === "context" ? "blue" : pickColor(name)),
-          orderNum: params.orderNum ?? existing.orderNum ?? null,
-          deletedAt: null,
-          purgedAt: null,
-          updatedAt: sqliteNow(),
-        })
-        .where(eq(schema.labels.name, name))
-        .returning();
+      const [revived] = await runEntityWrite(db, {
+        entity: "labels",
+        statement: db
+          .update(schema.labels)
+          .set({
+            kind,
+            color:
+              params.color ??
+              existing.color ??
+              (kind === "context" ? "blue" : pickColor(name)),
+            orderNum: params.orderNum ?? existing.orderNum ?? null,
+            deletedAt: null,
+            purgedAt: null,
+            updatedAt: sqliteNow(),
+          })
+          .where(eq(schema.labels.name, name))
+          .returning(),
+      });
       return revived ?? existing;
     }
     return existing;
   }
 
-  const [row] = await db
-    .insert(schema.labels)
-    .values({
-      kind,
-      name,
-      color: params.color ?? (kind === "context" ? "blue" : pickColor(name)),
-      orderNum: params.orderNum ?? null,
-    })
-    .onConflictDoNothing()
-    .returning();
+  const [row] = await runEntityWrite(db, {
+    entity: "labels",
+    statement: db
+      .insert(schema.labels)
+      .values({
+        kind,
+        name,
+        color: params.color ?? (kind === "context" ? "blue" : pickColor(name)),
+        orderNum: params.orderNum ?? null,
+      })
+      .onConflictDoNothing()
+      .returning(),
+  });
   if (row) return row;
 
   // Another request may have inserted the same name between our preflight
@@ -133,17 +145,100 @@ export async function updateLabel(
 ) {
   const existing = await getLabel(db, name);
   if (!existing) return null;
+
+  if (params.name !== undefined) {
+    const normalized = normalizeName(
+      params.name,
+      existing.kind as LabelKind,
+    );
+    if (!normalized) throw new Error("invalid-name");
+    if (normalized !== name) {
+      return renameExistingLabel(db, existing, normalized, {
+        color: params.color,
+        orderNum: params.orderNum,
+      });
+    }
+  }
+
   const updates: Record<string, unknown> = { updatedAt: sqliteNow() };
-  if (params.name !== undefined)
-    updates.name = normalizeName(params.name, existing.kind as LabelKind);
   if (params.color !== undefined) updates.color = params.color;
   if (params.orderNum !== undefined) updates.orderNum = params.orderNum;
-  const [row] = await db
-    .update(schema.labels)
-    .set(updates)
-    .where(eq(schema.labels.name, name))
-    .returning();
+  const [row] = await runEntityWrite(db, {
+    entity: "labels",
+    statement: db
+      .update(schema.labels)
+      .set(updates)
+      .where(eq(schema.labels.name, name))
+      .returning(),
+  });
   return row ?? null;
+}
+
+async function renameExistingLabel(
+  db: Db,
+  existing: typeof schema.labels.$inferSelect,
+  normalized: string,
+  updates: {
+    color?: string | null;
+    orderNum?: number | null;
+  },
+) {
+  const conflict = await getLabel(db, normalized);
+  if (conflict) throw new Error("conflict");
+
+  // labels.name is a primary key referenced by task_labels.labelName. Some
+  // existing DBs were created before ON UPDATE CASCADE was added to that FK,
+  // so an in-place UPDATE can fail. Insert the new label, repoint the join
+  // rows, then delete the old label — works regardless of FK config.
+  const now = sqliteNow();
+  const [inserted] = await runEntitySyncTransaction(db, [
+    {
+      entity: "labels",
+      statement: db
+        .insert(schema.labels)
+        .values({
+          kind: existing.kind,
+          name: normalized,
+          color:
+            updates.color !== undefined ? updates.color : existing.color,
+          orderNum:
+            updates.orderNum !== undefined
+              ? updates.orderNum
+              : existing.orderNum,
+          rev: existing.rev,
+          revBy: existing.revBy,
+          deletedAt: existing.deletedAt,
+          purgedAt: existing.purgedAt,
+          createdAt: existing.createdAt,
+          updatedAt: now,
+        })
+        .returning(),
+    },
+    {
+      entity: "task_labels",
+      statement: db
+        .update(schema.taskLabels)
+        .set({ labelName: normalized })
+        .where(eq(schema.taskLabels.labelName, existing.name))
+        .returning({
+          taskId: schema.taskLabels.taskId,
+          labelName: schema.taskLabels.labelName,
+        }),
+      previousKeyFromReturned: [
+        { column: "task_id" },
+        { value: existing.name },
+      ],
+    },
+    {
+      entity: "labels",
+      statement: db
+        .delete(schema.labels)
+        .where(eq(schema.labels.name, existing.name))
+        .returning({ name: schema.labels.name }),
+    },
+  ] as const);
+  const renamed = inserted[0];
+  return renamed ?? existing;
 }
 
 export async function renameLabel(db: Db, oldName: string, newName: string) {
@@ -154,37 +249,29 @@ export async function renameLabel(db: Db, oldName: string, newName: string) {
   if (!normalized) throw new Error("invalid-name");
   if (normalized === oldName) return existing;
 
-  const conflict = await getLabel(db, normalized);
-  if (conflict) throw new Error("conflict");
-
-  // labels.name is a primary key referenced by task_labels.labelName. Some
-  // existing DBs were created before ON UPDATE CASCADE was added to that FK,
-  // so an in-place UPDATE can fail. Insert the new label, repoint the join
-  // rows, then delete the old label — works regardless of FK config.
-  const now = sqliteNow();
-  await db.insert(schema.labels).values({
-    kind: existing.kind,
-    name: normalized,
-    color: existing.color,
-    orderNum: existing.orderNum,
-    createdAt: existing.createdAt,
-    updatedAt: now,
-  });
-  await db
-    .update(schema.taskLabels)
-    .set({ labelName: normalized })
-    .where(eq(schema.taskLabels.labelName, oldName));
-  await db.delete(schema.labels).where(eq(schema.labels.name, oldName));
-
-  const [renamed] = await db
-    .select()
-    .from(schema.labels)
-    .where(eq(schema.labels.name, normalized));
-  return renamed ?? existing;
+  return renameExistingLabel(db, existing, normalized, {});
 }
 
 export async function deleteLabel(db: Db, name: string) {
-  await db.delete(schema.labels).where(eq(schema.labels.name, name));
+  await runEntitySyncTransaction(db, [
+    {
+      entity: "task_labels",
+      statement: db
+        .delete(schema.taskLabels)
+        .where(eq(schema.taskLabels.labelName, name))
+        .returning({
+          taskId: schema.taskLabels.taskId,
+          labelName: schema.taskLabels.labelName,
+        }),
+    },
+    {
+      entity: "labels",
+      statement: db
+        .delete(schema.labels)
+        .where(eq(schema.labels.name, name))
+        .returning({ name: schema.labels.name }),
+    },
+  ] as const);
 }
 
 /** Find a label by its canonical name. Creates if missing. */
@@ -214,10 +301,17 @@ export async function addLabelToTask(
   taskId: string,
   labelName: string,
 ) {
-  await db
-    .insert(schema.taskLabels)
-    .values({ taskId, labelName })
-    .onConflictDoNothing();
+  await runEntityWrite(db, {
+    entity: "task_labels",
+    statement: db
+      .insert(schema.taskLabels)
+      .values({ taskId, labelName })
+      .onConflictDoNothing()
+      .returning({
+        taskId: schema.taskLabels.taskId,
+        labelName: schema.taskLabels.labelName,
+      }),
+  });
 }
 
 export async function removeLabelFromTask(
@@ -225,14 +319,21 @@ export async function removeLabelFromTask(
   taskId: string,
   labelName: string,
 ) {
-  await db
-    .delete(schema.taskLabels)
-    .where(
-      and(
-        eq(schema.taskLabels.taskId, taskId),
-        eq(schema.taskLabels.labelName, labelName),
-      ),
-    );
+  await runEntityWrite(db, {
+    entity: "task_labels",
+    statement: db
+      .delete(schema.taskLabels)
+      .where(
+        and(
+          eq(schema.taskLabels.taskId, taskId),
+          eq(schema.taskLabels.labelName, labelName),
+        ),
+      )
+      .returning({
+        taskId: schema.taskLabels.taskId,
+        labelName: schema.taskLabels.labelName,
+      }),
+  });
 }
 
 export async function listLabelsForTask(
@@ -362,16 +463,12 @@ export async function listLabelsWithCounts(db: Db, kind: LabelKind = "label") {
     .orderBy(asc(schema.labels.orderNum), asc(schema.labels.name));
 }
 
-export async function setContextLabelsForTask(
+export async function writeTaskWithContextLabels<Q extends BatchItem<"sqlite">>(
   db: Db,
   taskId: string,
   contexts: string[] | null | undefined,
-) {
-  const current = await listLabelsForTask(db, taskId, "context");
-  for (const label of current as Array<{ name: string }>) {
-    await removeLabelFromTask(db, taskId, label.name);
-  }
-
+  taskWrite: EntitySyncStatement<Q>,
+): Promise<Q["_"]["result"]> {
   const names = Array.from(
     new Set(
       (contexts ?? [])
@@ -380,10 +477,86 @@ export async function setContextLabelsForTask(
     ),
   );
 
-  for (const name of names) {
-    const label = await getOrCreateGlobalContextLabel(db, name);
-    await addLabelToTask(db, taskId, label.name);
+  const entries: EntitySyncStatement[] = [
+    taskWrite,
+    {
+      entity: "task_labels",
+      statement: db
+        .delete(schema.taskLabels)
+        .where(
+          and(
+            eq(schema.taskLabels.taskId, taskId),
+            sql`(
+              EXISTS (
+                SELECT 1 FROM ${schema.labels}
+                WHERE ${schema.labels.name} = ${schema.taskLabels.labelName}
+                  AND ${schema.labels.deletedAt} IS NULL
+                  AND ${schema.labels.kind} = 'context'
+              )
+              OR (
+                ${schema.taskLabels.labelName} LIKE '@%'
+                AND NOT EXISTS (
+                  SELECT 1 FROM ${schema.labels}
+                  WHERE ${schema.labels.name} = ${schema.taskLabels.labelName}
+                    AND ${schema.labels.deletedAt} IS NULL
+                )
+              )
+            )`,
+          ),
+        )
+        .returning({
+          taskId: schema.taskLabels.taskId,
+          labelName: schema.taskLabels.labelName,
+        }),
+    },
+  ];
+
+  if (names.length > 0) {
+    const now = sqliteNow();
+    entries.push(
+      {
+        entity: "labels",
+        statement: db
+          .insert(schema.labels)
+          .values(
+            names.map((name) => ({
+              kind: "context" as const,
+              name,
+              color: "blue",
+            })),
+          )
+          .onConflictDoUpdate({
+            target: schema.labels.name,
+            set: {
+              kind: "context",
+              color: sql`coalesce(${schema.labels.color}, 'blue')`,
+              deletedAt: null,
+              purgedAt: null,
+              updatedAt: now,
+            },
+            setWhere: isNotNull(schema.labels.deletedAt),
+          })
+          .returning({ name: schema.labels.name }),
+      },
+      {
+        entity: "task_labels",
+        statement: db
+          .insert(schema.taskLabels)
+          .values(names.map((labelName) => ({ taskId, labelName })))
+          .onConflictDoNothing()
+          .returning({
+            taskId: schema.taskLabels.taskId,
+            labelName: schema.taskLabels.labelName,
+          }),
+      },
+    );
   }
+
+  const results = await runEntitySyncTransaction(
+    db,
+    entries as [EntitySyncStatement<Q>, ...EntitySyncStatement[]],
+  );
+  return results[0] as Q["_"]["result"];
 }
 
 /** List all live (non-deleted, non-archived) tasks attached to a given label. */

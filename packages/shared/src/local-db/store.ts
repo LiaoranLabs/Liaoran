@@ -7,48 +7,61 @@ import {
   TaskSchema,
 } from "../schemas/index.ts";
 import {
-  GENESIS_SYNC_HASH,
-  SYNC_BOOTSTRAP_TABLES,
-  SyncHashSchema,
-  type ClientSyncOp,
-  type SequencedSyncOp,
-  type SyncBootstrapTable,
-  type SyncHash,
+  EntityBootstrapRowsSchema,
+  SequencedEntityChangeSchema,
+  StoredEntityStateSchema,
+  SYNC_ENTITY_COLUMNS,
+  SYNC_ENTITY_NAMES,
+  SYNC_META_TABLE_DDL,
+  SYNC_OPS_TABLE_DDL,
+  SYNC_PRIMARY_KEYS,
+  encodeCanonicalEntityChangeSyncKey,
+  entityRefFromCanonicalChange,
+  type CanonicalEntityChange,
+  type EntityBootstrapResponse,
+  type SyncEntityName,
 } from "../sync/oplog.ts";
+import {
+  CANONICAL_SELECT_LISTS,
+  buildEntityDeleteStatement,
+  buildEntityPutStatement,
+  entityColumnForProperty,
+  quoteSqlIdentifier,
+} from "../sync/entity-sql.ts";
 import { orphanLinkedLabel } from "../util/label-kind.ts";
-import { canonicalizeInsertStatement } from "./sql.ts";
 import type {
+  BootstrapReplaceInput,
   LocalDb,
+  LocalDbApplyResult,
   LocalSqliteAdapter,
   LocalSqlStatement,
+  PendingEntityChange,
+  PendingEntityChangeCapture,
+  ProjectWithRole,
+  PullPageApplyResult,
+  PullPageApplyInput,
 } from "./types.ts";
 
 export const LOCAL_DB_SCHEMA_VERSION = "6";
-// Oldest client schema the server still accepts ops/pulls from. Bump ONLY on
-// destructive schema changes (rename/drop/semantic change); additive changes
-// must leave it alone so stale apps keep working via server-forced bootstrap.
-export const MIN_SUPPORTED_SCHEMA_VERSION = "6";
 
-export function schemaVersionNumber(
-  version: string | null | undefined,
-): number {
-  if (!version) return 0;
-  const parsed = Number.parseInt(version, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
+const textEncoder = new TextEncoder();
 
 const WATERMARK_KEY = "watermark";
-const HEAD_HASH_KEY = "head_hash";
 const SCHEMA_VERSION_KEY = "schema_version";
+const BOOTSTRAP_REQUIRED_KEY = "bootstrap_required";
 
-const SYNC_TABLES = SYNC_BOOTSTRAP_TABLES;
-type SyncTable = SyncBootstrapTable;
+const SYNC_TABLES: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
+type SyncTable = SyncEntityName;
 type RawRow = Record<string, unknown>;
+type RawPendingRow = {
+  seq: number;
+  sync_key: string;
+  payload_json: string;
+  recorded_at: string;
+};
 
-const LOCAL_SCHEMA: LocalSqlStatement[] = [
-  {
-    sql: "DROP TABLE IF EXISTS areas",
-  },
+const PROJECTION_SCHEMA: LocalSqlStatement[] = [
+  { sql: "DROP TABLE IF EXISTS areas" },
   {
     sql: `CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
@@ -169,50 +182,27 @@ const LOCAL_SCHEMA: LocalSqlStatement[] = [
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )`,
   },
+  { sql: "CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id)" },
+  { sql: "CREATE INDEX IF NOT EXISTS tasks_section_idx ON tasks(section_id)" },
+  { sql: "CREATE INDEX IF NOT EXISTS comments_task_idx ON comments(task_id)" },
   {
-    sql: `CREATE TABLE IF NOT EXISTS local_sync_meta (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )`,
-  },
-  {
-    sql: `CREATE TABLE IF NOT EXISTS local_pending_ops (
-      op_id TEXT PRIMARY KEY,
-      op_json TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    )`,
-  },
-  {
-    sql: `CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id)`,
-  },
-  {
-    sql: `CREATE INDEX IF NOT EXISTS tasks_section_idx ON tasks(section_id)`,
-  },
-  {
-    sql: `CREATE INDEX IF NOT EXISTS comments_task_idx ON comments(task_id)`,
-  },
-  {
-    sql: `CREATE INDEX IF NOT EXISTS notifications_inbox_idx ON notifications(dismissed_at, created_at)`,
+    sql: "CREATE INDEX IF NOT EXISTS notifications_inbox_idx ON notifications(dismissed_at, created_at)",
   },
 ];
 
-const DROP_SYNC_TABLES: LocalSqlStatement[] = SYNC_TABLES.map((table) => ({
-  sql: `DROP TABLE IF EXISTS ${table}`,
-}));
-const DROP_LOCAL_SCHEMA: LocalSqlStatement[] = [
-  ...DROP_SYNC_TABLES,
+const DROP_ALL_LOCAL_TABLES: LocalSqlStatement[] = [
+  ...SYNC_TABLES.map((table) => ({ sql: `DROP TABLE IF EXISTS ${table}` })),
+  { sql: "DROP TABLE IF EXISTS sync_ops" },
+  { sql: "DROP TABLE IF EXISTS sync_meta" },
   { sql: "DROP TABLE IF EXISTS local_pending_ops" },
   { sql: "DROP TABLE IF EXISTS local_sync_meta" },
 ];
 
-const LOCAL_META_SCHEMA: LocalSqlStatement[] = [
-  {
-    sql: `CREATE TABLE IF NOT EXISTS local_sync_meta (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )`,
-  },
-];
+// The catalog declares entities parent-before-child, so puts follow catalog
+// order and deletes run in reverse. A new catalog entity joins both phases
+// automatically.
+const PUT_PHASE: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
+const DELETE_PHASE: readonly SyncEntityName[] = [...SYNC_ENTITY_NAMES].reverse();
 
 function emptyTables(): Record<SyncTable, RawRow[]> {
   return Object.fromEntries(
@@ -238,7 +228,7 @@ function rowDate(row: RawRow, key: string): unknown {
   return row[key] ?? new Date().toISOString();
 }
 
-function rowToProject(row: RawRow) {
+function rowToProject(row: RawRow): ProjectWithRole {
   return {
     ...ProjectSchema.parse({
       id: String(row.id),
@@ -253,7 +243,7 @@ function rowToProject(row: RawRow) {
       createdAt: rowDate(row, "created_at"),
       updatedAt: rowDate(row, "updated_at"),
     }),
-    role: "admin" as const,
+    role: "admin",
   };
 }
 
@@ -282,19 +272,35 @@ function rowToLabel(row: RawRow) {
   });
 }
 
-function labelsForTask(tables: Record<SyncTable, RawRow[]>, taskId: string) {
-  const linked = tables.task_labels
-    .filter((row) => row.task_id === taskId)
-    .map((row) => String(row.label_name));
-  return linked
+interface TaskLabelLookup {
+  labelRowsByName: ReadonlyMap<string, RawRow>;
+  labelNamesByTask: ReadonlyMap<string, string[]>;
+}
+
+function taskLabelLookup(tables: Record<SyncTable, RawRow[]>): TaskLabelLookup {
+  const labelRowsByName = new Map(
+    tables.labels.map((row) => [String(row.name), row]),
+  );
+  const labelNamesByTask = new Map<string, string[]>();
+  for (const link of tables.task_labels) {
+    const taskId = String(link.task_id);
+    const names = labelNamesByTask.get(taskId);
+    if (names) names.push(String(link.label_name));
+    else labelNamesByTask.set(taskId, [String(link.label_name)]);
+  }
+  return { labelRowsByName, labelNamesByTask };
+}
+
+function labelsForTask(lookup: TaskLabelLookup, taskId: string) {
+  return (lookup.labelNamesByTask.get(taskId) ?? [])
     .map((name) => {
-      const row = tables.labels.find((label) => label.name === name);
+      const row = lookup.labelRowsByName.get(name);
       return row ? rowToLabel(row) : orphanLinkedLabel(name);
     })
     .filter((label): label is NonNullable<typeof label> => !!label);
 }
 
-function rowToTask(tables: Record<SyncTable, RawRow[]>, row: RawRow) {
+function rowToTask(lookup: TaskLabelLookup, row: RawRow) {
   return TaskSchema.parse({
     id: String(row.id),
     title: String(row.title ?? ""),
@@ -327,7 +333,7 @@ function rowToTask(tables: Record<SyncTable, RawRow[]>, row: RawRow) {
     purgedAt: row.purged_at ?? null,
     createdAt: rowDate(row, "created_at"),
     updatedAt: rowDate(row, "updated_at"),
-    labels: labelsForTask(tables, String(row.id)),
+    labels: labelsForTask(lookup, String(row.id)),
   });
 }
 
@@ -358,24 +364,181 @@ function rowToNotification(row: RawRow) {
   });
 }
 
-function parsePendingOp(row: RawRow): ClientSyncOp | null {
-  try {
-    return JSON.parse(String(row.op_json)) as ClientSyncOp;
-  } catch {
-    return null;
+function validateBootstrapRows(
+  rows: EntityBootstrapResponse["rows"],
+): EntityBootstrapResponse["rows"] {
+  return EntityBootstrapRowsSchema.parse(rows);
+}
+
+function bootstrapPutStatements(
+  rows: EntityBootstrapResponse["rows"],
+): LocalSqlStatement[] {
+  return PUT_PHASE.flatMap((entity) =>
+    (rows[entity] as readonly Record<string, unknown>[]).map((row) =>
+      buildEntityPutStatement(entity, row),
+    ),
+  );
+}
+
+function changeStatements(
+  changes: readonly CanonicalEntityChange[],
+): LocalSqlStatement[] {
+  const statements: LocalSqlStatement[] = [];
+  for (const entity of DELETE_PHASE) {
+    for (const change of changes) {
+      if (change.op === "delete" && change.entity === entity) {
+        statements.push(buildEntityDeleteStatement(entity, change.key));
+      }
+    }
   }
+  for (const entity of PUT_PHASE) {
+    for (const change of changes) {
+      if (change.op === "put" && change.entity === entity) {
+        statements.push(
+          buildEntityPutStatement(entity, change.row as Record<string, unknown>),
+        );
+      }
+    }
+  }
+  return statements;
+}
+
+function pendingEntityChangeFromRow(row: RawPendingRow): PendingEntityChange {
+  const stored = StoredEntityStateSchema.parse(JSON.parse(row.payload_json));
+  if (encodeCanonicalEntityChangeSyncKey(stored.change) !== row.sync_key) {
+    throw new Error("Pending entity change has a mismatched sync key");
+  }
+  return {
+    seq: Number(row.seq),
+    syncKey: row.sync_key,
+    payloadJson: row.payload_json,
+    recordedAt: row.recorded_at,
+    change: stored.change,
+  };
+}
+
+interface LocalEntitySnapshotRow {
+  change: CanonicalEntityChange;
+  encoded: string;
+}
+
+type LocalEntitySnapshot = Map<string, LocalEntitySnapshotRow>;
+
+// Snapshot rows are read straight from our own projection through the
+// canonical select list, so the diff skips per-row schema validation; the few
+// changed rows are still fully validated before they are persisted.
+async function snapshotLocalEntity(
+  adapter: LocalSqliteAdapter,
+  entity: SyncEntityName,
+): Promise<LocalEntitySnapshot> {
+  const rows = await adapter.select<Record<string, unknown>>(
+    `SELECT ${CANONICAL_SELECT_LISTS[entity]} FROM ${quoteSqlIdentifier(entity)}`,
+  );
+  const snapshot: LocalEntitySnapshot = new Map();
+  for (const row of rows) {
+    const change = { op: "put", entity, row } as CanonicalEntityChange;
+    const syncKey = encodeCanonicalEntityChangeSyncKey(change);
+    snapshot.set(syncKey, { change, encoded: JSON.stringify(change) });
+  }
+  return snapshot;
+}
+
+function writtenSyncEntities(
+  statements: readonly LocalSqlStatement[],
+): SyncEntityName[] {
+  const entities = new Set<SyncEntityName>();
+  const writePattern =
+    /\b(?:insert\s+(?:or\s+\w+\s+)?into|update(?:\s+or\s+\w+)?|delete\s+from)\s+(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([a-zA-Z_][\w$]*))/giu;
+  for (const statement of statements) {
+    for (const match of statement.sql.matchAll(writePattern)) {
+      const table = (
+        match[1] ??
+        match[2] ??
+        match[3] ??
+        match[4] ??
+        ""
+      ).toLowerCase();
+      if (SYNC_ENTITY_NAMES.includes(table as SyncEntityName)) {
+        entities.add(table as SyncEntityName);
+      }
+    }
+  }
+  return SYNC_ENTITY_NAMES.filter((entity) => entities.has(entity));
+}
+
+function diffLocalEntitySnapshots(
+  before: ReadonlyMap<SyncEntityName, LocalEntitySnapshot>,
+  after: ReadonlyMap<SyncEntityName, LocalEntitySnapshot>,
+): CanonicalEntityChange[] {
+  const changed = new Map<string, CanonicalEntityChange>();
+  for (const entity of SYNC_ENTITY_NAMES) {
+    const previousRows = before.get(entity);
+    const nextRows = after.get(entity);
+    if (!previousRows || !nextRows) continue;
+    for (const [syncKey, previous] of previousRows) {
+      const next = nextRows.get(syncKey);
+      if (!next) {
+        const ref = entityRefFromCanonicalChange(previous.change);
+        changed.set(syncKey, {
+          op: "delete",
+          entity: ref.entity,
+          key: ref.key,
+        } as CanonicalEntityChange);
+      } else if (next.encoded !== previous.encoded) {
+        changed.set(syncKey, next.change);
+      }
+    }
+    for (const [syncKey, next] of nextRows) {
+      if (!previousRows.has(syncKey)) changed.set(syncKey, next.change);
+    }
+  }
+  return [...changed.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([, change]) => change);
+}
+
+function normalizeNonnegativeInt(value: number, label: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`${label} must be a non-negative safe integer`);
+  }
+  return value;
+}
+
+function validatePullPage(input: PullPageApplyInput) {
+  const expectedWatermark = normalizeNonnegativeInt(
+    input.expectedWatermark,
+    "expectedWatermark",
+  );
+  const nextSince = normalizeNonnegativeInt(input.nextSince, "nextSince");
+  if (nextSince < expectedWatermark) {
+    throw new Error("Pull nextSince cannot move the watermark backward");
+  }
+  const changes = input.changes.map((change) =>
+    SequencedEntityChangeSchema.parse(change),
+  );
+  const entityKeys = new Set<string>();
+  let previousSeq = expectedWatermark;
+  for (const item of changes) {
+    if (item.seq <= previousSeq || item.seq > nextSince) {
+      throw new Error("Pull changes must have increasing seq values within the page boundary");
+    }
+    previousSeq = item.seq;
+    const key = encodeCanonicalEntityChangeSyncKey(item.change);
+    if (entityKeys.has(key)) {
+      throw new Error(`Pull page contains duplicate entity key ${key}`);
+    }
+    entityKeys.add(key);
+  }
+  return { expectedWatermark, nextSince, changes };
 }
 
 class SqliteLocalDb implements LocalDb {
   private readonly adapter: LocalSqliteAdapter;
   private opened = false;
   private watermark = 0;
-  private headHash: SyncHash = GENESIS_SYNC_HASH;
-  // The schema version the local tables are ACTUALLY in — the app constant
-  // for locally-created tables, or the dump's version after a bootstrap
-  // import (which may be newer than this build's LOCAL_DB_SCHEMA_VERSION).
   private schemaVersion = LOCAL_DB_SCHEMA_VERSION;
-  private pendingOps: ClientSyncOp[] = [];
+  private bootstrapRequired = true;
+  private pendingChanges: PendingEntityChange[] = [];
   private tables = emptyTables();
   private listeners = new Set<() => void>();
   private revision = 0;
@@ -389,7 +552,7 @@ class SqliteLocalDb implements LocalDb {
     await this.serialize(async () => {
       await this.open();
       await this.loadMeta();
-      await this.loadPendingOps();
+      await this.loadPendingChanges();
       await this.refreshTables();
       this.emit();
     });
@@ -407,105 +570,20 @@ class SqliteLocalDb implements LocalDb {
       await this.adapter.transaction(async () => {
         await this.adapter.exec([
           ...SYNC_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` })),
-          { sql: "DELETE FROM local_pending_ops" },
-          { sql: "DELETE FROM local_sync_meta" },
-          {
-            // The (possibly dump-provided) tables survive a clear, so the
-            // stamped version must survive with them.
-            sql: `INSERT INTO local_sync_meta (key, value) VALUES (?, ?)`,
-            params: [SCHEMA_VERSION_KEY, this.schemaVersion],
-          },
+          { sql: "DELETE FROM sync_ops" },
+          { sql: "DELETE FROM sync_meta" },
+          this.metaStatement(SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION),
+          this.metaStatement(WATERMARK_KEY, "0"),
+          this.metaStatement(BOOTSTRAP_REQUIRED_KEY, "1"),
         ]);
       });
       this.watermark = 0;
-      this.headHash = GENESIS_SYNC_HASH;
-      this.pendingOps = [];
+      this.schemaVersion = LOCAL_DB_SCHEMA_VERSION;
+      this.bootstrapRequired = true;
+      this.pendingChanges = [];
       this.tables = emptyTables();
       this.emit();
     });
-  }
-
-  async importSqlDump(
-    sql: string,
-    cursor: { watermark: number; headHash: SyncHash; schemaVersion?: string },
-  ): Promise<void> {
-    await this.serialize(async () => {
-      await this.open();
-      const watermark = Math.max(0, cursor.watermark);
-      const headHash =
-        watermark === 0
-          ? GENESIS_SYNC_HASH
-          : SyncHashSchema.parse(cursor.headHash);
-      // The dump's CREATE TABLEs define what the local tables now are, so
-      // record its version when it's NEWER than this build's constant (a
-      // server-forced bootstrap on a stale client). An older dump means the
-      // server lags this build — LOCAL_SCHEMA below still ensures this
-      // build's tables, and stamping the older number would make the next
-      // open() drop + re-bootstrap in a loop, so keep the build version.
-      const schemaVersion =
-        cursor.schemaVersion &&
-        schemaVersionNumber(cursor.schemaVersion) >
-          schemaVersionNumber(LOCAL_DB_SCHEMA_VERSION)
-          ? cursor.schemaVersion
-          : LOCAL_DB_SCHEMA_VERSION;
-
-      await this.adapter.exec([{ sql: "PRAGMA foreign_keys = OFF" }]);
-      try {
-        await this.adapter.exec(DROP_SYNC_TABLES);
-        await this.adapter.execRaw(sql);
-        await this.adapter.exec(LOCAL_SCHEMA);
-        this.watermark = watermark;
-        this.headHash = headHash;
-        this.schemaVersion = schemaVersion;
-        await this.adapter.transaction(async () => {
-          await this.adapter.exec([
-            { sql: "DELETE FROM local_pending_ops" },
-            {
-              sql: `INSERT INTO local_sync_meta (key, value)
-              VALUES (?, ?)
-              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-              params: [SCHEMA_VERSION_KEY, schemaVersion],
-            },
-            {
-              sql: `INSERT INTO local_sync_meta (key, value)
-              VALUES (?, ?)
-              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-              params: [WATERMARK_KEY, String(this.watermark)],
-            },
-            {
-              sql: `INSERT INTO local_sync_meta (key, value)
-              VALUES (?, ?)
-              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-              params: [HEAD_HASH_KEY, this.headHash],
-            },
-          ]);
-        });
-      } finally {
-        await this.adapter.exec([{ sql: "PRAGMA foreign_keys = ON" }]);
-      }
-
-      await this.loadPendingOps();
-      await this.refreshTables();
-      this.emit();
-    });
-  }
-
-  async execute(statements: LocalSqlStatement[]): Promise<void> {
-    await this.serialize(async () => {
-      await this.open();
-      await this.adapter.transaction(async () => {
-        await this.adapter.exec(statements);
-      });
-      await this.refreshTables();
-      this.emit();
-    });
-  }
-
-  async applySequencedOp(op: SequencedSyncOp): Promise<void> {
-    // Server-sequenced ops are already canonicalized on ingest, so this is
-    // a no-op today — it guards replay idempotency against any op producer
-    // that missed canonicalization (e.g. a stale server).
-    await this.execute(op.payload.statements.map(canonicalizeInsertStatement));
   }
 
   getWatermark(): number {
@@ -516,66 +594,218 @@ class SqliteLocalDb implements LocalDb {
     return this.schemaVersion;
   }
 
-  getHeadHash(): SyncHash {
-    return this.headHash;
+  isBootstrapRequired(): boolean {
+    return this.bootstrapRequired;
   }
 
-  async setWatermark(seq: number): Promise<void> {
-    await this.setSyncCursor(seq, seq === 0 ? GENESIS_SYNC_HASH : this.headHash);
+  getPendingChanges(limit?: number): PendingEntityChange[] {
+    if (limit === undefined) return [...this.pendingChanges];
+    if (!Number.isSafeInteger(limit) || limit < 0) {
+      throw new Error("Pending mutation limit must be a non-negative integer");
+    }
+    return this.pendingChanges.slice(0, limit);
   }
 
-  async setSyncCursor(seq: number, headHash: SyncHash): Promise<void> {
+  async enqueueLocalChanges(
+    optimisticStatements: readonly LocalSqlStatement[],
+    recordedAt = new Date().toISOString(),
+  ): Promise<PendingEntityChange[]> {
+    if (optimisticStatements.length === 0) return [];
+    if (!recordedAt) throw new Error("recordedAt is required");
+    const entities = writtenSyncEntities(optimisticStatements);
+    if (entities.length === 0) {
+      throw new Error("Local sync action does not write a synchronized entity");
+    }
+
+    let committedKeys: string[] = [];
     await this.serialize(async () => {
       await this.open();
-      this.watermark = Math.max(0, seq);
-      this.headHash =
-        this.watermark === 0
-          ? GENESIS_SYNC_HASH
-          : SyncHashSchema.parse(headHash);
-      await this.adapter.transaction(async () => {
-        await this.setMeta(WATERMARK_KEY, String(this.watermark));
-        await this.setMeta(HEAD_HASH_KEY, this.headHash);
+      committedKeys = await this.adapter.transaction(async () => {
+        const before = new Map<SyncEntityName, LocalEntitySnapshot>();
+        for (const entity of entities) {
+          before.set(entity, await snapshotLocalEntity(this.adapter, entity));
+        }
+
+        await this.adapter.exec([...optimisticStatements]);
+
+        const after = new Map<SyncEntityName, LocalEntitySnapshot>();
+        for (const entity of entities) {
+          after.set(entity, await snapshotLocalEntity(this.adapter, entity));
+        }
+        const changes = diffLocalEntitySnapshots(before, after);
+        if (changes.length === 0) return [];
+        if (changes.length > 10_000) {
+          throw new Error(
+            "Local entity change transaction exceeds the Push row limit",
+          );
+        }
+
+        const encodedRequest = JSON.stringify({
+          schemaVersion: LOCAL_DB_SCHEMA_VERSION,
+          changes,
+        });
+        if (textEncoder.encode(encodedRequest).byteLength > 1_000_000) {
+          throw new Error(
+            "Local entity change transaction exceeds the Push size limit",
+          );
+        }
+
+        const rows = changes.map((change) => {
+          const syncKey = encodeCanonicalEntityChangeSyncKey(change);
+          const payloadJson = JSON.stringify(
+            StoredEntityStateSchema.parse({ kind: "entity_state", change }),
+          );
+          return { syncKey, payloadJson };
+        });
+        await this.adapter.exec(
+          rows.map(({ syncKey, payloadJson }) => ({
+            sql: `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
+                  VALUES (?, ?, ?)
+                  ON CONFLICT(sync_key) DO UPDATE SET
+                    seq = excluded.seq,
+                    payload_json = excluded.payload_json,
+                    recorded_at = excluded.recorded_at`,
+            params: [syncKey, payloadJson, recordedAt],
+          })),
+        );
+        return rows.map((row) => row.syncKey);
       });
+      await this.reloadPendingChangesFor(committedKeys);
+      await this.refreshTables(entities);
       this.emit();
     });
+
+    const pendingBySyncKey = new Map(
+      this.pendingChanges.map((row) => [row.syncKey, row]),
+    );
+    const committed = committedKeys.map((syncKey) =>
+      pendingBySyncKey.get(syncKey),
+    );
+    if (committed.some((row) => !row)) {
+      throw new Error("Committed pending entity changes could not be reloaded");
+    }
+    return committed as PendingEntityChange[];
   }
 
-  getPendingOps(): ClientSyncOp[] {
-    return [...this.pendingOps];
-  }
+  async settlePushAttempt(
+    captured: readonly PendingEntityChangeCapture[],
+    isCurrent: () => boolean = () => true,
+  ): Promise<LocalDbApplyResult> {
+    if (captured.length === 0) {
+      throw new Error("Cannot settle an empty Push attempt");
+    }
+    if (new Set(captured.map((row) => row.syncKey)).size !== captured.length) {
+      throw new Error("Captured Push attempt contains duplicate entity keys");
+    }
 
-  async addPendingOp(op: ClientSyncOp): Promise<void> {
-    await this.serialize(async () => {
+    return this.serialize(async () => {
       await this.open();
-      await this.adapter.exec([
-        {
-          sql: `INSERT OR IGNORE INTO local_pending_ops (op_id, op_json, created_at)
-          VALUES (?, ?, ?)`,
-          params: [op.opId, JSON.stringify(op), op.createdAt],
-        },
-      ]);
-      await this.loadPendingOps();
-      this.emit();
-    });
-  }
-
-  async removePendingOps(opIds: readonly string[]): Promise<void> {
-    if (opIds.length === 0) return;
-    await this.serialize(async () => {
-      await this.open();
-      await this.adapter.exec(
-        opIds.map((opId) => ({
-          sql: "DELETE FROM local_pending_ops WHERE op_id = ?",
-          params: [opId],
-        })),
+      const applied = await this.adapter.transaction(async () => {
+        if (!isCurrent()) return false;
+        const currentBySyncKey = await this.selectPendingRowsByKey(
+          captured.map((row) => row.syncKey),
+        );
+        for (const capturedRow of captured) {
+          const stored = StoredEntityStateSchema.parse(
+            JSON.parse(capturedRow.payloadJson),
+          );
+          if (
+            encodeCanonicalEntityChangeSyncKey(stored.change) !==
+            capturedRow.syncKey
+          ) {
+            return false;
+          }
+          const current = currentBySyncKey.get(capturedRow.syncKey);
+          if (
+            !current ||
+            Number(current.seq) !== capturedRow.seq ||
+            current.payload_json !== capturedRow.payloadJson
+          ) {
+            return false;
+          }
+        }
+        await this.adapter.exec(
+          captured.map((row) => ({
+            sql: "DELETE FROM sync_ops WHERE seq = ? AND sync_key = ?",
+            params: [row.seq, row.syncKey],
+          })),
+        );
+        return true;
+      });
+      if (!applied) return "stale";
+      // The transaction verified each captured row matched the persisted row
+      // before deleting it, so the in-memory queue can drop them directly.
+      const settledKeys = new Set(captured.map((row) => row.syncKey));
+      this.pendingChanges = this.pendingChanges.filter(
+        (row) => !settledKeys.has(row.syncKey),
       );
-      await this.loadPendingOps();
       this.emit();
+      return "applied";
+    });
+  }
+  async applyPullPage(input: PullPageApplyInput): Promise<PullPageApplyResult> {
+    const page = validatePullPage(input);
+    return this.serialize(async () => {
+      await this.open();
+      const outcome = await this.adapter.transaction(async () => {
+        if (input.isCurrent && !input.isCurrent()) return "stale" as const;
+        if (await this.hasPendingRows()) return "stale" as const;
+        if (await this.readBootstrapRequired()) return "stale" as const;
+        if ((await this.readWatermark()) !== page.expectedWatermark) {
+          return "stale" as const;
+        }
+        if (
+          page.changes.length === 0 &&
+          page.nextSince === page.expectedWatermark
+        ) {
+          return "unchanged" as const;
+        }
+        await this.adapter.exec([
+          ...changeStatements(page.changes.map((item) => item.change)),
+          this.metaStatement(WATERMARK_KEY, String(page.nextSince)),
+        ]);
+        return "applied" as const;
+      });
+      if (outcome !== "applied") return outcome;
+      this.watermark = page.nextSince;
+      await this.refreshTables([
+        ...new Set(page.changes.map((item) => item.change.entity)),
+      ]);
+      this.emit();
+      return "applied";
     });
   }
 
-  hasSyncedData(): boolean {
-    return SYNC_TABLES.some((table) => this.tables[table].length > 0);
+  async replaceFromBootstrap(
+    input: BootstrapReplaceInput,
+  ): Promise<LocalDbApplyResult> {
+    const expectedWatermark = normalizeNonnegativeInt(
+      input.expectedWatermark,
+      "expectedWatermark",
+    );
+    const head = normalizeNonnegativeInt(input.head, "head");
+    const rows = validateBootstrapRows(input.rows);
+    return this.serialize(async () => {
+      await this.open();
+      const applied = await this.adapter.transaction(async () => {
+        if (input.isCurrent && !input.isCurrent()) return false;
+        if (await this.hasPendingRows()) return false;
+        if ((await this.readWatermark()) !== expectedWatermark) return false;
+        await this.adapter.exec([
+          ...DELETE_PHASE.map((table) => ({ sql: `DELETE FROM ${table}` })),
+          ...bootstrapPutStatements(rows),
+          this.metaStatement(WATERMARK_KEY, String(head)),
+          this.metaStatement(BOOTSTRAP_REQUIRED_KEY, "0"),
+        ]);
+        return true;
+      });
+      if (!applied) return "stale";
+      this.watermark = head;
+      this.bootstrapRequired = false;
+      await this.refreshTables();
+      this.emit();
+      return "applied";
+    });
   }
 
   subscribe(listener: () => void): () => void {
@@ -588,9 +818,10 @@ class SqliteLocalDb implements LocalDb {
   }
 
   listTasks() {
+    const lookup = taskLabelLookup(this.tables);
     return this.tables.tasks
       .filter((row) => row.deleted_at == null)
-      .map((row) => rowToTask(this.tables, row));
+      .map((row) => rowToTask(lookup, row));
   }
 
   listProjects() {
@@ -640,103 +871,278 @@ class SqliteLocalDb implements LocalDb {
   private async open(): Promise<void> {
     if (this.opened) return;
     await this.adapter.open();
-    await this.resetStaleSchemaIfNeeded();
-    await this.adapter.exec(LOCAL_SCHEMA);
-    await this.setMeta(SCHEMA_VERSION_KEY, this.schemaVersion);
+    const reset = await this.requiresDestructiveCutover();
+    if (reset) {
+      await this.adapter.exec([{ sql: "PRAGMA foreign_keys = OFF" }]);
+      try {
+        await this.adapter.transaction(async () => {
+          await this.adapter.exec(DROP_ALL_LOCAL_TABLES);
+          await this.adapter.exec(PROJECTION_SCHEMA);
+          await this.adapter.exec([
+            { sql: SYNC_META_TABLE_DDL },
+            { sql: SYNC_OPS_TABLE_DDL },
+            this.metaStatement(SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION),
+            this.metaStatement(WATERMARK_KEY, "0"),
+            this.metaStatement(BOOTSTRAP_REQUIRED_KEY, "1"),
+          ]);
+        });
+      } finally {
+        await this.adapter.exec([{ sql: "PRAGMA foreign_keys = ON" }]);
+      }
+    } else {
+      await this.adapter.exec(PROJECTION_SCHEMA);
+      await this.adapter.exec([
+        { sql: SYNC_META_TABLE_DDL },
+        { sql: SYNC_OPS_TABLE_DDL },
+        this.metaInsertIfMissing(SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION),
+        this.metaInsertIfMissing(WATERMARK_KEY, "0"),
+        this.metaInsertIfMissing(BOOTSTRAP_REQUIRED_KEY, "1"),
+      ]);
+    }
     this.opened = true;
   }
 
-  private async resetStaleSchemaIfNeeded(): Promise<void> {
-    await this.adapter.exec(LOCAL_META_SCHEMA);
-    const rows = await this.adapter.select<{ value: string }>(
-      "SELECT value FROM local_sync_meta WHERE key = ? LIMIT 1",
+  private async requiresDestructiveCutover(): Promise<boolean> {
+    const tables = await this.adapter.select<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    const names = new Set(tables.map((row) => row.name));
+    if (names.has("local_pending_ops") || names.has("local_sync_meta")) {
+      return true;
+    }
+    const hasProjection = SYNC_TABLES.some((table) => names.has(table));
+    const hasSyncMeta = names.has("sync_meta");
+    const hasSyncOps = names.has("sync_ops");
+    if (!hasSyncMeta && !hasSyncOps) return hasProjection;
+    if (!hasSyncMeta || !hasSyncOps) return true;
+    if (!(await this.hasCurrentProjectionSchema(names))) return true;
+    const metaColumns = await this.adapter.select<{
+      name: string;
+      type: string;
+      notnull: number;
+      pk: number;
+    }>("PRAGMA table_info(sync_meta)");
+    if (
+      metaColumns.length !== 2 ||
+      metaColumns[0]?.name !== "key" ||
+      metaColumns[0]?.type.toUpperCase() !== "TEXT" ||
+      metaColumns[0]?.pk !== 1 ||
+      metaColumns[1]?.name !== "value" ||
+      metaColumns[1]?.type.toUpperCase() !== "TEXT" ||
+      metaColumns[1]?.notnull !== 1
+    ) {
+      return true;
+    }
+    const columns = await this.adapter.select<{
+      name: string;
+      type: string;
+      notnull: number;
+      pk: number;
+    }>("PRAGMA table_info(sync_ops)");
+    const expected = ["seq", "sync_key", "payload_json", "recorded_at"];
+    if (
+      columns.length !== expected.length ||
+      expected.some((name, index) => columns[index]?.name !== name) ||
+      columns[0]?.type.toUpperCase() !== "INTEGER" ||
+      columns[0]?.pk !== 1 ||
+      columns.slice(1).some(
+        (column) =>
+          column.type.toUpperCase() !== "TEXT" || column.notnull !== 1,
+      )
+    ) {
+      return true;
+    }
+    const syncOpsSql = await this.adapter.select<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_ops' LIMIT 1",
+    );
+    if (!/seq\s+INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT/i.test(syncOpsSql[0]?.sql ?? "")) {
+      return true;
+    }
+    const indexes = await this.adapter.select<{
+      name: string;
+      unique: number;
+    }>("PRAGMA index_list(sync_ops)");
+    if (indexes.length !== 1) return true;
+    let hasSyncKeyUniqueIndex = false;
+    for (const index of indexes) {
+      if (index.unique !== 1) continue;
+      const indexColumns = await this.adapter.select<{ name: string }>(
+        `PRAGMA index_info(${JSON.stringify(index.name)})`,
+      );
+      if (
+        indexColumns.length === 1 &&
+        indexColumns[0]?.name === "sync_key"
+      ) {
+        hasSyncKeyUniqueIndex = true;
+        break;
+      }
+    }
+    if (!hasSyncKeyUniqueIndex) return true;
+    const pending = await this.adapter.select<{
+      sync_key: string;
+      payload_json: string;
+    }>("SELECT sync_key, payload_json FROM sync_ops LIMIT 1");
+    if (pending[0]) {
+      try {
+        const stored = StoredEntityStateSchema.parse(
+          JSON.parse(pending[0].payload_json),
+        );
+        if (
+          encodeCanonicalEntityChangeSyncKey(stored.change) !==
+          pending[0].sync_key
+        ) {
+          return true;
+        }
+      } catch {
+        return true;
+      }
+    }
+    const meta = await this.adapter.select<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
       [SCHEMA_VERSION_KEY],
     );
-    const storedVersion = rows[0]?.value ?? null;
-    // Full-table sync: the bootstrap dump carries the CREATE TABLE schema,
-    // so a schema change is signalled by bumping LOCAL_DB_SCHEMA_VERSION.
-    // No per-column check needed — a stale local DB is one whose version
-    // is OLDER than this build's, and it gets dropped + re-bootstrapped
-    // below. A NEWER stored version means a server bootstrap already
-    // upgraded the tables past this build (schema changes are additive
-    // between forced upgrades) — keep it, dropping would just re-import
-    // the same newer dump.
-    if (
-      storedVersion &&
-      schemaVersionNumber(storedVersion) >=
-        schemaVersionNumber(LOCAL_DB_SCHEMA_VERSION)
-    ) {
-      this.schemaVersion = storedVersion;
-      return;
+    return !!meta[0] && meta[0].value !== LOCAL_DB_SCHEMA_VERSION;
+  }
+
+  private async hasCurrentProjectionSchema(
+    tableNames: ReadonlySet<string>,
+  ): Promise<boolean> {
+    for (const entity of SYNC_ENTITY_NAMES) {
+      if (!tableNames.has(entity)) return false;
+      const columns = await this.adapter.select<{
+        name: string;
+        pk: number;
+      }>(`PRAGMA table_info(${quoteSqlIdentifier(entity)})`);
+      const expectedColumns = SYNC_ENTITY_COLUMNS[entity].map(
+        ({ column }) => column,
+      );
+      if (
+        columns.length !== expectedColumns.length ||
+        expectedColumns.some((name, index) => columns[index]?.name !== name)
+      ) {
+        return false;
+      }
+      const primaryKeyColumns = (SYNC_PRIMARY_KEYS[entity] as readonly string[])
+        .map((property) => entityColumnForProperty(entity, property));
+      if (
+        columns.some((column) => {
+          const keyIndex = primaryKeyColumns.indexOf(column.name);
+          return column.pk !== (keyIndex < 0 ? 0 : keyIndex + 1);
+        })
+      ) {
+        return false;
+      }
     }
-    if (!storedVersion && !(await this.hasExistingLocalData())) return;
-    await this.adapter.exec(DROP_LOCAL_SCHEMA);
-    this.watermark = 0;
-    this.headHash = GENESIS_SYNC_HASH;
-    this.pendingOps = [];
-    this.tables = emptyTables();
-    this.schemaVersion = LOCAL_DB_SCHEMA_VERSION;
+    return true;
   }
 
-  private async hasExistingLocalData(): Promise<boolean> {
-    const rows = await this.adapter.select<{ name: string }>(
-      `SELECT name
-       FROM sqlite_master
-       WHERE type = 'table'
-         AND name IN (${SYNC_TABLES.map(() => "?").join(", ")})
-       LIMIT 1`,
-      [...SYNC_TABLES],
-    );
-    return rows.length > 0;
+  private metaStatement(key: string, value: string): LocalSqlStatement {
+    return {
+      sql: `INSERT INTO sync_meta (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      params: [key, value],
+    };
   }
 
-  private async setMeta(key: string, value: string): Promise<void> {
-    await this.adapter.exec([
-      {
-        sql: `INSERT INTO local_sync_meta (key, value)
-          VALUES (?, ?)
-          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-        params: [key, value],
-      },
-    ]);
+  private metaInsertIfMissing(key: string, value: string): LocalSqlStatement {
+    return {
+      sql: "INSERT OR IGNORE INTO sync_meta (key, value) VALUES (?, ?)",
+      params: [key, value],
+    };
   }
 
   private async loadMeta(): Promise<void> {
     const rows = await this.adapter.select<{ key: string; value: string }>(
-      "SELECT key, value FROM local_sync_meta",
+      "SELECT key, value FROM sync_meta",
     );
     const meta = new Map(rows.map((row) => [row.key, row.value]));
     const watermark = Number.parseInt(meta.get(WATERMARK_KEY) ?? "0", 10);
-    this.watermark = Number.isFinite(watermark) && watermark > 0 ? watermark : 0;
-    const headHash = meta.get(HEAD_HASH_KEY);
-    const parsedHeadHash = SyncHashSchema.safeParse(headHash);
-    this.headHash =
-      this.watermark === 0 || !parsedHeadHash.success
-        ? GENESIS_SYNC_HASH
-        : parsedHeadHash.data;
-    // schemaVersion is not re-read here: open() (which always precedes
-    // loadMeta) has already normalized and re-stamped it.
+    this.watermark =
+      Number.isSafeInteger(watermark) && watermark > 0 ? watermark : 0;
+    this.schemaVersion = meta.get(SCHEMA_VERSION_KEY) ?? LOCAL_DB_SCHEMA_VERSION;
+    this.bootstrapRequired = meta.get(BOOTSTRAP_REQUIRED_KEY) !== "0";
   }
 
-  private async loadPendingOps(): Promise<void> {
-    const rows = await this.adapter.select(
-      "SELECT op_json FROM local_pending_ops ORDER BY created_at ASC, op_id ASC",
+  private async loadPendingChanges(): Promise<void> {
+    const rows = await this.adapter.select<RawPendingRow>(
+      `SELECT seq, sync_key, payload_json, recorded_at
+       FROM sync_ops ORDER BY seq ASC`,
     );
-    this.pendingOps = rows
-      .map(parsePendingOp)
-      .filter((op): op is ClientSyncOp => !!op);
+    this.pendingChanges = rows.map(pendingEntityChangeFromRow);
   }
 
-  private async refreshTables(): Promise<void> {
-    const next = emptyTables();
-    for (const table of SYNC_TABLES) {
+  private async selectPendingRowsByKey(
+    syncKeys: readonly string[],
+  ): Promise<Map<string, RawPendingRow>> {
+    const rows = new Map<string, RawPendingRow>();
+    // Chunk to stay under conservative SQLite bound-parameter limits.
+    for (let offset = 0; offset < syncKeys.length; offset += 500) {
+      const chunk = syncKeys.slice(offset, offset + 500);
+      const selected = await this.adapter.select<RawPendingRow>(
+        `SELECT seq, sync_key, payload_json, recorded_at
+         FROM sync_ops WHERE sync_key IN (${chunk.map(() => "?").join(", ")})`,
+        chunk,
+      );
+      for (const row of selected) rows.set(row.sync_key, row);
+    }
+    return rows;
+  }
+
+  // Merges freshly committed rows into the in-memory queue without re-reading
+  // and re-parsing the whole outbox. Upserted keys always move to the newest
+  // seq, so dropping stale entries and appending in seq order keeps the queue
+  // sorted.
+  private async reloadPendingChangesFor(
+    syncKeys: readonly string[],
+  ): Promise<void> {
+    if (syncKeys.length === 0) return;
+    const rows = await this.selectPendingRowsByKey(syncKeys);
+    const keySet = new Set(syncKeys);
+    const retained = this.pendingChanges.filter(
+      (row) => !keySet.has(row.syncKey),
+    );
+    const loaded = [...rows.values()]
+      .map(pendingEntityChangeFromRow)
+      .sort((left, right) => left.seq - right.seq);
+    this.pendingChanges = [...retained, ...loaded];
+  }
+
+  private async refreshTables(
+    tables: readonly SyncTable[] = SYNC_TABLES,
+  ): Promise<void> {
+    const next = { ...this.tables };
+    for (const table of tables) {
       next[table] = await this.adapter.select(`SELECT * FROM ${table}`);
     }
     this.tables = next;
   }
 
+  private async hasPendingRows(): Promise<boolean> {
+    const rows = await this.adapter.select<{ present: number }>(
+      "SELECT 1 AS present FROM sync_ops LIMIT 1",
+    );
+    return rows.length > 0;
+  }
+
+  private async readWatermark(): Promise<number> {
+    const rows = await this.adapter.select<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+      [WATERMARK_KEY],
+    );
+    const value = Number.parseInt(rows[0]?.value ?? "0", 10);
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  }
+
+  private async readBootstrapRequired(): Promise<boolean> {
+    const rows = await this.adapter.select<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+      [BOOTSTRAP_REQUIRED_KEY],
+    );
+    return rows[0]?.value !== "0";
+  }
+
   private emit(): void {
-    this.revision++;
+    this.revision += 1;
     for (const listener of this.listeners) listener();
   }
 }

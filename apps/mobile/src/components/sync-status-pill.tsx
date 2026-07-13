@@ -10,8 +10,7 @@ import { Icon as UiIcon } from "./ui/icon";
 /**
  * Floating pill above the tab bar showing offline / pending-sync
  * state. Hidden while online with nothing queued. Tapping retries the
- * drain. Terminally-failed (dropped) mutations surface once via Alert
- * so server rejections are never silent.
+ * drain. Local change-capture failures surface once via Alert.
  */
 export function SyncStatusPill() {
   const { t } = useI18n();

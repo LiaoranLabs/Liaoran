@@ -30,7 +30,7 @@ export default function OfflineShell() {
 }
 
 // Shows an overlay until the persisted local-db snapshot has hydrated and
-// pending SQL ops have replayed over it. Failures fall through to online-only
+// pending entity changes have replayed over it. Failures fall through to online-only
 // behavior.
 function OfflineBootLayer({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);

@@ -10,6 +10,7 @@ export * from "./local-db/sql";
 export * from "./local-db/store";
 export * from "./local-db/sync-runtime";
 export * from "./local-db/types";
+export * from "./sync/entity-sql";
 export * from "./sync/oplog";
 export * from "./ws-types";
 export * from "./constants";

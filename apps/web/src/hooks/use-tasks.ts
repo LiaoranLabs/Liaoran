@@ -4,8 +4,6 @@ import {
   deleteLocalTask,
   extractErrorMessage,
   refreshLocalData,
-  syncTaskSnapshot,
-  TaskSchema,
   updateLocalTask,
   type ClarifyRow,
   type Task,
@@ -337,8 +335,8 @@ export function useUploadTaskAttachments() {
       }
       return res.json() as Promise<Task>;
     },
-    onSuccess: async (task) => {
-      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
+    onSuccess: async () => {
+      await refreshLocalData(localFirstClient);
       refreshTaskCaches(qc);
     },
   });
@@ -357,8 +355,8 @@ export function useDeleteTaskAttachment() {
       api.delete<Task>(
         `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
-    onSuccess: async (task) => {
-      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
+    onSuccess: async () => {
+      await refreshLocalData(localFirstClient);
       refreshTaskCaches(qc);
     },
   });

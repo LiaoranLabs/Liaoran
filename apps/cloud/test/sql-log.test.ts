@@ -183,8 +183,8 @@ describe("sql log", () => {
       async query() {
         return { rows: [["row-1"]] };
       },
-      async exportSqlDump() {
-        return { status: "complete" as const };
+      async entityBatch() {
+        return { results: [] };
       },
       doIdFor: (userId) => `do-${userId}`,
     };

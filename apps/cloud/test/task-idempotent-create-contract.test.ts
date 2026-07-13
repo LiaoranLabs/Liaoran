@@ -6,7 +6,7 @@ import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
-import { createTask, deleteTask } from "../src/services/task";
+import { createTask, deleteTask, updateTask } from "../src/services/task";
 
 async function provisionedDb() {
   const userId = crypto.randomUUID();
@@ -77,5 +77,40 @@ describe("task idempotent create contract", () => {
     });
     expect(resurrected?.id).toBe(freshId);
     expect(resurrected?.title).toBe("Edited offline");
+  });
+
+  it("publishes a task and its context labels as one transaction footprint", async () => {
+    const userId = crypto.randomUUID();
+    const userData = getUserDataManager(env);
+    await provisionUser(env.liaoran_control, userData, {
+      userId,
+      email: `${userId}@test.local`,
+      name: `Test ${userId.slice(0, 8)}`,
+    });
+    const db = await getUserDb(userId, userData);
+    const stub = env.UserData.get(env.UserData.idFromName(userId));
+    const taskId = crypto.randomUUID();
+
+    await createTask(db, {
+      id: taskId,
+      title: "Atomic contexts",
+      contexts: ["@home", "@work"],
+    });
+    const created = await stub.query(
+      "SELECT COUNT(*), COUNT(DISTINCT recorded_at), MAX(seq) FROM sync_ops",
+    );
+    expect(created.rows).toEqual([[5, 1, expect.any(Number)]]);
+    const baseline = created.rows[0]?.[2];
+
+    await updateTask(db, taskId, {
+      title: "Atomic contexts updated",
+      contexts: ["@work", "@phone"],
+    });
+    const updated = await stub.query(
+      `SELECT COUNT(*), COUNT(DISTINCT recorded_at)
+       FROM sync_ops WHERE seq > ?`,
+      [baseline],
+    );
+    expect(updated.rows).toEqual([[5, 1]]);
   });
 });

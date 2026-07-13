@@ -489,7 +489,7 @@ function DoStatusDetail({
         label="Tables"
         value={String(status.tables?.length ?? 0)}
       />
-      <KeyValue label="Oplog head" value={String(status.oplogHeadSeq ?? "-")} />
+      <KeyValue label="Sync head" value={String(status.syncHeadSeq ?? "-")} />
       <KeyValue
         label="Rows"
         value={

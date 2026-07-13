@@ -49,6 +49,11 @@ async function connectOpLog(stub: DurableObjectStub): Promise<WebSocket> {
   const ws = response.webSocket;
   expect(ws).not.toBeNull();
   ws!.accept();
+  await expect(nextMessage(ws!)).resolves.toMatchObject({
+    type: "sync.changed",
+    head: expect.any(Number),
+    opCount: 0,
+  });
   return ws!;
 }
 

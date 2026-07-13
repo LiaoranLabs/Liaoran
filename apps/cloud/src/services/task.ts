@@ -15,8 +15,9 @@ import {
 } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 import { toIsoOrNull } from "../lib/dates";
+import { writeTaskWithContextLabels } from "./label";
 
-import type { UserDb as Db } from "../lib/user-db";
+import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 export interface CreateTaskParams {
   id?: string;
@@ -181,15 +182,6 @@ function normalizeContextsForStorage(
   );
 }
 
-async function syncContextLabels(
-  db: Db,
-  taskId: string,
-  contexts: string[] | null | undefined,
-) {
-  const { setContextLabelsForTask } = await import("./label");
-  await setContextLabelsForTask(db, taskId, contexts);
-}
-
 export function isUniqueConstraintError(error: unknown): boolean {
   const seen = new Set<unknown>();
   let current: unknown = error;
@@ -232,28 +224,33 @@ export async function createTask(
       ? agentReviewStamp(options.agentTaskId)
       : {};
   try {
-    await db.insert(schema.tasks).values({
-      id,
-      title: params.title,
-      status,
-      ...reviewStamp,
-      kind: params.kind ?? "user",
-      description: params.description ?? null,
-      priority: params.priority ?? null,
-      energyLevel: params.energyLevel ?? null,
-      dueDate: toIsoOrNull(params.dueDate),
-      startDate: toIsoOrNull(params.startDate),
-      reviewAt: null,
-      recurrence: toJsonString(recurrence),
-      attachments: toJsonString(params.attachments),
-      checklist: toJsonString(params.checklist),
-      projectId: params.projectId ?? null,
-      sectionId: params.sectionId ?? null,
-      orderNums: toJsonString(params.orderNums),
-      parentTaskId: params.parentTaskId ?? null,
-      assigneeId: params.assigneeId ?? null,
+    await writeTaskWithContextLabels(db, id, contexts ?? [], {
+      entity: "tasks",
+      statement: db
+        .insert(schema.tasks)
+        .values({
+          id,
+          title: params.title,
+          status,
+          ...reviewStamp,
+          kind: params.kind ?? "user",
+          description: params.description ?? null,
+          priority: params.priority ?? null,
+          energyLevel: params.energyLevel ?? null,
+          dueDate: toIsoOrNull(params.dueDate),
+          startDate: toIsoOrNull(params.startDate),
+          reviewAt: null,
+          recurrence: toJsonString(recurrence),
+          attachments: toJsonString(params.attachments),
+          checklist: toJsonString(params.checklist),
+          projectId: params.projectId ?? null,
+          sectionId: params.sectionId ?? null,
+          orderNums: toJsonString(params.orderNums),
+          parentTaskId: params.parentTaskId ?? null,
+          assigneeId: params.assigneeId ?? null,
+        })
+        .returning({ id: schema.tasks.id }),
     });
-    await syncContextLabels(db, id, contexts ?? []);
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       // Idempotent retry: same client-provided UUID arrived twice
@@ -302,10 +299,14 @@ export async function stampTaskForAgentReview(
   touchedAt: string = new Date().toISOString(),
 ): Promise<{ agentLastRunId: string; agentLastTouchedAt: string; updatedAt: string }> {
   const stamp = { ...agentReviewStamp(agentTaskId, touchedAt), updatedAt: touchedAt };
-  await db
-    .update(schema.tasks)
-    .set(stamp)
-    .where(eq(schema.tasks.id, taskId));
+  await runEntityWrite(db, {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set(stamp)
+      .where(eq(schema.tasks.id, taskId))
+      .returning({ id: schema.tasks.id }),
+  });
   return stamp;
 }
 
@@ -466,6 +467,15 @@ export async function updateTask(
 ) {
   const actor = options.actor ?? "human";
 
+  if (params.contexts !== undefined) {
+    const [existing] = await db
+      .select({ id: schema.tasks.id })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, id))
+      .limit(1);
+    if (!existing) return null;
+  }
+
   const updates: Record<string, unknown> = {
     updatedAt: new Date().toISOString(),
   };
@@ -608,14 +618,24 @@ export async function updateTask(
     );
   }
 
-  const [row] = await db
-    .update(schema.tasks)
-    .set(updates)
-    .where(eq(schema.tasks.id, id))
-    .returning();
-  if (row && params.contexts !== undefined) {
-    await syncContextLabels(db, id, normalizeContextsForStorage(params.contexts));
-  }
+  const taskWrite = {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set(updates)
+      .where(eq(schema.tasks.id, id))
+      .returning(),
+  } as const;
+  const rows =
+    params.contexts === undefined
+      ? await runEntityWrite(db, taskWrite)
+      : await writeTaskWithContextLabels(
+          db,
+          id,
+          normalizeContextsForStorage(params.contexts),
+          taskWrite,
+        );
+  const [row] = rows;
   return row ? getTask(db, id) : null;
 }
 
@@ -629,25 +649,31 @@ export async function deleteTask(db: Db, id: string) {
   if (!existing) return null;
 
   if (existing.status !== "archived") {
-    const [row] = await db
-      .update(schema.tasks)
-      .set({
-        status: "archived",
-        archivedAt: now,
-        updatedAt: now,
-      })
-      .where(eq(schema.tasks.id, id))
-      .returning();
+    const [row] = await runEntityWrite(db, {
+      entity: "tasks",
+      statement: db
+        .update(schema.tasks)
+        .set({
+          status: "archived",
+          archivedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(schema.tasks.id, id))
+        .returning(),
+    });
     return row
       ? { action: "archived" as const, task: toWireTask(row) }
       : null;
   }
 
-  const [row] = await db
-    .update(schema.tasks)
-    .set({ deletedAt: now, updatedAt: now })
-    .where(eq(schema.tasks.id, id))
-    .returning();
+  const [row] = await runEntityWrite(db, {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(schema.tasks.id, id))
+      .returning(),
+  });
   return row
     ? { action: "deleted" as const, task: toWireTask(row) }
     : null;

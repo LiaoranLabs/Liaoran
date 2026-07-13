@@ -94,6 +94,7 @@ import {
 import { resolveModel, workersAiFallbackModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getUserDataManager } from "../lib/user-data-manager";
+import { deriveStableEntityId } from "../lib/stable-entity-id";
 import { errorMessage, log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
@@ -1096,6 +1097,11 @@ export class LiaoranTaskAgent extends Think<Env> {
         db,
         {
           taskId: meta.taskId,
+          commentId: await deriveStableEntityId(
+            "agent-plan-gate-comment",
+            meta.agentTaskId,
+            feature,
+          ),
           agentId: meta.agentId,
           agentTaskId: meta.agentTaskId,
           ownerUserId: meta.userId,
@@ -1660,6 +1666,10 @@ export class LiaoranTaskAgent extends Think<Env> {
         db,
         {
           taskId: meta.taskId,
+          commentId: await deriveStableEntityId(
+            "agent-summary-comment",
+            meta.agentTaskId,
+          ),
           agentId: meta.agentId,
           agentTaskId: meta.agentTaskId,
           ownerUserId: meta.userId,

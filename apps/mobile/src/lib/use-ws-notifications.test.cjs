@@ -11,6 +11,15 @@ test("mobile websocket invalidates notifications on notification events", () => 
   assert.match(source, /queryKey:\s*\["notifications"\]/);
 });
 
+test("only head-bearing sync.changed events trigger entity reconciliation", () => {
+  assert.match(
+    source,
+    /msg\.type === "sync\.changed"[\s\S]*?reconcile\(\{ remoteHead: msg\.head \}\)/,
+  );
+  assert.doesNotMatch(source, /SYNC_EVENT_PREFIXES|shouldPullSync/);
+  assert.doesNotMatch(source, /offlineRuntime\.reconcile\(\);/);
+});
+
 test("mobile websocket cleanup detaches close handler before closing", () => {
   const detachIndex = source.indexOf("ws.onclose = null");
   const closeIndex = source.indexOf("ws.close()");

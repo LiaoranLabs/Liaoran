@@ -56,7 +56,7 @@ test("initial access token uses the locally stored token first", async () => {
 
   assert.equal(await resolveInitialAccessToken(), "stored-token");
   assert.deepEqual(fetchCalls, []);
-  assert.deepEqual(applyCalls, []);
+  assert.deepEqual(applyCalls, ["stored-token"]);
 });
 
 test("RNW startup restores an access JWT from an existing cookie session", async () => {

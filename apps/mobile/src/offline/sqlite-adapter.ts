@@ -58,8 +58,13 @@ export function createExpoSqliteAdapter(params: {
     async exportDatabase() {
       return (await openDb()).serializeAsync();
     },
-    async transaction(run) {
-      return (await openDb()).withTransactionAsync(run);
+    async transaction<T>(run: () => Promise<T>): Promise<T> {
+      const database = await openDb();
+      let result!: T;
+      await database.withTransactionAsync(async () => {
+        result = await run();
+      });
+      return result;
     },
     async close() {
       await db?.closeAsync?.();

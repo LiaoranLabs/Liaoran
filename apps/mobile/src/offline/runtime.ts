@@ -8,10 +8,19 @@ import { AppState } from "react-native";
 import { api } from "../api/client";
 import { createExpoSqliteAdapter } from "./sqlite-adapter";
 
-const LOCAL_DB_NAME = "liaoran-local-db-device-v1.sqlite3";
 const SQLITE_MIME_TYPE = "application/vnd.sqlite3";
+let activeUserId: string | null = null;
 
-const sqliteAdapter = createExpoSqliteAdapter({ databaseName: LOCAL_DB_NAME });
+function localDbName(userId: string): string {
+  return `liaoran-local-db-${encodeURIComponent(userId)}-v1.sqlite3`;
+}
+
+const sqliteAdapter = createExpoSqliteAdapter({
+  databaseName: () => {
+    if (!activeUserId) throw new Error("Offline replica user is not bound");
+    return localDbName(activeUserId);
+  },
+});
 
 export const localDb = createLocalDb({
   adapter: sqliteAdapter,
@@ -20,7 +29,6 @@ export const localDb = createLocalDb({
 export const offlineRuntime = createLocalFirstSyncRuntime({
   api,
   db: localDb,
-  clientId: "mobile",
 });
 
 const RETRY_INTERVAL_MS = 30_000;
@@ -45,6 +53,7 @@ let appStateSubscription: ReturnType<typeof AppState.addEventListener> | null =
   null;
 
 export function bootOffline(): Promise<void> {
+  if (!activeUserId) return Promise.resolve();
   if (bootPromise) return bootPromise;
   const session = bootSession;
   bootPromise ??= (async () => {
@@ -77,11 +86,25 @@ export async function stopOffline(): Promise<void> {
   await localDb.close().catch(() => undefined);
 }
 
+export async function bindOfflineUser(userId: string): Promise<void> {
+  if (!userId) throw new Error("Offline replica user is required");
+  if (activeUserId !== userId) {
+    await stopOffline();
+    activeUserId = userId;
+  }
+  await bootOffline();
+}
+
 export async function clearOfflineState(): Promise<void> {
+  if (!activeUserId) return;
+  await stopOffline();
   await offlineRuntime.clear();
+  await localDb.close().catch(() => undefined);
+  activeUserId = null;
 }
 
 export async function resyncOfflineData(): Promise<void> {
+  if (!activeUserId) throw new Error("Offline replica user is not bound");
   offlineRuntime.stop();
   await offlineRuntime.clear();
   await offlineRuntime.start();
@@ -92,13 +115,15 @@ export async function exportOfflineSqlite(): Promise<{
   mimeType: string;
   uri: string;
 }> {
+  if (!activeUserId) throw new Error("Offline replica user is not bound");
   await localDb.flush();
   const bytes = await sqliteAdapter.exportDatabase();
-  const file = new File(Paths.cache, LOCAL_DB_NAME);
+  const filename = localDbName(activeUserId);
+  const file = new File(Paths.cache, filename);
   file.create({ intermediates: true, overwrite: true });
   file.write(bytes);
   return {
-    filename: LOCAL_DB_NAME,
+    filename,
     mimeType: SQLITE_MIME_TYPE,
     uri: file.uri,
   };

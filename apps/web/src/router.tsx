@@ -89,7 +89,7 @@ function ProtectedRoute() {
     // offline with a previously authenticated user. Boot into the
     // cached app — the auth cookie still authenticates real requests
     // once connectivity returns, and an actually-expired cookie just
-    // means pending SQL ops hold until the user signs back in.
+    // means pending entity changes hold until the user signs back in.
     const cachedSession = readCachedSession();
     const offlineFallback =
       (hasSessionError || !navigator.onLine) && cachedSession !== null;

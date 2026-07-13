@@ -1,68 +1,20 @@
-import type {
-  SqlStatementSyncPayload,
-  SyncBootstrapTable,
+import {
+  SYNC_ENTITY_COLUMNS,
+  SYNC_PRIMARY_KEYS,
+  type SyncEntityName,
 } from "../sync/oplog.ts";
+import type { LocalSqlStatement } from "./types.ts";
 
-// Derived from SYNC_BOOTSTRAP_TABLES so upsert canonicalization can only
-// ever apply to synced tables — INSERTs into anything else (and every
-// non-INSERT statement) pass through canonicalizeInsertStatement untouched.
-export type SyncTableName = SyncBootstrapTable;
+// Derived from the canonical Drizzle entity registry so upsert
+// canonicalization can only ever apply to synchronized tables.
+export type SyncTableName = SyncEntityName;
 
-// Canonical PK map for every synced table. The cloud sync engine consumes
-// this too (snapshot diffing in apps/cloud/src/sync/user-data.ts), so
-// client-generated and server-canonicalized upserts stay byte-identical.
-export const SYNC_PRIMARY_KEYS: Record<SyncTableName, readonly string[]> = {
-  projects: ["id"],
-  sections: ["id"],
-  tasks: ["id"],
-  labels: ["name"],
-  task_labels: ["task_id", "label_name"],
-  comments: ["id"],
-  notifications: ["id"],
-};
-
-const COLUMN_MAP: Record<string, string> = {
-  projectId: "project_id",
-  backgroundUrl: "background_url",
-  pmAgentId: "pm_agent_id",
-  archivedAt: "archived_at",
-  supportNotes: "support_notes",
-  isSequential: "is_sequential",
-  isFocused: "is_focused",
-  orderNum: "order_num",
-  deletedAt: "deleted_at",
-  purgedAt: "purged_at",
-  createdAt: "created_at",
-  updatedAt: "updated_at",
-  isCollapsed: "is_collapsed",
-  energyLevel: "energy_level",
-  timeEstimate: "time_estimate",
-  isFocusedToday: "is_focused_today",
-  dueDate: "due_date",
-  startDate: "start_date",
-  reviewAt: "review_at",
-  completedAt: "completed_at",
-  sectionId: "section_id",
-  parentTaskId: "parent_task_id",
-  assigneeId: "assignee_id",
-  blockerReason: "blocker_reason",
-  blockedBy: "blocked_by",
-  orderNums: "order_nums",
-  agentLastRunId: "agent_last_run_id",
-  agentLastTouchedAt: "agent_last_touched_at",
-  agentReviewedAt: "agent_reviewed_at",
-  taskId: "task_id",
-  labelName: "label_name",
-  userId: "user_id",
-  agentTaskId: "agent_task_id",
-  entityId: "entity_id",
-  actorId: "actor_id",
-  readAt: "read_at",
-  dismissedAt: "dismissed_at",
-};
-
-function columnName(key: string): string {
-  return COLUMN_MAP[key] ?? key;
+function columnName(table: SyncTableName, key: string): string {
+  const column = SYNC_ENTITY_COLUMNS[table].find(
+    (candidate) => candidate.property === key || candidate.column === key,
+  );
+  if (!column) throw new Error(`Unknown ${table}.${key} column`);
+  return column.column;
 }
 
 function sqlParam(value: unknown): string | number | boolean | null {
@@ -82,17 +34,21 @@ function sqlParam(value: unknown): string | number | boolean | null {
   return String(value);
 }
 
-function rowEntries(row: Record<string, unknown>) {
+function rowEntries(table: SyncTableName, row: Record<string, unknown>) {
   return Object.entries(row)
     .filter(([key, value]) => key !== "role" && value !== undefined)
-    .map(([key, value]) => [columnName(key), sqlParam(value)] as const);
+    .map(
+      ([key, value]) => [columnName(table, key), sqlParam(value)] as const,
+    );
 }
 
 export function upsertClause(
   table: SyncTableName,
   columns: readonly string[],
 ): string {
-  const primaryKeys = SYNC_PRIMARY_KEYS[table];
+  const primaryKeys = SYNC_PRIMARY_KEYS[table].map((key) =>
+    columnName(table, key),
+  );
   const updateColumns = columns.filter((column) => !primaryKeys.includes(column));
   const conflict = primaryKeys.join(", ");
   if (updateColumns.length === 0) {
@@ -103,15 +59,12 @@ export function upsertClause(
     .join(", ")}`;
 }
 
-// Emits a plain INSERT: upsert semantics are applied silently at the
-// execution boundaries instead — canonicalizeInsertStatement runs on local
-// apply (sync-runtime enqueue, sequenced replay, syncTaskSnapshot) and on
-// cloud ingest — so sync payloads never carry ON CONFLICT clauses.
-export function buildInsertStatement(
+function insertStatement(
   table: SyncTableName,
   row: Record<string, unknown>,
-): SqlStatementSyncPayload {
-  const entries = rowEntries(row);
+  conflictClause: (columns: readonly string[]) => string,
+): LocalSqlStatement {
+  const entries = rowEntries(table, row);
   if (entries.length === 0) {
     throw new Error(`Cannot build empty INSERT for ${table}`);
   }
@@ -119,58 +72,28 @@ export function buildInsertStatement(
   return {
     sql: `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns
       .map(() => "?")
-      .join(", ")})`,
+      .join(", ")})${conflictClause(columns)}`,
     params: entries.map(([, value]) => value),
   };
 }
 
-const INSERT_VALUES_RE =
-  /^\s*insert\s+(?:or\s+(?:abort|fail|ignore|replace|rollback)\s+)?into\s+(?<table>"[^"]+"|`[^`]+`|\[[^\]]+\]|[a-zA-Z_][\w$]*)\s*\((?<columns>[^)]+)\)\s*values\s*\([\s\S]*\)\s*(?<tail>.*)$/i;
-
-// A plain single-row INSERT ... VALUES reads nothing beyond FK checks, so
-// the sync validator can skip plan-portability analysis for this shape.
-export function isSimpleInsertValuesSql(sql: string): boolean {
-  return INSERT_VALUES_RE.test(sql) && !/\bselect\b/i.test(sql);
+// Emits a plain INSERT for local projection updates. The local execution
+// boundary observes the resulting canonical rows; wire changes never contain
+// this SQL.
+export function buildInsertStatement(
+  table: SyncTableName,
+  row: Record<string, unknown>,
+): LocalSqlStatement {
+  return insertStatement(table, row, () => "");
 }
 
-export function canonicalizeInsertStatement(
-  statement: SqlStatementSyncPayload,
-): SqlStatementSyncPayload {
-  const match = INSERT_VALUES_RE.exec(statement.sql);
-  if (!match?.groups) return statement;
-  const table = normalizeIdentifier(match.groups.table);
-  if (!isSyncTableName(table)) return statement;
-  const tail = match.groups.tail.trim();
-  if (/\bon\s+conflict\b/i.test(tail)) return statement;
-  if (tail && tail !== ";") return statement;
-  const columns = match.groups.columns
-    .split(",")
-    .map((column) => normalizeIdentifier(column))
-    .filter((column) => column.length > 0);
-  if (columns.length === 0) return statement;
-  const baseSql = statement.sql.trim().replace(/;\s*$/, "");
-  return {
-    ...statement,
-    sql: `${baseSql}${upsertClause(table, columns)}`,
-  };
-}
-
-function normalizeIdentifier(identifier: string): string {
-  const trimmed = identifier.trim();
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1).replaceAll('""', '"').toLowerCase();
-  }
-  if (trimmed.startsWith("`") && trimmed.endsWith("`")) {
-    return trimmed.slice(1, -1).replaceAll("``", "`").toLowerCase();
-  }
-  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-    return trimmed.slice(1, -1).toLowerCase();
-  }
-  return trimmed.toLowerCase();
-}
-
-function isSyncTableName(table: string): table is SyncTableName {
-  return table in SYNC_PRIMARY_KEYS;
+// A plain INSERT plus the shared conflict clause. Used where a local action
+// asserts desired state that may already exist (labels, task links).
+export function buildUpsertStatement(
+  table: SyncTableName,
+  row: Record<string, unknown>,
+): LocalSqlStatement {
+  return insertStatement(table, row, (columns) => upsertClause(table, columns));
 }
 
 export function buildUpdateStatement(
@@ -178,13 +101,13 @@ export function buildUpdateStatement(
   keyColumn: string,
   keyValue: string,
   changes: Record<string, unknown>,
-): SqlStatementSyncPayload | null {
-  const entries = rowEntries(changes);
+): LocalSqlStatement | null {
+  const entries = rowEntries(table, changes);
   if (entries.length === 0) return null;
   return {
     sql: `UPDATE ${table} SET ${entries
       .map(([column]) => `${column} = ?`)
-      .join(", ")} WHERE ${columnName(keyColumn)} = ?`,
+      .join(", ")} WHERE ${columnName(table, keyColumn)} = ?`,
     params: [...entries.map(([, value]) => value), keyValue],
   };
 }
@@ -193,9 +116,9 @@ export function buildDeleteStatement(
   table: SyncTableName,
   keyColumn: string,
   keyValue: string,
-): SqlStatementSyncPayload {
+): LocalSqlStatement {
   return {
-    sql: `DELETE FROM ${table} WHERE ${columnName(keyColumn)} = ?`,
+    sql: `DELETE FROM ${table} WHERE ${columnName(table, keyColumn)} = ?`,
     params: [keyValue],
   };
 }

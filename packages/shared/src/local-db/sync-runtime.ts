@@ -6,31 +6,26 @@ import type {
   SyncStatusStore,
 } from "../offline/sync-status.ts";
 import {
-  buildClientSyncOp,
-  GENESIS_SYNC_HASH,
-  normalizeClientSyncOp,
+  EntityBootstrapResponseSchema,
+  EntityPullResponseSchema,
+  EntityPushResponseSchema,
+  SYNC_UPGRADE_REQUIRED_ERROR,
   SYNC_UPGRADE_REQUIRED_STATUS,
-  SyncBootstrapResponseSchema,
-  SyncPullResponseSchema,
-  verifySequencedSyncOp,
-  type ClientSyncOp,
-  type SequencedSyncOp,
-  type SyncBootstrapReadyResponse,
-  type SyncHash,
-  type SyncPullResponse,
-  type SyncPushResponse,
-  type SqlStatementSyncPayload,
+  type CanonicalEntityChange,
 } from "../sync/oplog.ts";
-import { canonicalizeInsertStatement } from "./sql.ts";
-import type { LocalDb } from "./types.ts";
+import type {
+  LocalDb,
+  LocalSqlStatement,
+  PendingEntityChange,
+  PendingEntityChangeCapture,
+} from "./types.ts";
 
 export interface LocalFirstSyncRuntime {
   status: SyncStatusStore;
-  pull(options?: {
-    since?: number;
-    skipAppliedOpIds?: readonly string[];
-  }): Promise<void>;
-  enqueueStatements(statements: SqlStatementSyncPayload[]): Promise<void>;
+  pull(): Promise<void>;
+  enqueueChanges(
+    optimisticStatements: readonly LocalSqlStatement[],
+  ): Promise<CanonicalEntityChange[]>;
   requestDrain(): void;
   drain(): Promise<void>;
   reconcile(options?: { remoteHead?: number }): void;
@@ -44,58 +39,26 @@ export interface LocalFirstSyncRuntime {
 export interface LocalFirstSyncRuntimeDeps {
   api: HttpClient;
   db: LocalDb;
-  clientId: string;
   now?: () => number;
-  generateOpId?: () => string;
+  random?: () => number;
 }
 
-const MAX_BOOTSTRAP_RETRY_AFTER_MS = 5_000;
 type SyncStatusUpdate = Partial<Omit<SyncStatusSnapshot, "failedOps">>;
 
-function defaultOpId(): string {
-  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } })
-    .crypto;
-  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
-  return `op-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
+const MAX_PUSH_CHANGES = 10_000;
+const MAX_PUSH_BODY_BYTES = 1_000_000;
+const REQUEST_TIMEOUT_MS = 30_000;
+const INITIAL_RETRY_MS = 1_000;
+const MAX_RETRY_MS = 30_000;
 
-function isoNow(now: () => number): string {
-  return new Date(now()).toISOString();
-}
+const textEncoder = new TextEncoder();
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function missingSyncOpError(expectedSeq: number, head: number): Error {
-  return new Error(`Sync pull missing sync op ${expectedSeq} before head ${head}`);
-}
-
-function remoteHeadBehindLocalError(since: number, head: number): Error {
-  return new Error(
-    `Sync pull remote head ${head} is behind local cursor ${since}`,
-  );
-}
-
-function remoteHeadHashMismatchError(
-  head: number,
-  localHeadHash: SyncHash,
-  remoteHeadHash: SyncHash,
-): Error {
-  return new Error(
-    `Sync pull head hash mismatch for seq ${head}: expected ${localHeadHash}, received ${remoteHeadHash}`,
-  );
-}
-
-function expectedParentHashForPull(
-  since: number,
-  db: LocalDb,
-): SyncHash {
-  if (since === 0) return GENESIS_SYNC_HASH;
-  if (since === db.getWatermark()) return db.getHeadHash();
-  throw new Error(
-    `Cannot verify sync pull from seq ${since}; local cursor is ${db.getWatermark()}`,
-  );
+function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  (timer as unknown as { unref?: () => void }).unref?.();
 }
 
 function isUpgradeRequiredError(error: unknown): boolean {
@@ -105,30 +68,53 @@ function isUpgradeRequiredError(error: unknown): boolean {
   );
 }
 
-function dumpApiPath(url: string): string {
-  const parsed = new URL(url, "https://local.liaoran");
-  const path = parsed.pathname.startsWith("/api/")
-    ? parsed.pathname.slice(4)
-    : parsed.pathname;
-  return `${path}${parsed.search}`;
+function capturePending(
+  row: PendingEntityChange,
+): PendingEntityChangeCapture {
+  return {
+    seq: row.seq,
+    syncKey: row.syncKey,
+    payloadJson: row.payloadJson,
+  };
+}
+
+class StaleSyncResponse extends Error {
+  constructor() {
+    super("Stale sync response");
+    this.name = "StaleSyncResponse";
+  }
 }
 
 export function createLocalFirstSyncRuntime({
   api,
   db,
-  clientId,
   now = () => Date.now(),
-  generateOpId = defaultOpId,
+  random = Math.random,
 }: LocalFirstSyncRuntimeDeps): LocalFirstSyncRuntime {
   const status = createSyncStatusStore();
   const refetchers = new Set<() => void | Promise<void>>();
-  let draining: Promise<void> | null = null;
-  let remoteSync: Promise<void> | null = null;
   let started = false;
-  let bootstrapRetry: ReturnType<typeof setTimeout> | null = null;
-  let syncAttemptSeq = 0;
-  let latestSuccessfulAttemptSeq = 0;
-  const verifiedEmptyLocalBootstrapKeys = new Set<string>();
+  let runtimeEpoch = 0;
+  let requestToken = 0;
+  let reconcilePromise: Promise<void> | null = null;
+  let rerunRequested = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryMs = INITIAL_RETRY_MS;
+
+  const localSyncStateSignature = (): string =>
+    JSON.stringify({
+      watermark: db.getWatermark(),
+      bootstrapRequired: db.isBootstrapRequired(),
+      pending: db
+        .getPendingChanges()
+        .map(({ seq, syncKey, payloadJson }) => [seq, syncKey, payloadJson]),
+    });
+
+  const reloadStaleLocalState = async (): Promise<boolean> => {
+    const before = localSyncStateSignature();
+    await db.restore();
+    return localSyncStateSignature() !== before;
+  };
 
   const emitRefetch = (): void => {
     for (const refetch of refetchers) {
@@ -136,394 +122,374 @@ export function createLocalFirstSyncRuntime({
     }
   };
 
-  const applyRemoteOps = async ({
-    since,
-    parentHash,
-    ops,
-    head,
-    headHash,
-    skipAppliedOpIds = new Set<string>(),
-  }: {
-    since: number;
-    parentHash: SyncHash;
-    ops: SequencedSyncOp[];
-    head: number;
-    headHash: SyncHash;
-    skipAppliedOpIds?: ReadonlySet<string>;
-  }): Promise<void> => {
-    let appliedThrough = since;
-    let expectedParentHash = parentHash;
-    const sortedOps = [...ops].sort((a, b) => a.seq - b.seq);
-    for (const op of sortedOps) {
-      if (op.seq <= appliedThrough) continue;
-      const expectedSeq = appliedThrough + 1;
-      if (op.seq !== expectedSeq) break;
-      await verifySequencedSyncOp(op, expectedParentHash);
-      if (!skipAppliedOpIds.has(op.opId)) {
-        await db.applySequencedOp(op);
-      }
-      appliedThrough = op.seq;
-      expectedParentHash = op.hash;
-      await db.setSyncCursor(appliedThrough, expectedParentHash);
-    }
-    if (head > appliedThrough) {
-      throw missingSyncOpError(appliedThrough + 1, head);
-    }
-    if (expectedParentHash !== headHash) {
-      throw remoteHeadHashMismatchError(head, expectedParentHash, headHash);
-    }
-    await db.setSyncCursor(appliedThrough, expectedParentHash);
+  const updateStatus = (partial: SyncStatusUpdate): void => {
+    status.update(partial);
   };
 
-  const scheduleBootstrapRetry = (retryAfterMs = 1_000): void => {
-    if (bootstrapRetry) return;
-    bootstrapRetry = setTimeout(() => {
-      bootstrapRetry = null;
-      void syncFromRemote().catch(() => undefined);
-    }, Math.min(retryAfterMs, MAX_BOOTSTRAP_RETRY_AFTER_MS));
+  const clearRetry = (): void => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
   };
 
-  const clearBootstrapRetry = (): void => {
-    if (!bootstrapRetry) return;
-    clearTimeout(bootstrapRetry);
-    bootstrapRetry = null;
-  };
-
-  const beginSyncAttempt = (): number => {
-    syncAttemptSeq += 1;
-    return syncAttemptSeq;
-  };
-
-  const markSyncSuccess = (
-    attemptSeq: number,
-    partial?: SyncStatusUpdate,
-  ): void => {
-    latestSuccessfulAttemptSeq = Math.max(
-      latestSuccessfulAttemptSeq,
-      attemptSeq,
+  const scheduleRetry = (): void => {
+    if (!started || retryTimer || status.getSnapshot().upgradeRequired) return;
+    const delay = Math.min(
+      Math.round(retryMs * (0.75 + random() * 0.5)),
+      MAX_RETRY_MS,
     );
-    status.update({
+    retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      requestReconciliation();
+    }, delay);
+    unrefTimer(retryTimer);
+  };
+
+  const assertCurrentResponse = (epoch: number, token: number): void => {
+    if (!started || epoch !== runtimeEpoch || token !== requestToken) {
+      throw new StaleSyncResponse();
+    }
+  };
+
+  const network = async <T>(run: () => Promise<T>): Promise<{
+    value: T;
+    isCurrent: () => boolean;
+  }> => {
+    const epoch = runtimeEpoch;
+    const token = ++requestToken;
+    let result: T;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    try {
+      result = await Promise.race([
+        run(),
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("Sync request timed out")),
+            REQUEST_TIMEOUT_MS,
+          );
+          unrefTimer(timeout);
+        }),
+      ]);
+    } catch (error) {
+      // Error responses, especially 426, must obey the same account/runtime
+      // epoch guard as successful responses before they can pause sync.
+      assertCurrentResponse(epoch, token);
+      throw error;
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+    assertCurrentResponse(epoch, token);
+    return {
+      value: result,
+      isCurrent: () =>
+        started && epoch === runtimeEpoch && token === requestToken,
+    };
+  };
+
+  const markSuccess = (): void => {
+    clearRetry();
+    retryMs = INITIAL_RETRY_MS;
+    updateStatus({
       isOnline: true,
       isSyncing: false,
-      ...(partial ?? {}),
+      pendingCount: db.getPendingChanges().length,
+      lastSyncedAt: now(),
     });
   };
 
-  const markSyncFailure = (
-    attemptSeq: number,
-    error?: unknown,
-    partial?: SyncStatusUpdate,
-  ): void => {
-    status.update({
-      ...(latestSuccessfulAttemptSeq > attemptSeq ? {} : { isOnline: false }),
-      isSyncing: false,
-      // A 426 means this build's schema is too old for the server — no retry
-      // can succeed until the app itself is updated, so latch upgradeRequired
-      // (the isUpgradeBlocked gates stop further attempts; a restart
-      // re-probes the server) and keep isOnline true: the server IS
-      // reachable, "offline" would mislead.
-      ...(isUpgradeRequiredError(error)
-        ? { upgradeRequired: true, isOnline: true }
-        : {}),
-      ...(partial ?? {}),
-    });
-  };
-
-  const isUpgradeBlocked = (): boolean =>
-    status.getSnapshot().upgradeRequired;
-
-  const canBootstrap = (force: boolean): boolean =>
-    !!api.getText &&
-    db.getPendingOps().length === 0 &&
-    (force || db.getWatermark() === 0);
-
-  const assertCanImportDump = (skipAppliedOpIds: ReadonlySet<string>): void => {
-    if (!api.getText) {
-      throw new Error("Sync pull returned a dump but this client cannot download it");
-    }
-    const unprotectedPending = db
-      .getPendingOps()
-      .filter((op) => !skipAppliedOpIds.has(op.opId));
-    if (unprotectedPending.length > 0) {
-      throw new Error(
-        `Sync pull returned a dump while ${unprotectedPending.length} local ops are still pending`,
-      );
-    }
-  };
-
-  const importReadyBootstrap = async (
-    body: SyncBootstrapReadyResponse,
-    skipAppliedOpIds = new Set<string>(),
-  ): Promise<void> => {
-    assertCanImportDump(skipAppliedOpIds);
-    const dump = await api.getText!(dumpApiPath(body.baseline.dump.url));
-    await db.importSqlDump(dump, {
-      watermark: body.baseline.seq,
-      headHash: body.baseline.headHash,
-      schemaVersion: body.baseline.schemaVersion,
-    });
-    await applyRemoteOps({
-      since: body.baseline.seq,
-      parentHash: body.baseline.headHash,
-      ops: body.ops,
-      head: body.head,
-      headHash: body.headHash,
-      skipAppliedOpIds,
-    });
-  };
-
-  const needsBootstrapForEmptyLocalData = (
-    hasExplicitSince: boolean,
-    since: number,
-    body: SyncPullResponse,
-  ): string | null => {
-    if (hasExplicitSince || since <= 0 || db.hasSyncedData()) return null;
-    if (body.head !== since || body.ops.length > 0) return null;
-    const key = `${body.head}:${body.headHash}`;
-    return verifiedEmptyLocalBootstrapKeys.has(key) ? null : key;
-  };
-
-  const bootstrapFromRemote = async (attemptSeq: number): Promise<boolean> => {
-    status.update({ isSyncing: true });
-    try {
-      const body = SyncBootstrapResponseSchema.parse(
-        await api.get(
-          `/sync/bootstrap?schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`,
-        ),
-      );
-      if (body.status === "pending") {
-        markSyncSuccess(attemptSeq);
-        scheduleBootstrapRetry(body.retryAfterMs);
-        return true;
-      }
-
-      clearBootstrapRetry();
-      await importReadyBootstrap(body);
-      markSyncSuccess(attemptSeq, {
-        lastSyncedAt: now(),
+  const markFailure = (error: unknown): void => {
+    if (error instanceof StaleSyncResponse) return;
+    if (isUpgradeRequiredError(error)) {
+      updateStatus({
+        isOnline: true,
+        isSyncing: false,
+        upgradeRequired: true,
+        pendingCount: db.getPendingChanges().length,
       });
-      emitRefetch();
-      return true;
-    } catch (error) {
-      markSyncFailure(attemptSeq, error);
-      throw error;
+      return;
     }
+    updateStatus({
+      isOnline: false,
+      isSyncing: false,
+      pendingCount: db.getPendingChanges().length,
+    });
+    scheduleRetry();
   };
 
-  const bootstrapIfNeeded = async (): Promise<boolean> => {
-    if (!canBootstrap(false)) {
+  const pushOldestPrefix = async (
+    pending: readonly PendingEntityChange[],
+  ): Promise<boolean> => {
+    const response = await network(() =>
+      api.post("/sync/push", {
+        schemaVersion: db.getSchemaVersion(),
+        changes: pending.map((row) => row.change),
+      }),
+    );
+    EntityPushResponseSchema.parse(response.value);
+    const settled = await db.settlePushAttempt(
+      pending.map(capturePending),
+      response.isCurrent,
+    );
+    // A stale response means another serialized local operation won the
+    // race. That operation is responsible for scheduling reconciliation.
+    // Retrying here can spin forever when the persisted queue and the
+    // in-memory snapshot disagree.
+    if (settled === "stale") {
+      const currentByKey = new Map(
+        db.getPendingChanges().map((row) => [row.syncKey, row]),
+      );
+      // A newer value for one of the captured keys is concrete progress, so
+      // drain it even when the caller wrote the LocalDb directly. An unchanged
+      // capture is a persistent stale condition and must stop here.
+      const capturedStateChanged = pending.some((captured) => {
+        const current = currentByKey.get(captured.syncKey);
+        return (
+          !current ||
+          current.seq !== captured.seq ||
+          current.payloadJson !== captured.payloadJson
+        );
+      });
+      rerunRequested ||=
+        capturedStateChanged || (await reloadStaleLocalState());
       return false;
     }
-
-    return bootstrapFromRemote(beginSyncAttempt());
+    updateStatus({ pendingCount: db.getPendingChanges().length });
+    return true;
   };
 
-  const recoverWithBootstrap = async (attemptSeq: number): Promise<boolean> => {
-    if (!canBootstrap(true)) return false;
-    return bootstrapFromRemote(attemptSeq);
+  const oldestPushPrefix = (): PendingEntityChange[] => {
+    const candidates = db.getPendingChanges();
+    const prefix: PendingEntityChange[] = [];
+    // The JSON body grows additively (envelope + changes + comma separators),
+    // so the size cap uses a running sum instead of re-encoding the whole
+    // accumulated prefix for every recordedAt group.
+    const envelopeBytes = textEncoder.encode(
+      JSON.stringify({ schemaVersion: db.getSchemaVersion(), changes: [] }),
+    ).byteLength;
+    let changeBytes = 0;
+    for (let offset = 0; offset < candidates.length;) {
+      const recordedAt = candidates[offset]!.recordedAt;
+      const group: PendingEntityChange[] = [];
+      let groupBytes = 0;
+      while (
+        offset < candidates.length &&
+        candidates[offset]!.recordedAt === recordedAt
+      ) {
+        const row = candidates[offset]!;
+        groupBytes += textEncoder.encode(JSON.stringify(row.change)).byteLength;
+        group.push(row);
+        offset += 1;
+      }
+      const nextCount = prefix.length + group.length;
+      const nextBytes =
+        envelopeBytes + changeBytes + groupBytes + Math.max(0, nextCount - 1);
+      if (nextCount > MAX_PUSH_CHANGES || nextBytes > MAX_PUSH_BODY_BYTES) {
+        if (prefix.length === 0) {
+          throw new Error("Pending entity transaction exceeds the Push limit");
+        }
+        break;
+      }
+      prefix.push(...group);
+      changeBytes += groupBytes;
+    }
+    return prefix;
   };
 
-  const runSyncFromRemote = async (): Promise<void> => {
-    if (isUpgradeBlocked()) return;
-    if (await bootstrapIfNeeded()) return;
-    await pull();
-  };
-
-  const syncFromRemote = async (): Promise<void> => {
-    if (remoteSync) return remoteSync;
-    remoteSync = runSyncFromRemote().finally(() => {
-      remoteSync = null;
+  const bootstrap = async (): Promise<void> => {
+    const expectedWatermark = db.getWatermark();
+    const response = await network(() =>
+      api.get(
+        `/sync/bootstrap?schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`,
+      ),
+    );
+    const body = EntityBootstrapResponseSchema.parse(response.value);
+    if (body.schemaVersion !== db.getSchemaVersion()) {
+      throw new Error(
+        `Bootstrap schema mismatch: expected ${db.getSchemaVersion()}, received ${body.schemaVersion}`,
+      );
+    }
+    const applied = await db.replaceFromBootstrap({
+      expectedWatermark,
+      head: body.head,
+      rows: body.rows,
+      isCurrent: response.isCurrent,
     });
-    return remoteSync;
+    if (applied === "stale") {
+      rerunRequested ||= await reloadStaleLocalState();
+    } else {
+      emitRefetch();
+    }
   };
 
-  const pull = async (options?: {
-    since?: number;
-    skipAppliedOpIds?: readonly string[];
-  }): Promise<void> => {
-    if (isUpgradeBlocked()) return;
-    const requestWatermark = db.getWatermark();
-    const hasExplicitSince = options?.since !== undefined;
-    const since = options?.since ?? requestWatermark;
-    const skipAppliedOpIds = new Set(options?.skipAppliedOpIds ?? []);
-    const attemptSeq = beginSyncAttempt();
-    status.update({ isSyncing: true });
-    try {
-      const body = SyncPullResponseSchema.parse(
-        await api.get<SyncPullResponse>(
+  const pullPages = async (): Promise<void> => {
+    while (started && db.getPendingChanges().length === 0) {
+      const since = db.getWatermark();
+      const response = await network(() =>
+        api.get(
           `/sync/pull?since=${since}&schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`,
         ),
       );
-      if (!hasExplicitSince && db.getWatermark() !== since) {
-        markSyncSuccess(attemptSeq, { lastSyncedAt: now() });
-        return;
-      }
-      if (body.head < since) {
-        if (!hasExplicitSince && (await recoverWithBootstrap(attemptSeq))) {
-          return;
-        }
-        throw remoteHeadBehindLocalError(since, body.head);
-      }
-      if ("status" in body && body.status === "ready") {
-        await importReadyBootstrap(body, skipAppliedOpIds);
-        markSyncSuccess(attemptSeq, {
-          lastSyncedAt: now(),
-        });
-        emitRefetch();
-        return;
-      }
-      const emptyLocalBootstrapKey = needsBootstrapForEmptyLocalData(
-        hasExplicitSince,
-        since,
-        body,
-      );
-      if (emptyLocalBootstrapKey) {
-        const revisionBeforeBootstrap = db.getRevision();
-        if (await recoverWithBootstrap(attemptSeq)) {
-          if (db.getRevision() !== revisionBeforeBootstrap) {
-            verifiedEmptyLocalBootstrapKeys.add(emptyLocalBootstrapKey);
-          }
-          return;
-        }
-      }
-      try {
-        await applyRemoteOps({
-          since,
-          parentHash: expectedParentHashForPull(since, db),
-          ops: body.ops,
-          head: body.head,
-          headHash: body.headHash,
-          skipAppliedOpIds,
-        });
-      } catch (error) {
-        if (!hasExplicitSince && (await recoverWithBootstrap(attemptSeq))) {
-          return;
-        }
-        throw error;
-      }
-      markSyncSuccess(attemptSeq, {
-        lastSyncedAt: now(),
-      });
-      emitRefetch();
-    } catch (error) {
-      markSyncFailure(attemptSeq, error);
-      throw error;
-    }
-  };
-
-  const drain = async (): Promise<void> => {
-    if (draining) return draining;
-    draining = (async () => {
-      const attemptSeq = beginSyncAttempt();
-      try {
-        while (true) {
-          const pending = db.getPendingOps();
-          status.update({ pendingCount: pending.length });
-          if (isUpgradeBlocked()) return;
-          if (pending.length === 0) {
-            if (!status.getSnapshot().isOnline) {
-              await syncFromRemote();
-            }
-            return;
-          }
-          status.update({ isSyncing: true });
-          const ops = await Promise.all(
-            pending.map((op) => normalizeClientSyncOp(op)),
-          );
-
-          const body = await api.post<SyncPushResponse>("/sync/push", {
-            ops,
-            schemaVersion: db.getSchemaVersion(),
-          });
-          const ackedIds = body.results.map((result) => result.op.opId);
-          await pull({ skipAppliedOpIds: ackedIds });
-          await db.removePendingOps(ackedIds);
-          markSyncSuccess(attemptSeq, {
-            pendingCount: db.getPendingOps().length,
-            lastSyncedAt: now(),
-          });
-        }
-      } catch (error) {
-        markSyncFailure(attemptSeq, error, {
-          pendingCount: db.getPendingOps().length,
-        });
-      }
-    })().finally(() => {
-      draining = null;
-    });
-    return draining;
-  };
-
-  const requestDrain = (): void => {
-    void drain();
-  };
-
-  return {
-    status,
-    pull,
-    async enqueueStatements(statements) {
-      const createdAt = isoNow(now);
-      const op: ClientSyncOp = await buildClientSyncOp({
-        opId: generateOpId(),
-        clientId,
-        entity: "sql",
-        entityId: "user-db",
-        kind: "exec",
-        payload: { statements },
-        createdAt,
-      });
-      // The queued payload carries plain INSERTs; upsert semantics are
-      // applied silently at each execution boundary. The cloud does the
-      // same on ingest, so replays stay idempotent on every replica.
-      try {
-        await db.execute(statements.map(canonicalizeInsertStatement));
-        await db.addPendingOp(op);
-      } catch (error) {
-        status.recordFailedOp(op, errorMessage(error), now());
-        throw error;
-      }
-      status.update({ pendingCount: db.getPendingOps().length });
-      emitRefetch();
-      await drain();
-    },
-    requestDrain,
-    drain,
-    reconcile(options) {
-      if (draining || db.getPendingOps().length > 0) {
-        requestDrain();
+      const body = EntityPullResponseSchema.parse(response.value);
+      if (body.mode === "bootstrap_required") {
+        await bootstrap();
         return;
       }
       if (
+        body.head < since ||
+        body.nextSince < since ||
+        body.nextSince > body.head
+      ) {
+        throw new Error("Invalid Pull watermark boundary");
+      }
+      const applied = await db.applyPullPage({
+        expectedWatermark: since,
+        nextSince: body.nextSince,
+        changes: body.changes,
+        isCurrent: response.isCurrent,
+      });
+      // Do not self-schedule a stale page. Concurrent local work already
+      // schedules its own pass; a persistent stale condition must not become
+      // an unbounded same-watermark GET loop.
+      if (applied === "stale") {
+        rerunRequested ||= await reloadStaleLocalState();
+        return;
+      }
+      // The store has performed its transactional consistency guards, but an
+      // empty terminal page changed no durable or observable local state.
+      if (applied === "unchanged") return;
+      emitRefetch();
+      if (body.nextSince === body.head) return;
+      if (body.nextSince === since) {
+        throw new Error("Pull page did not advance toward head");
+      }
+    }
+  };
+
+  const runPass = async (): Promise<void> => {
+    updateStatus({ isSyncing: true });
+    while (started && !status.getSnapshot().upgradeRequired) {
+      const pending = oldestPushPrefix();
+      if (pending.length === 0) break;
+      if (!(await pushOldestPrefix(pending))) return;
+    }
+    if (!started || status.getSnapshot().upgradeRequired) return;
+    if (db.getPendingChanges().length > 0) {
+      rerunRequested = true;
+      return;
+    }
+    if (db.isBootstrapRequired()) await bootstrap();
+    if (
+      started &&
+      !status.getSnapshot().upgradeRequired &&
+      db.getPendingChanges().length === 0 &&
+      !db.isBootstrapRequired()
+    ) {
+      await pullPages();
+    }
+  };
+
+  const runReconciliation = async (): Promise<void> => {
+    while (started && rerunRequested && !status.getSnapshot().upgradeRequired) {
+      rerunRequested = false;
+      try {
+        await runPass();
+        markSuccess();
+      } catch (error) {
+        markFailure(error);
+        return;
+      }
+    }
+  };
+
+  function requestReconciliation(): Promise<void> {
+    rerunRequested = true;
+    if (!started || status.getSnapshot().upgradeRequired) {
+      return Promise.resolve();
+    }
+    if (!reconcilePromise) {
+      reconcilePromise = runReconciliation().finally(() => {
+        reconcilePromise = null;
+        if (rerunRequested && started && !status.getSnapshot().upgradeRequired) {
+          void requestReconciliation();
+        }
+      });
+    }
+    return reconcilePromise;
+  }
+
+  return {
+    status,
+    pull: requestReconciliation,
+    async enqueueChanges(optimisticStatements) {
+      if (status.getSnapshot().upgradeRequired) {
+        throw new Error(SYNC_UPGRADE_REQUIRED_ERROR);
+      }
+      let pending: PendingEntityChange[];
+      try {
+        pending = await db.enqueueLocalChanges(
+          optimisticStatements,
+          new Date(now()).toISOString(),
+        );
+      } catch (error) {
+        status.recordFailedOp(
+          { kind: "local_entity_changes" },
+          errorMessage(error),
+          now(),
+        );
+        throw error;
+      }
+      updateStatus({ pendingCount: db.getPendingChanges().length });
+      emitRefetch();
+      void requestReconciliation();
+      return pending.map((row) => row.change);
+    },
+    requestDrain() {
+      void requestReconciliation();
+    },
+    drain: requestReconciliation,
+    reconcile(options) {
+      if (
         options?.remoteHead !== undefined &&
+        db.getPendingChanges().length === 0 &&
+        !db.isBootstrapRequired() &&
         db.getWatermark() >= options.remoteHead
       ) {
         return;
       }
-      void syncFromRemote().catch(() => undefined);
-      requestDrain();
+      void requestReconciliation();
     },
     notifyWsConnected() {
-      status.update({ isOnline: true });
-      void syncFromRemote().catch(() => undefined);
-      requestDrain();
+      updateStatus({ isOnline: true });
     },
     async start() {
       if (started) return;
       started = true;
+      runtimeEpoch += 1;
       await db.restore();
-      status.update({ pendingCount: db.getPendingOps().length });
-      await syncFromRemote().catch(() => undefined);
-      requestDrain();
+      updateStatus({
+        pendingCount: db.getPendingChanges().length,
+        upgradeRequired: false,
+      });
+      await requestReconciliation();
     },
     stop() {
       started = false;
-      clearBootstrapRetry();
-      status.update({ isSyncing: false });
+      runtimeEpoch += 1;
+      requestToken += 1;
+      rerunRequested = false;
+      clearRetry();
+      updateStatus({ isSyncing: false });
     },
     async clear() {
-      clearBootstrapRetry();
+      runtimeEpoch += 1;
+      requestToken += 1;
+      clearRetry();
       await db.clear();
-      status.update({ pendingCount: 0, lastSyncedAt: null });
+      updateStatus({
+        pendingCount: 0,
+        lastSyncedAt: null,
+        upgradeRequired: false,
+      });
       emitRefetch();
     },
     subscribeRefetch(refetch) {

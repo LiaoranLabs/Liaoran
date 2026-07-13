@@ -13,8 +13,7 @@ import { offlineRuntime } from "@/offline/runtime";
 /**
  * Header chip showing offline / pending-sync state. Hidden entirely
  * while online with nothing queued — the common case stays clean.
- * Also surfaces terminally-failed (dropped) mutations as a one-time
- * toast so a server rejection is never silent.
+ * Also surfaces local change-capture failures as a one-time toast.
  */
 export function SyncStatusIndicator() {
   const { t } = useI18n();

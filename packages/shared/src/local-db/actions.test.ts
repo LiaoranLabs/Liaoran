@@ -1,339 +1,185 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
-import { createLocalFirstClient, type LocalFirstClient } from "./client.ts";
 import {
+  createLocalProject,
   createLocalTask,
-  deleteLocalTask,
-  detachLocalLabelFromTask,
-  syncLocalTaskLabels,
   updateLocalTask,
 } from "./actions.ts";
+import { createLocalFirstClient } from "./client.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
 import { createSqliteLocalDb } from "./store.ts";
-import type { LocalDb } from "./types.ts";
+import type { LocalFirstSyncRuntime } from "./sync-runtime.ts";
+import type { LocalDb, LocalSqlStatement } from "./types.ts";
 
-function createImmediateClient(db: LocalDb): LocalFirstClient {
-  return createLocalFirstClient({
-    db,
-    sync: {
-      status: createSyncStatusStore(),
-      async pull() {},
-      async enqueueStatements(statements) {
-        await db.execute(statements);
-      },
-      requestDrain() {},
-      async drain() {},
-      reconcile() {},
-      notifyWsConnected() {},
-      async start() {},
-      async clear() {
-        await db.clear();
-      },
-      stop() {},
-      subscribeRefetch() {
-        return () => {};
-      },
+const NOW = "2026-07-13T00:00:00.000Z";
+const TASK_ID = "11111111-1111-4111-8111-111111111111";
+
+function createQueuedClient(
+  db: LocalDb,
+  mutateStatements: (
+    statements: readonly LocalSqlStatement[],
+  ) => readonly LocalSqlStatement[] = (statements) => statements,
+) {
+  const optimisticBatches: LocalSqlStatement[][] = [];
+  const sync: LocalFirstSyncRuntime = {
+    status: createSyncStatusStore(),
+    async pull() {},
+    async enqueueChanges(statements) {
+      optimisticBatches.push([...statements]);
+      const pending = await db.enqueueLocalChanges(
+        mutateStatements(statements),
+        NOW,
+      );
+      return pending.map((row) => row.change);
     },
-  });
+    requestDrain() {},
+    async drain() {},
+    reconcile() {},
+    notifyWsConnected() {},
+    async start() {},
+    stop() {},
+    async clear() {
+      await db.clear();
+    },
+    subscribeRefetch() {
+      return () => {};
+    },
+  };
+  return {
+    client: createLocalFirstClient({ db, sync }),
+    optimisticBatches,
+  };
 }
 
-async function createTaskClient() {
+test("project action queues one complete Project Put", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
-  await db.execute([
-    {
-      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-      params: ["project-1", "Project", "active"],
-    },
-    {
-      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
-      params: ["project-2", "Other Project", "active"],
-    },
-    {
-      sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
-      params: ["section-1", "project-1", "Section", 1],
-    },
-    {
-      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
-      params: ["task-1", "Task", "inbox", "user"],
-    },
-  ]);
+  const { client, optimisticBatches } = createQueuedClient(db);
 
-  return { db, client: createImmediateClient(db) };
-}
-
-test("updateLocalTask promotes an inbox task to next when assigning a project", async () => {
-  const { db, client } = await createTaskClient();
-
-  const task = await updateLocalTask(client, "task-1", {
-    projectId: "project-1",
-    sectionId: null,
+  const project = await createLocalProject(client, {
+    name: "Direct project",
+    description: "No command layer",
   });
 
-  assert.equal(task.projectId, "project-1");
-  assert.equal(task.status, "next");
-  assert.equal(db.listTasks()[0]?.status, "next");
-
+  assert.match(optimisticBatches[0]?.[0]?.sql ?? "", /^INSERT INTO projects/);
+  const pending = db.getPendingChanges();
+  assert.equal(pending.length, 1);
+  const change = pending[0]?.change;
+  assert.equal(change?.op, "put");
+  assert.equal(change?.entity, "projects");
+  if (change?.op === "put" && change.entity === "projects") {
+    assert.equal(change.row.id, project.id);
+    assert.equal(change.row.name, "Direct project");
+    assert.equal(change.row.description, "No command layer");
+    assert.equal(change.row.backgroundUrl, null);
+  }
+  assert.equal(pending[0]?.payloadJson.includes("sql"), false);
+  assert.equal(pending[0]?.payloadJson.includes("opId"), false);
+  assert.equal(db.listProjects()[0]?.id, project.id);
   await db.close();
 });
 
-test("updateLocalTask clears section when changing or clearing project", async () => {
-  const { db, client } = await createTaskClient();
-  await updateLocalTask(client, "task-1", {
-    projectId: "project-1",
-    sectionId: "section-1",
-    status: "next",
-  });
-
-  const moved = await updateLocalTask(client, "task-1", {
-    projectId: "project-2",
-  });
-  assert.equal(moved.projectId, "project-2");
-  assert.equal(moved.sectionId, null);
-
-  await updateLocalTask(client, "task-1", {
-    sectionId: "section-1",
-  });
-  const cleared = await updateLocalTask(client, "task-1", {
-    projectId: null,
-  });
-  assert.equal(cleared.projectId, null);
-  assert.equal(cleared.sectionId, null);
-
-  await db.close();
-});
-
-test("updateLocalTask clears stale lifecycle fields when moving back to next", async () => {
-  const { db, client } = await createTaskClient();
-  await db.execute([
-    {
-      sql: "UPDATE tasks SET status = ?, blocker_reason = ?, review_at = ?, completed_at = ? WHERE id = ?",
-      params: [
-        "blocked",
-        "Waiting on review",
-        "2026-06-30T00:00:00.000Z",
-        "2026-06-29T00:00:00.000Z",
-        "task-1",
-      ],
-    },
-  ]);
-
-  const task = await updateLocalTask(client, "task-1", { status: "next" });
-
-  assert.equal(task.status, "next");
-  assert.equal(task.blockerReason, null);
-  assert.equal(task.reviewAt, null);
-  assert.equal(task.completedAt, null);
-
-  await db.close();
-});
-
-test("updateLocalTask stamps completedAt when marked done", async () => {
-  const { db, client } = await createTaskClient();
-  const before = Date.now();
-
-  const task = await updateLocalTask(client, "task-1", { status: "done" });
-
-  assert.equal(task.status, "done");
-  const completedAt = task.completedAt;
-  assert.ok(completedAt, "completedAt should be set on done");
-  assert.ok(completedAt.getTime() >= before);
-
-  await db.close();
-});
-
-test("updateLocalTask stamps archivedAt when archived and clears it on restore", async () => {
-  const { db, client } = await createTaskClient();
-  const before = Date.now();
-
-  const archived = await updateLocalTask(client, "task-1", {
-    status: "archived",
-  });
-  assert.equal(archived.status, "archived");
-  const archivedAt = archived.archivedAt;
-  assert.ok(archivedAt, "archivedAt should be set on archive");
-  assert.ok(archivedAt.getTime() >= before);
-
-  const restored = await updateLocalTask(client, "task-1", { status: "inbox" });
-  assert.equal(restored.status, "inbox");
-  assert.equal(restored.archivedAt, null);
-
-  await db.close();
-});
-
-test("updateLocalTask bumps updatedAt", async () => {
-  const { db, client } = await createTaskClient();
-  await db.execute([
-    {
-      sql: "UPDATE tasks SET updated_at = ? WHERE id = ?",
-      params: ["2000-01-01T00:00:00.000Z", "task-1"],
-    },
-  ]);
-  const before = Date.now();
-
-  const task = await updateLocalTask(client, "task-1", { title: "Renamed" });
-
-  assert.equal(task.title, "Renamed");
-  assert.ok(task.updatedAt, "updatedAt should be set");
-  assert.ok(task.updatedAt.getTime() >= before);
-
-  await db.close();
-});
-
-test("updateLocalTask keeps due date on someday and clears reviewAt", async () => {
-  const { db, client } = await createTaskClient();
-  await db.execute([
-    {
-      sql: "UPDATE tasks SET status = ?, due_date = ?, recurrence = ?, blocker_reason = ?, completed_at = ? WHERE id = ?",
-      params: [
-        "next",
-        "2026-06-30T00:00:00.000Z",
-        JSON.stringify({ rule: "weekly", strategy: "fluid" }),
-        "Waiting",
-        "2026-06-29T00:00:00.000Z",
-        "task-1",
-      ],
-    },
-  ]);
-
-  const someday = await updateLocalTask(client, "task-1", {
-    status: "someday",
-    dueDate: new Date("2026-07-03T00:00:00.000Z"),
-    recurrence: { rule: "daily", strategy: "fluid" },
-    reviewAt: new Date("2026-07-01T00:00:00.000Z"),
-  });
-  assert.equal(someday.status, "someday");
-  assert.equal(someday.dueDate?.toISOString(), "2026-07-03T00:00:00.000Z");
-  assert.equal(someday.recurrence, null);
-  assert.equal(someday.blockerReason, null);
-  assert.equal(someday.completedAt, null);
-  assert.equal(someday.reviewAt, null);
-
-  const scheduled = await updateLocalTask(client, "task-1", {
-    dueDate: new Date("2026-07-02T00:00:00.000Z"),
-  });
-  assert.equal(scheduled.status, "someday");
-  assert.equal(scheduled.reviewAt, null);
-  assert.equal(scheduled.dueDate?.toISOString(), "2026-07-02T00:00:00.000Z");
-
-  await db.close();
-});
-
-test("updateLocalTask does not override explicit status or project clearing", async () => {
-  const { db, client } = await createTaskClient();
-
-  const explicit = await updateLocalTask(client, "task-1", {
-    projectId: "project-1",
-    status: "someday",
-  });
-  assert.equal(explicit.status, "someday");
-
-  const cleared = await updateLocalTask(client, "task-1", {
-    projectId: null,
-  });
-  assert.equal(cleared.projectId, null);
-  assert.equal(cleared.status, "someday");
-
-  await db.close();
-});
-
-test("deleteLocalTask soft-deletes the task and keeps synced dependents", async () => {
-  const { db, client } = await createTaskClient();
-  const taskId = "11111111-1111-4111-8111-111111111111";
-  const commentId = "22222222-2222-4222-8222-222222222222";
-  const notificationId = "33333333-3333-4333-8333-333333333333";
-  await db.execute([
-    {
-      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
-      params: [taskId, "Soft delete task", "inbox", "user"],
-    },
-    {
-      sql: "INSERT INTO labels (name, kind) VALUES (?, ?)",
-      params: ["urgent", "label"],
-    },
-    {
-      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
-      params: [taskId, "urgent"],
-    },
-    {
-      sql: "INSERT INTO comments (id, task_id, user_id, text) VALUES (?, ?, ?, ?)",
-      params: [commentId, taskId, "user-1", "Note"],
-    },
-    {
-      sql: "INSERT INTO notifications (id, kind, task_id, created_at) VALUES (?, ?, ?, ?)",
-      params: [
-        notificationId,
-        "task_assigned",
-        taskId,
-        "2026-06-30T00:00:00.000Z",
-      ],
-    },
-  ]);
-
-  await deleteLocalTask(client, taskId);
-  assert.equal(
-    db.listTasks().some((task) => task.id === taskId),
-    false,
-  );
-  await db.execute([
-    {
-      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
-      params: ["task-2", "Task again", "inbox", "user"],
-    },
-  ]);
-
-  assert.equal(
-    db.listTasks().some((task) => task.id === "task-2"),
-    true,
-  );
-  assert.equal(db.listCommentsForTask(taskId).length, 1);
-  assert.equal(db.listNotifications().length, 1);
-
-  await db.close();
-});
-
-test("createLocalTask stores contexts as context label rows", async () => {
-  const { db, client } = await createTaskClient();
+test("task creation derives complete Task, Label, and TaskLabel facts atomically", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db);
 
   const task = await createLocalTask(client, {
-    title: "Context task",
+    id: TASK_ID,
+    title: "Direct facts",
+    labelNames: ["urgent", "urgent"],
     contexts: ["home"],
   });
 
-  assert.equal("contexts" in task, false);
+  const pending = db.getPendingChanges();
+  assert.equal(pending.length, 5);
+  assert.deepEqual(
+    pending.map((row) => row.change.entity).sort(),
+    ["labels", "labels", "task_labels", "task_labels", "tasks"],
+  );
+  assert.equal(pending.every((row) => row.change.op === "put"), true);
   assert.deepEqual(
     task.labels?.map((label) => ({ name: label.name, kind: label.kind })),
-    [{ name: "@home", kind: "context" }],
+    [
+      { name: "urgent", kind: "label" },
+      { name: "@home", kind: "context" },
+    ],
   );
-
   await db.close();
 });
 
-test("detachLocalLabelFromTask allows deleting labels that are no longer attached", async () => {
-  const { db, client } = await createTaskClient();
-
-  await detachLocalLabelFromTask(client, "task-1", "urgent");
-
-  await db.close();
-});
-
-test("syncLocalTaskLabels removes current contexts from task label rows", async () => {
-  const { db, client } = await createTaskClient();
-  await db.execute([
+test("a local SQL failure rolls back both projection and direct facts", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db, (statements) => [
+    ...statements,
     {
-      sql: "INSERT INTO labels (name, kind) VALUES (?, ?)",
-      params: ["@home", "context"],
-    },
-    {
-      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
-      params: ["task-1", "@home"],
+      sql: "INSERT INTO table_that_does_not_exist (id) VALUES (?)",
+      params: ["x"],
     },
   ]);
 
-  await syncLocalTaskLabels(client, "task-1", [], "context");
+  await assert.rejects(() =>
+    createLocalProject(client, { name: "Must roll back" }),
+  );
 
-  assert.deepEqual(db.listTasks()[0]?.labels, []);
+  assert.deepEqual(db.listProjects(), []);
+  assert.deepEqual(db.getPendingChanges(), []);
+  await db.close();
+});
 
+test("recurring completion coalesces to the complete next-occurrence Task Put", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const occurrence = new Date("2026-07-20T09:00:00.000Z");
+  await createLocalTask(client, {
+    id: TASK_ID,
+    title: "Recurring",
+    dueDate: occurrence,
+    recurrence: { rule: "weekly", strategy: "fluid" },
+  });
+
+  await updateLocalTask(client, TASK_ID, { status: "done" });
+
+  const taskChanges = db
+    .getPendingChanges()
+    .filter((row) => row.change.entity === "tasks");
+  assert.equal(taskChanges.length, 1);
+  const change = taskChanges[0]!.change;
+  assert.equal(change.op, "put");
+  if (change.op === "put" && change.entity === "tasks") {
+    assert.equal(change.row.title, "Recurring");
+    assert.equal(change.row.status, "next");
+    assert.equal(change.row.dueDate, "2026-07-27T09:00:00.000Z");
+  }
+  await db.close();
+});
+
+test("derived task placement is captured as one complete replacement Put", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client, optimisticBatches } = createQueuedClient(db);
+  await createLocalTask(client, { id: TASK_ID, title: "Move me" });
+  optimisticBatches.length = 0;
+  const projectId = "22222222-2222-4222-8222-222222222222";
+
+  const updated = await updateLocalTask(client, TASK_ID, { projectId });
+
+  assert.equal(optimisticBatches.length, 1);
+  const pending = db.getPendingChanges();
+  assert.equal(pending.length, 1);
+  const change = pending[0]!.change;
+  assert.equal(change.op, "put");
+  if (change.op === "put" && change.entity === "tasks") {
+    assert.equal(change.row.title, "Move me");
+    assert.equal(change.row.projectId, projectId);
+    assert.equal(change.row.sectionId, null);
+    assert.equal(change.row.status, "next");
+  }
+  assert.equal(updated.projectId, projectId);
+  assert.equal(updated.sectionId, null);
+  assert.equal(updated.status, "next");
   await db.close();
 });

@@ -20,6 +20,7 @@
     "./util/*": "./src/util/*.ts",
     "./files/*": "./src/files/*.ts",
     "./agent/*": "./src/agent/*.ts",
+    "./db/user/schema": "./src/db/user/schema.ts",
     "./task-input/*": "./src/task-input/*.ts"
   },
   "scripts": {
@@ -29,6 +30,8 @@
   "dependencies": {
     "@tanstack/react-query": "^5.75.0",
     "chrono-node": "^2.7.7",
+    "drizzle-orm": "^0.45.2",
+    "drizzle-zod": "^0.8.3",
     "zod": "^4.4.3"
   },
   "peerDependencies": {

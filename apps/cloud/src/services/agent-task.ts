@@ -22,7 +22,7 @@ import * as taskService from "./task";
 import { syncParentTaskStatus } from "./task-workflow";
 
 import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
-import type { UserDb as Db } from "../lib/user-db";
+import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
 
@@ -170,10 +170,14 @@ export async function resetStaleTasks(db: Db): Promise<number> {
         .where(eq(schema.agentTasks.id, agentTask.id));
 
       if (agentTask.taskId) {
-        await db
-          .update(schema.tasks)
-          .set({ status: "next", updatedAt: sqliteNow() })
-          .where(eq(schema.tasks.id, agentTask.taskId));
+        await runEntityWrite(db, {
+          entity: "tasks",
+          statement: db
+            .update(schema.tasks)
+            .set({ status: "next", updatedAt: sqliteNow() })
+            .where(eq(schema.tasks.id, agentTask.taskId))
+            .returning({ id: schema.tasks.id }),
+        });
       }
     }
   }
@@ -213,10 +217,14 @@ export async function recoverBotOwnedInProgressCards(db: Db): Promise<number> {
   const toReset = taskIds.filter((id) => !runningTaskIds.has(id));
   if (toReset.length === 0) return 0;
 
-  await db
-    .update(schema.tasks)
-    .set({ status: "next", updatedAt: sqliteNow() })
-    .where(inArray(schema.tasks.id, toReset));
+  await runEntityWrite(db, {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set({ status: "next", updatedAt: sqliteNow() })
+      .where(inArray(schema.tasks.id, toReset))
+      .returning({ id: schema.tasks.id }),
+  });
 
   return toReset.length;
 }
@@ -566,10 +574,14 @@ export async function markCardInProgress(
   ) {
     return;
   }
-  await db
-    .update(schema.tasks)
-    .set({ status: "in_progress", updatedAt: sqliteNow() })
-    .where(eq(schema.tasks.id, taskId));
+  await runEntityWrite(db, {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set({ status: "in_progress", updatedAt: sqliteNow() })
+      .where(eq(schema.tasks.id, taskId))
+      .returning({ id: schema.tasks.id }),
+  });
 }
 
 /**
@@ -603,14 +615,18 @@ export async function markCardDone(
 
   const now = sqliteNow();
 
-  await db
-    .update(schema.tasks)
-    .set({
-      status: "done",
-      completedAt: now,
-      updatedAt: now,
-    })
-    .where(eq(schema.tasks.id, taskId));
+  await runEntityWrite(db, {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set({
+        status: "done",
+        completedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(schema.tasks.id, taskId))
+      .returning({ id: schema.tasks.id }),
+  });
 
   if (parentCardId) {
     await syncParentTaskStatus(db, parentCardId);
@@ -646,10 +662,14 @@ export async function resetCardToReady(
     return false;
   }
 
-  await db
-    .update(schema.tasks)
-    .set({ status: "next", updatedAt: sqliteNow() })
-    .where(eq(schema.tasks.id, taskId));
+  await runEntityWrite(db, {
+    entity: "tasks",
+    statement: db
+      .update(schema.tasks)
+      .set({ status: "next", updatedAt: sqliteNow() })
+      .where(eq(schema.tasks.id, taskId))
+      .returning({ id: schema.tasks.id }),
+  });
 
   if (parentCardId) {
     await syncParentTaskStatus(db, parentCardId);

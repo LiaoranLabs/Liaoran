@@ -10,7 +10,6 @@ let ws: WebSocket | null = null;
 // Broadcasts sent while the socket was down are gone forever — only a
 // RE-connect needs the catch-up refetch (the boot fetch covers the
 // first connect).
-let hadConnection = false;
 
 // `agent.log` events are no longer broadcast over the UserData WS — the
 // terminal feed connects directly to LiaoranTaskAgent via useAgentChat.
@@ -46,19 +45,6 @@ const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
     ],
   ],
 ];
-
-const SYNC_EVENT_PREFIXES = [
-  "task.",
-  "project.",
-  "section.",
-  "comment.",
-  "notification.",
-] as const;
-
-function shouldPullSync(type: string): boolean {
-  if (type === "sync.changed") return true;
-  return SYNC_EVENT_PREFIXES.some((prefix) => type.startsWith(prefix));
-}
 
 export function invalidateByType(
   type: string,
@@ -127,8 +113,6 @@ function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQ
   maybeToastAgentFailure(msg);
   if (msg.type === "sync.changed") {
     offlineRuntime.reconcile({ remoteHead: msg.head });
-  } else if (shouldPullSync(msg.type)) {
-    offlineRuntime.reconcile();
   }
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }
@@ -167,15 +151,9 @@ export function useWsConnection() {
         ws = socket;
 
         socket.onopen = () => {
-          // A live socket is the strongest online signal we have: drain
-          // pending SQL ops, and on re-connects pull the ordered oplog to
-          // recover changes missed while disconnected.
-          if (hadConnection) {
-            offlineRuntime.reconcile();
-          } else {
-            offlineRuntime.notifyWsConnected();
-          }
-          hadConnection = true;
+          // UserData immediately sends a head-bearing sync.changed message;
+          // it performs catch-up without a blind Pull on every reconnect.
+          offlineRuntime.notifyWsConnected();
         };
 
         socket.onmessage = (evt) => {

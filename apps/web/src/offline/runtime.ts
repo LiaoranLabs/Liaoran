@@ -28,7 +28,6 @@ export const localDb = createLocalDb({
 export const offlineRuntime = createLocalFirstSyncRuntime({
   api,
   db: localDb,
-  clientId: "web",
 });
 
 export async function bindOfflineSession(userId: string): Promise<void> {
