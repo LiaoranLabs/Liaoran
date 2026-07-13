@@ -91,17 +91,3 @@ syncRouter.get("/pull", (c) =>
     });
   }),
 );
-
-syncRouter.get("/bootstrap", (c) =>
-  proxyToUserData(c, (userId) => {
-    const target = forwardParam(
-      c,
-      new URL("http://user-data/sync/bootstrap"),
-      "schemaVersion",
-    );
-    return new Request(target, {
-      method: "GET",
-      headers: { "x-liaoran-user-id": userId },
-    });
-  }),
-);

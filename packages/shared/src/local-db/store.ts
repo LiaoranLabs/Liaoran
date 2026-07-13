@@ -7,7 +7,6 @@ import {
   TaskSchema,
 } from "../schemas/index.ts";
 import {
-  EntityBootstrapRowsSchema,
   SequencedEntityChangeSchema,
   StoredEntityStateSchema,
   SYNC_ENTITY_COLUMNS,
@@ -15,22 +14,26 @@ import {
   SYNC_META_TABLE_DDL,
   SYNC_OPS_TABLE_DDL,
   SYNC_PRIMARY_KEYS,
+  SyncGenerationSchema,
   encodeCanonicalEntityChangeSyncKey,
   entityRefFromCanonicalChange,
   type CanonicalEntityChange,
-  type EntityBootstrapResponse,
+  type SyncGeneration,
   type SyncEntityName,
 } from "../sync/oplog.ts";
 import {
   CANONICAL_SELECT_LISTS,
   buildEntityDeleteStatement,
   buildEntityPutStatement,
+  canonicalSqlValue,
   entityColumnForProperty,
   quoteSqlIdentifier,
 } from "../sync/entity-sql.ts";
 import { orphanLinkedLabel } from "../util/label-kind.ts";
 import type {
-  BootstrapReplaceInput,
+  BootstrapPullPageApplyInput,
+  BootstrapPullPageApplyResult,
+  BootstrapRestartInput,
   LocalDb,
   LocalDbApplyResult,
   LocalSqliteAdapter,
@@ -47,11 +50,20 @@ export const LOCAL_DB_SCHEMA_VERSION = "6";
 const textEncoder = new TextEncoder();
 
 const WATERMARK_KEY = "watermark";
+const GENERATION_KEY = "sync_generation";
 const SCHEMA_VERSION_KEY = "schema_version";
 const BOOTSTRAP_REQUIRED_KEY = "bootstrap_required";
+const BOOTSTRAP_WATERMARK_KEY = "bootstrap_staging_watermark";
+const BOOTSTRAP_GENERATION_KEY = "bootstrap_staging_generation";
 
 const SYNC_TABLES: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
 type SyncTable = SyncEntityName;
+const BOOTSTRAP_STAGE_TABLES = Object.fromEntries(
+  SYNC_ENTITY_NAMES.map((entity) => [
+    entity,
+    `sync_bootstrap_${entity}`,
+  ]),
+) as Record<SyncEntityName, string>;
 type RawRow = Record<string, unknown>;
 type RawPendingRow = {
   seq: number;
@@ -192,6 +204,9 @@ const PROJECTION_SCHEMA: LocalSqlStatement[] = [
 
 const DROP_ALL_LOCAL_TABLES: LocalSqlStatement[] = [
   ...SYNC_TABLES.map((table) => ({ sql: `DROP TABLE IF EXISTS ${table}` })),
+  ...SYNC_TABLES.map((entity) => ({
+    sql: `DROP TABLE IF EXISTS ${quoteSqlIdentifier(BOOTSTRAP_STAGE_TABLES[entity])}`,
+  })),
   { sql: "DROP TABLE IF EXISTS sync_ops" },
   { sql: "DROP TABLE IF EXISTS sync_meta" },
   { sql: "DROP TABLE IF EXISTS local_pending_ops" },
@@ -364,20 +379,132 @@ function rowToNotification(row: RawRow) {
   });
 }
 
-function validateBootstrapRows(
-  rows: EntityBootstrapResponse["rows"],
-): EntityBootstrapResponse["rows"] {
-  return EntityBootstrapRowsSchema.parse(rows);
+function dropBootstrapStageStatements(): LocalSqlStatement[] {
+  return SYNC_ENTITY_NAMES.map((entity) => ({
+    sql: `DROP TABLE IF EXISTS ${quoteSqlIdentifier(BOOTSTRAP_STAGE_TABLES[entity])}`,
+  }));
 }
 
-function bootstrapPutStatements(
-  rows: EntityBootstrapResponse["rows"],
-): LocalSqlStatement[] {
-  return PUT_PHASE.flatMap((entity) =>
-    (rows[entity] as readonly Record<string, unknown>[]).map((row) =>
-      buildEntityPutStatement(entity, row),
-    ),
+function createBootstrapStageStatements(): LocalSqlStatement[] {
+  return SYNC_ENTITY_NAMES.flatMap((entity) => {
+    const table = quoteSqlIdentifier(BOOTSTRAP_STAGE_TABLES[entity]);
+    const liveTable = quoteSqlIdentifier(entity);
+    const columns = SYNC_ENTITY_COLUMNS[entity]
+      .map(({ column }) => quoteSqlIdentifier(column))
+      .join(", ");
+    const keyColumns = (SYNC_PRIMARY_KEYS[entity] as readonly string[])
+      .map((property) =>
+        quoteSqlIdentifier(entityColumnForProperty(entity, property)),
+      )
+      .join(", ");
+    const index = quoteSqlIdentifier(`${BOOTSTRAP_STAGE_TABLES[entity]}_key`);
+    return [
+      {
+        sql: `CREATE TABLE ${table} AS SELECT ${columns} FROM ${liveTable} WHERE 0`,
+      },
+      { sql: `CREATE UNIQUE INDEX ${index} ON ${table} (${keyColumns})` },
+    ];
+  });
+}
+
+function resetBootstrapStageStatements(): LocalSqlStatement[] {
+  return [
+    ...dropBootstrapStageStatements(),
+    ...createBootstrapStageStatements(),
+  ];
+}
+
+function buildBootstrapStagePutStatement(
+  entity: SyncEntityName,
+  row: Record<string, unknown>,
+): LocalSqlStatement {
+  const columns = SYNC_ENTITY_COLUMNS[entity];
+  const keyProperties = SYNC_PRIMARY_KEYS[entity] as readonly string[];
+  const keyColumns = keyProperties.map((property) =>
+    entityColumnForProperty(entity, property),
   );
+  const updateColumns = columns.filter(
+    ({ property }) => !keyProperties.includes(property),
+  );
+  const conflictAction =
+    updateColumns.length === 0
+      ? "DO NOTHING"
+      : `DO UPDATE SET ${updateColumns
+          .map(
+            ({ column }) =>
+              `${quoteSqlIdentifier(column)} = excluded.${quoteSqlIdentifier(column)}`,
+          )
+          .join(", ")}`;
+  return {
+    sql: `INSERT INTO ${quoteSqlIdentifier(BOOTSTRAP_STAGE_TABLES[entity])} (${columns
+      .map(({ column }) => quoteSqlIdentifier(column))
+      .join(", ")}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT(${keyColumns
+      .map(quoteSqlIdentifier)
+      .join(", ")}) ${conflictAction}`,
+    params: columns.map(({ property }) => canonicalSqlValue(row[property])),
+  };
+}
+
+function buildBootstrapStageDeleteStatement(
+  entity: SyncEntityName,
+  key: readonly string[],
+): LocalSqlStatement {
+  const keyColumns = (SYNC_PRIMARY_KEYS[entity] as readonly string[]).map(
+    (property) => entityColumnForProperty(entity, property),
+  );
+  if (key.length !== keyColumns.length) {
+    throw new Error(`Invalid ${entity} bootstrap delete key arity`);
+  }
+  return {
+    sql: `DELETE FROM ${quoteSqlIdentifier(BOOTSTRAP_STAGE_TABLES[entity])} WHERE ${keyColumns
+      .map((column) => `${quoteSqlIdentifier(column)} = ?`)
+      .join(" AND ")}`,
+    params: [...key],
+  };
+}
+
+function bootstrapStageChangeStatements(
+  changes: readonly CanonicalEntityChange[],
+): LocalSqlStatement[] {
+  const statements: LocalSqlStatement[] = [];
+  for (const entity of DELETE_PHASE) {
+    for (const change of changes) {
+      if (change.op === "delete" && change.entity === entity) {
+        statements.push(
+          buildBootstrapStageDeleteStatement(entity, change.key),
+        );
+      }
+    }
+  }
+  for (const entity of PUT_PHASE) {
+    for (const change of changes) {
+      if (change.op === "put" && change.entity === entity) {
+        statements.push(
+          buildBootstrapStagePutStatement(
+            entity,
+            change.row as Record<string, unknown>,
+          ),
+        );
+      }
+    }
+  }
+  return statements;
+}
+
+function publishBootstrapStageStatements(): LocalSqlStatement[] {
+  return [
+    ...DELETE_PHASE.map((entity) => ({
+      sql: `DELETE FROM ${quoteSqlIdentifier(entity)}`,
+    })),
+    ...PUT_PHASE.map((entity) => {
+      const columns = SYNC_ENTITY_COLUMNS[entity]
+        .map(({ column }) => quoteSqlIdentifier(column))
+        .join(", ");
+      return {
+        sql: `INSERT INTO ${quoteSqlIdentifier(entity)} (${columns}) SELECT ${columns} FROM ${quoteSqlIdentifier(BOOTSTRAP_STAGE_TABLES[entity])}`,
+      };
+    }),
+  ];
 }
 
 function changeStatements(
@@ -509,6 +636,7 @@ function validatePullPage(input: PullPageApplyInput) {
     input.expectedWatermark,
     "expectedWatermark",
   );
+  const generation = SyncGenerationSchema.parse(input.generation);
   const nextSince = normalizeNonnegativeInt(input.nextSince, "nextSince");
   if (nextSince < expectedWatermark) {
     throw new Error("Pull nextSince cannot move the watermark backward");
@@ -529,13 +657,18 @@ function validatePullPage(input: PullPageApplyInput) {
     }
     entityKeys.add(key);
   }
-  return { expectedWatermark, nextSince, changes };
+  return { expectedWatermark, generation, nextSince, changes };
 }
+
+class StaleBootstrapTransaction extends Error {}
 
 class SqliteLocalDb implements LocalDb {
   private readonly adapter: LocalSqliteAdapter;
   private opened = false;
   private watermark = 0;
+  private generation: SyncGeneration | null = null;
+  private bootstrapWatermark: number | null = null;
+  private bootstrapGeneration: SyncGeneration | null = null;
   private schemaVersion = LOCAL_DB_SCHEMA_VERSION;
   private bootstrapRequired = true;
   private pendingChanges: PendingEntityChange[] = [];
@@ -569,6 +702,7 @@ class SqliteLocalDb implements LocalDb {
       await this.open();
       await this.adapter.transaction(async () => {
         await this.adapter.exec([
+          ...dropBootstrapStageStatements(),
           ...SYNC_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` })),
           { sql: "DELETE FROM sync_ops" },
           { sql: "DELETE FROM sync_meta" },
@@ -578,6 +712,9 @@ class SqliteLocalDb implements LocalDb {
         ]);
       });
       this.watermark = 0;
+      this.generation = null;
+      this.bootstrapWatermark = null;
+      this.bootstrapGeneration = null;
       this.schemaVersion = LOCAL_DB_SCHEMA_VERSION;
       this.bootstrapRequired = true;
       this.pendingChanges = [];
@@ -588,6 +725,18 @@ class SqliteLocalDb implements LocalDb {
 
   getWatermark(): number {
     return this.watermark;
+  }
+
+  getGeneration(): SyncGeneration | null {
+    return this.generation;
+  }
+
+  getBootstrapWatermark(): number | null {
+    return this.bootstrapWatermark;
+  }
+
+  getBootstrapGeneration(): SyncGeneration | null {
+    return this.bootstrapGeneration;
   }
 
   getSchemaVersion(): string {
@@ -754,6 +903,9 @@ class SqliteLocalDb implements LocalDb {
         if ((await this.readWatermark()) !== page.expectedWatermark) {
           return "stale" as const;
         }
+        if ((await this.readGeneration(GENERATION_KEY)) !== page.generation) {
+          return "stale" as const;
+        }
         if (
           page.changes.length === 0 &&
           page.nextSince === page.expectedWatermark
@@ -776,34 +928,160 @@ class SqliteLocalDb implements LocalDb {
     });
   }
 
-  async replaceFromBootstrap(
-    input: BootstrapReplaceInput,
+  async applyBootstrapPullPage(
+    input: BootstrapPullPageApplyInput,
+  ): Promise<BootstrapPullPageApplyResult> {
+    const page = validatePullPage(input);
+    return this.serialize(async () => {
+      await this.open();
+      let outcome: BootstrapPullPageApplyResult;
+      try {
+        outcome = await this.adapter.transaction(async () => {
+          if (input.isCurrent && !input.isCurrent()) return "stale" as const;
+          if (await this.hasPendingRows()) return "stale" as const;
+          if (!(await this.readBootstrapRequired())) return "stale" as const;
+
+          const storedWatermark = await this.readBootstrapWatermark();
+          const storedGeneration =
+            storedWatermark === null
+              ? null
+              : await this.readGeneration(BOOTSTRAP_GENERATION_KEY);
+          if (
+            (storedWatermark === null && page.expectedWatermark !== 0) ||
+            (storedWatermark !== null &&
+              (storedWatermark !== page.expectedWatermark ||
+                storedGeneration !== page.generation))
+          ) {
+            return "stale" as const;
+          }
+          const initialize =
+            storedWatermark === null
+              ? resetBootstrapStageStatements()
+              : [];
+          const confirmedEmpty =
+            page.changes.length === 0 &&
+            page.nextSince === page.expectedWatermark;
+          if (confirmedEmpty) {
+            await this.adapter.exec([
+              ...initialize,
+              ...publishBootstrapStageStatements(),
+              this.metaStatement(WATERMARK_KEY, String(page.nextSince)),
+              this.metaStatement(GENERATION_KEY, page.generation),
+              this.metaStatement(BOOTSTRAP_REQUIRED_KEY, "0"),
+              {
+                sql: "DELETE FROM sync_meta WHERE key = ?",
+                params: [BOOTSTRAP_WATERMARK_KEY],
+              },
+              {
+                sql: "DELETE FROM sync_meta WHERE key = ?",
+                params: [BOOTSTRAP_GENERATION_KEY],
+              },
+              ...dropBootstrapStageStatements(),
+            ]);
+            if (input.isCurrent && !input.isCurrent()) {
+              throw new StaleBootstrapTransaction();
+            }
+            return "published" as const;
+          }
+
+          await this.adapter.exec([
+            ...initialize,
+            ...bootstrapStageChangeStatements(
+              page.changes.map((item) => item.change),
+            ),
+            this.metaStatement(
+              BOOTSTRAP_WATERMARK_KEY,
+              String(page.nextSince),
+            ),
+            this.metaStatement(BOOTSTRAP_GENERATION_KEY, page.generation),
+          ]);
+          if (input.isCurrent && !input.isCurrent()) {
+            throw new StaleBootstrapTransaction();
+          }
+          return "staged" as const;
+        });
+      } catch (error) {
+        if (error instanceof StaleBootstrapTransaction) return "stale";
+        throw error;
+      }
+
+      if (outcome === "stale") return outcome;
+      if (outcome === "staged") {
+        this.bootstrapWatermark = page.nextSince;
+        this.bootstrapGeneration = page.generation;
+        return outcome;
+      }
+      this.watermark = page.nextSince;
+      this.generation = page.generation;
+      this.bootstrapWatermark = null;
+      this.bootstrapGeneration = null;
+      this.bootstrapRequired = false;
+      await this.refreshTables();
+      this.emit();
+      return outcome;
+    });
+  }
+
+  async restartBootstrap(
+    input: BootstrapRestartInput,
   ): Promise<LocalDbApplyResult> {
     const expectedWatermark = normalizeNonnegativeInt(
       input.expectedWatermark,
       "expectedWatermark",
     );
-    const head = normalizeNonnegativeInt(input.head, "head");
-    const rows = validateBootstrapRows(input.rows);
+    const expectedGeneration =
+      input.expectedGeneration === null
+        ? null
+        : SyncGenerationSchema.parse(input.expectedGeneration);
     return this.serialize(async () => {
       await this.open();
-      const applied = await this.adapter.transaction(async () => {
-        if (input.isCurrent && !input.isCurrent()) return false;
-        if (await this.hasPendingRows()) return false;
-        if ((await this.readWatermark()) !== expectedWatermark) return false;
-        await this.adapter.exec([
-          ...DELETE_PHASE.map((table) => ({ sql: `DELETE FROM ${table}` })),
-          ...bootstrapPutStatements(rows),
-          this.metaStatement(WATERMARK_KEY, String(head)),
-          this.metaStatement(BOOTSTRAP_REQUIRED_KEY, "0"),
-        ]);
-        return true;
-      });
+      let applied: boolean;
+      try {
+        applied = await this.adapter.transaction(async () => {
+          if (input.isCurrent && !input.isCurrent()) return false;
+          const bootstrapRequired = await this.readBootstrapRequired();
+          const bootstrapWatermark = bootstrapRequired
+            ? await this.readBootstrapWatermark()
+            : null;
+          const currentWatermark = bootstrapRequired
+            ? bootstrapWatermark ?? 0
+            : await this.readWatermark();
+          const currentGeneration = bootstrapRequired
+            ? bootstrapWatermark === null
+              ? null
+              : await this.readGeneration(BOOTSTRAP_GENERATION_KEY)
+            : await this.readGeneration(GENERATION_KEY);
+          if (
+            currentWatermark !== expectedWatermark ||
+            currentGeneration !== expectedGeneration
+          ) {
+            return false;
+          }
+          await this.adapter.exec([
+            ...dropBootstrapStageStatements(),
+            {
+              sql: "DELETE FROM sync_meta WHERE key = ?",
+              params: [BOOTSTRAP_WATERMARK_KEY],
+            },
+            {
+              sql: "DELETE FROM sync_meta WHERE key = ?",
+              params: [BOOTSTRAP_GENERATION_KEY],
+            },
+            this.metaStatement(BOOTSTRAP_REQUIRED_KEY, "1"),
+          ]);
+          if (input.isCurrent && !input.isCurrent()) {
+            throw new StaleBootstrapTransaction();
+          }
+          return true;
+        });
+      } catch (error) {
+        if (error instanceof StaleBootstrapTransaction) return "stale";
+        throw error;
+      }
       if (!applied) return "stale";
-      this.watermark = head;
-      this.bootstrapRequired = false;
-      await this.refreshTables();
-      this.emit();
+      this.bootstrapWatermark = null;
+      this.bootstrapGeneration = null;
+      this.bootstrapRequired = true;
       return "applied";
     });
   }
@@ -1059,8 +1337,27 @@ class SqliteLocalDb implements LocalDb {
     const watermark = Number.parseInt(meta.get(WATERMARK_KEY) ?? "0", 10);
     this.watermark =
       Number.isSafeInteger(watermark) && watermark > 0 ? watermark : 0;
+    const generation = SyncGenerationSchema.safeParse(meta.get(GENERATION_KEY));
+    this.generation = generation.success ? generation.data : null;
     this.schemaVersion = meta.get(SCHEMA_VERSION_KEY) ?? LOCAL_DB_SCHEMA_VERSION;
     this.bootstrapRequired = meta.get(BOOTSTRAP_REQUIRED_KEY) !== "0";
+    const bootstrapWatermark = Number.parseInt(
+      meta.get(BOOTSTRAP_WATERMARK_KEY) ?? "",
+      10,
+    );
+    this.bootstrapWatermark =
+      this.bootstrapRequired &&
+      Number.isSafeInteger(bootstrapWatermark) &&
+      bootstrapWatermark >= 0
+        ? bootstrapWatermark
+        : null;
+    const bootstrapGeneration = SyncGenerationSchema.safeParse(
+      meta.get(BOOTSTRAP_GENERATION_KEY),
+    );
+    this.bootstrapGeneration =
+      this.bootstrapWatermark !== null && bootstrapGeneration.success
+        ? bootstrapGeneration.data
+        : null;
   }
 
   private async loadPendingChanges(): Promise<void> {
@@ -1131,6 +1428,25 @@ class SqliteLocalDb implements LocalDb {
     );
     const value = Number.parseInt(rows[0]?.value ?? "0", 10);
     return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  }
+
+  private async readGeneration(key: string): Promise<SyncGeneration | null> {
+    const rows = await this.adapter.select<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+      [key],
+    );
+    const parsed = SyncGenerationSchema.safeParse(rows[0]?.value);
+    return parsed.success ? parsed.data : null;
+  }
+
+  private async readBootstrapWatermark(): Promise<number | null> {
+    const rows = await this.adapter.select<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+      [BOOTSTRAP_WATERMARK_KEY],
+    );
+    if (!rows[0]) return null;
+    const value = Number.parseInt(rows[0].value, 10);
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
 
   private async readBootstrapRequired(): Promise<boolean> {

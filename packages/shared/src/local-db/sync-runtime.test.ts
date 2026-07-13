@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { ApiError } from "../http/errors.ts";
 import type { HttpClient } from "../http/types.ts";
 import type {
-  EntityBootstrapRows,
   EntityPushRequest,
   ProjectSyncRow,
 } from "../sync/oplog.ts";
@@ -14,6 +13,8 @@ import type { LocalDb } from "./types.ts";
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
+const GENERATION_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const GENERATION_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 function uuid(index: number): string {
   return `aaaaaaaa-aaaa-4aaa-8aaa-${index.toString(16).padStart(12, "0")}`;
@@ -41,18 +42,6 @@ function projectRow(name: string, id = PROJECT_ID): ProjectSyncRow {
   };
 }
 
-function emptyRows(): EntityBootstrapRows {
-  return {
-    projects: [],
-    sections: [],
-    tasks: [],
-    labels: [],
-    task_labels: [],
-    comments: [],
-    notifications: [],
-  };
-}
-
 function createApi(handlers: {
   get?: (path: string) => unknown | Promise<unknown>;
   post?: (path: string, body: unknown) => unknown | Promise<unknown>;
@@ -61,7 +50,20 @@ function createApi(handlers: {
     throw new Error(`${method} should not be called`);
   };
   return {
-    get: (async <T>(path: string) => (await handlers.get?.(path)) as T),
+    get: (async <T>(path: string) => {
+      const value = await handlers.get?.(path);
+      if (
+        value &&
+        typeof value === "object" &&
+        "mode" in value &&
+        ((value as { mode?: unknown }).mode === "diff" ||
+          (value as { mode?: unknown }).mode === "bootstrap_required") &&
+        !("generation" in value)
+      ) {
+        return { ...value, generation: GENERATION_A } as T;
+      }
+      return value as T;
+    }) as HttpClient["get"],
     post: (async <T>(path: string, body?: unknown) =>
       (await handlers.post?.(path, body)) as T),
     patch: unavailable("patch"),
@@ -84,16 +86,34 @@ async function enqueueProjects(db: LocalDb, count: number): Promise<void> {
   }
 }
 
-async function markBootstrapped(db: LocalDb, head = 0): Promise<void> {
-  const result = await db.replaceFromBootstrap({
+async function markBootstrapped(
+  db: LocalDb,
+  head = 0,
+  generation = GENERATION_A,
+): Promise<void> {
+  const result = await db.applyBootstrapPullPage({
     expectedWatermark: db.getWatermark(),
-    head,
-    rows: emptyRows(),
+    generation,
+    nextSince: head,
+    changes: [],
   });
-  assert.equal(result, "applied");
+  if (head === 0) {
+    assert.equal(result, "published");
+    return;
+  }
+  assert.equal(result, "staged");
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: head,
+      generation,
+      nextSince: head,
+      changes: [],
+    }),
+    "published",
+  );
 }
 
-test("Push sends direct entity changes before bootstrap and Pull", async () => {
+test("Push drains before Pull-based bootstrap staging", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
   await enqueueProjects(db, 55);
@@ -108,23 +128,20 @@ test("Push sends direct entity changes before bootstrap and Pull", async () => {
       return { head: 55 };
     },
     async get(path) {
-      if (path.startsWith("/sync/bootstrap")) {
-        calls.push("bootstrap");
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
+        calls.push("pull:0");
         return {
-          mode: "snapshot",
-          schemaVersion: "6",
+          mode: "diff",
           head: 55,
-          rows: {
-            ...emptyRows(),
-            projects: pushed[0]!.changes.map((change) => {
-              assert.equal(change.op, "put");
-              assert.equal(change.entity, "projects");
-              return (change as { row: ProjectSyncRow }).row;
-            }),
-          },
+          nextSince: 55,
+          changes: pushed[0]!.changes.map((change, index) => {
+            assert.equal(change.op, "put");
+            assert.equal(change.entity, "projects");
+            return { seq: index + 1, change };
+          }),
         };
       }
-      calls.push("pull");
+      calls.push("pull:55");
       assert.equal(path, "/sync/pull?since=55&schemaVersion=6");
       return { mode: "diff", head: 55, nextSince: 55, changes: [] };
     },
@@ -133,7 +150,7 @@ test("Push sends direct entity changes before bootstrap and Pull", async () => {
 
   await runtime.start();
 
-  assert.deepEqual(calls, ["push:55", "bootstrap", "pull"]);
+  assert.deepEqual(calls, ["push:55", "pull:0", "pull:55"]);
   assert.equal(pushed.length, 1);
   assert.equal(pushed[0]?.schemaVersion, "6");
   assert.equal(pushed[0]?.changes.every((change) => change.op === "put"), true);
@@ -146,20 +163,12 @@ test("Push sends direct entity changes before bootstrap and Pull", async () => {
   await db.close();
 });
 
-test("Pull accepts sequence gaps and applies every page through head", async () => {
+test("Pull-based bootstrap accepts sequence gaps and publishes only after an empty confirmation", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   const paths: string[] = [];
   const api = createApi({
     async get(path) {
       paths.push(path);
-      if (path.startsWith("/sync/bootstrap")) {
-        return {
-          mode: "snapshot",
-          schemaVersion: "6",
-          head: 0,
-          rows: emptyRows(),
-        };
-      }
       if (path.includes("since=0")) {
         return {
           mode: "diff",
@@ -177,22 +186,25 @@ test("Pull accepts sequence gaps and applies every page through head", async () 
           ],
         };
       }
-      assert.equal(path, "/sync/pull?since=3&schemaVersion=6");
-      return {
-        mode: "diff",
-        head: 10,
-        nextSince: 10,
-        changes: [
-          {
-            seq: 10,
-            change: {
-              op: "put",
-              entity: "projects",
-              row: projectRow("Page two"),
+      if (path === "/sync/pull?since=3&schemaVersion=6") {
+        return {
+          mode: "diff",
+          head: 10,
+          nextSince: 10,
+          changes: [
+            {
+              seq: 10,
+              change: {
+                op: "put",
+                entity: "projects",
+                row: projectRow("Page two"),
+              },
             },
-          },
-        ],
-      };
+          ],
+        };
+      }
+      assert.equal(path, "/sync/pull?since=10&schemaVersion=6");
+      return { mode: "diff", head: 10, nextSince: 10, changes: [] };
     },
   });
   const runtime = createLocalFirstSyncRuntime({ api, db });
@@ -200,9 +212,9 @@ test("Pull accepts sequence gaps and applies every page through head", async () 
   await runtime.start();
 
   assert.deepEqual(paths, [
-    "/sync/bootstrap?schemaVersion=6",
     "/sync/pull?since=0&schemaVersion=6",
     "/sync/pull?since=3&schemaVersion=6",
+    "/sync/pull?since=10&schemaVersion=6",
   ]);
   assert.equal(db.getWatermark(), 10);
   assert.equal(db.listProjects()[0]?.name, "Page two");
@@ -210,7 +222,184 @@ test("Pull accepts sequence gaps and applies every page through head", async () 
   await db.close();
 });
 
-test("an empty terminal Pull is an observable no-op", async () => {
+test("Pull-based bootstrap resumes its persisted staging watermark after a network failure and restart", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const firstPaths: string[] = [];
+  const firstRuntime = createLocalFirstSyncRuntime({
+    db,
+    api: createApi({
+      async get(path) {
+        firstPaths.push(path);
+        if (path === "/sync/pull?since=0&schemaVersion=6") {
+          return {
+            mode: "diff",
+            head: 4,
+            nextSince: 4,
+            changes: [
+              {
+                seq: 4,
+                change: {
+                  op: "put",
+                  entity: "projects",
+                  row: projectRow("Persisted"),
+                },
+              },
+            ],
+          };
+        }
+        assert.equal(path, "/sync/pull?since=4&schemaVersion=6");
+        throw new Error("offline during confirmation");
+      },
+    }),
+  });
+
+  await firstRuntime.start();
+
+  assert.deepEqual(firstPaths, [
+    "/sync/pull?since=0&schemaVersion=6",
+    "/sync/pull?since=4&schemaVersion=6",
+  ]);
+  assert.equal(db.getBootstrapWatermark(), 4);
+  assert.equal(db.getBootstrapGeneration(), GENERATION_A);
+  assert.equal(db.getWatermark(), 0);
+  assert.deepEqual(db.listProjects(), []);
+  firstRuntime.stop();
+
+  const resumedPaths: string[] = [];
+  const resumedRuntime = createLocalFirstSyncRuntime({
+    db,
+    api: createApi({
+      async get(path) {
+        resumedPaths.push(path);
+        assert.equal(path, "/sync/pull?since=4&schemaVersion=6");
+        return { mode: "diff", head: 4, nextSince: 4, changes: [] };
+      },
+    }),
+  });
+  await resumedRuntime.start();
+
+  assert.deepEqual(resumedPaths, ["/sync/pull?since=4&schemaVersion=6"]);
+  assert.equal(db.getWatermark(), 4);
+  assert.equal(db.getGeneration(), GENERATION_A);
+  assert.equal(db.getBootstrapWatermark(), null);
+  assert.equal(db.getBootstrapGeneration(), null);
+  assert.equal(db.listProjects()[0]?.name, "Persisted");
+  resumedRuntime.stop();
+  await db.close();
+});
+
+test("bootstrap_required during staging discards the old stage and restarts Pull from zero", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_A,
+      nextSince: 5,
+      changes: [
+        {
+          seq: 5,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow("Discarded", uuid(1)),
+          },
+        },
+      ],
+    }),
+    "staged",
+  );
+  const paths: string[] = [];
+  const api = createApi({
+    async get(path) {
+      paths.push(path);
+      if (path === "/sync/pull?since=5&schemaVersion=6") {
+        return { mode: "bootstrap_required", head: 2 };
+      }
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
+        return {
+          mode: "diff",
+          head: 2,
+          nextSince: 2,
+          changes: [
+            {
+              seq: 2,
+              change: {
+                op: "put",
+                entity: "projects",
+                row: projectRow("Replacement", uuid(2)),
+              },
+            },
+          ],
+        };
+      }
+      assert.equal(path, "/sync/pull?since=2&schemaVersion=6");
+      return { mode: "diff", head: 2, nextSince: 2, changes: [] };
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+
+  await runtime.start();
+
+  assert.deepEqual(paths, [
+    "/sync/pull?since=5&schemaVersion=6",
+    "/sync/pull?since=0&schemaVersion=6",
+    "/sync/pull?since=2&schemaVersion=6",
+  ]);
+  assert.equal(db.getWatermark(), 2);
+  assert.equal(db.getBootstrapWatermark(), null);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: uuid(2), name: "Replacement" }],
+  );
+  runtime.stop();
+  await db.close();
+});
+
+test("ordinary Pull requests an empty confirmation after a non-empty page at head", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  await markBootstrapped(db);
+  const paths: string[] = [];
+  const api = createApi({
+    async get(path) {
+      paths.push(path);
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
+        return {
+          mode: "diff",
+          head: 1,
+          nextSince: 1,
+          changes: [
+            {
+              seq: 1,
+              change: {
+                op: "put",
+                entity: "projects",
+                row: projectRow("Ordinary"),
+              },
+            },
+          ],
+        };
+      }
+      assert.equal(path, "/sync/pull?since=1&schemaVersion=6");
+      return { mode: "diff", head: 1, nextSince: 1, changes: [] };
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+
+  await runtime.start();
+
+  assert.deepEqual(paths, [
+    "/sync/pull?since=0&schemaVersion=6",
+    "/sync/pull?since=1&schemaVersion=6",
+  ]);
+  assert.equal(db.getWatermark(), 1);
+  assert.equal(db.listProjects()[0]?.name, "Ordinary");
+  runtime.stop();
+  await db.close();
+});
+
+test("an equal remote head still checks generation without changing local state", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
   await markBootstrapped(db, 1);
@@ -238,7 +427,347 @@ test("an empty terminal Pull is an observable no-op", async () => {
   runtime.reconcile({ remoteHead: 1 });
   runtime.notifyWsConnected();
   await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(gets, 1);
+  assert.equal(gets, 2);
+  assert.equal(db.getRevision(), revisionAtGet);
+  assert.equal(refetches, 0);
+  runtime.stop();
+  await db.close();
+});
+
+test("a new generation above the old watermark rebuilds instead of applying its diff", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_A,
+      nextSince: 10,
+      changes: [
+        {
+          seq: 10,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow("Ghost", uuid(1)),
+          },
+        },
+      ],
+    }),
+    "staged",
+  );
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 10,
+      generation: GENERATION_A,
+      nextSince: 10,
+      changes: [],
+    }),
+    "published",
+  );
+
+  const replacement = projectRow("Replacement", uuid(2));
+  const paths: string[] = [];
+  const api = createApi({
+    async get(path) {
+      paths.push(path);
+      if (path === "/sync/pull?since=10&schemaVersion=6") {
+        return {
+          mode: "diff",
+          generation: GENERATION_B,
+          head: 12,
+          nextSince: 12,
+          changes: [
+            {
+              seq: 12,
+              change: { op: "put", entity: "projects", row: replacement },
+            },
+          ],
+        };
+      }
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
+        // The first new-generation diff must be discarded before the
+        // authoritative rebuild starts; the old live projection remains intact
+        // and observable until the final empty confirmation swaps staging.
+        assert.equal(db.getWatermark(), 10);
+        assert.equal(db.getGeneration(), GENERATION_A);
+        assert.deepEqual(
+          db.listProjects().map(({ id, name }) => ({ id, name })),
+          [{ id: uuid(1), name: "Ghost" }],
+        );
+        return {
+          mode: "diff",
+          generation: GENERATION_B,
+          head: 12,
+          nextSince: 12,
+          changes: [
+            {
+              seq: 12,
+              change: { op: "put", entity: "projects", row: replacement },
+            },
+          ],
+        };
+      }
+      assert.equal(path, "/sync/pull?since=12&schemaVersion=6");
+      return {
+        mode: "diff",
+        generation: GENERATION_B,
+        head: 12,
+        nextSince: 12,
+        changes: [],
+      };
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+
+  await runtime.start();
+
+  assert.deepEqual(paths, [
+    "/sync/pull?since=10&schemaVersion=6",
+    "/sync/pull?since=0&schemaVersion=6",
+    "/sync/pull?since=12&schemaVersion=6",
+  ]);
+  assert.equal(db.getGeneration(), GENERATION_B);
+  assert.equal(db.getWatermark(), 12);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: uuid(2), name: "Replacement" }],
+  );
+  runtime.stop();
+  await db.close();
+});
+
+test("a new generation at the same remote head rebuilds after WebSocket reconciliation", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_A,
+      nextSince: 1,
+      changes: [
+        {
+          seq: 1,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow("Ghost", uuid(1)),
+          },
+        },
+      ],
+    }),
+    "staged",
+  );
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 1,
+      generation: GENERATION_A,
+      nextSince: 1,
+      changes: [],
+    }),
+    "published",
+  );
+
+  let reset = false;
+  const paths: string[] = [];
+  const api = createApi({
+    async get(path) {
+      paths.push(path);
+      if (!reset) {
+        assert.equal(path, "/sync/pull?since=1&schemaVersion=6");
+        return {
+          mode: "diff",
+          generation: GENERATION_A,
+          head: 1,
+          nextSince: 1,
+          changes: [],
+        };
+      }
+      if (path === "/sync/pull?since=1&schemaVersion=6") {
+        return {
+          mode: "diff",
+          generation: GENERATION_B,
+          head: 1,
+          nextSince: 1,
+          changes: [],
+        };
+      }
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
+        return {
+          mode: "diff",
+          generation: GENERATION_B,
+          head: 1,
+          nextSince: 1,
+          changes: [
+            {
+              seq: 1,
+              change: {
+                op: "put",
+                entity: "projects",
+                row: projectRow("Replacement", uuid(2)),
+              },
+            },
+          ],
+        };
+      }
+      throw new Error(`unexpected Pull ${path}`);
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+  await runtime.start();
+
+  reset = true;
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const unsubscribe = runtime.status.subscribe(() => {
+    if (paths.length >= 4 && !runtime.status.getSnapshot().isSyncing) finish();
+  });
+  runtime.reconcile({ remoteHead: 1 });
+  await finished;
+  unsubscribe();
+
+  assert.deepEqual(paths, [
+    "/sync/pull?since=1&schemaVersion=6",
+    "/sync/pull?since=1&schemaVersion=6",
+    "/sync/pull?since=0&schemaVersion=6",
+    "/sync/pull?since=1&schemaVersion=6",
+  ]);
+  assert.equal(db.getGeneration(), GENERATION_B);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: uuid(2), name: "Replacement" }],
+  );
+  runtime.stop();
+  await db.close();
+});
+
+test("a generation change during staging discards the old stage and restarts at zero", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_A,
+      nextSince: 5,
+      changes: [
+        {
+          seq: 5,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow("Discarded", uuid(1)),
+          },
+        },
+      ],
+    }),
+    "staged",
+  );
+  const paths: string[] = [];
+  const api = createApi({
+    async get(path) {
+      paths.push(path);
+      if (path === "/sync/pull?since=5&schemaVersion=6") {
+        return {
+          mode: "diff",
+          generation: GENERATION_B,
+          head: 6,
+          nextSince: 6,
+          changes: [],
+        };
+      }
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
+        return {
+          mode: "diff",
+          generation: GENERATION_B,
+          head: 6,
+          nextSince: 6,
+          changes: [
+            {
+              seq: 6,
+              change: {
+                op: "put",
+                entity: "projects",
+                row: projectRow("Replacement", uuid(2)),
+              },
+            },
+          ],
+        };
+      }
+      assert.equal(path, "/sync/pull?since=6&schemaVersion=6");
+      return {
+        mode: "diff",
+        generation: GENERATION_B,
+        head: 6,
+        nextSince: 6,
+        changes: [],
+      };
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+
+  await runtime.start();
+
+  assert.deepEqual(paths, [
+    "/sync/pull?since=5&schemaVersion=6",
+    "/sync/pull?since=0&schemaVersion=6",
+    "/sync/pull?since=6&schemaVersion=6",
+  ]);
+  assert.equal(db.getGeneration(), GENERATION_B);
+  assert.equal(db.getBootstrapGeneration(), null);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: uuid(2), name: "Replacement" }],
+  );
+  runtime.stop();
+  await db.close();
+});
+
+test("a remote head behind the live watermark triggers destructive Pull rebuild", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  await markBootstrapped(db, 10);
+  const paths: string[] = [];
+  const api = createApi({
+    async get(path) {
+      paths.push(path);
+      if (paths.length === 1) {
+        assert.equal(path, "/sync/pull?since=10&schemaVersion=6");
+        return { mode: "diff", head: 10, nextSince: 10, changes: [] };
+      }
+      if (paths.length === 2) {
+        assert.equal(path, "/sync/pull?since=10&schemaVersion=6");
+        return { mode: "bootstrap_required", head: 5 };
+      }
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
+        return { mode: "diff", head: 5, nextSince: 5, changes: [] };
+      }
+      assert.equal(path, "/sync/pull?since=5&schemaVersion=6");
+      return { mode: "diff", head: 5, nextSince: 5, changes: [] };
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+  await runtime.start();
+
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const unsubscribe = runtime.status.subscribe(() => {
+    if (paths.length >= 4 && !runtime.status.getSnapshot().isSyncing) finish();
+  });
+  runtime.reconcile({ remoteHead: 5 });
+  await finished;
+  unsubscribe();
+
+  assert.deepEqual(paths, [
+    "/sync/pull?since=10&schemaVersion=6",
+    "/sync/pull?since=10&schemaVersion=6",
+    "/sync/pull?since=0&schemaVersion=6",
+    "/sync/pull?since=5&schemaVersion=6",
+  ]);
+  assert.equal(db.getWatermark(), 5);
+  assert.equal(db.isBootstrapRequired(), false);
   runtime.stop();
   await db.close();
 });
@@ -386,14 +915,24 @@ test("a response released after stop fails the runtime epoch guard", async () =>
   await requestStarted;
   runtime.stop();
   release({
-    mode: "snapshot",
-    schemaVersion: "6",
+    mode: "diff",
     head: 9,
-    rows: { ...emptyRows(), projects: [projectRow("Too late")] },
+    nextSince: 9,
+    changes: [
+      {
+        seq: 9,
+        change: {
+          op: "put",
+          entity: "projects",
+          row: projectRow("Too late"),
+        },
+      },
+    ],
   });
   await starting;
 
   assert.equal(db.getWatermark(), 0);
+  assert.equal(db.getBootstrapWatermark(), null);
   assert.equal(db.isBootstrapRequired(), true);
   assert.deepEqual(db.listProjects(), []);
   await db.close();

@@ -1,6 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import {
-  EntityBootstrapResponseSchema,
   EntityPullResponseSchema,
   EntityPushResponseSchema,
   LOCAL_DB_SCHEMA_VERSION,
@@ -199,8 +198,8 @@ describe("latest-state entity sync", () => {
     expect(count.rows).toEqual([[1]]);
   });
 
-  it("stores a physical Delete tombstone while typed bootstrap omits it", async () => {
-    const { fetch, push } = userDataFixture();
+  it("stores a physical Delete tombstone while the business row is absent", async () => {
+    const { fetch, push, stub } = userDataFixture();
     const projectId = crypto.randomUUID();
     await push([
       {
@@ -231,15 +230,11 @@ describe("latest-state entity sync", () => {
       key: [projectId],
     });
 
-    const bootstrapped = EntityBootstrapResponseSchema.parse(
-      await (
-        await fetch(
-          `/sync/bootstrap?schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
-        )
-      ).json(),
+    const stored = await stub.query(
+      "SELECT COUNT(*) FROM projects WHERE id = ?",
+      [projectId],
     );
-    expect(bootstrapped.rows.projects).toEqual([]);
-    expect(bootstrapped.head).toBe(pulled.head);
+    expect(stored.rows).toEqual([[0]]);
   });
 
   it("treats a soft delete as a full Put and clears nullable columns", async () => {
@@ -308,6 +303,399 @@ describe("latest-state entity sync", () => {
       mode: "upgrade_required",
       requiredSchemaVersion: LOCAL_DB_SCHEMA_VERSION,
     });
+  });
+
+  it("rejects a future cursor before publishing preserved baseline rows", async () => {
+    const { fetch, stub } = userDataFixture();
+    const projectId = "preserved-project";
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO projects (id, name) VALUES (?, ?)",
+        projectId,
+        "Preserved before entity sync",
+      );
+    });
+
+    const future = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=1&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(future).toEqual({
+      mode: "bootstrap_required",
+      generation: expect.stringMatching(/^[0-9a-f]{32}$/),
+      head: 0,
+    });
+    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
+      [0],
+    ]);
+    expect(
+      (
+        await stub.query(
+          "SELECT COUNT(*) FROM sync_meta WHERE key = 'entity_baseline_state'",
+        )
+      ).rows,
+    ).toEqual([[0]]);
+
+    const recovered = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(recovered.mode).toBe("diff");
+    if (recovered.mode !== "diff") throw new Error("expected diff");
+    expect(recovered.changes).toHaveLength(1);
+    expect(recovered.changes[0]?.change).toMatchObject({
+      op: "put",
+      entity: "projects",
+      row: { id: projectId, name: "Preserved before entity sync" },
+    });
+  });
+
+  it("returns a new lazy generation after sync storage resets even at the old head", async () => {
+    const { fetch, stub } = userDataFixture();
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO projects (id, name) VALUES (?, ?)",
+        "old-project",
+        "Old project",
+      );
+    });
+
+    const oldPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(oldPage.mode).toBe("diff");
+    if (oldPage.mode !== "diff") throw new Error("expected diff");
+    expect(oldPage.head).toBe(1);
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec("DELETE FROM sync_ops");
+      state.storage.sql.exec(
+        "DELETE FROM sqlite_sequence WHERE name = 'sync_ops'",
+      );
+      state.storage.sql.exec(
+        "DELETE FROM sync_meta WHERE key IN ('sync_generation', 'entity_baseline_state')",
+      );
+      state.storage.sql.exec("DELETE FROM projects");
+      state.storage.sql.exec(
+        "INSERT INTO projects (id, name) VALUES (?, ?)",
+        "replacement-project",
+        "Replacement project",
+      );
+    });
+
+    // Another replica advances the replacement generation to the exact numeric
+    // head the old replica persisted.
+    const replacementPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(replacementPage.mode).toBe("diff");
+    if (replacementPage.mode !== "diff") throw new Error("expected diff");
+    expect(replacementPage.head).toBe(oldPage.head);
+    expect(replacementPage.generation).not.toBe(oldPage.generation);
+
+    const staleReplicaPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${oldPage.head}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(staleReplicaPage).toEqual({
+      mode: "diff",
+      generation: replacementPage.generation,
+      head: oldPage.head,
+      nextSince: oldPage.head,
+      changes: [],
+    });
+    expect(
+      (
+        await stub.query(
+          "SELECT value FROM sync_meta WHERE key = 'sync_generation'",
+        )
+      ).rows,
+    ).toEqual([[replacementPage.generation]]);
+  });
+
+  it("hydrates a historical row above one megabyte while storing only its compact ref", async () => {
+    const { fetch, stub } = userDataFixture();
+    const projectId = "oversized-historical-project";
+    const description = "x".repeat(1_050_000);
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO projects (id, name, description) VALUES (?, ?, ?)",
+        projectId,
+        "Oversized historical project",
+        description,
+      );
+    });
+
+    const response = await fetch(
+      `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+    );
+    expect(response.status).toBe(200);
+    const page = EntityPullResponseSchema.parse(await response.json());
+    expect(page.mode).toBe("diff");
+    if (page.mode !== "diff") throw new Error("expected diff");
+    expect(page.changes).toHaveLength(1);
+    expect(page.nextSince).toBe(page.head);
+    const change = page.changes[0]!.change;
+    expect(change.op).toBe("put");
+    if (change.op !== "put" || change.entity !== "projects") {
+      throw new Error("expected project Put");
+    }
+    expect(change.row.description).toBe(description);
+
+    const stored = await stub.query(
+      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      [JSON.stringify(["entity", "projects", projectId])],
+    );
+    const payloadJson = stored.rows[0]?.[0];
+    expect(typeof payloadJson).toBe("string");
+    expect(JSON.parse(payloadJson as string)).toEqual({
+      entity: "projects",
+      key: [projectId],
+    });
+    expect(
+      new TextEncoder().encode(payloadJson as string).byteLength,
+    ).toBeLessThan(256);
+
+    const confirmation = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${page.nextSince}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(confirmation).toEqual({
+      mode: "diff",
+      generation: page.generation,
+      head: page.head,
+      nextSince: page.head,
+      changes: [],
+    });
+  });
+
+  it("backfills preserved business rows through bounded keyset Pull batches", async () => {
+    const { fetch, stub } = userDataFixture();
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      for (let index = 0; index < 501; index += 1) {
+        const id = `preserved-${String(index).padStart(4, "0")}`;
+        state.storage.sql.exec(
+          "INSERT INTO projects (id, name) VALUES (?, ?)",
+          id,
+          `Preserved ${index}`,
+        );
+      }
+    });
+
+    const firstPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(firstPage.mode).toBe("diff");
+    if (firstPage.mode !== "diff") throw new Error("expected diff");
+    expect(firstPage.changes).toHaveLength(500);
+    expect(firstPage.nextSince).toBe(firstPage.head);
+
+    const futureDuringBackfill = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${firstPage.head + 1}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(futureDuringBackfill).toEqual({
+      mode: "bootstrap_required",
+      generation: firstPage.generation,
+      head: firstPage.head,
+    });
+    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
+      [500],
+    ]);
+
+    const secondPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${firstPage.nextSince}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(secondPage.mode).toBe("diff");
+    if (secondPage.mode !== "diff") throw new Error("expected diff");
+    expect(secondPage.changes).toHaveLength(1);
+    expect(secondPage.nextSince).toBe(secondPage.head);
+
+    const confirmation = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${secondPage.nextSince}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(confirmation).toEqual({
+      mode: "diff",
+      generation: secondPage.generation,
+      head: secondPage.head,
+      nextSince: secondPage.head,
+      changes: [],
+    });
+    const ids = [...firstPage.changes, ...secondPage.changes].map((item) =>
+      item.change.op === "put" ? item.change.row.id : item.change.key[0],
+    );
+    expect(new Set(ids).size).toBe(501);
+    expect(ids[0]).toBe("preserved-0000");
+    expect(ids.at(-1)).toBe("preserved-0500");
+    expect(
+      (
+        await stub.query(
+          "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
+        )
+      ).rows,
+    ).toEqual([[JSON.stringify({ status: "complete" })]]);
+  });
+
+  it("requires an empty confirmation Pull after an exact 500-row baseline batch", async () => {
+    const { fetch, stub } = userDataFixture();
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      for (let index = 0; index < 500; index += 1) {
+        state.storage.sql.exec(
+          "INSERT INTO labels (name) VALUES (?)",
+          `exact-${String(index).padStart(4, "0")}`,
+        );
+      }
+    });
+
+    const page = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(page.mode).toBe("diff");
+    if (page.mode !== "diff") throw new Error("expected diff");
+    expect(page.changes).toHaveLength(500);
+    expect(
+      (
+        await stub.query(
+          "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
+        )
+      ).rows,
+    ).toEqual([
+      [
+        JSON.stringify({
+          status: "backfill",
+          entity: "labels",
+          after: ["exact-0499"],
+        }),
+      ],
+    ]);
+
+    const confirmation = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${page.nextSince}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(confirmation).toEqual({
+      mode: "diff",
+      generation: page.generation,
+      head: page.head,
+      nextSince: page.head,
+      changes: [],
+    });
+    expect(
+      (
+        await stub.query(
+          "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
+        )
+      ).rows,
+    ).toEqual([[JSON.stringify({ status: "complete" })]]);
+  });
+
+  it("resumes baseline backfill across a composite primary-key boundary", async () => {
+    const { fetch, stub } = userDataFixture();
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      for (let index = 0; index < 501; index += 1) {
+        state.storage.sql.exec(
+          "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+          "preserved-task",
+          `label-${String(index).padStart(4, "0")}`,
+        );
+      }
+    });
+
+    const firstPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(firstPage.mode).toBe("diff");
+    if (firstPage.mode !== "diff") throw new Error("expected diff");
+    expect(firstPage.changes).toHaveLength(500);
+    expect(firstPage.changes.every(({ change }) => change.op === "put")).toBe(
+      true,
+    );
+
+    const secondPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${firstPage.nextSince}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(secondPage.mode).toBe("diff");
+    if (secondPage.mode !== "diff") throw new Error("expected diff");
+    expect(secondPage.changes).toHaveLength(1);
+
+    const keys = [...firstPage.changes, ...secondPage.changes].map((item) => {
+      expect(item.change).toMatchObject({
+        op: "put",
+        entity: "task_labels",
+      });
+      if (item.change.op !== "put" || item.change.entity !== "task_labels") {
+        throw new Error("expected task_labels Put");
+      }
+      return [item.change.row.taskId, item.change.row.labelName];
+    });
+    expect(keys).toHaveLength(501);
+    expect(keys[0]).toEqual(["preserved-task", "label-0000"]);
+    expect(keys.at(-1)).toEqual(["preserved-task", "label-0500"]);
+    expect(new Set(keys.map((key) => JSON.stringify(key))).size).toBe(501);
+
+    const confirmation = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${secondPage.nextSince}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(confirmation).toEqual({
+      mode: "diff",
+      generation: secondPage.generation,
+      head: secondPage.head,
+      nextSince: secondPage.head,
+      changes: [],
+    });
+    expect(
+      (
+        await stub.query(
+          "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
+        )
+      ).rows,
+    ).toEqual([[JSON.stringify({ status: "complete" })]]);
   });
 
   it("extends a Pull page across the shared recorded_at transaction boundary", async () => {
@@ -486,15 +874,6 @@ describe("latest-state entity sync", () => {
       entity: "projects",
       row: { id: projectId, deletedAt },
     });
-
-    const bootstrap = EntityBootstrapResponseSchema.parse(
-      await (
-        await fetch(`/sync/bootstrap?schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
-      ).json(),
-    );
-    expect(bootstrap.rows.projects).toContainEqual(
-      expect.objectContaining({ id: projectId, deletedAt }),
-    );
   });
 
   it("moves repeated direct Put and Delete facts to fresh sequences", async () => {

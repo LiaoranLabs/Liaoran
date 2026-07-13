@@ -93,7 +93,7 @@ describe("syncRouter", () => {
     );
   });
 
-  it("proxies bootstrap to the user's UserData", async () => {
+  it("does not expose the removed typed bootstrap route", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
@@ -104,13 +104,8 @@ describe("syncRouter", () => {
       env,
     );
 
-    expect(res.status).toBe(200);
-    const url = new URL(calls[0]?.url ?? "");
-    expect(url.pathname).toBe("/sync/bootstrap");
-    expect(url.searchParams.get("schemaVersion")).toBe("6");
-    expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe(
-      "user-sync-route",
-    );
+    expect(res.status).toBe(404);
+    expect(calls).toHaveLength(0);
   });
 
   it("does not expose the removed SQL bootstrap dump route", async () => {

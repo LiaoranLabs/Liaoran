@@ -8,8 +8,8 @@ import type {
 } from "../schemas/index.ts";
 import type {
   CanonicalEntityChange,
-  EntityBootstrapResponse,
   SequencedEntityChange,
+  SyncGeneration,
 } from "../sync/oplog.ts";
 
 export type LocalSqlParam = string | number | boolean | null;
@@ -51,15 +51,28 @@ export type PullPageApplyResult = LocalDbApplyResult | "unchanged";
 
 export interface PullPageApplyInput {
   expectedWatermark: number;
+  generation: SyncGeneration;
   nextSince: number;
   changes: readonly SequencedEntityChange[];
   isCurrent?: () => boolean;
 }
 
-export interface BootstrapReplaceInput {
+export interface BootstrapPullPageApplyInput {
   expectedWatermark: number;
-  head: number;
-  rows: EntityBootstrapResponse["rows"];
+  generation: SyncGeneration;
+  nextSince: number;
+  changes: readonly SequencedEntityChange[];
+  isCurrent?: () => boolean;
+}
+
+export type BootstrapPullPageApplyResult =
+  | "staged"
+  | "published"
+  | "stale";
+
+export interface BootstrapRestartInput {
+  expectedWatermark: number;
+  expectedGeneration: SyncGeneration | null;
   isCurrent?: () => boolean;
 }
 
@@ -70,6 +83,9 @@ export interface LocalDb {
   close(): Promise<void>;
 
   getWatermark(): number;
+  getGeneration(): SyncGeneration | null;
+  getBootstrapWatermark(): number | null;
+  getBootstrapGeneration(): SyncGeneration | null;
   getSchemaVersion(): string;
   isBootstrapRequired(): boolean;
   getPendingChanges(limit?: number): PendingEntityChange[];
@@ -83,9 +99,10 @@ export interface LocalDb {
     isCurrent?: () => boolean,
   ): Promise<LocalDbApplyResult>;
   applyPullPage(input: PullPageApplyInput): Promise<PullPageApplyResult>;
-  replaceFromBootstrap(
-    input: BootstrapReplaceInput,
-  ): Promise<LocalDbApplyResult>;
+  applyBootstrapPullPage(
+    input: BootstrapPullPageApplyInput,
+  ): Promise<BootstrapPullPageApplyResult>;
+  restartBootstrap(input: BootstrapRestartInput): Promise<LocalDbApplyResult>;
 
   subscribe(listener: () => void): () => void;
   getRevision(): number;

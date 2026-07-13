@@ -1,6 +1,6 @@
 -- Breaking replacement of the raw-SQL oplog. The synchronized business
--- tables are deliberately preserved; fresh clients recover them through the
--- typed bootstrap snapshot.
+-- tables are deliberately preserved; Pull lazily publishes their latest state
+-- into sync_ops in bounded batches before a client can finish bootstrap.
 DROP TABLE IF EXISTS `user_oplog`;
 DROP TABLE IF EXISTS `sync_meta`;
 DROP TABLE IF EXISTS `sync_ops`;
@@ -11,6 +11,9 @@ CREATE TABLE `sync_meta` (
 );
 --> statement-breakpoint
 INSERT INTO `sync_meta` (`key`, `value`) VALUES ('schema_version', '6');
+--> statement-breakpoint
+INSERT INTO `sync_meta` (`key`, `value`)
+VALUES ('sync_generation', lower(hex(randomblob(16))));
 --> statement-breakpoint
 CREATE TABLE `sync_ops` (
 	`seq` integer PRIMARY KEY AUTOINCREMENT,

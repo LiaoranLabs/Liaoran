@@ -18,6 +18,17 @@ export type { SyncEntityName } from "./entity-schema.ts";
 
 const EntityKeyPartSchema = z.string().min(1).max(255);
 
+// A server generation identifies one lifetime of the sync_ops sequence. It is
+// intentionally independent of schemaVersion: restoring/resetting sync_ops is
+// a data-lineage change, not a protocol upgrade.
+export const SyncGenerationSchema = z
+  .string()
+  .regex(
+    /^[0-9a-f]{32}$/,
+    "Sync generation must be 32 lowercase hex characters",
+  );
+export type SyncGeneration = z.infer<typeof SyncGenerationSchema>;
+
 // Synchronized row types come directly from the canonical Drizzle schema.
 // The sync protocol never restates relational columns or soft-delete rules.
 export type ProjectSyncRow = SyncEntityRow<"projects">;
@@ -176,6 +187,7 @@ export type EntityPushResult = z.infer<typeof EntityPushResultSchema>;
 export const EntityPullDiffResponseSchema = z
   .object({
     mode: z.literal("diff"),
+    generation: SyncGenerationSchema,
     head: z.number().int().nonnegative(),
     nextSince: z.number().int().nonnegative(),
     changes: z.array(SequencedEntityChangeSchema),
@@ -226,6 +238,7 @@ export type EntityPullDiffResponse = z.infer<
 export const EntityPullBootstrapRequiredResponseSchema = z
   .object({
     mode: z.literal("bootstrap_required"),
+    generation: SyncGenerationSchema,
     head: z.number().int().nonnegative(),
   })
   .strict();
@@ -242,39 +255,6 @@ export const EntityPullResultSchema = z.union([
   SyncUpgradeRequiredSchema,
 ]);
 export type EntityPullResult = z.infer<typeof EntityPullResultSchema>;
-
-export type EntityBootstrapRows = {
-  [E in SyncEntityName]: SyncEntityTypes[E]["row"][];
-};
-const EntityBootstrapRowsShape = Object.fromEntries(
-  SYNC_ENTITY_NAMES.map((entity) => [
-    entity,
-    z.array(SYNC_ENTITY_ROW_SCHEMAS[entity]),
-  ]),
-) as {
-  [E in SyncEntityName]: z.ZodArray<(typeof SYNC_ENTITY_ROW_SCHEMAS)[E]>;
-};
-export const EntityBootstrapRowsSchema = z
-  .object(EntityBootstrapRowsShape)
-  .strict() as z.ZodType<EntityBootstrapRows>;
-export const EntityBootstrapResponseSchema = z
-  .object({
-    mode: z.literal("snapshot"),
-    schemaVersion: z.string().min(1).max(64),
-    head: z.number().int().nonnegative(),
-    rows: EntityBootstrapRowsSchema,
-  })
-  .strict();
-export type EntityBootstrapResponse = z.infer<
-  typeof EntityBootstrapResponseSchema
->;
-export const EntityBootstrapResultSchema = z.union([
-  EntityBootstrapResponseSchema,
-  SyncUpgradeRequiredSchema,
-]);
-export type EntityBootstrapResult = z.infer<
-  typeof EntityBootstrapResultSchema
->;
 
 // Key encoding runs on every hot sync path (push prefixing, pull application,
 // server publication), so it validates ref shape directly instead of paying a

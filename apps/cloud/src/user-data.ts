@@ -18,8 +18,6 @@ import {
 import { createTaskReminderNotification } from "./services/notification";
 import * as taskService from "./services/task";
 import {
-  bootstrapEntitySnapshot,
-  EntityStateTooLargeError,
   executeEntitySqlBatch,
   executeEntityPush,
   executeUserSql,
@@ -169,11 +167,6 @@ export class UserData extends DurableObject<Env> {
       method: "GET",
       pathname: "/sync/pull",
       handler: (request, url) => this.handleSyncPull(request, url),
-    },
-    {
-      method: "GET",
-      pathname: "/sync/bootstrap",
-      handler: (request, url) => this.handleSyncBootstrapRequest(request, url),
     },
     {
       method: "POST",
@@ -352,18 +345,10 @@ export class UserData extends DurableObject<Env> {
     if (hasMismatchedSyncSchema(body.schemaVersion)) {
       return syncUpgradeRequiredResponse();
     }
-    let execution: Awaited<ReturnType<typeof executeEntityPush>>;
-    try {
-      execution = await executeEntityPush({
-        storage: this.ctx.storage,
-        changes: body.changes,
-      });
-    } catch (error) {
-      if (error instanceof EntityStateTooLargeError) {
-        return Response.json({ error: error.message }, { status: 413 });
-      }
-      throw error;
-    }
+    const execution = await executeEntityPush({
+      storage: this.ctx.storage,
+      changes: body.changes,
+    });
     if (execution.published > 0) {
       this.fanoutSyncChanged(execution.head, execution.published);
     }
@@ -386,20 +371,6 @@ export class UserData extends DurableObject<Env> {
     }
     return Response.json(
       await pullEntityChanges({ storage: this.ctx.storage, since }),
-    );
-  }
-
-  private async handleSyncBootstrapRequest(
-    request: Request,
-    url: URL,
-  ): Promise<Response> {
-    const userId = this.getSyncUserId(request);
-    if (!userId) return this.syncUnauthorized();
-    if (hasMismatchedSyncSchema(url.searchParams.get("schemaVersion"))) {
-      return syncUpgradeRequiredResponse();
-    }
-    return Response.json(
-      await bootstrapEntitySnapshot({ storage: this.ctx.storage }),
     );
   }
 

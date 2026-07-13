@@ -117,8 +117,7 @@ export function interpolateSqlForLog(
   return out;
 }
 
-// Render one value as a SQLite literal. Shared with the bootstrap dump
-// builder in user-data.ts, so interpolated log SQL and dump SQL agree.
+// Render one value as a SQLite literal for interpolated diagnostic SQL.
 export function sqlLiteral(value: unknown): string {
   if (value == null) return "NULL";
   if (typeof value === "number") {

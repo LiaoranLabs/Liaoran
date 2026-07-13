@@ -6,7 +6,6 @@ import type {
   SyncStatusStore,
 } from "../offline/sync-status.ts";
 import {
-  EntityBootstrapResponseSchema,
   EntityPullResponseSchema,
   EntityPushResponseSchema,
   SYNC_UPGRADE_REQUIRED_ERROR,
@@ -104,6 +103,9 @@ export function createLocalFirstSyncRuntime({
   const localSyncStateSignature = (): string =>
     JSON.stringify({
       watermark: db.getWatermark(),
+      generation: db.getGeneration(),
+      bootstrapWatermark: db.getBootstrapWatermark(),
+      bootstrapGeneration: db.getBootstrapGeneration(),
       bootstrapRequired: db.isBootstrapRequired(),
       pending: db
         .getPendingChanges()
@@ -295,54 +297,137 @@ export function createLocalFirstSyncRuntime({
     return prefix;
   };
 
-  const bootstrap = async (): Promise<void> => {
-    const expectedWatermark = db.getWatermark();
-    const response = await network(() =>
-      api.get(
-        `/sync/bootstrap?schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`,
-      ),
-    );
-    const body = EntityBootstrapResponseSchema.parse(response.value);
-    if (body.schemaVersion !== db.getSchemaVersion()) {
-      throw new Error(
-        `Bootstrap schema mismatch: expected ${db.getSchemaVersion()}, received ${body.schemaVersion}`,
-      );
+  const pullPath = (since: number): string =>
+    `/sync/pull?since=${since}&schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`;
+
+  const assertPullBoundary = (
+    body: { head: number; nextSince: number },
+    since: number,
+  ): void => {
+    if (
+      body.head < since ||
+      body.nextSince < since ||
+      body.nextSince > body.head
+    ) {
+      throw new Error("Invalid Pull watermark boundary");
     }
-    const applied = await db.replaceFromBootstrap({
-      expectedWatermark,
-      head: body.head,
-      rows: body.rows,
-      isCurrent: response.isCurrent,
-    });
-    if (applied === "stale") {
-      rerunRequested ||= await reloadStaleLocalState();
-    } else {
-      emitRefetch();
+  };
+
+  const bootstrapPullPages = async (): Promise<void> => {
+    while (
+      started &&
+      db.isBootstrapRequired() &&
+      db.getPendingChanges().length === 0
+    ) {
+      const since = db.getBootstrapWatermark() ?? 0;
+      const stagedGeneration = db.getBootstrapGeneration();
+      // A pre-generation client may have committed staged pages without a
+      // lineage marker. Those rows cannot safely be continued against any
+      // server generation, so discard them before issuing another page GET.
+      if (since > 0 && stagedGeneration === null) {
+        const restarted = await db.restartBootstrap({
+          expectedWatermark: since,
+          expectedGeneration: null,
+        });
+        if (restarted === "stale") {
+          rerunRequested ||= await reloadStaleLocalState();
+          return;
+        }
+        continue;
+      }
+      const response = await network(() => api.get(pullPath(since)));
+      const body = EntityPullResponseSchema.parse(response.value);
+      if (
+        stagedGeneration !== null &&
+        body.generation !== stagedGeneration
+      ) {
+        const restarted = await db.restartBootstrap({
+          expectedWatermark: since,
+          expectedGeneration: stagedGeneration,
+          isCurrent: response.isCurrent,
+        });
+        if (restarted === "stale") {
+          rerunRequested ||= await reloadStaleLocalState();
+          return;
+        }
+        continue;
+      }
+      if (body.mode === "bootstrap_required") {
+        const restarted = await db.restartBootstrap({
+          expectedWatermark: since,
+          expectedGeneration: stagedGeneration,
+          isCurrent: response.isCurrent,
+        });
+        if (restarted === "stale") {
+          rerunRequested ||= await reloadStaleLocalState();
+          return;
+        }
+        // A future staging watermark legitimately restarts from zero. A server
+        // that also rejects zero cannot make progress and must enter backoff
+        // instead of creating a tight request loop.
+        if (since === 0) {
+          throw new Error("Pull requested bootstrap restart at zero");
+        }
+        continue;
+      }
+      assertPullBoundary(body, since);
+      const applied = await db.applyBootstrapPullPage({
+        expectedWatermark: since,
+        generation: body.generation,
+        nextSince: body.nextSince,
+        changes: body.changes,
+        isCurrent: response.isCurrent,
+      });
+      if (applied === "stale") {
+        rerunRequested ||= await reloadStaleLocalState();
+        return;
+      }
+      if (applied === "published") {
+        emitRefetch();
+        return;
+      }
+      if (body.nextSince === since) {
+        throw new Error("Bootstrap Pull page did not advance");
+      }
     }
   };
 
   const pullPages = async (): Promise<void> => {
     while (started && db.getPendingChanges().length === 0) {
       const since = db.getWatermark();
-      const response = await network(() =>
-        api.get(
-          `/sync/pull?since=${since}&schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`,
-        ),
-      );
+      const response = await network(() => api.get(pullPath(since)));
       const body = EntityPullResponseSchema.parse(response.value);
-      if (body.mode === "bootstrap_required") {
-        await bootstrap();
+      const generation = db.getGeneration();
+      if (generation !== body.generation) {
+        const restarted = await db.restartBootstrap({
+          expectedWatermark: since,
+          expectedGeneration: generation,
+          isCurrent: response.isCurrent,
+        });
+        if (restarted === "stale") {
+          rerunRequested ||= await reloadStaleLocalState();
+          return;
+        }
+        await bootstrapPullPages();
         return;
       }
-      if (
-        body.head < since ||
-        body.nextSince < since ||
-        body.nextSince > body.head
-      ) {
-        throw new Error("Invalid Pull watermark boundary");
+      if (body.mode === "bootstrap_required") {
+        const restarted = await db.restartBootstrap({
+          expectedWatermark: since,
+          expectedGeneration: generation,
+          isCurrent: response.isCurrent,
+        });
+        if (restarted === "stale") {
+          rerunRequested ||= await reloadStaleLocalState();
+          return;
+        }
+        await bootstrapPullPages();
+        return;
       }
+      assertPullBoundary(body, since);
       const applied = await db.applyPullPage({
         expectedWatermark: since,
+        generation: body.generation,
         nextSince: body.nextSince,
         changes: body.changes,
         isCurrent: response.isCurrent,
@@ -358,7 +443,9 @@ export function createLocalFirstSyncRuntime({
       // empty terminal page changed no durable or observable local state.
       if (applied === "unchanged") return;
       emitRefetch();
-      if (body.nextSince === body.head) return;
+      // Even a non-empty page at head needs one more GET. The server may
+      // materialize another bounded baseline batch between Pull requests; only
+      // an empty page at the same since value confirms completion.
       if (body.nextSince === since) {
         throw new Error("Pull page did not advance toward head");
       }
@@ -377,15 +464,11 @@ export function createLocalFirstSyncRuntime({
       rerunRequested = true;
       return;
     }
-    if (db.isBootstrapRequired()) await bootstrap();
-    if (
-      started &&
-      !status.getSnapshot().upgradeRequired &&
-      db.getPendingChanges().length === 0 &&
-      !db.isBootstrapRequired()
-    ) {
-      await pullPages();
+    if (db.isBootstrapRequired()) {
+      await bootstrapPullPages();
+      return;
     }
+    if (started && db.getPendingChanges().length === 0) await pullPages();
   };
 
   const runReconciliation = async (): Promise<void> => {
@@ -447,15 +530,10 @@ export function createLocalFirstSyncRuntime({
       void requestReconciliation();
     },
     drain: requestReconciliation,
-    reconcile(options) {
-      if (
-        options?.remoteHead !== undefined &&
-        db.getPendingChanges().length === 0 &&
-        !db.isBootstrapRequired() &&
-        db.getWatermark() >= options.remoteHead
-      ) {
-        return;
-      }
+    reconcile(_options) {
+      // A numeric head cannot identify a reset sync_ops generation. Even an
+      // equal remote head must Pull once so the required generation marker is
+      // compared before any diff can be applied.
       void requestReconciliation();
     },
     notifyWsConnected() {

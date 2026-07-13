@@ -268,8 +268,8 @@ export const usagePeriods = sqliteTable(
 
 // Sandbox Task Workbench registry — one row per project workbench
 // the user EXPLICITLY created (manual creation only; moved here from
-// control D1 2026-07-06). Server-only: not part of the sync/bootstrap
-// surface; clients read it via the sandbox API. Keyed by
+// control D1 2026-07-06). Server-only: not part of the entity sync surface;
+// clients read it via the sandbox API. Keyed by
 // wb-<sha256(userId:projectId)> from agent/sandbox/provision.ts.
 export const sandboxes = sqliteTable("sandboxes", {
   sandboxKey: text("sandbox_key").primaryKey(),

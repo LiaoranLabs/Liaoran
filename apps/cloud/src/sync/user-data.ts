@@ -1,25 +1,19 @@
 import {
-  CANONICAL_SELECT_LISTS,
   CanonicalEntityChangeSchema,
-  EntityBootstrapResponseSchema,
   EntityPullResponseSchema,
   EntityPushResponseSchema,
-  LOCAL_DB_SCHEMA_VERSION,
-  StoredEntityStateSchema,
   SYNC_ENTITY_NAMES,
-  SYNC_ENTITY_ROW_SCHEMAS,
   SYNC_PRIMARY_KEYS,
+  SyncGenerationSchema,
   SyncEntityRefSchema,
   buildEntityDeleteStatement,
   buildEntityPutStatement,
   buildEntitySelectByKeyStatement,
-  encodeCanonicalEntityChangeSyncKey,
   encodeEntityRefSyncKey,
   entityColumnForProperty,
   entityRefFromCanonicalChange,
   quoteSqlIdentifier,
   type CanonicalEntityChange,
-  type EntityBootstrapResponse,
   type EntityPullResponse,
   type EntityPushResponse,
   type SyncEntityName,
@@ -32,8 +26,9 @@ type SqlValue = string | number | boolean | null;
 const NORMAL_PAGE_ROWS = 500;
 const NORMAL_PAGE_BYTES = 1_000_000;
 const HARD_PAGE_BYTES = 4_000_000;
-const ENTITY_STATE_BYTES = 1_000_000;
-const ROW_OVERHEAD_BYTES = 128;
+const BASELINE_BACKFILL_ROWS = 500;
+const SERVER_BASELINE_STATE_KEY = "entity_baseline_state";
+const SERVER_GENERATION_KEY = "sync_generation";
 
 interface SyncOpRow {
   [key: string]: SqlStorageValue;
@@ -42,6 +37,10 @@ interface SyncOpRow {
   payload_json: string;
   recorded_at: string;
 }
+
+type ServerBaselineState =
+  | { status: "backfill"; entity: SyncEntityName; after: string[] | null }
+  | { status: "complete" };
 
 export interface EntityPushExecution {
   response: EntityPushResponse;
@@ -85,8 +84,6 @@ export interface EntitySqlBatchExecution {
   head: number;
 }
 
-export class EntityStateTooLargeError extends Error {}
-
 const textEncoder = new TextEncoder();
 
 function utf8Bytes(value: string): number {
@@ -122,8 +119,189 @@ export function getEntitySyncHead(sql: DurableSql): number {
   );
 }
 
-// Validates once through CanonicalEntityChangeSchema; the parsed result is
-// both the published change and the Zod-normalized payload source.
+function createSyncGeneration(): string {
+  return crypto.randomUUID().replaceAll("-", "").toLowerCase();
+}
+
+function readOrCreateSyncGeneration(sql: DurableSql): string {
+  const stored = first<{ value: string }>(
+    sql,
+    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    SERVER_GENERATION_KEY,
+  );
+  if (stored) return SyncGenerationSchema.parse(stored.value);
+
+  // 0004 may already be marked applied in a running development store. Lazy
+  // creation upgrades those stores without changing schemaVersion or adding a
+  // second migration/protocol directory.
+  const generation = SyncGenerationSchema.parse(createSyncGeneration());
+  sql.exec(
+    "INSERT INTO sync_meta (key, value) VALUES (?, ?)",
+    SERVER_GENERATION_KEY,
+    generation,
+  );
+  return generation;
+}
+
+function initialServerBaselineState(): ServerBaselineState {
+  return {
+    status: "backfill",
+    entity: SYNC_ENTITY_NAMES[0],
+    after: null,
+  };
+}
+
+function readServerBaselineState(sql: DurableSql): ServerBaselineState {
+  const stored = first<{ value: string }>(
+    sql,
+    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    SERVER_BASELINE_STATE_KEY,
+  );
+  // Existing stores upgraded from the pre-entity-oplog layout have business
+  // rows but no baseline marker. Missing therefore means "start", not
+  // "complete"; a fresh empty store reaches complete on its first Pull.
+  if (!stored) return initialServerBaselineState();
+
+  let value: unknown;
+  try {
+    value = JSON.parse(stored.value);
+  } catch {
+    throw new Error("server entity baseline state is invalid");
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("server entity baseline state is invalid");
+  }
+  const candidate = value as Record<string, unknown>;
+  if (candidate.status === "complete") return { status: "complete" };
+  if (
+    candidate.status !== "backfill" ||
+    typeof candidate.entity !== "string" ||
+    !SYNC_ENTITY_NAMES.includes(candidate.entity as SyncEntityName) ||
+    (candidate.after !== null && !Array.isArray(candidate.after))
+  ) {
+    throw new Error("server entity baseline state is invalid");
+  }
+  const entity = candidate.entity as SyncEntityName;
+  const after = candidate.after as unknown[] | null;
+  if (after !== null) {
+    const parsed = SyncEntityRefSchema.safeParse({ entity, key: after });
+    if (!parsed.success) {
+      throw new Error("server entity baseline state is invalid");
+    }
+    return { status: "backfill", entity, after: [...parsed.data.key] };
+  }
+  return { status: "backfill", entity, after: null };
+}
+
+function writeServerBaselineState(
+  sql: DurableSql,
+  state: ServerBaselineState,
+): void {
+  sql.exec(
+    `INSERT INTO sync_meta (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    SERVER_BASELINE_STATE_KEY,
+    JSON.stringify(state),
+  );
+}
+
+function listBaselineEntityRefs(
+  sql: DurableSql,
+  entity: SyncEntityName,
+  after: readonly string[] | null,
+  limit: number,
+): SyncEntityRef[] {
+  const keyColumns = (SYNC_PRIMARY_KEYS[entity] as readonly string[]).map(
+    (property) => entityColumnForProperty(entity, property),
+  );
+  const quotedColumns = keyColumns.map(quoteSqlIdentifier);
+  const params: SqlValue[] = [];
+  let where = "";
+  if (after !== null) {
+    if (after.length !== keyColumns.length) {
+      throw new Error("server entity baseline cursor has an invalid key");
+    }
+    const clauses = quotedColumns.map((column, index) => {
+      const terms: string[] = [];
+      for (let prefix = 0; prefix < index; prefix += 1) {
+        terms.push(`${quotedColumns[prefix]} = ?`);
+        params.push(after[prefix]!);
+      }
+      terms.push(`${column} > ?`);
+      params.push(after[index]!);
+      return `(${terms.join(" AND ")})`;
+    });
+    where = `WHERE ${clauses.join(" OR ")}`;
+  }
+  const selected = rows<Record<string, SqlStorageValue>>(
+    sql,
+    `SELECT ${quotedColumns.join(", ")}
+     FROM ${quoteSqlIdentifier(entity)}
+     ${where}
+     ORDER BY ${quotedColumns.join(", ")} ASC
+     LIMIT ?`,
+    ...params,
+    limit,
+  );
+  return selected.map((row) => {
+    const key = keyColumns.map((column) => {
+      const value = row[column];
+      if (typeof value !== "string") {
+        throw new Error(`Entity baseline requires a text key for ${entity}.${column}`);
+      }
+      return value;
+    });
+    return SyncEntityRefSchema.parse({ entity, key });
+  });
+}
+
+function backfillServerEntityBaseline(sql: DurableSql): number {
+  const state = readServerBaselineState(sql);
+  if (state.status === "complete") return 0;
+
+  const refs: SyncEntityRef[] = [];
+  let entityIndex = SYNC_ENTITY_NAMES.indexOf(state.entity);
+  let after = state.after;
+  let nextState: ServerBaselineState = state;
+
+  while (
+    refs.length < BASELINE_BACKFILL_ROWS &&
+    entityIndex < SYNC_ENTITY_NAMES.length
+  ) {
+    const entity = SYNC_ENTITY_NAMES[entityIndex]!;
+    const remaining = BASELINE_BACKFILL_ROWS - refs.length;
+    const page = listBaselineEntityRefs(sql, entity, after, remaining);
+    refs.push(...page);
+    if (page.length === remaining) {
+      // Do not issue an extra look-ahead query merely to prove exhaustion.
+      // The next Pull either publishes the following batch or scans to the end
+      // and persists the empty confirmation state.
+      nextState = {
+        status: "backfill",
+        entity,
+        after: [...page.at(-1)!.key],
+      };
+      break;
+    }
+    entityIndex += 1;
+    after = null;
+    nextState =
+      entityIndex < SYNC_ENTITY_NAMES.length
+        ? {
+            status: "backfill",
+            entity: SYNC_ENTITY_NAMES[entityIndex]!,
+            after: null,
+          }
+        : { status: "complete" };
+  }
+
+  const published = refs.length > 0 ? publishEntityRefs(sql, refs) : 0;
+  writeServerBaselineState(sql, nextState);
+  return published;
+}
+
+// Validate the hydrated relational state once and use the normalized result as
+// the canonical wire change returned by Pull.
 function readEntityChange(
   sql: DurableSql,
   entityRef: SyncEntityRef,
@@ -176,28 +354,15 @@ function entityRefFromRow(
   return SyncEntityRefSchema.parse({ entity, key });
 }
 
-// `change` comes from readEntityChange, so it is already schema-validated and
-// key-order normalized; re-parsing it here would only repeat that work.
-function encodeState(
-  change: CanonicalEntityChange,
-  recordedAt: string,
-): {
+function encodeEntityRef(entityRef: SyncEntityRef): {
   syncKey: string;
   payloadJson: string;
 } {
-  const syncKey = encodeCanonicalEntityChangeSyncKey(change);
-  const payloadJson = JSON.stringify({ kind: "entity_state", change });
-  const bytes =
-    utf8Bytes(syncKey) +
-    utf8Bytes(payloadJson) +
-    utf8Bytes(recordedAt) +
-    ROW_OVERHEAD_BYTES;
-  if (bytes > ENTITY_STATE_BYTES) {
-    throw new EntityStateTooLargeError(
-      "canonical entity state exceeds the storage limit",
-    );
-  }
-  return { syncKey, payloadJson };
+  const ref = SyncEntityRefSchema.parse(entityRef);
+  return {
+    syncKey: encodeEntityRefSyncKey(ref),
+    payloadJson: JSON.stringify(ref),
+  };
 }
 
 export async function executeEntityPush(params: {
@@ -225,13 +390,24 @@ export async function pullEntityChanges(params: {
 }): Promise<EntityPullResponse> {
   return params.storage.transaction(async () => {
     const sql = params.storage.sql;
-    const head = getEntitySyncHead(sql);
-    if (params.since > head) {
+    const generation = readOrCreateSyncGeneration(sql);
+    // Compare a future client cursor to the head that existed before baseline
+    // publication. Otherwise the backfill itself could hide a destructive
+    // server sequence reset by advancing the head past that stale cursor.
+    const headBeforeBackfill = getEntitySyncHead(sql);
+    if (params.since > headBeforeBackfill) {
       return EntityPullResponseSchema.parse({
         mode: "bootstrap_required",
-        head,
+        generation,
+        head: headBeforeBackfill,
       });
     }
+    // Baseline facts are synthetic publication of already-existing business
+    // state, not a new business mutation. The requesting client observes the
+    // new head in this response and keeps Pulling until an empty confirmation;
+    // broadcasting each 500-row batch would only wake unrelated replicas.
+    backfillServerEntityBaseline(sql);
+    const head = getEntitySyncHead(sql);
 
     const changes: Array<{ seq: number; change: CanonicalEntityChange }> = [];
     const seenKeys = new Set<string>();
@@ -248,19 +424,21 @@ export async function pullEntityChanges(params: {
       head,
     );
     for (const row of cursor) {
-      const stored = StoredEntityStateSchema.parse(
+      const entityRef = SyncEntityRefSchema.parse(
         JSON.parse(row.payload_json),
       );
-      const derivedKey = encodeCanonicalEntityChangeSyncKey(stored.change);
+      const derivedKey = encodeEntityRefSyncKey(entityRef);
       if (derivedKey !== row.sync_key) {
         throw new Error("sync_ops row has a mismatched sync_key");
       }
       if (seenKeys.has(derivedKey)) {
         throw new Error("sync pull page contains a duplicate entity key");
       }
-      // The stored payload wraps the same change the page item carries, so its
-      // length is an accurate page-sizing proxy without a second stringify.
-      const encodedBytes = utf8Bytes(row.payload_json);
+      // sync_ops stores only a compact ref. Hydrate and size the actual wire
+      // item inside this same DO transaction so pagination reflects the current
+      // canonical Put/Delete rather than the much smaller stored ref.
+      const change = readEntityChange(sql, entityRef);
+      const encodedBytes = utf8Bytes(JSON.stringify({ seq: row.seq, change }));
       const normalFull =
         changes.length >= NORMAL_PAGE_ROWS ||
         bytes + encodedBytes > NORMAL_PAGE_BYTES;
@@ -278,50 +456,17 @@ export async function pullEntityChanges(params: {
         break;
       }
       seenKeys.add(derivedKey);
-      changes.push({ seq: row.seq, change: stored.change });
+      changes.push({ seq: row.seq, change });
       bytes += encodedBytes;
       lastRecordedAt = row.recorded_at;
     }
     const nextSince = hasMore ? changes.at(-1)!.seq : head;
     return EntityPullResponseSchema.parse({
       mode: "diff",
+      generation,
       head,
       nextSince,
       changes,
-    });
-  });
-}
-
-function listCanonicalRows(
-  sql: DurableSql,
-  entity: SyncEntityName,
-): unknown[] {
-  const orderBy = SYNC_PRIMARY_KEYS[entity]
-    .map((property) =>
-      quoteSqlIdentifier(entityColumnForProperty(entity, property)),
-    )
-    .join(", ");
-  return rows<Record<string, SqlStorageValue>>(
-    sql,
-    `SELECT ${CANONICAL_SELECT_LISTS[entity]} FROM ${quoteSqlIdentifier(entity)} ORDER BY ${orderBy}`,
-  ).map((row) => SYNC_ENTITY_ROW_SCHEMAS[entity].parse(row));
-}
-
-export async function bootstrapEntitySnapshot(params: {
-  storage: DurableObjectStorage;
-}): Promise<EntityBootstrapResponse> {
-  return params.storage.transaction(async () => {
-    const sql = params.storage.sql;
-    return EntityBootstrapResponseSchema.parse({
-      mode: "snapshot",
-      schemaVersion: LOCAL_DB_SCHEMA_VERSION,
-      head: getEntitySyncHead(sql),
-      rows: Object.fromEntries(
-        SYNC_ENTITY_NAMES.map((entity) => [
-          entity,
-          listCanonicalRows(sql, entity),
-        ]),
-      ),
     });
   });
 }
@@ -330,13 +475,12 @@ function publishEntityRefs(
   sql: DurableSql,
   entityRefs: readonly SyncEntityRef[],
 ): number {
-  // Encode and validate every final fact before writing any sync metadata so
-  // an oversized/invalid row rolls the whole relational transaction back.
+  // The latest-state index tracks only affected entity identities. Pull
+  // hydrates canonical Put/Delete facts from the relational tables in its own
+  // transaction, so large business rows never inflate sync_ops storage.
   const recordedAt = nowIso();
-  const states = entityRefs.map((entityRef) =>
-    encodeState(readEntityChange(sql, entityRef), recordedAt),
-  );
-  for (const state of states) {
+  const entries = entityRefs.map(encodeEntityRef);
+  for (const entry of entries) {
     sql.exec(
       `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
        VALUES (?, ?, ?)
@@ -344,12 +488,12 @@ function publishEntityRefs(
          seq = excluded.seq,
          payload_json = excluded.payload_json,
          recorded_at = excluded.recorded_at`,
-      state.syncKey,
-      state.payloadJson,
+      entry.syncKey,
+      entry.payloadJson,
       recordedAt,
     );
   }
-  return states.length;
+  return entries.length;
 }
 
 export async function withEntitySyncTransaction<T>(params: {

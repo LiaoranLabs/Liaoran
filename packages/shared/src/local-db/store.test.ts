@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
+  CanonicalEntityChange,
   LabelSyncRow,
   ProjectSyncRow,
   TaskSyncRow,
 } from "../sync/oplog.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
 import { createSqliteLocalDb } from "./store.ts";
+import type { LocalDb } from "./types.ts";
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const PROJECT_1 = "11111111-1111-4111-8111-111111111111";
 const PROJECT_2 = "22222222-2222-4222-8222-222222222222";
 const TASK_1 = "44444444-4444-4444-8444-444444444444";
+const GENERATION_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const GENERATION_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 function projectRow(
   id: string,
@@ -92,16 +96,49 @@ function taskRow(id: string, projectId: string): TaskSyncRow {
   };
 }
 
-function emptyBootstrapRows() {
-  return {
-    projects: [],
-    sections: [],
-    tasks: [],
-    labels: [],
-    task_labels: [],
-    comments: [],
-    notifications: [],
-  };
+async function publishBootstrap(
+  db: LocalDb,
+  head: number,
+  changes: readonly CanonicalEntityChange[] = [],
+  generation = GENERATION_A,
+): Promise<void> {
+  if (!db.isBootstrapRequired()) {
+    assert.equal(
+      await db.restartBootstrap({
+        expectedWatermark: db.getWatermark(),
+        expectedGeneration: db.getGeneration(),
+      }),
+      "applied",
+    );
+  }
+  assert.equal(db.getBootstrapWatermark(), null);
+  if (changes.length > head) {
+    throw new Error("Bootstrap test rows exceed head");
+  }
+  const firstSeq = head - changes.length + 1;
+  const first = await db.applyBootstrapPullPage({
+    expectedWatermark: 0,
+    generation,
+    nextSince: head,
+    changes: changes.map((change, index) => ({
+      seq: firstSeq + index,
+      change,
+    })),
+  });
+  if (head === 0 && changes.length === 0) {
+    assert.equal(first, "published");
+    return;
+  }
+  assert.equal(first, "staged");
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: head,
+      generation,
+      nextSince: head,
+      changes: [],
+    }),
+    "published",
+  );
 }
 
 test("destructively cuts over the old local_* layout without changing schema version", async () => {
@@ -144,11 +181,7 @@ test("destructively resets an intermediate v6 projection schema", async () => {
   const adapter = createNodeSqliteTestAdapter();
   const initial = createSqliteLocalDb({ adapter });
   await initial.restore();
-  await initial.replaceFromBootstrap({
-    expectedWatermark: 0,
-    head: 7,
-    rows: emptyBootstrapRows(),
-  });
+  await publishBootstrap(initial, 7);
   await adapter.execRaw(
     "ALTER TABLE tasks ADD COLUMN intermediate_only TEXT",
   );
@@ -239,14 +272,7 @@ test("atomically enqueues complete entity rows with their local projection", asy
 test("settles only an exact immutable Push capture", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
-  assert.equal(
-    await db.replaceFromBootstrap({
-      expectedWatermark: 0,
-      head: 0,
-      rows: emptyBootstrapRows(),
-    }),
-    "applied",
-  );
+  await publishBootstrap(db, 0);
   assert.equal(db.isBootstrapRequired(), false);
   const [first] = await db.enqueueLocalChanges(
     [
@@ -291,14 +317,11 @@ test("settles only an exact immutable Push capture", async () => {
 test("applies a gap-tolerant Pull page atomically in dependency phases", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
-  await db.replaceFromBootstrap({
-    expectedWatermark: 0,
-    head: 0,
-    rows: emptyBootstrapRows(),
-  });
+  await publishBootstrap(db, 0);
 
   const result = await db.applyPullPage({
     expectedWatermark: 0,
+    generation: GENERATION_A,
     nextSince: 10,
     changes: [
       {
@@ -352,6 +375,7 @@ test("applies a gap-tolerant Pull page atomically in dependency phases", async (
   assert.equal(
     await db.applyPullPage({
       expectedWatermark: 10,
+      generation: GENERATION_A,
       nextSince: 20,
       changes: [
         {
@@ -371,20 +395,18 @@ test("a full-row soft-delete Put clears nullable state without deleting the row"
   const adapter = createNodeSqliteTestAdapter();
   const db = createSqliteLocalDb({ adapter });
   await db.restore();
-  await db.replaceFromBootstrap({
-    expectedWatermark: 0,
-    head: 1,
-    rows: {
-      ...emptyBootstrapRows(),
-      projects: [
-        { ...projectRow(PROJECT_1, "Soft delete"), description: "stale" },
-      ],
+  await publishBootstrap(db, 1, [
+    {
+      op: "put",
+      entity: "projects",
+      row: { ...projectRow(PROJECT_1, "Soft delete"), description: "stale" },
     },
-  });
+  ]);
 
   assert.equal(
     await db.applyPullPage({
       expectedWatermark: 1,
+      generation: GENERATION_A,
       nextSince: 2,
       changes: [
         {
@@ -418,34 +440,254 @@ test("a full-row soft-delete Put clears nullable state without deleting the row"
   await db.close();
 });
 
-test("typed bootstrap replacement treats absence as authoritative", async () => {
+test("Pull-staged bootstrap replacement treats absence as authoritative", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
-  await db.replaceFromBootstrap({
-    expectedWatermark: 0,
-    head: 3,
-    rows: {
-      ...emptyBootstrapRows(),
-      projects: [projectRow(PROJECT_1, "Old")],
+  await publishBootstrap(db, 3, [
+    {
+      op: "put",
+      entity: "projects",
+      row: projectRow(PROJECT_1, "Old"),
     },
-  });
+  ]);
 
-  assert.equal(
-    await db.replaceFromBootstrap({
-      expectedWatermark: 3,
-      head: 42,
-      rows: {
-        ...emptyBootstrapRows(),
-        projects: [projectRow(PROJECT_2, "New")],
+  await publishBootstrap(
+    db,
+    42,
+    [
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(PROJECT_2, "New"),
       },
-    }),
-    "applied",
+    ],
+    GENERATION_B,
   );
   assert.equal(db.getWatermark(), 42);
   assert.equal(db.isBootstrapRequired(), false);
   assert.deepEqual(
     db.listProjects().map((project) => project.id),
     [PROJECT_2],
+  );
+  await db.close();
+});
+
+test("staged bootstrap pages survive restore without changing the live projection", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  await publishBootstrap(db, 3, [
+    {
+      op: "put",
+      entity: "projects",
+      row: projectRow(PROJECT_1, "Live"),
+    },
+  ]);
+  assert.equal(
+    await db.restartBootstrap({
+      expectedWatermark: 3,
+      expectedGeneration: GENERATION_A,
+    }),
+    "applied",
+  );
+  const revision = db.getRevision();
+
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_B,
+      nextSince: 8,
+      changes: [
+        {
+          seq: 8,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow(PROJECT_2, "Staged"),
+          },
+        },
+      ],
+    }),
+    "staged",
+  );
+  assert.equal(db.getRevision(), revision);
+  assert.equal(db.getWatermark(), 3);
+  assert.equal(db.getGeneration(), GENERATION_A);
+  assert.equal(db.getBootstrapWatermark(), 8);
+  assert.equal(db.getBootstrapGeneration(), GENERATION_B);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: PROJECT_1, name: "Live" }],
+  );
+
+  const restored = createSqliteLocalDb({ adapter });
+  await restored.restore();
+  assert.equal(restored.getWatermark(), 3);
+  assert.equal(restored.getGeneration(), GENERATION_A);
+  assert.equal(restored.getBootstrapWatermark(), 8);
+  assert.equal(restored.getBootstrapGeneration(), GENERATION_B);
+  assert.deepEqual(
+    restored.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: PROJECT_1, name: "Live" }],
+  );
+  assert.equal(
+    await restored.applyBootstrapPullPage({
+      expectedWatermark: 8,
+      generation: GENERATION_B,
+      nextSince: 8,
+      changes: [],
+    }),
+    "published",
+  );
+  assert.equal(restored.getWatermark(), 8);
+  assert.equal(restored.getGeneration(), GENERATION_B);
+  assert.equal(restored.getBootstrapWatermark(), null);
+  assert.equal(restored.getBootstrapGeneration(), null);
+  assert.deepEqual(
+    restored.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: PROJECT_2, name: "Staged" }],
+  );
+  await restored.close();
+});
+
+test("a failed final bootstrap publish rolls back live data, staging, and watermarks", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  await publishBootstrap(db, 3, [
+    {
+      op: "put",
+      entity: "projects",
+      row: projectRow(PROJECT_1, "Live"),
+    },
+  ]);
+  assert.equal(
+    await db.restartBootstrap({
+      expectedWatermark: 3,
+      expectedGeneration: GENERATION_A,
+    }),
+    "applied",
+  );
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_B,
+      nextSince: 8,
+      changes: [
+        {
+          seq: 8,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow(PROJECT_2, "Staged"),
+          },
+        },
+      ],
+    }),
+    "staged",
+  );
+
+  const exec = adapter.exec.bind(adapter);
+  let failFinalPublish = true;
+  adapter.exec = async (statements) => {
+    const publishIndex = statements.findIndex((statement) =>
+      statement.sql.startsWith('INSERT INTO "projects"'),
+    );
+    if (failFinalPublish && publishIndex >= 0) {
+      await exec(statements.slice(0, publishIndex));
+      throw new Error("injected final publish failure");
+    }
+    await exec(statements);
+  };
+
+  await assert.rejects(
+    () =>
+      db.applyBootstrapPullPage({
+        expectedWatermark: 8,
+        generation: GENERATION_B,
+        nextSince: 8,
+        changes: [],
+      }),
+    /injected final publish failure/,
+  );
+  assert.equal(db.getWatermark(), 3);
+  assert.equal(db.getGeneration(), GENERATION_A);
+  assert.equal(db.getBootstrapWatermark(), 8);
+  assert.equal(db.getBootstrapGeneration(), GENERATION_B);
+  assert.equal(db.isBootstrapRequired(), true);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: PROJECT_1, name: "Live" }],
+  );
+  const staged = await adapter.select<{ id: string; name: string }>(
+    "SELECT id, name FROM sync_bootstrap_projects",
+  );
+  assert.deepEqual(
+    staged.map((row) => ({ ...row })),
+    [{ id: PROJECT_2, name: "Staged" }],
+  );
+
+  failFinalPublish = false;
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 8,
+      generation: GENERATION_B,
+      nextSince: 8,
+      changes: [],
+    }),
+    "published",
+  );
+  assert.equal(db.getWatermark(), 8);
+  assert.equal(db.getGeneration(), GENERATION_B);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: PROJECT_2, name: "Staged" }],
+  );
+  await db.close();
+});
+
+test("pending local work prevents a staged bootstrap confirmation from publishing", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 0,
+      generation: GENERATION_A,
+      nextSince: 4,
+      changes: [
+        {
+          seq: 4,
+          change: {
+            op: "put",
+            entity: "projects",
+            row: projectRow(PROJECT_1, "Remote"),
+          },
+        },
+      ],
+    }),
+    "staged",
+  );
+  await db.enqueueLocalChanges([
+    {
+      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+      params: [PROJECT_2, "Local", "active"],
+    },
+  ]);
+
+  assert.equal(
+    await db.applyBootstrapPullPage({
+      expectedWatermark: 4,
+      generation: GENERATION_A,
+      nextSince: 4,
+      changes: [],
+    }),
+    "stale",
+  );
+  assert.equal(db.getBootstrapWatermark(), 4);
+  assert.equal(db.isBootstrapRequired(), true);
+  assert.deepEqual(
+    db.listProjects().map(({ id, name }) => ({ id, name })),
+    [{ id: PROJECT_2, name: "Local" }],
   );
   await db.close();
 });

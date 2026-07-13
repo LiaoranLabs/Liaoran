@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CanonicalEntityChangeSchema,
-  EntityBootstrapResponseSchema,
   EntityPullDiffResponseSchema,
   EntityPushRequestSchema,
   EntityPushResponseSchema,
@@ -20,6 +19,7 @@ import {
 const PROJECT_ID = "20000000-0000-4000-8000-000000000002";
 const TASK_ID = "30000000-0000-4000-8000-000000000003";
 const NOW = "2026-07-13T00:00:00.000Z";
+const GENERATION = "0123456789abcdef0123456789abcdef";
 
 function projectRow(overrides: Partial<ProjectSyncRow> = {}): ProjectSyncRow {
   return {
@@ -200,6 +200,7 @@ test("Push acknowledgement has no mutation outcomes or opIds", () => {
 test("Pull accepts sequence gaps and exposes an explicit page boundary", () => {
   const response = {
     mode: "diff",
+    generation: GENERATION,
     head: 12,
     nextSince: 12,
     changes: [
@@ -221,28 +222,37 @@ test("Pull accepts sequence gaps and exposes an explicit page boundary", () => {
     }).success,
     false,
   );
+  assert.equal(
+    EntityPullDiffResponseSchema.safeParse({
+      ...response,
+      generation: undefined,
+    }).success,
+    false,
+  );
+  assert.equal(
+    EntityPullDiffResponseSchema.safeParse({
+      ...response,
+      generation: GENERATION.toUpperCase(),
+    }).success,
+    false,
+  );
 });
 
-test("typed bootstrap carries all seven relational entity arrays", () => {
+test("an empty Pull page is the baseline confirmation envelope", () => {
   const response = {
-    mode: "snapshot",
-    schemaVersion: "6",
-    head: 0,
-    rows: {
-      projects: [],
-      sections: [],
-      tasks: [],
-      labels: [],
-      task_labels: [],
-      comments: [],
-      notifications: [],
-    },
+    mode: "diff",
+    generation: GENERATION,
+    head: 42,
+    nextSince: 42,
+    changes: [],
   } as const;
-  assert.deepEqual(EntityBootstrapResponseSchema.parse(response), response);
+  assert.deepEqual(EntityPullDiffResponseSchema.parse(response), response);
   assert.equal(
-    EntityBootstrapResponseSchema.safeParse({
-      ...response,
-      rows: { ...response.rows, tasks: undefined },
+    EntityPullDiffResponseSchema.safeParse({
+      mode: "snapshot",
+      schemaVersion: "6",
+      head: 42,
+      rows: {},
     }).success,
     false,
   );
