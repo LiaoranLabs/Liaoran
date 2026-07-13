@@ -28,9 +28,40 @@ async function createUserDb() {
   return { db, userId };
 }
 
+type UserContext = Awaited<ReturnType<typeof createUserDb>>;
+type RegisterParams = Parameters<typeof registerDevicePushToken>[3];
+
+function register(
+  user: UserContext,
+  params: Omit<RegisterParams, "deviceId"> & { deviceId?: string },
+) {
+  return registerDevicePushToken(
+    env.liaoran_control,
+    user.userId,
+    user.db,
+    {
+      ...params,
+      deviceId: params.deviceId ?? `install:${params.token}`,
+    },
+  );
+}
+
+function list(user: UserContext) {
+  return listActiveDevicePushTokens(
+    env.liaoran_control,
+    user.userId,
+    user.db,
+  );
+}
+
+function ownership(user: UserContext) {
+  return { controlDb: env.liaoran_control, userId: user.userId };
+}
+
 describe("mobile push service", () => {
-  it("builds task reminder push text and exact hidden navigation data", async () => {
-    const { db } = await createUserDb();
+  it("builds an account-neutral task reminder payload", async () => {
+    const user = await createUserDb();
+    const { db } = user;
     const task = await taskService.createTask(db, { title: "Pay rent" });
     const notification = await createNotification(db, {
       kind: "task_reminder",
@@ -55,29 +86,24 @@ describe("mobile push service", () => {
     expect(message).toEqual({
       to: "ExponentPushToken[token-a]",
       title: "任务提醒",
-      body: "Pay rent · 到时间了",
+      body: "打开应用查看提醒",
       sound: "default",
       data: {
         type: "task_reminder",
-        taskId: task.id,
-        notificationId: notification.id,
-        url: `/tasks/${task.id}`,
-        source: "dueDate",
-        triggerAt: "2026-06-02T09:00:00.000Z",
+        url: "/(tabs)/inbox",
       },
     });
-    expect(Object.keys(message?.data ?? {}).sort()).toEqual([
-      "notificationId",
-      "source",
-      "taskId",
-      "triggerAt",
-      "type",
-      "url",
-    ]);
+    expect(Object.keys(message?.data ?? {}).sort()).toEqual(["type", "url"]);
+    const encoded = JSON.stringify(message);
+    expect(encoded).not.toContain("Pay rent");
+    expect(encoded).not.toContain(task.id);
+    expect(encoded).not.toContain(notification.id);
+    expect(encoded).not.toContain("2026-06-02T09:00:00.000Z");
   });
 
-  it("uses reminder copy and truncates long task titles before body construction", async () => {
-    const { db } = await createUserDb();
+  it("does not expose long task titles in the visible push body", async () => {
+    const user = await createUserDb();
+    const { db } = user;
     const task = await taskService.createTask(db, { title: "Review lease" });
     const notification = await createNotification(db, {
       kind: "task_reminder",
@@ -95,11 +121,13 @@ describe("mobile push service", () => {
     );
 
     expect(message?.title).toBe("任务提醒");
-    expect(message?.body).toBe(`${"A".repeat(80)}... · 到时间了`);
+    expect(message?.body).toBe("打开应用查看提醒");
+    expect(JSON.stringify(message)).not.toContain("A".repeat(200));
   });
 
-  it("truncates task titles without splitting emoji surrogate pairs", async () => {
-    const { db } = await createUserDb();
+  it("does not expose emoji task titles in the push payload", async () => {
+    const user = await createUserDb();
+    const { db } = user;
     const task = await taskService.createTask(db, { title: "Emoji boundary" });
     const notification = await createNotification(db, {
       kind: "task_reminder",
@@ -116,12 +144,13 @@ describe("mobile push service", () => {
       notification,
     );
 
-    expect(message?.body.codePointAt(79)).toBe("😀".codePointAt(0));
-    expect(message?.body.slice(81)).toBe("... · 到时间了");
+    expect(message?.body).toBe("打开应用查看提醒");
+    expect(JSON.stringify(message)).not.toContain("😀");
   });
 
   it("returns null for non-task reminder notifications or missing task payload", async () => {
-    const { db } = await createUserDb();
+    const user = await createUserDb();
+    const { db } = user;
     const task = await taskService.createTask(db, { title: "Pay rent" });
     const other = await createNotification(db, {
       kind: "mention",
@@ -146,12 +175,13 @@ describe("mobile push service", () => {
   });
 
   it("sends one Expo message per active token with standard JSON headers", async () => {
-    const { db } = await createUserDb();
-    await registerDevicePushToken(db, {
+    const user = await createUserDb();
+    const { db } = user;
+    const registrationA = await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
     });
-    await registerDevicePushToken(db, {
+    const registrationB = await register(user, {
       token: "ExponentPushToken[token-b]",
       platform: "android",
     });
@@ -175,6 +205,7 @@ describe("mobile push service", () => {
     );
 
     const receipts = await sendTaskReminderPushNotifications(db, notification, {
+      ...ownership(user),
       fetch: fetchMock,
       receiptCheckAfter: new Date("2026-06-02T09:15:00.000Z"),
     });
@@ -183,11 +214,15 @@ describe("mobile push service", () => {
       {
         receiptId: "ticket-a",
         token: "ExponentPushToken[token-b]",
+        deviceId: registrationB.deviceId,
+        claimId: registrationB.claimId,
         checkAfterAt: "2026-06-02T09:15:00.000Z",
       },
       {
         receiptId: "ticket-b",
         token: "ExponentPushToken[token-a]",
+        deviceId: registrationA.deviceId,
+        claimId: registrationA.claimId,
         checkAfterAt: "2026-06-02T09:15:00.000Z",
       },
     ]);
@@ -209,9 +244,122 @@ describe("mobile push service", () => {
     ]);
   });
 
+  it("sends a transferred installation only for its latest owner", async () => {
+    const userA = await createUserDb();
+    const userB = await createUserDb();
+    await register(userA, {
+      token: "ExponentPushToken[token-a]",
+      platform: "ios",
+      deviceId: "shared-install",
+    });
+    await register(userB, {
+      token: "ExponentPushToken[token-b]",
+      platform: "ios",
+      deviceId: "shared-install",
+    });
+    const taskA = await taskService.createTask(userA.db, { title: "Task A" });
+    const taskB = await taskService.createTask(userB.db, { title: "Task B" });
+    const notificationA = await createNotification(userA.db, {
+      kind: "task_reminder",
+      taskId: taskA.id,
+      payload: {
+        title: "Task A",
+        source: "dueDate",
+        triggerAt: "2026-06-02T09:00:00.000Z",
+      },
+    });
+    const notificationB = await createNotification(userB.db, {
+      kind: "task_reminder",
+      taskId: taskB.id,
+      payload: {
+        title: "Task B",
+        source: "dueDate",
+        triggerAt: "2026-06-02T09:00:00.000Z",
+      },
+    });
+    const oldOwnerFetch = vi.fn();
+    const newOwnerFetch = vi.fn(async () =>
+      Response.json({ data: { status: "ok", id: "ticket-b" } }),
+    );
+
+    await expect(
+      sendTaskReminderPushNotifications(userA.db, notificationA, {
+        ...ownership(userA),
+        fetch: oldOwnerFetch,
+      }),
+    ).resolves.toEqual([]);
+    await sendTaskReminderPushNotifications(userB.db, notificationB, {
+      ...ownership(userB),
+      fetch: newOwnerFetch,
+    });
+
+    expect(oldOwnerFetch).not.toHaveBeenCalled();
+    const [, init] = newOwnerFetch.mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual([
+      expect.objectContaining({
+        to: "ExponentPushToken[token-b]",
+      }),
+    ]);
+  });
+
+  it("keeps the payload neutral when ownership transfers after lookup", async () => {
+    const userA = await createUserDb();
+    const userB = await createUserDb();
+    await register(userA, {
+      token: "ExponentPushToken[token-a]",
+      platform: "ios",
+      deviceId: "shared-install",
+    });
+    const task = await taskService.createTask(userA.db, {
+      title: "Private acquisition plan",
+    });
+    const notification = await createNotification(userA.db, {
+      kind: "task_reminder",
+      taskId: task.id,
+      payload: {
+        title: "Private acquisition plan",
+        source: "dueDate",
+        triggerAt: "2026-06-02T09:00:00.000Z",
+      },
+    });
+    let encodedRequest = "";
+    const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      // The authority changes after A's token lookup but before the provider
+      // accepts the request. Payload neutrality, not a second lookup, is the
+      // confidentiality boundary for this unavoidable race.
+      await register(userB, {
+        token: "ExponentPushToken[token-b]",
+        platform: "ios",
+        deviceId: "shared-install",
+      });
+      encodedRequest = String(init?.body);
+      return Response.json({ data: { status: "ok", id: "ticket-a" } });
+    });
+
+    await sendTaskReminderPushNotifications(userA.db, notification, {
+      ...ownership(userA),
+      fetch: fetchMock,
+    });
+
+    expect(JSON.parse(encodedRequest)).toEqual([
+      {
+        to: "ExponentPushToken[token-a]",
+        title: "任务提醒",
+        body: "打开应用查看提醒",
+        sound: "default",
+        data: { type: "task_reminder", url: "/(tabs)/inbox" },
+      },
+    ]);
+    expect(encodedRequest).not.toContain("Private acquisition plan");
+    expect(encodedRequest).not.toContain(task.id);
+    expect(encodedRequest).not.toContain(notification.id);
+    expect(encodedRequest).not.toContain("2026-06-02T09:00:00.000Z");
+  });
+
   it("does not call Expo for non-task reminders or invalid task reminder payloads", async () => {
-    const { db } = await createUserDb();
-    await registerDevicePushToken(db, {
+    const user = await createUserDb();
+    const { db } = user;
+    await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
     });
@@ -251,6 +399,7 @@ describe("mobile push service", () => {
 
     for (const notification of invalidNotifications) {
       await sendTaskReminderPushNotifications(db, notification, {
+        ...ownership(user),
         fetch: fetchMock,
       });
     }
@@ -259,12 +408,13 @@ describe("mobile push service", () => {
   });
 
   it("revokes active tokens rejected by Expo as DeviceNotRegistered", async () => {
-    const { db } = await createUserDb();
-    await registerDevicePushToken(db, {
+    const user = await createUserDb();
+    const { db } = user;
+    await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
     });
-    await registerDevicePushToken(db, {
+    await register(user, {
       token: "ExponentPushToken[token-b]",
       platform: "android",
     });
@@ -280,6 +430,7 @@ describe("mobile push service", () => {
     });
 
     await sendTaskReminderPushNotifications(db, notification, {
+      ...ownership(user),
       fetch: vi.fn(async () =>
         Response.json({
           data: [
@@ -294,18 +445,19 @@ describe("mobile push service", () => {
       ),
     });
 
-    expect((await listActiveDevicePushTokens(db)).map((row) => row.token)).toEqual([
+    expect((await list(user)).map((row) => row.token)).toEqual([
       "ExponentPushToken[token-a]",
     ]);
   });
 
   it("revokes active tokens rejected later by Expo push receipts", async () => {
-    const { db } = await createUserDb();
-    await registerDevicePushToken(db, {
+    const user = await createUserDb();
+    const { db } = user;
+    const registrationA = await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
     });
-    await registerDevicePushToken(db, {
+    const registrationB = await register(user, {
       token: "ExponentPushToken[token-b]",
       platform: "android",
     });
@@ -328,15 +480,19 @@ describe("mobile push service", () => {
           {
             receiptId: "receipt-a",
             token: "ExponentPushToken[token-a]",
+            deviceId: registrationA.deviceId!,
+            claimId: registrationA.claimId!,
             checkAfterAt: "2026-06-02T09:15:00.000Z",
           },
           {
             receiptId: "receipt-b",
             token: "ExponentPushToken[token-b]",
+            deviceId: registrationB.deviceId!,
+            claimId: registrationB.claimId!,
             checkAfterAt: "2026-06-02T09:15:00.000Z",
           },
         ],
-        { fetch: fetchMock },
+        { ...ownership(user), fetch: fetchMock },
       ),
     ).resolves.toEqual(["receipt-a", "receipt-b"]);
 
@@ -347,14 +503,63 @@ describe("mobile push service", () => {
         body: JSON.stringify({ ids: ["receipt-a", "receipt-b"] }),
       }),
     );
-    expect((await listActiveDevicePushTokens(db)).map((row) => row.token)).toEqual([
+    expect((await list(user)).map((row) => row.token)).toEqual([
       "ExponentPushToken[token-b]",
     ]);
   });
 
+  it("ignores a stale receipt after the same token makes a new claim", async () => {
+    const user = await createUserDb();
+    const first = await register(user, {
+      token: "ExponentPushToken[same-token]",
+      platform: "ios",
+      deviceId: "install-1",
+    });
+    const second = await register(user, {
+      token: "ExponentPushToken[same-token]",
+      platform: "ios",
+      deviceId: "install-2",
+    });
+
+    await checkTaskReminderPushReceipts(
+      user.db,
+      [
+        {
+          receiptId: "stale-receipt",
+          token: first.token,
+          deviceId: first.deviceId!,
+          claimId: first.claimId!,
+          checkAfterAt: "2026-06-02T09:15:00.000Z",
+        },
+      ],
+      {
+        ...ownership(user),
+        fetch: vi.fn(async () =>
+          Response.json({
+            data: {
+              "stale-receipt": {
+                status: "error",
+                details: { error: "DeviceNotRegistered" },
+              },
+            },
+          }),
+        ),
+      },
+    );
+
+    const [active] = await list(user);
+    expect(active).toMatchObject({
+      token: second.token,
+      deviceId: second.deviceId,
+      claimId: second.claimId,
+      revokedAt: null,
+    });
+  });
+
   it("revokes a token when Expo returns a single DeviceNotRegistered ticket", async () => {
-    const { db } = await createUserDb();
-    await registerDevicePushToken(db, {
+    const user = await createUserDb();
+    const { db } = user;
+    await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
     });
@@ -370,6 +575,7 @@ describe("mobile push service", () => {
     });
 
     await sendTaskReminderPushNotifications(db, notification, {
+      ...ownership(user),
       fetch: vi.fn(async () =>
         Response.json({
           data: {
@@ -381,12 +587,13 @@ describe("mobile push service", () => {
       ),
     });
 
-    expect(await listActiveDevicePushTokens(db)).toEqual([]);
+    expect(await list(user)).toEqual([]);
   });
 
   it("logs non-ok provider responses without throwing", async () => {
-    const { db } = await createUserDb();
-    await registerDevicePushToken(db, {
+    const user = await createUserDb();
+    const { db } = user;
+    await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
     });
@@ -404,6 +611,7 @@ describe("mobile push service", () => {
 
     await expect(
       sendTaskReminderPushNotifications(db, notification, {
+        ...ownership(user),
         fetch: vi.fn(async () => new Response("bad gateway", { status: 502 })),
         logger,
       }),
@@ -418,8 +626,9 @@ describe("mobile push service", () => {
   });
 
   it("logs and swallows provider failures without throwing", async () => {
-    const { db } = await createUserDb();
-    await registerDevicePushToken(db, {
+    const user = await createUserDb();
+    const { db } = user;
+    await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
     });
@@ -438,6 +647,7 @@ describe("mobile push service", () => {
 
     await expect(
       sendTaskReminderPushNotifications(db, notification, {
+        ...ownership(user),
         fetch: vi.fn(async () => {
           throw error;
         }),

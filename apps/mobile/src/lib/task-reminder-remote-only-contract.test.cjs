@@ -20,11 +20,10 @@ test("mobile task reminders do not schedule local notifications", () => {
 test("mobile notification observer handles server task reminder push data", () => {
   const source = readMobileSource("src/lib/task-reminder-notifications.ts");
 
-  assert.match(source, /data\.type === "task_reminder"/);
-  assert.match(
-    source,
-    /typeof data\.url === "string" \? data\.url : `\/tasks\/\$\{data\.taskId\}`/,
-  );
+  assert.match(source, /data\.type !== "task_reminder"/);
+  assert.match(source, /const REMINDER_INBOX_URL = "\/\(tabs\)\/inbox"/);
+  assert.match(source, /return REMINDER_INBOX_URL/);
+  assert.doesNotMatch(source, /`\/tasks\/\$\{data\.taskId\}`/);
 });
 
 test("mobile task reminder channel avoids a hard-coded brand locale", () => {

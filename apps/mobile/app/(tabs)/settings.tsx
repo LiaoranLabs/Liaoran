@@ -30,12 +30,10 @@ import {
 } from "react-native";
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
-import { signOutSession } from "../../src/auth/access-token";
-import { clearLocalSessionData } from "../../src/auth/session";
+import { signOutAndClearLocalSession } from "../../src/auth/session";
 import { APP_VERSION } from "../../src/lib/app-version";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
-import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
 import {
   exportOfflineSqlite,
   resyncOfflineData,
@@ -198,6 +196,11 @@ function LanguageSummaryRow() {
   );
 }
 
+async function handleSignOut(): Promise<void> {
+  await signOutAndClearLocalSession();
+  router.replace("/(auth)/login");
+}
+
 export default function Settings() {
   const qc = useQueryClient();
   const { t } = useI18n();
@@ -218,18 +221,6 @@ export default function Settings() {
       router.replace("/(auth)/login");
     }
   }, [meError, qc]);
-
-  async function handleSignOut() {
-    await revokeRemotePushToken().catch(() => undefined);
-    try {
-      await signOutSession();
-    } catch {
-      /* ignore — clearing locally anyway */
-    }
-    await clearLocalSessionData();
-    qc.clear();
-    router.replace("/(auth)/login");
-  }
 
   async function runResync() {
     setIsResyncing(true);

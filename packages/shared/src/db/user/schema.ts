@@ -229,6 +229,7 @@ export const devicePushTokens = sqliteTable(
     token: text("token").notNull(),
     platform: text("platform").notNull(),
     deviceId: text("device_id"),
+    claimId: text("claim_id"),
     appVersion: text("app_version"),
     lastSeenAt: timestamp("last_seen_at").notNull().default(isoNow),
     revokedAt: timestamp("revoked_at"),

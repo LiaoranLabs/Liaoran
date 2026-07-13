@@ -16,9 +16,14 @@ describe("mobile push routes", () => {
 
   it("uses the authenticated push-token registration contract", () => {
     expect(mobileSource).toContain("RegisterPushTokenInput");
+    expect(mobileSource).toContain("RevokePushTokenInput");
     expect(mobileSource).toContain("withAuthedUserDb");
     expect(mobileSource).toContain("registerDevicePushToken");
     expect(mobileSource).toContain("revokeDevicePushToken");
+    expect(mobileSource).toContain("c.env.liaoran_control");
+    expect(mobileSource).toContain("user.id");
+    expect(mobileSource).toContain("claimId: row.claimId");
+    expect(mobileSource).toContain("claimId: input.claimId");
     expect(mobileSource).toContain('"/push-tokens"');
     expect(mobileSource).toContain('"/push-tokens/:token"');
     expect(mobileSource).not.toContain("sendPush");

@@ -21,11 +21,17 @@ test("only head-bearing sync.changed events trigger entity reconciliation", () =
 });
 
 test("mobile websocket cleanup detaches close handler before closing", () => {
+  const detachOpenIndex = source.indexOf("ws.onopen = null");
+  const detachMessageIndex = source.indexOf("ws.onmessage = null");
   const detachIndex = source.indexOf("ws.onclose = null");
   const closeIndex = source.indexOf("ws.close()");
 
+  assert.notEqual(detachOpenIndex, -1);
+  assert.notEqual(detachMessageIndex, -1);
   assert.notEqual(detachIndex, -1);
   assert.notEqual(closeIndex, -1);
+  assert.ok(detachOpenIndex < closeIndex);
+  assert.ok(detachMessageIndex < closeIndex);
   assert.ok(detachIndex < closeIndex);
 });
 
@@ -34,14 +40,13 @@ test("mobile websocket does not open a duplicate while connecting", () => {
 });
 
 test("mobile websocket does not reconnect after every subscriber unmounts", () => {
-
   assert.match(source, /let wsSubscriberCount = 0/);
   assert.match(source, /function scheduleReconnect/);
-  assert.match(source, /if \(wsSubscriberCount <= 0\) \{\s*return;\s*\}/);
   assert.match(
     source,
-    /const auth = await resolveWsAuthDecision\([\s\S]*?\);[\s\S]*?if \(wsSubscriberCount <= 0\) \{\s*return;\s*\}/,
+    /wsSubscriberCount <= 0 \|\| requestGateSnapshot\.paused/,
   );
+  assert.match(source, /requestGateSnapshot\.epoch !== epoch/);
   assert.match(
     source,
     /wsSubscriberCount === 0[\s\S]*?clearReconnectTimer\(\);[\s\S]*?closeSocket\(\);/,

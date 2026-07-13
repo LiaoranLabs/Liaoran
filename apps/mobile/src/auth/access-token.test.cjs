@@ -27,8 +27,21 @@ function loadAccessToken({ fetch, tokens } = {}) {
       if (request === "../lib/env") {
         return { CLOUD_URL: "https://liaoran.com" };
       }
+      if (request === "../api/request-gate") {
+        const controller = new AbortController();
+        return {
+          pauseApiRequests: () => ({
+            waitForDrain: async () => undefined,
+            run: (run) => run(controller.signal),
+            release: () => undefined,
+          }),
+        };
+      }
       if (request === "./tokens") {
         return { tokens };
+      }
+      if (request === "./auth-transition") {
+        return { cancelAuthTransitions: () => undefined };
       }
       return require(request);
     },
@@ -38,7 +51,7 @@ function loadAccessToken({ fetch, tokens } = {}) {
   return mod.exports;
 }
 
-test("exchangeSessionForAccessToken posts the Better Auth session token", async () => {
+test("requestAccessTokenForSession posts the Better Auth session token", async () => {
   const calls = [];
   const auth = loadAccessToken({
     fetch: async (...args) => {
@@ -49,19 +62,22 @@ test("exchangeSessionForAccessToken posts the Better Auth session token", async 
       };
     },
     tokens: {
-      setSessionToken: async (token) => calls.push(["session.set", token]),
       clear: async () => calls.push(["clear"]),
     },
   });
+  const controller = new AbortController();
 
-  const token = await auth.exchangeSessionForAccessToken("better-session");
+  const token = await auth.requestAccessTokenForSession(
+    "better-session",
+    controller.signal,
+  );
 
   assert.equal(token, "access-jwt");
-  assert.deepEqual(calls[0], ["session.set", "better-session"]);
-  assert.equal(calls[1][0], "https://liaoran.com/api/auth/access-token");
-  assert.equal(calls[1][1].method, "POST");
-  assert.equal(calls[1][1].credentials, "include");
-  assert.equal(calls[1][1].headers.Authorization, "Bearer better-session");
+  assert.equal(calls[0][0], "https://liaoran.com/api/auth/access-token");
+  assert.equal(calls[0][1].method, "POST");
+  assert.equal(calls[0][1].credentials, "include");
+  assert.equal(calls[0][1].headers.Authorization, "Bearer better-session");
+  assert.equal(calls[0][1].signal, controller.signal);
 });
 
 test("refreshAccessToken stores the refreshed access JWT", async () => {

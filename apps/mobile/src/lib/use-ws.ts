@@ -1,5 +1,10 @@
 import type { WsServerMessage } from "@liaoran/shared";
 import { useEffect } from "react";
+import {
+  getApiRequestGateSnapshot,
+  subscribeApiRequestGate,
+  type ApiRequestGateSnapshot,
+} from "../api/request-gate";
 import { offlineRuntime } from "../offline/runtime";
 import { queryClient } from "../query-client";
 import { CLOUD_URL } from "./env";
@@ -12,6 +17,7 @@ let wsSubscriberCount = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let connectPromise: Promise<void> | null = null;
 let forceRefreshNextConnect = false;
+let requestGateSnapshot = getApiRequestGateSnapshot();
 
 function handleMessage(msg: WsServerMessage) {
   if (msg.type === "sync.changed") {
@@ -58,7 +64,7 @@ function clearReconnectTimer() {
 }
 
 function scheduleReconnect(delayMs: number) {
-  if (wsSubscriberCount <= 0) {
+  if (wsSubscriberCount <= 0 || requestGateSnapshot.paused) {
     return;
   }
   clearReconnectTimer();
@@ -75,21 +81,33 @@ function closeSocket() {
   // Detach onclose before closing: close() fires it asynchronously and
   // the handler schedules a reconnect, which would otherwise outlive an
   // unmount/remount cycle and keep opening orphaned sockets.
+  ws.onopen = null;
+  ws.onmessage = null;
   ws.onclose = null;
   ws.close();
   ws = null;
 }
 
 function connect() {
-  if (wsSubscriberCount <= 0 || hasLiveSocket() || connectPromise) {
+  if (
+    wsSubscriberCount <= 0 ||
+    requestGateSnapshot.paused ||
+    hasLiveSocket() ||
+    connectPromise
+  ) {
     return;
   }
 
-  connectPromise = (async () => {
+  const epoch = requestGateSnapshot.epoch;
+  const connecting = (async () => {
     const auth = await resolveWsAuthDecision({
       forceRefresh: forceRefreshNextConnect,
     });
-    if (wsSubscriberCount <= 0) {
+    if (
+      wsSubscriberCount <= 0 ||
+      requestGateSnapshot.paused ||
+      requestGateSnapshot.epoch !== epoch
+    ) {
       return;
     }
     if (auth.type === "retry") {
@@ -105,11 +123,25 @@ function connect() {
     const socket = new WebSocket(buildWsUrl(auth.token));
     ws = socket;
     socket.onopen = () => {
+      if (
+        ws !== socket ||
+        requestGateSnapshot.paused ||
+        requestGateSnapshot.epoch !== epoch
+      ) {
+        return;
+      }
       // UserData immediately sends a head-bearing sync.changed message; it
       // performs catch-up without a blind Pull on every reconnect.
       offlineRuntime.notifyWsConnected();
     };
     socket.onmessage = (evt) => {
+      if (
+        ws !== socket ||
+        requestGateSnapshot.paused ||
+        requestGateSnapshot.epoch !== epoch
+      ) {
+        return;
+      }
       try {
         const msg = JSON.parse(evt.data as string) as WsServerMessage;
         handleMessage(msg);
@@ -121,15 +153,45 @@ function connect() {
       if (ws === socket) {
         ws = null;
       }
+      if (
+        requestGateSnapshot.paused ||
+        requestGateSnapshot.epoch !== epoch
+      ) {
+        return;
+      }
       forceRefreshNextConnect = true;
       scheduleReconnect(2000);
     };
-  })().finally(() => {
-    connectPromise = null;
   });
 
-  return connectPromise;
+  const tracked = connecting().finally(() => {
+    if (connectPromise === tracked) connectPromise = null;
+    // A pause can supersede an auth lookup that does not itself support
+    // cancellation. Once it settles, reconnect using the current epoch.
+    if (
+      wsSubscriberCount > 0 &&
+      !requestGateSnapshot.paused &&
+      requestGateSnapshot.epoch !== epoch
+    ) {
+      void connect();
+    }
+  });
+  connectPromise = tracked;
+
+  return tracked;
 }
+
+subscribeApiRequestGate((snapshot: ApiRequestGateSnapshot) => {
+  const wasPaused = requestGateSnapshot.paused;
+  requestGateSnapshot = snapshot;
+  if (snapshot.paused) {
+    clearReconnectTimer();
+    forceRefreshNextConnect = false;
+    closeSocket();
+    return;
+  }
+  if (wasPaused && wsSubscriberCount > 0) void connect();
+});
 
 /**
  * Opens a single WebSocket to the cloud's /ws endpoint while mounted.

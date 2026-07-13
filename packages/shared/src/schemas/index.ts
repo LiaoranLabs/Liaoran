@@ -335,10 +335,24 @@ export const RegisterPushTokenInput = z.object({
     .max(512)
     .regex(/^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$/),
   platform: PushPlatformSchema,
-  deviceId: z.string().min(1).max(128).nullable().optional(),
+  deviceId: z.string().min(1).max(128),
   appVersion: z.string().min(1).max(64).nullable().optional(),
 });
 export type RegisterPushTokenInput = z.infer<typeof RegisterPushTokenInput>;
+
+export const RegisterPushTokenOutput = z.object({
+  ok: z.literal(true),
+  id: z.uuid(),
+  deviceId: z.string().min(1).max(128),
+  claimId: z.uuid(),
+});
+export type RegisterPushTokenOutput = z.infer<typeof RegisterPushTokenOutput>;
+
+export const RevokePushTokenInput = z.object({
+  deviceId: z.string().min(1).max(128),
+  claimId: z.uuid(),
+});
+export type RevokePushTokenInput = z.infer<typeof RevokePushTokenInput>;
 
 // Per-user D1 means every notification row is implicitly for the DB
 // owner — no userId. `kind` discriminates the payload shape:

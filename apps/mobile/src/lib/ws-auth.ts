@@ -1,4 +1,5 @@
 import { refreshAccessToken } from "../auth/access-token";
+import { runApiRequest } from "../api/request-gate";
 import { tokens } from "../auth/tokens";
 
 export type WsAuthDecision =
@@ -48,7 +49,12 @@ export async function resolveWsAuthDecision(
   const deps: WsAuthDeps = {
     getAccessToken: tokens.getAccessToken,
     getSessionToken: tokens.getSessionToken,
-    refreshAccessToken,
+    // WebSocket authentication does not use the shared HTTP client, so its
+    // refresh must explicitly join the same request gate. Account transitions
+    // can then abort/drain an in-flight refresh before installing another
+    // owner's session, and a refresh cannot start while requests are paused.
+    refreshAccessToken: () =>
+      runApiRequest((signal) => refreshAccessToken(signal)),
     now: Date.now,
     ...options.deps,
   };

@@ -89,7 +89,7 @@ describe("UserData task reminders", () => {
       rearmIndex,
     );
     const pushFanoutIndex = userOpLogSource.indexOf(
-      "sendTaskReminderPushNotifications(db, notification)",
+      "sendTaskReminderPushNotifications(db, notification,",
     );
 
     expect(userOpLogSource).toContain("sendTaskReminderPushNotifications");
@@ -108,13 +108,15 @@ describe("UserData task reminders", () => {
     );
     expect(userOpLogSource).toContain('const PUSH_RECEIPT_PREFIX = "pushReceipt:"');
     expect(userOpLogSource).toContain("storePushReceiptChecks(receipts)");
-    expect(userOpLogSource).toContain("schedulePushReceiptProcessing(db, receipts)");
+    expect(userOpLogSource).toContain(
+      "schedulePushReceiptProcessing(db, userId, receipts)",
+    );
     expect(userOpLogSource).not.toContain(
       "await this.processDuePushReceipts(db, now)",
     );
 
     const sendIndex = userOpLogSource.indexOf(
-      "sendTaskReminderPushNotifications(db, notification)",
+      "sendTaskReminderPushNotifications(db, notification,",
     );
     const storeIndex = userOpLogSource.indexOf(
       "storePushReceiptChecks(receipts)",
@@ -122,7 +124,7 @@ describe("UserData task reminders", () => {
     );
     const rearmIndex = userOpLogSource.indexOf("await this.rearmAlarm()", storeIndex);
     const receiptCheckIndex = userOpLogSource.indexOf(
-      "checkTaskReminderPushReceipts(db, receipts)",
+      "checkTaskReminderPushReceipts(db, receipts,",
     );
     const receiptWaitUntilIndex = userOpLogSource.lastIndexOf(
       "this.ctx.waitUntil(",

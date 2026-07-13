@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -29,6 +30,30 @@ export const user = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
+);
+
+// One authoritative owner per native app installation. Per-user push-token
+// rows are delivery metadata/caches; this control-plane row decides whether a
+// token may actually receive a user's notifications after an account switch.
+export const pushInstallationOwners = sqliteTable(
+  "push_installation_owners",
+  {
+    deviceId: text("device_id").primaryKey(),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    currentToken: text("current_token").notNull(),
+    claimId: text("claim_id").notNull(),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("push_installation_owners_user_idx").on(t.ownerUserId),
+    uniqueIndex("push_installation_owners_active_token_idx")
+      .on(t.currentToken)
+      .where(sql`${t.revokedAt} IS NULL`),
+  ],
 );
 
 export const session = sqliteTable("session", {

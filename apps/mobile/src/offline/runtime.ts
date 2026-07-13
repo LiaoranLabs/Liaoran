@@ -10,6 +10,7 @@ import { createExpoSqliteAdapter } from "./sqlite-adapter";
 
 const SQLITE_MIME_TYPE = "application/vnd.sqlite3";
 let activeUserId: string | null = null;
+let suspendedUserId: string | null = null;
 
 function localDbName(userId: string): string {
   return `liaoran-local-db-${encodeURIComponent(userId)}-v1.sqlite3`;
@@ -56,12 +57,11 @@ export function bootOffline(): Promise<void> {
   if (!activeUserId) return Promise.resolve();
   if (bootPromise) return bootPromise;
   const session = bootSession;
-  bootPromise ??= (async () => {
+  const boot = (async () => {
     await offlineRuntime.start();
-    if (session !== bootSession) {
-      offlineRuntime.stop();
-      return;
-    }
+    // stopOffline already invalidated the old runtime synchronously. A stale
+    // completion must not stop a newer start that now owns this singleton.
+    if (session !== bootSession) return;
     appStateSubscription ??= AppState.addEventListener("change", (state) => {
       if (state === "background" || state === "inactive") {
         void localDb.flush().catch(() => undefined);
@@ -70,11 +70,15 @@ export function bootOffline(): Promise<void> {
         offlineRuntime.reconcile();
       }
     });
-  })().catch((error) => {
-    bootPromise = null;
+  })();
+  const tracked = boot.catch((error) => {
+    // An older failed boot can settle after stop/remount installed a new boot.
+    // Clear only the promise owned by this exact attempt.
+    if (bootPromise === tracked) bootPromise = null;
     throw error;
   });
-  return bootPromise;
+  bootPromise = tracked;
+  return tracked;
 }
 
 export async function stopOffline(): Promise<void> {
@@ -92,15 +96,67 @@ export async function bindOfflineUser(userId: string): Promise<void> {
     await stopOffline();
     activeUserId = userId;
   }
+  suspendedUserId = null;
   await bootOffline();
 }
 
-export async function clearOfflineState(): Promise<void> {
-  if (!activeUserId) return;
+// Stop using the current account replica before an unverified token is
+// installed. Closing the handle prevents the old runtime from sending requests
+// with the new bearer, while leaving the account's SQLite file intact for a
+// later verified rebind.
+export async function suspendOfflineUser(): Promise<{
+  userId: string;
+  wasActive: boolean;
+} | null> {
+  if (!activeUserId) {
+    await localDb.unload();
+    return suspendedUserId
+      ? { userId: suspendedUserId, wasActive: false }
+      : null;
+  }
+  const userId = activeUserId;
+  await stopOffline();
+  await localDb.unload();
+  activeUserId = null;
+  suspendedUserId = userId;
+  return { userId, wasActive: true };
+}
+
+export async function clearOfflineState(options?: {
+  clearSuspendedUserId?: string | null;
+}): Promise<void> {
+  // A suspended owner is the previous, not-yet-replaced account. If verifying
+  // the new account failed, its sign-out must not destroy that previous
+  // account's preserved replica. Only an actively verified/bound owner is
+  // eligible for destructive local clearing.
+  if (!activeUserId) {
+    const userId = suspendedUserId;
+    if (!userId || options?.clearSuspendedUserId !== userId) {
+      suspendedUserId = null;
+      await localDb.unload();
+      return;
+    }
+
+    // The caller proved this detached replica belongs to the verified session
+    // being signed out. Bind only the adapter name long enough to clear the
+    // file; synchronization remains stopped.
+    activeUserId = userId;
+    let cleared = false;
+    try {
+      await offlineRuntime.clear();
+      await localDb.unload();
+      cleared = true;
+    } finally {
+      activeUserId = null;
+      suspendedUserId = cleared ? null : userId;
+    }
+    return;
+  }
   await stopOffline();
   await offlineRuntime.clear();
-  await localDb.close().catch(() => undefined);
+  await localDb.unload();
   activeUserId = null;
+  suspendedUserId = null;
 }
 
 export async function resyncOfflineData(): Promise<void> {

@@ -4,7 +4,6 @@ import { Platform } from "react-native";
 import {
   TASK_REMINDER_CHANNEL_ID,
   TASK_REMINDER_KIND,
-  type ScheduledTaskReminder,
 } from "@liaoran/shared/task-reminders";
 
 type NotificationsModule = typeof import("expo-notifications");
@@ -61,26 +60,12 @@ export async function ensureNotificationPermission(
   return requested.status === "granted";
 }
 
-function getReminderData(
-  request: NotificationRequest,
-): {
-  taskId: string;
-  url: string;
-  source?: ScheduledTaskReminder["source"];
-} | null {
-  const data = request.content.data;
-  if (!data || typeof data.taskId !== "string") return null;
-  const isServerTaskReminder = data.type === "task_reminder";
-  const isLocalTaskReminder = data.kind === TASK_REMINDER_KIND;
-  if (!isServerTaskReminder && !isLocalTaskReminder) {
-    return null;
-  }
+const REMINDER_INBOX_URL = "/(tabs)/inbox";
 
-  return {
-    taskId: data.taskId,
-    url: typeof data.url === "string" ? data.url : `/tasks/${data.taskId}`,
-    source: data.source === "dueDate" ? data.source : undefined,
-  };
+function getReminderUrl(request: NotificationRequest): string | null {
+  const data = request.content.data;
+  if (!data || data.type !== "task_reminder") return null;
+  return REMINDER_INBOX_URL;
 }
 
 function isLocalTaskReminderRequest(request: NotificationRequest): boolean {
@@ -98,9 +83,9 @@ export async function clearScheduledTaskReminders(): Promise<void> {
 
   const scheduledRequests =
     await notifications.getAllScheduledNotificationsAsync();
-  const localReminderIds = scheduledRequests
-    .filter(isLocalTaskReminderRequest)
-    .map((request) => request.identifier);
+  const localReminderIds = scheduledRequests.flatMap((request) =>
+    isLocalTaskReminderRequest(request) ? [request.identifier] : [],
+  );
 
   await Promise.all(
     localReminderIds.map((id) =>
@@ -121,8 +106,8 @@ export function useTaskReminderNotificationObserver(): void {
     let cancelled = false;
 
     function redirect(request: NotificationRequest) {
-      const data = getReminderData(request);
-      if (data?.url) router.push(data.url);
+      const url = getReminderUrl(request);
+      if (url) router.push(url);
     }
 
     void loadNotifications().then((notifications) => {

@@ -8,7 +8,6 @@ import type { UserDb as Db } from "../lib/user-db";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
-const MAX_TASK_TITLE_LENGTH = 80;
 const RECEIPT_CHECK_DELAY_MS = 15 * 60 * 1000;
 
 type ReminderSource = "dueDate";
@@ -16,19 +15,17 @@ type ReminderSource = "dueDate";
 export interface TaskReminderPushMessage {
   to: string;
   title: "任务提醒";
-  body: string;
+  body: "打开应用查看提醒";
   sound: "default";
   data: {
     type: "task_reminder";
-    taskId: string;
-    notificationId: string;
     url: string;
-    source: ReminderSource;
-    triggerAt: string;
   };
 }
 
 export interface SendTaskReminderPushOptions {
+  controlDb: D1Database;
+  userId: string;
   fetch?: typeof fetch;
   logger?: StructuredLogger;
   receiptCheckAfter?: Date;
@@ -37,6 +34,8 @@ export interface SendTaskReminderPushOptions {
 export interface PendingTaskReminderPushReceipt {
   receiptId: string;
   token: string;
+  deviceId: string;
+  claimId: string;
   checkAfterAt: string;
 }
 
@@ -69,21 +68,9 @@ function isReminderSource(value: unknown): value is ReminderSource {
   return value === "dueDate";
 }
 
-function truncateTitle(title: string): string {
-  const trimmed = title.trim();
-  const codePoints = Array.from(trimmed);
-  if (codePoints.length <= MAX_TASK_TITLE_LENGTH) return trimmed;
-  return `${codePoints.slice(0, MAX_TASK_TITLE_LENGTH).join("")}...`;
-}
-
-function getReminderPayload(notification: NotificationRow): {
-  taskId: string;
-  title: string;
-  source: ReminderSource;
-  triggerAt: string;
-} | null {
+function isDeliverableTaskReminder(notification: NotificationRow): boolean {
   if (notification.kind !== "task_reminder" || !notification.taskId) {
-    return null;
+    return false;
   }
   const payload = notification.payload;
   const title = payload?.title;
@@ -96,35 +83,25 @@ function getReminderPayload(notification: NotificationRow): {
     typeof triggerAt !== "string" ||
     triggerAt.length === 0
   ) {
-    return null;
+    return false;
   }
-  return {
-    taskId: notification.taskId,
-    title: truncateTitle(title),
-    source,
-    triggerAt,
-  };
+  return true;
 }
 
 export function buildTaskReminderPushMessage(
   token: string,
   notification: NotificationRow,
 ): TaskReminderPushMessage | null {
-  const payload = getReminderPayload(notification);
-  if (!payload) return null;
+  if (!isDeliverableTaskReminder(notification)) return null;
 
   return {
     to: token,
     title: "任务提醒",
-    body: `${payload.title} · 到时间了`,
+    body: "打开应用查看提醒",
     sound: "default",
     data: {
       type: "task_reminder",
-      taskId: payload.taskId,
-      notificationId: notification.id,
-      url: `/tasks/${payload.taskId}`,
-      source: payload.source,
-      triggerAt: payload.triggerAt,
+      url: "/(tabs)/inbox",
     },
   };
 }
@@ -132,16 +109,25 @@ export function buildTaskReminderPushMessage(
 export async function sendTaskReminderPushNotifications(
   db: Db,
   notification: NotificationRow,
-  options: SendTaskReminderPushOptions = {},
+  options: SendTaskReminderPushOptions,
 ): Promise<PendingTaskReminderPushReceipt[]> {
-  if (!getReminderPayload(notification)) return [];
+  if (!isDeliverableTaskReminder(notification)) return [];
 
   const logger = options.logger ?? log;
   const fetchImpl = options.fetch ?? fetch;
-  const tokens = await listActiveDevicePushTokens(db);
-  const messages = tokens
-    .map((row) => buildTaskReminderPushMessage(row.token, notification))
-    .filter((message): message is TaskReminderPushMessage => message !== null);
+  const tokens = await listActiveDevicePushTokens(
+    options.controlDb,
+    options.userId,
+    db,
+  );
+  const deliveries = tokens.flatMap((row) => {
+    if (row.deviceId === null || row.claimId === null) return [];
+    const message = buildTaskReminderPushMessage(row.token, notification);
+    return message
+      ? [{ message, deviceId: row.deviceId, claimId: row.claimId }]
+      : [];
+  });
+  const messages = deliveries.map((delivery) => delivery.message);
 
   if (messages.length === 0) return [];
 
@@ -174,16 +160,28 @@ export async function sendTaskReminderPushNotifications(
     const receipts: PendingTaskReminderPushReceipt[] = [];
     await Promise.all(
       tickets.map(async (ticket, index) => {
-        const token = messages[index]?.to;
-        if (!token) return;
+        const delivery = deliveries[index];
+        if (!delivery) return;
+        const token = delivery.message.to;
         if (ticket.details?.error === "DeviceNotRegistered") {
-          await revokeDevicePushToken(db, token);
+          await revokeDevicePushToken(
+            options.controlDb,
+            options.userId,
+            db,
+            {
+              token,
+              deviceId: delivery.deviceId,
+              claimId: delivery.claimId,
+            },
+          );
           return;
         }
         if (ticket.status === "ok" && typeof ticket.id === "string") {
           receipts.push({
             receiptId: ticket.id,
             token,
+            deviceId: delivery.deviceId,
+            claimId: delivery.claimId,
             checkAfterAt: receiptCheckAfter.toISOString(),
           });
         }
@@ -197,6 +195,8 @@ export async function sendTaskReminderPushNotifications(
 }
 
 export interface CheckTaskReminderPushReceiptsOptions {
+  controlDb: D1Database;
+  userId: string;
   fetch?: typeof fetch;
   logger?: StructuredLogger;
 }
@@ -204,7 +204,7 @@ export interface CheckTaskReminderPushReceiptsOptions {
 export async function checkTaskReminderPushReceipts(
   db: Db,
   receipts: PendingTaskReminderPushReceipt[],
-  options: CheckTaskReminderPushReceiptsOptions = {},
+  options: CheckTaskReminderPushReceiptsOptions,
 ): Promise<string[]> {
   if (receipts.length === 0) return [];
 
@@ -237,7 +237,12 @@ export async function checkTaskReminderPushReceipts(
         const pending = receiptById.get(receiptId);
         if (!pending) return;
         if (receipt.details?.error === "DeviceNotRegistered") {
-          await revokeDevicePushToken(db, pending.token);
+          await revokeDevicePushToken(
+            options.controlDb,
+            options.userId,
+            db,
+            pending,
+          );
           return;
         }
         if (receipt.status === "error") {

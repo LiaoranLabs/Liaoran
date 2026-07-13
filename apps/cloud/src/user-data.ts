@@ -47,6 +47,8 @@ interface StoredReminder {
 interface StoredPushReceipt {
   receiptId: string;
   token: string;
+  deviceId: string;
+  claimId: string;
   checkAfterAt: string;
 }
 
@@ -623,12 +625,16 @@ export class UserData extends DurableObject<Env> {
 
   private schedulePushReceiptProcessing(
     db: UserDb,
+    userId: string,
     receipts: StoredPushReceipt[],
   ): void {
     if (receipts.length === 0) return;
 
     this.ctx.waitUntil(
-      checkTaskReminderPushReceipts(db, receipts)
+      checkTaskReminderPushReceipts(db, receipts, {
+        controlDb: this.env.liaoran_control,
+        userId,
+      })
         .then(async (checkedIds) => {
           const checked = new Set(checkedIds);
           const retry = receipts.filter(
@@ -676,7 +682,7 @@ export class UserData extends DurableObject<Env> {
     if (due.length === 0) {
       const receipts = await this.takeDuePushReceipts(now);
       const state = await this.rearmAlarm();
-      this.schedulePushReceiptProcessing(db, receipts);
+      this.schedulePushReceiptProcessing(db, userId, receipts);
       return { fired, skipped, alarm: state.alarm };
     }
     const pushFanouts: {
@@ -729,12 +735,15 @@ export class UserData extends DurableObject<Env> {
 
     const receipts = await this.takeDuePushReceipts(now);
     const state = await this.rearmAlarm();
-    this.schedulePushReceiptProcessing(db, receipts);
+    this.schedulePushReceiptProcessing(db, userId, receipts);
     if (pushFanouts.length > 0) {
       this.ctx.waitUntil(
         Promise.all(
           pushFanouts.map(({ notification, taskId, source }) =>
-            sendTaskReminderPushNotifications(db, notification)
+            sendTaskReminderPushNotifications(db, notification, {
+              controlDb: this.env.liaoran_control,
+              userId,
+            })
               .then(async (receipts) => {
                 await this.storePushReceiptChecks(receipts);
                 if (receipts.length > 0) await this.rearmAlarm();
