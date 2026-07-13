@@ -743,6 +743,73 @@ describe("latest-state entity sync", () => {
     expect(pulled.nextSince).toBe(pulled.head);
   });
 
+  it("tears one shared transaction footprint at the hard Pull row limit", async () => {
+    const { entityBatch, fetch, stub } = userDataFixture();
+    const taskId = crypto.randomUUID();
+    const initial = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(initial).toMatchObject({ mode: "diff", head: 0, changes: [] });
+
+    await entityBatch([
+      {
+        entity: "task_labels",
+        statement: `WITH RECURSIVE numbers(value) AS (
+                      SELECT 0
+                      UNION ALL
+                      SELECT value + 1 FROM numbers WHERE value < 2000
+                    )
+                    INSERT INTO task_labels (task_id, label_name)
+                    SELECT ?, printf('hard-boundary-%04d', value) FROM numbers
+                    RETURNING task_id, label_name`,
+        values: [taskId],
+      },
+    ]);
+    expect(
+      (await stub.query("SELECT COUNT(DISTINCT recorded_at) FROM sync_ops")).rows,
+    ).toEqual([[1]]);
+
+    const firstPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(firstPage.mode).toBe("diff");
+    if (firstPage.mode !== "diff") throw new Error("expected diff");
+    expect(firstPage.changes).toHaveLength(2_000);
+    expect(firstPage.nextSince).toBeLessThan(firstPage.head);
+
+    const secondPage = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${firstPage.nextSince}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(secondPage.mode).toBe("diff");
+    if (secondPage.mode !== "diff") throw new Error("expected diff");
+    expect(secondPage.changes).toHaveLength(1);
+    expect(secondPage.nextSince).toBe(secondPage.head);
+
+    const keys = [...firstPage.changes, ...secondPage.changes].map((item) => {
+      expect(item.change).toMatchObject({
+        op: "put",
+        entity: "task_labels",
+      });
+      if (
+        item.change.op !== "put" ||
+        item.change.entity !== "task_labels"
+      ) {
+        throw new Error("expected task_labels Put");
+      }
+      return [item.change.row.taskId, item.change.row.labelName];
+    });
+    expect(keys).toHaveLength(2_001);
+    expect(new Set(keys.map((key) => JSON.stringify(key))).size).toBe(2_001);
+  });
+
   it("rejects an invalid direct change before applying any sibling", async () => {
     const { fetch, push } = userDataFixture();
     const createdId = crypto.randomUUID();
@@ -874,6 +941,50 @@ describe("latest-state entity sync", () => {
       entity: "projects",
       row: { id: projectId, deletedAt },
     });
+  });
+
+  it("rolls back an invalid protected-writer row without allocating a sequence", async () => {
+    const { push, stub } = userDataFixture();
+    const projectId = crypto.randomUUID();
+    const created = EntityPushResponseSchema.parse(
+      await (
+        await push([
+          {
+            op: "put",
+            entity: "projects",
+            row: projectRow(projectId, { name: "Canonical before writer" }),
+          },
+        ])
+      ).json(),
+    );
+
+    await runInDurableObject(stub, async (instance) => {
+      await expect(
+        instance.entityBatch([
+          {
+            entity: "projects",
+            statement:
+              "UPDATE projects SET is_focused = 2 WHERE id = ? RETURNING id",
+            values: [projectId],
+          },
+        ]),
+      ).rejects.toThrow();
+    });
+
+    expect(
+      (
+        await stub.query("SELECT is_focused FROM projects WHERE id = ?", [
+          projectId,
+        ])
+      ).rows,
+    ).toEqual([[null]]);
+    expect(
+      (
+        await stub.query(
+          "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops",
+        )
+      ).rows,
+    ).toEqual([[1, created.head]]);
   });
 
   it("moves repeated direct Put and Delete facts to fresh sequences", async () => {

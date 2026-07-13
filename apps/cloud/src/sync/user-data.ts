@@ -25,6 +25,7 @@ type SqlValue = string | number | boolean | null;
 
 const NORMAL_PAGE_ROWS = 500;
 const NORMAL_PAGE_BYTES = 1_000_000;
+const HARD_PAGE_ROWS = 2_000;
 const HARD_PAGE_BYTES = 4_000_000;
 const BASELINE_BACKFILL_ROWS = 500;
 const SERVER_BASELINE_STATE_KEY = "entity_baseline_state";
@@ -424,6 +425,10 @@ export async function pullEntityChanges(params: {
       head,
     );
     for (const row of cursor) {
+      if (changes.length >= HARD_PAGE_ROWS) {
+        hasMore = true;
+        break;
+      }
       const entityRef = SyncEntityRefSchema.parse(
         JSON.parse(row.payload_json),
       );
@@ -521,6 +526,13 @@ export async function withEntitySyncTransaction<T>(params: {
     const entityRefs = [...affected.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([, ref]) => ref);
+    // A protected writer may use raw repository SQL whose SQLite shape is
+    // broader than the canonical sync schema (for example, an integer flag
+    // outside 0/1). Validate every final affected state before either the
+    // relational mutation or its compact reference can commit.
+    for (const entityRef of entityRefs) {
+      readEntityChange(params.storage.sql, entityRef);
+    }
     const published = publishEntityRefs(params.storage.sql, entityRefs);
     return {
       value,
