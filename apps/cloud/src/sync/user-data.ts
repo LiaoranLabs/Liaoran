@@ -28,6 +28,10 @@ const NORMAL_PAGE_BYTES = 1_000_000;
 const HARD_PAGE_ROWS = 2_000;
 const HARD_PAGE_BYTES = 4_000_000;
 const BASELINE_BACKFILL_ROWS = 500;
+const BASELINE_BACKFILL_BYTES = 1_000_000;
+// Cloudflare caps a SQLite string and complete table row at 2 MB. Keep room
+// for the sync key, timestamp, SQLite record header, and future metadata.
+const MAX_SERVER_CANONICAL_PAYLOAD_BYTES = 1_500_000;
 const SERVER_BASELINE_STATE_KEY = "entity_baseline_state";
 const SERVER_GENERATION_KEY = "sync_generation";
 
@@ -37,6 +41,12 @@ interface SyncOpRow {
   sync_key: string;
   payload_json: string;
   recorded_at: string;
+}
+
+interface EncodedEntityState {
+  syncKey: string;
+  payloadJson: string;
+  payloadBytes: number;
 }
 
 type ServerBaselineState =
@@ -83,6 +93,10 @@ export interface EntitySqlBatchExecution {
   results: Array<{ rows: unknown[][] }>;
   published: number;
   head: number;
+}
+
+export class EntityStateTooLargeError extends Error {
+  override readonly name = "EntityStateTooLargeError";
 }
 
 const textEncoder = new TextEncoder();
@@ -296,13 +310,34 @@ function backfillServerEntityBaseline(sql: DurableSql): number {
         : { status: "complete" };
   }
 
-  const published = refs.length > 0 ? publishEntityRefs(sql, refs) : 0;
+  const entries: EncodedEntityState[] = [];
+  let payloadBytes = 0;
+  for (const ref of refs) {
+    const entry = encodeEntityChange(readEntityChange(sql, ref));
+    if (
+      entries.length > 0 &&
+      payloadBytes + entry.payloadBytes > BASELINE_BACKFILL_BYTES
+    ) {
+      break;
+    }
+    entries.push(entry);
+    payloadBytes += entry.payloadBytes;
+  }
+  if (entries.length > 0 && entries.length < refs.length) {
+    const lastPublishedRef = refs[entries.length - 1]!;
+    nextState = {
+      status: "backfill",
+      entity: lastPublishedRef.entity,
+      after: [...lastPublishedRef.key],
+    };
+  }
+  const published = writeEntityStates(sql, entries);
   writeServerBaselineState(sql, nextState);
   return published;
 }
 
-// Validate the hydrated relational state once and use the normalized result as
-// the canonical wire change returned by Pull.
+// Read and validate the canonical state once at publication time. Pull streams
+// this immutable latest-state payload without querying relational tables.
 function readEntityChange(
   sql: DurableSql,
   entityRef: SyncEntityRef,
@@ -355,15 +390,23 @@ function entityRefFromRow(
   return SyncEntityRefSchema.parse({ entity, key });
 }
 
-function encodeEntityRef(entityRef: SyncEntityRef): {
-  syncKey: string;
-  payloadJson: string;
-} {
-  const ref = SyncEntityRefSchema.parse(entityRef);
-  return {
-    syncKey: encodeEntityRefSyncKey(ref),
-    payloadJson: JSON.stringify(ref),
-  };
+function encodeEntityChange(
+  change: CanonicalEntityChange,
+): EncodedEntityState {
+  const canonical = CanonicalEntityChangeSchema.parse(change);
+  const syncKey = encodeEntityRefSyncKey(
+    entityRefFromCanonicalChange(canonical),
+  );
+  const payloadJson = JSON.stringify(canonical);
+  const payloadBytes = utf8Bytes(payloadJson);
+  if (payloadBytes > MAX_SERVER_CANONICAL_PAYLOAD_BYTES) {
+    throw new EntityStateTooLargeError(
+      `Canonical payload for ${canonical.entity} is ${payloadBytes} bytes; ` +
+        `maximum is ` +
+        `${MAX_SERVER_CANONICAL_PAYLOAD_BYTES} bytes`,
+    );
+  }
+  return { syncKey, payloadJson, payloadBytes };
 }
 
 export async function executeEntityPush(params: {
@@ -429,20 +472,18 @@ export async function pullEntityChanges(params: {
         hasMore = true;
         break;
       }
-      const entityRef = SyncEntityRefSchema.parse(
+      const change = CanonicalEntityChangeSchema.parse(
         JSON.parse(row.payload_json),
       );
-      const derivedKey = encodeEntityRefSyncKey(entityRef);
+      const derivedKey = encodeEntityRefSyncKey(
+        entityRefFromCanonicalChange(change),
+      );
       if (derivedKey !== row.sync_key) {
         throw new Error("sync_ops row has a mismatched sync_key");
       }
       if (seenKeys.has(derivedKey)) {
         throw new Error("sync pull page contains a duplicate entity key");
       }
-      // sync_ops stores only a compact ref. Hydrate and size the actual wire
-      // item inside this same DO transaction so pagination reflects the current
-      // canonical Put/Delete rather than the much smaller stored ref.
-      const change = readEntityChange(sql, entityRef);
       const encodedBytes = utf8Bytes(JSON.stringify({ seq: row.seq, change }));
       const normalFull =
         changes.length >= NORMAL_PAGE_ROWS ||
@@ -476,29 +517,51 @@ export async function pullEntityChanges(params: {
   });
 }
 
-function publishEntityRefs(
+function publishEntityStates(
   sql: DurableSql,
   entityRefs: readonly SyncEntityRef[],
 ): number {
-  // The latest-state index tracks only affected entity identities. Pull
-  // hydrates canonical Put/Delete facts from the relational tables in its own
-  // transaction, so large business rows never inflate sync_ops storage.
+  // Stream complete states into sync_ops so a large server-side bulk mutation
+  // does not retain every encoded business row in memory at once. A later
+  // validation/write failure still rolls the whole storage transaction back.
   const recordedAt = nowIso();
-  const entries = entityRefs.map(encodeEntityRef);
-  for (const entry of entries) {
-    sql.exec(
-      `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
-       VALUES (?, ?, ?)
-       ON CONFLICT(sync_key) DO UPDATE SET
-         seq = excluded.seq,
-         payload_json = excluded.payload_json,
-         recorded_at = excluded.recorded_at`,
-      entry.syncKey,
-      entry.payloadJson,
+  for (const entityRef of entityRefs) {
+    writeEntityState(
+      sql,
+      encodeEntityChange(readEntityChange(sql, entityRef)),
       recordedAt,
     );
   }
+  return entityRefs.length;
+}
+
+function writeEntityStates(
+  sql: DurableSql,
+  entries: readonly EncodedEntityState[],
+): number {
+  const recordedAt = nowIso();
+  for (const entry of entries) {
+    writeEntityState(sql, entry, recordedAt);
+  }
   return entries.length;
+}
+
+function writeEntityState(
+  sql: DurableSql,
+  entry: EncodedEntityState,
+  recordedAt: string,
+): void {
+  sql.exec(
+    `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(sync_key) DO UPDATE SET
+       seq = excluded.seq,
+       payload_json = excluded.payload_json,
+       recorded_at = excluded.recorded_at`,
+    entry.syncKey,
+    entry.payloadJson,
+    recordedAt,
+  );
 }
 
 export async function withEntitySyncTransaction<T>(params: {
@@ -528,12 +591,9 @@ export async function withEntitySyncTransaction<T>(params: {
       .map(([, ref]) => ref);
     // A protected writer may use raw repository SQL whose SQLite shape is
     // broader than the canonical sync schema (for example, an integer flag
-    // outside 0/1). Validate every final affected state before either the
-    // relational mutation or its compact reference can commit.
-    for (const entityRef of entityRefs) {
-      readEntityChange(params.storage.sql, entityRef);
-    }
-    const published = publishEntityRefs(params.storage.sql, entityRefs);
+    // outside 0/1). Publication validates every complete final state before
+    // either the relational mutation or its canonical payload can commit.
+    const published = publishEntityStates(params.storage.sql, entityRefs);
     return {
       value,
       published,

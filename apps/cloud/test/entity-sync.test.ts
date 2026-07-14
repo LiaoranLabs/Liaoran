@@ -10,7 +10,11 @@ import {
   type TaskSyncRow,
 } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
-import type { EntitySqlOperation } from "../src/sync/user-data";
+import {
+  EntityStateTooLargeError,
+  pullEntityChanges,
+  type EntitySqlOperation,
+} from "../src/sync/user-data";
 
 const NOW = "2026-07-13T00:00:00.000Z";
 
@@ -196,6 +200,58 @@ describe("latest-state entity sync", () => {
       [JSON.stringify(["entity", "projects", projectId])],
     );
     expect(count.rows).toEqual([[1]]);
+    const payload = await query.query(
+      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      [JSON.stringify(["entity", "projects", projectId])],
+    );
+    expect(JSON.parse(payload.rows[0]?.[0] as string)).toEqual(
+      secondBody.changes[0]?.change,
+    );
+  });
+
+  it("streams the published canonical state without Pull-time hydration", async () => {
+    const { fetch, push, stub } = userDataFixture();
+    const projectId = crypto.randomUUID();
+    const baseline = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(baseline).toMatchObject({ mode: "diff", head: 0, changes: [] });
+    await push([
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(projectId, { name: "Published state" }),
+      },
+    ]);
+
+    // Only protected writers are allowed in production. This deliberate test
+    // bypass proves Pull consumes the immutable published payload instead of
+    // issuing an N+1 lookup against the mutable relational projection.
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE projects SET name = ? WHERE id = ?",
+        "Unpublished relational state",
+        projectId,
+      );
+    });
+
+    const pulled = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${baseline.head}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(pulled.mode).toBe("diff");
+    if (pulled.mode !== "diff") throw new Error("expected diff");
+    expect(pulled.changes).toHaveLength(1);
+    expect(pulled.changes[0]?.change).toMatchObject({
+      op: "put",
+      entity: "projects",
+      row: { id: projectId, name: "Published state" },
+    });
   });
 
   it("stores a physical Delete tombstone while the business row is absent", async () => {
@@ -235,6 +291,15 @@ describe("latest-state entity sync", () => {
       [projectId],
     );
     expect(stored.rows).toEqual([[0]]);
+    const payload = await stub.query(
+      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      [JSON.stringify(["entity", "projects", projectId])],
+    );
+    expect(JSON.parse(payload.rows[0]?.[0] as string)).toEqual({
+      op: "delete",
+      entity: "projects",
+      key: [projectId],
+    });
   });
 
   it("treats a soft delete as a full Put and clears nullable columns", async () => {
@@ -424,7 +489,7 @@ describe("latest-state entity sync", () => {
     ).toEqual([[replacementPage.generation]]);
   });
 
-  it("hydrates a historical row above one megabyte while storing only its compact ref", async () => {
+  it("stores and streams a historical canonical row above one megabyte", async () => {
     const { fetch, stub } = userDataFixture();
     const projectId = "oversized-historical-project";
     const description = "x".repeat(1_050_000);
@@ -460,13 +525,10 @@ describe("latest-state entity sync", () => {
     );
     const payloadJson = stored.rows[0]?.[0];
     expect(typeof payloadJson).toBe("string");
-    expect(JSON.parse(payloadJson as string)).toEqual({
-      entity: "projects",
-      key: [projectId],
-    });
+    expect(JSON.parse(payloadJson as string)).toEqual(change);
     expect(
       new TextEncoder().encode(payloadJson as string).byteLength,
-    ).toBeLessThan(256);
+    ).toBeGreaterThan(1_000_000);
 
     const confirmation = EntityPullResponseSchema.parse(
       await (
@@ -482,6 +544,108 @@ describe("latest-state entity sync", () => {
       nextSince: page.head,
       changes: [],
     });
+  });
+
+  it("bounds baseline work by canonical payload bytes without skipping rows", async () => {
+    const { fetch, stub } = userDataFixture();
+    const ids = ["byte-page-000", "byte-page-001", "byte-page-002"];
+    const description = "x".repeat(600_000);
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      for (const id of ids) {
+        state.storage.sql.exec(
+          "INSERT INTO projects (id, name, description) VALUES (?, ?, ?)",
+          id,
+          `Byte page ${id}`,
+          description,
+        );
+      }
+    });
+
+    let since = 0;
+    let generation: string | undefined;
+    const pulledIds: string[] = [];
+    for (const expectedId of ids) {
+      const page = EntityPullResponseSchema.parse(
+        await (
+          await fetch(
+            `/sync/pull?since=${since}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+          )
+        ).json(),
+      );
+      expect(page.mode).toBe("diff");
+      if (page.mode !== "diff") throw new Error("expected diff");
+      generation ??= page.generation;
+      expect(page.generation).toBe(generation);
+      expect(page.changes).toHaveLength(1);
+      const change = page.changes[0]!.change;
+      expect(change).toMatchObject({
+        op: "put",
+        entity: "projects",
+        row: { id: expectedId },
+      });
+      if (change.op !== "put" || change.entity !== "projects") {
+        throw new Error("expected project Put");
+      }
+      pulledIds.push(change.row.id);
+      since = page.nextSince;
+    }
+    expect(pulledIds).toEqual(ids);
+
+    const confirmation = EntityPullResponseSchema.parse(
+      await (
+        await fetch(
+          `/sync/pull?since=${since}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
+      ).json(),
+    );
+    expect(confirmation).toEqual({
+      mode: "diff",
+      generation,
+      head: since,
+      nextSince: since,
+      changes: [],
+    });
+    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
+      [ids.length],
+    ]);
+  });
+
+  it("keeps an oversized historical row and its baseline cursor unpublished", async () => {
+    const { stub } = userDataFixture();
+    const projectId = "too-large-historical-project";
+    const description = "\\".repeat(750_000);
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO projects (id, name, description) VALUES (?, ?, ?)",
+        projectId,
+        "Too large after JSON encoding",
+        description,
+      );
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          pullEntityChanges({ storage: state.storage, since: 0 }),
+        ).rejects.toMatchObject({
+          name: "EntityStateTooLargeError",
+          message: expect.stringMatching(
+            /projects.*maximum is 1500000 bytes/,
+          ),
+        });
+      }
+    });
+
+    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
+      [0],
+    ]);
+    expect(
+      (
+        await stub.query(
+          "SELECT COUNT(*) FROM sync_meta WHERE key = 'entity_baseline_state'",
+        )
+      ).rows,
+    ).toEqual([[0]]);
   });
 
   it("backfills preserved business rows through bounded keyset Pull batches", async () => {
@@ -987,9 +1151,63 @@ describe("latest-state entity sync", () => {
     ).toEqual([[1, created.head]]);
   });
 
-  it("moves repeated direct Put and Delete facts to fresh sequences", async () => {
-    const { push } = userDataFixture();
+  it("rolls back a protected write whose encoded canonical state is too large", async () => {
+    const { fetch, stub } = userDataFixture();
+    const smallProjectId = "a-small-protected-project";
+    const oversizedProjectId = "z-too-large-protected-project";
+    const description = "\\".repeat(750_000);
+    const initial = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(initial).toMatchObject({ mode: "diff", head: 0, changes: [] });
+
+    await runInDurableObject(stub, async (instance) => {
+      await expect(
+        instance.entityBatch([
+          {
+            entity: "projects",
+            statement:
+              "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id",
+            values: [smallProjectId, "Written before oversized state"],
+          },
+          {
+            entity: "projects",
+            statement:
+              "INSERT INTO projects (id, name, description) VALUES (?, ?, ?) RETURNING id",
+            values: [oversizedProjectId, "Must roll back", description],
+          },
+        ]),
+      ).rejects.toBeInstanceOf(EntityStateTooLargeError);
+    });
+
+    expect(
+      (
+        await stub.query(
+          "SELECT COUNT(*) FROM projects WHERE id IN (?, ?)",
+          [smallProjectId, oversizedProjectId],
+        )
+      ).rows,
+    ).toEqual([[0]]);
+    expect(
+      (
+        await stub.query(
+          "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops",
+        )
+      ).rows,
+    ).toEqual([[0, 0]]);
+  });
+
+  it("moves repeated Put/Delete/recreate facts to fresh canonical sequences", async () => {
+    const { fetch, push, stub } = userDataFixture();
     const projectId = crypto.randomUUID();
+    const initial = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(initial).toMatchObject({ mode: "diff", head: 0, changes: [] });
     const put = {
       op: "put" as const,
       entity: "projects" as const,
@@ -1017,6 +1235,31 @@ describe("latest-state entity sync", () => {
       await (await push([deletion])).json(),
     );
     expect(replayedDelete.head).toBeGreaterThan(firstDelete.head);
+
+    const recreated = {
+      ...put,
+      row: projectRow(projectId, { name: "Recreated" }),
+    };
+    const recreatedResponse = EntityPushResponseSchema.parse(
+      await (await push([recreated])).json(),
+    );
+    expect(recreatedResponse.head).toBeGreaterThan(replayedDelete.head);
+    const stored = await stub.query(
+      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      [JSON.stringify(["entity", "projects", projectId])],
+    );
+    expect(JSON.parse(stored.rows[0]?.[0] as string)).toEqual(recreated);
+
+    const pulled = EntityPullResponseSchema.parse(
+      await (
+        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+      ).json(),
+    );
+    expect(pulled.mode).toBe("diff");
+    if (pulled.mode !== "diff") throw new Error("expected diff");
+    expect(pulled.changes).toEqual([
+      { seq: recreatedResponse.head, change: recreated },
+    ]);
   });
 
   it("does not publish when an explicit entity statement affects no rows", async () => {

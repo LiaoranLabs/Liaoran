@@ -43,6 +43,13 @@
       "when": 1783970000000,
       "tag": "0005_push_token_claim",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1783990052000,
+      "tag": "0006_canonical_sync_payload",
+      "breakpoints": true
     }
   ]
 }

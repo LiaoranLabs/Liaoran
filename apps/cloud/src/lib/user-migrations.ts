@@ -4,6 +4,7 @@ import migration_0002 from "../../migrations/user/0002_agent_review_repair.sql";
 import migration_0003 from "../../migrations/user/0003_sandboxes.sql";
 import migration_0004 from "../../migrations/user/0004_entity_sync.sql";
 import migration_0005 from "../../migrations/user/0005_push_token_claim.sql";
+import migration_0006 from "../../migrations/user/0006_canonical_sync_payload.sql";
 import type { UserDataManager } from "./user-data-manager";
 
 // UserData SQLite migration list. Manually maintained for now: each new
@@ -35,6 +36,7 @@ export const USER_MIGRATIONS: readonly Migration[] = [
   { tag: "0003_sandboxes", sql: migration_0003 },
   { tag: "0004_entity_sync", sql: migration_0004 },
   { tag: "0005_push_token_claim", sql: migration_0005 },
+  { tag: "0006_canonical_sync_payload", sql: migration_0006 },
 ];
 
 const TOLERATED_MIGRATION_ERROR =
