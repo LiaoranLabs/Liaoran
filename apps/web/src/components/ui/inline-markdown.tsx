@@ -20,7 +20,7 @@ const ALLOWED = ["a", "code", "strong", "em", "del", "span"];
 
 function preserveInlineBlockMarkers(content: string): string {
   return content.replace(
-    /(^|\n)([ \t]{0,3})(\d{1,9})([.)])(?=\s)/g,
+    /(^|\n)([ \t]{0,3})(\d{1,9})([.)])(?=\s|$)/g,
     "$1$2$3\\$4",
   );
 }
