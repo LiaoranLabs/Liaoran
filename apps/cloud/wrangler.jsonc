@@ -12,7 +12,6 @@
     // `BETTER_AUTH_SECRET`, etc. survive deploys.
     "keep_vars": true,
     "vars": {
-        "CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264",
         "BILLING_PLAN_QUOTAS_JSON": {
             "free": {
                 "aiCredits": 0.1,
@@ -75,8 +74,10 @@
         // Sandbox snapshot storage (createBackup presigned-URL path in
         // prod; local dev passes `localBucket: true` instead). The SDK's
         // presign path needs ALL of: this bucket name, the two R2 secrets
-        // (R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY), AND an account id
-        // under this exact name — CF_ACCOUNT_ID above is NOT read by it.
+        // (R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY), AND
+        // CLOUDFLARE_ACCOUNT_ID. The SDK also supports an R2-specific
+        // account-id override; this project uses the shared binding for
+        // both backups and our account-scoped Cloudflare API clients.
         // Missing any one of them = every snapshot throws
         // InvalidBackupConfigError, swallowed as "snapshot failed".
         "BACKUP_BUCKET_NAME": "liaoran-sandbox-backups",

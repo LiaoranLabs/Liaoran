@@ -12,22 +12,31 @@ export interface CfDurableObject {
 
 export class CfApiError extends Error {}
 
-// Whether the account-scoped Cloudflare API can be used. False in local dev,
-// where CF_ACCOUNT_ID / CF_API_TOKEN aren't configured.
+type CloudflareApiEnv = Pick<
+  Env,
+  "CLOUDFLARE_ACCOUNT_ID" | "CF_API_TOKEN"
+>;
+
+// Whether the account-scoped Cloudflare API can be used. False when its API
+// token isn't configured, as in a default local-development environment.
 export function hasCfApiCredentials(
-  env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">,
+  env: CloudflareApiEnv,
 ): boolean {
-  return Boolean(env.CF_ACCOUNT_ID?.trim() && env.CF_API_TOKEN?.trim());
+  return Boolean(
+    env.CLOUDFLARE_ACCOUNT_ID?.trim() && env.CF_API_TOKEN?.trim(),
+  );
 }
 
-function cfClient(env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">): {
+function cfClient(env: CloudflareApiEnv): {
   cf: Cloudflare;
   accountId: string;
 } {
-  const accountId = env.CF_ACCOUNT_ID?.trim();
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const apiToken = env.CF_API_TOKEN?.trim();
   if (!accountId || !apiToken) {
-    throw new CfApiError("CF_ACCOUNT_ID / CF_API_TOKEN are not configured");
+    throw new CfApiError(
+      "CLOUDFLARE_ACCOUNT_ID / CF_API_TOKEN are not configured",
+    );
   }
   return { cf: new Cloudflare({ apiToken }), accountId };
 }
@@ -35,7 +44,7 @@ function cfClient(env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">): {
 // Resolve the namespace id for a DO class (e.g. "UserData") from its class
 // name — the objects endpoint is keyed by the opaque namespace id.
 export async function resolveNamespaceId(
-  env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">,
+  env: CloudflareApiEnv,
   className: string,
 ): Promise<string> {
   const { cf, accountId } = cfClient(env);
@@ -59,7 +68,7 @@ export interface NamespaceObjectsPage {
 // cursor so the caller can page through the whole namespace on demand
 // instead of collecting everything (and hitting the subrequest cap) up front.
 export async function listNamespaceObjectsPage(
-  env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">,
+  env: CloudflareApiEnv,
   namespaceId: string,
   options: { pageSize: number; cursor?: string },
 ): Promise<NamespaceObjectsPage> {

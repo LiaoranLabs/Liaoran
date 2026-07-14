@@ -33,7 +33,10 @@ export type ProviderAuth = "api-key" | "base-url" | "managed";
  * inference and the Cloudflare REST API for the model catalog when an
  * account-level token is configured (no token → static fallback).
  */
-export type ProviderEnv = Pick<Env, "AI" | "CF_ACCOUNT_ID" | "CF_API_TOKEN">;
+export type ProviderEnv = Pick<
+  Env,
+  "AI" | "CLOUDFLARE_ACCOUNT_ID" | "CF_API_TOKEN"
+>;
 
 export interface ProviderInfo {
   name: string;
@@ -288,15 +291,14 @@ const providers: ProviderDef[] = [
     requiredBindings: ["AI"],
     listModels: async (_settings, env) => {
       // The AI binding doesn't expose a catalog endpoint, so the live
-      // listing goes through Cloudflare's REST API. Requires
-      // CF_ACCOUNT_ID + CF_API_TOKEN; in dev neither is set and we
-      // fall back to the curated list.
-      if (!env?.CF_ACCOUNT_ID || !env?.CF_API_TOKEN) {
+      // listing goes through Cloudflare's REST API. Without an account
+      // token we fall back to the curated list.
+      if (!env?.CLOUDFLARE_ACCOUNT_ID || !env?.CF_API_TOKEN) {
         return WORKERS_AI_FALLBACK;
       }
       try {
         const all = await fetchAllWorkersAiModels(
-          env.CF_ACCOUNT_ID,
+          env.CLOUDFLARE_ACCOUNT_ID,
           env.CF_API_TOKEN,
         );
         const models = all.map((m) => ({

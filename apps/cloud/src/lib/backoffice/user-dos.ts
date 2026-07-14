@@ -41,7 +41,7 @@ export type UserDataObjectsPageResult =
 export async function listUserDataObjectsPage(input: {
   controlDb: D1Database;
   userData: Env["UserData"];
-  env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">;
+  env: Pick<Env, "CLOUDFLARE_ACCOUNT_ID" | "CF_API_TOKEN">;
   pageSize: number;
   cursor?: string;
   withStatus?: boolean;
@@ -50,7 +50,7 @@ export async function listUserDataObjectsPage(input: {
     return {
       available: false,
       reason:
-        "Cloudflare API credentials (CF_ACCOUNT_ID / CF_API_TOKEN) are not configured",
+        "Cloudflare API credentials (CLOUDFLARE_ACCOUNT_ID / CF_API_TOKEN) are not configured",
     };
   }
   const namespaceId = await resolveNamespaceId(input.env, "UserData");

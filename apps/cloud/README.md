@@ -49,8 +49,8 @@ Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store
 | `APPLE_PRIVATE_KEY`    | for Apple signin  | secret                      | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.      |
 | `APPLE_CLIENT_SECRET`  | optional Apple fallback | secret                 | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured. |
 | `APPLE_APP_BUNDLE_IDENTIFIER` | for native iOS Apple signin | secret / dashboard var | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple. |
-| `CF_ACCOUNT_ID`        | Workers AI catalog | `wrangler.jsonc` `vars`    | Used by the live Workers AI model listing.                                                       |
-| `CF_API_TOKEN`         | Workers AI catalog | secret                     | Optional token for the live Workers AI model list. User data does not use the Cloudflare D1 REST API. |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare API and Sandbox backups | `wrangler.jsonc` `vars` | Account scope for the live Workers AI catalog, backoffice Durable Object operations, and R2 backup signing. |
+| `CF_API_TOKEN`         | Cloudflare API     | secret                     | Optional token for the live Workers AI model list and backoffice Durable Object operations. User data does not use the Cloudflare D1 REST API. |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | Enables local-development behavior. User data still uses `UserData` Durable Object SQLite.       |
 | `BACKOFFICE_ADMIN_EMAILS` | backoffice admin access | secret / `.dev.vars` | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs. |
 | `AI_PROVIDER`          | optional          | secret (prod) / `.dev.vars` | Deploy-time fallback for agents that haven't bound a provider/model. See below.                  |
@@ -264,7 +264,7 @@ pnpm --dir apps/cloud exec wrangler d1 create liaoran-control
 pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
 ```
 
-`wrangler d1 create` prints a UUID — paste it into `wrangler.jsonc` under `d1_databases[].database_id` for the `liaoran_control` binding. Replace the `vars.CF_ACCOUNT_ID` value with your own account id if you want the live Workers AI model catalog (find it under any zone in the dashboard, or `wrangler whoami`). Per-user data is created on demand inside `UserData` Durable Objects.
+`wrangler d1 create` prints a UUID — paste it into `wrangler.jsonc` under `d1_databases[].database_id` for the `liaoran_control` binding. Replace the `vars.CLOUDFLARE_ACCOUNT_ID` value with your own account id for the live Workers AI catalog, backoffice Durable Object operations, and Sandbox backups (find it under any zone in the dashboard, or `wrangler whoami`). Per-user data is created on demand inside `UserData` Durable Objects.
 
 ### Replacing an existing control schema
 
@@ -311,7 +311,9 @@ pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
-# Set vars.CF_ACCOUNT_ID in wrangler.jsonc for the target Cloudflare account.
+# Set vars.CLOUDFLARE_ACCOUNT_ID in wrangler.jsonc for the target account.
+# With keep_vars=true, older deployments may retain the removed CF_ACCOUNT_ID
+# binding. Delete that legacy variable once in the Cloudflare dashboard.
 # Optional — only needed for the agent's web_search tool.
 pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY
 # Optional — only needed for the /backoffice operator UI and APIs.

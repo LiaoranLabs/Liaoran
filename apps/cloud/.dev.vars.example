@@ -68,8 +68,8 @@ APPLE_PRIVATE_KEY=
 # APPLE_APP_BUNDLE_IDENTIFIER=com.liaoran.app
 
 # --- Cloudflare API (optional) ---
-# Only needed if you want the live Workers AI model catalog. User data
-# does not use the Cloudflare D1 REST API.
+# Only needed for the live Workers AI model catalog and backoffice Durable
+# Object operations. User data does not use the Cloudflare D1 REST API.
 # CF_API_TOKEN=
 
 # --- SQL diagnostics (optional, default off) ---
