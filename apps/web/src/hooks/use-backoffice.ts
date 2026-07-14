@@ -150,6 +150,23 @@ export function useBackofficeUserDetail(userId: string | null | undefined) {
   });
 }
 
+// Wipe one user's entire UserData DO (business rows + sync state). The store
+// re-initializes empty on the user's next request and every client replica
+// re-bootstraps. Admin-only and destructive.
+export function useWipeBackofficeUserData() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      api.post<{ wiped: true }>(
+        `/backoffice/users/${encodeURIComponent(userId)}/wipe-data`,
+      ),
+    onSuccess: (_data, userId) => {
+      queryClient.invalidateQueries({ queryKey: userDetailQueryKey(userId) });
+      queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
+    },
+  });
+}
+
 export function useSetBackofficeUserPlan() {
   const queryClient = useQueryClient();
   return useMutation({

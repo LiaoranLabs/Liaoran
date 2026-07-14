@@ -176,6 +176,45 @@ export async function deleteUserDataObject(input: {
   }
 }
 
+export type WipeUserDataObjectResult =
+  | { wiped: true }
+  | { wiped: false; reason: string };
+
+// Wipe a LIVE user's UserData DO storage — deliberately destructive, unlike
+// deleteUserDataObject's orphan-only path. Business rows, sync state, and
+// alarms are all removed; the next request re-runs init.sql on the empty
+// store and every client replica re-bootstraps through the generation
+// mismatch. Requires the user to exist so a mistyped id cannot silently
+// create-and-wipe a fresh DO.
+export async function wipeUserDataObject(input: {
+  controlDb: D1Database;
+  userData: Env["UserData"];
+  userId: string;
+}): Promise<WipeUserDataObjectResult> {
+  const db = drizzle(input.controlDb, { schema: control });
+  const [owner] = await db
+    .select({ id: control.user.id })
+    .from(control.user)
+    .where(eq(control.user.id, input.userId))
+    .limit(1);
+  if (!owner) {
+    return { wiped: false, reason: "unknown user" };
+  }
+
+  try {
+    const stub = input.userData.get(input.userData.idFromName(input.userId));
+    const res = await stub.fetch("http://user-data/debug/delete", {
+      method: "POST",
+    });
+    if (!res.ok) {
+      return { wiped: false, reason: `wipe failed: ${res.status}` };
+    }
+    return { wiped: true };
+  } catch (error) {
+    return { wiped: false, reason: errorMessage(error) };
+  }
+}
+
 function fetchDebugStatusById(
   userData: Env["UserData"],
   doIdHex: string,

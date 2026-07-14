@@ -32,6 +32,7 @@ import {
   useBackofficeUsers,
   useDeleteUserDataObject,
   useSetBackofficeUserPlan,
+  useWipeBackofficeUserData,
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -441,6 +442,45 @@ function DeleteOrphanButton({
   );
 }
 
+// Wipes the user's entire UserData DO: tasks, projects, comments, sync
+// state, reminders. The store re-initializes empty on the user's next
+// request and every client replica re-bootstraps.
+function WipeUserDataButton({
+  userId,
+  email,
+}: {
+  userId: string;
+  email: string;
+}) {
+  const wipe = useWipeBackofficeUserData();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="text-destructive hover:text-destructive"
+      disabled={wipe.isPending}
+      onClick={() => {
+        if (
+          !window.confirm(
+            `Wipe ALL data for ${email}? Every task, project, comment, and sync record is permanently deleted, and their clients re-bootstrap empty. This cannot be undone.`,
+          )
+        ) {
+          return;
+        }
+        wipe.mutate(userId, {
+          onError: (error) =>
+            window.alert(
+              error instanceof Error ? error.message : "Wipe failed",
+            ),
+        });
+      }}
+    >
+      {wipe.isPending ? "Wiping…" : "Wipe data"}
+    </Button>
+  );
+}
+
 function InspectDoStatus({ doId }: { doId: string }) {
   const query = useBackofficeUserDataObjectStatus(doId);
   if (query.isLoading) {
@@ -826,6 +866,7 @@ function BackofficeDrawerContent({
           />
           <KeyValue label="Created" value={formatDate(data.user.createdAt)} />
           <KeyValue label="Last access" value={formatDate(data.user.updatedAt)} />
+          <WipeUserDataButton userId={data.user.id} email={data.user.email} />
         </DetailSection>
 
         <DetailSection title={t("backoffice.drawer.entitlement")}>

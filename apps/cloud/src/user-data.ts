@@ -538,11 +538,22 @@ export class UserData extends DurableObject<Env> {
     return Response.json(status);
   }
 
-  // Wipe all stored data for this DO. Orphan cleanup only — the caller
-  // (backoffice) refuses to invoke this for a DO owned by a live user.
+  // Wipe all stored data for this DO. Reached only through backoffice admin
+  // routes: orphan cleanup (refuses live users) and the explicit per-user
+  // wipe (live users, deliberately destructive).
   private async handleDebugDelete(): Promise<Response> {
     this.dataSchemaReady = false;
     await this.ctx.storage.deleteAll();
+    // deleteAll leaves this live instance's SQLite handle unusable — the next
+    // query fails with SQLITE_IOERR_SHORT_READ. Abort shortly after the
+    // response flushes so the object re-instantiates on the clean, empty
+    // storage and the next request re-runs init.sql.
+    this.ctx.waitUntil(
+      (async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        this.ctx.abort("user data wiped");
+      })(),
+    );
     return Response.json({ deleted: true });
   }
 

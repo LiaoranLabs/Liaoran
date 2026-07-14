@@ -20,6 +20,7 @@ import {
   deleteUserDataObject,
   getUserDataObjectStatus,
   listUserDataObjectsPage,
+  wipeUserDataObject,
 } from "../lib/backoffice/user-dos";
 import { CfApiError } from "../lib/backoffice/cf-durable-objects";
 import { purgeSandbox } from "../agent/sandbox/provision";
@@ -203,6 +204,24 @@ backofficeRouter.get(
       }),
     ),
   ),
+);
+
+// Wipe one live user's entire UserData DO: business rows, sync state, and
+// alarms. Admin-only and destructive — the store re-initializes empty on the
+// next request and every client replica re-bootstraps.
+backofficeRouter.post(
+  "/users/:userId/wipe-data",
+  withBackofficeAdmin(async (c) => {
+    const result = await wipeUserDataObject({
+      controlDb: controlDb(c),
+      userData: c.env.UserData,
+      userId: requiredParam(c, "userId"),
+    });
+    if (!result.wiped) {
+      return c.json({ error: result.reason }, 409);
+    }
+    return c.json({ wiped: true });
+  }),
 );
 
 backofficeRouter.post(
