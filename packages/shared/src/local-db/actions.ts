@@ -14,7 +14,7 @@ import {
   type Task,
 } from "../schemas/index.ts";
 import {
-  encodeCanonicalEntityChangeSyncKey,
+  entitySyncKeyOfChange,
   type CanonicalEntityChange,
   type CommentSyncRow,
   type LabelSyncRow,
@@ -112,8 +112,8 @@ async function enqueue(
   if (changes.length === 0) return;
   await client.sync.enqueueChanges(
     [...changes].sort((left, right) =>
-      encodeCanonicalEntityChangeSyncKey(left).localeCompare(
-        encodeCanonicalEntityChangeSyncKey(right),
+      entitySyncKeyOfChange(left).localeCompare(
+        entitySyncKeyOfChange(right),
       ),
     ),
   );

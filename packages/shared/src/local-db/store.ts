@@ -17,8 +17,8 @@ import {
   SYNC_OPS_TABLE_DDL,
   SYNC_PRIMARY_KEYS,
   SyncGenerationSchema,
-  encodeCanonicalEntityChangeSyncKey,
-  encodeEntityRefSyncKey,
+  encodeEntitySyncKey,
+  entitySyncKeyOfChange,
   type CanonicalEntityChange,
   type CommentSyncRow,
   type LabelSyncRow,
@@ -75,6 +75,7 @@ const BOOTSTRAP_STAGE_TABLES = Object.fromEntries(
 ) as Record<SyncEntityName, string>;
 type RawPendingRow = {
   seq: number;
+  entity: string;
   sync_key: string;
   payload_json: string;
   recorded_at: string;
@@ -250,7 +251,7 @@ function syncKeyForRow<E extends SyncEntityName>(
   entity: E,
   row: SyncEntityRow<E>,
 ): string {
-  return encodeCanonicalEntityChangeSyncKey({
+  return entitySyncKeyOfChange({
     op: "put",
     entity,
     row,
@@ -582,7 +583,10 @@ function changeStatements(
 
 function pendingEntityChangeFromRow(row: RawPendingRow): PendingEntityChange {
   const stored = StoredEntityStateSchema.parse(JSON.parse(row.payload_json));
-  if (encodeCanonicalEntityChangeSyncKey(stored.change) !== row.sync_key) {
+  if (
+    stored.change.entity !== row.entity ||
+    entitySyncKeyOfChange(stored.change) !== row.sync_key
+  ) {
     throw new Error("Pending entity change has a mismatched sync key");
   }
   return {
@@ -621,7 +625,7 @@ function validatePullPage(input: PullPageApplyInput) {
       throw new Error("Pull changes must have increasing seq values within the page boundary");
     }
     previousSeq = item.seq;
-    const key = encodeCanonicalEntityChangeSyncKey(item.change);
+    const key = entitySyncKeyOfChange(item.change);
     if (entityKeys.has(key)) {
       throw new Error(`Pull page contains duplicate entity key ${key}`);
     }
@@ -729,7 +733,7 @@ class SqliteLocalDb implements LocalDb {
     entity: E,
     key: SyncEntityTypes[E]["key"],
   ): SyncEntityRow<E> | null {
-    const syncKey = encodeEntityRefSyncKey({ entity, key });
+    const syncKey = encodeEntitySyncKey({ entity, key });
     const row = rowsFor(this.entityRows, entity).get(syncKey);
     return row ? ({ ...row } as SyncEntityRow<E>) : null;
   }
@@ -757,8 +761,8 @@ class SqliteLocalDb implements LocalDb {
           changes: inputChanges,
         });
         const changes = [...request.changes].sort((left, right) =>
-          encodeCanonicalEntityChangeSyncKey(left).localeCompare(
-            encodeCanonicalEntityChangeSyncKey(right),
+          entitySyncKeyOfChange(left).localeCompare(
+            entitySyncKeyOfChange(right),
           ),
         );
         const encodedRequest = JSON.stringify({
@@ -772,22 +776,22 @@ class SqliteLocalDb implements LocalDb {
         }
 
         const rows = changes.map((change) => {
-          const syncKey = encodeCanonicalEntityChangeSyncKey(change);
+          const syncKey = entitySyncKeyOfChange(change);
           const payloadJson = JSON.stringify(
             StoredEntityStateSchema.parse({ kind: "entity_state", change }),
           );
-          return { syncKey, payloadJson };
+          return { entity: change.entity, syncKey, payloadJson };
         });
         await this.adapter.exec([
           ...changeStatements(changes),
-          ...rows.map(({ syncKey, payloadJson }) => ({
-            sql: `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
-                  VALUES (?, ?, ?)
+          ...rows.map(({ entity, syncKey, payloadJson }) => ({
+            sql: `INSERT INTO sync_ops (entity, sync_key, payload_json, recorded_at)
+                  VALUES (?, ?, ?, ?)
                   ON CONFLICT(sync_key) DO UPDATE SET
                     seq = excluded.seq,
                     payload_json = excluded.payload_json,
                     recorded_at = excluded.recorded_at`,
-            params: [syncKey, payloadJson, recordedAt],
+            params: [entity, syncKey, payloadJson, recordedAt],
           })),
         ]);
         committedChanges = changes;
@@ -833,8 +837,7 @@ class SqliteLocalDb implements LocalDb {
             JSON.parse(capturedRow.payloadJson),
           );
           if (
-            encodeCanonicalEntityChangeSyncKey(stored.change) !==
-            capturedRow.syncKey
+            entitySyncKeyOfChange(stored.change) !== capturedRow.syncKey
           ) {
             return false;
           }
@@ -1217,7 +1220,7 @@ class SqliteLocalDb implements LocalDb {
       notnull: number;
       pk: number;
     }>("PRAGMA table_info(sync_ops)");
-    const expected = ["seq", "sync_key", "payload_json", "recorded_at"];
+    const expected = ["seq", "entity", "sync_key", "payload_json", "recorded_at"];
     if (
       columns.length !== expected.length ||
       expected.some((name, index) => columns[index]?.name !== name) ||
@@ -1257,17 +1260,18 @@ class SqliteLocalDb implements LocalDb {
     }
     if (!hasSyncKeyUniqueIndex) return true;
     const pending = await this.adapter.select<{
+      entity: string;
       sync_key: string;
       payload_json: string;
-    }>("SELECT sync_key, payload_json FROM sync_ops LIMIT 1");
+    }>("SELECT entity, sync_key, payload_json FROM sync_ops LIMIT 1");
     if (pending[0]) {
       try {
         const stored = StoredEntityStateSchema.parse(
           JSON.parse(pending[0].payload_json),
         );
         if (
-          encodeCanonicalEntityChangeSyncKey(stored.change) !==
-          pending[0].sync_key
+          stored.change.entity !== pending[0].entity ||
+          entitySyncKeyOfChange(stored.change) !== pending[0].sync_key
         ) {
           return true;
         }
@@ -1362,7 +1366,7 @@ class SqliteLocalDb implements LocalDb {
 
   private async loadPendingChanges(): Promise<void> {
     const rows = await this.adapter.select<RawPendingRow>(
-      `SELECT seq, sync_key, payload_json, recorded_at
+      `SELECT seq, entity, sync_key, payload_json, recorded_at
        FROM sync_ops ORDER BY seq ASC`,
     );
     this.pendingChanges = rows.map(pendingEntityChangeFromRow);
@@ -1376,7 +1380,7 @@ class SqliteLocalDb implements LocalDb {
     for (let offset = 0; offset < syncKeys.length; offset += 500) {
       const chunk = syncKeys.slice(offset, offset + 500);
       const selected = await this.adapter.select<RawPendingRow>(
-        `SELECT seq, sync_key, payload_json, recorded_at
+        `SELECT seq, entity, sync_key, payload_json, recorded_at
          FROM sync_ops WHERE sync_key IN (${chunk.map(() => "?").join(", ")})`,
         chunk,
       );
@@ -1426,7 +1430,7 @@ class SqliteLocalDb implements LocalDb {
     changes: readonly CanonicalEntityChange[],
   ): void {
     for (const change of changes) {
-      const syncKey = encodeCanonicalEntityChangeSyncKey(change);
+      const syncKey = entitySyncKeyOfChange(change);
       const cache = rowsFor(this.entityRows, change.entity);
       if (change.op === "delete") {
         cache.delete(syncKey);

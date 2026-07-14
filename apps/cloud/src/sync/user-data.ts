@@ -9,7 +9,8 @@ import {
   buildEntityDeleteStatement,
   buildEntityPutStatement,
   buildEntitySelectByKeyStatement,
-  encodeEntityRefSyncKey,
+  encodeEntitySyncKey,
+  entitySyncKeyOfChange,
   entityColumnForProperty,
   entityRefFromCanonicalChange,
   quoteSqlIdentifier,
@@ -38,12 +39,14 @@ const SERVER_GENERATION_KEY = "sync_generation";
 interface SyncOpRow {
   [key: string]: SqlStorageValue;
   seq: number;
+  entity: string;
   sync_key: string;
   payload_json: string;
   recorded_at: string;
 }
 
 interface EncodedEntityState {
+  entity: SyncEntityName;
   syncKey: string;
   payloadJson: string;
   payloadBytes: number;
@@ -393,9 +396,7 @@ function encodeEntityChange(
   change: CanonicalEntityChange,
 ): EncodedEntityState {
   const canonical = CanonicalEntityChangeSchema.parse(change);
-  const syncKey = encodeEntityRefSyncKey(
-    entityRefFromCanonicalChange(canonical),
-  );
+  const syncKey = entitySyncKeyOfChange(canonical);
   const payloadJson = JSON.stringify(canonical);
   const payloadBytes = utf8Bytes(payloadJson);
   if (payloadBytes > MAX_SERVER_CANONICAL_PAYLOAD_BYTES) {
@@ -405,7 +406,7 @@ function encodeEntityChange(
         `${MAX_SERVER_CANONICAL_PAYLOAD_BYTES} bytes`,
     );
   }
-  return { syncKey, payloadJson, payloadBytes };
+  return { entity: canonical.entity, syncKey, payloadJson, payloadBytes };
 }
 
 export async function executeEntityPush(params: {
@@ -459,7 +460,7 @@ export async function pullEntityChanges(params: {
     let lastRecordedAt: string | null = null;
     let hasMore = false;
     const cursor = sql.exec<SyncOpRow>(
-      `SELECT seq, sync_key, payload_json, recorded_at
+      `SELECT seq, entity, sync_key, payload_json, recorded_at
        FROM sync_ops
        WHERE seq > ? AND seq <= ?
        ORDER BY seq ASC`,
@@ -474,13 +475,13 @@ export async function pullEntityChanges(params: {
       const change = CanonicalEntityChangeSchema.parse(
         JSON.parse(row.payload_json),
       );
-      const derivedKey = encodeEntityRefSyncKey(
-        entityRefFromCanonicalChange(change),
-      );
-      if (derivedKey !== row.sync_key) {
+      if (
+        change.entity !== row.entity ||
+        entitySyncKeyOfChange(change) !== row.sync_key
+      ) {
         throw new Error("sync_ops row has a mismatched sync_key");
       }
-      if (seenKeys.has(derivedKey)) {
+      if (seenKeys.has(row.sync_key)) {
         throw new Error("sync pull page contains a duplicate entity key");
       }
       const encodedBytes = utf8Bytes(JSON.stringify({ seq: row.seq, change }));
@@ -500,7 +501,7 @@ export async function pullEntityChanges(params: {
         hasMore = true;
         break;
       }
-      seenKeys.add(derivedKey);
+      seenKeys.add(row.sync_key);
       changes.push({ seq: row.seq, change });
       bytes += encodedBytes;
       lastRecordedAt = row.recorded_at;
@@ -551,12 +552,13 @@ function writeEntityState(
   recordedAt: string,
 ): void {
   sql.exec(
-    `INSERT INTO sync_ops (sync_key, payload_json, recorded_at)
-     VALUES (?, ?, ?)
+    `INSERT INTO sync_ops (entity, sync_key, payload_json, recorded_at)
+     VALUES (?, ?, ?, ?)
      ON CONFLICT(sync_key) DO UPDATE SET
        seq = excluded.seq,
        payload_json = excluded.payload_json,
        recorded_at = excluded.recorded_at`,
+    entry.entity,
     entry.syncKey,
     entry.payloadJson,
     recordedAt,
@@ -573,7 +575,7 @@ export async function withEntitySyncTransaction<T>(params: {
     const affected = new Map<string, SyncEntityRef>();
     const record = (rawRef: SyncEntityRef) => {
       const ref = SyncEntityRefSchema.parse(rawRef);
-      affected.set(encodeEntityRefSyncKey(ref), ref);
+      affected.set(encodeEntitySyncKey(ref), ref);
     };
     const recorder: EntitySyncRecorder = {
       record,

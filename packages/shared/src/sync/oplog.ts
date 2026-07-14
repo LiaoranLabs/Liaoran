@@ -161,7 +161,7 @@ export const EntityPushRequestSchema = z
   .strict()
   .refine(
     (request) =>
-      new Set(request.changes.map(encodeCanonicalEntityChangeSyncKey)).size ===
+      new Set(request.changes.map(entitySyncKeyOfChange)).size ===
       request.changes.length,
     "Push changes must have unique entity keys",
   );
@@ -212,7 +212,7 @@ export const EntityPullDiffResponseSchema = z
         });
       }
       previousSeq = item.seq;
-      const key = encodeCanonicalEntityChangeSyncKey(item.change);
+      const key = entitySyncKeyOfChange(item.change);
       if (entityKeys.has(key)) {
         context.addIssue({
           code: "custom",
@@ -256,10 +256,19 @@ export const EntityPullResultSchema = z.union([
 ]);
 export type EntityPullResult = z.infer<typeof EntityPullResultSchema>;
 
+// Sync keys are `${entity}/${...keyParts}` joined with this separator. The
+// entity prefix keeps the key globally unique on its own (entity names are
+// fixed identifiers without "/"), and every key part except the last must not
+// contain the separator, so composite keys split unambiguously from the left
+// while the unrestricted user-provided part (a label name) stays last. The
+// sync_ops `entity` column is a denormalized copy for per-entity listing,
+// not part of the row identity.
+export const SYNC_KEY_SEPARATOR = "/";
+
 // Key encoding runs on every hot sync path (push prefixing, pull application,
 // server publication), so it validates ref shape directly instead of paying a
 // full Zod row validation. Boundary schemas remain the structural gate.
-export function encodeEntityRefSyncKey(ref: {
+export function encodeEntitySyncKey(ref: {
   entity: SyncEntityName;
   key: readonly string[];
 }): string {
@@ -268,12 +277,17 @@ export function encodeEntityRefSyncKey(ref: {
   if (ref.key.length !== expected.length) {
     throw new Error(`${ref.entity} requires ${expected.length} key part(s)`);
   }
-  for (const part of ref.key) {
+  for (const [index, part] of ref.key.entries()) {
     if (typeof part !== "string" || part.length === 0 || part.length > 255) {
       throw new Error(`${ref.entity} sync key parts must be 1-255 character strings`);
     }
+    if (index < ref.key.length - 1 && part.includes(SYNC_KEY_SEPARATOR)) {
+      throw new Error(
+        `${ref.entity} sync key part ${index} must not contain "${SYNC_KEY_SEPARATOR}"`,
+      );
+    }
   }
-  return JSON.stringify(["entity", ref.entity, ...ref.key]);
+  return [ref.entity, ...ref.key].join(SYNC_KEY_SEPARATOR);
 }
 
 export function entityRefFromCanonicalChange(
@@ -293,25 +307,29 @@ export function entityRefFromCanonicalChange(
   return { entity: change.entity, key } as SyncEntityRef;
 }
 
-export function encodeCanonicalEntityChangeSyncKey(
+export function entitySyncKeyOfChange(
   change: CanonicalEntityChange,
 ): string {
-  return encodeEntityRefSyncKey(entityRefFromCanonicalChange(change));
+  return encodeEntitySyncKey(entityRefFromCanonicalChange(change));
 }
 
 export function decodeEntitySyncKey(syncKey: string): SyncEntityRef {
-  const parsed = z
-    .tuple([
-      z.literal("entity"),
-      SyncEntityNameSchema,
-      EntityKeyPartSchema,
-    ])
-    .rest(EntityKeyPartSchema)
-    .parse(JSON.parse(syncKey));
-  return SyncEntityRefSchema.parse({
-    entity: parsed[1],
-    key: parsed.slice(2),
-  });
+  const prefixEnd = syncKey.indexOf(SYNC_KEY_SEPARATOR);
+  if (prefixEnd < 0) throw new Error("sync key is missing its entity prefix");
+  const entity = SyncEntityNameSchema.parse(syncKey.slice(0, prefixEnd));
+  const arity = SYNC_PRIMARY_KEYS[entity].length;
+  const key: string[] = [];
+  let rest = syncKey.slice(prefixEnd + SYNC_KEY_SEPARATOR.length);
+  for (let index = 0; index < arity - 1; index += 1) {
+    const separator = rest.indexOf(SYNC_KEY_SEPARATOR);
+    if (separator < 0) {
+      throw new Error(`${entity} sync key has too few parts`);
+    }
+    key.push(rest.slice(0, separator));
+    rest = rest.slice(separator + SYNC_KEY_SEPARATOR.length);
+  }
+  key.push(rest);
+  return SyncEntityRefSchema.parse({ entity, key });
 }
 
 export const SYNC_META_TABLE_DDL = [
@@ -323,6 +341,7 @@ export const SYNC_META_TABLE_DDL = [
 export const SYNC_OPS_TABLE_DDL = [
   "CREATE TABLE IF NOT EXISTS sync_ops (",
   "  seq INTEGER PRIMARY KEY AUTOINCREMENT,",
+  "  entity TEXT NOT NULL,",
   "  sync_key TEXT NOT NULL UNIQUE,",
   "  payload_json TEXT NOT NULL,",
   "  recorded_at TEXT NOT NULL",

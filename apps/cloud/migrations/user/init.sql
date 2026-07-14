@@ -241,6 +241,7 @@ VALUES ('sync_generation', lower(hex(randomblob(16))));
 --> statement-breakpoint
 CREATE TABLE `sync_ops` (
 	`seq` integer PRIMARY KEY AUTOINCREMENT,
+	`entity` text NOT NULL,
 	`sync_key` text NOT NULL UNIQUE,
 	`payload_json` text NOT NULL,
 	`recorded_at` text NOT NULL

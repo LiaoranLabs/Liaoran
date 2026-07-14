@@ -10,8 +10,8 @@ import {
   SYNC_META_TABLE_DDL,
   SYNC_OPS_TABLE_DDL,
   decodeEntitySyncKey,
-  encodeCanonicalEntityChangeSyncKey,
-  encodeEntityRefSyncKey,
+  encodeEntitySyncKey,
+  entitySyncKeyOfChange,
   type ProjectSyncRow,
   type SyncEntityRef,
 } from "./oplog.ts";
@@ -118,28 +118,36 @@ test("soft deletion is a put and no third entity operation exists", () => {
   );
 });
 
-test("entity sync keys are canonical JSON and collision-safe", () => {
-  const first: SyncEntityRef = {
-    entity: "task_labels",
-    key: ["a|b", "c"],
-  };
-  const second: SyncEntityRef = {
-    entity: "task_labels",
-    key: ["a", "b|c"],
-  };
-  const firstKey = encodeEntityRefSyncKey(first);
-  const secondKey = encodeEntityRefSyncKey(second);
-  assert.notEqual(firstKey, secondKey);
-  assert.deepEqual(decodeEntitySyncKey(firstKey), first);
-
+test("entity sync keys are entity-prefixed paths and collision-safe", () => {
+  // `${entity}/${...keyParts}`: globally unique on its own; the sync_ops
+  // entity column is a denormalized copy for per-entity listing only.
   const change = {
     op: "put",
     entity: "projects",
     row: projectRow(),
   } as const;
-  assert.equal(
-    encodeCanonicalEntityChangeSyncKey(change),
-    JSON.stringify(["entity", "projects", PROJECT_ID]),
+  assert.equal(entitySyncKeyOfChange(change), `projects/${PROJECT_ID}`);
+
+  // The separator may appear only in the last (unrestricted, user-provided)
+  // key part, so splitting from the left with the entity's known arity stays
+  // unambiguous.
+  const link: SyncEntityRef = {
+    entity: "task_labels",
+    key: [TASK_ID, "a/b"],
+  };
+  const linkKey = encodeEntitySyncKey(link);
+  assert.equal(linkKey, `task_labels/${TASK_ID}/a/b`);
+  assert.deepEqual(decodeEntitySyncKey(linkKey), link);
+  assert.deepEqual(decodeEntitySyncKey("labels/a/b"), {
+    entity: "labels",
+    key: ["a/b"],
+  });
+
+  // A separator in a non-final part would make the joined form ambiguous, so
+  // encoding rejects it outright.
+  assert.throws(
+    () => encodeEntitySyncKey({ entity: "task_labels", key: ["a/b", "c"] }),
+    /must not contain/,
   );
 });
 
@@ -261,6 +269,7 @@ test("an empty Pull page is the baseline confirmation envelope", () => {
 test("shared storage DDL has only the required sync access paths", () => {
   assert.match(SYNC_META_TABLE_DDL, /key TEXT PRIMARY KEY/);
   assert.match(SYNC_OPS_TABLE_DDL, /seq INTEGER PRIMARY KEY AUTOINCREMENT/);
+  assert.match(SYNC_OPS_TABLE_DDL, /entity TEXT NOT NULL/);
   assert.match(SYNC_OPS_TABLE_DDL, /sync_key TEXT NOT NULL UNIQUE/);
   assert.match(SYNC_OPS_TABLE_DDL, /recorded_at TEXT NOT NULL/);
   assert.doesNotMatch(SYNC_OPS_TABLE_DDL, /CREATE INDEX/i);

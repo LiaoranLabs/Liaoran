@@ -197,12 +197,12 @@ describe("latest-state entity sync", () => {
     };
     const count = await query.query(
       "SELECT COUNT(*) AS count FROM sync_ops WHERE sync_key = ?",
-      [JSON.stringify(["entity", "projects", projectId])],
+      [`projects/${projectId}`],
     );
     expect(count.rows).toEqual([[1]]);
     const payload = await query.query(
       "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
-      [JSON.stringify(["entity", "projects", projectId])],
+      [`projects/${projectId}`],
     );
     expect(JSON.parse(payload.rows[0]?.[0] as string)).toEqual(
       secondBody.changes[0]?.change,
@@ -293,7 +293,7 @@ describe("latest-state entity sync", () => {
     expect(stored.rows).toEqual([[0]]);
     const payload = await stub.query(
       "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
-      [JSON.stringify(["entity", "projects", projectId])],
+      [`projects/${projectId}`],
     );
     expect(JSON.parse(payload.rows[0]?.[0] as string)).toEqual({
       op: "delete",
@@ -521,7 +521,7 @@ describe("latest-state entity sync", () => {
 
     const stored = await stub.query(
       "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
-      [JSON.stringify(["entity", "projects", projectId])],
+      [`projects/${projectId}`],
     );
     const payloadJson = stored.rows[0]?.[0];
     expect(typeof payloadJson).toBe("string");
@@ -1246,7 +1246,7 @@ describe("latest-state entity sync", () => {
     expect(recreatedResponse.head).toBeGreaterThan(replayedDelete.head);
     const stored = await stub.query(
       "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
-      [JSON.stringify(["entity", "projects", projectId])],
+      [`projects/${projectId}`],
     );
     expect(JSON.parse(stored.rows[0]?.[0] as string)).toEqual(recreated);
 
