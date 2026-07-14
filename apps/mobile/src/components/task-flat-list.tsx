@@ -8,7 +8,6 @@ import {
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { type LucideIcon } from "lucide-react-native";
-import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo } from "react";
 import { FlatList, Platform, View, type ListRenderItem } from "react-native";
 import { isDefaultFilters, matchesAllFilters } from "../lib/task-filters";
@@ -92,12 +91,6 @@ export function TaskFlatList({
   const sectionsById = useMemo(
     () => new Map(searchSections.map((section) => [section.id, section])),
     [searchSections],
-  );
-
-  useFocusEffect(
-    useCallback(() => () => {
-      hiddenSearchRowList.forceHide();
-    }, [hiddenSearchRowList.forceHide]),
   );
 
   const { pendingId, queue, undo } = useUndoableDelete();

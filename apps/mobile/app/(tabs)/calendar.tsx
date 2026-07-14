@@ -12,7 +12,7 @@ import {
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { AlertTriangle, Plus } from "lucide-react-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
@@ -150,12 +150,6 @@ export default function Calendar() {
   const hiddenSearchRowList = useHiddenSearchRowList<
     SectionList<Task, DaySection> | FlatList<FlatReorderItem>
   >(filters.search.length > 0);
-  useFocusEffect(
-    useCallback(() => () => {
-      hiddenSearchRowList.forceHide();
-    }, [hiddenSearchRowList.forceHide]),
-  );
-
   const { pendingId, queue, undo } = useUndoableDelete();
 
   // Calendar pulls every task (status splits into overdue / windowed /

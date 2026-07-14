@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent } from "react-native";
 import {
@@ -126,6 +127,19 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     hideAppliedRef.current = false;
     hideSearchRow();
   }, [hideSearchRow]);
+
+  // Re-hide when the owning screen gains focus, not only when it blurs. On
+  // web a blurred tab screen is display:none, so blur-time scroll writes are
+  // dropped while hideApplied still flips true, leaving the empty search row
+  // visible on return. Focus is the moment the viewport is live again.
+  useFocusEffect(
+    useCallback(() => {
+      forceHide();
+      return () => {
+        forceHide();
+      };
+    }, [forceHide]),
+  );
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {

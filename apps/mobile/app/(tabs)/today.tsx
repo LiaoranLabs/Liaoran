@@ -1,4 +1,3 @@
-import { useFocusEffect } from "expo-router";
 import {
   getSectionFilterProjectId,
   groupOverdueVsToday,
@@ -142,12 +141,6 @@ export default function Today() {
   const sectionsById = useMemo(
     () => new Map(allSections.map((section) => [section.id, section])),
     [allSections],
-  );
-
-  useFocusEffect(
-    useCallback(() => () => {
-      hiddenSearchRowList.forceHide();
-    }, [hiddenSearchRowList.forceHide]),
   );
 
   const { pendingId, queue, undo } = useUndoableDelete();
