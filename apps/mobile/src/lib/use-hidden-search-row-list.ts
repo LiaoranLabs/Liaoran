@@ -131,11 +131,22 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
   // Re-hide when the owning screen gains focus, not only when it blurs. On
   // web a blurred tab screen is display:none, so blur-time scroll writes are
   // dropped while hideApplied still flips true, leaving the empty search row
-  // visible on return. Focus is the moment the viewport is live again.
+  // visible on return. Focus is the moment the viewport becomes live again —
+  // but only roughly: react-native-screens detaches inactive tab screens'
+  // native views, and a scroll command issued before the view re-attaches is
+  // silently dropped. Hiding is idempotent (re-scrolling to the same offset
+  // is invisible), so retry briefly until the view is real. The window stays
+  // short: a late retry would yank a user who already started scrolling.
   useFocusEffect(
     useCallback(() => {
       forceHide();
+      const retries = [50, 150].map((delay) =>
+        setTimeout(() => {
+          forceHide();
+        }, delay),
+      );
       return () => {
+        for (const retry of retries) clearTimeout(retry);
         forceHide();
       };
     }, [forceHide]),
@@ -144,8 +155,16 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
       const nextHeight = event.nativeEvent.layout.height;
+      // Keep the LARGEST height this list has ever laid out at. The keyboard
+      // squeezes the list (e.g. 643 -> 245), and the restoring layout event
+      // is dropped when it lands while the screen is detached (switching
+      // tabs with the keyboard up). A shrunken value would poison the
+      // compensation below — minHeight ends up smaller than the real
+      // viewport, short lists become unscrollable, and the hidden offset is
+      // clamped back to zero, revealing the empty search row. The app is
+      // portrait-locked, so the maximum is the true viewport height.
       setViewportHeight((current) =>
-        Math.abs(current - nextHeight) < 1 ? current : nextHeight,
+        nextHeight > current ? nextHeight : current,
       );
       forceHide();
     },
@@ -157,6 +176,9 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
       searchActive || viewportHeight <= 0
         ? undefined
         : {
+            // Guarantees the list can scroll at least SEARCH_ROW_HEIGHT even
+            // when its content is shorter than the viewport, so the hidden
+            // offset is always reachable.
             minHeight: viewportHeight + FILTERABLE_LIST_SEARCH_ROW_HEIGHT,
           },
     [searchActive, viewportHeight],
