@@ -73,6 +73,7 @@ import {
   TASK_STATUS_CLASSES,
   TONE_CLASSES,
 } from "../styles/themes/classes";
+import { InlineMarkdown } from "./inline-markdown";
 import { Icon as UiIcon } from "./ui/icon";
 import {
   createTaskRowSwipeActionCommitter,
@@ -1181,16 +1182,15 @@ export function TaskRow({
                         {t(STATUS_LABEL_KEYS[status])}
                       </Text>
                     </View>
-                    <Text
+                    <InlineMarkdown
+                      content={task.title}
                       className={
                         isClosed
                           ? "flex-1 text-muted-foreground text-lg leading-6 line-through"
                           : "flex-1 text-foreground text-lg leading-6"
                       }
                       numberOfLines={1}
-                    >
-                      {task.title}
-                    </Text>
+                    />
                     {showDateRepeatChip && (
                       <View className="shrink-0 flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1">
                         {rowDate && (
