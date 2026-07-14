@@ -127,8 +127,7 @@ export const tasks = sqliteTable("tasks", {
   blockedBy: text("blocked_by"),
   blocks: text("blocks"),
   orderNums: text("order_nums"),
-  // Physical agent_* columns added (and the legacy clarify_* columns
-  // from 0000_init dropped) by migration 0001.
+  // Physical agent review-state columns stored directly in the canonical row.
   agentLastRunId: text("agent_last_run_id"),
   agentLastTouchedAt: timestamp("agent_last_touched_at"),
   agentReviewedAt: timestamp("agent_reviewed_at"),

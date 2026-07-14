@@ -4,7 +4,7 @@ import type { SyncEntityName } from "@liaoran/shared";
 import * as userSchema from "../db/user/schema";
 import type { EntitySqlOperation } from "../sync/user-data";
 import type { UserDataManager } from "./user-data-manager";
-import { ensureUserDbCurrent } from "./user-migrations";
+import { ensureUserDbInitialized } from "./user-init";
 
 /**
  * Drizzle client typed against the per-user schema. Every service /
@@ -117,41 +117,39 @@ export async function runEntityWrite<Q extends SqliteBatchItem>(
   return result;
 }
 
-// Module-level cache of user DBs known to be migration-current within
-// this worker isolate. Survives across requests; cold-start cost is one
-// schema-version check per user per isolate.
+// Module-level cache of user DBs known to be initialized within this worker
+// isolate. Survives across requests; cold-start cost is one init-marker check
+// per user per isolate.
 //
 // ISOLATE-WIDE INVARIANT: this Set holds idempotent process-wide
 // knowledge ("the schema for this UserData id is at the latest version")
 // — it MUST NOT be keyed by anything request-scoped (userId, request
-// id, session). The only key is `userDataId`, and `ensureUserDbCurrent`
-// is idempotent at the SQL level (`INSERT OR IGNORE` against the
-// `_migrations` table), so a second isolate hitting the same DB just
-// re-confirms what's already there. Re-keying this off the request
-// would create the "Cannot perform I/O on behalf of a different
+// id, session). The only key is `userDataId`; a second isolate hitting the
+// same DB simply confirms the durable init marker. Re-keying this off the
+// request would create the "Cannot perform I/O on behalf of a different
 // request" footgun the Workers runtime warns about.
-const migratedDbs = new Set<string>();
-const migratingDbs = new Map<string, Promise<void>>();
+const initializedDbs = new Set<string>();
+const initializingDbs = new Map<string, Promise<void>>();
 
-async function ensureMigratedOnce(
+async function ensureInitializedOnce(
   userData: UserDataManager,
   userDataId: string,
 ): Promise<void> {
-  if (migratedDbs.has(userDataId)) return;
-  const existing = migratingDbs.get(userDataId);
+  if (initializedDbs.has(userDataId)) return;
+  const existing = initializingDbs.get(userDataId);
   if (existing) {
     await existing;
     return;
   }
-  const migration = ensureUserDbCurrent(userData, userDataId)
+  const initialization = ensureUserDbInitialized(userData, userDataId)
     .then(() => {
-      migratedDbs.add(userDataId);
+      initializedDbs.add(userDataId);
     })
     .finally(() => {
-      migratingDbs.delete(userDataId);
+      initializingDbs.delete(userDataId);
     });
-  migratingDbs.set(userDataId, migration);
-  await migration;
+  initializingDbs.set(userDataId, initialization);
+  await initialization;
 }
 
 function createUserDbForUserDataId(
@@ -168,7 +166,7 @@ export async function getUserDbByUserDataId(
   userData: UserDataManager,
   userDataId: string,
 ): Promise<UserDb> {
-  await ensureMigratedOnce(userData, userDataId);
+  await ensureInitializedOnce(userData, userDataId);
   return createUserDbForUserDataId(userData, userDataId);
 }
 

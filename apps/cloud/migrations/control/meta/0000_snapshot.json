@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9fa38236-60b5-4bef-9415-00fc600c8095",
+  "id": "812e104c-3daa-4cbd-8963-1eb33d23d4ea",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -325,6 +325,95 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "push_installation_owners": {
+      "name": "push_installation_owners",
+      "columns": {
+        "device_id": {
+          "name": "device_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "current_token": {
+          "name": "current_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "push_installation_owners_user_idx": {
+          "name": "push_installation_owners_user_idx",
+          "columns": [
+            "owner_user_id"
+          ],
+          "isUnique": false
+        },
+        "push_installation_owners_active_token_idx": {
+          "name": "push_installation_owners_active_token_idx",
+          "columns": [
+            "current_token"
+          ],
+          "isUnique": true,
+          "where": "\"push_installation_owners\".\"revoked_at\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "push_installation_owners_owner_user_id_user_id_fk": {
+          "name": "push_installation_owners_owner_user_id_user_id_fk",
+          "tableFrom": "push_installation_owners",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "session": {
       "name": "session",
       "columns": {
@@ -452,6 +541,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "do_id": {
+          "name": "do_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -472,6 +568,13 @@
           "name": "user_email_unique",
           "columns": [
             "email"
+          ],
+          "isUnique": true
+        },
+        "user_do_id_idx": {
+          "name": "user_do_id_idx",
+          "columns": [
+            "do_id"
           ],
           "isUnique": true
         }
@@ -513,8 +616,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "quota_override_json": {
-          "name": "quota_override_json",
+        "override_json": {
+          "name": "override_json",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

@@ -146,9 +146,8 @@ function readOrCreateSyncGeneration(sql: DurableSql): string {
   );
   if (stored) return SyncGenerationSchema.parse(stored.value);
 
-  // 0004 may already be marked applied in a running development store. Lazy
-  // creation upgrades those stores without changing schemaVersion or adding a
-  // second migration/protocol directory.
+  // A deliberate sync-state reset may remove the generation before the next
+  // Pull. Recreate it lazily without changing schemaVersion.
   const generation = SyncGenerationSchema.parse(createSyncGeneration());
   sql.exec(
     "INSERT INTO sync_meta (key, value) VALUES (?, ?)",
@@ -172,9 +171,9 @@ function readServerBaselineState(sql: DurableSql): ServerBaselineState {
     "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
     SERVER_BASELINE_STATE_KEY,
   );
-  // Existing stores upgraded from the pre-entity-oplog layout have business
-  // rows but no baseline marker. Missing therefore means "start", not
-  // "complete"; a fresh empty store reaches complete on its first Pull.
+  // init.sql and deliberate sync-state resets leave this marker absent.
+  // Missing therefore means "start", not "complete"; a fresh empty store
+  // reaches complete on its first Pull.
   if (!stored) return initialServerBaselineState();
 
   let value: unknown;

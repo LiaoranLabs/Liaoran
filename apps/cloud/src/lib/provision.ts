@@ -7,7 +7,7 @@ import type { UserDataManager } from "./user-data-manager";
 import { log } from "./log";
 import { DEFAULT_PERSONAS } from "./personas";
 import { createUserDbProxy } from "./user-db";
-import { ensureUserDbCurrent } from "./user-migrations";
+import { ensureUserDbInitialized } from "./user-init";
 
 export type ProvisionInput = {
   userId: string;
@@ -47,9 +47,8 @@ export async function provisionUser(
 
   await createDefaultFreeEntitlement(controlDb, input.userId, now);
 
-  // Apply the user schema via the migration runner so the UserData DO has
-  // a populated _migrations row from the start.
-  await ensureUserDbCurrent(userData, input.userId);
+  // Materialize the one fresh-database schema before seeding defaults.
+  await ensureUserDbInitialized(userData, input.userId);
 
   // Seed a Liaoran agent so a brand-new user has a teammate ready to
   // chat the moment they land in the app — matches the "team of one"

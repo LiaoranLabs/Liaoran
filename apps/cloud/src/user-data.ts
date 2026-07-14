@@ -9,7 +9,7 @@ import {
 } from "@liaoran/shared";
 import { errorMessage, log } from "./lib/log";
 import { createUserDbProxy, type UserDb } from "./lib/user-db";
-import { ensureUserSqlCurrent } from "./lib/user-migrations";
+import { ensureUserSqlInitialized } from "./lib/user-init";
 import {
   checkTaskReminderPushReceipts,
   sendTaskReminderPushNotifications,
@@ -199,9 +199,9 @@ export class UserData extends DurableObject<Env> {
     // Schema is provisioned lazily on the first real operation (query or
     // non-debug fetch calls ensureDataSql), not eagerly here.
     // Eager provisioning would resurrect a deleted orphan: deleteAll wipes
-    // _migrations, and merely re-instantiating the DO (e.g. the Inspect
-    // that confirms the delete) would recreate all tables from 0000_init.
-    // ensureUserSqlCurrent is synchronous and DO events are serialized, so
+    // the init marker, and merely re-instantiating the DO (e.g. the Inspect
+    // that confirms the delete) would recreate all tables from init.sql.
+    // ensureUserSqlInitialized is synchronous and DO events are serialized, so
     // the first request provisions before any interleaving.
   }
 
@@ -254,8 +254,8 @@ export class UserData extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    // Debug introspection must work even when the schema or migrations are
-    // broken, so it runs before ensureDataSql() and never mutates state.
+    // Debug introspection must work even when schema initialization is broken,
+    // so it runs before ensureDataSql() and never mutates state.
     if (request.method === "GET" && url.pathname === "/debug/status") {
       return this.handleDebugStatus();
     }
@@ -432,6 +432,9 @@ export class UserData extends DurableObject<Env> {
   }
 
   async alarm() {
+    // Fail closed on a pre-init store. Keep this outside the retry catch so an
+    // incompatible schema cannot rearm itself every minute indefinitely.
+    this.ensureDataSql();
     try {
       await this.fireDueReminders(new Date());
     } catch {
@@ -471,13 +474,13 @@ export class UserData extends DurableObject<Env> {
 
   private ensureDataSql(): void {
     if (this.dataSchemaReady) return;
-    ensureUserSqlCurrent(this.ctx.storage.sql);
+    ensureUserSqlInitialized(this.ctx.storage.sql);
     this.dataSchemaReady = true;
   }
 
   // Read-only snapshot of this user DO's storage for the backoffice
-  // debug tool: which tables exist, applied migration tags, latest sync head,
-  // and per-table row counts. Every probe is guarded so a half-migrated
+  // debug tool: which tables exist, the applied init tag, latest sync head,
+  // and per-table row counts. Every probe is guarded so a half-initialized
   // or empty DB reports what it can instead of throwing.
   private handleDebugStatus(): Response {
     const sql = this.ctx.storage.sql;

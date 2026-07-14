@@ -5,50 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1783094403000,
-      "tag": "0000_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1783157035988,
-      "tag": "0001_agent_review_columns",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1783172199097,
-      "tag": "0002_agent_review_repair",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1783440000000,
-      "tag": "0003_sandboxes",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1783908000000,
-      "tag": "0004_entity_sync",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1783970000000,
-      "tag": "0005_push_token_claim",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1783990052000,
-      "tag": "0006_canonical_sync_payload",
+      "when": 1783998938611,
+      "tag": "init",
       "breakpoints": true
     }
   ]

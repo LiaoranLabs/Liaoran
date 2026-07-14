@@ -27,7 +27,7 @@ describe("user DO debug tool", () => {
     const stub = env.UserData.get(env.UserData.idFromName(userId));
 
     // Seed a deterministic schema directly so the assertion holds
-    // regardless of the migration-runner state.
+    // regardless of the UserData initializer state.
     await runInDurableObject(stub, async (_instance, state) => {
       state.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS debug_probe (id TEXT PRIMARY KEY)",

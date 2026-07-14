@@ -66,6 +66,11 @@ pnpm --dir apps/cloud db:migrate:control:local
 pnpm dev
 ```
 
+The control command applies the single
+`apps/cloud/migrations/control/init.sql` schema to an empty local D1. It is an
+initializer, not an in-place upgrade path. If the control schema changes, stop
+the Worker and remove `apps/cloud/.wrangler/state` before applying it again.
+
 `pnpm dev` runs every workspace with a `dev` script through Turbo. The default
 local entry points are:
 
@@ -109,8 +114,6 @@ Cloud database and deploy commands are package-scoped to avoid ambiguous root
 aggregates:
 
 ```bash
-pnpm --dir apps/cloud db:generate:control
-pnpm --dir apps/cloud db:generate:user
 pnpm --dir apps/cloud db:migrate:control:local
 pnpm --dir apps/cloud db:migrate:control
 pnpm --dir apps/cloud run deploy
@@ -159,12 +162,22 @@ Pages or custom domain origins to the Worker `BETTER_AUTH_TRUSTED_ORIGINS`.
 ## Data Model Notes
 
 - `liaoran-control` D1 stores auth, sessions, billing subscriptions,
-  entitlements, usage snapshots, and provisioning metadata.
+  entitlements, usage snapshots, and provisioning metadata. A fresh database
+  is initialized from `apps/cloud/migrations/control/init.sql`; an existing
+  control database is never upgraded in place.
 - User-owned product data lives in each user's `UserData` Durable Object SQLite
-  store. User schema changes are applied by
-  `apps/cloud/src/lib/user-migrations.ts`.
+  store. Fresh stores are initialized once from
+  `apps/cloud/migrations/user/init.sql`; existing stores are never upgraded in
+  place.
 - Project workspace files live in R2-backed user workspaces and are exposed to
   agents through the Cloud runtime.
+
+Control-schema changes require a maintenance cutover: block traffic, wipe or
+recreate the control D1, apply `init.sql`, deploy the matching Worker, and then
+restore traffic. This deliberately deletes users, accounts, sessions,
+entitlements, billing state and webhook history, usage snapshots, push-device
+ownership, and provisioning metadata. Recreating the D1 also requires updating
+its `database_id` in `apps/cloud/wrangler.jsonc`.
 
 ## Development Conventions
 

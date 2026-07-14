@@ -5,43 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1778053539548,
-      "tag": "0000_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1783075737793,
-      "tag": "0001_round_mercury",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1783285423739,
-      "tag": "0002_brown_thunderbolts",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1783441000000,
-      "tag": "0003_drop_sandboxes",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1783777356886,
-      "tag": "0004_rename_override_json",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1783970086165,
-      "tag": "0005_abandoned_the_leader",
+      "when": 1784005576580,
+      "tag": "init",
       "breakpoints": true
     }
   ]
