@@ -21,7 +21,10 @@ let requestGateSnapshot = getApiRequestGateSnapshot();
 
 function handleMessage(msg: WsServerMessage) {
   if (msg.type === "sync.changed") {
-    offlineRuntime.reconcile({ remoteHead: msg.head });
+    offlineRuntime.reconcile({
+      remoteHead: msg.head,
+      generation: msg.generation,
+    });
   }
 
   // Mobile-only: any agent.* event (queued, started, completed, failed)

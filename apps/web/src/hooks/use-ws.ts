@@ -112,7 +112,10 @@ function maybeToastAgentFailure(msg: WsServerMessage) {
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
   maybeToastAgentFailure(msg);
   if (msg.type === "sync.changed") {
-    offlineRuntime.reconcile({ remoteHead: msg.head });
+    offlineRuntime.reconcile({
+      remoteHead: msg.head,
+      generation: msg.generation,
+    });
   }
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }

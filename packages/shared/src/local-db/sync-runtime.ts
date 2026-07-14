@@ -26,7 +26,7 @@ export interface LocalFirstSyncRuntime {
   ): Promise<CanonicalEntityChange[]>;
   requestDrain(): void;
   drain(): Promise<void>;
-  reconcile(options?: { remoteHead?: number }): void;
+  reconcile(options?: { remoteHead?: number; generation?: string }): void;
   notifyWsConnected(): void;
   start(): Promise<void>;
   stop(): void;
@@ -529,10 +529,21 @@ export function createLocalFirstSyncRuntime({
       void requestReconciliation();
     },
     drain: requestReconciliation,
-    reconcile(_options) {
-      // A numeric head cannot identify a reset sync_ops generation. Even an
-      // equal remote head must Pull once so the required generation marker is
-      // compared before any diff can be applied.
+    reconcile(options) {
+      // A converged client may skip the Pull only when the poke proves both
+      // the head AND the sync_ops generation match its local replica. A head
+      // without a generation cannot identify a reset lineage, so it always
+      // Pulls; every WS reconnect greeting would otherwise be a blind GET.
+      if (
+        options?.remoteHead !== undefined &&
+        options.generation !== undefined &&
+        db.getPendingChanges().length === 0 &&
+        !db.isBootstrapRequired() &&
+        db.getWatermark() >= options.remoteHead &&
+        db.getGeneration() === options.generation
+      ) {
+        return;
+      }
       void requestReconciliation();
     },
     notifyWsConnected() {
@@ -542,7 +553,15 @@ export function createLocalFirstSyncRuntime({
       if (started) return;
       started = true;
       runtimeEpoch += 1;
-      await db.restore();
+      try {
+        await db.restore();
+      } catch (error) {
+        // A runtime whose replica never opened must not stay marked as
+        // running: pokes and retries would otherwise drive an endless
+        // pull-and-fail loop against a database that cannot open.
+        started = false;
+        throw error;
+      }
       updateStatus({
         pendingCount: db.getPendingChanges().length,
         upgradeRequired: false,

@@ -23,6 +23,7 @@ import {
   executeUserSql,
   getEntitySyncHead,
   pullEntityChanges,
+  readOrCreateSyncGeneration,
   type EntitySqlOperation,
 } from "./sync/user-data";
 
@@ -296,13 +297,15 @@ export class UserData extends DurableObject<Env> {
     // Hibernation: ctx.acceptWebSocket persists the socket across
     // DO sleep/wake cycles. webSocketMessage/Close fire on wakeup.
     this.ctx.acceptWebSocket(server);
-    // Send the authoritative head on every connection. Reconnecting clients
-    // can use the normal remote-head guard instead of issuing a blind Pull.
+    // Send the authoritative head and generation on every connection.
+    // Reconnecting clients that already match both skip the blind Pull; a
+    // generation mismatch still forces one so lineage resets are detected.
     server.send(
       JSON.stringify({
         type: "sync.changed",
         head: getEntitySyncHead(this.ctx.storage.sql),
         opCount: 0,
+        generation: readOrCreateSyncGeneration(this.ctx.storage.sql),
       }),
     );
     return new Response(null, { status: 101, webSocket: client });
@@ -657,7 +660,12 @@ export class UserData extends DurableObject<Env> {
   }
 
   private fanoutSyncChanged(head: number, opCount: number) {
-    const body = JSON.stringify({ type: "sync.changed", head, opCount });
+    const body = JSON.stringify({
+      type: "sync.changed",
+      head,
+      opCount,
+      generation: readOrCreateSyncGeneration(this.ctx.storage.sql),
+    });
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(body);

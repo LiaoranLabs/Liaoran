@@ -221,7 +221,14 @@ async function activateOfflineOwner(params: {
 }): Promise<boolean> {
   return enqueueAuthSideEffect(async () => {
     if (!isCurrentAuthTransition(params.generation)) return false;
-    await bindOfflineUser(params.owner.userId);
+    try {
+      await bindOfflineUser(params.owner.userId);
+    } catch {
+      // The account is verified; a replica that cannot open (for example the
+      // web OPFS pool is owned by another tab) degrades to online-only mode
+      // instead of failing the sign-in and bouncing the user to /login.
+      return isCurrentAuthTransition(params.generation);
+    }
     if (!isCurrentAuthTransition(params.generation)) return false;
     clearableSuspendedOwner = null;
     return true;

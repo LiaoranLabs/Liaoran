@@ -14,7 +14,7 @@ test("mobile websocket invalidates notifications on notification events", () => 
 test("only head-bearing sync.changed events trigger entity reconciliation", () => {
   assert.match(
     source,
-    /msg\.type === "sync\.changed"[\s\S]*?reconcile\(\{ remoteHead: msg\.head \}\)/,
+    /msg\.type === "sync\.changed"[\s\S]*?reconcile\(\{\s*remoteHead: msg\.head,\s*generation: msg\.generation,\s*\}\)/,
   );
   assert.doesNotMatch(source, /SYNC_EVENT_PREFIXES|shouldPullSync/);
   assert.doesNotMatch(source, /offlineRuntime\.reconcile\(\);/);

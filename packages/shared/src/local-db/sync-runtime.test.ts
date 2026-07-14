@@ -1034,3 +1034,65 @@ test("Push prefixes respect the encoded one-megabyte request limit", async () =>
   runtime.stop();
   await db.close();
 });
+
+test("a poke matching head and generation skips the Pull; mismatches Pull", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  await markBootstrapped(db);
+  let gets = 0;
+  const api = createApi({
+    async get() {
+      gets += 1;
+      return { mode: "diff", head: 0, nextSince: 0, changes: [] };
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+  await runtime.start();
+  const settled = gets;
+
+  // Same head + same generation: a WS reconnect greeting must not Pull.
+  runtime.reconcile({ remoteHead: 0, generation: GENERATION_A });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(gets, settled);
+
+  // A generation-less poke cannot prove the lineage; it must Pull.
+  runtime.reconcile({ remoteHead: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(gets, settled + 1);
+
+  // A different generation must Pull even at an equal head.
+  runtime.reconcile({ remoteHead: 0, generation: GENERATION_B });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(gets, settled + 2);
+
+  // A higher head must Pull even when the generation matches.
+  runtime.reconcile({ remoteHead: 5, generation: GENERATION_A });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(gets, settled + 3);
+
+  runtime.stop();
+  await db.close();
+});
+
+test("a failed restore rolls the runtime back so pokes cannot pull", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  db.restore = async () => {
+    throw new Error("Error: sqlite3_open_v2");
+  };
+  let gets = 0;
+  const api = createApi({
+    async get() {
+      gets += 1;
+      return { mode: "diff", head: 0, nextSince: 0, changes: [] };
+    },
+  });
+  const runtime = createLocalFirstSyncRuntime({ api, db });
+
+  await assert.rejects(() => runtime.start(), /sqlite3_open_v2/);
+
+  runtime.reconcile({ remoteHead: 8, generation: GENERATION_B });
+  runtime.reconcile();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(gets, 0);
+  runtime.stop();
+});

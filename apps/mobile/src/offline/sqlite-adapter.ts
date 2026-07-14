@@ -4,6 +4,7 @@ import type {
   LocalSqliteAdapter,
 } from "@liaoran/shared";
 import * as SQLite from "expo-sqlite";
+import { Platform } from "react-native";
 
 type DatabaseName = string | (() => string);
 
@@ -15,6 +16,16 @@ function resolveName(name: DatabaseName): string {
   return typeof name === "function" ? name() : name;
 }
 
+// expo-sqlite's web backend stores every SQLite file in a fixed six-slot
+// OPFS pool per origin (wa-sqlite AccessHandlePoolVFS) and never grows it.
+// Rollback journals and temporary trees must therefore live in memory, or
+// write transactions start failing with SQLITE_CANTOPEN ("cannot create
+// file") as soon as a few database files occupy the pool. The replica is
+// rebuildable from bootstrap, so the weaker crash durability of a memory
+// journal is acceptable here.
+const WEB_POOL_PRAGMAS =
+  "PRAGMA journal_mode = MEMORY; PRAGMA temp_store = MEMORY;";
+
 export function createExpoSqliteAdapter(params: {
   databaseName: DatabaseName;
 }): ExpoSqliteAdapter {
@@ -25,7 +36,32 @@ export function createExpoSqliteAdapter(params: {
     const nextName = resolveName(params.databaseName);
     if (db && currentName === nextName) return db;
     await db?.closeAsync?.();
-    db = await SQLite.openDatabaseAsync(nextName);
+    db = null;
+    let next: SQLite.SQLiteDatabase;
+    try {
+      next = await SQLite.openDatabaseAsync(nextName);
+    } catch (error) {
+      // Web OPFS can be unavailable outright (insecure origins have no
+      // navigator.storage.getDirectory) or unusable (pool held by another
+      // context / out of pool slots). The replica is rebuilt from bootstrap
+      // anyway, so fall back to a session-scoped in-memory database instead
+      // of leaving the app without any local data layer.
+      if (Platform.OS !== "web") throw error;
+      console.warn(
+        "[liaoran-sync] persistent OPFS database unavailable; using a non-persistent in-memory replica for this session",
+        error instanceof Error ? error.message : String(error),
+      );
+      next = await SQLite.openDatabaseAsync(":memory:");
+    }
+    if (Platform.OS === "web") {
+      try {
+        await next.execAsync(WEB_POOL_PRAGMAS);
+      } catch (error) {
+        await next.closeAsync?.().catch(() => undefined);
+        throw error;
+      }
+    }
+    db = next;
     currentName = nextName;
     return db;
   }
@@ -72,4 +108,43 @@ export function createExpoSqliteAdapter(params: {
       currentName = "";
     },
   };
+}
+
+const REPLICA_REGISTRY_KEY = "liaoran-replica-db-registry";
+
+function replicaRegistryStorage(): Storage | null {
+  return (globalThis as { localStorage?: Storage }).localStorage ?? null;
+}
+
+/**
+ * Web only: deletes every replica database this origin ever created except
+ * the current one. The six-slot OPFS pool never grows, so each stale
+ * per-user or per-version file permanently consumes a slot until the pool
+ * is full and every write transaction fails.
+ */
+export async function retainOnlyReplicaDatabase(
+  currentName: string,
+): Promise<void> {
+  if (Platform.OS !== "web") return;
+  const storage = replicaRegistryStorage();
+  if (!storage) return;
+  let names: unknown = [];
+  try {
+    names = JSON.parse(storage.getItem(REPLICA_REGISTRY_KEY) ?? "[]");
+  } catch {
+    names = [];
+  }
+  const known = Array.isArray(names)
+    ? names.filter((name): name is string => typeof name === "string")
+    : [];
+  for (const name of known) {
+    if (name === currentName) continue;
+    await SQLite.deleteDatabaseAsync(name).catch(() => undefined);
+  }
+  try {
+    storage.setItem(REPLICA_REGISTRY_KEY, JSON.stringify([currentName]));
+  } catch {
+    // Registry persistence is best-effort; worst case a stale name is
+    // retried on the next bind.
+  }
 }

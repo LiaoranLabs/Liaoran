@@ -138,7 +138,7 @@ function createSyncGeneration(): string {
   return crypto.randomUUID().replaceAll("-", "").toLowerCase();
 }
 
-function readOrCreateSyncGeneration(sql: DurableSql): string {
+export function readOrCreateSyncGeneration(sql: DurableSql): string {
   const stored = first<{ value: string }>(
     sql,
     "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",

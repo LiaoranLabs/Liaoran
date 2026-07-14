@@ -17,7 +17,39 @@ function deferred() {
   return { promise, resolve: resolvePromise, reject: rejectPromise };
 }
 
-function loadRuntime(startAttempts) {
+// Minimal navigator.locks: request() resolves when the callback's returned
+// promise settles; a held lock defers queued requests until release().
+function fakeWebLocks(initiallyHeld) {
+  const state = { held: initiallyHeld, queue: [] };
+  function grant(callback) {
+    state.held = true;
+    return Promise.resolve(callback({ name: "lock" })).finally(() => {
+      state.held = false;
+      const next = state.queue.shift();
+      if (next) next();
+    });
+  }
+  return {
+    release() {
+      state.held = false;
+      const next = state.queue.shift();
+      if (next) next();
+    },
+    locks: {
+      request(_name, options, callback) {
+        if (!state.held) return grant(callback);
+        if (options && options.ifAvailable) {
+          return Promise.resolve(callback(null));
+        }
+        return new Promise((resolve) => {
+          state.queue.push(() => resolve(grant(callback)));
+        });
+      },
+    },
+  };
+}
+
+function loadRuntime(startAttempts, extraGlobals = {}) {
   const source = readFileSync(resolve(mobileRoot, "src/offline/runtime.ts"), "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -51,6 +83,7 @@ function loadRuntime(startAttempts) {
   vm.runInNewContext(
     outputText,
     {
+      ...extraGlobals,
       clearInterval: () => undefined,
       setInterval: () => 1,
       module: mod,
@@ -74,7 +107,10 @@ function loadRuntime(startAttempts) {
         }
         if (request === "../api/client") return { api: {} };
         if (request === "./sqlite-adapter") {
-          return { createExpoSqliteAdapter: () => ({}) };
+          return {
+            createExpoSqliteAdapter: () => ({}),
+            retainOnlyReplicaDatabase: async () => undefined,
+          };
         }
         return require(request);
       },
@@ -85,7 +121,7 @@ function loadRuntime(startAttempts) {
 }
 
 async function flush() {
-  for (let index = 0; index < 6; index += 1) await Promise.resolve();
+  for (let index = 0; index < 16; index += 1) await Promise.resolve();
 }
 
 test("a stale boot completion cannot stop the remounted runtime", async () => {
@@ -130,4 +166,44 @@ test("a stale boot failure cannot clear the newer boot promise", async () => {
 
   second.resolve();
   await remounted;
+});
+
+test("boot acquires the web replica lock and starts normally", async () => {
+  const attempt = deferred();
+  const { locks } = fakeWebLocks(false);
+  const runtime = loadRuntime([attempt], { navigator: { locks } });
+
+  const binding = runtime.bindOfflineUser("user-A");
+  await flush();
+  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 1);
+  attempt.resolve();
+  await binding;
+});
+
+test("a tab that does not own the replica lock stays online-only", async () => {
+  const { locks } = fakeWebLocks(true);
+  const runtime = loadRuntime([], { navigator: { locks } });
+
+  await assert.rejects(
+    runtime.bindOfflineUser("user-A"),
+    /owned by another tab/,
+  );
+  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 0);
+});
+
+test("a queued tab boots its replica when the owner releases the lock", async () => {
+  const attempt = deferred();
+  const owner = fakeWebLocks(true);
+  const runtime = loadRuntime([attempt], { navigator: { locks: owner.locks } });
+
+  await assert.rejects(
+    runtime.bindOfflineUser("user-A"),
+    /owned by another tab/,
+  );
+
+  owner.release();
+  await flush();
+  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 1);
+  attempt.resolve();
+  await flush();
 });

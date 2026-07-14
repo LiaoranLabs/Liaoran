@@ -13,7 +13,9 @@ export type WsClientMessage =
 
 // Server → Client
 export type WsServerMessage =
-  | { type: "sync.changed"; head: number; opCount: number }
+  // `generation` identifies the server sync_ops lineage; a client at the same
+  // head can skip pulling only when the generation also matches.
+  | { type: "sync.changed"; head: number; opCount: number; generation?: string }
   | { type: "task.created"; task: Task }
   | { type: "task.updated"; task: Partial<Task> & { id: string } }
   | {
