@@ -3,7 +3,7 @@ import {
   createLocalFirstSyncRuntime,
 } from "@liaoran/shared";
 import { File, Paths } from "expo-file-system";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { api } from "../api/client";
 import {
@@ -281,6 +281,16 @@ export async function exportOfflineSqlite(): Promise<{
   await localDb.flush();
   const bytes = await sqliteAdapter.exportDatabase();
   const filename = localDbName(activeUserId);
+  if (Platform.OS === "web") {
+    // expo-file-system has no web implementation; hand back an object URL
+    // the caller downloads through the browser instead of sharing a file.
+    const blob = new Blob([bytes as BlobPart], { type: SQLITE_MIME_TYPE });
+    return {
+      filename,
+      mimeType: SQLITE_MIME_TYPE,
+      uri: URL.createObjectURL(blob),
+    };
+  }
   const file = new File(Paths.cache, filename);
   file.create({ intermediates: true, overwrite: true });
   file.write(bytes);

@@ -21,8 +21,8 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -31,6 +31,7 @@ import {
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { signOutAndClearLocalSession } from "../../src/auth/session";
+import { confirmDestructive, showAlert } from "../../src/lib/alerts";
 import { APP_VERSION } from "../../src/lib/app-version";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
@@ -228,7 +229,7 @@ export default function Settings() {
       await resyncOfflineData();
       await qc.invalidateQueries();
     } catch {
-      Alert.alert(t("settings.sync.title"), t("settings.sync.resyncFailed"));
+      showAlert(t("settings.sync.title"), t("settings.sync.resyncFailed"));
     } finally {
       setIsResyncing(false);
     }
@@ -237,8 +238,19 @@ export default function Settings() {
   async function runExportSqlite() {
     setIsExporting(true);
     try {
+      if (Platform.OS === "web") {
+        // No expo-sharing on web: download the serialized database through
+        // the browser instead.
+        const result = await exportOfflineSqlite();
+        const anchor = document.createElement("a");
+        anchor.href = result.uri;
+        anchor.download = result.filename;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(result.uri), 60_000);
+        return;
+      }
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert(
+        showAlert(
           t("settings.sync.export"),
           t("settings.sync.exportUnavailable"),
         );
@@ -250,21 +262,20 @@ export default function Settings() {
         dialogTitle: result.filename,
       });
     } catch {
-      Alert.alert(t("settings.sync.export"), t("settings.sync.exportFailed"));
+      showAlert(t("settings.sync.export"), t("settings.sync.exportFailed"));
     } finally {
       setIsExporting(false);
     }
   }
 
   function confirmResync() {
-    Alert.alert(t("settings.sync.resync"), t("settings.sync.resyncConfirm"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("settings.sync.resync"),
-        style: "destructive",
-        onPress: () => void runResync(),
-      },
-    ]);
+    confirmDestructive({
+      title: t("settings.sync.resync"),
+      message: t("settings.sync.resyncConfirm"),
+      confirmLabel: t("settings.sync.resync"),
+      cancelLabel: t("common.cancel"),
+      onConfirm: () => void runResync(),
+    });
   }
 
   return (
