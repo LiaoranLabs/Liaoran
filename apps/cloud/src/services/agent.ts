@@ -31,8 +31,17 @@ export function parseBotConfig(
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed as BotConfig;
-    return null;
+    if (!parsed || typeof parsed !== "object") return null;
+    // Runtime selection is controlled exclusively by AI_PROVIDER; strip
+    // historical per-agent bindings here so stored rows can never surface
+    // them through any read or merge path.
+    const {
+      provider: _provider,
+      model: _model,
+      ollamaBaseUrl: _ollamaBaseUrl,
+      ...config
+    } = parsed as BotConfig;
+    return config;
   } catch {
     return null;
   }
@@ -180,14 +189,9 @@ export async function getAgentUser(db: Db, agentId: string) {
 
 export interface CreateAgentParams {
   name: string;
-  // Provider/model may be absent — agent starts unbound until the user
-  // wires up an AI provider in Settings.
-  provider?: string;
-  model?: string;
   persona: string;
   systemPrompt: string;
   tools: string[];
-  ollamaBaseUrl?: string;
   thinkingLevel?: string;
 }
 
@@ -198,9 +202,6 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
     persona: params.persona,
     systemPrompt: params.systemPrompt,
     tools: params.tools,
-    ...(params.provider ? { provider: params.provider } : {}),
-    ...(params.model ? { model: params.model } : {}),
-    ...(params.ollamaBaseUrl ? { ollamaBaseUrl: params.ollamaBaseUrl } : {}),
     ...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
   };
   const normalizedConfig =
@@ -230,9 +231,6 @@ export interface UpdateAgentParams {
   persona?: string;
   systemPrompt?: string;
   tools?: string[];
-  provider?: string;
-  model?: string;
-  ollamaBaseUrl?: string;
   thinkingLevel?: string;
 }
 
@@ -253,11 +251,6 @@ export async function updateAgent(
       ? { systemPrompt: params.systemPrompt }
       : {}),
     ...(params.tools !== undefined ? { tools: params.tools } : {}),
-    ...(params.provider !== undefined ? { provider: params.provider } : {}),
-    ...(params.model !== undefined ? { model: params.model } : {}),
-    ...(params.ollamaBaseUrl !== undefined
-      ? { ollamaBaseUrl: params.ollamaBaseUrl }
-      : {}),
     ...(params.thinkingLevel !== undefined
       ? { thinkingLevel: params.thinkingLevel }
       : {}),

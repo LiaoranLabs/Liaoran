@@ -215,7 +215,9 @@ export function TaskDetailDialog() {
   // the animation and must see the *latest* id (the user may have reopened
   // a different task meanwhile) rather than a stale closure value.
   const taskDetailIdRef = useRef(taskDetailId);
-  taskDetailIdRef.current = taskDetailId;
+  useEffect(() => {
+    taskDetailIdRef.current = taskDetailId;
+  }, [taskDetailId]);
 
   function closeWithRetainedBody() {
     if (taskDetailId) setRetainedTaskDetailId(taskDetailId);
@@ -1520,8 +1522,6 @@ function LiaoranSetupWizard({
         persona: "liaoran",
         systemPrompt: cfg?.systemPrompt || gtdPreset?.systemPrompt || "",
         tools: cfg?.tools?.length ? cfg.tools : (gtdPreset?.tools ?? []),
-        provider: cfg?.provider,
-        model: cfg?.model,
       },
       {
         onSuccess: () => handleSetupOpenChange(false),

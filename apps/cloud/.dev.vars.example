@@ -72,6 +72,12 @@ APPLE_PRIVATE_KEY=
 # Object operations. User data does not use the Cloudflare D1 REST API.
 # CF_API_TOKEN=
 
+# --- AI provider (required for agent runs) ---
+# This deployment-level JSON is the only provider/model configuration. Users
+# cannot override it. For an OpenAI-compatible endpoint, baseUrl is the full
+# API root including /v1; apiKey may be omitted for a no-auth local server.
+# AI_PROVIDER={"provider":"openai-compatible","model":"local-model","baseUrl":"http://host.docker.internal:8000/v1","apiKey":""}
+
 # --- SQL diagnostics (optional, default off) ---
 # Set to 1 only while investigating query fanout/frequency. Logs SQL shape,
 # db label, query hash, counts, and timings; parameter values are not logged.

@@ -1,10 +1,8 @@
-import type { BotConfig } from "@liaoran/shared";
 import { useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
-  Cpu,
   Server,
   Tag,
   Wrench,
@@ -20,8 +18,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ModelPickerSheet } from "../../src/components/model-picker-sheet";
-import { ProviderPickerSheet } from "../../src/components/provider-picker-sheet";
 import { ToolsPickerSheet } from "../../src/components/tools-picker-sheet";
 import {
   useAgents,
@@ -43,7 +39,8 @@ export default function AgentForm() {
   const agent = isCreate ? undefined : agents.find((a) => a.id === id);
 
   const { data: personas = [] } = usePersonas();
-  const { data: aiDefault } = useAiProviderDefault();
+  const { data: aiDefault, isLoading: aiDefaultLoading } =
+    useAiProviderDefault();
   const create = useCreateAgent();
   const update = useUpdateAgent();
   const isPending = isCreate ? create.isPending : update.isPending;
@@ -60,21 +57,13 @@ export default function AgentForm() {
   const [persona, setPersona] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [tools, setTools] = useState<string[]>([]);
-  const [provider, setProvider] = useState<string>("");
-  const [model, setModel] = useState<string>("");
-  // Same toggle web has — when the deploy has AI_PROVIDER, the agent
-  // can either inherit it (provider/model = "") or override it.
-  const [customizeProvider, setCustomizeProvider] = useState(false);
   const [presetKey, setPresetKey] = useState<string>("");
   const [promptOpen, setPromptOpen] = useState(false);
 
-  const [providerSheetOpen, setProviderSheetOpen] = useState(false);
-  const [modelSheetOpen, setModelSheetOpen] = useState(false);
   const [toolsSheetOpen, setToolsSheetOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Initial-hydrate from the loaded agent (edit mode) or a clean slate
-  // (create). Wait for aiDefault before deciding the customize-toggle.
+  // Initial-hydrate from the loaded agent (edit mode) or a clean slate.
   useEffect(() => {
     const cfg = agent?.botConfig;
     setPresetKey("");
@@ -82,19 +71,8 @@ export default function AgentForm() {
     setPersona(cfg?.persona ?? "");
     setSystemPrompt(cfg?.systemPrompt ?? "");
     setTools(cfg?.tools ?? []);
-    setProvider(cfg?.provider ?? "");
-    setModel(cfg?.model ?? "");
-    if (!aiDefault) {
-      setCustomizeProvider(true);
-    } else if (!cfg?.provider && !cfg?.model) {
-      setCustomizeProvider(false);
-    } else {
-      const matchesDefault =
-        cfg.provider === aiDefault.provider && cfg.model === aiDefault.model;
-      setCustomizeProvider(!matchesDefault);
-    }
     setError(null);
-  }, [agent?.id, aiDefault?.provider, aiDefault?.model]);
+  }, [agent?.id]);
 
   const personaLabel = useMemo(() => {
     if (!persona) return "—";
@@ -129,16 +107,6 @@ export default function AgentForm() {
       setError("Name and persona are required.");
       return;
     }
-
-    // Same logic as web: when the user is on "use server default",
-    // clear provider/model so the server's applyProviderFallback drives
-    // the binding. Persisting the env defaults explicitly would freeze
-    // them — future AI_PROVIDER changes wouldn't apply.
-    const providerOut = customizeProvider
-      ? (provider || undefined)
-      : undefined;
-    const modelOut = customizeProvider ? model || undefined : undefined;
-
     const onError = (err: unknown) =>
       setError(err instanceof Error ? err.message : String(err));
     const onSuccess = () => safeBack("/manage-agents");
@@ -146,8 +114,6 @@ export default function AgentForm() {
     const body = {
       name: trimmedName,
       persona: trimmedPersona,
-      provider: providerOut as BotConfig["provider"],
-      model: modelOut,
       ...(isSystemDefaultPersona
         ? {}
         : {
@@ -297,92 +263,32 @@ export default function AgentForm() {
             )}
           </View>
 
-          {aiDefault && !customizeProvider ? (
-            <View className="mx-4 mt-4 rounded-md border border-border bg-muted/10 px-3 py-2 flex-row items-center justify-between">
-              <View className="flex-1 min-w-0">
-                <Text className="text-foreground text-sm">
-                  Using server default
-                </Text>
-                <Text
-                  className="text-muted-foreground text-xs"
-                  numberOfLines={1}
-                >
-                  {aiDefault.provider} · {aiDefault.model}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => {
-                  setProvider(aiDefault.provider);
-                  setModel(aiDefault.model);
-                  setCustomizeProvider(true);
-                }}
-                hitSlop={8}
-                className="ml-3 active:opacity-70"
+          <View className="mx-4 mt-4 flex-row rounded-md border border-border bg-muted/10 px-3 py-2.5">
+            <UiIcon
+              as={Server}
+              className="mt-0.5 text-muted-foreground"
+              size={18}
+            />
+            <View className="ml-3 min-w-0 flex-1">
+              <Text className="text-sm font-medium text-foreground">
+                AI provider · managed by server
+              </Text>
+              <Text
+                className={
+                  !aiDefaultLoading && !aiDefault
+                    ? "mt-0.5 text-xs text-destructive"
+                    : "mt-0.5 text-xs text-muted-foreground"
+                }
+                numberOfLines={2}
               >
-                <Text className="text-primary text-sm font-medium">
-                  Customize
-                </Text>
-              </Pressable>
+                {aiDefaultLoading
+                  ? "Loading server configuration…"
+                  : aiDefault
+                    ? `${aiDefault.provider} · ${aiDefault.model}`
+                    : "No AI provider is configured on the server."}
+              </Text>
             </View>
-          ) : (
-            <>
-              <Pressable
-                onPress={() => setProviderSheetOpen(true)}
-                className="flex-row items-center px-4 py-3 mt-2 border-t border-b border-border active:bg-muted/20"
-              >
-                <UiIcon as={Server} className="text-muted-foreground" size={18}  />
-                <Text className="text-muted-foreground text-sm ml-3 w-20">
-                  Provider
-                </Text>
-                <Text
-                  className={
-                    provider
-                      ? "text-foreground text-base flex-1"
-                      : "text-muted-foreground text-base flex-1"
-                  }
-                  numberOfLines={1}
-                >
-                  {provider || "—"}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => provider && setModelSheetOpen(true)}
-                disabled={!provider}
-                className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
-                style={{ opacity: provider ? 1 : 0.5 }}
-              >
-                <UiIcon as={Cpu} className="text-muted-foreground" size={18}  />
-                <Text className="text-muted-foreground text-sm ml-3 w-20">
-                  Model
-                </Text>
-                <Text
-                  className={
-                    model
-                      ? "text-foreground text-base flex-1"
-                      : "text-muted-foreground text-base flex-1"
-                  }
-                  numberOfLines={1}
-                >
-                  {model || "—"}
-                </Text>
-              </Pressable>
-              {aiDefault && (
-                <Pressable
-                  onPress={() => {
-                    setProvider("");
-                    setModel("");
-                    setCustomizeProvider(false);
-                  }}
-                  hitSlop={8}
-                  className="px-4 py-2 self-start active:opacity-70"
-                >
-                  <Text className="text-primary text-xs font-medium">
-                    Use server default
-                  </Text>
-                </Pressable>
-              )}
-            </>
-          )}
+          </View>
 
           <View className="mx-4 mt-4 overflow-hidden rounded-md border border-border">
             <Pressable
@@ -462,24 +368,6 @@ export default function AgentForm() {
 
           <View className="h-12" />
         </ScrollView>
-
-        <ProviderPickerSheet
-          open={providerSheetOpen}
-          selectedProvider={provider || null}
-          onSelect={(p) => {
-            setProvider(p);
-            setModel("");
-          }}
-          onClose={() => setProviderSheetOpen(false)}
-        />
-
-        <ModelPickerSheet
-          open={modelSheetOpen}
-          provider={provider || null}
-          selectedModel={model || null}
-          onSelect={setModel}
-          onClose={() => setModelSheetOpen(false)}
-        />
 
         <ToolsPickerSheet
           open={toolsSheetOpen}

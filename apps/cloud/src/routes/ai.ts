@@ -1,10 +1,10 @@
 /**
  * /api/ai/* — Settings, providers, models, tools, OAuth.
  *
- * Cloud rebuild port of apps/server/src/routes/ai.ts. Notable shape
- * preserved for apps/web parity:
- *   - GET /provider-settings: { [provider]: { configured, baseUrl?, maskedKey? } }
- *   - PUT /provider-settings/:provider: { ok, modelCount? } | { ok:false, error }
+ * Provider/model selection and credentials are deployment-controlled through
+ * AI_PROVIDER. UserData provider settings are not a runtime input:
+ *   - GET /provider-settings: {} (legacy read shape, no server secrets)
+ *   - PUT/DELETE /provider-settings/:provider: 403
  *   - POST /test-model: { ok, response? } | { ok:false, error }
  *   - GET /providers/:provider/models: ProviderModel[] (200) or { error } (500)
  */
@@ -15,12 +15,11 @@ import type { UserWorkspace } from "../agent/user-workspace";
 import { log } from "../lib/log";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
-  getProvider,
-  invalidateModelCache,
   listModels,
   listProviders,
   readAiProviderDefault,
-  resolveModel,
+  requireDispatchBinding,
+  serverConfiguredModel,
 } from "../lib/ai-providers";
 import { getAllToolDefs } from "../lib/ai-tools";
 import {
@@ -33,28 +32,25 @@ import {
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
-import {
-  deleteProviderSetting,
-  readMaskedProviderSettings,
-  setProviderSetting,
-} from "../lib/provider-settings";
 import * as agentTaskService from "../services/agent-task";
 
 export const aiRouter = new Hono<{ Bindings: RouteEnv }>();
 
+const PROVIDER_CONFIG_MANAGED_RESPONSE = {
+  error: "AI providers are configured by the deployment",
+  code: "provider_config_managed",
+} as const;
+
 // --- Providers + models ---------------------------------------------
 
 aiRouter.get("/providers", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    return c.json(await listProviders(db, c.env));
+  withAuthedUserDb(c, async (_user, _db) => {
+    return c.json(listProviders(c.env));
   }),
 );
 
-// Public, frontend-safe view of the AI_PROVIDER env default — only
-// provider + model, never credentials. Used by the agent edit form to
-// cover the provider/model picker when the deploy already supplies a
-// default (the user only needs to expose the picker when they want to
-// override it for a specific agent).
+// Public, frontend-safe view of the enforced AI_PROVIDER tuple — only
+// provider + model, never credentials.
 aiRouter.get("/provider-default", (c) =>
   withAuthedUserDb(c, async (_user, _db) => {
     return c.json(readAiProviderDefault(c.env));
@@ -62,10 +58,15 @@ aiRouter.get("/provider-default", (c) =>
 );
 
 aiRouter.get("/providers/:provider/models", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (_user, _db) => {
     const provider = c.req.param("provider");
+    const selected = requireDispatchBinding(c.env);
+    if (!selected.ok) return c.json(selected.body, selected.status);
+    if (selected.provider !== provider) {
+      return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
+    }
     try {
-      const models = await listModels(provider, db, c.env);
+      const models = await listModels(provider, c.env);
       return c.json(models);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -75,10 +76,15 @@ aiRouter.get("/providers/:provider/models", (c) =>
 );
 
 aiRouter.post("/providers/:provider/test", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (_user, _db) => {
     const provider = c.req.param("provider");
+    const selected = requireDispatchBinding(c.env);
+    if (!selected.ok) return c.json(selected.body, selected.status);
+    if (selected.provider !== provider) {
+      return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
+    }
     try {
-      const models = await listModels(provider, db, c.env);
+      const models = await listModels(provider, c.env);
       return c.json({ ok: true, modelCount: models.length });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -87,24 +93,16 @@ aiRouter.post("/providers/:provider/test", (c) =>
   }),
 );
 
-// --- Test a provider+model combo with a minimal LLM call ------------
+// --- Test the server-selected model with a minimal LLM call --------
 
 aiRouter.post("/test-model", (c) =>
   withAuthedUserDb(c, async (user, db) => {
-    const body = (await c.req.json().catch(() => ({}))) as {
-      provider?: string;
-      model?: string;
-    };
-    if (!body.provider || !body.model) {
-      return c.json(
-        { ok: false, error: "provider and model are required" },
-        400,
-      );
-    }
+    const selected = requireDispatchBinding(c.env);
+    if (!selected.ok) return c.json(selected.body, selected.status);
 
     let agentTaskId: string | null = null;
     try {
-      const model = await resolveModel(body.provider, body.model, db, c.env);
+      const model = serverConfiguredModel(c.env);
       await assertCanStartAi(c.env, user.id, db);
       const row = await agentTaskService.createAgentTask(db, {
         agentId: "system",
@@ -145,8 +143,8 @@ aiRouter.post("/test-model", (c) =>
           });
         }
         log.warn("ai", "model test empty response", {
-          provider: body.provider,
-          model: body.model,
+          provider: selected.provider,
+          model: selected.model,
           hint: "auth may have failed",
         });
         return c.json({
@@ -166,8 +164,8 @@ aiRouter.post("/test-model", (c) =>
         });
       }
       log.info("ai", "model test ok", {
-        provider: body.provider,
-        model: body.model,
+        provider: selected.provider,
+        model: selected.model,
         response: trimmed,
       });
       return c.json({ ok: true, response: trimmed });
@@ -189,8 +187,8 @@ aiRouter.post("/test-model", (c) =>
         );
       }
       log.warn("ai", "model test failed", {
-        provider: body.provider,
-        model: body.model,
+        provider: selected.provider,
+        model: selected.model,
         error: msg,
       });
       return c.json({ ok: false, error: msg });
@@ -296,70 +294,20 @@ aiRouter.delete("/mcp-servers/:id", (c) =>
 // --- Provider settings ----------------------------------------------
 
 aiRouter.get("/provider-settings", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    return c.json(await readMaskedProviderSettings(db));
+  withAuthedUserDb(c, async (_user, _db) => {
+    return c.json({});
   }),
 );
 
 aiRouter.put("/provider-settings/:provider", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const providerName = c.req.param("provider");
-    const body = (await c.req.json().catch(() => ({}))) as {
-      apiKey?: string;
-      baseUrl?: string;
-    };
-    const providerDef = getProvider(providerName);
-    if (!providerDef) {
-      return c.json({ error: `Unknown provider: ${providerName}` }, 400);
-    }
-
-    if (providerDef.auth === "managed") {
-      // Workers AI is bound at the worker level — nothing to persist.
-      // Confirms model listing works so the UI can show modelCount.
-      try {
-        const models = await listModels(providerName, db, c.env);
-        return c.json({ ok: true, modelCount: models.length });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return c.json({ ok: false, error: msg });
-      }
-    } else if (providerDef.auth === "base-url") {
-      await setProviderSetting(db, providerName, {
-        baseUrl: body.baseUrl || "http://localhost:11434",
-      });
-    } else if (providerDef.auth === "api-key" && body.apiKey) {
-      await setProviderSetting(db, providerName, { apiKey: body.apiKey });
-    } else {
-      return c.json({ error: `Missing config for ${providerName}` }, 400);
-    }
-
-    // Settings just changed — drop any cached catalog from the old
-    // creds before the verification call repopulates it.
-    invalidateModelCache(providerName);
-
-    // Verify by listing models. For ollama this hits the live API;
-    // for registry-backed providers this is a sanity check (the apiKey
-    // is verified for real on first model call).
-    try {
-      const models = await listModels(providerName, db, c.env);
-      return c.json({ ok: true, modelCount: models.length });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      // Roll back the saved settings on connection failure so the UI
-      // doesn't show "configured" for a provider that isn't reachable.
-      await deleteProviderSetting(db, providerName);
-      invalidateModelCache(providerName);
-      return c.json({ ok: false, error: msg });
-    }
+  withAuthedUserDb(c, async (_user, _db) => {
+    return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
   }),
 );
 
 aiRouter.delete("/provider-settings/:provider", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const providerName = c.req.param("provider");
-    await deleteProviderSetting(db, providerName);
-    invalidateModelCache(providerName);
-    return c.json({ ok: true });
+  withAuthedUserDb(c, async (_user, _db) => {
+    return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
   }),
 );
 

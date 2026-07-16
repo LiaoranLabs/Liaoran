@@ -146,8 +146,6 @@ interface AgentMutationBody {
   persona: string;
   systemPrompt?: string;
   tools?: string[];
-  provider?: BotConfig["provider"];
-  model?: string;
 }
 
 export function useCreateAgent() {

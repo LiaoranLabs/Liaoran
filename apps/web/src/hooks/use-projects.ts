@@ -15,8 +15,6 @@ export { useProjects, useProject } from "@liaoran/shared/hooks/use-projects";
 interface CreateProjectData {
   name: string;
   description?: string | null;
-  provider?: string;
-  model?: string;
   personas?: string[];
 }
 

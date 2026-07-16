@@ -26,7 +26,7 @@ import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import type { BillingPlanFeatures } from "../lib/billing/config";
 import { resolvePlanFeaturesOrNull } from "../lib/billing/plan-features";
-import { resolveModel, workersAiFallbackModel } from "../lib/ai-providers";
+import { serverConfiguredModel } from "../lib/ai-providers";
 
 import { broadcastToUser } from "../lib/broadcast";
 import { getUserDataManager } from "../lib/user-data-manager";
@@ -103,9 +103,9 @@ export class LiaoranSubAgent extends Think<Env> {
     };
   }
 
-  /** Sync fallback only — beforeTurn resolves the real per-user model. */
+  /** Sync side-call model; beforeTurn enforces this same AI_PROVIDER tuple. */
   override getModel(): LanguageModel {
-    return workersAiFallbackModel(this.env);
+    return serverConfiguredModel(this.env);
   }
 
   override async beforeTurn(): Promise<TurnConfig> {
@@ -126,11 +126,14 @@ export class LiaoranSubAgent extends Think<Env> {
     const [[db, model, parentRow], userStub, planFeatures] = await Promise.all(
       [
         getUserDb(meta.userId, userData).then(async (userDb) => {
-          const [resolvedModel, row] = await Promise.all([
-            resolveModel(meta.provider, meta.model, userDb, this.env),
-            agentTaskService.getAgentTask(userDb, meta.parentAgentTaskId),
-          ]);
-          return [userDb, resolvedModel, row] as const;
+          // Stored TaskMeta provider/model are audit snapshots, not runtime
+          // authority: always resolve the current deployment tuple so
+          // provider rotations do not brick existing runs.
+          const row = await agentTaskService.getAgentTask(
+            userDb,
+            meta.parentAgentTaskId,
+          );
+          return [userDb, serverConfiguredModel(this.env), row] as const;
         }),
         getAgentByName(this.env.UserWorkspace, meta.userId),
         resolvePlanFeaturesOrNull(

@@ -8,6 +8,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import {
+  pickAgentWriteBody,
+  type AgentWriteBody,
+} from "./agent-write-body";
 
 const AGENT_HISTORY_PAGE_SIZE = 20;
 
@@ -284,16 +288,12 @@ export function useUpdateAgent() {
   return useMutation({
     mutationFn: ({
       agentId,
-      ...body
-    }: {
-      agentId: string;
-      name?: string;
-      persona?: string;
-      systemPrompt?: string;
-      tools?: string[];
-      provider?: BotConfig["provider"];
-      model?: string;
-    }) => api.patch<AgentSummary>(`/agents/${agentId}`, body),
+      ...input
+    }: AgentWriteBody & { agentId: string }) =>
+      api.patch<AgentSummary>(
+        `/agents/${agentId}`,
+        pickAgentWriteBody(input),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
   });
 }
@@ -301,14 +301,10 @@ export function useUpdateAgent() {
 export function useCreateAgent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
-      name: string;
-      persona: string;
-      systemPrompt?: string;
-      tools?: string[];
-      provider?: BotConfig["provider"];
-      model?: string;
-    }) => api.post<AgentSummary>("/agents", body),
+    mutationFn: (
+      input: AgentWriteBody & { name: string; persona: string },
+    ) =>
+      api.post<AgentSummary>("/agents", pickAgentWriteBody(input)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
   });
 }

@@ -4,7 +4,10 @@ import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { getUserDb } from "../src/lib/user-db";
 import { provisionUser } from "../src/lib/provision";
-import { listAgents } from "../src/services/agent";
+import {
+  listAgents,
+  updateAgent,
+} from "../src/services/agent";
 import {
   getUserBotStatus,
   getUserNameAndBotStatus,
@@ -70,5 +73,41 @@ describe("agent actors", () => {
       name: "Planner",
       isBot: 1,
     });
+  });
+
+  it("scrubs historical provider/model keys on every agent update", async () => {
+    const { db } = await createProvisionedUserDb();
+    const agentId = crypto.randomUUID();
+    await db.insert(schema.agents).values({
+      id: agentId,
+      name: "Historical Agent",
+      botConfig: JSON.stringify({
+        persona: "custom",
+        systemPrompt: "Help",
+        tools: [],
+        provider: "openai",
+        model: "gpt-test",
+        ollamaBaseUrl: "http://user-selected.invalid:11434",
+      }),
+    });
+
+    const updated = await updateAgent(db, agentId, {
+      name: "Updated Agent",
+    });
+
+    expect(updated?.botConfig).not.toHaveProperty("provider");
+    expect(updated?.botConfig).not.toHaveProperty("model");
+    expect(updated?.botConfig).not.toHaveProperty("ollamaBaseUrl");
+    const stored = (await db.select().from(schema.agents)).find(
+      (agent) => agent.id === agentId,
+    );
+    const rawConfig = JSON.parse(stored?.botConfig ?? "null") as Record<
+      string,
+      unknown
+    >;
+    expect(rawConfig).not.toHaveProperty("provider");
+    expect(rawConfig).not.toHaveProperty("model");
+    expect(rawConfig).not.toHaveProperty("ollamaBaseUrl");
+    expect(rawConfig).toMatchObject({ persona: "custom" });
   });
 });

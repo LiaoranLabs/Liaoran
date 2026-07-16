@@ -1,4 +1,3 @@
-import type { BotConfig } from "@liaoran/shared";
 import { ChevronRight } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
@@ -21,7 +20,6 @@ import {
   type AgentSummary,
 } from "@/hooks/use-agents";
 import { usePersonas, type Persona } from "@/hooks/use-personas";
-import { useAiProviderDefault } from "@/hooks/use-providers";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { getApiQuotaError, formatQuotaError } from "@/lib/billing-errors";
@@ -71,17 +69,6 @@ function FoldableSection({
   );
 }
 
-type AiDefault = { provider: string; model: string } | null | undefined;
-
-function shouldCustomizeProvider(
-  cfg: BotConfig | null | undefined,
-  aiDefault: AiDefault,
-) {
-  if (!aiDefault) return true;
-  if (!cfg?.provider && !cfg?.model) return false;
-  return !(cfg.provider === aiDefault.provider && cfg.model === aiDefault.model);
-}
-
 export function AgentFormDialog({
   open,
   onOpenChange,
@@ -111,7 +98,6 @@ function MountedAgentFormDialog({
   const { t } = useI18n();
   const { data: personas = [] } = usePersonas();
   const { data: availableTools = [] } = useAvailableTools();
-  const { data: aiDefault } = useAiProviderDefault();
   const { data: billingUsage } = useBillingUsage();
   const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
 
@@ -134,8 +120,6 @@ function MountedAgentFormDialog({
     open ? "open" : "closed",
     mode,
     agent?.id ?? "new",
-    aiDefault?.provider ?? "",
-    aiDefault?.model ?? "",
   ].join(":");
 
   return (
@@ -155,7 +139,6 @@ function MountedAgentFormDialog({
             agent={agent}
             personas={personas}
             availableTools={availableTools}
-            aiDefault={aiDefault}
             onOpenChange={onOpenChange}
             onCreated={onCreated}
             onQuotaError={(message) => {
@@ -183,7 +166,6 @@ function AgentFormContent({
   agent,
   personas,
   availableTools,
-  aiDefault,
   onOpenChange,
   onCreated,
   onQuotaError,
@@ -192,7 +174,6 @@ function AgentFormContent({
   agent?: AgentSummary;
   personas: Persona[];
   availableTools: ToolOption[];
-  aiDefault: AiDefault;
   onOpenChange: (open: boolean) => void;
   onCreated?: (agent: AgentSummary) => void;
   onQuotaError: (message: string) => void;
@@ -209,16 +190,7 @@ function AgentFormContent({
   const [selectedTools, setSelectedTools] = useState<string[]>(
     cfg?.tools ?? [],
   );
-  const [provider] = useState<string>(cfg?.provider ?? "");
-  const [model] = useState(cfg?.model ?? "");
   const [promptOpen, setPromptOpen] = useState(false);
-  // The provider/model picker is intentionally hidden from the persona
-  // dialog. Keep the internal values so saving an existing agent does
-  // not accidentally clear a real override, while env-default values
-  // still collapse back to server-managed defaults.
-  const [customizeProvider] = useState(() =>
-    shouldCustomizeProvider(cfg, aiDefault),
-  );
   const [error, setError] = useState<string | null>(null);
   const defaultPersonaKeys = new Set([
     "liaoran",
@@ -250,15 +222,6 @@ function AgentFormContent({
       setError(err instanceof Error ? err.message : String(err));
     };
 
-    // When the user is on "use server default" mode, clear out
-    // provider/model so the server's applyProviderFallback drives
-    // the binding. Saving the env-default values explicitly would
-    // freeze them — the user would silently miss future AI_PROVIDER
-    // changes.
-    const providerOut = customizeProvider
-      ? (provider || undefined)
-      : undefined;
-    const modelOut = customizeProvider ? (model || undefined) : undefined;
     const promptToolsPayload = isSystemDefaultPersona
       ? {}
       : {
@@ -272,8 +235,6 @@ function AgentFormContent({
           name: name.trim(),
           persona: persona.trim(),
           ...promptToolsPayload,
-          provider: providerOut as BotConfig["provider"],
-          model: modelOut,
         },
         {
           onSuccess: (created) => {
@@ -291,8 +252,6 @@ function AgentFormContent({
           name: name.trim(),
           persona: persona.trim(),
           ...promptToolsPayload,
-          provider: providerOut as BotConfig["provider"],
-          model: modelOut,
         },
         { onSuccess, onError },
       );

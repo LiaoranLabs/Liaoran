@@ -7,8 +7,8 @@ import {
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
 import {
-  applyProviderFallback,
-  resolveDispatchBinding,
+  applyServerProviderProjection,
+  requireDispatchBinding,
 } from "../lib/ai-providers";
 import { responseLanguageFromHeaders } from "../lib/agent-language";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
@@ -147,7 +147,9 @@ agentsRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const includeHumans = c.req.query("includeHumans") === "1";
     const rows = await agentService.listAgents(db, { includeHumans });
-    return c.json(rows.map((row) => applyProviderFallback(c.env, row)));
+    return c.json(
+      rows.map((row) => applyServerProviderProjection(c.env, row)),
+    );
   }),
 );
 
@@ -178,12 +180,9 @@ agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
       persona: input.persona,
       systemPrompt,
       tools,
-      ...(input.provider ? { provider: input.provider } : {}),
-      ...(input.model ? { model: input.model } : {}),
-      ...(input.ollamaBaseUrl ? { ollamaBaseUrl: input.ollamaBaseUrl } : {}),
       ...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
     });
-    const agent = applyProviderFallback(c.env, created);
+    const agent = applyServerProviderProjection(c.env, created);
 
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserData, user.id, {
@@ -200,7 +199,7 @@ agentsRouter.get("/:id", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agent = await agentService.getAgent(db, c.req.param("id"));
     if (!agent) return c.json({ error: "Not found" }, 404);
-    return c.json(applyProviderFallback(c.env, agent));
+    return c.json(applyServerProviderProjection(c.env, agent));
   }),
 );
 
@@ -210,7 +209,7 @@ agentsRouter.patch("/:id", zValidator("json", UpdateAgentInput), (c) =>
     const input = c.req.valid("json");
     const updated = await agentService.updateAgent(db, id, input);
     if (!updated) return c.json({ error: "Not found" }, 404);
-    const agent = applyProviderFallback(c.env, updated);
+    const agent = applyServerProviderProjection(c.env, updated);
 
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserData, user.id, {
@@ -277,16 +276,8 @@ agentsRouter.post("/:agentId/run", (c) =>
 
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
-    const binding = resolveDispatchBinding(c.env, agent.botConfig);
-    if (!binding) {
-      return c.json(
-        {
-          error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before dispatching.`,
-          code: "unbound_agent",
-        },
-        400,
-      );
-    }
+    const binding = requireDispatchBinding(c.env);
+    if (!binding.ok) return c.json(binding.body, binding.status);
     try {
       await assertCanStartAi(c.env, user.id, db);
     } catch (error) {
@@ -357,14 +348,17 @@ agentsRouter.post("/:agentId/run", (c) =>
 // chat), reuse it — sidebar clicks should resume the live conversation,
 // not pile up new rows. Otherwise create a fresh agent_task of kind
 // "agent-chat" and prime the per-task LiaoranTaskAgent DO with the
-// agent's provider/model/system prompt. The DO's startChat skips the
-// auto-saveMessages, so turn 1 only fires once the user types into the
-// chat composer.
+// server provider/model snapshot plus the agent's system prompt. The DO's
+// startChat skips auto-saveMessages, so turn 1 only fires once the user types
+// into the chat composer.
 agentsRouter.post("/:agentId/chats", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
+
+    const binding = requireDispatchBinding(c.env);
+    if (!binding.ok) return c.json(binding.body, binding.status);
 
     const existing = await agentTaskService.findOpenChatForAgent(db, agentId);
     if (existing) {
@@ -379,16 +373,6 @@ agentsRouter.post("/:agentId/chats", (c) =>
       );
     }
 
-    const binding = resolveDispatchBinding(c.env, agent.botConfig);
-    if (!binding) {
-      return c.json(
-        {
-          error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before starting a chat.`,
-          code: "unbound_agent",
-        },
-        400,
-      );
-    }
     try {
       await assertCanStartAi(c.env, user.id, db);
     } catch (error) {

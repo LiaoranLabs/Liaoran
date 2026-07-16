@@ -53,7 +53,7 @@ Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store
 | `CF_API_TOKEN`         | Cloudflare API     | secret                     | Optional token for the live Workers AI model list and backoffice Durable Object operations. User data does not use the Cloudflare D1 REST API. |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | Enables local-development behavior. User data still uses `UserData` Durable Object SQLite.       |
 | `BACKOFFICE_ADMIN_EMAILS` | backoffice admin access | secret / `.dev.vars` | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs. |
-| `AI_PROVIDER`          | optional          | secret (prod) / `.dev.vars` | Deploy-time fallback for agents that haven't bound a provider/model. See below.                  |
+| `AI_PROVIDER`          | required for AI runs | secret (prod) / `.dev.vars` | Server-enforced provider, model, and connection configuration. See below.                         |
 | `BRAVE_SEARCH_API_KEY` | optional          | secret (prod) / `.dev.vars` | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.               |
 | `STRIPE_SECRET_KEY`    | for paid billing  | secret                      | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.              |
 | `STRIPE_WEBHOOK_SECRET` | for paid billing | secret                      | Signing secret for `/api/billing/stripe/webhook`.                                                |
@@ -72,18 +72,56 @@ Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store
 
 In dev, secrets and local-only overrides come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`), while non-secret defaults can stay in `wrangler.jsonc` `vars`. In prod, set secret rows via `wrangler secret put` and keep non-secret vars in `wrangler.jsonc` or the Cloudflare dashboard.
 
-### `AI_PROVIDER` — deploy-time fallback
+### `AI_PROVIDER` — server-enforced AI runtime
 
-A JSON string the worker reads to fill in `provider` + `model` for any agent whose `botConfig` doesn't bind them. When set, freshly-created agents look "bound" in the UI immediately — no per-user trip through Settings → Providers. Shape:
+A JSON string that is the sole authority for the provider, model, and
+connection used by every agent run. Users cannot select a provider/model or
+store provider credentials. Historical `botConfig.provider`,
+`botConfig.model`, `botConfig.ollamaBaseUrl`, and `providers:settings` values
+are ignored; the legacy provider-settings row is deleted lazily when its
+UserData database is next opened. Shape:
 
 ```json
 { "provider": "claude", "model": "claude-3-5-sonnet-latest", "apiKey": "sk-ant-...", "baseUrl": "" }
 ```
 
-- `provider` + `model` are required. They're the only fields the worker ever surfaces — they ride along on the agent payloads the frontend already renders.
-- `apiKey` / `baseUrl` are optional and stay server-side. They're injected only into `resolveModel` when the user's `provider_settings` row for this provider lacks them, so a deploy admin can ship one API key for everyone without each user pasting it in Settings. They never appear in API responses, WS broadcasts, or DO storage.
-- Fallback semantics: an agent that has bound its own `provider` + `model` always wins. The env value kicks in only when both are missing — same tuple, never mixing the agent's `provider` with the env's `model`.
-- Unset → agents must bind their own provider in Settings, same as before.
+- `provider` + `model` are required and are projected into agent API responses
+  as the effective server configuration. Stored agent values never override
+  them.
+- Official OpenAI, Anthropic, and OpenRouter providers require `apiKey`.
+  Ollama requires `baseUrl` (the server origin, without `/v1`).
+  `openai-compatible` requires `baseUrl` as described below and has an optional
+  key. `workers-ai` requires the Worker `AI` binding instead of an API key.
+- Credentials never appear in API responses, WebSocket broadcasts, Agent DO
+  metadata, or UserData. `/providers` exposes only the selected provider and a
+  `configured` boolean.
+- Changing `AI_PROVIDER` immediately changes the runtime used by existing
+  chats/runs too; provider/model values captured in old run metadata are audit
+  snapshots only.
+- Missing or incomplete configuration makes dispatch endpoints return 503
+  `provider_not_configured`; there is no per-user fallback.
+- `PUT` and `DELETE /api/ai/provider-settings/:provider` return 403.
+  `POST /api/ai/test-model` is bodyless and tests only `AI_PROVIDER`.
+
+For an arbitrary OpenAI-compatible service, use the dedicated
+`openai-compatible` provider. `baseUrl` is the complete API root and must
+include `/v1`; Liaoran removes trailing slashes, loads the model catalog from
+`<baseUrl>/models`, and sends inference to `<baseUrl>/chat/completions`. The
+API key is optional so no-auth local servers can be used:
+
+```json
+{
+  "provider": "openai-compatible",
+  "model": "local-model",
+  "baseUrl": "http://host.docker.internal:8000/v1",
+  "apiKey": ""
+}
+```
+
+The configured URL must be reachable from the Worker runtime. It cannot be
+overridden through a user request. When `apiKey` is omitted, Liaoran also
+removes the synthetic Authorization header generated by the OpenAI SDK, so a
+no-auth local endpoint receives no credential header.
 
 Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PROVIDER`. **Do NOT add `AI_PROVIDER` to `wrangler.jsonc`'s `vars`** — Wrangler treats `vars` and `secrets` as the same namespace at deploy time, so a placeholder var (even `""`) would silently overwrite the secret on every `wrangler deploy`. The reader uses an index access on `unknown`, so the binding doesn't need to appear in `worker-configuration.d.ts` to compile.
 
@@ -367,4 +405,4 @@ Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is st
 - **Apple native iOS token audience.** Native iOS Sign in with Apple returns an identity token for the app bundle id, while web/RNW OAuth uses the Apple Service ID. Set both `APPLE_CLIENT_ID` and `APPLE_APP_BUNDLE_IDENTIFIER`; the Worker config accepts both audiences for Apple id-token sign-in.
 - **Existing control D1 after a schema change.** Do not apply the new `migrations/control/init.sql` over it. The old D1 migration ledger does not make the squashed initializer compatible with existing tables; initialization will fail on the first duplicate table. Use the maintenance cutover above.
 - **Existing UserData after a schema change.** The per-user schema has no forward-compatibility chain. Use a coordinated maintenance cutover: block UserData traffic, deploy the new initializer, physically wipe and reprovision every UserData Durable Object, then restore traffic. Never wipe while the old Worker can still receive requests, because it can recreate the old schema. Publishing a changed `init.sql` alone does not mutate an initialized store.
-- **Workers AI model list in dev.** Without `CF_API_TOKEN` the Workers AI model picker falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.
+- **Workers AI model list in dev.** Without `CF_API_TOKEN` the selected Workers AI provider's model catalog falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.

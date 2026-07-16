@@ -221,7 +221,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
         </Text>
         {!agentBound && (
           <Text className="text-muted-foreground text-sm ml-2">
-            (no provider/model)
+            (server AI unavailable)
           </Text>
         )}
       </Pressable>

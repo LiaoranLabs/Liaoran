@@ -397,6 +397,7 @@ export const PROVIDER_VALUES = [
   "ollama",
   "claude",
   "openai",
+  "openai-compatible",
   "openrouter",
   "openai-codex",
   "github-copilot",
@@ -409,8 +410,9 @@ export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "h
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
 export const BotConfigSchema = z.object({
-  // Provider/model start unbound — wired by the user via Settings or the
-  // first-run wizard. Run paths must guard for both being set.
+  // Provider/model are projected from the server's AI_PROVIDER config.
+  // ollamaBaseUrl remains parseable for historical rows but is never accepted
+  // by the public agent create/update inputs below.
   provider: ProviderSchema.optional(),
   model: z.string().min(1).optional(),
   persona: z.string().min(1),
@@ -450,22 +452,23 @@ export type AgentTask = z.infer<typeof AgentTaskSchema>;
 export const CreateAgentInput = z.object({
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: ProviderSchema.optional(),
-  model: z.string().min(1).optional(),
+  // Agent callers cannot select the runtime tuple; Cloud enforces AI_PROVIDER.
+  provider: z.never().optional(),
+  model: z.never().optional(),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.string().optional(),
+  ollamaBaseUrl: z.never().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 
 export const UpdateAgentInput = z.object({
   name: z.string().min(1).max(255).optional(),
   persona: z.string().min(1).optional(),
-  provider: ProviderSchema.optional(),
-  model: z.string().min(1).optional(),
+  provider: z.never().optional(),
+  model: z.never().optional(),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.string().optional(),
+  ollamaBaseUrl: z.never().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 
@@ -476,12 +479,12 @@ export const RunAgentInput = z.object({
 export const CreateProjectAgentInput = z.object({
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: z.string().min(1),
-  model: z.string().min(1),
+  provider: z.never().optional(),
+  model: z.never().optional(),
   systemPrompt: z.string(),
   tools: z.array(z.string()),
   thinkingLevel: z.enum(["off", "minimal", "low", "medium", "high"]).optional(),
-  ollamaBaseUrl: z.string().nullable().optional(),
+  ollamaBaseUrl: z.never().optional(),
 });
 
 // === AgentRun (GTD-step agent run) summary ===

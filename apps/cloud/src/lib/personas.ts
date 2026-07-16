@@ -16,11 +16,6 @@ export interface Persona {
   persona: string;
   systemPrompt: string;
   tools: string[];
-  // Provider/model defaults are surfaced by some apps/web flows; keep
-  // them as optional fields so a future port can add them without a
-  // shape change.
-  provider?: string;
-  model?: string;
 }
 
 // Sandbox workbench tools ride along by default (user decision

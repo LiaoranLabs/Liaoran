@@ -87,8 +87,8 @@
         // transport only offers SSE/base64 framing.
         "SANDBOX_TRANSPORT": "rpc"
         // `AI_PROVIDER` is intentionally NOT listed here. It's the
-        // deploy-time default for agents that haven't bound a
-        // provider/model of their own — a JSON string of the form
+        // server-enforced provider/model/connection for every AI run —
+        // a JSON string of the form
         //   {"provider":"…","model":"…","apiKey":"…","baseUrl":"…"}
         // Set in dev via `.dev.vars`, in prod via `wrangler secret
         // put AI_PROVIDER`. Listing it as a var (even empty) would

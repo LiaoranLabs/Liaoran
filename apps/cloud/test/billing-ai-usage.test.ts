@@ -97,6 +97,11 @@ async function createAuthedRouteFixture(options: Parameters<
 }
 
 function postTestModel(token: string, routeEnv: Env = env) {
+  const testProvider = {
+    provider: "ollama",
+    model: "llama-test",
+    baseUrl: "http://localhost:11434",
+  };
   return aiRouter.request(
     "https://example.test/test-model",
     {
@@ -105,12 +110,11 @@ function postTestModel(token: string, routeEnv: Env = env) {
         "Content-Type": "application/json",
         Cookie: `${ACCESS_TOKEN_COOKIE_NAME}=${token}`,
       },
-      body: JSON.stringify({
-        provider: "ollama",
-        model: "llama-test",
-      }),
     },
-    routeEnv,
+    {
+      ...routeEnv,
+      AI_PROVIDER: JSON.stringify(testProvider),
+    },
   );
 }
 

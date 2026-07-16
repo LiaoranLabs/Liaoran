@@ -5,7 +5,9 @@ import {
   type TaskStatus,
 } from "@liaoran/shared";
 import { Hono } from "hono";
-import { resolveDispatchBinding } from "../lib/ai-providers";
+import {
+  requireDispatchBinding,
+} from "../lib/ai-providers";
 import { responseLanguageFromHeaders } from "../lib/agent-language";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import {
@@ -276,16 +278,8 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
     if (!liaoran) {
       return c.json({ error: NO_LIAORAN_MESSAGE, code: "no_liaoran" }, 404);
     }
-    const binding = resolveDispatchBinding(c.env, liaoran.botConfig);
-    if (!binding) {
-      return c.json(
-        {
-          error: `Your Liaoran agent (${liaoran.name}) has no provider/model bound. Open it in Settings to configure.`,
-          code: "unbound_liaoran",
-        },
-        400,
-      );
-    }
+    const binding = requireDispatchBinding(c.env);
+    if (!binding.ok) return c.json(binding.body, binding.status);
     try {
       await assertCanStartAi(c.env, user.id, db);
     } catch (error) {

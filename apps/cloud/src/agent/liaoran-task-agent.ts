@@ -91,7 +91,7 @@ import {
   planGateHardStopReason,
   planGateUserQuestion,
 } from "./plan-gated-tools";
-import { resolveModel, workersAiFallbackModel } from "../lib/ai-providers";
+import { serverConfiguredModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getUserDataManager } from "../lib/user-data-manager";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
@@ -403,10 +403,8 @@ export class LiaoranTaskAgent extends Think<Env> {
    * agents/experimental/memory/utils), protecting head and tail.
    * session.compact() throws without an onCompaction handler, and the
    * contextOverflow backstop calls it — so the handler is load-bearing,
-   * not an optimization. Summarization runs on resolveModel() (the
-   * Workers AI fallback, not the per-run provider): cheap, always
-   * available, and not billed against user credits — an accepted
-   * simplification until compaction usage gets its own accounting.
+   * not an optimization. Summarization uses the deployment's enforced
+   * AI_PROVIDER model as well; there is no hidden provider fallback.
    */
   override configureSession(session: Session): Session {
     const originalAppend = session.appendMessage.bind(session);
@@ -542,14 +540,12 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
-   * Synchronous fallback. The real per-turn model selection happens in
-   * `beforeTurn` against the captured `TaskMeta` (in 0.12.1 beforeTurn
-   * runs on recovery continuations too), so this only serves getModel()
-   * calls outside a configured turn — e.g. side calls like compaction
-   * summarization.
+   * Synchronous server-selected model for calls outside a configured turn,
+   * such as compaction. It uses the same AI_PROVIDER tuple as beforeTurn;
+   * there is no independent Workers AI bypass.
    */
   override getModel(): LanguageModel {
-    return workersAiFallbackModel(this.env);
+    return serverConfiguredModel(this.env);
   }
 
   override getTools(): ToolSet {
@@ -616,11 +612,14 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-    // Parallelize the five independent reads — none depends on the
-    // others, so firing them together saves 4 sequential round-trips.
+    // Parallelize the four independent reads — none depends on the
+    // others, so firing them together saves sequential round-trips.
     const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
-    const [model, userRow, agent, task, planFeatures] = await Promise.all([
-      resolveModel(meta.provider, meta.model, db, this.env),
+    // Stored TaskMeta provider/model are audit snapshots, not runtime
+    // authority: always resolve the current deployment tuple so provider
+    // rotations do not brick existing chats/runs.
+    const model = serverConfiguredModel(this.env);
+    const [userRow, agent, task, planFeatures] = await Promise.all([
       userService.getCurrentUser(ctrlDb, meta.userId).catch(() => null),
       agentService.getAgent(db, meta.agentId),
       meta.taskId
@@ -1251,8 +1250,9 @@ export class LiaoranTaskAgent extends Think<Env> {
   /**
    * Sidebar "chat with agent" entry point. Same as startTask but with
    * no brief — the user's first WebSocket message becomes turn 1.
-   * Stores the meta blob so beforeTurn can resolve provider/model/system
-   * prompt when that first turn fires.
+   * Stores the meta blob for audit/context. beforeTurn resolves the current
+   * server provider/model plus the stored agent system prompt when that first
+   * turn fires.
    */
   async startChat(
     input: Omit<TaskMeta, "startedAt" | "brief">,

@@ -2,7 +2,9 @@ import { getAgentByName } from "agents";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import * as schema from "../db/user/schema";
-import { resolveDispatchBinding } from "../lib/ai-providers";
+import {
+  requireDispatchBinding,
+} from "../lib/ai-providers";
 import { responseLanguageFromHeaders } from "../lib/agent-language";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import {
@@ -29,7 +31,7 @@ inboxExtraRouter.get("/last-agent-run", (c) =>
 // POST /inbox/process — dispatch a taskless Liaoran inbox-triage run.
 // Concurrency-guarded: 409 if another gtd-inbox is pending or running.
 // Requires the user to have an agent with botConfig.persona === "liaoran"
-// and provider+model bound.
+// and a complete deployment-level AI_PROVIDER configuration.
 //
 // The GTD tool surface (tasks_list / task_view / task_update / etc.)
 // is wired up in lib/agent-tools and will be surfaced to the run loop
@@ -66,16 +68,8 @@ inboxExtraRouter.post("/process", (c) =>
     if (!liaoran) {
       return c.json({ error: NO_LIAORAN_MESSAGE, code: "no_liaoran" }, 404);
     }
-    const binding = resolveDispatchBinding(c.env, liaoran.botConfig);
-    if (!binding) {
-      return c.json(
-        {
-          error: `Your Liaoran agent (${liaoran.name}) has no provider/model bound. Open it in Settings to configure.`,
-          code: "unbound_liaoran",
-        },
-        400,
-      );
-    }
+    const binding = requireDispatchBinding(c.env);
+    if (!binding.ok) return c.json(binding.body, binding.status);
     try {
       await assertCanStartAi(c.env, user.id, db);
     } catch (error) {

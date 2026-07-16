@@ -1,15 +1,15 @@
 /**
  * AI provider registry — AI SDK v6 + Think.
  *
- * Each provider exposes:
- *   - listModels(settings, env): catalog for the Settings UI
+ * Each provider exposes internally:
+ *   - listModels(settings, env): catalog for the server-selected provider
  *   - resolveModel(modelId, settings, env): a `LanguageModel` instance
  *     ready to hand to `streamText` / `generateText` / a Think hook
  *
- * Provider settings (apiKey, baseUrl) live in the UserData SQLite
- * `provider_settings` row. Workers AI is a managed binding — no API key,
- * the `AI` binding does the auth — so it's always configured in deploys
- * that wire the binding.
+ * AI_PROVIDER is the sole authority for provider, model, apiKey and baseUrl.
+ * UserData provider_settings rows are intentionally never read here. Workers
+ * AI is the one managed-auth exception: AI_PROVIDER still selects its
+ * provider/model tuple while the Worker AI binding supplies credentials.
  */
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -17,14 +17,17 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { LanguageModel } from "ai";
 import Cloudflare from "cloudflare";
 import { createWorkersAI } from "workers-ai-provider";
-import {
-  readProviderSettings,
-  type ProviderSettings,
-} from "./provider-settings";
 
-import type { UserDb as Db } from "./user-db";
+type ProviderSettings = Record<
+  string,
+  { apiKey?: string; baseUrl?: string }
+>;
 
-export type ProviderAuth = "api-key" | "base-url" | "managed";
+export type ProviderAuth =
+  | "api-key"
+  | "base-url"
+  | "api-key-base-url"
+  | "managed";
 
 /**
  * Subset of the worker Env that managed providers can read. Routes pass
@@ -68,7 +71,7 @@ interface ProviderDef {
     modelId: string,
     settings: ProviderSettings,
     env?: ProviderEnv,
-  ) => Promise<LanguageModel>;
+  ) => LanguageModel;
 }
 
 function storedApiKey(
@@ -83,7 +86,56 @@ function storedBaseUrl(
   providerName: string,
   fallback: string,
 ): string {
-  return (settings[providerName]?.baseUrl ?? fallback).replace(/\/$/, "");
+  return (settings[providerName]?.baseUrl ?? fallback).replace(/\/+$/, "");
+}
+
+const OPENAI_COMPATIBLE_PROVIDER = "openai-compatible";
+const OPENAI_COMPATIBLE_NO_KEY = "not-required";
+
+const fetchWithoutAuthorization: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.delete("authorization");
+  return fetch(input, { ...init, headers });
+};
+
+/**
+ * OpenAI-compatible endpoints are configured as an API root, not as a
+ * service origin. Keeping `/v1` in the stored value makes `/models` and
+ * `/chat/completions` resolve the same way for hosted and local servers.
+ */
+export function normalizeOpenAiCompatibleBaseUrl(value: string): string {
+  const normalized = value.trim().replace(/\/+$/, "");
+  let url: URL;
+  try {
+    url = new URL(normalized);
+  } catch {
+    throw new Error(
+      "OpenAI-compatible Base URL must be an absolute HTTP(S) API root ending in /v1",
+    );
+  }
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    normalized.includes("?") ||
+    normalized.includes("#") ||
+    url.search ||
+    url.hash ||
+    !url.pathname.endsWith("/v1")
+  ) {
+    throw new Error(
+      "OpenAI-compatible Base URL must be an absolute HTTP(S) API root ending in /v1",
+    );
+  }
+  return normalized;
+}
+
+function openAiCompatibleBaseUrl(settings: ProviderSettings): string {
+  const value = settings[OPENAI_COMPATIBLE_PROVIDER]?.baseUrl;
+  if (!value) {
+    throw new Error(
+      "openai-compatible requires a Base URL ending in /v1",
+    );
+  }
+  return normalizeOpenAiCompatibleBaseUrl(value);
 }
 
 // Walks Cloudflare's Workers AI catalog via the official SDK (handles
@@ -181,7 +233,7 @@ const providers: ProviderDef[] = [
       const data = (await res.json()) as { models?: { name: string }[] };
       return (data.models ?? []).map((m) => ({ id: m.name, name: m.name }));
     },
-    resolveModel: async (modelId, settings) => {
+    resolveModel: (modelId, settings) => {
       const baseUrl = storedBaseUrl(
         settings,
         "ollama",
@@ -226,7 +278,7 @@ const providers: ProviderDef[] = [
         return ANTHROPIC_FALLBACK;
       }
     },
-    resolveModel: async (modelId, settings) => {
+    resolveModel: (modelId, settings) => {
       return createAnthropic({ apiKey: storedApiKey(settings, "claude") })(
         modelId,
       );
@@ -250,13 +302,59 @@ const providers: ProviderDef[] = [
         .filter((m) => m.id.startsWith("gpt-") || m.id.startsWith("o"))
         .map((m) => ({ id: m.id, name: m.id }));
     },
-    resolveModel: async (modelId, settings) => {
+    resolveModel: (modelId, settings) => {
       // Default to chat-completions for portability. To use the
       // Responses API (with reasoning content + tool-call store),
       // swap `.chat()` for `.responses()` on this provider only.
       return createOpenAI({ apiKey: storedApiKey(settings, "openai") }).chat(
         modelId,
       );
+    },
+  },
+  {
+    name: OPENAI_COMPATIBLE_PROVIDER,
+    label: "OpenAI-compatible",
+    auth: "api-key-base-url",
+    keyLabel: "API Key (optional)",
+    keyPlaceholder: "sk-...",
+    listModels: async (settings) => {
+      const baseUrl = openAiCompatibleBaseUrl(settings);
+      const apiKey = storedApiKey(settings, OPENAI_COMPATIBLE_PROVIDER);
+      const headers: Record<string, string> = {
+        accept: "application/json",
+      };
+      if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+
+      const res = await fetch(`${baseUrl}/models`, { headers });
+      if (!res.ok) {
+        throw new Error(`OpenAI-compatible error: ${res.status}`);
+      }
+      const data = (await res.json()) as {
+        data?: { id?: unknown; name?: unknown; display_name?: unknown }[];
+      };
+      return (data.data ?? []).flatMap((model) => {
+        if (typeof model.id !== "string" || model.id.length === 0) return [];
+        const displayName =
+          typeof model.display_name === "string"
+            ? model.display_name
+            : typeof model.name === "string"
+              ? model.name
+              : model.id;
+        return [{ id: model.id, name: displayName }];
+      });
+    },
+    resolveModel: (modelId, settings) => {
+      const apiKey = storedApiKey(settings, OPENAI_COMPATIBLE_PROVIDER);
+      // @ai-sdk/openai requires a key when it builds request headers.
+      // A non-secret sentinel prevents OPENAI_API_KEY from leaking to a
+      // custom host; the fetch wrapper removes its Authorization header so
+      // no-auth local servers do not receive a fake credential either.
+      return createOpenAI({
+        name: OPENAI_COMPATIBLE_PROVIDER,
+        baseURL: openAiCompatibleBaseUrl(settings),
+        apiKey: apiKey || OPENAI_COMPATIBLE_NO_KEY,
+        ...(apiKey ? {} : { fetch: fetchWithoutAuthorization }),
+      }).chat(modelId);
     },
   },
   {
@@ -278,7 +376,7 @@ const providers: ProviderDef[] = [
       };
       return (data.data ?? []).map((m) => ({ id: m.id, name: m.name ?? m.id }));
     },
-    resolveModel: async (modelId, settings) => {
+    resolveModel: (modelId, settings) => {
       return createOpenRouter({
         apiKey: storedApiKey(settings, "openrouter"),
       })(modelId);
@@ -315,7 +413,7 @@ const providers: ProviderDef[] = [
         return WORKERS_AI_FALLBACK;
       }
     },
-    resolveModel: async (modelId, _settings, env) => {
+    resolveModel: (modelId, _settings, env) => {
       if (!env?.AI) {
         throw new Error("workers-ai requires the AI binding");
       }
@@ -330,37 +428,11 @@ const providerMap = new Map<string, ProviderDef>(
   providers.map((p) => [p.name, p]),
 );
 
-/**
- * Synchronous Workers-AI fallback model — the one model the platform
- * can always construct without per-user provider settings. Single
- * definition: LiaoranTaskAgent.getModel, LiaoranSubAgent.getModel and
- * any future side-call fallback all resolve here.
- */
-export function workersAiFallbackModel(env: Env): LanguageModel {
-  if (!env.AI) {
-    throw new Error(
-      "Workers-AI fallback model requires the AI binding. Configure a " +
-        "per-run provider so beforeTurn can resolve a real model.",
-    );
-  }
-  return createWorkersAI({ binding: env.AI }).chat(
-    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-  );
-}
-
-export function getProvider(name: string): ProviderDef | undefined {
-  return providerMap.get(name);
-}
-
-export function getAllProviders(): ProviderDef[] {
-  return providers;
-}
-
-async function isConfigured(
+function isConfigured(
   p: ProviderDef,
   settings: ProviderSettings,
   env?: ProviderEnv,
-): Promise<boolean> {
+): boolean {
   if (p.auth === "managed") {
     if (!env || !p.requiredBindings) return false;
     return p.requiredBindings.every(
@@ -368,26 +440,44 @@ async function isConfigured(
     );
   }
   const s = settings[p.name];
-  if (p.auth === "base-url") return !!s?.baseUrl;
+  if (p.auth === "base-url") {
+    if (!s?.baseUrl) return false;
+    try {
+      const url = new URL(s.baseUrl);
+      return url.protocol === "http:" || url.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+  if (p.auth === "api-key-base-url") {
+    if (!s?.baseUrl) return false;
+    try {
+      normalizeOpenAiCompatibleBaseUrl(s.baseUrl);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   if (p.auth === "api-key") return !!s?.apiKey;
   return false;
 }
 
-export async function listProviders(
-  db: Db,
-  env?: ProviderEnv,
-): Promise<ProviderInfo[]> {
-  const settings = await readProviderSettings(db);
-  return Promise.all(
-    providers.map(async (p) => ({
-      name: p.name,
-      label: p.label,
-      configured: await isConfigured(p, settings, env),
-      auth: p.auth,
-      keyLabel: p.keyLabel,
-      keyPlaceholder: p.keyPlaceholder,
-    })),
-  );
+export function listProviders(env?: ProviderEnv): ProviderInfo[] {
+  const binding = readAiProviderEnv(env);
+  if (!binding) return [];
+  const provider = providerMap.get(binding.provider);
+  if (!provider) return [];
+  const settings = providerSettingsFromEnv(binding);
+  return [
+    {
+      name: provider.name,
+      label: provider.label,
+      configured: isConfigured(provider, settings, env),
+      auth: provider.auth,
+      keyLabel: provider.keyLabel,
+      keyPlaceholder: provider.keyPlaceholder,
+    },
+  ];
 }
 
 // In-memory model-list cache. Workers reuse isolates across many
@@ -398,13 +488,9 @@ export async function listProviders(
 // pays one upstream call; everything else within the TTL is free.
 //
 // ISOLATE-WIDE INVARIANT: keys are `provider|apiKey|baseUrl` — never
-// userId, sessionId, or any request-scoped value. This is what keeps
-// the cache safe across requests in a shared isolate: two users with
-// the same credentials legitimately share a catalog; two users with
-// different credentials get different cache entries. Adding a
-// request-scoped fragment to the key would defeat the cache; routing
-// any request-scoped DATA through the cached value would leak it
-// across users. Don't.
+// userId, sessionId, or any request-scoped value. AI_PROVIDER is shared by
+// the deployment, and a credential/base-url rotation naturally creates a new
+// cache key. Never route request-scoped data through the cached value.
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 const modelCache = new Map<
   string,
@@ -419,7 +505,11 @@ function modelCacheKey(
   return `${providerName}|${s.apiKey ?? ""}|${s.baseUrl ?? ""}`;
 }
 
-/** Drop cached model lists for a provider — call when its settings change. */
+/**
+ * Drop cached model lists for a provider. No production caller since
+ * provider settings became deployment-static; retained for test isolation
+ * of the module-level cache.
+ */
 export function invalidateModelCache(providerName: string): void {
   const prefix = `${providerName}|`;
   for (const key of modelCache.keys()) {
@@ -429,12 +519,13 @@ export function invalidateModelCache(providerName: string): void {
 
 export async function listModels(
   providerName: string,
-  db: Db,
   env?: ProviderEnv,
 ): Promise<ProviderModel[]> {
-  const provider = providerMap.get(providerName);
-  if (!provider) throw new Error(`Unknown provider: ${providerName}`);
-  const settings = await readProviderSettings(db);
+  const { provider, settings } = requireServerProvider(env);
+  if (provider.name !== providerName) {
+    throw new Error("AI provider and model are controlled by AI_PROVIDER");
+  }
+  assertProviderConfigured(provider, settings, env);
 
   const key = modelCacheKey(providerName, settings);
   const cached = modelCache.get(key);
@@ -455,13 +546,13 @@ export async function listModels(
 }
 
 /**
- * Deploy-time default for agents that didn't bind a provider/model
- * themselves. Set via the `AI_PROVIDER` env (typically a
+ * Server-enforced provider/model configuration. Set via the `AI_PROVIDER`
+ * env (typically a
  * `wrangler secret put AI_PROVIDER` carrying a JSON string).
  *
- * Only `provider` and `model` are ever surfaced beyond this module
- * — `apiKey` and `baseUrl` stay private to `resolveModel` and never
- * land in agent payloads, DO storage, or WS broadcasts.
+ * Only `provider` and `model` are ever surfaced beyond this module.
+ * `apiKey` and `baseUrl` stay private to catalog/model resolution and
+ * never land in agent payloads, DO storage, or WS broadcasts.
  */
 interface AiProviderEnvDefault {
   provider: string;
@@ -473,6 +564,10 @@ interface AiProviderEnvDefault {
 function readAiProviderEnv(env: unknown): AiProviderEnvDefault | null {
   const raw = (env as Record<string, unknown> | null | undefined)?.AI_PROVIDER;
   if (typeof raw !== "string" || raw.trim().length === 0) return null;
+  return parseAiProviderEnv(raw);
+}
+
+function parseAiProviderEnv(raw: string): AiProviderEnvDefault | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -495,13 +590,56 @@ function readAiProviderEnv(env: unknown): AiProviderEnvDefault | null {
     provider,
     model,
     apiKey:
-      typeof obj.apiKey === "string" && obj.apiKey.length > 0
-        ? obj.apiKey
+      typeof obj.apiKey === "string" && obj.apiKey.trim().length > 0
+        ? obj.apiKey.trim()
         : undefined,
     baseUrl:
-      typeof obj.baseUrl === "string" && obj.baseUrl.length > 0
-        ? obj.baseUrl
+      typeof obj.baseUrl === "string" && obj.baseUrl.trim().length > 0
+        ? obj.baseUrl.trim()
         : undefined,
+  };
+}
+
+function providerSettingsFromEnv(
+  binding: AiProviderEnvDefault,
+): ProviderSettings {
+  return {
+    [binding.provider]: {
+      ...(binding.apiKey ? { apiKey: binding.apiKey } : {}),
+      ...(binding.baseUrl ? { baseUrl: binding.baseUrl } : {}),
+    },
+  };
+}
+
+function assertProviderConfigured(
+  provider: ProviderDef,
+  settings: ProviderSettings,
+  env?: ProviderEnv,
+): void {
+  if (!isConfigured(provider, settings, env)) {
+    throw new Error(
+      `AI_PROVIDER is missing required server configuration for ${provider.name}`,
+    );
+  }
+}
+
+function requireServerProvider(env: unknown): {
+  binding: AiProviderEnvDefault;
+  provider: ProviderDef;
+  settings: ProviderSettings;
+} {
+  const binding = readAiProviderEnv(env);
+  if (!binding) {
+    throw new Error("AI_PROVIDER is not configured on the server");
+  }
+  const provider = providerMap.get(binding.provider);
+  if (!provider) {
+    throw new Error(`Unknown AI_PROVIDER provider: ${binding.provider}`);
+  }
+  return {
+    binding,
+    provider,
+    settings: providerSettingsFromEnv(binding),
   };
 }
 
@@ -514,89 +652,79 @@ export function readAiProviderDefault(
 ): { provider: string; model: string } | null {
   const parsed = readAiProviderEnv(env);
   if (!parsed) return null;
+  const provider = providerMap.get(parsed.provider);
+  if (!provider) return null;
+  const settings = providerSettingsFromEnv(parsed);
+  if (!isConfigured(provider, settings, env as ProviderEnv | undefined)) {
+    return null;
+  }
   return { provider: parsed.provider, model: parsed.model };
 }
 
 /**
- * Fill an agent's `botConfig.provider` + `botConfig.model` from the
- * `AI_PROVIDER` env default when the agent hasn't bound them. Tuple
- * semantics: if either field is missing on the agent, both come
- * from the env. `apiKey` / `baseUrl` are NEVER copied into the
- * returned object — those stay server-side. Returns the original
- * reference when no fill-in is needed (no env value, or agent
- * already bound).
+ * Project the server-enforced provider/model tuple into an agent response.
+ * Historical per-agent bindings are always removed first; when AI_PROVIDER
+ * is absent/invalid the response stays unbound instead of presenting stale
+ * UserData as effective runtime configuration.
  */
-export function applyProviderFallback<
+export function applyServerProviderProjection<
   T extends {
-    botConfig: { provider?: string; model?: string } | null;
+    botConfig: {
+      provider?: string;
+      model?: string;
+      ollamaBaseUrl?: string;
+    } | null;
   } | null | undefined,
 >(env: unknown, agent: T): T {
   if (!agent || !agent.botConfig) return agent;
   const cfg = agent.botConfig;
-  if (cfg.provider && cfg.model) return agent;
+  const {
+    provider: _provider,
+    model: _model,
+    ollamaBaseUrl: _ollamaBaseUrl,
+    ...serverNeutralConfig
+  } = cfg;
   const def = readAiProviderDefault(env);
-  if (!def) return agent;
   return {
     ...agent,
     botConfig: {
-      ...cfg,
-      provider: def.provider,
-      model: def.model,
+      ...serverNeutralConfig,
+      ...(def ? { provider: def.provider, model: def.model } : {}),
     },
   } as T;
 }
 
+const PROVIDER_NOT_CONFIGURED_HTTP = {
+  status: 503,
+  body: {
+    error:
+      "AI_PROVIDER is not fully configured on the server. Contact the deployment administrator.",
+    code: "provider_not_configured",
+  },
+} as const;
+
 /**
- * Same fallback for the dispatch path — returns the provider/model
- * the run should be queued with, or null when neither the agent nor
- * the env supplies a complete pair.
+ * Dispatch gate shared by every route that starts AI work. AI_PROVIDER is the
+ * sole authority — per-agent bindings (including historical botConfig rows)
+ * are intentionally ignored — and a missing/unusable binding maps to one
+ * canonical 503 (mirrors the billing-limit error-to-response pattern) so
+ * status and wording cannot fork per route.
  */
-export function resolveDispatchBinding(
-  env: unknown,
-  botConfig: { provider?: string; model?: string } | null | undefined,
-): { provider: string; model: string } | null {
-  if (botConfig?.provider && botConfig?.model) {
-    return { provider: botConfig.provider, model: botConfig.model };
-  }
-  const def = readAiProviderDefault(env);
-  if (!def) return null;
-  return { provider: def.provider, model: def.model };
+export function requireDispatchBinding(env: unknown):
+  | { ok: true; provider: string; model: string }
+  | {
+      ok: false;
+      status: typeof PROVIDER_NOT_CONFIGURED_HTTP.status;
+      body: typeof PROVIDER_NOT_CONFIGURED_HTTP.body;
+    } {
+  const binding = readAiProviderDefault(env);
+  if (binding) return { ok: true, ...binding };
+  return { ok: false, ...PROVIDER_NOT_CONFIGURED_HTTP };
 }
 
-export async function resolveModel(
-  providerName: string,
-  modelId: string,
-  db: Db,
-  env?: ProviderEnv,
-): Promise<LanguageModel> {
-  const provider = providerMap.get(providerName);
-  if (!provider) throw new Error(`Unknown provider: ${providerName}`);
-
-  const settings = await readProviderSettings(db);
-
-  // If the deploy carries an `AI_PROVIDER` for this same provider
-  // and the user hasn't configured their own apiKey/baseUrl in D1,
-  // use the env's credentials. This is what lets a deploy admin
-  // ship one Anthropic key for everyone without each user pasting
-  // it in Settings. We never write these values to D1 or to any
-  // response.
-  const envDefault = readAiProviderEnv(env);
-  let effectiveSettings = settings;
-  if (envDefault && envDefault.provider === providerName) {
-    const existing = settings[providerName];
-    const needsApiKey = !existing?.apiKey && !!envDefault.apiKey;
-    const needsBaseUrl = !existing?.baseUrl && !!envDefault.baseUrl;
-    if (needsApiKey || needsBaseUrl) {
-      effectiveSettings = {
-        ...settings,
-        [providerName]: {
-          ...existing,
-          ...(needsApiKey ? { apiKey: envDefault.apiKey } : {}),
-          ...(needsBaseUrl ? { baseUrl: envDefault.baseUrl } : {}),
-        },
-      };
-    }
-  }
-
-  return provider.resolveModel(modelId, effectiveSettings, env);
+/** Synchronous model for Think hooks that run outside beforeTurn. */
+export function serverConfiguredModel(env: Env): LanguageModel {
+  const { binding, provider, settings } = requireServerProvider(env);
+  assertProviderConfigured(provider, settings, env);
+  return provider.resolveModel(binding.model, settings, env);
 }
