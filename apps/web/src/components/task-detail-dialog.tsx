@@ -114,7 +114,7 @@ import { cn } from "@/lib/utils";
 import {
   attachmentImageBytesUrl,
   resolveAttachmentImagePreviewPath,
-} from "@/lib/task-attachment-preview";
+} from "@liaoran/shared/files/task-attachment-preview";
 import {
   findLiaoranAgent,
   isLiaoranAgent,
@@ -1279,12 +1279,11 @@ function TaskAttachmentsSection({
             const fallbackTitle =
               att.path ? basename(att.path) : att.title || att.uri;
             const displayTitle = att.title || fallbackTitle;
-            const imagePath = resolveAttachmentImagePreviewPath(att);
+            const imagePath = resolveAttachmentImagePreviewPath(att, "web");
             const imageSrc = imagePath
-              ? attachmentImageBytesUrl(
-                  imagePath,
-                  att.updatedAt ?? att.createdAt,
-                )
+              ? attachmentImageBytesUrl(imagePath, {
+                  version: att.updatedAt ?? att.createdAt,
+                })
               : null;
             const byline =
               att.source === "manual_upload"

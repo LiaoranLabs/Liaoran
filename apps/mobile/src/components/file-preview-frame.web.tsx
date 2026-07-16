@@ -1,4 +1,4 @@
-import { createElement, useEffect, useState } from "react";
+import { createElement } from "react";
 import {
   ActivityIndicator,
   Text,
@@ -6,6 +6,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { useAuthenticatedObjectUrl } from "../lib/use-authenticated-object-url";
 import type { FilePreviewFrameSource } from "./file-preview-frame";
 
 interface FilePreviewFrameProps {
@@ -32,50 +33,13 @@ export function FilePreviewFrame({
   const html = "html" in source ? source.html : null;
   const uri = "uri" in source ? source.uri : null;
   const headers = "uri" in source ? source.headers : undefined;
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!uri) {
-      setObjectUrl(null);
-      setError(null);
-      return;
-    }
-
-    const controller = new AbortController();
-    let nextObjectUrl: string | null = null;
-    setObjectUrl(null);
-    setError(null);
-
-    void fetch(uri, {
-      credentials: "include",
-      headers,
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.blob();
-      })
-      .then((blob) => {
-        nextObjectUrl = URL.createObjectURL(blob);
-        setObjectUrl(nextObjectUrl);
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(err instanceof Error ? err.message : String(err));
-      });
-
-    return () => {
-      controller.abort();
-      if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl);
-    };
-  }, [headers, uri]);
+  const { objectUrl, error } = useAuthenticatedObjectUrl(uri, headers);
 
   if (html == null && uri && objectUrl == null) {
     return (
       <View style={[style, { alignItems: "center", justifyContent: "center" }]}>
         {error ? (
-          <Text className="text-destructive text-sm">{error}</Text>
+          <Text className="text-destructive text-sm">{error.message}</Text>
         ) : (
           <ActivityIndicator />
         )}

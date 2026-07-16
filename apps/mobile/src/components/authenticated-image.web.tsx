@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Image } from "react-native";
+import { useAuthenticatedObjectUrl } from "../lib/use-authenticated-object-url";
 import type { AuthenticatedImageProps } from "./authenticated-image";
 
 /**
@@ -12,46 +13,19 @@ export function AuthenticatedImage({
   uri,
   ...imageProps
 }: AuthenticatedImageProps) {
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const { objectUrl, error } = useAuthenticatedObjectUrl(uri, headers, {
+    enabled: Boolean(headers),
+  });
 
+  // The callback lives in a ref so an inline arrow from the parent cannot
+  // retrigger the fetch effect; errors keep the muted image placeholder
+  // visible, and opening the row still routes to the full viewer, which owns
+  // its richer error state.
+  const onRequestErrorRef = useRef(onRequestError);
+  onRequestErrorRef.current = onRequestError;
   useEffect(() => {
-    if (!headers) {
-      setObjectUrl(null);
-      return;
-    }
-
-    const controller = new AbortController();
-    let nextObjectUrl: string | null = null;
-    setObjectUrl(null);
-
-    void fetch(uri, {
-      credentials: "include",
-      headers,
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.blob();
-      })
-      .then((blob) => {
-        if (controller.signal.aborted) return;
-        nextObjectUrl = URL.createObjectURL(blob);
-        setObjectUrl(nextObjectUrl);
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        // Keep the muted image placeholder visible. Opening the row still
-        // routes to the full viewer, which owns its richer error state.
-        onRequestError?.(
-          error instanceof Error ? error : new Error(String(error)),
-        );
-      });
-
-    return () => {
-      controller.abort();
-      if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl);
-    };
-  }, [headers, onRequestError, uri]);
+    if (error) onRequestErrorRef.current?.(error);
+  }, [error]);
 
   if (!objectUrl) return null;
   const { onError, ...restImageProps } = imageProps;
@@ -60,7 +34,7 @@ export function AuthenticatedImage({
       {...restImageProps}
       onError={(event) => {
         onError?.(event);
-        onRequestError?.(new Error(event.nativeEvent.error));
+        onRequestErrorRef.current?.(new Error(event.nativeEvent.error));
       }}
       source={{ uri: objectUrl }}
     />

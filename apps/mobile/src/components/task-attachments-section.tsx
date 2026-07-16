@@ -18,8 +18,8 @@ import { CLOUD_URL } from "../lib/env";
 import {
   attachmentImageBytesUrl,
   resolveAttachmentImagePreviewPath,
-} from "../lib/task-attachment-preview";
-import { resolveAttachmentWorkspacePath } from "../lib/task-attachment-path";
+  resolveAttachmentWorkspacePath,
+} from "@liaoran/shared/files/task-attachment-preview";
 import {
   useDeleteTaskAttachment,
   useUploadTaskAttachments,
@@ -197,11 +197,10 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
                     headers={imageHeaders}
                     resizeMode="cover"
                     style={StyleSheet.absoluteFillObject}
-                    uri={attachmentImageBytesUrl(
-                      CLOUD_URL,
-                      imagePath,
-                      att.updatedAt ?? att.createdAt,
-                    )}
+                    uri={attachmentImageBytesUrl(imagePath, {
+                      baseUrl: CLOUD_URL,
+                      version: att.updatedAt ?? att.createdAt,
+                    })}
                   />
                 </View>
               ) : (

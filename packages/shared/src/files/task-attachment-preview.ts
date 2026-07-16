@@ -1,4 +1,7 @@
-import { classifyFilePreview } from "@liaoran/shared/files/file-preview";
+import {
+  classifyFilePreview,
+  type FilePreviewPlatform,
+} from "./file-preview.ts";
 
 export interface AttachmentPreviewCoordinates {
   mimeType?: string;
@@ -7,6 +10,8 @@ export interface AttachmentPreviewCoordinates {
   uri?: string;
 }
 
+// `/workspace?path=…` deep links are the canonical attachment location;
+// legacy records may carry only a bare `path`.
 function canonicalWorkspacePath(uri: string | undefined): string | null {
   if (!uri?.startsWith("/workspace?")) return null;
 
@@ -24,7 +29,11 @@ function canonicalWorkspacePath(uri: string | undefined): string | null {
   }
 }
 
-/** Prefer the canonical workspace deep link over legacy path metadata. */
+/**
+ * Prefer the canonical workspace deep link over legacy path metadata. Only
+ * rooted paths are usable by the workspace viewer and bytes route, so a
+ * non-rooted legacy `path` resolves to null on every platform.
+ */
 export function resolveAttachmentWorkspacePath(
   attachment: AttachmentPreviewCoordinates,
 ): string | null {
@@ -40,21 +49,32 @@ export function resolveAttachmentWorkspacePath(
  */
 export function resolveAttachmentImagePreviewPath(
   attachment: AttachmentPreviewCoordinates,
+  platform: FilePreviewPlatform,
 ): string | null {
   const workspacePath = resolveAttachmentWorkspacePath(attachment);
   if (!workspacePath) return null;
 
   return classifyFilePreview(workspacePath, attachment.mimeType, {
-    platform: "web",
+    platform,
   }) === "image"
     ? workspacePath
     : null;
 }
 
+/**
+ * URL for the protected workspace bytes route. Web callers stay same-origin
+ * relative; native callers pass the cloud origin as `baseUrl`. `version`
+ * busts client caches when the underlying file changes.
+ */
 export function attachmentImageBytesUrl(
   workspacePath: string,
-  version?: string,
+  options?: { version?: string; baseUrl?: string },
 ): string {
-  const url = `/api/workspace/file/bytes?path=${encodeURIComponent(workspacePath)}`;
-  return version ? `${url}&v=${encodeURIComponent(version)}` : url;
+  const base = options?.baseUrl ? options.baseUrl.replace(/\/$/, "") : "";
+  const url = `${base}/api/workspace/file/bytes?path=${encodeURIComponent(
+    workspacePath,
+  )}`;
+  return options?.version
+    ? `${url}&v=${encodeURIComponent(options.version)}`
+    : url;
 }
