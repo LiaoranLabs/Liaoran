@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { PLAN_GATED_TOOLS } from "../src/agent/plan-gated-tools";
 import { buildToolSet, type ToolDeps } from "../src/lib/agent-tools";
+import { createExposePreviewTool } from "../src/lib/agent-tools/expose-preview";
+import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "../src/lib/agent-tools/preview-guidance";
 import { getAllToolDefs } from "../src/lib/ai-tools";
 
 // The capability split between parent / sub-agent / codemode sandbox
@@ -82,5 +84,19 @@ describe("tool catalog categories", () => {
       start_server: "sandbox",
       expose_preview: "sandbox",
     });
+  });
+
+  it("guides Vite previews to allow the quick-tunnel hostname", async () => {
+    const tools = await getAllToolDefs();
+    expect(
+      tools.find((tool) => tool.name === "expose_preview")?.description,
+    ).toContain(VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE);
+
+    const runtimeTool = createExposePreviewTool({
+      sandbox: { getPreviewUrl: async () => "https://example.trycloudflare.com" },
+    } as never);
+    expect(runtimeTool?.description).toContain(
+      VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE,
+    );
   });
 });

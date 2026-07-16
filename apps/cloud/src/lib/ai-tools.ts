@@ -8,6 +8,7 @@
  */
 import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import { MCP_TOOL_TOGGLE } from "./agent-tools/mcp";
+import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "./agent-tools/preview-guidance";
 import type { BillingFeature } from "./billing/plan-features";
 
 export type { ToolCategory, ToolInfo };
@@ -147,7 +148,9 @@ export const CLOUD_TOOL_INFO = {
   },
   expose_preview: {
     description:
-      "Publish a sandbox container port behind a temporary public *.trycloudflare.com URL so the user can try what was built. Requires a server already running in the container (start it with start_server).",
+      "Publish a sandbox container port behind a temporary public *.trycloudflare.com URL so the user can try what was built. " +
+      VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE +
+      " Requires a server already running in the container (start it with start_server).",
     isReadOnly: false,
     category: "sandbox",
     planGate: "sandbox",

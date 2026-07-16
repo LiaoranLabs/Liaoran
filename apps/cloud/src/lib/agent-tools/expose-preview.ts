@@ -5,6 +5,7 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
+import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "./preview-guidance";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -29,7 +30,9 @@ export function createExposePreviewTool(deps: ToolDeps) {
   }
   return tool({
     description:
-      "Publish a sandbox container port behind a temporary public *.trycloudflare.com URL so the user can try a web app built in the sandbox. Start the server FIRST with `start_server(command, port)` — it runs the server in the background and waits for the port; once it reports ready, call this with the same port and share the returned URL with the user. The URL is TEMPORARY: the workbench's idle sleep ends it, and it changes after a container restart.",
+      "Publish a sandbox container port behind a temporary public *.trycloudflare.com URL so the user can try a web app built in the sandbox. " +
+      VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE +
+      " Start the server FIRST with `start_server(command, port)` — it runs the server in the background and waits for the port; once it reports ready, call this with the same port and share the returned URL with the user. The URL is TEMPORARY: the workbench's idle sleep ends it, and it changes after a container restart.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);

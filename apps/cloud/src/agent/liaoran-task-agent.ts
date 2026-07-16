@@ -82,6 +82,7 @@ import {
 } from "./switchable-workspace";
 import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
 import { createFetchUrlTool } from "../lib/agent-tools/fetch-url";
+import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "../lib/agent-tools/preview-guidance";
 import { loadProjectMemory, writeProjectMemory } from "./memory-context";
 import { LiaoranSubAgent, type SubTaskInput } from "./liaoran-sub-agent";
 import {
@@ -789,7 +790,7 @@ export class LiaoranTaskAgent extends Think<Env> {
             "  • The file tools (read / write / edit / list / grep) CANNOT see container files, and `sandbox` cannot see workspace paths like the project dir.",
             "  • The ONLY crossing is `sandbox_cp(src, dest)` with scheme'd paths (workspace:///<abs>, sandbox:///<abs under /workspace>). workspace→sandbox: a file or a directory's contents (≤200 files) — use it when a `sandbox` command needs a task attachment or user-uploaded data. sandbox→workspace: ONE file — use it to bring a container ARTIFACT (build output, generated chart) into the workspace, which you must do before attach_to_task. Copies are snapshots, never synced — re-copy after edits. Write text deliverables (reports, plans) with the workspace file tools directly, not inside the container.",
             "  • Division of labor: write deliverables with the file tools in the workspace; use `bash` for shell-style work over WORKSPACE files (no network); use `sandbox` only when you need the container — installing dependencies, building, testing, real network; use execute_code for batching GTD tool calls (it is NOT a shell).",
-            "  • To let the user TRY a web app you built: start its server with `start_server(command, port)` — it runs the server in the background and waits for the port (do NOT background it yourself via `sandbox`; a server run through it blocks the run). Once it reports ready, call `expose_preview(port)` and share the returned *.trycloudflare.com URL. It is temporary (idle sleep ends it; restarts change it).",
+            `  • To let the user TRY a web app you built: ${VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE} Then start its server with \`start_server(command, port)\` — it runs the server in the background and waits for the port (do NOT background it yourself via \`sandbox\`; a server run through it blocks the run). Once it reports ready, call \`expose_preview(port)\` and share the returned *.trycloudflare.com URL. It is temporary (idle sleep ends it; restarts change it).`,
             "  • The container is scratch; /workspace survives recycling via snapshots, but snapshots expire after ~30 idle days.",
             "  • The sandbox starts AUTOMATICALLY on your first `sandbox`/`start_server`/`sandbox_cp` call (creating or reviving the container — the first call may take extra seconds). Never ask the user to start it.",
           ]
