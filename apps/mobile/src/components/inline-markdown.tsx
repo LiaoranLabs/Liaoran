@@ -1,3 +1,4 @@
+import { memo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { Linking, Text } from "react-native";
 import remarkGfm from "remark-gfm";
@@ -55,7 +56,10 @@ const components: Components = {
   ),
 };
 
-export function InlineMarkdown({
+// Memoized because react-markdown rebuilds its unified processor and re-parses
+// on every render, and task rows re-render en masse on swipe/arm interactions
+// while their titles stay unchanged.
+export const InlineMarkdown = memo(function InlineMarkdown({
   content,
   className,
   numberOfLines,
@@ -76,4 +80,4 @@ export function InlineMarkdown({
       </Markdown>
     </Text>
   );
-}
+});

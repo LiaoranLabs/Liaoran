@@ -622,8 +622,14 @@ export function TaskRow({
   const statusClasses = TASK_STATUS_CLASSES[status];
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
-  const labels = filterLabelsByKind(task.labels, "label");
-  const contexts = contextNamesFromLabels(task.labels);
+  const labels = useMemo(
+    () => filterLabelsByKind(task.labels, "label"),
+    [task.labels],
+  );
+  const contexts = useMemo(
+    () => contextNamesFromLabels(task.labels),
+    [task.labels],
+  );
   const projectScope = useMemo(() => {
     if (!task.projectId) return null;
     const project = projects.find((p) => p.id === task.projectId);
