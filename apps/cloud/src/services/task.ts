@@ -497,26 +497,6 @@ export async function updateTask(
     updates.checklist = toJsonString(params.checklist);
   if (params.projectId !== undefined) updates.projectId = params.projectId;
 
-  // GTD auto-promotion: assigning a project to an inbox task means
-  // it's been clarified. Flip the status to "next" so it moves out of
-  // the inbox surface. Only fires when the caller isn't already
-  // setting a status (their explicit choice wins) and the project is
-  // being set to something real (not cleared).
-  if (
-    params.projectId !== undefined &&
-    params.projectId !== null &&
-    params.status === undefined
-  ) {
-    const [current] = await db
-      .select({ status: schema.tasks.status })
-      .from(schema.tasks)
-      .where(eq(schema.tasks.id, id))
-      .limit(1);
-    if (current?.status === "inbox") {
-      updates.status = "next";
-    }
-  }
-
   // Someday keeps using dueDate as its parked/revisit date. Recurrence still
   // belongs only to active scheduled work, so clear it when moving to someday.
   if (params.status === "someday") {

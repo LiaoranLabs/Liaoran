@@ -268,30 +268,10 @@ function TaskDetailBody({
   }
 
   function patch(body: Partial<Task>) {
-    // GTD auto-promotion mirrors the server's updateTask: assigning a
-    // project to an inbox task means it's been clarified. We apply the
-    // status flip in the same patch so the optimistic UI shows the new
-    // status immediately (otherwise we'd render "inbox" until the
-    // server's response writes back), and show a toast so the user
-    // sees what happened.
-    let effective = body;
-    let promotedFromInbox = false;
-    if (
-      body.projectId !== undefined &&
-      body.projectId !== null &&
-      body.status === undefined &&
-      task!.status === "inbox"
-    ) {
-      effective = { ...body, status: "next" as TaskStatus };
-      promotedFromInbox = true;
-    }
     // Someday's recurrence/reviewAt clearing is enforced canonically by
     // buildTaskUpdatePatch (via this mutation's optimistic write), so we
     // don't re-apply it here.
-    update.mutate({ taskId: task!.id, ...effective });
-    if (promotedFromInbox) {
-      toast.success(t("task.detail.inboxPromoted"));
-    }
+    update.mutate({ taskId: task.id, ...body });
   }
 
   function startAttachmentUpload(files: FileList | File[]) {

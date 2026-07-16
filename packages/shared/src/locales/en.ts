@@ -953,7 +953,6 @@ export const en: TranslationDictionary = {
   "task.detail.recurrence.monthly": "Monthly",
   "task.detail.recurrence.yearly": "Yearly",
   "task.detail.project": "Project",
-  "task.detail.inboxPromoted": "Task moved out of inbox — status set to Next.",
   "task.detail.noProject": "No project",
   "task.detail.projectPickerPlaceholder": "Change or add project…",
   "task.detail.createProjectFromQuery": "Create project \"{name}\"",

@@ -925,7 +925,6 @@ export const zhCN: TranslationDictionary = {
   "task.detail.recurrence.monthly": "每月",
   "task.detail.recurrence.yearly": "每年",
   "task.detail.project": "项目",
-  "task.detail.inboxPromoted": "任务从收件箱移动到项目 — 状态已设为「下一步」。",
   "task.detail.noProject": "无项目",
   "task.detail.projectPickerPlaceholder": "更改或添加项目…",
   "task.detail.createProjectFromQuery": "创建项目「{name}」",

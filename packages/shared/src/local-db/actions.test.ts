@@ -281,7 +281,7 @@ test("recurring completion coalesces to the complete next-occurrence Task Put", 
   await db.close();
 });
 
-test("derived task placement is captured as one complete replacement Put", async () => {
+test("project assignment preserves inbox status in one complete replacement Put", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
@@ -302,11 +302,51 @@ test("derived task placement is captured as one complete replacement Put", async
     assert.equal(change.row.title, "Move me");
     assert.equal(change.row.projectId, projectId);
     assert.equal(change.row.sectionId, null);
-    assert.equal(change.row.status, "next");
+    assert.equal(change.row.status, "inbox");
   }
   assert.equal(updated.projectId, projectId);
   assert.equal(updated.sectionId, null);
-  assert.equal(updated.status, "next");
+  assert.equal(updated.status, "inbox");
+  await db.close();
+});
+
+test("project changes preserve status unless the patch changes it explicitly", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  await createLocalTask(client, {
+    id: TASK_ID,
+    title: "Explicit status only",
+    status: "inbox",
+    projectId: "22222222-2222-4222-8222-222222222222",
+  });
+
+  const clearedInbox = await updateLocalTask(client, TASK_ID, {
+    projectId: null,
+  });
+  assert.equal(clearedInbox.status, "inbox");
+
+  const explicitNext = await updateLocalTask(client, TASK_ID, {
+    projectId: "33333333-3333-4333-8333-333333333333",
+    status: "next",
+  });
+  assert.equal(explicitNext.status, "next");
+
+  const clearedNext = await updateLocalTask(client, TASK_ID, {
+    projectId: null,
+  });
+  assert.equal(clearedNext.status, "next");
+
+  const explicitInbox = await updateLocalTask(client, TASK_ID, {
+    projectId: "22222222-2222-4222-8222-222222222222",
+    status: "inbox",
+  });
+  assert.equal(explicitInbox.status, "inbox");
+  assert.equal(
+    explicitInbox.projectId,
+    "22222222-2222-4222-8222-222222222222",
+  );
+  assert.equal(explicitInbox.sectionId, null);
   await db.close();
 });
 

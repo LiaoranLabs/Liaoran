@@ -959,7 +959,6 @@ export const messageKeys = [
   "task.detail.recurrence.monthly",
   "task.detail.recurrence.yearly",
   "task.detail.project",
-  "task.detail.inboxPromoted",
   "task.detail.noProject",
   "task.detail.projectPickerPlaceholder",
   "task.detail.createProjectFromQuery",

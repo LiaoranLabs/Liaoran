@@ -578,14 +578,6 @@ export function buildTaskUpdatePatch(
     effective = { ...effective, sectionId: null };
   }
   if (
-    effective.projectId !== undefined &&
-    effective.projectId !== null &&
-    effective.status === undefined &&
-    current.status === "inbox"
-  ) {
-    effective = { ...effective, status: "next" };
-  }
-  if (
     effective.dueDate !== undefined &&
     effective.dueDate !== null &&
     effective.status === undefined &&
