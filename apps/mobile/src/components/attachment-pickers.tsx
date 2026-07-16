@@ -38,6 +38,7 @@ function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadAsset {
   return {
     uri: asset.uri,
     name: defaultPhotoName(asset),
+    file: asset.file,
     // ImagePicker provides mimeType on Android always and on iOS when
     // exif decoding ran; fall back to the obvious image/* default.
     mimeType:
@@ -50,12 +51,14 @@ async function pickDocuments(): Promise<UploadAsset[]> {
   const result = await DocumentPicker.getDocumentAsync({
     multiple: true,
     copyToCacheDirectory: true,
+    base64: false,
   });
   if (result.canceled) return [];
   return result.assets.map((a) => ({
     uri: a.uri,
     name: a.name || "file",
     mimeType: a.mimeType,
+    file: a.file,
   }));
 }
 

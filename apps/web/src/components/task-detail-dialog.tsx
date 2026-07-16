@@ -20,6 +20,8 @@ import {
   ChevronsUp,
   ChevronUp,
   ExternalLink,
+  FileImage,
+  FileText,
   Loader2,
   MessageCircle,
   ShieldAlert,
@@ -36,7 +38,6 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { FileText } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { LogoMark } from "@/components/logo-mark";
@@ -110,6 +111,10 @@ import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import { collectClipboardFiles } from "@/lib/clipboard-files";
 import { cn } from "@/lib/utils";
+import {
+  attachmentImageBytesUrl,
+  resolveAttachmentImagePreviewPath,
+} from "@/lib/task-attachment-preview";
 import {
   findLiaoranAgent,
   isLiaoranAgent,
@@ -1134,9 +1139,37 @@ interface AttachmentRow {
   title?: string;
   uri?: string;
   path?: string;
+  mimeType?: string;
   source?: "agent_write" | "manual_upload";
   agentName?: string;
   createdAt?: string;
+  updatedAt?: string;
+}
+
+function AttachmentImageThumbnail({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <span
+      aria-hidden="true"
+      className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/30"
+    >
+      <FileImage className="size-4 text-muted-foreground" />
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(false)}
+        className={cn(
+          "absolute inset-0 size-full object-cover transition-opacity duration-150 motion-reduce:transition-none",
+          loaded ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </span>
+  );
 }
 
 function TaskAttachmentsSection({
@@ -1266,6 +1299,13 @@ function TaskAttachmentsSection({
             const fallbackTitle =
               att.path ? basename(att.path) : att.title || att.uri;
             const displayTitle = att.title || fallbackTitle;
+            const imagePath = resolveAttachmentImagePreviewPath(att);
+            const imageSrc = imagePath
+              ? attachmentImageBytesUrl(
+                  imagePath,
+                  att.updatedAt ?? att.createdAt,
+                )
+              : null;
             const byline =
               att.source === "manual_upload"
                 ? t("task.detail.attachments.byUser")
@@ -1293,7 +1333,11 @@ function TaskAttachmentsSection({
                   onClick={() => onClose()}
                   className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs"
                 >
-                  <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  {imageSrc ? (
+                    <AttachmentImageThumbnail key={imageSrc} src={imageSrc} />
+                  ) : (
+                    <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-foreground">
                       {displayTitle}

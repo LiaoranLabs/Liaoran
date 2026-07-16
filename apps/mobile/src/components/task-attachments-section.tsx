@@ -2,16 +2,30 @@ import type { Task } from "@liaoran/shared";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ExternalLink, FileText, X } from "lucide-react-native";
-import { useMemo } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { ExternalLink, FileImage, FileText, X } from "lucide-react-native";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
+import {
+  attachmentImageBytesUrl,
+  resolveAttachmentImagePreviewPath,
+} from "../lib/task-attachment-preview";
 import { resolveAttachmentWorkspacePath } from "../lib/task-attachment-path";
 import {
   useDeleteTaskAttachment,
   useUploadTaskAttachments,
 } from "../lib/use-task-attachments";
 import { useI18n } from "../lib/i18n";
+import { AuthenticatedImage } from "./authenticated-image";
 import { AttachmentPickerButton } from "./attachment-pickers";
 import { Icon as UiIcon } from "./ui/icon";
 
@@ -20,10 +34,12 @@ interface AttachmentRow {
   title?: string;
   uri?: string;
   path?: string;
+  mimeType?: string;
   projectId?: string;
   source?: "agent_write" | "manual_upload";
   agentName?: string;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 function basename(path: string): string {
@@ -68,6 +84,23 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
   const { t } = useI18n();
   const items = readAttachments(task.attachments);
   const deleteAttachment = useDeleteTaskAttachment();
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void tokens.getAccessToken().then((token) => {
+      if (!cancelled) setAccessToken(token);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const imageHeaders = useMemo(
+    () =>
+      accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    [accessToken],
+  );
 
   const sorted = useMemo(
     () =>
@@ -114,6 +147,11 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
       {sorted.map((att) => {
         const uri = att.uri;
         if (!uri) return null;
+        const workspacePath = resolveAttachmentWorkspacePath(att);
+        const imagePath = resolveAttachmentImagePreviewPath(
+          att,
+          Platform.OS === "web" ? "web" : "mobile",
+        );
         const fallbackTitle = att.path ? basename(att.path) : att.title || uri;
         const displayTitle = att.title || fallbackTitle;
         const byline =
@@ -125,13 +163,10 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
         // Prefer the workspace file viewer whenever the attachment has a path;
         // older URI-only attachments still fall back to the browser.
         const handlePress = () => {
-          if (att.path) {
-            // resolveAttachmentWorkspacePath already falls back to
-            // att.path internally — no second fallback needed.
-            const path = resolveAttachmentWorkspacePath(att);
+          if (workspacePath) {
             router.push({
               pathname: "/workspace/file",
-              params: { path },
+              params: { path: workspacePath },
             });
             return;
           }
@@ -149,12 +184,34 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
               onPress={handlePress}
               className="flex-1 flex-row items-center py-3 pl-4 pr-2 active:bg-muted/20"
             >
-              <UiIcon
-                as={FileText}
-                className="text-muted-foreground"
-                size={16}
-              />
-              <View className="flex-1 ml-3 min-w-0">
+              {imagePath ? (
+                <View className="relative size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/20">
+                  <UiIcon
+                    as={FileImage}
+                    className="text-muted-foreground"
+                    size={18}
+                  />
+                  <AuthenticatedImage
+                    accessibilityIgnoresInvertColors
+                    accessibilityLabel={displayTitle}
+                    headers={imageHeaders}
+                    resizeMode="cover"
+                    style={StyleSheet.absoluteFillObject}
+                    uri={attachmentImageBytesUrl(
+                      CLOUD_URL,
+                      imagePath,
+                      att.updatedAt ?? att.createdAt,
+                    )}
+                  />
+                </View>
+              ) : (
+                <UiIcon
+                  as={FileText}
+                  className="text-muted-foreground"
+                  size={16}
+                />
+              )}
+              <View className="ml-3 min-w-0 flex-1">
                 <Text className="text-foreground text-base" numberOfLines={1}>
                   {displayTitle}
                 </Text>

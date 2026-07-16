@@ -1,9 +1,14 @@
 import { refreshLocalData, type Task } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Platform } from "react-native";
 import { tokens } from "../auth/tokens";
 import { api } from "../api/client";
 import { localFirstClient } from "./local-first";
 import { CLOUD_URL } from "./env";
+import {
+  createTaskAttachmentFormData,
+  type TaskAttachmentUploadAsset,
+} from "./task-attachment-upload";
 
 export interface AttachmentUploadResult {
   /** Server returns the freshly updated Task row. */
@@ -13,14 +18,11 @@ export interface AttachmentUploadResult {
 /**
  * Minimal subset of `DocumentPicker.DocumentPickerAsset` /
  * `ImagePicker.ImagePickerAsset` — both pickers populate `uri`, plus
- * a fileName + mimeType under different field names. Callers
- * normalize their picker's shape into this before handing it off.
+ * a fileName + mimeType under different field names. On web they also
+ * expose the underlying `File`. Callers normalize their picker's shape
+ * into this before handing it off.
  */
-export interface UploadAsset {
-  uri: string;
-  name: string;
-  mimeType?: string;
-}
+export type UploadAsset = TaskAttachmentUploadAsset;
 
 interface UploadVars {
   taskId: string;
@@ -39,9 +41,8 @@ interface DeleteAttachmentVars {
  * isn't needed because the worker's CSRF middleware only guards
  * Better-Auth endpoints.
  *
- * RN's FormData accepts a `{ uri, name, type }` object as a part and
- * turns it into a multipart upload that points at the local file URI;
- * works for both DocumentPicker and ImagePicker results.
+ * Native FormData accepts a `{ uri, name, type }` descriptor. Browser
+ * FormData requires the actual File exposed by Expo's web pickers.
  */
 export function useUploadTaskAttachments() {
   const queryClient = useQueryClient();
@@ -50,24 +51,18 @@ export function useUploadTaskAttachments() {
       const accessToken = await tokens.getAccessToken();
       if (!accessToken) throw new Error("Not signed in");
 
-      const form = new FormData();
-      for (const asset of assets) {
-        form.append("files", {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          uri: asset.uri,
-          name: asset.name || "file",
-          type: asset.mimeType || "application/octet-stream",
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
-      }
+      const form = await createTaskAttachmentFormData(
+        assets,
+        Platform.OS === "web" ? "web" : "native",
+      );
 
       const res = await fetch(`${CLOUD_URL}/api/tasks/${taskId}/attachments`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${accessToken}`,
-          Origin: "liaoran://",
-          // DO NOT set Content-Type — RN's fetch fills in the multipart
-          // boundary header automatically when body is a FormData.
+          ...(Platform.OS === "web" ? {} : { Origin: "liaoran://" }),
+          // DO NOT set Content-Type — platform fetch fills in the
+          // multipart boundary when body is a FormData.
         },
         body: form,
       });

@@ -6,11 +6,11 @@ import {
   patchHtmlAnchors,
 } from "@liaoran/shared/files/file-preview";
 import { Code2, Eye, File, Share2, Trash2, X } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -19,6 +19,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { tokens } from "../../src/auth/tokens";
 import { FilePreviewFrame } from "../../src/components/file-preview-frame";
+import { AuthenticatedImage } from "../../src/components/authenticated-image";
 import { MarkdownViewer } from "../../src/components/markdown-viewer";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { CLOUD_URL } from "../../src/lib/env";
@@ -53,6 +54,11 @@ export default function WorkspaceFileView() {
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [imagePreviewState, setImagePreviewState] = useState<{
+    message?: string;
+    path: string;
+    status: "error" | "loaded";
+  } | null>(null);
   const [htmlModeState, setHtmlModeState] = useState<{
     mode: "preview" | "source";
     path: string | null;
@@ -73,12 +79,29 @@ export default function WorkspaceFileView() {
   }, []);
 
   const stat = data?.stat;
-  const kind = classifyFilePreview(path, stat?.mimeType);
+  const kind = classifyFilePreview(path, stat?.mimeType, {
+    platform: Platform.OS === "web" ? "web" : "mobile",
+  });
   const bytesUrl = `${CLOUD_URL}/api/workspace/file/bytes?path=${encodeURIComponent(path)}`;
   const authHeaders = useMemo(
     () =>
       accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
     [accessToken],
+  );
+  const currentImagePreviewState =
+    imagePreviewState?.path === path ? imagePreviewState : null;
+  const handleImageLoad = useCallback(() => {
+    setImagePreviewState({ path, status: "loaded" });
+  }, [path]);
+  const handleImageError = useCallback(
+    (imageError: Error) => {
+      setImagePreviewState({
+        message: imageError.message,
+        path,
+        status: "error",
+      });
+    },
+    [path],
   );
 
   function handleDelete() {
@@ -234,11 +257,28 @@ export default function WorkspaceFileView() {
             <ActivityIndicator />
           </View>
         ) : (
-          <View className="flex-1 items-center justify-center bg-file-preview">
-            <Image
-              source={{ uri: bytesUrl, headers: authHeaders }}
+          <View className="relative flex-1 items-center justify-center bg-file-preview">
+            {currentImagePreviewState?.status !== "loaded" &&
+              (currentImagePreviewState?.status === "error" ? (
+                <Text className="px-6 text-center text-sm text-destructive">
+                  {currentImagePreviewState.message ?? "Couldn't load image."}
+                </Text>
+              ) : (
+                <ActivityIndicator />
+              ))}
+            <AuthenticatedImage
+              uri={bytesUrl}
+              headers={authHeaders}
+              onLoad={handleImageLoad}
+              onRequestError={handleImageError}
               resizeMode="contain"
-              style={{ width: "100%", height: "100%" }}
+              style={{
+                bottom: 0,
+                left: 0,
+                position: "absolute",
+                right: 0,
+                top: 0,
+              }}
               accessibilityLabel={basename(path)}
             />
           </View>
