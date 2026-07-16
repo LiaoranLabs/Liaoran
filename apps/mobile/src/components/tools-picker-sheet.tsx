@@ -24,7 +24,7 @@ const CATEGORY_LABEL: Record<ToolCategory, string> = {
   memory: "Memory",
   search: "Search",
   codemode: "Code Execution",
-  execute: "Sandbox",
+  sandbox: "Sandbox",
   mcp: "MCP",
 };
 
@@ -35,7 +35,7 @@ const CATEGORY_ICON: Record<ToolCategory, typeof FileText> = {
   memory: Square,
   search: Search,
   codemode: TerminalSquare,
-  execute: Box,
+  sandbox: Box,
   mcp: PlugZap,
 };
 

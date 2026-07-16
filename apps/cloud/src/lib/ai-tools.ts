@@ -128,28 +128,28 @@ export const CLOUD_TOOL_INFO = {
     description:
       "Run a shell command in the project's sandbox CONTAINER (Python 3.11, Node 20, git; open network) — a separate filesystem from the workspace: the file tools (read/write/edit) cannot see it, and it cannot see workspace paths. /workspace/project is the default working dir and starts empty; files arrive via the user (workbench upload / terminal), this tool itself (git clone, curl), or sandbox_cp (copies workspace files in); no sync with the workspace. Install dependencies PROJECT-LOCALLY (node_modules / venv under /workspace) — only /workspace survives recycling via snapshots. Non-zero exit codes come back as data, not errors.",
     isReadOnly: false,
-    category: "execute",
+    category: "sandbox",
     planGate: "sandbox",
   },
   sandbox_cp: {
     description:
       "Copy between the workspace and the sandbox container: sandbox_cp(workspace:///abs, sandbox:///workspace/...) copies files/directories in; sandbox_cp(sandbox:///workspace/..., workspace:///abs) copies ONE container file out (e.g. an artifact to attach_to_task). One-way snapshots, never synced.",
     isReadOnly: false,
-    category: "execute",
+    category: "sandbox",
     planGate: "sandbox",
   },
   start_server: {
     description:
       "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox container as a managed background process and wait for its port to come up. Use instead of the sandbox tool for anything that doesn't exit on its own. Then call expose_preview to share it.",
     isReadOnly: false,
-    category: "execute",
+    category: "sandbox",
     planGate: "sandbox",
   },
   expose_preview: {
     description:
       "Publish a sandbox container port behind a temporary public *.trycloudflare.com URL so the user can try what was built. Requires a server already running in the container (start it with start_server).",
     isReadOnly: false,
-    category: "execute",
+    category: "sandbox",
     planGate: "sandbox",
   },
   // --- Skills (instances constructed by Think's skill registry) ---

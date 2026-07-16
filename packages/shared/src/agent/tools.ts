@@ -13,7 +13,7 @@ export type ToolCategory =
   | "memory"
   | "search"
   | "codemode"
-  | "execute"
+  | "sandbox"
   | "mcp";
 
 export interface ToolInfo {

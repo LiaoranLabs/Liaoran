@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { PLAN_GATED_TOOLS } from "../src/agent/plan-gated-tools";
 import { buildToolSet, type ToolDeps } from "../src/lib/agent-tools";
+import { getAllToolDefs } from "../src/lib/ai-tools";
 
 // The capability split between parent / sub-agent / codemode sandbox
 // rides on optional-dep builders returning null: a consumer whose deps
@@ -65,5 +66,21 @@ describe("plan-gate derivation from the catalog", () => {
     expect(PLAN_GATED_TOOLS.sandbox).toBe("sandbox");
     expect(PLAN_GATED_TOOLS.sandbox_cp).toBe("sandbox");
     expect(PLAN_GATED_TOOLS.start_server).toBe("sandbox");
+  });
+});
+
+describe("tool catalog categories", () => {
+  it("groups every project-container tool under sandbox", async () => {
+    const tools = await getAllToolDefs();
+    const categories = Object.fromEntries(
+      tools.map((tool) => [tool.name, tool.category]),
+    );
+
+    expect(categories).toMatchObject({
+      sandbox: "sandbox",
+      sandbox_cp: "sandbox",
+      start_server: "sandbox",
+      expose_preview: "sandbox",
+    });
   });
 });
