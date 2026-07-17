@@ -31,6 +31,39 @@ describe("typeboxSchema", () => {
     expect(result).toEqual({ success: true, value: { command: "ls" } });
   });
 
+  it("repairs a JSON-stringified array field (model double-encoding)", async () => {
+    // Reproduces the task_update contexts failure: the model sent
+    // contexts as a JSON string instead of an array.
+    const gtd = typeboxSchema(
+      Type.Object({
+        taskId: Type.String(),
+        contexts: Type.Optional(
+          Type.Union([Type.Array(Type.String()), Type.Null()]),
+        ),
+      }),
+    );
+    expect(
+      await gtd.validate!({
+        taskId: "t1",
+        contexts: '["@computer", "@errands"]',
+      }),
+    ).toEqual({
+      success: true,
+      value: { taskId: "t1", contexts: ["@computer", "@errands"] },
+    });
+    // Garbage strings still fail.
+    const bad = await gtd.validate!({ taskId: "t1", contexts: "not-json" });
+    expect(bad.success).toBe(false);
+  });
+
+  it("never rewrites valid strings that merely look like JSON", async () => {
+    const noteSchema = typeboxSchema(Type.Object({ note: Type.String() }));
+    expect(await noteSchema.validate!({ note: '["a"]' })).toEqual({
+      success: true,
+      value: { note: '["a"]' },
+    });
+  });
+
   it("normalizes a missing argument to {} (codemode `tools.foo()` calls)", async () => {
     const allOptional = typeboxSchema(
       Type.Object({ includeArchived: Type.Optional(Type.Boolean()) }),
