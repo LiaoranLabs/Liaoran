@@ -12,6 +12,7 @@ import {
   useMutation,
   useQueryClient,
   useQuery,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useProtectedSession } from "@/lib/session-context";
@@ -97,9 +98,14 @@ export function useBackofficeUserDetail(userId: string | null | undefined) {
   });
 }
 
+function invalidateBackofficeUser(queryClient: QueryClient, userId: string) {
+  queryClient.invalidateQueries({ queryKey: userDetailQueryKey(userId) });
+  queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
+}
+
 // Wipe one user's entire UserData DO (business rows + sync state). The store
-// re-initializes empty on the user's next request and every client replica
-// re-bootstraps. Admin-only and destructive.
+// re-initializes empty and every client replica re-bootstraps. Admin-only
+// and destructive.
 export function useWipeBackofficeUserData() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -107,10 +113,8 @@ export function useWipeBackofficeUserData() {
       api.post<{ wiped: true }>(
         `/backoffice/users/${encodeURIComponent(userId)}/wipe-data`,
       ),
-    onSuccess: (_data, userId) => {
-      queryClient.invalidateQueries({ queryKey: userDetailQueryKey(userId) });
-      queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
-    },
+    onSuccess: (_data, userId) =>
+      invalidateBackofficeUser(queryClient, userId),
   });
 }
 

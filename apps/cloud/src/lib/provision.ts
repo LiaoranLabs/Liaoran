@@ -16,6 +16,9 @@ export type ProvisionInput = {
 };
 
 // Ensures the control-plane user and per-user UserData SQLite store exist.
+// Seeding is best-effort: on failure the store stays agent-less, which
+// ensureLoginProvisioned reads as "not yet seeded" and retries at the
+// next sign-in.
 export async function provisionUser(
   controlDb: D1Database,
   userData: UserDataManager,
@@ -85,4 +88,34 @@ export async function provisionUser(
   }
 
   return { userId: input.userId };
+}
+
+/**
+ * Sign-in hook. The user's own store is the authority on whether
+ * factory provisioning is needed: zero agents means it was never
+ * seeded — a brand-new signup, an admin data wipe, and an earlier
+ * failed seed all look the same and get the same fix. Costs one DO
+ * round trip per sign-in (which also lazily initializes the schema).
+ */
+export async function ensureLoginProvisioned(
+  controlDb: D1Database,
+  userData: UserDataManager,
+  input: ProvisionInput,
+): Promise<void> {
+  try {
+    const { rows } = await userData.query(
+      input.userId,
+      "SELECT COUNT(*) FROM agents",
+    );
+    if (Number(rows[0]?.[0] ?? 0) > 0) return;
+    await provisionUser(controlDb, userData, input);
+  } catch (err) {
+    // Sign-in must never fail because the user's store is broken or
+    // busy — the app surfaces store problems through sync, and seeding
+    // retries on the next sign-in anyway.
+    log.warn("provisionUser", "login provisioning skipped", {
+      userId: input.userId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }

@@ -71,17 +71,34 @@ export async function wipeUserDataObject(input: {
     return { wiped: false, reason: "unknown user" };
   }
 
+  const wiped = await wipeAndAwaitFreshStore(input.userData, input.userId);
+  if (!wiped.ok) return { wiped: false, reason: wiped.reason };
+  // No marker needed: the emptied store IS the signal — the next
+  // sign-in sees zero agents and re-runs factory provisioning
+  // (see ensureLoginProvisioned).
+  return { wiped: true };
+}
+
+/** Wipe the DO's storage. The instance keeps serving after deleteAll
+ * (no self-abort — see handleDebugDelete); the follow-up probe re-runs
+ * init.sql on the emptied store and confirms it answers, so success
+ * means "empty, initialized, usable NOW" for every caller. */
+async function wipeAndAwaitFreshStore(
+  userData: Env["UserData"],
+  userId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
-    const stub = input.userData.get(input.userData.idFromName(input.userId));
+    const stub = userData.get(userData.idFromName(userId));
     const res = await stub.fetch("http://user-data/debug/delete", {
       method: "POST",
     });
     if (!res.ok) {
-      return { wiped: false, reason: `wipe failed: ${res.status}` };
+      return { ok: false, reason: `wipe failed: ${res.status}` };
     }
-    return { wiped: true };
+    await stub.query("SELECT 1");
+    return { ok: true };
   } catch (error) {
-    return { wiped: false, reason: errorMessage(error) };
+    return { ok: false, reason: errorMessage(error) };
   }
 }
 

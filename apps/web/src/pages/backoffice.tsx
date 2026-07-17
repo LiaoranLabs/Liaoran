@@ -160,9 +160,52 @@ export default function BackofficePage() {
   );
 }
 
+function DestructiveUserActionButton({
+  userId,
+  mutation,
+  confirmMessage,
+  idleLabel,
+  pendingLabel,
+  errorFallback,
+}: {
+  userId: string;
+  mutation: {
+    isPending: boolean;
+    mutate: (
+      userId: string,
+      options: { onError: (error: unknown) => void },
+    ) => void;
+  };
+  confirmMessage: string;
+  idleLabel: string;
+  pendingLabel: string;
+  errorFallback: string;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="text-destructive hover:text-destructive"
+      disabled={mutation.isPending}
+      onClick={() => {
+        if (!window.confirm(confirmMessage)) return;
+        mutation.mutate(userId, {
+          onError: (error) =>
+            window.alert(
+              error instanceof Error ? error.message : errorFallback,
+            ),
+        });
+      }}
+    >
+      {mutation.isPending ? pendingLabel : idleLabel}
+    </Button>
+  );
+}
+
 // Wipes the user's entire UserData DO: tasks, projects, comments, sync
-// state, reminders. The store re-initializes empty on the user's next
-// request and every client replica re-bootstraps.
+// state, reminders. The account is marked for factory re-provisioning —
+// their next sign-in reseeds the fresh-signup defaults (Liaoran agent).
 function WipeUserDataButton({
   userId,
   email,
@@ -170,32 +213,15 @@ function WipeUserDataButton({
   userId: string;
   email: string;
 }) {
-  const wipe = useWipeBackofficeUserData();
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className="text-destructive hover:text-destructive"
-      disabled={wipe.isPending}
-      onClick={() => {
-        if (
-          !window.confirm(
-            `Wipe ALL data for ${email}? Every task, project, comment, and sync record is permanently deleted, and their clients re-bootstrap empty. This cannot be undone.`,
-          )
-        ) {
-          return;
-        }
-        wipe.mutate(userId, {
-          onError: (error) =>
-            window.alert(
-              error instanceof Error ? error.message : "Wipe failed",
-            ),
-        });
-      }}
-    >
-      {wipe.isPending ? "Wiping…" : "Wipe data"}
-    </Button>
+    <DestructiveUserActionButton
+      userId={userId}
+      mutation={useWipeBackofficeUserData()}
+      confirmMessage={`Wipe ALL data for ${email}? Every task, project, comment, and sync record is permanently deleted. On their next sign-in the account is re-provisioned like a fresh signup. This cannot be undone.`}
+      idleLabel="Wipe data"
+      pendingLabel="Wiping…"
+      errorFallback="Wipe failed"
+    />
   );
 }
 

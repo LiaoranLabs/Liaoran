@@ -6,8 +6,6 @@
  */
 import { Hono } from "hono";
 import { splitSetCookieHeader } from "better-auth/cookies";
-import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   createAccessTokenCookie,
@@ -23,10 +21,9 @@ import {
   SOCIAL_AUTH_PROVIDERS,
   type SocialAuthProvider,
 } from "../lib/auth-server";
-import * as control from "../db/control/schema";
 import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
 import { getUserDataManager } from "../lib/user-data-manager";
-import { provisionUser } from "../lib/provision";
+import { ensureLoginProvisioned } from "../lib/provision";
 import { touchUserUpdatedAt } from "../lib/user-activity";
 import type { RouteEnv } from "../lib/with-auth";
 
@@ -140,15 +137,7 @@ async function ensureAccessTokenUserProvisioned(
   env: RouteEnv,
   session: AccessTokenSession,
 ) {
-  const db = drizzle(env.liaoran_control, { schema: control });
-  const [entitlement] = await db
-    .select({ userId: control.userEntitlements.userId })
-    .from(control.userEntitlements)
-    .where(eq(control.userEntitlements.userId, session.user.id))
-    .limit(1);
-  if (entitlement) return;
-
-  await provisionUser(env.liaoran_control, getUserDataManager(env), {
+  await ensureLoginProvisioned(env.liaoran_control, getUserDataManager(env), {
     userId: session.user.id,
     email: session.user.email,
     name: session.user.name,
