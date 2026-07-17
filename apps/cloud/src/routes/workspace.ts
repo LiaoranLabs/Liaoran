@@ -18,42 +18,13 @@ import {
   getWorkspacePathShapeViolation,
   type WorkspaceUploadConflict,
 } from "@liaoran/shared/files/workspace-upload";
+import { FILE_PREVIEW_MAX_BYTES } from "@liaoran/shared/files/file-preview";
+import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
 import { removeWorkspacePath } from "../lib/workspace-delete";
 import { workspaceStreamForHandle } from "../lib/workspace-file-stream";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
-
-// Mirrors projects.ts EXT_MIME — keep them in sync. The Workspace
-// stores whatever mime type the writer passed (often empty for agent
-// writes); without this fallback the browser refuses to render
-// images / pdf inline and forces a download.
-const EXT_MIME: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-  bmp: "image/bmp",
-  ico: "image/x-icon",
-  svg: "image/svg+xml",
-  heic: "image/heic",
-  heif: "image/heif",
-  pdf: "application/pdf",
-  mp4: "video/mp4",
-  mov: "video/quicktime",
-  webm: "video/webm",
-  txt: "text/plain; charset=utf-8",
-  md: "text/markdown; charset=utf-8",
-  json: "application/json; charset=utf-8",
-};
-
-function inferMimeType(stored: string | undefined | null, path: string): string {
-  if (stored && stored !== "application/octet-stream") return stored;
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return EXT_MIME[ext] ?? stored ?? "application/octet-stream";
-}
 
 function assertAbsolute(path: string | undefined | null): path is string {
   return typeof path === "string" && path.startsWith("/");
@@ -78,11 +49,13 @@ workspaceRouter.get("/file", (c) =>
       return c.json({ error: "path must be an absolute path" }, 400);
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const [stat, content] = await Promise.all([
-      stub.stat(path),
-      stub.readFile(path),
-    ]);
+    const stat = await stub.stat(path);
     if (!stat) return c.json({ error: "Not found" }, 404);
+    // Viewers cap text previews at FILE_PREVIEW_MAX_BYTES, so don't
+    // read (and JSON-ship through the single-threaded DO) content they
+    // would discard — oversize bytes stay behind /file/bytes.
+    const content =
+      stat.size > FILE_PREVIEW_MAX_BYTES ? null : await stub.readFile(path);
     return c.json({ path, content, stat });
   }),
 );
@@ -120,7 +93,7 @@ workspaceRouter.get("/file/bytes", (c) =>
     );
     if (!stream) return c.json({ error: "Not found" }, 404);
 
-    const mimeType = inferMimeType(handle.mimeType, path);
+    const mimeType = resolveFilePreviewMimeType(path, handle.mimeType);
     const filename = path.split("/").pop() || "file";
     const disposition = inlineDispositionFor(filename);
     return new Response(stream, {

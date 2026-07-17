@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import {
   classifyFilePreview,
+  FILE_PREVIEW_MAX_BYTES,
   patchHtmlAnchors,
 } from "@liaoran/shared/files/file-preview";
 import { Code2, Eye, File, Share2, Trash2, X } from "lucide-react-native";
@@ -21,6 +22,7 @@ import { tokens } from "../../src/auth/tokens";
 import { FilePreviewFrame } from "../../src/components/file-preview-frame";
 import { AuthenticatedImage } from "../../src/components/authenticated-image";
 import { MarkdownViewer } from "../../src/components/markdown-viewer";
+import { SvgFilePreview } from "../../src/components/svg-file-preview";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { CLOUD_URL } from "../../src/lib/env";
 import {
@@ -167,6 +169,35 @@ export default function WorkspaceFileView() {
     }
   }
 
+  function renderOpenExternallyFallback(title: string, description: string) {
+    return (
+      <View className="flex-1 items-center justify-center px-6">
+        <UiIcon as={File} className="text-muted-foreground" size={36} />
+        <Text className="text-foreground text-base font-medium mt-3">
+          {title}
+        </Text>
+        <Text className="text-muted-foreground text-sm mt-1 text-center">
+          {description}
+        </Text>
+        <Pressable
+          onPress={() => void openExternally()}
+          disabled={downloading || accessToken == null}
+          className="mt-5 flex-row items-center gap-2 rounded-md border border-border bg-card px-4 py-2 active:opacity-70"
+          style={{ opacity: downloading || accessToken == null ? 0.5 : 1 }}
+        >
+          {downloading ? (
+            <ActivityIndicator size="small" />
+          ) : (
+            <UiIcon as={Share2} size={16} />
+          )}
+          <Text className="text-foreground text-sm font-medium">
+            {downloading ? "Preparing…" : "Open with…"}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
@@ -305,6 +336,27 @@ export default function WorkspaceFileView() {
             {error instanceof Error ? error.message : "Couldn't load file."}
           </Text>
         </View>
+      ) : kind === "svg" ? (
+        stat && stat.size > FILE_PREVIEW_MAX_BYTES ? (
+          renderOpenExternallyFallback(
+            "SVG is too large to preview",
+            "Use your system “Open with…” sheet to view this file safely.",
+          )
+        ) : data?.content == null ? (
+          renderOpenExternallyFallback(
+            "Couldn't load SVG",
+            "The file wasn't available as SVG text. Try opening it in another app.",
+          )
+        ) : (
+          <SvgFilePreview
+            accessibilityLabel={basename(path)}
+            xml={data.content}
+            fallback={renderOpenExternallyFallback(
+              "Couldn't render SVG",
+              "The SVG is invalid or uses features that aren't safe to preview here.",
+            )}
+          />
+        )
       ) : kind === "html" && htmlMode === "preview" && data?.content != null ? (
         // Inline HTML in a sandboxed preview frame (no baseUrl → about:blank
         // context, no access to our session cookies). Anchor-patch
@@ -324,31 +376,10 @@ export default function WorkspaceFileView() {
           }}
         />
       ) : kind === "unsupported" ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <UiIcon as={File} className="text-muted-foreground" size={36} />
-          <Text className="text-foreground text-base font-medium mt-3">
-            Preview not supported
-          </Text>
-          <Text className="text-muted-foreground text-sm mt-1 text-center">
-            We can't render this file type yet. Use your system
-            “Open with…” sheet to view it in another app.
-          </Text>
-          <Pressable
-            onPress={() => void openExternally()}
-            disabled={downloading || accessToken == null}
-            className="mt-5 flex-row items-center gap-2 rounded-md border border-border bg-card px-4 py-2 active:opacity-70"
-            style={{ opacity: downloading || accessToken == null ? 0.5 : 1 }}
-          >
-            {downloading ? (
-              <ActivityIndicator size="small" />
-            ) : (
-              <UiIcon as={Share2} size={16} />
-            )}
-            <Text className="text-foreground text-sm font-medium">
-              {downloading ? "Preparing…" : "Open with…"}
-            </Text>
-          </Pressable>
-        </View>
+        renderOpenExternallyFallback(
+          "Preview not supported",
+          "We can't render this file type yet. Use your system “Open with…” sheet to view it in another app.",
+        )
       ) : data?.content == null ? (
         <View className="flex-1 items-center justify-center px-6">
           <UiIcon as={File} className="text-muted-foreground" size={36} />

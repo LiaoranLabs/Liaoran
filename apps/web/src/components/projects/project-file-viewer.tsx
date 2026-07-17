@@ -98,6 +98,10 @@ export function FileViewer({
   // bytes are binary noise as text. Source toggle is hidden in both.
   const hasSourceMode = kind !== "image" && kind !== "pdf";
   const [mode, setMode] = useState<ViewerMode>(hasPreview ? "preview" : "source");
+  // Stored-path comparison (not a boolean) so switching files
+  // implicitly clears a previous file's decode failure.
+  const [failedImagePath, setFailedImagePath] = useState<string | null>(null);
+  const imagePreviewFailed = kind === "image" && failedImagePath === path;
   // Reset mode when switching files so opening an HTML after a .ts
   // doesn't leave us stuck in source view (and vice versa).
   useEffect(() => {
@@ -215,7 +219,10 @@ export function FileViewer({
             }
           />
         </div>
-      ) : showPreview && kind === "image" && bytesSrc ? (
+      ) : showPreview &&
+        kind === "image" &&
+        bytesSrc &&
+        !imagePreviewFailed ? (
         // Cookie-auth GET to /file/bytes streams the raw image with
         // the right Content-Type; the browser handles decoding.
         // object-contain so portrait + landscape both fit; the
@@ -224,6 +231,7 @@ export function FileViewer({
           <img
             src={bytesSrc}
             alt={path}
+            onError={() => setFailedImagePath(path)}
             className="max-h-full max-w-full object-contain"
           />
         </div>
@@ -236,7 +244,10 @@ export function FileViewer({
           src={bytesSrc}
           className="min-h-0 flex-1 border-0 bg-file-preview"
         />
-      ) : kind === "unsupported" ? (
+      ) : kind === "unsupported" || (showPreview && kind === "image") ? (
+        // A preview-mode image only lands here when bytesSrc is
+        // missing or the <img> failed to decode (the image branch
+        // above already required both).
         // Unsupported file type. We deliberately don't render
         // `content` here — the cloud's /file route returns UTF-8
         // decoded bytes, and binary files that happen to decode
@@ -249,7 +260,9 @@ export function FileViewer({
           <FileIcon className="h-10 w-10 text-muted-foreground/60" />
           <div>
             <p className="text-sm font-medium text-foreground">
-              {oversize
+              {imagePreviewFailed
+                ? t("projectFiles.loadError")
+                : oversize
                 ? t("projectFiles.tooLargeTitle")
                 : t("projectFiles.unsupportedTitle")}
             </p>

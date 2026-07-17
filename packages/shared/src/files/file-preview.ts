@@ -1,17 +1,20 @@
-const COMMON_IMAGE_EXTS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "avif",
-  "bmp",
-  "ico",
-  "heic",
-  "heif",
-]);
+/** Raster image extensions with the canonical MIME type the preview
+ * byte routes serve for them. Single source of truth shared with
+ * preview-mime.ts so classification and Content-Type can't drift. */
+export const IMAGE_EXT_MIME: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  heic: "image/heic",
+  heif: "image/heif",
+};
 
-const WEB_IMAGE_EXTS = new Set([...COMMON_IMAGE_EXTS, "svg"]);
+const COMMON_IMAGE_EXTS = new Set(Object.keys(IMAGE_EXT_MIME));
 
 const TEXT_EXTS = new Set([
   "txt", "log", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
@@ -31,14 +34,18 @@ export type FilePreviewKind =
   | "html"
   | "markdown"
   | "image"
+  | "svg"
   | "pdf"
   | "text"
   | "unsupported";
 
 export type FilePreviewPlatform = "mobile" | "web";
 
+// `platform` is required because SVG has no safe cross-platform
+// default: browsers render it through <img>, React Native needs the
+// XML-backed renderer.
 export interface FilePreviewOptions {
-  platform?: FilePreviewPlatform;
+  platform: FilePreviewPlatform;
 }
 
 export function filePreviewExt(path: string): string {
@@ -69,21 +76,34 @@ export function isLikelyTextPreview(
   return ext.length > 0 && TEXT_EXTS.has(ext);
 }
 
+/** Media type without parameters, trimmed and lowercased:
+ * "IMAGE/SVG+XML; charset=utf-8" → "image/svg+xml". */
+export function normalizeMediaType(
+  mimeType: string | null | undefined,
+): string {
+  return mimeType?.split(";", 1)[0].trim().toLowerCase() ?? "";
+}
+
 export function classifyFilePreview(
   path: string,
   mimeType: string | null | undefined,
-  options: FilePreviewOptions = {},
+  options: FilePreviewOptions,
 ): FilePreviewKind {
-  if (mimeType?.startsWith("image/")) return "image";
-  if (mimeType === "application/pdf") return "pdf";
-
   const ext = filePreviewExt(path);
-  const imageExts =
-    options.platform === "web" ? WEB_IMAGE_EXTS : COMMON_IMAGE_EXTS;
+  const mediaType = normalizeMediaType(mimeType);
+  // Browsers decode SVG through the normal image pipeline. React Native's
+  // Image does not, so native viewers need the XML-backed SVG renderer.
+  const svgKind: FilePreviewKind =
+    options.platform === "web" ? "image" : "svg";
+  if (mediaType === "image/svg+xml") return svgKind;
+  if (mediaType.startsWith("image/")) return "image";
+  if (ext === "svg") return svgKind;
+  if (mediaType === "application/pdf") return "pdf";
+
   if (ext === "html" || ext === "htm") return "html";
   if (MARKDOWN_EXTS.has(ext)) return "markdown";
   if (ext === "pdf") return "pdf";
-  if (imageExts.has(ext)) return "image";
+  if (COMMON_IMAGE_EXTS.has(ext)) return "image";
   if (isLikelyTextPreview(mimeType, path)) return "text";
   return "unsupported";
 }
@@ -98,7 +118,7 @@ export const FILE_PREVIEW_MAX_BYTES = 5 * 1024 * 1024;
  * UTF-8-decoded content for them is pure waste. */
 export function previewNeedsTextContent(
   path: string,
-  options: FilePreviewOptions = {},
+  options: FilePreviewOptions,
 ): boolean {
   const kind = classifyFilePreview(path, undefined, options);
   return kind !== "image" && kind !== "pdf";

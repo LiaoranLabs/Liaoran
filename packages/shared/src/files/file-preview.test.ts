@@ -10,21 +10,58 @@ import {
 
 describe("file preview classification", () => {
   it("classifies common previewable file types", () => {
-    assert.equal(classifyFilePreview("/notes/plan.md", null), "markdown");
-    assert.equal(classifyFilePreview("/notes/README.MDX", null), "markdown");
-    assert.equal(classifyFilePreview("/notes/spec.markdown", null), "markdown");
-    assert.equal(classifyFilePreview("/notes/page.html", null), "html");
-    assert.equal(classifyFilePreview("/notes/doc.pdf", null), "pdf");
-    assert.equal(classifyFilePreview("/notes/image.png", null), "image");
-    assert.equal(classifyFilePreview("/notes/data.json", null), "text");
-    assert.equal(classifyFilePreview("/notes/.env", null), "text");
-    assert.equal(classifyFilePreview("/notes/archive.zip", null), "unsupported");
+    const web = { platform: "web" } as const;
+    assert.equal(classifyFilePreview("/notes/plan.md", null, web), "markdown");
+    assert.equal(
+      classifyFilePreview("/notes/README.MDX", null, web),
+      "markdown",
+    );
+    assert.equal(
+      classifyFilePreview("/notes/spec.markdown", null, web),
+      "markdown",
+    );
+    assert.equal(classifyFilePreview("/notes/page.html", null, web), "html");
+    assert.equal(classifyFilePreview("/notes/doc.pdf", null, web), "pdf");
+    assert.equal(classifyFilePreview("/notes/image.png", null, web), "image");
+    assert.equal(classifyFilePreview("/notes/data.json", null, web), "text");
+    assert.equal(classifyFilePreview("/notes/.env", null, web), "text");
+    assert.equal(
+      classifyFilePreview("/notes/archive.zip", null, web),
+      "unsupported",
+    );
   });
 
-  it("keeps platform-specific image extension behavior explicit", () => {
-    assert.equal(classifyFilePreview("/icons/logo.svg", null), "unsupported");
+  it("routes SVG through the platform's supported renderer", () => {
+    assert.equal(
+      classifyFilePreview("/icons/logo.svg", null, { platform: "mobile" }),
+      "svg",
+    );
     assert.equal(
       classifyFilePreview("/icons/logo.svg", null, { platform: "web" }),
+      "image",
+    );
+    assert.equal(
+      classifyFilePreview("/icons/drawing", "image/svg+xml; charset=utf-8", {
+        platform: "mobile",
+      }),
+      "svg",
+    );
+    assert.equal(
+      classifyFilePreview("/icons/drawing", "IMAGE/SVG+XML", {
+        platform: "web",
+      }),
+      "image",
+    );
+    assert.equal(
+      classifyFilePreview("/icons/logo.svg", "text/plain", {
+        platform: "web",
+      }),
+      "image",
+    );
+    assert.equal(
+      classifyFilePreview("/icons/photo.svg", "image/png", {
+        platform: "mobile",
+      }),
       "image",
     );
   });
@@ -74,13 +111,36 @@ describe("looksLikeTextContent", () => {
 
 describe("previewNeedsTextContent", () => {
   it("skips the text fetch for bytes-route kinds", () => {
-    assert.equal(previewNeedsTextContent("/a/photo.png"), false);
-    assert.equal(previewNeedsTextContent("/a/doc.pdf"), false);
+    assert.equal(
+      previewNeedsTextContent("/a/photo.png", { platform: "web" }),
+      false,
+    );
+    assert.equal(
+      previewNeedsTextContent("/a/doc.pdf", { platform: "mobile" }),
+      false,
+    );
+    assert.equal(
+      previewNeedsTextContent("/a/logo.svg", { platform: "web" }),
+      false,
+    );
   });
 
   it("fetches for text, markdown, html, and extensionless files", () => {
-    assert.equal(previewNeedsTextContent("/a/notes.md"), true);
-    assert.equal(previewNeedsTextContent("/a/index.html"), true);
-    assert.equal(previewNeedsTextContent("/a/Makefile"), true);
+    assert.equal(
+      previewNeedsTextContent("/a/notes.md", { platform: "web" }),
+      true,
+    );
+    assert.equal(
+      previewNeedsTextContent("/a/index.html", { platform: "mobile" }),
+      true,
+    );
+    assert.equal(
+      previewNeedsTextContent("/a/Makefile", { platform: "web" }),
+      true,
+    );
+    assert.equal(
+      previewNeedsTextContent("/a/logo.svg", { platform: "mobile" }),
+      true,
+    );
   });
 });

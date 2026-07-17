@@ -32,3 +32,28 @@ test("workspace file classification enables RNW image formats", () => {
     /classifyFilePreview\(path, stat\?\.mimeType, \{\s*platform: Platform\.OS === "web" \? "web" : "mobile",\s*\}\)/,
   );
 });
+
+test("workspace SVG viewer parses authenticated text with the native renderer", () => {
+  assert.match(
+    source,
+    /import \{ SvgFilePreview \} from "\.\.\/\.\.\/src\/components\/svg-file-preview"/,
+  );
+
+  const svgBranch = source.slice(
+    source.indexOf('kind === "svg"'),
+    source.indexOf('kind === "html" && htmlMode'),
+  );
+  assert.match(svgBranch, /<SvgFilePreview/);
+  assert.match(svgBranch, /xml=\{data\.content\}/);
+  assert.match(svgBranch, /FILE_PREVIEW_MAX_BYTES/);
+  assert.doesNotMatch(svgBranch, /<AuthenticatedImage/);
+  assert.doesNotMatch(svgBranch, /<FilePreviewFrame/);
+
+  const svgPreviewSource = readFileSync(
+    resolve(mobileRoot, "src/components/svg-file-preview.tsx"),
+    "utf8",
+  );
+  assert.match(svgPreviewSource, /parse\(xml,/);
+  assert.match(svgPreviewSource, /validateNativeSvgPreviewAst/);
+  assert.match(svgPreviewSource, /<SvgAst[\s\S]*override=\{\{/);
+});

@@ -17,6 +17,7 @@
  *   has a workbench entry before any agent run created one.
  */
 import { Hono } from "hono";
+import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import {
   BillingLimitError,
@@ -373,7 +374,7 @@ async function opFileBytes(
   // preview render; downloads still work via <a download> (same-origin).
   return new Response(file.content, {
     headers: {
-      "Content-Type": file.mimeType || "application/octet-stream",
+      "Content-Type": resolveFilePreviewMimeType(path, file.mimeType),
       "Content-Length": String(file.size),
       "Content-Disposition": inlineDispositionFor(
         path.split("/").pop() || "file",

@@ -52,6 +52,13 @@ describe("task attachment image previews", () => {
       resolveAttachmentImagePreviewPath({ path: "/Assets/diagram.svg" }, "web"),
       "/Assets/diagram.svg",
     );
+    assert.equal(
+      resolveAttachmentImagePreviewPath(
+        { mimeType: "image/svg+xml", path: "/Assets/diagram" },
+        "mobile",
+      ),
+      null,
+    );
   });
 
   it("does not inline non-images or external attachment links", () => {
