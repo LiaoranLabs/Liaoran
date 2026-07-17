@@ -611,34 +611,6 @@ function TaskMetaGrid({
 
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-3">
-      <MetaSelect
-        labelKey="task.detail.priority"
-        value={task.priority ?? null}
-        onChange={(v) =>
-          patch({ priority: v === null ? null : (v as Task["priority"]) })
-        }
-        options={PRIORITY_OPTIONS.map((p) => ({
-          value: p,
-          labelKey: `task.priority.${p}` as TranslationKey,
-          icon: PRIORITY_ICON[p].icon,
-          iconColor: PRIORITY_ICON[p].color,
-        }))}
-        nullable
-      />
-      <MetaSelect
-        labelKey="task.detail.energy"
-        value={task.energyLevel ?? null}
-        onChange={(v) =>
-          patch({ energyLevel: v === null ? null : (v as Task["energyLevel"]) })
-        }
-        options={ENERGY_OPTIONS.map((e) => ({
-          value: e,
-          labelKey: `task.energy.${e}` as TranslationKey,
-          icon: ENERGY_ICON[e].icon,
-          iconColor: ENERGY_ICON[e].color,
-        }))}
-        nullable
-      />
       <CreatableMetaSelect
         labelKey="task.detail.project"
         value={task.projectId ?? null}
@@ -681,6 +653,34 @@ function TaskMetaGrid({
           }
         />
       </div>
+      <MetaSelect
+        labelKey="task.detail.priority"
+        value={task.priority ?? null}
+        onChange={(v) =>
+          patch({ priority: v === null ? null : (v as Task["priority"]) })
+        }
+        options={PRIORITY_OPTIONS.map((p) => ({
+          value: p,
+          labelKey: `task.priority.${p}` as TranslationKey,
+          icon: PRIORITY_ICON[p].icon,
+          iconColor: PRIORITY_ICON[p].color,
+        }))}
+        nullable
+      />
+      <MetaSelect
+        labelKey="task.detail.energy"
+        value={task.energyLevel ?? null}
+        onChange={(v) =>
+          patch({ energyLevel: v === null ? null : (v as Task["energyLevel"]) })
+        }
+        options={ENERGY_OPTIONS.map((e) => ({
+          value: e,
+          labelKey: `task.energy.${e}` as TranslationKey,
+          icon: ENERGY_ICON[e].icon,
+          iconColor: ENERGY_ICON[e].color,
+        }))}
+        nullable
+      />
     </div>
   );
 }
