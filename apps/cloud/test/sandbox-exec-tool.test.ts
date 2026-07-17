@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createExecTool } from "../src/lib/agent-tools/exec";
+import { createSandboxTool } from "../src/lib/agent-tools/sandbox";
 
 function sseStream(events: object[]): ReadableStream<Uint8Array> {
   return new ReadableStream({
@@ -26,7 +26,7 @@ function depsWith(events: object[], broadcasts: unknown[] = []) {
 describe("exec tool", () => {
   it("returns the blocked reason as data when no workbench exists", async () => {
     // Cost control: tools never provision — the stub only reports.
-    const tool = createExecTool({
+    const tool = createSandboxTool({
       agentTaskId: "run-1",
       broadcast: async () => {},
       sandbox: { blockedReason: "no workbench — start it first" },
@@ -37,7 +37,7 @@ describe("exec tool", () => {
 
   it("accumulates stdout/stderr and returns the exit code as data", async () => {
     const broadcasts: unknown[] = [];
-    const tool = createExecTool(
+    const tool = createSandboxTool(
       depsWith(
         [
           { type: "start" },
@@ -50,7 +50,7 @@ describe("exec tool", () => {
     )!;
     const result = await tool.execute!({ command: "false" }, {} as never);
     expect(result).toMatchObject({
-      kind: "exec",
+      kind: "sandbox",
       command: "false",
       exitCode: 3,
       stdout: "hello\n",
@@ -63,23 +63,23 @@ describe("exec tool", () => {
   });
 
   it("reports stream errors as error text, not a throw", async () => {
-    const tool = createExecTool(
+    const tool = createSandboxTool(
       depsWith([{ type: "error", error: "container died" }]),
     )!;
     const result = await tool.execute!({ command: "x" }, {} as never);
     expect(result).toMatchObject({
-      kind: "exec",
+      kind: "sandbox",
       exitCode: null,
       error: "container died",
     });
   });
 
   it("returns null builder without deps.sandbox (opt-in off)", () => {
-    expect(createExecTool({} as never)).toBeNull();
+    expect(createSandboxTool({} as never)).toBeNull();
   });
 
   it("renders a real exec result through toModelOutput (AI SDK wraps as { output })", async () => {
-    const tool = createExecTool(
+    const tool = createSandboxTool(
       depsWith([
         { type: "stdout", data: "hello\n" },
         { type: "complete", exitCode: 0 },
@@ -96,7 +96,7 @@ describe("exec tool", () => {
   });
 
   it("tolerates a plan-gate block string in toModelOutput", () => {
-    const tool = createExecTool(depsWith([]))!;
+    const tool = createSandboxTool(depsWith([]))!;
     const out = tool.toModelOutput!({
       output: "[plan-upgrade-required] feature=sandbox",
     } as never);
@@ -112,7 +112,7 @@ describe("exec tool", () => {
       release = r;
     });
     const calls: string[] = [];
-    const tool = createExecTool({
+    const tool = createSandboxTool({
       agentTaskId: "run-1",
       broadcast: async () => {},
       sandbox: {

@@ -31,10 +31,10 @@ const Parameters = Type.Object({
 });
 type Args = Static<typeof Parameters>;
 
-export function createExecTool(deps: ToolDeps) {
+export function createSandboxTool(deps: ToolDeps) {
   const sandbox = deps.sandbox;
   if (!sandbox) return null;
-  // Project hasn't opted in: register exec as a stub so the model can
+  // Project hasn't opted in: register sandbox as a stub so the model can
   // EXPLAIN the situation instead of hallucinating around a missing
   // tool. Never provisions a container (cost control).
   if ("blockedReason" in sandbox) {
@@ -135,7 +135,7 @@ export function createExecTool(deps: ToolDeps) {
       .catch(() => {});
 
     return {
-      kind: "exec",
+      kind: "sandbox",
       command,
       exitCode,
       stdout,

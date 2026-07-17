@@ -372,7 +372,7 @@ export function formatTaskCommentText(r: TaskCommentResult): string {
 
 // ── Sandbox exec (Task Workbench) ─────────────────────────
 export interface SandboxExecResult {
-  kind: "exec";
+  kind: "sandbox";
   command: string;
   /** null = the command never completed (provision failure, timeout kill). */
   exitCode: number | null;
@@ -410,7 +410,10 @@ export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
   if (
     value &&
     typeof value === "object" &&
-    (value as { kind?: unknown }).kind === "exec" &&
+    // "exec" is the tool's pre-rename kind; persisted transcripts
+    // still carry it.
+    ((value as { kind?: unknown }).kind === "sandbox" ||
+      (value as { kind?: unknown }).kind === "exec") &&
     typeof (value as { command?: unknown }).command === "string"
   ) {
     return value as SandboxExecResult;

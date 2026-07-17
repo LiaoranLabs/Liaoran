@@ -5,11 +5,13 @@ import type { AgentStepLog } from "@/components/agent/agent-task-log-feed.helper
 import { ExecResultView } from "./exec-result-view";
 import { getResultFormat, renderCustomResult } from "./index";
 
-const result: AgentStepLog = {
+// Old transcripts pair toolName "exec" with kind "exec"; new ones use
+// "sandbox" for both.
+const resultWithKind = (kind: string): AgentStepLog => ({
   step: 1,
   type: "tool_result",
   result: JSON.stringify({
-    kind: "exec",
+    kind,
     command: "pwd",
     exitCode: 0,
     stdout: "/workspace/project\n",
@@ -18,7 +20,7 @@ const result: AgentStepLog = {
     durationMs: 5,
   }),
   timestamp: "2026-07-10T00:00:00.000Z",
-};
+});
 
 describe("sandbox result renderer aliases", () => {
   it.each(["sandbox", "exec"])(
@@ -32,7 +34,7 @@ describe("sandbox result renderer aliases", () => {
         timestamp: "2026-07-10T00:00:00.000Z",
       };
 
-      const rendered = renderCustomResult(call, result);
+      const rendered = renderCustomResult(call, resultWithKind(toolName));
 
       expect(isValidElement(rendered)).toBe(true);
       expect((rendered as ReactElement).type).toBe(ExecResultView);
