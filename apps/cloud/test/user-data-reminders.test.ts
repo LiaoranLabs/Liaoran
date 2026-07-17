@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { LOCAL_DB_SCHEMA_VERSION, type TaskSyncRow } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 
 import userOpLogSource from "../src/user-data.ts?raw";
@@ -7,6 +8,50 @@ import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import { listNotifications } from "../src/services/notification";
 import * as taskService from "../src/services/task";
+
+function taskSyncRow(
+  id: string,
+  overrides: Partial<TaskSyncRow> = {},
+): TaskSyncRow {
+  const now = "2035-06-01T00:00:00.000Z";
+  return {
+    id,
+    title: "Task",
+    status: "inbox",
+    kind: "user",
+    description: null,
+    priority: null,
+    energyLevel: null,
+    timeEstimate: null,
+    isFocusedToday: null,
+    dueDate: null,
+    startDate: null,
+    reviewAt: null,
+    completedAt: null,
+    recurrence: null,
+    attachments: null,
+    checklist: null,
+    projectId: null,
+    sectionId: null,
+    parentTaskId: null,
+    assigneeId: null,
+    blockerReason: null,
+    blockedBy: null,
+    blocks: null,
+    orderNums: null,
+    agentLastRunId: null,
+    agentLastTouchedAt: null,
+    agentReviewedAt: null,
+    rev: null,
+    revBy: null,
+    archivedAt: null,
+    deletedAt: null,
+    purgedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
 
 async function createUser() {
   const userId = crypto.randomUUID();
@@ -137,6 +182,99 @@ describe("UserData task reminders", () => {
     expect(receiptWaitUntilIndex).toBeLessThan(receiptCheckIndex);
   });
 
+  it("schedules the reminder from a task entity write without explicit reconcile", async () => {
+    const { db, stub } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Water plants",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+
+    await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+      reminders: [
+        {
+          taskId: task.id,
+          title: "Water plants",
+          source: "dueDate",
+          triggerAt: "2035-06-02T09:00:00.000Z",
+        },
+      ],
+      alarm: "2035-06-02T09:00:00.000Z",
+    });
+  });
+
+  it("clears the reminder when the task completes through an entity write", async () => {
+    const { db, stub } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Ship build",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+    await taskService.updateTask(db, task.id, { status: "done" });
+
+    await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+      reminders: [],
+      alarm: null,
+    });
+  });
+
+  it("records the push owner from the entity write so the alarm can fire", async () => {
+    const { db, stub } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Renew passport",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T09:01:00.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    const notifications = await listNotifications(db, {
+      kind: "task_reminder",
+      limit: 10,
+    });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]?.taskId).toBe(task.id);
+  });
+
+  it("schedules the reminder from a client sync push", async () => {
+    const { stub, userId } = await createUser();
+    const taskId = crypto.randomUUID();
+    const response = await stub.fetch("https://user-data.test/sync/push", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-liaoran-user-id": userId,
+      },
+      body: JSON.stringify({
+        schemaVersion: LOCAL_DB_SCHEMA_VERSION,
+        changes: [
+          {
+            op: "put",
+            entity: "tasks",
+            row: taskSyncRow(taskId, {
+              title: "Book flights",
+              dueDate: "2035-06-02T09:00:00.000Z",
+            }),
+          },
+        ],
+      }),
+    });
+    expect(response.status).toBe(200);
+
+    await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+      reminders: [
+        {
+          taskId,
+          title: "Book flights",
+          source: "dueDate",
+          triggerAt: "2035-06-02T09:00:00.000Z",
+        },
+      ],
+      alarm: "2035-06-02T09:00:00.000Z",
+    });
+  });
+
   it("stores an eligible reminder and arms alarm", async () => {
     const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {
@@ -235,12 +373,15 @@ describe("UserData task reminders", () => {
       title: "File taxes",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
     });
+    await taskService.updateTask(db, task.id, { status: "done" });
+    // Entity writes reconcile reminders away on completion, so inject a
+    // stale stored reminder through the reconcile endpoint (pre-done task
+    // snapshot) to exercise the fire-time recheck safety net.
     await postJson(stub, "/reminders/reconcile-task", {
       userId,
       task,
       now: "2035-06-02T08:00:00.000Z",
     });
-    await taskService.updateTask(db, task.id, { status: "done" });
 
     await expect(
       postJson(stub, "/reminders/_test-fire", {

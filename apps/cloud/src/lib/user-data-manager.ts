@@ -36,7 +36,9 @@ class UserDataSqlManager implements UserDataManager {
     operations: readonly EntitySqlOperation[],
   ) {
     const stub = this.ns.get(this.ns.idFromName(userId));
-    return stub.entityBatch(operations);
+    // userId rides along so the DO can attribute derived state (reminder
+    // push ownership) without a separate reconcile round trip.
+    return stub.entityBatch(operations, userId);
   }
 
   doIdFor(userId: string): string {

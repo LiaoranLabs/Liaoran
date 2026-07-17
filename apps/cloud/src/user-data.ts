@@ -4,6 +4,7 @@ import {
   EntityPushRequestSchema,
   LOCAL_DB_SCHEMA_VERSION,
   SYNC_UPGRADE_REQUIRED_STATUS,
+  type SyncEntityRef,
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
@@ -16,6 +17,7 @@ import {
   type PendingTaskReminderPushReceipt,
 } from "./services/mobile-push";
 import { createTaskReminderNotification } from "./services/notification";
+import { auditDevicePushTokens, redactPushToken } from "./services/push-token";
 import * as taskService from "./services/task";
 import {
   executeEntitySqlBatch,
@@ -57,11 +59,6 @@ interface ReconcileTaskBody {
   userId: string;
   task: ReminderTask;
   now?: string;
-}
-
-interface DeleteTaskBody {
-  userId: string;
-  taskId: string;
 }
 
 interface TestFireBody {
@@ -172,14 +169,12 @@ export class UserData extends DurableObject<Env> {
       handler: (request, url) => this.handleSyncPull(request, url),
     },
     {
+      // Test seam only: entity writes reconcile reminders themselves;
+      // this exists so tests can inject stale reminder state.
       method: "POST",
       pathname: "/reminders/reconcile-task",
+      devOnly: true,
       handler: (request) => this.handleReminderReconcileTask(request),
-    },
-    {
-      method: "POST",
-      pathname: "/reminders/delete-task",
-      handler: (request) => this.handleReminderDeleteTask(request),
     },
     {
       method: "GET",
@@ -218,19 +213,33 @@ export class UserData extends DurableObject<Env> {
 
   async entityBatch(
     operations: readonly EntitySqlOperation[],
+    userId: string,
   ): Promise<{ results: Array<{ rows: unknown[][] }> }> {
     this.ensureDataSql();
     const execution = await executeEntitySqlBatch({
       storage: this.ctx.storage,
       operations,
     });
-    if (execution.published > 0) {
-      this.fanoutSyncChanged(execution.head, execution.published);
-    }
+    await this.afterEntityWrite(userId, execution);
     return { results: execution.results };
   }
 
-  private createInternalUserDb(_userId: string): UserDb {
+  /** Post-commit obligations shared by EVERY entity write path: broadcast
+   * the new sync head and reconcile derived state (task reminder alarms).
+   * New write paths must route through entityBatch/handleSyncPush or call
+   * this themselves — invoking the execute functions directly skips
+   * reminder reconciliation, which is how reminders got lost before. */
+  private async afterEntityWrite(
+    userId: string,
+    execution: { head: number; published: number; changed: SyncEntityRef[] },
+  ): Promise<void> {
+    if (execution.published > 0) {
+      this.fanoutSyncChanged(execution.head, execution.published);
+    }
+    await this.reconcileChangedTaskReminders(userId, execution.changed);
+  }
+
+  private createInternalUserDb(userId: string): UserDb {
     return createUserDbProxy({
       query: async (sql, params) => {
         const result = await executeUserSql({
@@ -240,16 +249,7 @@ export class UserData extends DurableObject<Env> {
         });
         return { rows: result.rows };
       },
-      entityBatch: async (operations) => {
-        const execution = await executeEntitySqlBatch({
-          storage: this.ctx.storage,
-          operations,
-        });
-        if (execution.published > 0) {
-          this.fanoutSyncChanged(execution.head, execution.published);
-        }
-        return { results: execution.results };
-      },
+      entityBatch: (operations) => this.entityBatch(operations, userId),
     });
   }
 
@@ -354,9 +354,7 @@ export class UserData extends DurableObject<Env> {
       storage: this.ctx.storage,
       changes: body.changes,
     });
-    if (execution.published > 0) {
-      this.fanoutSyncChanged(execution.head, execution.published);
-    }
+    await this.afterEntityWrite(userId, execution);
     return Response.json(execution.response);
   }
 
@@ -384,17 +382,34 @@ export class UserData extends DurableObject<Env> {
   ): Promise<Response> {
     const body = (await request.json()) as ReconcileTaskBody;
     await this.ctx.storage.put(REMINDER_USER_KEY, body.userId);
-    const reminders = buildTaskReminderRequests({
-      task: body.task,
-      now: parseNow(body.now),
-      sources: [...REMINDER_SOURCES],
-    });
-    const desired = new Map(
-      reminders.map((reminder) => [reminder.source, reminder]),
+    await this.writeTaskReminderState(
+      body.task.id,
+      body.task,
+      parseNow(body.now),
     );
+    const state = await this.rearmAlarm();
+    return Response.json({ ok: true, ...state });
+  }
 
+  /** Put/delete the stored reminder for every source of one task.
+   * `task: null` (deleted/missing) clears them all. */
+  private async writeTaskReminderState(
+    taskId: string,
+    task: ReminderTask | null,
+    now: Date,
+  ): Promise<void> {
+    const desired = new Map(
+      (task
+        ? buildTaskReminderRequests({
+            task,
+            now,
+            sources: [...REMINDER_SOURCES],
+          })
+        : []
+      ).map((reminder) => [reminder.source, reminder]),
+    );
     for (const source of REMINDER_SOURCES) {
-      const key = reminderKey(source, body.task.id);
+      const key = reminderKey(source, taskId);
       const reminder = desired.get(source);
       if (reminder) {
         await this.ctx.storage.put(key, {
@@ -407,21 +422,71 @@ export class UserData extends DurableObject<Env> {
         await this.ctx.storage.delete(key);
       }
     }
-
-    const state = await this.rearmAlarm();
-    return Response.json({ ok: true, ...state });
   }
 
-  private async handleReminderDeleteTask(request: Request): Promise<Response> {
-    const body = (await request.json()) as DeleteTaskBody;
-    await this.ctx.storage.put(REMINDER_USER_KEY, body.userId);
-    await Promise.all(
-      REMINDER_SOURCES.map((source) =>
-        this.ctx.storage.delete(reminderKey(source, body.taskId)),
+  /** Reminders are derived state of the tasks table, not a separate
+   * command surface: any write that touched tasks rebuilds their
+   * reminder entries and re-arms the shared alarm. */
+  private async reconcileChangedTaskReminders(
+    userId: string,
+    changed: readonly SyncEntityRef[],
+  ): Promise<void> {
+    const taskIds = [
+      ...new Set(
+        changed
+          .filter((ref) => ref.entity === "tasks")
+          .map((ref) => ref.key[0]),
       ),
-    );
-    const state = await this.rearmAlarm();
-    return Response.json({ ok: true, ...state });
+    ];
+    if (taskIds.length === 0) return;
+    // fireDueReminders attributes pushes to this key; refresh it on any
+    // path that touches reminder state.
+    await this.ctx.storage.put(REMINDER_USER_KEY, userId);
+    const now = new Date();
+    const tasksById = await this.readReminderTasks(taskIds);
+    for (const taskId of taskIds) {
+      await this.writeTaskReminderState(
+        taskId,
+        tasksById.get(taskId) ?? null,
+        now,
+      );
+    }
+    await this.rearmAlarm();
+  }
+
+  /** Reconciliation needs only four columns; a lean chunked SELECT
+   * avoids taskService.getTask's full row + label join per task (a
+   * bootstrap-sized sync push can carry hundreds of tasks). Mirrors
+   * getTask's deleted_at IS NULL filter — a deleted task reads as
+   * missing and clears its reminders. */
+  private async readReminderTasks(
+    taskIds: readonly string[],
+  ): Promise<Map<string, ReminderTask>> {
+    const tasks = new Map<string, ReminderTask>();
+    const CHUNK = 50;
+    for (let start = 0; start < taskIds.length; start += CHUNK) {
+      const chunk = taskIds.slice(start, start + CHUNK);
+      const result = await executeUserSql({
+        storage: this.ctx.storage,
+        statement: `SELECT id, title, status, due_date FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
+        values: chunk,
+      });
+      for (const raw of result.rows) {
+        const [id, title, status, dueDate] = raw as [
+          string,
+          string,
+          ReminderTask["status"],
+          string | null,
+        ];
+        tasks.set(id, {
+          id,
+          title,
+          status,
+          dueDate: dueDate == null ? null : new Date(dueDate),
+        });
+      }
+    }
+    return tasks;
   }
 
   private async handleReminderTestList(): Promise<Response> {
@@ -485,9 +550,51 @@ export class UserData extends DurableObject<Env> {
   // debug tool: which tables exist, the applied init tag, latest sync head,
   // and per-table row counts. Every probe is guarded so a half-initialized
   // or empty DB reports what it can instead of throwing.
-  private handleDebugStatus(): Response {
+  private async handleDebugStatus(): Promise<Response> {
     const sql = this.ctx.storage.sql;
     const status: Record<string, unknown> = { ok: true };
+    // Reminder state lives in DO KV storage, not SQL — surface it so a
+    // "why didn't my reminder fire" report can be diagnosed from the
+    // backoffice inspect view without guessing.
+    let reminderUserId: string | null = null;
+    try {
+      status.reminders = await this.listReminders();
+      status.reminderAlarm = await this.getAlarmIso();
+      reminderUserId =
+        (await this.ctx.storage.get<string>(REMINDER_USER_KEY)) ?? null;
+      status.reminderUserId = reminderUserId;
+    } catch (error) {
+      status.reminderError = errorMessage(error);
+    }
+    // Push deliverability: distinguish "no token registered at all" from
+    // "tokens exist but fail the ownership-claim filter", with the
+    // per-token reject reason inline.
+    try {
+      if (reminderUserId !== null) {
+        const db = this.createInternalUserDb(reminderUserId);
+        const audit = await auditDevicePushTokens(
+          this.env.liaoran_control,
+          reminderUserId,
+          db,
+        );
+        status.pushTokens = audit.accepted.map((row) => ({
+          token: redactPushToken(row.token),
+          platform: row.platform,
+          deviceId: row.deviceId,
+          lastSeenAt: row.lastSeenAt,
+        }));
+        status.pushTokensRejected = audit.rejected;
+      } else {
+        status.pushTokens = null;
+      }
+      status.pushTokenRows = [
+        ...sql.exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM device_push_tokens WHERE revoked_at IS NULL",
+        ),
+      ][0]?.n ?? 0;
+    } catch (error) {
+      status.pushTokenError = errorMessage(error);
+    }
     try {
       const tables = [
         ...sql.exec<{ name: string }>(

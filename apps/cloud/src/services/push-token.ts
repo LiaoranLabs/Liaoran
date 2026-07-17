@@ -1,11 +1,13 @@
 import type { PushPlatform } from "@liaoran/shared";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import * as schema from "../db/user/schema";
+import { log } from "../lib/log";
 import type { UserDb as Db } from "../lib/user-db";
 import {
   claimPushInstallation,
   listPushInstallationOwners,
   revokeOwnedPushInstallation,
+  type PushInstallationOwnerRow,
 } from "./push-installation-owner";
 
 const MAX_ACTIVE_TOKENS_PER_USER = 20;
@@ -86,13 +88,49 @@ export async function registerDevicePushToken(
   return row as DevicePushTokenRow;
 }
 
+export interface RejectedDevicePushToken {
+  deviceId: string | null;
+  platform: PushPlatform;
+  reason: string;
+  /** Redacted — safe for logs and debug payloads. */
+  token: string;
+}
+
+export interface DevicePushTokenAudit {
+  accepted: DevicePushTokenRow[];
+  rejected: RejectedDevicePushToken[];
+}
+
+export function redactPushToken(token: string): string {
+  return `${token.slice(0, 12)}…`;
+}
+
+/** Ownership-filtered view of the cached tokens, with per-token reject
+ * reasons. Read-only: used by delivery (which logs the rejects) and by
+ * the DO debug/status endpoint (which embeds them). */
+export async function auditDevicePushTokens(
+  controlDb: D1Database,
+  userId: string,
+  db: Db,
+): Promise<DevicePushTokenAudit> {
+  const rows = await listCachedActiveDevicePushTokens(db);
+  return filterOwnedDevicePushTokens(controlDb, userId, rows);
+}
+
 export async function listActiveDevicePushTokens(
   controlDb: D1Database,
   userId: string,
   db: Db,
 ): Promise<DevicePushTokenRow[]> {
-  const rows = await listCachedActiveDevicePushTokens(db);
-  return filterOwnedDevicePushTokens(controlDb, userId, rows);
+  const audit = await auditDevicePushTokens(controlDb, userId, db);
+  // A rejected token means "this user silently gets no push" — keep the
+  // delivery path diagnosable from logs.
+  for (const drop of audit.rejected) {
+    log.warn("mobile-push", "push token dropped by ownership filter", {
+      ...drop,
+    });
+  }
+  return audit.accepted;
 }
 
 async function listCachedActiveDevicePushTokens(
@@ -145,26 +183,48 @@ async function revokeCachedDevicePushToken(
     );
 }
 
+function pushTokenRejectReason(
+  userId: string,
+  row: DevicePushTokenRow,
+  owner: PushInstallationOwnerRow | undefined,
+): string | null {
+  if (row.deviceId === null || row.claimId === null) return "unclaimed_row";
+  if (!owner) return "owner_missing";
+  if (owner.revokedAt !== null) return "owner_revoked";
+  if (owner.ownerUserId !== userId) return "owner_user_mismatch";
+  if (owner.currentToken !== row.token) return "token_superseded";
+  if (owner.claimId !== row.claimId) return "claim_superseded";
+  return null;
+}
+
 async function filterOwnedDevicePushTokens(
   controlDb: D1Database,
   userId: string,
   rows: readonly DevicePushTokenRow[],
-): Promise<DevicePushTokenRow[]> {
+): Promise<DevicePushTokenAudit> {
   const deviceIds = rows.flatMap((row) =>
     row.deviceId === null ? [] : [row.deviceId],
   );
   const owners = await listPushInstallationOwners(controlDb, deviceIds);
   const ownerByDeviceId = new Map(owners.map((row) => [row.deviceId, row]));
-  return rows.filter((row) => {
-    if (row.deviceId === null || row.claimId === null) return false;
-    const owner = ownerByDeviceId.get(row.deviceId);
-    return (
-      owner?.revokedAt === null &&
-      owner.ownerUserId === userId &&
-      owner.currentToken === row.token &&
-      owner.claimId === row.claimId
-    );
-  });
+  const accepted: DevicePushTokenRow[] = [];
+  const rejected: RejectedDevicePushToken[] = [];
+  for (const row of rows) {
+    const owner =
+      row.deviceId === null ? undefined : ownerByDeviceId.get(row.deviceId);
+    const reason = pushTokenRejectReason(userId, row, owner);
+    if (reason === null) {
+      accepted.push(row);
+    } else {
+      rejected.push({
+        deviceId: row.deviceId,
+        platform: row.platform,
+        reason,
+        token: redactPushToken(row.token),
+      });
+    }
+  }
+  return { accepted, rejected };
 }
 
 async function pruneInactiveDevicePushTokens(
@@ -173,7 +233,12 @@ async function pruneInactiveDevicePushTokens(
   db: Db,
 ): Promise<void> {
   const cached = await listCachedActiveDevicePushTokens(db);
-  const owned = await filterOwnedDevicePushTokens(controlDb, userId, cached);
+  // Rejects are expected here (pruning is what removes them) — no logging.
+  const { accepted: owned } = await filterOwnedDevicePushTokens(
+    controlDb,
+    userId,
+    cached,
+  );
   const keep = new Set(
     owned.slice(0, MAX_ACTIVE_TOKENS_PER_USER).map((row) => row.token),
   );

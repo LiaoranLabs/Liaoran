@@ -11,11 +11,6 @@ vi.mock("../src/lib/broadcast", () => ({
   broadcastToUser: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../src/lib/task-reminder-sync", () => ({
-  deleteTaskReminder: vi.fn().mockResolvedValue(undefined),
-  reconcileTaskReminder: vi.fn().mockResolvedValue(undefined),
-}));
-
 vi.mock("../src/services/agent-review", () => ({
   ackAgentReview: vi.fn(),
   listAgentRunHistoryForTask: vi.fn(),

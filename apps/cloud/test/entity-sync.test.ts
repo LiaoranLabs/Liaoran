@@ -129,7 +129,7 @@ function userDataFixture() {
       }),
     });
   const entityBatch = (operations: readonly EntitySqlOperation[]) =>
-    stub.entityBatch(operations);
+    stub.entityBatch(operations, userId);
   return { entityBatch, fetch, push, stub, userId };
 }
 

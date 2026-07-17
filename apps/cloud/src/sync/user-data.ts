@@ -60,6 +60,7 @@ export interface EntityPushExecution {
   response: EntityPushResponse;
   head: number;
   published: number;
+  changed: SyncEntityRef[];
 }
 
 export interface EntitySyncRecorder {
@@ -79,6 +80,9 @@ export interface EntitySyncExecution<T> {
   value: T;
   published: number;
   head: number;
+  /** Entity refs the transaction touched — the DO reconciles derived
+   * state (task reminder alarms) off this after commit. */
+  changed: SyncEntityRef[];
 }
 
 export interface EntitySqlOperation {
@@ -96,6 +100,7 @@ export interface EntitySqlBatchExecution {
   results: Array<{ rows: unknown[][] }>;
   published: number;
   head: number;
+  changed: SyncEntityRef[];
 }
 
 export class EntityStateTooLargeError extends Error {
@@ -425,6 +430,7 @@ export async function executeEntityPush(params: {
     response: EntityPushResponseSchema.parse({ head: execution.head }),
     head: execution.head,
     published: execution.published,
+    changed: execution.changed,
   };
 }
 
@@ -599,6 +605,7 @@ export async function withEntitySyncTransaction<T>(params: {
       value,
       published,
       head: getEntitySyncHead(params.storage.sql),
+      changed: entityRefs,
     };
   });
 }
@@ -863,5 +870,6 @@ export async function executeEntitySqlBatch(params: {
     results: execution.value,
     published: execution.published,
     head: execution.head,
+    changed: execution.changed,
   };
 }
