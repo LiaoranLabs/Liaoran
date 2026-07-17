@@ -23,7 +23,7 @@ describe("UserData init", () => {
           "SELECT id FROM _migrations ORDER BY applied_at, id",
         )
       ).rows,
-    ).toEqual([["init"], ["purge-provider-settings"]]);
+    ).toEqual([["init"]]);
 
     const tables = firstColumn(
       (
