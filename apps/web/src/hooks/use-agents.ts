@@ -70,32 +70,54 @@ export interface ActiveAgentTaskRef {
   status: AgentTaskRow["status"];
 }
 
-// Bulk lookup for in-flight agent_tasks (pending / running /
-// discussion) across every agent the user can see. Used by task
-// list rows and kanban cards to surface a "running" pill without
-// each row firing its own /agents/tasks?taskId=... fetch.
-// Push-driven: any agent.* WS event invalidates the `agent-tasks`
-// query prefix in `use-ws.ts`, so the list reacts immediately when
-// a run flips state.
-export function useActiveAgentTaskIds() {
+// Map task_id → first matching agent_task. A single task can only
+// have one active agent_task at a time (per the queueAgentTaskForTask
+// guard), so first-match is sufficient.
+function selectActiveTaskMap(
+  rows: AgentTaskRow[],
+): Map<string, ActiveAgentTaskRef> {
+  const map = new Map<string, ActiveAgentTaskRef>();
+  for (const r of rows) {
+    if (r.taskId && !map.has(r.taskId)) {
+      map.set(r.taskId, { id: r.id, status: r.status });
+    }
+  }
+  return map;
+}
+
+// Agents with a run actually executing. Excludes "discussion": an
+// open chat session parks in that status indefinitely and shouldn't
+// light the sidebar up as busy.
+function selectWorkingAgentIds(rows: AgentTaskRow[]): Set<string> {
+  const ids = new Set<string>();
+  for (const r of rows) {
+    if (r.status === "pending" || r.status === "running") ids.add(r.agentId);
+  }
+  return ids;
+}
+
+// One shared cache entry for in-flight agent_tasks (pending / running /
+// discussion) across every agent the user can see; consumers project it
+// through `select`. Push-driven: any agent.* WS event invalidates the
+// `agent-tasks` query prefix in `use-ws.ts`, so consumers react
+// immediately when a run flips state.
+function useActiveAgentTasks<T>(select: (rows: AgentTaskRow[]) => T) {
   return useQuery({
     queryKey: ["agent-tasks", "active"],
-    queryFn: async () => {
-      const rows = await api.get<AgentTaskRow[]>(
-        "/agents/tasks?status=active",
-      );
-      // Map task_id → first matching agent_task. A single task can
-      // only have one active agent_task at a time (per the
-      // queueAgentTaskForTask guard), so first-match is sufficient.
-      const map = new Map<string, ActiveAgentTaskRef>();
-      for (const r of rows) {
-        if (r.taskId && !map.has(r.taskId)) {
-          map.set(r.taskId, { id: r.id, status: r.status });
-        }
-      }
-      return map;
-    },
+    queryFn: () => api.get<AgentTaskRow[]>("/agents/tasks?status=active"),
+    select,
   });
+}
+
+// Task list rows and kanban cards surface a "running" pill without
+// each row firing its own /agents/tasks?taskId=... fetch.
+export function useActiveAgentTaskIds() {
+  return useActiveAgentTasks(selectActiveTaskMap);
+}
+
+/** Sidebar "working" indicator: ids of agents currently executing. */
+export function useWorkingAgentIds() {
+  return useActiveAgentTasks(selectWorkingAgentIds);
 }
 
 export function useAgentTasksByAgent(agentId: string | null | undefined) {

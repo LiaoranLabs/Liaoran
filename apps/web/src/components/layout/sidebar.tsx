@@ -40,7 +40,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
+import {
+  useAgents,
+  useStartAgentChat,
+  useWorkingAgentIds,
+} from "@/hooks/use-agents";
 import { useBackofficeMe } from "@/hooks/use-backoffice";
 import { useAgentReviewCount } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
@@ -279,9 +283,11 @@ function ProjectItem({
 function AgentRow({
   agent,
   active,
+  working,
 }: {
   agent: { id: string; name: string; botConfig: { persona?: string } | null };
   active: boolean;
+  working: boolean;
 }) {
   const { t } = useI18n();
   const startChat = useStartAgentChat();
@@ -318,7 +324,15 @@ function AgentRow({
           active && "text-foreground",
         )}
       >
-        <Bot className="h-4 w-4 shrink-0" />
+        <span className="relative shrink-0">
+          <Bot className="h-4 w-4" />
+          {working && (
+            <span
+              title={t("task.list.agentRunning")}
+              className="absolute -right-1 -top-1 h-2 w-2 animate-pulse rounded-full bg-success-solid ring-2 ring-background"
+            />
+          )}
+        </span>
         <span className="flex-1 truncate">{displayName}</span>
       </Link>
       <button
@@ -364,6 +378,7 @@ export function Sidebar() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const { data: agents = [] } = useAgents();
+  const { data: workingAgentIds } = useWorkingAgentIds();
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
   const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -651,6 +666,7 @@ export function Sidebar() {
                     key={agent.id}
                     agent={agent}
                     active={pathname === `/agent/${agent.id}`}
+                    working={workingAgentIds?.has(agent.id) ?? false}
                   />
                 ))
               )}
