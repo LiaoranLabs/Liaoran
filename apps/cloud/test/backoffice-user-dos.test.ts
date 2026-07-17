@@ -4,10 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 import * as control from "../src/db/control/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
-import {
-  backfillUserDoIds,
-  deleteUserDataObject,
-} from "../src/lib/backoffice/user-dos";
+import { backfillUserDoIds } from "../src/lib/backoffice/user-dos";
 import { provisionUser } from "../src/lib/provision";
 
 async function provisionUserId(): Promise<string> {
@@ -79,37 +76,4 @@ describe("user DO debug tool", () => {
     expect(refilled?.doId).toBe(expectedDoId);
   });
 
-  it("refuses to delete a DO owned by a live user, deletes orphans", async () => {
-    const userId = await provisionUserId();
-    const ownedDoId = env.UserData.idFromName(userId).toString();
-
-    // Owned DO: server must refuse.
-    const refused = await deleteUserDataObject({
-      controlDb: env.liaoran_control,
-      userData: env.UserData,
-      doId: ownedDoId,
-    });
-    expect(refused.deleted).toBe(false);
-
-    // Orphan DO: seed storage on an id no user owns, then delete it.
-    const orphanId = env.UserData.newUniqueId().toString();
-    const stub = env.UserData.get(env.UserData.idFromString(orphanId));
-    await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec("CREATE TABLE probe (id TEXT)");
-      state.storage.sql.exec("INSERT INTO probe (id) VALUES ('x')");
-    });
-
-    const deleted = await deleteUserDataObject({
-      controlDb: env.liaoran_control,
-      userData: env.UserData,
-      doId: orphanId,
-    });
-    expect(deleted.deleted).toBe(true);
-
-    // Storage stays gone: re-instantiating (via the confirming status
-    // fetch) must not resurrect a schema — the DO reports zero tables.
-    const status = await stub.fetch("http://user-data/debug/status");
-    const body = (await status.json()) as { tables: string[] };
-    expect(body.tables).toEqual([]);
-  });
 });

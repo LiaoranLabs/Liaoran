@@ -23,14 +23,11 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  type BackofficeAllUserDataObject,
   type BackofficeUserDataObjectStatus,
-  useBackofficeAllUserDataObjects,
   useBackofficeMe,
   useBackofficeUserDataObjectStatus,
   useBackofficeUserDetail,
   useBackofficeUsers,
-  useDeleteUserDataObject,
   useSetBackofficeUserPlan,
   useWipeBackofficeUserData,
 } from "@/hooks/use-backoffice";
@@ -159,286 +156,7 @@ export default function BackofficePage() {
           onClose={() => setSelectedUserId(null)}
         />
       </div>
-
-      <UserDataObjectsPanel />
     </div>
-  );
-}
-
-// Admin debug panel: lists every object in the UserData namespace via the
-// Cloudflare API — orphans (no live user) included. Loaded on demand. The
-// main users table above shows per-user DO ids and state.
-function UserDataObjectsPanel() {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <section className="rounded-lg border">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-        <h2 className="text-sm font-semibold">User DOs (Cloudflare)</h2>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? "Hide" : "Load user DOs"}
-        </Button>
-      </div>
-
-      {open ? (
-        <div className="border-t">
-          <AllUserDosView />
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-function AllUserDosView() {
-  const dos = useBackofficeAllUserDataObjects(true);
-  const [inspectedDoId, setInspectedDoId] = useState<string | null>(null);
-  // DOs deleted this session. The Cloudflare list is lagged, so we hide them
-  // locally instead of waiting for the index to drop them (and keep them
-  // hidden across refreshes that still return the stale rows).
-  const [deletedDoIds, setDeletedDoIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-
-  const pages = dos.data?.pages ?? [];
-  const unavailable = pages.find((page) => page.available === false) as
-    | { available: false; reason: string }
-    | undefined;
-  const { items, owned } = pages.reduce<{
-    items: BackofficeAllUserDataObject[];
-    owned: number;
-  }>(
-    (summary, page) => {
-      if (!page.available) {
-        return summary;
-      }
-      for (const item of page.items) {
-        if (deletedDoIds.has(item.doId)) {
-          continue;
-        }
-        summary.items.push(item);
-        if (item.userId !== null) {
-          summary.owned += 1;
-        }
-      }
-      return summary;
-    },
-    { items: [], owned: 0 },
-  );
-
-  return (
-    <>
-      <PanelToolbar
-        summary={
-          items.length > 0
-            ? `${items.length} loaded · ${owned} owned · ${items.length - owned} orphan${
-                dos.hasNextPage ? " · more available" : ""
-              }`
-            : null
-        }
-        onRefresh={() => dos.refetch()}
-        refreshing={dos.isFetching && !dos.isFetchingNextPage}
-      />
-      {dos.isLoading ? (
-        <PanelSkeleton />
-      ) : dos.isError ? (
-        <PanelError message="Failed to list objects (check CF_API_TOKEN / account access)." />
-      ) : unavailable ? (
-        <div className="p-3 text-sm text-muted-foreground">
-          {unavailable.reason}.
-        </div>
-      ) : (
-        <>
-          <div className="overflow-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="bg-muted text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 font-medium">DO id</th>
-                  <th className="px-3 py-2 font-medium">Owner</th>
-                  <th className="px-3 py-2 font-medium">Stored data</th>
-                  <th className="px-3 py-2 font-medium">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {items.map((item) => (
-                  <AllUserDataObjectRow
-                    key={item.doId}
-                    item={item}
-                    inspected={inspectedDoId === item.doId}
-                    onToggleInspect={() =>
-                      setInspectedDoId((current) =>
-                        current === item.doId ? null : item.doId,
-                      )
-                    }
-                    onDeleted={() =>
-                      setDeletedDoIds((current) =>
-                        new Set(current).add(item.doId),
-                      )
-                    }
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {dos.hasNextPage ? (
-            <div className="flex justify-center border-t p-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => dos.fetchNextPage()}
-                disabled={dos.isFetchingNextPage}
-              >
-                {dos.isFetchingNextPage ? "Loading…" : "Load more"}
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
-    </>
-  );
-}
-
-function PanelToolbar({
-  summary,
-  onRefresh,
-  refreshing,
-}: {
-  summary: string | null;
-  onRefresh: () => void;
-  refreshing: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
-      <span>{summary}</span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onRefresh}
-        disabled={refreshing}
-      >
-        {refreshing ? "Loading…" : "Refresh"}
-      </Button>
-    </div>
-  );
-}
-
-function PanelSkeleton() {
-  return (
-    <div className="p-3">
-      <Skeleton className="h-40 w-full" />
-    </div>
-  );
-}
-
-function PanelError({ message }: { message?: string }) {
-  return (
-    <div className="p-3 text-sm text-destructive">
-      {message ?? "Failed to load user DOs."}
-    </div>
-  );
-}
-
-function AllUserDataObjectRow({
-  item,
-  inspected,
-  onToggleInspect,
-  onDeleted,
-}: {
-  item: BackofficeAllUserDataObject;
-  inspected: boolean;
-  onToggleInspect: () => void;
-  onDeleted: () => void;
-}) {
-  return (
-    <>
-      <tr className="align-top">
-        <td className="px-3 py-2">
-          <code className="break-all font-mono text-xs">{item.doId}</code>
-        </td>
-        <td className="px-3 py-2 text-xs">
-          {item.userId ? (
-            <>
-              <div className="truncate">{item.email}</div>
-              <div className="truncate text-muted-foreground">
-                {item.userId}
-              </div>
-            </>
-          ) : (
-            <Badge variant="secondary">orphan</Badge>
-          )}
-        </td>
-        <td className="px-3 py-2 text-xs text-muted-foreground">
-          {item.hasStoredData ? "yes" : "no"}
-        </td>
-        <td className="px-3 py-2">
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onToggleInspect}
-            >
-              {inspected ? "Hide" : "Inspect"}
-            </Button>
-            {item.userId === null ? (
-              <DeleteOrphanButton doId={item.doId} onDeleted={onDeleted} />
-            ) : null}
-          </div>
-        </td>
-      </tr>
-      {inspected ? (
-        <tr>
-          <td colSpan={4} className="bg-muted/30 px-3 py-2">
-            <InspectDoStatus doId={item.doId} />
-          </td>
-        </tr>
-      ) : null}
-    </>
-  );
-}
-
-function DeleteOrphanButton({
-  doId,
-  onDeleted,
-}: {
-  doId: string;
-  onDeleted: () => void;
-}) {
-  const remove = useDeleteUserDataObject();
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className="text-destructive hover:text-destructive"
-      disabled={remove.isPending}
-      onClick={() => {
-        if (
-          !window.confirm(
-            `Permanently delete orphan DO ${doId}? This wipes its storage and cannot be undone.`,
-          )
-        ) {
-          return;
-        }
-        remove.mutate(doId, {
-          onSuccess: onDeleted,
-          onError: (error) =>
-            window.alert(
-              error instanceof Error ? error.message : "Delete failed",
-            ),
-        });
-      }}
-    >
-      {remove.isPending ? "Deleting…" : "Delete"}
-    </Button>
   );
 }
 
@@ -478,6 +196,30 @@ function WipeUserDataButton({
     >
       {wipe.isPending ? "Wiping…" : "Wipe data"}
     </Button>
+  );
+}
+
+// Collapsible per-user DO inspection in the drawer — the diagnostic
+// entry point for "why didn't X sync / remind / push" questions.
+function UserDoInspect({ doId }: { doId: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!doId) return null;
+  return (
+    <div className="space-y-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? "Hide DO status" : "Inspect DO"}
+      </Button>
+      {open ? (
+        <div className="rounded-md bg-muted/30 p-2">
+          <InspectDoStatus doId={doId} />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -540,6 +282,12 @@ function DoStatusDetail({
                 .join(", ")
         }
       />
+      {/* Diagnostic fields (reminders, push tokens, reject reasons)
+          evolve faster than this view — the raw payload is the
+          source of truth when debugging. */}
+      <pre className="max-h-64 overflow-auto rounded bg-muted/50 p-2 font-mono text-[10px] leading-4">
+        {JSON.stringify(status, null, 2)}
+      </pre>
     </div>
   );
 }
@@ -866,6 +614,7 @@ function BackofficeDrawerContent({
           />
           <KeyValue label="Created" value={formatDate(data.user.createdAt)} />
           <KeyValue label="Last access" value={formatDate(data.user.updatedAt)} />
+          <UserDoInspect doId={data.user.doId ?? null} />
           <WipeUserDataButton userId={data.user.id} email={data.user.email} />
         </DetailSection>
 

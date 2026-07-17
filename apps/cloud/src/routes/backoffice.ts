@@ -17,12 +17,9 @@ import {
 } from "../lib/backoffice/service";
 import {
   backfillUserDoIds,
-  deleteUserDataObject,
   getUserDataObjectStatus,
-  listUserDataObjectsPage,
   wipeUserDataObject,
 } from "../lib/backoffice/user-dos";
-import { CfApiError } from "../lib/backoffice/cf-durable-objects";
 import { purgeSandbox } from "../agent/sandbox/provision";
 import { listSandboxes } from "../agent/sandbox/registry";
 import { getUserDataManager } from "../lib/user-data-manager";
@@ -105,40 +102,6 @@ backofficeRouter.get(
   }),
 );
 
-// Debug: page through EVERY DO in the UserData namespace via the Cloudflare
-// SDK (orphans included), annotated with owner. Cursor-paginated: pass
-// ?cursor= from the previous page's nextCursor. Admin-only.
-backofficeRouter.get(
-  "/user-dos/all",
-  withBackofficeAdmin(async (c) => {
-    const requested = Number(c.req.query("limit"));
-    // CF caps a page at 1000 objects; larger namespaces are reached by
-    // following nextCursor.
-    const pageSize = Number.isFinite(requested)
-      ? Math.min(Math.max(Math.trunc(requested), 1), 1000)
-      : 1000;
-    const cursor = c.req.query("cursor") || undefined;
-    const withStatus = c.req.query("status") === "1";
-    try {
-      return c.json(
-        await listUserDataObjectsPage({
-          controlDb: controlDb(c),
-          userData: c.env.UserData,
-          env: c.env,
-          pageSize,
-          cursor,
-          withStatus,
-        }),
-      );
-    } catch (error) {
-      if (error instanceof CfApiError) {
-        return c.json({ error: error.message }, 502);
-      }
-      throw error;
-    }
-  }),
-);
-
 // Backfill do_id for users created before the column existed. Idempotent;
 // call until { remaining: 0 }. Admin-only.
 backofficeRouter.post(
@@ -169,27 +132,6 @@ backofficeRouter.get(
     return c.json({
       status: await getUserDataObjectStatus(c.env.UserData, doId),
     });
-  }),
-);
-
-// Delete an orphan DO's storage. Refuses if the DO belongs to a live user.
-// Admin-only and destructive.
-backofficeRouter.delete(
-  "/user-dos/:doId",
-  withBackofficeAdmin(async (c) => {
-    const doId = requiredParam(c, "doId");
-    if (!/^[0-9a-f]{64}$/i.test(doId)) {
-      return c.json({ error: "invalid DO id" }, 400);
-    }
-    const result = await deleteUserDataObject({
-      controlDb: controlDb(c),
-      userData: c.env.UserData,
-      doId,
-    });
-    if (!result.deleted) {
-      return c.json({ error: result.reason }, 409);
-    }
-    return c.json({ deleted: true });
   }),
 );
 
