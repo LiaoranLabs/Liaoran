@@ -14,8 +14,10 @@ import {
   formatStepTimestamp,
 } from "@liaoran/shared/agent/timeline";
 import {
+  formatFileReadText,
   formatGtdToolResultText,
   formatSandboxExecText,
+  parseFileReadResult,
   parseGtdToolResult,
   parseSandboxExecResult,
 } from "@liaoran/shared/agent/tool-results";
@@ -186,20 +188,28 @@ function colorizeResultLine(line: string): ReactNode {
 const ToolResultBody = memo(function ToolResultBody({
   resultText,
   isError,
+  toolName,
 }: {
   resultText: string;
   isError: boolean;
+  toolName?: string;
 }) {
   // Structured payloads (JSON transcripts) render as the same readable
   // text the model sees, via the shared formatters — no raw JSON on
-  // screen, no regex parsing. GTD results and sandbox exec results are
-  // the two structured kinds; everything else is already plain text.
+  // screen, no regex parsing. GTD results, sandbox exec results, and
+  // file reads are the structured kinds; everything else is already
+  // plain text. File reads gate on the tool name so another tool's
+  // payload can't be misparsed by shape.
   const displayText = useMemo(() => {
+    if (toolName === "read") {
+      const read = parseFileReadResult(resultText);
+      if (read) return formatFileReadText(read);
+    }
     const gtd = parseGtdToolResult(resultText);
     if (gtd) return formatGtdToolResultText(gtd);
     const exec = parseSandboxExecResult(resultText);
     return exec ? formatSandboxExecText(exec) : resultText;
-  }, [resultText]);
+  }, [resultText, toolName]);
   const lines = useMemo(() => displayText.split("\n"), [displayText]);
   return (
     <View className="mt-1">
@@ -324,7 +334,11 @@ function ToolCallDetail({
           output keeps its normal expand behavior. */}
       {planGateFeature && <PlanUpgradeCard feature={planGateFeature} />}
       {expanded && hasResultOutput && (
-        <ToolResultBody resultText={resultText} isError={isError} />
+        <ToolResultBody
+          resultText={resultText}
+          isError={isError}
+          toolName={call.toolName}
+        />
       )}
       {expanded && result && !hasResultOutput && (
         <Text className="text-muted-foreground/60 text-xs mt-1">

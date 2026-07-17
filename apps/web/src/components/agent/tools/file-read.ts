@@ -1,6 +1,10 @@
 import { createElement } from "react";
 import { FileCode2 } from "lucide-react";
-import type { ToolRenderer } from "./types";
+import {
+  formatFileReadText,
+  parseFileReadResult,
+} from "@liaoran/shared/agent/tool-results";
+import { getResultText, type ToolRenderer } from "./types";
 
 interface FileReadLine {
   lineNumber?: number;
@@ -170,10 +174,27 @@ export const renderer: ToolRenderer = {
       return null;
     }
 
+    // The step log stores the read tool's output JSON-encoded
+    // ({ path, content, totalLines, … }); unwrap it to the numbered
+    // content the view renders. Error/media reads get the shared
+    // one-line text; unparseable legacy results fall through raw.
+    const raw = getResultText(result);
+    const parsed = raw === null ? null : parseFileReadResult(raw);
+    if (parsed && parsed.kind !== "text") {
+      return createElement(
+        "p",
+        { className: "text-sm leading-6 text-tool-foreground" },
+        formatFileReadText(parsed),
+      );
+    }
+
     return createElement(FileReadView, {
-      filePath: path,
-      content: typeof result?.result === "string" ? result.result : undefined,
-      offset: typeof offset === "number" ? offset : undefined,
+      filePath: parsed?.path ?? path,
+      content:
+        parsed?.content ??
+        (typeof result?.result === "string" ? result.result : undefined),
+      offset:
+        parsed?.fromLine ?? (typeof offset === "number" ? offset : undefined),
       limit: typeof limit === "number" ? limit : undefined,
     });
   },

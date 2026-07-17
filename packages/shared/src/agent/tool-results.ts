@@ -13,6 +13,7 @@
  * The format* functions reproduce the exact markdown the tools emitted
  * before this module existed — the model transcript is byte-identical.
  */
+import { formatByteSize } from "../billing/format.ts";
 
 export interface ProjectsListResult {
   kind: "projects_list";
@@ -419,4 +420,121 @@ export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
     return value as SandboxExecResult;
   }
   return null;
+}
+
+// ── Workspace file read (Think `read` tool) ───────────────
+// The tool's execute returns an object ({ path, content, totalLines,
+// fromLine?, toLine? } for text; { kind, mediaType, sizeBytes } for
+// media; { error } on failure) which the step log stores JSON-encoded.
+// Rendering that JSON raw — escaped newlines and all — is what the
+// terminal used to show; these helpers turn it back into the numbered
+// text the model saw.
+
+export interface FileReadTextResult {
+  kind: "text";
+  path: string;
+  /** Line-numbered content, `N<TAB>line` per row. */
+  content: string;
+  totalLines: number;
+  fromLine?: number;
+  toLine?: number;
+}
+
+export interface FileReadMediaResult {
+  kind: "image" | "file" | "binary";
+  path: string;
+  mediaType?: string;
+  sizeBytes?: number;
+}
+
+export interface FileReadErrorResult {
+  kind: "error";
+  error: string;
+}
+
+export type FileReadResult =
+  | FileReadTextResult
+  | FileReadMediaResult
+  | FileReadErrorResult;
+
+export function parseFileReadResult(raw: unknown): FileReadResult | null {
+  const value =
+    typeof raw === "string"
+      ? (() => {
+          try {
+            return JSON.parse(raw) as unknown;
+          } catch {
+            return null;
+          }
+        })()
+      : raw;
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.error === "string") {
+    return { kind: "error", error: record.error };
+  }
+  if (
+    typeof record.path === "string" &&
+    typeof record.content === "string" &&
+    typeof record.totalLines === "number"
+  ) {
+    return {
+      kind: "text",
+      path: record.path,
+      content: record.content,
+      totalLines: record.totalLines,
+      ...(typeof record.fromLine === "number"
+        ? { fromLine: record.fromLine }
+        : {}),
+      ...(typeof record.toLine === "number" ? { toLine: record.toLine } : {}),
+    };
+  }
+  if (
+    (record.kind === "image" ||
+      record.kind === "file" ||
+      record.kind === "binary") &&
+    typeof record.path === "string"
+  ) {
+    return {
+      kind: record.kind,
+      path: record.path,
+      ...(typeof record.mediaType === "string"
+        ? { mediaType: record.mediaType }
+        : {}),
+      ...(typeof record.sizeBytes === "number"
+        ? { sizeBytes: record.sizeBytes }
+        : {}),
+    };
+  }
+  return null;
+}
+
+export function formatFileReadText(r: FileReadResult): string {
+  if (r.kind === "error") return r.error;
+  if (r.kind !== "text") {
+    const detail = [
+      r.mediaType,
+      r.sizeBytes != null ? formatByteSize(r.sizeBytes) : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    const note =
+      r.kind === "binary" ? "binary file, not shown" : "sent to the model";
+    return `${r.path}${detail ? ` (${detail})` : ""} — ${note}`;
+  }
+  const range =
+    r.fromLine != null
+      ? `lines ${r.fromLine}–${r.toLine ?? r.totalLines} of ${r.totalLines}`
+      : `${r.totalLines} line${r.totalLines === 1 ? "" : "s"}`;
+  const width = String(r.toLine ?? r.totalLines).length;
+  const body = r.content
+    .split("\n")
+    .map((line) => {
+      const numbered = /^(\d+)\t(.*)$/.exec(line);
+      return numbered
+        ? `${numbered[1]!.padStart(width)}  ${numbered[2]}`
+        : line;
+    })
+    .join("\n");
+  return `${r.path} · ${range}\n${body}`;
 }
