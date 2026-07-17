@@ -19,6 +19,11 @@ import type { ToolDeps } from "./types";
 const OUTPUT_CAP_BYTES = 64 * 1024;
 const MAX_TIMEOUT_MS = 10 * 60_000;
 const BROADCAST_INTERVAL_MS = 250;
+/** Extra time past the container-side timeout before the worker aborts
+ * the stream itself. The container kill is preferred (clean complete/
+ * error event); the abort is the guarantee that a sandbox call — and
+ * the serial exec chain queued behind it — can never hang forever. */
+const TIMEOUT_ABORT_GRACE_MS = 10_000;
 
 const Parameters = Type.Object({
   command: Type.String({
@@ -110,20 +115,39 @@ export function createSandboxTool(deps: ToolDeps) {
       }
     };
 
+    const timeoutMs = Math.min(
+      (args.timeoutSeconds ?? 300) * 1000,
+      MAX_TIMEOUT_MS,
+    );
+    // The container-side timeout is advisory — a stream that keeps
+    // emitting output (or a container that ignores the kill) would
+    // otherwise pin this for-await forever. On abort, parseSSEStream
+    // cancels the underlying reader and throws.
+    const abort = new AbortController();
+    const abortTimer = setTimeout(
+      () => abort.abort(),
+      timeoutMs + TIMEOUT_ABORT_GRACE_MS,
+    );
     try {
       const session = await execDeps.getExec();
       const stream = await session.execStream(command, {
         cwd: args.cwd ?? "/workspace/project",
-        timeout: Math.min((args.timeoutSeconds ?? 300) * 1000, MAX_TIMEOUT_MS),
+        timeout: timeoutMs,
       });
-      for await (const event of parseSSEStream<ExecEvent>(stream)) {
+      for await (const event of parseSSEStream<ExecEvent>(stream, abort.signal)) {
         if (event.type === "stdout") await push("stdout", event.data ?? "");
         else if (event.type === "stderr") await push("stderr", event.data ?? "");
         else if (event.type === "complete") exitCode = event.exitCode ?? null;
         else if (event.type === "error") error = event.error ?? "unknown error";
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = abort.signal.aborted
+        ? `timed out after ${Math.round(timeoutMs / 1000)}s — the sandbox never reported completion; the process may still be running`
+        : e instanceof Error
+          ? e.message
+          : String(e);
+    } finally {
+      clearTimeout(abortTimer);
     }
 
     await deps

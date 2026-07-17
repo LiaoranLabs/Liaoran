@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createSandboxTool } from "../src/lib/agent-tools/sandbox";
 
 function sseStream(events: object[]): ReadableStream<Uint8Array> {
@@ -76,6 +76,46 @@ describe("exec tool", () => {
 
   it("returns null builder without deps.sandbox (opt-in off)", () => {
     expect(createSandboxTool({} as never)).toBeNull();
+  });
+
+  it("aborts and returns when the stream never completes", async () => {
+    vi.useFakeTimers();
+    try {
+      const tool = createSandboxTool({
+        agentTaskId: "run-1",
+        broadcast: async () => {},
+        sandbox: {
+          getExec: async () => ({
+            // One stdout event, then the stream stays open forever —
+            // simulates a container that ignores its timeout.
+            execStream: async () =>
+              new ReadableStream<Uint8Array>({
+                start(c) {
+                  c.enqueue(
+                    new TextEncoder().encode(
+                      `data: ${JSON.stringify({ type: "stdout", data: "started\n" })}\n\n`,
+                    ),
+                  );
+                },
+              }),
+          }),
+        },
+      } as never)!;
+      const pending = tool.execute!(
+        { command: "sleep infinity", timeoutSeconds: 1 },
+        {} as never,
+      );
+      await vi.advanceTimersByTimeAsync(1000 + 10_000);
+      const result = await pending;
+      expect(result).toMatchObject({
+        kind: "sandbox",
+        exitCode: null,
+        stdout: "started\n",
+      });
+      expect((result as { error?: string }).error).toMatch(/timed out after 1s/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders a real exec result through toModelOutput (AI SDK wraps as { output })", async () => {
