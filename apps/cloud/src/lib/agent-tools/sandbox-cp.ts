@@ -17,8 +17,9 @@
  * inspects and continues.
  */
 import { formatByteSize } from "@liaoran/shared";
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -31,7 +32,6 @@ const Parameters = Type.Object({
       "Destination on the OTHER side — sandbox:///… or workspace:///…. A trailing slash means 'into this directory' (appends the source basename).",
   }),
 });
-type Args = Static<typeof Parameters>;
 
 /** `scheme:///abs/path` → "/abs/path"; tolerant of `scheme://abs/path`
  *  (missing third slash). Null when the scheme doesn't match. */
@@ -56,7 +56,7 @@ export function createSandboxCpTool(deps: ToolDeps) {
     return tool({
       description:
         "Copy files between the workspace and the sandbox container. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
-      inputSchema: jsonSchema<Args>(Parameters),
+      inputSchema: typeboxSchema(Parameters),
       execute: async () => sandbox.blockedReason,
     });
   }
@@ -64,7 +64,7 @@ export function createSandboxCpTool(deps: ToolDeps) {
   return tool({
     description:
       "Copy between the workspace and the sandbox container. workspace:///<abs> → sandbox:///<abs under /workspace>: a file, or a directory's contents (capped at 200 files — over that, fetch via the sandbox tool instead). sandbox:///<abs under /workspace> → workspace:///<abs>: ONE file — use this to bring a container artifact into the workspace, e.g. before attach_to_task (attachments must live in the workspace). Trailing slash on dest = into that directory. Copies are one-way snapshots, never synced — re-copy after edits.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const srcUri = args.src.trim();
       const destUri = args.dest.trim();

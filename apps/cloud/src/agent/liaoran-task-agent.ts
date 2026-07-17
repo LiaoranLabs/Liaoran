@@ -33,7 +33,6 @@ import { Type } from "@sinclair/typebox";
 import { createCompactFunction } from "agents/experimental/memory/utils";
 import {
   generateText,
-  jsonSchema,
   tool,
   type LanguageModel,
   type ToolSet,
@@ -41,6 +40,7 @@ import {
 } from "ai";
 
 import { postAgentComment } from "../lib/agent-comment";
+import { typeboxSchema } from "../lib/agent-tools/schema";
 import {
   agentSandboxEnabled,
   createSandboxToolDeps,
@@ -965,7 +965,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const delegateTools: ToolSet = {
       delegate: tool({
         description: `Run ONE focused subtask on a parallel sub-agent and get its result back. For many independent items (e.g. inbox triage), call delegate several times in the SAME message to fan out — at most ${this.maxConcurrentAgentTools} at a time (further calls in the same wave are rejected); issue the next batch after results return. Do NOT delegate when there are fewer than ~3 independent items — each sub-agent has fixed overhead; just handle those directly. The sub-agent has the same GTD tools but no conversation context — write a complete, self-contained brief.`,
-        inputSchema: jsonSchema<{ brief: string; title?: string }>(
+        inputSchema: typeboxSchema(
           Type.Object({
             brief: Type.String({
               description:

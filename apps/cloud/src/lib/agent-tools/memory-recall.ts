@@ -2,8 +2,9 @@
  * memory_recall — read project memory markdown from the user's shared
  * UserWorkspace under /.liaoran/memory.
  */
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import * as memoryReferenceService from "../../services/memory-reference";
 import { resolveToolProject } from "./resolve-project";
 import type { ToolDeps } from "./types";
@@ -35,13 +36,12 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 export function createMemoryRecallTool(deps: ToolDeps) {
   return tool({
     description:
       "Recall long-term memory from markdown files under /.liaoran/memory in the user's shared workspace. Searches the current project's memory (when the run has one) plus the general projectless memory. Use before making assumptions about project conventions, prior decisions, pitfalls, or user preferences. When the query matches nothing, the most recent memories are returned instead — judge their relevance yourself.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const project = await resolveToolProject(deps, args);
       const scopes = project

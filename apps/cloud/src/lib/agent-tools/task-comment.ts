@@ -6,8 +6,9 @@ import {
   gtdToModelOutput,
   type TaskCommentResult,
 } from "@liaoran/shared/agent/tool-results";
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import { postAgentComment } from "../agent-comment";
 import { deriveStableEntityId } from "../stable-entity-id";
 import type { ToolDeps } from "./types";
@@ -22,7 +23,6 @@ const Parameters = Type.Object({
     description: "Comment body (markdown). Be concise; the user will read this.",
   }),
 });
-type Args = Static<typeof Parameters>;
 
 function formatDate(value: unknown): string {
   const date = value ? new Date(value as string) : new Date();
@@ -35,7 +35,7 @@ export function createTaskCommentTool(deps: ToolDeps) {
   return tool({
     description:
       "Post a comment on a GTD task. Use to reply to the human, flag something the description can't carry, or hand off context to another agent.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args, { toolCallId }) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
         return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";

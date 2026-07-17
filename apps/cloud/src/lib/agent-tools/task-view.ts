@@ -6,8 +6,9 @@ import {
   gtdToModelOutput,
   type TaskViewResult,
 } from "@liaoran/shared/agent/tool-results";
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import * as commentService from "../../services/comment";
 import * as taskService from "../../services/task";
 import { readAttachments } from "./attachments";
@@ -21,7 +22,6 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 interface TaskRow {
   id: string;
@@ -43,7 +43,7 @@ export function createTaskViewTool(deps: ToolDeps) {
   return tool({
     description:
       "Read a GTD task by id. Returns title, status, priority, dates, description, attachments (files attached to this task, with their workspace paths), and recent comments. Defaults to the task you were assigned.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
         return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";

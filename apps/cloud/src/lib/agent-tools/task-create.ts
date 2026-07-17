@@ -10,8 +10,9 @@ import {
   gtdToModelOutput,
   type TaskCreateResult,
 } from "@liaoran/shared/agent/tool-results";
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import { assertCanCreateTask } from "../billing/plan-features";
 import { deriveStableEntityId } from "../stable-entity-id";
 import * as taskService from "../../services/task";
@@ -46,13 +47,12 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 export function createTaskCreateTool(deps: ToolDeps) {
   return tool({
     description:
       "Create a new GTD task. Defaults to a subtask of your current task, inheriting its project. Use to break work into smaller pieces or capture follow-ups.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args, { toolCallId }) => {
       await assertCanCreateTask({
         env: deps.billingEnv,

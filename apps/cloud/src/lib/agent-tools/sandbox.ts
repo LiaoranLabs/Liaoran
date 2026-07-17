@@ -13,7 +13,8 @@ import {
   type SandboxExecResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
 const OUTPUT_CAP_BYTES = 64 * 1024;
@@ -46,7 +47,7 @@ export function createSandboxTool(deps: ToolDeps) {
     return tool({
       description:
         "Run a shell command in the project's sandbox container. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
-      inputSchema: jsonSchema<Args>(Parameters),
+      inputSchema: typeboxSchema(Parameters),
       execute: async () => sandbox.blockedReason,
     });
   }
@@ -60,7 +61,7 @@ export function createSandboxTool(deps: ToolDeps) {
   return tool({
     description:
       "Run a shell command in the project's sandbox CONTAINER — a separate filesystem from the workspace (file tools can't see container paths; this tool can't see workspace paths). /workspace/project is the default working dir and starts empty — files arrive via the user (workbench upload / terminal), this tool itself (git clone, curl), or sandbox_cp; sandbox_cp also copies a container file back to the workspace (needed before attach_to_task). Write text deliverables with the workspace file tools directly. Install dependencies project-locally (under /workspace) — only /workspace survives recycling. Commands run one at a time, in call order. Non-zero exit codes are data — inspect and continue.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: (args) => {
       const run = execChain.then(() => runExec(args));
       execChain = run.catch(() => {});

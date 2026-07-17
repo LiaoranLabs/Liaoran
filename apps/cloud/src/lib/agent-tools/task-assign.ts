@@ -5,8 +5,9 @@ import {
   gtdToModelOutput,
   type TaskAssignResult,
 } from "@liaoran/shared/agent/tool-results";
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import * as agentService from "../../services/agent";
 import * as taskService from "../../services/task";
 import * as taskWorkflowService from "../../services/task-workflow";
@@ -27,13 +28,12 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 export function createTaskAssignTool(deps: ToolDeps) {
   return tool({
     description:
       "Assign a task to a public agent and queue it for execution. Use to dispatch independent subtasks to specialized agents.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const task = (await taskService.getTask(deps.db, args.taskId)) as
         | { projectId?: string | null; assigneeId?: string | null }

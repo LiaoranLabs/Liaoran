@@ -7,8 +7,9 @@ import {
   gtdToModelOutput,
   type ProjectsListResult,
 } from "@liaoran/shared/agent/tool-results";
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import { inArray } from "drizzle-orm";
 import { projectDirFor } from "../../agent/workspace-paths";
 import * as schema from "../../db/user/schema";
@@ -23,13 +24,12 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 export function createProjectsListTool(deps: ToolDeps) {
   return tool({
     description:
       "List GTD projects (id, name, dir, description). `dir` is the absolute workspace path the project's files live in — write project deliverables under it. Use this to find the right project to move an inbox task into, or to discover the path to write into.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const projects = (await projectService.listUserProjects(deps.db, {
         includeArchived: args.includeArchived ?? false,

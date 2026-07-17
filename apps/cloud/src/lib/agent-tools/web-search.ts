@@ -7,8 +7,9 @@
  * Without the secret the tool returns a "not configured" message
  * instead of throwing, so the rest of the agent run keeps moving.
  */
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -24,7 +25,6 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 interface BraveWebResult {
   title?: string;
@@ -43,7 +43,7 @@ export function createWebSearchTool(deps: ToolDeps) {
   return tool({
     description:
       "Search the public web via Brave Search and read back the top result titles, URLs, and snippets. Use when you need facts, documentation, or current information that isn't on the user's task or in their workspace. Returns up to 20 results per call.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const apiKey = deps.braveSearchApiKey;
       if (!apiKey) {

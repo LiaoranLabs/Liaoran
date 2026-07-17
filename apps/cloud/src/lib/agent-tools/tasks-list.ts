@@ -5,8 +5,9 @@ import {
   gtdToModelOutput,
   type TasksListResult,
 } from "@liaoran/shared/agent/tool-results";
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import * as taskService from "../../services/task";
 import type { ToolDeps } from "./types";
 
@@ -63,7 +64,6 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -72,7 +72,7 @@ export function createTasksListTool(deps: ToolDeps) {
   return tool({
     description:
       "List GTD tasks across one or all projects, filtered by status / project / assignee. Use to summarize the inbox, drive a weekly review, or find candidate work.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const limit = Math.min(args.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
 

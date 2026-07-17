@@ -4,7 +4,8 @@
  * try a web app the agent built in the sandbox.
  */
 import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "./preview-guidance";
 import type { ToolDeps } from "./types";
 
@@ -24,7 +25,7 @@ export function createExposePreviewTool(deps: ToolDeps) {
     return tool({
       description:
         "Publish a sandbox container port behind a temporary public URL. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
-      inputSchema: jsonSchema<Args>(Parameters),
+      inputSchema: typeboxSchema(Parameters),
       execute: async () => sandbox.blockedReason,
     });
   }
@@ -33,7 +34,7 @@ export function createExposePreviewTool(deps: ToolDeps) {
       "Publish a sandbox container port behind a temporary public *.trycloudflare.com URL so the user can try a web app built in the sandbox. " +
       VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE +
       " Start the server FIRST with `start_server(command, port)` — it runs the server in the background and waits for the port; once it reports ready, call this with the same port and share the returned URL with the user. The URL is TEMPORARY: the workbench's idle sleep ends it, and it changes after a container restart.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);
       if (port < 1 || port > 65535) {

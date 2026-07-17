@@ -4,14 +4,15 @@
  * `agentTaskId`), so the To-review queue picks the row up
  * immediately regardless of run kind.
  */
-import { Type, type Static } from "@sinclair/typebox";
+import { Type } from "@sinclair/typebox";
 import type { Label } from "@liaoran/shared";
 import {
   gtdToModelOutput,
   type TaskUpdateResult,
 } from "@liaoran/shared/agent/tool-results";
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
-import { jsonSchema, tool } from "ai";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import * as agentService from "../../services/agent";
 import * as notificationService from "../../services/notification";
 import * as taskService from "../../services/task";
@@ -103,7 +104,6 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 function formatNullable(value: unknown): string {
   if (value === undefined || value === null || value === "") return "(none)";
@@ -158,7 +158,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
   return tool({
     description:
       "Update a GTD task — status, description, contexts, priority, due date, blocker reason, or move it between projects/sections. Use to mark a task done, move to in_progress, set a blocker, or process inbox items.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
         return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";

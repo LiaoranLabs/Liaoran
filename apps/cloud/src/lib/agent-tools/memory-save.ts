@@ -2,8 +2,9 @@
  * memory_save — persist long-lived agent memory as markdown in the user's
  * shared UserWorkspace under /.liaoran/memory.
  */
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import * as memoryReferenceService from "../../services/memory-reference";
 import { resolveToolProject } from "./resolve-project";
 import type { ToolDeps } from "./types";
@@ -43,13 +44,12 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 export function createMemorySaveTool(deps: ToolDeps) {
   return tool({
     description:
       "Save or update a long-term memory as markdown under /.liaoran/memory in the user's shared workspace. Use for stable facts, decisions, workflows, pitfalls, and user preferences worth reusing in future runs. Project-bound runs save into the project's memory; without a project (or for facts about the user rather than any project) it goes to the general memory, which every run can recall. Write title/content in the user's dominant language and keep topic as a stable ASCII slug.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const project = await resolveToolProject(deps, args);
       const scope = project

@@ -14,7 +14,8 @@
  * stub that explains itself instead of executing.
  */
 import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
 const DEFAULT_READY_TIMEOUT_S = 30;
@@ -43,7 +44,7 @@ export function createStartServerTool(deps: ToolDeps) {
     return tool({
       description:
         "Start a long-running server in the sandbox container as a background process. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
-      inputSchema: jsonSchema<Args>(Parameters),
+      inputSchema: typeboxSchema(Parameters),
       execute: async () => sandbox.blockedReason,
     });
   }
@@ -51,7 +52,7 @@ export function createStartServerTool(deps: ToolDeps) {
   return tool({
     description:
       "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox CONTAINER as a managed background process, then wait for its port to come up. Use this instead of `sandbox` for anything that doesn't exit on its own — a server run through `sandbox` blocks until its timeout. Pass the plain command (no `&`/`nohup`). On success, call `expose_preview(port)` to get a public URL to share. The process keeps running in the background after this returns.",
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);
       if (port < 1 || port > 65535) {

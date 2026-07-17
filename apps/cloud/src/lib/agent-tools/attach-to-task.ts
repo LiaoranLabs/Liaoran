@@ -13,8 +13,9 @@
  * De-dup: keyed by (projectId, path). Re-attaching the same file
  * bumps `updatedAt` instead of creating a duplicate row.
  */
-import { Type, type Static } from "@sinclair/typebox";
-import { jsonSchema, tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
+import { typeboxSchema } from "./schema";
 import * as projectWorkspaceService from "../../services/project-workspace";
 import * as taskService from "../../services/task";
 import { withTrailingSlash } from "../../agent/workspace-paths";
@@ -38,7 +39,6 @@ const Parameters = Type.Object({
     }),
   ),
 });
-type Args = Static<typeof Parameters>;
 
 function basename(path: string): string {
   const idx = path.lastIndexOf("/");
@@ -84,7 +84,7 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       "",
       "Re-attaching the same file bumps its timestamp rather than creating a duplicate.",
     ].join("\n"),
-    inputSchema: jsonSchema<Args>(Parameters),
+    inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.path.startsWith("/")) {
         return {
