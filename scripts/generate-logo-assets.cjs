@@ -28,7 +28,6 @@ const pngOutputs = [
     scale: ADAPTIVE_ICON_SCALE,
   },
   { target: resolve(rootDir, "apps/mobile/assets/favicon.png") },
-  { target: resolve(rootDir, "apps/desktop/build/icon.png") },
 ];
 
 function ensureParent(file) {

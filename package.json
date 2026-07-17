@@ -7,14 +7,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "lint": "turbo lint",
-    "test": "turbo test",
-    "dist": "pnpm --dir apps/desktop run dist",
-    "dist:mac": "pnpm --dir apps/desktop run dist:mac",
-    "dist:mac:x64": "pnpm --dir apps/desktop run dist:mac:x64",
-    "dist:mac:arm64": "pnpm --dir apps/desktop run dist:mac:arm64",
-    "dist:mac:universal": "pnpm --dir apps/desktop run dist:mac:universal",
-    "dist:linux": "pnpm --dir apps/desktop run dist:linux",
-    "dist:win": "pnpm --dir apps/desktop run dist:win"
+    "test": "turbo test"
   },
   "devDependencies": {
     "@tanstack/intent": "^0.0.41",

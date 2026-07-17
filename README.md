@@ -24,7 +24,6 @@ apps/
   web/        React + Vite web app
   cloud/      Cloudflare Worker API, web asset host, Durable Objects, D1, R2,
               billing, auth, and agent runtime
-  desktop/    Electron shell for the Cloud/Web app
   mobile/     Expo + React Native app, including React Native Web export
 packages/
   shared/     Cross-platform schemas, types, hooks, utilities, task parsing,
@@ -41,7 +40,6 @@ packages/
   Durable Object SQLite for user data, R2, Dynamic Workers, and the
   Cloudflare/AI SDK agent runtime
 - Mobile: Expo, React Native, NativeWind, RevenueCat purchases, React Native Web
-- Desktop: Electron + electron-builder
 - Tests: Vitest, Node test runner, TypeScript `tsc --noEmit`
 
 ## Quick Start
@@ -97,19 +95,6 @@ pnpm lint      # Run each workspace's type/static checks
 pnpm test      # Run each workspace's tests
 ```
 
-Desktop packaging commands stay at the root so release entry points are
-consistent:
-
-```bash
-pnpm dist
-pnpm dist:mac
-pnpm dist:mac:x64
-pnpm dist:mac:arm64
-pnpm dist:mac:universal
-pnpm dist:linux
-pnpm dist:win
-```
-
 Cloud database and deploy commands are package-scoped to avoid ambiguous root
 aggregates:
 
@@ -141,9 +126,6 @@ pnpm --dir apps/mobile ios
 pnpm --dir apps/mobile android
 pnpm --dir apps/mobile lint
 pnpm --dir apps/mobile test
-
-pnpm --dir apps/desktop start
-pnpm --dir apps/desktop build
 ```
 
 `apps/mobile build:rnw` generates a static React Native Web export in
@@ -181,8 +163,7 @@ its `database_id` in `apps/cloud/wrangler.jsonc`.
 
 ## Development Conventions
 
-- Keep root `package.json` limited to cross-workspace commands and desktop
-  release commands.
+- Keep root `package.json` limited to cross-workspace commands.
 - Keep Cloud database and deployment commands package-scoped in `apps/cloud`.
 - When changing user-visible copy or locale keys, update
   `packages/shared/src/locales/schema.ts`, `en.ts`, and `zh-CN.ts` together.

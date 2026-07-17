@@ -315,5 +315,5 @@ aiRouter.delete("/provider-settings/:provider", (c) =>
 // supported in cloud. The flow needs a localhost callback server (port
 // 1455) which Workers can't bind, and the Codex API endpoint
 // (chatgpt.com/backend-api) blocks workerd's TLS fingerprint regardless
-// of valid credentials. Use these providers via apps/desktop / apps/server,
-// where Node's runtime fingerprint is accepted.
+// of valid credentials. They remain in the shared schema only for legacy
+// data compatibility.

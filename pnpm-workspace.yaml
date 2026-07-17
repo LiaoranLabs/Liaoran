@@ -16,7 +16,6 @@ supportedArchitectures:
 allowBuilds:
   core-js: true
   core-js-pure: true
-  electron: true
   esbuild: true
   msw: true
   protobufjs: true

@@ -7,13 +7,8 @@ tmp/
 .worktrees/
 # Build output
 dist/
-apps/desktop/server/
-apps/desktop/web/
-apps/desktop/.packaged/
 
 # Generated logo derivatives. Root /logo.svg is the only tracked product logo.
-apps/desktop/build/icon.png
-apps/desktop/build/icon.svg
 apps/web/public/icons/
 apps/web/public/logo.svg
 
