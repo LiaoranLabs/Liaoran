@@ -10,7 +10,6 @@ import {
   Check,
   Hourglass,
   Loader2,
-  MessageSquare,
   RotateCw,
   ShieldAlert,
   Terminal,
@@ -73,11 +72,12 @@ const AGENT_PILL_BASE =
   "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors";
 
 /** Active-run pill: one row per status so label / style / icon can never
- * skew apart. Runs needing the USER (reply, approval) read info; queued
- * reads muted (never the busy spinner); in-flight reads warning. */
+ * skew apart. Runs needing the USER (approval) read info; queued reads
+ * muted (never the busy spinner); in-flight reads warning. A run waiting
+ * on a chat reply (discussion) intentionally shows NO pill. */
 const AGENT_PILL: Record<
-  "pending" | "running" | "discussion" | "awaiting_approval",
-  { labelKey: TranslationKey; className: string; icon: "hourglass" | "spinner" | "chat" | "shield" }
+  "pending" | "running" | "awaiting_approval",
+  { labelKey: TranslationKey; className: string; icon: "hourglass" | "spinner" | "shield" }
 > = {
   pending: {
     labelKey: AGENT_TASK_STATUS_LABEL_KEYS.pending,
@@ -89,11 +89,6 @@ const AGENT_PILL: Record<
     className: `${AGENT_PILL_BASE} border-warning-border bg-warning text-warning-foreground hover:border-warning-border-strong hover:bg-warning-hover`,
     icon: "spinner",
   },
-  discussion: {
-    labelKey: "task.list.agentWaiting",
-    className: `${AGENT_PILL_BASE} border-info-border bg-info text-info-foreground hover:bg-info-hover`,
-    icon: "chat",
-  },
   awaiting_approval: {
     labelKey: "task.list.agentApproval",
     className: `${AGENT_PILL_BASE} border-info-border bg-info text-info-foreground hover:bg-info-hover`,
@@ -104,11 +99,11 @@ const AGENT_PILL: Record<
 const AGENT_PILL_ICONS = {
   hourglass: <Hourglass className="size-3" />,
   spinner: <Loader2 className="size-3 animate-spin" />,
-  chat: <MessageSquare className="size-3" />,
   shield: <ShieldAlert className="size-3" />,
 } as const;
 
 function agentPillFor(status: string) {
+  if (status === "discussion") return null;
   return (
     (AGENT_PILL as Record<string, (typeof AGENT_PILL)["running"]>)[status] ??
     AGENT_PILL.running

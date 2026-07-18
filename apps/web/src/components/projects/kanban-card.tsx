@@ -7,7 +7,7 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Bot, Calendar, Loader2, MessageSquare, RotateCw, ShieldAlert } from "lucide-react";
+import { Bot, Calendar, Loader2, RotateCw, ShieldAlert } from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
@@ -75,7 +75,9 @@ export function KanbanCard({
   const updateTask = useUpdateTask();
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
-  const activeRun = activeAgentTaskIds?.get(task.id) ?? null;
+  const run = activeAgentTaskIds?.get(task.id) ?? null;
+  // A run waiting on a chat reply (discussion) shows no pill.
+  const activeRun = run && run.status !== "discussion" ? run : null;
   const { data: labels = [] } = useTaskLabels(task.id);
 
   const { ref, handleRef, isDragging } = useSortable({
@@ -248,8 +250,6 @@ export function KanbanCard({
             >
               {activeRun.status === "running" ? (
                 <Loader2 className="size-3 animate-spin" />
-              ) : activeRun.status === "discussion" ? (
-                <MessageSquare className="size-3" />
               ) : activeRun.status === "awaiting_approval" ? (
                 <ShieldAlert className="size-3" />
               ) : (
@@ -257,14 +257,12 @@ export function KanbanCard({
               )}
               {activeRun.status === "running"
                 ? t("task.list.agentRunning")
-                : activeRun.status === "discussion"
-                  ? t("task.list.agentWaiting")
-                  : activeRun.status === "awaiting_approval"
-                    ? t("task.list.agentApproval")
-                    : (() => {
-                        const key = agentTaskStatusLabelKey(activeRun.status);
-                        return key ? t(key) : activeRun.status;
-                      })()}
+                : activeRun.status === "awaiting_approval"
+                  ? t("task.list.agentApproval")
+                  : (() => {
+                      const key = agentTaskStatusLabelKey(activeRun.status);
+                      return key ? t(key) : activeRun.status;
+                    })()}
             </span>
           )}
         </div>

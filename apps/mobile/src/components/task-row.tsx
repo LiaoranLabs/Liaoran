@@ -30,7 +30,6 @@ import {
   Hourglass,
   Inbox,
   Loader2,
-  MessageSquare,
   Minus,
   ShieldAlert,
   RotateCw,
@@ -270,10 +269,11 @@ function useActiveSwipeReveal() {
  * dismisses. Renders nothing when no pane is open.
  */
 // Active-run pill: one row per status the pill can show, so tone /
-// icon / label can never skew apart. Runs needing the USER (reply or
-// approval) read info; queued reads neutral; in-flight reads warning.
+// icon / label can never skew apart. Runs needing the USER (approval)
+// read info; queued reads neutral; in-flight reads warning. A run
+// waiting on a chat reply (discussion) intentionally shows NO pill.
 const AGENT_PILL: Record<
-  "pending" | "running" | "discussion" | "awaiting_approval",
+  "pending" | "running" | "awaiting_approval",
   { tone: keyof typeof TONE_CLASSES; Icon: LucideIcon; labelKey: TranslationKey }
 > = {
   pending: {
@@ -282,11 +282,6 @@ const AGENT_PILL: Record<
     labelKey: AGENT_TASK_STATUS_LABEL_KEYS.pending,
   },
   running: { tone: "warning", Icon: Loader2, labelKey: "mobile.task.agentRunning" },
-  discussion: {
-    tone: "info",
-    Icon: MessageSquare,
-    labelKey: "mobile.task.agentWaiting",
-  },
   awaiting_approval: {
     tone: "info",
     Icon: ShieldAlert,
@@ -295,6 +290,7 @@ const AGENT_PILL: Record<
 };
 
 function agentPillFor(status: string) {
+  if (status === "discussion") return null;
   return (AGENT_PILL as Record<string, (typeof AGENT_PILL)["running"]>)[
     status
   ] ?? AGENT_PILL.running;
@@ -1213,6 +1209,7 @@ export function TaskRow({
             {activeAgentTask &&
               (() => {
                 const pill = agentPillFor(activeAgentTask.status);
+                if (!pill) return null;
                 const tone = TONE_CLASSES[pill.tone];
                 return (
                   <View
