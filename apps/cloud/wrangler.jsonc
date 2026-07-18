@@ -14,7 +14,7 @@
     "vars": {
         "BILLING_PLAN_QUOTAS_JSON": {
             "free": {
-                "aiCredits": 0.1,
+                "aiCredits": 1,
                 "workspaceBytes": "1GB",
                 "maxFileBytes": "10MB",
                 "maxTasks": 300,
@@ -27,7 +27,7 @@
                 "sandbox": false
             },
             "pro": {
-                "aiCredits": 3,
+                "aiCredits": 10,
                 "workspaceBytes": "100GB",
                 "maxFileBytes": "100MB",
                 "maxTasks": null,
@@ -40,7 +40,7 @@
                 "sandbox": false
             },
             "max": {
-                "aiCredits": 15,
+                "aiCredits": 20,
                 "workspaceBytes": "1TB",
                 "maxFileBytes": "100MB",
                 "maxTasks": null,
