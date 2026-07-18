@@ -11,6 +11,7 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
 import {
   Battery,
@@ -544,6 +545,13 @@ function TaskDescriptionField({
               content={description}
               className="break-words"
               compact
+              onToggleCheckbox={(sourceLine) => {
+                const next = toggleMarkdownTaskCheckboxAtLine(
+                  description,
+                  sourceLine,
+                );
+                if (next !== null) onSave(next);
+              }}
             />
           ) : (
             <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground">

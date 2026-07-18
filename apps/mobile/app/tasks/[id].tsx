@@ -6,11 +6,12 @@ import {
   type TaskPriority,
 } from "@liaoran/shared";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { Check, ChevronDown, X } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Pencil, X } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,7 +22,10 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import {
+  KeyboardAwareScrollView,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   contextNamesFromLabels,
@@ -58,6 +62,11 @@ import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
+// Checkbox taps batch locally and persist as ONE write (and one sync
+// push) after the user stops tapping for this long. Flush safety nets:
+// leaving the screen (close/unmount) and opening the editor (which
+// hands the pending text over to the draft instead).
+const CHECKBOX_FLUSH_DELAY_MS = 2000;
 
 const taskDetailStyles = StyleSheet.create({
   fill: {
@@ -168,8 +177,109 @@ export default function TaskDetail() {
     return () => clearTimeout(timer);
   }, [descriptionOpen]);
 
+  // Pending checkbox toggles chain off this ref SYNCHRONOUSLY, so
+  // rapid taps compose instead of both computing from the
+  // not-yet-synced store text (which made the second tap silently undo
+  // the first). Deliberately a ref, NOT state — and the store write is
+  // DEBOUNCED: applying the local mutation fires live-query listeners
+  // on the same JS thread, re-rendering the screen and re-parsing the
+  // markdown per tap, which old devices can't keep up with. While the
+  // user taps, only the checkbox's own local state changes; one write
+  // lands after the taps settle. Toggles never add/remove lines, so
+  // source line numbers stay valid against the still-displayed text.
+  const pendingDescriptionRef = useRef<string | null>(null);
+  const pendingFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  // While a toggle is pending (unflushed or awaiting the sync echo),
+  // the viewer keeps showing THIS frozen text: our own store write and
+  // its echo change `task.description`, and letting that reach the
+  // viewer would re-parse + remount the tree mid-interaction (the
+  // checkbox's local flip already shows the correct state). The swap
+  // to store text happens silently on a later render, after settle.
+  const frozenViewerTextRef = useRef<string | null>(null);
+  // Mirror for the toggle callback so it can read the latest text
+  // without depending on it — the callback identity must stay stable
+  // or every flush busts the viewer's memo right when the user taps.
+  const taskDescriptionRef = useRef(task?.description ?? null);
+  useEffect(() => {
+    taskDescriptionRef.current = task?.description ?? null;
+    if (task?.description === pendingDescriptionRef.current) {
+      pendingDescriptionRef.current = null;
+      frozenViewerTextRef.current = null;
+    }
+  }, [task?.description]);
+  // The ONE flush path (timer, unmount) — idempotent via
+  // lastFlushedDescriptionRef, because pendingDescriptionRef must stay
+  // set until the store echo lands (the freeze depends on it) and a
+  // close right after the timer fired would otherwise write (and sync)
+  // the identical text again.
+  const lastFlushedDescriptionRef = useRef<string | null>(null);
+  const flushPendingDescription = useCallback(() => {
+    if (pendingFlushTimerRef.current) {
+      clearTimeout(pendingFlushTimerRef.current);
+      pendingFlushTimerRef.current = null;
+    }
+    const pending = pendingDescriptionRef.current;
+    if (
+      pending !== null &&
+      pending !== lastFlushedDescriptionRef.current &&
+      id
+    ) {
+      lastFlushedDescriptionRef.current = pending;
+      void updateLocalTask(localFirstClient, id, { description: pending });
+    }
+  }, [id]);
+  // Unmount: persist whatever is still pending so navigating away
+  // never drops a toggle.
+  useEffect(
+    () => () => flushPendingDescription(),
+    [flushPendingDescription],
+  );
+
+  const toggleDescriptionCheckbox = useCallback(
+    (sourceLine: number) => {
+      const base =
+        pendingDescriptionRef.current ?? taskDescriptionRef.current ?? "";
+      const next = toggleMarkdownTaskCheckboxAtLine(base, sourceLine);
+      if (next === null) return;
+      // Freeze what the viewer currently shows before the store text
+      // starts moving underneath it.
+      frozenViewerTextRef.current ??= taskDescriptionRef.current ?? "";
+      pendingDescriptionRef.current = next;
+      if (pendingFlushTimerRef.current) {
+        clearTimeout(pendingFlushTimerRef.current);
+      }
+      pendingFlushTimerRef.current = setTimeout(
+        flushPendingDescription,
+        CHECKBOX_FLUSH_DELAY_MS,
+      );
+    },
+    [flushPendingDescription],
+  );
+
+  function openDescriptionEditor() {
+    // Hand un-flushed toggles over to the draft so the editor never
+    // opens on stale text — and cancel the flush so it can't later
+    // overwrite what the editor commits.
+    const pending = pendingDescriptionRef.current;
+    if (pending !== null) {
+      if (pendingFlushTimerRef.current) {
+        clearTimeout(pendingFlushTimerRef.current);
+        pendingFlushTimerRef.current = null;
+      }
+      pendingDescriptionRef.current = null;
+      frozenViewerTextRef.current = null;
+      setDescriptionDraft(pending);
+    }
+    setDescriptionOpen(true);
+  }
+
   const displayDescription = descriptionDraft ?? task?.description ?? "";
-  const descriptionLooksLikeMarkdown = looksLikeMarkdown(displayDescription);
+  // What the read-only viewer renders: frozen while toggles are in
+  // flight (tree stability beats freshness — the flips already show
+  // the correct state), the store text otherwise.
+  const readViewText = frozenViewerTextRef.current ?? task?.description ?? "";
   const showDescriptionEditor =
     descriptionOpen || displayDescription.trim().length > 0;
 
@@ -232,7 +342,16 @@ export default function TaskDetail() {
     setDescriptionDraft(null);
   }
 
-  function handleSave() {
+  function saveDescription() {
+    Keyboard.dismiss();
+    commitDescriptionDraft();
+    setDescriptionOpen(false);
+  }
+
+  // Everything commits as you go (blur, debounced toggle flush; the
+  // unmount cleanup flushes pending toggles) — the close affordance
+  // just makes sure open drafts aren't dropped.
+  function handleClose() {
     Keyboard.dismiss();
     commitTitleDraft();
     commitDescriptionDraft();
@@ -248,7 +367,7 @@ export default function TaskDetail() {
     <DescriptionChip
       key="description"
       label={t("task.detail.description")}
-      onPress={() => setDescriptionOpen(true)}
+      onPress={openDescriptionEditor}
     />,
     <TaskAttachmentPickerChip key="attach" task={task} />,
   ];
@@ -267,22 +386,10 @@ export default function TaskDetail() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
         <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
-          <Pressable onPress={closeTaskDetail} hitSlop={8}>
+          <Pressable onPress={handleClose} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
-          <View className="flex-row items-center gap-2">
-            <TaskDetailLiaoranButton task={task} />
-            <Pressable
-              onPress={handleSave}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.save")}
-            >
-              <Text className="text-primary text-base font-medium">
-                {t("common.save")}
-              </Text>
-            </Pressable>
-          </View>
+          <TaskDetailLiaoranButton task={task} />
         </View>
 
         <KeyboardAwareScrollView
@@ -418,9 +525,31 @@ export default function TaskDetail() {
 
           {showDescriptionEditor && (
             <View className="px-4 py-3.5 border-b border-border">
-              <Text className="text-muted-foreground text-base mb-2">
-                {t("task.detail.description")}
-              </Text>
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text className="text-muted-foreground text-base">
+                  {t("task.detail.description")}
+                </Text>
+                {/* While editing, the save affordance is the
+                    keyboard-pinned bar (always visible); a second one
+                    here would just scroll away. */}
+                {!descriptionOpen && (
+                  <Pressable
+                    onPress={openDescriptionEditor}
+                    hitSlop={8}
+                    accessibilityLabel={t("common.edit")}
+                    className="flex-row items-center gap-1 active:opacity-70"
+                  >
+                    <UiIcon
+                      as={Pencil}
+                      className="text-muted-foreground"
+                      size={14}
+                    />
+                    <Text className="text-muted-foreground text-sm">
+                      {t("common.edit")}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
               {descriptionOpen ? (
                 <TextInput
                   ref={descriptionRef}
@@ -433,24 +562,24 @@ export default function TaskDetail() {
                   style={{ minHeight: 80, textAlignVertical: "top" }}
                 />
               ) : (
-                <Pressable
-                  onPress={() => setDescriptionOpen(true)}
-                  className="rounded-lg border border-border bg-card px-3.5 py-3 active:bg-muted/20"
-                >
-                  {descriptionLooksLikeMarkdown ? (
+                // Read-only surface: checkbox taps toggle in place; use
+                // the explicit Edit affordance above to open the editor.
+                <View className="rounded-lg border border-border bg-card px-3.5 py-3">
+                  {looksLikeMarkdown(readViewText) ? (
                     <MarkdownViewer
-                      text={displayDescription}
+                      text={readViewText}
                       textClassName="text-foreground text-base leading-6"
+                      onToggleCheckbox={toggleDescriptionCheckbox}
                     />
                   ) : (
                     <Text
                       selectable
                       className="text-foreground text-base leading-6"
                     >
-                      {displayDescription}
+                      {readViewText}
                     </Text>
                   )}
-                </Pressable>
+                </View>
               )}
             </View>
           )}
@@ -466,6 +595,28 @@ export default function TaskDetail() {
 
           <View className="h-12" />
         </KeyboardAwareScrollView>
+
+        {/* Long descriptions scroll the section header (and its Save)
+            out of view — keep a save affordance pinned above the
+            keyboard for the whole edit session. */}
+        {descriptionOpen && (
+          <KeyboardStickyView>
+            <View className="flex-row justify-end border-t border-border bg-background px-4 py-2">
+              <Pressable
+                onPress={saveDescription}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t("common.save")}
+                className="flex-row items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 active:opacity-80"
+              >
+                <UiIcon as={Check} className="text-primary-foreground" size={16} />
+                <Text className="text-primary-foreground text-sm font-medium">
+                  {t("common.save")}
+                </Text>
+              </Pressable>
+            </View>
+          </KeyboardStickyView>
+        )}
 
         <StatusPickerSheet
           open={statusSheetOpen}

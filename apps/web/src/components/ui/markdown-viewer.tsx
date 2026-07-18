@@ -14,6 +14,12 @@ type MarkdownViewerProps = {
   className?: string;
   compact?: boolean;
   resolveHref?: MarkdownHrefResolver;
+  /** Makes GFM task-list checkboxes clickable; called with the task
+   * item's 1-based SOURCE line (from the renderer's own position data,
+   * so it can't drift from what's on screen). Pair with
+   * `toggleMarkdownTaskCheckboxAtLine` to write the flip back.
+   * Omitted → checkboxes stay disabled (GFM default). */
+  onToggleCheckbox?: (sourceLine: number) => void;
 };
 
 type CodeProps = ComponentPropsWithoutRef<"code"> & {
@@ -100,10 +106,27 @@ function createHeading(
 function createComponents(
   compact: boolean,
   resolveHref?: MarkdownHrefResolver,
+  onCheckboxClick?: (event: React.MouseEvent<HTMLInputElement>) => void,
 ): Components {
   const theme = getMarkdownTheme(compact);
 
   return {
+    input: ({ className, ...props }) => {
+      if (props.type !== "checkbox" || !onCheckboxClick) {
+        return <input className={className} {...props} />;
+      }
+      return (
+        <input
+          {...props}
+          disabled={false}
+          // readOnly: the click is preventDefault-ed and routed to the
+          // source toggle; the re-render carries the new state.
+          readOnly
+          onClick={onCheckboxClick}
+          className={cn("cursor-pointer accent-primary", className)}
+        />
+      );
+    },
     h1: createHeading(
       "h1",
       cn(
@@ -139,8 +162,20 @@ function createComponents(
     ol: ({ className, ...props }) => (
       <ol className={cn(theme.list, "list-decimal", className)} {...props} />
     ),
-    li: ({ className, ...props }) => (
-      <li className={cn(theme.listItem, className)} {...props} />
+    // Task-list items carry their source line so a checkbox click can
+    // target the exact line — the renderer's own position data is the
+    // single parsing authority (no re-scan of the markdown).
+    li: ({ className, node, ...props }) => (
+      <li
+        data-md-line={
+          typeof className === "string" &&
+          className.includes("task-list-item")
+            ? node?.position?.start.line
+            : undefined
+        }
+        className={cn(theme.listItem, className)}
+        {...props}
+      />
     ),
     blockquote: ({ className, ...props }) => (
       <blockquote className={cn(theme.blockquote, className)} {...props} />
@@ -222,13 +257,26 @@ export function MarkdownViewer({
   className,
   compact = false,
   resolveHref,
+  onToggleCheckbox,
 }: MarkdownViewerProps) {
   const theme = getMarkdownTheme(compact);
+  const handleCheckboxClick = onToggleCheckbox
+    ? (event: React.MouseEvent<HTMLInputElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const line = Number(
+          event.currentTarget
+            .closest("li[data-md-line]")
+            ?.getAttribute("data-md-line"),
+        );
+        if (Number.isInteger(line) && line > 0) onToggleCheckbox(line);
+      }
+    : undefined;
 
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
-      components={createComponents(compact, resolveHref)}
+      components={createComponents(compact, resolveHref, handleCheckboxClick)}
       className={cn(theme.root, className)}
     >
       {content}

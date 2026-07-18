@@ -1,5 +1,13 @@
 /* oxlint-disable react-doctor/rn-prefer-expo-image -- expo-image is not a project dependency; keep markdown image rendering dependency-free. */
-import { Children, isValidElement, type ReactNode } from "react";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  memo,
+  useContext,
+  useState,
+  type ReactNode,
+} from "react";
 import { Image, Linking, Text, View } from "react-native";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -14,6 +22,59 @@ interface MarkdownViewerProps {
   text: string;
   className?: string;
   textClassName?: string;
+  /** Makes GFM task-list checkboxes tappable; called with the task
+   * item's 1-based SOURCE line (from the renderer's own position
+   * data). Pair with `toggleMarkdownTaskCheckboxAtLine` to write the
+   * flip back. Omitted → static glyphs. */
+  onToggleCheckbox?: (sourceLine: number) => void;
+}
+
+// The GFM checkbox <input> node carries no source position, but its
+// parent <li> does — the li renderer provides the line through context
+// so the nested checkbox glyph knows which source line it represents.
+const TaskItemLineContext = createContext<number | null>(null);
+
+function TaskCheckbox({
+  checked,
+  textClassName,
+  onToggle,
+}: {
+  checked: boolean;
+  textClassName: string;
+  onToggle?: (sourceLine: number) => void;
+}) {
+  const line = useContext(TaskItemLineContext);
+  // Local optimistic flip: the tap flips THIS component's state only —
+  // the surrounding markdown tree stays untouched (a full re-parse per
+  // tap replaces the element mid-gesture and swallows rapid taps).
+  // The flip is anchored to the `checked` value it was made against,
+  // so it expires by itself when the persisted text delivers the new
+  // prop — no reliance on a remount (react-markdown reconciles by
+  // position, so same-position checkboxes keep their state).
+  const [flippedFrom, setFlippedFrom] = useState<boolean | null>(null);
+  if (!onToggle || line === null) {
+    return <Text className={textClassName}>{checked ? "☑ " : "☐ "}</Text>;
+  }
+  const shown = flippedFrom === checked ? !checked : checked;
+  return (
+    // Text onPress claims the touch before any wrapping Pressable.
+    // Emoji squares read as tappable controls (the static variant
+    // stays a quiet text glyph); the default press highlight gives
+    // touch feedback. The separator space lives OUTSIDE the pressable
+    // span so the highlight hugs the glyph instead of sitting lopsided.
+    <>
+      <Text
+        className={textClassName}
+        onPress={() => {
+          setFlippedFrom((prev) => (prev === checked ? null : checked));
+          onToggle(line);
+        }}
+      >
+        {shown ? "✅" : "⬜"}
+      </Text>
+      <Text className={textClassName}> </Text>
+    </>
+  );
 }
 
 function TextBlock({
@@ -115,7 +176,10 @@ function listRows(children: ReactNode, ordered: boolean, textClassName: string) 
   });
 }
 
-function createComponents(textClassName: string): Components {
+function createComponents(
+  textClassName: string,
+  onToggleCheckbox?: (sourceLine: number) => void,
+): Components {
   return {
     div: ({ children }) => (
       <View className="gap-1.5">
@@ -171,13 +235,22 @@ function createComponents(textClassName: string): Components {
     ol: ({ children }) => (
       <View className="gap-1">{listRows(children, true, textClassName)}</View>
     ),
-    li: ({ children }) => (
-      <MarkdownTextContainer
-        className="gap-1"
-        textClassName={textClassName}
+    li: ({ className, node, children }) => (
+      <TaskItemLineContext.Provider
+        value={
+          typeof className === "string" &&
+          className.includes("task-list-item")
+            ? (node?.position?.start.line ?? null)
+            : null
+        }
       >
-        {children}
-      </MarkdownTextContainer>
+        <MarkdownTextContainer
+          className="gap-1"
+          textClassName={textClassName}
+        >
+          {children}
+        </MarkdownTextContainer>
+      </TaskItemLineContext.Provider>
     ),
     blockquote: ({ children }) => (
       <View className="border-l-2 border-discussion-border pl-2">
@@ -253,25 +326,34 @@ function createComponents(textClassName: string): Components {
       <MarkdownImage alt={alt} src={src} textClassName={textClassName} />
     ),
     input: ({ checked }) => (
-      <Text className={textClassName}>{checked ? "☑ " : "☐ "}</Text>
+      <TaskCheckbox
+        checked={checked === true}
+        textClassName={textClassName}
+        onToggle={onToggleCheckbox}
+      />
     ),
   };
 }
 
-export function MarkdownViewer({
+// memo: markdown re-parse is the most expensive render work on this
+// screen — isolate it from unrelated parent state changes (sheets,
+// title typing). Callers should keep onToggleCheckbox referentially
+// stable (useCallback) for the memo to hold.
+export const MarkdownViewer = memo(function MarkdownViewer({
   text,
   className,
   textClassName = "text-muted-foreground text-sm leading-5",
+  onToggleCheckbox,
 }: MarkdownViewerProps) {
   return (
     <View className={cn("gap-1.5", className)}>
       <Markdown
         className="markdown-root"
         remarkPlugins={[remarkGfm]}
-        components={createComponents(textClassName)}
+        components={createComponents(textClassName, onToggleCheckbox)}
       >
         {text}
       </Markdown>
     </View>
   );
-}
+});
