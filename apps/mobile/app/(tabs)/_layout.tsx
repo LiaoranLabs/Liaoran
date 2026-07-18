@@ -8,6 +8,7 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LiquidTabBar } from "../../src/components/liquid-tab-bar";
+import { SyncStatusBar } from "../../src/components/sync-status-bar";
 import { useI18n } from "../../src/lib/i18n";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
@@ -32,7 +33,12 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <Tabs
-        tabBar={(props) => <LiquidTabBar {...props} theme={theme} />}
+        tabBar={(props) => (
+          <>
+            <SyncStatusBar />
+            <LiquidTabBar {...props} theme={theme} />
+          </>
+        )}
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: theme.colors.background },

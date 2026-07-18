@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { RuntimeLoadingOverlay } from "../components/runtime-loading-overlay";
-import { SyncStatusPill } from "../components/sync-status-pill";
 import { TabsFab } from "../components/tabs-fab";
 import { registerRemotePushToken } from "../lib/push-token-registration";
 import {
@@ -24,7 +23,6 @@ export default function OfflineShell() {
         navigator and never re-composites / flickers on tab switches; it
         self-hides off the tabs. */}
       <TabsFab />
-      <SyncStatusPill />
     </OfflineBootLayer>
   );
 }
