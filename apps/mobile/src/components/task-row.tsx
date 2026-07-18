@@ -172,7 +172,6 @@ const SWIPE_SETTLE_MS = 90;
 const TASK_ROW_EXIT_CONTENT_MS = 140;
 const TASK_ROW_EXIT_COLLAPSE_MS = 260;
 const TASK_ROW_LONG_PRESS_DELAY_MS = REORDER_PICKUP_LONG_PRESS_MS;
-const TASK_ROW_DIMMED_OPACITY = 0.34;
 const TASK_ROW_SWIPE_FAIL_OFFSET_Y: [number, number] = [-16, 16];
 const TASK_ROW_SWIPE_ACTIVE_OFFSET_X: [number, number] = [-28, 28];
 type SwipeActionSide = "left" | "right";
@@ -208,11 +207,14 @@ function clearTaskRowSwipeArmedTaskId(taskId: string) {
   setTaskRowSwipeArmedTaskId(null);
 }
 
-function useTaskRowSwipeArmedTaskId() {
+// Per-row boolean subscription: the snapshot is "am I the armed row",
+// so arming/disarming only re-renders the row(s) whose answer flipped —
+// never the whole visible list.
+function useTaskRowSwipeArmed(taskId: string) {
   return useSyncExternalStore(
     subscribeTaskRowSwipeArmedTask,
-    getTaskRowSwipeArmedTaskId,
-    getTaskRowSwipeArmedTaskId,
+    () => taskRowSwipeArmedTaskId === taskId,
+    () => taskRowSwipeArmedTaskId === taskId,
   );
 }
 
@@ -451,21 +453,18 @@ function TaskProjectScopeChip({
 }
 
 function getSwipeActionVisibility({
-  isDimmedByArmedTask,
   swipeArmed,
   confirmingSwipeSide,
   clippedSwipeActionSide,
   hasRightAction,
   hasLeftAction,
 }: {
-  isDimmedByArmedTask: boolean;
   swipeArmed: boolean;
   confirmingSwipeSide: SwipeActionSide | null;
   clippedSwipeActionSide: SwipeActionSide | null;
   hasRightAction: boolean;
   hasLeftAction: boolean;
 }) {
-  if (isDimmedByArmedTask) return { left: false, right: false };
   if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") {
     const showNativePanes = swipeArmed || confirmingSwipeSide !== null;
     return {
@@ -586,10 +585,7 @@ export function TaskRow({
   const [pressed, setPressed] = useState(false);
   const rawStatus = task.status as TaskStatus;
   const status = swipeVisualStatus ?? rawStatus;
-  const armedTaskRowId = useTaskRowSwipeArmedTaskId();
-  const swipeArmed = armedTaskRowId === task.id;
-  const isDimmedByArmedTask =
-    armedTaskRowId !== null && armedTaskRowId !== task.id;
+  const swipeArmed = useTaskRowSwipeArmed(task.id);
   // Two-stage destructive (left swipe): open → archive;
   // archived → delete.
   const swipeLeftHandler = rawStatus === "archived" ? onDelete : onArchive;
@@ -602,7 +598,6 @@ export function TaskRow({
   const renderSwipeRight =
     rawStatus === "done" ? UncompleteAction : CompleteAction;
   const swipeActionVisibility = getSwipeActionVisibility({
-    isDimmedByArmedTask,
     swipeArmed,
     confirmingSwipeSide,
     clippedSwipeActionSide: swipeRevealSide,
@@ -782,10 +777,6 @@ export function TaskRow({
     // Tap the revealed row → dismiss the open pane (one tap; see closeSwipeReveal).
     if (confirmingSwipeSide !== null) {
       closeSwipeReveal();
-      return;
-    }
-    if (isDimmedByArmedTask) {
-      setTaskRowSwipeArmedTaskId(null);
       return;
     }
     if (swipeArmed) {
@@ -1075,9 +1066,9 @@ export function TaskRow({
     if (swipeArmed) return;
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    // Losing the armed slot while a pane is open means another row took the slot
-    // (e.g. a tap on a dimmed row) — dismiss this reveal so "tap another row"
-    // closes the open pane.
+    // Losing the armed slot while a pane is open means another row took the
+    // slot (started its own swipe) — dismiss this reveal so the single-open-
+    // pane invariant holds.
     if (swipeRevealedRef.current) {
       closeSwipeReveal();
       return;
@@ -1088,6 +1079,181 @@ export function TaskRow({
   useEffect(() => {
     disarmSwipeGestures();
   }, [task.id, task.status]);
+
+  // The row body cached as one element: swipe arm/disarm and the press
+  // highlight re-render the row, and on Android a full-tree reconcile of
+  // pills/markdown/chips per render made the swipe reveal and dismiss
+  // janky. With a stable element reference React bails out of the whole
+  // subtree, so those re-renders only touch the thin gesture shell below.
+  const rowContent = useMemo(
+    () => (
+      <>
+        {/* Top line: status pill · title (truncated) · due chip */}
+        <View className="flex-row items-center gap-2">
+          <View
+            className={cn(
+              "rounded-full border px-2.5 py-1",
+              statusClasses.bg,
+              statusClasses.border,
+            )}
+          >
+            <Text className={cn("text-sm font-medium", statusClasses.text)}>
+              {t(STATUS_LABEL_KEYS[status])}
+            </Text>
+          </View>
+          <InlineMarkdown
+            content={task.title}
+            className={
+              isClosed
+                ? "flex-1 text-muted-foreground text-lg leading-6 line-through"
+                : "flex-1 text-foreground text-lg leading-6"
+            }
+            numberOfLines={1}
+          />
+          {showDateRepeatChip && (
+            <View className="shrink-0 flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1">
+              {rowDate && (
+                <>
+                  <UiIcon
+                    as={Calendar}
+                    className={rowDateClassName}
+                    size={14}
+                  />
+                  <Text className={cn("text-sm", rowDateClassName)}>
+                    {formatDueDate(rowDate, { locale })}
+                  </Text>
+                </>
+              )}
+              {rowDate && recurrenceLabel && (
+                <View className="mx-0.5 h-3.5 w-px bg-border" />
+              )}
+              {recurrenceLabel && (
+                <>
+                  <UiIcon
+                    as={RotateCw}
+                    className="text-recurrence-foreground"
+                    size={13}
+                  />
+                  <Text className="text-recurrence-foreground text-sm">
+                    {recurrenceLabel}
+                  </Text>
+                </>
+              )}
+            </View>
+          )}
+        </View>
+
+        {hasMeta && (
+          <View className="flex-row flex-wrap items-center gap-2 mt-2">
+            {projectScope && (
+              <TaskProjectScopeChip
+                projectName={projectScope.projectName}
+                sectionTitle={projectScope.sectionTitle}
+              />
+            )}
+            {priority && (
+              <View className="flex-row items-center gap-1">
+                <UiIcon
+                  as={PRIORITY_DISPLAY[priority].Icon}
+                  className={PRIORITY_CLASSES[priority].text}
+                  size={14}
+                />
+                <Text
+                  className={cn("text-sm", PRIORITY_CLASSES[priority].text)}
+                >
+                  {t(PRIORITY_DISPLAY[priority].labelKey)}
+                </Text>
+              </View>
+            )}
+            {energy && (
+              <View className="flex-row items-center gap-1">
+                <UiIcon
+                  as={ENERGY_DISPLAY[energy].Icon}
+                  className={ENERGY_CLASSES[energy].text}
+                  size={14}
+                />
+                <Text className={cn("text-sm", ENERGY_CLASSES[energy].text)}>
+                  {t(ENERGY_DISPLAY[energy].labelKey)}
+                </Text>
+              </View>
+            )}
+            {labels.map((label) => {
+              const hex = resolveChipHex(label.color);
+              return (
+                <View
+                  key={label.name}
+                  className="rounded px-2 py-1"
+                  style={hex ? { backgroundColor: `${hex}4d` } : undefined}
+                >
+                  <Text
+                    className={
+                      hex
+                        ? "text-sm text-foreground"
+                        : "text-sm text-muted-foreground"
+                    }
+                  >
+                    {label.name}
+                  </Text>
+                </View>
+              );
+            })}
+            {contexts.map((c) => (
+              <View key={c} className="rounded bg-info px-2 py-1">
+                <Text className="text-sm text-foreground">{c}</Text>
+              </View>
+            ))}
+            {assignee && (
+              <View className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1">
+                <UiIcon as={Bot} className="text-muted-foreground" size={13} />
+                <Text className="text-sm text-muted-foreground">
+                  @{assignee.name}
+                </Text>
+              </View>
+            )}
+            {activeAgentTask &&
+              (() => {
+                const pill = agentPillFor(activeAgentTask.status);
+                const tone = TONE_CLASSES[pill.tone];
+                return (
+                  <View
+                    className={cn(
+                      "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                      tone.bg,
+                      tone.border,
+                    )}
+                  >
+                    <UiIcon as={pill.Icon} className={tone.text} size={13} />
+                    <Text className={cn("text-sm", tone.text)}>
+                      {t(pill.labelKey)}
+                    </Text>
+                  </View>
+                );
+              })()}
+          </View>
+        )}
+      </>
+    ),
+    [
+      status,
+      statusClasses,
+      t,
+      locale,
+      task.title,
+      isClosed,
+      showDateRepeatChip,
+      rowDate,
+      rowDateClassName,
+      recurrenceLabel,
+      hasMeta,
+      projectScope,
+      priority,
+      energy,
+      labels,
+      contexts,
+      assignee,
+      activeAgentTask,
+    ],
+  );
 
   return (
     <Animated.View
@@ -1103,241 +1269,78 @@ export function TaskRow({
         }}
       >
         <View
-          style={{ opacity: isDimmedByArmedTask ? TASK_ROW_DIMMED_OPACITY : 1 }}
+          ref={rowFrameRef}
+          collapsable={false}
+          className="relative overflow-hidden"
         >
-          <View
-            ref={rowFrameRef}
-            collapsable={false}
-            className="relative overflow-hidden"
+          {swipeActionVisibility.right &&
+            renderSwipeActionReveal(
+              "right",
+              swipeActionRevealWidth,
+              renderSwipeRight,
+            )}
+          {swipeActionVisibility.left &&
+            renderSwipeActionReveal(
+              "left",
+              swipeActionRevealWidth,
+              renderSwipeLeft,
+            )}
+          {/* The confirm hit-target for the revealed strip lives in the
+              top-level TaskSwipeRevealOverlay (window space), so a tap on any
+              other pixel — empty space, headers, other rows — dismisses. */}
+          {/* Swipe activates on horizontal movement (activeOffsetX) on
+              every platform, so a long-press stays free to start a reorder
+              drag on lists that pass `onLongPress`. */}
+          <PanGestureHandler
+            {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
+            failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
+            // Web only (no-op on native): without this RNGH stamps
+            // touch-action:none on the swipe layer, which blocks the
+            // browser from vertical-scrolling the list on touch (wheel
+            // still works). pan-y hands vertical panning to the browser
+            // while horizontal stays available for the swipe.
+            touchAction="pan-y"
+            onGestureEvent={handleSwipeGesture}
+            onHandlerStateChange={handleSwipeStateChange}
           >
-            {swipeActionVisibility.right &&
-              renderSwipeActionReveal(
-                "right",
-                swipeActionRevealWidth,
-                renderSwipeRight,
-              )}
-            {swipeActionVisibility.left &&
-              renderSwipeActionReveal(
-                "left",
-                swipeActionRevealWidth,
-                renderSwipeLeft,
-              )}
-            {/* The confirm hit-target for the revealed strip lives in the
-                top-level TaskSwipeRevealOverlay (window space), so a tap on any
-                other pixel — empty space, headers, other rows — dismisses. */}
-            {/* Swipe activates on horizontal movement (activeOffsetX) on
-                every platform, so a long-press stays free to start a reorder
-                drag on lists that pass `onLongPress`. */}
-            <PanGestureHandler
-              {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
-              failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
-              // Web only (no-op on native): without this RNGH stamps
-              // touch-action:none on the swipe layer, which blocks the
-              // browser from vertical-scrolling the list on touch (wheel
-              // still works). pan-y hands vertical panning to the browser
-              // while horizontal stays available for the swipe.
-              touchAction="pan-y"
-              onGestureEvent={handleSwipeGesture}
-              onHandlerStateChange={handleSwipeStateChange}
+            {/* Opaque base so the (translucent) highlight tint never
+                reveals the action panes behind it. This is also the
+                layer that slides on swipe to expose those panes. */}
+            <Animated.View
+              className="bg-background"
+              style={{
+                transform: [
+                  { translateX: clampedSwipeTranslateX },
+                  { scale: armPulseScale },
+                ],
+              }}
             >
-              {/* Opaque base so the (translucent) highlight tint never
-                  reveals the action panes behind it. This is also the
-                  layer that slides on swipe to expose those panes. */}
-              <Animated.View
-                className="bg-background"
-                style={{
-                  transform: [
-                    { translateX: clampedSwipeTranslateX },
-                    { scale: armPulseScale },
-                  ],
-                }}
+              <Pressable
+                onLayout={handleRowLayout}
+                onPress={handleRowPress}
+                onPressIn={handleRowPressIn}
+                onLongPress={onLongPress}
+                onPressOut={handleRowPressOut}
+                delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
+                className={cn(
+                  "rounded-md border border-transparent px-4 py-4",
+                  // Stay highlighted while a horizontal swipe is armed too:
+                  // the swipe pan clears `pressed` when it activates, so
+                  // `swipeArmed` carries the highlight through the swipe.
+                  // Awaiting-review rows get the green review wash as the
+                  // row BACKGROUND — a review-colored border read as just
+                  // another row border. The press highlight still wins.
+                  pressed || swipeArmed
+                    ? "bg-muted"
+                    : awaitingReview
+                      ? "bg-review"
+                      : "bg-background",
+                )}
               >
-                <Pressable
-                  onLayout={handleRowLayout}
-                  onPress={handleRowPress}
-                  onPressIn={handleRowPressIn}
-                  onLongPress={onLongPress}
-                  onPressOut={handleRowPressOut}
-                  delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
-                  className={cn(
-                    "rounded-md border border-transparent px-4 py-4",
-                    // Stay highlighted while a horizontal swipe is armed too:
-                    // the swipe pan clears `pressed` when it activates, so
-                    // `swipeArmed` carries the highlight through the swipe.
-                    // Awaiting-review rows get the green review wash as the
-                    // row BACKGROUND — a review-colored border read as just
-                    // another row border. The press highlight still wins.
-                    pressed || swipeArmed
-                      ? "bg-muted"
-                      : awaitingReview
-                        ? "bg-review"
-                        : "bg-background",
-                  )}
-                >
-                  {/* Top line: status pill · title (truncated) · due chip */}
-                  <View className="flex-row items-center gap-2">
-                    <View
-                      className={cn(
-                        "rounded-full border px-2.5 py-1",
-                        statusClasses.bg,
-                        statusClasses.border,
-                      )}
-                    >
-                      <Text
-                        className={cn("text-sm font-medium", statusClasses.text)}
-                      >
-                        {t(STATUS_LABEL_KEYS[status])}
-                      </Text>
-                    </View>
-                    <InlineMarkdown
-                      content={task.title}
-                      className={
-                        isClosed
-                          ? "flex-1 text-muted-foreground text-lg leading-6 line-through"
-                          : "flex-1 text-foreground text-lg leading-6"
-                      }
-                      numberOfLines={1}
-                    />
-                    {showDateRepeatChip && (
-                      <View className="shrink-0 flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1">
-                        {rowDate && (
-                          <>
-                            <UiIcon
-                              as={Calendar}
-                              className={rowDateClassName}
-                              size={14}
-                            />
-                            <Text className={cn("text-sm", rowDateClassName)}>
-                              {formatDueDate(rowDate, { locale })}
-                            </Text>
-                          </>
-                        )}
-                        {rowDate && recurrenceLabel && (
-                          <View className="mx-0.5 h-3.5 w-px bg-border" />
-                        )}
-                        {recurrenceLabel && (
-                          <>
-                            <UiIcon
-                              as={RotateCw}
-                              className="text-recurrence-foreground"
-                              size={13}
-                            />
-                            <Text className="text-recurrence-foreground text-sm">
-                              {recurrenceLabel}
-                            </Text>
-                          </>
-                        )}
-                      </View>
-                    )}
-                  </View>
-
-                  {hasMeta && (
-                    <View className="flex-row flex-wrap items-center gap-2 mt-2">
-                      {projectScope && (
-                        <TaskProjectScopeChip
-                          projectName={projectScope.projectName}
-                          sectionTitle={projectScope.sectionTitle}
-                        />
-                      )}
-                      {priority && (
-                        <View className="flex-row items-center gap-1">
-                          <UiIcon
-                            as={PRIORITY_DISPLAY[priority].Icon}
-                            className={PRIORITY_CLASSES[priority].text}
-                            size={14}
-                          />
-                          <Text
-                            className={cn(
-                              "text-sm",
-                              PRIORITY_CLASSES[priority].text,
-                            )}
-                          >
-                            {t(PRIORITY_DISPLAY[priority].labelKey)}
-                          </Text>
-                        </View>
-                      )}
-                      {energy && (
-                        <View className="flex-row items-center gap-1">
-                          <UiIcon
-                            as={ENERGY_DISPLAY[energy].Icon}
-                            className={ENERGY_CLASSES[energy].text}
-                            size={14}
-                          />
-                          <Text
-                            className={cn("text-sm", ENERGY_CLASSES[energy].text)}
-                          >
-                            {t(ENERGY_DISPLAY[energy].labelKey)}
-                          </Text>
-                        </View>
-                      )}
-                      {labels.map((label) => {
-                        const hex = resolveChipHex(label.color);
-                        return (
-                          <View
-                            key={label.name}
-                            className="rounded px-2 py-1"
-                            style={
-                              hex ? { backgroundColor: `${hex}4d` } : undefined
-                            }
-                          >
-                            <Text
-                              className={
-                                hex
-                                  ? "text-sm text-foreground"
-                                  : "text-sm text-muted-foreground"
-                              }
-                            >
-                              {label.name}
-                            </Text>
-                          </View>
-                        );
-                      })}
-                      {contexts.map((c) => (
-                        <View key={c} className="rounded bg-info px-2 py-1">
-                          <Text className="text-sm text-foreground">{c}</Text>
-                        </View>
-                      ))}
-                      {assignee && (
-                        <View className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1">
-                          <UiIcon
-                            as={Bot}
-                            className="text-muted-foreground"
-                            size={13}
-                          />
-                          <Text className="text-sm text-muted-foreground">
-                            @{assignee.name}
-                          </Text>
-                        </View>
-                      )}
-                      {activeAgentTask &&
-                        (() => {
-                          const pill = agentPillFor(activeAgentTask.status);
-                          const tone = TONE_CLASSES[pill.tone];
-                          return (
-                            <View
-                              className={cn(
-                                "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                                tone.bg,
-                                tone.border,
-                              )}
-                            >
-                              <UiIcon
-                                as={pill.Icon}
-                                className={tone.text}
-                                size={13}
-                              />
-                              <Text className={cn("text-sm", tone.text)}>
-                                {t(pill.labelKey)}
-                              </Text>
-                            </View>
-                          );
-                        })()}
-                    </View>
-                  )}
-                </Pressable>
-              </Animated.View>
-            </PanGestureHandler>
-          </View>
+                {rowContent}
+              </Pressable>
+            </Animated.View>
+          </PanGestureHandler>
         </View>
       </Animated.View>
     </Animated.View>
