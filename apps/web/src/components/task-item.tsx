@@ -1,5 +1,8 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { AGENT_TASK_STATUS_LABEL_KEYS } from "@liaoran/shared";
+import {
+  AGENT_TASK_STATUS_LABEL_KEYS,
+  formatRecurrenceLabel,
+} from "@liaoran/shared";
 import {
   contextNamesFromLabels,
   filterLabelsByKind,
@@ -236,8 +239,8 @@ export function TaskItem({
   const dueTone =
     isDone || isArchived ? "text-muted-foreground" : dueDateTone(displayDate);
   const recurrence = task.recurrence;
-  const recurrenceLabelKey = recurrence
-    ? (`task.detail.recurrence.${recurrence.rule}` as TranslationKey)
+  const recurrenceLabel = recurrence
+    ? formatRecurrenceLabel(recurrence, t)
     : null;
   const hasMetadataLine =
     priority !== null ||
@@ -428,10 +431,10 @@ export function TaskItem({
           {dueLabel}
         </span>
       )}
-      {recurrence && recurrenceLabelKey && (
+      {recurrence && recurrenceLabel && (
         <span className="inline-flex shrink-0 items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
           <RotateCw className="size-3" />
-          {t(recurrenceLabelKey)}
+          {recurrenceLabel}
         </span>
       )}
       {projectScopeLabel && (

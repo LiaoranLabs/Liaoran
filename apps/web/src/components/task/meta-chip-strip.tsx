@@ -17,14 +17,15 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import {
+  formatRecurrenceLabel,
+  type TaskRecurrence,
+} from "@liaoran/shared";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
-import {
-  InlineCalendar,
-  type RecurrenceRule,
-} from "@/components/ui/inline-calendar";
+import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
   Popover,
   PopoverContent,
@@ -184,21 +185,14 @@ function ChipPopover({
   );
 }
 
-const RECURRENCE_LABELS: Record<RecurrenceRule, string> = {
-  daily: "Daily",
-  weekly: "Weekly",
-  monthly: "Monthly",
-  yearly: "Yearly",
-};
-
 export interface MetaChipStripProps {
   projects: Project[];
 
   dueDate: Date | null;
   onDueDateChange: (next: Date | null) => void;
 
-  recurrence: RecurrenceRule | null;
-  onRecurrenceChange: (next: RecurrenceRule | null) => void;
+  recurrence: TaskRecurrence | null;
+  onRecurrenceChange: (next: TaskRecurrence | null) => void;
 
   projectId: string | null;
   onProjectChange: (next: string | null) => void;
@@ -295,7 +289,7 @@ export function MetaChipStrip({
         {recurrence && (
           <ChipPopover
             icon={RotateCw}
-            label={RECURRENCE_LABELS[recurrence]}
+            label={formatRecurrenceLabel(recurrence, t)}
             tone="var(--recurrence)"
             bg="var(--recurrence-bg)"
             onClear={() => onRecurrenceChange(null)}

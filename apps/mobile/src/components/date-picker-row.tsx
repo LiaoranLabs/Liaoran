@@ -1,7 +1,8 @@
 import { Calendar, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { DateSheet, type RecurrenceRule } from "./date-sheet";
+import type { TaskRecurrence } from "@liaoran/shared";
+import { DateSheet } from "./date-sheet";
 import { formatDatePickerRowValue } from "@liaoran/shared/util/date-display";
 import { useI18n } from "../lib/i18n";
 import { Icon as UiIcon } from "./ui/icon";
@@ -12,8 +13,8 @@ interface DatePickerRowProps {
   label: string;
   value: Date | null | undefined;
   onChange: (next: Date | null) => void;
-  recurrence?: RecurrenceRule | null;
-  onRecurrenceChange?: (next: RecurrenceRule | null) => void;
+  recurrence?: TaskRecurrence | null;
+  onRecurrenceChange?: (next: TaskRecurrence | null) => void;
 }
 
 export function DatePickerRow({

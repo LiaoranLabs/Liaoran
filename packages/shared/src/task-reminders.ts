@@ -1,3 +1,4 @@
+import { DAY_MS } from "./constants.ts";
 import type { Task, TaskStatus } from "./schemas/index";
 
 export const TASK_REMINDER_CHANNEL_ID = "task-reminders";
@@ -20,6 +21,12 @@ export interface TaskReminderRequest {
   title: string;
   triggerAt: Date;
   source: TaskReminderSource;
+  /** Date-only due on an assigned task: the trigger exists solely to
+   * start the assignee's scheduled run at the day's local midnight —
+   * if dispatch declines, the fire path must NOT fall back to a push
+   * (a midnight notification the "date-only never reminds humans"
+   * rule forbids). */
+  dispatchOnly?: boolean;
 }
 
 export interface TaskReminderPlan {
@@ -27,10 +34,9 @@ export interface TaskReminderPlan {
   schedule: TaskReminderRequest[];
 }
 
-type ReminderTask = Pick<
-  Task,
-  "id" | "title" | "status" | "dueDate"
->;
+type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
+  assigneeId?: string | null;
+};
 
 function coerceDate(value: Date | string | null | undefined): Date | null {
   if (!value) return null;
@@ -38,16 +44,19 @@ function coerceDate(value: Date | string | null | undefined): Date | null {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
+// Picker chips store date-only as end-of-day in the CLIENT's local
+// timezone (…T23:59:59.999 local), so hour checks against the server
+// clock miss every non-UTC user. Sub-minute precision is the reliable
+// sentinel: nothing in the app produces user-picked times with
+// seconds=59 — pickers and the quick-add parser are minute-granular.
+function isEndOfDaySentinel(date: Date): boolean {
+  const ms = date.getMilliseconds();
+  return date.getSeconds() === 59 && (ms === 999 || ms === 0);
+}
+
 function isDateOnlyValue(date: Date): boolean {
   // Date-only values come from two paths: picker chips use end-of-day,
   // while quick-add parser output can arrive at local midnight.
-  const isEndOfDaySentinel =
-    (date.getHours() === 23 &&
-      date.getMinutes() === 59 &&
-      date.getSeconds() === 59) ||
-    (date.getUTCHours() === 23 &&
-      date.getUTCMinutes() === 59 &&
-      date.getUTCSeconds() === 59);
   const isParserDateOnly =
     (date.getHours() === 0 &&
       date.getMinutes() === 0 &&
@@ -57,7 +66,18 @@ function isDateOnlyValue(date: Date): boolean {
       date.getUTCMinutes() === 0 &&
       date.getUTCSeconds() === 0 &&
       date.getUTCMilliseconds() === 0);
-  return isEndOfDaySentinel || isParserDateOnly;
+  return isEndOfDaySentinel(date) || isParserDateOnly;
+}
+
+/** Start of the due day for a date-only value, computed in the
+ * CLIENT's timezone without knowing it: the end-of-day sentinel is one
+ * tick short of the next local midnight, so completing that tick and
+ * subtracting a day lands exactly on the due day's local 00:00:00.
+ * Midnight-shaped values already are the day start. */
+function dateOnlyDayStart(date: Date): Date {
+  if (!isEndOfDaySentinel(date)) return date;
+  const tickToNextMidnightMs = date.getMilliseconds() === 999 ? 1 : 1000;
+  return new Date(date.getTime() + tickToNextMidnightMs - DAY_MS);
 }
 
 function sourceDate(task: ReminderTask, source: TaskReminderSource): Date | null {
@@ -87,15 +107,26 @@ export function buildTaskReminderRequests({
 
   const out: TaskReminderRequest[] = [];
   for (const source of sources) {
-    const triggerAt = sourceDate(task, source);
+    let triggerAt = sourceDate(task, source);
     if (!triggerAt) continue;
-    if (isDateOnlyValue(triggerAt)) continue;
+    // Date-only dues (picker end-of-day / parser midnight sentinels)
+    // don't remind humans. An ASSIGNED task still schedules — at the
+    // due day's local 00:00:00 — so the assignee (an agent, via the
+    // scheduled dispatch) starts on the day even without a picked
+    // time.
+    let dispatchOnly = false;
+    if (isDateOnlyValue(triggerAt)) {
+      if (!task.assigneeId) continue;
+      triggerAt = dateOnlyDayStart(triggerAt);
+      dispatchOnly = true;
+    }
     if (futureOnly && triggerAt.getTime() <= now.getTime()) continue;
     out.push({
       taskId: task.id,
       title: task.title,
       triggerAt,
       source,
+      ...(dispatchOnly ? { dispatchOnly } : {}),
     });
   }
   return out;

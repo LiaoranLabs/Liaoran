@@ -6,6 +6,7 @@
  * cached list yet), and the prefix-invalidation fallback is
  * suppressed by that handler's `handled.add("tasks")`.
  */
+import type { TaskRecurrence } from "@liaoran/shared";
 import {
   gtdToModelOutput,
   type TaskCreateResult,
@@ -13,6 +14,11 @@ import {
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
+import {
+  DUE_DATE_INPUT_DESCRIPTION,
+  parseDueDateInput,
+} from "./due-date-input";
+import { RecurrenceInput, parseRecurrenceInput } from "./recurrence-input";
 import { assertCanCreateTask } from "../billing/plan-features";
 import { deriveStableEntityId } from "../stable-entity-id";
 import * as taskService from "../../services/task";
@@ -40,6 +46,18 @@ const Parameters = Type.Object({
       },
     ),
   ),
+  dueDate: Type.Optional(
+    Type.String({
+      description: DUE_DATE_INPUT_DESCRIPTION,
+    }),
+  ),
+  recurrence: Type.Optional(RecurrenceInput),
+  assigneeId: Type.Optional(
+    Type.String({
+      description:
+        "Assign the new task to an agent by id (your own id to schedule yourself follow-up work). Combined with a datetime dueDate, the run starts automatically at that time.",
+    }),
+  ),
   parentTaskId: Type.Optional(
     Type.String({
       description:
@@ -60,6 +78,18 @@ export function createTaskCreateTool(deps: ToolDeps) {
         userId: deps.userId,
         db: deps.db,
       });
+      let dueDate: Date | null = null;
+      if (args.dueDate) {
+        const parsed = parseDueDateInput(args.dueDate);
+        if (!parsed.ok) return parsed.error;
+        dueDate = parsed.date;
+      }
+      let recurrence: TaskRecurrence | null = null;
+      if (args.recurrence) {
+        const parsed = parseRecurrenceInput(args.recurrence);
+        if (!parsed.ok) return parsed.error;
+        recurrence = parsed.recurrence;
+      }
       const parentTaskId = args.parentTaskId ?? deps.taskId ?? null;
       const parent = parentTaskId
         ? ((await taskService
@@ -79,6 +109,9 @@ export function createTaskCreateTool(deps: ToolDeps) {
           title: args.title,
           description: args.description ?? null,
           status: args.status ?? "inbox",
+          dueDate,
+          recurrence,
+          assigneeId: args.assigneeId ?? null,
           projectId,
           parentTaskId,
         },

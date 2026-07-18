@@ -101,7 +101,11 @@ export const TaskAttachmentSchema = z.object({
 export type TaskAttachment = z.infer<typeof TaskAttachmentSchema>;
 
 export const TaskRecurrenceSchema = z.object({
-  rule: z.enum(["daily", "weekly", "monthly", "yearly"]),
+  rule: z.enum(["daily", "weekly", "monthly", "yearly", "interval"]),
+  // rule="interval": repeat every `intervalMinutes` minutes (the single
+  // canonical unit — "every 2 hours" is 120). Built for agent-recurrent
+  // tasks (sub-daily monitors, custom cadences).
+  intervalMinutes: z.number().int().positive().optional(),
   strategy: z.enum(["strict", "fluid"]).default("fluid"),
   byDay: z.array(z.string()).optional(),
   count: z.number().optional(),

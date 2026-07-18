@@ -1,5 +1,8 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { agentTaskStatusLabelKey } from "@liaoran/shared";
+import {
+  agentTaskStatusLabelKey,
+  formatRecurrenceLabel,
+} from "@liaoran/shared";
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import {
   KeyboardSensor,
@@ -201,7 +204,7 @@ export function KanbanCard({
               {recurrence && (
                 <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
                   <RotateCw className="size-3" />
-                  {recurrence.rule}
+                  {formatRecurrenceLabel(recurrence, t)}
                 </span>
               )}
             </div>

@@ -11,6 +11,7 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
 import {
@@ -37,7 +38,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
@@ -56,6 +57,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  ComposerSuggestionsPopup,
+  useComposerSuggestions,
+} from "@/components/composer-suggestions";
+import { useWorkspaceSkills } from "@/hooks/use-workspace-skills";
 import { Button } from "@/components/ui/button";
 import {
   Avatar,
@@ -649,15 +655,9 @@ function TaskMetaGrid({
           labelKey={isSomeday ? "task.detail.reviewLater" : "task.detail.dueDate"}
           value={dateFieldValue}
           onChange={patchDateField}
-          recurrence={isSomeday ? null : (task.recurrence?.rule ?? null)}
+          recurrence={isSomeday ? null : (task.recurrence ?? null)}
           onRecurrenceChange={
-            isSomeday
-              ? undefined
-              : (rule) =>
-                  patch({
-                    recurrence:
-                      rule === null ? null : { rule, strategy: "fluid" },
-                  })
+            isSomeday ? undefined : (next) => patch({ recurrence: next })
           }
         />
       </div>
@@ -706,6 +706,31 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const runAgent = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [text, setText] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const { data: skills = [] } = useWorkspaceSkills();
+  const runnableAgents = useMemo(
+    () => agents.filter((agent) => !!agent.botConfig),
+    [agents],
+  );
+  const suggestionSources = useMemo(
+    () => ({
+      mention: runnableAgents.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+      })),
+      skill: skills.map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+      })),
+    }),
+    [runnableAgents, skills],
+  );
+  const suggestions = useComposerSuggestions({
+    setText,
+    textareaRef,
+    sources: suggestionSources,
+  });
 
   // Resolve the assigned agent so the "Post + run" affordance only
   // appears when there's actually someone to dispatch. botConfig
@@ -738,11 +763,18 @@ function TaskCommentsThread({ task }: { task: Task }) {
   function submit() {
     const trimmed = text.trim();
     if (!trimmed || create.isPending || agentActionPending) return;
+    // A comment mentioning ANOTHER agent hands the task over
+    // server-side (the DO mention scan reassigns + dispatches);
+    // dispatching the current assignee here would occupy the task's
+    // single active-run slot and make that hand-over bounce.
+    const mentioned = findMentionedAgent(trimmed, runnableAgents);
+    const mentionHandsOver = !!mentioned && mentioned.id !== commentAgent?.id;
     create.mutate(
       { taskId, text: trimmed },
       {
         onSuccess: (comment) => {
           setText("");
+          if (mentionHandsOver) return;
           // Auto-dispatch the assigned agent on every human comment
           // when the task is idle. This is the documented GTD wake-up
           // path: leaving a note on an agent-owned task means "look
@@ -862,20 +894,30 @@ function TaskCommentsThread({ task }: { task: Task }) {
             );
           })
         )}
-        <Textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (isImeComposing(e)) return;
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder={t("task.detail.addComment")}
-          rows={2}
-          className="text-sm"
-        />
+        <div className="relative">
+          <ComposerSuggestionsPopup suggestions={suggestions} />
+          <Textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              suggestions.refresh();
+            }}
+            onSelect={suggestions.refresh}
+            onBlur={suggestions.close}
+            onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
+              if (suggestions.onKeyDown(e)) return;
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            placeholder={t("task.detail.addComment")}
+            rows={2}
+            className="text-sm"
+          />
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {canTrigger ? (
             <p className="text-[11px] text-muted-foreground">

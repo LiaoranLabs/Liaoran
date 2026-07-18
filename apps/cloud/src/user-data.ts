@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   buildTaskReminderRequests,
+  DAY_MS,
   EntityPushRequestSchema,
   LOCAL_DB_SCHEMA_VERSION,
   SYNC_UPGRADE_REQUIRED_STATUS,
@@ -16,6 +17,13 @@ import {
   sendTaskReminderPushNotifications,
   type PendingTaskReminderPushReceipt,
 } from "./services/mobile-push";
+import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
+import {
+  BRIEF_WORKSPACE_SUFFIX,
+  startAgentExecutionRun,
+} from "./services/agent-dispatch";
+import { listAgents } from "./services/agent";
+import { getComment } from "./services/comment";
 import { createTaskReminderNotification } from "./services/notification";
 import { auditDevicePushTokens, redactPushToken } from "./services/push-token";
 import * as taskService from "./services/task";
@@ -31,20 +39,40 @@ import {
 
 const REMINDER_USER_KEY = "reminders:userId";
 const REMINDER_SOURCES = ["dueDate"] as const;
+// Scheduled agent dispatch: a due reminder on an agent-assigned task
+// starts a run instead of a push. The per-UTC-day cap is the runaway
+// brake for agents that keep scheduling themselves work; dispatches
+// past the cap (or failed ones) fall back to a normal push reminder so
+// the human hears about the task either way.
+// A reminder firing this long after its trigger time is stale residue
+// (a DO that sat idle with old entries, an alarm from the pre-fix
+// era), not a delivery: drop it instead of pushing/dispatching an
+// expired reminder. Normal alarm latency is seconds-to-minutes, so an
+// hour of grace never eats a real firing.
+const REMINDER_STALE_AFTER_MS = 60 * 60 * 1000;
+const AGENT_AUTO_RUN_COUNT_PREFIX = "agentAutoRun:";
+const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
+// Sized for sub-daily interval recurrences (a 15-minute monitor is 96
+// runs/day; the tool floor MIN_RECURRENCE_INTERVAL_MINUTES bounds the
+// per-task rate). Billing remains the cost gate; this is the runaway
+// brake.
+const AGENT_AUTO_RUN_DAILY_LIMIT = 150;
 const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
 
-type ReminderTask = Pick<
-  Task,
-  "id" | "title" | "status" | "dueDate"
->;
+type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
+  assigneeId?: string | null;
+};
 
 interface StoredReminder {
   taskId: string;
   triggerAt: string;
   title: string;
   source: TaskReminderSource;
+  /** Trigger exists only to start the assignee's scheduled run (date-
+   * only due); a declined dispatch must not fall back to a push. */
+  dispatchOnly?: boolean;
 }
 
 interface StoredPushReceipt {
@@ -237,6 +265,99 @@ export class UserData extends DurableObject<Env> {
       this.fanoutSyncChanged(execution.head, execution.published);
     }
     await this.reconcileChangedTaskReminders(userId, execution.changed);
+    // Mention dispatch involves an agent-DO RPC; keep it off the sync
+    // push's critical path.
+    const commentIds = [
+      ...new Set(
+        execution.changed
+          .filter((ref) => ref.entity === "comments")
+          .map((ref) => ref.key[0]),
+      ),
+    ];
+    if (commentIds.length > 0) {
+      this.ctx.waitUntil(
+        this.dispatchMentionedAgents(userId, commentIds).catch((err) => {
+          log.warn("user-data", "mention dispatch failed", {
+            error: errorMessage(err),
+          });
+        }),
+      );
+    }
+  }
+
+  /** `@AgentName` in a human comment starts a run of that agent on the
+   * comment's task — the comment-triggered twin of the scheduled
+   * dispatch. Only comments authored by the DB owner trigger (agent
+   * comments never cascade into other agents). Dedupe is two-layered:
+   * agent_tasks.trigger_comment_id catches client-initiated dispatches
+   * of the same comment, and a durable storage marker survives the
+   * queue recycling that row (queueAgentTaskForTask overwrites
+   * trigger_comment_id on reuse) so an edited/re-synced comment never
+   * fires twice. */
+  private async dispatchMentionedAgents(
+    userId: string,
+    commentIds: readonly string[],
+  ): Promise<void> {
+    const db = this.createInternalUserDb(userId);
+    // Loaded lazily: most changed comments are agent-authored progress
+    // notes that fail the owner check before any agent lookup is
+    // needed.
+    let agents: { id: string; name: string }[] | null = null;
+
+    for (const commentId of commentIds) {
+      const comment = (await getComment(db, commentId)) as {
+        id: string;
+        taskId: string;
+        userId: string;
+        text: string;
+      } | null;
+      if (!comment || comment.userId !== userId) continue;
+
+      agents ??= (await listAgents(db)).map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+      }));
+      const mentioned = findMentionedAgent(comment.text, agents);
+      if (!mentioned) continue;
+
+      const markerKey = `${MENTION_DISPATCHED_PREFIX}${comment.id}`;
+      if (await this.ctx.storage.get(markerKey)) continue;
+      const existing = await executeUserSql({
+        storage: this.ctx.storage,
+        statement: "SELECT id FROM agent_tasks WHERE trigger_comment_id = ?",
+        values: [comment.id],
+      });
+      if (existing.rows.length > 0) continue;
+
+      // The queue requires agent == task assignee; a mention hands the
+      // task over explicitly, so make that true first.
+      const task = (await taskService.getTask(db, comment.taskId)) as {
+        assigneeId?: string | null;
+      } | null;
+      if (!task) continue;
+      if (task.assigneeId !== mentioned.id) {
+        await taskService.updateTask(db, comment.taskId, {
+          assigneeId: mentioned.id,
+        });
+      }
+
+      const dispatch = await startAgentExecutionRun(this.env, db, {
+        userId,
+        agentId: mentioned.id,
+        taskId: comment.taskId,
+        triggerCommentId: comment.id,
+        brief: `The user just mentioned you in a new comment on task ${comment.taskId}. Read it via task_view (returns recent comments) and respond.${BRIEF_WORKSPACE_SUFFIX}`,
+      });
+      if (dispatch.ok) {
+        await this.ctx.storage.put(markerKey, true);
+      } else {
+        log.info("user-data", "mention dispatch declined", {
+          taskId: comment.taskId,
+          agentId: mentioned.id,
+          reason: dispatch.reason,
+        });
+      }
+    }
   }
 
   private createInternalUserDb(userId: string): UserDb {
@@ -417,6 +538,7 @@ export class UserData extends DurableObject<Env> {
           title: reminder.title,
           source: reminder.source,
           triggerAt: reminder.triggerAt.toISOString(),
+          ...(reminder.dispatchOnly ? { dispatchOnly: true } : {}),
         } satisfies StoredReminder);
       } else {
         await this.ctx.storage.delete(key);
@@ -454,7 +576,7 @@ export class UserData extends DurableObject<Env> {
     await this.rearmAlarm();
   }
 
-  /** Reconciliation needs only four columns; a lean chunked SELECT
+  /** Reconciliation needs only five columns; a lean chunked SELECT
    * avoids taskService.getTask's full row + label join per task (a
    * bootstrap-sized sync push can carry hundreds of tasks). Mirrors
    * getTask's deleted_at IS NULL filter — a deleted task reads as
@@ -468,14 +590,15 @@ export class UserData extends DurableObject<Env> {
       const chunk = taskIds.slice(start, start + CHUNK);
       const result = await executeUserSql({
         storage: this.ctx.storage,
-        statement: `SELECT id, title, status, due_date FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
+        statement: `SELECT id, title, status, due_date, assignee_id FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
         values: chunk,
       });
       for (const raw of result.rows) {
-        const [id, title, status, dueDate] = raw as [
+        const [id, title, status, dueDate, assigneeId] = raw as [
           string,
           string,
           ReminderTask["status"],
+          string | null,
           string | null,
         ];
         tasks.set(id, {
@@ -483,6 +606,7 @@ export class UserData extends DurableObject<Env> {
           title,
           status,
           dueDate: dueDate == null ? null : new Date(dueDate),
+          assigneeId,
         });
       }
     }
@@ -786,6 +910,71 @@ export class UserData extends DurableObject<Env> {
     }
   }
 
+  /** Try to start an agent run for a task whose scheduled time just
+   * arrived. Returns true when a run was dispatched (the reminder is
+   * consumed); false means "fall back to the normal push reminder" —
+   * the assignee isn't a runnable agent, the daily cap is spent, or
+   * the dispatch failed (billing, active run, provider). */
+  private async dispatchScheduledAgentRun(
+    db: UserDb,
+    userId: string,
+    params: {
+      taskId: string;
+      agentId: string;
+      triggerAt: string;
+      now: Date;
+    },
+  ): Promise<boolean> {
+    try {
+      const countKey = `${AGENT_AUTO_RUN_COUNT_PREFIX}${params.now.toISOString().slice(0, 10)}`;
+      const count = (await this.ctx.storage.get<number>(countKey)) ?? 0;
+      if (count >= AGENT_AUTO_RUN_DAILY_LIMIT) {
+        log.warn("user-data", "agent auto-run daily cap hit", {
+          taskId: params.taskId,
+          agentId: params.agentId,
+          count,
+        });
+        return false;
+      }
+
+      // Double-dispatch safety: an alarm retry that re-fires this
+      // reminder hits queueAgentTaskForTask's one-active-run-per-task
+      // invariant and is declined, so no dispatchId plumbing is needed.
+      const result = await startAgentExecutionRun(this.env, db, {
+        userId,
+        agentId: params.agentId,
+        taskId: params.taskId,
+        triggerCommentId: null,
+        brief: `Scheduled run: task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()}). Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining what is blocking it.${BRIEF_WORKSPACE_SUFFIX}`,
+      });
+      if (!result.ok) {
+        log.info("user-data", "scheduled agent dispatch declined", {
+          taskId: params.taskId,
+          agentId: params.agentId,
+          reason: result.reason,
+        });
+        return false;
+      }
+      await this.ctx.storage.put(countKey, count + 1);
+      if (count === 0) {
+        // First dispatch of the day: drop the day-before-yesterday
+        // counter so at most two keys ever exist.
+        const previousDay = new Date(params.now.getTime() - 2 * DAY_MS);
+        await this.ctx.storage.delete(
+          `${AGENT_AUTO_RUN_COUNT_PREFIX}${previousDay.toISOString().slice(0, 10)}`,
+        );
+      }
+      return true;
+    } catch (err) {
+      log.warn("user-data", "scheduled agent dispatch failed", {
+        taskId: params.taskId,
+        agentId: params.agentId,
+        error: errorMessage(err),
+      });
+      return false;
+    }
+  }
+
   private async fireDueReminders(now: Date): Promise<FireResult> {
     const userId = await this.ctx.storage.get<string>(REMINDER_USER_KEY);
     if (!userId) {
@@ -833,6 +1022,51 @@ export class UserData extends DurableObject<Env> {
         futureOnly: false,
       });
       if (request?.triggerAt.toISOString() !== reminder.triggerAt) {
+        await this.ctx.storage.delete(
+          reminderKey(reminder.source, reminder.taskId),
+        );
+        skipped++;
+        continue;
+      }
+
+      // Expired: the due time passed long ago (entry survived from an
+      // idle DO / older code) — delete without notifying or
+      // dispatching. See REMINDER_STALE_AFTER_MS.
+      if (
+        now.getTime() - new Date(reminder.triggerAt).getTime() >
+        REMINDER_STALE_AFTER_MS
+      ) {
+        await this.ctx.storage.delete(
+          reminderKey(reminder.source, reminder.taskId),
+        );
+        skipped++;
+        continue;
+      }
+
+      // Agent-assigned task reaching its scheduled time → dispatch a
+      // run instead of reminding the human. Any failure (cap, billing,
+      // an already-active run, provider outage) falls through to the
+      // normal push path below.
+      if (
+        task.assigneeId &&
+        (await this.dispatchScheduledAgentRun(db, userId, {
+          taskId: reminder.taskId,
+          agentId: task.assigneeId,
+          triggerAt: reminder.triggerAt,
+          now,
+        }))
+      ) {
+        await this.ctx.storage.delete(
+          reminderKey(reminder.source, reminder.taskId),
+        );
+        fired++;
+        continue;
+      }
+
+      // Dispatch-only triggers (date-only due on an assigned task)
+      // never fall back to a push: the trigger time is the day's local
+      // midnight, an hour no human reminder is allowed to fire at.
+      if (reminder.dispatchOnly) {
         await this.ctx.storage.delete(
           reminderKey(reminder.source, reminder.taskId),
         );

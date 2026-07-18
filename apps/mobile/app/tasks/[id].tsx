@@ -498,15 +498,8 @@ export default function TaskDetail() {
               }
               patch(body);
             }}
-            recurrence={
-              supportsDueRecurrence ? (task.recurrence?.rule ?? null) : null
-            }
-            onRecurrenceChange={(rule) =>
-              patch({
-                recurrence:
-                  rule === null ? null : { rule, strategy: "fluid" },
-              })
-            }
+            recurrence={supportsDueRecurrence ? (task.recurrence ?? null) : null}
+            onRecurrenceChange={(next) => patch({ recurrence: next })}
             supportsRecurrence={supportsDueRecurrence}
             contexts={taskContexts}
             onContextsChange={(names) => {

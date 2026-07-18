@@ -367,13 +367,8 @@ export function TaskStateRow({
               }
               patch(patchBody);
             }}
-            recurrence={task.recurrence?.rule ?? null}
-            onRecurrenceChange={(rule) =>
-              patch({
-                recurrence:
-                  rule === null ? null : { rule, strategy: "fluid" },
-              })
-            }
+            recurrence={task.recurrence ?? null}
+            onRecurrenceChange={(next) => patch({ recurrence: next })}
             todayLabel={t("common.today")}
             clearLabel={t("task.detail.waitingClear")}
           />

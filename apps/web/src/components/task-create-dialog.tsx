@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { RecurrenceRule } from "@/components/ui/inline-calendar";
+import type { TaskRecurrence } from "@liaoran/shared";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MetaChipStrip } from "@/components/task/meta-chip-strip";
@@ -82,7 +82,7 @@ export function TaskCreateDialog() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState<Date | null>(null);
-  const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
+  const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -144,7 +144,11 @@ export function TaskCreateDialog() {
     setPriority(parsed.priority);
   }, [parsed.priority]);
   useEffect(() => {
-    setRecurrence(parsed.recurrence);
+    setRecurrence(
+      parsed.recurrence
+        ? { rule: parsed.recurrence, strategy: "fluid" }
+        : null,
+    );
   }, [parsed.recurrence]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedLabelKey is the stable signature for parsed.labelNames
   useEffect(() => {
@@ -211,8 +215,7 @@ export function TaskCreateDialog() {
         dueDate,
         projectId,
         sectionId,
-        recurrence:
-          recurrence === null ? null : { rule: recurrence, strategy: "fluid" },
+        recurrence,
         contexts: contexts.length > 0 ? contexts : undefined,
       });
       if (task?.id) {

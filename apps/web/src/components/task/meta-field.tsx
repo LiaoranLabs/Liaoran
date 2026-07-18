@@ -1,9 +1,6 @@
 import { RotateCw, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import {
-  InlineCalendar,
-  type RecurrenceRule,
-} from "@/components/ui/inline-calendar";
+import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
   Popover,
   PopoverContent,
@@ -16,6 +13,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  formatRecurrenceLabel,
+  type TaskRecurrence,
+} from "@liaoran/shared";
 import { formatDateFieldValue } from "@liaoran/shared/util/date-display";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
@@ -138,15 +139,15 @@ export function DateField({
   labelKey: TranslationKey;
   value: Date | null;
   onChange: (date: Date | null) => void;
-  recurrence?: RecurrenceRule | null;
-  onRecurrenceChange?: (next: RecurrenceRule | null) => void;
+  recurrence?: TaskRecurrence | null;
+  onRecurrenceChange?: (next: TaskRecurrence | null) => void;
 }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const dateValue = toDateValue(value);
   const display = dateValue ? formatDateFieldValue(dateValue, locale) : null;
   const recurrenceLabel = recurrence
-    ? t(`task.detail.recurrence.${recurrence}` as TranslationKey)
+    ? formatRecurrenceLabel(recurrence, t)
     : null;
   function handleDateChange(next: Date | null) {
     onChange(next);

@@ -8,9 +8,16 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
+import {
+  applyComposerTrigger,
+  detectComposerTrigger,
+  filterComposerCandidates,
+  type ComposerTrigger,
+} from "@liaoran/shared/util/composer-triggers";
 import { router } from "expo-router";
-import { Send } from "lucide-react-native";
-import { useState } from "react";
+import { Bot, Send, SquareSlash } from "lucide-react-native";
+import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -29,6 +36,7 @@ import {
 } from "../lib/use-agents";
 import { useTaskDetailLiaoran } from "../lib/use-auto-liaoran";
 import { useComments, useCreateComment } from "../lib/use-comments";
+import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
@@ -91,6 +99,65 @@ export function CommentsList({ task }: CommentsListProps) {
   const ask = useTaskDetailLiaoran();
   const runAgent = useRunAgent();
   const [draft, setDraft] = useState("");
+  // Cursor lives in a ref: RN fires onChangeText and onSelectionChange
+  // as separate events per keystroke, and a cursor setState would
+  // re-render the whole thread (markdown per comment) twice per key.
+  // Only the detected trigger is state, with a value-equality bail so
+  // ordinary typing (trigger null → null) never re-renders for it.
+  const cursorRef = useRef(0);
+  const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
+  const { data: skills = [] } = useWorkspaceSkills();
+  const runnableAgents = useMemo(
+    () => agents.filter((agent) => !!agent.botConfig),
+    [agents],
+  );
+  const suggestionSources = useMemo(
+    () => ({
+      mention: runnableAgents.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        description: undefined as string | undefined,
+      })),
+      skill: skills.map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description as string | undefined,
+      })),
+    }),
+    [runnableAgents, skills],
+  );
+  const suggestionCandidates = useMemo(() => {
+    if (!trigger) return [];
+    return filterComposerCandidates(
+      suggestionSources[trigger.kind],
+      trigger.query,
+      (candidate) => candidate.name,
+    );
+  }, [trigger, suggestionSources]);
+
+  function refreshTrigger(text: string) {
+    const next = detectComposerTrigger(text, cursorRef.current);
+    setTrigger((prev) =>
+      prev?.start === next?.start &&
+      prev?.kind === next?.kind &&
+      prev?.query === next?.query
+        ? prev
+        : next,
+    );
+  }
+
+  function pickSuggestion(name: string) {
+    if (!trigger) return;
+    const applied = applyComposerTrigger(
+      draft,
+      cursorRef.current,
+      trigger,
+      name,
+    );
+    setDraft(applied.text);
+    cursorRef.current = applied.cursor;
+    setTrigger(null);
+  }
 
   const assignedAgent = task.assigneeId
     ? agents.find((agent) => agent.id === task.assigneeId)
@@ -113,11 +180,18 @@ export function CommentsList({ task }: CommentsListProps) {
     const trimmed = draft.trim();
     if (!trimmed || create.isPending || agentActionPending) return;
     Keyboard.dismiss();
+    // A mention of ANOTHER agent hands the task over server-side (the
+    // DO mention scan reassigns + dispatches); dispatching the current
+    // assignee here would occupy the task's single active-run slot and
+    // make that hand-over bounce.
+    const mentioned = findMentionedAgent(trimmed, runnableAgents);
+    const mentionHandsOver = !!mentioned && mentioned.id !== commentAgent?.id;
     create.mutate(
       { taskId, text: trimmed },
       {
         onSuccess: (comment) => {
           setDraft("");
+          if (mentionHandsOver) return;
           if (!canTrigger || !commentAgent) return;
 
           if (isLiaoranAgent(commentAgent)) {
@@ -202,9 +276,52 @@ export function CommentsList({ task }: CommentsListProps) {
       )}
 
       <View className="px-4 py-3.5 border-b border-border">
+        {suggestionCandidates.length > 0 && (
+          <View className="mb-1.5 overflow-hidden rounded-lg border border-border bg-card">
+            {suggestionCandidates.map((candidate, index) => (
+              <Pressable
+                key={candidate.id}
+                onPress={() => pickSuggestion(candidate.name)}
+                accessibilityRole="button"
+                className={`flex-row items-center gap-2 px-3 py-2 active:bg-muted ${
+                  index < suggestionCandidates.length - 1
+                    ? "border-b border-border/60"
+                    : ""
+                }`}
+              >
+                <UiIcon
+                  as={trigger?.kind === "mention" ? Bot : SquareSlash}
+                  className="text-muted-foreground"
+                  size={14}
+                />
+                <Text
+                  className="text-foreground text-sm font-medium"
+                  numberOfLines={1}
+                >
+                  {candidate.name}
+                </Text>
+                {candidate.description ? (
+                  <Text
+                    className="flex-1 text-muted-foreground text-xs"
+                    numberOfLines={1}
+                  >
+                    {candidate.description}
+                  </Text>
+                ) : null}
+              </Pressable>
+            ))}
+          </View>
+        )}
         <TextInput
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={(text) => {
+            setDraft(text);
+            refreshTrigger(text);
+          }}
+          onSelectionChange={(e) => {
+            cursorRef.current = e.nativeEvent.selection.start;
+            refreshTrigger(draft);
+          }}
           placeholder={removeDesktopShortcutHint(t("task.detail.addComment"))}
           multiline
           scrollEnabled={false}

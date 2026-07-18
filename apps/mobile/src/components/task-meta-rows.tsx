@@ -1,8 +1,8 @@
 // Todoist-style compact meta surface for capture and task detail.
 // Core scheduling chips stay first; labels and contexts can either
 // share that strip or move to their own row for add-task rhythm.
-import type { Task, TaskPriority } from "@liaoran/shared";
-import { resolveChipHex } from "@liaoran/shared";
+import type { Task, TaskPriority, TaskRecurrence } from "@liaoran/shared";
+import { formatRecurrenceLabel, resolveChipHex } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
@@ -33,7 +33,7 @@ import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
 import { AssigneePickerSheet } from "./assignee-picker-sheet";
 import { BottomSheet } from "./bottom-sheet";
-import { DateSheet, type RecurrenceRule } from "./date-sheet";
+import { DateSheet } from "./date-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
 import { PriorityPickerSheet } from "./priority-picker-sheet";
 import { ProjectPickerSheet } from "./project-picker-sheet";
@@ -103,13 +103,6 @@ const PRIORITY_ICON: Record<
   },
 };
 
-const RECURRENCE_LABEL_KEYS: Record<RecurrenceRule, TranslationKey> = {
-  daily: "task.detail.recurrence.daily",
-  weekly: "task.detail.recurrence.weekly",
-  monthly: "task.detail.recurrence.monthly",
-  yearly: "task.detail.recurrence.yearly",
-};
-
 export interface TaskMetaRowsProps {
   priority: TaskPriority | null;
   onPriorityChange: (next: TaskPriority | null) => void;
@@ -127,8 +120,10 @@ export interface TaskMetaRowsProps {
   onDueDateChange: (next: Date | null) => void;
   duePlaceholder?: string;
 
-  recurrence: RecurrenceRule | null;
-  onRecurrenceChange: (next: RecurrenceRule | null) => void;
+  /** Full recurrence so custom intervals (agent-set) display; edits
+   * from the picker still commit one of the preset rules. */
+  recurrence: TaskRecurrence | null;
+  onRecurrenceChange: (next: TaskRecurrence | null) => void;
   supportsRecurrence?: boolean;
 
   contexts: string[];
@@ -318,7 +313,7 @@ export function TaskMetaRows({
       : (duePlaceholder ?? t("mobile.meta.addDue"));
   const recurrenceLabel =
     dueDate != null && supportsRecurrence && recurrence
-      ? t(RECURRENCE_LABEL_KEYS[recurrence])
+      ? formatRecurrenceLabel(recurrence, t)
       : null;
   const priorityChip = priority ? PRIORITY_ICON[priority] : null;
   function clearDueDate() {

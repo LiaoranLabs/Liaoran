@@ -6,6 +6,7 @@ import type {
 import {
   AGENT_TASK_STATUS_LABEL_KEYS,
   formatDueDate,
+  formatRecurrenceLabel,
   getDueDateTier,
   isAwaitingReviewTask,
   resolveChipHex,
@@ -132,16 +133,6 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   reference: "task.status.reference",
   done: "task.status.done",
   archived: "task.status.archived",
-};
-
-const RECURRENCE_LABEL_KEYS: Record<
-  NonNullable<Task["recurrence"]>["rule"],
-  TranslationKey
-> = {
-  daily: "task.detail.recurrence.daily",
-  weekly: "task.detail.recurrence.weekly",
-  monthly: "task.detail.recurrence.monthly",
-  yearly: "task.detail.recurrence.yearly",
 };
 
 const ACTION_PANE_WIDTH = 96;
@@ -644,7 +635,7 @@ export function TaskRow({
   const activeAgentTask = activeAgentTaskIds?.get(task.id) ?? null;
   const recurrence = status === "someday" ? null : task.recurrence;
   const recurrenceLabel = recurrence
-    ? t(RECURRENCE_LABEL_KEYS[recurrence.rule])
+    ? formatRecurrenceLabel(recurrence, t)
     : null;
   const rowDate = task.dueDate ?? null;
   const rowDateClassName =

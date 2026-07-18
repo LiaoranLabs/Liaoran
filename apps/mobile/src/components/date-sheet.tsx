@@ -1,5 +1,11 @@
 import type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
 import {
+  formatRecurrenceLabel,
+  HOURLY_RECURRENCE,
+  isHourlyRecurrence,
+  type TaskRecurrence,
+} from "@liaoran/shared";
+import {
   addDays,
   endOfDay,
   formatLocalDate,
@@ -56,8 +62,10 @@ interface DateSheetProps {
   open: boolean;
   value: Date | null;
   onCommitDate: (next: Date | null) => void;
-  recurrence?: RecurrenceRule | null;
-  onCommitRecurrence?: (next: RecurrenceRule | null) => void;
+  /** Full recurrence: presets + Hourly (stored as interval/60);
+   * other agent-set intervals display via their formatted label. */
+  recurrence?: TaskRecurrence | null;
+  onCommitRecurrence?: (next: TaskRecurrence | null) => void;
   onClose: () => void;
 }
 
@@ -462,8 +470,9 @@ function ThemedDateSheet({
   const includeTime = value ? !isEndOfDay(value) : false;
   const showRecurrence = onCommitRecurrence != null;
   const recurrenceOptions = useMemo(
-    () => [
+    (): { value: RecurrenceRule | "hourly" | null; label: string }[] => [
       { value: null, label: t("mobile.date.none") },
+      { value: "hourly", label: t("task.detail.recurrence.hourly") },
       ...(Object.keys(RECURRENCE_LABEL_KEYS) as RecurrenceRule[]).map(
         (rule) => ({
           value: rule,
@@ -473,9 +482,9 @@ function ThemedDateSheet({
     ],
     [t],
   );
-  const selectedRecurrenceLabel =
-    recurrenceOptions.find((o) => o.value === (recurrence ?? null))?.label ??
-    t("mobile.date.none");
+  const selectedRecurrenceLabel = recurrence
+    ? formatRecurrenceLabel(recurrence, t)
+    : t("mobile.date.none");
 
   function pick(p: QuickPick) {
     onCommitDate(p.date());
@@ -684,12 +693,23 @@ function ThemedDateSheet({
             {repeatOpen && (
               <View className="border-t border-border">
                 {recurrenceOptions.map((opt) => {
-                  const selected = (recurrence ?? null) === opt.value;
+                  // An hourly value has rule "interval", which never
+                  // collides with a preset or the null option.
+                  const selected =
+                    opt.value === "hourly"
+                      ? isHourlyRecurrence(recurrence)
+                      : (recurrence?.rule ?? null) === opt.value;
                   return (
                     <Pressable
                       key={opt.value ?? "none"}
                       onPress={() => {
-                        onCommitRecurrence?.(opt.value);
+                        onCommitRecurrence?.(
+                          opt.value === "hourly"
+                            ? HOURLY_RECURRENCE
+                            : opt.value
+                              ? { rule: opt.value, strategy: "fluid" }
+                              : null,
+                        );
                         setRepeatOpen(false);
                       }}
                       className="flex-row items-center px-4 py-3 active:bg-muted/20"

@@ -26,10 +26,11 @@ import * as agentTaskService from "../services/agent-task";
 import * as projectService from "../services/project";
 import * as taskService from "../services/task";
 import { purgeAgentArtifacts } from "../lib/purge-artifacts";
+import { abortActiveTasksForTask } from "../services/task-workflow";
 import {
-  abortActiveTasksForTask,
-  queueAgentTaskForTask,
-} from "../services/task-workflow";
+  BRIEF_WORKSPACE_SUFFIX,
+  startAgentExecutionRun,
+} from "../services/agent-dispatch";
 
 export const agentsRouter = new Hono<{ Bindings: Env }>();
 
@@ -274,12 +275,28 @@ agentsRouter.post("/:agentId/run", (c) =>
         ? body.triggerCommentId
         : null;
 
-    const agent = await agentService.getAgent(db, agentId);
-    if (!agent) return c.json({ error: "Agent not found" }, 404);
     const binding = requireDispatchBinding(c.env);
     if (!binding.ok) return c.json(binding.body, binding.status);
+
+    // Comment-triggered dispatches get an explicit prompt nudge so
+    // the agent reads the latest comment first instead of starting
+    // from the original brief alone. task_view returns the recent
+    // comment thread, so no extra plumbing — just tell the agent
+    // where to look.
+    const brief = triggerCommentId
+      ? `The user just left a new comment on task ${taskId}. Read it via task_view (returns recent comments) and respond.${BRIEF_WORKSPACE_SUFFIX}`
+      : `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria.${BRIEF_WORKSPACE_SUFFIX}`;
+
+    let result;
     try {
-      await assertCanStartAi(c.env, user.id, db);
+      result = await startAgentExecutionRun(c.env, db, {
+        userId: user.id,
+        agentId,
+        taskId,
+        brief,
+        triggerCommentId,
+        responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
+      });
     } catch (error) {
       if (error instanceof BillingLimitError) {
         const response = billingLimitErrorToHttpResponse(error);
@@ -287,12 +304,6 @@ agentsRouter.post("/:agentId/run", (c) =>
       }
       throw error;
     }
-
-    const result = await queueAgentTaskForTask(db, {
-      taskId,
-      agentId,
-      triggerCommentId,
-    });
     if (!result.ok) {
       const status =
         result.reason === "task_not_found" ||
@@ -312,33 +323,7 @@ agentsRouter.post("/:agentId/run", (c) =>
       );
     }
 
-    const agentTaskId = result.taskId;
-
-    // Comment-triggered dispatches get an explicit prompt nudge so
-    // the agent reads the latest comment first instead of starting
-    // from the original brief alone. task_view returns the recent
-    // comment thread, so no extra plumbing — just tell the agent
-    // where to look.
-    const brief = triggerCommentId
-      ? `The user just left a new comment on task ${taskId}. Read it via task_view (returns recent comments) and respond. The project workspace (if any) is already mounted as your file workspace.`
-      : `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria; the project workspace (if any) is already mounted as your file workspace.`;
-
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    await stub.startTask({
-      dispatchId: triggerCommentId ?? undefined,
-      userId: user.id,
-      agentId,
-      agentTaskId,
-      taskId,
-      kind: "execution",
-      brief,
-      provider: binding.provider,
-      model: binding.model,
-      systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
-      responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
-    });
-
-    return c.json({ id: agentTaskId }, 201);
+    return c.json({ id: result.agentTaskId }, 201);
   }),
 );
 

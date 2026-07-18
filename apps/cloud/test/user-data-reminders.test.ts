@@ -6,6 +6,7 @@ import userOpLogSource from "../src/user-data.ts?raw";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
+import * as agentService from "../src/services/agent";
 import { listNotifications } from "../src/services/notification";
 import * as taskService from "../src/services/task";
 
@@ -397,5 +398,202 @@ describe("UserData task reminders", () => {
     await expect(
       listNotifications(db, { kind: "task_reminder", limit: 10 }),
     ).resolves.toHaveLength(0);
+  });
+
+  it("dispatches an agent run before the push path in the fire loop", () => {
+    // Source anchor (house style, see the fanout-order tests above):
+    // the scheduled agent dispatch runs after the stale-reminder
+    // recheck and before notification creation, consumes the reminder
+    // on success, and any decline falls through to the push path.
+    const recheckIndex = userOpLogSource.indexOf(
+      "request?.triggerAt.toISOString() !== reminder.triggerAt",
+    );
+    const dispatchIndex = userOpLogSource.indexOf(
+      "this.dispatchScheduledAgentRun(db, userId,",
+    );
+    const createNotificationCallIndex = userOpLogSource.indexOf(
+      "await createTaskReminderNotification(db, {",
+    );
+    expect(recheckIndex).toBeGreaterThan(-1);
+    expect(dispatchIndex).toBeGreaterThan(recheckIndex);
+    expect(createNotificationCallIndex).toBeGreaterThan(dispatchIndex);
+    expect(userOpLogSource).toContain("AGENT_AUTO_RUN_DAILY_LIMIT");
+    // Dispatch failures must never take the reminder down with them.
+    expect(userOpLogSource).toContain("scheduled agent dispatch failed");
+  });
+
+  it("schedules a date-only due at the day's local midnight when the task has an assignee", async () => {
+    const { db, stub } = await createUser();
+    // Picker-style date-only sentinel: end of day.
+    const endOfDay = new Date("2035-06-02T00:00:00.000Z");
+    endOfDay.setHours(23, 59, 59, 999);
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Due today, no time picked",
+      dueDate: endOfDay,
+      assigneeId: agent.id,
+    });
+
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      reminders: { taskId: string; triggerAt: string }[];
+    };
+    expect(state.reminders).toHaveLength(1);
+    expect(state.reminders[0]?.taskId).toBe(task.id);
+    expect(state.reminders[0]?.triggerAt).toBe("2035-06-02T00:00:00.000Z");
+  });
+
+  it("drops a date-only trigger silently when dispatch declines (never a midnight push)", async () => {
+    const { db, stub } = await createUser();
+    const endOfDay = new Date("2035-06-02T00:00:00.000Z");
+    endOfDay.setHours(23, 59, 59, 999);
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    await taskService.createTask(db, {
+      title: "Date-only, dispatch will decline",
+      dueDate: endOfDay,
+      assigneeId: agent.id,
+    });
+
+    // No AI provider in the test env, so the dispatch declines. A
+    // date-only trigger must then vanish silently — its midnight
+    // trigger time is not a push hour.
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T00:05:00.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 0, skipped: 1, alarm: null });
+
+    await expect(
+      listNotifications(db, { kind: "task_reminder", limit: 10 }),
+    ).resolves.toHaveLength(0);
+  });
+
+  it("keeps skipping date-only dues without an assignee", async () => {
+    const { db, stub } = await createUser();
+    const endOfDay = new Date("2035-06-02T00:00:00.000Z");
+    endOfDay.setHours(23, 59, 59, 999);
+    await taskService.createTask(db, {
+      title: "Unassigned date-only",
+      dueDate: endOfDay,
+    });
+
+    await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+      reminders: [],
+      alarm: null,
+    });
+  });
+
+  it("drops an expired reminder silently instead of firing it late", async () => {
+    const { db, stub, userId } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Stale entry",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+    // Simulate residue: the entry was stored while the due was future,
+    // then the DO sat idle past the staleness grace.
+    await postJson(stub, "/reminders/reconcile-task", {
+      userId,
+      task,
+      now: "2035-06-02T08:00:00.000Z",
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T11:00:01.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 0, skipped: 1, alarm: null });
+
+    await expect(
+      listNotifications(db, { kind: "task_reminder", limit: 10 }),
+    ).resolves.toHaveLength(0);
+    await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+      reminders: [],
+      alarm: null,
+    });
+  });
+
+  it("still fires a reminder that is late but within the staleness grace", async () => {
+    const { db, stub } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Slightly late",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T09:30:00.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    const notifications = await listNotifications(db, {
+      kind: "task_reminder",
+      limit: 10,
+    });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]?.taskId).toBe(task.id);
+  });
+
+  it("falls back to a plain reminder when the assignee is not a runnable agent", async () => {
+    const { db, stub } = await createUser();
+    // A human teammate row: assignee exists but botConfig is null, so
+    // agentIsRunnable is false and the fire must take the push path.
+    const task = await taskService.createTask(db, {
+      title: "Prepare quarterly review",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: crypto.randomUUID(),
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T09:01:00.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    const notifications = await listNotifications(db, {
+      kind: "task_reminder",
+      limit: 10,
+    });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]?.taskId).toBe(task.id);
+  });
+
+  it("falls back to a plain reminder when dispatch is declined (no provider binding)", async () => {
+    const { db, stub } = await createUser();
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Send weekly digest",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+    });
+
+    // The test env has no AI provider configured, so the dispatch
+    // sequence runs (runnable agent, cap not hit) and then declines at
+    // the provider binding — the reminder must still reach the human.
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T09:01:00.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    const notifications = await listNotifications(db, {
+      kind: "task_reminder",
+      limit: 10,
+    });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]?.taskId).toBe(task.id);
   });
 });

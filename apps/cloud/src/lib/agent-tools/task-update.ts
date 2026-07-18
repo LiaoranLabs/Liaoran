@@ -13,6 +13,11 @@ import {
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
+import {
+  DUE_DATE_INPUT_DESCRIPTION,
+  parseDueDateInput,
+} from "./due-date-input";
+import { RecurrenceInput, parseRecurrenceInput } from "./recurrence-input";
 import * as agentService from "../../services/agent";
 import * as notificationService from "../../services/notification";
 import * as taskService from "../../services/task";
@@ -75,8 +80,13 @@ const Parameters = Type.Object({
   ),
   dueDate: Type.Optional(
     Type.Union([Type.String(), Type.Null()], {
+      description: `${DUE_DATE_INPUT_DESCRIPTION} Null clears it. For status='someday', this is the parked/revisit date; otherwise it is the active due date.`,
+    }),
+  ),
+  recurrence: Type.Optional(
+    Type.Union([RecurrenceInput, Type.Null()], {
       description:
-        "ISO date (YYYY-MM-DD) or null to clear. For status='someday', this is the parked/revisit date; otherwise it is the active due date.",
+        "Repeat schedule (null clears it). Completing the task advances dueDate by the rule and reopens it — combine with an agent assignee and a datetime dueDate for a recurring scheduled run.",
     }),
   ),
   projectId: Type.Optional(
@@ -187,9 +197,22 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       if (args.priority !== undefined) patch.priority = args.priority;
       if (args.contexts !== undefined) patch.contexts = args.contexts;
       if (args.dueDate !== undefined) {
-        patch.dueDate = args.dueDate
-          ? new Date(`${args.dueDate}T00:00:00`)
-          : null;
+        if (args.dueDate) {
+          const parsed = parseDueDateInput(args.dueDate);
+          if (!parsed.ok) return parsed.error;
+          patch.dueDate = parsed.date;
+        } else {
+          patch.dueDate = null;
+        }
+      }
+      if (args.recurrence !== undefined) {
+        if (args.recurrence) {
+          const parsed = parseRecurrenceInput(args.recurrence);
+          if (!parsed.ok) return parsed.error;
+          patch.recurrence = parsed.recurrence;
+        } else {
+          patch.recurrence = null;
+        }
       }
       if (args.assigneeId !== undefined) patch.assigneeId = args.assigneeId;
       if (args.projectId !== undefined) patch.projectId = args.projectId;

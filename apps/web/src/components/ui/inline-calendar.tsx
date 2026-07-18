@@ -6,7 +6,13 @@ import {
   X,
 } from "lucide-react";
 import { NumberField } from "@base-ui/react/number-field";
-import { formatLocalDate } from "@liaoran/shared";
+import {
+  formatLocalDate,
+  formatRecurrenceLabel,
+  HOURLY_RECURRENCE,
+  isHourlyRecurrence,
+  type TaskRecurrence,
+} from "@liaoran/shared";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -25,11 +31,13 @@ type InlineCalendarProps = {
   /** Optional clear-button relabel (defaults to the localized "Clear"). */
   clearLabel?: string;
   /**
-   * Recurrence rule. Only renders a Repeat row when this AND the
-   * matching setter are provided.
+   * Full recurrence. Only renders a Repeat row when this AND the
+   * matching setter are provided. Besides the four calendar presets
+   * the picker offers Hourly (stored as interval/60); other agent-set
+   * intervals display read-only.
    */
-  recurrence?: RecurrenceRule | null;
-  onRecurrenceChange?: (next: RecurrenceRule | null) => void;
+  recurrence?: TaskRecurrence | null;
+  onRecurrenceChange?: (next: TaskRecurrence | null) => void;
 };
 
 const RECURRENCE_OPTIONS: RecurrenceRule[] = [
@@ -415,18 +423,38 @@ export function InlineCalendar({
             {recurrence ? (
               <>
                 <select
-                  value={recurrence}
-                  onChange={(e) =>
-                    onRecurrenceChange(e.target.value as RecurrenceRule)
+                  value={
+                    recurrence.rule === "interval"
+                      ? isHourlyRecurrence(recurrence)
+                        ? "hourly"
+                        : "interval"
+                      : recurrence.rule
                   }
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    onRecurrenceChange(
+                      next === "hourly"
+                        ? HOURLY_RECURRENCE
+                        : { rule: next as RecurrenceRule, strategy: "fluid" },
+                    );
+                  }}
                   className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-foreground"
                   aria-label={t("task.detail.recurrence")}
                 >
+                  <option value="hourly">
+                    {t("task.detail.recurrence.hourly")}
+                  </option>
                   {RECURRENCE_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {recurrenceLabels[opt]}
                     </option>
                   ))}
+                  {recurrence.rule === "interval" &&
+                    !isHourlyRecurrence(recurrence) && (
+                      <option value="interval" disabled>
+                        {formatRecurrenceLabel(recurrence, t)}
+                      </option>
+                    )}
                 </select>
                 <button
                   type="button"
@@ -440,7 +468,9 @@ export function InlineCalendar({
             ) : (
               <button
                 type="button"
-                onClick={() => onRecurrenceChange("daily")}
+                onClick={() =>
+                  onRecurrenceChange({ rule: "daily", strategy: "fluid" })
+                }
                 className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground"
               >
                 {t("task.detail.none")}

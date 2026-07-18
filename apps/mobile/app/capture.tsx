@@ -2,6 +2,7 @@ import {
   createLocalTask,
   type Task,
   type TaskPriority,
+  type TaskRecurrence,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { randomUUID } from "@liaoran/shared/util/uuid";
@@ -39,7 +40,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AutoLiaoranBadge } from "../src/components/auto-liaoran-badge";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import { DescriptionChip } from "../src/components/description-chip";
-import type { RecurrenceRule } from "../src/components/date-sheet";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 import { useAutoLiaoranCopy } from "../src/lib/auto-liaoran-copy";
@@ -245,7 +245,7 @@ export default function CaptureRoute() {
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
   const [dueDate, setDueDate] = useState<Date | null>(seedDue);
-  const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
+  const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
   // Staged picks — the upload endpoint needs a taskId, so we hold these
@@ -343,7 +343,11 @@ export default function CaptureRoute() {
     setPriority(parsed.priority);
   }, [parsed.priority]);
   useEffect(() => {
-    setRecurrence(parsed.recurrence);
+    setRecurrence(
+      parsed.recurrence
+        ? { rule: parsed.recurrence, strategy: "fluid" }
+        : null,
+    );
   }, [parsed.recurrence]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedLabelKey is the stable signature for parsed.labelNames
   useEffect(() => {
@@ -387,7 +391,7 @@ export default function CaptureRoute() {
             labelNames: capturedLabelNames,
           }),
           ...(recurrence && {
-            recurrence: { rule: recurrence, strategy: "fluid" as const },
+            recurrence,
           }),
         });
 
