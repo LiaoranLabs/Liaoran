@@ -19,6 +19,7 @@ import "@liaoran/shared/styles/globals.css";
 const mobileWebAuthCallbackFallbackURL = getMobileWebAuthCallbackFallbackURL({
   origin: window.location.origin,
   pathname: window.location.pathname,
+  search: window.location.search,
   userAgent: window.navigator.userAgent,
 });
 

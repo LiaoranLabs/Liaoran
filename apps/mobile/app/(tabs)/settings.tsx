@@ -30,6 +30,7 @@ import {
 } from "react-native";
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
+import { getPostSignOutDestination } from "../../src/auth/route-guard";
 import { signOutAndClearLocalSession } from "../../src/auth/session";
 import { confirmDestructive, showAlert } from "../../src/lib/alerts";
 import { APP_VERSION } from "../../src/lib/app-version";
@@ -199,7 +200,12 @@ function LanguageSummaryRow() {
 
 async function handleSignOut(): Promise<void> {
   await signOutAndClearLocalSession();
-  router.replace("/(auth)/login");
+  const destination = getPostSignOutDestination(Platform.OS);
+  if (destination.type === "external") {
+    window.location.replace(destination.href);
+    return;
+  }
+  router.replace(destination.href);
 }
 
 export default function Settings() {

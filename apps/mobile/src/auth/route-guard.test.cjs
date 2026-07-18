@@ -1,18 +1,15 @@
 const assert = require("node:assert/strict");
 const { existsSync, readFileSync } = require("node:fs");
-const { resolve } = require("node:path");
+const { dirname, resolve } = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
 const mobileRoot = resolve(__dirname, "../..");
 
-function loadRouteGuard() {
-  const sourcePath = resolve(mobileRoot, "src/auth/route-guard.ts");
-  assert.ok(
-    existsSync(sourcePath),
-    "src/auth/route-guard.ts should define mobile auth route decisions",
-  );
+// Transpile-and-run a TS module, resolving its relative imports the
+// same way (bare imports fall back to node's require).
+function loadTsModule(sourcePath) {
   const source = readFileSync(sourcePath, "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -21,14 +18,25 @@ function loadRouteGuard() {
     },
   });
   const mod = { exports: {} };
-  const sandbox = {
-    module: mod,
-    exports: mod.exports,
-    require,
-  };
-
-  vm.runInNewContext(outputText, sandbox, { filename: "route-guard.ts" });
+  const sandboxRequire = (id) =>
+    id.startsWith(".")
+      ? loadTsModule(resolve(dirname(sourcePath), `${id}.ts`))
+      : require(id);
+  vm.runInNewContext(
+    outputText,
+    { module: mod, exports: mod.exports, require: sandboxRequire },
+    { filename: sourcePath },
+  );
   return mod.exports;
+}
+
+function loadRouteGuard() {
+  const sourcePath = resolve(mobileRoot, "src/auth/route-guard.ts");
+  assert.ok(
+    existsSync(sourcePath),
+    "src/auth/route-guard.ts should define mobile auth route decisions",
+  );
+  return loadTsModule(sourcePath);
 }
 
 test("private direct routes redirect to login after a signed-out check", () => {
@@ -139,7 +147,18 @@ test("mobile web root routes signed-in users to inbox and signed-out users to ap
   assert.equal(signedIn.type, "internal");
   assert.equal(signedIn.href, POST_LOGIN_ROUTE);
   assert.equal(signedOut.type, "external");
-  assert.equal(signedOut.href, "https://liaoran.com/");
+  assert.equal(signedOut.href, "https://liaoran.com/login");
+});
+
+test("explicit sign-out lands on apex home on web and app login natively", () => {
+  const { getPostSignOutDestination } = loadRouteGuard();
+
+  const signOutWeb = getPostSignOutDestination("web");
+  assert.equal(signOutWeb.type, "external");
+  assert.equal(signOutWeb.href, "https://liaoran.com/");
+  const signOutNative = getPostSignOutDestination("ios");
+  assert.equal(signOutNative.type, "internal");
+  assert.equal(signOutNative.href, "/(auth)/login");
 });
 
 test("native root still sends signed-out users to app login", () => {

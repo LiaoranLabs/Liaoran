@@ -1,3 +1,5 @@
+import { APEX_LOGIN_URL } from "./web-login";
+
 export type AuthRouteStatus = "checking" | "signed-in" | "signed-out";
 export type AuthRouteDecision = "allow" | "loading" | "redirect-login";
 const ROOT_LOGIN_ROUTE = "/(auth)/login";
@@ -9,6 +11,11 @@ export type RootAuthDestination =
 // Product-wide post-login landing route — matches liaoran.com's /inbox
 // post-auth default so web and app agree on where login ends.
 export const POST_LOGIN_ROUTE = "/(tabs)/inbox";
+// Signed-out RNW visitors go to the apex LOGIN page, not the marketing
+// home: the landing page routes signed-in-looking mobile visitors back
+// here (off a cross-origin-invisible localStorage cache that a logout
+// on THIS origin cannot clear), so bouncing to the home page created a
+// redirect loop that never reached a login form.
 const APEX_WEB_HOME_URL = "https://liaoran.com/";
 
 export function getAuthRouteKey(segments: readonly string[]): string {
@@ -49,6 +56,16 @@ export function decideAuthRoute({
   return checkedRouteKey === routeKey ? "redirect-login" : "loading";
 }
 
+// Where an explicit SIGN-OUT lands, as opposed to an unauthenticated
+// arrival (decideRootAuthDestination): a user who just logged out on
+// web belongs on the marketing home, not back on a login form.
+export function getPostSignOutDestination(
+  platform: string,
+): Exclude<RootAuthDestination, { type: "loading" }> {
+  if (platform === "web") return { type: "external", href: APEX_WEB_HOME_URL };
+  return { type: "internal", href: ROOT_LOGIN_ROUTE };
+}
+
 export function decideRootAuthDestination({
   accessToken,
   platform,
@@ -58,6 +75,8 @@ export function decideRootAuthDestination({
 }): RootAuthDestination {
   if (accessToken === undefined) return { type: "loading" };
   if (accessToken) return { type: "internal", href: POST_LOGIN_ROUTE };
-  if (platform === "web") return { type: "external", href: APEX_WEB_HOME_URL };
+  if (platform === "web") {
+    return { type: "external", href: APEX_LOGIN_URL };
+  }
   return { type: "internal", href: ROOT_LOGIN_ROUTE };
 }

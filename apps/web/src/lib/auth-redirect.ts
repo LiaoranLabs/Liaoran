@@ -32,7 +32,7 @@ export function getPostAuthDestination(state: unknown) {
 }
 
 const NATIVE_CALLBACK_URL = "liaoran://auth/callback";
-const MOBILE_WEB_INBOX_URL = `${MOBILE_WEB_ORIGIN}/inbox`;
+const MOBILE_WEB_CALLBACK_URL = `${MOBILE_WEB_ORIGIN}/auth/callback`;
 
 function getTrustedLoginCallbackURL(search: string): string | null {
   const params = new URLSearchParams(search);
@@ -49,7 +49,9 @@ export function isMobileUserAgent(
 }
 
 // Mobile browsers complete OAuth on the apex auth host first; the cloud
-// /auth/callback route then finishes directly on m.liaoran.com/inbox.
+// /auth/callback route then forwards the session credentials to
+// m.liaoran.com/auth/callback, whose RNW route stores them in that
+// origin's storage and lands on the inbox.
 export function getSocialAuthCallbackURL(
   state: unknown,
   userAgent: string,
@@ -65,15 +67,21 @@ export function getSocialAuthCallbackURL(
 export function getMobileWebAuthCallbackFallbackURL({
   origin,
   pathname,
+  search = "",
   userAgent,
 }: {
   origin: string;
   pathname: string;
+  search?: string;
   userAgent: string;
 }): string | null {
   if (origin !== APEX_WEB_ORIGIN) return null;
   if (pathname !== "/auth/callback" && pathname !== "/auth/callback/") {
     return null;
   }
-  return isMobileUserAgent(userAgent) ? MOBILE_WEB_INBOX_URL : null;
+  // Preserve ?token&userId — the m-origin callback route consumes them;
+  // dropping the query strands the RNW app without credentials.
+  return isMobileUserAgent(userAgent)
+    ? `${MOBILE_WEB_CALLBACK_URL}${search}`
+    : null;
 }

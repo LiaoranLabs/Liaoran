@@ -70,9 +70,17 @@ describe("auth redirect helpers", () => {
       getMobileWebAuthCallbackFallbackURL({
         origin: "https://liaoran.com",
         pathname: "/auth/callback",
+        search: "?token=tok-1&userId=user-1",
         userAgent: iphone,
       }),
-    ).toBe("https://m.liaoran.com/inbox");
+    ).toBe("https://m.liaoran.com/auth/callback?token=tok-1&userId=user-1");
+    expect(
+      getMobileWebAuthCallbackFallbackURL({
+        origin: "https://liaoran.com",
+        pathname: "/auth/callback",
+        userAgent: iphone,
+      }),
+    ).toBe("https://m.liaoran.com/auth/callback");
     expect(
       getMobileWebAuthCallbackFallbackURL({
         origin: "https://liaoran.com",

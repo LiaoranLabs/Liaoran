@@ -160,7 +160,7 @@ export function buildOAuthFinishCallbackURL(
   return finishURL.toString();
 }
 
-const WEB_AUTH_CALLBACK_COMPLETE_URL = `${MOBILE_WEB_ORIGIN}/inbox`;
+const MOBILE_WEB_AUTH_CALLBACK_URL = `${MOBILE_WEB_ORIGIN}/auth/callback`;
 const NATIVE_OAUTH_CALLBACK_URL = "liaoran://auth/callback";
 
 export function resolveOAuthSignOutCallbackURL(
@@ -299,7 +299,15 @@ authRouter.get("/oauth/finish", async (c) => {
 });
 
 authRouter.get("/auth/callback", (c) => {
-  const response = c.redirect(WEB_AUTH_CALLBACK_COMPLETE_URL, 302);
+  // The OAuth finish redirects here (apex) with ?token&userId in the
+  // query. Forward the credentials to the mobile-web origin's own
+  // callback route — token storage is per-origin, so the old bare
+  // redirect to m…/inbox left the RNW app unauthenticated and bounced
+  // the user back to login (which then kept them on the desktop app).
+  const response = c.redirect(
+    MOBILE_WEB_AUTH_CALLBACK_URL + new URL(c.req.url).search,
+    302,
+  );
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 });
