@@ -1,5 +1,6 @@
 import {
   agentRunAwaitsComment,
+  formatRecurrenceLabel,
   isActiveAgentTaskStatus,
   formatLocalDateTime,
   type Task,
@@ -11,12 +12,14 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
 import {
   Battery,
   BatteryMedium,
+  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronsUp,
@@ -25,11 +28,11 @@ import {
   FileImage,
   FileText,
   Loader2,
-  MessageCircle,
   ShieldAlert,
   Minus,
   Pencil,
   Plus,
+  RotateCw,
   Send,
   Terminal,
   Upload,
@@ -41,6 +44,11 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { LogoMark } from "@/components/logo-mark";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
@@ -57,6 +65,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  RUN_INDICATOR_TONE_CLASSES,
+  RunIndicatorIcon,
+} from "@/components/agent/run-indicator";
 import {
   ComposerSuggestionsPopup,
   useComposerSuggestions,
@@ -322,26 +334,29 @@ function TaskDetailBody({
             <TaskTitleField task={task} onSave={(title) => patch({ title })} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-            <DispatchButton task={task} />
-            <TaskAgentRunBadge task={task} />
+            <TaskAgentCluster task={task} patch={patch} />
           </div>
         </div>
       </div>
 
-      <TaskStateRow task={task} patch={patch} onClose={onClose} />
+      <TaskStateRow
+        task={task}
+        patch={patch}
+        onClose={onClose}
+        trailing={<TaskAgentRunBadge task={task} />}
+      />
+      <TaskAutomationLine task={task} />
       <BlockerBanner task={task} patch={patch} />
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto flex max-w-5xl flex-col gap-5">
-            <AgentActivityBanner task={task} />
             <TaskLiaoranBanner task={task} />
             <TaskDescriptionField
               task={task}
               onSave={(description) => patch({ description })}
             />
             <TaskDependencies task={task} />
-            <AgentRunsSection task={task} />
             <TaskAttachmentsSection
               task={task}
               onClose={onClose}
@@ -755,10 +770,90 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const parkedRun = !!activeRun && agentRunAwaitsComment(activeRun);
   const canTrigger =
     !!commentAgent && commentAgentBound && (!activeRun || parkedRun);
+
+  // The activity feed: comments and run lifecycle events interleaved
+  // chronologically. Events are derived from agent_tasks timestamps —
+  // no extra storage; superseded rows are noise and stay hidden.
+  type TimelineItem =
+    | {
+        type: "comment";
+        key: string;
+        ts: number;
+        comment: (typeof comments)[number];
+      }
+    | {
+        type: "event";
+        key: string;
+        ts: number;
+        runId: string;
+        icon: "started" | "completed" | "failed";
+        label: string;
+      };
+  const timeline = useMemo((): TimelineItem[] => {
+    const items: TimelineItem[] = comments.map((c) => ({
+      type: "comment",
+      key: `c:${c.id}`,
+      ts: new Date(c.createdAt).getTime(),
+      comment: c,
+    }));
+    for (const runRow of agentTasks) {
+      if (runRow.kind === "agent-chat") continue;
+      const agent = agents.find((a) => a.id === runRow.agentId);
+      const name = getAgentRunDisplayName(
+        runRow,
+        agent,
+        t("brand.agentName"),
+        runRow.kind,
+      );
+      if (runRow.startedAt) {
+        items.push({
+          type: "event",
+          key: `e:${runRow.id}:start:${runRow.startedAt}`,
+          ts: new Date(runRow.startedAt).getTime(),
+          runId: runRow.id,
+          icon: "started",
+          label: interp(t("task.detail.timeline.runStarted"), { name }),
+        });
+      }
+      if (
+        runRow.completedAt &&
+        (runRow.status === "completed" || runRow.status === "failed")
+      ) {
+        items.push({
+          type: "event",
+          key: `e:${runRow.id}:end:${runRow.completedAt}`,
+          ts: new Date(runRow.completedAt).getTime(),
+          runId: runRow.id,
+          icon: runRow.status === "completed" ? "completed" : "failed",
+          label: interp(
+            t(
+              runRow.status === "completed"
+                ? "task.detail.timeline.runCompleted"
+                : "task.detail.timeline.runFailed",
+            ),
+            { name },
+          ),
+        });
+      }
+    }
+    return items.sort((a, b) => a.ts - b.ts);
+  }, [comments, agentTasks, agents, t]);
+
   const agentActionPending = ask.isPending || runAgent.isPending;
   const commentAgentDisplayName = commentAgent
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
     : "";
+  // Live composer preview: what will happen when this text posts. A
+  // mention of another agent means a server-side hand-over.
+  const liveMention = findMentionedAgent(text, runnableAgents);
+  const composerHint =
+    liveMention && liveMention.id !== commentAgent?.id
+      ? interp(t("task.detail.composer.handOver"), { name: liveMention.name })
+      : canTrigger
+        ? interp(t("task.detail.commentWakesAgent"), {
+            name: commentAgentDisplayName,
+          })
+        : null;
 
   function submit() {
     const trimmed = text.trim();
@@ -821,14 +916,35 @@ function TaskCommentsThread({ task }: { task: Task }) {
 
   return (
     <section className="rounded-xl border border-border bg-card/30 p-4">
-      <SectionHeader title={t("task.detail.comments")} />
+      <SectionHeader title={t("task.detail.activity")} />
       <div className="flex flex-col gap-2">
-        {comments.length === 0 ? (
+        {timeline.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             {t("task.detail.noComments")}
           </p>
         ) : (
-          comments.map((c) => {
+          timeline.map((item) => {
+            if (item.type === "event") {
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => openAgentTerminal(item.runId)}
+                  className="flex items-center justify-center gap-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  {item.icon === "failed" ? (
+                    <XCircle className="h-3 w-3 text-destructive" />
+                  ) : item.icon === "completed" ? (
+                    <CheckCircle2 className="h-3 w-3 text-success-solid" />
+                  ) : (
+                    <Terminal className="h-3 w-3" />
+                  )}
+                  <span>{item.label}</span>
+                  <span>· {relativeTime(new Date(item.ts))}</span>
+                </button>
+              );
+            }
+            const c = item.comment;
             const rawAuthorName = c.author?.name?.trim();
             const authorName =
               c.author?.isBot && rawAuthorName
@@ -897,6 +1013,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
         <div className="relative">
           <ComposerSuggestionsPopup suggestions={suggestions} />
           <Textarea
+            id={COMPOSER_TEXTAREA_ID}
             ref={textareaRef}
             value={text}
             onChange={(e) => {
@@ -919,12 +1036,8 @@ function TaskCommentsThread({ task }: { task: Task }) {
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {canTrigger ? (
-            <p className="text-[11px] text-muted-foreground">
-              {interp(t("task.detail.commentWakesAgent"), {
-                name: commentAgentDisplayName,
-              })}
-            </p>
+          {composerHint ? (
+            <p className="text-[11px] text-muted-foreground">{composerHint}</p>
           ) : (
             <span />
           )}
@@ -936,14 +1049,10 @@ function TaskCommentsThread({ task }: { task: Task }) {
           >
             {agentActionPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : canTrigger ? (
+            ) : (
               <Send className="h-3.5 w-3.5" />
-            ) : null}
-            {canTrigger
-              ? interp(t("task.detail.postAndRun"), {
-                  name: commentAgentDisplayName,
-                })
-              : t("task.detail.post")}
+            )}
+            {t("task.detail.post")}
           </Button>
         </div>
       </div>
@@ -980,167 +1089,18 @@ function TaskLiaoranBanner({ task }: { task: Task }) {
         className="text-success-foreground underline-offset-2 hover:underline"
         onClick={() => openAgentTerminal(run.id)}
       >
-        {t("task.detail.liaoran.viewRun")}
+        {t("terminal.open")}
       </button>
     </div>
   );
 }
 
 function pickActiveRun(rows: AgentTaskRow[]): AgentTaskRow | undefined {
-  // "Active" = anything not in a terminal state. Discussion is a chat
-  // waiting on user input, which is still "the agent has this task
-  // open" from the human's perspective.
-  return rows.find(
-    (r) =>
-      r.status === "pending" ||
-      r.status === "running" ||
-      r.status === "discussion",
-  );
-}
-
-// Persistent banner in the task detail body. Surfaces *any* in-flight
-// agent_task on this task (execution + clarify + chat), not just the
-// Clarify-specific subset the old DispatchButton chip watched.
-// Click → opens the live terminal.
-function AgentActivityBanner({ task }: { task: Task }) {
-  const { t } = useI18n();
-  const { data: rows = [] } = useAgentTasks(task.id);
-  const { data: agents = [] } = useAgents();
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-
-  const active = pickActiveRun(rows);
-  if (!active) return null;
-
-  const agent = agents.find((a) => a.id === active.agentId);
-  const agentName = getAgentRunDisplayName(
-    active,
-    agent,
-    t("brand.agentName"),
-    t("task.detail.askAi.title"),
-  );
-  const startedAt = active.startedAt ?? active.createdAt;
-  const startedLabel = startedAt
-    ? relativeTime(new Date(startedAt))
-    : "just now";
-
-  const tone =
-    active.status === "discussion"
-      ? "border-status-scheduled-border bg-status-scheduled text-status-scheduled-foreground"
-      : "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground";
-  const needsUser =
-    active.status === "discussion" || active.status === "awaiting_approval";
-  const Icon =
-    active.status === "discussion"
-      ? MessageCircle
-      : active.status === "awaiting_approval"
-        ? ShieldAlert
-        : Loader2;
-  const iconSpin = needsUser ? "" : "animate-spin";
-  const headlineKey: TranslationKey =
-    active.status === "discussion"
-      ? "task.detail.agentActivity.discussion"
-      : active.status === "awaiting_approval"
-        ? "task.detail.agentActivity.awaiting_approval"
-        : active.status === "running"
-          ? "task.detail.agentActivity.running"
-          : "task.detail.agentActivity.pending";
-
-  return (
-    <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${tone}`}
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <Icon className={`h-3.5 w-3.5 shrink-0 ${iconSpin}`} />
-        <span className="truncate font-medium">
-          {interp(t(headlineKey), { agent: agentName })}
-        </span>
-        <span className="shrink-0 text-muted-foreground">
-          ·{" "}
-          {interp(t("task.detail.agentActivity.elapsed"), {
-            time: startedLabel,
-          })}
-        </span>
-      </div>
-      <button
-        type="button"
-        onClick={() => openAgentTerminal(active.id)}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-current/30 px-2 py-0.5 text-[11px] hover:bg-current/10"
-      >
-        <Terminal className="h-3 w-3" />
-        {t("task.detail.agentActivity.openTerminal")}
-      </button>
-    </div>
-  );
-}
-
-function AgentRunStatusIcon({ status }: { status: AgentTaskRow["status"] }) {
-  if (status === "running")
-    return <Loader2 className="h-3.5 w-3.5 animate-spin text-priority-high" />;
-  if (status === "pending")
-    return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" />;
-  if (status === "discussion")
-    return <MessageCircle className="h-3.5 w-3.5 text-discussion-foreground" />;
-  if (status === "completed")
-    return <CheckCircle2 className="h-3.5 w-3.5 text-success-solid" />;
-  return <XCircle className="h-3.5 w-3.5 text-destructive" />;
-}
-
-// Sidebar section listing every agent_task that has run against this
-// task. Click a row to jump into the live terminal (works for past
-// runs too — the DO sqlite retains the transcript until GC).
-function AgentRunsSection({ task }: { task: Task }) {
-  const { t } = useI18n();
-  const { data: rows = [] } = useAgentTasks(task.id);
-  const { data: agents = [] } = useAgents();
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-
-  if (rows.length === 0) return null;
-
-  // Newest first — `createdAt` is the most reliable monotonic field
-  // (started_at is null until the DO actually picks the row up).
-  const sorted = [...rows].sort((a, b) => {
-    if (a.createdAt < b.createdAt) return 1;
-    if (a.createdAt > b.createdAt) return -1;
-    return 0;
-  });
-
-  return (
-    <section className="rounded-xl border border-border bg-card/30 p-4">
-      <SectionHeader title={t("task.detail.agentRuns.title")} />
-      <ul className="flex flex-col gap-1">
-        {sorted.map((row) => {
-          const agent = agents.find((a) => a.id === row.agentId);
-          const name = getAgentRunDisplayName(
-            row,
-            agent,
-            t("brand.agentName"),
-            row.kind,
-          );
-          const when = row.startedAt ?? row.createdAt;
-          return (
-            <li key={row.id}>
-              <button
-                type="button"
-                onClick={() => openAgentTerminal(row.id)}
-                className="flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-xs transition hover:border-border hover:bg-accent/40"
-              >
-                <AgentRunStatusIcon status={row.status} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-foreground">
-                    {name}
-                  </span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
-                    {row.kind} · {relativeTime(new Date(when))}
-                  </span>
-                </span>
-                <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
+  // "Active" = anything not in a terminal state. Discussion/approval
+  // wait on user input, which is still "the agent has this task open"
+  // from the human's perspective — and they hold the single active-run
+  // slot, so showing a dispatch CTA during them invites a bounce.
+  return rows.find((r) => isActiveAgentTaskStatus(r.status));
 }
 
 function basename(path: string): string {
@@ -1407,85 +1367,214 @@ function TaskAttachmentsSection({
   );
 }
 
-function DispatchButton({ task }: { task: Task }) {
-  if (!task.assigneeId) return null;
-  return <AssignedDispatchButton task={task} assigneeId={task.assigneeId} />;
+const COMPOSER_TEXTAREA_ID = "task-comment-composer";
+
+function focusTaskComposer() {
+  const el = document.getElementById(COMPOSER_TEXTAREA_ID);
+  if (!(el instanceof HTMLTextAreaElement)) return;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.focus({ preventScroll: true });
 }
 
-function AssignedDispatchButton({
+/**
+ * The single agent home in the task header: identity + live state in
+ * one cluster. Identity opens the assignee picker; the trailing
+ * segment is either the Run CTA (idle) or the run-state chip — a
+ * "waiting on your reply" state jumps to the comment composer (that's
+ * where the reply goes), other states open the terminal log.
+ */
+function TaskAgentCluster({
   task,
-  assigneeId,
+  patch,
 }: {
   task: Task;
-  assigneeId: string;
+  patch: (body: Partial<Task>) => void;
 }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  // Watch ALL agent_tasks for this task — not just the Clarify-kind
-  // subset. The old code read `useClarifyHistoryForTask` here, which
-  // missed execution runs created by Send-to-{agent}, so the button
-  // never flipped to "view run" once an execution dispatch was live.
   const { data: agentTasks = [] } = useAgentTasks(task.id);
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerFilter, setPickerFilter] = useState("");
 
-  const agent = agents.find((a) => a.id === assigneeId);
-  if (!agent || !agent.botConfig) return null;
-
-  const cfg = agent.botConfig;
-  const isBound = !!(cfg?.provider && cfg?.model);
+  const assignee = agents.find((a) => a.id === task.assigneeId);
   const activeRun = pickActiveRun(agentTasks);
-  const agentDisplayName = getAgentDisplayName(agent, t("brand.agentName"));
+  const indicator = activeRun ? agentRunIndicator(activeRun.status) : null;
+  const displayName = assignee
+    ? getAgentDisplayName(assignee, t("brand.agentName"))
+    : null;
+  const isBound = !!(
+    assignee?.botConfig?.provider && assignee?.botConfig?.model
+  );
+  const filteredAgents = agents.filter((a) =>
+    a.name.toLowerCase().includes(pickerFilter.trim().toLowerCase()),
+  );
 
-  // While a run is in flight, swap the dispatch CTA for a shortcut into
-  // the live agent terminal — a disabled "Send to Liaoran" is a dead end
-  // (the run is already going), so click takes the user to the log.
-  if (activeRun) {
-    return (
-      <button
-        type="button"
-        onClick={() => openAgentTerminal(activeRun.id)}
-        title={t("task.detail.liaoran.viewRun")}
-        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-success-border bg-success px-2.5 text-xs font-medium text-success-foreground transition hover:border-success-border-strong hover:bg-success-hover"
-      >
-        <Loader2 className="h-3 w-3 animate-spin" />
-        <span>{t("task.detail.liaoran.viewRun")}</span>
-      </button>
-    );
+  function setAssignee(id: string | null) {
+    patch({ assigneeId: id });
+    setPickerOpen(false);
+    setPickerFilter("");
   }
 
-  const blockedReason = !isBound
-    ? interp(t("task.detail.liaoran.dispatchUnbound"), { name: agentDisplayName })
-    : null;
-
-  function handleClick() {
+  function handleRun() {
+    if (!assignee) return;
     run.mutate(
-      { agentId: agent!.id, taskId: task.id },
+      { agentId: assignee.id, taskId: task.id },
       {
         onSuccess: (res) => {
           if (res?.id) openAgentTerminal(res.id);
         },
-        onError: (err) =>
-          showQuotaAwareErrorToast(t, err, t("terminal.failed")),
+        onError: (err) => showQuotaAwareErrorToast(t, err, t("terminal.failed")),
       },
     );
   }
 
+  const blockedReason =
+    assignee && !isBound
+      ? interp(t("task.detail.liaoran.dispatchUnbound"), {
+          name: displayName ?? assignee.name,
+        })
+      : null;
+
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={!!blockedReason || run.isPending}
-      title={blockedReason ?? interp(t("task.detail.liaoran.dispatchTo"), { name: agentDisplayName })}
-      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-success-border bg-success px-2.5 text-xs font-medium text-success-foreground transition hover:border-success-border-strong hover:bg-success-hover disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      {run.isPending ? (
-        <Loader2 className="h-3 w-3 animate-spin" />
-      ) : (
-        <Send className="h-3 w-3" />
+    <div className="flex items-center gap-1.5">
+      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              aria-label={displayName ?? t("task.detail.agent.assign")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition",
+                assignee
+                  ? "border-border bg-background text-foreground hover:bg-accent/40"
+                  : "border-dashed border-border bg-transparent text-muted-foreground hover:bg-accent/30",
+              )}
+            />
+          }
+        >
+          <Bot className="h-3.5 w-3.5" />
+          <span>{displayName ?? t("task.detail.agent.assign")}</span>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-64 p-2">
+          <Input
+            autoFocus
+            value={pickerFilter}
+            onChange={(e) => setPickerFilter(e.target.value)}
+            placeholder={t("task.detail.assignee")}
+            className="mb-2 h-8 text-sm"
+          />
+          <button
+            type="button"
+            onClick={() => setAssignee(null)}
+            className="w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent/40"
+          >
+            {t("task.detail.none")}
+          </button>
+          {filteredAgents.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setAssignee(a.id)}
+              className={`w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent/40 ${
+                a.id === task.assigneeId ? "text-primary" : "text-foreground"
+              }`}
+            >
+              {a.name}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
+      {activeRun && indicator ? (
+        <button
+          type="button"
+          onClick={() =>
+            indicator.status === "discussion"
+              ? focusTaskComposer()
+              : openAgentTerminal(activeRun.id)
+          }
+          title={t(indicator.labelKey)}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${RUN_INDICATOR_TONE_CLASSES[indicator.tone]}`}
+        >
+          <RunIndicatorIcon indicator={indicator} className="h-3 w-3" />
+          <span>{t(indicator.labelKey)}</span>
+        </button>
+      ) : assignee?.botConfig ? (
+        <button
+          type="button"
+          onClick={handleRun}
+          disabled={!!blockedReason || run.isPending}
+          title={
+            blockedReason ??
+            interp(t("task.detail.liaoran.dispatchTo"), {
+              name: displayName ?? assignee.name,
+            })
+          }
+          className="inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {run.isPending ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Send className="h-3 w-3" />
+          )}
+          <span>{t("task.detail.agent.run")}</span>
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Slim automation strip for agent-assigned scheduled tasks — the task
+ * is a job now, so answer the job questions: cadence, next run, last
+ * outcome. Renders nothing for unscheduled or human tasks.
+ */
+function TaskAutomationLine({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const { data: agents = [] } = useAgents();
+  const { data: agentTasks = [] } = useAgentTasks(task.id);
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  const assignee = agents.find((a) => a.id === task.assigneeId);
+  if (!assignee?.botConfig || !task.dueDate) return null;
+
+  const lastRun = [...agentTasks]
+    .filter(
+      (r) =>
+        r.kind !== "agent-chat" &&
+        (r.status === "completed" || r.status === "failed") &&
+        r.completedAt,
+    )
+    .sort((a, b) => (a.completedAt! < b.completedAt! ? 1 : -1))[0];
+  const recurrenceLabel = task.recurrence
+    ? formatRecurrenceLabel(task.recurrence, t)
+    : null;
+
+  return (
+    <div className="mx-6 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5">
+        <RotateCw className="size-3" />
+        {recurrenceLabel ? `${recurrenceLabel} · ` : ""}
+        {t("task.detail.agent.nextRun")}{" "}
+        {formatLocalDateTime(new Date(task.dueDate))}
+      </span>
+      {lastRun && (
+        <button
+          type="button"
+          onClick={() => openAgentTerminal(lastRun.id)}
+          className="inline-flex items-center gap-1 hover:text-foreground"
+        >
+          {t("task.detail.agent.lastRun")}
+          {lastRun.status === "completed" ? (
+            <CheckCircle2 className="size-3 text-success-solid" />
+          ) : (
+            <XCircle className="size-3 text-destructive" />
+          )}
+          {relativeTime(new Date(lastRun.completedAt!))}
+        </button>
       )}
-      <span>{interp(t("task.detail.liaoran.dispatchTo"), { name: agentDisplayName })}</span>
-    </button>
+    </div>
   );
 }
 

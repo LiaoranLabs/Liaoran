@@ -319,6 +319,9 @@ export class LiaoranTaskAgent extends Think<Env> {
    * "the agent asked the user something" signals settleTurn uses to
    * park triage runs in "discussion". */
   private turnCommentPosted = false;
+  /** True only when a comment posted THIS turn reads as a question —
+   * plain output comments must not park the run in "discussion". */
+  private turnQuestionPosted = false;
   /** Pinned project dirs already mkdir'd by this instance (see
    *  beforeTurn) — skip the no-op DO round trip on later turns. */
   private ensuredProjectDirs = new Set<string>();
@@ -672,9 +675,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     });
 
     this.turnCommentPosted = false;
+    this.turnQuestionPosted = false;
     const deps: ToolDeps = {
-      noteCommentPosted: () => {
+      noteCommentPosted: (text) => {
         this.turnCommentPosted = true;
+        if (endsWithQuestion(text)) this.turnQuestionPosted = true;
       },
       db,
       billingEnv: this.env,
@@ -1577,13 +1582,16 @@ export class LiaoranTaskAgent extends Think<Env> {
     // in "discussion" (waiting for the reply) instead of completing —
     // the comment wake-up reuses this same row/DO, so the conversation
     // resumes in place. Registry-driven (parkOnQuestion excludes
-    // chat-shaped kinds whose normal output IS a comment). Two "asked
-    // something" signals: a task comment posted during the turn, or a
-    // closing summary that is itself a question.
+    // chat-shaped kinds whose normal output IS a comment). "Asked
+    // something" means an actual QUESTION reached the user: a
+    // question-shaped comment this turn, or a closing summary that is
+    // itself a question. Merely posting output as a comment does NOT
+    // park — a finished run that reported its result is completed, not
+    // "waiting for your reply".
     const askedUser =
       meta.taskId != null &&
       kindDef(meta.kind).parkOnQuestion &&
-      (this.turnCommentPosted || endsWithQuestion(summary));
+      (this.turnQuestionPosted || endsWithQuestion(summary));
     if (meta.kind === "agent-chat" || askedUser) {
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per

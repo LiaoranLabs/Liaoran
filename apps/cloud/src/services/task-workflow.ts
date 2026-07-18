@@ -9,7 +9,7 @@
  * module only manages agent_task rows + status transitions.
  */
 
-import { and, desc, eq, inArray, lt, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, or } from "drizzle-orm";
 import { kindDef, type AgentRunKind } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
@@ -299,6 +299,44 @@ function fail(
 // chat would block /ask-ai and other dispatches with 409s. Filter them
 // out at the source so every caller of these helpers sees the same
 // agent-busy semantics.
+/**
+ * Superseding run lifecycle: starting a new run on a task closes every
+ * PARKED run (discussion / awaiting_approval) that belongs to a
+ * different (agent, kind) pair. Parked runs wait on the human; once the
+ * human starts something new on the task, the newer run IS the
+ * conversation — without this, parked rows accumulate forever (one per
+ * agent × kind) and every surface shows a pile of stale "waiting on
+ * you" states. The same-pair row is excluded because the queue recycles
+ * it into the new run. pending/running rows are untouched — those are
+ * genuine conflicts the queue declines on.
+ */
+async function supersedeParkedRunsForTask(
+  db: Db,
+  params: { taskId: string; agentId: string; kind: string },
+): Promise<void> {
+  await db
+    .update(schema.agentTasks)
+    .set({
+      status: "stopped",
+      error: "superseded",
+      completedAt: new Date().toISOString(),
+    })
+    .where(
+      and(
+        eq(schema.agentTasks.taskId, params.taskId),
+        inArray(schema.agentTasks.status, [
+          "discussion",
+          "awaiting_approval",
+        ]),
+        ne(schema.agentTasks.kind, "agent-chat"),
+        or(
+          ne(schema.agentTasks.agentId, params.agentId),
+          ne(schema.agentTasks.kind, params.kind),
+        ),
+      ),
+    );
+}
+
 export async function listActiveTasksForTask(
   db: Db,
   taskId: string,
@@ -487,6 +525,12 @@ export async function queueAgentTaskForTask(
   });
   if (!evaluation.ok) return evaluation;
 
+  await supersedeParkedRunsForTask(db, {
+    taskId: params.taskId,
+    agentId: params.agentId,
+    kind: "execution",
+  });
+
   // Reuse policy: if this (task, agent) pair has run before, recycle
   // the existing agent_task row instead of inserting a fresh one. The
   // per-agent_task DO (sqlite + R2 spill, keyed by row id) is preserved
@@ -602,6 +646,11 @@ export async function queueClarify(
           : "Task already has a pending agent task queued.",
       );
     }
+    await supersedeParkedRunsForTask(db, {
+      taskId: params.targetTaskId,
+      agentId: params.agentId,
+      kind: params.kind,
+    });
   }
 
   const now = new Date().toISOString();

@@ -13,13 +13,11 @@ import {
 import { router } from "expo-router";
 import {
   CheckCircle2,
-  Loader2,
   MessageCircle,
   Play,
   Square,
   XCircle,
   type LucideIcon,
-  ShieldAlert,
 } from "lucide-react-native";
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -27,6 +25,11 @@ import { Icon as UiIcon } from "./ui/icon";
 import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
+import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
+import {
+  RUN_INDICATOR_ICONS,
+  RUN_INDICATOR_TONES,
+} from "./agent-run-indicator";
 import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
 import {
   useAgentTasks,
@@ -58,17 +61,24 @@ interface StatusBadge {
   classes: TokenClassNames;
 }
 
-// Labels come from the shared AGENT_TASK_STATUS_LABEL_KEYS map so run
-// states render localized everywhere; this map only picks icon + tone.
-const RUN_STATUS_BADGE: Record<AgentTaskRow["status"], StatusBadge> = {
-  pending: { Icon: Loader2, classes: TONE_CLASSES.neutral },
-  running: { Icon: Loader2, classes: TONE_CLASSES.warning },
-  discussion: { Icon: MessageCircle, classes: TONE_CLASSES.info },
-  awaiting_approval: { Icon: ShieldAlert, classes: TONE_CLASSES.info },
-  completed: { Icon: CheckCircle2, classes: TONE_CLASSES.success },
-  failed: { Icon: XCircle, classes: TONE_CLASSES.danger },
-  stopped: { Icon: XCircle, classes: TONE_CLASSES.neutral },
-};
+// Open states render the shared run-indicator contract (queued waits
+// with an hourglass — never a spinner); terminal states stay local.
+function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
+  const indicator = agentRunIndicator(status);
+  if (indicator) {
+    return {
+      Icon: RUN_INDICATOR_ICONS[indicator.icon],
+      classes: RUN_INDICATOR_TONES[indicator.tone],
+    };
+  }
+  if (status === "completed") {
+    return { Icon: CheckCircle2, classes: TONE_CLASSES.success };
+  }
+  if (status === "failed") {
+    return { Icon: XCircle, classes: TONE_CLASSES.danger };
+  }
+  return { Icon: XCircle, classes: TONE_CLASSES.neutral };
+}
 
 /**
  * Top-of-detail banner. Renders either the active run's status + Stop
@@ -99,7 +109,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
     : null;
 
   if (active) {
-    const badge = RUN_STATUS_BADGE[active.status];
+    const badge = runStatusBadge(active.status);
     const isDiscussion = active.status === "discussion";
     // A run parked waiting for the user's reply is cancelled, not
     // force-stopped — mirror web's calmer "Cancel" wording there.
@@ -266,9 +276,10 @@ export function AgentRunsList({ task }: { task: Task }) {
           t("brand.agentName"),
           row.kind,
         );
-        const badge = RUN_STATUS_BADGE[row.status];
-        const isAnimating =
-          row.status === "running" || row.status === "pending";
+        const badge = runStatusBadge(row.status);
+        // Only actively-running work animates — queued/waiting states
+        // hold still (the shared indicator contract).
+        const isAnimating = agentRunIndicator(row.status)?.spin ?? false;
         const when = row.startedAt ?? row.createdAt;
         return (
           <Pressable

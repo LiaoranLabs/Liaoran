@@ -328,7 +328,7 @@ function AgentRow({
           <Bot className="h-4 w-4" />
           {working && (
             <span
-              title={t("task.list.agentRunning")}
+              title={t("agentTask.status.running")}
               className="absolute -right-1 -top-1 h-2 w-2 animate-pulse rounded-full bg-success-solid ring-2 ring-background"
             />
           )}

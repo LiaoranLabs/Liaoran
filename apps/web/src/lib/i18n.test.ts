@@ -84,7 +84,6 @@ describe("i18n", () => {
         "terminal.waiting",
         "terminal.completed",
         "task.liaoran.openTerminal",
-        "task.detail.agentActivity.openTerminal",
       ] as const) {
         expect(translate(locale, key)).not.toBe(key);
       }

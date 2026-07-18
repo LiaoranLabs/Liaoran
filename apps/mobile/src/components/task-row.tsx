@@ -4,7 +4,6 @@ import type {
   TaskStatus,
 } from "@liaoran/shared";
 import {
-  AGENT_TASK_STATUS_LABEL_KEYS,
   formatDueDate,
   formatRecurrenceLabel,
   getDueDateTier,
@@ -28,11 +27,8 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
-  Hourglass,
   Inbox,
-  Loader2,
   Minus,
-  ShieldAlert,
   RotateCw,
   Trash2,
   Zap,
@@ -74,6 +70,11 @@ import {
   TONE_CLASSES,
 } from "../styles/themes/classes";
 import { InlineMarkdown } from "./inline-markdown";
+import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
+import {
+  RUN_INDICATOR_ICONS,
+  RUN_INDICATOR_TONES,
+} from "./agent-run-indicator";
 import { REORDER_PICKUP_LONG_PRESS_MS } from "./reorderable-task-common";
 import { Icon as UiIcon } from "./ui/icon";
 import {
@@ -259,32 +260,13 @@ function useActiveSwipeReveal() {
  * exposed strip. So a tap on the strip confirms; a tap/touch on anything else
  * dismisses. Renders nothing when no pane is open.
  */
-// Active-run pill: one row per status the pill can show, so tone /
-// icon / label can never skew apart. Runs needing the USER (approval)
-// read info; queued reads neutral; in-flight reads warning. A run
-// waiting on a chat reply (discussion) intentionally shows NO pill.
-const AGENT_PILL: Record<
-  "pending" | "running" | "awaiting_approval",
-  { tone: keyof typeof TONE_CLASSES; Icon: LucideIcon; labelKey: TranslationKey }
-> = {
-  pending: {
-    tone: "neutral",
-    Icon: Hourglass,
-    labelKey: AGENT_TASK_STATUS_LABEL_KEYS.pending,
-  },
-  running: { tone: "warning", Icon: Loader2, labelKey: "mobile.task.agentRunning" },
-  awaiting_approval: {
-    tone: "info",
-    Icon: ShieldAlert,
-    labelKey: "mobile.task.agentApproval",
-  },
-};
-
+// Active-run pill: the shared run-indicator contract renders here,
+// with one list-surface rule on top — a run waiting on a chat reply
+// (discussion) intentionally shows NO pill.
 function agentPillFor(status: string) {
-  if (status === "discussion") return null;
-  return (AGENT_PILL as Record<string, (typeof AGENT_PILL)["running"]>)[
-    status
-  ] ?? AGENT_PILL.running;
+  const indicator = agentRunIndicator(status);
+  if (!indicator || indicator.status === "discussion") return null;
+  return indicator;
 }
 
 export function TaskSwipeRevealOverlay() {
@@ -1201,7 +1183,7 @@ export function TaskRow({
               (() => {
                 const pill = agentPillFor(activeAgentTask.status);
                 if (!pill) return null;
-                const tone = TONE_CLASSES[pill.tone];
+                const tone = RUN_INDICATOR_TONES[pill.tone];
                 return (
                   <View
                     className={cn(
@@ -1210,7 +1192,11 @@ export function TaskRow({
                       tone.border,
                     )}
                   >
-                    <UiIcon as={pill.Icon} className={tone.text} size={13} />
+                    <UiIcon
+                      as={RUN_INDICATOR_ICONS[pill.icon]}
+                      className={tone.text}
+                      size={13}
+                    />
                     <Text className={cn("text-sm", tone.text)}>
                       {t(pill.labelKey)}
                     </Text>

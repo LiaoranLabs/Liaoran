@@ -1,8 +1,10 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { formatRecurrenceLabel } from "@liaoran/shared";
+import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import {
-  agentTaskStatusLabelKey,
-  formatRecurrenceLabel,
-} from "@liaoran/shared";
+  RUN_INDICATOR_TONE_CLASSES,
+  RunIndicatorIcon,
+} from "@/components/agent/run-indicator";
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import {
   KeyboardSensor,
@@ -10,7 +12,7 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Bot, Calendar, Loader2, RotateCw, ShieldAlert } from "lucide-react";
+import { Bot, Calendar, RotateCw } from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
@@ -79,8 +81,12 @@ export function KanbanCard({
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const run = activeAgentTaskIds?.get(task.id) ?? null;
-  // A run waiting on a chat reply (discussion) shows no pill.
-  const activeRun = run && run.status !== "discussion" ? run : null;
+  // List-surface rule: a run waiting on a chat reply (discussion)
+  // shows no pill; other open states render the shared indicator.
+  const indicator = run ? agentRunIndicator(run.status) : null;
+  const runIndicator =
+    indicator && indicator.status !== "discussion" ? indicator : null;
+  const activeRun = runIndicator ? run : null;
   const { data: labels = [] } = useTaskLabels(task.id);
 
   const { ref, handleRef, isDragging } = useSortable({
@@ -243,29 +249,12 @@ export function KanbanCard({
               <span className="max-w-32 truncate">{assignee.name}</span>
             </span>
           )}
-          {activeRun && (
+          {runIndicator && (
             <span
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${
-                activeRun.status === "running"
-                  ? "bg-warning text-priority-high"
-                  : "bg-info text-info-foreground"
-              }`}
+              className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs ${RUN_INDICATOR_TONE_CLASSES[runIndicator.tone]}`}
             >
-              {activeRun.status === "running" ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : activeRun.status === "awaiting_approval" ? (
-                <ShieldAlert className="size-3" />
-              ) : (
-                <span className="size-2 rounded-full bg-current" />
-              )}
-              {activeRun.status === "running"
-                ? t("task.list.agentRunning")
-                : activeRun.status === "awaiting_approval"
-                  ? t("task.list.agentApproval")
-                  : (() => {
-                      const key = agentTaskStatusLabelKey(activeRun.status);
-                      return key ? t(key) : activeRun.status;
-                    })()}
+              <RunIndicatorIcon indicator={runIndicator} className="size-3" />
+              {t(runIndicator.labelKey)}
             </span>
           )}
         </div>

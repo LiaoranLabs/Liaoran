@@ -1,8 +1,10 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { formatRecurrenceLabel } from "@liaoran/shared";
+import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import {
-  AGENT_TASK_STATUS_LABEL_KEYS,
-  formatRecurrenceLabel,
-} from "@liaoran/shared";
+  RUN_INDICATOR_TONE_CLASSES,
+  RunIndicatorIcon,
+} from "@/components/agent/run-indicator";
 import {
   contextNamesFromLabels,
   filterLabelsByKind,
@@ -12,9 +14,7 @@ import {
   Calendar,
   Check,
   Hourglass,
-  Loader2,
   RotateCw,
-  ShieldAlert,
   Terminal,
   Trash2,
 } from "lucide-react";
@@ -35,7 +35,6 @@ import {
   TASK_STATUS_LABEL_KEYS,
 } from "@/lib/task-status";
 import { cn } from "@/lib/utils";
-import type { TranslationKey } from "@/locales/schema";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 import { useUiStore } from "@/stores/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -74,43 +73,13 @@ function liaoranFieldLabel(field: string): string {
 const AGENT_PILL_BASE =
   "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors";
 
-/** Active-run pill: one row per status so label / style / icon can never
- * skew apart. Runs needing the USER (approval) read info; queued reads
- * muted (never the busy spinner); in-flight reads warning. A run waiting
- * on a chat reply (discussion) intentionally shows NO pill. */
-const AGENT_PILL: Record<
-  "pending" | "running" | "awaiting_approval",
-  { labelKey: TranslationKey; className: string; icon: "hourglass" | "spinner" | "shield" }
-> = {
-  pending: {
-    labelKey: AGENT_TASK_STATUS_LABEL_KEYS.pending,
-    className: `${AGENT_PILL_BASE} border-border bg-muted text-muted-foreground hover:bg-accent`,
-    icon: "hourglass",
-  },
-  running: {
-    labelKey: "task.list.agentRunning",
-    className: `${AGENT_PILL_BASE} border-warning-border bg-warning text-warning-foreground hover:border-warning-border-strong hover:bg-warning-hover`,
-    icon: "spinner",
-  },
-  awaiting_approval: {
-    labelKey: "task.list.agentApproval",
-    className: `${AGENT_PILL_BASE} border-info-border bg-info text-info-foreground hover:bg-info-hover`,
-    icon: "shield",
-  },
-};
-
-const AGENT_PILL_ICONS = {
-  hourglass: <Hourglass className="size-3" />,
-  spinner: <Loader2 className="size-3 animate-spin" />,
-  shield: <ShieldAlert className="size-3" />,
-} as const;
-
+/** Active-run pill: the shared run-indicator contract renders here,
+ * with one list-surface rule on top — a run waiting on a chat reply
+ * (discussion) intentionally shows NO pill. */
 function agentPillFor(status: string) {
-  if (status === "discussion") return null;
-  return (
-    (AGENT_PILL as Record<string, (typeof AGENT_PILL)["running"]>)[status] ??
-    AGENT_PILL.running
-  );
+  const indicator = agentRunIndicator(status);
+  if (!indicator || indicator.status === "discussion") return null;
+  return indicator;
 }
 
 function ProjectScopeChip({ label }: { label: string }) {
@@ -461,11 +430,11 @@ export function TaskItem({
             stop(e);
             openAgentTerminal(activeAgentTaskId);
           }}
-          className={agentPill.className}
+          className={`${AGENT_PILL_BASE} ${RUN_INDICATOR_TONE_CLASSES[agentPill.tone]}`}
           title={t(agentPill.labelKey)}
           aria-label={t(agentPill.labelKey)}
         >
-          {AGENT_PILL_ICONS[agentPill.icon]}
+          <RunIndicatorIcon indicator={agentPill} className="size-3" />
           <span>{t(agentPill.labelKey)}</span>
         </button>
       )}

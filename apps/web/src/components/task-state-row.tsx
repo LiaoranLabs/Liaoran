@@ -13,7 +13,6 @@ import {
   Pause,
   Play,
   Trash2,
-  User,
   XCircle,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -36,7 +35,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDeleteTask } from "@/hooks/use-tasks";
-import { useAgents } from "@/hooks/use-agents";
 import { useProjects } from "@/hooks/use-projects";
 import { formatDueDate } from "@/lib/task-due";
 import {
@@ -96,10 +94,14 @@ export function TaskStateRow({
   task,
   patch,
   onClose,
+  trailing,
 }: {
   task: Task;
   patch: (body: Partial<Task>) => void;
   onClose: () => void;
+  /** Rendered at the row's far end (the agent home moved to the
+   * header cluster; this slot hosts secondary agent actions). */
+  trailing?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
   const del = useDeleteTask();
@@ -225,20 +227,6 @@ export function TaskStateRow({
       completedAt: null,
     });
     setSomedayOpen(false);
-  }
-
-  const { data: agents = [] } = useAgents();
-  const [assigneeOpen, setAssigneeOpen] = useState(false);
-  const [assigneeFilter, setAssigneeFilter] = useState("");
-  const assignee = agents.find((a) => a.id === task.assigneeId);
-  const filteredAgents = agents.filter((a) =>
-    a.name.toLowerCase().includes(assigneeFilter.trim().toLowerCase()),
-  );
-
-  function setAssignee(id: string | null) {
-    patch({ assigneeId: id });
-    setAssigneeOpen(false);
-    setAssigneeFilter("");
   }
 
   const { data: projects = [] } = useProjects();
@@ -509,50 +497,7 @@ export function TaskStateRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <div className="ml-auto">
-      <Popover open={assigneeOpen} onOpenChange={setAssigneeOpen}>
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              aria-label={assignee ? assignee.name : t("task.detail.assignee")}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-            />
-          }
-        >
-          <User className="size-3.5" />
-          {assignee ? assignee.name : t("task.detail.none")}
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-64 p-2">
-          <Input
-            autoFocus
-            value={assigneeFilter}
-            onChange={(e) => setAssigneeFilter(e.target.value)}
-            placeholder={t("task.detail.assignee")}
-            className="mb-2 h-8 text-sm"
-          />
-          <button
-            type="button"
-            onClick={() => setAssignee(null)}
-            className="w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent/40"
-          >
-            {t("task.detail.none")}
-          </button>
-          {filteredAgents.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => setAssignee(a.id)}
-              className={`w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent/40 ${
-                a.id === task.assigneeId ? "text-primary" : "text-foreground"
-              }`}
-            >
-              {a.name}
-            </button>
-          ))}
-        </PopoverContent>
-      </Popover>
-      </div>
+      <div className="ml-auto">{trailing}</div>
     </div>
   );
 }

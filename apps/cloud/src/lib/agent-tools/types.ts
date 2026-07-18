@@ -55,7 +55,9 @@ export interface ToolDeps {
   braveSearchApiKey: string | null;
   /** Invoked when the run posts a task comment mid-turn — settleTurn
    * uses it to park question-asking triage runs in "discussion". */
-  noteCommentPosted?: () => void;
+  /** Called with the posted comment's text so the runtime can tell a
+   * question (parks the run waiting for a reply) from plain output. */
+  noteCommentPosted?: (text: string) => void;
   /**
    * When false, task_comment's comment ROW skips the agent_task_id
    * run link (review stamp and broadcasts still fire off agentTaskId).
