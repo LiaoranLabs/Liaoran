@@ -13,17 +13,8 @@ import {
   ShieldAlert,
   type LucideIcon,
 } from "lucide-react-native";
-import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
-
-export const RUN_INDICATOR_TONES: Record<
-  AgentRunIndicator["tone"],
-  TokenClassNames
-> = {
-  neutral: TONE_CLASSES.neutral,
-  warning: TONE_CLASSES.warning,
-  info: TONE_CLASSES.info,
-};
-
+// Tones need no mapping layer: the shared indicator's tone names are a
+// subset of TONE_CLASSES keys — index it directly.
 export const RUN_INDICATOR_ICONS: Record<
   AgentRunIndicator["icon"],
   LucideIcon

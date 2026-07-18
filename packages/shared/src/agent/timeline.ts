@@ -1,3 +1,4 @@
+import { userBubbleDisplayText } from "./brief-display.ts";
 import type { UIMessage } from "ai";
 import { formatLocalTime } from "../util/date.ts";
 
@@ -164,7 +165,8 @@ export function buildTimeline(
       entries.push({
         type: "user-bubble",
         key: `user:${message.id}`,
-        text,
+        // Comment-triggered briefs display as just the user's comment.
+        text: userBubbleDisplayText(text),
         timestamp: messageTs ?? stamp(`user:${message.id}`),
       });
       continue;

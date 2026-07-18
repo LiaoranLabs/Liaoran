@@ -20,6 +20,7 @@ import {
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import {
   BRIEF_WORKSPACE_SUFFIX,
+  commentTriggeredBrief,
   startAgentExecutionRun,
 } from "./services/agent-dispatch";
 import { listAgents } from "./services/agent";
@@ -346,7 +347,11 @@ export class UserData extends DurableObject<Env> {
         agentId: mentioned.id,
         taskId: comment.taskId,
         triggerCommentId: comment.id,
-        brief: `The user just mentioned you in a new comment on task ${comment.taskId}. Read it via task_view (returns recent comments) and respond.${BRIEF_WORKSPACE_SUFFIX}`,
+        brief: commentTriggeredBrief({
+          taskId: comment.taskId,
+          trigger: "mention",
+          text: comment.text,
+        }),
       });
       if (dispatch.ok) {
         await this.ctx.storage.put(markerKey, true);

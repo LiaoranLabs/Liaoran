@@ -26,10 +26,7 @@ import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
-import {
-  RUN_INDICATOR_ICONS,
-  RUN_INDICATOR_TONES,
-} from "./agent-run-indicator";
+import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
 import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
 import {
   useAgentTasks,
@@ -68,7 +65,7 @@ function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
   if (indicator) {
     return {
       Icon: RUN_INDICATOR_ICONS[indicator.icon],
-      classes: RUN_INDICATOR_TONES[indicator.tone],
+      classes: TONE_CLASSES[indicator.tone],
     };
   }
   if (status === "completed") {
@@ -203,7 +200,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           </Text>
         </View>
         <Text className="text-review-foreground text-sm font-medium underline">
-          {t("task.detail.liaoran.viewRun")}
+          {t("terminal.open")}
         </Text>
       </Pressable>
     );

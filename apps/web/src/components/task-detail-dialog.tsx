@@ -862,8 +862,9 @@ function TaskCommentsThread({ task }: { task: Task }) {
     // server-side (the DO mention scan reassigns + dispatches);
     // dispatching the current assignee here would occupy the task's
     // single active-run slot and make that hand-over bounce.
-    const mentioned = findMentionedAgent(trimmed, runnableAgents);
-    const mentionHandsOver = !!mentioned && mentioned.id !== commentAgent?.id;
+    // (liveMention is this render's parse of the same text.)
+    const mentionHandsOver =
+      !!liveMention && liveMention.id !== commentAgent?.id;
     create.mutate(
       { taskId, text: trimmed },
       {

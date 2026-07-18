@@ -26,9 +26,11 @@ import * as agentTaskService from "../services/agent-task";
 import * as projectService from "../services/project";
 import * as taskService from "../services/task";
 import { purgeAgentArtifacts } from "../lib/purge-artifacts";
+import { getComment } from "../services/comment";
 import { abortActiveTasksForTask } from "../services/task-workflow";
 import {
   BRIEF_WORKSPACE_SUFFIX,
+  commentTriggeredBrief,
   startAgentExecutionRun,
 } from "../services/agent-dispatch";
 
@@ -284,7 +286,11 @@ agentsRouter.post("/:agentId/run", (c) =>
     // comment thread, so no extra plumbing — just tell the agent
     // where to look.
     const brief = triggerCommentId
-      ? `The user just left a new comment on task ${taskId}. Read it via task_view (returns recent comments) and respond.${BRIEF_WORKSPACE_SUFFIX}`
+      ? commentTriggeredBrief({
+          taskId,
+          trigger: "comment",
+          text: (await getComment(db, triggerCommentId))?.text ?? null,
+        })
       : `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria.${BRIEF_WORKSPACE_SUFFIX}`;
 
     let result;

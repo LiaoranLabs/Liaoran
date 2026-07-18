@@ -26,6 +26,8 @@ import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentReviewService from "../services/agent-review";
 import * as projectWorkspaceService from "../services/project-workspace";
+import { commentTriggeredBrief } from "../services/agent-dispatch";
+import { getComment } from "../services/comment";
 import * as taskService from "../services/task";
 import * as taskWorkflowService from "../services/task-workflow";
 import {
@@ -317,7 +319,11 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, result.taskId);
     const brief = triggerCommentId
-      ? `The user just left a new comment on task ${taskId}. Read it via task_view (returns recent comments) and respond. Continue the existing Liaoran task activity instead of starting a separate plan.`
+      ? `${commentTriggeredBrief({
+          taskId,
+          trigger: "comment",
+          text: (await getComment(db, triggerCommentId))?.text ?? null,
+        })} Continue the existing Liaoran task activity instead of starting a separate plan.`
       : `Triage task ${taskId}.`;
     await stub.startTask({
       dispatchId: triggerCommentId ?? undefined,

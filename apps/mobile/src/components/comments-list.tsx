@@ -350,14 +350,7 @@ export function CommentsList({ task }: CommentsListProps) {
             disabled={submitDisabled}
             accessibilityRole="button"
             accessibilityState={{ disabled: submitDisabled, busy: create.isPending }}
-            accessibilityLabel={
-              canTrigger
-                ? t("task.detail.postAndRun").replace(
-                    "{name}",
-                    commentAgentDisplayName,
-                  )
-                : t("task.detail.post")
-            }
+            accessibilityLabel={t("task.detail.post")}
             className="min-h-10 shrink-0 flex-row items-center rounded-full border border-primary/40 bg-primary px-3.5 py-2 active:opacity-80"
             style={{ opacity: submitDisabled ? 0.45 : 1 }}
           >

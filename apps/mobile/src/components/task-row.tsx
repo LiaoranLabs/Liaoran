@@ -71,10 +71,7 @@ import {
 } from "../styles/themes/classes";
 import { InlineMarkdown } from "./inline-markdown";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
-import {
-  RUN_INDICATOR_ICONS,
-  RUN_INDICATOR_TONES,
-} from "./agent-run-indicator";
+import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
 import { REORDER_PICKUP_LONG_PRESS_MS } from "./reorderable-task-common";
 import { Icon as UiIcon } from "./ui/icon";
 import {
@@ -1183,7 +1180,7 @@ export function TaskRow({
               (() => {
                 const pill = agentPillFor(activeAgentTask.status);
                 if (!pill) return null;
-                const tone = RUN_INDICATOR_TONES[pill.tone];
+                const tone = TONE_CLASSES[pill.tone];
                 return (
                   <View
                     className={cn(

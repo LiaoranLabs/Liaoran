@@ -10,6 +10,37 @@ import { queueAgentTaskForTask } from "./task-workflow";
 export const BRIEF_WORKSPACE_SUFFIX =
   " The project workspace (if any) is already mounted as your file workspace.";
 
+const BRIEF_COMMENT_MAX_CHARS = 2000;
+
+/** Brief for a comment-triggered dispatch, with the triggering comment
+ * QUOTED INLINE: the terminal transcript then shows what woke the run,
+ * and the agent can respond without a task_view round-trip first.
+ * Pure — callers pass the comment text they already hold (null falls
+ * back to the point-at-task_view wording). */
+export function commentTriggeredBrief(params: {
+  taskId: string;
+  /** "mention": the comment @-mentioned this agent (hand-over). */
+  trigger: "comment" | "mention";
+  text: string | null;
+}): string {
+  const lead =
+    params.trigger === "mention"
+      ? `The user just mentioned you in a comment on task ${params.taskId}`
+      : `The user just left a new comment on task ${params.taskId}`;
+  const text = params.text?.trim();
+  if (!text) {
+    return `${lead}. Read it via task_view (returns recent comments) and respond.${BRIEF_WORKSPACE_SUFFIX}`;
+  }
+  const quoted =
+    text.length > BRIEF_COMMENT_MAX_CHARS
+      ? `${text.slice(0, BRIEF_COMMENT_MAX_CHARS)}…`
+      : text;
+  // The <user_comment> block is a display contract: terminals render
+  // ONLY its contents as the user bubble (userBubbleDisplayText in
+  // @liaoran/shared) — the envelope text is for the model.
+  return `${lead}:\n\n<user_comment>\n${quoted}\n</user_comment>\n\nRespond via task_comment; earlier context is available through task_view.${BRIEF_WORKSPACE_SUFFIX}`;
+}
+
 export type AgentRunDispatchResult =
   | { ok: true; agentTaskId: string }
   | { ok: false; reason: string; message: string };
