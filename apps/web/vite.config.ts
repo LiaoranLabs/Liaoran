@@ -3,7 +3,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import svgr from "vite-plugin-svgr";
 import tsconfigPaths from "vite-tsconfig-paths";
-import webPackage from "./package.json";
+// The displayed app version has a single source: the monorepo root
+// package.json (mobile's app.config.js reads the same file).
+import rootPackage from "../../package.json";
 
 const crossOriginIsolationHeaders = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -12,7 +14,7 @@ const crossOriginIsolationHeaders = {
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(webPackage.version),
+    __APP_VERSION__: JSON.stringify(rootPackage.version),
   },
   plugins: [
     react(),

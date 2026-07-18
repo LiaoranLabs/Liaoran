@@ -12,7 +12,10 @@ module.exports = {
   expo: {
     name: "Liaoran",
     slug: "liaoran",
-    version: "0.1.0",
+    // Single version source: the monorepo root package.json (web's
+    // vite.config.ts reads the same file). Baked into native builds at
+    // eas build time; OTA/JS updates don't change nativeAppVersion.
+    version: require("../../package.json").version,
     orientation: "portrait",
     icon: path.join(__dirname, "assets/icon.png"),
     userInterfaceStyle: "automatic",
