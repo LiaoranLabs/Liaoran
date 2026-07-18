@@ -5,6 +5,7 @@ import {
 } from "@liaoran/shared";
 import {
   getAgentDisplayName,
+  getAgentRunDisplayName,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
@@ -16,7 +17,16 @@ import {
   type ComposerTrigger,
 } from "@liaoran/shared/util/composer-triggers";
 import { router } from "expo-router";
-import { Bot, Send, SquareSlash } from "lucide-react-native";
+import {
+  Bot,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Send,
+  SquareSlash,
+  Terminal as TerminalIcon,
+  XCircle,
+} from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -41,8 +51,14 @@ import { useI18n } from "../lib/i18n";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
 
+// Collapsed threads show only this many trailing timeline items.
+const TIMELINE_VISIBLE_TAIL = 10;
+
 interface CommentsListProps {
   task: Task;
+  /** Page-scroll jumps supplied by the owner of the ScrollView. */
+  onJumpToLatest?: () => void;
+  onJumpToTop?: () => void;
 }
 
 function timeAgo(d: Date): string {
@@ -87,7 +103,11 @@ function openAgentTerminal(agentTaskId: string) {
   });
 }
 
-export function CommentsList({ task }: CommentsListProps) {
+export function CommentsList({
+  task,
+  onJumpToLatest,
+  onJumpToTop,
+}: CommentsListProps) {
   const taskId = task.id;
   const { t } = useI18n();
   // useComments hydrates local comments on mount via the provider's
@@ -135,6 +155,77 @@ export function CommentsList({ task }: CommentsListProps) {
     );
   }, [trigger, suggestionSources]);
 
+  // Activity feed: comments and run lifecycle events interleaved
+  // chronologically (derived from agent_tasks timestamps — no extra
+  // storage; superseded rows stay hidden). Mirrors web.
+  type TimelineItem =
+    | { type: "comment"; key: string; ts: number; comment: CommentWithAuthor }
+    | {
+        type: "event";
+        key: string;
+        ts: number;
+        runId: string;
+        icon: "started" | "completed" | "failed";
+        label: string;
+      };
+  const timeline = useMemo((): TimelineItem[] => {
+    const items: TimelineItem[] = (comments ?? []).map(
+      (c: CommentWithAuthor) => ({
+        type: "comment",
+        key: `c:${c.id}`,
+        ts: new Date(c.createdAt).getTime(),
+        comment: c,
+      }),
+    );
+    for (const row of agentTasks) {
+      if (row.kind === "agent-chat") continue;
+      const agent = agents.find((a) => a.id === row.agentId);
+      const name = getAgentRunDisplayName(
+        row,
+        agent,
+        t("brand.agentName"),
+        row.kind,
+      );
+      if (row.startedAt) {
+        items.push({
+          type: "event",
+          key: `e:${row.id}:start:${row.startedAt}`,
+          ts: new Date(row.startedAt).getTime(),
+          runId: row.id,
+          icon: "started",
+          label: t("task.detail.timeline.runStarted").replace("{name}", name),
+        });
+      }
+      if (
+        row.completedAt &&
+        (row.status === "completed" || row.status === "failed")
+      ) {
+        items.push({
+          type: "event",
+          key: `e:${row.id}:end:${row.completedAt}`,
+          ts: new Date(row.completedAt).getTime(),
+          runId: row.id,
+          icon: row.status === "completed" ? "completed" : "failed",
+          label: t(
+            row.status === "completed"
+              ? "task.detail.timeline.runCompleted"
+              : "task.detail.timeline.runFailed",
+          ).replace("{name}", name),
+        });
+      }
+    }
+    return items.sort((a, b) => a.ts - b.ts);
+  }, [comments, agentTasks, agents, t]);
+
+  // Long threads collapse to the recent tail — conversation stays
+  // anchored at the composer; one tap restores the full history.
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const visibleTimeline = historyExpanded
+    ? timeline
+    : timeline.slice(-TIMELINE_VISIBLE_TAIL);
+  const hiddenCount = timeline.length - visibleTimeline.length;
+  const isLongThread = timeline.length > TIMELINE_VISIBLE_TAIL;
+
   function refreshTrigger(text: string) {
     const next = detectComposerTrigger(text, cursorRef.current);
     setTrigger((prev) =>
@@ -176,16 +267,24 @@ export function CommentsList({ task }: CommentsListProps) {
   const submitDisabled =
     !draft.trim() || create.isPending || agentActionPending;
 
+  // Live composer preview: what will happen when this text posts. A
+  // mention of another agent means a server-side hand-over.
+  const liveMention = findMentionedAgent(draft, runnableAgents);
+  const mentionHandsOver =
+    !!liveMention && liveMention.id !== commentAgent?.id;
+  const composerHint = mentionHandsOver
+    ? t("task.detail.composer.handOver").replace("{name}", liveMention.name)
+    : canTrigger
+      ? t("task.detail.commentWakesAgent").replace(
+          "{name}",
+          commentAgentDisplayName,
+        )
+      : null;
+
   function submitComment() {
     const trimmed = draft.trim();
     if (!trimmed || create.isPending || agentActionPending) return;
     Keyboard.dismiss();
-    // A mention of ANOTHER agent hands the task over server-side (the
-    // DO mention scan reassigns + dispatches); dispatching the current
-    // assignee here would occupy the task's single active-run slot and
-    // make that hand-over bounce.
-    const mentioned = findMentionedAgent(trimmed, runnableAgents);
-    const mentionHandsOver = !!mentioned && mentioned.id !== commentAgent?.id;
     create.mutate(
       { taskId, text: trimmed },
       {
@@ -239,15 +338,86 @@ export function CommentsList({ task }: CommentsListProps) {
 
   return (
     <View>
-      {!comments || comments.length === 0 ? (
+      {(hiddenCount > 0 || (isLongThread && onJumpToLatest)) && (
+        <View className="flex-row items-center justify-center gap-4 border-b border-border/40 px-4 py-2">
+          {hiddenCount > 0 && (
+            <Pressable
+              onPress={() => setHistoryExpanded(true)}
+              hitSlop={8}
+              className="flex-row items-center gap-1 active:opacity-70"
+            >
+              <Text className="text-muted-foreground text-xs">
+                {t("task.detail.timeline.showEarlier").replace(
+                  "{count}",
+                  String(hiddenCount),
+                )}
+              </Text>
+            </Pressable>
+          )}
+          {isLongThread && onJumpToLatest && (
+            <Pressable
+              onPress={onJumpToLatest}
+              hitSlop={8}
+              className="flex-row items-center gap-1 active:opacity-70"
+            >
+              <UiIcon
+                as={ChevronDown}
+                className="text-muted-foreground"
+                size={12}
+              />
+              <Text className="text-muted-foreground text-xs">
+                {t("terminal.jumpToLatest")}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {timeline.length === 0 ? (
         <View className="px-4 py-3.5 border-b border-border">
           <Text className="text-muted-foreground text-base">
             {t("task.detail.noComments")}
           </Text>
         </View>
       ) : (
-        comments.map((c: CommentWithAuthor) => (
-          <View key={c.id} className="px-4 py-3.5 border-b border-border">
+        visibleTimeline.map((item) => {
+          if (item.type === "event") {
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() =>
+                  router.push({
+                    pathname: "/agents/tasks/[agentTaskId]/terminal",
+                    params: { agentTaskId: item.runId },
+                  })
+                }
+                className="flex-row items-center justify-center gap-1.5 border-b border-border/40 px-4 py-1.5 active:opacity-70"
+              >
+                <UiIcon
+                  as={
+                    item.icon === "failed"
+                      ? XCircle
+                      : item.icon === "completed"
+                        ? CheckCircle2
+                        : TerminalIcon
+                  }
+                  className={
+                    item.icon === "failed"
+                      ? "text-destructive"
+                      : item.icon === "completed"
+                        ? "text-success-solid"
+                        : "text-muted-foreground"
+                  }
+                  size={12}
+                />
+                <Text className="text-muted-foreground text-xs">
+                  {item.label} · {timeAgo(new Date(item.ts))}
+                </Text>
+              </Pressable>
+            );
+          }
+          const c = item.comment;
+          return (
+          <View key={item.key} className="px-4 py-3.5 border-b border-border">
             <View className="flex-row items-baseline gap-2 mb-1.5">
               <Text className="text-foreground text-base font-medium">
                 {c.author?.isBot && c.author?.name
@@ -272,7 +442,8 @@ export function CommentsList({ task }: CommentsListProps) {
               <Text className="text-foreground text-base leading-6">{c.text}</Text>
             )}
           </View>
-        ))
+          );
+        })
       )}
 
       <View className="px-4 py-3.5 border-b border-border">
@@ -332,15 +503,12 @@ export function CommentsList({ task }: CommentsListProps) {
           }}
         />
         <View className="mt-2 flex-row items-center justify-between gap-3">
-          {canTrigger ? (
+          {composerHint ? (
             <Text
               className="text-muted-foreground text-xs flex-1"
               numberOfLines={2}
             >
-              {t("task.detail.commentWakesAgent").replace(
-                "{name}",
-                commentAgentDisplayName,
-              )}
+              {composerHint}
             </Text>
           ) : (
             <View className="flex-1" />
@@ -367,6 +535,18 @@ export function CommentsList({ task }: CommentsListProps) {
             </Text>
           </Pressable>
         </View>
+        {isLongThread && onJumpToTop && (
+          <Pressable
+            onPress={onJumpToTop}
+            hitSlop={8}
+            className="mt-2 flex-row items-center justify-center gap-1 active:opacity-70"
+          >
+            <UiIcon as={ChevronUp} className="text-muted-foreground" size={12} />
+            <Text className="text-muted-foreground text-xs">
+              {t("task.detail.timeline.backToTop")}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );

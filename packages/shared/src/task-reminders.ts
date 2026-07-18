@@ -1,4 +1,13 @@
 import { DAY_MS } from "./constants.ts";
+
+/**
+ * A reminder whose trigger just passed is still DELIVERABLE for this
+ * long: the fire path delivers late-but-graced reminders, and the
+ * reconcile path must keep (not delete) not-yet-fired entries inside
+ * the same window — otherwise any task write racing the alarm erases a
+ * pending reminder forever. Beyond the grace it's stale residue.
+ */
+export const REMINDER_DELIVERY_GRACE_MS = 60 * 60 * 1000;
 import type { Task, TaskStatus } from "./schemas/index";
 
 export const TASK_REMINDER_CHANNEL_ID = "task-reminders";
@@ -55,27 +64,18 @@ function isEndOfDaySentinel(date: Date): boolean {
 }
 
 function isDateOnlyValue(date: Date): boolean {
-  // Date-only values come from two paths: picker chips use end-of-day,
-  // while quick-add parser output can arrive at local midnight.
-  const isParserDateOnly =
-    (date.getHours() === 0 &&
-      date.getMinutes() === 0 &&
-      date.getSeconds() === 0 &&
-      date.getMilliseconds() === 0) ||
-    (date.getUTCHours() === 0 &&
-      date.getUTCMinutes() === 0 &&
-      date.getUTCSeconds() === 0 &&
-      date.getUTCMilliseconds() === 0);
-  return isEndOfDaySentinel(date) || isParserDateOnly;
+  // The end-of-day sentinel is the ONE canonical date-only shape
+  // (pickers, quick-add parser, and the agent tool all emit it). A
+  // midnight heuristic is forbidden here: 08:00 UTC+8 IS 00:00 UTC,
+  // and the old UTC-midnight check silently ate those reminders.
+  return isEndOfDaySentinel(date);
 }
 
 /** Start of the due day for a date-only value, computed in the
  * CLIENT's timezone without knowing it: the end-of-day sentinel is one
  * tick short of the next local midnight, so completing that tick and
- * subtracting a day lands exactly on the due day's local 00:00:00.
- * Midnight-shaped values already are the day start. */
+ * subtracting a day lands exactly on the due day's local 00:00:00. */
 function dateOnlyDayStart(date: Date): Date {
-  if (!isEndOfDaySentinel(date)) return date;
   const tickToNextMidnightMs = date.getMilliseconds() === 999 ? 1 : 1000;
   return new Date(date.getTime() + tickToNextMidnightMs - DAY_MS);
 }
@@ -120,7 +120,12 @@ export function buildTaskReminderRequests({
       triggerAt = dateOnlyDayStart(triggerAt);
       dispatchOnly = true;
     }
-    if (futureOnly && triggerAt.getTime() <= now.getTime()) continue;
+    if (
+      futureOnly &&
+      triggerAt.getTime() <= now.getTime() - REMINDER_DELIVERY_GRACE_MS
+    ) {
+      continue;
+    }
     out.push({
       taskId: task.id,
       title: task.title,

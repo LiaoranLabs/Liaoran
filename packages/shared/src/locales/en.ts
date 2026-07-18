@@ -966,6 +966,8 @@ export const en: TranslationDictionary = {
   "task.detail.timeline.runStarted": "{name} started working",
   "task.detail.timeline.runCompleted": "{name} finished a run",
   "task.detail.timeline.runFailed": "{name}'s run failed",
+  "task.detail.timeline.showEarlier": "Show {count} earlier",
+  "task.detail.timeline.backToTop": "Back to top",
   "task.detail.composer.handOver": "Posting hands this task to {name}.",
   "task.detail.agent.assign": "Assign agent",
   "task.detail.agent.run": "Run",

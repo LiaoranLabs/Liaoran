@@ -28,8 +28,10 @@ function expectLocalDate(
   expect(actual.getDate()).toBe(expected.day);
   expect(actual.getHours()).toBe(expected.hour);
   expect(actual.getMinutes()).toBe(expected.minute ?? 0);
-  expect(actual.getSeconds()).toBe(0);
-  expect(actual.getMilliseconds()).toBe(0);
+  // Date-only parses carry the end-of-day sentinel (23:59:59.999).
+  const isDateOnlySentinel = expected.hour === 23 && expected.minute === 59;
+  expect(actual.getSeconds()).toBe(isDateOnlySentinel ? 59 : 0);
+  expect(actual.getMilliseconds()).toBe(isDateOnlySentinel ? 999 : 0);
 }
 
 // Stable reference date so chrono's "tomorrow" / "明天" land on a known
@@ -114,7 +116,7 @@ describe("parseTaskInput — English dates", () => {
   it("zeros the time when no time was given", () => {
     const out = summary("Plan trip in 3 weeks");
     expect(out.title).toBe("Plan trip in 3 weeks");
-    expectLocalDate(out.due, { year: 2026, month: 6, day: 9, hour: 0 });
+    expectLocalDate(out.due, { year: 2026, month: 6, day: 9, hour: 23, minute: 59 });
   });
 
   it("keeps leading date prepositions in the title", () => {
@@ -186,7 +188,7 @@ describe("parseTaskInput — Chinese", () => {
     expect(out.labelNames).toEqual(["购物"]);
     expect(out.contextNames).toEqual(["超市"]);
     expect(out.priority).toBe("urgent");
-    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 0 });
+    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 23, minute: 59 });
   });
 
   it("supports Chinese label/context names alongside hash/at", () => {
@@ -248,7 +250,7 @@ describe("parseTaskInput — +project", () => {
     expect(out.projectName).toBe("Work");
     // The project name stays in the title — only the marker is stripped.
     expect(out.title).toBe("Work meeting tomorrow");
-    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 0 });
+    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 23, minute: 59 });
   });
 
   it("emits a project token whose display is the bare name", () => {
@@ -361,7 +363,7 @@ describe("parseTaskInput — fuzzy project match", () => {
     expect(out.projectName).toBe("Work");
     expect(out.priority).toBe("urgent");
     expect(out.labelNames).toEqual(["release"]);
-    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 0 });
+    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 23, minute: 59 });
     expect(out.title).toBe("ship the Work doc tomorrow");
   });
 });

@@ -938,6 +938,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.timeline.runStarted": "{name} 开始处理",
   "task.detail.timeline.runCompleted": "{name} 完成了一次运行",
   "task.detail.timeline.runFailed": "{name} 的运行失败了",
+  "task.detail.timeline.showEarlier": "展开更早的 {count} 条",
+  "task.detail.timeline.backToTop": "回到顶部",
   "task.detail.composer.handOver": "发送后将把任务移交给 {name}。",
   "task.detail.agent.assign": "指派 agent",
   "task.detail.agent.run": "运行",

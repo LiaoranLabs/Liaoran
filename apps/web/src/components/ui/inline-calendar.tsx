@@ -13,7 +13,7 @@ import {
   isHourlyRecurrence,
   type TaskRecurrence,
 } from "@liaoran/shared";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -104,6 +104,19 @@ interface TimeFieldsProps {
 function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
   const hourInputRef = useRef<HTMLInputElement>(null);
   const minuteInputRef = useRef<HTMLInputElement>(null);
+  // Edits accumulate locally and commit ONCE when focus leaves the
+  // whole time group — committing per keystroke pushed a sync write
+  // for every digit typed.
+  const [draft, setDraft] = useState({ hours, minutes });
+  useEffect(() => {
+    setDraft({ hours, minutes });
+  }, [hours, minutes]);
+
+  function commitDraft(next = draft) {
+    if (next.hours !== hours || next.minutes !== minutes) {
+      onChange(next.hours, next.minutes);
+    }
+  }
 
   function focusMinuteInput() {
     minuteInputRef.current?.focus();
@@ -112,12 +125,12 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
 
   function pickHour(next: number | null) {
     if (!validTimePart(next, 23)) return;
-    onChange(next, minutes);
+    setDraft((d) => ({ ...d, hours: next }));
   }
 
   function pickMinute(next: number | null) {
     if (!validTimePart(next, 59)) return;
-    onChange(hours, next);
+    setDraft((d) => ({ ...d, minutes: next }));
   }
 
   function splitPastedTime(text: string) {
@@ -128,7 +141,7 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
     if (!validTimePart(nextHours, 23) || !validTimePart(nextMinutes, 59)) {
       return false;
     }
-    onChange(nextHours, nextMinutes);
+    setDraft({ hours: nextHours, minutes: nextMinutes });
     requestAnimationFrame(focusMinuteInput);
     return true;
   }
@@ -146,9 +159,18 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
   }
 
   return (
-    <div className="flex h-full items-center rounded-md border border-input bg-background/60 px-1 text-xs tabular-nums text-foreground">
+    <div
+      className="flex h-full items-center rounded-md border border-input bg-background/60 px-1 text-xs tabular-nums text-foreground"
+      onBlur={(e) => {
+        // Commit only when focus leaves the hour+minute group entirely
+        // (moving between the two fields is still editing).
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          commitDraft();
+        }
+      }}
+    >
       <NumberField.Root
-        value={hours}
+        value={draft.hours}
         min={0}
         max={23}
         step={1}
@@ -175,7 +197,7 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
       </NumberField.Root>
       <span className="px-0.5 text-muted-foreground">:</span>
       <NumberField.Root
-        value={minutes}
+        value={draft.minutes}
         min={0}
         max={59}
         step={1}

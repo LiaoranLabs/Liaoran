@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import { parseDueDateInput } from "../src/lib/agent-tools/due-date-input";
 
 describe("agent tool due date input", () => {
-  it("keeps date-only values at local midnight (never auto-runs)", () => {
+  it("emits the end-of-day sentinel for date-only values", () => {
     const result = parseDueDateInput("2026-08-01");
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.date.getHours()).toBe(0);
-      expect(result.date.getMinutes()).toBe(0);
+      expect(result.date.getHours()).toBe(23);
+      expect(result.date.getMinutes()).toBe(59);
+      expect(result.date.getSeconds()).toBe(59);
+      expect(result.date.getMilliseconds()).toBe(999);
     }
   });
 

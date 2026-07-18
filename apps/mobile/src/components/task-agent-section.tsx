@@ -1,13 +1,14 @@
 import {
   AGENT_TASK_STATUS_LABEL_KEYS,
   agentRunAwaitsComment,
+  formatLocalDateTime,
+  formatRecurrenceLabel,
   isActiveAgentTaskStatus,
   isAwaitingReviewTask,
   type Task,
 } from "@liaoran/shared";
 import {
   getAgentDisplayName,
-  getAgentRunDisplayName,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
@@ -15,11 +16,11 @@ import {
   CheckCircle2,
   MessageCircle,
   Play,
+  RotateCw,
   Square,
   XCircle,
   type LucideIcon,
 } from "lucide-react-native";
-import { useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Icon as UiIcon } from "./ui/icon";
 import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
@@ -83,7 +84,15 @@ function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
  * Mirrors web's AgentActivityBanner — but doubles as the run trigger,
  * since mobile doesn't auto-dispatch on comment submit yet.
  */
-export function AgentActivityBanner({ task }: { task: Task }) {
+export function AgentActivityBanner({
+  task,
+  onReplyPress,
+}: {
+  task: Task;
+  /** Discussion states jump here (the comment composer) — that's
+   * where the reply actually goes; other states open the terminal. */
+  onReplyPress?: () => void;
+}) {
   const { t } = useI18n();
   const { data: rows = [] } = useAgentTasks(task.id);
   const { data: agents = [] } = useAgents();
@@ -123,7 +132,9 @@ export function AgentActivityBanner({ task }: { task: Task }) {
       });
     return (
       <Pressable
-        onPress={openTerminal}
+        onPress={
+          isDiscussion && onReplyPress ? onReplyPress : openTerminal
+        }
         className={cn(
           "mx-4 mt-3 flex-row items-center rounded-md border px-3.5 py-3 active:opacity-80",
           isDiscussion
@@ -146,7 +157,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
               : "Agent"} · {t(AGENT_TASK_STATUS_LABEL_KEYS[active.status])}
           </Text>
           <Text className="text-muted-foreground text-sm">
-            started {relativeTime(startedAt)}
+            {relativeTime(startedAt)}
           </Text>
         </View>
         <Pressable
@@ -224,13 +235,8 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           <UiIcon as={Play} className="text-primary" size={16} />
         )}
         <Text className="text-primary text-base font-medium ml-2">
-          Run @{assigneeDisplayName}
+          {t("task.detail.agent.run")} @{assigneeDisplayName}
         </Text>
-        {!agentBound && (
-          <Text className="text-muted-foreground text-sm ml-2">
-            (server AI unavailable)
-          </Text>
-        )}
       </Pressable>
     );
   }
@@ -239,75 +245,70 @@ export function AgentActivityBanner({ task }: { task: Task }) {
 }
 
 /**
- * Run history for a task — newest first. Mirrors web's AgentRunsSection.
- * Tapping a row is currently a no-op; the terminal/transcript phase
- * will wire row press to open the live transcript drawer.
+ * Slim automation strip for agent-assigned scheduled tasks — cadence,
+ * next run time, last outcome. Mirrors web's TaskAutomationLine.
  */
-export function AgentRunsList({ task }: { task: Task }) {
-  const { data: rows = [] } = useAgentTasks(task.id);
+export function TaskAutomationLine({ task }: { task: Task }) {
+  const { t, locale } = useI18n();
+  void locale;
   const { data: agents = [] } = useAgents();
-  const { t } = useI18n();
+  const { data: rows = [] } = useAgentTasks(task.id);
 
-  const sorted = useMemo(
-    () =>
-      [...rows].sort((a, b) => {
-        if (a.createdAt < b.createdAt) return 1;
-        if (a.createdAt > b.createdAt) return -1;
-        return 0;
-      }),
-    [rows],
-  );
+  const assignee = task.assigneeId
+    ? agents.find((a) => a.id === task.assigneeId)
+    : undefined;
+  if (!assignee?.botConfig || !task.dueDate) return null;
 
-  if (sorted.length === 0) return null;
+  const lastRun = [...rows]
+    .filter(
+      (r) =>
+        r.kind !== "agent-chat" &&
+        (r.status === "completed" || r.status === "failed") &&
+        r.completedAt,
+    )
+    .sort((a, b) => (a.completedAt! < b.completedAt! ? 1 : -1))[0];
+  const recurrenceLabel = task.recurrence
+    ? formatRecurrenceLabel(task.recurrence, t)
+    : null;
 
   return (
-    <View>
-      <View className="px-4 py-2.5 border-b border-border">
-        <Text className="text-muted-foreground text-base">Agent runs</Text>
+    <View className="mx-4 mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1">
+      <View className="flex-row items-center gap-1.5">
+        <UiIcon as={RotateCw} className="text-muted-foreground" size={12} />
+        <Text className="text-muted-foreground text-xs">
+          {recurrenceLabel ? `${recurrenceLabel} · ` : ""}
+          {t("task.detail.agent.nextRun")}{" "}
+          {formatLocalDateTime(new Date(task.dueDate))}
+        </Text>
       </View>
-      {sorted.map((row) => {
-        const agent = agents.find((a) => a.id === row.agentId);
-        const name = getAgentRunDisplayName(
-          row,
-          agent,
-          t("brand.agentName"),
-          row.kind,
-        );
-        const badge = runStatusBadge(row.status);
-        // Only actively-running work animates — queued/waiting states
-        // hold still (the shared indicator contract).
-        const isAnimating = agentRunIndicator(row.status)?.spin ?? false;
-        const when = row.startedAt ?? row.createdAt;
-        return (
-          <Pressable
-            key={row.id}
-            onPress={() =>
-              router.push({
-                pathname: "/agents/tasks/[agentTaskId]/terminal",
-                params: { agentTaskId: row.id },
-              })
+      {lastRun && (
+        <Pressable
+          onPress={() =>
+            router.push({
+              pathname: "/agents/tasks/[agentTaskId]/terminal",
+              params: { agentTaskId: lastRun.id },
+            })
+          }
+          hitSlop={8}
+          className="flex-row items-center gap-1"
+        >
+          <Text className="text-muted-foreground text-xs">
+            {t("task.detail.agent.lastRun")}
+          </Text>
+          <UiIcon
+            as={lastRun.status === "completed" ? CheckCircle2 : XCircle}
+            className={
+              lastRun.status === "completed"
+                ? "text-success-solid"
+                : "text-destructive"
             }
-            className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
-          >
-            {isAnimating ? (
-              <ActivityIndicator size="small" />
-            ) : (
-              <UiIcon as={badge.Icon} className={badge.classes.text} size={16} />
-            )}
-            <View className="flex-1 ml-3 min-w-0">
-              <Text className="text-foreground text-base" numberOfLines={1}>
-                {name}
-              </Text>
-              <Text
-                className="text-muted-foreground text-sm"
-                numberOfLines={1}
-              >
-                {t(AGENT_TASK_STATUS_LABEL_KEYS[row.status])} · {relativeTime(when)}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
+            size={12}
+          />
+          <Text className="text-muted-foreground text-xs">
+            {relativeTime(lastRun.completedAt)}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }

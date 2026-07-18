@@ -839,6 +839,16 @@ function TaskCommentsThread({ task }: { task: Task }) {
     return items.sort((a, b) => a.ts - b.ts);
   }, [comments, agentTasks, agents, t]);
 
+  // Long threads collapse to the recent tail — conversation stays
+  // anchored at the composer; one tap restores the full history.
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  useEffect(() => setHistoryExpanded(false), [taskId]);
+  const visibleTimeline = historyExpanded
+    ? timeline
+    : timeline.slice(-TIMELINE_VISIBLE_TAIL);
+  const hiddenCount = timeline.length - visibleTimeline.length;
+  const sectionRef = useRef<HTMLElement | null>(null);
+
   const agentActionPending = ask.isPending || runAgent.isPending;
   const commentAgentDisplayName = commentAgent
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
@@ -916,15 +926,40 @@ function TaskCommentsThread({ task }: { task: Task }) {
   }
 
   return (
-    <section className="rounded-xl border border-border bg-card/30 p-4">
-      <SectionHeader title={t("task.detail.activity")} />
+    <section
+      ref={sectionRef}
+      className="rounded-xl border border-border bg-card/30 p-4"
+    >
+      <SectionHeader title={t("task.detail.activity")}>
+        {timeline.length > TIMELINE_VISIBLE_TAIL && (
+          <button
+            type="button"
+            onClick={focusTaskComposer}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ChevronDown className="size-3" />
+            {t("terminal.jumpToLatest")}
+          </button>
+        )}
+      </SectionHeader>
       <div className="flex flex-col gap-2">
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setHistoryExpanded(true)}
+            className="rounded-md border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+          >
+            {interp(t("task.detail.timeline.showEarlier"), {
+              count: hiddenCount,
+            })}
+          </button>
+        )}
         {timeline.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             {t("task.detail.noComments")}
           </p>
         ) : (
-          timeline.map((item) => {
+          visibleTimeline.map((item) => {
             if (item.type === "event") {
               return (
                 <button
@@ -1056,6 +1091,21 @@ function TaskCommentsThread({ task }: { task: Task }) {
             {t("task.detail.post")}
           </Button>
         </div>
+        {timeline.length > TIMELINE_VISIBLE_TAIL && (
+          <button
+            type="button"
+            onClick={() =>
+              sectionRef.current?.scrollIntoView({
+                block: "start",
+                behavior: "smooth",
+              })
+            }
+            className="self-center inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ChevronUp className="size-3" />
+            {t("task.detail.timeline.backToTop")}
+          </button>
+        )}
       </div>
     </section>
   );
@@ -1369,6 +1419,8 @@ function TaskAttachmentsSection({
 }
 
 const COMPOSER_TEXTAREA_ID = "task-comment-composer";
+// Collapsed threads show only this many trailing timeline items.
+const TIMELINE_VISIBLE_TAIL = 10;
 
 function focusTaskComposer() {
   const el = document.getElementById(COMPOSER_TEXTAREA_ID);

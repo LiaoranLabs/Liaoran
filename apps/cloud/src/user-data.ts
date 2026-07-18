@@ -3,6 +3,7 @@ import {
   buildTaskReminderRequests,
   DAY_MS,
   EntityPushRequestSchema,
+  REMINDER_DELIVERY_GRACE_MS,
   LOCAL_DB_SCHEMA_VERSION,
   SYNC_UPGRADE_REQUIRED_STATUS,
   type SyncEntityRef,
@@ -45,12 +46,6 @@ const REMINDER_SOURCES = ["dueDate"] as const;
 // brake for agents that keep scheduling themselves work; dispatches
 // past the cap (or failed ones) fall back to a normal push reminder so
 // the human hears about the task either way.
-// A reminder firing this long after its trigger time is stale residue
-// (a DO that sat idle with old entries, an alarm from the pre-fix
-// era), not a delivery: drop it instead of pushing/dispatching an
-// expired reminder. Normal alarm latency is seconds-to-minutes, so an
-// hour of grace never eats a real firing.
-const REMINDER_STALE_AFTER_MS = 60 * 60 * 1000;
 const AGENT_AUTO_RUN_COUNT_PREFIX = "agentAutoRun:";
 const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
 // Sized for sub-daily interval recurrences (a 15-minute monitor is 96
@@ -116,6 +111,18 @@ interface UserDataFetchRoute {
 
 function reminderKey(source: TaskReminderSource, taskId: string): string {
   return `reminder:${source}:${taskId}`;
+}
+
+/** Marker for a trigger instant this DO already handled (delivered,
+ * dispatched, or dropped as stale). The reconcile grace keeps
+ * past-but-deliverable triggers alive, so without this a task write
+ * minutes after a firing would re-create the entry and fire it twice.
+ * One key per (source, task); overwritten by newer trigger instants. */
+function reminderFiredKey(
+  source: TaskReminderSource,
+  taskId: string,
+): string {
+  return `reminderFired:${source}:${taskId}`;
 }
 
 function pushReceiptKey(receiptId: string): string {
@@ -538,15 +545,21 @@ export class UserData extends DurableObject<Env> {
       const key = reminderKey(source, taskId);
       const reminder = desired.get(source);
       if (reminder) {
+        const triggerAt = reminder.triggerAt.toISOString();
+        const fired = await this.ctx.storage.get<string>(
+          reminderFiredKey(source, taskId),
+        );
+        if (fired === triggerAt) continue; // already handled this instant
         await this.ctx.storage.put(key, {
           taskId: reminder.taskId,
           title: reminder.title,
           source: reminder.source,
-          triggerAt: reminder.triggerAt.toISOString(),
+          triggerAt,
           ...(reminder.dispatchOnly ? { dispatchOnly: true } : {}),
         } satisfies StoredReminder);
       } else {
         await this.ctx.storage.delete(key);
+        await this.ctx.storage.delete(reminderFiredKey(source, taskId));
       }
     }
   }
@@ -980,6 +993,19 @@ export class UserData extends DurableObject<Env> {
     }
   }
 
+  /** Handle-and-forget a due reminder: remember the trigger instant
+   * (so the reconcile grace can't re-create and double-fire it) and
+   * drop the stored entry. */
+  private async consumeReminder(reminder: StoredReminder): Promise<void> {
+    await this.ctx.storage.put(
+      reminderFiredKey(reminder.source, reminder.taskId),
+      reminder.triggerAt,
+    );
+    await this.ctx.storage.delete(
+      reminderKey(reminder.source, reminder.taskId),
+    );
+  }
+
   private async fireDueReminders(now: Date): Promise<FireResult> {
     const userId = await this.ctx.storage.get<string>(REMINDER_USER_KEY);
     if (!userId) {
@@ -1036,14 +1062,13 @@ export class UserData extends DurableObject<Env> {
 
       // Expired: the due time passed long ago (entry survived from an
       // idle DO / older code) — delete without notifying or
-      // dispatching. See REMINDER_STALE_AFTER_MS.
+      // dispatching. Same window the reconcile path keeps deliverable
+      // entries for (REMINDER_DELIVERY_GRACE_MS).
       if (
         now.getTime() - new Date(reminder.triggerAt).getTime() >
-        REMINDER_STALE_AFTER_MS
+        REMINDER_DELIVERY_GRACE_MS
       ) {
-        await this.ctx.storage.delete(
-          reminderKey(reminder.source, reminder.taskId),
-        );
+        await this.consumeReminder(reminder);
         skipped++;
         continue;
       }
@@ -1061,9 +1086,7 @@ export class UserData extends DurableObject<Env> {
           now,
         }))
       ) {
-        await this.ctx.storage.delete(
-          reminderKey(reminder.source, reminder.taskId),
-        );
+        await this.consumeReminder(reminder);
         fired++;
         continue;
       }
@@ -1072,9 +1095,7 @@ export class UserData extends DurableObject<Env> {
       // never fall back to a push: the trigger time is the day's local
       // midnight, an hour no human reminder is allowed to fire at.
       if (reminder.dispatchOnly) {
-        await this.ctx.storage.delete(
-          reminderKey(reminder.source, reminder.taskId),
-        );
+        await this.consumeReminder(reminder);
         skipped++;
         continue;
       }
@@ -1085,7 +1106,7 @@ export class UserData extends DurableObject<Env> {
         source: request.source,
         triggerAt: reminder.triggerAt,
       });
-      await this.ctx.storage.delete(reminderKey(reminder.source, reminder.taskId));
+      await this.consumeReminder(reminder);
       fired++;
       pushFanouts.push({
         notification,

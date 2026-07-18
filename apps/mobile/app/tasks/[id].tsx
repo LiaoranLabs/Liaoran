@@ -42,7 +42,7 @@ import {
 } from "../../src/components/status-picker-sheet.helpers";
 import {
   AgentActivityBanner,
-  AgentRunsList,
+  TaskAutomationLine,
 } from "../../src/components/task-agent-section";
 import { LiaoranLogoIcon } from "../../src/components/auto-liaoran-badge";
 import {
@@ -168,6 +168,7 @@ export default function TaskDetail() {
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const descriptionRef = useRef<TextInput>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const { t, locale } = useI18n();
 
@@ -393,6 +394,7 @@ export default function TaskDetail() {
         </View>
 
         <KeyboardAwareScrollView
+          ref={scrollRef}
           bottomOffset={24}
           style={taskDetailStyles.fill}
           contentContainerStyle={taskDetailStyles.scrollContent}
@@ -462,7 +464,11 @@ export default function TaskDetail() {
             />
           )}
 
-          <AgentActivityBanner task={task} />
+          <AgentActivityBanner
+            task={task}
+            onReplyPress={() => scrollRef.current?.scrollToEnd({ animated: true })}
+          />
+          <TaskAutomationLine task={task} />
 
           <TaskMetaRows
             priority={task.priority ?? null}
@@ -579,12 +585,18 @@ export default function TaskDetail() {
 
           <TaskAttachmentsSection task={task} />
 
-          <AgentRunsList task={task} />
-
           <View className="px-4 py-2.5 border-b border-border">
-            <Text className="text-muted-foreground text-base">Comments</Text>
+            <Text className="text-muted-foreground text-base">
+              {t("task.detail.activity")}
+            </Text>
           </View>
-          <CommentsList task={task} />
+          <CommentsList
+            task={task}
+            onJumpToLatest={() => scrollRef.current?.scrollToEnd({ animated: true })}
+            onJumpToTop={() =>
+              scrollRef.current?.scrollTo({ y: 0, animated: true })
+            }
+          />
 
           <View className="h-12" />
         </KeyboardAwareScrollView>

@@ -492,6 +492,78 @@ describe("UserData task reminders", () => {
     });
   });
 
+  it("reminds at a UTC-midnight instant (08:00 UTC+8 is a real time, not date-only)", async () => {
+    const { db, stub } = await createUser();
+    // The classic Chinese-morning reminder: 08:00 UTC+8 == 00:00:00Z.
+    // The old midnight heuristic misread this as date-only and never
+    // scheduled it.
+    const task = await taskService.createTask(db, {
+      title: "Morning standup",
+      dueDate: new Date("2035-06-02T00:00:00.000Z"),
+    });
+
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      reminders: { taskId: string; triggerAt: string }[];
+    };
+    expect(state.reminders).toHaveLength(1);
+    expect(state.reminders[0]?.taskId).toBe(task.id);
+    expect(state.reminders[0]?.triggerAt).toBe("2035-06-02T00:00:00.000Z");
+  });
+
+  it("keeps a just-past unfired reminder deliverable through the grace window", async () => {
+    const { db, stub, userId } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Racing the alarm",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+
+    // A task write lands 5 minutes after the trigger, before the alarm
+    // ran. The reconcile must KEEP the pending entry (it is still
+    // deliverable), not erase it — that was the disappearing-reminder
+    // bug.
+    await postJson(stub, "/reminders/reconcile-task", {
+      userId,
+      task,
+      now: "2035-06-02T09:05:00.000Z",
+    });
+
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      reminders: { taskId: string; triggerAt: string }[];
+    };
+    expect(state.reminders).toHaveLength(1);
+    expect(state.reminders[0]?.triggerAt).toBe("2035-06-02T09:00:00.000Z");
+  });
+
+  it("never re-creates an already-fired trigger inside the grace window", async () => {
+    const { db, stub, userId } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Fired once",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T09:01:00.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    // A task write minutes later must not resurrect the delivered
+    // trigger (grace keeps past triggers alive; the fired marker is
+    // the double-fire guard).
+    await postJson(stub, "/reminders/reconcile-task", {
+      userId,
+      task,
+      now: "2035-06-02T09:05:00.000Z",
+    });
+    await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+      reminders: [],
+      alarm: null,
+    });
+    await expect(
+      listNotifications(db, { kind: "task_reminder", limit: 10 }),
+    ).resolves.toHaveLength(1);
+  });
+
   it("drops an expired reminder silently instead of firing it late", async () => {
     const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {

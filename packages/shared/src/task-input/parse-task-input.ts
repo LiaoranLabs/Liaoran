@@ -362,7 +362,11 @@ function findDate(input: string, refDate: Date): Match | null {
   if (lead) start = lead.index + lead[1].length;
   const hasExplicitTime = r.start.isCertain("hour");
   const date = r.start.date();
-  if (!hasExplicitTime) date.setHours(0, 0, 0, 0);
+  // Date-only canonical shape: the end-of-day sentinel (matches the
+  // picker chips). A local-midnight shape is indistinguishable from a
+  // deliberately picked 00:00 — and on the server the UTC-midnight
+  // check ate every 08:00 UTC+8 reminder.
+  if (!hasExplicitTime) date.setHours(23, 59, 59, 999);
   return {
     start,
     end,

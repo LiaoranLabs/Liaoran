@@ -397,10 +397,17 @@ function WebTimePicker({
     <View className="px-4 pb-3">
       <TextInput
         value={draft}
-        onChangeText={(next) => {
-          setDraft(next);
-          const selected = parseTimeInputValue(value, next);
-          if (selected) onChange({ type: "set" }, selected);
+        onChangeText={setDraft}
+        // Commit ONCE on unfocus — per-keystroke commits pushed a sync
+        // write for every intermediate valid string. Invalid input
+        // snaps back to the current value.
+        onBlur={() => {
+          const selected = parseTimeInputValue(value, draft);
+          if (selected) {
+            onChange({ type: "set" }, selected);
+          } else {
+            setDraft(formatTimeInputValue(value));
+          }
         }}
         placeholder="09:00"
         keyboardType="numbers-and-punctuation"

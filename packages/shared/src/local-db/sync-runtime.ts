@@ -39,6 +39,9 @@ export interface LocalFirstSyncRuntimeDeps {
   db: LocalDb;
   now?: () => number;
   random?: () => number;
+  /** Coalescing window for local-edit pushes (see LOCAL_PUSH_DELAY_MS).
+   * Tests pass 0 for immediate pushes. */
+  localPushDelayMs?: number;
 }
 
 type SyncStatusUpdate = Partial<Omit<SyncStatusSnapshot, "failedOps">>;
@@ -46,6 +49,13 @@ type SyncStatusUpdate = Partial<Omit<SyncStatusSnapshot, "failedOps">>;
 const MAX_PUSH_CHANGES = 10_000;
 const MAX_PUSH_BODY_BYTES = 1_000_000;
 const REQUEST_TIMEOUT_MS = 30_000;
+// Local edits land in sync_ops immediately but push on a short delay:
+// the outbox keeps one latest-state row per entity key, so every edit
+// inside the window merges into a single push instead of one request
+// per keystroke/toggle. The window is fixed from the FIRST unpushed
+// edit (not reset per edit) so continuous editing can't starve the
+// push. Pokes, manual drains, and retries still push immediately.
+const LOCAL_PUSH_DELAY_MS = 1_500;
 const INITIAL_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 
@@ -88,6 +98,7 @@ export function createLocalFirstSyncRuntime({
   db,
   now = () => Date.now(),
   random = Math.random,
+  localPushDelayMs = LOCAL_PUSH_DELAY_MS,
 }: LocalFirstSyncRuntimeDeps): LocalFirstSyncRuntime {
   const status = createSyncStatusStore();
   const refetchers = new Set<() => void | Promise<void>>();
@@ -98,6 +109,28 @@ export function createLocalFirstSyncRuntime({
   let rerunRequested = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let retryMs = INITIAL_RETRY_MS;
+  let localPushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearLocalPushTimer = (): void => {
+    if (localPushTimer) clearTimeout(localPushTimer);
+    localPushTimer = null;
+  };
+
+  /** Trailing-edge coalesced push for local edits. The first edit arms
+   * the timer; edits that follow ride the same window. */
+  const scheduleLocalPush = (): void => {
+    if (!started || status.getSnapshot().upgradeRequired) return;
+    if (localPushDelayMs <= 0) {
+      void requestReconciliation();
+      return;
+    }
+    if (localPushTimer) return;
+    localPushTimer = setTimeout(() => {
+      localPushTimer = null;
+      void requestReconciliation();
+    }, localPushDelayMs);
+    unrefTimer(localPushTimer);
+  };
 
   const localSyncStateSignature = (): string =>
     JSON.stringify({
@@ -522,10 +555,12 @@ export function createLocalFirstSyncRuntime({
       }
       updateStatus({ pendingCount: db.getPendingChanges().length });
       emitRefetch();
-      void requestReconciliation();
+      scheduleLocalPush();
       return pending.map((row) => row.change);
     },
     requestDrain() {
+      // Manual drains flush the coalescing window immediately.
+      clearLocalPushTimer();
       void requestReconciliation();
     },
     drain: requestReconciliation,
@@ -574,6 +609,7 @@ export function createLocalFirstSyncRuntime({
       requestToken += 1;
       rerunRequested = false;
       clearRetry();
+      clearLocalPushTimer();
       updateStatus({ isSyncing: false });
     },
     async clear() {

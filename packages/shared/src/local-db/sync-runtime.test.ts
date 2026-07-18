@@ -1096,3 +1096,80 @@ test("a failed restore rolls the runtime back so pokes cannot pull", async () =>
   assert.equal(gets, 0);
   runtime.stop();
 });
+
+test("local edits coalesce into one push inside the delay window", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.open();
+  await markBootstrapped(db);
+
+  const pushed: Array<{ changes: Array<{ row: { name?: string } }> }> = [];
+  const api = createApi({
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      pushed.push(body as (typeof pushed)[number]);
+      return { head: pushed.length };
+    },
+    get: async () => ({ mode: "diff", head: 1, nextSince: 1, changes: [] }),
+  });
+  const runtime = createLocalFirstSyncRuntime({
+    api,
+    db,
+    localPushDelayMs: 40,
+  });
+  await runtime.start();
+  pushed.length = 0;
+
+  // Three rapid edits to the SAME row: only the last state may push.
+  await runtime.enqueueChanges([
+    { op: "put", entity: "projects", row: projectRow("draft-1") },
+  ]);
+  await runtime.enqueueChanges([
+    { op: "put", entity: "projects", row: projectRow("draft-2") },
+  ]);
+  await runtime.enqueueChanges([
+    { op: "put", entity: "projects", row: projectRow("final") },
+  ]);
+  assert.equal(pushed.length, 0); // nothing pushed inside the window
+
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(pushed.length, 1);
+  assert.equal(pushed[0]?.changes.length, 1);
+  assert.equal(pushed[0]?.changes[0]?.row.name, "final");
+  assert.equal(db.getPendingChanges().length, 0);
+
+  runtime.stop();
+  await db.close();
+});
+
+test("requestDrain flushes the coalescing window immediately", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.open();
+  await markBootstrapped(db);
+
+  const pushed: unknown[] = [];
+  const api = createApi({
+    post: async (_path, body) => {
+      pushed.push(body);
+      return { head: pushed.length };
+    },
+    get: async () => ({ mode: "diff", head: 1, nextSince: 1, changes: [] }),
+  });
+  const runtime = createLocalFirstSyncRuntime({
+    api,
+    db,
+    localPushDelayMs: 60_000,
+  });
+  await runtime.start();
+  pushed.length = 0;
+
+  await runtime.enqueueChanges([
+    { op: "put", entity: "projects", row: projectRow("urgent") },
+  ]);
+  assert.equal(pushed.length, 0);
+  runtime.requestDrain();
+  await runtime.drain();
+  assert.equal(pushed.length, 1);
+
+  runtime.stop();
+  await db.close();
+});

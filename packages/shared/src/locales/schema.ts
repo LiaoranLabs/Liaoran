@@ -990,6 +990,8 @@ export const messageKeys = [
   "task.detail.timeline.runStarted",
   "task.detail.timeline.runCompleted",
   "task.detail.timeline.runFailed",
+  "task.detail.timeline.showEarlier",
+  "task.detail.timeline.backToTop",
   "task.detail.composer.handOver",
   "task.detail.agent.assign",
   "task.detail.agent.run",
