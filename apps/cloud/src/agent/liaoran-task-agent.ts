@@ -100,6 +100,7 @@ import { errorMessage, log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import { rollRecurrenceAfterExecutionRun } from "../services/task-workflow";
 import * as commentService from "../services/comment";
 import type { MemoryWorkspace } from "../services/memory-reference";
 import * as projectService from "../services/project";
@@ -1639,6 +1640,32 @@ export class LiaoranTaskAgent extends Think<Env> {
       usage: TURN_TICK,
     });
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
+    // Recurrence continuity net: an execution run that completed on a
+    // recurring task whose occurrence was due rolls the schedule even
+    // when the agent forgot to mark the task done — otherwise the
+    // dueDate stays in the past and the next run never triggers.
+    if (meta.kind === "execution" && meta.taskId) {
+      const taskId = meta.taskId;
+      this.ctx.waitUntil(
+        rollRecurrenceAfterExecutionRun(db, {
+          taskId,
+          agentTaskId: meta.agentTaskId,
+        })
+          .then((updated) => {
+            if (!updated) return;
+            return broadcastToUser(this.env.UserData, meta.userId, {
+              type: "task.updated",
+              task: updated,
+            });
+          })
+          .catch((err) => {
+            log.warn("LiaoranTaskAgent", "recurrence roll failed", {
+              taskId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }),
+      );
+    }
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.completed",

@@ -13,6 +13,7 @@ import { and, desc, eq, inArray, lt, ne, or } from "drizzle-orm";
 import { kindDef, type AgentRunKind } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
+import { updateTask } from "./task";
 import { parseTaskRelationIds } from "../lib/task-rules";
 
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
@@ -335,6 +336,53 @@ async function supersedeParkedRunsForTask(
         ),
       ),
     );
+}
+
+/**
+ * Recurrence continuity net for agent runs. The design asks the agent
+ * to mark its task done (which rolls the recurrence via updateTask's
+ * recurring bump), but that is prompt compliance — a model that posts
+ * its output and stops leaves the dueDate in the past forever and the
+ * schedule dies. After an execution run completes, roll the recurrence
+ * server-side when the agent didn't:
+ * - only recurring tasks with a PAST due (the fired occurrence). A
+ *   future due means the agent already rolled it (or the run was an
+ *   early manual one — the scheduled occurrence should still fire).
+ * - only workable statuses. blocked / waiting / someday / done /
+ *   archived mean the agent (or user) deliberately parked or settled
+ *   the task — respect that.
+ * Returns the updated task row when it rolled (for broadcasting),
+ * null otherwise.
+ */
+export async function rollRecurrenceAfterExecutionRun(
+  db: Db,
+  params: { taskId: string; agentTaskId: string },
+): Promise<unknown | null> {
+  const [task] = await db
+    .select({
+      id: schema.tasks.id,
+      status: schema.tasks.status,
+      dueDate: schema.tasks.dueDate,
+      recurrence: schema.tasks.recurrence,
+    })
+    .from(schema.tasks)
+    .where(eq(schema.tasks.id, params.taskId))
+    .limit(1);
+  if (!task?.recurrence) return null;
+  if (!task.dueDate || new Date(task.dueDate).getTime() > Date.now()) {
+    return null;
+  }
+  if (!["inbox", "next", "in_progress"].includes(task.status)) return null;
+
+  // updateTask's recurring bump converts the done-mark into
+  // status="next" + advanced dueDate (phase-preserving), which re-arms
+  // the reminder → the next scheduled dispatch.
+  return updateTask(
+    db,
+    params.taskId,
+    { status: "done" },
+    { actor: "agent", agentTaskId: params.agentTaskId },
+  );
 }
 
 export async function listActiveTasksForTask(
