@@ -4,7 +4,6 @@ export type AuthRedirectState = {
 
 const APEX_WEB_ORIGIN = "https://liaoran.com";
 const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
-const APEX_WEB_CALLBACK_URL = `${APEX_WEB_ORIGIN}/auth/callback`;
 
 const MOBILE_USER_AGENT =
   /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
@@ -48,10 +47,13 @@ export function isMobileUserAgent(
   return !!userAgent && MOBILE_USER_AGENT.test(userAgent);
 }
 
-// Mobile browsers complete OAuth on the apex auth host first; the cloud
-// /auth/callback route then forwards the session credentials to
-// m.liaoran.com/auth/callback, whose RNW route stores them in that
-// origin's storage and lands on the inbox.
+// Mobile browsers complete OAuth against the auth origin, but the
+// callbackURL points STRAIGHT at the m-origin callback route: the
+// cloud's session-append hook trusts it and attaches ?token&userId,
+// and the RNW app stores them in its own origin's storage — token
+// storage is per-origin, so any handoff that drops the query strands
+// the user. (The apex /auth/callback forwarder stays server-side as a
+// transitional net for flows started before this deploy.)
 export function getSocialAuthCallbackURL(
   state: unknown,
   userAgent: string,
@@ -60,7 +62,7 @@ export function getSocialAuthCallbackURL(
   const explicitCallbackURL = getTrustedLoginCallbackURL(search);
   if (explicitCallbackURL) return explicitCallbackURL;
   return isMobileUserAgent(userAgent)
-    ? APEX_WEB_CALLBACK_URL
+    ? MOBILE_WEB_CALLBACK_URL
     : getPostAuthDestination(state);
 }
 

@@ -299,11 +299,12 @@ authRouter.get("/oauth/finish", async (c) => {
 });
 
 authRouter.get("/auth/callback", (c) => {
-  // The OAuth finish redirects here (apex) with ?token&userId in the
-  // query. Forward the credentials to the mobile-web origin's own
-  // callback route — token storage is per-origin, so the old bare
-  // redirect to m…/inbox left the RNW app unauthenticated and bounced
-  // the user back to login (which then kept them on the desktop app).
+  // TRANSITIONAL: mobile OAuth now targets m.liaoran.com/auth/callback
+  // directly (the session-append hook trusts it), so nothing new lands
+  // here. This forwarder catches flows whose apex callbackURL was baked
+  // into provider state before that deploy — forward ?token&userId,
+  // never drop them (token storage is per-origin). Delete after a
+  // release cycle.
   const response = c.redirect(
     MOBILE_WEB_AUTH_CALLBACK_URL + new URL(c.req.url).search,
     302,

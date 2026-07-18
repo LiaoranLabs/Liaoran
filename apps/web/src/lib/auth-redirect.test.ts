@@ -29,10 +29,10 @@ describe("auth redirect helpers", () => {
     const android =
       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36";
     expect(getSocialAuthCallbackURL({ redirectTo: "/filters" }, iphone)).toBe(
-      "https://liaoran.com/auth/callback",
+      "https://m.liaoran.com/auth/callback",
     );
     expect(getSocialAuthCallbackURL(undefined, android)).toBe(
-      "https://liaoran.com/auth/callback",
+      "https://m.liaoran.com/auth/callback",
     );
   });
 
