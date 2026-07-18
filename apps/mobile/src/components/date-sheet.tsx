@@ -25,7 +25,7 @@ import {
   Sunrise,
   X,
 } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -445,8 +445,64 @@ function ThemedDateSheet({
       repeatOpen: false,
     }));
 
+  // Draft-on-close: every adjustment inside the sheet edits this draft
+  // only; the single commit (and sync push) happens when the sheet
+  // closes. Seeded per open via the same render-time reset as the
+  // disclosures.
+  const [draftState, setDraftState] = useState<{
+    forOpen: boolean;
+    value: Date | null;
+    recurrence: TaskRecurrence | null;
+    dateDirty: boolean;
+    recurrenceDirty: boolean;
+  }>(() => ({
+    forOpen: open,
+    value: value ?? null,
+    recurrence: recurrence ?? null,
+    dateDirty: false,
+    recurrenceDirty: false,
+  }));
+
   if (disclosureState.open !== open) {
     setDisclosureState({ open, timeOpen: false, repeatOpen: false });
+  }
+  if (draftState.forOpen !== open) {
+    setDraftState({
+      forOpen: open,
+      value: value ?? null,
+      recurrence: recurrence ?? null,
+      dateDirty: false,
+      recurrenceDirty: false,
+    });
+  }
+  const draftValue = draftState.value;
+  // Render-synced mirror: commit paths that fire in the same event as
+  // a draft mutation pass an override; all others read the mirror,
+  // never a stale closure — and no side effects live inside setState
+  // updaters.
+  const draftRef = useRef(draftState);
+  draftRef.current = draftState;
+
+  function setDraftDate(next: Date | null) {
+    setDraftState((d) => ({ ...d, value: next, dateDirty: true }));
+  }
+
+  function setDraftRecurrence(next: TaskRecurrence | null) {
+    setDraftState((d) => ({ ...d, recurrence: next, recurrenceDirty: true }));
+  }
+
+  /** Commit dirty drafts, then close. */
+  function commitAndClose(override?: { value?: Date | null }) {
+    const d = draftRef.current;
+    const hasOverride = !!override && "value" in override;
+    const finalValue = hasOverride ? (override.value ?? null) : d.value;
+    if (d.dateDirty || hasOverride) {
+      onCommitDate(finalValue);
+    }
+    if (onCommitRecurrence && d.recurrenceDirty) {
+      onCommitRecurrence(finalValue === null ? null : d.recurrence);
+    }
+    onClose();
   }
 
   const { timeOpen, repeatOpen } = disclosureState;
@@ -466,15 +522,18 @@ function ThemedDateSheet({
   }
 
   // The native inline calendar can't represent null: its `value` falls
-  // back to today, so tapping today may not fire onChange. Android uses a
-  // native modal and should not commit anything on cancel.
+  // back to today, so tapping today may not fire onChange. Seed the
+  // DRAFT with today (not dirty — dismissing without an action commits
+  // nothing; the old code committed a date merely for opening).
   useEffect(() => {
-    if (open && Platform.OS !== "android" && value == null) {
-      onCommitDate(endOfDay(new Date()));
+    if (open && Platform.OS !== "android" && draftValue == null) {
+      setDraftState((d) =>
+        d.value == null ? { ...d, value: endOfDay(new Date()) } : d,
+      );
     }
-  }, [open, value, onCommitDate]);
+  }, [open, draftValue]);
 
-  const includeTime = value ? !isEndOfDay(value) : false;
+  const includeTime = draftValue ? !isEndOfDay(draftValue) : false;
   const showRecurrence = onCommitRecurrence != null;
   const recurrenceOptions = useMemo(
     (): { value: RecurrenceRule | "hourly" | null; label: string }[] => [
@@ -489,17 +548,17 @@ function ThemedDateSheet({
     ],
     [t],
   );
-  const selectedRecurrenceLabel = recurrence
-    ? formatRecurrenceLabel(recurrence, t)
+  const selectedRecurrenceLabel = draftState.recurrence
+    ? formatRecurrenceLabel(draftState.recurrence, t)
     : t("mobile.date.none");
 
   function pick(p: QuickPick) {
-    onCommitDate(p.date());
-    onClose();
+    commitAndClose({ value: p.date() });
   }
 
   function handleDateChange(event: unknown, selected?: Date) {
     if (Platform.OS === "android" && !isAndroidPickerSetEvent(event)) {
+      // Android cancel: discard, commit nothing.
       onClose();
       return;
     }
@@ -507,16 +566,19 @@ function ThemedDateSheet({
       if (Platform.OS === "android") onClose();
       return;
     }
-    if (includeTime && value) {
-      const d = new Date(selected);
-      d.setHours(value.getHours(), value.getMinutes(), 0, 0);
-      onCommitDate(d);
-      if (Platform.OS === "android") onClose();
+    let next: Date;
+    if (includeTime && draftValue) {
+      next = new Date(selected);
+      next.setHours(draftValue.getHours(), draftValue.getMinutes(), 0, 0);
+    } else {
+      // endOfDay overwrites the time, so the startOfDay step was a no-op.
+      next = endOfDay(selected);
+    }
+    if (Platform.OS === "android") {
+      commitAndClose({ value: next });
       return;
     }
-    // endOfDay overwrites the time, so the startOfDay step was a no-op.
-    onCommitDate(endOfDay(selected));
-    if (Platform.OS === "android") onClose();
+    setDraftDate(next);
   }
 
   function handleTimeChange(event: unknown, selected?: Date) {
@@ -524,44 +586,44 @@ function ThemedDateSheet({
       setTimeOpen(false);
       return;
     }
-    if (!selected || !value) {
+    if (!selected || !draftValue) {
       if (Platform.OS === "android") setTimeOpen(false);
       return;
     }
-    const d = new Date(value);
+    const d = new Date(draftValue);
     d.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-    onCommitDate(d);
+    setDraftDate(d);
     if (Platform.OS === "android") setTimeOpen(false);
   }
 
   function addTime() {
-    const base = value ?? new Date();
+    const base = draftValue ?? new Date();
     const d = new Date(base);
     if (isEndOfDay(d)) d.setHours(9, 0, 0, 0);
-    onCommitDate(d);
+    setDraftDate(d);
     setTimeOpen(true);
   }
 
   function clearTime() {
-    if (!value) return;
-    onCommitDate(endOfDay(value));
+    if (!draftValue) return;
+    setDraftDate(endOfDay(draftValue));
     setTimeOpen(false);
   }
 
   const activeQuickKey = useMemo(() => {
-    return QUICK_PICKS.find((p) => isQuickPickMatch(p, value))?.key ?? null;
-  }, [value]);
+    return QUICK_PICKS.find((p) => isQuickPickMatch(p, draftValue))?.key ?? null;
+  }, [draftValue]);
 
   return (
-    <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.92}>
+    <BottomSheet open={open} onClose={() => commitAndClose()} maxHeightRatio={0.92}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={onClose} hitSlop={8}>
+        <Pressable onPress={() => commitAndClose()} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">
           {t("mobile.date.title")}
         </Text>
-        <Pressable onPress={onClose} hitSlop={8}>
+        <Pressable onPress={() => commitAndClose()} hitSlop={8}>
           <Text className="text-primary text-base font-medium">
             {t("mobile.common.done")}
           </Text>
@@ -613,7 +675,7 @@ function ThemedDateSheet({
         >
           <ThemedDateTimePicker
             theme={theme}
-            value={value ?? new Date()}
+            value={draftValue ?? new Date()}
             mode="date"
             iosDisplay="inline"
             androidDisplay="default"
@@ -621,7 +683,7 @@ function ThemedDateSheet({
           />
         </View>
 
-        {value && (
+        {draftValue && (
           <View className="border-t border-border px-4 py-3">
             <Pressable
               onPress={() => (includeTime ? setTimeOpen((o) => !o) : addTime())}
@@ -642,7 +704,7 @@ function ThemedDateSheet({
                   }
                 >
                   {includeTime
-                    ? formatTaskDatePickerTime(value, locale)
+                    ? formatTaskDatePickerTime(draftValue, locale)
                     : t("mobile.date.none")}
                 </Text>
                 {includeTime ? (
@@ -663,7 +725,7 @@ function ThemedDateSheet({
               >
                 <ThemedDateTimePicker
                   theme={theme}
-                  value={value}
+                  value={draftValue ?? new Date()}
                   mode="time"
                   iosDisplay="spinner"
                   androidDisplay="spinner"
@@ -674,7 +736,7 @@ function ThemedDateSheet({
           </View>
         )}
 
-        {value && showRecurrence && (
+        {draftValue && showRecurrence && (
           <View className="border-t border-border">
             <Pressable
               onPress={() => setRepeatOpen((o) => !o)}
@@ -704,13 +766,13 @@ function ThemedDateSheet({
                   // collides with a preset or the null option.
                   const selected =
                     opt.value === "hourly"
-                      ? isHourlyRecurrence(recurrence)
-                      : (recurrence?.rule ?? null) === opt.value;
+                      ? isHourlyRecurrence(draftState.recurrence)
+                      : (draftState.recurrence?.rule ?? null) === opt.value;
                   return (
                     <Pressable
                       key={opt.value ?? "none"}
                       onPress={() => {
-                        onCommitRecurrence?.(
+                        setDraftRecurrence(
                           opt.value === "hourly"
                             ? HOURLY_RECURRENCE
                             : opt.value

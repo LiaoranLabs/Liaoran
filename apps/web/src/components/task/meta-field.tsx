@@ -145,13 +145,43 @@ export function DateField({
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const dateValue = toDateValue(value);
+  // Edits inside the popover accumulate as a draft and commit ONCE
+  // when the popover closes — adjusting a date/time/recurrence must
+  // not stream a sync push per interaction.
+  const [draftDate, setDraftDate] = useState<Date | null>(dateValue);
+  const [draftRecurrence, setDraftRecurrence] =
+    useState<TaskRecurrence | null>(recurrence ?? null);
   const display = dateValue ? formatDateFieldValue(dateValue, locale) : null;
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
-  function handleDateChange(next: Date | null) {
-    onChange(next);
-    if (next === null) onRecurrenceChange?.(null);
+
+  function commitDraft() {
+    const dateChanged =
+      (draftDate?.getTime() ?? null) !== (dateValue?.getTime() ?? null);
+    if (dateChanged) onChange(draftDate);
+    const nextRecurrence = draftDate === null ? null : draftRecurrence;
+    if (
+      onRecurrenceChange &&
+      JSON.stringify(nextRecurrence) !== JSON.stringify(recurrence ?? null)
+    ) {
+      onRecurrenceChange(nextRecurrence);
+    }
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (nextOpen) {
+      setDraftDate(dateValue);
+      setDraftRecurrence(recurrence ?? null);
+    } else {
+      commitDraft();
+    }
+    setOpen(nextOpen);
+  }
+
+  function handleDraftDateChange(next: Date | null) {
+    setDraftDate(next);
+    if (next === null) setDraftRecurrence(null);
   }
 
   return (
@@ -159,7 +189,7 @@ export function DateField({
       <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
       </label>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger
           render={
             <button
@@ -183,10 +213,12 @@ export function DateField({
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
           <InlineCalendar
-            value={dateValue}
-            onChange={handleDateChange}
-            recurrence={recurrence ?? null}
-            onRecurrenceChange={onRecurrenceChange}
+            value={draftDate}
+            onChange={handleDraftDateChange}
+            recurrence={draftRecurrence}
+            onRecurrenceChange={
+              onRecurrenceChange ? setDraftRecurrence : undefined
+            }
           />
         </PopoverContent>
       </Popover>

@@ -1,5 +1,5 @@
-import type { Task } from "@liaoran/shared";
-import { useEffect, useState } from "react";
+import type { Task, TaskRecurrence } from "@liaoran/shared";
+import { useEffect, useState, useRef } from "react";
 import {
   LoaderCircle,
   Archive,
@@ -188,21 +188,53 @@ export function TaskStateRow({
     setWaitingOpen(false);
   }
 
+  // Picker edits accumulate as a draft and commit ONCE when the
+  // popover closes — no sync push per adjustment.
   const [scheduleDate, setScheduleDate] = useState<Date | null>(
     () => toDateValue(task.dueDate),
   );
+  const [scheduleRecurrence, setScheduleRecurrence] =
+    useState<TaskRecurrence | null>(task.recurrence ?? null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+
+  const scheduleDirtyRef = useRef(false);
 
   useEffect(() => {
     if (!scheduleOpen) {
       setScheduleDate(toDateValue(task.dueDate));
+      setScheduleRecurrence(task.recurrence ?? null);
+      scheduleDirtyRef.current = false;
     }
-  }, [task.dueDate, scheduleOpen]);
+  }, [task.dueDate, task.recurrence, scheduleOpen]);
 
-  function clearSchedule() {
-    setScheduleDate(null);
-    patch({ dueDate: null, recurrence: null });
-    setScheduleOpen(false);
+  // Explicit args (not closure state): the clear path commits in the
+  // same event as its setState, where the closure still holds the old
+  // draft.
+  function commitSchedule(
+    date: Date | null,
+    recurrence: TaskRecurrence | null,
+  ) {
+    // Only user actions commit — open-then-dismiss must be a no-op.
+    if (!scheduleDirtyRef.current) return;
+    scheduleDirtyRef.current = false;
+    const patchBody: Partial<Task> = {
+      dueDate: date,
+      recurrence: date === null ? null : recurrence,
+    };
+    if (
+      date !== null &&
+      task.status !== "done" &&
+      task.status !== "archived"
+    ) {
+      patchBody.status = "next";
+      patchBody.reviewAt = null;
+    }
+    patch(patchBody);
+  }
+
+  function handleScheduleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) commitSchedule(scheduleDate, scheduleRecurrence);
+    setScheduleOpen(nextOpen);
   }
 
   const [somedayDate, setSomedayDate] = useState<Date | null>(
@@ -210,23 +242,32 @@ export function TaskStateRow({
   );
   const [somedayOpen, setSomedayOpen] = useState(false);
 
+  const somedayDirtyRef = useRef(false);
+
   useEffect(() => {
     if (!somedayOpen) {
       setSomedayDate(toDateValue(task.dueDate));
+      somedayDirtyRef.current = false;
     }
   }, [task.dueDate, somedayOpen]);
 
-  function somedayNoReminder() {
-    setSomedayDate(null);
+  function commitSomeday(date: Date | null) {
+    // Only user actions commit — open-then-dismiss must be a no-op.
+    if (!somedayDirtyRef.current) return;
+    somedayDirtyRef.current = false;
     patch({
       status: "someday",
-      dueDate: null,
+      dueDate: date,
       recurrence: null,
       reviewAt: null,
       blockerReason: null,
       completedAt: null,
     });
-    setSomedayOpen(false);
+  }
+
+  function handleSomedayOpenChange(nextOpen: boolean) {
+    if (!nextOpen) commitSomeday(somedayDate);
+    setSomedayOpen(nextOpen);
   }
 
   const { data: projects = [] } = useProjects();
@@ -323,7 +364,7 @@ export function TaskStateRow({
           ))}
         </PopoverContent>
       </Popover>
-      <Popover open={scheduleOpen} onOpenChange={setScheduleOpen}>
+      <Popover open={scheduleOpen} onOpenChange={handleScheduleOpenChange}>
         <PopoverTrigger
           render={
             <button
@@ -343,26 +384,25 @@ export function TaskStateRow({
           <InlineCalendar
             value={scheduleDate}
             onChange={(next) => {
-              if (next === null) {
-                clearSchedule();
-                return;
-              }
+              scheduleDirtyRef.current = true;
               setScheduleDate(next);
-              const patchBody: Partial<Task> = { dueDate: next };
-              if (task.status !== "done" && task.status !== "archived") {
-                patchBody.status = "next";
-                patchBody.reviewAt = null;
+              // Clearing is a one-tap action: commit and close now.
+              if (next === null) {
+                commitSchedule(null, null);
+                setScheduleOpen(false);
               }
-              patch(patchBody);
             }}
-            recurrence={task.recurrence ?? null}
-            onRecurrenceChange={(next) => patch({ recurrence: next })}
+            recurrence={scheduleRecurrence}
+            onRecurrenceChange={(next) => {
+              scheduleDirtyRef.current = true;
+              setScheduleRecurrence(next);
+            }}
             todayLabel={t("common.today")}
             clearLabel={t("task.detail.waitingClear")}
           />
         </PopoverContent>
       </Popover>
-      <Popover open={somedayOpen} onOpenChange={setSomedayOpen}>
+      <Popover open={somedayOpen} onOpenChange={handleSomedayOpenChange}>
         <PopoverTrigger
           render={
             <button
@@ -382,19 +422,13 @@ export function TaskStateRow({
           <InlineCalendar
             value={somedayDate}
             onChange={(next) => {
-              if (next === null) {
-                somedayNoReminder();
-                return;
-              }
+              somedayDirtyRef.current = true;
               setSomedayDate(next);
-              patch({
-                status: "someday",
-                dueDate: next,
-                recurrence: null,
-                reviewAt: null,
-                blockerReason: null,
-                completedAt: null,
-              });
+              // "No date" someday is a one-tap action: commit + close.
+              if (next === null) {
+                commitSomeday(null);
+                setSomedayOpen(false);
+              }
             }}
             todayLabel={t("common.today")}
             clearLabel={t("task.detail.state.someday")}
