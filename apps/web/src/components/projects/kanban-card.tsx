@@ -125,7 +125,7 @@ export function KanbanCard({
     <div
       ref={ref}
       className={`relative cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition-colors hover:bg-accent/40 ${reviewBorderClass} ${closedOpacityClass} ${
-        isDragging ? "opacity-50" : ""
+        isDragging ? "shadow-lg" : ""
       }`}
     >
       <button

@@ -28,6 +28,7 @@ import { localFirstClient } from "../lib/local-first";
 import { coerceTaskDate } from "../lib/task-dates";
 import {
   ReorderableRow,
+  REORDER_CELL_ANIMATIONS,
   REORDERABLE_LIST_CONTENT_STYLE,
   useReorderPanGesture,
 } from "./reorderable-task-common";
@@ -203,6 +204,7 @@ export function FlatReorderableTaskList({
       renderItem={renderItem}
       onReorder={handleReorder}
       panGesture={panGesture}
+      cellAnimations={REORDER_CELL_ANIMATIONS}
       contentOffset={contentOffset}
       contentContainerStyle={[REORDERABLE_LIST_CONTENT_STYLE, contentContainerStyle]}
       onContentSizeChange={onContentSizeChange}

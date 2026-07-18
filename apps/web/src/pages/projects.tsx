@@ -135,7 +135,7 @@ function ProjectRow({
         }
       }}
       className={`group relative flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-4 py-3 pl-7 transition hover:bg-accent/30 ${
-        isDragging ? "opacity-60" : ""
+        isDragging ? "shadow-lg" : ""
       }`}
     >
       <button

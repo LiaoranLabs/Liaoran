@@ -220,7 +220,7 @@ export function KanbanColumn({
         column.isExiting
           ? "pointer-events-none w-0 scale-x-[0.02] opacity-70 motion-reduce:w-72 motion-reduce:scale-x-100"
           : "w-72 scale-x-100 opacity-100",
-        isDragging && !column.isExiting && "opacity-60",
+        isDragging && !column.isExiting && "shadow-lg",
         (isDropTarget || highlighted) && !column.isExiting && DROP_TARGET_HIGHLIGHT,
       )}
     >

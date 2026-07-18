@@ -32,6 +32,7 @@ import ReorderableList, {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ReorderableRow,
+  REORDER_CELL_ANIMATIONS,
   REORDERABLE_LIST_CONTENT_STYLE,
   useReorderPanGesture,
 } from "../src/components/reorderable-task-common";
@@ -302,6 +303,7 @@ export default function ManageProjects() {
         renderItem={renderItem}
         onReorder={handleReorder}
         panGesture={panGesture}
+        cellAnimations={REORDER_CELL_ANIMATIONS}
         contentContainerStyle={REORDERABLE_LIST_CONTENT_STYLE}
         ListEmptyComponent={
           <View className="px-4 pt-6">

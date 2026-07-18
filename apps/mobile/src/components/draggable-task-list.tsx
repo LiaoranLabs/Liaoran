@@ -13,6 +13,7 @@ import ReorderableList, {
 import {
   RowSeparator,
   ReorderableRow,
+  REORDER_CELL_ANIMATIONS,
   REORDERABLE_LIST_CONTENT_STYLE,
   useReorderPanGesture,
   useTaskReorder,
@@ -73,6 +74,7 @@ export function DraggableTaskList({
       renderItem={renderItem}
       onReorder={onReorder}
       panGesture={reorderPanGesture}
+      cellAnimations={REORDER_CELL_ANIMATIONS}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ItemSeparatorComponent={RowSeparator}

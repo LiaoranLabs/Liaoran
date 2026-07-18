@@ -40,7 +40,7 @@ export function SortableTaskItem({
   return (
     <div
       ref={ref}
-      className={`group relative pl-5 ${isDragging ? "opacity-60" : ""}`}
+      className={`group relative pl-5 ${isDragging ? "rounded-md bg-background shadow-lg" : ""}`}
     >
       {!dragDisabled && (
         <button
