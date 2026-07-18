@@ -29,6 +29,7 @@ import { coerceTaskDate } from "../lib/task-dates";
 import {
   ReorderableRow,
   REORDER_CELL_ANIMATIONS,
+  REORDER_PAN_ACTIVATE_AFTER_MS,
   REORDERABLE_LIST_CONTENT_STYLE,
   useReorderPanGesture,
 } from "./reorderable-task-common";
@@ -204,6 +205,7 @@ export function FlatReorderableTaskList({
       renderItem={renderItem}
       onReorder={handleReorder}
       panGesture={panGesture}
+      panActivateAfterLongPress={REORDER_PAN_ACTIVATE_AFTER_MS}
       cellAnimations={REORDER_CELL_ANIMATIONS}
       contentOffset={contentOffset}
       contentContainerStyle={[REORDERABLE_LIST_CONTENT_STYLE, contentContainerStyle]}

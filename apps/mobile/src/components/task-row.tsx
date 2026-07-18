@@ -74,6 +74,7 @@ import {
   TONE_CLASSES,
 } from "../styles/themes/classes";
 import { InlineMarkdown } from "./inline-markdown";
+import { REORDER_PICKUP_LONG_PRESS_MS } from "./reorderable-task-common";
 import { Icon as UiIcon } from "./ui/icon";
 import {
   createTaskRowSwipeActionCommitter,
@@ -170,7 +171,7 @@ const SWIPE_ACTION_THRESHOLD = 80;
 const SWIPE_SETTLE_MS = 90;
 const TASK_ROW_EXIT_CONTENT_MS = 140;
 const TASK_ROW_EXIT_COLLAPSE_MS = 260;
-const TASK_ROW_LONG_PRESS_DELAY_MS = 450;
+const TASK_ROW_LONG_PRESS_DELAY_MS = REORDER_PICKUP_LONG_PRESS_MS;
 const TASK_ROW_DIMMED_OPACITY = 0.34;
 const TASK_ROW_SWIPE_FAIL_OFFSET_Y: [number, number] = [-16, 16];
 const TASK_ROW_SWIPE_ACTIVE_OFFSET_X: [number, number] = [-28, 28];

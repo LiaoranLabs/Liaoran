@@ -23,7 +23,6 @@ import Animated, {
 } from "react-native-reanimated";
 import {
   reorderItems,
-  useIsActive,
   useReorderableDrag,
   useReorderableDragEnd,
   useReorderableDragStart,
@@ -31,6 +30,7 @@ import {
 } from "react-native-reorderable-list";
 import { playImpact } from "../lib/haptics";
 import { localFirstClient } from "../lib/local-first";
+import { ThemeConsumer } from "../styles/themes/theme-provider";
 
 // Shared pieces for the reorderable task lists (the flat Inbox/Tasks list and
 // the Today buckets). Long-press a row to pick it up, drag vertically to
@@ -46,11 +46,23 @@ export const REORDERABLE_LIST_CONTENT_STYLE = {
 // overridden opacity disables the built-in animation.
 export const REORDER_CELL_ANIMATIONS = { opacity: 1 } as const;
 
+// Row long-press that picks a row up for reorder (task rows read it for
+// delayLongPress), and the list pan's activateAfterLongPress derived
+// from it: the pan may only activate once the finger has been down
+// slightly longer than the pickup long-press. Quick scroll flicks then
+// never engage the pan at all — without this gate the pan +
+// RefreshControl gesture tangle on Android intermittently swallows
+// fast flings (the library documents exactly this workaround).
+export const REORDER_PICKUP_LONG_PRESS_MS = 450;
+export const REORDER_PAN_ACTIVATE_AFTER_MS = REORDER_PICKUP_LONG_PRESS_MS + 50;
+
 // Explicit RN shadow props, not a nativewind shadow-* class: iOS reads
-// shadow*, Android reads elevation (needs the opaque background below),
-// and react-native-web maps shadow* to box-shadow. Static parts live on
-// the row permanently; visibility is driven by animating shadowOpacity/
-// elevation from the drag progress on the UI thread.
+// shadow*, Android reads elevation, and react-native-web maps shadow*
+// to box-shadow. Static parts live on the row permanently; visibility
+// is driven by animating shadowOpacity/elevation from the drag
+// progress on the UI thread. Android only draws an elevation shadow
+// for a view with a background, and iOS shapes the shadow from it, so
+// the row carries the themed background color on the same view.
 const REORDER_SHADOW_BASE_STYLE = {
   shadowColor: "#000",
   shadowRadius: 12,
@@ -138,8 +150,25 @@ export function ReorderableRow({
 }: {
   children: (drag: () => void) => ReactElement;
 }) {
+  return (
+    <ThemeConsumer>
+      {(context) => (
+        <ReorderableRowInner backgroundColor={context?.theme.colors.background}>
+          {children}
+        </ReorderableRowInner>
+      )}
+    </ThemeConsumer>
+  );
+}
+
+function ReorderableRowInner({
+  backgroundColor,
+  children,
+}: {
+  backgroundColor?: string;
+  children: (drag: () => void) => ReactElement;
+}) {
   const drag = useReorderableDrag();
-  const isActive = useIsActive();
   const rotate = useSharedValue(0);
   // Drag lift 0→1, driven by the library's worklet events — the same
   // UI-thread path its built-in cell animations use, so it fires even
@@ -149,26 +178,20 @@ export function ReorderableRow({
   useReorderableDragStart(() => {
     "worklet";
     lift.value = withTiming(1, { duration: REORDER_SHADOW_IN_MS });
+    rotate.value = withRepeat(
+      withSequence(
+        withTiming(REORDER_JIGGLE_DEGREES, { duration: REORDER_JIGGLE_MS }),
+        withTiming(-REORDER_JIGGLE_DEGREES, { duration: REORDER_JIGGLE_MS }),
+      ),
+      -1,
+    );
   });
   useReorderableDragEnd(() => {
     "worklet";
     lift.value = withTiming(0, { duration: REORDER_SHADOW_OUT_MS });
+    cancelAnimation(rotate);
+    rotate.value = withTiming(0, { duration: REORDER_JIGGLE_SETTLE_MS });
   });
-
-  useEffect(() => {
-    if (isActive) {
-      rotate.value = withRepeat(
-        withSequence(
-          withTiming(REORDER_JIGGLE_DEGREES, { duration: REORDER_JIGGLE_MS }),
-          withTiming(-REORDER_JIGGLE_DEGREES, { duration: REORDER_JIGGLE_MS }),
-        ),
-        -1,
-      );
-    } else {
-      cancelAnimation(rotate);
-      rotate.value = withTiming(0, { duration: REORDER_JIGGLE_SETTLE_MS });
-    }
-  }, [isActive, rotate]);
 
   const jiggleStyle = useAnimatedStyle(() => ({
     transform: [{ rotateZ: `${rotate.value}deg` }],
@@ -182,12 +205,10 @@ export function ReorderableRow({
   }, [drag]);
 
   return (
-    <Animated.View style={[REORDER_SHADOW_BASE_STYLE, jiggleStyle]}>
-      {/* Solid background while dragged: the shadow needs an opaque
-          surface, and the row must not show the list through itself. */}
-      <View className={isActive ? "rounded-md bg-background" : undefined}>
-        {children(startDrag)}
-      </View>
+    <Animated.View
+      style={[REORDER_SHADOW_BASE_STYLE, { backgroundColor }, jiggleStyle]}
+    >
+      {children(startDrag)}
     </Animated.View>
   );
 }

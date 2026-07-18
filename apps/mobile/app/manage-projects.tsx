@@ -42,6 +42,12 @@ import { safeBack } from "../src/lib/navigation";
 
 const ROW_H = 56;
 
+// Project rows pick up faster than task rows (no swipe gestures to
+// disambiguate from); the list pan's activation gate stays slightly
+// above it, same contract as the task lists.
+const PROJECT_ROW_LONG_PRESS_MS = 200;
+const PROJECT_PAN_ACTIVATE_AFTER_MS = PROJECT_ROW_LONG_PRESS_MS + 50;
+
 // One project row. Long-press picks it up (drag), the trash button deletes.
 // The drag pickup (haptic + jiggle) and the reorder mechanics live in the
 // shared ReorderableRow / ReorderableList, same as the task lists.
@@ -57,7 +63,7 @@ function ProjectRow({
   return (
     <Pressable
       onLongPress={onLongPress}
-      delayLongPress={200}
+      delayLongPress={PROJECT_ROW_LONG_PRESS_MS}
       style={{ height: ROW_H }}
       className="border-b border-border bg-background"
     >
@@ -303,6 +309,7 @@ export default function ManageProjects() {
         renderItem={renderItem}
         onReorder={handleReorder}
         panGesture={panGesture}
+        panActivateAfterLongPress={PROJECT_PAN_ACTIVATE_AFTER_MS}
         cellAnimations={REORDER_CELL_ANIMATIONS}
         contentContainerStyle={REORDERABLE_LIST_CONTENT_STYLE}
         ListEmptyComponent={

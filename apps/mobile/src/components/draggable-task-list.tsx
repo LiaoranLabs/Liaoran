@@ -14,6 +14,7 @@ import {
   RowSeparator,
   ReorderableRow,
   REORDER_CELL_ANIMATIONS,
+  REORDER_PAN_ACTIVATE_AFTER_MS,
   REORDERABLE_LIST_CONTENT_STYLE,
   useReorderPanGesture,
   useTaskReorder,
@@ -74,6 +75,7 @@ export function DraggableTaskList({
       renderItem={renderItem}
       onReorder={onReorder}
       panGesture={reorderPanGesture}
+      panActivateAfterLongPress={REORDER_PAN_ACTIVATE_AFTER_MS}
       cellAnimations={REORDER_CELL_ANIMATIONS}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
