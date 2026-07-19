@@ -225,6 +225,7 @@ export default function CaptureRoute() {
 
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
+  const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
   const lastParsedProjectKeyRef = useRef<string | null>(null);
   // Guards against a double Save tap during the back navigation transition.
@@ -366,6 +367,7 @@ export default function CaptureRoute() {
           ...(projectId && { projectId }),
           ...(sectionId && { sectionId }),
           ...(energyLevel && { energyLevel }),
+          ...(assigneeId && { assigneeId }),
           ...(capturedContexts.length > 0 && { contexts: capturedContexts }),
           ...(capturedLabelNames.length > 0 && {
             labelNames: capturedLabelNames,
@@ -538,6 +540,8 @@ export default function CaptureRoute() {
             onContextsChange={setContexts}
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
+            assigneeId={assigneeId}
+            onAssigneeChange={setAssigneeId}
             splitLabelContextRow
             chipLayout="grid"
             toolbarExtras={captureToolbarExtras}

@@ -18,6 +18,7 @@ export function buildOptimisticTask(
     contexts?: string[] | null;
     projectId?: string | null;
     sectionId?: string | null;
+    assigneeId?: string | null;
     orderNums?: Record<string, number> | null;
     recurrence?: TaskRecurrence | null;
   },
@@ -42,7 +43,7 @@ export function buildOptimisticTask(
     projectId: overrides.projectId ?? null,
     sectionId: overrides.sectionId ?? null,
     parentTaskId: null,
-    assigneeId: null,
+    assigneeId: overrides.assigneeId ?? null,
     agentLastRunId: null,
     agentLastTouchedAt: null,
     agentReviewedAt: null,

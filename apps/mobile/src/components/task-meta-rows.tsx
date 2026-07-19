@@ -592,6 +592,20 @@ export function TaskMetaRows({
                 onPress={() => setDateOpen(true)}
               />
             )}
+            {projectId == null && (
+              <MetaToolbarButton
+                icon={Folder}
+                label={t("mobile.sheet.project")}
+                onPress={() => setProjectOpen(true)}
+              />
+            )}
+            {projectId != null && sectionId == null && (
+              <MetaToolbarButton
+                icon={Layers}
+                label={t("mobile.sheet.section")}
+                onPress={() => setSectionOpen(true)}
+              />
+            )}
             {contexts.length === 0 && (
               <MetaToolbarButton
                 icon={AtSign}
@@ -620,20 +634,7 @@ export function TaskMetaRows({
                 onPress={() => setEnergyOpen(true)}
               />
             )}
-            {projectId == null && (
-              <MetaToolbarButton
-                icon={Folder}
-                label={t("mobile.sheet.project")}
-                onPress={() => setProjectOpen(true)}
-              />
-            )}
-            {projectId != null && sectionId == null && (
-              <MetaToolbarButton
-                icon={Layers}
-                label={t("mobile.sheet.section")}
-                onPress={() => setSectionOpen(true)}
-              />
-            )}
+            {toolbarExtras}
             {showAssignee && assigneeId == null && (
               <MetaToolbarButton
                 icon={Bot}
@@ -641,7 +642,7 @@ export function TaskMetaRows({
                 onPress={() => setAssigneeOpen(true)}
               />
             )}
-            {toolbarExtras}
+
           </View>
         </View>
 
