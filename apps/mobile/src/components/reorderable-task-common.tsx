@@ -92,7 +92,11 @@ export function useReorderPanGesture() {
 }
 
 export function RowSeparator() {
-  return <View className="h-px bg-border mx-4" />;
+  // Inset hairline at half strength — enough anchor to scan rows by,
+  // quiet enough not to grid the list. Opacity lives in `style`:
+  // nativewind silently drops /opacity color modifiers on the hex-var
+  // theme tokens.
+  return <View className="mx-4 h-px bg-border" style={{ opacity: 0.5 }} />;
 }
 
 /**

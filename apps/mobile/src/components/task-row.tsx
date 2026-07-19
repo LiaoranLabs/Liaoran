@@ -139,6 +139,11 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
 // Inline views in <Text> sit on the text baseline; push the status pill
 // down so it centers optically on the first title line (text-lg/leading-6).
 const INLINE_STATUS_PILL_STYLE = { transform: [{ translateY: 7 }] };
+// The inline pill inflates the first line's box ABOVE the text (baseline
+// alignment reserves the pill's full height as ascent), leaving ~8px of
+// dead space on top. Pull the line up so title-only rows sit centered
+// in the row padding.
+const TITLE_LINE_STYLE = { marginTop: -8 };
 
 const ACTION_PANE_WIDTH = 96;
 // Finger travel (> pane width) needed to fully open a swipe pane — reduces the
@@ -1068,7 +1073,7 @@ export function TaskRow({
         {/* Line 1: status pill inline with the title (kanban-card flow) —
             wrapped title lines take the full row width instead of a
             pill-narrowed side column. */}
-        <Text>
+        <Text style={TITLE_LINE_STYLE}>
           <View
             className={cn("rounded px-2.5 py-1", statusClasses.bg)}
             // Inline views sit on the text BASELINE, which parks the pill
@@ -1301,13 +1306,12 @@ export function TaskRow({
                 onPressOut={handleRowPressOut}
                 delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
                 className={cn(
-                  "rounded-md border border-transparent px-4 py-4",
+                  "px-4 py-4",
                   // Stay highlighted while a horizontal swipe is armed too:
                   // the swipe pan clears `pressed` when it activates, so
                   // `swipeArmed` carries the highlight through the swipe.
                   // Awaiting-review rows get the green review wash as the
-                  // row BACKGROUND — a review-colored border read as just
-                  // another row border. The press highlight still wins.
+                  // row BACKGROUND. The press highlight still wins.
                   pressed || swipeArmed
                     ? "bg-muted"
                     : awaitingReview
