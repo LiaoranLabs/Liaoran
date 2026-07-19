@@ -15,7 +15,7 @@ import {
   Bot,
   Calendar,
   Check,
-  Hash,
+  Folder,
   Hourglass,
   RotateCw,
   Tag,
@@ -75,18 +75,18 @@ function liaoranFieldLabel(field: string): string {
 }
 
 const AGENT_PILL_BASE =
-  "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors";
+  "inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors";
 
 function ProjectScopeChip({ label }: { label: string }) {
   const parts = label.split("/");
 
   return (
     <span
-      className="inline-flex max-w-[180px] shrink-0 items-center overflow-hidden rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground"
+      className="inline-flex max-w-[180px] shrink-0 items-center overflow-hidden text-xs text-muted-foreground"
       title={label}
       data-testid="task-project-scope-chip"
     >
-      <Hash className="mr-1 size-2.5 shrink-0 text-muted-foreground/70" />
+      <Folder className="mr-1 size-3 shrink-0 text-muted-foreground/70" />
       <span className="block min-w-0 truncate">
         {parts.map((part, index) => (
           <span key={`${part}:${index}`}>
@@ -316,8 +316,8 @@ export function TaskItem({
                   onPointerDown={stop}
                   aria-label={statusLabel}
                   className={cn(
-                    "mr-2 inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 align-middle text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    statusTone ?? "border-border bg-muted/40 text-muted-foreground",
+                    "mr-2 inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 align-middle text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    statusTone ?? "bg-muted/40 text-muted-foreground",
                   )}
                 />
               }
@@ -346,34 +346,27 @@ export function TaskItem({
             className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
             data-testid="task-metadata-row"
           >
-            {(dueLabel || recurrenceLabel) && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5">
-                {dueLabel && (
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 leading-none",
-                      dueTone,
-                    )}
-                  >
-                    <Calendar className="size-3" />
-                    {dueLabel}
-                  </span>
+            {dueLabel && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 leading-none",
+                  dueTone,
                 )}
-                {dueLabel && recurrenceLabel && (
-                  <span className="mx-0.5 h-3 w-px bg-border" />
-                )}
-                {recurrenceLabel && (
-                  <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
-                    <RotateCw className="size-3" />
-                    {recurrenceLabel}
-                  </span>
-                )}
+              >
+                <Calendar className="size-3" />
+                {dueLabel}
+              </span>
+            )}
+            {recurrenceLabel && (
+              <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
+                <RotateCw className="size-3" />
+                {recurrenceLabel}
               </span>
             )}
             {contexts.map((c) => (
               <span
                 key={c}
-                className="inline-flex items-center gap-1 rounded bg-info-hover px-1.5 py-0.5 text-foreground"
+                className="inline-flex items-center gap-1 text-info-foreground"
               >
                 <AtSign className="size-3 opacity-70" />
                 {c.replace(/^@/, "")}
@@ -385,12 +378,10 @@ export function TaskItem({
                 <span
                   key={label.name}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded px-1.5 py-0.5",
-                    hex
-                      ? "text-foreground"
-                      : "bg-muted/40 text-muted-foreground",
+                    "inline-flex items-center gap-1",
+                    !hex && "text-muted-foreground",
                   )}
-                  style={hex ? { backgroundColor: `${hex}4d` } : undefined}
+                  style={hex ? { color: hex } : undefined}
                 >
                   <Tag className="size-3 opacity-70" />
                   {label.name}
@@ -401,7 +392,7 @@ export function TaskItem({
             {energy && <EnergyChip value={energy} />}
             {projectScopeLabel && <ProjectScopeChip label={projectScopeLabel} />}
             {assignee && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <Bot className="size-3" />
                 {assignee.name}
               </span>

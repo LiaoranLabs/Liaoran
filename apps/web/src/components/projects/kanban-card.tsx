@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { formatRecurrenceLabel } from "@liaoran/shared";
+import { formatRecurrenceLabel, resolveChipHex } from "@liaoran/shared";
 import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
 import {
   RUN_INDICATOR_TONE_CLASSES,
@@ -20,7 +20,7 @@ import {
   Tag,
 } from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
-import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
+import { useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { dueDateTone, formatDueDate } from "@/lib/task-due";
@@ -39,7 +39,7 @@ import {
 import { TaskStatusMenuItems } from "@/components/task/status-menu";
 import { SORTABLE_PLUGINS } from "./dnd";
 
-const KANBAN_CHIP_SIZE_CLASS = "rounded border px-1.5 py-0.5 text-xs";
+const KANBAN_CHIP_SIZE_CLASS = "rounded px-1.5 py-0.5 text-xs";
 
 // The card body is itself the drag handle, so a plain mouse click on it
 // would otherwise start a drag instead of opening the task detail. Require
@@ -161,7 +161,7 @@ export function KanbanCard({
                 type="button"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className={`pointer-events-auto mr-1.5 inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs align-middle transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusTone}`}
+                className={`pointer-events-auto mr-1.5 inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-xs align-middle transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusTone}`}
               >
                 {statusLabelKey ? t(statusLabelKey) : status}
               </button>
@@ -196,58 +196,57 @@ export function KanbanCard({
 
       {hasMetaLine && (
         <div className="pointer-events-none relative z-10 mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-          {(due || recurrence) && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-xs">
-              {due && (
-                <span
-                  className={`inline-flex items-center gap-1 leading-none ${dueTone}`}
-                >
-                  <Calendar className="size-3" />
-                  {formatDueDate(due, { locale })}
-                </span>
-              )}
-              {due && recurrence && (
-                <span className="mx-0.5 h-3 w-px bg-border" />
-              )}
-              {recurrence && (
-                <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
-                  <RotateCw className="size-3" />
-                  {formatRecurrenceLabel(recurrence, t)}
-                </span>
-              )}
+          {due && (
+            <span
+              className={`inline-flex items-center gap-1 text-xs leading-none ${dueTone}`}
+            >
+              <Calendar className="size-3" />
+              {formatDueDate(due, { locale })}
+            </span>
+          )}
+          {recurrence && (
+            <span className="inline-flex items-center gap-1 text-xs leading-none text-success-foreground">
+              <RotateCw className="size-3" />
+              {formatRecurrenceLabel(recurrence, t)}
             </span>
           )}
           {contexts.map((c) => (
             <span
               key={c}
-              className="inline-flex items-center gap-1 rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground"
+              className="inline-flex items-center gap-1 text-xs text-info-foreground"
             >
               <AtSign className="size-3 opacity-70" />
               {c.replace(/^@/, "")}
             </span>
           ))}
-          {labels.map((label) => (
-            <span
-              key={label.name}
-              className={`inline-flex items-center gap-1 ${KANBAN_CHIP_SIZE_CLASS} ${getLabelClasses(
-                label.color,
-              )}`}
-            >
-              <Tag className="size-3 opacity-70" />
-              {label.name}
-            </span>
-          ))}
+          {labels.map((label) => {
+            const hex = resolveChipHex(label.color);
+            return (
+              <span
+                key={label.name}
+                className={
+                  hex
+                    ? "inline-flex items-center gap-1"
+                    : "inline-flex items-center gap-1 text-muted-foreground"
+                }
+                style={hex ? { color: hex } : undefined}
+              >
+                <Tag className="size-3 opacity-70" />
+                {label.name}
+              </span>
+            );
+          })}
           {task.priority && <PriorityChip value={task.priority} />}
           {task.energyLevel && <EnergyChip value={task.energyLevel} />}
           {assignee && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <Bot className="size-3" />
               <span className="max-w-32 truncate">{assignee.name}</span>
             </span>
           )}
           {runIndicator && (
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs ${RUN_INDICATOR_TONE_CLASSES[runIndicator.tone]}`}
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${RUN_INDICATOR_TONE_CLASSES[runIndicator.tone]}`}
             >
               <RunIndicatorIcon indicator={runIndicator} className="size-3" />
               {t(runIndicator.labelKey)}

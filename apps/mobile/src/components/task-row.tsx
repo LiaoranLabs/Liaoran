@@ -28,7 +28,7 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
-  Hash,
+  Folder,
   Inbox,
   Minus,
   RotateCw,
@@ -388,13 +388,13 @@ function TaskProjectScopeChip({
 }) {
   return (
     <View
-      className="max-w-[220px] shrink-0 flex-row items-center overflow-hidden rounded border border-border bg-background px-2 py-1"
+      className="max-w-[220px] shrink-0 flex-row items-center overflow-hidden"
       testID="task-row-project-scope-chip"
     >
       <UiIcon
-        as={Hash}
+        as={Folder}
         className="mr-1 text-muted-foreground/70"
-        size={11}
+        size={13}
       />
       <Text
         className="min-w-0 shrink text-sm text-muted-foreground"
@@ -1070,11 +1070,7 @@ export function TaskRow({
             pill-narrowed side column. */}
         <Text>
           <View
-            className={cn(
-              "rounded-full border px-2.5 py-1",
-              statusClasses.bg,
-              statusClasses.border,
-            )}
+            className={cn("rounded px-2.5 py-1", statusClasses.bg)}
             // Inline views sit on the text BASELINE, which parks the pill
             // visibly above the title's vertical center; nudge it down to
             // optically center it against the first title line.
@@ -1097,48 +1093,38 @@ export function TaskRow({
 
         {hasMeta && (
           <View className="mt-2 flex-row flex-wrap items-center gap-2">
-            {showDateRepeatChip && (
-              <View className="flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1">
-                {rowDate && (
-                  <>
-                    <UiIcon
-                      as={Calendar}
-                      className={rowDateClassName}
-                      size={14}
-                    />
-                    <Text className={cn("text-sm", rowDateClassName)}>
-                      {formatDueDate(rowDate, { locale })}
-                    </Text>
-                  </>
-                )}
-                {rowDate && recurrenceLabel && (
-                  <View className="mx-0.5 h-3.5 w-px bg-border" />
-                )}
-                {recurrenceLabel && (
-                  <>
-                    <UiIcon
-                      as={RotateCw}
-                      className="text-recurrence-foreground"
-                      size={13}
-                    />
-                    <Text className="text-recurrence-foreground text-sm">
-                      {recurrenceLabel}
-                    </Text>
-                  </>
-                )}
+            {rowDate && (
+              <View className="flex-row items-center gap-1">
+                <UiIcon
+                  as={Calendar}
+                  className={rowDateClassName}
+                  size={14}
+                />
+                <Text className={cn("text-sm", rowDateClassName)}>
+                  {formatDueDate(rowDate, { locale })}
+                </Text>
+              </View>
+            )}
+            {recurrenceLabel && (
+              <View className="flex-row items-center gap-1">
+                <UiIcon
+                  as={RotateCw}
+                  className="text-recurrence-foreground"
+                  size={13}
+                />
+                <Text className="text-recurrence-foreground text-sm">
+                  {recurrenceLabel}
+                </Text>
               </View>
             )}
             {contexts.map((c) => (
-              <View
-                key={c}
-                className="flex-row items-center gap-1 rounded bg-info px-2 py-1"
-              >
+              <View key={c} className="flex-row items-center gap-1">
                 <UiIcon
                   as={AtSign}
-                  className="text-foreground opacity-70"
+                  className="text-info-foreground opacity-70"
                   size={13}
                 />
-                <Text className="text-sm text-foreground">
+                <Text className="text-info-foreground text-sm">
                   {c.replace(/^@/, "")}
                 </Text>
               </View>
@@ -1146,25 +1132,16 @@ export function TaskRow({
             {labels.map((label) => {
               const hex = resolveChipHex(label.color);
               return (
-                <View
-                  key={label.name}
-                  className="flex-row items-center gap-1 rounded px-2 py-1"
-                  style={hex ? { backgroundColor: `${hex}4d` } : undefined}
-                >
+                <View key={label.name} className="flex-row items-center gap-1">
                   <UiIcon
                     as={Tag}
-                    className={cn(
-                      "opacity-70",
-                      hex ? "text-foreground" : "text-muted-foreground",
-                    )}
+                    className={cn("opacity-70", !hex && "text-muted-foreground")}
+                    color={hex}
                     size={13}
                   />
                   <Text
-                    className={
-                      hex
-                        ? "text-sm text-foreground"
-                        : "text-sm text-muted-foreground"
-                    }
+                    className={cn("text-sm", !hex && "text-muted-foreground")}
+                    style={hex ? { color: hex } : undefined}
                   >
                     {label.name}
                   </Text>
@@ -1204,7 +1181,7 @@ export function TaskRow({
               />
             )}
             {assignee && (
-              <View className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1">
+              <View className="flex-row items-center gap-1">
                 <UiIcon as={Bot} className="text-muted-foreground" size={13} />
                 <Text className="text-sm text-muted-foreground">
                   {assignee.name}
@@ -1214,9 +1191,8 @@ export function TaskRow({
             {agentPill && (
               <View
                 className={cn(
-                  "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                  "flex-row items-center gap-1 rounded px-2.5 py-1",
                   TONE_CLASSES[agentPill.tone].bg,
-                  TONE_CLASSES[agentPill.tone].border,
                 )}
               >
                 <UiIcon
