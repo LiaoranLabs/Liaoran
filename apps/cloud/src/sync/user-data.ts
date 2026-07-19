@@ -531,14 +531,24 @@ function publishEntityStates(
   // does not retain every encoded business row in memory at once. A later
   // validation/write failure still rolls the whole storage transaction back.
   const recordedAt = nowIso();
+  let published = 0;
   for (const entityRef of entityRefs) {
-    writeEntityState(
+    const entry = encodeEntityChange(readEntityChange(sql, entityRef));
+    // A write that left the canonical state byte-identical mints no new
+    // sequence. At-least-once replays and no-op client writes would
+    // otherwise inflate the head forever and poke every replica awake —
+    // a single misbehaving client could drive an endless push→poke→pull
+    // feedback loop across the whole account.
+    const existing = first<{ payload_json: string }>(
       sql,
-      encodeEntityChange(readEntityChange(sql, entityRef)),
-      recordedAt,
+      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      entry.syncKey,
     );
+    if (existing?.payload_json === entry.payloadJson) continue;
+    writeEntityState(sql, entry, recordedAt);
+    published += 1;
   }
-  return entityRefs.length;
+  return published;
 }
 
 function writeEntityStates(

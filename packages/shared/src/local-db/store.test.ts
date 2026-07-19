@@ -368,6 +368,52 @@ test("an oversized local fact transaction writes neither projection nor outbox",
   await db.close();
 });
 
+test("suppresses writes identical to the current replica state", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  await publishBootstrap(db, 1, [
+    { op: "put", entity: "projects", row: projectRow(PROJECT_1, "Synced") },
+  ]);
+
+  // Identical to the pulled server state: nothing to sync.
+  assert.deepEqual(
+    await db.enqueueLocalChanges(
+      [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Synced") }],
+      NOW,
+    ),
+    [],
+  );
+  // Deleting a row the replica does not have is equally a no-op.
+  assert.deepEqual(
+    await db.enqueueLocalChanges(
+      [{ op: "delete", entity: "projects", key: [PROJECT_2] }],
+      NOW,
+    ),
+    [],
+  );
+  assert.deepEqual(db.getPendingChanges(), []);
+
+  // A real change enqueues; repeating it verbatim keeps the pending op's
+  // seq stable so an in-flight push settle still matches its capture.
+  const [pending] = await db.enqueueLocalChanges(
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Edited") }],
+    NOW,
+  );
+  assert.ok(pending);
+  assert.deepEqual(
+    await db.enqueueLocalChanges(
+      [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Edited") }],
+      NOW,
+    ),
+    [],
+  );
+  assert.equal(db.getPendingChanges().length, 1);
+  assert.equal(db.getPendingChanges()[0]?.seq, pending!.seq);
+  assert.equal(await db.settlePushAttempt([pending!]), "applied");
+  assert.deepEqual(db.getPendingChanges(), []);
+  await db.close();
+});
+
 test("settles only an exact immutable Push capture", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();

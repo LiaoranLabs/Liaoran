@@ -111,6 +111,8 @@ describe("task idempotent create contract", () => {
        FROM sync_ops WHERE seq > ?`,
       [baseline],
     );
-    expect(updated.rows).toEqual([[5, 1]]);
+    // Task, @phone label, @phone link, @home link tombstone. The kept
+    // @work rows are byte-identical and publish nothing.
+    expect(updated.rows).toEqual([[4, 1]]);
   });
 });

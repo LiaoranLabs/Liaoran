@@ -775,15 +775,41 @@ class SqliteLocalDb implements LocalDb {
           );
         }
 
-        const rows = changes.map((change) => {
-          const syncKey = entitySyncKeyOfChange(change);
-          const payloadJson = JSON.stringify(
-            StoredEntityStateSchema.parse({ kind: "entity_state", change }),
-          );
-          return { entity: change.entity, syncKey, payloadJson };
-        });
+        // A write that leaves the entity byte-identical to the current
+        // replica state enqueues nothing. The cache always reflects the
+        // newest local state, so an identical put means either the server
+        // already has this exact row or an identical op is already pending —
+        // re-enqueueing would only bump its seq and turn an in-flight push
+        // settle stale. This is what keeps a rewrite-on-refetch bug from
+        // becoming an endless push loop.
+        const rows = changes
+          .map((change) => ({
+            change,
+            entity: change.entity,
+            syncKey: entitySyncKeyOfChange(change),
+            payloadJson: JSON.stringify(
+              StoredEntityStateSchema.parse({ kind: "entity_state", change }),
+            ),
+          }))
+          .filter(({ change, syncKey, payloadJson }) => {
+            const cached = rowsFor(this.entityRows, change.entity).get(syncKey);
+            if (change.op === "delete") return cached !== undefined;
+            if (!cached) return true;
+            return (
+              JSON.stringify(
+                StoredEntityStateSchema.parse({
+                  kind: "entity_state",
+                  change: { op: "put", entity: change.entity, row: cached },
+                }),
+              ) !== payloadJson
+            );
+          });
+        if (rows.length === 0) {
+          committedChanges = [];
+          return [];
+        }
         await this.adapter.exec([
-          ...changeStatements(changes),
+          ...changeStatements(rows.map((row) => row.change)),
           ...rows.map(({ entity, syncKey, payloadJson }) => ({
             sql: `INSERT INTO sync_ops (entity, sync_key, payload_json, recorded_at)
                   VALUES (?, ?, ?, ?)
@@ -794,13 +820,15 @@ class SqliteLocalDb implements LocalDb {
             params: [entity, syncKey, payloadJson, recordedAt],
           })),
         ]);
-        committedChanges = changes;
+        committedChanges = rows.map((row) => row.change);
         return rows.map((row) => row.syncKey);
       });
+      if (committedKeys.length === 0) return;
       await this.reloadPendingChangesFor(committedKeys);
       this.applyEntityChangesToCache(committedChanges);
       this.emit();
     });
+    if (committedKeys.length === 0) return [];
 
     const pendingBySyncKey = new Map(
       this.pendingChanges.map((row) => [row.syncKey, row]),

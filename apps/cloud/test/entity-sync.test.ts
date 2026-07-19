@@ -1199,7 +1199,7 @@ describe("latest-state entity sync", () => {
     ).toEqual([[0, 0]]);
   });
 
-  it("moves repeated Put/Delete/recreate facts to fresh canonical sequences", async () => {
+  it("keeps identical replays at their sequence and moves changed facts forward", async () => {
     const { fetch, push, stub } = userDataFixture();
     const projectId = crypto.randomUUID();
     const initial = EntityPullResponseSchema.parse(
@@ -1217,10 +1217,12 @@ describe("latest-state entity sync", () => {
     const firstPut = EntityPushResponseSchema.parse(
       await (await push([put])).json(),
     );
+    // An identical replay mints no new sequence: an at-least-once retry or
+    // no-op client write must not inflate the head (and poke every replica).
     const replayedPut = EntityPushResponseSchema.parse(
       await (await push([put])).json(),
     );
-    expect(replayedPut.head).toBeGreaterThan(firstPut.head);
+    expect(replayedPut.head).toBe(firstPut.head);
 
     const deletion = {
       op: "delete" as const,
@@ -1234,7 +1236,7 @@ describe("latest-state entity sync", () => {
     const replayedDelete = EntityPushResponseSchema.parse(
       await (await push([deletion])).json(),
     );
-    expect(replayedDelete.head).toBeGreaterThan(firstDelete.head);
+    expect(replayedDelete.head).toBe(firstDelete.head);
 
     const recreated = {
       ...put,

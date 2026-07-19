@@ -553,9 +553,13 @@ export function createLocalFirstSyncRuntime({
         );
         throw error;
       }
-      updateStatus({ pendingCount: db.getPendingChanges().length });
-      emitRefetch();
-      scheduleLocalPush();
+      // A fully suppressed no-op write (identical to replica state) changed
+      // nothing observable: no refetch, no push window.
+      if (pending.length > 0) {
+        updateStatus({ pendingCount: db.getPendingChanges().length });
+        emitRefetch();
+        scheduleLocalPush();
+      }
       return pending.map((row) => row.change);
     },
     requestDrain() {
