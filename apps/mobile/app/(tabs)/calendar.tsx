@@ -13,7 +13,7 @@ import {
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
-import { AlertTriangle, Plus } from "lucide-react-native";
+import { Plus } from "lucide-react-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -40,6 +40,7 @@ import {
 import { RowSeparator } from "../../src/components/reorderable-task-common";
 import { taskSwipeHandlers } from "../../src/components/task-list-common";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
+import { TaskListSectionHeader } from "../../src/components/task-list-section-header";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
@@ -101,43 +102,22 @@ const CalendarSectionHeader = memo(function CalendarSectionHeader({
   }, [projectIds, section.date]);
 
   return (
-    <View
-      className={cn(
-        "min-h-12 flex-row items-center justify-between border-b px-4 py-3",
-        isOverdue
-          ? "border-due-overdue-border bg-due-overdue"
-          : "border-border bg-card",
-      )}
-    >
-      <View className="min-w-0 flex-row items-center gap-2">
-        {isOverdue && (
-          <UiIcon
-            as={AlertTriangle}
-            className="text-due-overdue-foreground"
-            size={17}
-          />
-        )}
-        <Text
-          className={cn(
-            "text-sm font-medium",
-            isOverdue ? "text-due-overdue-foreground" : "text-muted-foreground",
-          )}
-          numberOfLines={1}
-        >
-          {section.title}
-        </Text>
-      </View>
-      {canAdd && (
-        <Pressable
-          onPress={handleAddTask}
-          hitSlop={8}
-          accessibilityLabel={`Add task on ${section.title}`}
-          className="p-1 rounded active:bg-muted/20"
-        >
-          <UiIcon as={Plus} className="text-muted-foreground" size={16} />
-        </Pressable>
-      )}
-    </View>
+    <TaskListSectionHeader
+      title={section.title}
+      overdue={isOverdue}
+      trailing={
+        canAdd ? (
+          <Pressable
+            onPress={handleAddTask}
+            hitSlop={8}
+            accessibilityLabel={`Add task on ${section.title}`}
+            className="p-1 rounded active:opacity-70"
+          >
+            <UiIcon as={Plus} className="text-muted-foreground" size={16} />
+          </Pressable>
+        ) : undefined
+      }
+    />
   );
 });
 

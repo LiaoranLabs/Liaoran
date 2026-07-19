@@ -12,7 +12,7 @@ import {
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
-import { AlertTriangle, CalendarCheck } from "lucide-react-native";
+import { CalendarCheck } from "lucide-react-native";
 import { useCallback, useMemo } from "react";
 import {
   FlatList,
@@ -39,6 +39,7 @@ import {
 } from "../../src/components/flat-reorderable-task-list";
 import { RowSeparator } from "../../src/components/reorderable-task-common";
 import { taskSwipeHandlers } from "../../src/components/task-list-common";
+import { TaskListSectionHeader } from "../../src/components/task-list-section-header";
 import { TaskRow } from "../../src/components/task-row";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
@@ -80,41 +81,6 @@ function sortTodayTasks(
     : sortTasksByManualOrder(tasks, todayBucketOrderScope(bucket));
 }
 
-function TodaySectionHeader({
-  isOverdue,
-  title,
-}: {
-  isOverdue: boolean;
-  title: string;
-}) {
-  return (
-    <View
-      className={cn(
-        "min-h-12 flex-row items-center border-b px-4 py-3",
-        isOverdue ? "border-due-overdue-border bg-due-overdue" : "border-border bg-card",
-      )}
-    >
-      <View className="min-w-0 flex-row items-center gap-2">
-        {isOverdue && (
-          <UiIcon
-            as={AlertTriangle}
-            className="text-due-overdue-foreground"
-            size={17}
-          />
-        )}
-        <Text
-          className={cn(
-            "text-base font-semibold",
-            isOverdue ? "text-due-overdue-foreground" : "text-foreground",
-          )}
-          numberOfLines={1}
-        >
-          {title}
-        </Text>
-      </View>
-    </View>
-  );
-}
 
 export default function Today() {
   const { t } = useI18n();
@@ -228,8 +194,8 @@ export default function Today() {
         key: `h:${section.iso}`,
         sectionKey: section.iso,
         element: (
-          <TodaySectionHeader
-            isOverdue={section.iso === OVERDUE_ISO}
+          <TaskListSectionHeader
+            overdue={section.iso === OVERDUE_ISO}
             title={section.title}
           />
         ),
@@ -340,8 +306,8 @@ export default function Today() {
           }
           ListEmptyComponent={emptyComponent}
           renderSectionHeader={({ section }) => (
-            <TodaySectionHeader
-              isOverdue={section.iso === OVERDUE_ISO}
+            <TaskListSectionHeader
+              overdue={section.iso === OVERDUE_ISO}
               title={section.title}
             />
           )}
