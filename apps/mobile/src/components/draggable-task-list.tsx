@@ -31,7 +31,7 @@ interface HiddenSearchRow {
   ref: Ref<FlatList<Task>>;
   contentOffset: { x: number; y: number } | undefined;
   contentContainerStyle: StyleProp<ViewStyle>;
-  onContentSizeChange: () => void;
+  onContentSizeChange: (width: number, height: number) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }
 

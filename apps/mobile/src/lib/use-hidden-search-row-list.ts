@@ -128,6 +128,26 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     hideSearchRow();
   }, [hideSearchRow]);
 
+  // Content GROWTH never invalidates the current offset — appended rows
+  // (the calendar's infinite day window extends on end-reached) land
+  // below the viewport, and force-hiding here yanked the reader back to
+  // the top on every extension. Only the first measure or a shrink
+  // (content replaced; the offset may have been clamped) re-applies the
+  // hidden offset, and the re-apply is skipped once already applied.
+  const lastContentHeightRef = useRef(0);
+  const handleContentSizeChange = useCallback(
+    (_width: number, height: number) => {
+      const previous = lastContentHeightRef.current;
+      lastContentHeightRef.current = height;
+      if (previous > 0 && height >= previous) {
+        hideSearchRow();
+        return;
+      }
+      forceHide();
+    },
+    [forceHide, hideSearchRow],
+  );
+
   // Re-hide when the owning screen gains focus, not only when it blurs. On
   // web a blurred tab screen is display:none, so blur-time scroll writes are
   // dropped while hideApplied still flips true, leaving the empty search row
@@ -187,7 +207,7 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
   return {
     contentContainerStyle,
     contentOffset: searchActive ? undefined : FILTERABLE_LIST_SEARCH_ROW_OFFSET,
-    onContentSizeChange: forceHide,
+    onContentSizeChange: handleContentSizeChange,
     onLayout: handleLayout,
     ref: setListRef,
     forceHide,

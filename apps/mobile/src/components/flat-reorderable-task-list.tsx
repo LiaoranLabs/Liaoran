@@ -113,7 +113,7 @@ interface FlatReorderableTaskListProps {
   listRef: Ref<FlatList<FlatReorderItem>>;
   contentOffset: { x: number; y: number } | undefined;
   contentContainerStyle: StyleProp<ViewStyle>;
-  onContentSizeChange: () => void;
+  onContentSizeChange: (width: number, height: number) => void;
   onListLayout: (event: LayoutChangeEvent) => void;
 }
 
