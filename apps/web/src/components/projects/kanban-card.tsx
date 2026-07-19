@@ -12,7 +12,13 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Bot, Calendar, RotateCw } from "lucide-react";
+import {
+  AtSign,
+  Bot,
+  Calendar,
+  RotateCw,
+  Tag,
+} from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
@@ -214,18 +220,20 @@ export function KanbanCard({
           {contexts.map((c) => (
             <span
               key={c}
-              className="rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground"
+              className="inline-flex items-center gap-1 rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground"
             >
-              {c}
+              <AtSign className="size-3 opacity-70" />
+              {c.replace(/^@/, "")}
             </span>
           ))}
           {labels.map((label) => (
             <span
               key={label.name}
-              className={`${KANBAN_CHIP_SIZE_CLASS} ${getLabelClasses(
+              className={`inline-flex items-center gap-1 ${KANBAN_CHIP_SIZE_CLASS} ${getLabelClasses(
                 label.color,
               )}`}
             >
+              <Tag className="size-3 opacity-70" />
               {label.name}
             </span>
           ))}

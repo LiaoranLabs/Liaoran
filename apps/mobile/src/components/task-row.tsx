@@ -19,6 +19,7 @@ import { useSections } from "@liaoran/shared/hooks/use-sections";
 import { router } from "expo-router";
 import {
   Archive,
+  AtSign,
   Battery,
   BatteryMedium,
   Bot,
@@ -27,9 +28,11 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
+  Hash,
   Inbox,
   Minus,
   RotateCw,
+  Tag,
   Trash2,
   Zap,
   type LucideIcon,
@@ -388,6 +391,11 @@ function TaskProjectScopeChip({
       className="max-w-[220px] shrink-0 flex-row items-center overflow-hidden rounded border border-border bg-background px-2 py-1"
       testID="task-row-project-scope-chip"
     >
+      <UiIcon
+        as={Hash}
+        className="mr-1 text-muted-foreground/70"
+        size={11}
+      />
       <Text
         className="min-w-0 shrink text-sm text-muted-foreground"
         numberOfLines={1}
@@ -1121,8 +1129,18 @@ export function TaskRow({
               </View>
             )}
             {contexts.map((c) => (
-              <View key={c} className="rounded bg-info px-2 py-1">
-                <Text className="text-sm text-foreground">{c}</Text>
+              <View
+                key={c}
+                className="flex-row items-center gap-1 rounded bg-info px-2 py-1"
+              >
+                <UiIcon
+                  as={AtSign}
+                  className="text-foreground opacity-70"
+                  size={13}
+                />
+                <Text className="text-sm text-foreground">
+                  {c.replace(/^@/, "")}
+                </Text>
               </View>
             ))}
             {labels.map((label) => {
@@ -1130,9 +1148,17 @@ export function TaskRow({
               return (
                 <View
                   key={label.name}
-                  className="rounded px-2 py-1"
+                  className="flex-row items-center gap-1 rounded px-2 py-1"
                   style={hex ? { backgroundColor: `${hex}4d` } : undefined}
                 >
+                  <UiIcon
+                    as={Tag}
+                    className={cn(
+                      "opacity-70",
+                      hex ? "text-foreground" : "text-muted-foreground",
+                    )}
+                    size={13}
+                  />
                   <Text
                     className={
                       hex

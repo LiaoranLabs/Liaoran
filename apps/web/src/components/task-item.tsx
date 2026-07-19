@@ -11,11 +11,14 @@ import {
 } from "@liaoran/shared/util/label-kind";
 import {
   Archive,
+  AtSign,
   Bot,
   Calendar,
   Check,
+  Hash,
   Hourglass,
   RotateCw,
+  Tag,
   Terminal,
   Trash2,
 } from "lucide-react";
@@ -83,6 +86,7 @@ function ProjectScopeChip({ label }: { label: string }) {
       title={label}
       data-testid="task-project-scope-chip"
     >
+      <Hash className="mr-1 size-2.5 shrink-0 text-muted-foreground/70" />
       <span className="block min-w-0 truncate">
         {parts.map((part, index) => (
           <span key={`${part}:${index}`}>
@@ -369,9 +373,10 @@ export function TaskItem({
             {contexts.map((c) => (
               <span
                 key={c}
-                className="rounded bg-info-hover px-1.5 py-0.5 text-foreground"
+                className="inline-flex items-center gap-1 rounded bg-info-hover px-1.5 py-0.5 text-foreground"
               >
-                {c}
+                <AtSign className="size-3 opacity-70" />
+                {c.replace(/^@/, "")}
               </span>
             ))}
             {labels.map((label) => {
@@ -380,13 +385,14 @@ export function TaskItem({
                 <span
                   key={label.name}
                   className={cn(
-                    "rounded px-1.5 py-0.5",
+                    "inline-flex items-center gap-1 rounded px-1.5 py-0.5",
                     hex
                       ? "text-foreground"
                       : "bg-muted/40 text-muted-foreground",
                   )}
                   style={hex ? { backgroundColor: `${hex}4d` } : undefined}
                 >
+                  <Tag className="size-3 opacity-70" />
                   {label.name}
                 </span>
               );
