@@ -16,6 +16,7 @@ export const messageKeys = [
   "common.save",
   "common.saving",
   "common.edit",
+  "common.add",
   "common.delete",
   "common.deleting",
   "common.today",

@@ -105,6 +105,9 @@ export interface AttachmentPickerButtonProps {
   showSpinner?: boolean;
   /** Icon-only form for the meta add-toolbar. */
   iconOnly?: boolean;
+  /** Inline icon+text form matching section-header affordances
+   * (e.g. the description Edit button). Wins over iconOnly. */
+  inlineLabel?: string;
 }
 
 export function AttachmentPickerButton({
@@ -112,6 +115,7 @@ export function AttachmentPickerButton({
   pending,
   showSpinner,
   iconOnly,
+  inlineLabel,
 }: AttachmentPickerButtonProps) {
   const [open, setOpen] = useState(false);
   // Stash the picker chosen from the sheet so we can run it AFTER the
@@ -146,11 +150,13 @@ export function AttachmentPickerButton({
         onPress={() => setOpen(true)}
         disabled={!!pending}
         hitSlop={6}
-        accessibilityLabel="Attach"
+        accessibilityLabel={inlineLabel ?? "Attach"}
         className={
-          iconOnly
-            ? "size-9 items-center justify-center rounded-md active:opacity-70"
-            : "min-h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-transparent px-3 py-1.5 active:opacity-70"
+          inlineLabel
+            ? "flex-row items-center gap-1 active:opacity-70"
+            : iconOnly
+              ? "size-9 items-center justify-center rounded-md active:opacity-70"
+              : "min-h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-transparent px-3 py-1.5 active:opacity-70"
         }
         style={{ opacity: pending ? 0.5 : 1 }}
       >
@@ -160,11 +166,15 @@ export function AttachmentPickerButton({
           <UiIcon
             as={Paperclip}
             className="text-muted-foreground"
-            size={iconOnly ? 18 : 15}
+            size={inlineLabel ? 14 : iconOnly ? 18 : 15}
           />
         )}
-        {!iconOnly && (
-          <Text className="text-muted-foreground text-sm">Attach</Text>
+        {inlineLabel ? (
+          <Text className="text-muted-foreground text-sm">{inlineLabel}</Text>
+        ) : (
+          !iconOnly && (
+            <Text className="text-muted-foreground text-sm">Attach</Text>
+          )
         )}
       </Pressable>
 

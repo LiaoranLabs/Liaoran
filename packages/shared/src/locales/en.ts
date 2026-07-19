@@ -7,6 +7,7 @@ export const en: TranslationDictionary = {
   "common.save": "Save",
   "common.saving": "Saving…",
   "common.edit": "Edit",
+  "common.add": "Add",
   "common.delete": "Delete",
   "common.deleting": "Deleting…",
   "common.today": "Today",

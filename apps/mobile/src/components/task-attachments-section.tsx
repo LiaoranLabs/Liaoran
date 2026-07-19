@@ -144,9 +144,12 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
 
   return (
     <View>
-      <View className="flex-row items-center justify-between px-4 py-2.5">
+      {/* Header rhythm matches the description section: same padding,
+          same muted title, same inline icon+text affordance on the
+          right (Edit there, Add here). */}
+      <View className="flex-row items-center justify-between px-4 pt-3.5 pb-2">
         <Text className="text-muted-foreground text-base">Attachments</Text>
-        <TaskAttachmentPickerChip task={task} iconOnly />
+        <TaskAttachmentPickerChip task={task} inlineLabel={t("common.add")} />
       </View>
 
       {sorted.map((att) => {
@@ -258,15 +261,18 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
 export function TaskAttachmentPickerChip({
   task,
   iconOnly,
+  inlineLabel,
 }: {
   task: Task;
   iconOnly?: boolean;
+  inlineLabel?: string;
 }) {
   const upload = useUploadTaskAttachments();
 
   return (
     <AttachmentPickerButton
       iconOnly={iconOnly}
+      inlineLabel={inlineLabel}
       onAssetsPicked={(assets) =>
         upload.mutate(
           { taskId: task.id, assets },

@@ -7,6 +7,7 @@ export const zhCN: TranslationDictionary = {
   "common.save": "保存",
   "common.saving": "保存中…",
   "common.edit": "编辑",
+  "common.add": "添加",
   "common.delete": "删除",
   "common.deleting": "删除中…",
   "common.today": "今天",
