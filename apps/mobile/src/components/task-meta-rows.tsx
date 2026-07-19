@@ -574,7 +574,7 @@ export function TaskMetaRows({
     ];
     return (
       <View>
-        <View className="px-4 pt-2.5 pb-2 border-b border-border gap-2">
+        <View className="px-4 pt-2.5 pb-2 gap-2">
           {setChipNodes.length > 0 && (
             <View className="flex-row flex-wrap gap-2">
               {setChipNodes.map((item) => (
@@ -655,7 +655,7 @@ export function TaskMetaRows({
       <View
         className={cn(
           "px-4 pt-2.5 flex-row flex-wrap gap-2",
-          splitLabelContextRow ? "pb-2" : "pb-3 border-b border-border",
+          splitLabelContextRow ? "pb-2" : "pb-3 border-b border-hairline",
         )}
       >
         {dueChipNode}
@@ -673,7 +673,7 @@ export function TaskMetaRows({
       )}
 
       {splitLabelContextRow && (
-        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2">
+        <View className="px-4 pb-3 border-b border-hairline flex-row flex-wrap gap-2">
           {labelContextChips}
         </View>
       )}
@@ -700,7 +700,7 @@ function EnergyPickerSheet({
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.5}>
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+      <View className="flex-row items-center justify-between px-4 py-3 border-b border-hairline">
         <Pressable onPress={onClose} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>

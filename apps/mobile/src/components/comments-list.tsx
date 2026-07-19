@@ -140,7 +140,7 @@ export function CommentsList({
   return (
     <View>
       {(hiddenCount > 0 || (isLongThread && onJumpToLatest)) && (
-        <View className="flex-row items-center justify-center gap-4 border-b border-border/40 px-4 py-2">
+        <View className="flex-row items-center justify-center gap-4 border-b border-hairline px-4 py-2">
           {hiddenCount > 0 && (
             <Pressable
               onPress={() => setHistoryExpanded(true)}
@@ -174,7 +174,7 @@ export function CommentsList({
         </View>
       )}
       {timeline.length === 0 ? (
-        <View className="px-4 py-3.5 border-b border-border">
+        <View className="px-4 py-3.5 border-b border-hairline">
           <Text className="text-muted-foreground text-base">
             {t("task.detail.noComments")}
           </Text>
@@ -191,7 +191,7 @@ export function CommentsList({
                     params: { agentTaskId: item.runId },
                   })
                 }
-                className="flex-row items-center justify-center gap-1.5 border-b border-border/40 px-4 py-1.5 active:opacity-70"
+                className="flex-row items-center justify-center gap-1.5 border-b border-hairline px-4 py-1.5 active:opacity-70"
               >
                 <UiIcon
                   as={
@@ -218,7 +218,7 @@ export function CommentsList({
           }
           const c = item.comment;
           return (
-          <View key={item.key} className="px-4 py-3.5 border-b border-border">
+          <View key={item.key} className="px-4 py-3.5 border-b border-hairline">
             <View className="flex-row items-baseline gap-2 mb-1.5">
               <Text className="text-foreground text-base font-medium">
                 {c.author?.isBot && c.author?.name
@@ -251,7 +251,7 @@ export function CommentsList({
         <Pressable
           onPress={onJumpToTop}
           hitSlop={8}
-          className="flex-row items-center justify-center gap-1 border-b border-border/40 px-4 py-2 active:opacity-70"
+          className="flex-row items-center justify-center gap-1 border-b border-hairline px-4 py-2 active:opacity-70"
         >
           <UiIcon as={ChevronUp} className="text-muted-foreground" size={12} />
           <Text className="text-muted-foreground text-xs">
@@ -423,7 +423,7 @@ export function CommentComposerBar({ task }: { task: Task }) {
   }
 
   return (
-    <View className="border-t border-border bg-background">
+    <View className="border-t border-hairline bg-background">
       {suggestionCandidates.length > 0 && (
         <View className="mx-3 mt-2 overflow-hidden rounded-lg border border-border bg-card">
           {suggestionCandidates.map((candidate, index) => (
@@ -433,7 +433,7 @@ export function CommentComposerBar({ task }: { task: Task }) {
               accessibilityRole="button"
               className={`flex-row items-center gap-2 px-3 py-2 active:bg-muted ${
                 index < suggestionCandidates.length - 1
-                  ? "border-b border-border/60"
+                  ? "border-b border-hairline"
                   : ""
               }`}
             >

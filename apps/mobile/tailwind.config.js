@@ -39,6 +39,7 @@ module.exports = {
           foreground: "var(--destructive-foreground)",
         },
         border: "var(--border)",
+        hairline: "var(--hairline)",
         input: "var(--input)",
         ring: "var(--ring)",
         overlay: "var(--overlay)",

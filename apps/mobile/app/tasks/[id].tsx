@@ -405,7 +405,7 @@ export default function TaskDetail() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
+        <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-hairline">
           <Pressable onPress={handleClose} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
@@ -443,7 +443,7 @@ export default function TaskDetail() {
             onPress={() => setStatusSheetOpen(true)}
             accessibilityRole="button"
             accessibilityState={{ expanded: statusSheetOpen }}
-            className="flex-row items-center border-t border-b border-border px-4 py-3.5 active:bg-muted/20"
+            className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted/20"
           >
             <UiIcon
               as={VariantIcon}
@@ -547,7 +547,7 @@ export default function TaskDetail() {
           />
 
 
-          <View className="px-4 py-3.5 border-b border-border">
+          <View className="px-4 py-3.5">
             <View className="mb-2 flex-row items-center justify-between">
               <Text className="text-muted-foreground text-base">
                 {t("task.detail.description")}
@@ -613,7 +613,7 @@ export default function TaskDetail() {
             }
             accessibilityRole="button"
             accessibilityState={{ expanded: activityOpen }}
-            className="flex-row items-center justify-between px-4 py-2.5 border-b border-border active:bg-muted/20"
+            className="flex-row items-center justify-between px-4 py-2.5 active:bg-muted/20"
           >
             <Text className="text-muted-foreground text-base">
               {t("task.detail.activity")}

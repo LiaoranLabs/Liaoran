@@ -103,6 +103,15 @@ export const APP_THEMES = [
   { value: "forest", label: "Forest", colorScheme: "light" },
 ] as const satisfies readonly ThemeOption[];
 
+/** rgba(...) with its alpha halved; non-rgba values pass through. */
+function halveAlpha(color: string): string {
+  const m = color.match(
+    /^rgba\((\s*\d+\s*),(\s*\d+\s*),(\s*\d+\s*),\s*([\d.]+)\s*\)$/,
+  );
+  if (!m) return color;
+  return `rgba(${m[1].trim()}, ${m[2].trim()}, ${m[3].trim()}, ${Number(m[4]) / 2})`;
+}
+
 function tone(fg: string, bg: string, border: string): StatusColor {
   return { fg, bg, border };
 }
@@ -164,6 +173,10 @@ function buildNativeVars(
     "--destructive": colors.destructive,
     "--destructive-foreground": colors.primaryForeground,
     "--border": colors.border,
+    // Section/list dividers at half the border strength. Derived here so
+    // every theme (and the native vars() injection, which is the ONLY
+    // variable source on mobile) gets it automatically.
+    "--hairline": halveAlpha(colors.border),
     "--input": colors.border,
     "--ring": colors.primary,
     "--overlay": colors.overlay,

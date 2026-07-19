@@ -25,6 +25,7 @@
   --destructive-foreground: #fffafa;
 
   --border: rgba(27, 64, 35, 0.13);
+  --hairline: rgba(27, 64, 35, 0.065);
   --input: rgba(27, 64, 35, 0.16);
   --ring: #3f9460;
 

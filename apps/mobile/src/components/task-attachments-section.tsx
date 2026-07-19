@@ -144,7 +144,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
 
   return (
     <View>
-      <View className="flex-row items-center justify-between px-4 py-2.5 border-b border-border">
+      <View className="flex-row items-center justify-between px-4 py-2.5">
         <Text className="text-muted-foreground text-base">Attachments</Text>
         <TaskAttachmentPickerChip task={task} iconOnly />
       </View>
@@ -183,7 +183,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
         return (
           <View
             key={att.id ?? uri}
-            className="flex-row items-stretch border-b border-border/60"
+            className="flex-row items-stretch border-b border-hairline"
           >
             <Pressable
               onPress={handlePress}
