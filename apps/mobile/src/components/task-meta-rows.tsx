@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
+  Flag,
   Folder,
   Layers,
   Minus,
@@ -26,7 +27,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
-import { Children, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useAgents } from "../lib/use-agents";
 import { useI18n } from "../lib/i18n";
@@ -138,6 +139,8 @@ export interface TaskMetaRowsProps {
 
   /** Extra task-scope action chips rendered alongside the primary meta chips. */
   extraChips?: ReactNode;
+  /** Icon-only buttons appended to the grid layout's add-toolbar. */
+  toolbarExtras?: ReactNode;
 
   /** Move labels and contexts into their own chip row for capture-style forms. */
   splitLabelContextRow?: boolean;
@@ -152,14 +155,37 @@ interface MetaChipProps {
   label: string;
   /** Faded styling for placeholder chips such as empty date/project. */
   placeholder?: boolean;
-  /** Tinted background, e.g. due-date highlight or label color. */
-  bg?: string;
-  /** Tinted border + text color. */
+  /** Hex text color (e.g. a label's own color). */
   tone?: string;
+  /** Semantic text color class (e.g. contexts' info tone). */
+  textClassName?: string;
   tokenClasses?: TokenClassNames;
   trailing?: ReactNode;
   onPress: () => void;
   onClear?: () => void;
+}
+
+/** Icon-only affordance for an UNSET field: the add-toolbar under the
+ * set-field chips. Fields only occupy chip space once they hold a value. */
+export function MetaToolbarButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityLabel={label}
+      className="size-9 items-center justify-center rounded-md active:opacity-70"
+    >
+      <UiIcon as={icon} className="text-muted-foreground" size={18} />
+    </Pressable>
+  );
 }
 
 interface ChipNode {
@@ -172,59 +198,48 @@ function MetaChip({
   iconColor,
   label,
   placeholder,
-  bg,
   tone,
+  textClassName,
   tokenClasses,
   trailing,
   onPress,
   onClear,
 }: MetaChipProps) {
-  const textClassName = placeholder
-    ? "text-muted-foreground"
-    : "text-foreground";
+  // Button form: unlike the task rows' passive bare fields, detail
+  // chips are tappable editors, and on the light theme no neutral tint
+  // has enough contrast to carry that alone — so buttons keep a border
+  // as their affordance, with the flat system's small radius and
+  // semantic text colors. Placeholders drop the card fill.
+  const textClass =
+    textClassName ??
+    tokenClasses?.text ??
+    (placeholder ? "text-muted-foreground" : "text-foreground");
   return (
     <Pressable
       onPress={onPress}
       hitSlop={6}
       className={cn(
-        "min-h-9 min-w-0 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 active:opacity-70",
-        tokenClasses
-          ? `${tokenClasses.bg} ${tokenClasses.border}`
-          : placeholder
-            ? "border-border bg-transparent"
-            : "border-border bg-card",
+        "min-h-9 min-w-0 flex-row items-center gap-1.5 rounded-md border border-border px-3 py-1.5 active:opacity-70",
+        placeholder ? "bg-transparent" : "bg-card",
       )}
-      style={
-        tokenClasses || (!tone && !bg)
-          ? undefined
-          : {
-              borderColor: tone,
-              backgroundColor: bg,
-            }
-      }
     >
       <UiIcon
         as={icon}
-        className={tokenClasses?.text ?? textClassName}
-        color={tokenClasses || !iconColor ? undefined : iconColor}
+        className={textClass}
+        color={iconColor}
         size={15}
       />
       <Text
-        className={cn("shrink text-sm", tokenClasses?.text ?? textClassName)}
+        className={cn("shrink text-sm", textClass)}
         numberOfLines={1}
-        style={tokenClasses || !tone ? undefined : { color: tone }}
+        style={tone ? { color: tone } : undefined}
       >
         {label}
       </Text>
       {trailing}
       {onClear && (
         <Pressable onPress={onClear} hitSlop={6}>
-          <UiIcon
-            as={X}
-            className={tokenClasses?.text ?? textClassName}
-            color={tokenClasses || !tone ? undefined : tone}
-            size={14}
-          />
+          <UiIcon as={X} className={textClass} color={tone} size={14} />
         </Pressable>
       )}
     </Pressable>
@@ -253,6 +268,7 @@ export function TaskMetaRows({
   assigneeId,
   onAssigneeChange,
   extraChips,
+  toolbarExtras,
   splitLabelContextRow,
   chipLayout = "flow",
 }: TaskMetaRowsProps) {
@@ -265,7 +281,6 @@ export function TaskMetaRows({
   const [labelOpen, setLabelOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [assigneeOpen, setAssigneeOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
 
   const showAssignee = onAssigneeChange != null;
   const { data: agents } = useAgents();
@@ -357,7 +372,6 @@ export function TaskMetaRows({
           icon={Tag}
           iconColor={hex ?? undefined}
           tone={hex ?? undefined}
-          bg={hex ? `${hex}26` : undefined}
           label={name}
           onPress={() => setLabelOpen(true)}
         />
@@ -385,7 +399,8 @@ export function TaskMetaRows({
     element: (
       <MetaChip
         icon={AtSign}
-        label={name}
+        textClassName="text-info-foreground"
+        label={name.replace(/^@/, "")}
         onPress={() => setContextOpen(true)}
       />
     ),
@@ -448,70 +463,23 @@ export function TaskMetaRows({
       onPress={() => setProjectOpen(true)}
     />
   );
-  const extraChipNodes = useMemo(
-    () => Children.toArray(extraChips),
-    [extraChips],
+  const sectionChipNode = (
+    <MetaChip
+      icon={Layers}
+      label={sectionTitle ?? "—"}
+      onPress={() => setSectionOpen(true)}
+      onClear={() => onSectionChange(null)}
+    />
   );
-  const gridChipNodes = [
-    { key: "due", element: dueChipNode },
-    { key: "project", element: projectChipNode },
-    ...extraChipNodes.map((element, index) => ({
-      key: `extra:${index}`,
-      element,
-    })),
-    { key: "priority", element: priorityChipNode },
-    { key: "energy", element: energyChipNode },
-    addLabelChipNode,
-    addContextChipNode,
-  ];
-  const gridRows = [];
-  for (let index = 0; index < gridChipNodes.length; index += 2) {
-    gridRows.push(gridChipNodes.slice(index, index + 2));
-  }
-  const hasSelectedLabelContext =
-    selectedLabelChipNodes.length > 0 || selectedContextChipNodes.length > 0;
-  const moreRows = (projectId != null || showAssignee) && (
-    <>
-      <Pressable
-        onPress={() => setMoreOpen((o) => !o)}
-        className="flex-row items-center justify-between px-4 py-3.5 border-b border-border active:bg-muted/20"
-      >
-        <Text className="text-muted-foreground text-base">
-          {t("mobile.meta.more")}
-        </Text>
-        <UiIcon
-          as={ChevronDown}
-          className="text-muted-foreground"
-          size={16}
-          style={{
-            transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
-          }}
-        />
-      </Pressable>
-
-      {moreOpen && (
-        <View>
-          {projectId != null && (
-            <MetaRow
-              icon={Layers}
-              label={t("mobile.sheet.section")}
-              value={sectionTitle ?? t("mobile.meta.noSection")}
-              dim={sectionTitle == null}
-              onPress={() => setSectionOpen(true)}
-            />
-          )}
-          {showAssignee && (
-            <MetaRow
-              icon={Bot}
-              label={t("mobile.sheet.assignee")}
-              value={assigneeName ?? "—"}
-              dim={assigneeName == null}
-              onPress={() => setAssigneeOpen(true)}
-            />
-          )}
-        </View>
-      )}
-    </>
+  const assigneeChipNode = (
+    <MetaChip
+      icon={Bot}
+      label={assigneeName ?? "—"}
+      onPress={() => setAssigneeOpen(true)}
+      onClear={
+        onAssigneeChange ? () => onAssigneeChange(null) : undefined
+      }
+    />
   );
   const pickerSheets = (
     <>
@@ -534,9 +502,10 @@ export function TaskMetaRows({
       <ProjectPickerSheet
         open={projectOpen}
         selectedProjectId={projectId}
-        onSelect={(id) => {
+        selectedSectionId={sectionId}
+        onSelect={(id, nextSectionId) => {
           onProjectChange(id);
-          if (sectionId != null) onSectionChange(null);
+          onSectionChange(nextSectionId);
         }}
         onClose={() => setProjectOpen(false)}
       />
@@ -578,35 +547,104 @@ export function TaskMetaRows({
   );
 
   if (splitLabelContextRow && chipLayout === "grid") {
+    // Set fields render as value chips; unset fields collapse into one
+    // icon-only add-toolbar — an empty task shows a single quiet row
+    // instead of a wall of placeholder chips.
+    // Field order matches the task rows' metadata line: due, contexts,
+    // labels, priority, energy, project/section, assignee.
+    const setChipNodes: ChipNode[] = [
+      ...(dueDate != null ? [{ key: "due", element: dueChipNode }] : []),
+      ...selectedContextChipNodes,
+      ...selectedLabelChipNodes,
+      ...(priority != null
+        ? [{ key: "priority", element: priorityChipNode }]
+        : []),
+      ...(energyLevel != null
+        ? [{ key: "energy", element: energyChipNode }]
+        : []),
+      ...(projectId != null
+        ? [{ key: "project", element: projectChipNode }]
+        : []),
+      ...(projectId != null && sectionId != null
+        ? [{ key: "section", element: sectionChipNode }]
+        : []),
+      ...(showAssignee && assigneeId != null
+        ? [{ key: "assignee", element: assigneeChipNode }]
+        : []),
+    ];
     return (
       <View>
-        <View className="px-4 pt-2.5 pb-3 border-b border-border gap-2">
-          {gridRows.map((row) => (
-            <View
-              key={`${row[0]?.key ?? "empty"}:${row[1]?.key ?? "empty"}`}
-              className="flex-row gap-2"
-            >
-              <View className="flex-1 min-w-0">{row[0]?.element}</View>
-              <View className="flex-1 min-w-0">{row[1]?.element}</View>
-            </View>
-          ))}
-          {hasSelectedLabelContext && (
-            <View className="flex-row gap-2 pt-1">
-              <View className="flex-1 min-w-0 gap-2">
-                {selectedLabelChipNodes.map((item) => (
-                  <View key={item.key}>{item.element}</View>
-                ))}
-              </View>
-              <View className="flex-1 min-w-0 gap-2">
-                {selectedContextChipNodes.map((item) => (
-                  <View key={item.key}>{item.element}</View>
-                ))}
-              </View>
+        <View className="px-4 pt-2.5 pb-2 border-b border-border gap-2">
+          {setChipNodes.length > 0 && (
+            <View className="flex-row flex-wrap gap-2">
+              {setChipNodes.map((item) => (
+                <View key={item.key} className="max-w-full">
+                  {item.element}
+                </View>
+              ))}
             </View>
           )}
+          <View className="flex-row flex-wrap items-center gap-1">
+            {dueDate == null && (
+              <MetaToolbarButton
+                icon={Calendar}
+                label={duePlaceholder ?? t("mobile.meta.addDue")}
+                onPress={() => setDateOpen(true)}
+              />
+            )}
+            {contexts.length === 0 && (
+              <MetaToolbarButton
+                icon={AtSign}
+                label={t("mobile.meta.addContext")}
+                onPress={() => setContextOpen(true)}
+              />
+            )}
+            {labelNames.length === 0 && (
+              <MetaToolbarButton
+                icon={Tag}
+                label={t("mobile.meta.addLabel")}
+                onPress={() => setLabelOpen(true)}
+              />
+            )}
+            {priority == null && (
+              <MetaToolbarButton
+                icon={Flag}
+                label={t("task.detail.priority")}
+                onPress={() => setPriorityOpen(true)}
+              />
+            )}
+            {energyLevel == null && (
+              <MetaToolbarButton
+                icon={Zap}
+                label={t("task.detail.energy")}
+                onPress={() => setEnergyOpen(true)}
+              />
+            )}
+            {projectId == null && (
+              <MetaToolbarButton
+                icon={Folder}
+                label={t("mobile.sheet.project")}
+                onPress={() => setProjectOpen(true)}
+              />
+            )}
+            {projectId != null && sectionId == null && (
+              <MetaToolbarButton
+                icon={Layers}
+                label={t("mobile.sheet.section")}
+                onPress={() => setSectionOpen(true)}
+              />
+            )}
+            {showAssignee && assigneeId == null && (
+              <MetaToolbarButton
+                icon={Bot}
+                label={t("mobile.sheet.assignee")}
+                onPress={() => setAssigneeOpen(true)}
+              />
+            )}
+            {toolbarExtras}
+          </View>
         </View>
 
-        {moreRows}
         {pickerSheets}
       </View>
     );
@@ -640,52 +678,8 @@ export function TaskMetaRows({
         </View>
       )}
 
-      {moreRows}
       {pickerSheets}
     </View>
-  );
-}
-
-interface MetaRowProps {
-  icon: LucideIcon;
-  iconColor?: string;
-  label: string;
-  value: string;
-  dim?: boolean;
-  onPress: () => void;
-}
-
-function MetaRow({
-  icon,
-  iconColor,
-  label,
-  value,
-  dim,
-  onPress,
-}: MetaRowProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className="flex-row items-center px-4 py-3.5 border-b border-border active:bg-muted/20"
-    >
-      <UiIcon
-        as={icon}
-        className="text-muted-foreground"
-        color={iconColor}
-        size={19}
-      />
-      <Text className="text-muted-foreground text-base ml-3 w-24">{label}</Text>
-      <Text
-        className={
-          dim
-            ? "text-muted-foreground text-base flex-1"
-            : "text-foreground text-base flex-1"
-        }
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-    </Pressable>
   );
 }
 

@@ -250,11 +250,18 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
   );
 }
 
-export function TaskAttachmentPickerChip({ task }: { task: Task }) {
+export function TaskAttachmentPickerChip({
+  task,
+  iconOnly,
+}: {
+  task: Task;
+  iconOnly?: boolean;
+}) {
   const upload = useUploadTaskAttachments();
 
   return (
     <AttachmentPickerButton
+      iconOnly={iconOnly}
       onAssetsPicked={(assets) =>
         upload.mutate(
           { taskId: task.id, assets },

@@ -103,12 +103,15 @@ export interface AttachmentPickerButtonProps {
   pending?: boolean;
   /** Render a small spinner inside the chip when pending. */
   showSpinner?: boolean;
+  /** Icon-only form for the meta add-toolbar. */
+  iconOnly?: boolean;
 }
 
 export function AttachmentPickerButton({
   onAssetsPicked,
   pending,
   showSpinner,
+  iconOnly,
 }: AttachmentPickerButtonProps) {
   const [open, setOpen] = useState(false);
   // Stash the picker chosen from the sheet so we can run it AFTER the
@@ -144,15 +147,25 @@ export function AttachmentPickerButton({
         disabled={!!pending}
         hitSlop={6}
         accessibilityLabel="Attach"
-        className="min-h-9 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 active:opacity-70"
+        className={
+          iconOnly
+            ? "size-9 items-center justify-center rounded-md active:opacity-70"
+            : "min-h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-transparent px-3 py-1.5 active:opacity-70"
+        }
         style={{ opacity: pending ? 0.5 : 1 }}
       >
         {showSpinner && pending ? (
           <ActivityIndicator size="small" />
         ) : (
-          <UiIcon as={Paperclip} className="text-muted-foreground" size={15} />
+          <UiIcon
+            as={Paperclip}
+            className="text-muted-foreground"
+            size={iconOnly ? 18 : 15}
+          />
         )}
-        <Text className="text-foreground text-sm">Attach</Text>
+        {!iconOnly && (
+          <Text className="text-muted-foreground text-sm">Attach</Text>
+        )}
       </Pressable>
 
       <BottomSheet

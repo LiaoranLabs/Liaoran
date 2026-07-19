@@ -31,6 +31,7 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -111,15 +112,175 @@ export function CommentsList({
   const { data: comments } = useComments(taskId);
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(taskId);
+
+  const timeline = useMemo(
+    () =>
+      buildActivityTimeline({
+        comments: comments ?? [],
+        runs: agentTasks,
+        agents,
+        localizedLiaoranName: t("brand.agentName"),
+        formatEventLabel: (labelKey, name) =>
+          t(labelKey).replace("{name}", name),
+      }),
+    [comments, agentTasks, agents, t],
+  );
+
+  // Long threads collapse to the recent tail — conversation stays
+  // anchored at the composer; one tap restores the full history.
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const visibleTimeline = historyExpanded
+    ? timeline
+    : timeline.slice(-TIMELINE_VISIBLE_TAIL);
+  const hiddenCount = timeline.length - visibleTimeline.length;
+  const isLongThread = timeline.length > TIMELINE_VISIBLE_TAIL;
+
+
+
+  return (
+    <View>
+      {(hiddenCount > 0 || (isLongThread && onJumpToLatest)) && (
+        <View className="flex-row items-center justify-center gap-4 border-b border-border/40 px-4 py-2">
+          {hiddenCount > 0 && (
+            <Pressable
+              onPress={() => setHistoryExpanded(true)}
+              hitSlop={8}
+              className="flex-row items-center gap-1 active:opacity-70"
+            >
+              <Text className="text-muted-foreground text-xs">
+                {t("task.detail.timeline.showEarlier").replace(
+                  "{count}",
+                  String(hiddenCount),
+                )}
+              </Text>
+            </Pressable>
+          )}
+          {isLongThread && onJumpToLatest && (
+            <Pressable
+              onPress={onJumpToLatest}
+              hitSlop={8}
+              className="flex-row items-center gap-1 active:opacity-70"
+            >
+              <UiIcon
+                as={ChevronDown}
+                className="text-muted-foreground"
+                size={12}
+              />
+              <Text className="text-muted-foreground text-xs">
+                {t("terminal.jumpToLatest")}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {timeline.length === 0 ? (
+        <View className="px-4 py-3.5 border-b border-border">
+          <Text className="text-muted-foreground text-base">
+            {t("task.detail.noComments")}
+          </Text>
+        </View>
+      ) : (
+        visibleTimeline.map((item) => {
+          if (item.type === "event") {
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() =>
+                  router.push({
+                    pathname: "/agents/tasks/[agentTaskId]/terminal",
+                    params: { agentTaskId: item.runId },
+                  })
+                }
+                className="flex-row items-center justify-center gap-1.5 border-b border-border/40 px-4 py-1.5 active:opacity-70"
+              >
+                <UiIcon
+                  as={
+                    item.icon === "failed"
+                      ? XCircle
+                      : item.icon === "completed"
+                        ? CheckCircle2
+                        : TerminalIcon
+                  }
+                  className={
+                    item.icon === "failed"
+                      ? "text-destructive"
+                      : item.icon === "completed"
+                        ? "text-success-solid"
+                        : "text-muted-foreground"
+                  }
+                  size={12}
+                />
+                <Text className="text-muted-foreground text-xs">
+                  {item.label} · {timeAgo(new Date(item.ts))}
+                </Text>
+              </Pressable>
+            );
+          }
+          const c = item.comment;
+          return (
+          <View key={item.key} className="px-4 py-3.5 border-b border-border">
+            <View className="flex-row items-baseline gap-2 mb-1.5">
+              <Text className="text-foreground text-base font-medium">
+                {c.author?.isBot && c.author?.name
+                  ? localizeDefaultAgentName(c.author.name, t("brand.agentName"))
+                  : c.author?.name ?? t("task.detail.unknownAuthor")}
+              </Text>
+              {c.author?.isBot ? (
+                <Text className="rounded-full border border-info-border bg-info px-1.5 py-0.5 text-[10px] font-medium uppercase text-info-foreground">
+                  {t("task.detail.botAuthor")}
+                </Text>
+              ) : null}
+              <Text className="text-muted-foreground text-sm">
+                {timeAgo(new Date(c.createdAt))}
+              </Text>
+            </View>
+            {looksLikeMarkdown(c.text) ? (
+              <MarkdownViewer
+                text={c.text}
+                textClassName="text-foreground text-base leading-6"
+              />
+            ) : (
+              <Text className="text-foreground text-base leading-6">{c.text}</Text>
+            )}
+          </View>
+          );
+        })
+      )}
+
+      {isLongThread && onJumpToTop && (
+        <Pressable
+          onPress={onJumpToTop}
+          hitSlop={8}
+          className="flex-row items-center justify-center gap-1 border-b border-border/40 px-4 py-2 active:opacity-70"
+        >
+          <UiIcon as={ChevronUp} className="text-muted-foreground" size={12} />
+          <Text className="text-muted-foreground text-xs">
+            {t("task.detail.timeline.backToTop")}
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Single-line comment bar pinned to the bottom of the task screen —
+ * comments are demoted to a chat-style input while description owns the
+ * content area. Mentions/skills keep their suggestion popup (rendered
+ * ABOVE the bar) and posting keeps the agent wake-up / hand-over rules.
+ */
+export function CommentComposerBar({ task }: { task: Task }) {
+  const taskId = task.id;
+  const { t } = useI18n();
+  const { data: agents = [] } = useAgents();
+  const { data: agentTasks = [] } = useAgentTasks(taskId);
   const create = useCreateComment();
   const ask = useTaskDetailLiaoran();
   const runAgent = useRunAgent();
   const [draft, setDraft] = useState("");
   // Cursor lives in a ref: RN fires onChangeText and onSelectionChange
-  // as separate events per keystroke, and a cursor setState would
-  // re-render the whole thread (markdown per comment) twice per key.
-  // Only the detected trigger is state, with a value-equality bail so
-  // ordinary typing (trigger null → null) never re-renders for it.
+  // as separate events per keystroke; only the detected trigger is
+  // state, with a value-equality bail.
   const cursorRef = useRef(0);
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
   const { data: skills = [] } = useWorkspaceSkills();
@@ -150,28 +311,6 @@ export function CommentsList({
       (candidate) => candidate.name,
     );
   }, [trigger, suggestionSources]);
-
-  const timeline = useMemo(
-    () =>
-      buildActivityTimeline({
-        comments: comments ?? [],
-        runs: agentTasks,
-        agents,
-        localizedLiaoranName: t("brand.agentName"),
-        formatEventLabel: (labelKey, name) =>
-          t(labelKey).replace("{name}", name),
-      }),
-    [comments, agentTasks, agents, t],
-  );
-
-  // Long threads collapse to the recent tail — conversation stays
-  // anchored at the composer; one tap restores the full history.
-  const [historyExpanded, setHistoryExpanded] = useState(false);
-  const visibleTimeline = historyExpanded
-    ? timeline
-    : timeline.slice(-TIMELINE_VISIBLE_TAIL);
-  const hiddenCount = timeline.length - visibleTimeline.length;
-  const isLongThread = timeline.length > TIMELINE_VISIBLE_TAIL;
 
   function refreshTrigger(text: string) {
     const next = detectComposerTrigger(text, cursorRef.current);
@@ -284,152 +423,52 @@ export function CommentsList({
   }
 
   return (
-    <View>
-      {(hiddenCount > 0 || (isLongThread && onJumpToLatest)) && (
-        <View className="flex-row items-center justify-center gap-4 border-b border-border/40 px-4 py-2">
-          {hiddenCount > 0 && (
+    <View className="border-t border-border bg-background">
+      {suggestionCandidates.length > 0 && (
+        <View className="mx-3 mt-2 overflow-hidden rounded-lg border border-border bg-card">
+          {suggestionCandidates.map((candidate, index) => (
             <Pressable
-              onPress={() => setHistoryExpanded(true)}
-              hitSlop={8}
-              className="flex-row items-center gap-1 active:opacity-70"
-            >
-              <Text className="text-muted-foreground text-xs">
-                {t("task.detail.timeline.showEarlier").replace(
-                  "{count}",
-                  String(hiddenCount),
-                )}
-              </Text>
-            </Pressable>
-          )}
-          {isLongThread && onJumpToLatest && (
-            <Pressable
-              onPress={onJumpToLatest}
-              hitSlop={8}
-              className="flex-row items-center gap-1 active:opacity-70"
+              key={candidate.id}
+              onPress={() => pickSuggestion(candidate.name)}
+              accessibilityRole="button"
+              className={`flex-row items-center gap-2 px-3 py-2 active:bg-muted ${
+                index < suggestionCandidates.length - 1
+                  ? "border-b border-border/60"
+                  : ""
+              }`}
             >
               <UiIcon
-                as={ChevronDown}
+                as={trigger?.kind === "mention" ? Bot : SquareSlash}
                 className="text-muted-foreground"
-                size={12}
+                size={14}
               />
-              <Text className="text-muted-foreground text-xs">
-                {t("terminal.jumpToLatest")}
-              </Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-      {timeline.length === 0 ? (
-        <View className="px-4 py-3.5 border-b border-border">
-          <Text className="text-muted-foreground text-base">
-            {t("task.detail.noComments")}
-          </Text>
-        </View>
-      ) : (
-        visibleTimeline.map((item) => {
-          if (item.type === "event") {
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() =>
-                  router.push({
-                    pathname: "/agents/tasks/[agentTaskId]/terminal",
-                    params: { agentTaskId: item.runId },
-                  })
-                }
-                className="flex-row items-center justify-center gap-1.5 border-b border-border/40 px-4 py-1.5 active:opacity-70"
+              <Text
+                className="text-foreground text-sm font-medium"
+                numberOfLines={1}
               >
-                <UiIcon
-                  as={
-                    item.icon === "failed"
-                      ? XCircle
-                      : item.icon === "completed"
-                        ? CheckCircle2
-                        : TerminalIcon
-                  }
-                  className={
-                    item.icon === "failed"
-                      ? "text-destructive"
-                      : item.icon === "completed"
-                        ? "text-success-solid"
-                        : "text-muted-foreground"
-                  }
-                  size={12}
-                />
-                <Text className="text-muted-foreground text-xs">
-                  {item.label} · {timeAgo(new Date(item.ts))}
-                </Text>
-              </Pressable>
-            );
-          }
-          const c = item.comment;
-          return (
-          <View key={item.key} className="px-4 py-3.5 border-b border-border">
-            <View className="flex-row items-baseline gap-2 mb-1.5">
-              <Text className="text-foreground text-base font-medium">
-                {c.author?.isBot && c.author?.name
-                  ? localizeDefaultAgentName(c.author.name, t("brand.agentName"))
-                  : c.author?.name ?? t("task.detail.unknownAuthor")}
+                {candidate.name}
               </Text>
-              {c.author?.isBot ? (
-                <Text className="rounded-full border border-info-border bg-info px-1.5 py-0.5 text-[10px] font-medium uppercase text-info-foreground">
-                  {t("task.detail.botAuthor")}
-                </Text>
-              ) : null}
-              <Text className="text-muted-foreground text-sm">
-                {timeAgo(new Date(c.createdAt))}
-              </Text>
-            </View>
-            {looksLikeMarkdown(c.text) ? (
-              <MarkdownViewer
-                text={c.text}
-                textClassName="text-foreground text-base leading-6"
-              />
-            ) : (
-              <Text className="text-foreground text-base leading-6">{c.text}</Text>
-            )}
-          </View>
-          );
-        })
-      )}
-
-      <View className="px-4 py-3.5 border-b border-border">
-        {suggestionCandidates.length > 0 && (
-          <View className="mb-1.5 overflow-hidden rounded-lg border border-border bg-card">
-            {suggestionCandidates.map((candidate, index) => (
-              <Pressable
-                key={candidate.id}
-                onPress={() => pickSuggestion(candidate.name)}
-                accessibilityRole="button"
-                className={`flex-row items-center gap-2 px-3 py-2 active:bg-muted ${
-                  index < suggestionCandidates.length - 1
-                    ? "border-b border-border/60"
-                    : ""
-                }`}
-              >
-                <UiIcon
-                  as={trigger?.kind === "mention" ? Bot : SquareSlash}
-                  className="text-muted-foreground"
-                  size={14}
-                />
+              {candidate.description ? (
                 <Text
-                  className="text-foreground text-sm font-medium"
+                  className="flex-1 text-muted-foreground text-xs"
                   numberOfLines={1}
                 >
-                  {candidate.name}
+                  {candidate.description}
                 </Text>
-                {candidate.description ? (
-                  <Text
-                    className="flex-1 text-muted-foreground text-xs"
-                    numberOfLines={1}
-                  >
-                    {candidate.description}
-                  </Text>
-                ) : null}
-              </Pressable>
-            ))}
-          </View>
-        )}
+              ) : null}
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {composerHint && draft.trim().length > 0 && (
+        <Text
+          className="px-4 pt-2 text-muted-foreground text-xs"
+          numberOfLines={1}
+        >
+          {composerHint}
+        </Text>
+      )}
+      <View className="flex-row items-center gap-2 px-3 py-2">
         <TextInput
           value={draft}
           onChangeText={(text) => {
@@ -440,60 +479,44 @@ export function CommentsList({
             cursorRef.current = e.nativeEvent.selection.start;
             refreshTrigger(draft);
           }}
+          onSubmitEditing={submitComment}
+          returnKeyType="send"
           placeholder={removeDesktopShortcutHint(t("task.detail.addComment"))}
-          multiline
-          scrollEnabled={false}
-          className="text-foreground text-base leading-6 rounded-lg border border-border bg-card px-3 py-2.5"
+          className="min-w-0 flex-1 rounded-full border border-border bg-card px-3.5 text-foreground"
+          multiline={false}
+          // Vertical centering needs explicit metrics WITHOUT any
+          // lineHeight: the text-base class carries leading-6, which
+          // skews single-line placeholder/text on iOS. Font size lives
+          // here so no line height ever applies; Android additionally
+          // needs textAlignVertical.
           style={{
-            minHeight: 72,
-            textAlignVertical: "top",
+            height: 40,
+            paddingTop: 0,
+            // Slight optical lift: the glyph box sits low in a fixed-
+            // height single-line input on iOS.
+            paddingBottom: Platform.OS === "ios" ? 3 : 0,
+            fontSize: 16,
+            textAlignVertical: "center",
           }}
         />
-        <View className="mt-2 flex-row items-center justify-between gap-3">
-          {composerHint ? (
-            <Text
-              className="text-muted-foreground text-xs flex-1"
-              numberOfLines={2}
-            >
-              {composerHint}
-            </Text>
+        <Pressable
+          onPress={submitComment}
+          disabled={submitDisabled}
+          accessibilityRole="button"
+          accessibilityState={{
+            disabled: submitDisabled,
+            busy: create.isPending,
+          }}
+          accessibilityLabel={t("task.detail.post")}
+          className="size-9 shrink-0 items-center justify-center rounded-full bg-primary active:opacity-80"
+          style={{ opacity: submitDisabled ? 0.45 : 1 }}
+        >
+          {create.isPending || agentActionPending ? (
+            <ActivityIndicator size="small" color="white" />
           ) : (
-            <View className="flex-1" />
+            <UiIcon as={Send} className="text-primary-foreground" size={15} />
           )}
-          <Pressable
-            onPress={submitComment}
-            disabled={submitDisabled}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: submitDisabled, busy: create.isPending }}
-            accessibilityLabel={t("task.detail.post")}
-            className="min-h-10 shrink-0 flex-row items-center rounded-full border border-primary/40 bg-primary px-3.5 py-2 active:opacity-80"
-            style={{ opacity: submitDisabled ? 0.45 : 1 }}
-          >
-            {create.isPending || agentActionPending ? (
-              <ActivityIndicator size="small" color="white" />
-            ) : (
-              <UiIcon as={Send} className="text-primary-foreground" size={15} />
-            )}
-            <Text
-              className="text-primary-foreground text-sm font-medium ml-1.5"
-              numberOfLines={1}
-            >
-              {t("task.detail.post")}
-            </Text>
-          </Pressable>
-        </View>
-        {isLongThread && onJumpToTop && (
-          <Pressable
-            onPress={onJumpToTop}
-            hitSlop={8}
-            className="mt-2 flex-row items-center justify-center gap-1 active:opacity-70"
-          >
-            <UiIcon as={ChevronUp} className="text-muted-foreground" size={12} />
-            <Text className="text-muted-foreground text-xs">
-              {t("task.detail.timeline.backToTop")}
-            </Text>
-          </Pressable>
-        )}
+        </Pressable>
       </View>
     </View>
   );

@@ -32,8 +32,11 @@ import {
   filterLabelsByKind,
 } from "@liaoran/shared/util/label-kind";
 import { syncTaskLabels } from "../../src/lib/task-labels";
-import { CommentsList } from "../../src/components/comments-list";
-import { DescriptionChip } from "../../src/components/description-chip";
+import {
+  CommentComposerBar,
+  CommentsList,
+} from "../../src/components/comments-list";
+import { useComments } from "../../src/lib/use-comments";
 import { MarkdownViewer } from "../../src/components/markdown-viewer";
 import { StatusPickerSheet } from "../../src/components/status-picker-sheet";
 import {
@@ -167,6 +170,10 @@ export default function TaskDetail() {
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
+  // Comments are demoted below the content: collapsed unless there IS
+  // activity (agent replies must stay discoverable) or the user opens it.
+  const [activityToggled, setActivityToggled] = useState<boolean | null>(null);
+  const { data: taskComments } = useComments(taskId ?? "");
   const descriptionRef = useRef<TextInput>(null);
   const scrollRef = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
@@ -176,6 +183,19 @@ export default function TaskDetail() {
     if (!descriptionOpen) return;
     const timer = setTimeout(() => descriptionRef.current?.focus(), 50);
     return () => clearTimeout(timer);
+  }, [descriptionOpen]);
+
+  // Descriptions commit as you go (blur -> patch -> coalesced push), so
+  // there is no Save button: dismissing the keyboard ENDS the edit
+  // session. The ref keeps the commit closure fresh for the listener
+  // without re-subscribing on every keystroke.
+  const endDescriptionEditRef = useRef(() => {});
+  useEffect(() => {
+    if (!descriptionOpen) return;
+    const sub = Keyboard.addListener("keyboardDidHide", () => {
+      endDescriptionEditRef.current();
+    });
+    return () => sub.remove();
   }, [descriptionOpen]);
 
   // Pending checkbox toggles chain off this ref SYNCHRONOUSLY, so
@@ -281,8 +301,7 @@ export default function TaskDetail() {
   // flight (tree stability beats freshness — the flips already show
   // the correct state), the store text otherwise.
   const readViewText = frozenViewerTextRef.current ?? task?.description ?? "";
-  const showDescriptionEditor =
-    descriptionOpen || displayDescription.trim().length > 0;
+  const hasDescriptionText = displayDescription.trim().length > 0;
 
   if (!taskId) {
     return <Redirect href="/" />;
@@ -343,11 +362,10 @@ export default function TaskDetail() {
     setDescriptionDraft(null);
   }
 
-  function saveDescription() {
-    Keyboard.dismiss();
+  endDescriptionEditRef.current = () => {
     commitDescriptionDraft();
     setDescriptionOpen(false);
-  }
+  };
 
   // Everything commits as you go (blur, debounced toggle flush; the
   // unmount cleanup flushes pending toggles) — the close affordance
@@ -363,15 +381,13 @@ export default function TaskDetail() {
     patch(buildStatusPatch(task!, next));
   }
 
+  const commentCount = taskComments?.length ?? 0;
+  const activityDefaultOpen = commentCount > 0;
+  const activityOpen = activityToggled ?? activityDefaultOpen;
   const displayTitle = titleDraft ?? task.title;
-  const taskMetaExtraChips = [
-    <DescriptionChip
-      key="description"
-      label={t("task.detail.description")}
-      onPress={openDescriptionEditor}
-    />,
-    <TaskAttachmentPickerChip key="attach" task={task} />,
-  ];
+  const taskMetaToolbarExtras = (
+    <TaskAttachmentPickerChip key="attach" task={task} iconOnly />
+  );
 
   const taskLabelNames = filterLabelsByKind(task.labels, "label").map(
     (l) => l.name,
@@ -395,7 +411,7 @@ export default function TaskDetail() {
 
         <KeyboardAwareScrollView
           ref={scrollRef}
-          bottomOffset={24}
+          bottomOffset={76}
           style={taskDetailStyles.fill}
           contentContainerStyle={taskDetailStyles.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -466,7 +482,12 @@ export default function TaskDetail() {
 
           <AgentActivityBanner
             task={task}
-            onReplyPress={() => scrollRef.current?.scrollToEnd({ animated: true })}
+            onReplyPress={() => {
+              setActivityToggled(true);
+              requestAnimationFrame(() =>
+                scrollRef.current?.scrollToEnd({ animated: true }),
+              );
+            }}
           />
           <TaskAutomationLine task={task} />
 
@@ -517,111 +538,114 @@ export default function TaskDetail() {
             }}
             assigneeId={task.assigneeId ?? null}
             onAssigneeChange={(next) => patch({ assigneeId: next })}
-            extraChips={taskMetaExtraChips}
+            toolbarExtras={taskMetaToolbarExtras}
             splitLabelContextRow
             chipLayout="grid"
           />
 
-          {showDescriptionEditor && (
-            <View className="px-4 py-3.5 border-b border-border">
-              <View className="mb-2 flex-row items-center justify-between">
-                <Text className="text-muted-foreground text-base">
-                  {t("task.detail.description")}
-                </Text>
-                {/* While editing, the save affordance is the
-                    keyboard-pinned bar (always visible); a second one
-                    here would just scroll away. */}
-                {!descriptionOpen && (
-                  <Pressable
-                    onPress={openDescriptionEditor}
-                    hitSlop={8}
-                    accessibilityLabel={t("common.edit")}
-                    className="flex-row items-center gap-1 active:opacity-70"
-                  >
-                    <UiIcon
-                      as={Pencil}
-                      className="text-muted-foreground"
-                      size={14}
-                    />
-                    <Text className="text-muted-foreground text-sm">
-                      {t("common.edit")}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-              {descriptionOpen ? (
-                <TextInput
-                  ref={descriptionRef}
-                  value={displayDescription}
-                  onChangeText={setDescriptionDraft}
-                  onBlur={commitDescriptionDraft}
-                  placeholder={t("task.detail.descriptionPlaceholder")}
-                  className="text-foreground text-lg leading-6"
-                  multiline
-                  style={{ minHeight: 80, textAlignVertical: "top" }}
-                />
-              ) : (
-                // Read-only surface: checkbox taps toggle in place; use
-                // the explicit Edit affordance above to open the editor.
-                <View className="rounded-lg border border-border bg-card px-3.5 py-3">
-                  {looksLikeMarkdown(readViewText) ? (
-                    <MarkdownViewer
-                      text={readViewText}
-                      textClassName="text-foreground text-base leading-6"
-                      onToggleCheckbox={toggleDescriptionCheckbox}
-                    />
-                  ) : (
-                    <Text
-                      selectable
-                      className="text-foreground text-base leading-6"
-                    >
-                      {readViewText}
-                    </Text>
-                  )}
-                </View>
+
+          <View className="px-4 py-3.5 border-b border-border">
+            <View className="mb-2 flex-row items-center justify-between">
+              <Text className="text-muted-foreground text-base">
+                {t("task.detail.description")}
+              </Text>
+              {/* No Save button: edits commit on blur, and hiding
+                  the keyboard ends the edit session. */}
+              {!descriptionOpen && hasDescriptionText && (
+                <Pressable
+                  onPress={openDescriptionEditor}
+                  hitSlop={8}
+                  accessibilityLabel={t("common.edit")}
+                  className="flex-row items-center gap-1 active:opacity-70"
+                >
+                  <UiIcon
+                    as={Pencil}
+                    className="text-muted-foreground"
+                    size={14}
+                  />
+                  <Text className="text-muted-foreground text-sm">
+                    {t("common.edit")}
+                  </Text>
+                </Pressable>
               )}
             </View>
-          )}
+            {descriptionOpen || !hasDescriptionText ? (
+              <TextInput
+                ref={descriptionRef}
+                value={displayDescription}
+                onFocus={() => setDescriptionOpen(true)}
+                onChangeText={setDescriptionDraft}
+                onBlur={commitDescriptionDraft}
+                className="rounded-lg border border-border bg-card px-3.5 py-3 text-foreground text-base leading-6"
+                multiline
+                style={{ minHeight: 72, textAlignVertical: "top" }}
+              />
+            ) : (
+              // Read-only surface: checkbox taps toggle in place; use
+              // the explicit Edit affordance above to open the editor.
+              <View className="rounded-lg border border-border bg-card px-3.5 py-3">
+                {looksLikeMarkdown(readViewText) ? (
+                  <MarkdownViewer
+                    text={readViewText}
+                    textClassName="text-foreground text-base leading-6"
+                    onToggleCheckbox={toggleDescriptionCheckbox}
+                  />
+                ) : (
+                  <Text
+                    selectable
+                    className="text-foreground text-base leading-6"
+                  >
+                    {readViewText}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
 
           <TaskAttachmentsSection task={task} />
 
-          <View className="px-4 py-2.5 border-b border-border">
+          <Pressable
+            onPress={() =>
+              setActivityToggled((open) => !(open ?? activityDefaultOpen))
+            }
+            accessibilityRole="button"
+            accessibilityState={{ expanded: activityOpen }}
+            className="flex-row items-center justify-between px-4 py-2.5 border-b border-border active:bg-muted/20"
+          >
             <Text className="text-muted-foreground text-base">
               {t("task.detail.activity")}
+              {commentCount > 0 ? ` (${commentCount})` : ""}
             </Text>
-          </View>
-          <CommentsList
-            task={task}
-            onJumpToLatest={() => scrollRef.current?.scrollToEnd({ animated: true })}
-            onJumpToTop={() =>
-              scrollRef.current?.scrollTo({ y: 0, animated: true })
-            }
-          />
+            <UiIcon
+              as={ChevronDown}
+              className="text-muted-foreground"
+              size={16}
+              style={{
+                transform: [{ rotate: activityOpen ? "180deg" : "0deg" }],
+              }}
+            />
+          </Pressable>
+          {activityOpen && (
+            <CommentsList
+              task={task}
+              onJumpToLatest={() =>
+                scrollRef.current?.scrollToEnd({ animated: true })
+              }
+              onJumpToTop={() =>
+                scrollRef.current?.scrollTo({ y: 0, animated: true })
+              }
+            />
+          )}
 
           <View className="h-12" />
         </KeyboardAwareScrollView>
 
-        {/* Long descriptions scroll the section header (and its Save)
-            out of view — keep a save affordance pinned above the
-            keyboard for the whole edit session. */}
-        {descriptionOpen && (
-          <KeyboardStickyView>
-            <View className="flex-row justify-end border-t border-border bg-background px-4 py-2">
-              <Pressable
-                onPress={saveDescription}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={t("common.save")}
-                className="flex-row items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 active:opacity-80"
-              >
-                <UiIcon as={Check} className="text-primary-foreground" size={16} />
-                <Text className="text-primary-foreground text-sm font-medium">
-                  {t("common.save")}
-                </Text>
-              </Pressable>
-            </View>
-          </KeyboardStickyView>
-        )}
+        {/* Comments are demoted to a chat-style single-line bar pinned
+            above the keyboard at the bottom of the screen. */}
+        <KeyboardStickyView>
+          <CommentComposerBar task={task} />
+        </KeyboardStickyView>
+
 
         <StatusPickerSheet
           open={statusSheetOpen}
