@@ -69,3 +69,12 @@ const INDICATORS: Record<AgentRunIndicatorStatus, AgentRunIndicator> = {
 export function agentRunIndicator(status: string): AgentRunIndicator | null {
   return (INDICATORS as Record<string, AgentRunIndicator>)[status] ?? null;
 }
+
+/** Indicator for LIST surfaces (task rows, kanban cards). Discussion is
+ * hidden there by product decision: a parked "waiting for your reply"
+ * pill on every list row is nagging, not glanceable status — that state
+ * belongs to the task detail's agent cluster. */
+export function listAgentRunPill(status: string): AgentRunIndicator | null {
+  const indicator = agentRunIndicator(status);
+  return indicator && indicator.status !== "discussion" ? indicator : null;
+}

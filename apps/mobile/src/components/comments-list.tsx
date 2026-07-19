@@ -1,11 +1,10 @@
+import { formatLocalDate, type Task } from "@liaoran/shared";
 import {
-  formatLocalDate,
-  type CommentWithAuthor,
-  type Task,
-} from "@liaoran/shared";
+  buildActivityTimeline,
+  TIMELINE_VISIBLE_TAIL,
+} from "@liaoran/shared/agent/activity-timeline";
 import {
   getAgentDisplayName,
-  getAgentRunDisplayName,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
@@ -50,9 +49,6 @@ import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
-
-// Collapsed threads show only this many trailing timeline items.
-const TIMELINE_VISIBLE_TAIL = 10;
 
 interface CommentsListProps {
   task: Task;
@@ -155,67 +151,18 @@ export function CommentsList({
     );
   }, [trigger, suggestionSources]);
 
-  // Activity feed: comments and run lifecycle events interleaved
-  // chronologically (derived from agent_tasks timestamps — no extra
-  // storage; superseded rows stay hidden). Mirrors web.
-  type TimelineItem =
-    | { type: "comment"; key: string; ts: number; comment: CommentWithAuthor }
-    | {
-        type: "event";
-        key: string;
-        ts: number;
-        runId: string;
-        icon: "started" | "completed" | "failed";
-        label: string;
-      };
-  const timeline = useMemo((): TimelineItem[] => {
-    const items: TimelineItem[] = (comments ?? []).map(
-      (c: CommentWithAuthor) => ({
-        type: "comment",
-        key: `c:${c.id}`,
-        ts: new Date(c.createdAt).getTime(),
-        comment: c,
+  const timeline = useMemo(
+    () =>
+      buildActivityTimeline({
+        comments: comments ?? [],
+        runs: agentTasks,
+        agents,
+        localizedLiaoranName: t("brand.agentName"),
+        formatEventLabel: (labelKey, name) =>
+          t(labelKey).replace("{name}", name),
       }),
-    );
-    for (const row of agentTasks) {
-      if (row.kind === "agent-chat") continue;
-      const agent = agents.find((a) => a.id === row.agentId);
-      const name = getAgentRunDisplayName(
-        row,
-        agent,
-        t("brand.agentName"),
-        row.kind,
-      );
-      if (row.startedAt) {
-        items.push({
-          type: "event",
-          key: `e:${row.id}:start:${row.startedAt}`,
-          ts: new Date(row.startedAt).getTime(),
-          runId: row.id,
-          icon: "started",
-          label: t("task.detail.timeline.runStarted").replace("{name}", name),
-        });
-      }
-      if (
-        row.completedAt &&
-        (row.status === "completed" || row.status === "failed")
-      ) {
-        items.push({
-          type: "event",
-          key: `e:${row.id}:end:${row.completedAt}`,
-          ts: new Date(row.completedAt).getTime(),
-          runId: row.id,
-          icon: row.status === "completed" ? "completed" : "failed",
-          label: t(
-            row.status === "completed"
-              ? "task.detail.timeline.runCompleted"
-              : "task.detail.timeline.runFailed",
-          ).replace("{name}", name),
-        });
-      }
-    }
-    return items.sort((a, b) => a.ts - b.ts);
-  }, [comments, agentTasks, agents, t]);
+    [comments, agentTasks, agents, t],
+  );
 
   // Long threads collapse to the recent tail — conversation stays
   // anchored at the composer; one tap restores the full history.

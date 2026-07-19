@@ -70,7 +70,7 @@ import {
   TONE_CLASSES,
 } from "../styles/themes/classes";
 import { InlineMarkdown } from "./inline-markdown";
-import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
+import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
 import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
 import { REORDER_PICKUP_LONG_PRESS_MS } from "./reorderable-task-common";
 import { Icon as UiIcon } from "./ui/icon";
@@ -257,14 +257,6 @@ function useActiveSwipeReveal() {
  * exposed strip. So a tap on the strip confirms; a tap/touch on anything else
  * dismisses. Renders nothing when no pane is open.
  */
-// Active-run pill: the shared run-indicator contract renders here,
-// with one list-surface rule on top — a run waiting on a chat reply
-// (discussion) intentionally shows NO pill.
-function agentPillFor(status: string) {
-  const indicator = agentRunIndicator(status);
-  if (!indicator || indicator.status === "discussion") return null;
-  return indicator;
-}
 
 export function TaskSwipeRevealOverlay() {
   const reveal = useActiveSwipeReveal();
@@ -1178,7 +1170,7 @@ export function TaskRow({
             )}
             {activeAgentTask &&
               (() => {
-                const pill = agentPillFor(activeAgentTask.status);
+                const pill = listAgentRunPill(activeAgentTask.status);
                 if (!pill) return null;
                 const tone = TONE_CLASSES[pill.tone];
                 return (

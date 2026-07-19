@@ -1,6 +1,6 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { formatRecurrenceLabel } from "@liaoran/shared";
-import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
+import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
 import {
   RUN_INDICATOR_TONE_CLASSES,
   RunIndicatorIcon,
@@ -72,15 +72,6 @@ function liaoranFieldLabel(field: string): string {
 
 const AGENT_PILL_BASE =
   "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors";
-
-/** Active-run pill: the shared run-indicator contract renders here,
- * with one list-surface rule on top — a run waiting on a chat reply
- * (discussion) intentionally shows NO pill. */
-function agentPillFor(status: string) {
-  const indicator = agentRunIndicator(status);
-  if (!indicator || indicator.status === "discussion") return null;
-  return indicator;
-}
 
 function ProjectScopeChip({ label }: { label: string }) {
   const parts = label.split("/");
@@ -188,7 +179,7 @@ export function TaskItem({
   // busy spinner (pending/running both read as "the agent is on it"):
   // "discussion" waits on a chat reply, "awaiting_approval" waits on an
   // approval decision.
-  const agentPill = activeAgentRun ? agentPillFor(activeAgentRun.status) : null;
+  const agentPill = activeAgentRun ? listAgentRunPill(activeAgentRun.status) : null;
   const project = task.projectId
     ? projects.find((p) => p.id === task.projectId)
     : null;

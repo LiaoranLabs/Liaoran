@@ -26,6 +26,7 @@ import { Icon as UiIcon } from "./ui/icon";
 import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
+import { lastFinishedRun } from "@liaoran/shared/agent/activity-timeline";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
 import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
@@ -249,8 +250,7 @@ export function AgentActivityBanner({
  * next run time, last outcome. Mirrors web's TaskAutomationLine.
  */
 export function TaskAutomationLine({ task }: { task: Task }) {
-  const { t, locale } = useI18n();
-  void locale;
+  const { t } = useI18n();
   const { data: agents = [] } = useAgents();
   const { data: rows = [] } = useAgentTasks(task.id);
 
@@ -259,14 +259,7 @@ export function TaskAutomationLine({ task }: { task: Task }) {
     : undefined;
   if (!assignee?.botConfig || !task.dueDate) return null;
 
-  const lastRun = [...rows]
-    .filter(
-      (r) =>
-        r.kind !== "agent-chat" &&
-        (r.status === "completed" || r.status === "failed") &&
-        r.completedAt,
-    )
-    .sort((a, b) => (a.completedAt! < b.completedAt! ? 1 : -1))[0];
+  const lastRun = lastFinishedRun(rows);
   const recurrenceLabel = task.recurrence
     ? formatRecurrenceLabel(task.recurrence, t)
     : null;

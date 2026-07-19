@@ -7,8 +7,12 @@ import {
   type TaskStatus,
 } from "@liaoran/shared";
 import {
+  buildActivityTimeline,
+  lastFinishedRun,
+  TIMELINE_VISIBLE_TAIL,
+} from "@liaoran/shared/agent/activity-timeline";
+import {
   getAgentDisplayName,
-  getAgentRunDisplayName,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
@@ -771,73 +775,17 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const canTrigger =
     !!commentAgent && commentAgentBound && (!activeRun || parkedRun);
 
-  // The activity feed: comments and run lifecycle events interleaved
-  // chronologically. Events are derived from agent_tasks timestamps —
-  // no extra storage; superseded rows are noise and stay hidden.
-  type TimelineItem =
-    | {
-        type: "comment";
-        key: string;
-        ts: number;
-        comment: (typeof comments)[number];
-      }
-    | {
-        type: "event";
-        key: string;
-        ts: number;
-        runId: string;
-        icon: "started" | "completed" | "failed";
-        label: string;
-      };
-  const timeline = useMemo((): TimelineItem[] => {
-    const items: TimelineItem[] = comments.map((c) => ({
-      type: "comment",
-      key: `c:${c.id}`,
-      ts: new Date(c.createdAt).getTime(),
-      comment: c,
-    }));
-    for (const runRow of agentTasks) {
-      if (runRow.kind === "agent-chat") continue;
-      const agent = agents.find((a) => a.id === runRow.agentId);
-      const name = getAgentRunDisplayName(
-        runRow,
-        agent,
-        t("brand.agentName"),
-        runRow.kind,
-      );
-      if (runRow.startedAt) {
-        items.push({
-          type: "event",
-          key: `e:${runRow.id}:start:${runRow.startedAt}`,
-          ts: new Date(runRow.startedAt).getTime(),
-          runId: runRow.id,
-          icon: "started",
-          label: interp(t("task.detail.timeline.runStarted"), { name }),
-        });
-      }
-      if (
-        runRow.completedAt &&
-        (runRow.status === "completed" || runRow.status === "failed")
-      ) {
-        items.push({
-          type: "event",
-          key: `e:${runRow.id}:end:${runRow.completedAt}`,
-          ts: new Date(runRow.completedAt).getTime(),
-          runId: runRow.id,
-          icon: runRow.status === "completed" ? "completed" : "failed",
-          label: interp(
-            t(
-              runRow.status === "completed"
-                ? "task.detail.timeline.runCompleted"
-                : "task.detail.timeline.runFailed",
-            ),
-            { name },
-          ),
-        });
-      }
-    }
-    return items.sort((a, b) => a.ts - b.ts);
-  }, [comments, agentTasks, agents, t]);
+  const timeline = useMemo(
+    () =>
+      buildActivityTimeline({
+        comments,
+        runs: agentTasks,
+        agents,
+        localizedLiaoranName: t("brand.agentName"),
+        formatEventLabel: (labelKey, name) => interp(t(labelKey), { name }),
+      }),
+    [comments, agentTasks, agents, t],
+  );
 
   // Long threads collapse to the recent tail — conversation stays
   // anchored at the composer; one tap restores the full history.
@@ -854,33 +802,33 @@ function TaskCommentsThread({ task }: { task: Task }) {
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
     : "";
   // Live composer preview: what will happen when this text posts. A
-  // mention of another agent means a server-side hand-over.
-  const liveMention = findMentionedAgent(text, runnableAgents);
-  const composerHint =
-    liveMention && liveMention.id !== commentAgent?.id
-      ? interp(t("task.detail.composer.handOver"), { name: liveMention.name })
-      : canTrigger
-        ? interp(t("task.detail.commentWakesAgent"), {
-            name: commentAgentDisplayName,
-          })
-        : null;
+  // mention of another agent means a server-side hand-over (the DO
+  // mention scan reassigns + dispatches), so submit must not also
+  // dispatch the current assignee — that would occupy the task's
+  // single active-run slot and make the hand-over bounce.
+  const liveMention = useMemo(
+    () => findMentionedAgent(text, runnableAgents),
+    [text, runnableAgents],
+  );
+  const handOverMention =
+    liveMention && liveMention.id !== commentAgent?.id ? liveMention : null;
+  const composerHint = handOverMention
+    ? interp(t("task.detail.composer.handOver"), { name: handOverMention.name })
+    : canTrigger
+      ? interp(t("task.detail.commentWakesAgent"), {
+          name: commentAgentDisplayName,
+        })
+      : null;
 
   function submit() {
     const trimmed = text.trim();
     if (!trimmed || create.isPending || agentActionPending) return;
-    // A comment mentioning ANOTHER agent hands the task over
-    // server-side (the DO mention scan reassigns + dispatches);
-    // dispatching the current assignee here would occupy the task's
-    // single active-run slot and make that hand-over bounce.
-    // (liveMention is this render's parse of the same text.)
-    const mentionHandsOver =
-      !!liveMention && liveMention.id !== commentAgent?.id;
     create.mutate(
       { taskId, text: trimmed },
       {
         onSuccess: (comment) => {
           setText("");
-          if (mentionHandsOver) return;
+          if (handOverMention) return;
           // Auto-dispatch the assigned agent on every human comment
           // when the task is idle. This is the documented GTD wake-up
           // path: leaving a note on an agent-owned task means "look
@@ -1419,8 +1367,6 @@ function TaskAttachmentsSection({
 }
 
 const COMPOSER_TEXTAREA_ID = "task-comment-composer";
-// Collapsed threads show only this many trailing timeline items.
-const TIMELINE_VISIBLE_TAIL = 10;
 
 function focusTaskComposer() {
   const el = document.getElementById(COMPOSER_TEXTAREA_ID);
@@ -1592,14 +1538,7 @@ function TaskAutomationLine({ task }: { task: Task }) {
   const assignee = agents.find((a) => a.id === task.assigneeId);
   if (!assignee?.botConfig || !task.dueDate) return null;
 
-  const lastRun = [...agentTasks]
-    .filter(
-      (r) =>
-        r.kind !== "agent-chat" &&
-        (r.status === "completed" || r.status === "failed") &&
-        r.completedAt,
-    )
-    .sort((a, b) => (a.completedAt! < b.completedAt! ? 1 : -1))[0];
+  const lastRun = lastFinishedRun(agentTasks);
   const recurrenceLabel = task.recurrence
     ? formatRecurrenceLabel(task.recurrence, t)
     : null;

@@ -1,6 +1,6 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { formatRecurrenceLabel } from "@liaoran/shared";
-import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
+import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
 import {
   RUN_INDICATOR_TONE_CLASSES,
   RunIndicatorIcon,
@@ -81,12 +81,7 @@ export function KanbanCard({
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const run = activeAgentTaskIds?.get(task.id) ?? null;
-  // List-surface rule: a run waiting on a chat reply (discussion)
-  // shows no pill; other open states render the shared indicator.
-  const indicator = run ? agentRunIndicator(run.status) : null;
-  const runIndicator =
-    indicator && indicator.status !== "discussion" ? indicator : null;
-  const activeRun = runIndicator ? run : null;
+  const runIndicator = run ? listAgentRunPill(run.status) : null;
   const { data: labels = [] } = useTaskLabels(task.id);
 
   const { ref, handleRef, isDragging } = useSortable({
@@ -241,7 +236,7 @@ export function KanbanCard({
         </div>
       )}
 
-      {(assignee || activeRun) && (
+      {(assignee || runIndicator) && (
         <div className="pointer-events-none relative z-10 mt-1.5 flex items-center gap-2">
           {assignee && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">

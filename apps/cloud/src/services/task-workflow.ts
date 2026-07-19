@@ -357,7 +357,7 @@ async function supersedeParkedRunsForTask(
 export async function rollRecurrenceAfterExecutionRun(
   db: Db,
   params: { taskId: string; agentTaskId: string },
-): Promise<unknown | null> {
+): Promise<Awaited<ReturnType<typeof updateTask>> | null> {
   const [task] = await db
     .select({
       id: schema.tasks.id,

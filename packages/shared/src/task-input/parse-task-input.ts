@@ -1,6 +1,6 @@
 import * as chrono from "chrono-node";
 import type { LabelKind, TaskPriority } from "../schemas/index";
-import { formatLocalDate, formatLocalDateTime } from "../util/date.ts";
+import { endOfDay, formatLocalDate, formatLocalDateTime } from "../util/date.ts";
 
 /**
  * Todoist-style natural-language quick-add parser.
@@ -361,12 +361,11 @@ function findDate(input: string, refDate: Date): Match | null {
   const lead = DATE_LEAD_RE.exec(input.slice(0, start));
   if (lead) start = lead.index + lead[1].length;
   const hasExplicitTime = r.start.isCertain("hour");
-  const date = r.start.date();
-  // Date-only canonical shape: the end-of-day sentinel (matches the
-  // picker chips). A local-midnight shape is indistinguishable from a
-  // deliberately picked 00:00 — and on the server the UTC-midnight
+  // Date-only canonical shape: the shared end-of-day sentinel (matches
+  // the picker chips). A local-midnight shape is indistinguishable from
+  // a deliberately picked 00:00 — and on the server the UTC-midnight
   // check ate every 08:00 UTC+8 reminder.
-  if (!hasExplicitTime) date.setHours(23, 59, 59, 999);
+  const date = hasExplicitTime ? r.start.date() : endOfDay(r.start.date());
   return {
     start,
     end,

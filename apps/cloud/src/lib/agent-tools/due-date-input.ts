@@ -1,4 +1,4 @@
-import { parseDateOrNull } from "@liaoran/shared/util/date";
+import { endOfDay, parseDateOrNull } from "@liaoran/shared/util/date";
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,10 +15,10 @@ export function parseDueDateInput(
   raw: string,
 ): { ok: true; date: Date } | { ok: false; error: string } {
   if (DATE_ONLY.test(raw)) {
-    // Canonical date-only shape: the end-of-day sentinel (same as the
-    // pickers), which the reminder machinery recognizes without any
-    // timezone guessing.
-    return { ok: true, date: new Date(`${raw}T23:59:59.999`) };
+    // Canonical date-only shape: the shared end-of-day sentinel (same
+    // constructor as the pickers), which the reminder machinery
+    // recognizes without any timezone guessing.
+    return { ok: true, date: endOfDay(new Date(`${raw}T00:00:00`)) };
   }
   if (!/[zZ]$|[+-]\d{2}:\d{2}$/.test(raw)) {
     return {
