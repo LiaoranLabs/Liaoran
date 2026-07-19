@@ -154,7 +154,7 @@ export function AgentActivityBanner({
             numberOfLines={1}
           >
             {active.agentName
-              ? `@${localizeDefaultAgentName(active.agentName, t("brand.agentName"))}`
+              ? localizeDefaultAgentName(active.agentName, t("brand.agentName"))
               : "Agent"} · {t(AGENT_TASK_STATUS_LABEL_KEYS[active.status])}
           </Text>
           <Text className="text-muted-foreground text-sm">

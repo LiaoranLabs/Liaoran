@@ -133,6 +133,10 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
+// Inline views in <Text> sit on the text baseline; push the status pill
+// down so it centers optically on the first title line (text-lg/leading-6).
+const INLINE_STATUS_PILL_STYLE = { transform: [{ translateY: 7 }] };
+
 const ACTION_PANE_WIDTH = 96;
 // Finger travel (> pane width) needed to fully open a swipe pane — reduces the
 // swipe gain so it feels deliberate.
@@ -615,14 +619,21 @@ export function TaskRow({
       : dueDateClassName(rowDate, isClosed);
   const showDateRepeatChip = rowDate != null || recurrenceLabel != null;
 
+  const agentPill = activeAgentTask
+    ? listAgentRunPill(activeAgentTask.status)
+    : null;
+  // One wrapping meta line under the title, fields in a fixed order
+  // shared with the web surfaces: due time, contexts, labels, priority,
+  // energy, project/section, assignee (+ run state).
   const hasMeta =
+    showDateRepeatChip ||
+    contexts.length > 0 ||
+    labels.length > 0 ||
     priority !== null ||
     energy !== null ||
-    labels.length > 0 ||
-    contexts.length > 0 ||
     !!projectScope?.projectScopeLabel ||
     !!assignee ||
-    !!activeAgentTask;
+    !!agentPill;
   // Row translation follows the eased swipe transfer (see swipeGain). Memoized
   // so the AnimatedInterpolation node isn't rebuilt on every render of the row.
   const clampedSwipeTranslateX = useMemo(
@@ -1046,69 +1057,94 @@ export function TaskRow({
   const rowContent = useMemo(
     () => (
       <>
-        {/* Top line: status pill · title (truncated) · due chip */}
-        <View className="flex-row items-center gap-2">
+        {/* Line 1: status pill inline with the title (kanban-card flow) —
+            wrapped title lines take the full row width instead of a
+            pill-narrowed side column. */}
+        <Text>
           <View
             className={cn(
               "rounded-full border px-2.5 py-1",
               statusClasses.bg,
               statusClasses.border,
             )}
+            // Inline views sit on the text BASELINE, which parks the pill
+            // visibly above the title's vertical center; nudge it down to
+            // optically center it against the first title line.
+            style={INLINE_STATUS_PILL_STYLE}
           >
             <Text className={cn("text-sm font-medium", statusClasses.text)}>
               {t(STATUS_LABEL_KEYS[status])}
             </Text>
           </View>
+          {"  "}
           <InlineMarkdown
             content={task.title}
             className={
               isClosed
-                ? "flex-1 text-muted-foreground text-lg leading-6 line-through"
-                : "flex-1 text-foreground text-lg leading-6"
+                ? "text-muted-foreground text-lg leading-6 line-through"
+                : "text-foreground text-lg leading-6"
             }
-            numberOfLines={1}
           />
-          {showDateRepeatChip && (
-            <View className="shrink-0 flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1">
-              {rowDate && (
-                <>
-                  <UiIcon
-                    as={Calendar}
-                    className={rowDateClassName}
-                    size={14}
-                  />
-                  <Text className={cn("text-sm", rowDateClassName)}>
-                    {formatDueDate(rowDate, { locale })}
-                  </Text>
-                </>
-              )}
-              {rowDate && recurrenceLabel && (
-                <View className="mx-0.5 h-3.5 w-px bg-border" />
-              )}
-              {recurrenceLabel && (
-                <>
-                  <UiIcon
-                    as={RotateCw}
-                    className="text-recurrence-foreground"
-                    size={13}
-                  />
-                  <Text className="text-recurrence-foreground text-sm">
-                    {recurrenceLabel}
-                  </Text>
-                </>
-              )}
-            </View>
-          )}
-        </View>
+        </Text>
 
         {hasMeta && (
-          <View className="flex-row flex-wrap items-center gap-2 mt-2">
-            {projectScope && (
-              <TaskProjectScopeChip
-                projectName={projectScope.projectName}
-                sectionTitle={projectScope.sectionTitle}
-              />
+          <View className="mt-2 flex-row flex-wrap items-center gap-2">
+            {showDateRepeatChip && (
+              <View className="flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1">
+                {rowDate && (
+                  <>
+                    <UiIcon
+                      as={Calendar}
+                      className={rowDateClassName}
+                      size={14}
+                    />
+                    <Text className={cn("text-sm", rowDateClassName)}>
+                      {formatDueDate(rowDate, { locale })}
+                    </Text>
+                  </>
+                )}
+                {rowDate && recurrenceLabel && (
+                  <View className="mx-0.5 h-3.5 w-px bg-border" />
+                )}
+                {recurrenceLabel && (
+                  <>
+                    <UiIcon
+                      as={RotateCw}
+                      className="text-recurrence-foreground"
+                      size={13}
+                    />
+                    <Text className="text-recurrence-foreground text-sm">
+                      {recurrenceLabel}
+                    </Text>
+                  </>
+                )}
+              </View>
             )}
+            {contexts.map((c) => (
+              <View key={c} className="rounded bg-info px-2 py-1">
+                <Text className="text-sm text-foreground">{c}</Text>
+              </View>
+            ))}
+            {labels.map((label) => {
+              const hex = resolveChipHex(label.color);
+              return (
+                <View
+                  key={label.name}
+                  className="rounded px-2 py-1"
+                  style={hex ? { backgroundColor: `${hex}4d` } : undefined}
+                >
+                  <Text
+                    className={
+                      hex
+                        ? "text-sm text-foreground"
+                        : "text-sm text-muted-foreground"
+                    }
+                  >
+                    {label.name}
+                  </Text>
+                </View>
+              );
+            })}
             {priority && (
               <View className="flex-row items-center gap-1">
                 <UiIcon
@@ -1135,63 +1171,40 @@ export function TaskRow({
                 </Text>
               </View>
             )}
-            {labels.map((label) => {
-              const hex = resolveChipHex(label.color);
-              return (
-                <View
-                  key={label.name}
-                  className="rounded px-2 py-1"
-                  style={hex ? { backgroundColor: `${hex}4d` } : undefined}
-                >
-                  <Text
-                    className={
-                      hex
-                        ? "text-sm text-foreground"
-                        : "text-sm text-muted-foreground"
-                    }
-                  >
-                    {label.name}
-                  </Text>
-                </View>
-              );
-            })}
-            {contexts.map((c) => (
-              <View key={c} className="rounded bg-info px-2 py-1">
-                <Text className="text-sm text-foreground">{c}</Text>
-              </View>
-            ))}
+            {projectScope && (
+              <TaskProjectScopeChip
+                projectName={projectScope.projectName}
+                sectionTitle={projectScope.sectionTitle}
+              />
+            )}
             {assignee && (
               <View className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1">
                 <UiIcon as={Bot} className="text-muted-foreground" size={13} />
                 <Text className="text-sm text-muted-foreground">
-                  @{assignee.name}
+                  {assignee.name}
                 </Text>
               </View>
             )}
-            {activeAgentTask &&
-              (() => {
-                const pill = listAgentRunPill(activeAgentTask.status);
-                if (!pill) return null;
-                const tone = TONE_CLASSES[pill.tone];
-                return (
-                  <View
-                    className={cn(
-                      "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                      tone.bg,
-                      tone.border,
-                    )}
-                  >
-                    <UiIcon
-                      as={RUN_INDICATOR_ICONS[pill.icon]}
-                      className={tone.text}
-                      size={13}
-                    />
-                    <Text className={cn("text-sm", tone.text)}>
-                      {t(pill.labelKey)}
-                    </Text>
-                  </View>
-                );
-              })()}
+            {agentPill && (
+              <View
+                className={cn(
+                  "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                  TONE_CLASSES[agentPill.tone].bg,
+                  TONE_CLASSES[agentPill.tone].border,
+                )}
+              >
+                <UiIcon
+                  as={RUN_INDICATOR_ICONS[agentPill.icon]}
+                  className={TONE_CLASSES[agentPill.tone].text}
+                  size={13}
+                />
+                <Text
+                  className={cn("text-sm", TONE_CLASSES[agentPill.tone].text)}
+                >
+                  {t(agentPill.labelKey)}
+                </Text>
+              </View>
+            )}
           </View>
         )}
       </>
@@ -1214,7 +1227,7 @@ export function TaskRow({
       labels,
       contexts,
       assignee,
-      activeAgentTask,
+      agentPill,
     ],
   );
 

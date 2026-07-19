@@ -17,7 +17,7 @@ import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
-import { dueDateChipClasses, formatDueDate } from "@/lib/task-due";
+import { dueDateTone, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import {
@@ -108,9 +108,7 @@ export function KanbanCard({
     : isArchived
       ? "opacity-60"
       : "";
-  const dueChipClasses = closed
-    ? "bg-muted text-muted-foreground"
-    : dueDateChipClasses(due);
+  const dueTone = closed ? "text-muted-foreground" : dueDateTone(due);
   const recurrence = task.recurrence;
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
@@ -122,10 +120,18 @@ export function KanbanCard({
   const status = task.status as TaskStatus;
   const statusLabelKey = TASK_STATUS_LABEL_KEYS[status];
   const statusTone = TASK_STATUS_CHIP_TONE[status];
-  const hasTimeLine = !!due || !!recurrence;
-  const hasPriorityEnergyLine =
-    !!task.priority || !!task.energyLevel || hasTimeLine;
-  const hasMetadataLine = labels.length > 0 || contexts.length > 0;
+  // One wrapping meta line, fields in the fixed order shared across
+  // task surfaces: due time, contexts, labels, priority, energy,
+  // assignee (+ run state). The board column already scopes the project.
+  const hasMetaLine =
+    !!due ||
+    !!recurrence ||
+    contexts.length > 0 ||
+    labels.length > 0 ||
+    !!task.priority ||
+    !!task.energyLevel ||
+    !!assignee ||
+    !!runIndicator;
 
   return (
     <div
@@ -149,7 +155,7 @@ export function KanbanCard({
                 type="button"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className={`pointer-events-auto mr-1.5 inline-flex items-center whitespace-nowrap align-middle transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${KANBAN_CHIP_SIZE_CLASS} ${statusTone}`}
+                className={`pointer-events-auto mr-1.5 inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs align-middle transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusTone}`}
               >
                 {statusLabelKey ? t(statusLabelKey) : status}
               </button>
@@ -182,39 +188,37 @@ export function KanbanCard({
         </span>
       </div>
 
-      {hasPriorityEnergyLine && (
-        <div
-          className="pointer-events-none relative z-10 mt-1.5 flex items-center gap-1.5 text-xs"
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {task.priority && <PriorityChip value={task.priority} />}
-            {task.energyLevel && <EnergyChip value={task.energyLevel} />}
-          </div>
-          {hasTimeLine && (
-            <div
-              className="ml-auto flex shrink-0 items-center justify-end gap-1.5"
-            >
+      {hasMetaLine && (
+        <div className="pointer-events-none relative z-10 mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          {(due || recurrence) && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-xs">
               {due && (
                 <span
-                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${dueChipClasses}`}
+                  className={`inline-flex items-center gap-1 leading-none ${dueTone}`}
                 >
                   <Calendar className="size-3" />
                   {formatDueDate(due, { locale })}
                 </span>
               )}
+              {due && recurrence && (
+                <span className="mx-0.5 h-3 w-px bg-border" />
+              )}
               {recurrence && (
-                <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
+                <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
                   <RotateCw className="size-3" />
                   {formatRecurrenceLabel(recurrence, t)}
                 </span>
               )}
-            </div>
+            </span>
           )}
-        </div>
-      )}
-
-      {hasMetadataLine && (
-        <div className="pointer-events-none relative z-10 mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          {contexts.map((c) => (
+            <span
+              key={c}
+              className="rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground"
+            >
+              {c}
+            </span>
+          ))}
           {labels.map((label) => (
             <span
               key={label.name}
@@ -225,21 +229,10 @@ export function KanbanCard({
               {label.name}
             </span>
           ))}
-          {contexts.map((c) => (
-            <span
-              key={c}
-              className="rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground"
-            >
-              {c}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {(assignee || runIndicator) && (
-        <div className="pointer-events-none relative z-10 mt-1.5 flex items-center gap-2">
+          {task.priority && <PriorityChip value={task.priority} />}
+          {task.energyLevel && <EnergyChip value={task.energyLevel} />}
           {assignee && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
               <Bot className="size-3" />
               <span className="max-w-32 truncate">{assignee.name}</span>
             </span>

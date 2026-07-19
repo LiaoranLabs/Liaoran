@@ -11,6 +11,7 @@ import {
 } from "@liaoran/shared/util/label-kind";
 import {
   Archive,
+  Bot,
   Calendar,
   Check,
   Hourglass,
@@ -202,11 +203,18 @@ export function TaskItem({
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
+  // One wrapping meta line under the title, fields in the fixed order
+  // shared across task surfaces: due time, contexts, labels, priority,
+  // energy, project/section, assignee.
   const hasMetadataLine =
+    !!dueLabel ||
+    !!recurrenceLabel ||
+    contexts.length > 0 ||
+    labels.length > 0 ||
     priority !== null ||
     energy !== null ||
-    contexts.length > 0 ||
-    labels.length > 0;
+    !!projectScopeLabel ||
+    !!assignee;
 
   const awaitingReview = isAwaitingReviewTask(task);
   const reviewStripeClass = awaitingReview ? "border-l-2 border-review" : "";
@@ -257,7 +265,7 @@ export function TaskItem({
         }
       }}
       className={cn(
-        "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         isStaleCapture &&
           "border-warning-border bg-warning-subtle/40 hover:bg-warning-subtle/60",
         isDone && "opacity-70",
@@ -291,35 +299,37 @@ export function TaskItem({
           strokeWidth={isDone ? 3 : 2}
         />
       </button>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              onClick={stop}
-              onPointerDown={stop}
-              aria-label={statusLabel}
-              className={cn(
-                "flex w-24 shrink-0 items-center justify-center self-center whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                statusTone ?? "border-border bg-muted/40 text-muted-foreground",
-              )}
-            />
-          }
-        >
-          {statusLabel}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44" onClick={stop}>
-          <TaskStatusMenuItems
-            status={status}
-            onSelect={(nextStatus) => optimisticPatch({ status: nextStatus })}
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
       <div className="flex-1 min-w-0 text-left">
-        <div className="flex items-center gap-2 text-sm">
+        {/* Status pill flows inline with the title (mobile-row layout):
+            wrapped title lines take the full width. */}
+        <div className="min-w-0 break-words text-sm">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  onClick={stop}
+                  onPointerDown={stop}
+                  aria-label={statusLabel}
+                  className={cn(
+                    "mr-2 inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 align-middle text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    statusTone ?? "border-border bg-muted/40 text-muted-foreground",
+                  )}
+                />
+              }
+            >
+              {statusLabel}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-44" onClick={stop}>
+              <TaskStatusMenuItems
+                status={status}
+                onSelect={(nextStatus) => optimisticPatch({ status: nextStatus })}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
           <span
             className={cn(
-              "min-w-0 flex-1 truncate font-medium",
+              "font-medium",
               (isDone || isArchived) &&
                 "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1",
             )}
@@ -332,8 +342,38 @@ export function TaskItem({
             className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
             data-testid="task-metadata-row"
           >
-            {priority && <PriorityChip value={priority} />}
-            {energy && <EnergyChip value={energy} />}
+            {(dueLabel || recurrenceLabel) && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5">
+                {dueLabel && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 leading-none",
+                      dueTone,
+                    )}
+                  >
+                    <Calendar className="size-3" />
+                    {dueLabel}
+                  </span>
+                )}
+                {dueLabel && recurrenceLabel && (
+                  <span className="mx-0.5 h-3 w-px bg-border" />
+                )}
+                {recurrenceLabel && (
+                  <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
+                    <RotateCw className="size-3" />
+                    {recurrenceLabel}
+                  </span>
+                )}
+              </span>
+            )}
+            {contexts.map((c) => (
+              <span
+                key={c}
+                className="rounded bg-info-hover px-1.5 py-0.5 text-foreground"
+              >
+                {c}
+              </span>
+            ))}
             {labels.map((label) => {
               const hex = resolveChipHex(label.color);
               return (
@@ -351,14 +391,30 @@ export function TaskItem({
                 </span>
               );
             })}
-            {contexts.map((c) => (
-              <span
-                key={c}
-                className="rounded bg-info-hover px-1.5 py-0.5 text-foreground"
-              >
-                {c}
+            {priority && <PriorityChip value={priority} />}
+            {energy && <EnergyChip value={energy} />}
+            {projectScopeLabel && <ProjectScopeChip label={projectScopeLabel} />}
+            {assignee && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground">
+                <Bot className="size-3" />
+                {assignee.name}
               </span>
-            ))}
+            )}
+            {activeAgentTaskId && agentPill && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  stop(e);
+                  openAgentTerminal(activeAgentTaskId);
+                }}
+                className={`${AGENT_PILL_BASE} ${RUN_INDICATOR_TONE_CLASSES[agentPill.tone]}`}
+                title={t(agentPill.labelKey)}
+                aria-label={t(agentPill.labelKey)}
+              >
+                <RunIndicatorIcon indicator={agentPill} className="size-3" />
+                <span>{t(agentPill.labelKey)}</span>
+              </button>
+            )}
           </div>
         )}
         {proposedFields.length > 0 && (
@@ -380,26 +436,6 @@ export function TaskItem({
           </div>
         )}
       </div>
-      {dueLabel && (
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center gap-1 text-xs leading-none",
-            dueTone,
-          )}
-        >
-          <Calendar className="size-3" />
-          {dueLabel}
-        </span>
-      )}
-      {recurrence && recurrenceLabel && (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
-          <RotateCw className="size-3" />
-          {recurrenceLabel}
-        </span>
-      )}
-      {projectScopeLabel && (
-        <ProjectScopeChip label={projectScopeLabel} />
-      )}
       {isStaleCapture && (
         <span
           className="inline-flex shrink-0 items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs font-medium text-warning-foreground"
@@ -408,26 +444,6 @@ export function TaskItem({
           <Hourglass className="size-3" />
           {t("task.list.staleCapture")}
         </span>
-      )}
-      {assignee && (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
-          @{assignee.name}
-        </span>
-      )}
-      {activeAgentTaskId && agentPill && (
-        <button
-          type="button"
-          onClick={(e) => {
-            stop(e);
-            openAgentTerminal(activeAgentTaskId);
-          }}
-          className={`${AGENT_PILL_BASE} ${RUN_INDICATOR_TONE_CLASSES[agentPill.tone]}`}
-          title={t(agentPill.labelKey)}
-          aria-label={t(agentPill.labelKey)}
-        >
-          <RunIndicatorIcon indicator={agentPill} className="size-3" />
-          <span>{t(agentPill.labelKey)}</span>
-        </button>
       )}
       {task.agentLastRunId && (
         <button
