@@ -54,6 +54,8 @@ import {
   Text,
   View,
   type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import {
   PanGestureHandler,
@@ -136,14 +138,24 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
-// Inline views in <Text> sit on the text baseline; push the status pill
-// down so it centers optically on the first title line (text-lg/leading-6).
-const INLINE_STATUS_PILL_STYLE = { transform: [{ translateY: 7 }] };
-// The inline pill inflates the first line's box ABOVE the text (baseline
-// alignment reserves the pill's full height as ascent), leaving ~8px of
-// dead space on top. Pull the line up so title-only rows sit centered
-// in the row padding.
-const TITLE_LINE_STYLE = { marginTop: -8 };
+// The inline status pill sits on the text BASELINE. Web (real inline
+// layout) centers it via CSS vertical-align with a 2px optical lift
+// (middle aligns to the x-height midpoint, low against cap-height).
+// Native has no such control — the nudge is calibrated on-device
+// against text-lg/leading-6.
+const INLINE_STATUS_PILL_STYLE =
+  Platform.OS === "web"
+    ? ({
+        verticalAlign: "middle",
+        transform: [{ translateY: -2 }],
+      } as unknown as StyleProp<ViewStyle>)
+    : { transform: [{ translateY: 5.5 }] };
+// Native only: baseline alignment reserves the pill's full height as
+// ascent, inflating the first line's box above the text — pull the
+// line up so title-only rows sit centered in the row padding. Web's
+// middle alignment grows the line box symmetrically.
+const TITLE_LINE_STYLE =
+  Platform.OS === "web" ? undefined : { marginTop: -8 };
 
 const ACTION_PANE_WIDTH = 96;
 // Finger travel (> pane width) needed to fully open a swipe pane — reduces the
@@ -1070,18 +1082,28 @@ export function TaskRow({
   const rowContent = useMemo(
     () => (
       <>
-        {/* Line 1: status pill inline with the title (kanban-card flow) —
-            wrapped title lines take the full row width instead of a
-            pill-narrowed side column. */}
+        {/* Line 1: the title WRAPS AROUND the pill, so the pill must live
+            inside the text flow — RN's layout has no float; only <Text>
+            can flow content, and inline views align to the BASELINE with
+            no cross-platform control (verticalAlign is Android-only,
+            web needs CSS vertical-align). The per-platform nudge below
+            is the irreducible cost of the wrap-around design. */}
         <Text style={TITLE_LINE_STYLE}>
           <View
             className={cn("rounded px-2.5 py-1", statusClasses.bg)}
-            // Inline views sit on the text BASELINE, which parks the pill
-            // visibly above the title's vertical center; nudge it down to
-            // optically center it against the first title line.
             style={INLINE_STATUS_PILL_STYLE}
           >
-            <Text className={cn("text-sm font-medium", statusClasses.text)}>
+            {/* Explicit 16px line height: text-sm's default 20 makes
+                iOS sink glyphs to the line-box bottom, while a tight
+                14 box floats them high — 16 matches the font's natural
+                ascent+descent so the symmetric py centers the glyphs
+                on both platforms. */}
+            <Text
+              className={cn(
+                "text-sm font-medium leading-4",
+                statusClasses.text,
+              )}
+            >
               {t(STATUS_LABEL_KEYS[status])}
             </Text>
           </View>
