@@ -80,6 +80,10 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
  * shows the uploaded file list. The Attach trigger lives in the task
  * chip row so metadata edits and task-scoped actions stay together.
  */
+export function taskHasAttachments(task: Task): boolean {
+  return readAttachments(task.attachments).length > 0;
+}
+
 export function TaskAttachmentsSection({ task }: { task: Task }) {
   const { t } = useI18n();
   const items = readAttachments(task.attachments);
@@ -142,6 +146,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
     <View>
       <View className="flex-row items-center justify-between px-4 py-2.5 border-b border-border">
         <Text className="text-muted-foreground text-base">Attachments</Text>
+        <TaskAttachmentPickerChip task={task} iconOnly />
       </View>
 
       {sorted.map((att) => {

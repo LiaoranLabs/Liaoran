@@ -51,6 +51,7 @@ import { LiaoranLogoIcon } from "../../src/components/auto-liaoran-badge";
 import {
   TaskAttachmentPickerChip,
   TaskAttachmentsSection,
+  taskHasAttachments,
 } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
@@ -385,7 +386,9 @@ export default function TaskDetail() {
   const activityDefaultOpen = commentCount > 0;
   const activityOpen = activityToggled ?? activityDefaultOpen;
   const displayTitle = titleDraft ?? task.title;
-  const taskMetaToolbarExtras = (
+  // With attachments present the section header carries its own add
+  // affordance — the toolbar badge would be a duplicate.
+  const taskMetaToolbarExtras = taskHasAttachments(task) ? null : (
     <TaskAttachmentPickerChip key="attach" task={task} iconOnly />
   );
 
