@@ -1,4 +1,5 @@
 const {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -112,6 +113,19 @@ function patchIndexHtml(outputDir) {
   if (!existsSync(indexPath)) return;
   let html = readFileSync(indexPath, "utf8");
 
+  // Home-screen installs should always run chrome-less, regardless of
+  // which tab the user saved from. iOS 17+ defaults to standalone, but
+  // older iOS and Android Chrome still key off these metas.
+  html = upsertHeadTag(
+    html,
+    'name="mobile-web-app-capable"',
+    '<meta name="mobile-web-app-capable" content="yes" />',
+  );
+  html = upsertHeadTag(
+    html,
+    'name="apple-mobile-web-app-capable"',
+    '<meta name="apple-mobile-web-app-capable" content="yes" />',
+  );
   html = upsertHeadTag(
     html,
     'name="theme-color"',
@@ -125,8 +139,54 @@ function patchIndexHtml(outputDir) {
       `content="${appAppleStatusBarStyle}" />`,
     ].join(" "),
   );
+  // Home-screen icon: iOS reads apple-touch-icon, Android Chrome reads
+  // the manifest icons. Without these the bookmark gets a letter tile.
+  html = upsertHeadTag(
+    html,
+    'rel="apple-touch-icon"',
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
+  );
+  html = upsertHeadTag(
+    html,
+    'rel="manifest"',
+    '<link rel="manifest" href="/manifest.webmanifest" />',
+  );
   html = upsertHeadTag(html, 'id="liaoran-theme-bars"', browserBarsScript);
   writeFileSync(indexPath, html);
+}
+
+function writeWebAppAssets(outputDir) {
+  const iconSource = resolve(__dirname, "../assets/icon.png");
+  if (existsSync(iconSource)) {
+    copyFileSync(iconSource, resolve(outputDir, "apple-touch-icon.png"));
+  }
+  writeFileSync(
+    resolve(outputDir, "manifest.webmanifest"),
+    JSON.stringify(
+      {
+        name: "了然 Liaoran",
+        short_name: "了然",
+        start_url: "/",
+        // Every same-origin path is in-app: without an explicit scope,
+        // iOS treats the saved page as the only in-scope URL and shows
+        // the URL bar as soon as the user switches tabs.
+        scope: "/",
+        display: "standalone",
+        background_color: appBackground,
+        theme_color: appBackground,
+        icons: [
+          {
+            src: "/apple-touch-icon.png",
+            sizes: "1024x1024",
+            type: "image/png",
+            purpose: "any",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 function writeCloudflarePagesFiles(outputDir = distDir) {
@@ -149,6 +209,7 @@ function writeCloudflarePagesFiles(outputDir = distDir) {
       "",
     ].join("\n"),
   );
+  writeWebAppAssets(outputDir);
   patchIndexHtml(outputDir);
 }
 

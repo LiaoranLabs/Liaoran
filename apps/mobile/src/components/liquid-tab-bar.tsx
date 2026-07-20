@@ -2,6 +2,7 @@ import { BlurView } from "expo-blur";
 import { ImpactFeedbackStyle, playImpact } from "../lib/haptics";
 import { memo, type ReactNode, useEffect } from "react";
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -21,6 +22,23 @@ import type { Theme } from "../styles/themes/colors";
 // bar. The indicator fills each tab cell edge to edge, so there is no
 // inset to thread through.
 export const TAB_BAR_CONTENT_HEIGHT = 56;
+
+// Installed web apps (display-mode standalone) render edge-to-edge but
+// report ZERO safe-area insets (no viewport-fit=cover), so the bar sits
+// on the iPhone home-indicator gesture area. Give it a floor there; the
+// in-browser page keeps Safari's own chrome as its spacing.
+const WEB_APP_BOTTOM_INSET = 20;
+const isStandaloneWebApp =
+  Platform.OS === "web" &&
+  typeof window !== "undefined" &&
+  (window.matchMedia?.("(display-mode: standalone)").matches === true ||
+    (window.navigator as { standalone?: boolean }).standalone === true);
+
+/** Bottom inset for the tab bar: the safe-area inset, with a standalone
+ * web-app floor. The FAB anchors with the same value so its gap holds. */
+export function tabBarBottomInset(safeAreaBottom: number): number {
+  return Math.max(safeAreaBottom, isStandaloneWebApp ? WEB_APP_BOTTOM_INSET : 0);
+}
 
 // Opacity of the settled solid colour block (the resting state, covering
 // the full cell).
@@ -149,7 +167,7 @@ export function LiquidTabBar({
         {
           backgroundColor: theme.colors.card,
           borderTopColor: theme.colors.border,
-          paddingBottom: insets.bottom,
+          paddingBottom: tabBarBottomInset(insets.bottom),
         },
       ]}
     >

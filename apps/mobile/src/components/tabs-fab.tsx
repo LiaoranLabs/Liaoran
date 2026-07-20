@@ -7,7 +7,10 @@ import {
 } from "../lib/task-filters";
 import { useGlobalProjectIds } from "../stores/project-store";
 import { Fab } from "./fab";
-import { TAB_BAR_CONTENT_HEIGHT } from "./liquid-tab-bar";
+import {
+  TAB_BAR_CONTENT_HEIGHT,
+  tabBarBottomInset,
+} from "./liquid-tab-bar";
 
 // Tabs that show the task-create FAB; all others default to hidden.
 const TABS_WITH_FAB = new Set(["tasks", "today", "inbox"]);
@@ -58,7 +61,7 @@ export function TabsFab() {
   return (
     <Fab
       hidden={!visible}
-      bottomOffset={insets.bottom + TAB_BAR_CONTENT_HEIGHT + FAB_GAP}
+      bottomOffset={tabBarBottomInset(insets.bottom) + TAB_BAR_CONTENT_HEIGHT + FAB_GAP}
       onPress={() => router.push(fabRouteForTab(activeTab, currentProjectIds))}
     />
   );
