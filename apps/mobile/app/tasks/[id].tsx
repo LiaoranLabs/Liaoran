@@ -746,12 +746,13 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
           if (draft !== (value ?? "")) onChange(draft.trim());
         }}
         placeholder="What's blocking this task?"
+        multiline
         className="text-danger-foreground text-base"
         style={{
           fontSize: 16,
           lineHeight: 22,
           padding: 0,
-          textAlignVertical: "center",
+          textAlignVertical: "top",
           includeFontPadding: false,
         }}
       />

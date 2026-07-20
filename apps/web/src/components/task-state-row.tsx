@@ -1,5 +1,5 @@
 import type { Task, TaskRecurrence } from "@liaoran/shared";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   LoaderCircle,
   Archive,
@@ -21,6 +21,7 @@ import type { TranslationKey } from "@/locales/schema";
 import { Button } from "@/components/ui/button";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -545,10 +546,22 @@ export function BlockerBanner({
 }) {
   const { t } = useI18n();
   const [value, setValue] = useState(task.blockerReason ?? "");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     setValue(task.blockerReason ?? "");
   }, [task.blockerReason]);
+
+  // Auto-grow to fit the full reason with no scrollbar, driven from JS
+  // rather than the field-sizing-content class alone — that CSS
+  // property still isn't universal, and this makes the full text
+  // visible on mount too, not just after the next keystroke.
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
 
   function commit() {
     const trimmed = value.trim();
@@ -562,7 +575,8 @@ export function BlockerBanner({
       <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide">
         {t("task.status.blocked")}
       </div>
-      <Input
+      <Textarea
+        ref={textareaRef}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={commit}
@@ -571,11 +585,12 @@ export function BlockerBanner({
           if (e.key === "Enter") {
             e.preventDefault();
             commit();
-            (e.target as HTMLInputElement).blur();
+            (e.target as HTMLTextAreaElement).blur();
           }
         }}
         placeholder={t("task.detail.blockerReasonPlaceholder")}
-        className="h-7 border-danger-border bg-transparent text-xs text-danger-foreground"
+        rows={1}
+        className="min-h-0 resize-none overflow-hidden border-danger-border bg-transparent px-2.5 py-1 text-xs text-danger-foreground focus-visible:ring-0"
       />
     </div>
   );
