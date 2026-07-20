@@ -117,7 +117,7 @@ export function useTaskFilterChipRows({
       {
         id: "labels",
         title: t("filters.section.labels"),
-        emptyLabel: t("filters.allLabels"),
+        emptyLabel: t("filters.clearAll"),
         emptyActive: filters.user.labels.length === 0,
         onEmptyClick: () => filters.setLabels([]),
         emptyMessage: t("filters.labelsEmpty"),
@@ -139,7 +139,7 @@ export function useTaskFilterChipRows({
       {
         id: "contexts",
         title: t("filters.section.contexts"),
-        emptyLabel: t("filters.allContexts"),
+        emptyLabel: t("filters.clearAll"),
         emptyActive: filters.user.contexts.length === 0,
         onEmptyClick: () => filters.setContexts([]),
         emptyMessage: t("filters.contextsEmpty"),

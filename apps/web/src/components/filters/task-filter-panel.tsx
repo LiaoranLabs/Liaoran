@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pencil, type LucideIcon } from "lucide-react";
+import { Pencil, X, type LucideIcon } from "lucide-react";
 import { resolveChipHex } from "@/lib/chip-color";
 import { cn } from "@/lib/utils";
 import {
@@ -87,25 +87,24 @@ function TaskFilterChipRow({ row }: { row: TaskFilterChipRowConfig }) {
       <span className="mr-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {row.title}
       </span>
-      {row.emptyLabel && row.onEmptyClick && (
-        <button
-          type="button"
-          onClick={row.onEmptyClick}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
-            row.emptyActive
-              ? "border-primary/40 bg-primary/10 text-foreground"
-              : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
-          )}
-        >
-          {row.emptyLabel}
-        </button>
-      )}
       {row.items.length > 0 ? (
         row.items.map((item) => <TaskFilterChip key={item.id} item={item} />)
       ) : row.emptyMessage ? (
         <span className="text-xs text-muted-foreground">{row.emptyMessage}</span>
       ) : null}
+      {/* No standing "Any …" chip — the unfiltered state is the
+          default. A trailing clear affordance appears only while a
+          selection exists. */}
+      {row.emptyLabel && row.onEmptyClick && !row.emptyActive && (
+        <button
+          type="button"
+          onClick={row.onEmptyClick}
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <X className="h-3 w-3" />
+          {row.emptyLabel}
+        </button>
+      )}
     </div>
   );
 }

@@ -59,11 +59,23 @@ function LandingActionLink({
 
 function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t } = useI18n();
+  // The page scrolls in its own container, so navigating "/" after an
+  // anchor jump (#compare/#plans) clears the hash but leaves the
+  // scroll position — scroll back up explicitly.
+  const scrollToTop = () => {
+    document
+      .querySelector('[data-testid="landing-page"]')
+      ?.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
-        <Link to="/" className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+        <Link
+          to="/"
+          onClick={scrollToTop}
+          className="flex shrink-0 items-center gap-2.5 sm:gap-3"
+        >
           <LogoMark label={t("login.logoAlt")} className="size-7" />
           <span className="landing-display whitespace-nowrap text-xl text-foreground">
             {t("brand.displayName")}
