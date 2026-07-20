@@ -270,7 +270,9 @@ export function buildActivityTimeline(
         kind: "user-message",
         tone: "discussion",
         title: "You",
-        description: compactText(entry.text),
+        // The user's own words are the run's instruction — terminals
+        // (fullAgentMessages) must never truncate them.
+        description: agentMessageDescription(entry.text, opts),
         timestamp: entry.timestamp,
         entries: [entry],
         isExpandable: false,
