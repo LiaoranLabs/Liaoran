@@ -731,8 +731,15 @@ interface BlockerReasonBannerProps {
  * an inline danger editor that appears whenever status === "blocked", so the
  * "what's blocking you?" detail stays one tap away.
  */
+const BLOCKER_INPUT_MIN_HEIGHT = 22;
+
 function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
   const [draft, setDraft] = useState(value ?? "");
+  // Native's multiline TextInput auto-grows on its own, but RNW renders
+  // a plain <textarea> that keeps its initial single-row height and
+  // scrolls internally unless height is driven explicitly — same
+  // onContentSizeChange measurement AutoGrowingTitleInput uses above.
+  const [height, setHeight] = useState(BLOCKER_INPUT_MIN_HEIGHT);
 
   return (
     <View className="mx-4 mt-3 mb-1 rounded-lg border border-danger-border bg-danger px-3.5 py-3">
@@ -742,11 +749,19 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
       <TextInput
         value={draft}
         onChangeText={setDraft}
+        onContentSizeChange={(event) => {
+          const nextHeight = Math.max(
+            BLOCKER_INPUT_MIN_HEIGHT,
+            event.nativeEvent.contentSize.height,
+          );
+          setHeight((current) => (current === nextHeight ? current : nextHeight));
+        }}
         onBlur={() => {
           if (draft !== (value ?? "")) onChange(draft.trim());
         }}
         placeholder="What's blocking this task?"
         multiline
+        scrollEnabled={false}
         className="text-danger-foreground text-base"
         style={{
           fontSize: 16,
@@ -754,6 +769,7 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
           padding: 0,
           textAlignVertical: "top",
           includeFontPadding: false,
+          height,
         }}
       />
     </View>
