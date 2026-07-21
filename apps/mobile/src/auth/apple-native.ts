@@ -1,6 +1,6 @@
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Platform } from "react-native";
-import { api } from "../api/client";
+import { apiWithoutAuthRefresh } from "../api/client";
 import { applySession } from "./session";
 
 type NativeAppleSignInResponse = {
@@ -45,7 +45,7 @@ export async function startNativeAppleSignIn(): Promise<NativeAppleSignInRespons
   if (!credential.identityToken) {
     throw new Error("Apple identity token missing");
   }
-  const session = await api.post<NativeAppleSignInResponse>(
+  const session = await apiWithoutAuthRefresh.post<NativeAppleSignInResponse>(
     "/auth/sign-in/social",
     {
       provider: "apple",

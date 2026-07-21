@@ -3,6 +3,7 @@ import {
   type BillingRedirectResponse,
   BillingUsageResponse,
   BillingPlanQuota,
+  isInternalAuthEmail,
   type RevenueCatBillingSyncResponse,
 } from "@liaoran/shared";
 import { getAgentByName } from "agents";
@@ -59,6 +60,10 @@ import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
 type UsagePeriodRow = Awaited<
   ReturnType<typeof getOrCreateCurrentUsagePeriod>
 >;
+
+export function getStripeCheckoutEmail(email: string): string | undefined {
+  return email && !isInternalAuthEmail(email) ? email : undefined;
+}
 
 function toBillingUsageResponse(input: {
   entitlement: ResolvedUserEntitlement;
@@ -264,7 +269,7 @@ billingRouter.post("/checkout", (c) =>
     });
     const url = await createStripeCheckoutSession(config, {
       userId: user.id,
-      userEmail: user.email,
+      userEmail: getStripeCheckoutEmail(user.email),
       plan: parsed.data.plan,
       interval: parsed.data.interval,
       stripeCustomerId,

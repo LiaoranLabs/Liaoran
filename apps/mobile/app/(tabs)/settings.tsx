@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Sharing from "expo-sharing";
 import { router } from "expo-router";
-import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import {
+  isInternalAuthEmail,
+  LIAORAN_COMMUNITY_LINKS,
+} from "@liaoran/shared";
 import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
 import {
   Bot,
@@ -297,7 +300,15 @@ export default function Settings() {
 
       <Section title={t("settings.account")}>
         <Row icon={User} label={t("auth.name")} value={me?.name ?? "—"} />
-        <Row icon={Mail} label={t("auth.email")} value={me?.email ?? "—"} />
+        <Row
+          icon={Mail}
+          label={t("auth.email")}
+          value={
+            me && isInternalAuthEmail(me.email)
+              ? t("profile.emailNotShared")
+              : (me?.email ?? "—")
+          }
+        />
         <NavRow
           icon={CreditCard}
           label={t("settings.billing.open")}

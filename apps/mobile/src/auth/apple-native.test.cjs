@@ -48,7 +48,16 @@ function loadAppleNative({
         };
       }
       if (request === "react-native") return { Platform: { OS: platform } };
-      if (request === "../api/client") return { api: { post: apiPost } };
+      if (request === "../api/client") {
+        return {
+          api: {
+            post: async () => {
+              throw new Error("refreshing auth client must not be used");
+            },
+          },
+          apiWithoutAuthRefresh: { post: apiPost },
+        };
+      }
       if (request === "./session") return { applySession };
       return require(request);
     },

@@ -4,7 +4,10 @@ import { drizzle } from "drizzle-orm/d1";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as control from "../src/db/control/schema";
-import { billingRouter } from "../src/routes/billing";
+import {
+  billingRouter,
+  getStripeCheckoutEmail,
+} from "../src/routes/billing";
 import {
   authedGet,
   authedPost,
@@ -110,6 +113,16 @@ afterEach(() => {
 });
 
 describe("Stripe billing", () => {
+  it("never sends internal auth placeholder addresses to Stripe", () => {
+    expect(getStripeCheckoutEmail("user@example.com")).toBe(
+      "user@example.com",
+    );
+    expect(
+      getStripeCheckoutEmail("apple-hash@identity.invalid"),
+    ).toBeUndefined();
+    expect(getStripeCheckoutEmail("")).toBeUndefined();
+  });
+
   it("creates a subscription checkout session for a paid plan", async () => {
     const { userId, token } = await createStripeBillingFixture();
     const stripeRequests: Array<{ url: string; body: URLSearchParams }> = [];

@@ -1,10 +1,13 @@
+import { INTERNAL_AUTH_EMAIL_DOMAIN } from "@liaoran/shared";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
 import { bearer } from "better-auth/plugins";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/control/schema";
 import { assertBetterAuthNewSessionIsEnabled } from "./backoffice/admin";
+import { log } from "./log";
 import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
 // IS_DEV is the local-only gate that keeps `emailAndPassword` off in prod
@@ -98,6 +101,7 @@ type SocialProviderEnv = Partial<
     | "APPLE_KEY_ID"
     | "APPLE_PRIVATE_KEY"
     | "APPLE_APP_BUNDLE_IDENTIFIER"
+    | "liaoran_control"
   >
 >;
 
@@ -108,7 +112,22 @@ type BetterAuthSocialProviderConfig = {
   clientSecret: string;
   appBundleIdentifier?: string;
   audience?: string | string[];
+  mapProfileToUser?: (
+    profile: unknown,
+  ) => Promise<BetterAuthMappedUser>;
 };
+
+type AppleOAuthProfile = {
+  sub: string;
+  email?: string | null;
+};
+
+type BetterAuthMappedUser = {
+  email?: string | null;
+  emailVerified?: boolean;
+};
+
+type AppleEmailLookup = (accountId: string) => Promise<string | undefined>;
 
 type BetterAuthSocialProviderExtraConfig = Omit<
   BetterAuthSocialProviderConfig,
@@ -148,6 +167,61 @@ function hasString(value: unknown): value is string {
 
 function uniqueStrings(values: readonly string[]): string[] {
   return Array.from(new Set(values));
+}
+
+export async function createApplePlaceholderEmail(
+  accountId: string,
+): Promise<string> {
+  if (!hasString(accountId)) {
+    throw new Error("Apple profile is missing a subject");
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(accountId),
+  );
+  return `apple-${base64UrlEncodeBytes(new Uint8Array(digest))}@${INTERNAL_AUTH_EMAIL_DOMAIN}`;
+}
+
+export async function findStoredAppleEmail(
+  controlDb: D1Database | undefined,
+  accountId: string,
+): Promise<string | undefined> {
+  if (!controlDb) return undefined;
+  const db = drizzle(controlDb, { schema });
+  const [row] = await db
+    .select({ email: schema.user.email })
+    .from(schema.account)
+    .innerJoin(schema.user, eq(schema.account.userId, schema.user.id))
+    .where(
+      and(
+        eq(schema.account.providerId, "apple"),
+        eq(schema.account.accountId, accountId),
+      ),
+    )
+    .limit(1);
+  return row?.email;
+}
+
+export async function mapAppleProfileToUser(
+  profile: AppleOAuthProfile,
+  findExistingEmail: AppleEmailLookup,
+): Promise<BetterAuthMappedUser> {
+  if (hasString(profile.email)) return { email: profile.email };
+  if (!hasString(profile.sub)) {
+    throw new Error("Apple profile is missing a subject");
+  }
+
+  const storedEmail = await findExistingEmail(profile.sub);
+  if (hasString(storedEmail)) {
+    log.info("auth", "apple_email_fallback", { source: "stored" });
+    return { email: storedEmail };
+  }
+
+  log.info("auth", "apple_email_fallback", { source: "placeholder" });
+  return {
+    email: await createApplePlaceholderEmail(profile.sub),
+    emailVerified: false,
+  };
 }
 
 function hasStaticClientCredentials(
@@ -288,13 +362,29 @@ export async function resolveAppleClientSecretForAuth(
 function buildAppleExtraConfig(
   env: SocialProviderEnv,
 ): BetterAuthSocialProviderExtraConfig {
-  if (!hasString(env.APPLE_APP_BUNDLE_IDENTIFIER)) return {};
+  const mapProfileToUser = (profile: unknown) => {
+    const record =
+      profile && typeof profile === "object"
+        ? (profile as Record<string, unknown>)
+        : {};
+    return mapAppleProfileToUser(
+      {
+        sub: typeof record.sub === "string" ? record.sub : "",
+        email: typeof record.email === "string" ? record.email : undefined,
+      },
+      (accountId) => findStoredAppleEmail(env.liaoran_control, accountId),
+    );
+  };
+  if (!hasString(env.APPLE_APP_BUNDLE_IDENTIFIER)) {
+    return { mapProfileToUser };
+  }
   const audience = hasString(env.APPLE_CLIENT_ID)
     ? uniqueStrings([env.APPLE_CLIENT_ID, env.APPLE_APP_BUNDLE_IDENTIFIER])
     : [env.APPLE_APP_BUNDLE_IDENTIFIER];
   return {
     appBundleIdentifier: env.APPLE_APP_BUNDLE_IDENTIFIER,
     audience,
+    mapProfileToUser,
   };
 }
 

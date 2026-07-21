@@ -185,6 +185,12 @@ export const messageKeys = [
   "login.continue",
   "login.signingIn",
   "login.failed",
+  "login.error.appleEmailUnavailable.title",
+  "login.error.appleEmailUnavailable.body",
+  "login.error.appleEmailUnavailable.retry",
+  "login.error.appleEmailUnavailable.help",
+  "login.error.oauthFailed.title",
+  "login.error.oauthFailed.body",
 
   "calendar.title",
   "calendar.subtitle",
@@ -509,6 +515,7 @@ export const messageKeys = [
   "profile.plan",
   "profile.openBilling",
   "profile.notAvailable",
+  "profile.emailNotShared",
 
   "billing.title",
   "billing.description",

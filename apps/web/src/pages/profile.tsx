@@ -1,5 +1,5 @@
 import type { BillingPlan } from "@liaoran/shared";
-import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import { isInternalAuthEmail, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import {
   CreditCard,
   Database,
@@ -53,6 +53,9 @@ export default function ProfilePage() {
   const user = session.user;
 
   const displayName = user.name?.trim() || t("brand.displayName");
+  const displayEmail = isInternalAuthEmail(user.email)
+    ? t("profile.emailNotShared")
+    : user.email || t("profile.notAvailable");
   const initial = displayName[0]?.toUpperCase();
   const imageUrl = user.image ?? undefined;
   const plan = billingUsage.data?.entitlement.plan;
@@ -110,7 +113,7 @@ export default function ProfilePage() {
               {displayName}
             </h1>
             <p className="truncate text-sm text-muted-foreground">
-              {user.email || t("profile.notAvailable")}
+              {displayEmail}
             </p>
           </div>
         </div>
@@ -133,7 +136,7 @@ export default function ProfilePage() {
           <ProfileField
             icon={<Mail className="size-4" />}
             label={t("profile.email")}
-            value={user.email || t("profile.notAvailable")}
+            value={displayEmail}
           />
           <ProfileField
             icon={<Fingerprint className="size-4" />}

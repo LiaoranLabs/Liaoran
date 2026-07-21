@@ -176,6 +176,14 @@ export const zhCN: TranslationDictionary = {
   "login.continue": "进入了然",
   "login.signingIn": "进入中…",
   "login.failed": "无法启动本地会话。",
+  "login.error.appleEmailUnavailable.title": "Apple 登录未完成",
+  "login.error.appleEmailUnavailable.body":
+    "Apple 没有返回了然完成登录所需的邮箱信息。请重新尝试 Apple 登录，或选择其他登录方式。",
+  "login.error.appleEmailUnavailable.retry": "重新尝试 Apple 登录",
+  "login.error.appleEmailUnavailable.help": "查看 Apple 登录帮助",
+  "login.error.oauthFailed.title": "登录未完成",
+  "login.error.oauthFailed.body":
+    "暂时无法完成登录。请重新尝试，或选择其他登录方式。",
   "login.continueWithGithub": "使用 GitHub 继续",
   "login.continueWithGoogle": "使用 Google 继续",
   "login.continueWithApple": "使用 Apple 继续",
@@ -499,6 +507,7 @@ export const zhCN: TranslationDictionary = {
   "profile.plan": "套餐",
   "profile.openBilling": "打开账单",
   "profile.notAvailable": "暂无",
+  "profile.emailNotShared": "Apple 未共享邮箱",
 
   "billing.title": "账单",
   "billing.description": "管理套餐、用量、付款信息和发票。",

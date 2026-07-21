@@ -89,6 +89,7 @@ describe("buildSocialProviders", () => {
         clientSecret: "apple-client-secret-jwt",
         appBundleIdentifier: "com.liaoran.app",
         audience: ["com.liaoran.web", "com.liaoran.app"],
+        mapProfileToUser: expect.any(Function),
       },
     });
   });
@@ -114,6 +115,7 @@ describe("buildSocialProviders", () => {
       apple: {
         clientId: "com.liaoran.web",
         clientSecret: "apple-client-secret-jwt",
+        mapProfileToUser: expect.any(Function),
       },
     });
   });

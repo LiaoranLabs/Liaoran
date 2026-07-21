@@ -1,5 +1,10 @@
 /* oxlint-disable react-doctor/rn-prefer-expo-image -- expo-image is not a project dependency; login renders a local app icon only. */
 import { useQuery } from "@tanstack/react-query";
+import {
+  normalizeAuthFailure,
+  readAuthErrorCode,
+  type AuthFailureReason,
+} from "@liaoran/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../src/api/client";
+import { AuthErrorAlert } from "../../src/auth/auth-error-alert";
 import {
   isNativeAppleSignInAvailable,
   startNativeAppleSignIn,
@@ -45,6 +51,11 @@ interface AuthModes {
   emailAndPassword: boolean;
   socialProviders: string[];
 }
+
+type SubmitFailure = {
+  reason: AuthFailureReason;
+  provider: string | null;
+};
 
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
 const LOGIN_LOGO_SIZE = 64;
@@ -125,7 +136,9 @@ export default function Login() {
 
   const [name, setName] = useState("");
   const [activeAuth, setActiveAuth] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitFailure, setSubmitFailure] = useState<SubmitFailure | null>(
+    null,
+  );
   const [nativeAppleAvailable, setNativeAppleAvailable] = useState(false);
   const lastAuthModesAutoRetryAtRef = useRef(0);
   const submitting = activeAuth !== null;
@@ -170,44 +183,70 @@ export default function Login() {
   async function handleDevSignIn() {
     if (!name.trim()) return;
     setActiveAuth("dev");
-    setSubmitError(null);
+    setSubmitFailure(null);
     try {
       await signInDev(name);
       router.replace(POST_LOGIN_ROUTE);
-    } catch (e) {
-      setSubmitError((e as Error).message);
+    } catch {
+      setSubmitFailure({ reason: "oauth_failed", provider: null });
       setActiveAuth(null);
     }
   }
 
   async function handleWebOAuthSignIn(provider: string) {
     setActiveAuth(provider);
-    setSubmitError(null);
+    setSubmitFailure(null);
     try {
       const result = await startWebLoginFlow(provider);
-      if (result) router.replace(POST_LOGIN_ROUTE);
-      else {
-        setActiveAuth(null);
+      if (result?.kind === "success") {
+        router.replace(POST_LOGIN_ROUTE);
+        return;
       }
+      if (result?.kind === "error") {
+        const reason = normalizeAuthFailure(
+          result.code,
+          result.provider ?? provider,
+        );
+        if (reason) {
+          setSubmitFailure({
+            reason,
+            provider: result.provider ?? provider,
+          });
+        }
+      }
+      setActiveAuth(null);
     } catch (e) {
-      setSubmitError((e as Error).message);
+      const reason = normalizeAuthFailure(
+        readAuthErrorCode(e) ?? "oauth_failed",
+        provider,
+      );
+      if (reason) setSubmitFailure({ reason, provider });
       setActiveAuth(null);
     }
   }
 
   async function handleNativeAppleSignIn() {
     setActiveAuth("apple");
-    setSubmitError(null);
+    setSubmitFailure(null);
     try {
       await startNativeAppleSignIn();
       router.replace(POST_LOGIN_ROUTE);
     } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code !== "ERR_REQUEST_CANCELED") {
-        setSubmitError((e as Error).message);
-      }
+      const reason = normalizeAuthFailure(
+        readAuthErrorCode(e) ?? "oauth_failed",
+        "apple",
+      );
+      if (reason) setSubmitFailure({ reason, provider: "apple" });
       setActiveAuth(null);
     }
+  }
+
+  function handleRetryAppleSignIn() {
+    if (shouldUseNativeAppleSignIn("apple", { nativeAppleAvailable })) {
+      void handleNativeAppleSignIn();
+      return;
+    }
+    void handleWebOAuthSignIn("apple");
   }
 
   const socialProviders =
@@ -261,9 +300,13 @@ export default function Login() {
           </View>
         )}
         {authModesError && (
-          <View className="w-full items-center gap-2">
+          <View
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            className="w-full items-center gap-2"
+          >
             <Text className="text-destructive text-sm text-center">
-              {(authModesError as Error).message}
+              {t("login.error.oauthFailed.body")}
             </Text>
             <Pressable
               onPress={() => void refetchAuthModes()}
@@ -280,9 +323,14 @@ export default function Login() {
             </Pressable>
           </View>
         )}
-        {submitError && (
-          <Text className="text-destructive text-sm">{submitError}</Text>
-        )}
+        {submitFailure ? (
+          <AuthErrorAlert
+            failure={submitFailure.reason}
+            provider={submitFailure.provider}
+            retrying={activeAuth === "apple"}
+            onRetryApple={handleRetryAppleSignIn}
+          />
+        ) : null}
 
         {authModes?.emailAndPassword && (
           <View className="w-full gap-3">

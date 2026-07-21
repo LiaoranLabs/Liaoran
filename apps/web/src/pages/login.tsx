@@ -7,19 +7,26 @@ import {
   getPostAuthDestination,
   getSocialAuthCallbackURL,
 } from "@/lib/auth-redirect";
+import {
+  getSocialAuthErrorCallbackURL,
+  parseSocialAuthFailure,
+  removeSocialAuthFailureParams,
+  restoreSocialAuthRedirectState,
+  type SocialAuthFailure,
+  type SocialAuthProvider,
+} from "@/lib/auth-failure";
 import { APP_VERSION } from "@/lib/app-metadata";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
+import { normalizeAuthFailure, readAuthErrorCode } from "@liaoran/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 const LOCAL_DOMAIN = "local.liaoran.com";
 const LOCAL_PASSWORD = "liaoran-local-auth";
-
-type SocialProvider = "github" | "google" | "apple";
 
 interface AuthModes {
   emailAndPassword: boolean;
@@ -27,7 +34,7 @@ interface AuthModes {
 }
 
 const SOCIAL_PROVIDER_BUTTONS: Array<{
-  provider: SocialProvider;
+  provider: SocialAuthProvider;
   labelKey: TranslationKey;
   className: string;
   logoClassName: string;
@@ -65,13 +72,101 @@ async function fetchAuthModes(): Promise<AuthModes | null> {
   }
 }
 
+function AuthFailureAlert({
+  failure,
+  onRetryApple,
+}: {
+  failure: SocialAuthFailure;
+  onRetryApple: () => void;
+}) {
+  const { t } = useI18n();
+  if (!failure.reason) return null;
+
+  const isAppleEmailUnavailable =
+    failure.reason === "apple_email_unavailable";
+  return (
+    <div
+      role="alert"
+      className="mb-4 rounded-lg border border-warning-border bg-warning-subtle/50 px-3.5 py-3 text-sm"
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-warning-foreground"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-foreground">
+            {isAppleEmailUnavailable
+              ? t("login.error.appleEmailUnavailable.title")
+              : t("login.error.oauthFailed.title")}
+          </p>
+          <p className="mt-1 leading-5 text-muted-foreground">
+            {isAppleEmailUnavailable
+              ? t("login.error.appleEmailUnavailable.body")
+              : t("login.error.oauthFailed.body")}
+          </p>
+          {isAppleEmailUnavailable ? (
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onRetryApple}
+              >
+                {t("login.error.appleEmailUnavailable.retry")}
+              </Button>
+              <a
+                href="https://support.apple.com/en-us/102571"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                {t("login.error.appleEmailUnavailable.help")}
+                <ExternalLink aria-hidden="true" className="size-3" />
+              </a>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
+  const [authFailure, setAuthFailure] = useState<SocialAuthFailure | null>(() => {
+    const failure = parseSocialAuthFailure(location.search);
+    return failure?.reason ? failure : null;
+  });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const failure = parseSocialAuthFailure(location.search);
+    if (!failure) return;
+
+    setAuthFailure(failure.reason ? failure : null);
+    navigate(
+      {
+        pathname: location.pathname,
+        search: removeSocialAuthFailureParams(location.search),
+        hash: location.hash,
+      },
+      {
+        replace: true,
+        state: restoreSocialAuthRedirectState(location.state, failure),
+      },
+    );
+  }, [
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   // Server-reported auth surface. emailAndPassword controls the dev
   // display-name form; socialProviders controls which OAuth buttons are
@@ -96,6 +191,7 @@ export default function LoginPage() {
     if (!name) return;
 
     setError("");
+    setAuthFailure(null);
     setLoading(true);
 
     const slug =
@@ -127,17 +223,46 @@ export default function LoginPage() {
     navigate(getPostAuthDestination(location.state), { replace: true });
   }
 
-  async function handleSocial(provider: SocialProvider) {
+  async function handleSocial(provider: SocialAuthProvider) {
     setError("");
+    setAuthFailure(null);
     setLoading(true);
+    const callbackFailure = parseSocialAuthFailure(location.search);
+    const redirectState = callbackFailure
+      ? restoreSocialAuthRedirectState(location.state, callbackFailure)
+      : location.state;
+    const redirectTo = getPostAuthDestination(redirectState);
     const callbackURL = getSocialAuthCallbackURL(
-      location.state,
+      redirectState,
       window.navigator.userAgent,
       location.search,
     );
-    const result = await signIn.social({ provider, callbackURL });
-    if (result.error) {
-      setError(result.error.message ?? t("login.failed"));
+    const errorCallbackURL = getSocialAuthErrorCallbackURL(
+      window.location.origin,
+      provider,
+      redirectState,
+      location.search,
+    );
+    try {
+      const result = await signIn.social({
+        provider,
+        callbackURL,
+        errorCallbackURL,
+      });
+      if (result.error) {
+        const errorCode = readAuthErrorCode(result.error);
+        const reason = normalizeAuthFailure(errorCode, provider);
+        if (reason || !errorCode) {
+          setAuthFailure({
+            provider,
+            reason: reason ?? "oauth_failed",
+            redirectTo,
+          });
+        }
+        setLoading(false);
+      }
+    } catch {
+      setAuthFailure({ provider, reason: "oauth_failed", redirectTo });
       setLoading(false);
     }
     // On success the browser navigates to the provider — no further state.
@@ -156,14 +281,19 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {error && (
+        {authFailure?.reason ? (
+          <AuthFailureAlert
+            failure={authFailure}
+            onRetryApple={() => void handleSocial("apple")}
+          />
+        ) : error ? (
           <div
             role="alert"
             className="mb-4 rounded-md border border-danger-border bg-danger px-3 py-2 text-sm text-priority-urgent"
           >
             {error}
           </div>
-        )}
+        ) : null}
 
         {modes === null ? (
           <div className="flex justify-center py-4 text-muted-foreground">

@@ -182,6 +182,30 @@ export function resolveOAuthSignOutCallbackURL(
   return undefined;
 }
 
+export function resolveOAuthErrorCallbackURL(
+  callbackURL: string,
+  provider: string,
+  requestedErrorCallbackURL?: string,
+): string | undefined {
+  const trustedCallbackURL = resolveOAuthSignOutCallbackURL(callbackURL);
+  if (!trustedCallbackURL || !provider) return undefined;
+
+  const errorCallbackURL = new URL(trustedCallbackURL);
+  errorCallbackURL.searchParams.delete("error");
+  errorCallbackURL.searchParams.delete("error_description");
+  errorCallbackURL.searchParams.set("provider", provider);
+  const expected = errorCallbackURL.toString();
+
+  if (!requestedErrorCallbackURL) return expected;
+  try {
+    return new URL(requestedErrorCallbackURL).toString() === expected
+      ? expected
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Tells the unauthenticated login page which auth modes the server
 // actually supports. emailAndPassword is dev-only (gated on env.IS_DEV
 // in auth-server.ts), so the client uses this to swap between the
@@ -325,12 +349,19 @@ authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   const provider = c.req.param("provider");
   const callbackURL = c.req.query("callbackURL");
   if (!callbackURL) return c.text("callbackURL required", 400);
+  const errorCallbackURL = resolveOAuthErrorCallbackURL(
+    callbackURL,
+    provider,
+    c.req.query("errorCallbackURL"),
+  );
+  if (!errorCallbackURL) return c.text("invalid callbackURL", 400);
   const finishCallbackURL = buildOAuthFinishCallbackURL(c.req.url, callbackURL);
   const auth = await createAuth(c.env);
   const { response, headers } = await auth.api.signInSocial({
     body: {
       provider: provider as SocialAuthProvider,
       callbackURL: finishCallbackURL,
+      errorCallbackURL,
     },
     returnHeaders: true,
   });

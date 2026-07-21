@@ -1,4 +1,5 @@
 import * as WebBrowser from "expo-web-browser";
+import { normalizeAuthFailure } from "@liaoran/shared";
 import { CLOUD_URL } from "../lib/env";
 import { applySession } from "./session";
 
@@ -8,10 +9,19 @@ export const NATIVE_REDIRECT = "liaoran://auth/callback";
 const WEB_CALLBACK_PATH = "/auth/callback";
 const WEB_CALLBACK_STORAGE_KEY = "liaoran.oauth.callback";
 
-export interface CallbackData {
+export interface CallbackSuccessData {
+  kind: "success";
   token: string;
   userId: string | null;
 }
+
+export interface CallbackErrorData {
+  kind: "error";
+  code: string;
+  provider: string | null;
+}
+
+export type CallbackData = CallbackSuccessData | CallbackErrorData;
 
 function getWebStorage(): Storage | null {
   if (typeof window === "undefined") return null;
@@ -40,8 +50,20 @@ export function parseCallback(url: string): CallbackData | null {
     const parsed = new URL(url);
     if (!isOAuthCallback(parsed)) return null;
     const token = parsed.searchParams.get("token");
-    if (!token) return null;
-    return { token, userId: parsed.searchParams.get("userId") };
+    if (token) {
+      return {
+        kind: "success",
+        token,
+        userId: parsed.searchParams.get("userId"),
+      };
+    }
+    const code = parsed.searchParams.get("error");
+    if (!code) return null;
+    return {
+      kind: "error",
+      code,
+      provider: parsed.searchParams.get("provider"),
+    };
   } catch {
     return null;
   }
@@ -60,15 +82,44 @@ export function consumeRememberedOAuthCallback(): CallbackData | null {
   if (!raw) return null;
   storage?.removeItem(WEB_CALLBACK_STORAGE_KEY);
   try {
-    const parsed = JSON.parse(raw) as Partial<CallbackData>;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed.kind === "error") {
+      if (typeof parsed.code !== "string" || !parsed.code) return null;
+      return {
+        kind: "error",
+        code: parsed.code,
+        provider:
+          typeof parsed.provider === "string" ? parsed.provider : null,
+      };
+    }
+    // Keep accepting callbacks stored by versions that predate the explicit
+    // success/error discriminator so an in-flight OAuth popup can still
+    // complete after an app update.
     if (typeof parsed.token !== "string" || !parsed.token) return null;
     return {
+      kind: "success",
       token: parsed.token,
       userId: typeof parsed.userId === "string" ? parsed.userId : null,
     };
   } catch {
     return null;
   }
+}
+
+export function buildOAuthLauncherURL(
+  provider: string,
+  callbackURL = NATIVE_REDIRECT,
+): string {
+  const loginUrl = new URL(
+    `/oauth/start/${encodeURIComponent(provider)}`,
+    CLOUD_URL,
+  );
+  loginUrl.searchParams.set("callbackURL", callbackURL);
+
+  const errorCallbackURL = new URL(callbackURL);
+  errorCallbackURL.searchParams.set("provider", provider);
+  loginUrl.searchParams.set("errorCallbackURL", errorCallbackURL.toString());
+  return loginUrl.toString();
 }
 
 export async function fetchCookieAccessToken(): Promise<string | null> {
@@ -92,19 +143,19 @@ export async function fetchCookieAccessToken(): Promise<string | null> {
 export async function startWebLoginFlow(
   provider: string,
 ): Promise<CallbackData | null> {
-  const loginUrl = new URL(
-    `/oauth/start/${encodeURIComponent(provider)}`,
-    CLOUD_URL,
-  );
-  loginUrl.searchParams.set("callbackURL", NATIVE_REDIRECT);
   const result = await WebBrowser.openAuthSessionAsync(
-    loginUrl.toString(),
+    buildOAuthLauncherURL(provider),
     NATIVE_REDIRECT,
   );
   const direct =
     result.type === "success" && result.url ? parseCallback(result.url) : null;
   const data = direct ?? consumeRememberedOAuthCallback();
   if (!data) return null;
+  if (data.kind === "error") {
+    return normalizeAuthFailure(data.code, data.provider ?? provider)
+      ? data
+      : null;
+  }
   await applySession(data.token);
   return data;
 }

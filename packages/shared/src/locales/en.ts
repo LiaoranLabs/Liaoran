@@ -178,6 +178,14 @@ export const en: TranslationDictionary = {
   "login.continue": "Enter Liaoran",
   "login.signingIn": "Entering…",
   "login.failed": "Could not start your local session.",
+  "login.error.appleEmailUnavailable.title": "Apple sign-in wasn't completed",
+  "login.error.appleEmailUnavailable.body":
+    "Apple didn't return the email address Liaoran needs to complete sign-in. Try Apple again, or choose another sign-in method.",
+  "login.error.appleEmailUnavailable.retry": "Try Apple again",
+  "login.error.appleEmailUnavailable.help": "View Apple sign-in help",
+  "login.error.oauthFailed.title": "Sign-in wasn't completed",
+  "login.error.oauthFailed.body":
+    "We couldn't complete sign-in. Try again, or choose another sign-in method.",
   "login.continueWithGithub": "Continue with GitHub",
   "login.continueWithGoogle": "Continue with Google",
   "login.continueWithApple": "Continue with Apple",
@@ -511,6 +519,7 @@ export const en: TranslationDictionary = {
   "profile.plan": "Plan",
   "profile.openBilling": "Open billing",
   "profile.notAvailable": "Not available",
+  "profile.emailNotShared": "Apple did not share an email address",
 
   "billing.title": "Billing",
   "billing.description":

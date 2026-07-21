@@ -4,6 +4,7 @@ import {
   buildOAuthFinishCallbackURL,
   getSetCookieHeaders,
   normalizeAuthHandlerRequest,
+  resolveOAuthErrorCallbackURL,
   resolveOAuthSignOutCallbackURL,
 } from "../src/routes/auth";
 
@@ -32,6 +33,46 @@ describe("resolveOAuthSignOutCallbackURL", () => {
       resolveOAuthSignOutCallbackURL("https://evil.example/auth/callback"),
     ).toBeUndefined();
     expect(resolveOAuthSignOutCallbackURL("liaoran://settings")).toBeUndefined();
+  });
+});
+
+describe("resolveOAuthErrorCallbackURL", () => {
+  it("builds provider-aware native and mobile-web error callbacks", () => {
+    expect(
+      resolveOAuthErrorCallbackURL(
+        "liaoran://auth/callback",
+        "apple",
+      ),
+    ).toBe("liaoran://auth/callback?provider=apple");
+    expect(
+      resolveOAuthErrorCallbackURL(
+        "https://m.liaoran.com/auth/callback",
+        "github",
+      ),
+    ).toBe("https://m.liaoran.com/auth/callback?provider=github");
+  });
+
+  it("accepts only the callback derived from the trusted success target", () => {
+    expect(
+      resolveOAuthErrorCallbackURL(
+        "liaoran://auth/callback",
+        "apple",
+        "liaoran://auth/callback?provider=apple",
+      ),
+    ).toBe("liaoran://auth/callback?provider=apple");
+    expect(
+      resolveOAuthErrorCallbackURL(
+        "liaoran://auth/callback",
+        "apple",
+        "https://evil.example/auth/callback?provider=apple",
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveOAuthErrorCallbackURL(
+        "https://evil.example/auth/callback",
+        "apple",
+      ),
+    ).toBeUndefined();
   });
 });
 
