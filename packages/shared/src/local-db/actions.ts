@@ -33,6 +33,7 @@ import {
   normalizeContextName,
   orphanLinkedLabel,
 } from "../util/label-kind.ts";
+import { newTaskFirstOrderNums } from "../task-order.ts";
 import { buildOptimisticTask } from "../util/build-optimistic-task.ts";
 import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
 import { randomUUID } from "../util/uuid.ts";
@@ -778,6 +779,11 @@ async function createLocalTaskUnlocked(
 ): Promise<Task> {
   const { id = randomUUID(), labelNames = [], ...overrides } = input;
   const task = buildOptimisticTask(id, overrides);
+  // New tasks land FIRST in every list they appear on unless the caller
+  // positioned them explicitly (e.g. a kanban column insert).
+  if (!overrides.orderNums) {
+    task.orderNums = newTaskFirstOrderNums(client.db.listTasks(), task);
+  }
   const taskRow = taskRowFromView(task);
   const desired = new Map<string, LabelKind>();
   for (const name of labelNames.filter(Boolean)) desired.set(name, "label");

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Task } from "./schemas/index.ts";
 import {
+  newTaskFirstOrderNums,
   reorderTaskOrderWrite,
   sortTasksByDueOrCreatedDesc,
   sortTasksByManualOrder,
@@ -279,8 +280,10 @@ describe("reorderTaskOrderWrite", () => {
     }));
   }
 
-  it("drops a task to the top using the midpoint below its new neighbor", () => {
-    // c moved above a (post-move order [c, a, b]).
+  it("drops a task to the top one step below its new neighbor", () => {
+    // c moved above a (post-move order [c, a, b]). Top placement steps
+    // down by POSITION_TOP_STEP instead of halving, so repeated drops at
+    // the top never underflow toward zero ties.
     const rows = ordered([
       ["c", 196608],
       ["a", 65536],
@@ -289,8 +292,8 @@ describe("reorderTaskOrderWrite", () => {
     const write = reorderTaskOrderWrite(rows, "c", scope);
     assert.deepEqual(write, {
       taskId: "c",
-      orderNum: 32768,
-      patch: { orderNums: { filters: 32768 } },
+      orderNum: 65436,
+      patch: { orderNums: { filters: 65436 } },
     });
   });
 
@@ -318,18 +321,25 @@ describe("reorderTaskOrderWrite", () => {
     ];
     const write = reorderTaskOrderWrite(rows, "b", scope);
     assert.deepEqual(write?.patch.orderNums, {
-      filters: 32768,
+      filters: 65436,
       "project:p1:list": 500,
     });
   });
 
   it("returns null for a no-op move (order value unchanged)", () => {
-    // a stays at the top of [a, b]; its midpoint (65536) equals its value.
+    // a stays at the top of [a, b]; its value already sits before b's.
     const rows = ordered([
       ["a", 65536],
       ["b", 131072],
     ]);
     assert.equal(reorderTaskOrderWrite(rows, "a", scope), null);
+    // Same when dropped back between existing neighbors.
+    const middle = ordered([
+      ["a", 65536],
+      ["b", 100000],
+      ["c", 131072],
+    ]);
+    assert.equal(reorderTaskOrderWrite(middle, "b", scope), null);
   });
 
   it("returns null when the task is not in the list", () => {
@@ -346,7 +356,96 @@ describe("reorderTaskOrderWrite", () => {
     ];
     const write = reorderTaskOrderWrite(rows, "a", scope);
     assert.equal(write?.taskId, "a");
-    // Synthetic keys are date-ranked (1..3)*65536; top slot lands below c's 65536.
-    assert.equal(write?.orderNum, 32768);
+    // Synthetic keys are date-ranked (1..3)*65536; top slot lands one
+    // step below c's 65536.
+    assert.equal(write?.orderNum, 65436);
+  });
+});
+
+describe("newTaskFirstOrderNums", () => {
+  const fields = (
+    overrides: Partial<
+      Pick<Task, "status" | "dueDate" | "projectId" | "sectionId">
+    > = {},
+  ): Pick<Task, "status" | "dueDate" | "projectId" | "sectionId"> => ({
+    status: "inbox",
+    dueDate: null,
+    projectId: null,
+    sectionId: null,
+    ...overrides,
+  });
+
+  it("writes the status and filters scopes for a bare inbox task", () => {
+    const orderNums = newTaskFirstOrderNums([], fields());
+    assert.deepEqual(Object.keys(orderNums).sort(), [
+      "filters",
+      "status:inbox",
+    ]);
+  });
+
+  it("adds calendar-day, project-list and kanban scopes from the fields", () => {
+    const orderNums = newTaskFirstOrderNums(
+      [],
+      fields({
+        dueDate: new Date(2026, 6, 22, 23, 59),
+        projectId: "p1",
+        sectionId: "s1",
+      }),
+    );
+    assert.deepEqual(Object.keys(orderNums).sort(), [
+      "calendar:day:2026-07-22",
+      "filters",
+      "project:p1:kanban:s1",
+      "project:p1:list",
+      "status:inbox",
+    ]);
+  });
+
+  it("beats every existing explicit order and all synthetic keys", () => {
+    const dragged = {
+      ...task("dragged", "2026-05-01T09:00:00Z"),
+      orderNums: { "status:inbox": 12 },
+    };
+    const orderNums = newTaskFirstOrderNums([dragged], fields());
+    assert.ok(orderNums["status:inbox"] < 12);
+    assert.ok(orderNums["filters"] < 65536);
+  });
+
+  it("sorts the new task first even against dragged and due-dated rows", () => {
+    const scope = taskOrderScope.status("inbox");
+    const draggedToTop = {
+      ...task("dragged-top", "2026-05-01T09:00:00Z"),
+      orderNums: { [scope]: 100 },
+    };
+    const dueTask = task(
+      "due-soon",
+      "2026-05-02T09:00:00Z",
+      "2026-05-03T00:00:00Z",
+    );
+    const fresh = {
+      ...task("fresh", "2026-05-04T09:00:00Z"),
+      orderNums: newTaskFirstOrderNums([draggedToTop, dueTask], fields()),
+    };
+    assert.deepEqual(
+      sortTasksByManualOrder([draggedToTop, dueTask, fresh], scope).map(
+        (row) => row.id,
+      ),
+      ["fresh", "dragged-top", "due-soon"],
+    );
+  });
+
+  it("descends linearly across repeated creations instead of underflowing", () => {
+    let tasks: Array<Pick<Task, "orderNums">> = [];
+    let previous = Infinity;
+    for (let i = 0; i < 1000; i += 1) {
+      const orderNums = newTaskFirstOrderNums(tasks, fields());
+      const value = orderNums["status:inbox"];
+      assert.ok(value < previous);
+      previous = value;
+      tasks = [{ orderNums }];
+    }
+    // First creation lands at 65436 (one step below the synthetic floor),
+    // then one step per creation — no geometric decay toward zero ties.
+    assert.equal(previous, 65536 - 1000 * 100);
   });
 });

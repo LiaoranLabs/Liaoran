@@ -83,6 +83,50 @@ export function taskOrderScopeForFilters(
   return taskOrderScope.projectList(projectId);
 }
 
+/**
+ * orderNums for a brand-new task so it lands FIRST in every list surface
+ * it will appear on (inbox/status list, Tasks-tab filters list, its
+ * calendar day / Today bucket, its project list and kanban column).
+ *
+ * Never-dragged tasks sort by a date-derived synthetic key that is always
+ * >= POSITION_GAP, and dragged tasks hold explicit scoped orders — so
+ * "first" means beating the smaller of POSITION_GAP and every explicit
+ * order already written for the scope. Passing all tasks (not just the
+ * scope's current members) only makes the value smaller, never wrong.
+ *
+ * Single-membership scope keys (status, calendar day, project list /
+ * kanban) are pruned by the superseded-family cleanup when the task moves
+ * on; only the multi-membership `filters` key persists.
+ */
+export function newTaskFirstOrderNums(
+  existingTasks: readonly Pick<Task, "orderNums">[],
+  fields: Pick<Task, "status" | "dueDate" | "projectId" | "sectionId">,
+): Record<string, number> {
+  const scopes = new Set<string>([
+    taskOrderScope.status(fields.status),
+    taskOrderScope.filterState(),
+  ]);
+  if (fields.dueDate) {
+    scopes.add(taskOrderScope.calendarDay(localDateIso(new Date(fields.dueDate))));
+  }
+  if (fields.projectId) {
+    scopes.add(taskOrderScope.projectList(fields.projectId));
+    scopes.add(
+      taskOrderScope.projectKanban(fields.projectId, fields.sectionId ?? null),
+    );
+  }
+  const orderNums: Record<string, number> = {};
+  for (const scope of scopes) {
+    let min = POSITION_GAP;
+    for (const task of existingTasks) {
+      const value = taskOrderValue(task, scope);
+      if (value !== null && value < min) min = value;
+    }
+    orderNums[scope] = getPositionBetween(null, min);
+  }
+  return orderNums;
+}
+
 export function taskOrderValue(
   task: Pick<Task, "orderNums">,
   scope: string,
@@ -245,8 +289,18 @@ export function reorderTaskOrderWrite<T extends ManualOrderFields>(
   const after = ordered[index + 1];
   const beforeKey = before ? (keyById.get(before.id) ?? null) : null;
   const afterKey = after ? (keyById.get(after.id) ?? null) : null;
+  // No-op when the task's explicit order already places it between its
+  // new neighbors (e.g. dropped back where it was) — no write needed.
+  const current = taskOrderValue(moved, scope);
+  if (
+    current !== null &&
+    (beforeKey === null || beforeKey < current) &&
+    (afterKey === null || current < afterKey)
+  ) {
+    return null;
+  }
   const orderNum = getPositionBetween(beforeKey, afterKey);
-  if (orderNum === taskOrderValue(moved, scope)) return null;
+  if (orderNum === current) return null;
 
   return { taskId: moved.id, orderNum, patch: taskOrderPatch(moved, scope, orderNum) };
 }
