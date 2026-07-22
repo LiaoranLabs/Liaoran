@@ -128,18 +128,23 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     hideSearchRow();
   }, [hideSearchRow]);
 
-  // Content GROWTH never invalidates the current offset — appended rows
-  // (the calendar's infinite day window extends on end-reached) land
-  // below the viewport, and force-hiding here yanked the reader back to
-  // the top on every extension. Only the first measure or a shrink
-  // (content replaced; the offset may have been clamped) re-applies the
-  // hidden offset, and the re-apply is skipped once already applied.
+  // Content size changes never invalidate the current offset — only the
+  // FIRST measure force-applies the hidden offset. Growth (the calendar's
+  // infinite day window extends on end-reached) lands below the viewport,
+  // and force-hiding on it yanked the reader back to the top on every
+  // extension. Shrink is just as unsafe to react to: during a fast fling
+  // the virtualized list's content height is partly estimated and jitters
+  // downward as real row measurements land, and force-hiding on those
+  // transients snapped the scroll back to the top mid-fling. A real
+  // shrink can't expose the search row either — contentContainerStyle
+  // guarantees minHeight = viewport + row height, so a clamped offset
+  // still ends at or below the hidden position.
   const lastContentHeightRef = useRef(0);
   const handleContentSizeChange = useCallback(
     (_width: number, height: number) => {
       const previous = lastContentHeightRef.current;
       lastContentHeightRef.current = height;
-      if (previous > 0 && height >= previous) {
+      if (previous > 0) {
         hideSearchRow();
         return;
       }
@@ -172,6 +177,7 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     }, [forceHide]),
   );
 
+  const maxViewportHeightRef = useRef(0);
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
       const nextHeight = event.nativeEvent.layout.height;
@@ -183,10 +189,19 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
       // viewport, short lists become unscrollable, and the hidden offset is
       // clamped back to zero, revealing the empty search row. The app is
       // portrait-locked, so the maximum is the true viewport height.
-      setViewportHeight((current) =>
-        nextHeight > current ? nextHeight : current,
-      );
-      forceHide();
+      //
+      // Force-hide only when this layout sets a new max (first measure or
+      // genuine viewport growth, where the minHeight compensation was
+      // computed against a smaller viewport and the offset may have been
+      // clamped). Layout events at or below the known max fire constantly
+      // during scrolling on the mobile web (the browser toolbar collapses
+      // and expands with scroll direction), and force-hiding on each one
+      // yanked the reader back to the top mid-fling.
+      if (nextHeight > maxViewportHeightRef.current) {
+        maxViewportHeightRef.current = nextHeight;
+        setViewportHeight(nextHeight);
+        forceHide();
+      }
     },
     [forceHide],
   );
