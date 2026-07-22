@@ -18,6 +18,11 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import {
+  projectNameById,
+  workspaceDisplayPath,
+} from "@liaoran/shared/files/workspace-display";
 import { tokens } from "../../src/auth/tokens";
 import { FilePreviewFrame } from "../../src/components/file-preview-frame";
 import { AuthenticatedImage } from "../../src/components/authenticated-image";
@@ -53,6 +58,14 @@ export default function WorkspaceFileView() {
 
   const { data, isLoading, error } = useWorkspaceFile(path);
   const del = useDeleteWorkspaceFile();
+
+  // Project workspace paths embed the projectId (/projects/<id>/…) —
+  // show the project's display name in the path line instead.
+  const { data: projects = [] } = useProjects(true);
+  const displayPath = useMemo(
+    () => (path ? workspaceDisplayPath(path, projectNameById(projects)) : path),
+    [path, projects],
+  );
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -235,7 +248,7 @@ export default function WorkspaceFileView() {
       <View className="flex-row items-center justify-between px-4 py-2 border-b border-border">
         <View className="flex-1 min-w-0 mr-3">
           <Text className="text-muted-foreground text-xs" numberOfLines={1}>
-            {path}
+            {displayPath}
           </Text>
           {stat && (
             <Text className="text-muted-foreground text-xs">

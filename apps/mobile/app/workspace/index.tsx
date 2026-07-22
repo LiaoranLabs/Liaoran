@@ -18,6 +18,12 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import {
+  projectNameById,
+  workspaceEntryDisplayName,
+  workspaceSegmentLabel,
+} from "@liaoran/shared/files/workspace-display";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import {
   useDeleteWorkspaceFile,
@@ -76,6 +82,11 @@ export default function WorkspaceRoute() {
   } = useWorkspaceFiles(dir);
   const del = useDeleteWorkspaceFile();
 
+  const { data: projects = [] } = useProjects(true);
+  const projectNames = useMemo(() => projectNameById(projects), [projects]);
+  const displayNameFor = (entry: WorkspaceFileEntry) =>
+    workspaceEntryDisplayName(dir, entry, projectNames);
+
   const segments = dirSegments(dir);
 
   const sorted = useMemo(() => {
@@ -93,11 +104,12 @@ export default function WorkspaceRoute() {
 
   function handleEntryDelete(entry: WorkspaceFileEntry) {
     const isDir = entry.type === "directory";
+    const name = displayNameFor(entry);
     Alert.alert(
       isDir ? "Delete folder?" : "Delete file?",
       isDir
-        ? `“${entry.name}” and everything inside will be removed from the workspace.`
-        : `“${entry.name}” will be removed.`,
+        ? `“${name}” and everything inside will be removed from the workspace.`
+        : `“${name}” will be removed.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -153,9 +165,10 @@ export default function WorkspaceRoute() {
         <Pressable onPress={() => navigateToDir("/")} hitSlop={4}>
           <Text className="text-primary text-sm">/</Text>
         </Pressable>
-        {segments.map((seg, idx) => {
+        {segments.map((_seg, idx) => {
           const path = "/" + segments.slice(0, idx + 1).join("/");
           const isLast = idx === segments.length - 1;
+          const label = workspaceSegmentLabel(segments, idx, projectNames);
           return (
             <View key={path} className="flex-row items-center">
               <UiIcon
@@ -175,7 +188,7 @@ export default function WorkspaceRoute() {
                     isLast ? "text-foreground text-sm" : "text-primary text-sm"
                   }
                 >
-                  {seg}
+                  {label}
                 </Text>
               </Pressable>
             </View>
@@ -222,7 +235,7 @@ export default function WorkspaceRoute() {
               )}
               <View className="flex-1 ml-3 min-w-0">
                 <Text className="text-foreground text-base" numberOfLines={1}>
-                  {entry.name}
+                  {displayNameFor(entry)}
                 </Text>
                 {entry.type === "file" && (
                   <Text className="text-muted-foreground text-xs">

@@ -32,6 +32,10 @@ import {
   FILE_PREVIEW_MAX_BYTES,
   previewNeedsTextContent,
 } from "@liaoran/shared/files/file-preview";
+import {
+  projectNameById,
+  workspaceEntryDisplayName,
+} from "@liaoran/shared/files/workspace-display";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import {
@@ -219,7 +223,7 @@ function buildTree(
   dir: string,
   entriesByDir: Map<string, WorkspaceFileEntry[]>,
   expanded: Set<string>,
-  projectNameById?: Map<string, string>,
+  projectNames?: Map<string, string>,
 ): ArboristNode[] {
   const entries = entriesByDir.get(dir);
   if (!entries) return [];
@@ -239,16 +243,14 @@ function buildTree(
     }
     // Unexpanded dirs get [] so arborist still shows the chevron.
     const children = expanded.has(entry.path)
-      ? buildTree(entry.path, entriesByDir, expanded, projectNameById)
+      ? buildTree(entry.path, entriesByDir, expanded, projectNames)
       : [];
     // Pinned project dirs are keyed by projectId (/projects/<id>) —
     // render the project's display name instead of the raw UUID. The
     // node id stays the real path, so every action still works.
-    const displayName =
-      dir === "/projects" ? projectNameById?.get(entry.name) : undefined;
     return {
       id: entry.path,
-      name: displayName ?? entry.name,
+      name: workspaceEntryDisplayName(dir, entry, projectNames),
       type: "directory",
       size: entry.size,
       mimeType: entry.mimeType,
@@ -390,13 +392,10 @@ export default function WorkspacePage() {
   // Two memos so sandbox churn (list refetches, disk expands) never
   // rebuilds the workspace tree recursion, and vice versa. The server
   // returns rows most-recently-used first.
-  const projectNameById = useMemo(
-    () => new Map(projects.map((p) => [p.id, p.name])),
-    [projects],
-  );
+  const projectNames = useMemo(() => projectNameById(projects), [projects]);
   const wsTree = useMemo(
-    () => buildTree(ROOT, entriesByDir, expanded, projectNameById),
-    [entriesByDir, expanded, projectNameById],
+    () => buildTree(ROOT, entriesByDir, expanded, projectNames),
+    [entriesByDir, expanded, projectNames],
   );
   const diskTree = useMemo(
     () =>
