@@ -4,17 +4,20 @@ import { useLocalDbSelector } from "./use-local-first-context.ts";
 import { useTask } from "./use-tasks.ts";
 
 export function useLabels(kind: LabelKind = "label") {
-  const data = useLocalDbSelector((db) =>
-    db.listLabels().filter((label) => label.kind === kind),
+  const data = useLocalDbSelector(
+    (db) => db.listLabels().filter((label) => label.kind === kind),
+    [kind],
   );
   return { data, isLoading: false, isError: false };
 }
 
 export function useLabel(labelName: string | null | undefined) {
-  const data = useLocalDbSelector((db) =>
-    labelName
-      ? db.listLabels().find((label) => label.name === labelName)
-      : undefined,
+  const data = useLocalDbSelector(
+    (db) =>
+      labelName
+        ? db.listLabels().find((label) => label.name === labelName)
+        : undefined,
+    [labelName],
   );
   return { data: labelName ? data : undefined, isLoading: false, isError: false };
 }

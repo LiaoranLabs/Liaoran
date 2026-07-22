@@ -899,3 +899,28 @@ test("pending local work prevents a staged bootstrap confirmation from publishin
   );
   await db.close();
 });
+
+test("list reads return cached identities until a write bumps the revision", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  await db.enqueueLocalChanges(
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Stable") }],
+    NOW,
+  );
+
+  const projects = db.listProjects();
+  assert.equal(db.listProjects(), projects);
+  assert.equal(db.listTasks(), db.listTasks());
+  assert.equal(db.listSections(), db.listSections());
+  assert.equal(db.listLabels(), db.listLabels());
+
+  await db.enqueueLocalChanges(
+    [{ op: "put", entity: "projects", row: projectRow(PROJECT_2, "Fresh") }],
+    NOW,
+  );
+  const updated = db.listProjects();
+  assert.notEqual(updated, projects);
+  assert.equal(updated.length, 2);
+  await db.close();
+});

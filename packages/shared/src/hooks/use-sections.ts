@@ -24,8 +24,9 @@ function visibleSections(sections: Section[], includeArchived: boolean): Section
 
 export function useAllSections(opts: UseSectionsOptions = {}) {
   const includeArchived = opts.includeArchived ?? false;
-  const data = useLocalDbSelector((db) =>
-    visibleSections(db.listSections(), includeArchived),
+  const data = useLocalDbSelector(
+    (db) => visibleSections(db.listSections(), includeArchived),
+    [includeArchived],
   );
   return {
     data,
@@ -39,13 +40,17 @@ export function useSections(
   opts: UseSectionsOptions = {},
 ) {
   const includeArchived = opts.includeArchived ?? false;
-  const data = useLocalDbSelector((db) =>
-    projectId
-      ? visibleSections(
-          db.listSections().filter((section) => section.projectId === projectId),
-          includeArchived,
-        )
-      : undefined,
+  const data = useLocalDbSelector(
+    (db) =>
+      projectId
+        ? visibleSections(
+            db
+              .listSections()
+              .filter((section) => section.projectId === projectId),
+            includeArchived,
+          )
+        : undefined,
+    [projectId, includeArchived],
   );
   return {
     data,

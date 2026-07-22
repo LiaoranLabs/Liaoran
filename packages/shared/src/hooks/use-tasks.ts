@@ -7,21 +7,28 @@ export function useTasks(filter?: {
   includeArchived?: boolean;
   kind?: "user" | "all";
 }) {
-  const data = useLocalDbSelector((db) =>
-    db
-      .listTasks()
-      .filter((task) => !filter?.status || task.status === filter.status)
-      .filter((task) => !filter?.projectId || task.projectId === filter.projectId)
-      .filter((task) => (filter?.kind ?? "user") !== "user" || task.kind === "user")
-      .filter((task) => filter?.includeArchived || task.status !== "archived")
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+  const data = useLocalDbSelector(
+    (db) =>
+      db
+        .listTasks()
+        .filter(
+          (task) =>
+            (!filter?.status || task.status === filter.status) &&
+            (!filter?.projectId || task.projectId === filter.projectId) &&
+            ((filter?.kind ?? "user") !== "user" || task.kind === "user") &&
+            (filter?.includeArchived || task.status !== "archived"),
+        )
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    [filter?.status, filter?.projectId, filter?.kind, filter?.includeArchived],
   );
   return { data, isLoading: false, isError: false };
 }
 
 export function useTask(taskId: string | null | undefined) {
-  const data = useLocalDbSelector((db) =>
-    taskId ? db.listTasks().find((task) => task.id === taskId) : undefined,
+  const data = useLocalDbSelector(
+    (db) =>
+      taskId ? db.listTasks().find((task) => task.id === taskId) : undefined,
+    [taskId],
   );
   return {
     data: taskId ? data : undefined,

@@ -5,6 +5,9 @@ import {
   ProjectSchema,
   SectionSchema,
   TaskSchema,
+  type Label,
+  type Section,
+  type Task,
 } from "../schemas/index.ts";
 import {
   EntityPushRequestSchema,
@@ -649,6 +652,15 @@ class SqliteLocalDb implements LocalDb {
   private entityRows = emptyEntityRows();
   private listeners = new Set<() => void>();
   private revision = 0;
+  // Per-revision memo of the hot list*() reads. Task-list rows call these
+  // once per row per render; without the memo every call re-materializes
+  // the whole table into fresh objects, and the fresh identities defeat
+  // all downstream React memoization. Cleared in emit(), which every
+  // entityRows mutation reaches synchronously.
+  private listTasksCache: Task[] | null = null;
+  private listProjectsCache: ProjectWithRole[] | null = null;
+  private listSectionsCache: Section[] | null = null;
+  private listLabelsCache: Label[] | null = null;
   private operationQueue: Promise<void> = Promise.resolve();
 
   constructor(adapter: LocalSqliteAdapter) {
@@ -1099,26 +1111,36 @@ class SqliteLocalDb implements LocalDb {
   }
 
   listTasks() {
-    const lookup = taskLabelLookup(this.entityRows);
-    return [...rowsFor(this.entityRows, "tasks").values()]
-      .filter((row) => row.deletedAt == null)
-      .map((row) => rowToTask(lookup, row));
+    if (!this.listTasksCache) {
+      const lookup = taskLabelLookup(this.entityRows);
+      this.listTasksCache = [...rowsFor(this.entityRows, "tasks").values()]
+        .filter((row) => row.deletedAt == null)
+        .map((row) => rowToTask(lookup, row));
+    }
+    return this.listTasksCache;
   }
 
   listProjects() {
-    return [...rowsFor(this.entityRows, "projects").values()]
+    this.listProjectsCache ??= [
+      ...rowsFor(this.entityRows, "projects").values(),
+    ]
       .filter(isVisibleProjectRow)
       .map(rowToProject);
+    return this.listProjectsCache;
   }
 
   listSections() {
-    return [...rowsFor(this.entityRows, "sections").values()].map(rowToSection);
+    this.listSectionsCache ??= [
+      ...rowsFor(this.entityRows, "sections").values(),
+    ].map(rowToSection);
+    return this.listSectionsCache;
   }
 
   listLabels() {
-    return [...rowsFor(this.entityRows, "labels").values()]
+    this.listLabelsCache ??= [...rowsFor(this.entityRows, "labels").values()]
       .filter(isVisibleLabelRow)
       .map(rowToLabel);
+    return this.listLabelsCache;
   }
 
   listCommentsForTask(taskId: string) {
@@ -1513,6 +1535,10 @@ class SqliteLocalDb implements LocalDb {
 
   private emit(): void {
     this.revision += 1;
+    this.listTasksCache = null;
+    this.listProjectsCache = null;
+    this.listSectionsCache = null;
+    this.listLabelsCache = null;
     for (const listener of this.listeners) listener();
   }
 }
