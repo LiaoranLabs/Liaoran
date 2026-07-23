@@ -530,17 +530,104 @@ export async function hasIncompleteSubTasks(
   );
 }
 
+/** `fail(...)` unless the agent exists and is a runnable bot. */
+async function requireRunnableAgent(
+  db: Db,
+  agentId: string,
+): Promise<QueueAgentTaskResult | null> {
+  const [agent] = await db
+    .select({ botConfig: schema.agents.botConfig })
+    .from(schema.agents)
+    .where(eq(schema.agents.id, agentId))
+    .limit(1);
+  if (!agent || !agentIsRunnable(agent.botConfig))
+    return fail("agent_not_found", `Agent not found: ${agentId}`);
+  return null;
+}
+
+/** `fail(...)` if the task already has a pending/running agent task. */
+async function failIfTaskHasActiveTask(
+  db: Db,
+  taskId: string,
+): Promise<QueueAgentTaskResult | null> {
+  const activeTasksForTask = await listActiveTasksForTask(db, taskId);
+  if (activeTasksForTask.length === 0) return null;
+  const isRunning = activeTasksForTask.some(
+    (agentTask) => agentTask.status === RUNNING_TASK_STATUS,
+  );
+  return fail(
+    "task_has_active_task",
+    isRunning
+      ? "Task already has a running agent task."
+      : "Task already has a pending agent task queued.",
+  );
+}
+
+/** The queue gates shared by queueAgentTaskForTask and its dry-run
+ * explain variant. The caller resolves the task row (so a queue call
+ * doesn't fetch it twice). */
+async function evaluateQueueGates(
+  db: Db,
+  params: {
+    task: { id: string; assigneeId: string | null };
+    agentId: string;
+    kind: AgentRunKind;
+  },
+): Promise<QueueAgentTaskResult> {
+  const agentFailure = await requireRunnableAgent(db, params.agentId);
+  if (agentFailure) return agentFailure;
+
+  if (kindDef(params.kind).assigneeGated) {
+    if (params.task.assigneeId !== params.agentId) {
+      return fail(
+        "assignee_mismatch",
+        "Task can only queue an agent task for its assigned agent.",
+      );
+    }
+  }
+
+  // No status gate. Earlier iterations rejected non-`next/waiting`
+  // tasks, then non-terminal-only — both forced friction (triage
+  // inbox first; re-open done first). The user-facing reality is
+  // "if I comment on this, the agent should look at it," so done
+  // and archived tasks dispatch too. The agent inspects the task
+  // via task_view (which surfaces status) and decides whether
+  // there's anything to do. We also drop the blockedBy-deps gate:
+  // an explicit dispatch on a task with open dependencies is the
+  // user's call (the deps are visible in the task detail).
+
+  const activeFailure = await failIfTaskHasActiveTask(db, params.task.id);
+  if (activeFailure) return activeFailure;
+
+  if (
+    kindDef(params.kind).assigneeGated &&
+    (await hasIncompleteSubTasks(db, params.task.id))
+  ) {
+    return fail(
+      "work_task_has_execution_children",
+      "Tasks with unfinished sub-tasks cannot queue agent tasks.",
+    );
+  }
+
+  return { ok: true, taskId: "" };
+}
+
 export async function queueAgentTaskForTask(
   db: Db,
   params: {
     taskId: string;
     agentId: string;
+    /** Defaults to "execution". Per-kind gating comes from
+     * KIND_REGISTRY's `assigneeGated` — ungated kinds (e.g.
+     * gtd-task-triage) may target any task. */
+    kind?: AgentRunKind;
     triggerCommentId?: string | null;
     resumeFromTaskId?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
+  const kind = params.kind ?? "execution";
   const [task] = await db
-    .select()
+    .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
     .from(schema.tasks)
     .where(eq(schema.tasks.id, params.taskId))
     .limit(1);
@@ -550,7 +637,7 @@ export async function queueAgentTaskForTask(
   // whose agent is no longer the task's assignee can never be claimed
   // (claimNextTask requires agent_id = task.assignee_id), so it would
   // otherwise block the queue forever.
-  if (task.assigneeId) {
+  if (kindDef(kind).assigneeGated && task.assigneeId) {
     await db
       .update(schema.agentTasks)
       .set({
@@ -567,16 +654,17 @@ export async function queueAgentTaskForTask(
       );
   }
 
-  const evaluation = await explainQueueAgentTaskForTask(db, {
-    taskId: params.taskId,
+  const evaluation = await evaluateQueueGates(db, {
+    task,
     agentId: params.agentId,
+    kind,
   });
   if (!evaluation.ok) return evaluation;
 
   await supersedeParkedRunsForTask(db, {
     taskId: params.taskId,
     agentId: params.agentId,
-    kind: "execution",
+    kind,
   });
 
   // Reuse policy: if this (task, agent) pair has run before, recycle
@@ -585,8 +673,8 @@ export async function queueAgentTaskForTask(
   // — the next turn picks up with the prior transcript already in
   // memory, no `resumeFromTaskId` replay needed.
   //
-  // Active rows can't reach here: `explainQueueAgentTaskForTask` above
-  // would have failed with `task_has_active_task`. So any existing row
+  // Active rows can't reach here: `evaluateQueueGates` above would
+  // have failed with `task_has_active_task`. So any existing row
   // is in a terminal state (completed / failed) and safe to reset.
   const [existing] = await db
     .select({ id: schema.agentTasks.id })
@@ -595,7 +683,7 @@ export async function queueAgentTaskForTask(
       and(
         eq(schema.agentTasks.taskId, params.taskId),
         eq(schema.agentTasks.agentId, params.agentId),
-        eq(schema.agentTasks.kind, "execution"),
+        eq(schema.agentTasks.kind, kind),
       ),
     )
     .orderBy(desc(schema.agentTasks.createdAt))
@@ -626,119 +714,7 @@ export async function queueAgentTaskForTask(
       id: crypto.randomUUID(),
       agentId: params.agentId,
       taskId: params.taskId,
-      status: "pending",
-      triggerCommentId: params.triggerCommentId ?? null,
-      resumeFromTaskId: params.resumeFromTaskId ?? null,
-      createdAt: now,
-    })
-    .returning({ id: schema.agentTasks.id });
-
-  if (!agentTask) {
-    return fail("task_not_found", "Failed to create agent task.");
-  }
-
-  // Dispatch is handled by the run-driver layer (rewriting).
-  return { ok: true, taskId: agentTask.id };
-}
-
-export async function queueClarify(
-  db: Db,
-  params: {
-    agentId: string;
-    kind: AgentRunKind;
-    targetTaskId?: string | null;
-    triggerCommentId?: string | null;
-    resumeFromTaskId?: string | null;
-  },
-): Promise<QueueAgentTaskResult> {
-  // Source queried `users WHERE id = ? AND isBot = 1`. Cloud uses
-  // agents with bot_config JSON for runnable AI agents.
-  const [agent] = await db
-    .select({
-      id: schema.agents.id,
-      name: schema.agents.name,
-      botConfig: schema.agents.botConfig,
-    })
-    .from(schema.agents)
-    .where(eq(schema.agents.id, params.agentId))
-    .limit(1);
-  if (!agent || !agentIsRunnable(agent.botConfig))
-    return fail("agent_not_found", `Agent not found: ${params.agentId}`);
-
-  if (!kindDef(params.kind).taskless) {
-    if (!params.targetTaskId)
-      return fail("task_not_found", "Target task is required.");
-    const [task] = await db
-      .select({ id: schema.tasks.id })
-      .from(schema.tasks)
-      .where(eq(schema.tasks.id, params.targetTaskId))
-      .limit(1);
-    if (!task)
-      return fail(
-        "task_not_found",
-        `Task not found: ${params.targetTaskId}`,
-      );
-
-    const activeTasksForTask = await listActiveTasksForTask(
-      db,
-      params.targetTaskId,
-    );
-    if (activeTasksForTask.length > 0) {
-      const isRunning = activeTasksForTask.some(
-        (agentTask) => agentTask.status === RUNNING_TASK_STATUS,
-      );
-      return fail(
-        "task_has_active_task",
-        isRunning
-          ? "Task already has a running agent task."
-          : "Task already has a pending agent task queued.",
-      );
-    }
-    await supersedeParkedRunsForTask(db, {
-      taskId: params.targetTaskId,
-      agentId: params.agentId,
-      kind: params.kind,
-    });
-  }
-
-  const now = new Date().toISOString();
-  if (params.targetTaskId) {
-    const [existing] = await db
-      .select({ id: schema.agentTasks.id })
-      .from(schema.agentTasks)
-      .where(
-        and(
-          eq(schema.agentTasks.taskId, params.targetTaskId),
-          eq(schema.agentTasks.agentId, params.agentId),
-          eq(schema.agentTasks.kind, params.kind),
-        ),
-      )
-      .orderBy(desc(schema.agentTasks.createdAt))
-      .limit(1);
-
-    if (existing) {
-      await db
-        .update(schema.agentTasks)
-        .set({
-          status: "pending",
-          triggerCommentId: params.triggerCommentId ?? null,
-          resumeFromTaskId: null,
-          startedAt: now,
-          completedAt: null,
-          error: null,
-        })
-        .where(eq(schema.agentTasks.id, existing.id));
-      return { ok: true, taskId: existing.id };
-    }
-  }
-
-  const [agentTask] = await db
-    .insert(schema.agentTasks)
-    .values({
-      id: crypto.randomUUID(),
-      agentId: params.agentId,
-      taskId: params.targetTaskId ?? null,
-      kind: params.kind,
+      kind,
       status: "pending",
       triggerCommentId: params.triggerCommentId ?? null,
       resumeFromTaskId: params.resumeFromTaskId ?? null,
@@ -788,17 +764,8 @@ export async function requeueAgentTaskForChat(
   }
 
   // Source queried users; cloud uses runnable agents.
-  const [agent] = await db
-    .select({
-      id: schema.agents.id,
-      name: schema.agents.name,
-      botConfig: schema.agents.botConfig,
-    })
-    .from(schema.agents)
-    .where(eq(schema.agents.id, existingTask.agentId))
-    .limit(1);
-  if (!agent || !agentIsRunnable(agent.botConfig))
-    return fail("agent_not_found", `Agent not found: ${existingTask.agentId}`);
+  const agentFailure = await requireRunnableAgent(db, existingTask.agentId);
+  if (agentFailure) return agentFailure;
 
   const [task] = await db
     .select({ id: schema.tasks.id, deletedAt: schema.tasks.deletedAt })
@@ -808,21 +775,8 @@ export async function requeueAgentTaskForChat(
   if (!task || task.deletedAt)
     return fail("task_not_found", `Task not found: ${existingTask.taskId}`);
 
-  const activeTasksForTask = await listActiveTasksForTask(
-    db,
-    existingTask.taskId,
-  );
-  if (activeTasksForTask.length > 0) {
-    const isRunning = activeTasksForTask.some(
-      (agentTask) => agentTask.status === RUNNING_TASK_STATUS,
-    );
-    return fail(
-      "task_has_active_task",
-      isRunning
-        ? "Task already has a running agent task."
-        : "Task already has a pending agent task queued.",
-    );
-  }
+  const activeFailure = await failIfTaskHasActiveTask(db, existingTask.taskId);
+  if (activeFailure) return activeFailure;
 
   const nextKind =
     existingTask.kind === "gtd-task-triage" ? "gtd-task-triage" : "chat";
@@ -854,66 +808,21 @@ export async function explainQueueAgentTaskForTask(
   params: {
     taskId: string;
     agentId: string;
+    kind?: AgentRunKind;
   },
 ): Promise<QueueAgentTaskResult> {
   const [task] = await db
-    .select()
+    .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
     .from(schema.tasks)
     .where(eq(schema.tasks.id, params.taskId))
     .limit(1);
   if (!task) return fail("task_not_found", `Task not found: ${params.taskId}`);
 
-  // Source queried users; cloud uses runnable agents.
-  const [agent] = await db
-    .select({
-      id: schema.agents.id,
-      name: schema.agents.name,
-      botConfig: schema.agents.botConfig,
-    })
-    .from(schema.agents)
-    .where(eq(schema.agents.id, params.agentId))
-    .limit(1);
-  if (!agent || !agentIsRunnable(agent.botConfig)) {
-    return fail("agent_not_found", `Agent not found: ${params.agentId}`);
-  }
-  if (task.assigneeId !== params.agentId) {
-    return fail(
-      "assignee_mismatch",
-      "Task can only queue an agent task for its assigned agent.",
-    );
-  }
-
-  // No status gate. Earlier iterations rejected non-`next/waiting`
-  // tasks, then non-terminal-only — both forced friction (triage
-  // inbox first; re-open done first). The user-facing reality is
-  // "if I comment on this, the agent should look at it," so done
-  // and archived tasks dispatch too. The agent inspects the task
-  // via task_view (which surfaces status) and decides whether
-  // there's anything to do. We also drop the blockedBy-deps gate:
-  // an explicit dispatch on a task with open dependencies is the
-  // user's call (the deps are visible in the task detail).
-
-  const activeTasksForTask = await listActiveTasksForTask(db, params.taskId);
-  if (activeTasksForTask.length > 0) {
-    const isRunning = activeTasksForTask.some(
-      (agentTask) => agentTask.status === RUNNING_TASK_STATUS,
-    );
-    return fail(
-      "task_has_active_task",
-      isRunning
-        ? "Task already has a running agent task."
-        : "Task already has a pending agent task queued.",
-    );
-  }
-
-  if (await hasIncompleteSubTasks(db, task.id)) {
-    return fail(
-      "work_task_has_execution_children",
-      "Tasks with unfinished sub-tasks cannot queue agent tasks.",
-    );
-  }
-
-  return { ok: true, taskId: "" };
+  return evaluateQueueGates(db, {
+    task,
+    agentId: params.agentId,
+    kind: params.kind ?? "execution",
+  });
 }
 
 export async function abortActiveTasksForTask(

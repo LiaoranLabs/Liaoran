@@ -1206,7 +1206,7 @@ export class LiaoranTaskAgent extends Think<Env> {
    */
   async startTask(
     input: Omit<TaskMeta, "startedAt"> & {
-      /** Identifies THIS dispatch for submission dedup. queueClarify
+      /** Identifies THIS dispatch for submission dedup. queueAgentTaskForTask
        * reuses one agent_task row across comment wake-ups, so the run
        * id alone must NOT be the idempotency key — a completed ledger
        * entry from a previous dispatch would swallow every re-dispatch

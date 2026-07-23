@@ -58,7 +58,7 @@ import type {
   PullPageApplyInput,
 } from "./types.ts";
 
-export const LOCAL_DB_SCHEMA_VERSION = "6";
+export const LOCAL_DB_SCHEMA_VERSION = "7";
 
 const textEncoder = new TextEncoder();
 
@@ -139,6 +139,7 @@ const PROJECTION_SCHEMA: LocalSqlStatement[] = [
       review_at TEXT,
       completed_at TEXT,
       recurrence TEXT,
+      trigger_spec TEXT,
       attachments TEXT,
       checklist TEXT,
       project_id TEXT,
@@ -385,6 +386,7 @@ function rowToTask(lookup: TaskLabelLookup, row: TaskSyncRow) {
     completedAt: row.completedAt ?? null,
     archivedAt: row.archivedAt ?? null,
     recurrence: parseJson(row.recurrence),
+    trigger: parseJson(row.trigger),
     attachments: parseJson(row.attachments),
     checklist: parseJson(row.checklist),
     projectId: row.projectId ?? null,

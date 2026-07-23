@@ -1,4 +1,9 @@
-import type { Task, TaskRecurrence, TaskStatus } from "../schemas/index";
+import type {
+  Task,
+  TaskRecurrence,
+  TaskStatus,
+  TaskTrigger,
+} from "../schemas/index";
 
 /**
  * Build a fully-shaped Task for local-first insert. Server-derived fields
@@ -21,6 +26,7 @@ export function buildOptimisticTask(
     assigneeId?: string | null;
     orderNums?: Record<string, number> | null;
     recurrence?: TaskRecurrence | null;
+    trigger?: TaskTrigger | null;
   },
 ): Task {
   const now = new Date();
@@ -38,6 +44,7 @@ export function buildOptimisticTask(
     reviewAt: null,
     completedAt: null,
     recurrence: overrides.recurrence ?? null,
+    trigger: overrides.trigger ?? null,
     attachments: null,
     checklist: null,
     projectId: overrides.projectId ?? null,

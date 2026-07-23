@@ -116,6 +116,9 @@ export const tasks = sqliteTable("tasks", {
   reviewAt: timestamp("review_at"),
   completedAt: timestamp("completed_at"),
   recurrence: text("recurrence"),
+  // JSON TaskTrigger; column named trigger_spec because TRIGGER is a
+  // SQL keyword (identifiers are quoted everywhere, but why risk it).
+  trigger: text("trigger_spec"),
   attachments: text("attachments"),
   checklist: text("checklist"),
   projectId: text("project_id"),

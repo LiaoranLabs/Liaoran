@@ -7,7 +7,7 @@ import type {
   TaskSyncRow,
 } from "../sync/oplog.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { createSqliteLocalDb } from "./store.ts";
+import { createSqliteLocalDb, LOCAL_DB_SCHEMA_VERSION } from "./store.ts";
 import type { LocalDb } from "./types.ts";
 
 const NOW = "2026-07-13T00:00:00.000Z";
@@ -73,6 +73,7 @@ function taskRow(id: string, projectId: string): TaskSyncRow {
     reviewAt: null,
     completedAt: null,
     recurrence: null,
+    trigger: null,
     attachments: null,
     checklist: null,
     projectId,
@@ -161,7 +162,7 @@ test("destructively cuts over the old local_* layout without changing schema ver
   const db = createSqliteLocalDb({ adapter });
   await db.restore();
 
-  assert.equal(db.getSchemaVersion(), "6");
+  assert.equal(db.getSchemaVersion(), LOCAL_DB_SCHEMA_VERSION);
   assert.equal(db.getWatermark(), 0);
   assert.equal(db.isBootstrapRequired(), true);
   assert.deepEqual(db.getPendingChanges(), []);
@@ -177,7 +178,7 @@ test("destructively cuts over the old local_* layout without changing schema ver
   await db.close();
 });
 
-test("destructively resets an intermediate v6 projection schema", async () => {
+test("destructively resets an outdated projection schema", async () => {
   const adapter = createNodeSqliteTestAdapter();
   const initial = createSqliteLocalDb({ adapter });
   await initial.restore();
@@ -189,7 +190,7 @@ test("destructively resets an intermediate v6 projection schema", async () => {
   const reopened = createSqliteLocalDb({ adapter });
   await reopened.restore();
 
-  assert.equal(reopened.getSchemaVersion(), "6");
+  assert.equal(reopened.getSchemaVersion(), LOCAL_DB_SCHEMA_VERSION);
   assert.equal(reopened.getWatermark(), 0);
   assert.equal(reopened.isBootstrapRequired(), true);
   const taskColumns = await adapter.select<{ name: string }>(

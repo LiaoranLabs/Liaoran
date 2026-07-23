@@ -292,9 +292,9 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
       throw error;
     }
 
-    const result = await taskWorkflowService.queueClarify(db, {
+    const result = await taskWorkflowService.queueAgentTaskForTask(db, {
       kind: "gtd-task-triage",
-      targetTaskId: taskId,
+      taskId,
       agentId: liaoran.id,
       triggerCommentId,
     });

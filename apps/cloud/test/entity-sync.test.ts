@@ -63,6 +63,7 @@ function taskRow(
     reviewAt: null,
     completedAt: null,
     recurrence: null,
+    trigger: null,
     attachments: null,
     checklist: null,
     projectId: null,

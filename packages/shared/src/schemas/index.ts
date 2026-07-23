@@ -100,6 +100,41 @@ export const TaskAttachmentSchema = z.object({
 });
 export type TaskAttachment = z.infer<typeof TaskAttachmentSchema>;
 
+/**
+ * Automation trigger condition: every present field must match the
+ * candidate task (AND semantics). Omitted field = don't care; a `null`
+ * value on nullable fields = "must be empty". Vocabulary grows by
+ * adding fields here + a control in the trigger form — never scripts.
+ */
+export const TaskTriggerConditionSchema = z
+  .object({
+    status: TaskStatus.optional(),
+    projectId: z.string().nullable().optional(),
+    priority: TaskPriority.nullable().optional(),
+    hasDueDate: z.boolean().optional(),
+    hasDescription: z.boolean().optional(),
+    /** Case-insensitive; "@name" matches context labels, a plain name
+     * matches label-kind labels — same semantics as the list filters. */
+    labelIncludes: z.string().optional(),
+  })
+  .strict();
+export type TaskTriggerCondition = z.infer<typeof TaskTriggerConditionSchema>;
+
+/**
+ * Marks a task as an automation: when `event` fires for another task
+ * matching `condition`, the system queues an agent run briefed by this
+ * task's title + description. A task holding a trigger is still a
+ * normal task — status drives enablement (someday/archived = off),
+ * export/import carries it like any other field.
+ */
+export const TaskTriggerSchema = z
+  .object({
+    event: z.literal("task.created"),
+    condition: TaskTriggerConditionSchema.optional(),
+  })
+  .strict();
+export type TaskTrigger = z.infer<typeof TaskTriggerSchema>;
+
 export const TaskRecurrenceSchema = z.object({
   rule: z.enum(["daily", "weekly", "monthly", "yearly", "interval"]),
   // rule="interval": repeat every `intervalMinutes` minutes (the single
@@ -158,6 +193,7 @@ export const TaskSchema = z.object({
   completedAt: z.coerce.date().nullable().optional(),
   archivedAt: z.coerce.date().nullable().optional(),
   recurrence: TaskRecurrenceSchema.nullable().optional(),
+  trigger: TaskTriggerSchema.nullable().optional(),
   attachments: z.array(TaskAttachmentSchema).nullable().optional(),
   checklist: z.array(ChecklistItemSchema).nullable().optional(),
   projectId: z.string().nullable().optional(),

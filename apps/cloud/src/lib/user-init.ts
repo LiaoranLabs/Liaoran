@@ -1,7 +1,30 @@
+import { LOCAL_DB_SCHEMA_VERSION } from "@liaoran/shared";
 import initSql from "../../migrations/user/init.sql";
 import type { UserDataManager } from "./user-data-manager";
 
 const USER_SCHEMA_INIT_ID = "init";
+
+/**
+ * Append-only incremental migrations, hand-written (the user store has
+ * no drizzle-kit journal). init.sql is the frozen baseline: fresh
+ * stores run it and then catch up through this list — the same path
+ * existing stores take — so a schema change is exactly one entry here
+ * plus the drizzle schema in @liaoran/shared. Never reorder entries.
+ *
+ * `up` runs synchronously inside the Durable Object (SqlStorage is
+ * sync), at most once per store — DDL, backfills, and data fixes alike.
+ */
+const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
+  id: string;
+  up: (sql: SqlStorage) => void;
+}> = [
+  {
+    id: "0001_task_trigger_spec",
+    up(sql) {
+      sql.exec("ALTER TABLE tasks ADD COLUMN trigger_spec text");
+    },
+  },
+];
 
 function hasTable(sql: SqlStorage, table: string): boolean {
   return (
@@ -34,17 +57,33 @@ export async function ensureUserDbInitialized(
 }
 
 /** Synchronous initializer used inside the owning UserData Durable Object.
- * No incremental migration machinery: init.sql IS the canonical schema.
- * Anything it can't express (a store predating it) gets wiped and
+ * Runs the frozen init.sql baseline if absent, then applies pending
+ * USER_SCHEMA_MIGRATIONS — fresh and existing stores converge through
+ * the same incremental path. Stores predating init.sql get wiped and
  * reprovisioned, not upgraded. */
 export function ensureUserSqlInitialized(sql: SqlStorage): void {
   if (!hasTable(sql, "_migrations")) {
     sql.exec(initSql);
-    return;
-  }
-  if (!hasMigration(sql, USER_SCHEMA_INIT_ID)) {
+  } else if (!hasMigration(sql, USER_SCHEMA_INIT_ID)) {
     throw new Error(
       "UserData schema predates init.sql; wipe and reprovision this Durable Object",
     );
   }
+  for (const migration of USER_SCHEMA_MIGRATIONS) {
+    if (hasMigration(sql, migration.id)) continue;
+    migration.up(sql);
+    sql.exec(
+      "INSERT INTO _migrations (id, applied_at) VALUES (?, ?)",
+      migration.id,
+      Date.now(),
+    );
+  }
+  // The stored row mirrors the sync wire version. Derived from the code
+  // constant here so migrations never have to remember to bump it (the
+  // row is informational — pull/push validation compares the constant).
+  sql.exec(
+    "INSERT INTO sync_meta (key, value) VALUES ('schema_version', ?) " +
+      "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    LOCAL_DB_SCHEMA_VERSION,
+  );
 }

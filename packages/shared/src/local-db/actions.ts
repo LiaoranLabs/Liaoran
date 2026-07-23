@@ -213,6 +213,7 @@ function taskFromRow(row: TaskSyncRow, labels: Label[] = []): Task {
     completedAt: row.completedAt,
     archivedAt: row.archivedAt,
     recurrence: parseJson(row.recurrence),
+    trigger: parseJson(row.trigger),
     attachments: parseJson(row.attachments),
     checklist: parseJson(row.checklist),
     projectId: row.projectId,
@@ -425,6 +426,7 @@ function taskRowFromView(task: Task): TaskSyncRow {
     reviewAt: task.reviewAt?.toISOString() ?? null,
     completedAt: task.completedAt?.toISOString() ?? null,
     recurrence: jsonValue(task.recurrence),
+    trigger: jsonValue(task.trigger),
     attachments: jsonValue(task.attachments),
     checklist: jsonValue(task.checklist),
     projectId: task.projectId ?? null,
@@ -484,6 +486,9 @@ function mergeTaskRow(
   }
   if (effective.recurrence !== undefined) {
     next.recurrence = jsonValue(effective.recurrence);
+  }
+  if (effective.trigger !== undefined) {
+    next.trigger = jsonValue(effective.trigger);
   }
   if (effective.attachments !== undefined) {
     next.attachments = jsonValue(effective.attachments);

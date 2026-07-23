@@ -8,9 +8,12 @@ import type {
   ProjectSyncRow,
 } from "../sync/oplog.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { createSqliteLocalDb } from "./store.ts";
+import { createSqliteLocalDb, LOCAL_DB_SCHEMA_VERSION } from "./store.ts";
 import { createLocalFirstSyncRuntime } from "./sync-runtime.ts";
 import type { LocalDb } from "./types.ts";
+
+const pullPath = (since: number) =>
+  `/sync/pull?since=${since}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`;
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
@@ -130,7 +133,7 @@ test("Push drains before Pull-based bootstrap staging", async () => {
       return { head: 55 };
     },
     async get(path) {
-      if (path === "/sync/pull?since=0&schemaVersion=6") {
+      if (path === pullPath(0)) {
         calls.push("pull:0");
         return {
           mode: "diff",
@@ -144,7 +147,7 @@ test("Push drains before Pull-based bootstrap staging", async () => {
         };
       }
       calls.push("pull:55");
-      assert.equal(path, "/sync/pull?since=55&schemaVersion=6");
+      assert.equal(path, pullPath(55));
       return { mode: "diff", head: 55, nextSince: 55, changes: [] };
     },
   });
@@ -154,7 +157,7 @@ test("Push drains before Pull-based bootstrap staging", async () => {
 
   assert.deepEqual(calls, ["push:55", "pull:0", "pull:55"]);
   assert.equal(pushed.length, 1);
-  assert.equal(pushed[0]?.schemaVersion, "6");
+  assert.equal(pushed[0]?.schemaVersion, LOCAL_DB_SCHEMA_VERSION);
   assert.equal(pushed[0]?.changes.every((change) => change.op === "put"), true);
   assert.equal(JSON.stringify(pushed).includes("name\":\"project.create"), false);
   assert.equal(JSON.stringify(pushed).includes("opId"), false);
@@ -188,7 +191,7 @@ test("Pull-based bootstrap accepts sequence gaps and publishes only after an emp
           ],
         };
       }
-      if (path === "/sync/pull?since=3&schemaVersion=6") {
+      if (path === pullPath(3)) {
         return {
           mode: "diff",
           head: 10,
@@ -205,7 +208,7 @@ test("Pull-based bootstrap accepts sequence gaps and publishes only after an emp
           ],
         };
       }
-      assert.equal(path, "/sync/pull?since=10&schemaVersion=6");
+      assert.equal(path, pullPath(10));
       return { mode: "diff", head: 10, nextSince: 10, changes: [] };
     },
   });
@@ -214,9 +217,9 @@ test("Pull-based bootstrap accepts sequence gaps and publishes only after an emp
   await runtime.start();
 
   assert.deepEqual(paths, [
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=3&schemaVersion=6",
-    "/sync/pull?since=10&schemaVersion=6",
+    pullPath(0),
+    pullPath(3),
+    pullPath(10),
   ]);
   assert.equal(db.getWatermark(), 10);
   assert.equal(db.listProjects()[0]?.name, "Page two");
@@ -232,7 +235,7 @@ test("Pull-based bootstrap resumes its persisted staging watermark after a netwo
     api: createApi({
       async get(path) {
         firstPaths.push(path);
-        if (path === "/sync/pull?since=0&schemaVersion=6") {
+        if (path === pullPath(0)) {
           return {
             mode: "diff",
             head: 4,
@@ -249,7 +252,7 @@ test("Pull-based bootstrap resumes its persisted staging watermark after a netwo
             ],
           };
         }
-        assert.equal(path, "/sync/pull?since=4&schemaVersion=6");
+        assert.equal(path, pullPath(4));
         throw new Error("offline during confirmation");
       },
     }),
@@ -258,8 +261,8 @@ test("Pull-based bootstrap resumes its persisted staging watermark after a netwo
   await firstRuntime.start();
 
   assert.deepEqual(firstPaths, [
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=4&schemaVersion=6",
+    pullPath(0),
+    pullPath(4),
   ]);
   assert.equal(db.getBootstrapWatermark(), 4);
   assert.equal(db.getBootstrapGeneration(), GENERATION_A);
@@ -273,14 +276,14 @@ test("Pull-based bootstrap resumes its persisted staging watermark after a netwo
     api: createApi({
       async get(path) {
         resumedPaths.push(path);
-        assert.equal(path, "/sync/pull?since=4&schemaVersion=6");
+        assert.equal(path, pullPath(4));
         return { mode: "diff", head: 4, nextSince: 4, changes: [] };
       },
     }),
   });
   await resumedRuntime.start();
 
-  assert.deepEqual(resumedPaths, ["/sync/pull?since=4&schemaVersion=6"]);
+  assert.deepEqual(resumedPaths, [pullPath(4)]);
   assert.equal(db.getWatermark(), 4);
   assert.equal(db.getGeneration(), GENERATION_A);
   assert.equal(db.getBootstrapWatermark(), null);
@@ -315,10 +318,10 @@ test("bootstrap_required during staging discards the old stage and restarts Pull
   const api = createApi({
     async get(path) {
       paths.push(path);
-      if (path === "/sync/pull?since=5&schemaVersion=6") {
+      if (path === pullPath(5)) {
         return { mode: "bootstrap_required", head: 2 };
       }
-      if (path === "/sync/pull?since=0&schemaVersion=6") {
+      if (path === pullPath(0)) {
         return {
           mode: "diff",
           head: 2,
@@ -335,7 +338,7 @@ test("bootstrap_required during staging discards the old stage and restarts Pull
           ],
         };
       }
-      assert.equal(path, "/sync/pull?since=2&schemaVersion=6");
+      assert.equal(path, pullPath(2));
       return { mode: "diff", head: 2, nextSince: 2, changes: [] };
     },
   });
@@ -344,9 +347,9 @@ test("bootstrap_required during staging discards the old stage and restarts Pull
   await runtime.start();
 
   assert.deepEqual(paths, [
-    "/sync/pull?since=5&schemaVersion=6",
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=2&schemaVersion=6",
+    pullPath(5),
+    pullPath(0),
+    pullPath(2),
   ]);
   assert.equal(db.getWatermark(), 2);
   assert.equal(db.getBootstrapWatermark(), null);
@@ -366,7 +369,7 @@ test("ordinary Pull requests an empty confirmation after a non-empty page at hea
   const api = createApi({
     async get(path) {
       paths.push(path);
-      if (path === "/sync/pull?since=0&schemaVersion=6") {
+      if (path === pullPath(0)) {
         return {
           mode: "diff",
           head: 1,
@@ -383,7 +386,7 @@ test("ordinary Pull requests an empty confirmation after a non-empty page at hea
           ],
         };
       }
-      assert.equal(path, "/sync/pull?since=1&schemaVersion=6");
+      assert.equal(path, pullPath(1));
       return { mode: "diff", head: 1, nextSince: 1, changes: [] };
     },
   });
@@ -392,8 +395,8 @@ test("ordinary Pull requests an empty confirmation after a non-empty page at hea
   await runtime.start();
 
   assert.deepEqual(paths, [
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=1&schemaVersion=6",
+    pullPath(0),
+    pullPath(1),
   ]);
   assert.equal(db.getWatermark(), 1);
   assert.equal(db.listProjects()[0]?.name, "Ordinary");
@@ -412,7 +415,7 @@ test("an equal remote head still checks generation without changing local state"
     async get(path) {
       gets += 1;
       revisionAtGet = db.getRevision();
-      assert.equal(path, "/sync/pull?since=1&schemaVersion=6");
+      assert.equal(path, pullPath(1));
       return { mode: "diff", head: 1, nextSince: 1, changes: [] };
     },
   });
@@ -472,7 +475,7 @@ test("a new generation above the old watermark rebuilds instead of applying its 
   const api = createApi({
     async get(path) {
       paths.push(path);
-      if (path === "/sync/pull?since=10&schemaVersion=6") {
+      if (path === pullPath(10)) {
         return {
           mode: "diff",
           generation: GENERATION_B,
@@ -486,7 +489,7 @@ test("a new generation above the old watermark rebuilds instead of applying its 
           ],
         };
       }
-      if (path === "/sync/pull?since=0&schemaVersion=6") {
+      if (path === pullPath(0)) {
         // The first new-generation diff must be discarded before the
         // authoritative rebuild starts; the old live projection remains intact
         // and observable until the final empty confirmation swaps staging.
@@ -509,7 +512,7 @@ test("a new generation above the old watermark rebuilds instead of applying its 
           ],
         };
       }
-      assert.equal(path, "/sync/pull?since=12&schemaVersion=6");
+      assert.equal(path, pullPath(12));
       return {
         mode: "diff",
         generation: GENERATION_B,
@@ -524,9 +527,9 @@ test("a new generation above the old watermark rebuilds instead of applying its 
   await runtime.start();
 
   assert.deepEqual(paths, [
-    "/sync/pull?since=10&schemaVersion=6",
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=12&schemaVersion=6",
+    pullPath(10),
+    pullPath(0),
+    pullPath(12),
   ]);
   assert.equal(db.getGeneration(), GENERATION_B);
   assert.equal(db.getWatermark(), 12);
@@ -575,7 +578,7 @@ test("a new generation at the same remote head rebuilds after WebSocket reconcil
     async get(path) {
       paths.push(path);
       if (!reset) {
-        assert.equal(path, "/sync/pull?since=1&schemaVersion=6");
+        assert.equal(path, pullPath(1));
         return {
           mode: "diff",
           generation: GENERATION_A,
@@ -584,7 +587,7 @@ test("a new generation at the same remote head rebuilds after WebSocket reconcil
           changes: [],
         };
       }
-      if (path === "/sync/pull?since=1&schemaVersion=6") {
+      if (path === pullPath(1)) {
         return {
           mode: "diff",
           generation: GENERATION_B,
@@ -593,7 +596,7 @@ test("a new generation at the same remote head rebuilds after WebSocket reconcil
           changes: [],
         };
       }
-      if (path === "/sync/pull?since=0&schemaVersion=6") {
+      if (path === pullPath(0)) {
         return {
           mode: "diff",
           generation: GENERATION_B,
@@ -630,10 +633,10 @@ test("a new generation at the same remote head rebuilds after WebSocket reconcil
   unsubscribe();
 
   assert.deepEqual(paths, [
-    "/sync/pull?since=1&schemaVersion=6",
-    "/sync/pull?since=1&schemaVersion=6",
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=1&schemaVersion=6",
+    pullPath(1),
+    pullPath(1),
+    pullPath(0),
+    pullPath(1),
   ]);
   assert.equal(db.getGeneration(), GENERATION_B);
   assert.deepEqual(
@@ -669,7 +672,7 @@ test("a generation change during staging discards the old stage and restarts at 
   const api = createApi({
     async get(path) {
       paths.push(path);
-      if (path === "/sync/pull?since=5&schemaVersion=6") {
+      if (path === pullPath(5)) {
         return {
           mode: "diff",
           generation: GENERATION_B,
@@ -678,7 +681,7 @@ test("a generation change during staging discards the old stage and restarts at 
           changes: [],
         };
       }
-      if (path === "/sync/pull?since=0&schemaVersion=6") {
+      if (path === pullPath(0)) {
         return {
           mode: "diff",
           generation: GENERATION_B,
@@ -696,7 +699,7 @@ test("a generation change during staging discards the old stage and restarts at 
           ],
         };
       }
-      assert.equal(path, "/sync/pull?since=6&schemaVersion=6");
+      assert.equal(path, pullPath(6));
       return {
         mode: "diff",
         generation: GENERATION_B,
@@ -711,9 +714,9 @@ test("a generation change during staging discards the old stage and restarts at 
   await runtime.start();
 
   assert.deepEqual(paths, [
-    "/sync/pull?since=5&schemaVersion=6",
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=6&schemaVersion=6",
+    pullPath(5),
+    pullPath(0),
+    pullPath(6),
   ]);
   assert.equal(db.getGeneration(), GENERATION_B);
   assert.equal(db.getBootstrapGeneration(), null);
@@ -734,17 +737,17 @@ test("a remote head behind the live watermark triggers destructive Pull rebuild"
     async get(path) {
       paths.push(path);
       if (paths.length === 1) {
-        assert.equal(path, "/sync/pull?since=10&schemaVersion=6");
+        assert.equal(path, pullPath(10));
         return { mode: "diff", head: 10, nextSince: 10, changes: [] };
       }
       if (paths.length === 2) {
-        assert.equal(path, "/sync/pull?since=10&schemaVersion=6");
+        assert.equal(path, pullPath(10));
         return { mode: "bootstrap_required", head: 5 };
       }
-      if (path === "/sync/pull?since=0&schemaVersion=6") {
+      if (path === pullPath(0)) {
         return { mode: "diff", head: 5, nextSince: 5, changes: [] };
       }
-      assert.equal(path, "/sync/pull?since=5&schemaVersion=6");
+      assert.equal(path, pullPath(5));
       return { mode: "diff", head: 5, nextSince: 5, changes: [] };
     },
   });
@@ -763,10 +766,10 @@ test("a remote head behind the live watermark triggers destructive Pull rebuild"
   unsubscribe();
 
   assert.deepEqual(paths, [
-    "/sync/pull?since=10&schemaVersion=6",
-    "/sync/pull?since=10&schemaVersion=6",
-    "/sync/pull?since=0&schemaVersion=6",
-    "/sync/pull?since=5&schemaVersion=6",
+    pullPath(10),
+    pullPath(10),
+    pullPath(0),
+    pullPath(5),
   ]);
   assert.equal(db.getWatermark(), 5);
   assert.equal(db.isBootstrapRequired(), false);
