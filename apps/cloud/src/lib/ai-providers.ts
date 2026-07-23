@@ -379,7 +379,11 @@ const providers: ProviderDef[] = [
     resolveModel: (modelId, settings) => {
       return createOpenRouter({
         apiKey: storedApiKey(settings, "openrouter"),
-      })(modelId);
+        // Usage accounting puts the actual charge on every response
+        // (providerMetadata.openrouter.usage.cost) — without it,
+        // readActualAiCost finds nothing and billing silently falls
+        // back to the flat per-token estimate.
+      })(modelId, { usage: { include: true } });
     },
   },
   {

@@ -213,6 +213,34 @@ describe("billing AI usage", () => {
     });
   });
 
+  it("reads the OpenRouter usage-accounting cost from provider metadata", () => {
+    // The exact shape @openrouter/ai-sdk-provider returns when the
+    // model is created with `usage: { include: true }` — the actual
+    // charge both ai_cost and ai_credits_used derive from.
+    const result = normalizeStepUsage({
+      usage: {
+        inputTokens: 1000,
+        outputTokens: 200,
+        inputTokenDetails: { cacheReadTokens: 300 },
+      },
+      providerMetadata: {
+        openrouter: {
+          usage: {
+            promptTokens: 1000,
+            completionTokens: 200,
+            totalTokens: 1200,
+            cost: 0.01234,
+            costDetails: { upstreamInferenceCost: 0.011 },
+          },
+        },
+      },
+      response: { modelId: "anthropic/claude-sonnet-4.5" },
+    } as unknown as StepContext);
+
+    expect(result.cost).toBe(0.01234);
+    expect(result.cacheReadTokens).toBe(300);
+  });
+
   it("prefers explicit cache-read token details over anthropic fallback", () => {
     const result = normalizeStepUsage({
       usage: {
