@@ -54,7 +54,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
-import { LogoMark } from "@/components/logo-mark";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   Select,
@@ -105,7 +104,6 @@ import { usePersonas } from "@/hooks/use-personas";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { useCreateSection, useSections } from "@/hooks/use-sections";
 import {
-  useAskAI,
   useDeleteTaskAttachment,
   useTask,
   useUpdateTask,
@@ -138,10 +136,6 @@ import {
   attachmentImageBytesUrl,
   resolveAttachmentImagePreviewPath,
 } from "@liaoran/shared/files/task-attachment-preview";
-import {
-  findLiaoranAgent,
-  isLiaoranAgent,
-} from "./task-detail.helpers";
 
 
 function interp(
@@ -343,12 +337,7 @@ function TaskDetailBody({
         </div>
       </div>
 
-      <TaskStateRow
-        task={task}
-        patch={patch}
-        onClose={onClose}
-        trailing={<TaskAgentRunBadge task={task} />}
-      />
+      <TaskStateRow task={task} patch={patch} onClose={onClose} />
       <TaskAutomationLine task={task} />
       <BlockerBanner task={task} patch={patch} />
 
@@ -721,7 +710,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const { data: agentTasks = [] } = useAgentTasks(taskId);
   const create = useCreateComment();
   const del = useDeleteComment();
-  const ask = useAskAI();
   const runAgent = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [text, setText] = useState("");
@@ -755,14 +743,9 @@ function TaskCommentsThread({ task }: { task: Task }) {
   // appears when there's actually someone to dispatch. botConfig
   // already carries the AI_PROVIDER fallback for unset provider/model,
   // so this check matches what the server will accept.
-  const assignedAgent = task.assigneeId
+  const commentAgent = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : undefined;
-  const liaoran = findLiaoranAgent(agents);
-  const commentAgent = assignedAgent ?? liaoran;
-  const commentAgentIsLiaoran = commentAgent
-    ? isLiaoranAgent(commentAgent)
-    : false;
   const commentAgentBound = !!(
     commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
   );
@@ -797,7 +780,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const hiddenCount = timeline.length - visibleTimeline.length;
   const sectionRef = useRef<HTMLElement | null>(null);
 
-  const agentActionPending = ask.isPending || runAgent.isPending;
+  const agentActionPending = runAgent.isPending;
   const commentAgentDisplayName = commentAgent
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
     : "";
@@ -836,23 +819,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
           // task_comment with userId=agentId and bypass this hook
           // entirely, so there's no self-trigger loop.
           if (canTrigger && commentAgent) {
-            if (commentAgentIsLiaoran) {
-              ask.mutate(
-                { taskId, triggerCommentId: comment.id },
-                {
-                  onSuccess: (res) => {
-                    if (res?.agentTaskId) openAgentTerminal(res.agentTaskId);
-                  },
-                  onError: (err) =>
-                    showQuotaAwareErrorToast(
-                      t,
-                      err,
-                      t("task.detail.askAi.failed"),
-                    ),
-                },
-              );
-              return;
-            }
             runAgent.mutate(
               {
                 agentId: commentAgent.id,
@@ -1567,294 +1533,5 @@ function TaskAutomationLine({ task }: { task: Task }) {
         </button>
       )}
     </div>
-  );
-}
-
-function LiaoranSetupWizard({
-  open,
-  onOpenChange,
-  agents,
-  liaoran,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  agents: AgentSummary[];
-  liaoran: AgentSummary | null;
-}) {
-  const { t } = useI18n();
-  const { data: personas = [] } = usePersonas();
-  const { data: billingUsage } = useBillingUsage();
-  const create = useCreateAgent();
-  const update = useUpdateAgent();
-  const customAgentsBlocked =
-    billingUsage?.features.customAgents === false;
-  const [editOpen, setEditOpen] = useState(false);
-  const [selectedAgentOverride, setSelectedAgentOverride] =
-    useState<string>(NONE);
-  const [error, setError] = useState<string | null>(null);
-  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
-
-  const gtdPreset = personas.find((p) => p.key === "liaoran");
-  const selectableAgents = agents.filter((a) => !isLiaoranAgent(a));
-  const defaultSelectedAgentId = selectableAgents[0]?.id ?? NONE;
-  const selectedAgentId =
-    selectedAgentOverride !== NONE &&
-    selectableAgents.some((a) => a.id === selectedAgentOverride)
-      ? selectedAgentOverride
-      : defaultSelectedAgentId;
-  const selectedAgent = selectableAgents.find((a) => a.id === selectedAgentId);
-
-  function handleSetupOpenChange(nextOpen: boolean) {
-    if (!nextOpen) {
-      setSelectedAgentOverride(NONE);
-      setError(null);
-    }
-    onOpenChange(nextOpen);
-  }
-
-  function handleCreateLiaoran() {
-    setError(null);
-    // Free plan can't create agents at all — go straight to upgrade.
-    if (customAgentsBlocked) {
-      setUpgradePrompt(t("billing.limit.featureNotInPlan"));
-      return;
-    }
-    create.mutate(
-      {
-        name: gtdPreset?.persona ?? t("task.detail.askAi.fallbackName"),
-        persona: "liaoran",
-        systemPrompt: gtdPreset?.systemPrompt ?? "",
-        tools: gtdPreset?.tools ?? [],
-      },
-      {
-        onSuccess: () => handleSetupOpenChange(false),
-        onError: (err) => {
-          // Plan doesn't include agents — surface the upgrade dialog
-          // instead of a dead-end inline error.
-          const quotaError = getApiQuotaError(err);
-          if (quotaError) {
-            setUpgradePrompt(formatQuotaError(t, err) ?? quotaError.error);
-            return;
-          }
-          setError(err instanceof Error ? err.message : String(err));
-        },
-      },
-    );
-  }
-
-  function handleUseExisting() {
-    if (!selectedAgent) return;
-    const cfg = selectedAgent.botConfig;
-    setError(null);
-    update.mutate(
-      {
-        agentId: selectedAgent.id,
-        name: selectedAgent.name,
-        persona: "liaoran",
-        systemPrompt: cfg?.systemPrompt || gtdPreset?.systemPrompt || "",
-        tools: cfg?.tools?.length ? cfg.tools : (gtdPreset?.tools ?? []),
-      },
-      {
-        onSuccess: () => handleSetupOpenChange(false),
-        onError: (err) =>
-          setError(err instanceof Error ? err.message : String(err)),
-      },
-    );
-  }
-
-  if (liaoran) {
-    return (
-      <AgentFormDialog
-        mode="edit"
-        open={open}
-        onOpenChange={handleSetupOpenChange}
-        agent={liaoran}
-      />
-    );
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={handleSetupOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogTitle>{t("task.detail.liaoranSetup.title")}</DialogTitle>
-        <div className="flex flex-col gap-4 text-sm">
-          <p className="leading-6 text-muted-foreground">
-            {t("task.detail.liaoranSetup.description")}
-          </p>
-
-          <div className="rounded-lg border border-border bg-muted/10 p-3">
-            <h3 className="text-sm font-medium text-foreground">
-              {t("task.detail.liaoranSetup.createTitle")}
-            </h3>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              {t("task.detail.liaoranSetup.createDescription")}
-            </p>
-            <Button
-              type="button"
-              size="sm"
-              className="mt-3"
-              onClick={handleCreateLiaoran}
-              disabled={create.isPending}
-            >
-              {create.isPending ? t("common.saving") : t("task.detail.liaoranSetup.createCta")}
-            </Button>
-          </div>
-
-          {selectableAgents.length > 0 && (
-            <div className="rounded-lg border border-border bg-muted/10 p-3">
-              <h3 className="text-sm font-medium text-foreground">
-                {t("task.detail.liaoranSetup.selectTitle")}
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {t("task.detail.liaoranSetup.selectDescription")}
-              </p>
-              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <Select
-                  value={selectedAgentId}
-                  onValueChange={(value) =>
-                    value && setSelectedAgentOverride(value)
-                  }
-                >
-                  <SelectTrigger className="h-9 flex-1 text-sm">
-                    <SelectValue>
-                      {(v) =>
-                        getAgentDisplayName(
-                          selectableAgents.find((a) => a.id === v),
-                          t("brand.agentName"),
-                          String(v ?? ""),
-                        )
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectableAgents.map((agent) => (
-                      <SelectItem key={agent.id} value={agent.id}>
-                        {getAgentDisplayName(agent, t("brand.agentName"))}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={handleUseExisting}
-                  disabled={!selectedAgent || update.isPending}
-                >
-                  {update.isPending ? t("common.saving") : t("task.detail.liaoranSetup.selectCta")}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <Button type="button" variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
-            {t("task.detail.liaoranSetup.advancedCta")}
-          </Button>
-          {error && <p className="text-xs text-destructive">{error}</p>}
-        </div>
-      </DialogContent>
-      <AgentFormDialog
-        mode="create"
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        onCreated={() => handleSetupOpenChange(false)}
-      />
-      <UpgradeDialog
-        open={upgradePrompt !== null}
-        onOpenChange={(o) => {
-          if (!o) setUpgradePrompt(null);
-        }}
-        description={upgradePrompt ?? ""}
-      />
-    </Dialog>
-  );
-}
-
-function TaskAgentRunBadge({ task }: { task: Task }) {
-  const { t } = useI18n();
-  const { data: agents = [] } = useAgents();
-  const { data: agentTasks = [] } = useAgentTasks(task.id);
-  const ask = useAskAI();
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  const [error, setError] = useState<string | null>(null);
-  const [setupOpen, setSetupOpen] = useState(false);
-
-  const liaoran = findLiaoranAgent(agents);
-  const cfg = liaoran?.botConfig;
-  const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = agentTasks.find(
-    (r) =>
-      r.kind === "gtd-task-triage" &&
-      (r.status === "pending" || r.status === "running"),
-  );
-
-  const canAsk = !!liaoran && isBound && !activeRun;
-  const blockedReason = !liaoran
-    ? t("task.detail.askAi.noLiaoran")
-    : !isBound
-      ? t("task.detail.askAi.notBound")
-      : activeRun
-        ? t("task.detail.askAi.alreadyActive")
-        : null;
-  const title = activeRun
-    ? t("terminal.open")
-    : (error ?? blockedReason ?? t("task.detail.askAi.title"));
-
-  function handleAsk() {
-    if (activeRun) {
-      openAgentTerminal(activeRun.id);
-      return;
-    }
-    if (!liaoran || !isBound) {
-      setSetupOpen(true);
-      return;
-    }
-    setError(null);
-    ask.mutate(task.id, {
-      onError: (err) => {
-        showQuotaAwareErrorToast(t, err, t("task.detail.askAi.failed"));
-        setError(
-          formatQuotaError(t, err) ??
-            formatApiError(err, t("task.detail.askAi.failed")),
-        );
-      },
-    });
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={handleAsk}
-        disabled={ask.isPending}
-        title={title}
-        aria-label={t("task.detail.askAi.title")}
-        className={cn(
-          "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-80",
-          error
-            ? "border-destructive/40 bg-destructive/10 text-destructive"
-            : activeRun
-              ? "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground"
-              : canAsk
-                ? "border-liaoran-border bg-liaoran text-liaoran-foreground hover:border-liaoran-border-strong hover:bg-liaoran-hover"
-                : "border-border/70 bg-muted/20 text-muted-foreground hover:border-liaoran-border hover:bg-liaoran",
-        )}
-      >
-        {ask.isPending || activeRun ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <LogoMark tone={canAsk && !error ? "full" : "muted"} className="h-3.5 w-3.5" />
-        )}
-        <span>{t("task.detail.askAi.cta")}</span>
-      </button>
-      {setupOpen && (
-        <LiaoranSetupWizard
-          open={setupOpen}
-          onOpenChange={setSetupOpen}
-          agents={agents}
-          liaoran={liaoran ?? null}
-        />
-      )}
-    </>
   );
 }

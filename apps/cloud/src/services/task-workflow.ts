@@ -10,7 +10,6 @@
  */
 
 import { and, desc, eq, inArray, lt, ne, or } from "drizzle-orm";
-import { kindDef, type AgentRunKind } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
 import { updateTask } from "./task";
@@ -571,19 +570,16 @@ async function evaluateQueueGates(
   params: {
     task: { id: string; assigneeId: string | null };
     agentId: string;
-    kind: AgentRunKind;
   },
 ): Promise<QueueAgentTaskResult> {
   const agentFailure = await requireRunnableAgent(db, params.agentId);
   if (agentFailure) return agentFailure;
 
-  if (kindDef(params.kind).assigneeGated) {
-    if (params.task.assigneeId !== params.agentId) {
-      return fail(
-        "assignee_mismatch",
-        "Task can only queue an agent task for its assigned agent.",
-      );
-    }
+  if (params.task.assigneeId !== params.agentId) {
+    return fail(
+      "assignee_mismatch",
+      "Task can only queue an agent task for its assigned agent.",
+    );
   }
 
   // No status gate. Earlier iterations rejected non-`next/waiting`
@@ -599,10 +595,7 @@ async function evaluateQueueGates(
   const activeFailure = await failIfTaskHasActiveTask(db, params.task.id);
   if (activeFailure) return activeFailure;
 
-  if (
-    kindDef(params.kind).assigneeGated &&
-    (await hasIncompleteSubTasks(db, params.task.id))
-  ) {
+  if (await hasIncompleteSubTasks(db, params.task.id)) {
     return fail(
       "work_task_has_execution_children",
       "Tasks with unfinished sub-tasks cannot queue agent tasks.",
@@ -617,15 +610,11 @@ export async function queueAgentTaskForTask(
   params: {
     taskId: string;
     agentId: string;
-    /** Defaults to "execution". Per-kind gating comes from
-     * KIND_REGISTRY's `assigneeGated` — ungated kinds (e.g.
-     * gtd-task-triage) may target any task. */
-    kind?: AgentRunKind;
     triggerCommentId?: string | null;
     resumeFromTaskId?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
-  const kind = params.kind ?? "execution";
+  const kind = "execution";
   const [task] = await db
     .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
     .from(schema.tasks)
@@ -637,7 +626,7 @@ export async function queueAgentTaskForTask(
   // whose agent is no longer the task's assignee can never be claimed
   // (claimNextTask requires agent_id = task.assignee_id), so it would
   // otherwise block the queue forever.
-  if (kindDef(kind).assigneeGated && task.assigneeId) {
+  if (task.assigneeId) {
     await db
       .update(schema.agentTasks)
       .set({
@@ -657,7 +646,6 @@ export async function queueAgentTaskForTask(
   const evaluation = await evaluateQueueGates(db, {
     task,
     agentId: params.agentId,
-    kind,
   });
   if (!evaluation.ok) return evaluation;
 
@@ -778,8 +766,9 @@ export async function requeueAgentTaskForChat(
   const activeFailure = await failIfTaskHasActiveTask(db, existingTask.taskId);
   if (activeFailure) return activeFailure;
 
-  const nextKind =
-    existingTask.kind === "gtd-task-triage" ? "gtd-task-triage" : "chat";
+  // Historical triage rows requeue as plain chat too — the dedicated
+  // clarify flow is retired; user-defined trigger automations replace it.
+  const nextKind = "chat";
   const now = new Date().toISOString();
   const [agentTask] = await db
     .update(schema.agentTasks)
@@ -808,7 +797,6 @@ export async function explainQueueAgentTaskForTask(
   params: {
     taskId: string;
     agentId: string;
-    kind?: AgentRunKind;
   },
 ): Promise<QueueAgentTaskResult> {
   const [task] = await db
@@ -818,11 +806,7 @@ export async function explainQueueAgentTaskForTask(
     .limit(1);
   if (!task) return fail("task_not_found", `Task not found: ${params.taskId}`);
 
-  return evaluateQueueGates(db, {
-    task,
-    agentId: params.agentId,
-    kind: params.kind ?? "execution",
-  });
+  return evaluateQueueGates(db, { task, agentId: params.agentId });
 }
 
 export async function abortActiveTasksForTask(

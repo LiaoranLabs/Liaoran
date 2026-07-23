@@ -35,7 +35,6 @@ export * from "./util/chip-color";
 export * from "./util/date";
 export * from "./util/due-date";
 export * from "./util/project-order";
-export type { ClarifyRow } from "./schemas/clarify";
 export {
   LocalFirstProvider,
   useLocalFirst,

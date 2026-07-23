@@ -26,38 +26,6 @@ describe("i18n", () => {
     }
   });
 
-  it("translates Auto Liaoran task-create copy without GTD wording", () => {
-    for (const locale of ["en", "zh-CN"] as const) {
-      expect(translate(locale, "task.create.autoLiaoran.badge")).not.toBe(
-        "task.create.autoLiaoran.badge",
-      );
-      expect(translate(locale, "task.create.autoLiaoran.tooltip")).not.toBe(
-        "task.create.autoLiaoran.tooltip",
-      );
-    }
-    expect(translate("en", "task.create.autoLiaoran.tooltip")).not.toContain(
-      "Clarify",
-    );
-    expect(translate("zh-CN", "task.create.autoLiaoran.tooltip")).not.toContain(
-      "澄清",
-    );
-  });
-
-  it("translates task-detail Liaoran action copy without GTD wording", () => {
-    for (const locale of ["en", "zh-CN"] as const) {
-      expect(translate(locale, "task.detail.askAi.cta")).not.toBe(
-        "task.detail.askAi.cta",
-      );
-      expect(translate(locale, "task.detail.askAi.title")).not.toBe(
-        "task.detail.askAi.title",
-      );
-      expect(translate(locale, "task.detail.askAi.failed")).not.toBe(
-        "task.detail.askAi.failed",
-      );
-    }
-    expect(translate("en", "task.detail.askAi.title")).not.toContain("Clarify");
-    expect(translate("zh-CN", "task.detail.askAi.title")).not.toContain("澄清");
-  });
 
   it("translates the label and context picker copy", () => {
     for (const locale of ["en", "zh-CN"] as const) {

@@ -5,17 +5,23 @@
  * a concrete action the new user can take to learn the core loop.
  * Order walks them through it:
  *   1. Capture a real, rough inbox item.
- *   2. Clarify the inbox with Liaoran.
- *   3. Review Liaoran's proposed changes in To review.
+ *   2. Activate the sample automation rule so an agent triages captures.
+ *   3. Review the agent's proposed changes in To review.
  *   4. Organize bigger work with projects and project sections.
  *   5. Search/filter synced local data, then clear the samples.
+ *
+ * A sixth, unnumbered row is the sample automation rule itself: a task
+ * holding a task.created trigger, assigned to the default agent, seeded
+ * in Someday (= disabled) so nothing runs without the user's say-so.
  *
  * Tagged with a global "sample" label so the user can clear them in
  * one click after the walkthrough.
  */
 
 import { and, eq, inArray } from "drizzle-orm";
+import type { TaskTrigger } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
+import { listAgents } from "./agent";
 
 import type { UserData } from "../user-data";
 import {
@@ -41,13 +47,13 @@ const SAMPLE_ITEMS: ReadonlyArray<SampleItem> = [
       "Use the capture box at the top of Inbox for a rough thought, like \"renew passport Friday @errands\" or \"ask Alex about launch notes\". The task should appear immediately here; syncing to your other web/mobile sessions happens in the background.",
   },
   {
-    title: "Run **Clarify inbox** after your inbox has a few rough items",
+    title: "Activate the sample automation rule in Someday",
     description:
-      "Click **Clarify inbox** from Inbox. Liaoran reads inbox tasks and suggests status, project, section, context, and dates. It records those changes for review instead of silently reorganizing everything.",
+      "Automations are ordinary tasks: a trigger condition plus an assigned agent, with the task's title and description as the agent's standing instructions. We seeded one in Someday — \"Triage new inbox captures\". Move it to Next to switch it on; every task you capture afterwards is handed to the rule's agent automatically. Edit its description to change how triage works, or export the task to share the workflow.",
   },
   {
     title:
-      "Review Liaoran's changes in [To review](/filters?filter=to-review)",
+      "Review your agent's changes in [To review](/filters?filter=to-review)",
     description:
       "Open [To review](/filters?filter=to-review) from Filters or the sidebar badge. Accept rows that look right, or open task detail to adjust the project, section, due date, context, or notes before marking the task reviewed.",
   },
@@ -111,6 +117,32 @@ export async function seedSampleInbox(
     });
     newIds.push(id);
   }
+
+  // The sample automation rule (see module doc). Assigned to the
+  // default agent when one exists; seeded in Someday so it is OFF
+  // until the user deliberately activates it.
+  const [defaultAgent] = await listAgents(db, { persona: "liaoran" });
+  const ruleTrigger: TaskTrigger = {
+    event: "task.created",
+    condition: { status: "inbox" },
+  };
+  const ruleCreatedAt = new Date(
+    baseMs - SAMPLE_ITEMS.length * 1000,
+  ).toISOString();
+  const ruleId = crypto.randomUUID();
+  taskRows.push({
+    id: ruleId,
+    title: "Triage new inbox captures",
+    description:
+      "When a new task lands in Inbox, read it with task_view, then set status, project, section, contexts, priority, and dates via task_update. Record changes for review rather than silently reorganizing; if intent is unclear, ask one focused question via task_comment and stop.",
+    status: "someday",
+    kind: "user",
+    trigger: JSON.stringify(ruleTrigger),
+    assigneeId: defaultAgent?.id ?? null,
+    createdAt: ruleCreatedAt,
+    updatedAt: ruleCreatedAt,
+  });
+  newIds.push(ruleId);
   await runEntitySyncTransaction(db, [
     {
       entity: "labels",

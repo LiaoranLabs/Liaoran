@@ -7,11 +7,10 @@ import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
-import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { localFirstClient } from "@/lib/local-first";
-import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useProjects } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 import { randomUUID } from "@/lib/uuid";
@@ -23,9 +22,7 @@ import { useUiStore } from "@/stores/ui";
 // page, not a toolbar widget.
 export function QuickAddBar() {
   const { t } = useI18n();
-  const autoLiaoranQueue = useAutoLiaoran();
   const requestTaskListFocus = useUiStore((s) => s.requestTaskListFocus);
-  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const [value, setValue] = useState("");
 
   const { data: allProjects = [] } = useProjects(true);
@@ -55,7 +52,6 @@ export function QuickAddBar() {
     e.preventDefault();
     const title = parsed.title.trim();
     if (!title) return;
-    const shouldAutoLiaoran = autoLiaoran;
 
     // flushSync forces React to commit the empty input BEFORE this
     // handler returns. Without it, a held Enter / double-click can
@@ -65,7 +61,6 @@ export function QuickAddBar() {
     // an empty form and the !title guard short-circuits.
     flushSync(() => {
       setValue("");
-      setAutoLiaoran(false);
     });
 
     const id = randomUUID();
@@ -102,13 +97,6 @@ export function QuickAddBar() {
         );
         return;
       }
-      if (shouldAutoLiaoran) {
-        try {
-          await autoLiaoranQueue.mutateAsync(id);
-        } catch {
-          // Non-blocking: the hook already shows localized failure copy.
-        }
-      }
     })();
   }
 
@@ -127,14 +115,9 @@ export function QuickAddBar() {
           className="h-11 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
           autoFocus
         />
-        <AutoLiaoranSubmitButton
-          type="submit"
-          size="lg"
-          label={t("capture.submit")}
-          pressed={autoLiaoran}
-          onPressedChange={setAutoLiaoran}
-          disabled={!canSave}
-        />
+        <Button type="submit" size="lg" disabled={!canSave}>
+          {t("capture.submit")}
+        </Button>
       </div>
       <ParsedTokenChips
         tokens={parsed.tokens}

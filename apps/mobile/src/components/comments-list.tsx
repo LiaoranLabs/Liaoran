@@ -44,7 +44,6 @@ import {
   type AgentSummary,
   type AgentTaskRow,
 } from "../lib/use-agents";
-import { useTaskDetailLiaoran } from "../lib/use-auto-liaoran";
 import { useComments, useCreateComment } from "../lib/use-comments";
 import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
@@ -275,7 +274,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(taskId);
   const create = useCreateComment();
-  const ask = useTaskDetailLiaoran();
   const runAgent = useRunAgent();
   const [draft, setDraft] = useState("");
   // Cursor lives in a ref: RN fires onChangeText and onSelectionChange
@@ -349,7 +347,7 @@ export function CommentComposerBar({ task }: { task: Task }) {
   );
   const activeRun = agentTasks.find(isActiveAgentTask);
   const canTrigger = !!commentAgent && commentAgentBound && !activeRun;
-  const agentActionPending = ask.isPending || runAgent.isPending;
+  const agentActionPending = runAgent.isPending;
   const submitDisabled =
     !draft.trim() || create.isPending || agentActionPending;
 
@@ -378,22 +376,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
           setDraft("");
           if (mentionHandsOver) return;
           if (!canTrigger || !commentAgent) return;
-
-          if (isLiaoranAgent(commentAgent)) {
-            ask.mutate(
-              { taskId, triggerCommentId: comment.id },
-              {
-                onSuccess: (res) => openAgentTerminal(res.agentTaskId),
-                onError: (err) => {
-                  Alert.alert(
-                    t("task.detail.comments"),
-                    err instanceof Error ? err.message : "Couldn't wake agent.",
-                  );
-                },
-              },
-            );
-            return;
-          }
 
           runAgent.mutate(
             {

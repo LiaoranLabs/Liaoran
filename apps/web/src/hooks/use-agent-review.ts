@@ -23,13 +23,6 @@ import { useTaskOverridesStore } from "@/stores/task-overrides";
 // Review counts are local-db derived, so plain task updates do not need
 // a server refetch.
 
-export function useLastInboxAgentRun() {
-  return useQuery<AgentRun | null>({
-    queryKey: ["liaoran", "inbox-last"],
-    queryFn: () => api.get<AgentRun | null>("/inbox/last-agent-run"),
-  });
-}
-
 // Look up a single AgentRun notification by agent_task id (entityId).
 // Used by the To-Review surface to render proposed-field pills off the
 // run's snapshotted summary. Returns null if the notification has been

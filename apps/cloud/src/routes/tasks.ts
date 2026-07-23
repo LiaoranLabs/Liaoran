@@ -1,18 +1,7 @@
 import { getAgentByName } from "agents";
-import { zValidator } from "@hono/zod-validator";
-import {
-  TaskStatus as TaskStatusSchema,
-  type TaskStatus,
-} from "@liaoran/shared";
 import { Hono } from "hono";
 import {
-  requireDispatchBinding,
-} from "../lib/ai-providers";
-import { responseLanguageFromHeaders } from "../lib/agent-language";
-import { assertCanStartAi } from "../lib/billing/ai-usage";
-import {
   asBillingLimitError,
-  BillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
 import { broadcastToUser } from "../lib/broadcast";
@@ -23,23 +12,11 @@ import {
   type TaskAttachmentUploadTarget,
 } from "../lib/task-attachment-upload-target";
 import { withAuthedUserDb } from "../lib/with-auth";
-import * as agentService from "../services/agent";
 import * as agentReviewService from "../services/agent-review";
 import * as projectWorkspaceService from "../services/project-workspace";
-import { commentTriggeredBrief } from "../services/agent-dispatch";
-import { getComment } from "../services/comment";
 import * as taskService from "../services/task";
-import * as taskWorkflowService from "../services/task-workflow";
-import {
-  AskAiInput,
-  taskLiaoranStatusGate,
-} from "./auto-liaoran";
 
 export const tasksRouter = new Hono<{ Bindings: Env }>();
-
-function assertTaskStatus(status: string): asserts status is TaskStatus {
-  TaskStatusSchema.parse(status);
-}
 
 // Manual upload — user picks files in the task detail dialog, server
 // writes them to the task's project workspace when bound, otherwise
@@ -240,122 +217,5 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
       );
     }
     return c.json({ ok: true, task: reviewedTask });
-  }),
-);
-
-// Ask the user's Liaoran agent to triage this task's GTD fields. The
-// run is a `gtd-task-triage` agent_task pointed at the original task —
-// no internal task row is created and the original's assigneeId stays
-// untouched. Mirrors apps/server's POST /tasks/:taskId/ask-ai.
-//
-// Run dispatch is deferred to the run-driver rewrite — for now this
-// endpoint creates the agent_task row in `pending` and returns 201; the
-// new dispatcher will pick it up.
-tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
-  withAuthedUserDb(c, async (user, db) => {
-    const taskId = c.req.param("taskId");
-    const task = await taskService.getTask(db, taskId);
-    if (!task) return c.json({ error: "Task not found" }, 404);
-    const input = c.req.valid("json");
-    const triggerCommentId = input.triggerCommentId ?? null;
-    assertTaskStatus(task.status);
-    const statusGate = taskLiaoranStatusGate(task.status, input.source);
-    if (!statusGate.ok) {
-      return c.json(
-        {
-          error: statusGate.message,
-          code: statusGate.code,
-        },
-        400,
-      );
-    }
-
-    const NO_LIAORAN_MESSAGE =
-      "No Liaoran agent configured. Open Agents, click 'Add agent', and pick the Liaoran preset.";
-
-    const liaoranAgents = await agentService.listAgents(db, {
-      persona: "liaoran",
-    });
-    const liaoran = liaoranAgents[0];
-    if (!liaoran) {
-      return c.json({ error: NO_LIAORAN_MESSAGE, code: "no_liaoran" }, 404);
-    }
-    const binding = requireDispatchBinding(c.env);
-    if (!binding.ok) return c.json(binding.body, binding.status);
-    try {
-      await assertCanStartAi(c.env, user.id, db);
-    } catch (error) {
-      if (error instanceof BillingLimitError) {
-        const response = billingLimitErrorToHttpResponse(error);
-        return c.json(response.body, response.status);
-      }
-      throw error;
-    }
-
-    const result = await taskWorkflowService.queueAgentTaskForTask(db, {
-      kind: "gtd-task-triage",
-      taskId,
-      agentId: liaoran.id,
-      triggerCommentId,
-    });
-    if (!result.ok) {
-      const status =
-        result.reason === "task_not_found" ||
-        result.reason === "agent_not_found"
-          ? 404
-          : result.reason === "task_has_active_task" ||
-              result.reason === "agent_has_active_task"
-            ? 409
-            : 400;
-      return c.json(
-        {
-          error: result.message,
-          code: "dispatch_failed",
-          reason: result.reason,
-        },
-        status,
-      );
-    }
-
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, result.taskId);
-    const brief = triggerCommentId
-      ? `${commentTriggeredBrief({
-          taskId,
-          trigger: "comment",
-          text: (await getComment(db, triggerCommentId))?.text ?? null,
-        })} Continue the existing Liaoran task activity instead of starting a separate plan.`
-      : `Triage task ${taskId}.`;
-    await stub.startTask({
-      dispatchId: triggerCommentId ?? undefined,
-      userId: user.id,
-      agentId: liaoran.id,
-      agentTaskId: result.taskId,
-      taskId,
-      kind: "gtd-task-triage",
-      brief,
-      provider: binding.provider,
-      model: binding.model,
-      systemPrompt: liaoran.botConfig?.systemPrompt ?? undefined,
-      responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
-    });
-
-    return c.json(
-      {
-        taskId,
-        agentTaskId: result.taskId,
-        liaoranId: liaoran.id,
-        liaoranName: liaoran.name,
-      },
-      201,
-    );
-  }),
-);
-
-// List Clarify runs launched against this task (kind="gtd-task-triage").
-tasksRouter.get("/:taskId/clarify-history", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const taskId = c.req.param("taskId");
-    const rows = await agentReviewService.listAgentRunHistoryForTask(db, taskId);
-    return c.json(rows);
   }),
 );

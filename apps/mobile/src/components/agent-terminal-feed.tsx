@@ -96,7 +96,7 @@ function LogRow({ entry }: { entry: ActivityLogEntry }) {
         <View className="flex-row items-baseline gap-2 mt-1">
           <Timestamp ts={ts} />
           <Text className="text-warning-foreground text-[10px] font-medium tracking-wide">
-            {t("task.create.autoLiaoran.badge")}
+            {t("brand.agentName")}
           </Text>
         </View>
         <MessageBody

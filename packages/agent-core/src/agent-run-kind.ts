@@ -20,10 +20,6 @@ export interface AgentRunKindDef {
   /** Queueing this kind creates an agent_run bell notification. */
   notifyOnQueue: boolean;
   taskless: boolean;
-  /** Queueing this kind runs the assignee gates: the stale-pending
-   * sweep, agent-must-be-the-task's-assignee, and no-unfinished-
-   * sub-tasks. Ungated kinds (triage, chat) may target any task. */
-  assigneeGated: boolean;
   /** Whether a TASKLESS run of this kind flips back to pending after a
    * restart interrupted it (vs failing). Named narrowly on purpose:
    * task-bound runs always requeue regardless of this flag. */
@@ -51,7 +47,6 @@ export const KIND_REGISTRY = {
   execution: {
     notifyOnQueue: false,
     taskless: false,
-    assigneeGated: true,
     resumeTasklessOnRestart: false,
     parkOnQuestion: true,
     defaultTitle: "Task execution",
@@ -72,7 +67,6 @@ export const KIND_REGISTRY = {
   chat: {
     notifyOnQueue: false,
     taskless: false,
-    assigneeGated: false,
     resumeTasklessOnRestart: false,
     parkOnQuestion: false,
     defaultTitle: "Chat",
@@ -97,7 +91,6 @@ export const KIND_REGISTRY = {
   "agent-chat": {
     notifyOnQueue: false,
     taskless: true,
-    assigneeGated: false,
     resumeTasklessOnRestart: false,
     parkOnQuestion: false,
     defaultTitle: "Direct chat",
@@ -116,7 +109,6 @@ export const KIND_REGISTRY = {
   "gtd-task-triage": {
     notifyOnQueue: true,
     taskless: false,
-    assigneeGated: false,
     resumeTasklessOnRestart: false,
     parkOnQuestion: true,
     defaultTitle: "Liaoran triage",
@@ -137,7 +129,6 @@ export const KIND_REGISTRY = {
   "gtd-inbox": {
     notifyOnQueue: true,
     taskless: true,
-    assigneeGated: false,
     resumeTasklessOnRestart: true,
     parkOnQuestion: false,
     defaultTitle: "Process my inbox",

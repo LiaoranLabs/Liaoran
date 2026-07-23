@@ -13,7 +13,7 @@ vi.mock("../src/lib/broadcast", () => ({
 
 vi.mock("../src/services/agent-review", () => ({
   ackAgentReview: vi.fn(),
-  listAgentRunHistoryForTask: vi.fn(),
+
 }));
 
 vi.mock("../src/services/task", () => ({

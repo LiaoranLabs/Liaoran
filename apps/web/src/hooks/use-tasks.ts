@@ -5,7 +5,6 @@ import {
   extractErrorMessage,
   refreshLocalData,
   updateLocalTask,
-  type ClarifyRow,
   type Task,
   type TaskQueryInput,
   type TaskRecurrence,
@@ -181,21 +180,6 @@ export const useCreateTask = () =>
     errorToast: "Couldn't create task.",
   });
 
-export interface ProcessInboxResult {
-  agentTaskId: string;
-  liaoranId: string;
-  liaoranName: string;
-}
-
-/** Dispatch a taskless Liaoran run to clarify the inbox. */
-export function useProcessInbox() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.post<ProcessInboxResult>("/inbox/process", {}),
-    onSuccess: () => refreshTaskCaches(qc, ["agent-tasks"]),
-  });
-}
-
 // ── Sample inbox seeder (W2 onboarding walkthrough) ─────
 
 export interface SampleInboxResult {
@@ -229,58 +213,6 @@ export function useHasSampleInbox() {
       const res = await api.get<{ exists: boolean }>("/inbox/sample/exists");
       return res?.exists ?? false;
     },
-  });
-}
-
-export interface AskAiResult {
-  taskId: string;
-  agentTaskId: string;
-  liaoranId: string;
-  liaoranName: string;
-}
-
-type AskAiVars =
-  | string
-  | {
-      taskId: string;
-      triggerCommentId?: string;
-    };
-
-function getAskAiTaskId(vars: AskAiVars): string {
-  return typeof vars === "string" ? vars : vars.taskId;
-}
-
-/** Ask Liaoran to triage a task. Liaoran is never assigned to the
- *  user's task; we queue a Liaoran run and it applies field updates back to the
- *  original. */
-export function useAskAI() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: AskAiVars) => {
-      const taskId = getAskAiTaskId(vars);
-      const triggerCommentId =
-        typeof vars === "string" ? undefined : vars.triggerCommentId;
-      return api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {
-        source: "task-detail",
-        ...(triggerCommentId ? { triggerCommentId } : {}),
-      });
-    },
-    onSuccess: (_data, vars) => {
-      const taskId = getAskAiTaskId(vars);
-      refreshTaskCaches(qc, ["clarify-history", taskId]);
-    },
-  });
-}
-
-// Clarify runs that have been launched against a given user task via Ask AI.
-// Mutations and agent events invalidate this key; plain task updates should
-// not refetch run history.
-export function useClarifyHistoryForTask(taskId: string | null | undefined) {
-  return useQuery({
-    queryKey: ["clarify-history", taskId],
-    queryFn: () => api.get<ClarifyRow[]>(`/tasks/${taskId}/clarify-history`),
-    enabled: !!taskId,
-    staleTime: 30_000,
   });
 }
 

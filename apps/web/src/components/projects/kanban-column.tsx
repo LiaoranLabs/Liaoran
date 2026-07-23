@@ -6,10 +6,8 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import { Archive, ArchiveRestore, GripVertical, Pencil, Plus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useCreateTask } from "@/hooks/use-tasks";
 import {
   useArchiveSection,
@@ -58,7 +56,6 @@ export function KanbanColumn({
   const handleRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
-  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState(column.title);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -88,7 +85,6 @@ export function KanbanColumn({
   });
 
   const createTask = useCreateTask();
-  const autoLiaoranQueue = useAutoLiaoran();
   const archiveSection = useArchiveSection();
   const unarchiveSection = useUnarchiveSection();
   const isArchived = !!column.section?.archivedAt;
@@ -96,24 +92,13 @@ export function KanbanColumn({
   const parsedDraft = useMemo(() => parseTaskInput(draft), [draft]);
   const canCreateTask = parsedDraft.title.trim().length > 0;
 
-  async function maybeQueueAutoLiaoran(taskId: string) {
-    if (!autoLiaoran) return;
-    try {
-      await autoLiaoranQueue.mutateAsync(taskId);
-    } catch {
-      // Non-blocking: the hook already shows localized failure copy.
-    }
-  }
-
   async function commitNewTask() {
     const parsed = parseTaskInput(draft);
     const title = parsed.title.trim();
     if (!title) {
       setAdding(false);
-      setAutoLiaoran(false);
       return;
     }
-    const shouldAutoLiaoran = autoLiaoran;
     // flushSync forces React to render the input-close BEFORE
     // createTask.mutate fires. Without it, React 19's concurrent
     // renderer can batch the setState calls behind the local-db change
@@ -123,7 +108,6 @@ export function KanbanColumn({
     // and the new card takes its place.
     flushSync(() => {
       setDraft("");
-      setAutoLiaoran(false);
       setAdding(false);
     });
     try {
@@ -156,9 +140,6 @@ export function KanbanColumn({
             ? syncTaskLabels(task.id, parsed.contextNames, "context")
             : Promise.resolve(),
         ]);
-      }
-      if (shouldAutoLiaoran && task?.id) {
-        await maybeQueueAutoLiaoran(task.id);
       }
     } catch {
       // Non-blocking: useCreateTask already shows localized failure copy.
@@ -375,7 +356,6 @@ export function KanbanColumn({
                 } else if (e.key === "Escape") {
                   e.preventDefault();
                   setDraft("");
-                  setAutoLiaoran(false);
                   setAdding(false);
                 }
               }}
@@ -383,23 +363,18 @@ export function KanbanColumn({
               className="h-8 text-sm"
             />
             <div className="flex gap-2">
-              <AutoLiaoranSubmitButton
-                label={t("kanban.addTask")}
-                pressed={autoLiaoran}
-                onPressedChange={setAutoLiaoran}
+              <Button
+                size="sm"
                 onClick={() => void commitNewTask()}
-                disabled={
-                  !canCreateTask ||
-                  createTask.isPending ||
-                  autoLiaoranQueue.isPending
-                }
-              />
+                disabled={!canCreateTask || createTask.isPending}
+              >
+                {t("kanban.addTask")}
+              </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => {
                   setDraft("");
-                  setAutoLiaoran(false);
                   setAdding(false);
                 }}
               >

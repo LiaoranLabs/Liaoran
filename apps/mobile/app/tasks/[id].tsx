@@ -9,12 +9,11 @@ import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
-import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { Check, ChevronDown, Pencil, X } from "lucide-react-native";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { ChevronDown, Pencil, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Keyboard,
   Pressable,
   StyleSheet,
@@ -47,7 +46,6 @@ import {
   AgentActivityBanner,
   TaskAutomationLine,
 } from "../../src/components/task-agent-section";
-import { LiaoranLogoIcon } from "../../src/components/auto-liaoran-badge";
 import {
   TaskAttachmentPickerChip,
   TaskAttachmentsSection,
@@ -55,12 +53,9 @@ import {
 } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
-import { useAgentTasks } from "../../src/lib/use-agents";
-import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
 import { useI18n } from "../../src/lib/i18n";
 import { localFirstClient } from "../../src/lib/local-first";
 import { safeBack } from "../../src/lib/navigation";
-import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 import { getMutedPlaceholderTextColor } from "../../src/styles/themes/placeholders";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
@@ -409,7 +404,6 @@ export default function TaskDetail() {
           <Pressable onPress={handleClose} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
-          <TaskDetailLiaoranButton task={task} />
         </View>
 
         <KeyboardAwareScrollView
@@ -657,67 +651,6 @@ export default function TaskDetail() {
           onClose={() => setStatusSheetOpen(false)}
         />
     </SafeAreaView>
-  );
-}
-
-function TaskDetailLiaoranButton({ task }: { task: Task }) {
-  const ask = useTaskDetailLiaoran();
-  const autoLiaoranCopy = useAutoLiaoranCopy();
-  const { data: rows = [] } = useAgentTasks(task.id);
-  const label = autoLiaoranCopy.badge;
-  const activeRun = rows.find(
-    (row) =>
-      row.kind === "gtd-task-triage" &&
-      (row.status === "pending" || row.status === "running"),
-  );
-  const busy = ask.isPending || !!activeRun;
-  const active = busy;
-
-  async function handlePress() {
-    if (activeRun) {
-      router.push({
-        pathname: "/agents/tasks/[agentTaskId]/terminal",
-        params: { agentTaskId: activeRun.id },
-      });
-      return;
-    }
-    if (ask.isPending) return;
-    try {
-      await ask.mutateAsync(task.id);
-    } catch (err) {
-      Alert.alert(
-        label,
-        err instanceof Error ? err.message : autoLiaoranCopy.detailFailed,
-      );
-    }
-  }
-
-  return (
-    <Pressable
-      onPress={handlePress}
-      disabled={ask.isPending}
-      accessibilityRole="button"
-      accessibilityState={{ busy: ask.isPending, selected: active }}
-      accessibilityLabel={autoLiaoranCopy.detailA11y}
-      hitSlop={8}
-      className={
-        active
-          ? "relative h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary bg-primary active:opacity-80"
-          : "relative h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-card active:opacity-80"
-      }
-      style={{ opacity: ask.isPending ? 0.6 : 1 }}
-    >
-      {busy ? (
-        <ActivityIndicator size="small" color="white" />
-      ) : (
-        <LiaoranLogoIcon disabled={ask.isPending} pressed={active} size={15} />
-      )}
-      {active && (
-        <View className="absolute bottom-0 right-0 size-3 items-center justify-center rounded-full bg-primary-foreground">
-          <UiIcon as={Check} className="text-primary" size={8} />
-        </View>
-      )}
-    </Pressable>
   );
 }
 

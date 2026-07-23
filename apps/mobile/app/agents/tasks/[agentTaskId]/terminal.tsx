@@ -126,7 +126,7 @@ function AgentTerminal({
 
   const agentDisplayName =
     localizeDefaultAgentName(row?.agentName, t("brand.agentName")) ??
-    t("task.create.autoLiaoran.badge");
+    t("brand.agentName");
   const messages = (chat?.messages ?? EMPTY_MESSAGES) as UIMessage[];
   const isStreaming =
     chat?.status === "streaming" || chat?.status === "submitted";

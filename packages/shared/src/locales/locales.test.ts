@@ -22,14 +22,6 @@ test("Simplified Chinese product and persona copy uses the Chinese brand", () =>
     "inbox.sample.kicker",
     "inbox.sample.description",
     "inbox.sample.cleared",
-    "task.detail.askAi.fallbackName",
-    "task.detail.liaoranSetup.title",
-    "task.detail.liaoranSetup.description",
-    "task.detail.liaoranSetup.createTitle",
-    "task.detail.liaoranSetup.createDescription",
-    "task.detail.liaoranSetup.createCta",
-    "task.detail.liaoranSetup.selectDescription",
-    "task.detail.liaoranSetup.selectCta",
     "task.liaoran.diff.label",
     "task.detail.liaoran.banner",
     "task.detail.liaoran.reviewReady",
@@ -47,27 +39,14 @@ test("notification bell title stays generic", () => {
   assert.equal(translate("zh-CN", "liaoran.bell.title"), "通知");
 });
 
-test("shared locales expose Auto Liaoran copy for web and mobile", () => {
-  assert.equal(translate("en", "task.create.autoLiaoran.badge"), "Liaoran");
-  assert.equal(translate("zh-CN", "task.create.autoLiaoran.badge"), "了然");
-  assert.equal(
-    translate("en", "task.detail.askAi.title"),
-    "Ask Liaoran to organize this task",
-  );
-  assert.equal(
-    translate("zh-CN", "task.detail.askAi.title"),
-    "让了然帮你整理这个任务",
-  );
-  assert.equal(
-    translate("zh-CN", "task.detail.askAi.failed"),
-    "了然未能启动",
-  );
+test("shared locales expose the agent review copy for web and mobile", () => {
   assert.equal(
     translate("en", "task.detail.liaoran.reviewReady"),
     "Liaoran finished. Review the changes.",
   );
   assert.equal(
     translate("zh-CN", "task.detail.liaoran.reviewReady"),
+
     "了然已完成，请复核变更。",
   );
   assert.equal(translate("en", "task.list.reviewReady"), "Review");

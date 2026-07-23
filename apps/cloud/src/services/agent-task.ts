@@ -422,39 +422,6 @@ export async function loadCompletedDependencyContext(
 }
 
 /**
- * List agent runs that were launched against the given user task via the
- * Ask-AI flow. Clarify runs point directly at the target task through
- * agent_tasks.task_id and carry kind="gtd-task-triage"; no internal task row is
- * created.
- */
-export async function listAgentRunHistoryForTask(db: Db, parentTaskId: string) {
-  return db
-    .select({
-      id: schema.agentTasks.id,
-      agentId: schema.agentTasks.agentId,
-      taskId: schema.agentTasks.taskId,
-      triggerCommentId: schema.agentTasks.triggerCommentId,
-      status: schema.agentTasks.status,
-      summary: schema.agentTasks.summary,
-      error: schema.agentTasks.error,
-      startedAt: schema.agentTasks.startedAt,
-      completedAt: schema.agentTasks.completedAt,
-      createdAt: schema.agentTasks.createdAt,
-      targetTaskTitle: schema.tasks.title,
-    })
-    .from(schema.agentTasks)
-    .leftJoin(schema.tasks, eq(schema.agentTasks.taskId, schema.tasks.id))
-    .where(
-      and(
-        eq(schema.agentTasks.taskId, parentTaskId),
-        eq(schema.agentTasks.kind, "gtd-task-triage"),
-      ),
-    )
-    .orderBy(desc(schema.agentTasks.createdAt))
-    .limit(20);
-}
-
-/**
  * Load all tasks for a project as a simple board-like state list.
  */
 export async function loadBoardState(

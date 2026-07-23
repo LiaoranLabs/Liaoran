@@ -39,7 +39,6 @@ const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
       "agent-tasks",
       "agent-task",
       "liaoran",
-      "clarify-history",
       "notifications",
       "review",
     ],

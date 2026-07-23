@@ -27,7 +27,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
 import {
   DND_PROVIDER_PLUGINS,
@@ -41,7 +40,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useProjects } from "@/hooks/use-projects";
 import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks";
@@ -624,18 +622,7 @@ function QuickAddRow({
 }: QuickAddRowProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const autoLiaoranQueue = useAutoLiaoran();
-  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const createTask = useCreateTask();
-
-  async function maybeQueueAutoLiaoran(taskId: string) {
-    if (!autoLiaoran) return;
-    try {
-      await autoLiaoranQueue.mutateAsync(taskId);
-    } catch {
-      // Non-blocking: the hook already shows localized failure copy.
-    }
-  }
 
   async function submit() {
     const title = draft.trim();
@@ -655,9 +642,7 @@ function QuickAddRow({
         0,
       ).toISOString(),
     });
-    if (task?.id) await maybeQueueAutoLiaoran(task.id);
     setDraft("");
-    setAutoLiaoran(false);
     setOpen(false);
   }
 
@@ -686,7 +671,6 @@ function QuickAddRow({
           } else if (e.key === "Escape") {
             e.preventDefault();
             setDraft("");
-            setAutoLiaoran(false);
             setOpen(false);
           }
         }}
@@ -694,21 +678,18 @@ function QuickAddRow({
         className="h-8 rounded-md border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
       />
       <div className="flex gap-2">
-        <AutoLiaoranSubmitButton
-          label={addLabel}
-          pressed={autoLiaoran}
-          onPressedChange={setAutoLiaoran}
+        <Button
+          size="sm"
           onClick={() => void submit()}
-          disabled={
-            !draft.trim() || createTask.isPending || autoLiaoranQueue.isPending
-          }
-        />
+          disabled={!draft.trim() || createTask.isPending}
+        >
+          {addLabel}
+        </Button>
         <Button
           size="sm"
           variant="ghost"
           onClick={() => {
             setDraft("");
-            setAutoLiaoran(false);
             setOpen(false);
           }}
         >

@@ -2,7 +2,6 @@ import type { Task, TaskPriority } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { FileText, Paperclip, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +15,6 @@ import type { TaskRecurrence } from "@liaoran/shared";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MetaChipStrip } from "@/components/task/meta-chip-strip";
-import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { syncTaskLabels } from "@/lib/task-labels";
 import { useProjects } from "@/hooks/use-projects";
 import { useCreateTask, useUploadTaskAttachments } from "@/hooks/use-tasks";
@@ -74,11 +72,9 @@ export function TaskCreateDialog() {
 
   const create = useCreateTask();
   const uploadAttachments = useUploadTaskAttachments();
-  const autoLiaoranQueue = useAutoLiaoran();
   const { data: projects = [] } = useProjects();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState<Date | null>(null);
@@ -181,24 +177,11 @@ export function TaskCreateDialog() {
     setLabelNames([]);
     setContexts([]);
     setAttachments([]);
-    setAutoLiaoran(false);
     setError(null);
   }, [open]);
 
-  const submitting =
-    create.isPending ||
-    uploadAttachments.isPending ||
-    autoLiaoranQueue.isPending;
+  const submitting = create.isPending || uploadAttachments.isPending;
   const canSubmit = parsed.title.trim().length > 0 && !submitting;
-
-  async function maybeQueueAutoLiaoran(taskId: string) {
-    if (!autoLiaoran) return;
-    try {
-      await autoLiaoranQueue.mutateAsync(taskId);
-    } catch {
-      // Non-blocking: the hook already shows localized failure copy.
-    }
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -251,7 +234,6 @@ export function TaskCreateDialog() {
         }
       }
       if (task?.id) {
-        await maybeQueueAutoLiaoran(task.id);
         requestTaskListFocus(task.id);
       }
       close();
@@ -382,13 +364,9 @@ export function TaskCreateDialog() {
             >
               {t("common.cancel")}
             </Button>
-            <AutoLiaoranSubmitButton
-              type="submit"
-              label={t("quickAdd.submit")}
-              pressed={autoLiaoran}
-              onPressedChange={setAutoLiaoran}
-              disabled={!canSubmit}
-            />
+            <Button type="submit" disabled={!canSubmit}>
+              {t("quickAdd.submit")}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

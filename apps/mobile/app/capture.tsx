@@ -37,12 +37,9 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AutoLiaoranBadge } from "../src/components/auto-liaoran-badge";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
-import { useAutoLiaoranCopy } from "../src/lib/auto-liaoran-copy";
-import { useAutoLiaoran } from "../src/lib/use-auto-liaoran";
 import { useI18n } from "../src/lib/i18n";
 import { localFirstClient } from "../src/lib/local-first";
 import { safeBack } from "../src/lib/navigation";
@@ -252,9 +249,6 @@ export default function CaptureRoute() {
     [],
   );
 
-  const autoLiaoranQueue = useAutoLiaoran();
-  const autoLiaoranCopy = useAutoLiaoranCopy();
-  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const uploadAttachments = useUploadTaskAttachments();
 
   useEffect(() => {
@@ -346,11 +340,9 @@ export default function CaptureRoute() {
     const title = parsed.title.trim();
     if (!title) return;
     submittingRef.current = true;
-    const shouldAutoLiaoran = autoLiaoran;
 
     const id = randomUUID();
     safeBack(fallbackRoute);
-    setAutoLiaoran(false);
 
     const capturedLabelNames = [...labelNames];
     const capturedContexts = [...contexts];
@@ -385,14 +377,6 @@ export default function CaptureRoute() {
             taskId: id,
             assets: capturedAttachments,
           });
-        }
-
-        if (shouldAutoLiaoran) {
-          try {
-            await autoLiaoranQueue.mutateAsync(id);
-          } catch {
-            Alert.alert(autoLiaoranCopy.badge, autoLiaoranCopy.failed);
-          }
         }
       } catch (err) {
         Alert.alert(
@@ -435,11 +419,6 @@ export default function CaptureRoute() {
             </Text>
           </View>
           <View className="flex-row items-center justify-end gap-2">
-            <AutoLiaoranBadge
-              pressed={autoLiaoran}
-              onPressedChange={setAutoLiaoran}
-              size="compact"
-            />
             <Pressable
               onPress={handleSave}
               disabled={!canSave}

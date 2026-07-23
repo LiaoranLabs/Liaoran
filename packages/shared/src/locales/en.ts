@@ -756,29 +756,6 @@ export const en: TranslationDictionary = {
   "terminal.llmIO.compaction": "Compaction",
   "terminal.llmIO.contentEmpty": "(empty)",
 
-  "task.detail.askAi.title": "Ask Liaoran to organize this task",
-  "task.detail.askAi.cta": "Liaoran",
-  "task.detail.askAi.fallbackName": "Liaoran",
-  "task.detail.askAi.description":
-    "Ask Liaoran to shape this into a clear next step and suggest the right details.",
-  "task.detail.askAi.liaoranUnbound": "Server AI provider unavailable",
-  "task.detail.askAi.noLiaoran": "Set up Liaoran to help with this task.",
-  "task.detail.askAi.notBound": "The server AI provider is unavailable. Contact the deployment administrator.",
-  "task.detail.askAi.alreadyActive": "An agent run is already pending or running for this task.",
-  "task.detail.askAi.failed": "Liaoran could not start",
-  "task.detail.liaoranSetup.title": "Set up Liaoran",
-  "task.detail.liaoranSetup.description":
-    "This workspace has no Liaoran agent for task clarification yet. Create one from the GTD preset or mark an existing agent as Liaoran.",
-  "task.detail.liaoranSetup.createTitle": "Create a new Liaoran",
-  "task.detail.liaoranSetup.createDescription":
-    "Adds the Liaoran preset. Provider and model are supplied by the deployment.",
-  "task.detail.liaoranSetup.createCta": "Create Liaoran",
-  "task.detail.liaoranSetup.selectTitle": "Use an existing agent",
-  "task.detail.liaoranSetup.selectDescription":
-    "Convert an existing agent to the Liaoran persona for this workspace.",
-  "task.detail.liaoranSetup.selectCta": "Use as Liaoran",
-  "task.detail.liaoranSetup.advancedCta": "Open full agent form",
-
   "command.placeholder": "Search tasks, projects, or jump to…",
   "command.empty": "No matches.",
   "command.section.actions": "Actions",
@@ -881,11 +858,6 @@ export const en: TranslationDictionary = {
   "quickAdd.labelsEmpty": "No labels yet — create one from any task's detail view.",
   "quickAdd.submit": "Add task",
   "quickAdd.error": "Couldn't create task. Try again.",
-  "task.create.autoLiaoran.badge": "Liaoran",
-  "task.create.autoLiaoran.tooltip": "Let Liaoran organize after create",
-  "task.create.autoLiaoran.a11y": "Ask Liaoran to organize this task after create",
-  "task.create.autoLiaoran.queued": "Liaoran is organizing this task",
-  "task.create.autoLiaoran.failed": "Task saved, but Liaoran could not start",
   "task.energy.low": "Low",
   "task.energy.medium": "Medium",
   "task.energy.high": "High",
