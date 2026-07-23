@@ -43,24 +43,71 @@ export const SYNC_ENTITY_NAMES = Object.keys(SYNC_ENTITY_TABLES) as [
 
 const NullableFlagSchema = z.union([z.literal(0), z.literal(1)]).nullable();
 
+// Rows serialized into sync_ops / stored entity states before an
+// additive migration lack the newly added columns entirely. An absent
+// column reads as NULL in SQL, so absent nullable properties are filled
+// with null before validation — derived from the same Drizzle metadata,
+// never hand-listed per column. NOT NULL columns stay required and
+// unknown keys stay rejected: those absences/extras are genuine bugs,
+// not schema evolution.
+function fillAbsentNullableColumns<Schema extends z.ZodType>(
+  table: SQLiteTable,
+  schema: Schema,
+) {
+  const nullableProperties = Object.entries(getTableColumns(table))
+    .filter(([, column]) => !column.notNull)
+    .map(([property]) => property);
+  return z.preprocess((value) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return value;
+    }
+    const row = value as Record<string, unknown>;
+    let patched = row;
+    for (const property of nullableProperties) {
+      if (property in row) continue;
+      if (patched === row) patched = { ...row };
+      patched[property] = null;
+    }
+    return patched;
+  }, schema);
+}
+
 // createSelectSchema derives field names, required fields, nullability, scalar
 // types, and text enums from Drizzle. The four integer flags need refinements
 // because Drizzle's `$type<0 | 1>()` is intentionally compile-time only.
 export const SYNC_ENTITY_ROW_SCHEMAS = {
-  projects: createSelectSchema(projects, {
-    isSequential: NullableFlagSchema,
-    isFocused: NullableFlagSchema,
-  }).strict(),
-  sections: createSelectSchema(sections, {
-    isCollapsed: NullableFlagSchema,
-  }).strict(),
-  tasks: createSelectSchema(tasks, {
-    isFocusedToday: NullableFlagSchema,
-  }).strict(),
-  labels: createSelectSchema(labels).strict(),
-  task_labels: createSelectSchema(taskLabels).strict(),
-  comments: createSelectSchema(comments).strict(),
-  notifications: createSelectSchema(notifications).strict(),
+  projects: fillAbsentNullableColumns(
+    projects,
+    createSelectSchema(projects, {
+      isSequential: NullableFlagSchema,
+      isFocused: NullableFlagSchema,
+    }).strict(),
+  ),
+  sections: fillAbsentNullableColumns(
+    sections,
+    createSelectSchema(sections, {
+      isCollapsed: NullableFlagSchema,
+    }).strict(),
+  ),
+  tasks: fillAbsentNullableColumns(
+    tasks,
+    createSelectSchema(tasks, {
+      isFocusedToday: NullableFlagSchema,
+    }).strict(),
+  ),
+  labels: fillAbsentNullableColumns(labels, createSelectSchema(labels).strict()),
+  task_labels: fillAbsentNullableColumns(
+    taskLabels,
+    createSelectSchema(taskLabels).strict(),
+  ),
+  comments: fillAbsentNullableColumns(
+    comments,
+    createSelectSchema(comments).strict(),
+  ),
+  notifications: fillAbsentNullableColumns(
+    notifications,
+    createSelectSchema(notifications).strict(),
+  ),
 } satisfies {
   [E in SyncEntityName]: z.ZodType<SyncEntityRow<E>>;
 };

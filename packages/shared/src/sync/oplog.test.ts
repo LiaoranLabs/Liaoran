@@ -57,10 +57,23 @@ test("strict relational row schemas preserve the complete canonical row", () => 
       .success,
     false,
   );
-  const { description: _description, ...incomplete } = row;
+  // NOT NULL columns must be present — their absence is corruption, not
+  // schema evolution.
+  const { name: _name, ...missingRequired } = row;
   assert.equal(
-    SYNC_ENTITY_ROW_SCHEMAS.projects.safeParse(incomplete).success,
+    SYNC_ENTITY_ROW_SCHEMAS.projects.safeParse(missingRequired).success,
     false,
+  );
+});
+
+test("rows persisted before an additive migration read absent nullable columns as null", () => {
+  // Regression: sync_ops rows serialized before the trigger_spec
+  // migration have no `trigger` key at all; pulls must not reject them.
+  const row = projectRow();
+  const { description: _description, ...preMigration } = row;
+  assert.deepEqual(
+    SYNC_ENTITY_ROW_SCHEMAS.projects.parse(preMigration),
+    row,
   );
 });
 
