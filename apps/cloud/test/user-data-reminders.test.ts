@@ -418,9 +418,9 @@ describe("UserData task reminders", () => {
     expect(recheckIndex).toBeGreaterThan(-1);
     expect(dispatchIndex).toBeGreaterThan(recheckIndex);
     expect(createNotificationCallIndex).toBeGreaterThan(dispatchIndex);
-    expect(userOpLogSource).toContain("AGENT_AUTO_RUN_DAILY_LIMIT");
+    expect(userOpLogSource).toContain("agentAutoRunsPerDay");
     // Dispatch failures must never take the reminder down with them.
-    expect(userOpLogSource).toContain("scheduled agent dispatch failed");
+    expect(userOpLogSource).toContain("auto agent dispatch failed");
   });
 
   it("schedules a date-only due at the day's local midnight when the task has an assignee", async () => {

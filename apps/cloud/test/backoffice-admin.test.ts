@@ -23,6 +23,7 @@ const BILLING_ENV = {
   BILLING_PLAN_QUOTAS_JSON: JSON.stringify({
     free: {
       aiCredits: 0.1,
+      agentAutoRunsPerDay: 5,
       workspaceBytes: 1000,
       maxFileBytes: 10,
       maxTasks: 1,
@@ -36,6 +37,7 @@ const BILLING_ENV = {
     },
     pro: {
       aiCredits: 3,
+      agentAutoRunsPerDay: 50,
       workspaceBytes: 3000,
       maxFileBytes: 30,
       maxTasks: null,
@@ -49,6 +51,7 @@ const BILLING_ENV = {
     },
     max: {
       aiCredits: 15,
+      agentAutoRunsPerDay: 500,
       workspaceBytes: 15000,
       maxFileBytes: 150,
       maxTasks: null,

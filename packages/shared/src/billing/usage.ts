@@ -23,6 +23,9 @@ export const BillingPlanQuotaSchema = z.object({
   aiCredits: BillingCreditAmountSchema,
   workspaceBytes: z.number().int().nonnegative(),
   maxFileBytes: z.number().int().nonnegative(),
+  /** Daily cap on runs agents start without a human in the loop
+   * (scheduled runs, task-created automations). null = unlimited. */
+  agentAutoRunsPerDay: z.number().int().nonnegative().nullable(),
 });
 export type BillingPlanQuota = z.infer<typeof BillingPlanQuotaSchema>;
 

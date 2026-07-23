@@ -6,12 +6,14 @@
  * route layer takes care of broadcasts.
  */
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
 import {
   nextDueFromRecurrence,
   supersededOrderScopeKeys,
   TaskRecurrenceSchema,
+  TaskTriggerSchema,
   type TaskRecurrence,
+  type TaskTrigger,
 } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 import { toIsoOrNull } from "../lib/dates";
@@ -48,12 +50,13 @@ export interface CreateTaskParams {
 // shows None, calendar projection no-ops. Apply on every read site.
 type WireTaskRow<R> = Omit<
   R,
-  "recurrence" | "attachments" | "orderNums" | "isFocusedToday"
+  "recurrence" | "attachments" | "orderNums" | "isFocusedToday" | "trigger"
 > & {
   recurrence: TaskRecurrence | null;
   attachments: unknown[] | null;
   orderNums: Record<string, number> | null;
   isFocusedToday: boolean | null;
+  trigger: TaskTrigger | null;
 };
 function parseRecurrenceForWire(
   raw: unknown,
@@ -62,6 +65,16 @@ function parseRecurrenceForWire(
   try {
     const parsed = JSON.parse(raw);
     return TaskRecurrenceSchema.parse(parsed);
+  } catch {
+    return null;
+  }
+}
+
+// Trigger parse mirrors recurrence: DB stores JSON.stringify(TaskTrigger).
+function parseTriggerForWire(raw: unknown): TaskTrigger | null {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  try {
+    return TaskTriggerSchema.parse(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -136,6 +149,7 @@ function toWireTask<
   return {
     ...row,
     recurrence: parseRecurrenceForWire(row.recurrence),
+    trigger: parseTriggerForWire((row as { trigger?: unknown }).trigger),
     attachments: parseAttachmentsForWire(row.attachments),
     orderNums: parseOrderNumsForWire(row.orderNums),
     // SQLite stores the flag as INTEGER 0/1 — clients validate the
@@ -319,6 +333,61 @@ export async function getTask(db: Db, id: string) {
   const { listLabelsForTasks } = await import("./label");
   const labelsByTaskId = await listLabelsForTasks(db, [id]);
   return { ...toWireTask(row), labels: labelsByTaskId.get(id) ?? [] };
+}
+
+/** Automation-rule statuses that switch the rule OFF. Reactivating a
+ * rule = moving its task back to an active status. */
+const AUTOMATION_DISABLED_STATUSES = ["someday", "archived", "done"];
+
+export interface TaskAutomation {
+  id: string;
+  title: string;
+  description: string | null;
+  assigneeId: string;
+  trigger: TaskTrigger;
+}
+
+/**
+ * Enabled automation rules: tasks holding a trigger, in an active
+ * status, assigned to an agent (the rule's executor — an unassigned
+ * rule is inert by design, which is also what makes imported rules
+ * safe until the importer picks their own agent). Ordered by creation
+ * so first-created wins when several rules match one task. Rows whose
+ * trigger JSON fails validation are skipped, not fatal.
+ */
+export async function listTaskAutomations(db: Db): Promise<TaskAutomation[]> {
+  const rows = await db
+    .select({
+      id: schema.tasks.id,
+      title: schema.tasks.title,
+      description: schema.tasks.description,
+      assigneeId: schema.tasks.assigneeId,
+      trigger: schema.tasks.trigger,
+      createdAt: schema.tasks.createdAt,
+    })
+    .from(schema.tasks)
+    .where(
+      and(
+        isNotNull(schema.tasks.trigger),
+        isNotNull(schema.tasks.assigneeId),
+        isNull(schema.tasks.deletedAt),
+        notInArray(schema.tasks.status, AUTOMATION_DISABLED_STATUSES),
+      ),
+    )
+    .orderBy(asc(schema.tasks.createdAt), asc(schema.tasks.id));
+  return rows.flatMap((row) => {
+    const trigger = parseTriggerForWire(row.trigger);
+    if (!trigger || !row.assigneeId) return [];
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        description: row.description ?? null,
+        assigneeId: row.assigneeId,
+        trigger,
+      },
+    ];
+  });
 }
 
 export interface ListTasksParams {

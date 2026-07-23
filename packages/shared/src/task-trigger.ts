@@ -70,10 +70,12 @@ export function matchesTriggerCondition(
 
 /**
  * Whether a newly created task may set off `task.created` automations.
- * Agent-created tasks (kind !== "user") never trigger — prevents
- * automation → agent → task → automation recursion. Tasks that
- * themselves hold a trigger are excluded too, so importing/creating an
- * automation can't cascade into other automations.
+ * Tasks that themselves hold a trigger are excluded, so importing or
+ * creating an automation rule can't cascade into other rules. The kind
+ * check guards future non-user task kinds; today the real
+ * automation → agent → task → automation recursion brake is that only
+ * client-pushed creations emit the created event — server-born tasks
+ * (agent tools) never do (see EntityPushExecution.createdTaskIds).
  */
 export function taskCanTriggerAutomations(
   task: Pick<Task, "kind" | "trigger">,

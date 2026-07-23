@@ -30,6 +30,7 @@ const ZERO_QUOTA: BillingPlanQuota = {
   aiCredits: 0,
   workspaceBytes: 0,
   maxFileBytes: 0,
+  agentAutoRunsPerDay: 0,
 };
 
 export const PLAN_RANK: Record<BillingPlan, number> = {

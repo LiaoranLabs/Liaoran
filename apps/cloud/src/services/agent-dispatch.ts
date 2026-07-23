@@ -41,6 +41,30 @@ export function commentTriggeredBrief(params: {
   return `${lead}:\n\n<user_comment>\n${quoted}\n</user_comment>\n\nRespond via task_comment; earlier context is available through task_view.${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
+const BRIEF_RULE_MAX_CHARS = 4000;
+
+/** Brief for an automation-triggered dispatch: a newly created task
+ * matched a user-defined trigger rule, and the rule task's title +
+ * description ARE the standing instructions for handling it. */
+export function automationTriggeredBrief(params: {
+  taskId: string;
+  ruleTitle: string;
+  ruleInstructions: string | null;
+}): string {
+  const lead =
+    `Task ${params.taskId} was just created and matched your automation ` +
+    `rule "${params.ruleTitle}".`;
+  const instructions = params.ruleInstructions?.trim();
+  const quoted =
+    instructions && instructions.length > BRIEF_RULE_MAX_CHARS
+      ? `${instructions.slice(0, BRIEF_RULE_MAX_CHARS)}…`
+      : instructions;
+  const rule = quoted
+    ? `\n\nStanding instructions from the rule:\n\n<automation_rule>\n${quoted}\n</automation_rule>`
+    : "";
+  return `${lead}${rule}\n\nInspect the task with task_view, carry out the rule's intent on it, and record the outcome via task_update or task_comment.${BRIEF_WORKSPACE_SUFFIX}`;
+}
+
 export type AgentRunDispatchResult =
   | { ok: true; agentTaskId: string }
   | { ok: false; reason: string; message: string };

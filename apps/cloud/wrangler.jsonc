@@ -15,6 +15,7 @@
         "BILLING_PLAN_QUOTAS_JSON": {
             "free": {
                 "aiCredits": 1,
+                "agentAutoRunsPerDay": 5,
                 "workspaceBytes": "1GB",
                 "maxFileBytes": "10MB",
                 "maxTasks": 300,
@@ -28,6 +29,7 @@
             },
             "pro": {
                 "aiCredits": 10,
+                "agentAutoRunsPerDay": 50,
                 "workspaceBytes": "100GB",
                 "maxFileBytes": "100MB",
                 "maxTasks": null,
@@ -41,6 +43,7 @@
             },
             "max": {
                 "aiCredits": 20,
+                "agentAutoRunsPerDay": 500,
                 "workspaceBytes": "1TB",
                 "maxFileBytes": "100MB",
                 "maxTasks": null,

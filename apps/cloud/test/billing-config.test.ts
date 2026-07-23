@@ -13,19 +13,22 @@ import {
 } from "../src/lib/billing/config";
 
 const FREE_QUOTA = {
-  aiCredits: 0.1,
+  aiCredits: 1,
+  agentAutoRunsPerDay: 5,
   workspaceBytes: 1 * 1024 ** 3,
   maxFileBytes: 10_485_760,
 };
 
 const PRO_QUOTA = {
-  aiCredits: 3,
+  aiCredits: 10,
+  agentAutoRunsPerDay: 50,
   workspaceBytes: 100 * 1024 ** 3,
   maxFileBytes: 100 * 1024 ** 2,
 };
 
 const MAX_QUOTA = {
-  aiCredits: 15,
+  aiCredits: 20,
+  agentAutoRunsPerDay: 500,
   workspaceBytes: 1 * 1024 ** 4,
   maxFileBytes: 100 * 1024 ** 2,
 };
@@ -106,6 +109,21 @@ describe("billing config", () => {
     expect(quotas.free.maxFileBytes).toBe(10 * 1024 ** 2);
     expect(quotas.pro.maxFileBytes).toBe(500 * 1024 ** 3);
     expect(quotas.max.workspaceBytes).toBe(2 * 1024 ** 4);
+  });
+
+  it("defaults agentAutoRunsPerDay for configs predating the field", () => {
+    // Regression: a running deployment/dev server with the old var
+    // shape must keep serving billing reads, not 500 on every request.
+    const strip = ({ agentAutoRunsPerDay: _drop, ...rest }: typeof FREE_CONFIG) =>
+      rest;
+    const legacy = {
+      free: strip(FREE_CONFIG),
+      pro: strip(PRO_CONFIG),
+      max: strip(MAX_CONFIG),
+    };
+    const quotas = parsePlanQuotas(legacy);
+    expect(quotas.free.agentAutoRunsPerDay).toBe(150);
+    expect(quotas.max.agentAutoRunsPerDay).toBe(150);
   });
 
   it("rejects an unparseable size string", () => {

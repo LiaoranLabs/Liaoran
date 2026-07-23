@@ -6,6 +6,8 @@ import {
   REMINDER_DELIVERY_GRACE_MS,
   LOCAL_DB_SCHEMA_VERSION,
   SYNC_UPGRADE_REQUIRED_STATUS,
+  matchesTriggerCondition,
+  taskCanTriggerAutomations,
   type SyncEntityRef,
   type Task,
   type TaskReminderSource,
@@ -20,10 +22,15 @@ import {
 } from "./services/mobile-push";
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import {
+  automationTriggeredBrief,
   BRIEF_WORKSPACE_SUFFIX,
   commentTriggeredBrief,
   startAgentExecutionRun,
 } from "./services/agent-dispatch";
+import {
+  resolvePlanQuota,
+  resolveUserEntitlement,
+} from "./lib/billing/entitlements";
 import { listAgents } from "./services/agent";
 import { getComment } from "./services/comment";
 import { createTaskReminderNotification } from "./services/notification";
@@ -48,11 +55,7 @@ const REMINDER_SOURCES = ["dueDate"] as const;
 // the human hears about the task either way.
 const AGENT_AUTO_RUN_COUNT_PREFIX = "agentAutoRun:";
 const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
-// Sized for sub-daily interval recurrences (a 15-minute monitor is 96
-// runs/day; the tool floor MIN_RECURRENCE_INTERVAL_MINUTES bounds the
-// per-task rate). Billing remains the cost gate; this is the runaway
-// brake.
-const AGENT_AUTO_RUN_DAILY_LIMIT = 150;
+const AUTOMATION_DISPATCHED_PREFIX = "automationDispatched:";
 const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
@@ -267,7 +270,12 @@ export class UserData extends DurableObject<Env> {
    * reminder reconciliation, which is how reminders got lost before. */
   private async afterEntityWrite(
     userId: string,
-    execution: { head: number; published: number; changed: SyncEntityRef[] },
+    execution: {
+      head: number;
+      published: number;
+      changed: SyncEntityRef[];
+      createdTaskIds?: string[];
+    },
   ): Promise<void> {
     if (execution.published > 0) {
       this.fanoutSyncChanged(execution.head, execution.published);
@@ -289,6 +297,21 @@ export class UserData extends DurableObject<Env> {
             error: errorMessage(err),
           });
         }),
+      );
+    }
+    // task.created automations — same off-critical-path treatment.
+    // Only the client push path reports created ids, so server-born
+    // tasks (agent tools, sample seeding) never cascade into rules.
+    const createdTaskIds = execution.createdTaskIds ?? [];
+    if (createdTaskIds.length > 0) {
+      this.ctx.waitUntil(
+        this.dispatchTaskCreatedAutomations(userId, createdTaskIds).catch(
+          (err) => {
+            log.warn("user-data", "automation dispatch failed", {
+              error: errorMessage(err),
+            });
+          },
+        ),
       );
     }
   }
@@ -367,6 +390,77 @@ export class UserData extends DurableObject<Env> {
           taskId: comment.taskId,
           agentId: mentioned.id,
           reason: dispatch.reason,
+        });
+      }
+    }
+  }
+
+  /** A task freshly created by the user starts the first automation
+   * rule it matches. Rules are ordinary tasks holding a trigger spec
+   * and an agent assignee (the rule's executor); the matched rule's
+   * agent takes the new task over — assignee handover, mirroring
+   * mention dispatch — and runs briefed by the rule's title and
+   * description. The durable marker makes the one-shot created event
+   * replay-safe. */
+  private async dispatchTaskCreatedAutomations(
+    userId: string,
+    taskIds: readonly string[],
+  ): Promise<void> {
+    const db = this.createInternalUserDb(userId);
+    // Loaded lazily: most pushes create ordinary tasks in workspaces
+    // that have no automation rules at all.
+    let automations: taskService.TaskAutomation[] | null = null;
+
+    for (const taskId of taskIds) {
+      const markerKey = `${AUTOMATION_DISPATCHED_PREFIX}${taskId}`;
+      if (await this.ctx.storage.get(markerKey)) continue;
+      const task = await taskService.getTask(db, taskId);
+      if (!task) continue;
+      const candidate = {
+        kind: task.kind,
+        status: task.status,
+        projectId: task.projectId ?? null,
+        priority: task.priority ?? null,
+        dueDate: task.dueDate ?? null,
+        description: task.description ?? null,
+        labels: task.labels ?? [],
+        trigger: task.trigger ?? null,
+      } as Parameters<typeof matchesTriggerCondition>[0] &
+        Parameters<typeof taskCanTriggerAutomations>[0];
+      if (!taskCanTriggerAutomations(candidate)) continue;
+
+      automations ??= await taskService.listTaskAutomations(db);
+      const rule = automations.find(
+        (automation) =>
+          automation.id !== taskId &&
+          matchesTriggerCondition(candidate, automation.trigger.condition),
+      );
+      if (!rule) continue;
+
+      await this.ctx.storage.put(markerKey, true);
+      // The queue requires agent == task assignee; the rule claims the
+      // task explicitly, so make that true first (mention pattern).
+      if (task.assigneeId !== rule.assigneeId) {
+        await taskService.updateTask(db, taskId, {
+          assigneeId: rule.assigneeId,
+        });
+      }
+      const dispatched = await this.dispatchAutoAgentRun(db, userId, {
+        taskId,
+        agentId: rule.assigneeId,
+        now: new Date(),
+        context: "automation",
+        brief: automationTriggeredBrief({
+          taskId,
+          ruleTitle: rule.title,
+          ruleInstructions: rule.description,
+        }),
+      });
+      if (!dispatched) {
+        log.info("user-data", "automation dispatch declined", {
+          taskId,
+          ruleTaskId: rule.id,
+          agentId: rule.assigneeId,
         });
       }
     }
@@ -943,30 +1037,72 @@ export class UserData extends DurableObject<Env> {
       now: Date;
     },
   ): Promise<boolean> {
+    return this.dispatchAutoAgentRun(db, userId, {
+      taskId: params.taskId,
+      agentId: params.agentId,
+      now: params.now,
+      context: "scheduled",
+      brief: `Scheduled run: task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()}). Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining what is blocking it.${BRIEF_WORKSPACE_SUFFIX}`,
+    });
+  }
+
+  /** Cap-guarded autonomous dispatch shared by the scheduled reminder
+   * path and task-created automations: one per-UTC-day budget — the
+   * plan quota `agentAutoRunsPerDay` (null = unlimited) — covers every
+   * run agents start without a human in the loop. The cap is the
+   * runaway brake (sub-daily recurrences, bulk imports matching an
+   * automation); billing remains the cost gate. Returns true when a
+   * run was dispatched; false means declined — callers keep their own
+   * fallbacks. */
+  private async dispatchAutoAgentRun(
+    db: UserDb,
+    userId: string,
+    params: {
+      taskId: string;
+      agentId: string;
+      brief: string;
+      now: Date;
+      /** Which autonomous trigger asked for this run (log context). */
+      context: "scheduled" | "automation";
+    },
+  ): Promise<boolean> {
     try {
+      const entitlement = await resolveUserEntitlement(
+        this.env.liaoran_control,
+        userId,
+        params.now,
+      );
+      const limit = resolvePlanQuota(
+        this.env,
+        entitlement,
+      ).agentAutoRunsPerDay;
       const countKey = `${AGENT_AUTO_RUN_COUNT_PREFIX}${params.now.toISOString().slice(0, 10)}`;
       const count = (await this.ctx.storage.get<number>(countKey)) ?? 0;
-      if (count >= AGENT_AUTO_RUN_DAILY_LIMIT) {
+      if (limit !== null && count >= limit) {
         log.warn("user-data", "agent auto-run daily cap hit", {
+          context: params.context,
           taskId: params.taskId,
           agentId: params.agentId,
+          plan: entitlement.plan,
+          limit,
           count,
         });
         return false;
       }
 
-      // Double-dispatch safety: an alarm retry that re-fires this
-      // reminder hits queueAgentTaskForTask's one-active-run-per-task
-      // invariant and is declined, so no dispatchId plumbing is needed.
+      // Double-dispatch safety: a retry that re-fires the same trigger
+      // hits queueAgentTaskForTask's one-active-run-per-task invariant
+      // and is declined, so no dispatchId plumbing is needed.
       const result = await startAgentExecutionRun(this.env, db, {
         userId,
         agentId: params.agentId,
         taskId: params.taskId,
         triggerCommentId: null,
-        brief: `Scheduled run: task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()}). Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining what is blocking it.${BRIEF_WORKSPACE_SUFFIX}`,
+        brief: params.brief,
       });
       if (!result.ok) {
-        log.info("user-data", "scheduled agent dispatch declined", {
+        log.info("user-data", "auto agent dispatch declined", {
+          context: params.context,
           taskId: params.taskId,
           agentId: params.agentId,
           reason: result.reason,
@@ -984,7 +1120,8 @@ export class UserData extends DurableObject<Env> {
       }
       return true;
     } catch (err) {
-      log.warn("user-data", "scheduled agent dispatch failed", {
+      log.warn("user-data", "auto agent dispatch failed", {
+        context: params.context,
         taskId: params.taskId,
         agentId: params.agentId,
         error: errorMessage(err),

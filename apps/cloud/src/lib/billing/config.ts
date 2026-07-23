@@ -80,8 +80,25 @@ const ByteSizeSchema = z.union([
 ]);
 
 const BillingPlanConfigSchema = BillingPlanQuotaSchema
-  .omit({ workspaceBytes: true, maxFileBytes: true })
-  .extend({ workspaceBytes: ByteSizeSchema, maxFileBytes: ByteSizeSchema })
+  .omit({
+    workspaceBytes: true,
+    maxFileBytes: true,
+    agentAutoRunsPerDay: true,
+  })
+  .extend({
+    workspaceBytes: ByteSizeSchema,
+    maxFileBytes: ByteSizeSchema,
+    // Default (the old hard-coded cap) so configs predating the field
+    // parse instead of failing every billing read. Config-parse only —
+    // the quota-override schema must NOT default, or a partial override
+    // would silently reset the plan's configured cap.
+    agentAutoRunsPerDay: z
+      .number()
+      .int()
+      .nonnegative()
+      .nullable()
+      .default(150),
+  })
   .merge(BillingPlanFeaturesSchema)
   .strict();
 
@@ -117,6 +134,7 @@ function quotaFromPlanConfig(
     aiCredits: planConfig.aiCredits,
     workspaceBytes: planConfig.workspaceBytes,
     maxFileBytes: planConfig.maxFileBytes,
+    agentAutoRunsPerDay: planConfig.agentAutoRunsPerDay,
   };
 }
 
