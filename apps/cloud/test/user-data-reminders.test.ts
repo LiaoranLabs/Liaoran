@@ -680,6 +680,23 @@ describe("UserData task reminders", () => {
     expect(reminder?.triggerAt).toBe(due.toISOString());
   });
 
+  it("leaves an unassigned overdue recurring task anchored — the missed occurrence stays the human's overdue work", async () => {
+    const { db } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Human loop",
+      dueDate: new Date("2035-06-02T08:50:00.000Z"),
+      recurrence: { rule: "interval", intervalMinutes: 1, strategy: "fluid" },
+    });
+    // Touch it without assigning an agent — re-anchoring here would
+    // silently auto-skip (auto-"complete") the occurrence the human
+    // still owes.
+    await taskService.updateTask(db, task.id, { priority: "high" });
+    const updated = await taskService.getTask(db, task.id);
+    expect(new Date(updated!.dueDate as unknown as string).toISOString()).toBe(
+      "2035-06-02T08:50:00.000Z",
+    );
+  });
+
   it("keeps a blocked recurring task paused instead of re-anchoring it", async () => {
     const { db } = await createUser();
     const task = await taskService.createTask(db, {

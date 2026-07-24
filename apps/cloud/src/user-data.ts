@@ -36,7 +36,7 @@ import {
   resolveUserEntitlement,
 } from "./lib/billing/entitlements";
 import { asBillingLimitError } from "./lib/billing/errors";
-import { listAgents } from "./services/agent";
+import { getAgentUser, listAgents } from "./services/agent";
 import { createComment, getComment } from "./services/comment";
 import { createTaskReminderNotification } from "./services/notification";
 import { auditDevicePushTokens, redactPushToken } from "./services/push-token";
@@ -723,22 +723,30 @@ export class UserData extends DurableObject<Env> {
   }
 
   /** A recurring task whose due instant passed without a completed run
-   * (unassigned at fire time, declined past the grace, dev downtime)
-   * is otherwise dead forever: the roll only happens on run
-   * completion, and reminder derivation skips past dues. Any write
-   * that touches the task re-anchors it on the next future occurrence
-   * (phase-preserving), which also makes "assign an agent to an
-   * overdue recurring task" just work. Blocked stays paused on purpose
-   * — the stall surfacing put it there, and unblocking is the
-   * re-arm gesture; someday and terminal statuses are never advanced.
-   * The dueDate write recurses into this reconcile once; the second
-   * pass sees a future due and no-ops. */
+   * (declined past the grace, dev downtime) is otherwise dead forever:
+   * the roll only happens on run completion, and reminder derivation
+   * skips past dues. Any write that touches the task re-anchors it on
+   * the next future occurrence (phase-preserving), which also makes
+   * "assign an agent to an overdue recurring task" just work.
+   *
+   * ONLY for tasks assigned to a runnable agent: the re-anchor exists
+   * to revive the agent's automation loop. An unassigned (or
+   * human-assigned) recurring task is the human's loop — silently
+   * advancing its due would auto-skip the missed occurrence, hiding
+   * overdue work the human still owes; their own done-mark rolls the
+   * recurrence via updateTask's recurring bump.
+   *
+   * Blocked stays paused on purpose — the stall surfacing put it
+   * there, and unblocking is the re-arm gesture; someday and terminal
+   * statuses are never advanced. The dueDate write recurses into this
+   * reconcile once; the second pass sees a future due and no-ops. */
   private async advanceStaleRecurringDue(
     userId: string,
     task: ReminderTask,
     now: Date,
   ): Promise<void> {
     if (
+      !task.assigneeId ||
       !task.dueDate ||
       task.dueDate.getTime() > now.getTime() ||
       typeof task.recurrence !== "string" ||
@@ -756,6 +764,9 @@ export class UserData extends DurableObject<Env> {
     }
     if (!nextDue) return; // `until` exhausted the series
     const db = this.createInternalUserDb(userId);
+    // Human assignees read as null here (agents table, runnable bots
+    // only) — their loop stays anchored, same as unassigned.
+    if (!(await getAgentUser(db, task.assigneeId))) return;
     await taskService.updateTask(db, task.id, { dueDate: nextDue });
     // Keep this pass's reminder derivation in step with what was just
     // written (the recursive reconcile writes the same state).
