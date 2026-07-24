@@ -85,6 +85,36 @@ function decodeJwtObject(segment: string): Record<string, unknown> | null {
   }
 }
 
+export interface AccessTokenIdentity {
+  id: string;
+  name: string | null;
+  email: string | null;
+}
+
+/**
+ * Display identity (sub/name/email) decoded from the locally stored
+ * access token — the same claims web's session bootstrap renders from.
+ * Purely local: lets Settings show who is signed in instantly while
+ * /users/me revalidates over the network. Expiry is deliberately not
+ * checked — an expired token still names the account the next refresh
+ * will mint for.
+ */
+export async function readAccessTokenIdentity(): Promise<AccessTokenIdentity | null> {
+  const token = await tokens.getAccessToken().catch(() => null);
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  const payload = decodeJwtObject(parts[1]);
+  if (!payload || typeof payload.sub !== "string" || payload.sub.length === 0) {
+    return null;
+  }
+  return {
+    id: payload.sub,
+    name: typeof payload.name === "string" ? payload.name : null,
+    email: typeof payload.email === "string" ? payload.email : null,
+  };
+}
+
 // Access JWTs rotate every ten minutes, while (sub, sid) identifies the stable
 // authenticated session that issued them. Claims are used only after an online
 // /users/me verification has persisted the matching association.

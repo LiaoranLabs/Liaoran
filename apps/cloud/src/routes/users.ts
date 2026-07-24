@@ -10,16 +10,16 @@ export const usersRouter = new Hono<{ Bindings: RouteEnv }>();
 usersRouter.get("/me", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const ctrl = drizzle(c.env.liaoran_control, { schema: control });
-    const row = await userService.getCurrentUser(ctrl, user.id);
-    if (!row) return c.json({ error: "user not found" }, 404);
     // getCurrentUser hardcodes onboardingCompletedAt:null because the
     // control DB doesn't carry GTD prefs — merge the real value from
     // the per-user user_preferences K/V so the onboarding gate has
-    // something to read.
-    const onboardingCompletedAt = await userService.getOnboardingCompletedAt(
-      db,
-      user.id,
-    );
+    // something to read. The two reads hit independent stores (control
+    // D1 vs the user's DO), so run them concurrently.
+    const [row, onboardingCompletedAt] = await Promise.all([
+      userService.getCurrentUser(ctrl, user.id),
+      userService.getOnboardingCompletedAt(db, user.id),
+    ]);
+    if (!row) return c.json({ error: "user not found" }, 404);
     return c.json({ ...row, onboardingCompletedAt });
   }),
 );

@@ -34,7 +34,10 @@ import {
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { getPostSignOutDestination } from "../../src/auth/route-guard";
-import { signOutAndClearLocalSession } from "../../src/auth/session";
+import {
+  readAccessTokenIdentity,
+  signOutAndClearLocalSession,
+} from "../../src/auth/session";
 import { confirmDestructive, showAlert } from "../../src/lib/alerts";
 import { APP_VERSION } from "../../src/lib/app-version";
 import { CLOUD_URL } from "../../src/lib/env";
@@ -221,6 +224,17 @@ export default function Settings() {
     queryFn: () => api.get<Me>("/users/me"),
     retry: false,
   });
+  // The access token's claims already carry name/email (what web's
+  // session bootstrap renders from) — show them instantly while
+  // /users/me revalidates over the network. queryClient.clear() on
+  // auth transitions drops this cache with everything else, so a
+  // switched account can't show the previous identity.
+  const { data: tokenIdentity } = useQuery({
+    queryKey: ["access-token-identity"],
+    queryFn: readAccessTokenIdentity,
+    staleTime: Infinity,
+  });
+  const account = me ?? tokenIdentity ?? null;
 
   // If /users/me 401s, the access token refresh failed.
   // Bounce back to the login screen so the user can re-auth instead of
@@ -299,14 +313,14 @@ export default function Settings() {
       </View>
 
       <Section title={t("settings.account")}>
-        <Row icon={User} label={t("auth.name")} value={me?.name ?? "—"} />
+        <Row icon={User} label={t("auth.name")} value={account?.name ?? "—"} />
         <Row
           icon={Mail}
           label={t("auth.email")}
           value={
-            me && isInternalAuthEmail(me.email)
+            account?.email && isInternalAuthEmail(account.email)
               ? t("profile.emailNotShared")
-              : (me?.email ?? "—")
+              : (account?.email ?? "—")
           }
         />
         <NavRow
