@@ -609,10 +609,12 @@ export function AgentTaskLogFeed({
   // The composer routes through chat.sendMessage in all cases. During
   // an active turn Think queues the new message into the next inference
   // step (messageConcurrency: "queue"); after a turn it triggers a
-  // fresh turn on the same DO.
+  // fresh turn on the same DO. Never disable the input while streaming
+  // — steering a running agent is the whole point, and isStreaming is
+  // true for the entire turn (observers get the server's streaming
+  // state too since the agents-SDK alignment).
   const canSend = (showInput || allowChatAgain) && !!agentTaskId;
   const showComposer = canSend;
-  const composerPending = isStreaming;
   const localizedAgentName = t("brand.agentName");
   const agentDisplayName = localizeDefaultAgentName(
     detail?.agentName,
@@ -842,14 +844,13 @@ export function AgentTaskLogFeed({
                   : t("terminal.chatAgainPlaceholder")
               }
               className="flex-1 bg-transparent font-mono text-sm text-tool-foreground outline-none placeholder:text-tool-muted"
-              disabled={composerPending}
             />
             <Button
               variant="ghost"
               size="icon-xs"
               className="text-terminal-accent hover:text-terminal-command"
               onClick={handleSend}
-              disabled={!inputValue.trim() || composerPending}
+              disabled={!inputValue.trim()}
             >
               <SendHorizonal className="h-4 w-4" />
             </Button>
