@@ -491,7 +491,10 @@ function TaskDescriptionField({
 
   function save() {
     const trimmed = value.trim();
-    onSave(trimmed.length > 0 ? trimmed : null);
+    const next = trimmed.length > 0 ? trimmed : null;
+    // Blur auto-saves, so an open-then-dismiss without edits must not
+    // push a no-op patch.
+    if (next !== (task.description ?? null)) onSave(next);
     setEditing(false);
   }
 
@@ -515,30 +518,25 @@ function TaskDescriptionField({
         )}
       </SectionHeader>
       {editing ? (
-        <div className="flex flex-col gap-2">
-          <Textarea
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={t("task.detail.descriptionPlaceholder")}
-            rows={6}
-            autoFocus
-          />
-          <div className="flex gap-2">
-            <Button size="sm" onClick={save}>
-              {t("common.save")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setValue(task.description ?? "");
-                setEditing(false);
-              }}
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </div>
+        // No Save/Cancel buttons: blur commits and exits, Escape
+        // discards and exits.
+        <Textarea
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              // Scoped to the editor — must not also close the dialog.
+              e.preventDefault();
+              e.stopPropagation();
+              setValue(task.description ?? "");
+              setEditing(false);
+            }
+          }}
+          placeholder={t("task.detail.descriptionPlaceholder")}
+          rows={6}
+          autoFocus
+        />
       ) : hasDescription ? (
         // Read-only render: text is selectable, links are clickable, no
         // accidental edit-mode flips. Use the pencil affordance above

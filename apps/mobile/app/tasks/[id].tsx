@@ -572,7 +572,10 @@ export default function TaskDetail() {
                 value={displayDescription}
                 onFocus={() => setDescriptionOpen(true)}
                 onChangeText={setDescriptionDraft}
-                onBlur={commitDescriptionDraft}
+                // Blur = the edit session is over: commit AND leave
+                // edit mode (same as keyboardDidHide), so moving focus
+                // elsewhere doesn't leave a lingering editor.
+                onBlur={() => endDescriptionEditRef.current()}
                 className="rounded-lg border border-border bg-card px-3.5 py-3 text-foreground text-base leading-6"
                 multiline
                 style={{ minHeight: 72, textAlignVertical: "top" }}
