@@ -3,6 +3,8 @@ import { getAgentByName } from "agents";
 import {
   buildTaskReminderRequests,
   DAY_MS,
+  nextRecurrenceOccurrenceAfter,
+  TaskRecurrenceSchema,
   EntityPushRequestSchema,
   REMINDER_DELIVERY_GRACE_MS,
   LOCAL_DB_SCHEMA_VERSION,
@@ -713,13 +715,51 @@ export class UserData extends DurableObject<Env> {
     const now = new Date();
     const tasksById = await this.readReminderTasks(taskIds);
     for (const taskId of taskIds) {
-      await this.writeTaskReminderState(
-        taskId,
-        tasksById.get(taskId) ?? null,
-        now,
-      );
+      const task = tasksById.get(taskId) ?? null;
+      if (task) await this.advanceStaleRecurringDue(userId, task, now);
+      await this.writeTaskReminderState(taskId, task, now);
     }
     await this.rearmAlarm();
+  }
+
+  /** A recurring task whose due instant passed without a completed run
+   * (unassigned at fire time, declined past the grace, dev downtime)
+   * is otherwise dead forever: the roll only happens on run
+   * completion, and reminder derivation skips past dues. Any write
+   * that touches the task re-anchors it on the next future occurrence
+   * (phase-preserving), which also makes "assign an agent to an
+   * overdue recurring task" just work. Blocked stays paused on purpose
+   * — the stall surfacing put it there, and unblocking is the
+   * re-arm gesture; someday and terminal statuses are never advanced.
+   * The dueDate write recurses into this reconcile once; the second
+   * pass sees a future due and no-ops. */
+  private async advanceStaleRecurringDue(
+    userId: string,
+    task: ReminderTask,
+    now: Date,
+  ): Promise<void> {
+    if (
+      !task.dueDate ||
+      task.dueDate.getTime() > now.getTime() ||
+      typeof task.recurrence !== "string" ||
+      task.recurrence.length === 0 ||
+      ["done", "archived", "blocked", "someday"].includes(task.status)
+    ) {
+      return;
+    }
+    let nextDue: Date | null = null;
+    try {
+      const rule = TaskRecurrenceSchema.parse(JSON.parse(task.recurrence));
+      nextDue = nextRecurrenceOccurrenceAfter(rule, task.dueDate, now);
+    } catch {
+      return; // corrupt rule — leave the row alone
+    }
+    if (!nextDue) return; // `until` exhausted the series
+    const db = this.createInternalUserDb(userId);
+    await taskService.updateTask(db, task.id, { dueDate: nextDue });
+    // Keep this pass's reminder derivation in step with what was just
+    // written (the recursive reconcile writes the same state).
+    task.dueDate = nextDue;
   }
 
   /** Reconciliation needs only five columns; a lean chunked SELECT
@@ -736,14 +776,15 @@ export class UserData extends DurableObject<Env> {
       const chunk = taskIds.slice(start, start + CHUNK);
       const result = await executeUserSql({
         storage: this.ctx.storage,
-        statement: `SELECT id, title, status, due_date, assignee_id FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
+        statement: `SELECT id, title, status, due_date, assignee_id, recurrence FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
         values: chunk,
       });
       for (const raw of result.rows) {
-        const [id, title, status, dueDate, assigneeId] = raw as [
+        const [id, title, status, dueDate, assigneeId, recurrence] = raw as [
           string,
           string,
           ReminderTask["status"],
+          string | null,
           string | null,
           string | null,
         ];
@@ -753,6 +794,7 @@ export class UserData extends DurableObject<Env> {
           status,
           dueDate: dueDate == null ? null : new Date(dueDate),
           assigneeId,
+          recurrence,
         });
       }
     }
@@ -1354,7 +1396,7 @@ export class UserData extends DurableObject<Env> {
             message: dispatch.message,
             resolutionHint:
               task.recurrence != null
-                ? "unblock it and set the next due date to re-arm the schedule"
+                ? "unblock it to re-arm the schedule at the next occurrence"
                 : "unblock it and re-set its due date",
           };
           this.ctx.waitUntil(

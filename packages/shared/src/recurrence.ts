@@ -165,6 +165,27 @@ export function nextDueFromRecurrence(
 }
 
 /**
+ * First occurrence STRICTLY AFTER `now`, walking the rule forward from
+ * `anchor` (phase-preserving; the interval rule converges in one step,
+ * calendar rules iterate). Returns null when `until` cuts the series
+ * off first. Bounded so a corrupt rule can't spin.
+ */
+export function nextRecurrenceOccurrenceAfter(
+  recurrence: TaskRecurrence,
+  anchor: Date,
+  now: Date,
+): Date | null {
+  let cursor = new Date(anchor);
+  for (let i = 0; i < 1000; i++) {
+    const next = nextDueFromRecurrence(recurrence, cursor, now);
+    if (next === null) return null;
+    if (next.getTime() > now.getTime()) return next;
+    cursor = next;
+  }
+  return null;
+}
+
+/**
  * Walk a recurrence rule from `start` (inclusive) forward in fixed
  * intervals (rule-determined), collecting every occurrence whose date
  * is ≤ `rangeEnd`. Used by the calendar to project a single recurring

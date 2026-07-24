@@ -644,6 +644,61 @@ describe("UserData task reminders", () => {
     expect(notifications[0]?.taskId).toBe(task.id);
   });
 
+  it("re-anchors an overdue recurring task on its next occurrence when touched", async () => {
+    const { db, stub } = await createUser();
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    // A recurring task whose due passed 10 minutes ago with no run —
+    // the classic "assign an agent to an overdue recurring task" case.
+    const task = await taskService.createTask(db, {
+      title: "Overdue loop",
+      dueDate: new Date("2035-06-02T08:50:00.000Z"),
+      recurrence: { rule: "interval", intervalMinutes: 1, strategy: "fluid" },
+    });
+
+    // Any task write triggers reconcile — assigning the agent is the
+    // exact gesture from the bug report.
+    await taskService.updateTask(db, task.id, { assigneeId: agent.id });
+
+    const updated = await taskService.getTask(db, task.id);
+    const due = new Date(updated!.dueDate as unknown as string);
+    // Advanced to a FUTURE occurrence, phase-preserved on the minute grid.
+    expect(due.getTime()).toBeGreaterThan(Date.now());
+    expect(
+      (due.getTime() - new Date("2035-06-02T08:50:00.000Z").getTime()) %
+        60_000,
+    ).toBe(0);
+
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      reminders: { taskId: string; triggerAt: string }[];
+    };
+    const reminder = state.reminders.find((r) => r.taskId === task.id);
+    expect(reminder?.triggerAt).toBe(due.toISOString());
+  });
+
+  it("keeps a blocked recurring task paused instead of re-anchoring it", async () => {
+    const { db } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Stalled loop",
+      dueDate: new Date("2035-06-02T08:50:00.000Z"),
+      recurrence: { rule: "interval", intervalMinutes: 1, strategy: "fluid" },
+    });
+    await taskService.updateTask(db, task.id, {
+      status: "blocked",
+      blockerReason: "Scheduled run could not start (test): paused",
+    });
+    // Touch it again — blocked must stay anchored in the past.
+    await taskService.updateTask(db, task.id, { priority: "high" });
+    const updated = await taskService.getTask(db, task.id);
+    expect(new Date(updated!.dueDate as unknown as string).toISOString()).toBe(
+      "2035-06-02T08:50:00.000Z",
+    );
+  });
+
   it("blocks a recurring task and comments the reason when dispatch is declined", async () => {
     const { db, stub } = await createUser();
     const agent = await agentService.createAgent(db, {
