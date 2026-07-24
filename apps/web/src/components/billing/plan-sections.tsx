@@ -112,7 +112,16 @@ type PlanComparisonRow = {
   maxKey?: TranslationKey;
 };
 
-export const planComparisonRows: PlanComparisonRow[] = [
+// Supported plans per row: quota rows carry a value on every plan;
+// flag rows count the cells that aren't "noSupport".
+function rowSupportCount(row: PlanComparisonRow): number {
+  if (row.bytesField) return 3;
+  return [row.freeKey, row.proKey, row.maxKey].filter(
+    (key) => key && key !== "landing.compare.value.noSupport",
+  ).length;
+}
+
+const baseComparisonRows: PlanComparisonRow[] = [
   {
     labelKey: "landing.compare.row.uploadSize",
     bytesField: "maxFileBytes",
@@ -188,6 +197,13 @@ export const planComparisonRows: PlanComparisonRow[] = [
     maxKey: "landing.compare.value.support",
   },
 ];
+
+// Display order: universally supported rows first, plan-exclusive rows
+// sink — so the table opens with checks, not crosses. Stable sort keeps
+// the hand-curated relative order within each support tier.
+export const planComparisonRows: PlanComparisonRow[] = [
+  ...baseComparisonRows,
+].sort((a, b) => rowSupportCount(b) - rowSupportCount(a));
 
 const compareValueIcons: Partial<
   Record<TranslationKey, "unlimited" | "yes" | "no">
