@@ -2,6 +2,7 @@ import {
   DEFAULT_MOBILE_TASK_FILTERS,
   DEFAULT_OPEN_TASK_STATUSES,
   matchesAllTaskFilters,
+  matchesTaskAssignees,
   matchesTaskContexts,
   matchesTaskEnergy,
   matchesTaskLabels,
@@ -77,6 +78,7 @@ export const sameStatuses = sameTaskStatuses;
 export const matchesStatus = matchesTaskStatus;
 export const matchesProjects = matchesTaskProjects;
 export const matchesPriority = matchesTaskPriority;
+export const matchesAssignees = matchesTaskAssignees;
 export const matchesEnergy = matchesTaskEnergy;
 export const matchesContexts = matchesTaskContexts;
 export const matchesLabels = matchesTaskLabels;

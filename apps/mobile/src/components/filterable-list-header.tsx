@@ -12,6 +12,7 @@ import {
   Battery,
   BatteryMedium,
   BookOpen,
+  Bot,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -32,6 +33,7 @@ import {
   type LucideIcon,
   Search,
   Type,
+  User,
   X,
   XCircle,
   Zap,
@@ -64,6 +66,7 @@ import {
   shouldShowSectionFilter,
 } from "@liaoran/shared";
 import { filterLabelledOptions } from "../lib/filter-options";
+import { useAgents, type AgentSummary } from "../lib/use-agents";
 import type { TranslationKey } from "../locales";
 import { searchInputStyles } from "../styles/search-input";
 import { BottomSheet } from "./bottom-sheet";
@@ -71,7 +74,14 @@ import { LabelPickerSheet } from "./label-picker-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 
 type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
-type SheetKind = "project" | "section" | "status" | "priority" | "energy" | "sort";
+type SheetKind =
+  | "project"
+  | "section"
+  | "status"
+  | "priority"
+  | "energy"
+  | "agent"
+  | "sort";
 type SelectActionRow = {
   key: string;
   label: string;
@@ -334,6 +344,19 @@ function energyLabel(
   return summarizeNames(labels, t("mobile.filters.energy")).label;
 }
 
+function agentLabel(
+  assigneeIds: string[],
+  agentsById: Map<string, AgentSummary>,
+  t: ReturnType<typeof useI18n>["t"],
+) {
+  const labels = assigneeIds.map((assigneeId) =>
+    assigneeId === FILTER_NONE_ID
+      ? t("filters.agentNone")
+      : (agentsById.get(assigneeId)?.name ?? assigneeId),
+  );
+  return summarizeNames(labels, t("filters.section.agent")).label;
+}
+
 function sortLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
   const labels = filters.sortKeys
     .map((key) => TASK_SORT_OPTIONS.find((option) => option.key === key))
@@ -410,6 +433,12 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     [projects],
   );
   const sortedSections = sections ?? EMPTY_SECTIONS;
+  const { data: agents } = useAgents();
+  const agentsById = useMemo(() => {
+    const map = new Map<string, AgentSummary>();
+    for (const agent of agents ?? []) map.set(agent.id, agent);
+    return map;
+  }, [agents]);
   const projectsById = useMemo(() => {
     const map = new Map<string, Project>();
     for (const project of sortedProjects) map.set(project.id, project);
@@ -535,6 +564,29 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     })),
   ];
 
+  const agentRows: SelectActionRow[] = [
+    {
+      key: FILTER_NONE_ID,
+      label: t("filters.agentNone"),
+      selected: filters.assigneeIds.includes(FILTER_NONE_ID),
+      icon: User,
+      onPress: () =>
+        patchFilters({
+          assigneeIds: toggleSelected(filters.assigneeIds, FILTER_NONE_ID),
+        }),
+    },
+    ...(agents ?? []).map((agent) => ({
+      key: agent.id,
+      label: agent.name,
+      selected: filters.assigneeIds.includes(agent.id),
+      icon: Bot,
+      onPress: () =>
+        patchFilters({
+          assigneeIds: toggleSelected(filters.assigneeIds, agent.id),
+        }),
+    })),
+  ];
+
   const sortRows: SelectActionRow[] = TASK_SORT_OPTIONS.map((option) => ({
     key: option.key,
     label: t(option.labelKey),
@@ -549,73 +601,98 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       }),
   }));
 
-  const activeSheetRows: SelectActionRow[] =
-    sheet === "project"
-      ? filteredProjectRows
-      : sheet === "section"
-        ? filteredSectionRows
-      : sheet === "status"
-        ? statusRows
-        : sheet === "priority"
-          ? priorityRows
-          : sheet === "energy"
-            ? energyRows
-            : sheet === "sort"
-              ? sortRows
-              : [];
-  const activeSheetAction: SheetAction | null =
-    sheet === "status"
-      ? {
-          label:
-            filters.statuses.length === 0
-              ? t("filters.statusDefault")
-              : t("filters.statusAll"),
-          onPress: () =>
-            patchFilters({
-              statuses:
-                filters.statuses.length === 0 ? DEFAULT_OPEN_STATUSES : [],
-            }),
-        }
-      : sheet === "project" && filters.projectIds.length > 0
-        ? {
-            label: t("filters.projectAll"),
-            onPress: () => patchFilters({ projectIds: [], sectionIds: [] }),
-          }
-        : sheet === "section" && filters.sectionIds.length > 0
+  // One entry per sheet kind — adding a sheet is a single addition here
+  // instead of splicing three parallel ternary chains.
+  const sheetConfigs: Record<
+    SheetKind,
+    { title: string; rows: SelectActionRow[]; action: SheetAction | null }
+  > = {
+    project: {
+      title: t("mobile.filters.project"),
+      rows: filteredProjectRows,
+      action:
+        filters.projectIds.length > 0
+          ? {
+              label: t("filters.projectAll"),
+              onPress: () => patchFilters({ projectIds: [], sectionIds: [] }),
+            }
+          : null,
+    },
+    section: {
+      title: t("mobile.filters.section"),
+      rows: filteredSectionRows,
+      action:
+        filters.sectionIds.length > 0
           ? {
               label: t("filters.sectionAll"),
               onPress: () => patchFilters({ sectionIds: [] }),
             }
-        : sheet === "priority" && filters.priorities.length > 0
+          : null,
+    },
+    status: {
+      title: t("mobile.filters.status"),
+      rows: statusRows,
+      action: {
+        label:
+          filters.statuses.length === 0
+            ? t("filters.statusDefault")
+            : t("filters.statusAll"),
+        onPress: () =>
+          patchFilters({
+            statuses:
+              filters.statuses.length === 0 ? DEFAULT_OPEN_STATUSES : [],
+          }),
+      },
+    },
+    priority: {
+      title: t("mobile.filters.priority"),
+      rows: priorityRows,
+      action:
+        filters.priorities.length > 0
           ? {
               label: t("filters.priorityAll"),
               onPress: () => patchFilters({ priorities: [] }),
             }
-          : sheet === "energy" && filters.energyLevels.length > 0
-            ? {
-                label: t("filters.energyAll"),
-                onPress: () => patchFilters({ energyLevels: [] }),
-              }
-            : sheet === "sort" && filters.sortKeys.length > 0
-              ? {
-                  label: t("task.sort.clear"),
-                  onPress: () => patchFilters({ sortKeys: [] }),
-                }
-              : null;
-  const activeSheetTitle =
-    sheet === "project"
-      ? t("mobile.filters.project")
-      : sheet === "section"
-        ? t("mobile.filters.section")
-      : sheet === "status"
-        ? t("mobile.filters.status")
-        : sheet === "priority"
-          ? t("mobile.filters.priority")
-          : sheet === "energy"
-            ? t("mobile.filters.energy")
-            : sheet === "sort"
-              ? t("task.sort.label")
-              : "";
+          : null,
+    },
+    energy: {
+      title: t("mobile.filters.energy"),
+      rows: energyRows,
+      action:
+        filters.energyLevels.length > 0
+          ? {
+              label: t("filters.energyAll"),
+              onPress: () => patchFilters({ energyLevels: [] }),
+            }
+          : null,
+    },
+    agent: {
+      title: t("filters.section.agent"),
+      rows: agentRows,
+      action:
+        filters.assigneeIds.length > 0
+          ? {
+              label: t("filters.agentAll"),
+              onPress: () => patchFilters({ assigneeIds: [] }),
+            }
+          : null,
+    },
+    sort: {
+      title: t("task.sort.label"),
+      rows: sortRows,
+      action:
+        filters.sortKeys.length > 0
+          ? {
+              label: t("task.sort.clear"),
+              onPress: () => patchFilters({ sortKeys: [] }),
+            }
+          : null,
+    },
+  };
+  const activeSheet = sheet ? sheetConfigs[sheet] : null;
+  const activeSheetRows = activeSheet?.rows ?? [];
+  const activeSheetAction = activeSheet?.action ?? null;
+  const activeSheetTitle = activeSheet?.title ?? "";
 
   const renderSelectActionItem = useCallback(
     ({ item }: { item: SelectActionRow }) => (
@@ -684,6 +761,11 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           label={energyLabel(filters, t)}
           active={filters.energyLevels.length > 0}
           onPress={() => openSheet("energy")}
+        />
+        <SelectChip
+          label={agentLabel(filters.assigneeIds, agentsById, t)}
+          active={filters.assigneeIds.length > 0}
+          onPress={() => openSheet("agent")}
         />
       </ScrollView>
 
