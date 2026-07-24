@@ -989,6 +989,11 @@ export const en: TranslationDictionary = {
   "liaoran.bell.run.task": "Triage · {title}",
   "liaoran.bell.run.failed": "{title} failed",
   "liaoran.bell.run.retry": "retry",
+  "liaoran.bell.reminder": "Reminder · {title}",
+  "liaoran.bell.comment.one": "{agent} commented on {title}",
+  "liaoran.bell.comment.many": "{agent} commented on {title} · {count} new",
+  "liaoran.bell.mention": "{agent} mentioned you on {title}",
+  "liaoran.bell.assigned": "{agent} assigned {title} to you",
 
   "capture.placeholder": "What's on your mind?",
   "capture.submit": "Add Task",

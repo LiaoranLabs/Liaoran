@@ -15,6 +15,7 @@ import {
 } from "@/hooks/use-notifications";
 import { useUiStore } from "@/stores/ui";
 import { DAY_MS, type Notification } from "@liaoran/shared";
+import type { TranslationKey } from "@/locales/schema";
 
 function groupNotifications(rows: Notification[]): Record<"now" | "today" | "earlier", Notification[]> {
   const now: Notification[] = [];
@@ -118,9 +119,7 @@ export function NotificationBell() {
                   notification={n}
                   onClick={() => onClickRow(n)}
                   onDismiss={() => dismiss.mutate(n.id)}
-                  inboxLabel={t("liaoran.bell.run.inbox")}
-                  taskLabel={t("liaoran.bell.run.task")}
-                  agentFallbackLabel={t("brand.agentName")}
+                  t={t}
                 />
               ))}
             </div>
@@ -135,25 +134,24 @@ function NotificationRow({
   notification,
   onClick,
   onDismiss,
-  inboxLabel,
-  taskLabel,
-  agentFallbackLabel,
+  t,
 }: {
   notification: Notification;
   onClick: () => void;
   onDismiss: () => void;
-  inboxLabel: string;
-  taskLabel: string;
-  agentFallbackLabel: string;
+  t: (key: TranslationKey) => string;
 }) {
   const payload = (notification.payload ?? {}) as Record<string, unknown>;
   const Icon = pickIcon(notification, payload);
   const iconClass = pickIconClass(notification, payload);
-  const title = pickTitle(notification, payload, {
-    inboxLabel,
-    taskLabel,
-    agentFallbackLabel,
-  });
+  const title = pickTitle(notification, payload, t);
+  // Comment-family rows carry the latest comment text — showing it is
+  // most of the bell's information value.
+  const preview =
+    notification.kind === "agent_comment" || notification.kind === "mention"
+      ? String(payload.preview ?? "")
+      : "";
+  const unread = notification.readAt == null;
   return (
     <button
       type="button"
@@ -161,11 +159,27 @@ function NotificationRow({
       className="flex w-full items-start gap-2 border-t px-3 py-2 text-left text-xs hover:bg-muted/40"
     >
       <Icon className={`mt-0.5 h-3.5 w-3.5 ${iconClass}`} />
-      <span className="flex-1 truncate">
-        <span className="font-medium">{title}</span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={`block truncate ${unread ? "font-medium" : "text-muted-foreground"}`}
+        >
+          {title}
+        </span>
+        {preview && (
+          <span className="block truncate text-muted-foreground/80">
+            {preview}
+          </span>
+        )}
       </span>
       <span
+        role="button"
+        aria-label="dismiss"
         className="text-muted-foreground hover:text-foreground"
+        // Without this, mousedown focuses the enclosing row button;
+        // dismissing then removes the focused node and the menu's
+        // focus guard re-focuses the popup's bottom edge — scrolling
+        // the list to the end. Suppress the implicit focus instead.
+        onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           e.stopPropagation();
           onDismiss();
@@ -206,20 +220,39 @@ function pickIconClass(n: Notification, payload: Record<string, unknown>): strin
 function pickTitle(
   n: Notification,
   payload: Record<string, unknown>,
-  labels: { inboxLabel: string; taskLabel: string; agentFallbackLabel: string },
+  t: (key: TranslationKey) => string,
 ): string {
+  const tr = (key: string) => t(key as TranslationKey);
   if (n.kind === "agent_run") {
     const runKind = String(payload.runKind ?? "");
-    if (runKind === "gtd-inbox") return labels.inboxLabel;
-    return labels.taskLabel.replace("{title}", "");
+    if (runKind === "gtd-inbox") return tr("liaoran.bell.run.inbox");
+    return tr("liaoran.bell.run.task").replace("{title}", "");
+  }
+  if (n.kind === "task_reminder") {
+    return tr("liaoran.bell.reminder").replace(
+      "{title}",
+      String(payload.title ?? ""),
+    );
   }
   const taskTitle = String(payload.taskTitle ?? "");
-  const agentName = localizeDefaultAgentName(
-    typeof payload.agentName === "string" ? payload.agentName : "Agent",
-    labels.agentFallbackLabel,
-  );
-  if (n.kind === "agent_comment") return `${agentName} commented${taskTitle ? ` on ${taskTitle}` : ""}`;
-  if (n.kind === "mention") return `${agentName} mentioned you${taskTitle ? ` on ${taskTitle}` : ""}`;
-  if (n.kind === "task_assigned") return `${agentName} assigned ${taskTitle || "a task"} to you`;
+  const agentName =
+    localizeDefaultAgentName(
+      typeof payload.agentName === "string" ? payload.agentName : "Agent",
+      tr("brand.agentName"),
+    ) ?? tr("brand.agentName");
+  const fill = (key: string) =>
+    tr(key)
+      .replace("{agent}", agentName)
+      .replace("{title}", taskTitle)
+      .replace("{count}", String(Number(payload.count) || 1));
+  if (n.kind === "agent_comment") {
+    return fill(
+      (Number(payload.count) || 1) > 1
+        ? "liaoran.bell.comment.many"
+        : "liaoran.bell.comment.one",
+    );
+  }
+  if (n.kind === "mention") return fill("liaoran.bell.mention");
+  if (n.kind === "task_assigned") return fill("liaoran.bell.assigned");
   return n.kind;
 }
