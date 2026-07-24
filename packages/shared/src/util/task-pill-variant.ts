@@ -50,6 +50,29 @@ export function getTaskPillVariant(task: {
 }
 
 /**
+ * Open tasks whose due instant has passed. Shared by the web and
+ * mobile overdue badges — the diagnostic for "why isn't the agent
+ * running this": an overdue assigned task means the loop is NOT
+ * running (blocked, or it was unassigned when the time hit).
+ */
+export function isOverdueTask(
+  task: { status: TaskStatus; dueDate?: Date | string | null },
+  now: Date,
+): boolean {
+  if (!task.dueDate) return false;
+  if (
+    !["inbox", "next", "in_progress", "waiting", "blocked"].includes(
+      task.status,
+    )
+  ) {
+    return false;
+  }
+  const due =
+    task.dueDate instanceof Date ? task.dueDate : new Date(task.dueDate);
+  return due.getTime() < now.getTime();
+}
+
+/**
  * Patch to apply when the user marks a task done. Mirrors the
  * server's bump-on-done logic in cloud/src/services/task.ts so the
  * optimistic UI flips to the next occurrence immediately instead of

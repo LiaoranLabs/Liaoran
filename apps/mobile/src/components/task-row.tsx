@@ -5,6 +5,7 @@ import type {
 } from "@liaoran/shared";
 import {
   formatDueDate,
+  isOverdueTask,
   formatRecurrenceLabel,
   getDueDateTier,
   isAwaitingReviewTask,
@@ -18,7 +19,8 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
 import { router } from "expo-router";
 import {
-  Archive,
+
+  Hourglass,  Archive,
   AtSign,
   Battery,
   BatteryMedium,
@@ -1120,6 +1122,18 @@ export function TaskRow({
 
         {hasMeta && (
           <View className="mt-2 flex-row flex-wrap items-center gap-2">
+            {!isClosed && isOverdueTask(task, new Date()) && (
+              <View className="bg-due-overdue flex-row items-center gap-1 rounded px-1.5 py-0.5">
+                <UiIcon
+                  as={Hourglass}
+                  className="text-due-overdue-foreground"
+                  size={12}
+                />
+                <Text className="text-due-overdue-foreground text-xs font-medium">
+                  {t("task.list.overdue")}
+                </Text>
+              </View>
+            )}
             {rowDate && (
               <View className="flex-row items-center gap-1">
                 <UiIcon

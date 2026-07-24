@@ -433,6 +433,15 @@ export function TaskItem({
           </div>
         )}
       </div>
+      {attentionMarker === "overdue" && !isDone && !isArchived && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1 rounded bg-due-overdue px-1.5 py-0.5 text-xs font-medium text-due-overdue-foreground"
+          title={t("task.list.overdueHint")}
+        >
+          <Hourglass className="size-3" />
+          {t("task.list.overdue")}
+        </span>
+      )}
       {isStaleCapture && (
         <span
           className="inline-flex shrink-0 items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs font-medium text-warning-foreground"

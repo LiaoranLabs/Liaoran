@@ -12,7 +12,7 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import {
+import { Hourglass,
   AtSign,
   Bot,
   Calendar,
@@ -24,6 +24,7 @@ import { useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { dueDateTone, formatDueDate } from "@/lib/task-due";
+import { isOverdueTask } from "@/lib/diagnostics";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import {
@@ -196,6 +197,15 @@ export function KanbanCard({
 
       {hasMetaLine && (
         <div className="pointer-events-none relative z-10 mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          {!closed && isOverdueTask(task, new Date()) && (
+            <span
+              className="inline-flex items-center gap-1 rounded bg-due-overdue px-1.5 py-0.5 text-xs font-medium leading-none text-due-overdue-foreground"
+              title={t("task.list.overdueHint")}
+            >
+              <Hourglass className="size-3" />
+              {t("task.list.overdue")}
+            </span>
+          )}
           {due && (
             <span
               className={`inline-flex items-center gap-1 text-xs leading-none ${dueTone}`}

@@ -1,11 +1,13 @@
-import type { Task } from "@liaoran/shared";
+import { isOverdueTask, type Task } from "@liaoran/shared";
+
+export { isOverdueTask };
 
 export const STALE_INBOX_DAYS = 7;
 export const STUCK_WAITING_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type TaskAttentionMarker = "staleCapture";
+export type TaskAttentionMarker = "overdue" | "staleCapture";
 
 function toDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
@@ -29,6 +31,7 @@ export function taskAttentionMarker(
   task: Task,
   now: Date,
 ): TaskAttentionMarker | null {
+  if (isOverdueTask(task, now)) return "overdue";
   if (isStaleCapture(task, now)) return "staleCapture";
   return null;
 }

@@ -931,6 +931,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.liaoran.reviewReady": "了然已完成，请复核变更。",
   "task.list.reviewReady": "待复核",
   "task.list.staleCapture": ">7天",
+  "task.list.overdue": "已逾期",
+  "task.list.overdueHint": "到期时间已过但未完成——若指派了智能体，说明循环没有在跑（被阻塞，或到期时未指派）。",
   "task.detail.attachments.title": "附件",
   "task.detail.attachments.by": "由 {name} 生成",
   "task.detail.attachments.byUnknown": "智能体生成",

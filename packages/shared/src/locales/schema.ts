@@ -985,6 +985,8 @@ export const messageKeys = [
   "task.detail.liaoran.reviewReady",
   "task.list.reviewReady",
   "task.list.staleCapture",
+  "task.list.overdue",
+  "task.list.overdueHint",
   "task.detail.attachments.title",
   "task.detail.attachments.by",
   "task.detail.attachments.byUnknown",
