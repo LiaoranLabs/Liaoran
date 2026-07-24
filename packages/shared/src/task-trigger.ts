@@ -1,7 +1,7 @@
 import type { Task, TaskTriggerCondition } from "./schemas/index.ts";
 import { labelKindOf, normalizeContextName } from "./util/label-kind.ts";
 
-type TriggerCandidate = Pick<
+export type TriggerCandidate = Pick<
   Task,
   | "kind"
   | "status"

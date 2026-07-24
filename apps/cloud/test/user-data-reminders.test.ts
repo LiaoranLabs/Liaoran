@@ -7,6 +7,7 @@ import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import * as agentService from "../src/services/agent";
+import { listComments } from "../src/services/comment";
 import { listNotifications } from "../src/services/notification";
 import * as taskService from "../src/services/task";
 
@@ -409,8 +410,12 @@ describe("UserData task reminders", () => {
     const recheckIndex = userOpLogSource.indexOf(
       "request?.triggerAt.toISOString() !== reminder.triggerAt",
     );
+    // The automation loop calls the same dispatcher earlier in the
+    // file — anchor on the fire loop's call by searching past the
+    // recheck.
     const dispatchIndex = userOpLogSource.indexOf(
-      "this.dispatchScheduledAgentRun(db, userId,",
+      "this.dispatchAutoAgentRun(db, userId,",
+      recheckIndex,
     );
     const createNotificationCallIndex = userOpLogSource.indexOf(
       "await createTaskReminderNotification(db, {",
@@ -637,6 +642,49 @@ describe("UserData task reminders", () => {
     });
     expect(notifications).toHaveLength(1);
     expect(notifications[0]?.taskId).toBe(task.id);
+  });
+
+  it("blocks a recurring task and comments the reason when dispatch is declined", async () => {
+    const { db, stub } = await createUser();
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Minute loop",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+      recurrence: { rule: "interval", intervalMinutes: 1, strategy: "fluid" },
+    });
+
+    // No AI provider in the test env → the scheduled dispatch declines.
+    // A recurring task's loop dies right here (no run → no roll → no
+    // re-armed reminder), so the stall must be surfaced on the task.
+    await postJson(stub, "/reminders/_test-fire", {
+      now: "2035-06-02T09:01:00.000Z",
+    });
+
+    // The stall marking runs via waitUntil — poll briefly.
+    let blocked = null;
+    for (let i = 0; i < 40; i++) {
+      blocked = await taskService.getTask(db, task.id);
+      if (blocked?.status === "blocked") break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(blocked?.status).toBe("blocked");
+    expect(blocked?.blockerReason).toContain("could not start");
+
+    const comments = await listComments(db, task.id);
+    expect(comments).toHaveLength(1);
+    expect(comments[0]?.userId).toBe(agent.id);
+    expect(comments[0]?.text).toContain("could not start");
+
+    // The human still gets the reminder push path.
+    await expect(
+      listNotifications(db, { kind: "task_reminder", limit: 10 }),
+    ).resolves.toHaveLength(1);
   });
 
   it("falls back to a plain reminder when dispatch is declined (no provider binding)", async () => {

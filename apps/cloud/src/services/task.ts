@@ -12,6 +12,7 @@ import {
   supersededOrderScopeKeys,
   TaskRecurrenceSchema,
   TaskTriggerSchema,
+  TERMINAL_TASK_STATUSES,
   type TaskRecurrence,
   type TaskTrigger,
 } from "@liaoran/shared";
@@ -58,26 +59,27 @@ type WireTaskRow<R> = Omit<
   isFocusedToday: boolean | null;
   trigger: TaskTrigger | null;
 };
-function parseRecurrenceForWire(
+// DB stores JSON.stringify(value); the wire schema declares the parsed
+// shape. Lenient: bad payloads round-trip as null instead of throwing
+// the whole read.
+function parseJsonColumn<T>(
+  schema: { parse: (value: unknown) => T },
   raw: unknown,
-): TaskRecurrence | null {
+): T | null {
   if (typeof raw !== "string" || raw.length === 0) return null;
   try {
-    const parsed = JSON.parse(raw);
-    return TaskRecurrenceSchema.parse(parsed);
+    return schema.parse(JSON.parse(raw));
   } catch {
     return null;
   }
 }
 
-// Trigger parse mirrors recurrence: DB stores JSON.stringify(TaskTrigger).
+function parseRecurrenceForWire(raw: unknown): TaskRecurrence | null {
+  return parseJsonColumn(TaskRecurrenceSchema, raw);
+}
+
 function parseTriggerForWire(raw: unknown): TaskTrigger | null {
-  if (typeof raw !== "string" || raw.length === 0) return null;
-  try {
-    return TaskTriggerSchema.parse(JSON.parse(raw));
-  } catch {
-    return null;
-  }
+  return parseJsonColumn(TaskTriggerSchema, raw);
 }
 // Attachments parse mirrors recurrence — DB stores JSON.stringify(array),
 // wire schema declares an array. Without this, clients receive a string
@@ -335,9 +337,10 @@ export async function getTask(db: Db, id: string) {
   return { ...toWireTask(row), labels: labelsByTaskId.get(id) ?? [] };
 }
 
-/** Automation-rule statuses that switch the rule OFF. Reactivating a
- * rule = moving its task back to an active status. */
-const AUTOMATION_DISABLED_STATUSES = ["someday", "archived", "done"];
+/** Automation-rule statuses that switch the rule OFF (closed statuses
+ * plus someday). Reactivating a rule = moving its task back to an
+ * active status. */
+const AUTOMATION_DISABLED_STATUSES = [...TERMINAL_TASK_STATUSES, "someday"];
 
 export interface TaskAutomation {
   id: string;

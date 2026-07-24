@@ -8,6 +8,7 @@ import {
   SyncEntityRefSchema,
   buildEntityDeleteStatement,
   buildEntityPutStatement,
+  buildEntityExistsByKeyStatement,
   buildEntitySelectByKeyStatement,
   encodeEntitySyncKey,
   entitySyncKeyOfChange,
@@ -424,22 +425,25 @@ export async function executeEntityPush(params: {
   changes: readonly CanonicalEntityChange[];
 }): Promise<EntityPushExecution> {
   const createdTaskIds = new Set<string>();
+  const probedTaskIds = new Set<string>();
   const execution = await withEntitySyncTransaction({
     storage: params.storage,
     run({ sql, record }) {
       for (const change of params.changes) {
         // The put statement is a blind UPSERT, so creation is detected
-        // with a pre-existence read (indexed pk lookup) — done only for
-        // tasks, the sole entity with a created event today.
+        // with a pre-existence probe (SELECT 1 by pk — never the full
+        // row on this hot path) — done only for tasks, the sole entity
+        // with a created event today, and at most once per task id per
+        // push.
         if (change.op === "put" && change.entity === "tasks") {
           const { key } = entityRefFromCanonicalChange(change);
           const taskId = key[0];
-          if (
-            taskId !== undefined &&
-            !createdTaskIds.has(taskId) &&
-            !readCanonicalRow(sql, "tasks", key)
-          ) {
-            createdTaskIds.add(taskId);
+          if (taskId !== undefined && !probedTaskIds.has(taskId)) {
+            probedTaskIds.add(taskId);
+            const probe = buildEntityExistsByKeyStatement("tasks", key);
+            const exists =
+              [...sql.exec(probe.sql, ...probe.params)].length > 0;
+            if (!exists) createdTaskIds.add(taskId);
           }
         }
         record(applyEntityChange(sql, change));
@@ -825,6 +829,11 @@ export async function executeUserSql(params: {
   });
 }
 
+// NOTE: this path deliberately performs NO creation detection — the
+// absence of createdTaskIds here is what keeps server-born tasks
+// (agent tools, seeding) from firing task.created automations. If this
+// is ever unified with executeEntityPush, that recursion brake must be
+// preserved explicitly.
 export async function executeEntitySqlBatch(params: {
   storage: DurableObjectStorage;
   operations: readonly EntitySqlOperation[];

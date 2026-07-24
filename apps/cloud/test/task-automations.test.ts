@@ -10,6 +10,7 @@ import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import * as agentService from "../src/services/agent";
+import { listComments } from "../src/services/comment";
 import * as taskService from "../src/services/task";
 import { executeEntityPush } from "../src/sync/user-data";
 
@@ -165,8 +166,14 @@ describe("task.created automations", () => {
 
     const task = await taskService.getTask(db, taskId);
     // The claim (assignee handover) lands even though the run dispatch
-    // itself declines in tests (no AI provider binding).
+    // itself declines in tests (no AI provider binding) — and the
+    // decline is surfaced on the claimed task instead of dying silent.
     expect(task?.assigneeId).toBe(agent.id);
+    expect(task?.status).toBe("blocked");
+    expect(task?.blockerReason).toContain("could not start");
+    const comments = await listComments(db, taskId);
+    expect(comments).toHaveLength(1);
+    expect(comments[0]?.userId).toBe(agent.id);
     // The rule task itself was never claimed by its own creation.
     const rule = await taskService.getTask(db, ruleId);
     expect(rule?.assigneeId).toBe(agent.id);

@@ -124,8 +124,8 @@ export type TaskTriggerCondition = z.infer<typeof TaskTriggerConditionSchema>;
  * Marks a task as an automation: when `event` fires for another task
  * matching `condition`, the system queues an agent run briefed by this
  * task's title + description. A task holding a trigger is still a
- * normal task — status drives enablement (someday/archived = off),
- * export/import carries it like any other field.
+ * normal task — status drives enablement (someday/archived/done =
+ * off), export/import carries it like any other field.
  */
 export const TaskTriggerSchema = z
   .object({

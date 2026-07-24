@@ -11,6 +11,11 @@ export const BRIEF_WORKSPACE_SUFFIX =
   " The project workspace (if any) is already mounted as your file workspace.";
 
 const BRIEF_COMMENT_MAX_CHARS = 2000;
+const BRIEF_RULE_MAX_CHARS = 4000;
+
+function clampChars(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
 
 /** Brief for a comment-triggered dispatch, with the triggering comment
  * QUOTED INLINE: the terminal transcript then shows what woke the run,
@@ -31,17 +36,12 @@ export function commentTriggeredBrief(params: {
   if (!text) {
     return `${lead}. Read it via task_view (returns recent comments) and respond.${BRIEF_WORKSPACE_SUFFIX}`;
   }
-  const quoted =
-    text.length > BRIEF_COMMENT_MAX_CHARS
-      ? `${text.slice(0, BRIEF_COMMENT_MAX_CHARS)}…`
-      : text;
+  const quoted = clampChars(text, BRIEF_COMMENT_MAX_CHARS);
   // The <user_comment> block is a display contract: terminals render
   // ONLY its contents as the user bubble (userBubbleDisplayText in
   // @liaoran/shared) — the envelope text is for the model.
   return `${lead}:\n\n<user_comment>\n${quoted}\n</user_comment>\n\nRespond via task_comment; earlier context is available through task_view.${BRIEF_WORKSPACE_SUFFIX}`;
 }
-
-const BRIEF_RULE_MAX_CHARS = 4000;
 
 /** Brief for an automation-triggered dispatch: a newly created task
  * matched a user-defined trigger rule, and the rule task's title +
@@ -55,14 +55,22 @@ export function automationTriggeredBrief(params: {
     `Task ${params.taskId} was just created and matched your automation ` +
     `rule "${params.ruleTitle}".`;
   const instructions = params.ruleInstructions?.trim();
-  const quoted =
-    instructions && instructions.length > BRIEF_RULE_MAX_CHARS
-      ? `${instructions.slice(0, BRIEF_RULE_MAX_CHARS)}…`
-      : instructions;
+  const quoted = instructions
+    ? clampChars(instructions, BRIEF_RULE_MAX_CHARS)
+    : "";
   const rule = quoted
     ? `\n\nStanding instructions from the rule:\n\n<automation_rule>\n${quoted}\n</automation_rule>`
     : "";
   return `${lead}${rule}\n\nInspect the task with task_view, carry out the rule's intent on it, and record the outcome via task_update or task_comment.${BRIEF_WORKSPACE_SUFFIX}`;
+}
+
+/** Brief for a scheduled dispatch — the task's due time just arrived. */
+export function scheduledTriggeredBrief(params: {
+  taskId: string;
+  triggerAt: string;
+  now: Date;
+}): string {
+  return `Scheduled run: task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()}). Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining what is blocking it.${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
 export type AgentRunDispatchResult =

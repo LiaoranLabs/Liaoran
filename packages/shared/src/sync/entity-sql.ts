@@ -132,6 +132,18 @@ const ENTITY_SELECT_BY_KEY_SQL: Record<SyncEntityName, string> =
     ]),
   ) as Record<SyncEntityName, string>;
 
+const ENTITY_EXISTS_BY_KEY_SQL: Record<SyncEntityName, string> =
+  Object.fromEntries(
+    SYNC_ENTITY_NAMES.map((entity): [SyncEntityName, string] => [
+      entity,
+      `SELECT 1 FROM ${quoteSqlIdentifier(entity)} WHERE ${CANONICAL_KEY_COLUMNS[
+        entity
+      ]
+        .map((column) => `${quoteSqlIdentifier(column)} = ?`)
+        .join(" AND ")} LIMIT 1`,
+    ]),
+  ) as Record<SyncEntityName, string>;
+
 export function buildEntityPutStatement(
   entity: SyncEntityName,
   row: Record<string, unknown>,
@@ -162,4 +174,17 @@ export function buildEntitySelectByKeyStatement(
     throw new Error(`Invalid ${entity} sync key arity`);
   }
   return { sql: ENTITY_SELECT_BY_KEY_SQL[entity], params: [...key] };
+}
+
+/** Existence probe: SELECT 1 by primary key. The full select above
+ * materializes every column (large text blobs included) — callers that
+ * only need "is there a row" must not pay that on the hot push path. */
+export function buildEntityExistsByKeyStatement(
+  entity: SyncEntityName,
+  key: readonly string[],
+): EntitySqlStatement {
+  if (key.length !== CANONICAL_KEY_COLUMNS[entity].length) {
+    throw new Error(`Invalid ${entity} sync key arity`);
+  }
+  return { sql: ENTITY_EXISTS_BY_KEY_SQL[entity], params: [...key] };
 }

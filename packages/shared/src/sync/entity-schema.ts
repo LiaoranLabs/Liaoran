@@ -75,6 +75,8 @@ function fillAbsentNullableColumns<Schema extends z.ZodType>(
 // createSelectSchema derives field names, required fields, nullability, scalar
 // types, and text enums from Drizzle. The four integer flags need refinements
 // because Drizzle's `$type<0 | 1>()` is intentionally compile-time only.
+// (Each entry composes with fillAbsentNullableColumns explicitly — a generic
+// wrapper fights drizzle-zod's overloads for no real win.)
 export const SYNC_ENTITY_ROW_SCHEMAS = {
   projects: fillAbsentNullableColumns(
     projects,

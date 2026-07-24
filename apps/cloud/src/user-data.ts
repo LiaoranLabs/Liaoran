@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { getAgentByName } from "agents";
 import {
   buildTaskReminderRequests,
   DAY_MS,
@@ -9,6 +10,7 @@ import {
   matchesTriggerCondition,
   taskCanTriggerAutomations,
   type SyncEntityRef,
+  type TriggerCandidate,
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
@@ -23,16 +25,17 @@ import {
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import {
   automationTriggeredBrief,
-  BRIEF_WORKSPACE_SUFFIX,
   commentTriggeredBrief,
+  scheduledTriggeredBrief,
   startAgentExecutionRun,
 } from "./services/agent-dispatch";
 import {
   resolvePlanQuota,
   resolveUserEntitlement,
 } from "./lib/billing/entitlements";
+import { asBillingLimitError } from "./lib/billing/errors";
 import { listAgents } from "./services/agent";
-import { getComment } from "./services/comment";
+import { createComment, getComment } from "./services/comment";
 import { createTaskReminderNotification } from "./services/notification";
 import { auditDevicePushTokens, redactPushToken } from "./services/push-token";
 import * as taskService from "./services/task";
@@ -61,6 +64,7 @@ const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
 
 type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
+  recurrence?: unknown;
   assigneeId?: string | null;
 };
 
@@ -91,6 +95,10 @@ interface ReconcileTaskBody {
 interface TestFireBody {
   now?: string;
 }
+
+type AutoDispatchResult =
+  | { ok: true }
+  | { ok: false; reason: string; message: string };
 
 interface FireResult {
   fired: number;
@@ -412,21 +420,26 @@ export class UserData extends DurableObject<Env> {
     let automations: taskService.TaskAutomation[] | null = null;
 
     for (const taskId of taskIds) {
+      // Zero rules is the common case — once known, skip the per-task
+      // marker/task reads entirely.
+      if (automations !== null && automations.length === 0) return;
       const markerKey = `${AUTOMATION_DISPATCHED_PREFIX}${taskId}`;
       if (await this.ctx.storage.get(markerKey)) continue;
       const task = await taskService.getTask(db, taskId);
       if (!task) continue;
-      const candidate = {
+      // Wire rows type loosely (status/priority as string, dates as
+      // ISO strings); narrow per field so a schema drift surfaces here
+      // instead of hiding behind one blanket cast.
+      const candidate: TriggerCandidate = {
         kind: task.kind,
-        status: task.status,
+        status: task.status as TriggerCandidate["status"],
         projectId: task.projectId ?? null,
-        priority: task.priority ?? null,
-        dueDate: task.dueDate ?? null,
+        priority: (task.priority ?? null) as TriggerCandidate["priority"],
+        dueDate: task.dueDate != null ? new Date(task.dueDate) : null,
         description: task.description ?? null,
-        labels: task.labels ?? [],
+        labels: (task.labels ?? []) as TriggerCandidate["labels"],
         trigger: task.trigger ?? null,
-      } as Parameters<typeof matchesTriggerCondition>[0] &
-        Parameters<typeof taskCanTriggerAutomations>[0];
+      };
       if (!taskCanTriggerAutomations(candidate)) continue;
 
       automations ??= await taskService.listTaskAutomations(db);
@@ -456,12 +469,33 @@ export class UserData extends DurableObject<Env> {
           ruleInstructions: rule.description,
         }),
       });
-      if (!dispatched) {
+      if (!dispatched.ok) {
         log.info("user-data", "automation dispatch declined", {
           taskId,
           ruleTaskId: rule.id,
           agentId: rule.assigneeId,
+          reason: dispatched.reason,
         });
+        // The rule already claimed the task (assignee flip) and the
+        // created event is one-shot — without surfacing, this is a
+        // permanently silent dead task. task_has_active_task is the
+        // one benign reason: a run IS live, the user sees activity.
+        if (dispatched.reason !== "task_has_active_task") {
+          await this.surfaceAutoRunDecline(db, {
+            taskId,
+            agentId: rule.assigneeId,
+            triggerLabel: `Automation "${rule.title}"`,
+            reason: dispatched.reason,
+            message: dispatched.message,
+            resolutionHint:
+              "unblock this task and run the agent manually, or adjust the rule",
+          }).catch((err) => {
+            log.warn("user-data", "automation decline surfacing failed", {
+              taskId,
+              error: errorMessage(err),
+            });
+          });
+        }
       }
     }
   }
@@ -796,11 +830,60 @@ export class UserData extends DurableObject<Env> {
     try {
       status.reminders = await this.listReminders();
       status.reminderAlarm = await this.getAlarmIso();
+      // The other alarm-driving queue besides reminders: pending mobile
+      // push delivery-receipt checks. The DO alarm always sits at the
+      // earliest entry across both lists.
+      status.pushReceipts = (await this.listPushReceipts()).map(
+        (receipt) => ({
+          receiptId: receipt.receiptId,
+          deviceId: receipt.deviceId,
+          checkAfterAt: receipt.checkAfterAt,
+        }),
+      );
       reminderUserId =
         (await this.ctx.storage.get<string>(REMINDER_USER_KEY)) ?? null;
       status.reminderUserId = reminderUserId;
     } catch (error) {
       status.reminderError = errorMessage(error);
+    }
+    // Worker alarms of the user's live agent runs: each non-terminal
+    // agent_task is its own LiaoranTaskAgent DO with its own alarm +
+    // agents-SDK schedule rows. Capped and allSettled so one wedged DO
+    // can't take the whole inspect view down.
+    try {
+      const active = [
+        ...sql.exec<{ id: string; kind: string; status: string }>(
+          "SELECT id, kind, status FROM agent_tasks WHERE status IN ('pending','running','discussion','awaiting_approval') ORDER BY created_at DESC LIMIT 3",
+        ),
+      ];
+      status.agentAlarms = (
+        await Promise.allSettled(
+          active.map(async (row) => {
+            const stub = await getAgentByName(
+              this.env.LiaoranTaskAgent,
+              row.id,
+            );
+            const state = await stub.debugAlarmState();
+            return {
+              agentTaskId: row.id,
+              kind: row.kind,
+              status: row.status,
+              ...state,
+            };
+          }),
+        )
+      ).map((result, index) =>
+        result.status === "fulfilled"
+          ? result.value
+          : {
+              agentTaskId: active[index]!.id,
+              kind: active[index]!.kind,
+              status: active[index]!.status,
+              error: errorMessage(result.reason),
+            },
+      );
+    } catch (error) {
+      status.agentAlarmsError = errorMessage(error);
     }
     // Push deliverability: distinguish "no token registered at all" from
     // "tokens exist but fail the ownership-claim filter", with the
@@ -1027,25 +1110,6 @@ export class UserData extends DurableObject<Env> {
    * consumed); false means "fall back to the normal push reminder" —
    * the assignee isn't a runnable agent, the daily cap is spent, or
    * the dispatch failed (billing, active run, provider). */
-  private async dispatchScheduledAgentRun(
-    db: UserDb,
-    userId: string,
-    params: {
-      taskId: string;
-      agentId: string;
-      triggerAt: string;
-      now: Date;
-    },
-  ): Promise<boolean> {
-    return this.dispatchAutoAgentRun(db, userId, {
-      taskId: params.taskId,
-      agentId: params.agentId,
-      now: params.now,
-      context: "scheduled",
-      brief: `Scheduled run: task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()}). Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining what is blocking it.${BRIEF_WORKSPACE_SUFFIX}`,
-    });
-  }
-
   /** Cap-guarded autonomous dispatch shared by the scheduled reminder
    * path and task-created automations: one per-UTC-day budget — the
    * plan quota `agentAutoRunsPerDay` (null = unlimited) — covers every
@@ -1065,7 +1129,7 @@ export class UserData extends DurableObject<Env> {
       /** Which autonomous trigger asked for this run (log context). */
       context: "scheduled" | "automation";
     },
-  ): Promise<boolean> {
+  ): Promise<AutoDispatchResult> {
     try {
       const entitlement = await resolveUserEntitlement(
         this.env.liaoran_control,
@@ -1087,7 +1151,11 @@ export class UserData extends DurableObject<Env> {
           limit,
           count,
         });
-        return false;
+        return {
+          ok: false,
+          reason: "auto_run_cap",
+          message: `Daily autonomous-run cap reached (${count}/${limit} on the ${entitlement.plan} plan).`,
+        };
       }
 
       // Double-dispatch safety: a retry that re-fires the same trigger
@@ -1107,7 +1175,7 @@ export class UserData extends DurableObject<Env> {
           agentId: params.agentId,
           reason: result.reason,
         });
-        return false;
+        return { ok: false, reason: result.reason, message: result.message };
       }
       await this.ctx.storage.put(countKey, count + 1);
       if (count === 0) {
@@ -1118,7 +1186,7 @@ export class UserData extends DurableObject<Env> {
           `${AGENT_AUTO_RUN_COUNT_PREFIX}${previousDay.toISOString().slice(0, 10)}`,
         );
       }
-      return true;
+      return { ok: true };
     } catch (err) {
       log.warn("user-data", "auto agent dispatch failed", {
         context: params.context,
@@ -1126,8 +1194,43 @@ export class UserData extends DurableObject<Env> {
         agentId: params.agentId,
         error: errorMessage(err),
       });
-      return false;
+      const billing = asBillingLimitError(err);
+      return billing
+        ? { ok: false, reason: billing.code, message: billing.message }
+        : { ok: false, reason: "dispatch_error", message: errorMessage(err) };
     }
+  }
+
+  /** Make a permanently-declined autonomous run visible where the user
+   * already looks: flip the task to blocked (with the reason) and
+   * leave a comment on the thread, authored by the agent that was
+   * supposed to run. Used when no other signal will fire — a stalled
+   * recurring schedule, a dispatch-only trigger with no push fallback,
+   * or an automation claim whose run couldn't start. Deliberately NOT
+   * the [execution] blocker prefix — that family auto-clears, while
+   * this one must stay until the human resolves the cause. */
+  private async surfaceAutoRunDecline(
+    db: UserDb,
+    params: {
+      taskId: string;
+      agentId: string;
+      /** e.g. `Scheduled run at <iso>` or `Automation "<rule>"`. */
+      triggerLabel: string;
+      reason: string;
+      message: string;
+      resolutionHint: string;
+    },
+  ): Promise<void> {
+    const detail = `${params.triggerLabel} could not start (${params.reason}): ${params.message}`;
+    await taskService.updateTask(db, params.taskId, {
+      status: "blocked",
+      blockerReason: detail,
+    });
+    await createComment(db, {
+      taskId: params.taskId,
+      userId: params.agentId,
+      text: `⚠️ ${detail}\n\nI marked this task blocked — once the cause is resolved, ${params.resolutionHint}.`,
+    });
   }
 
   /** Handle-and-forget a due reminder: remember the trigger instant
@@ -1214,18 +1317,55 @@ export class UserData extends DurableObject<Env> {
       // run instead of reminding the human. Any failure (cap, billing,
       // an already-active run, provider outage) falls through to the
       // normal push path below.
-      if (
-        task.assigneeId &&
-        (await this.dispatchScheduledAgentRun(db, userId, {
+      if (task.assigneeId) {
+        const dispatch = await this.dispatchAutoAgentRun(db, userId, {
           taskId: reminder.taskId,
           agentId: task.assigneeId,
-          triggerAt: reminder.triggerAt,
           now,
-        }))
-      ) {
-        await this.consumeReminder(reminder);
-        fired++;
-        continue;
+          context: "scheduled",
+          brief: scheduledTriggeredBrief({
+            taskId: reminder.taskId,
+            triggerAt: reminder.triggerAt,
+            now,
+          }),
+        });
+        if (dispatch.ok) {
+          await this.consumeReminder(reminder);
+          fired++;
+          continue;
+        }
+        // Surface declines that die silently: a recurring loop (no run
+        // → no roll → never re-arms) or a dispatch-only trigger (no
+        // push fallback below). Excluded: agent_not_found — a HUMAN
+        // assignee, whose loop continues through their own completion —
+        // and task_has_active_task, where a run is visibly live.
+        const permanentlySilent =
+          task.recurrence != null || reminder.dispatchOnly === true;
+        if (
+          permanentlySilent &&
+          dispatch.reason !== "agent_not_found" &&
+          dispatch.reason !== "task_has_active_task"
+        ) {
+          const stalled = {
+            taskId: reminder.taskId,
+            agentId: task.assigneeId,
+            triggerLabel: `Scheduled run at ${reminder.triggerAt}`,
+            reason: dispatch.reason,
+            message: dispatch.message,
+            resolutionHint:
+              task.recurrence != null
+                ? "unblock it and set the next due date to re-arm the schedule"
+                : "unblock it and re-set its due date",
+          };
+          this.ctx.waitUntil(
+            this.surfaceAutoRunDecline(db, stalled).catch((err) => {
+              log.warn("user-data", "auto-run decline surfacing failed", {
+                taskId: reminder.taskId,
+                error: errorMessage(err),
+              });
+            }),
+          );
+        }
       }
 
       // Dispatch-only triggers (date-only due on an assigned task)
