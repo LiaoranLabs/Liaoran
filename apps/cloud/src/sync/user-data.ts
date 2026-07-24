@@ -36,6 +36,17 @@ const BASELINE_BACKFILL_BYTES = 1_000_000;
 const MAX_SERVER_CANONICAL_PAYLOAD_BYTES = 1_500_000;
 const SERVER_BASELINE_STATE_KEY = "entity_baseline_state";
 const SERVER_GENERATION_KEY = "sync_generation";
+// Tombstone GC bookkeeping. Delete ops only matter to INCREMENTAL
+// clients (a from-zero replay reconstructs state from live put rows
+// alone), so tombstones older than the horizon are pruned and any
+// cursor that could have missed one is forced to re-bootstrap.
+const TOMBSTONES_PRUNED_THROUGH_KEY = "sync_tombstones_pruned_through";
+const TOMBSTONES_PRUNED_AT_KEY = "sync_tombstones_pruned_at";
+/** Must stay comfortably above every soft-delete retention window a
+ * purge sweep may use — a pruned tombstone is unrecoverable. */
+const TOMBSTONE_HORIZON_MS = 45 * 24 * 60 * 60 * 1000;
+const TOMBSTONE_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const TOMBSTONE_PRUNE_BATCH = 500;
 
 interface SyncOpRow {
   [key: string]: SqlStorageValue;
@@ -169,6 +180,103 @@ export function readOrCreateSyncGeneration(sql: DurableSql): string {
     generation,
   );
   return generation;
+}
+
+function writeSyncMetaValue(sql: DurableSql, key: string, value: string): void {
+  sql.exec(
+    `INSERT INTO sync_meta (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    key,
+    value,
+  );
+}
+
+export function readTombstonesPrunedThrough(sql: DurableSql): number {
+  const stored = first<{ value: string }>(
+    sql,
+    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    TOMBSTONES_PRUNED_THROUGH_KEY,
+  );
+  const parsed = Number.parseInt(stored?.value ?? "0", 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/**
+ * Prune delete tombstones older than the horizon from sync_ops.
+ *
+ * Safety invariants:
+ * - Only `op: "delete"` rows are removed. Put rows ARE the from-zero
+ *   replay state (one latest-state row per key) and are never pruned.
+ * - `sync_tombstones_pruned_through` advances to the highest pruned
+ *   seq; pullEntityChanges forces any cursor below it to re-bootstrap
+ *   (wipe + replay from zero), so no client can keep a zombie row a
+ *   pruned tombstone would have deleted.
+ * - The head row (MAX seq) is never pruned, so getEntitySyncHead never
+ *   regresses on an idle account whose last op was a delete.
+ */
+export function pruneEntityTombstones(
+  sql: DurableSql,
+  options: { now?: Date; horizonMs?: number; limit?: number } = {},
+): { pruned: number; prunedThrough: number } {
+  const now = options.now ?? new Date();
+  const horizonMs = options.horizonMs ?? TOMBSTONE_HORIZON_MS;
+  const limit = options.limit ?? TOMBSTONE_PRUNE_BATCH;
+  const cutoff = new Date(now.getTime() - horizonMs).toISOString();
+  const head = getEntitySyncHead(sql);
+  const prunedThroughBefore = readTombstonesPrunedThrough(sql);
+
+  const seqs = rows<{ seq: number }>(
+    sql,
+    `SELECT seq FROM sync_ops
+     WHERE recorded_at < ?
+       AND seq < ?
+       AND json_extract(payload_json, '$.op') = 'delete'
+     ORDER BY seq ASC
+     LIMIT ?`,
+    cutoff,
+    head,
+    limit,
+  ).map((row) => row.seq);
+  if (seqs.length === 0) {
+    return { pruned: 0, prunedThrough: prunedThroughBefore };
+  }
+
+  const CHUNK = 100;
+  for (let index = 0; index < seqs.length; index += CHUNK) {
+    const chunk = seqs.slice(index, index + CHUNK);
+    sql.exec(
+      `DELETE FROM sync_ops WHERE seq IN (${chunk.map(() => "?").join(", ")})`,
+      ...chunk,
+    );
+  }
+
+  const prunedThrough = Math.max(prunedThroughBefore, seqs[seqs.length - 1]);
+  writeSyncMetaValue(
+    sql,
+    TOMBSTONES_PRUNED_THROUGH_KEY,
+    String(prunedThrough),
+  );
+  return { pruned: seqs.length, prunedThrough };
+}
+
+/** Daily opportunistic GC on the Pull path — every live account pulls
+ * regularly, and the off-cycle cost is one indexed sync_meta read. */
+function maybePruneEntityTombstones(sql: DurableSql): void {
+  const now = new Date();
+  const stored = first<{ value: string }>(
+    sql,
+    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    TOMBSTONES_PRUNED_AT_KEY,
+  );
+  const lastMs = stored ? Date.parse(stored.value) : Number.NaN;
+  if (
+    Number.isFinite(lastMs) &&
+    now.getTime() - lastMs < TOMBSTONE_PRUNE_INTERVAL_MS
+  ) {
+    return;
+  }
+  writeSyncMetaValue(sql, TOMBSTONES_PRUNED_AT_KEY, now.toISOString());
+  pruneEntityTombstones(sql, { now });
 }
 
 function initialServerBaselineState(): ServerBaselineState {
@@ -466,11 +574,23 @@ export async function pullEntityChanges(params: {
   return params.storage.transaction(async () => {
     const sql = params.storage.sql;
     const generation = readOrCreateSyncGeneration(sql);
+    maybePruneEntityTombstones(sql);
     // Compare a future client cursor to the head that existed before baseline
     // publication. Otherwise the backfill itself could hide a destructive
     // server sequence reset by advancing the head past that stale cursor.
     const headBeforeBackfill = getEntitySyncHead(sql);
     if (params.since > headBeforeBackfill) {
+      return EntityPullResponseSchema.parse({
+        mode: "bootstrap_required",
+        generation,
+        head: headBeforeBackfill,
+      });
+    }
+    // A cursor below the tombstone-GC line may have missed pruned delete
+    // ops — its local state could keep rows the server already forgot.
+    // Force a wipe + from-zero replay. since=0 stays allowed: a fresh
+    // replay has no local rows a missing tombstone could orphan.
+    if (params.since > 0 && params.since < readTombstonesPrunedThrough(sql)) {
       return EntityPullResponseSchema.parse({
         mode: "bootstrap_required",
         generation,

@@ -12,7 +12,9 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   EntityStateTooLargeError,
+  pruneEntityTombstones,
   pullEntityChanges,
+  readTombstonesPrunedThrough,
   type EntitySqlOperation,
 } from "../src/sync/user-data";
 
@@ -1493,5 +1495,133 @@ describe("latest-state entity sync", () => {
         change.op === "put" ? change.row.id : change.key[0],
       ),
     ).toEqual(expect.arrayContaining(batchIds));
+  });
+});
+
+describe("tombstone GC", () => {
+  const FUTURE = new Date("2026-09-15T00:00:00.000Z"); // > 45d past NOW
+
+  async function seedPutAndDelete(fixture: ReturnType<typeof userDataFixture>) {
+    const keepId = crypto.randomUUID();
+    const goneId = crypto.randomUUID();
+    await fixture.push([
+      { op: "put", entity: "projects", row: projectRow(keepId, { name: "Keep" }) },
+      { op: "put", entity: "projects", row: projectRow(goneId, { name: "Gone" }) },
+    ]);
+    await fixture.push([
+      { op: "delete", entity: "projects", key: [goneId] },
+    ]);
+    return { keepId, goneId };
+  }
+
+  it("prunes only aged delete ops, advances the line, and preserves the head", async () => {
+    const fixture = userDataFixture();
+    const { keepId, goneId } = await seedPutAndDelete(fixture);
+    // Advance the head past the tombstone — the head row itself is
+    // deliberately never pruned (covered by the next test).
+    await fixture.push([
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(crypto.randomUUID(), { name: "Head" }),
+      },
+    ]);
+
+    const result = await runInDurableObject(fixture.stub, async (_instance, state) => {
+      const before = { head: 0, pruned: null as null | ReturnType<typeof pruneEntityTombstones> };
+      before.pruned = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
+      return {
+        pruned: before.pruned,
+        prunedThrough: readTombstonesPrunedThrough(state.storage.sql),
+        keys: [...state.storage.sql.exec<{ sync_key: string }>(
+          "SELECT sync_key FROM sync_ops ORDER BY seq",
+        )].map((row) => row.sync_key),
+      };
+    });
+
+    // The delete tombstone is gone; the live put row survives untouched.
+    expect(result.pruned.pruned).toBe(1);
+    expect(result.prunedThrough).toBe(result.pruned.prunedThrough);
+    expect(result.keys).toContain(`projects/${keepId}`);
+    expect(result.keys).not.toContain(`projects/${goneId}`);
+
+    // A from-zero replay reconstructs state without the deleted project.
+    const pull = await fixture.fetch(
+      `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+    );
+    const body = EntityPullResponseSchema.parse(await pull.json());
+    expect(body.mode).toBe("diff");
+    if (body.mode !== "diff") throw new Error("expected diff");
+    const ids = body.changes.map(({ change }) =>
+      change.op === "put" ? (change.row as { id?: string }).id : change.key[0],
+    );
+    expect(ids).toContain(keepId);
+    expect(ids).not.toContain(goneId);
+  });
+
+  it("never prunes fresh tombstones or the head row", async () => {
+    const fixture = userDataFixture();
+    await seedPutAndDelete(fixture);
+
+    const result = await runInDurableObject(fixture.stub, async (_instance, state) => {
+      // Within the horizon: nothing is old enough.
+      const fresh = pruneEntityTombstones(state.storage.sql, { now: new Date(NOW) });
+      // Head-row guard: even far in the future, a tombstone sitting at
+      // MAX(seq) stays so the head never regresses.
+      const headRow = [...state.storage.sql.exec<{ seq: number; payload_json: string }>(
+        "SELECT seq, payload_json FROM sync_ops ORDER BY seq DESC LIMIT 1",
+      )][0];
+      const later = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
+      const headAfter = [...state.storage.sql.exec<{ seq: number }>(
+        "SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_ops",
+      )][0];
+      return { fresh, headRow, later, headAfter };
+    });
+
+    expect(result.fresh.pruned).toBe(0);
+    // The delete op IS the newest row here — the guard must keep it.
+    expect(JSON.parse(result.headRow.payload_json).op).toBe("delete");
+    expect(result.later.pruned).toBe(0);
+    expect(result.headAfter.seq).toBe(result.headRow.seq);
+  });
+
+  it("forces bootstrap for cursors below the pruned line but not at zero or beyond it", async () => {
+    const fixture = userDataFixture();
+    const { goneId } = await seedPutAndDelete(fixture);
+    // Push one more change AFTER the tombstone so pruning the tombstone
+    // never touches the head row.
+    const afterId = crypto.randomUUID();
+    await fixture.push([
+      { op: "put", entity: "projects", row: projectRow(afterId, { name: "After" }) },
+    ]);
+
+    const { prunedThrough, head } = await runInDurableObject(
+      fixture.stub,
+      async (_instance, state) => {
+        const pruned = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
+        const headRow = [...state.storage.sql.exec<{ head: number }>(
+          "SELECT COALESCE(MAX(seq), 0) AS head FROM sync_ops",
+        )][0];
+        return { prunedThrough: pruned.prunedThrough, head: headRow.head };
+      },
+    );
+    expect(prunedThrough).toBeGreaterThan(0);
+    expect(head).toBeGreaterThan(prunedThrough);
+
+    const pullAt = async (since: number) => {
+      const response = await fixture.fetch(
+        `/sync/pull?since=${since}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+      );
+      return EntityPullResponseSchema.parse(await response.json());
+    };
+
+    // Stale incremental cursor: could have missed the pruned tombstone.
+    expect((await pullAt(prunedThrough - 1)).mode).toBe("bootstrap_required");
+    // Fresh replay from zero is always allowed.
+    expect((await pullAt(0)).mode).toBe("diff");
+    // At or past the line, incremental pull proceeds normally.
+    expect((await pullAt(prunedThrough)).mode).toBe("diff");
+    expect((await pullAt(head)).mode).toBe("diff");
+    void goneId;
   });
 });
