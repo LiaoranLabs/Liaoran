@@ -138,6 +138,41 @@ function quotaFromPlanConfig(
   };
 }
 
+/**
+ * Price an UNSETTLED usage increment on its own basis — actual cost
+ * when present, token estimate otherwise — and apply the per-run
+ * minimum CUMULATIVELY against what the row has already been charged.
+ * Never reprice the whole row and subtract the charged watermark: when
+ * the pricing basis switches mid-row (usage accounting enabled over
+ * token-estimate history on a recycled run row) the whole-row recompute
+ * starts below the watermark and max(0, …) freezes credits while cost
+ * keeps accruing.
+ */
+export function priceAiUsageDelta(
+  delta: {
+    cost: number;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+  },
+  alreadyChargedCredits: number,
+  rules: AiCreditRules,
+): number {
+  const pricedDelta = calculateAiCredits(
+    {
+      totalCost: delta.cost,
+      totalInputTokens: delta.inputTokens,
+      totalOutputTokens: delta.outputTokens,
+      totalCacheReadTokens: delta.cacheReadTokens,
+    },
+    { ...rules, minimumUsdPerRun: 0 },
+  );
+  const cumulative = alreadyChargedCredits + pricedDelta;
+  const floored =
+    cumulative > 0 ? Math.max(cumulative, rules.minimumUsdPerRun) : 0;
+  return Math.max(0, floored - alreadyChargedCredits);
+}
+
 export function envString(env: unknown, name: string): string | null {
   const value = (env as Record<string, unknown>)[name];
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -215,10 +250,21 @@ export function parsePlanQuotas(raw: unknown): PlanQuotaMap {
   };
 }
 
+// Memoized on the raw binding value (stable object identity per
+// isolate): the quotas are re-read on every autonomous dispatch and
+// billing read, and the JSON.parse + Zod validation is pure.
+let planQuotasCache: { source: unknown; value: PlanQuotaMap } | null = null;
+
 export function readPlanQuotas(
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,
 ): PlanQuotaMap {
-  return parsePlanQuotas(env.BILLING_PLAN_QUOTAS_JSON);
+  const source = env.BILLING_PLAN_QUOTAS_JSON;
+  if (planQuotasCache && planQuotasCache.source === source) {
+    return planQuotasCache.value;
+  }
+  const value = parsePlanQuotas(source);
+  planQuotasCache = { source, value };
+  return value;
 }
 
 export function parseAiCreditRules(raw: unknown): AiCreditRules {

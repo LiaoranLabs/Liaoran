@@ -776,6 +776,51 @@ describe("billing AI usage", () => {
     expect(task?.usageSettledAt).toBe(NOW.toISOString());
   });
 
+  it("keeps charging a recycled row after the pricing basis switches to real cost", async () => {
+    const { userId, db } = await createBillingFixture();
+    // A recycled run row from the token-estimate era: 2M tokens settled
+    // at the fallback rate (creditsCharged = 2.0) with no reported cost.
+    const agentTaskId = await createAgentTask(db, {
+      totalInputTokens: 2_000_000,
+      totalOutputTokens: 0,
+      totalCacheReadTokens: 0,
+      totalCost: 0,
+      creditsCharged: 2.0,
+      settledInputTokens: 2_000_000,
+      settledOutputTokens: 0,
+      settledCacheReadTokens: 0,
+      settledCost: 0,
+      usageUpdatedAt: NOW.toISOString(),
+    });
+
+    // Usage accounting turns on; the next wake-up adds a real-cost step.
+    await db
+      .update(userSchema.agentTasks)
+      .set({
+        totalInputTokens: 2_010_000,
+        totalCost: 0.05,
+        usageUpdatedAt: LATER.toISOString(),
+      })
+      .where(eq(userSchema.agentTasks.id, agentTaskId));
+
+    const result = await settleAgentTaskUsage({
+      env,
+      userId,
+      db,
+      agentTaskId,
+      now: LATER,
+    });
+
+    // A whole-row recompute would price the row at totalCost (0.05),
+    // land below the 2.0 watermark, and freeze credits while ai_cost
+    // keeps climbing. The increment must bill on its own basis.
+    expect(result.settled).toBe(true);
+    expect(result.creditsDelta).toBeCloseTo(0.05);
+    const usage = await readOnlyUsagePeriod(db);
+    expect(usage.aiCreditsUsed).toBeCloseTo(0.05);
+    expect(usage.aiCost).toBeCloseTo(0.05);
+  });
+
   it("mirrors settled agent usage to the control usage snapshot", async () => {
     const { userId, db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db);

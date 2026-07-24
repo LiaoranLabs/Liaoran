@@ -6,7 +6,7 @@ import * as schema from "../../db/user/schema";
 import * as agentTaskService from "../../services/agent-task";
 import { errorMessage, log } from "../log";
 import type { UserDb } from "../user-db";
-import { calculateAiCredits, readAiCreditRules } from "./config";
+import { calculateAiCredits, priceAiUsageDelta, readAiCreditRules } from "./config";
 import {
   resolvePlanQuota,
   resolveUserEntitlement,
@@ -430,9 +430,6 @@ export async function settleAgentTaskUsage(
     now,
   );
   const rules = readAiCreditRules(input.env);
-  const computedCredits = calculateAiCredits(row, rules);
-
-  const creditsDelta = Math.max(0, computedCredits - row.creditsCharged);
   const inputTokensDelta = Math.max(
     0,
     usageNumber(row.totalInputTokens) - row.settledInputTokens,
@@ -449,6 +446,31 @@ export async function settleAgentTaskUsage(
     0,
     usageNumber(row.totalCost) - row.settledCost,
   );
+
+  // Delta pricing (basis choice + cumulative per-run minimum) lives in
+  // config.ts next to calculateAiCredits — pricing policy is its
+  // domain; this function owns watermarks and ledger writes.
+  const deltaPricedCredits = priceAiUsageDelta(
+    {
+      cost: costDelta,
+      inputTokens: inputTokensDelta,
+      outputTokens: outputTokensDelta,
+      cacheReadTokens: cacheReadTokensDelta,
+    },
+    row.creditsCharged,
+    rules,
+  );
+  // Ledger repair: legacy rows whose token watermarks advanced without
+  // charging credits price to zero under delta pricing — the whole-row
+  // recompute still sees the debt, so charge the larger view. On
+  // basis-switched recycled rows (the freeze the delta pricing exists
+  // to fix) the recompute sits below the charged watermark and never
+  // wins.
+  const catchUpCredits = Math.max(
+    0,
+    calculateAiCredits(row, rules) - row.creditsCharged,
+  );
+  const creditsDelta = Math.max(deltaPricedCredits, catchUpCredits);
 
   if (
     creditsDelta === 0 &&
