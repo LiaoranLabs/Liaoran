@@ -21,7 +21,7 @@ import { useI18n } from "@/lib/i18n";
 import {
   type FilterAxis,
   type LockedScope,
-  type UserFilterState,
+  type TaskFilterState,
   groupOverdueVsToday,
 } from "@/lib/task-filters";
 import {
@@ -425,7 +425,6 @@ export function FilteredTaskListShell({
   filters,
   isLoading,
   hiddenAxes,
-  projects,
   groupBy,
   emptyMessage,
   beforeList,
@@ -440,7 +439,6 @@ export function FilteredTaskListShell({
   filters: UseTaskFiltersResult;
   isLoading?: boolean;
   hiddenAxes?: FilterAxis[];
-  projects: Array<{ id: string; name: string }>;
   groupBy?: GroupingKey;
   emptyMessage?: React.ReactNode;
   beforeList?: React.ReactNode;
@@ -450,7 +448,8 @@ export function FilteredTaskListShell({
   orderScope?: string;
 }) {
   const { t } = useI18n();
-  const [sortKeys, setSortKeys] = useState<TaskSortKey[]>([]);
+  const sortKeys = filters.user.sortKeys;
+  const setSortKeys = filters.setSortKeys;
   const resolvedOrderScope =
     orderScope ?? taskOrderScopeForFilters(filters.user.projectIds);
   return (
@@ -476,15 +475,9 @@ export function FilteredTaskListShell({
         )}
       </div>
       <TaskFilterPanel
-        user={filters.user}
-        setSearch={filters.setSearch}
-        setStatuses={filters.setStatuses}
-        setPriorities={filters.setPriorities}
-        setProjectIds={filters.setProjectIds}
-        isFiltered={filters.isFiltered}
-        onClearAll={filters.clearAll}
+        filters={filters}
         hiddenAxes={hiddenAxes}
-        projects={projects}
+        projects={filters.projects}
         chipRows={chipRows}
         searchAccessory={
           <TaskSortMenu value={sortKeys} onChange={setSortKeys} />
@@ -507,6 +500,8 @@ export function FilteredTaskListShell({
 }
 
 export interface FilteredTaskListViewProps {
+  /** Per-page filter-store key (pages filter independently). */
+  pageKey: string;
   title: React.ReactNode;
   backTo?: string;
   headerExtras?: React.ReactNode;
@@ -514,8 +509,7 @@ export interface FilteredTaskListViewProps {
   isLoading?: boolean;
   lockedScope?: LockedScope;
   hiddenAxes?: FilterAxis[];
-  defaults?: Partial<UserFilterState>;
-  projects: Array<{ id: string; name: string }>;
+  defaults?: Partial<TaskFilterState>;
   groupBy?: GroupingKey;
   emptyMessage?: React.ReactNode;
   beforeList?: React.ReactNode;
@@ -532,10 +526,9 @@ export interface FilteredTaskListViewProps {
  */
 export function FilteredTaskListView(props: FilteredTaskListViewProps) {
   const filters = useTaskFilters({
+    pageKey: props.pageKey,
     tasks: props.tasks,
-    projects: props.projects,
     lockedScope: props.lockedScope,
-    hiddenAxes: props.hiddenAxes,
     defaults: props.defaults,
   });
   return (
@@ -546,7 +539,6 @@ export function FilteredTaskListView(props: FilteredTaskListViewProps) {
       filters={filters}
       isLoading={props.isLoading}
       hiddenAxes={props.hiddenAxes}
-      projects={props.projects}
       groupBy={props.groupBy}
       emptyMessage={props.emptyMessage}
       beforeList={props.beforeList}

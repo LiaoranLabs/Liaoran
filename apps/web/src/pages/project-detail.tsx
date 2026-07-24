@@ -105,10 +105,9 @@ export default function ProjectDetailPage() {
   const filterDefaults = view === "kanban" ? kanbanDefaults : undefined;
 
   const filters = useTaskFilters({
+    pageKey: `project:${projectId ?? "all"}`,
     tasks,
-    projects,
     lockedScope: projectId ? { projectId } : undefined,
-    hiddenAxes: HIDDEN_FILTER_AXES,
     defaults: filterDefaults,
   });
 
@@ -121,7 +120,8 @@ export default function ProjectDetailPage() {
       projectIds: projectId ? [projectId] : [],
       statuses: filters.user.statuses,
       priorities: filters.user.priorities,
-      builtInFilterKey: filters.user.builtInFilterKey,
+      assigneeIds: filters.user.assigneeIds,
+      energyLevels: filters.user.energyLevels,
       includeArchived: true,
       includeFacets: true,
       sort: "due-desc" as const,
@@ -131,7 +131,8 @@ export default function ProjectDetailPage() {
       filters.user.search,
       filters.user.statuses,
       filters.user.priorities,
-      filters.user.builtInFilterKey,
+      filters.user.assigneeIds,
+      filters.user.energyLevels,
       projectId,
     ],
   );
@@ -251,19 +252,10 @@ export default function ProjectDetailPage() {
         </Button>
       </div>
       <TaskFilterPanel
-        user={filters.user}
-        setSearch={filters.setSearch}
-        setStatuses={filters.setStatuses}
-        setPriorities={filters.setPriorities}
-        setProjectIds={filters.setProjectIds}
-        setLabels={filters.setLabels}
-        setContexts={filters.setContexts}
-        isFiltered={filters.isFiltered}
-        onClearAll={filters.clearAll}
+        filters={filters}
         hiddenAxes={HIDDEN_FILTER_AXES}
         projects={projects}
         chipRows={chipRows}
-        defaultStatuses={filterDefaults?.statuses}
         searchAccessory={
           <TaskSortMenu value={taskSortKeys} onChange={setTaskSortKeys} />
         }
@@ -319,8 +311,6 @@ export default function ProjectDetailPage() {
                     label === oldName ? newName : label,
                   ),
                 );
-              } else if (filters.user.labelName === oldName) {
-                filters.setLabelName(newName);
               }
             }
             if (renameTarget.kind === "context") {
@@ -330,8 +320,6 @@ export default function ProjectDetailPage() {
                     context === oldName ? newName : context,
                   ),
                 );
-              } else if (filters.user.contextName === oldName) {
-                filters.setContextName(newName);
               }
             }
           }}
@@ -340,8 +328,6 @@ export default function ProjectDetailPage() {
               const nextLabels = filters.user.labels.filter((label) => label !== name);
               if (nextLabels.length !== filters.user.labels.length) {
                 filters.setLabels(nextLabels);
-              } else if (filters.user.labelName === name) {
-                filters.setLabelName(null);
               }
             }
             if (renameTarget.kind === "context") {
@@ -350,8 +336,6 @@ export default function ProjectDetailPage() {
               );
               if (nextContexts.length !== filters.user.contexts.length) {
                 filters.setContexts(nextContexts);
-              } else if (filters.user.contextName === name) {
-                filters.setContextName(null);
               }
             }
           }}

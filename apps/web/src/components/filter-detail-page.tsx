@@ -2,11 +2,14 @@ import { ArrowRight, Sparkles } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { FilteredTaskListView } from "@/components/filters/filtered-task-list-view";
-import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { FILTERS_BY_KEY, isKnownFilterKey } from "@/lib/task-filter-defs";
+
+// to-review shows every status by default (done/archived tasks Liaoran
+// touched must stay visible).
+const ALL_STATUS_DEFAULTS = { statuses: [] };
 
 export function FilterDetailPage() {
   const { t } = useI18n();
@@ -17,7 +20,6 @@ export function FilterDetailPage() {
   // are visible). Other built-in filters use the default open-status set.
   const includeArchived = def?.key === "to-review";
   const { data: tasks = [], isLoading } = useTasks({ includeArchived });
-  const { data: projects = [] } = useProjects();
 
   if (!def) {
     return <Navigate to="/filters" replace />;
@@ -25,13 +27,13 @@ export function FilterDetailPage() {
 
   return (
     <FilteredTaskListView
+      pageKey={`filter:${def.key}`}
       title={t(def.labelKey)}
       backTo="/filters"
       tasks={tasks}
       isLoading={isLoading}
-      projects={projects}
       lockedScope={{ builtInFilterKey: def.key }}
-      defaults={def.key === "to-review" ? { statuses: [] } : undefined}
+      defaults={def.key === "to-review" ? ALL_STATUS_DEFAULTS : undefined}
       emptyMessage={
         def.key === "to-review" ? <AwaitingReviewEmptyState /> : undefined
       }

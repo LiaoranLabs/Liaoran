@@ -1,5 +1,5 @@
 import {
-  applyTaskFilters,
+  applyTaskFilterState,
   sortTasksByKeys,
   type Task,
   type TaskQueryInput,
@@ -17,7 +17,7 @@ export function filterTaskQueryTasks(
 ): Task[] {
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const sectionsById = new Map(sections.map((section) => [section.id, section]));
-  const filtered = applyTaskFilters(
+  const filtered = applyTaskFilterState(
     tasks,
     {},
     {
@@ -25,11 +25,12 @@ export function filterTaskQueryTasks(
       statuses: input.statuses ?? [],
       priorities: input.priorities ?? [],
       projectIds: input.projectIds ?? [],
-      builtInFilterKey: input.builtInFilterKey ?? null,
-      labelName: input.labelName ?? null,
-      contextName: input.contextName ?? null,
+      sectionIds: [],
+      assigneeIds: input.assigneeIds ?? [],
+      energyLevels: input.energyLevels ?? [],
       labels: input.labels ?? [],
       contexts: input.contexts ?? [],
+      sortKeys: [],
     },
     new Date(),
     { projectsById, sectionsById },

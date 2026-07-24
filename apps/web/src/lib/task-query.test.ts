@@ -64,25 +64,6 @@ describe("filterTaskQueryTasks", () => {
     expect(filtered.map((task) => task.id)).toEqual(["review-done", "next"]);
   });
 
-  it("applies the to-review built-in filter across task statuses", () => {
-    const tasks = [
-      awaitingReview({ id: "review-archived", status: "archived" }),
-      awaitingReview({ id: "review-next", status: "next" }),
-      makeTask({ id: "plain-next", status: "next" }),
-    ];
-
-    const filtered = filterTaskQueryTasks(
-      tasks,
-      { builtInFilterKey: "to-review", statuses: ["next"] },
-      { projects: [], sections: [] },
-    );
-
-    expect(filtered.map((task) => task.id)).toEqual([
-      "review-archived",
-      "review-next",
-    ]);
-  });
-
   it("still applies non-status filters to awaiting-review tasks", () => {
     const tasks = [
       awaitingReview({ id: "review-p1", projectId: "p1", status: "done" }),

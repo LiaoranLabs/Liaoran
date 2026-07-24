@@ -1,20 +1,23 @@
-import { OPEN_TASK_STATUSES, type TaskStatus } from "@liaoran/shared";
+import { FILTER_NONE_ID, type TaskStatus } from "@liaoran/shared";
 import {
-  LoaderCircle,
   Archive,
   AtSign,
   BookOpen,
+  Bot,
   CheckCircle2,
   Circle,
   Folder,
   FolderX,
+  LoaderCircle,
   Moon,
   Pause,
   Play,
   Search,
   Tag,
+  UserX,
   X,
   XCircle,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
@@ -24,7 +27,7 @@ import { PRIORITY_DISPLAY } from "@/lib/task-meta-display";
 import {
   type FilterAxis,
   type Priority,
-  type UserFilterState,
+  type TaskFilterState,
 } from "@/lib/task-filters";
 
 import type { TranslationKey } from "@/locales/schema";
@@ -53,6 +56,12 @@ const STATUS_OPTIONS: TaskStatus[] = [
 
 const PRIORITY_OPTIONS: Priority[] = ["urgent", "high", "medium", "low"];
 
+const ENERGY_OPTIONS: TaskFilterState["energyLevels"] = [
+  "high",
+  "medium",
+  "low",
+];
+
 const STATUS_ICON: Record<TaskStatus, LucideIcon> = {
   inbox: Circle,
   next: Play,
@@ -65,54 +74,63 @@ const STATUS_ICON: Record<TaskStatus, LucideIcon> = {
   archived: Archive,
 };
 
-export interface TaskFilterToolbarProps {
-  user: UserFilterState;
+/** The slice of useTaskFilters' result the filter controls consume.
+ * Call sites pass the hook result straight through instead of hand-
+ * copying a dozen setter props. */
+export interface TaskFilterController {
+  user: TaskFilterState;
+  defaults: TaskFilterState;
   setSearch: (s: string) => void;
   setStatuses: (s: TaskStatus[]) => void;
   setPriorities: (p: Priority[]) => void;
   setProjectIds: (p: string[]) => void;
-  setLabels?: (labels: string[]) => void;
-  setContexts?: (contexts: string[]) => void;
+  setAssigneeIds: (a: string[]) => void;
+  setEnergyLevels: (e: TaskFilterState["energyLevels"]) => void;
+  setLabels: (labels: string[]) => void;
+  setContexts: (contexts: string[]) => void;
+  agents: Array<{ id: string; name: string }>;
   isFiltered: boolean;
-  onClearAll: () => void;
+  clearAll: () => void;
+}
+
+export interface TaskFilterToolbarProps {
+  filters: TaskFilterController;
   hiddenAxes?: FilterAxis[];
   projects: Array<{ id: string; name: string }>;
   /** Available label options for the multi-check. Empty = control hidden. */
   labelOptions?: Array<{ name: string }>;
   /** Available context options for the multi-check. Empty = control hidden. */
   contextOptions?: Array<{ name: string }>;
-  /**
-   * Statuses considered the page's "Default" set — used both for the
-   * summary label (shows "Default" when user.statuses matches this) and
-   * as the target the "Default" action button restores to. Pages with
-   * a non-standard default (e.g. project view includes "done") pass
-   * their own set; everything else uses the open-only default.
-   */
-  defaultStatuses?: TaskStatus[];
   searchAccessory?: ReactNode;
   className?: string;
 }
 
 export function TaskFilterToolbar({
-  user,
-  setSearch,
-  setStatuses,
-  setPriorities,
-  setProjectIds,
-  setLabels,
-  setContexts,
-  isFiltered,
-  onClearAll,
+  filters,
   hiddenAxes,
   projects,
   labelOptions,
   contextOptions,
-  defaultStatuses = OPEN_TASK_STATUSES,
   searchAccessory,
   className,
 }: TaskFilterToolbarProps) {
   const { t } = useI18n();
+  const {
+    user,
+    setSearch,
+    setStatuses,
+    setPriorities,
+    setProjectIds,
+    setAssigneeIds,
+    setEnergyLevels,
+    setLabels,
+    setContexts,
+    agents,
+    isFiltered,
+    clearAll,
+  } = filters;
   const hidden = new Set(hiddenAxes ?? []);
+  const defaultStatuses = filters.defaults.statuses;
 
   const isDefaultStatusFilter = hasSameItems(user.statuses, defaultStatuses);
   const isAnyStatusFilter = user.statuses.length === 0;
@@ -141,10 +159,29 @@ export function TaskFilterToolbar({
       summarizeSelection(
         t("filters.projectAll"),
         user.projectIds.map((id) =>
-          id === "none" ? t("filters.projectNone") : projectsById.get(id)?.name ?? id,
+          id === FILTER_NONE_ID
+            ? t("filters.projectNone")
+            : projectsById.get(id)?.name ?? id,
         ),
       ),
     [user.projectIds, projectsById, t],
+  );
+  const agentsById = useMemo(() => {
+    const m = new Map<string, { id: string; name: string }>();
+    for (const a of agents) m.set(a.id, a);
+    return m;
+  }, [agents]);
+  const agentSummary = useMemo(
+    () =>
+      summarizeSelection(
+        t("filters.agentAll"),
+        user.assigneeIds.map((id) =>
+          id === FILTER_NONE_ID
+            ? t("filters.agentNone")
+            : agentsById.get(id)?.name ?? id,
+        ),
+      ),
+    [user.assigneeIds, agentsById, t],
   );
 
   const statusOptions = useMemo<MultiCheckOption<TaskStatus>[]>(
@@ -166,10 +203,43 @@ export function TaskFilterToolbar({
       })),
     [t],
   );
+  const energySummary = useMemo(
+    () =>
+      summarizeSelection(
+        t("filters.energyAll"),
+        user.energyLevels.map((e) => t(`task.energy.${e}` as TranslationKey)),
+      ),
+    [user.energyLevels, t],
+  );
+  const energyOptions = useMemo<
+    MultiCheckOption<TaskFilterState["energyLevels"][number]>[]
+  >(
+    () =>
+      ENERGY_OPTIONS.map((e) => ({
+        value: e,
+        label: t(`task.energy.${e}` as TranslationKey),
+        icon: Zap,
+      })),
+    [t],
+  );
+
+  const agentOptions = useMemo<MultiCheckOption<string>[]>(
+    () => [
+      {
+        value: FILTER_NONE_ID,
+        label: t("filters.agentNone"),
+        icon: UserX,
+        muted: true,
+      },
+      ...agents.map((a) => ({ value: a.id, label: a.name, icon: Bot })),
+    ],
+    [agents, t],
+  );
+
   const projectOptions = useMemo<MultiCheckOption<string>[]>(
     () => [
       {
-        value: "none",
+        value: FILTER_NONE_ID,
         label: t("filters.projectNone"),
         icon: FolderX,
         muted: true,
@@ -204,9 +274,9 @@ export function TaskFilterToolbar({
     user.contexts.map((c) => c.replace(/^@+/, "")),
   );
 
-  const showLabels = !hidden.has("label") && labelMultiOptions.length > 0 && !!setLabels;
+  const showLabels = !hidden.has("label") && labelMultiOptions.length > 0;
   const showContexts =
-    !hidden.has("context") && contextMultiOptions.length > 0 && !!setContexts;
+    !hidden.has("context") && contextMultiOptions.length > 0;
 
   return (
     <div
@@ -227,22 +297,61 @@ export function TaskFilterToolbar({
         </div>
       )}
       {searchAccessory}
+      {!hidden.has("project") && (
+        <MultiCheckFilter
+          title={t("task.detail.project")}
+          summary={projectSummary}
+          emptyLabel={t("filters.projectAll")}
+          options={projectOptions}
+          selected={user.projectIds}
+          onToggle={(v) => setProjectIds(toggleSelected(user.projectIds, v))}
+          onClear={() => setProjectIds([])}
+        />
+      )}
       {!hidden.has("status") && (
         <MultiCheckFilter
           title={t("task.detail.status")}
           summary={statusSummary}
-          actions={[
-            {
-              label: isAnyStatusFilter
-                ? t("filters.statusDefault")
-                : t("filters.statusAll"),
-              onClick: () =>
-                setStatuses(isAnyStatusFilter ? defaultStatuses : []),
-            },
-          ]}
+          actions={
+            // A page whose default is already "all statuses" has nothing
+            // for the Default/All toggle to do — hide it.
+            defaultStatuses.length > 0
+              ? [
+                  {
+                    label: isAnyStatusFilter
+                      ? t("filters.statusDefault")
+                      : t("filters.statusAll"),
+                    onClick: () =>
+                      setStatuses(isAnyStatusFilter ? defaultStatuses : []),
+                  },
+                ]
+              : undefined
+          }
           options={statusOptions}
           selected={user.statuses}
           onToggle={(v) => setStatuses(toggleSelected(user.statuses, v))}
+        />
+      )}
+      {showLabels && (
+        <MultiCheckFilter
+          title={t("filters.section.labels")}
+          summary={labelSummary}
+          emptyLabel={t("filters.allLabels")}
+          options={labelMultiOptions}
+          selected={user.labels}
+          onToggle={(v) => setLabels(toggleSelected(user.labels, v))}
+          onClear={() => setLabels([])}
+        />
+      )}
+      {showContexts && (
+        <MultiCheckFilter
+          title={t("filters.section.contexts")}
+          summary={contextSummary}
+          emptyLabel={t("filters.allContexts")}
+          options={contextMultiOptions}
+          selected={user.contexts}
+          onToggle={(v) => setContexts(toggleSelected(user.contexts, v))}
+          onClear={() => setContexts([])}
         />
       )}
       {!hidden.has("priority") && (
@@ -256,43 +365,32 @@ export function TaskFilterToolbar({
           onClear={() => setPriorities([])}
         />
       )}
-      {!hidden.has("project") && (
+      {!hidden.has("energy") && (
         <MultiCheckFilter
-          title={t("task.detail.project")}
-          summary={projectSummary}
-          emptyLabel={t("filters.projectAll")}
-          options={projectOptions}
-          selected={user.projectIds}
-          onToggle={(v) => setProjectIds(toggleSelected(user.projectIds, v))}
-          onClear={() => setProjectIds([])}
+          title={t("task.detail.energy")}
+          summary={energySummary}
+          emptyLabel={t("filters.energyAll")}
+          options={energyOptions}
+          selected={user.energyLevels}
+          onToggle={(v) => setEnergyLevels(toggleSelected(user.energyLevels, v))}
+          onClear={() => setEnergyLevels([])}
         />
       )}
-      {showLabels && (
+      {!hidden.has("assignee") && agents.length > 0 && (
         <MultiCheckFilter
-          title={t("filters.section.labels")}
-          summary={labelSummary}
-          emptyLabel={t("filters.allLabels")}
-          options={labelMultiOptions}
-          selected={user.labels}
-          onToggle={(v) => setLabels!(toggleSelected(user.labels, v))}
-          onClear={() => setLabels!([])}
-        />
-      )}
-      {showContexts && (
-        <MultiCheckFilter
-          title={t("filters.section.contexts")}
-          summary={contextSummary}
-          emptyLabel={t("filters.allContexts")}
-          options={contextMultiOptions}
-          selected={user.contexts}
-          onToggle={(v) => setContexts!(toggleSelected(user.contexts, v))}
-          onClear={() => setContexts!([])}
+          title={t("filters.section.agent")}
+          summary={agentSummary}
+          emptyLabel={t("filters.agentAll")}
+          options={agentOptions}
+          selected={user.assigneeIds}
+          onToggle={(v) => setAssigneeIds(toggleSelected(user.assigneeIds, v))}
+          onClear={() => setAssigneeIds([])}
         />
       )}
       {isFiltered && (
         <button
           type="button"
-          onClick={onClearAll}
+          onClick={clearAll}
           className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
         >
           <X className="h-3 w-3" />

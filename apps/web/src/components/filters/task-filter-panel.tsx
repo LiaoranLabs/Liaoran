@@ -113,6 +113,8 @@ export interface TaskFilterPanelProps extends TaskFilterToolbarProps {
   chipRows?: TaskFilterChipRowConfig[];
 }
 
+export type { TaskFilterController } from "./task-filter-toolbar";
+
 export function TaskFilterPanel({ chipRows, ...toolbarProps }: TaskFilterPanelProps) {
   return (
     <div className="flex flex-col">

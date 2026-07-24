@@ -50,7 +50,7 @@ vi.mock("@/lib/local-first", async () => {
 });
 
 import { localFirstClient } from "@/lib/local-first";
-import { applyFilters, EMPTY_USER_FILTER_STATE } from "@/lib/task-filters";
+import { DEFAULT_TASK_FILTER_STATE, applyTaskFilterState } from "@/lib/task-filters";
 import {
   mergeTaskOverrides,
   useTaskOverridesStore,
@@ -164,10 +164,10 @@ describe("applyAckAgentReviewResult", () => {
       [stale],
       useTaskOverridesStore.getState().overrides,
     );
-    const toReview = applyFilters(
+    const toReview = applyTaskFilterState(
       effective,
       { builtInFilterKey: "to-review" },
-      EMPTY_USER_FILTER_STATE,
+      DEFAULT_TASK_FILTER_STATE,
       new Date("2026-05-04T10:00:02.000Z"),
     );
 
@@ -184,10 +184,10 @@ describe("applyAckAgentReviewResult", () => {
       useTaskOverridesStore.getState().overrides,
     );
     expect(
-      applyFilters(
+      applyTaskFilterState(
         laterReview,
         { builtInFilterKey: "to-review" },
-        EMPTY_USER_FILTER_STATE,
+        DEFAULT_TASK_FILTER_STATE,
         new Date("2026-05-04T11:00:02.000Z"),
       ).map((row) => row.id),
     ).toEqual(["t1"]);

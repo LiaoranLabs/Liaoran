@@ -7,19 +7,14 @@ import {
   type FilterChipEditTarget,
 } from "./filters/task-filter-chip-rows";
 import { useTaskFilters } from "@/hooks/use-task-filters";
-import { useProjects } from "@/hooks/use-projects";
 import { useTaskQuery } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
 
 export function FiltersPage() {
   const { t } = useI18n();
-  const { data: projects = [] } = useProjects();
 
-  const filters = useTaskFilters({
-    tasks: [],
-    projects,
-  });
+  const filters = useTaskFilters({ pageKey: "filters", tasks: [] });
 
   const queryInput = useMemo(
     () => ({
@@ -27,9 +22,8 @@ export function FiltersPage() {
       statuses: filters.user.statuses,
       priorities: filters.user.priorities,
       projectIds: filters.user.projectIds,
-      builtInFilterKey: filters.user.builtInFilterKey,
-      labelName: filters.user.labelName,
-      contextName: filters.user.contextName,
+      assigneeIds: filters.user.assigneeIds,
+      energyLevels: filters.user.energyLevels,
       labels: filters.user.labels,
       contexts: filters.user.contexts,
       includeArchived: true,
@@ -49,7 +43,8 @@ export function FiltersPage() {
       statuses: filters.user.statuses,
       priorities: filters.user.priorities,
       projectIds: filters.user.projectIds,
-      builtInFilterKey: filters.user.builtInFilterKey,
+      assigneeIds: filters.user.assigneeIds,
+      energyLevels: filters.user.energyLevels,
       includeArchived: true,
       includeFacets: true,
       sort: "due-desc" as const,
@@ -60,7 +55,8 @@ export function FiltersPage() {
       filters.user.statuses,
       filters.user.priorities,
       filters.user.projectIds,
-      filters.user.builtInFilterKey,
+      filters.user.assigneeIds,
+      filters.user.energyLevels,
     ],
   );
   const facetQuery = useTaskQuery(facetQueryInput);
@@ -95,7 +91,6 @@ export function FiltersPage() {
         title={t("filters.title")}
         filters={controller}
         isLoading={taskQuery.isLoading}
-        projects={projects}
         hiddenAxes={["label", "context"]}
         chipRows={chipRows}
         totalCount={taskQuery.data?.total}
@@ -117,8 +112,6 @@ export function FiltersPage() {
                     label === oldName ? newName : label,
                   ),
                 );
-              } else if (filters.user.labelName === oldName) {
-                filters.setLabelName(newName);
               }
             }
             if (renameTarget.kind === "context") {
@@ -128,8 +121,6 @@ export function FiltersPage() {
                     context === oldName ? newName : context,
                   ),
                 );
-              } else if (filters.user.contextName === oldName) {
-                filters.setContextName(newName);
               }
             }
           }}
@@ -138,8 +129,6 @@ export function FiltersPage() {
               const nextLabels = filters.user.labels.filter((label) => label !== name);
               if (nextLabels.length !== filters.user.labels.length) {
                 filters.setLabels(nextLabels);
-              } else if (filters.user.labelName === name) {
-                filters.setLabelName(null);
               }
             }
             if (renameTarget.kind === "context") {
@@ -148,8 +137,6 @@ export function FiltersPage() {
               );
               if (nextContexts.length !== filters.user.contexts.length) {
                 filters.setContexts(nextContexts);
-              } else if (filters.user.contextName === name) {
-                filters.setContextName(null);
               }
             }
           }}

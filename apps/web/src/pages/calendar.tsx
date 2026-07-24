@@ -704,7 +704,7 @@ export default function CalendarPage() {
   const { t, locale } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ includeArchived: true });
   const { data: projects = [] } = useProjects();
-  const filters = useTaskFilters({ tasks, projects });
+  const filters = useTaskFilters({ pageKey: "calendar", tasks });
   const updateTask = useUpdateTask();
   const setTaskOverride = useTaskOverridesStore((s) => s.setPatch);
   const clearTaskOverride = useTaskOverridesStore((s) => s.clear);
@@ -1177,13 +1177,7 @@ export default function CalendarPage() {
             </Popover>
           </div>
           <TaskFilterToolbar
-            user={filters.user}
-            setSearch={filters.setSearch}
-            setStatuses={filters.setStatuses}
-            setPriorities={filters.setPriorities}
-            setProjectIds={filters.setProjectIds}
-            isFiltered={filters.isFiltered}
-            onClearAll={filters.clearAll}
+            filters={filters}
             projects={projects}
             className="min-w-80 flex-1 border-0 px-0 py-0"
           />

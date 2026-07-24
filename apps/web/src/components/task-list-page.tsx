@@ -1,13 +1,16 @@
 import type { TaskStatus } from "@liaoran/shared";
-import { useState } from "react";
 import type { TranslationKey } from "@/locales/schema";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
+import { TaskFilterPanel } from "@/components/filters/task-filter-panel";
 import { TaskSortMenu } from "@/components/task-sort-menu";
+import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
-import type { TaskSortKey } from "@/lib/task-sort";
 import { QuickAddBar } from "./quick-add-bar";
+
+// The page IS the status, so its own status axis defaults to "all".
+const STATUS_PAGE_DEFAULTS = { statuses: [] };
 
 interface TaskListPageProps {
   status: TaskStatus;
@@ -40,7 +43,14 @@ export function TaskListPage({
 }: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
-  const [sortKeys, setSortKeys] = useState<TaskSortKey[]>([]);
+  // The page IS the status — hide that axis; everything else uses the
+  // standard filter structure (same state shape/store as every other
+  // list surface, and as mobile).
+  const filters = useTaskFilters({
+    pageKey: `status:${status}`,
+    tasks,
+    defaults: STATUS_PAGE_DEFAULTS,
+  });
 
   return (
     <div className="flex h-full flex-col">
@@ -63,20 +73,30 @@ export function TaskListPage({
           </div>
         )}
         {belowCapture && <div className="mb-4">{belowCapture}</div>}
-        {showSort && (
-          <div className="mb-2 flex justify-end">
-            <TaskSortMenu value={sortKeys} onChange={setSortKeys} />
-          </div>
-        )}
+        <div className="mb-2">
+          <TaskFilterPanel
+            filters={filters}
+            hiddenAxes={["status"]}
+            projects={filters.projects}
+            searchAccessory={
+              showSort ? (
+                <TaskSortMenu
+                  value={filters.user.sortKeys}
+                  onChange={filters.setSortKeys}
+                />
+              ) : undefined
+            }
+          />
+        </div>
         {tasks.length === 0 && !isLoading && emptyState ? (
           emptyState
         ) : (
           <FilteredTaskListBody
-            filtered={tasks}
+            filtered={filters.filtered}
             isLoading={isLoading}
             emptyMessage={t(emptyKey)}
             orderScope={taskOrderScope.status(status)}
-            sortKeys={sortKeys}
+            sortKeys={filters.user.sortKeys}
           />
         )}
       </div>
