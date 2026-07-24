@@ -1254,6 +1254,52 @@ export class LiaoranTaskAgent extends Think<Env> {
     return { accepted: true };
   }
 
+  /** Backoffice diagnostics: this DO's worker alarm plus the agents-SDK
+   * schedules that drive it (GC heartbeat etc.). Read-only and
+   * defensive — inspect must never wedge on a broken DO. */
+  async debugAlarmState(): Promise<{
+    alarm: string | null;
+    schedules: Array<{
+      id: string;
+      callback: string | null;
+      type: string;
+      nextAt: string | null;
+      intervalSeconds: number | null;
+    }>;
+  }> {
+    const alarm = await this.ctx.storage.getAlarm();
+    let schedules: Array<{
+      id: string;
+      callback: string | null;
+      type: string;
+      nextAt: string | null;
+      intervalSeconds: number | null;
+    }> = [];
+    try {
+      schedules = (await this.listSchedules()).map((schedule) => ({
+        id: schedule.id,
+        callback: schedule.callback ?? null,
+        type: schedule.type,
+        // Schedule.time is an epoch timestamp; the SDK stores seconds —
+        // tolerate ms just in case that ever changes.
+        nextAt:
+          schedule.time == null
+            ? null
+            : new Date(
+                schedule.time > 1e12 ? schedule.time : schedule.time * 1000,
+              ).toISOString(),
+        intervalSeconds:
+          schedule.type === "interval" ? schedule.intervalSeconds : null,
+      }));
+    } catch {
+      // A never-scheduled DO has nothing to list — alarm alone is fine.
+    }
+    return {
+      alarm: alarm == null ? null : new Date(alarm).toISOString(),
+      schedules,
+    };
+  }
+
   /**
    * Sidebar "chat with agent" entry point. Same as startTask but with
    * no brief — the user's first WebSocket message becomes turn 1.

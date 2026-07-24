@@ -29,6 +29,7 @@ const ProjectSandboxPage = lazy(() => import("./pages/project-sandbox"));
 const BillingPage = lazy(() => import("./pages/billing"));
 const BillingUsagePage = lazy(() => import("./pages/billing-usage"));
 const BackofficePage = lazy(() => import("./pages/backoffice"));
+const BackofficeUserPage = lazy(() => import("./pages/backoffice-user"));
 const WorkspacePage = lazy(() => import("./pages/workspace"));
 
 export function RouteFallback() {
@@ -72,6 +73,7 @@ export function AppRoutes() {
             <Route path="/settings/billing" element={<BillingPage />} />
             <Route path="/settings/billing/usage" element={<BillingUsagePage />} />
             <Route path="/backoffice" element={<BackofficePage />} />
+            <Route path="/backoffice/users/:userId" element={<BackofficeUserPage />} />
             <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
             <Route path="/workspace" element={<WorkspacePage />} />
           </Route>

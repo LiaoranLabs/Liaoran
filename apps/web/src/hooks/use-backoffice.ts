@@ -66,12 +66,46 @@ export interface BackofficeUserDataObjectStatus {
   migrations?: string[] | null;
   syncHeadSeq?: number | null;
   rowCounts?: Record<string, number | string>;
+  /** Next DO alarm time (ISO), or null when nothing is armed. */
+  reminderAlarm?: string | null;
+  /** Alarm-driving queues: task reminders and push-receipt checks. */
+  reminders?: {
+    taskId: string;
+    triggerAt: string;
+    title?: string;
+    source?: string;
+    dispatchOnly?: boolean;
+  }[];
+  pushReceipts?: {
+    receiptId: string;
+    deviceId: string;
+    checkAfterAt: string;
+  }[];
+  /** Worker alarms of the user's live agent-run DOs. */
+  agentAlarms?: {
+    agentTaskId: string;
+    kind: string;
+    status: string;
+    alarm?: string | null;
+    schedules?: {
+      id: string;
+      callback: string | null;
+      type: string;
+      nextAt: string | null;
+      intervalSeconds: number | null;
+    }[];
+    error?: string;
+  }[];
+  agentAlarmsError?: string;
   error?: string;
 }
 
 // Inspect a single DO's storage/migration state by its raw hex id.
 // Fetches only when a doId is selected.
-export function useBackofficeUserDataObjectStatus(doId: string | null) {
+export function useBackofficeUserDataObjectStatus(
+  doId: string | null,
+  options: { refetchIntervalMs?: number } = {},
+) {
   const session = useProtectedSession();
   return useQuery({
     queryKey: ["backoffice", "user-dos", "status", doId],
@@ -80,6 +114,7 @@ export function useBackofficeUserDataObjectStatus(doId: string | null) {
         `/backoffice/user-dos/${doId}/status`,
       ),
     enabled: session.user.admin === true && Boolean(doId),
+    refetchInterval: options.refetchIntervalMs ?? false,
   });
 }
 

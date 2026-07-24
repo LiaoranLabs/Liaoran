@@ -1,6 +1,5 @@
 import {
   type BackofficeEntitlementSource,
-  type BackofficeUserDetailResponse,
   type BackofficeUserListItem,
   type BackofficeUserListQuery,
   type BackofficeUserSortBy,
@@ -8,8 +7,9 @@ import {
   formatLocalDateTime,
   type TranslationKey,
 } from "@liaoran/shared";
-import { ShieldAlert, X } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,14 +25,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   type BackofficeUserDataObjectStatus,
   useBackofficeMe,
-  useBackofficeUserDataObjectStatus,
-  useBackofficeUserDetail,
   useBackofficeUsers,
   useSetBackofficeUserPlan,
   useWipeBackofficeUserData,
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 
 const ALL = "all";
 const PLANS: BillingPlan[] = ["free", "pro", "max"];
@@ -40,7 +37,7 @@ const SORT_OPTIONS: BackofficeUserSortBy[] = [
   "createdAt",
   "updatedAt",
 ];
-const SOURCES: Record<BackofficeEntitlementSource, TranslationKey> = {
+export const SOURCES: Record<BackofficeEntitlementSource, TranslationKey> = {
   subscription: "backoffice.source.subscription",
   baseline_override: "backoffice.source.baselineOverride",
 };
@@ -63,24 +60,24 @@ type FilterState = {
   sortBy: BackofficeUserSortBy;
 };
 
-function formatDate(value: string | null | undefined) {
+export function formatDate(value: string | null | undefined) {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return formatLocalDateTime(date);
 }
 
-function formatNumber(value: number | null | undefined) {
+export function formatNumber(value: number | null | undefined) {
   if (value == null) return "-";
   return numberFormatter.format(value);
 }
 
-function formatUsd(value: number | null | undefined) {
+export function formatUsd(value: number | null | undefined) {
   if (value == null) return "-";
   return usdFormatter.format(value);
 }
 
-function formatBytes(value: number | null | undefined) {
+export function formatBytes(value: number | null | undefined) {
   if (value == null) return "-";
   if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)} GB`;
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} MB`;
@@ -90,6 +87,7 @@ function formatBytes(value: number | null | undefined) {
 
 export default function BackofficePage() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const me = useBackofficeMe();
   const [filters, setFilters] = useState<FilterState>({
     search: "",
@@ -97,7 +95,6 @@ export default function BackofficePage() {
     provider: ALL,
     sortBy: "createdAt",
   });
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const query = useMemo<BackofficeUserListQuery>(
     () => ({
       limit: 50,
@@ -143,17 +140,12 @@ export default function BackofficePage() {
 
       <BackofficeFilters filters={filters} onChange={setFilters} />
 
-      <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="min-h-0 flex-1">
         <BackofficeTable
           items={users.data?.items ?? []}
           loading={users.isLoading}
           failed={users.isError}
-          selectedUserId={selectedUserId}
-          onSelect={setSelectedUserId}
-        />
-        <BackofficeDrawer
-          userId={selectedUserId}
-          onClose={() => setSelectedUserId(null)}
+          onSelect={(userId) => navigate(`/backoffice/users/${userId}`)}
         />
       </div>
     </div>
@@ -206,7 +198,7 @@ function DestructiveUserActionButton({
 // Wipes the user's entire UserData DO: tasks, projects, comments, sync
 // state, reminders. The account is marked for factory re-provisioning —
 // their next sign-in reseeds the fresh-signup defaults (Liaoran agent).
-function WipeUserDataButton({
+export function WipeUserDataButton({
   userId,
   email,
 }: {
@@ -225,44 +217,51 @@ function WipeUserDataButton({
   );
 }
 
-// Collapsible per-user DO inspection in the drawer — the diagnostic
-// entry point for "why didn't X sync / remind / push" questions.
-function UserDoInspect({ doId }: { doId: string | null }) {
-  const [open, setOpen] = useState(false);
-  if (!doId) return null;
+function relativeToNow(iso: string): string {
+  const diffMs = new Date(iso).getTime() - Date.now();
+  const absMs = Math.abs(diffMs);
+  const [unitMs, unit] =
+    absMs >= 86_400_000
+      ? [86_400_000, "d"]
+      : absMs >= 3_600_000
+        ? [3_600_000, "h"]
+        : absMs >= 60_000
+          ? [60_000, "m"]
+          : [1_000, "s"];
+  const count = Math.round(absMs / unitMs);
+  return diffMs >= 0 ? `in ${count}${unit}` : `${count}${unit} ago`;
+}
+
+function AlarmTime({ iso }: { iso: string | null | undefined }) {
+  if (!iso) return <span className="text-muted-foreground">none</span>;
   return (
-    <div className="space-y-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? "Hide DO status" : "Inspect DO"}
-      </Button>
-      {open ? (
-        <div className="rounded-md bg-muted/30 p-2">
-          <InspectDoStatus doId={doId} />
-        </div>
-      ) : null}
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <code className="font-mono">{iso}</code>
+      <Badge variant="outline" className="font-normal">
+        {relativeToNow(iso)}
+      </Badge>
+    </span>
+  );
+}
+
+function StatusSubsection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-1 rounded-md border bg-muted/10 p-2">
+      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </div>
+      {children}
     </div>
   );
 }
 
-function InspectDoStatus({ doId }: { doId: string }) {
-  const query = useBackofficeUserDataObjectStatus(doId);
-  if (query.isLoading) {
-    return <Skeleton className="h-16 w-full" />;
-  }
-  if (query.isError) {
-    return (
-      <div className="text-xs text-destructive">Failed to inspect DO.</div>
-    );
-  }
-  return <DoStatusDetail status={query.data?.status ?? null} />;
-}
-
-function DoStatusDetail({
+export function DoStatusDetail({
   status,
 }: {
   status: BackofficeUserDataObjectStatus | null;
@@ -281,39 +280,158 @@ function DoStatusDetail({
   const nonZeroRows = Object.entries(status.rowCounts ?? {}).filter(
     ([, value]) => value !== 0,
   );
+  const queue = [
+    ...(status.reminders ?? []).map((reminder) => ({
+      key: `reminder:${reminder.source}:${reminder.taskId}`,
+      at: reminder.triggerAt,
+      what: `reminder (${reminder.source ?? "dueDate"}${reminder.dispatchOnly ? ", dispatch-only" : ""})`,
+      detail: `task ${reminder.taskId.slice(0, 8)}${reminder.title ? ` · ${reminder.title}` : ""}`,
+    })),
+    ...(status.pushReceipts ?? []).map((receipt) => ({
+      key: `receipt:${receipt.receiptId}`,
+      at: receipt.checkAfterAt,
+      what: "push-receipt",
+      detail: `device ${receipt.deviceId.slice(0, 8)}`,
+    })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
   return (
-    <div className="grid gap-1 text-xs">
-      <KeyValue
-        label="Migrations"
-        value={
-          migrations == null
-            ? "none"
-            : migrations.length === 0
-              ? "empty"
-              : migrations.join(", ")
-        }
-      />
-      <KeyValue
-        label="Tables"
-        value={String(status.tables?.length ?? 0)}
-      />
-      <KeyValue label="Sync head" value={String(status.syncHeadSeq ?? "-")} />
-      <KeyValue
-        label="Rows"
-        value={
-          nonZeroRows.length === 0
-            ? "all empty"
-            : nonZeroRows
-                .map(([table, value]) => `${table}: ${value}`)
-                .join(", ")
-        }
-      />
-      {/* Diagnostic fields (reminders, push tokens, reject reasons)
-          evolve faster than this view — the raw payload is the
-          source of truth when debugging. */}
-      <pre className="max-h-64 overflow-auto rounded bg-muted/50 p-2 font-mono text-[10px] leading-4">
-        {JSON.stringify(status, null, 2)}
-      </pre>
+    <div className="grid gap-2 text-xs">
+      <StatusSubsection title="Worker alarm (UserData DO)">
+        <AlarmTime iso={status.reminderAlarm} />
+        {queue.length === 0 ? (
+          <div className="text-muted-foreground">queue empty</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left">
+              <thead className="text-[10px] uppercase text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Trigger</th>
+                  <th className="py-1 pr-3 font-medium">In</th>
+                  <th className="py-1 pr-3 font-medium">Type</th>
+                  <th className="py-1 font-medium">Target</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60 align-top">
+                {queue.map((entry) => (
+                  <tr key={entry.key}>
+                    <td className="whitespace-nowrap py-1 pr-3">
+                      <code className="font-mono">{entry.at}</code>
+                    </td>
+                    <td className="whitespace-nowrap py-1 pr-3 text-muted-foreground">
+                      {relativeToNow(entry.at)}
+                    </td>
+                    <td className="whitespace-nowrap py-1 pr-3">{entry.what}</td>
+                    <td className="py-1">{entry.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </StatusSubsection>
+
+      {(status.agentAlarms?.length ?? 0) > 0 || status.agentAlarmsError ? (
+        <StatusSubsection title="Agent-run DO alarms">
+          {status.agentAlarmsError ? (
+            <div className="text-destructive">{status.agentAlarmsError}</div>
+          ) : null}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left">
+              <thead className="text-[10px] uppercase text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Run</th>
+                  <th className="py-1 pr-3 font-medium">Kind</th>
+                  <th className="py-1 pr-3 font-medium">Status</th>
+                  <th className="py-1 pr-3 font-medium">Alarm</th>
+                  <th className="py-1 font-medium">Schedules</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60 align-top">
+                {(status.agentAlarms ?? []).map((run) => (
+                  <tr key={run.agentTaskId}>
+                    <td className="py-1 pr-3">
+                      <code className="font-mono">
+                        {run.agentTaskId.slice(0, 8)}
+                      </code>
+                    </td>
+                    <td className="py-1 pr-3">{run.kind}</td>
+                    <td className="py-1 pr-3">{run.status}</td>
+                    {run.error ? (
+                      <td colSpan={2} className="py-1 text-destructive">
+                        {run.error}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="whitespace-nowrap py-1 pr-3">
+                          <AlarmTime iso={run.alarm} />
+                        </td>
+                        <td className="py-1">
+                          {(run.schedules ?? []).length === 0 ? (
+                            <span className="text-muted-foreground">-</span>
+                          ) : (
+                            (run.schedules ?? []).map((schedule) => (
+                              <div
+                                key={schedule.id}
+                                className="whitespace-nowrap"
+                              >
+                                {schedule.callback ?? schedule.type}
+                                {schedule.intervalSeconds
+                                  ? ` · every ${schedule.intervalSeconds}s`
+                                  : ""}
+                                {schedule.nextAt
+                                  ? ` · next ${relativeToNow(schedule.nextAt)}`
+                                  : ""}
+                              </div>
+                            ))
+                          )}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </StatusSubsection>
+      ) : null}
+
+      <StatusSubsection title="Storage">
+        <KeyValue
+          label="Migrations"
+          value={
+            migrations == null
+              ? "none"
+              : migrations.length === 0
+                ? "empty"
+                : migrations.join(", ")
+          }
+        />
+        <KeyValue label="Tables" value={String(status.tables?.length ?? 0)} />
+        <KeyValue label="Sync head" value={String(status.syncHeadSeq ?? "-")} />
+        <KeyValue
+          label="Rows"
+          value={
+            nonZeroRows.length === 0
+              ? "all empty"
+              : nonZeroRows
+                  .map(([table, value]) => `${table}: ${value}`)
+                  .join(", ")
+          }
+        />
+      </StatusSubsection>
+
+      {/* Diagnostic fields evolve faster than this view — the raw
+          payload stays available, collapsed, as the debugging
+          source of truth. */}
+      <details className="text-xs">
+        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+          Raw payload
+        </summary>
+        <pre className="mt-1 max-h-64 overflow-auto rounded bg-muted/50 p-2 font-mono text-[10px] leading-4">
+          {JSON.stringify(status, null, 2)}
+        </pre>
+      </details>
     </div>
   );
 }
@@ -419,13 +537,11 @@ function BackofficeTable({
   items,
   loading,
   failed,
-  selectedUserId,
   onSelect,
 }: {
   items: BackofficeUserListItem[];
   loading: boolean;
   failed: boolean;
-  selectedUserId: string | null;
   onSelect: (userId: string) => void;
 }) {
   const { t } = useI18n();
@@ -478,10 +594,7 @@ function BackofficeTable({
                       <button
                         type="button"
                         onClick={() => onSelect(item.user.id)}
-                        className={cn(
-                          "grid w-full grid-cols-[1.6fr_1fr_1.2fr_1fr_1fr_1fr] items-center text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          selectedUserId === item.user.id && "bg-accent/50",
-                        )}
+                        className="grid w-full grid-cols-[1.6fr_1fr_1.2fr_1fr_1fr_1fr] items-center text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <UserCell item={item} />
                       </button>
@@ -503,10 +616,7 @@ function BackofficeTable({
                 key={item.user.id}
                 type="button"
                 onClick={() => onSelect(item.user.id)}
-                className={cn(
-                  "flex w-full flex-col gap-2 p-3 text-left text-sm hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  selectedUserId === item.user.id && "bg-accent/50",
-                )}
+                className="flex w-full flex-col gap-2 p-3 text-left text-sm hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate font-medium">{item.user.email}</span>
@@ -577,155 +687,7 @@ function UserCell({ item }: { item: BackofficeUserListItem }) {
   );
 }
 
-function BackofficeDrawer({
-  userId,
-  onClose,
-}: {
-  userId: string | null;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  const detail = useBackofficeUserDetail(userId);
-
-  if (!userId) {
-    return (
-      <aside className="rounded-lg border bg-muted/20 p-4 text-sm text-muted-foreground">
-        {t("backoffice.drawer.empty")}
-      </aside>
-    );
-  }
-
-  if (detail.isLoading) {
-    return (
-      <aside className="rounded-lg border p-4">
-        <Skeleton className="h-80 w-full" />
-      </aside>
-    );
-  }
-
-  if (detail.isError || !detail.data) {
-    return (
-      <aside className="rounded-lg border p-4 text-sm text-destructive">
-        {t("backoffice.loadFailed")}
-      </aside>
-    );
-  }
-
-  return <BackofficeDrawerContent data={detail.data} onClose={onClose} />;
-}
-
-function BackofficeDrawerContent({
-  data,
-  onClose,
-}: {
-  data: BackofficeUserDetailResponse;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <aside className="min-h-0 overflow-auto rounded-lg border bg-background p-3 xl:h-full">
-      <div className="space-y-4">
-        <DrawerCloseButton onClose={onClose} />
-        <DetailSection title={t("backoffice.drawer.identity")}>
-          <KeyValue label="Email" value={data.user.email} />
-          <KeyValue label="Name" value={data.user.name || "-"} />
-          <KeyValue label="User ID" value={data.user.id} />
-          <KeyValue
-            label="DO id"
-            value={
-              <code className="break-all font-mono text-xs">
-                {data.user.doId ?? "-"}
-              </code>
-            }
-          />
-          <KeyValue label="Created" value={formatDate(data.user.createdAt)} />
-          <KeyValue label="Last access" value={formatDate(data.user.updatedAt)} />
-          <UserDoInspect doId={data.user.doId ?? null} />
-          <WipeUserDataButton userId={data.user.id} email={data.user.email} />
-        </DetailSection>
-
-        <DetailSection title={t("backoffice.drawer.entitlement")}>
-          <div className="flex flex-wrap gap-1">
-            <Badge>{data.entitlement.effectivePlan}</Badge>
-            <Badge variant="secondary">
-              {t(SOURCES[data.entitlement.effectiveSource])}
-            </Badge>
-          </div>
-          <KeyValue label="Baseline" value={data.entitlement.baselinePlan} />
-          <KeyValue
-            label="Period"
-            value={`${formatDate(data.entitlement.currentPeriodStart)} - ${formatDate(data.entitlement.currentPeriodEnd)}`}
-          />
-          <KeyValue
-            label="AI budget"
-            value={formatUsd(data.entitlement.quotas.aiCredits)}
-          />
-          <KeyValue
-            label="Workspace"
-            value={formatBytes(data.entitlement.quotas.workspaceBytes)}
-          />
-          <KeyValue
-            label="Max file"
-            value={formatBytes(data.entitlement.quotas.maxFileBytes)}
-          />
-          <PlanOverrideControl
-            key={`${data.user.id}:${data.entitlement.baselinePlan}`}
-            userId={data.user.id}
-            currentPlan={data.entitlement.baselinePlan}
-          />
-        </DetailSection>
-
-        <DetailSection title={t("backoffice.column.subscription")}>
-          {data.entitlement.activeSubscriptions.length === 0 ? (
-            <div className="text-sm text-muted-foreground">none</div>
-          ) : (
-            <div className="space-y-2">
-              {data.entitlement.activeSubscriptions.map((subscription) => (
-                <div
-                  key={`${subscription.provider}-${subscription.currentPeriodEnd}`}
-                  className="rounded-md border p-2 text-sm"
-                >
-                  <div className="font-medium">
-                    {subscription.provider} / {subscription.plan}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {subscription.status} / {formatDate(subscription.currentPeriodEnd)}
-                    {subscription.providerStore
-                      ? ` / ${subscription.providerStore}`
-                      : ""}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </DetailSection>
-
-        <DetailSection title={t("backoffice.drawer.usage")}>
-          <KeyValue
-            label="AI spend"
-            value={`${formatUsd(data.usage?.aiCreditsUsed)} / ${formatUsd(data.entitlement.quotas.aiCredits)}`}
-          />
-          <KeyValue
-            label="Input tokens"
-            value={formatNumber(data.usage?.aiInputTokens)}
-          />
-          <KeyValue
-            label="Output tokens"
-            value={formatNumber(data.usage?.aiOutputTokens)}
-          />
-          <KeyValue label="AI runs" value={formatNumber(data.usage?.aiRunCount)} />
-          <KeyValue
-            label="Workspace"
-            value={formatBytes(data.usage?.workspaceBytesSnapshot)}
-          />
-          <KeyValue label="Synced" value={formatDate(data.usage?.syncedAt)} />
-        </DetailSection>
-      </div>
-    </aside>
-  );
-}
-
-function PlanOverrideControl({
+export function PlanOverrideControl({
   userId,
   currentPlan,
 }: {
@@ -789,24 +751,7 @@ function PlanOverrideControl({
   );
 }
 
-function DrawerCloseButton({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
-  return (
-    <div className="flex justify-end">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        onClick={onClose}
-        aria-label={t("backoffice.action.close")}
-      >
-        <X />
-      </Button>
-    </div>
-  );
-}
-
-function DetailSection({
+export function DetailSection({
   title,
   children,
 }: {
@@ -823,7 +768,7 @@ function DetailSection({
   );
 }
 
-function KeyValue({ label, value }: { label: string; value: ReactNode }) {
+export function KeyValue({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 text-sm">
       <div className="text-muted-foreground">{label}</div>
