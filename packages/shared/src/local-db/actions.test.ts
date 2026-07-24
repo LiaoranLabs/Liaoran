@@ -11,7 +11,6 @@ import {
   deleteLocalProject,
   ensureLocalLabel,
   renameLocalLabel,
-  updateLocalNotification,
   updateLocalProject,
   updateLocalTask,
 } from "./actions.ts";
@@ -442,48 +441,6 @@ test("soft deletion is a complete Put and blocks ordinary task mutations", async
   await db.close();
 });
 
-test("notification updates can explicitly clear nullable timestamps", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  const notificationId = "33333333-3333-4333-8333-333333333333";
-  await db.enqueueLocalChanges([
-    {
-      op: "put",
-      entity: "notifications",
-      row: {
-        id: notificationId,
-        kind: "mention",
-        taskId: null,
-        entityId: null,
-        actorId: null,
-        payload: null,
-        readAt: NOW,
-        dismissedAt: NOW,
-        createdAt: NOW,
-      },
-    },
-  ]);
-  const { client, canonicalBatches } = createQueuedClient(db);
-
-  await updateLocalNotification(client, notificationId, {
-    readAt: null,
-    dismissedAt: null,
-  });
-
-  assert.equal(db.getEntityRow("notifications", [notificationId])?.readAt, null);
-  assert.equal(
-    db.getEntityRow("notifications", [notificationId])?.dismissedAt,
-    null,
-  );
-  const change = canonicalBatches[0]?.[0];
-  assert.equal(change?.op, "put");
-  if (change?.op === "put" && change.entity === "notifications") {
-    assert.equal(change.row.readAt, null);
-    assert.equal(change.row.dismissedAt, null);
-  }
-  await db.close();
-});
-
 test("project deletion emits the explicit dependent Delete footprint", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
@@ -588,7 +545,7 @@ test("one task update uses the exact cache row without scanning entity tables", 
   await updateLocalTask(client, TASK_ID, { title: "After" });
 
   assert.equal(
-    selectedSql.some((sql) => /\bFROM\s+"?(tasks|projects|sections|labels|task_labels|comments|notifications)"?\b/i.test(sql)),
+    selectedSql.some((sql) => /\bFROM\s+"?(tasks|projects|sections|labels|task_labels|comments)"?\b/i.test(sql)),
     false,
   );
   const change = canonicalBatches[0]?.[0];

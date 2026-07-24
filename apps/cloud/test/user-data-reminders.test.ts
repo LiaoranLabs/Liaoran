@@ -345,7 +345,7 @@ describe("UserData task reminders", () => {
     );
   });
 
-  it("broadcasts sync.changed when a due reminder writes a notification", async () => {
+  it("broadcasts notification.changed when a due reminder writes a notification", async () => {
     const { db, stub, userId } = await createUser();
     const ws = await connectOpLog(stub);
     const task = await taskService.createTask(db, {
@@ -363,9 +363,10 @@ describe("UserData task reminders", () => {
       now: "2035-06-02T09:01:00.000Z",
     });
 
+    // Notifications left the entity sync — the bell refresh signal is
+    // its own event now, and no sync op is minted for the write.
     await expect(messagePromise).resolves.toMatchObject({
-      type: "sync.changed",
-      opCount: 1,
+      type: "notification.changed",
     });
     ws.close();
   });

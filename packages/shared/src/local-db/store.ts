@@ -1,7 +1,6 @@
 import {
   CommentWithAuthorSchema,
   LabelSchema,
-  NotificationSchema,
   ProjectSchema,
   SectionSchema,
   TaskSchema,
@@ -25,7 +24,6 @@ import {
   type CanonicalEntityChange,
   type CommentSyncRow,
   type LabelSyncRow,
-  type NotificationSyncRow,
   type ProjectSyncRow,
   type SectionSyncRow,
   type SyncGeneration,
@@ -58,7 +56,7 @@ import type {
   PullPageApplyInput,
 } from "./types.ts";
 
-export const LOCAL_DB_SCHEMA_VERSION = "7";
+export const LOCAL_DB_SCHEMA_VERSION = "8";
 
 const textEncoder = new TextEncoder();
 
@@ -194,25 +192,9 @@ const PROJECTION_SCHEMA: LocalSqlStatement[] = [
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )`,
   },
-  {
-    sql: `CREATE TABLE IF NOT EXISTS notifications (
-      id TEXT PRIMARY KEY,
-      kind TEXT NOT NULL DEFAULT '',
-      task_id TEXT,
-      entity_id TEXT,
-      actor_id TEXT,
-      payload TEXT,
-      read_at TEXT,
-      dismissed_at TEXT,
-      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-    )`,
-  },
   { sql: "CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id)" },
   { sql: "CREATE INDEX IF NOT EXISTS tasks_section_idx ON tasks(section_id)" },
   { sql: "CREATE INDEX IF NOT EXISTS comments_task_idx ON comments(task_id)" },
-  {
-    sql: "CREATE INDEX IF NOT EXISTS notifications_inbox_idx ON notifications(dismissed_at, created_at)",
-  },
 ];
 
 const DROP_ALL_LOCAL_TABLES: LocalSqlStatement[] = [
@@ -224,6 +206,10 @@ const DROP_ALL_LOCAL_TABLES: LocalSqlStatement[] = [
   { sql: "DROP TABLE IF EXISTS sync_meta" },
   { sql: "DROP TABLE IF EXISTS local_pending_ops" },
   { sql: "DROP TABLE IF EXISTS local_sync_meta" },
+  // notifications left the sync catalog in schema v8; SYNC_TABLES no
+  // longer names it, so the v7→v8 rebuild must drop the orphan
+  // projection explicitly or old client DBs carry it forever.
+  { sql: "DROP TABLE IF EXISTS notifications" },
 ];
 
 // The catalog declares entities parent-before-child, so puts follow catalog
@@ -418,20 +404,6 @@ function rowToComment(row: CommentSyncRow) {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     author: null,
-  });
-}
-
-function rowToNotification(row: NotificationSyncRow) {
-  return NotificationSchema.parse({
-    id: row.id,
-    kind: row.kind,
-    taskId: row.taskId ?? null,
-    entityId: row.entityId ?? null,
-    actorId: row.actorId ?? null,
-    payload: parseJson(row.payload),
-    readAt: row.readAt ?? null,
-    dismissedAt: row.dismissedAt ?? null,
-    createdAt: row.createdAt,
   });
 }
 
@@ -1149,12 +1121,6 @@ class SqliteLocalDb implements LocalDb {
     return [...rowsFor(this.entityRows, "comments").values()]
       .filter((row) => row.taskId === taskId)
       .map(rowToComment);
-  }
-
-  listNotifications() {
-    return [...rowsFor(this.entityRows, "notifications").values()].map(
-      rowToNotification,
-    );
   }
 
   async close(): Promise<void> {

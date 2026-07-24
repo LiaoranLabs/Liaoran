@@ -266,6 +266,9 @@ export function createTaskUpdateTool(deps: ToolDeps) {
               assigneeId: args.assigneeId,
             },
           });
+          // Notifications are HTTP-served — bells refresh on this
+          // signal, not on the task.updated broadcast above.
+          await deps.broadcast({ type: "notification.changed" });
         }
       }
 

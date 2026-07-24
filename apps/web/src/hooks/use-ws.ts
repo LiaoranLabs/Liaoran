@@ -26,10 +26,15 @@ export function useWsSubscription(callback: WsSubscriber) {
   }, [callback]);
 }
 
+// The bell (["notifications"]) refetches on its own `notification.`
+// signal — every server-side notification write emits one — plus the
+// `agent.` lifecycle events whose run rows shadow into notifications.
+// task./comment. deliberately do NOT touch it: each of those used to
+// abort-and-restart a /notifications GET per event during agent runs.
 const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
-  ["task.", ["tasks", "tasks-query", "notifications"]],
+  ["task.", ["tasks", "tasks-query"]],
   ["project.", ["projects"]],
-  ["comment.", ["comments", "notifications"]],
+  ["comment.", ["comments"]],
   ["notification.", ["notifications"]],
   [
     "agent.",

@@ -19,7 +19,11 @@ describe("UserData init", () => {
 
     expect(
       (await stub.query("SELECT id FROM _migrations ORDER BY id")).rows,
-    ).toEqual([["0001_task_trigger_spec"], ["init"]]);
+    ).toEqual([
+      ["0001_task_trigger_spec"],
+      ["0002_desync_notifications"],
+      ["init"],
+    ]);
 
     const tables = firstColumn(
       (

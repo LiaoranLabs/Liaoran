@@ -1,7 +1,6 @@
 import type {
   Comment,
   CommentWithAuthor,
-  Notification,
   Section,
   Task,
 } from "./schemas/index";
@@ -42,11 +41,7 @@ export type WsServerMessage =
     }
   | { type: "comment.created"; comment: Comment | CommentWithAuthor }
   | { type: "comment.deleted"; taskId: string; commentId: string }
-  | { type: "notification.created"; notification: Notification }
-  | { type: "notification.read"; id: string }
-  | { type: "notification.dismissed"; id: string }
-  | { type: "notification.read-all"; count: number }
-  | { type: "notification.dismissed-all"; count: number }
+  | { type: "notification.changed" }
   | { type: "agent.queued"; taskId: string | null; agentId: string }
   | { type: "agent.started"; taskId: string | null; agentId: string; agentTaskId: string }
   | { type: "agent.progress"; taskId: string | null; agentId: string; message: string }

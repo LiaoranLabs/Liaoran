@@ -24,6 +24,17 @@ const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
       sql.exec("ALTER TABLE tasks ADD COLUMN trigger_spec text");
     },
   },
+  {
+    // Notifications left the sync entity catalog (device-fanout state,
+    // served over HTTP + WS now). Their leftover ops MUST go: the Pull
+    // path validates every op against the catalog schema and would
+    // throw on an unknown entity. The business table stays — it is the
+    // server-side source of truth for the bell.
+    id: "0002_desync_notifications",
+    up(sql) {
+      sql.exec("DELETE FROM sync_ops WHERE entity = 'notifications'");
+    },
+  },
 ];
 
 function hasTable(sql: SqlStorage, table: string): boolean {

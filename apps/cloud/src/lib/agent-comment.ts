@@ -133,6 +133,10 @@ export async function postAgentComment(
       },
     });
   }
+  // Notifications are HTTP-served (not entity-synced) — one nudge
+  // AFTER every notification write of this comment, so a refetch it
+  // triggers can never miss the mention row.
+  await broadcast({ type: "notification.changed" });
 
   return {
     ok: true,

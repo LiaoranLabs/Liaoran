@@ -309,10 +309,18 @@ function readServerBaselineState(sql: DurableSql): ServerBaselineState {
   }
   const candidate = value as Record<string, unknown>;
   if (candidate.status === "complete") return { status: "complete" };
+  // A backfill cursor parked on an entity that has since LEFT the sync
+  // catalog (e.g. notifications) is stale bookkeeping, not corruption —
+  // restart the baseline walk from the top instead of wedging Pull.
+  if (
+    typeof candidate.entity === "string" &&
+    !SYNC_ENTITY_NAMES.includes(candidate.entity as SyncEntityName)
+  ) {
+    return initialServerBaselineState();
+  }
   if (
     candidate.status !== "backfill" ||
     typeof candidate.entity !== "string" ||
-    !SYNC_ENTITY_NAMES.includes(candidate.entity as SyncEntityName) ||
     (candidate.after !== null && !Array.isArray(candidate.after))
   ) {
     throw new Error("server entity baseline state is invalid");

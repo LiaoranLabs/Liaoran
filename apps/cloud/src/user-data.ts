@@ -608,11 +608,11 @@ export class UserData extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private async handleBroadcast(request: Request): Promise<Response> {
-    const body = await request.text();
-    const sockets = this.ctx.getWebSockets();
+  /** Send one frame to every connected socket, skipping dead ones.
+   * Returns how many sends succeeded. */
+  private sendToSockets(body: string): number {
     let sent = 0;
-    for (const ws of sockets) {
+    for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(body);
         sent++;
@@ -620,7 +620,14 @@ export class UserData extends DurableObject<Env> {
         // dead socket; ignore
       }
     }
-    return Response.json({ ok: true, sockets: sockets.length, sent });
+    return sent;
+  }
+
+  private async handleBroadcast(request: Request): Promise<Response> {
+    const body = await request.text();
+    const sockets = this.ctx.getWebSockets().length;
+    const sent = this.sendToSockets(body);
+    return Response.json({ ok: true, sockets, sent });
   }
 
   private async handleSyncPush(request: Request): Promise<Response> {
@@ -1177,19 +1184,21 @@ export class UserData extends DurableObject<Env> {
   }
 
   private fanoutSyncChanged(head: number, opCount: number) {
-    const body = JSON.stringify({
-      type: "sync.changed",
-      head,
-      opCount,
-      generation: readOrCreateSyncGeneration(this.ctx.storage.sql),
-    });
-    for (const ws of this.ctx.getWebSockets()) {
-      try {
-        ws.send(body);
-      } catch {
-        // dead socket; ignore
-      }
-    }
+    this.sendToSockets(
+      JSON.stringify({
+        type: "sync.changed",
+        head,
+        opCount,
+        generation: readOrCreateSyncGeneration(this.ctx.storage.sql),
+      }),
+    );
+  }
+
+  /** Nudge connected clients to refetch the bell — notifications are
+   * served over HTTP now (not entity sync), so they need their own
+   * change signal. */
+  private fanoutNotificationChanged() {
+    this.sendToSockets(JSON.stringify({ type: "notification.changed" }));
   }
 
   /** Try to start an agent run for a task whose scheduled time just
@@ -1483,6 +1492,7 @@ export class UserData extends DurableObject<Env> {
     const state = await this.rearmAlarm();
     this.schedulePushReceiptProcessing(db, userId, receipts);
     if (pushFanouts.length > 0) {
+      this.fanoutNotificationChanged();
       this.ctx.waitUntil(
         Promise.all(
           pushFanouts.map(({ notification, taskId, source }) =>

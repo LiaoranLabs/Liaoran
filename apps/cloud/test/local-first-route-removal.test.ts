@@ -17,7 +17,6 @@ const ENTITY_REQUESTS = [
   { method: "GET", path: "/api/sections" },
   { method: "GET", path: "/api/labels" },
   { method: "GET", path: "/api/comments" },
-  { method: "GET", path: "/api/notifications" },
 ] as const;
 
 describe("local-first route cutover", () => {
@@ -30,5 +29,11 @@ describe("local-first route cutover", () => {
       );
       expect(res.status, `${request.method} ${request.path}`).toBe(404);
     }
+  });
+
+  it("keeps the HTTP notifications API mounted (bell left entity sync)", async () => {
+    const res = await app.request("/api/notifications", { method: "GET" }, {} as Env);
+    // Mounted and auth-gated — anything but "route absent".
+    expect(res.status).not.toBe(404);
   });
 });

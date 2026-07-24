@@ -8,7 +8,6 @@ import { z } from "zod";
 import {
   comments,
   labels,
-  notifications,
   projects,
   sections,
   taskLabels,
@@ -30,7 +29,6 @@ export const SYNC_ENTITY_TABLES = {
   labels,
   task_labels: taskLabels,
   comments,
-  notifications,
 } as const;
 
 export type SyncEntityName = keyof typeof SYNC_ENTITY_TABLES;
@@ -106,10 +104,6 @@ export const SYNC_ENTITY_ROW_SCHEMAS = {
     comments,
     createSelectSchema(comments).strict(),
   ),
-  notifications: fillAbsentNullableColumns(
-    notifications,
-    createSelectSchema(notifications).strict(),
-  ),
 } satisfies {
   [E in SyncEntityName]: z.ZodType<SyncEntityRow<E>>;
 };
@@ -121,7 +115,6 @@ type SyncPrimaryKeyTypes = {
   labels: ["name"];
   task_labels: ["taskId", "labelName"];
   comments: ["id"];
-  notifications: ["id"];
 };
 
 export interface SyncEntityColumn {

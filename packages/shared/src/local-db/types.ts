@@ -1,7 +1,6 @@
 import type {
   CommentWithAuthor,
   Label,
-  Notification,
   Project,
   Section,
   Task,
@@ -123,5 +122,4 @@ export interface LocalDb {
   listSections(): Section[];
   listLabels(): Label[];
   listCommentsForTask(taskId: string): CommentWithAuthor[];
-  listNotifications(): Notification[];
 }

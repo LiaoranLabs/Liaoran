@@ -12,10 +12,10 @@
  * transitions.
  */
 
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
-import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
+import type { UserDb as Db } from "../lib/user-db";
 
 export type NotificationKind =
   | "agent_run"
@@ -85,22 +85,18 @@ export async function createNotification(
   db: Db,
   params: CreateNotificationParams,
 ): Promise<NotificationRow> {
-  const [row] = await runEntityWrite(db, {
-    entity: "notifications",
-    statement: db
-      .insert(schema.notifications)
-      .values({
-        id: params.id,
-        kind: params.kind,
-        taskId: params.taskId ?? null,
-        entityId: params.entityId ?? null,
-        actorId: params.actorId ?? null,
-        payload:
-          params.payload == null ? null : JSON.stringify(params.payload),
-      })
-      .onConflictDoNothing()
-      .returning(),
-  });
+  const [row] = await db
+    .insert(schema.notifications)
+    .values({
+      id: params.id,
+      kind: params.kind,
+      taskId: params.taskId ?? null,
+      entityId: params.entityId ?? null,
+      actorId: params.actorId ?? null,
+      payload: params.payload == null ? null : JSON.stringify(params.payload),
+    })
+    .onConflictDoNothing()
+    .returning();
   if (row) return deserialize(row);
   if (params.entityId) {
     const existing = await findNotificationByKindAndEntityId(
@@ -145,38 +141,32 @@ export async function createTaskReminderNotification(
   );
   if (existing) {
     if (existing.payload?.triggerAt === params.triggerAt) return existing;
-    const [updated] = await runEntityWrite(db, {
-      entity: "notifications",
-      statement: db
-        .update(schema.notifications)
-        .set({
-          payload,
-          createdAt: sqliteNow(),
-          readAt: null,
-          dismissedAt: null,
-        })
-        .where(eq(schema.notifications.id, existing.id))
-        .returning(),
-    });
+    const [updated] = await db
+      .update(schema.notifications)
+      .set({
+        payload,
+        createdAt: sqliteNow(),
+        readAt: null,
+        dismissedAt: null,
+      })
+      .where(eq(schema.notifications.id, existing.id))
+      .returning();
     if (updated) return deserialize(updated);
   }
 
   // The (kind, entityId) unique index makes the insert idempotent: a
   // first fire creates and returns the row; a concurrent duplicate
   // conflicts (nothing returned) and we read back the existing one.
-  const [created] = await runEntityWrite(db, {
-    entity: "notifications",
-    statement: db
-      .insert(schema.notifications)
-      .values({
-        kind: "task_reminder",
-        taskId: params.taskId,
-        entityId,
-        payload,
-      })
-      .onConflictDoNothing()
-      .returning(),
-  });
+  const [created] = await db
+    .insert(schema.notifications)
+    .values({
+      kind: "task_reminder",
+      taskId: params.taskId,
+      entityId,
+      payload,
+    })
+    .onConflictDoNothing()
+    .returning();
   if (created) return deserialize(created);
 
   const row = await findNotificationByKindAndEntityId(
@@ -226,26 +216,23 @@ export async function coalesceAgentCommentNotification(
   if (existing) {
     if (existing.payload?.commentId === params.commentId) return existing;
     const count = (Number(existing.payload?.count) || 1) + 1;
-    const [updated] = await runEntityWrite(db, {
-      entity: "notifications",
-      statement: db
-        .update(schema.notifications)
-        .set({
-          entityId: params.commentId,
-          actorId: params.actorId,
-          payload: JSON.stringify({
-            agentName: params.agentName,
-            taskTitle: params.taskTitle,
-            preview: params.preview,
-            commentId: params.commentId,
-            count,
-          }),
-          createdAt: sqliteNow(),
-          readAt: null,
-        })
-        .where(eq(schema.notifications.id, existing.id))
-        .returning(),
-    });
+    const [updated] = await db
+      .update(schema.notifications)
+      .set({
+        entityId: params.commentId,
+        actorId: params.actorId,
+        payload: JSON.stringify({
+          agentName: params.agentName,
+          taskTitle: params.taskTitle,
+          preview: params.preview,
+          commentId: params.commentId,
+          count,
+        }),
+        createdAt: sqliteNow(),
+        readAt: null,
+      })
+      .where(eq(schema.notifications.id, existing.id))
+      .returning();
     if (updated) return deserialize(updated);
   }
 
@@ -287,68 +274,18 @@ export async function listNotifications(
   return rows.map(deserialize);
 }
 
-export async function countUnread(db: Db): Promise<number> {
-  const rows = (await db
-    .select({ count: sql<number>`count(*)`.as("count") })
-    .from(schema.notifications)
-    .where(
-      and(
-        isNull(schema.notifications.readAt),
-        isNull(schema.notifications.dismissedAt),
-      ),
-    )) as Array<{ count: number }>;
-  return Number(rows[0]?.count ?? 0) || 0;
-}
-
-export async function markRead(db: Db, id: string): Promise<void> {
-  await runEntityWrite(db, {
-    entity: "notifications",
-    statement: db
-      .update(schema.notifications)
-      .set({ readAt: sqliteNow() })
-      .where(
-        and(
-          eq(schema.notifications.id, id),
-          isNull(schema.notifications.readAt),
-        ),
-      )
-      .returning({ id: schema.notifications.id }),
-  });
-}
-
-export async function markAllRead(db: Db): Promise<number> {
-  const rows = (await runEntityWrite(db, {
-    entity: "notifications",
-    statement: db
-      .update(schema.notifications)
-      .set({ readAt: sqliteNow() })
-      .where(isNull(schema.notifications.readAt))
-      .returning({ id: schema.notifications.id }),
-  })) as Array<{ id: string }>;
-  return rows.length;
-}
-
 export async function dismiss(db: Db, id: string): Promise<void> {
-  await runEntityWrite(db, {
-    entity: "notifications",
-    statement: db
-      .update(schema.notifications)
-      .set({ dismissedAt: sqliteNow() })
-      .where(eq(schema.notifications.id, id))
-      .returning({ id: schema.notifications.id }),
-  });
+  await db
+    .update(schema.notifications)
+    .set({ dismissedAt: sqliteNow() })
+    .where(eq(schema.notifications.id, id));
 }
 
-export async function dismissAll(db: Db): Promise<number> {
-  const rows = (await runEntityWrite(db, {
-    entity: "notifications",
-    statement: db
-      .update(schema.notifications)
-      .set({ dismissedAt: sqliteNow() })
-      .where(isNull(schema.notifications.dismissedAt))
-      .returning({ id: schema.notifications.id }),
-  })) as Array<{ id: string }>;
-  return rows.length;
+export async function dismissAll(db: Db): Promise<void> {
+  await db
+    .update(schema.notifications)
+    .set({ dismissedAt: sqliteNow() })
+    .where(isNull(schema.notifications.dismissedAt));
 }
 
 // ── clarify helpers ──────────────────────────────────────
@@ -386,13 +323,10 @@ export async function updateAgentRunNotification(
   if (!row) return null;
   const current = (safeParse(row.payload) ?? {}) as Partial<ClarifyPayload>;
   const next = { ...current, ...patch };
-  const [updated] = await runEntityWrite(db, {
-    entity: "notifications",
-    statement: db
-      .update(schema.notifications)
-      .set({ payload: JSON.stringify(next) })
-      .where(eq(schema.notifications.id, row.id))
-      .returning(),
-  });
+  const [updated] = await db
+    .update(schema.notifications)
+    .set({ payload: JSON.stringify(next) })
+    .where(eq(schema.notifications.id, row.id))
+    .returning();
   return updated ? deserialize(updated) : null;
 }

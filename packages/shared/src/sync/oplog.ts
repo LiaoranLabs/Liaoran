@@ -37,7 +37,6 @@ export type TaskSyncRow = SyncEntityRow<"tasks">;
 export type LabelSyncRow = SyncEntityRow<"labels">;
 export type TaskLabelSyncRow = SyncEntityRow<"task_labels">;
 export type CommentSyncRow = SyncEntityRow<"comments">;
-export type NotificationSyncRow = SyncEntityRow<"notifications">;
 
 export const SyncEntityNameSchema = z.enum(SYNC_ENTITY_NAMES);
 type SyncKeyValues<T extends readonly string[]> = {

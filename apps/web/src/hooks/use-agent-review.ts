@@ -8,7 +8,6 @@ import {
 } from "@liaoran/shared";
 import {
   useMutation,
-  useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
@@ -17,6 +16,7 @@ import { useEffect, useRef } from "react";
 import { api } from "@/api/client";
 import { localFirstClient } from "@/lib/local-first";
 import { useI18n } from "@/lib/i18n";
+import { useNotifications } from "@/hooks/use-notifications";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 
 // Push-driven: agent events still invalidate Liaoran command surfaces.
@@ -30,14 +30,17 @@ import { useTaskOverridesStore } from "@/stores/task-overrides";
 export function useAgentRun(runId: string | null | undefined) {
   const { t } = useI18n();
   const fallbackAgentName = t("brand.agentName");
-  const data = useLocalDbSelector((db) => {
-    if (!runId) return null;
-    const row = db
-      .listNotifications()
-      .find((n) => n.kind === "agent_run" && n.entityId === runId);
-    return row ? notificationToClarify(row, fallbackAgentName) : null;
-  });
-  return { data, isLoading: false, isError: false };
+  // Notifications left the local-first store — read the HTTP-backed
+  // bell query (same ["notifications"] key the WS events invalidate).
+  const { data: rows, isLoading, isError } = useNotifications();
+  const row = runId
+    ? (rows ?? []).find((n) => n.kind === "agent_run" && n.entityId === runId)
+    : null;
+  return {
+    data: row ? notificationToClarify(row, fallbackAgentName) : null,
+    isLoading,
+    isError,
+  };
 }
 
 function notificationToClarify(

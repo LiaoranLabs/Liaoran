@@ -559,7 +559,7 @@ test("ordinary Pull updates exact cache entries without reloading entity tables"
 
   assert.equal(db.getEntityRow("projects", [PROJECT_1])?.name, "Pulled");
   assert.equal(
-    selectedSql.some((sql) => /\bFROM\s+"?(projects|sections|tasks|labels|task_labels|comments|notifications)"?\b/i.test(sql)),
+    selectedSql.some((sql) => /\bFROM\s+"?(projects|sections|tasks|labels|task_labels|comments)"?\b/i.test(sql)),
     false,
   );
   await db.close();

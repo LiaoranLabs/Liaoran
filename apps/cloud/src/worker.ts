@@ -17,6 +17,7 @@ import { authRouter } from "./routes/auth";
 import { backofficeRouter } from "./routes/backoffice";
 import { billingRouter } from "./routes/billing";
 import { inboxExtraRouter } from "./routes/inbox-extra";
+import { notificationsRouter } from "./routes/notifications";
 import { sandboxRouter } from "./routes/sandbox";
 import { meRouter } from "./routes/me";
 import { mobileRouter } from "./routes/mobile";
@@ -151,6 +152,7 @@ app.route("/api/personas", personasRouter);
 app.route("/api/mobile", mobileRouter);
 app.route("/api/sync", syncRouter);
 app.route("/api/inbox", inboxExtraRouter);
+app.route("/api/notifications", notificationsRouter);
 app.route("/api/sandbox", sandboxRouter);
 app.route("/api/to-review", toReviewRouter);
 const blockLocalFirstTaskEntityRoutes = blockLocalFirstEntityRoutes("tasks", [

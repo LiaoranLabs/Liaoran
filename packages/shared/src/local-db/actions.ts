@@ -8,7 +8,6 @@ import {
   type CommentWithAuthor,
   type Label,
   type LabelKind,
-  type Notification,
   type Project,
   type Section,
   type Task,
@@ -18,7 +17,6 @@ import {
   type CanonicalEntityChange,
   type CommentSyncRow,
   type LabelSyncRow,
-  type NotificationSyncRow,
   type ProjectSyncRow,
   type SectionSyncRow,
   type SyncEntityTypes,
@@ -562,11 +560,6 @@ function relatedTaskDeletes(
   for (const comment of client.db.listEntityRows("comments")) {
     if (taskIds.has(comment.taskId)) changes.push(remove("comments", [comment.id]));
   }
-  for (const notification of client.db.listEntityRows("notifications")) {
-    if (notification.taskId && taskIds.has(notification.taskId)) {
-      changes.push(remove("notifications", [notification.id]));
-    }
-  }
   for (const taskId of taskIds) changes.push(remove("tasks", [taskId]));
   return changes;
 }
@@ -898,70 +891,10 @@ async function deleteLocalCommentUnlocked(
   commentId: string,
 ): Promise<void> {
   const changes: CanonicalEntityChange[] = [];
-  for (const notification of client.db.listEntityRows("notifications")) {
-    if (
-      notification.entityId === commentId &&
-      (notification.kind === "agent_comment" || notification.kind === "mention")
-    ) {
-      changes.push(remove("notifications", [notification.id]));
-    }
-  }
   if (client.db.getEntityRow("comments", [commentId])) {
     changes.push(remove("comments", [commentId]));
   }
   await enqueue(client, changes);
-}
-
-function updatedNotificationRow(
-  current: NotificationSyncRow,
-  changes: Partial<Pick<Notification, "readAt" | "dismissedAt">>,
-): NotificationSyncRow {
-  const next = { ...current };
-  if (changes.readAt !== undefined) next.readAt = dateValue(changes.readAt);
-  if (changes.dismissedAt !== undefined) {
-    next.dismissedAt = dateValue(changes.dismissedAt);
-  }
-  return next;
-}
-
-async function updateLocalNotificationUnlocked(
-  client: LocalFirstClient,
-  notificationId: string,
-  changes: Partial<Pick<Notification, "readAt" | "dismissedAt">>,
-): Promise<void> {
-  await serializeMutation(client, async () => {
-    const current = client.db.getEntityRow("notifications", [notificationId]);
-    if (!current) return;
-    if (changes.readAt === undefined && changes.dismissedAt === undefined) {
-      return;
-    }
-    await enqueue(client, [
-      put("notifications", updatedNotificationRow(current, changes)),
-    ]);
-  });
-}
-
-async function updateLocalNotificationsUnlocked(
-  client: LocalFirstClient,
-  notifications: Notification[],
-  changesFor: (
-    notification: Notification,
-  ) => Partial<Pick<Notification, "readAt" | "dismissedAt">> | null,
-): Promise<void> {
-  const facts: CanonicalEntityChange[] = [];
-  for (const notification of notifications) {
-    const changes = changesFor(notification);
-    if (!changes) continue;
-    const current = client.db.getEntityRow("notifications", [notification.id]);
-    if (!current) continue;
-    if (changes.readAt === undefined && changes.dismissedAt === undefined) {
-      continue;
-    }
-    facts.push(put("notifications", updatedNotificationRow(current, changes)));
-  }
-  for (let offset = 0; offset < facts.length; offset += 1_000) {
-    await enqueue(client, facts.slice(offset, offset + 1_000));
-  }
 }
 
 async function createLocalLabelUnlocked(
@@ -1195,10 +1128,6 @@ export const deleteLocalTask = serializedMutation(deleteLocalTaskUnlocked);
 export const createLocalComment = serializedMutation(createLocalCommentUnlocked);
 export const updateLocalComment = updateLocalCommentUnlocked;
 export const deleteLocalComment = serializedMutation(deleteLocalCommentUnlocked);
-export const updateLocalNotification = updateLocalNotificationUnlocked;
-export const updateLocalNotifications = serializedMutation(
-  updateLocalNotificationsUnlocked,
-);
 export const createLocalLabel = serializedMutation(createLocalLabelUnlocked);
 export const ensureLocalLabel = serializedMutation(ensureLocalLabelUnlocked);
 export const deleteLocalLabel = serializedMutation(deleteLocalLabelUnlocked);
