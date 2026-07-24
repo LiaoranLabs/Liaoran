@@ -8,6 +8,10 @@ import { getUserDb } from "../src/lib/user-db";
 import * as agentService from "../src/services/agent";
 import * as commentService from "../src/services/comment";
 import * as taskService from "../src/services/task";
+import {
+  listActiveTasksForTask,
+  queueAgentTaskForTask,
+} from "../src/services/task-workflow";
 
 async function createUser() {
   const userId = crypto.randomUUID();
@@ -88,6 +92,47 @@ describe("comment mention dispatch", () => {
     } | null;
     expect(after?.assigneeId ?? null).toBeNull();
     void userId;
+  });
+
+  it("steers a comment into the assignee's active run instead of re-dispatching", async () => {
+    const { db, userId } = await createUser();
+    const agent = await agentService.createAgent(db, {
+      name: "Butler",
+      persona: "assistant",
+      systemPrompt: "You are the butler.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Long job",
+      assigneeId: agent.id,
+    });
+    // Queue puts the (task, agent) row in "pending" — an ACTIVE status,
+    // exactly the state a scheduled run holds while executing.
+    const queued = await queueAgentTaskForTask(db, {
+      taskId: task.id,
+      agentId: agent.id,
+    });
+    expect(queued.ok).toBe(true);
+
+    // Plain owner comment, no mention: with a live run this must take
+    // the steer branch (queued into the run DO's conversation), not the
+    // dispatch path — which would bounce off task_has_active_task.
+    await commentService.createComment(db, {
+      taskId: task.id,
+      userId,
+      text: "please also check the logs",
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const rows = await listActiveTasksForTask(db, task.id);
+    // Still exactly the one active row — the comment neither recycled
+    // it nor created a second dispatch.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).toBe(queued.ok ? queued.taskId : "");
+    const after = (await taskService.getTask(db, task.id)) as {
+      assigneeId?: string | null;
+    } | null;
+    expect(after?.assigneeId).toBe(agent.id);
   });
 
   it("keeps the mention scan off the sync push critical path", () => {

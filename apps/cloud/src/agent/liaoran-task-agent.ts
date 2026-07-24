@@ -101,6 +101,7 @@ import { errorMessage, log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import { commentTriggeredBrief } from "../services/agent-dispatch";
 import { rollRecurrenceAfterExecutionRun } from "../services/task-workflow";
 import * as commentService from "../services/comment";
 import type { MemoryWorkspace } from "../services/memory-reference";
@@ -1327,6 +1328,47 @@ export class LiaoranTaskAgent extends Think<Env> {
       alarm: alarm == null ? null : new Date(alarm).toISOString(),
       schedules,
     };
+  }
+
+  /**
+   * RPC. Steer a fresh user comment into this run while it is live.
+   * Think's submission queue makes the timing irrelevant: mid-turn the
+   * message is consumed by the turn that follows, idle it starts one.
+   * The comment id is the idempotency key, so a sync replay or edit of
+   * the same comment never double-steers. Called by UserData's comment
+   * scan for tasks whose assignee has a pending/running run — idle and
+   * parked runs keep going through the client /run wake-up instead.
+   */
+  async steerUserComment(input: {
+    commentId: string;
+    text: string;
+  }): Promise<{ accepted: boolean }> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta?.taskId) return { accepted: false };
+    await this.submitMessages(
+      [
+        {
+          id: crypto.randomUUID(),
+          role: "user",
+          parts: [
+            {
+              type: "text",
+              text: commentTriggeredBrief({
+                taskId: meta.taskId,
+                trigger: "comment",
+                text: input.text,
+              }),
+            },
+          ],
+        },
+      ],
+      { idempotencyKey: `steer-comment:${input.commentId}` },
+    );
+    log.info("LiaoranTaskAgent", "steerUserComment", {
+      agentTaskId: meta.agentTaskId,
+      commentId: input.commentId,
+    });
+    return { accepted: true };
   }
 
   /**

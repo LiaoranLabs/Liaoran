@@ -37,6 +37,7 @@ import {
 } from "./lib/billing/entitlements";
 import { asBillingLimitError } from "./lib/billing/errors";
 import { getAgentUser, listAgents } from "./services/agent";
+import { listActiveTasksForTask } from "./services/task-workflow";
 import { createComment, getComment } from "./services/comment";
 import { createTaskReminderNotification } from "./services/notification";
 import { auditDevicePushTokens, redactPushToken } from "./services/push-token";
@@ -326,10 +327,13 @@ export class UserData extends DurableObject<Env> {
     }
   }
 
-  /** `@AgentName` in a human comment starts a run of that agent on the
-   * comment's task — the comment-triggered twin of the scheduled
-   * dispatch. Only comments authored by the DB owner trigger (agent
-   * comments never cascade into other agents). Dedupe is two-layered:
+  /** Owner-comment fan-in for agents, two behaviors in one scan:
+   * a fresh comment on a task whose assignee is mid-run is STEERED
+   * into the live run's conversation, and `@AgentName` starts a run of
+   * that agent on the comment's task — the comment-triggered twin of
+   * the scheduled dispatch. Only comments authored by the DB owner
+   * trigger (agent comments never cascade into other agents). Mention
+   * dedupe is two-layered:
    * agent_tasks.trigger_comment_id catches client-initiated dispatches
    * of the same comment, and a durable storage marker survives the
    * queue recycling that row (queueAgentTaskForTask overwrites
@@ -359,6 +363,40 @@ export class UserData extends DurableObject<Env> {
         name: agent.name,
       }));
       const mentioned = findMentionedAgent(comment.text, agents);
+
+      const task = (await taskService.getTask(db, comment.taskId)) as {
+        assigneeId?: string | null;
+      } | null;
+      if (!task) continue;
+
+      // Live steering: a comment on a task whose assignee is mid-run
+      // (pending/running) goes straight into that run's conversation —
+      // Think queues it for the next inference turn — instead of
+      // bouncing off the task_has_active_task queue gate and going
+      // silent. A mention of a DIFFERENT agent is a hand-over and
+      // skips this; idle and parked (discussion) runs keep going
+      // through the clients' /run comment wake-up. steerUserComment
+      // dedupes on the comment id, so a re-synced comment is a no-op.
+      if (
+        task.assigneeId &&
+        (!mentioned || mentioned.id === task.assigneeId)
+      ) {
+        const liveRun = (
+          await listActiveTasksForTask(db, comment.taskId)
+        ).find((row) => row.agentId === task.assigneeId);
+        if (liveRun) {
+          const stub = await getAgentByName(
+            this.env.LiaoranTaskAgent,
+            liveRun.id,
+          );
+          await stub.steerUserComment({
+            commentId: comment.id,
+            text: comment.text,
+          });
+          continue;
+        }
+      }
+
       if (!mentioned) continue;
 
       const markerKey = `${MENTION_DISPATCHED_PREFIX}${comment.id}`;
@@ -372,10 +410,6 @@ export class UserData extends DurableObject<Env> {
 
       // The queue requires agent == task assignee; a mention hands the
       // task over explicitly, so make that true first.
-      const task = (await taskService.getTask(db, comment.taskId)) as {
-        assigneeId?: string | null;
-      } | null;
-      if (!task) continue;
       if (task.assigneeId !== mentioned.id) {
         await taskService.updateTask(db, comment.taskId, {
           assigneeId: mentioned.id,
