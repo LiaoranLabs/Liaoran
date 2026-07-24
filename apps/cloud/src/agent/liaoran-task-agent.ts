@@ -21,6 +21,7 @@ import {
   type ChatRecoveryOptions,
   type ContextOverflowConfig,
   type StepContext,
+  type ThinkSubmissionInspection,
   type ToolCallContext,
   type ToolCallDecision,
   type TurnConfig,
@@ -1196,6 +1197,34 @@ export class LiaoranTaskAgent extends Think<Env> {
       requestId: ctx.requestId,
     });
     return { persist: true, continue: false };
+  }
+
+  /**
+   * Submission-ledger reconciliation. Think's startup recovery marks a
+   * submission terminal `error` when a turn died in the window after
+   * the brief was persisted but before the fiber's first snapshot —
+   * nothing is replayable, so the framework records the interruption
+   * ("Submission was interrupted after messages were applied.") and
+   * stops there. Without mirroring that verdict into D1 the agent_task
+   * row wedges at "pending" forever and the task_has_active_task queue
+   * gate silently blocks every later occurrence (agent_task 5beca883
+   * died exactly this way under a dev-server reload; a production
+   * deploy or DO eviction hits the same window).
+   *
+   * failStartTaskIfStillActive no-ops unless the row is still
+   * pending/running, so a late submission error after a normally
+   * settled run cannot clobber a terminal row.
+   */
+  protected override async onSubmissionStatus(
+    submission: ThinkSubmissionInspection,
+  ): Promise<void> {
+    if (submission.status !== "error") return;
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return;
+    await this.failStartTaskIfStillActive(
+      meta,
+      new Error(submission.error ?? "submission failed"),
+    );
   }
 
   /**
