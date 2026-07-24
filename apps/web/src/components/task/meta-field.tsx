@@ -1,5 +1,5 @@
 import { RotateCw, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
   Popover,
@@ -151,16 +151,28 @@ export function DateField({
   const [draftDate, setDraftDate] = useState<Date | null>(dateValue);
   const [draftRecurrence, setDraftRecurrence] =
     useState<TaskRecurrence | null>(recurrence ?? null);
+  // Commit must see edits that land DURING the close render (the time
+  // fields flush their draft from an unmount cleanup) — state read in
+  // the close handler is a frame stale, so mirror drafts in refs and
+  // commit from an effect that runs after that render.
+  const draftDateRef = useRef<Date | null>(dateValue);
+  const draftRecurrenceRef = useRef<TaskRecurrence | null>(
+    recurrence ?? null,
+  );
+  const pendingCommitRef = useRef(false);
+  const openRef = useRef(false);
   const display = dateValue ? formatDateFieldValue(dateValue, locale) : null;
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
 
   function commitDraft() {
+    const nextDate = draftDateRef.current;
     const dateChanged =
-      (draftDate?.getTime() ?? null) !== (dateValue?.getTime() ?? null);
-    if (dateChanged) onChange(draftDate);
-    const nextRecurrence = draftDate === null ? null : draftRecurrence;
+      (nextDate?.getTime() ?? null) !== (dateValue?.getTime() ?? null);
+    if (dateChanged) onChange(nextDate);
+    const nextRecurrence =
+      nextDate === null ? null : draftRecurrenceRef.current;
     if (
       onRecurrenceChange &&
       JSON.stringify(nextRecurrence) !== JSON.stringify(recurrence ?? null)
@@ -170,18 +182,46 @@ export function DateField({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    openRef.current = nextOpen;
     if (nextOpen) {
+      draftDateRef.current = dateValue;
+      draftRecurrenceRef.current = recurrence ?? null;
       setDraftDate(dateValue);
       setDraftRecurrence(recurrence ?? null);
     } else {
-      commitDraft();
+      pendingCommitRef.current = true;
     }
     setOpen(nextOpen);
   }
 
+  // Runs after the close render, i.e. after the popover content's
+  // unmount cleanups (time-field flush) have updated the draft refs.
+  useEffect(() => {
+    if (open || !pendingCommitRef.current) return;
+    pendingCommitRef.current = false;
+    commitDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   function handleDraftDateChange(next: Date | null) {
+    draftDateRef.current = next;
+    if (next === null) draftRecurrenceRef.current = null;
+    // The popup stays mounted through its ~100ms exit animation, so
+    // the time fields' unmount flush can arrive AFTER the close
+    // commit. A change landing while closed applies directly.
+    if (!openRef.current) {
+      const changed =
+        (next?.getTime() ?? null) !== (dateValue?.getTime() ?? null);
+      if (changed) onChange(next);
+      return;
+    }
     setDraftDate(next);
     if (next === null) setDraftRecurrence(null);
+  }
+
+  function handleDraftRecurrenceChange(next: TaskRecurrence | null) {
+    draftRecurrenceRef.current = next;
+    setDraftRecurrence(next);
   }
 
   return (
@@ -217,7 +257,7 @@ export function DateField({
             onChange={handleDraftDateChange}
             recurrence={draftRecurrence}
             onRecurrenceChange={
-              onRecurrenceChange ? setDraftRecurrence : undefined
+              onRecurrenceChange ? handleDraftRecurrenceChange : undefined
             }
           />
         </PopoverContent>

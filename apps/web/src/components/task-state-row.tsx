@@ -95,14 +95,12 @@ export function TaskStateRow({
   task,
   patch,
   onClose,
-  trailing,
 }: {
   task: Task;
   patch: (body: Partial<Task>) => void;
   onClose: () => void;
   /** Rendered at the row's far end (the agent home moved to the
    * header cluster; this slot hosts secondary agent actions). */
-  trailing?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
   const del = useDeleteTask();
@@ -199,13 +197,32 @@ export function TaskStateRow({
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const scheduleDirtyRef = useRef(false);
+  // Time-field edits flush from an unmount cleanup DURING the close
+  // render — closure state in the close handler is a frame stale, so
+  // drafts mirror into refs and the commit runs from the close effect.
+  const scheduleDateRef = useRef<Date | null>(toDateValue(task.dueDate));
+  const scheduleRecurrenceRef = useRef<TaskRecurrence | null>(
+    task.recurrence ?? null,
+  );
+  const pendingScheduleCommitRef = useRef(false);
+  const scheduleOpenRef = useRef(false);
 
   useEffect(() => {
     if (!scheduleOpen) {
+      if (pendingScheduleCommitRef.current) {
+        pendingScheduleCommitRef.current = false;
+        commitSchedule(
+          scheduleDateRef.current,
+          scheduleRecurrenceRef.current,
+        );
+      }
       setScheduleDate(toDateValue(task.dueDate));
       setScheduleRecurrence(task.recurrence ?? null);
+      scheduleDateRef.current = toDateValue(task.dueDate);
+      scheduleRecurrenceRef.current = task.recurrence ?? null;
       scheduleDirtyRef.current = false;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.dueDate, task.recurrence, scheduleOpen]);
 
   // Explicit args (not closure state): the clear path commits in the
@@ -234,7 +251,8 @@ export function TaskStateRow({
   }
 
   function handleScheduleOpenChange(nextOpen: boolean) {
-    if (!nextOpen) commitSchedule(scheduleDate, scheduleRecurrence);
+    scheduleOpenRef.current = nextOpen;
+    if (!nextOpen) pendingScheduleCommitRef.current = true;
     setScheduleOpen(nextOpen);
   }
 
@@ -244,12 +262,21 @@ export function TaskStateRow({
   const [somedayOpen, setSomedayOpen] = useState(false);
 
   const somedayDirtyRef = useRef(false);
+  const somedayDateRef = useRef<Date | null>(toDateValue(task.dueDate));
+  const pendingSomedayCommitRef = useRef(false);
+  const somedayOpenRef = useRef(false);
 
   useEffect(() => {
     if (!somedayOpen) {
+      if (pendingSomedayCommitRef.current) {
+        pendingSomedayCommitRef.current = false;
+        commitSomeday(somedayDateRef.current);
+      }
       setSomedayDate(toDateValue(task.dueDate));
+      somedayDateRef.current = toDateValue(task.dueDate);
       somedayDirtyRef.current = false;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.dueDate, somedayOpen]);
 
   function commitSomeday(date: Date | null) {
@@ -267,7 +294,8 @@ export function TaskStateRow({
   }
 
   function handleSomedayOpenChange(nextOpen: boolean) {
-    if (!nextOpen) commitSomeday(somedayDate);
+    somedayOpenRef.current = nextOpen;
+    if (!nextOpen) pendingSomedayCommitRef.current = true;
     setSomedayOpen(nextOpen);
   }
 
@@ -386,9 +414,18 @@ export function TaskStateRow({
             value={scheduleDate}
             onChange={(next) => {
               scheduleDirtyRef.current = true;
+              scheduleDateRef.current = next;
+              // Late flush from the closing popup's time fields (it
+              // stays mounted through the exit animation): commit
+              // directly, the close commit has already run.
+              if (!scheduleOpenRef.current) {
+                commitSchedule(next, scheduleRecurrenceRef.current);
+                return;
+              }
               setScheduleDate(next);
               // Clearing is a one-tap action: commit and close now.
               if (next === null) {
+                scheduleRecurrenceRef.current = null;
                 commitSchedule(null, null);
                 setScheduleOpen(false);
               }
@@ -396,6 +433,7 @@ export function TaskStateRow({
             recurrence={scheduleRecurrence}
             onRecurrenceChange={(next) => {
               scheduleDirtyRef.current = true;
+              scheduleRecurrenceRef.current = next;
               setScheduleRecurrence(next);
             }}
             todayLabel={t("common.today")}
@@ -424,6 +462,11 @@ export function TaskStateRow({
             value={somedayDate}
             onChange={(next) => {
               somedayDirtyRef.current = true;
+              somedayDateRef.current = next;
+              if (!somedayOpenRef.current) {
+                commitSomeday(next);
+                return;
+              }
               setSomedayDate(next);
               // "No date" someday is a one-tap action: commit + close.
               if (next === null) {
@@ -532,7 +575,6 @@ export function TaskStateRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <div className="ml-auto">{trailing}</div>
     </div>
   );
 }

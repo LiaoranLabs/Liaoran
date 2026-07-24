@@ -7,13 +7,17 @@ import {
 } from "lucide-react";
 import { NumberField } from "@base-ui/react/number-field";
 import {
+  DEV_MINUTE_PRESET_MINUTES,
   formatLocalDate,
   formatRecurrenceLabel,
   HOURLY_RECURRENCE,
   isHourlyRecurrence,
+  matchedMinutePreset,
+  minuteIntervalRecurrence,
   type TaskRecurrence,
 } from "@liaoran/shared";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useIsDevMode } from "@/hooks/use-app-config";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -111,6 +115,28 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
   useEffect(() => {
     setDraft({ hours, minutes });
   }, [hours, minutes]);
+  // Clicking outside the popover unmounts this component WITHOUT a
+  // blur event, which used to silently drop the typed time. Flush the
+  // pending draft on unmount (refs, so the cleanup sees the latest).
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const committedRef = useRef({ hours, minutes });
+  committedRef.current = { hours, minutes };
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  useEffect(
+    () => () => {
+      const pending = draftRef.current;
+      const committed = committedRef.current;
+      if (
+        pending.hours !== committed.hours ||
+        pending.minutes !== committed.minutes
+      ) {
+        onChangeRef.current(pending.hours, pending.minutes);
+      }
+    },
+    [],
+  );
 
   function commitDraft(next = draft) {
     if (next.hours !== hours || next.minutes !== minutes) {
@@ -261,6 +287,15 @@ export function InlineCalendar({
 }: InlineCalendarProps) {
   const { locale: appLocale, t } = useI18n();
   const resolvedLocale = locale ?? appLocale;
+  // Gated by the deployment's IS_DEV flag (via /api/app-config) — the
+  // local workflow serves the production web build through wrangler
+  // dev, so a build-time gate could never be true where it matters.
+  const devMinutePresets: readonly number[] = useIsDevMode()
+    ? DEV_MINUTE_PRESET_MINUTES
+    : [];
+  const matchedDevPreset = recurrence
+    ? matchedMinutePreset(recurrence, devMinutePresets)
+    : null;
   const recurrenceLabels: Record<RecurrenceRule, string> = {
     daily: t("task.detail.recurrence.daily"),
     weekly: t("task.detail.recurrence.weekly"),
@@ -314,13 +349,20 @@ export function InlineCalendar({
     emit(day, hasTime);
   }
 
+  // Toggling time OFF unmounts the time fields, whose unmount flush
+  // would otherwise resurrect the just-cleared time from its pending
+  // draft. Suppress picks after an explicit clear (re-enabling the
+  // toggle lifts the suppression).
+  const timeClearedRef = useRef(false);
+
   function toggleTime(next: boolean) {
+    timeClearedRef.current = !next;
     setHasTime(next);
     if (value) emit(value, next);
   }
 
   function pickTime(hours: number, minutes: number) {
-    if (!value) return;
+    if (timeClearedRef.current || !value) return;
     onChange(withTime(value, hours, minutes));
   }
 
@@ -449,7 +491,9 @@ export function InlineCalendar({
                     recurrence.rule === "interval"
                       ? isHourlyRecurrence(recurrence)
                         ? "hourly"
-                        : "interval"
+                        : matchedDevPreset !== null
+                          ? `dev-minutes-${matchedDevPreset}`
+                          : "interval"
                       : recurrence.rule
                   }
                   onChange={(e) => {
@@ -457,12 +501,21 @@ export function InlineCalendar({
                     onRecurrenceChange(
                       next === "hourly"
                         ? HOURLY_RECURRENCE
-                        : { rule: next as RecurrenceRule, strategy: "fluid" },
+                        : next.startsWith("dev-minutes-")
+                          ? minuteIntervalRecurrence(
+                              Number(next.slice("dev-minutes-".length)),
+                            )
+                          : { rule: next as RecurrenceRule, strategy: "fluid" },
                     );
                   }}
                   className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-foreground"
                   aria-label={t("task.detail.recurrence")}
                 >
+                  {devMinutePresets.map((minutes) => (
+                    <option key={minutes} value={`dev-minutes-${minutes}`}>
+                      {formatRecurrenceLabel(minuteIntervalRecurrence(minutes), t)}
+                    </option>
+                  ))}
                   <option value="hourly">
                     {t("task.detail.recurrence.hourly")}
                   </option>
@@ -472,7 +525,8 @@ export function InlineCalendar({
                     </option>
                   ))}
                   {recurrence.rule === "interval" &&
-                    !isHourlyRecurrence(recurrence) && (
+                    !isHourlyRecurrence(recurrence) &&
+                    matchedDevPreset === null && (
                       <option value="interval" disabled>
                         {formatRecurrenceLabel(recurrence, t)}
                       </option>

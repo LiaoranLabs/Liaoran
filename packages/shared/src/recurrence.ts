@@ -56,6 +56,28 @@ const RECURRENCE_INTERVAL_UNIT_LABEL_KEYS: Record<
 /** One label formatter for every client surface that renders a task's
  * recurrence — presets map to their fixed keys, custom intervals
  * format as "every N minutes/hours/days" via {count} interpolation. */
+
+/**
+ * Dev/test minute presets for exercising the scheduled-dispatch loop
+ * without waiting an hour. Same interval encoding as HOURLY_RECURRENCE
+ * — this module is the single home of that convention; clients gate
+ * VISIBILITY (dev only) themselves.
+ */
+export const DEV_MINUTE_PRESET_MINUTES = [1, 5] as const;
+
+export function minuteIntervalRecurrence(minutes: number): TaskRecurrence {
+  return { rule: "interval", intervalMinutes: minutes, strategy: "fluid" };
+}
+
+export function matchedMinutePreset(
+  recurrence: TaskRecurrence,
+  presets: readonly number[],
+): number | null {
+  if (recurrence.rule !== "interval") return null;
+  const minutes = recurrence.intervalMinutes ?? 0;
+  return presets.includes(minutes) ? minutes : null;
+}
+
 export function formatRecurrenceLabel(
   recurrence: Pick<TaskRecurrence, "rule" | "intervalMinutes">,
   translate: (key: TranslationKey) => string,

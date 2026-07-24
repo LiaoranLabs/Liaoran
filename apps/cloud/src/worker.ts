@@ -119,6 +119,14 @@ app.get("/health", (c) =>
   c.json({ ok: true, source: "worker", ts: Date.now() }),
 );
 
+// ── App config ───────────────────────────────────────────────────
+// The static web bundle can't see wrangler vars; this is the one
+// place deployment-level flags reach the client. isDev gates
+// test-only affordances (e.g. minute-level recurrence presets).
+app.get("/api/app-config", (c) =>
+  c.json({ isDev: c.env.IS_DEV === "1" }),
+);
+
 // ── Sub-routers (every route in the worker registers here) ───────
 //
 // Mount order matters when prefixes overlap or a router uses `*`. The
