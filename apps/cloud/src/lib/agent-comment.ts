@@ -110,18 +110,13 @@ export async function postAgentComment(
 
   const preview = text.slice(0, 200);
   const agentName = author?.name ?? "Agent";
-  await notificationService.createNotification(db, {
-    id: await deriveStableEntityId("agent-comment-notification", comment.id),
-    kind: "agent_comment",
+  await notificationService.coalesceAgentCommentNotification(db, {
     taskId: params.taskId,
-    entityId: comment.id,
+    commentId: comment.id,
     actorId: params.agentId,
-    payload: {
-      agentName,
-      taskTitle: task.title,
-      preview,
-      commentId: comment.id,
-    },
+    agentName,
+    taskTitle: task.title,
+    preview,
   });
   if (mentionsOwner(text, params.ownerUserId)) {
     await notificationService.createNotification(db, {

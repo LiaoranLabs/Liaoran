@@ -52,7 +52,7 @@ describe("task reminder notifications", () => {
     expect(rows[0]?.kind).toBe("task_reminder");
     expect(rows[0]?.taskId).toBe(task.id);
     expect(rows[0]?.entityId).toBe(
-      `task_reminder:dueDate:${task.id}:2026-06-02T09:00:00.000Z`,
+      `task_reminder:dueDate:${task.id}`,
     );
     expect(rows[0]?.payload).toEqual({
       title: "Pay rent",
@@ -86,7 +86,39 @@ describe("task reminder notifications", () => {
     });
     expect(rows).toHaveLength(1);
     expect(rows[0]?.entityId).toBe(
-      `task_reminder:dueDate:${task.id}:2026-06-03T17:00:00.000Z`,
+      `task_reminder:dueDate:${task.id}`,
     );
+  });
+
+  it("revives the task's single row on the next occurrence instead of stacking", async () => {
+    const { db } = await createUserDb();
+    const task = await taskService.createTask(db, {
+      title: "Minute loop",
+      dueDate: new Date("2026-06-02T09:00:00.000Z"),
+    });
+
+    const first = await createTaskReminderNotification(db, {
+      taskId: task.id,
+      title: task.title,
+      source: "dueDate",
+      triggerAt: "2026-06-02T09:00:00.000Z",
+    });
+    const second = await createTaskReminderNotification(db, {
+      taskId: task.id,
+      title: task.title,
+      source: "dueDate",
+      triggerAt: "2026-06-02T09:01:00.000Z",
+    });
+
+    // Same row, refreshed to the newest occurrence — a minute-recurring
+    // task must not grow one bell entry per fire.
+    expect(second.id).toBe(first.id);
+    expect(second.payload?.triggerAt).toBe("2026-06-02T09:01:00.000Z");
+    expect(second.readAt).toBeNull();
+    const rows = await listNotifications(db, {
+      kind: "task_reminder",
+      limit: 10,
+    });
+    expect(rows).toHaveLength(1);
   });
 });

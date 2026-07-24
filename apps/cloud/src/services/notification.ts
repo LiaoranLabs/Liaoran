@@ -120,14 +120,50 @@ export interface CreateTaskReminderNotificationParams {
   triggerAt: string;
 }
 
+/**
+ * One bell row per (source, task): a new occurrence REVIVES the
+ * existing row (fresh payload/createdAt, unread, undismissed) instead
+ * of stacking one row per fire — a minute-recurring task keeps a
+ * single entry. Re-fires of the SAME occurrence (double-fire guard)
+ * return the row untouched, preserving the old idempotency contract.
+ */
 export async function createTaskReminderNotification(
   db: Db,
   params: CreateTaskReminderNotificationParams,
 ): Promise<NotificationRow> {
-  const entityId = `task_reminder:${params.source}:${params.taskId}:${params.triggerAt}`;
+  const entityId = `task_reminder:${params.source}:${params.taskId}`;
+  const payload = JSON.stringify({
+    title: params.title,
+    source: params.source,
+    triggerAt: params.triggerAt,
+  });
+
+  const existing = await findNotificationByKindAndEntityId(
+    db,
+    "task_reminder",
+    entityId,
+  );
+  if (existing) {
+    if (existing.payload?.triggerAt === params.triggerAt) return existing;
+    const [updated] = await runEntityWrite(db, {
+      entity: "notifications",
+      statement: db
+        .update(schema.notifications)
+        .set({
+          payload,
+          createdAt: sqliteNow(),
+          readAt: null,
+          dismissedAt: null,
+        })
+        .where(eq(schema.notifications.id, existing.id))
+        .returning(),
+    });
+    if (updated) return deserialize(updated);
+  }
+
   // The (kind, entityId) unique index makes the insert idempotent: a
-  // first fire creates and returns the row; a re-fire conflicts (nothing
-  // returned) and we read back the existing one.
+  // first fire creates and returns the row; a concurrent duplicate
+  // conflicts (nothing returned) and we read back the existing one.
   const [created] = await runEntityWrite(db, {
     entity: "notifications",
     statement: db
@@ -136,11 +172,7 @@ export async function createTaskReminderNotification(
         kind: "task_reminder",
         taskId: params.taskId,
         entityId,
-        payload: JSON.stringify({
-          title: params.title,
-          source: params.source,
-          triggerAt: params.triggerAt,
-        }),
+        payload,
       })
       .onConflictDoNothing()
       .returning(),
@@ -154,6 +186,82 @@ export async function createTaskReminderNotification(
   );
   if (row) return row;
   throw new Error(`Task reminder notification ${entityId} was not created`);
+}
+
+export interface CoalesceAgentCommentNotificationParams {
+  taskId: string;
+  commentId: string;
+  actorId: string;
+  agentName: string;
+  taskTitle: string;
+  preview: string;
+}
+
+/**
+ * One live bell row per task for agent comments: a chatty agent
+ * (per-run summaries, minute recurrences) refreshes a single row —
+ * latest preview wins, `payload.count` accumulates for the "{n} new"
+ * copy — instead of stacking one row per comment. Dismissing closes
+ * the thread's row; the next comment starts a fresh one. A replay of
+ * the row's own latest comment (sync retry) is a no-op.
+ */
+export async function coalesceAgentCommentNotification(
+  db: Db,
+  params: CoalesceAgentCommentNotificationParams,
+): Promise<NotificationRow> {
+  const [existingRaw] = (await db
+    .select()
+    .from(schema.notifications)
+    .where(
+      and(
+        eq(schema.notifications.kind, "agent_comment"),
+        eq(schema.notifications.taskId, params.taskId),
+        isNull(schema.notifications.dismissedAt),
+      ),
+    )
+    .orderBy(desc(schema.notifications.createdAt))
+    .limit(1)) as Array<typeof schema.notifications.$inferSelect>;
+  const existing = existingRaw ? deserialize(existingRaw) : null;
+
+  if (existing) {
+    if (existing.payload?.commentId === params.commentId) return existing;
+    const count = (Number(existing.payload?.count) || 1) + 1;
+    const [updated] = await runEntityWrite(db, {
+      entity: "notifications",
+      statement: db
+        .update(schema.notifications)
+        .set({
+          entityId: params.commentId,
+          actorId: params.actorId,
+          payload: JSON.stringify({
+            agentName: params.agentName,
+            taskTitle: params.taskTitle,
+            preview: params.preview,
+            commentId: params.commentId,
+            count,
+          }),
+          createdAt: sqliteNow(),
+          readAt: null,
+        })
+        .where(eq(schema.notifications.id, existing.id))
+        .returning(),
+    });
+    if (updated) return deserialize(updated);
+  }
+
+  return createNotification(db, {
+    kind: "agent_comment",
+    taskId: params.taskId,
+    entityId: params.commentId,
+    actorId: params.actorId,
+    payload: {
+      agentName: params.agentName,
+      taskTitle: params.taskTitle,
+      preview: params.preview,
+      commentId: params.commentId,
+      count: 1,
+    },
+  });
 }
 
 export interface ListNotificationsOptions {
