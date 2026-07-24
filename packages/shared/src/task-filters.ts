@@ -41,7 +41,9 @@ export type TaskFilterAxis =
   | "priority"
   | "project"
   | "label"
-  | "context";
+  | "context"
+  | "energy"
+  | "assignee";
 
 export interface TaskFilterDef {
   key: TaskFilterKey;
@@ -61,23 +63,13 @@ export interface LockedTaskFilterScope {
   dueDateBefore?: Date | "endOfToday";
 }
 
-export interface UserTaskFilterState {
-  search: string;
-  statuses: TaskStatus[];
-  priorities: TaskPriority[];
-  projectIds: string[];
-  builtInFilterKey: TaskFilterKey | null;
-  labelName: string | null;
-  contextName: string | null;
-  labels: string[];
-  contexts: string[];
-}
-
+/** The canonical cross-platform filter state (web + mobile). */
 export interface MobileTaskFilterState {
   statuses: TaskStatus[];
   projectIds: ProjectFilterSelection;
   sectionIds: SectionFilterSelection;
   priorities: TaskPriority[];
+  assigneeIds: string[];
   energyLevels: TaskFilterEnergyLevel[];
   contexts: string[];
   labels: string[];
@@ -89,23 +81,14 @@ export interface ApplyTaskFiltersOptions extends TaskSearchOptions {}
 
 export const DEFAULT_OPEN_TASK_STATUSES = OPEN_TASK_STATUSES;
 
-export const EMPTY_USER_TASK_FILTER_STATE: UserTaskFilterState = {
-  search: "",
-  statuses: [],
-  priorities: [],
-  projectIds: [],
-  builtInFilterKey: null,
-  labelName: null,
-  contextName: null,
-  labels: [],
-  contexts: [],
-};
+export type TaskFilterState = MobileTaskFilterState;
 
 export const DEFAULT_MOBILE_TASK_FILTERS: MobileTaskFilterState = {
   statuses: DEFAULT_OPEN_TASK_STATUSES,
   projectIds: [],
   sectionIds: [],
   priorities: [],
+  assigneeIds: [],
   energyLevels: [],
   contexts: [],
   labels: [],
@@ -183,6 +166,16 @@ export function matchesTaskProjects(
   return projectIds.includes(task.projectId);
 }
 
+/** Assignee filter: empty = all; FILTER_NONE_ID matches unassigned. */
+export function matchesTaskAssignees(
+  task: Task,
+  assigneeIds: readonly string[],
+): boolean {
+  if (assigneeIds.length === 0) return true;
+  if (!task.assigneeId) return assigneeIds.includes(FILTER_NONE_ID);
+  return assigneeIds.includes(task.assigneeId);
+}
+
 export function projectIdsToCreateProject(
   projectIds: readonly string[],
 ): ProjectFilterValue {
@@ -251,6 +244,7 @@ export function matchesAllTaskFilters(
     matchesTaskProjects(task, filters.projectIds) &&
     matchesSectionFilter(task, filters.sectionIds, filters.projectIds) &&
     matchesTaskPriority(task, filters.priorities) &&
+    matchesTaskAssignees(task, filters.assigneeIds) &&
     matchesTaskEnergy(task, filters.energyLevels) &&
     matchesTaskContexts(task, filters.contexts) &&
     matchesTaskLabels(task, filters.labels) &&
@@ -265,6 +259,7 @@ export function isDefaultMobileTaskFilters(filters: MobileTaskFilterState): bool
     (filters.sectionIds.length === 0 ||
       !shouldShowSectionFilter(filters.projectIds)) &&
     filters.priorities.length === 0 &&
+    filters.assigneeIds.length === 0 &&
     filters.energyLevels.length === 0 &&
     filters.contexts.length === 0 &&
     filters.labels.length === 0 &&
@@ -336,50 +331,23 @@ function matchesLockedScope(
   return true;
 }
 
-function matchesUserFilters(
-  task: Task,
-  user: Partial<UserTaskFilterState>,
-  options: ApplyTaskFiltersOptions,
-): boolean {
-  const awaitingReview = isAwaitingReviewTask(task);
-  if (
-    user.statuses &&
-    !awaitingReview &&
-    !matchesTaskStatus(task, user.statuses)
-  ) {
-    return false;
-  }
-  if (user.priorities && !matchesTaskPriority(task, user.priorities)) return false;
-  if (user.projectIds && !matchesTaskProjects(task, user.projectIds)) return false;
-  if (
-    user.builtInFilterKey &&
-    !matchesTaskBuiltInFilter(task, user.builtInFilterKey)
-  ) {
-    return false;
-  }
-  if (user.labelName && !taskHasLabelName(task, user.labelName)) return false;
-  if (user.contextName && !taskHasContextName(task, user.contextName)) {
-    return false;
-  }
-  if (user.labels && !matchesTaskLabels(task, user.labels)) return false;
-  if (user.contexts && !matchesTaskContexts(task, user.contexts)) return false;
-  if (user.search && user.search.trim() !== "") {
-    if (!matchesTaskSearch(task, user.search, options)) return false;
-  }
-  return true;
-}
+export const DEFAULT_TASK_FILTER_STATE = DEFAULT_MOBILE_TASK_FILTERS;
 
-export function applyTaskFilters(
+/** Locked page scope + the canonical filter state in one pass — the
+ * single filtering entry point for web pages (mobile applies
+ * matchesAllTaskFilters directly; its surfaces have no locked scopes). */
+export function applyTaskFilterState(
   tasks: Task[],
   scope: LockedTaskFilterScope,
-  user: Partial<UserTaskFilterState>,
+  state: MobileTaskFilterState,
   now: Date,
   options: ApplyTaskFiltersOptions = {},
 ): Task[] {
-  return tasks.filter((task) => {
-    if (!matchesLockedScope(task, scope, now)) return false;
-    return matchesUserFilters(task, user, options);
-  });
+  return tasks.filter(
+    (task) =>
+      matchesLockedScope(task, scope, now) &&
+      matchesAllTaskFilters(task, state, options),
+  );
 }
 
 export interface OverdueVsTodayBuckets {

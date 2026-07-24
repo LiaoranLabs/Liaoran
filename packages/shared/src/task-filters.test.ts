@@ -4,7 +4,7 @@ import type { Task } from "./schemas/index.ts";
 import {
   DEFAULT_OPEN_TASK_STATUSES,
   DEFAULT_MOBILE_TASK_FILTERS,
-  applyTaskFilters,
+  applyTaskFilterState,
   groupOverdueVsToday,
   matchesAllTaskFilters,
   matchesTaskContexts,
@@ -141,18 +141,18 @@ describe("Today filtering", () => {
       task({ id: "doneOverdue", status: "done", dueDate: dueYesterday }),
     ];
 
-    const defaultFiltered = applyTaskFilters(
+    const defaultFiltered = applyTaskFilterState(
       tasks,
       { dueDateBefore: "endOfToday" },
-      { statuses: DEFAULT_OPEN_TASK_STATUSES },
+      { ...DEFAULT_MOBILE_TASK_FILTERS, statuses: DEFAULT_OPEN_TASK_STATUSES },
       now,
     );
     assert.deepEqual(defaultFiltered.map((row) => row.id), ["open"]);
 
-    const doneFiltered = applyTaskFilters(
+    const doneFiltered = applyTaskFilterState(
       tasks,
       { dueDateBefore: "endOfToday" },
-      { statuses: ["done"] },
+      { ...DEFAULT_MOBILE_TASK_FILTERS, statuses: ["done"] },
       now,
     );
     assert.deepEqual(doneFiltered.map((row) => row.id), [
