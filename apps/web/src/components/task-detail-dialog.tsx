@@ -86,21 +86,15 @@ import {
 import {
   useAgentTasks,
   useAgents,
-  useCreateAgent,
   useRunAgent,
-  useUpdateAgent,
-  type AgentSummary,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
-import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useAutoAckTaskOnMount, useAgentRun } from "@/hooks/use-agent-review";
 import {
   useComments,
   useCreateComment,
   useDeleteComment,
 } from "@/hooks/use-comments";
-import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
-import { usePersonas } from "@/hooks/use-personas";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { useCreateSection, useSections } from "@/hooks/use-sections";
 import {
@@ -116,16 +110,12 @@ import {
   DateField,
   MetaSelect,
 } from "@/components/task/meta-field";
-import { NONE } from "@/components/task/meta-field.helpers";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
 import {
   formatApiError,
-  formatQuotaError,
-  getApiQuotaError,
   showQuotaAwareErrorToast,
 } from "@/lib/billing-errors";
-import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { isImeComposing } from "@/lib/keyboard";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
