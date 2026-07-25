@@ -135,6 +135,45 @@ function findRecurrence(input: string): Match | null {
   };
 }
 
+const EN_WEEKDAY_INDEX: Record<string, number> = {
+  sunday: 0,
+  monday: 1,
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+  saturday: 6,
+};
+
+const ZH_WEEKDAY_INDEX: Record<string, number> = {
+  日: 0,
+  天: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+};
+
+function recurrenceAnchorDate(match: Match, refDate: Date): Date {
+  const text = match.token.text.toLowerCase();
+  const enWeekday = Object.entries(EN_WEEKDAY_INDEX).find(([name]) =>
+    text.includes(name),
+  )?.[1];
+  const zhWeekday = /(?:周|星期|礼拜)([一二三四五六日天])/.exec(text)?.[1];
+  const targetDay =
+    enWeekday ?? (zhWeekday ? ZH_WEEKDAY_INDEX[zhWeekday] : undefined);
+
+  const anchor = new Date(refDate);
+  if (targetDay !== undefined) {
+    anchor.setDate(anchor.getDate() + ((targetDay - anchor.getDay() + 7) % 7));
+  }
+  // End-of-day is the app's canonical date-only sentinel. Date pickers and
+  // task metadata render it as a calendar date without a visible time.
+  return endOfDay(anchor);
+}
+
 function findPriority(input: string): Match | null {
   // p1..p4, word-delimited. Whitespace OR start-of-string OR a CJK
   // boundary character so "购买牛奶p1" works the same as "buy milk p1".
@@ -458,6 +497,14 @@ export function parseTaskInput(
   for (const m of matches) {
     m.apply(out);
     out.tokens.push(m.token);
+  }
+  // A recurrence needs an initial due date to anchor the series. Natural
+  // language such as "每天吃饭" / "eat every day" only contains a repeat
+  // phrase, so chrono intentionally finds no separate date after the
+  // recurrence span is masked. Use today (date-only) as the first occurrence
+  // unless the input also supplied an explicit date.
+  if (out.recurrence && !out.dueDate && recurrence) {
+    out.dueDate = recurrenceAnchorDate(recurrence, refDate);
   }
   out.title = stripSpans(
     input,

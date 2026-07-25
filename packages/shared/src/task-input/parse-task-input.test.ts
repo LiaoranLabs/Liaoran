@@ -149,11 +149,31 @@ describe("parseTaskInput — English recurrence", () => {
     });
   }
 
-  it("recurrence wins over a date when the same word matches both", () => {
+  it("uses the next matching weekday as the recurrence anchor", () => {
     const out = parseTaskInput("Team standup every monday", { refDate: REF });
     expect(out.recurrence).toBe("weekly");
-    expect(out.dueDate).toBeNull();
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 25,
+      hour: 23,
+      minute: 59,
+    });
     expect(out.title).toBe("Team standup");
+  });
+
+  it("keeps an explicit date instead of the generated recurrence anchor", () => {
+    const out = parseTaskInput("Take vitamins every day tomorrow", {
+      refDate: REF,
+    });
+    expect(out.recurrence).toBe("daily");
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 20,
+      hour: 23,
+      minute: 59,
+    });
   });
 });
 
@@ -198,11 +218,30 @@ describe("parseTaskInput — Chinese", () => {
     expect(out.title).toBe("整理");
   });
 
-  it("recurrence beats date for '每周一'", () => {
+  it("uses the next matching weekday for '每周一'", () => {
     const out = parseTaskInput("团队站会 每周一", { refDate: REF });
     expect(out.recurrence).toBe("weekly");
-    expect(out.dueDate).toBeNull();
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 25,
+      hour: 23,
+      minute: 59,
+    });
     expect(out.title).toBe("团队站会");
+  });
+
+  it("uses today as the due date for recurrence-only Chinese input", () => {
+    const out = parseTaskInput("每天吃饭", { refDate: REF });
+    expect(out.recurrence).toBe("daily");
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 19,
+      hour: 23,
+      minute: 59,
+    });
+    expect(out.title).toBe("吃饭");
   });
 });
 
