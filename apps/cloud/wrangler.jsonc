@@ -12,6 +12,7 @@
     // `BETTER_AUTH_SECRET`, etc. survive deploys.
     "keep_vars": true,
     "vars": {
+        "EMAIL_FROM": "noreply@liaoran.com",
         "BILLING_PLAN_QUOTAS_JSON": {
             "free": {
                 "aiCredits": 1,
@@ -181,6 +182,18 @@
             // (rolling delete in snapshot.ts is the primary cleanup).
             "bucket_name": "liaoran-sandbox-backups",
             "binding": "BACKUP_BUCKET"
+        }
+    ],
+    // Transactional email (verification codes) via Cloudflare Email
+    // Service's send_email binding. Once a sending domain is onboarded
+    // (Compute > Email Service > Email Sending > Onboard Domain, which
+    // auto-adds MX/SPF/DKIM/DMARC — the zone must use Cloudflare DNS),
+    // it delivers to ANY recipient (Workers Paid). Before onboarding it
+    // only reaches verified destination addresses. Prod: onboard the
+    // domain and set EMAIL_FROM to an address on it.
+    "send_email": [
+        {
+            "name": "SEND_EMAIL"
         }
     ],
     "assets": {

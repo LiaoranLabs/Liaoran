@@ -15,10 +15,14 @@ import {
 import {
   appendSessionToOAuthRedirect,
   createAuth,
+  DEV_VERIFICATION_OTP,
+  emailUsesDevOtp,
+  isEmailAuthEnabled,
   isNativeOAuthCallback,
   isSocialAuthProviderConfigured,
   MOBILE_WEB_ORIGIN,
   SOCIAL_AUTH_PROVIDERS,
+  type AuthEnv,
   type SocialAuthProvider,
 } from "../lib/auth-server";
 import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
@@ -49,10 +53,21 @@ function publicString(value: unknown): string | undefined {
 
 export function getAuthModes(env: Record<string, unknown>) {
   const googleClientId = publicString(env.GOOGLE_CLIENT_ID);
+  // The enable/dev-OTP invariants live in auth-server.ts — the server
+  // offering email OTP auth ⇔ auth-modes reporting it, and the server
+  // generating the fixed dev OTP ⇔ auth-modes emitting it — so reuse
+  // the same predicates instead of a parallel inline copy that can
+  // drift. `emailAuth` = passwordless email-code sign-in; the dev code
+  // lets the code screen pre-fill the always-known value.
+  const authEnv = env as AuthEnv;
+  const devVerificationCode = emailUsesDevOtp(authEnv)
+    ? DEV_VERIFICATION_OTP
+    : undefined;
   return {
-    emailAndPassword: env.IS_DEV === "1",
+    emailAuth: isEmailAuthEnabled(authEnv),
     socialProviders: getConfiguredSocialProviders(env),
     ...(googleClientId ? { googleClientId } : {}),
+    ...(devVerificationCode ? { devVerificationCode } : {}),
   };
 }
 
@@ -207,11 +222,11 @@ export function resolveOAuthErrorCallbackURL(
 }
 
 // Tells the unauthenticated login page which auth modes the server
-// actually supports. emailAndPassword is dev-only (gated on env.IS_DEV
-// in auth-server.ts), so the client uses this to swap between the
-// display-name dev form and the GitHub OAuth button — instead of the
-// previous import.meta.env.DEV check, which was wrong whenever wrangler
-// served a prod-built apps/web bundle from /dist.
+// actually supports: whether email/password sign-up is enabled, which
+// OAuth providers are configured, and (dev-no-mailer only) the fixed
+// verification code to pre-fill. The client renders its form off this
+// instead of an import.meta.env.DEV check, which was wrong whenever
+// wrangler served a prod-built apps/web bundle from /dist.
 //
 // Must come BEFORE the /api/auth/* catch-all that hands the request
 // off to Better-Auth, otherwise BA returns 404 for anything it doesn't
@@ -225,7 +240,7 @@ authRouter.get("/api/auth-modes", (c) => {
 });
 
 authRouter.post("/api/auth/access-token", async (c) => {
-  const auth = await createAuth(c.env);
+  const auth = await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx));
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   const accessSession = readAccessTokenSession(session);
   if (!accessSession) {
@@ -258,7 +273,9 @@ authRouter.post("/api/auth/access-token", async (c) => {
 });
 
 authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {
-  const response = await (await createAuth(c.env)).handler(
+  const response = await (
+    await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx))
+  ).handler(
     normalizeAuthHandlerRequest(c.req.raw),
   );
   const pathname = new URL(c.req.url).pathname;
@@ -281,7 +298,7 @@ authRouter.get("/oauth/sign-out", async (c) => {
   headers.set("Origin", signOutURL.origin);
   headers.set("Content-Type", "application/json");
   const signOutResponse = await (
-    await createAuth(c.env)
+    await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx))
   ).handler(
     new Request(signOutURL.toString(), {
       method: "POST",
@@ -302,7 +319,7 @@ authRouter.get("/oauth/finish", async (c) => {
   const callbackURL = c.req.query("callbackURL");
   if (!callbackURL) return c.text("callbackURL required", 400);
 
-  const auth = await createAuth(c.env);
+  const auth = await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx));
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   const accessSession = readAccessTokenSession(session);
   if (!accessSession?.sessionToken) {
@@ -356,7 +373,7 @@ authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   );
   if (!errorCallbackURL) return c.text("invalid callbackURL", 400);
   const finishCallbackURL = buildOAuthFinishCallbackURL(c.req.url, callbackURL);
-  const auth = await createAuth(c.env);
+  const auth = await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx));
   const { response, headers } = await auth.api.signInSocial({
     body: {
       provider: provider as SocialAuthProvider,

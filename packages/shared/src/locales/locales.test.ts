@@ -17,7 +17,6 @@ test("Simplified Chinese product and persona copy uses the Chinese brand", () =>
     "auth.signUpTitle",
     "login.logoAlt",
     "login.title",
-    "login.continue",
     "inbox.empty.description",
     "inbox.sample.kicker",
     "inbox.sample.description",

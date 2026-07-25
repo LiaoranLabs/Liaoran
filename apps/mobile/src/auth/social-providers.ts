@@ -6,7 +6,7 @@ type SocialProviderVisibilityOptions = {
 };
 
 type LoginSocialProviderOptions = SocialProviderVisibilityOptions & {
-  emailAndPassword?: boolean;
+  emailAuth?: boolean;
   socialProviders: string[];
 };
 
@@ -34,13 +34,13 @@ export function getVisibleSocialProviders(
 }
 
 export function getLoginSocialProviders({
-  emailAndPassword = false,
+  emailAuth = false,
   nativeAppleAvailable,
   platform = Platform.OS,
   socialProviders,
 }: LoginSocialProviderOptions): string[] {
   const shouldIncludeDefaultProviders =
-    emailAndPassword || NATIVE_LOGIN_PLATFORMS.has(platform);
+    emailAuth || NATIVE_LOGIN_PLATFORMS.has(platform);
   const providers = shouldIncludeDefaultProviders
     ? uniqueProviders([...LOGIN_SOCIAL_PROVIDERS, ...socialProviders])
     : socialProviders;

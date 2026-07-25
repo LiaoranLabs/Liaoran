@@ -29,7 +29,7 @@ import {
   isNativeAppleSignInAvailable,
   startNativeAppleSignIn,
 } from "../../src/auth/apple-native";
-import { signInDev } from "../../src/auth/dev-signin";
+import { EmailAuthForm } from "../../src/auth/email-auth-form";
 import { startWebLoginFlow } from "../../src/auth/oauth";
 import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
 import { getWebLoginRedirectUrl } from "../../src/auth/web-login";
@@ -48,8 +48,9 @@ type SocialProviderButtonStyles = ReturnType<
 >;
 
 interface AuthModes {
-  emailAndPassword: boolean;
+  emailAuth: boolean;
   socialProviders: string[];
+  devVerificationCode?: string;
 }
 
 type SubmitFailure = {
@@ -134,7 +135,6 @@ export default function Login() {
     enabled: !webLoginRedirect,
   });
 
-  const [name, setName] = useState("");
   const [activeAuth, setActiveAuth] = useState<string | null>(null);
   const [submitFailure, setSubmitFailure] = useState<SubmitFailure | null>(
     null,
@@ -179,19 +179,6 @@ export default function Login() {
   useEffect(() => {
     if (webLoginRedirect) window.location.replace(webLoginRedirect);
   }, [webLoginRedirect]);
-
-  async function handleDevSignIn() {
-    if (!name.trim()) return;
-    setActiveAuth("dev");
-    setSubmitFailure(null);
-    try {
-      await signInDev(name);
-      router.replace(POST_LOGIN_ROUTE);
-    } catch {
-      setSubmitFailure({ reason: "oauth_failed", provider: null });
-      setActiveAuth(null);
-    }
-  }
 
   async function handleWebOAuthSignIn(provider: string) {
     setActiveAuth(provider);
@@ -253,7 +240,7 @@ export default function Login() {
     Platform.OS === "web"
       ? []
       : getLoginSocialProviders({
-          emailAndPassword: authModes?.emailAndPassword,
+          emailAuth: authModes?.emailAuth,
           nativeAppleAvailable,
           socialProviders: authModes?.socialProviders ?? [],
         });
@@ -332,35 +319,8 @@ export default function Login() {
           />
         ) : null}
 
-        {authModes?.emailAndPassword && (
-          <View className="w-full gap-3">
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="display name (e.g. zweb)"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!submitting}
-              className="bg-card border border-border rounded-md p-3 text-foreground"
-            />
-            <Pressable
-              onPress={() => void handleDevSignIn()}
-              disabled={!name.trim() || submitting}
-              className="bg-primary rounded-md px-4 py-3 items-center"
-            >
-              <View className="flex-row items-center gap-2">
-                {activeAuth === "dev" ? (
-                  <ActivityIndicator size="small" color="white" />
-                ) : null}
-                <Text className="text-primary-foreground text-base font-medium">
-                  {activeAuth === "dev" ? "signing in…" : "Continue (dev)"}
-                </Text>
-              </View>
-            </Pressable>
-            <Text className="text-muted-foreground text-xs text-center">
-              dev mode: local accounts under {`<name>`}@local.liaoran.com
-            </Text>
-          </View>
+        {authModes?.emailAuth && (
+          <EmailAuthForm devVerificationCode={authModes.devVerificationCode} />
         )}
 
         {!submitting &&

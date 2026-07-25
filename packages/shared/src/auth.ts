@@ -60,6 +60,24 @@ export function readAuthErrorCode(error: unknown): string | null {
   return readCodeFromRecord((error as { body?: unknown }).body);
 }
 
+/** Map a Better Auth email-OTP error to a login-locale key, or null
+ * when nothing specific matches (caller shows a generic failure).
+ * Substring-matched because Better Auth's codes aren't a stable enum.
+ * Shared so web and mobile can't drift — each applies its own `t`.
+ * Built on {@link readAuthErrorCode}, which also normalizes nested
+ * `body`/`error` code shapes. */
+export function classifyAuthEmailError(error: unknown): AuthEmailErrorKey | null {
+  const code = (readAuthErrorCode(error) ?? "").toUpperCase();
+  if (code.includes("OTP") || code.includes("VERIFICATION")) {
+    return "login.error.invalidCode";
+  }
+  return null;
+}
+
+/** The login-locale keys {@link classifyAuthEmailError} can return.
+ * A subset of TranslationKey — both clients' `t` accept these. */
+export type AuthEmailErrorKey = "login.error.invalidCode";
+
 export function isInternalAuthEmail(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const at = value.lastIndexOf("@");

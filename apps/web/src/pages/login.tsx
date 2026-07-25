@@ -2,7 +2,11 @@ import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SocialProviderLogo } from "@/components/auth/social-provider-logo";
-import { signIn, signUp } from "@/lib/auth";
+import {
+  DiscordBrandIcon,
+  XBrandIcon,
+} from "@/components/community-brand-icons";
+import { emailOtp, signIn } from "@/lib/auth";
 import {
   getPostAuthDestination,
   getSocialAuthCallbackURL,
@@ -19,19 +23,27 @@ import { APP_VERSION } from "@/lib/app-metadata";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
-import { normalizeAuthFailure, readAuthErrorCode } from "@liaoran/shared";
+import {
+  classifyAuthEmailError,
+  LIAORAN_COMMUNITY_LINKS,
+  normalizeAuthFailure,
+  readAuthErrorCode,
+} from "@liaoran/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-const LOCAL_DOMAIN = "local.liaoran.com";
-const LOCAL_PASSWORD = "liaoran-local-auth";
-
 interface AuthModes {
-  emailAndPassword: boolean;
+  emailAuth: boolean;
   socialProviders: string[];
+  /** Dev-only fixed verification code, pre-filled on the code screen. */
+  devVerificationCode?: string;
 }
+
+/** Passwordless login: `email` collects the address, `verify` the code
+ * (which signs in an existing account or creates a new one). */
+type Step = "email" | "verify";
 
 const SOCIAL_PROVIDER_BUTTONS: Array<{
   provider: SocialAuthProvider;
@@ -68,7 +80,7 @@ async function fetchAuthModes(): Promise<AuthModes | null> {
     if (!response.ok) return null;
     return (await response.json()) as AuthModes;
   } catch {
-    return { emailAndPassword: false, socialProviders: [] };
+    return { emailAuth: false, socialProviders: [] };
   }
 }
 
@@ -82,8 +94,7 @@ function AuthFailureAlert({
   const { t } = useI18n();
   if (!failure.reason) return null;
 
-  const isAppleEmailUnavailable =
-    failure.reason === "apple_email_unavailable";
+  const isAppleEmailUnavailable = failure.reason === "apple_email_unavailable";
   return (
     <div
       role="alert"
@@ -107,12 +118,7 @@ function AuthFailureAlert({
           </p>
           {isAppleEmailUnavailable ? (
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onRetryApple}
-              >
+              <Button type="button" size="sm" variant="outline" onClick={onRetryApple}>
                 {t("login.error.appleEmailUnavailable.retry")}
               </Button>
               <a
@@ -136,18 +142,21 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
-  const [username, setUsername] = useState("");
+
+  const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(false);
   const [authFailure, setAuthFailure] = useState<SocialAuthFailure | null>(() => {
     const failure = parseSocialAuthFailure(location.search);
     return failure?.reason ? failure : null;
   });
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const failure = parseSocialAuthFailure(location.search);
     if (!failure) return;
-
     setAuthFailure(failure.reason ? failure : null);
     navigate(
       {
@@ -160,17 +169,8 @@ export default function LoginPage() {
         state: restoreSocialAuthRedirectState(location.state, failure),
       },
     );
-  }, [
-    location.hash,
-    location.pathname,
-    location.search,
-    location.state,
-    navigate,
-  ]);
+  }, [location.hash, location.pathname, location.search, location.state, navigate]);
 
-  // Server-reported auth surface. emailAndPassword controls the dev
-  // display-name form; socialProviders controls which OAuth buttons are
-  // actually supported by the server. They can be shown together in dev.
   const { data: authModes } = useQuery({
     queryKey: ["auth-modes"],
     queryFn: fetchAuthModes,
@@ -185,42 +185,50 @@ export default function LoginPage() {
           modes.socialProviders.includes(provider),
         );
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const name = username.trim();
-    if (!name) return;
+  function reportError(err: unknown) {
+    setError(t(classifyAuthEmailError(err) ?? "login.failed"));
+  }
 
+  function finish() {
+    navigate(getPostAuthDestination(location.state), { replace: true });
+  }
+
+  async function handleEmail(e: React.FormEvent) {
+    e.preventDefault();
     setError("");
+    setNotice("");
     setAuthFailure(null);
     setLoading(true);
+    // sign-in OTP: sends a code whether or not the email has an account
+    // (the account is created on verify).
+    const result = await emailOtp.sendVerificationOtp({
+      email: email.trim(),
+      type: "sign-in",
+    });
+    setLoading(false);
+    if (result.error) return reportError(result.error);
+    setCode(modes?.devVerificationCode ?? "");
+    setStep("verify");
+  }
 
-    const slug =
-      name
-        .toLowerCase()
-        .replace(/[@\s]+/g, "-")
-        .replace(/[^a-z0-9-]/g, "")
-        .replace(/^-|-$/g, "") || "user";
-    const email = `${slug}@${LOCAL_DOMAIN}`;
+  async function handleVerify(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    const result = await signIn.emailOtp({
+      email: email.trim(),
+      otp: code.trim(),
+    });
+    setLoading(false);
+    if (result.error) return reportError(result.error);
+    finish();
+  }
 
-    // Try sign in first
-    const result = await signIn.email({ email, password: LOCAL_PASSWORD });
-
-    if (result.error) {
-      // User doesn't exist — create and sign in
-      const signUpResult = await signUp.email({
-        name,
-        email,
-        password: LOCAL_PASSWORD,
-      });
-
-      if (signUpResult.error) {
-        setError(signUpResult.error.message ?? t("login.failed"));
-        setLoading(false);
-        return;
-      }
-    }
-
-    navigate(getPostAuthDestination(location.state), { replace: true });
+  async function resendCode() {
+    setError("");
+    setNotice("");
+    await emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" });
+    setNotice(t("login.verify.resent"));
   }
 
   async function handleSocial(provider: SocialAuthProvider) {
@@ -244,20 +252,12 @@ export default function LoginPage() {
       location.search,
     );
     try {
-      const result = await signIn.social({
-        provider,
-        callbackURL,
-        errorCallbackURL,
-      });
+      const result = await signIn.social({ provider, callbackURL, errorCallbackURL });
       if (result.error) {
         const errorCode = readAuthErrorCode(result.error);
         const reason = normalizeAuthFailure(errorCode, provider);
         if (reason || !errorCode) {
-          setAuthFailure({
-            provider,
-            reason: reason ?? "oauth_failed",
-            redirectTo,
-          });
+          setAuthFailure({ provider, reason: reason ?? "oauth_failed", redirectTo });
         }
         setLoading(false);
       }
@@ -265,8 +265,14 @@ export default function LoginPage() {
       setAuthFailure({ provider, reason: "oauth_failed", redirectTo });
       setLoading(false);
     }
-    // On success the browser navigates to the provider — no further state.
   }
+
+  const submitting = loading ? (
+    <>
+      <Loader2 className="size-4 animate-spin" />
+      {t("login.signingIn")}
+    </>
+  ) : null;
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background px-4">
@@ -293,105 +299,157 @@ export default function LoginPage() {
           >
             {error}
           </div>
+        ) : notice ? (
+          <div className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+            {notice}
+          </div>
         ) : null}
 
         {modes === null ? (
           <div className="flex justify-center py-4 text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
           </div>
+        ) : step === "verify" ? (
+          <form onSubmit={handleVerify} className="flex flex-col gap-3">
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                {t("login.verify.title")}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {t("login.verify.sentTo").replace("{email}", email)}
+              </p>
+            </div>
+            <Input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder={t("login.verify.placeholder")}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoFocus
+              required
+            />
+            {modes.devVerificationCode ? (
+              <p className="text-xs text-muted-foreground">
+                {t("login.verify.devHint").replace(
+                  "{code}",
+                  modes.devVerificationCode,
+                )}
+              </p>
+            ) : null}
+            <Button type="submit" disabled={loading || !code.trim()} className="w-full">
+              {submitting ?? t("login.verify.submit")}
+            </Button>
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={() => void resendCode()}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                {t("login.verify.resend")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("email");
+                  setCode("");
+                  setError("");
+                }}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                {t("login.verify.back")}
+              </button>
+            </div>
+          </form>
         ) : (
           <div className="flex flex-col gap-3">
-            {modes.emailAndPassword && (
-              <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-                <Input
-                  id="username"
-                  type="text"
-                  placeholder={t("login.namePlaceholder")}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="name"
-                  autoFocus
-                  required
-                />
+            {socialProviderButtons.map(
+              ({ provider, labelKey, className, logoClassName }) => (
                 <Button
-                  type="submit"
-                  disabled={loading || !username.trim()}
-                  className="w-full"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" />
-                      {t("login.signingIn")}
-                    </>
-                  ) : (
-                    t("login.continue")
+                  key={provider}
+                  type="button"
+                  variant="outline"
+                  data-provider={provider}
+                  disabled={loading}
+                  onClick={() => handleSocial(provider)}
+                  className={cn(
+                    "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",
+                    className,
                   )}
+                >
+                  <span className="grid w-56 grid-cols-[1.25rem_1fr] items-center gap-3 text-left">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-5 shrink-0 items-center justify-center"
+                    >
+                      <SocialProviderLogo
+                        provider={provider}
+                        data-testid={`oauth-logo-${provider}`}
+                        className={logoClassName}
+                      />
+                    </span>
+                    <span className="min-w-0 text-left">{t(labelKey)}</span>
+                  </span>
                 </Button>
-                <p className="text-center text-xs text-muted-foreground">
-                  {t("login.devModeHint")}
-                </p>
-              </form>
+              ),
             )}
 
-            {loading && !modes.emailAndPassword ? (
-              <output
-                data-testid="login-submit-loading"
-                aria-live="polite"
-                className="flex items-center justify-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
-              >
-                <Loader2 className="size-4 animate-spin" />
-                {t("login.signingIn")}
-              </output>
+            {modes.emailAuth ? (
+              <>
+                {socialProviderButtons.length > 0 ? (
+                  <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" />
+                    {t("login.or")}
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                ) : null}
+                <form onSubmit={handleEmail} className="flex flex-col gap-3">
+                  <Input
+                    type="email"
+                    autoComplete="email"
+                    placeholder={t("login.email.placeholder")}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoFocus
+                    required
+                  />
+                  <Button
+                    type="submit"
+                    disabled={loading || !email.trim()}
+                    className="w-full"
+                  >
+                    {submitting ?? t("login.continue")}
+                  </Button>
+                </form>
+              </>
             ) : null}
 
-            {!loading && socialProviderButtons.length > 0 ? (
-              <div
-                className={cn(
-                  "flex flex-col gap-2",
-                  modes.emailAndPassword && "pt-1",
-                )}
-              >
-                {socialProviderButtons.map(
-                  ({ provider, labelKey, className, logoClassName }) => (
-                    <Button
-                      key={provider}
-                      type="button"
-                      variant="outline"
-                      data-provider={provider}
-                      onClick={() => handleSocial(provider)}
-                      className={cn(
-                        "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",
-                        className,
-                      )}
-                    >
-                      <span className="grid w-56 grid-cols-[1.25rem_1fr] items-center gap-3 text-left">
-                        <span
-                          aria-hidden="true"
-                          className="flex size-5 shrink-0 items-center justify-center"
-                        >
-                          <SocialProviderLogo
-                            provider={provider}
-                            data-testid={`oauth-logo-${provider}`}
-                            className={logoClassName}
-                          />
-                        </span>
-                        <span className="min-w-0 text-left">
-                          {t(labelKey)}
-                        </span>
-                      </span>
-                    </Button>
-                  ),
-                )}
-              </div>
-            ) : null}
-
-            {!modes.emailAndPassword &&
-            !loading &&
-            socialProviderButtons.length === 0 ? (
+            {!modes.emailAuth && socialProviderButtons.length === 0 ? (
               <p className="text-center text-sm text-muted-foreground">
                 {t("login.failed")}
               </p>
             ) : null}
+
+            <div className="mt-3 flex items-center justify-center gap-4">
+              <a
+                href={LIAORAN_COMMUNITY_LINKS.discord}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Discord"
+                className="text-muted-foreground/70 hover:text-foreground"
+              >
+                <DiscordBrandIcon className="size-5" />
+              </a>
+              <a
+                href={LIAORAN_COMMUNITY_LINKS.x}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="X"
+                className="text-muted-foreground/70 hover:text-foreground"
+              >
+                <XBrandIcon className="size-5" />
+              </a>
+            </div>
           </div>
         )}
       </div>

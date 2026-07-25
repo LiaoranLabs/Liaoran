@@ -45,12 +45,24 @@ describe("getAuthModes", () => {
     });
 
     expect(modes).toEqual({
-      emailAndPassword: true,
+      emailAuth: true,
       socialProviders: ["google"],
       googleClientId: "google-client",
+      devVerificationCode: "000000",
     });
     expect(modes).not.toHaveProperty("GOOGLE_CLIENT_SECRET");
     expect(modes).not.toHaveProperty("googleClientSecret");
+  });
+
+  it("enables email auth in prod when the mailer is configured (real codes, no dev code)", () => {
+    const modes = getAuthModes({ SEND_EMAIL: {}, EMAIL_FROM: "noreply@liaoran.com" });
+    expect(modes.emailAuth).toBe(true);
+    expect(modes).not.toHaveProperty("devVerificationCode");
+  });
+
+  it("keeps email/password off in prod without a mailer", () => {
+    const modes = getAuthModes({ GOOGLE_CLIENT_ID: "google-client" });
+    expect(modes.emailAuth).toBe(false);
   });
 
   it("omits the public Google client id when it is blank", () => {
