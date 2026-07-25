@@ -20,6 +20,8 @@ import {
   TASK_REMINDER_CHANNEL_ID,
   TASK_REMINDER_KIND,
 } from "@liaoran/shared/task-reminders";
+import { translate } from "../locales";
+import { getStoredLocale } from "./i18n";
 import { localDb } from "../offline/runtime";
 import { hasActivePushRegistration } from "./push-token-registration";
 import {
@@ -85,6 +87,9 @@ async function runSync(): Promise<void> {
   await configureNotificationRuntime(notifications);
   if (!(await ensureNotificationPermission(notifications))) return;
 
+  const locale = await getStoredLocale();
+  const dueBody = translate(locale, "liaoran.reminder.due");
+
   const desired = new Map(
     desiredLocalReminders(new Date()).map((entry) => [
       `${entry.taskId}|${entry.dueTime}`,
@@ -109,11 +114,12 @@ async function runSync(): Promise<void> {
     if (kept.has(key)) continue;
     await notifications.scheduleNotificationAsync({
       content: {
-        // Same envelope title as the remote push; the body may carry
-        // the task title because a local notification never leaves the
-        // device (the remote one transits Expo/FCM and stays generic).
-        title: "任务提醒",
-        body: entry.title,
+        // A local notification never leaves the device, so — unlike the
+        // deliberately generic remote push — it can name the task
+        // directly: the task title leads, the localized due line is the
+        // body.
+        title: entry.title,
+        body: dueBody,
         data: {
           // `type` drives tap-routing (getReminderUrl); `kind` +
           // taskId + dueTime make the entry reconcilable/clearable.

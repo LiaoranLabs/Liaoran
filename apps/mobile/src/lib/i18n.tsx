@@ -41,6 +41,19 @@ function getDeviceLocale(): Locale {
   }
 }
 
+/** Locale read for code that runs OUTSIDE React (e.g. scheduling
+ * notifications): the persisted choice, else the device locale. Mirrors
+ * the provider's SecureStore-then-device resolution. */
+export async function getStoredLocale(): Promise<Locale> {
+  try {
+    const stored = await SecureStore.getItemAsync(LOCALE_STORAGE_KEY);
+    if (stored && isLocale(stored)) return stored;
+  } catch {
+    // fall through to the device locale
+  }
+  return getDeviceLocale();
+}
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(getDeviceLocale);
 

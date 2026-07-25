@@ -1030,6 +1030,7 @@ export const messageKeys = [
   "liaoran.bell.run.failed",
   "liaoran.bell.run.retry",
   "liaoran.bell.reminder",
+  "liaoran.reminder.due",
   "liaoran.bell.comment.one",
   "liaoran.bell.comment.many",
   "liaoran.bell.mention",

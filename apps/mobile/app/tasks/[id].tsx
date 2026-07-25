@@ -61,6 +61,7 @@ import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
+const DESCRIPTION_INPUT_MIN_HEIGHT = 72;
 // Checkbox taps batch locally and persist as ONE write (and one sync
 // push) after the user stops tapping for this long. Flush safety nets:
 // leaving the screen (close/unmount) and opening the editor (which
@@ -166,6 +167,9 @@ export default function TaskDetail() {
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [descriptionHeight, setDescriptionHeight] = useState(
+    DESCRIPTION_INPUT_MIN_HEIGHT,
+  );
   // Comments are demoted below the content: collapsed unless there IS
   // activity (agent replies must stay discoverable) or the user opens it.
   const [activityToggled, setActivityToggled] = useState<boolean | null>(null);
@@ -175,6 +179,13 @@ export default function TaskDetail() {
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const { t, locale } = useI18n();
 
+  // Open the caret at the START of the text (not the end): the
+  // keyboard-aware scroll follows the caret, so an end-caret would make
+  // it jump to the bottom of a long description. Cleared once the user
+  // moves the cursor (onSelectionChange) so editing stays natural.
+  const [descriptionSelection, setDescriptionSelection] = useState<
+    { start: number; end: number } | undefined
+  >(undefined);
   useEffect(() => {
     if (!descriptionOpen) return;
     const timer = setTimeout(() => descriptionRef.current?.focus(), 50);
@@ -289,6 +300,8 @@ export default function TaskDetail() {
       frozenViewerTextRef.current = null;
       setDescriptionDraft(pending);
     }
+    // Caret to the top so auto-focus doesn't scroll to the text's end.
+    setDescriptionSelection({ start: 0, end: 0 });
     setDescriptionOpen(true);
   }
 
@@ -412,8 +425,12 @@ export default function TaskDetail() {
           style={taskDetailStyles.fill}
           contentContainerStyle={taskDetailStyles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          // No onScrollBeginDrag=Keyboard.dismiss: while the description
+          // editor is open, dismissing the keyboard blurs it and ends
+          // the edit session (keyboardDidHide), so scrolling to read
+          // would kick you out of editing. Deliberate dismissal (tap
+          // outside, iOS interactive drag-down, Done) still ends it.
           keyboardDismissMode="interactive"
-          onScrollBeginDrag={Keyboard.dismiss}
         >
           <View
             className="w-full min-w-0 p-4"
@@ -570,15 +587,35 @@ export default function TaskDetail() {
               <TextInput
                 ref={descriptionRef}
                 value={displayDescription}
+                selection={descriptionSelection}
+                onSelectionChange={(event) =>
+                  setDescriptionSelection(event.nativeEvent.selection)
+                }
                 onFocus={() => setDescriptionOpen(true)}
                 onChangeText={setDescriptionDraft}
                 // Blur = the edit session is over: commit AND leave
                 // edit mode (same as keyboardDidHide), so moving focus
                 // elsewhere doesn't leave a lingering editor.
                 onBlur={() => endDescriptionEditRef.current()}
+                // Native multiline auto-grows, but RNW keeps the initial
+                // height and scrolls internally — drive height from the
+                // measured content (same as the title/blocker inputs).
+                onContentSizeChange={(event) => {
+                  const nextHeight = Math.max(
+                    DESCRIPTION_INPUT_MIN_HEIGHT,
+                    event.nativeEvent.contentSize.height,
+                  );
+                  setDescriptionHeight((current) =>
+                    current === nextHeight ? current : nextHeight,
+                  );
+                }}
                 className="rounded-lg border border-border bg-card px-3.5 py-3 text-foreground text-base leading-6"
                 multiline
-                style={{ minHeight: 72, textAlignVertical: "top" }}
+                scrollEnabled={false}
+                style={{
+                  minHeight: descriptionHeight,
+                  textAlignVertical: "top",
+                }}
               />
             ) : (
               // Read-only surface: checkbox taps toggle in place; use
@@ -641,10 +678,14 @@ export default function TaskDetail() {
         </KeyboardAwareScrollView>
 
         {/* Comments are demoted to a chat-style single-line bar pinned
-            above the keyboard at the bottom of the screen. */}
-        <KeyboardStickyView>
-          <CommentComposerBar task={task} />
-        </KeyboardStickyView>
+            above the keyboard at the bottom of the screen. Hidden while
+            the description editor is open — that editor owns the keyboard,
+            and the composer would otherwise sit on top of it. */}
+        {!descriptionOpen && (
+          <KeyboardStickyView>
+            <CommentComposerBar task={task} />
+          </KeyboardStickyView>
+        )}
 
 
         <StatusPickerSheet

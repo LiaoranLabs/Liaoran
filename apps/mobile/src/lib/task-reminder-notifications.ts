@@ -65,6 +65,11 @@ const REMINDER_INBOX_URL = "/(tabs)/inbox";
 function getReminderUrl(request: NotificationRequest): string | null {
   const data = request.content.data;
   if (!data || data.type !== "task_reminder") return null;
+  // Open the task the reminder is for; fall back to the inbox only when
+  // the payload has no taskId (older scheduled entries).
+  if (typeof data.taskId === "string" && data.taskId) {
+    return `/tasks/${data.taskId}`;
+  }
   return REMINDER_INBOX_URL;
 }
 

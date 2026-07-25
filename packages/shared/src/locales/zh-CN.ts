@@ -976,6 +976,7 @@ export const zhCN: TranslationDictionary = {
   "liaoran.bell.run.failed": "{title} 失败",
   "liaoran.bell.run.retry": "重试",
   "liaoran.bell.reminder": "任务提醒 · {title}",
+  "liaoran.reminder.due": "该任务现已到期",
   "liaoran.bell.comment.one": "{agent} 评论了「{title}」",
   "liaoran.bell.comment.many": "{agent} 评论了「{title}」· {count} 条新",
   "liaoran.bell.mention": "{agent} 在「{title}」提到了你",
