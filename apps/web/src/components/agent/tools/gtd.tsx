@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import {
+  formatGtdToolResultText,
   parseGtdToolResult,
   type GtdToolResult,
   type ProjectsListResult,
@@ -323,6 +324,11 @@ function renderTaskUpdatePayload(p: TaskUpdateResult): ReactNode {
     >
       <div className="space-y-3">
         <LiveTaskRow id={p.task.id} />
+        {p.note && (
+          <div className="rounded-md border border-tool-border bg-tool-surface px-3 py-2 text-xs leading-5 text-tool-foreground">
+            {p.note}
+          </div>
+        )}
         {p.changes.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {p.changes.map((c) => (
@@ -432,6 +438,26 @@ function renderProjectsListPayload(payload: ProjectsListResult): ReactNode {
   );
 }
 
+/** The exact model-facing text the agent received for this tool call —
+ * the same `formatGtdToolResultText` the tool's toModelOutput uses.
+ * Collapsed by default; there so a run can be debugged from the terminal
+ * without dumping the DO storage. Kept in English on purpose: it must
+ * match what the model actually read (see the response-language contract
+ * — the model's OUTPUT language is separate from its tool inputs). */
+function ModelFacingOutput({ text }: { text: string }) {
+  if (!text.trim()) return null;
+  return (
+    <details className="rounded-md border border-tool-border bg-tool-surface-muted">
+      <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-tool-muted">
+        What the agent read
+      </summary>
+      <pre className="overflow-x-auto whitespace-pre-wrap break-words px-3 pb-2.5 text-xs leading-5 text-tool-foreground">
+        {text}
+      </pre>
+    </details>
+  );
+}
+
 function renderGtdResult(fallbackTitle: string) {
   return (_call: unknown, result?: { result?: unknown }) => {
     const raw = getResultText(result);
@@ -439,7 +465,14 @@ function renderGtdResult(fallbackTitle: string) {
     const payload = parseGtdToolResult(raw);
     if (payload) {
       const typed = renderTypedResult(payload);
-      if (typed) return typed;
+      if (typed) {
+        return (
+          <div className="space-y-2">
+            {typed}
+            <ModelFacingOutput text={formatGtdToolResultText(payload)} />
+          </div>
+        );
+      }
     }
     // Legacy transcripts (pre-structured markdown) and error strings
     // render as plain text — no markdown re-parsing.
