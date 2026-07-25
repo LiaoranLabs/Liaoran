@@ -3,7 +3,8 @@
  * attachments.
  */
 import {
-  gtdToModelOutput,
+  toolOk,
+  toolErr,
   type TaskViewResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -47,17 +48,23 @@ export function createTaskViewTool(deps: ToolDeps) {
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
-        return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";
+        return toolErr(
+          "task_id_required",
+          "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.",
+        );
       }
       const taskId = args.taskId ?? deps.taskId;
       if (!taskId) {
-        return "Task ID required. This run has no current task; pass taskId explicitly.";
+        return toolErr(
+          "task_id_required",
+          "Task ID required. This run has no current task; pass taskId explicitly.",
+        );
       }
 
       const task = (await taskService.getTask(deps.db, taskId)) as
         | TaskRow
         | null;
-      if (!task) return `Task ${taskId} not found.`;
+      if (!task) return toolErr("not_found", `Task ${taskId} not found.`);
 
       const comments = (await commentService.listComments(
         deps.db,
@@ -110,8 +117,7 @@ export function createTaskViewTool(deps: ToolDeps) {
         commentsTotal: comments.length,
         comments: payloadComments,
       };
-      return payload;
+      return toolOk(payload);
     },
-    toModelOutput: gtdToModelOutput,
   });
 }

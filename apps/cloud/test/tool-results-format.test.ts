@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatProjectsListText,
-  formatTaskUpdateText,
   parseGtdToolResult,
+  parseToolEnvelope,
+  toolErr,
+  toolOk,
   type ProjectsListResult,
-  type TaskUpdateResult,
 } from "@liaoran/shared/agent/tool-results";
 
 const PROJECTS: ProjectsListResult = {
@@ -23,47 +23,36 @@ const PROJECTS: ProjectsListResult = {
   ],
 };
 
-const UPDATE: TaskUpdateResult = {
-  kind: "task_update",
-  task: { id: "t-1", title: "Ship it", status: "done" },
-  changes: [{ field: "status", label: "Status", before: "next", after: "done" }],
-};
-
-describe("structured tool results", () => {
-  it("formats projects_list exactly like the legacy markdown", () => {
-    expect(formatProjectsListText(PROJECTS)).toBe(
-      [
-        "# Projects (2)",
-        "- p-1 (/projects/alpha) — Alpha — First project",
-        "- p-2 (no dir) — Beta [archived]",
-      ].join("\n"),
-    );
+describe("tool envelope protocol", () => {
+  it("wraps success payloads and round-trips through the transcript string", () => {
+    const raw = JSON.stringify(toolOk(PROJECTS));
+    const env = parseToolEnvelope(raw);
+    expect(env?.ok).toBe(true);
+    expect(env?.data).toEqual(PROJECTS);
+    // Convenience unwrap for card call-sites.
+    expect(parseGtdToolResult(raw)).toEqual(PROJECTS);
   });
 
-  it("formats task_update exactly like the legacy markdown", () => {
-    expect(formatTaskUpdateText(UPDATE)).toBe(
-      [
-        "# Task updated",
-        "id: t-1",
-        "title: Ship it",
-        "status: done",
-        "changed: status",
-        "",
-        "## Changes",
-        "- Status: next → done",
-      ].join("\n"),
-    );
+  it("carries structured errors instead of bare strings", () => {
+    const raw = JSON.stringify(toolErr("not_found", "Task t-9 not found."));
+    const env = parseToolEnvelope(raw);
+    expect(env?.ok).toBe(false);
+    expect(env?.data).toBeNull();
+    expect(env?.error).toEqual({
+      code: "not_found",
+      message: "Task t-9 not found.",
+      retryable: false,
+    });
+    expect(parseGtdToolResult(raw)).toBeNull();
   });
 
-  it("round-trips payloads through the transcript string form", () => {
-    const parsed = parseGtdToolResult(JSON.stringify(PROJECTS));
-    expect(parsed?.kind).toBe("projects_list");
-    expect(parsed).toEqual(PROJECTS);
-  });
-
-  it("rejects legacy markdown and error strings", () => {
-    expect(parseGtdToolResult("# Projects (2)\n- p-1 …")).toBeNull();
-    expect(parseGtdToolResult("Task t-9 not found.")).toBeNull();
-    expect(parseGtdToolResult('{"kind":"unknown_thing"}')).toBeNull();
+  it("rejects non-envelopes: markdown, plain strings, bare payloads, unknown kinds", () => {
+    expect(parseToolEnvelope("# Projects (2)\n- p-1 …")).toBeNull();
+    expect(parseToolEnvelope("Task t-9 not found.")).toBeNull();
+    // A bare `{kind}` payload with no `ok` is not an envelope.
+    expect(parseToolEnvelope(JSON.stringify(PROJECTS))).toBeNull();
+    expect(
+      parseGtdToolResult('{"ok":true,"data":{"kind":"unknown_thing"}}'),
+    ).toBeNull();
   });
 });

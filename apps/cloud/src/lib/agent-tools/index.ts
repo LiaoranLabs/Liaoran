@@ -22,6 +22,7 @@ import { createTaskCreateTool } from "./task-create";
 import { createTaskUpdateTool } from "./task-update";
 import { createTaskViewTool } from "./task-view";
 import { createTasksListTool } from "./tasks-list";
+import { createUpdatePlanTool } from "./update-plan";
 import { createWebSearchTool } from "./web-search";
 import {
   createActivateSkillTool,
@@ -43,6 +44,7 @@ const ALL_BUILDERS = {
   task_update: createTaskUpdateTool,
   task_assign: createTaskAssignTool,
   task_comment: createTaskCommentTool,
+  update_plan: createUpdatePlanTool,
   attach_to_task: createAttachToTaskTool,
   memory_save: createMemorySaveTool,
   memory_recall: createMemoryRecallTool,

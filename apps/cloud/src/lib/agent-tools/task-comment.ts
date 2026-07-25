@@ -3,7 +3,8 @@
  * so apps/web's task view refreshes.
  */
 import {
-  gtdToModelOutput,
+  toolOk,
+  toolErr,
   type TaskCommentResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -38,12 +39,18 @@ export function createTaskCommentTool(deps: ToolDeps) {
     inputSchema: typeboxSchema(Parameters),
     execute: async (args, { toolCallId }) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
-        return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";
+        return toolErr(
+          "task_id_required",
+          "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.",
+        );
       }
 
       const taskId = args.taskId ?? deps.taskId;
       if (!taskId) {
-        return "Task ID required. This run has no current task; pass taskId explicitly.";
+        return toolErr(
+          "task_id_required",
+          "Task ID required. This run has no current task; pass taskId explicitly.",
+        );
       }
 
       const result = await postAgentComment(
@@ -67,8 +74,8 @@ export function createTaskCommentTool(deps: ToolDeps) {
       if (result.ok) deps.noteCommentPosted?.(args.text);
       if (!result.ok) {
         return result.reason === "empty"
-          ? "Refusing to post empty comment."
-          : `Task ${taskId} not found.`;
+          ? toolErr("empty_comment", "Refusing to post empty comment.")
+          : toolErr("not_found", `Task ${taskId} not found.`);
       }
 
       const payload: TaskCommentResult = {
@@ -81,8 +88,7 @@ export function createTaskCommentTool(deps: ToolDeps) {
         createdAt: formatDate(result.createdAt),
         text: args.text.trim(),
       };
-      return payload;
+      return toolOk(payload);
     },
-    toModelOutput: gtdToModelOutput,
   });
 }

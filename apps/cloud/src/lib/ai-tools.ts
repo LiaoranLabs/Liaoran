@@ -69,6 +69,12 @@ export const CLOUD_TOOL_INFO = {
     isReadOnly: false,
     category: "gtd",
   },
+  update_plan: {
+    description:
+      "Maintain a short live checklist of this run's steps, shown to the user as a pinned plan with progress. No persisted effect.",
+    isReadOnly: true,
+    category: "gtd",
+  },
   attach_to_task: {
     description:
       "Pin a file written to the bound project workspace onto a task's attachments list, so the user finds it from the task itself.",

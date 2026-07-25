@@ -7,7 +7,8 @@
 import { Type } from "@sinclair/typebox";
 import type { Label } from "@liaoran/shared";
 import {
-  gtdToModelOutput,
+  toolOk,
+  toolErr,
   type TaskUpdateResult,
 } from "@liaoran/shared/agent/tool-results";
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
@@ -177,12 +178,18 @@ export function createTaskUpdateTool(deps: ToolDeps) {
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
-        return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";
+        return toolErr(
+          "task_id_required",
+          "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.",
+        );
       }
 
       const taskId = args.taskId ?? deps.taskId;
       if (!taskId) {
-        return "Task ID required. This run has no current task; pass taskId explicitly.";
+        return toolErr(
+          "task_id_required",
+          "Task ID required. This run has no current task; pass taskId explicitly.",
+        );
       }
 
       const existing = (await taskService.getTask(deps.db, taskId)) as
@@ -192,7 +199,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
           })
         | null;
       if (!existing) {
-        return `Task ${taskId} not found.`;
+        return toolErr("not_found", `Task ${taskId} not found.`);
       }
 
       const patch: Parameters<typeof taskService.updateTask>[2] = {};
@@ -205,7 +212,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       if (args.dueDate !== undefined) {
         if (args.dueDate) {
           const parsed = parseDueDateInput(args.dueDate);
-          if (!parsed.ok) return parsed.error;
+          if (!parsed.ok) return toolErr("invalid_due_date", parsed.error);
           patch.dueDate = parsed.date;
         } else {
           patch.dueDate = null;
@@ -214,7 +221,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       if (args.recurrence !== undefined) {
         if (args.recurrence) {
           const parsed = parseRecurrenceInput(args.recurrence);
-          if (!parsed.ok) return parsed.error;
+          if (!parsed.ok) return toolErr("invalid_recurrence", parsed.error);
           patch.recurrence = parsed.recurrence;
         } else if (args.status === "done") {
           // Marking a recurring task done means "roll to the next
@@ -228,7 +235,10 @@ export function createTaskUpdateTool(deps: ToolDeps) {
           // Removing a repeat schedule is a destructive change the user
           // must own — agents don't get to do it unilaterally (they can
           // still set or change a rule). Refuse and route to the user.
-          return "Can't clear this task's recurrence — agents aren't allowed to remove a repeat schedule. If the user wants it stopped, ask them to do it in the app (or set a different recurrence rule instead).";
+          return toolErr(
+            "recurrence_locked",
+            "Can't clear this task's recurrence — agents aren't allowed to remove a repeat schedule. If the user wants it stopped, ask them to do it in the app (or set a different recurrence rule instead).",
+          );
         }
         // else: no existing recurrence → nothing to clear; skip silently.
       }
@@ -243,7 +253,10 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         !patch.blockerReason &&
         !existing.blockerReason
       ) {
-        return "Refusing to set status='blocked' without a blockerReason. Pass blockerReason explaining what unblocks this task.";
+        return toolErr(
+          "blocker_required",
+          "Refusing to set status='blocked' without a blockerReason. Pass blockerReason explaining what unblocks this task.",
+        );
       }
 
       const updated = (await taskService.updateTask(deps.db, taskId, patch, {
@@ -251,7 +264,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         agentTaskId: deps.agentTaskId,
       })) as Record<string, unknown> | null;
       if (!updated) {
-        return `Task ${taskId} not found.`;
+        return toolErr("not_found", `Task ${taskId} not found.`);
       }
 
       await deps.broadcast({ type: "task.updated", task: updated });
@@ -324,8 +337,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         })),
         ...(note ? { note } : {}),
       };
-      return payload;
+      return toolOk(payload);
     },
-    toModelOutput: gtdToModelOutput,
   });
 }

@@ -2,7 +2,7 @@
  * tasks_list — list GTD tasks with status / project / assignee filters.
  */
 import {
-  gtdToModelOutput,
+  toolOk,
   type TasksListResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -134,8 +134,7 @@ export function createTasksListTool(deps: ToolDeps) {
           updatedAt: iso(t.updatedAt),
         })),
       };
-      return payload;
+      return toolOk(payload);
     },
-    toModelOutput: gtdToModelOutput,
   });
 }

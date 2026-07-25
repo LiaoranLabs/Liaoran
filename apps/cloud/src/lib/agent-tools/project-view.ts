@@ -14,11 +14,12 @@ import { typeboxSchema } from "./schema";
 import * as projectService from "../../services/project";
 import * as projectWorkspaceService from "../../services/project-workspace";
 import * as taskService from "../../services/task";
+import { readAttachments, type AttachmentLite } from "./attachments";
 import {
-  formatAttachmentLine,
-  readAttachments,
-  type AttachmentLite,
-} from "./attachments";
+  toolOk,
+  toolErr,
+  type ProjectViewResult,
+} from "@liaoran/shared/agent/tool-results";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -67,7 +68,7 @@ export function createProjectViewTool(deps: ToolDeps) {
           }
         | null;
       if (!project) {
-        return `Project ${args.projectId} not found.`;
+        return toolErr("not_found", `Project ${args.projectId} not found.`);
       }
       // Pinned project dir — resolves for every project.
       const projectDir = await projectWorkspaceService.resolveProjectDir(
@@ -94,11 +95,6 @@ export function createProjectViewTool(deps: ToolDeps) {
       }
 
       const previewLimit = args.taskPreviewLimit ?? 5;
-      function preview(rows: TaskRow[]): string[] {
-        return rows
-          .slice(0, previewLimit)
-          .map((t) => `- [${t.status}] ${t.title} — ${t.id}`);
-      }
 
       // Flatten task attachments and remember which task each came
       // from, so the formatted line can annotate with `[task: <id>]`.
@@ -123,43 +119,36 @@ export function createProjectViewTool(deps: ToolDeps) {
         return true;
       });
 
-      const archivedMark = project.archivedAt ? " [archived]" : "";
-      const lines: string[] = [
-        `# ${project.name}${archivedMark}`,
-        `id: ${project.id}`,
-        `dir: ${projectDir}`,
-      ];
-      if (project.description) {
-        lines.push("");
-        lines.push("## Description");
-        lines.push(project.description);
-      }
-
-      lines.push("");
-      lines.push(
-        `## Tasks (${tasks.length}: ${open.length} open · ${done.length} done · ${archived.length} archived)`,
-      );
-      if (open.length > 0) {
-        lines.push("");
-        lines.push(`### Open (showing ${Math.min(open.length, previewLimit)} of ${open.length})`);
-        lines.push(...preview(open));
-      }
-      if (done.length > 0) {
-        lines.push("");
-        lines.push(`### Done (showing ${Math.min(done.length, previewLimit)} of ${done.length})`);
-        lines.push(...preview(done));
-      }
-
-      if (unique.length > 0) {
-        lines.push("");
-        lines.push(`## Attachments (${unique.length} across this project)`);
-        for (const a of unique) {
-          const ctx = a.id ? taskContextById.get(a.id) : undefined;
-          lines.push(formatAttachmentLine(a, { taskContext: ctx }));
-        }
-      }
-
-      return lines.join("\n");
+      return toolOk({
+        kind: "project_view",
+        project: {
+          id: project.id,
+          name: project.name,
+          description: project.description,
+          archived: Boolean(project.archivedAt),
+        },
+        dir: projectDir,
+        counts: {
+          total: tasks.length,
+          open: open.length,
+          done: done.length,
+          archived: archived.length,
+        },
+        openPreview: open.slice(0, previewLimit).map((t) => ({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+        })),
+        donePreview: done.slice(0, previewLimit).map((t) => ({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+        })),
+        attachments: unique.map((a) => ({
+          label: a.title || a.path || a.uri || "(file)",
+          taskId: a.id ? taskContextById.get(a.id) : undefined,
+        })),
+      } satisfies ProjectViewResult);
     },
   });
 }

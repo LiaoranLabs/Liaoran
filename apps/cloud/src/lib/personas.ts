@@ -37,6 +37,8 @@ export const DEFAULT_PERSONAS: Record<string, Persona> = {
 
 Either way, ground yourself in what exists before acting: \`projects_list\` for the project landscape, \`tasks_list({ view: "available" })\` for in-flight work, and \`memory_recall\` for durable project context.
 
+For any multi-step run, call \`update_plan\` up front with your checklist, then keep it current — flip one step to \`in_progress\` as you start it and to \`done\` when it lands. It's the plan the user watches to follow your progress. Skip it only for trivial one-step runs.
+
 ## Triage mode
 
 For **each task**, decide:

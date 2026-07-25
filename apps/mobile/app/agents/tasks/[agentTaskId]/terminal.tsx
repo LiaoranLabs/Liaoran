@@ -1,6 +1,8 @@
-import { buildActivityTimeline } from "@liaoran/shared/agent/activity";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
-import { buildTimeline } from "@liaoran/shared/agent/timeline";
+import {
+  buildRunView,
+  runHeaderSegments,
+} from "@liaoran/shared/agent/run-view";
 import { agentRunAwaitsComment } from "@liaoran/shared";
 import type { UIMessage } from "ai";
 import { useLocalSearchParams } from "expo-router";
@@ -30,7 +32,10 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { tokens } from "../../../../src/auth/tokens";
-import { TimelineRow } from "../../../../src/components/agent-terminal-feed";
+import {
+  LivePlan,
+  RunPartRow,
+} from "../../../../src/components/agent-terminal-feed";
 import { Icon as UiIcon } from "../../../../src/components/ui/icon";
 import { useI18n } from "../../../../src/lib/i18n";
 import { safeBack } from "../../../../src/lib/navigation";
@@ -148,9 +153,9 @@ function AgentTerminal({
     return value;
   }, []);
 
-  const timelineEntries = useMemo(
+  const runView = useMemo(
     () =>
-      buildTimeline(messages, stamp, {
+      buildRunView(messages, stamp, {
         agentName: agentDisplayName,
         taskId: row?.taskId ?? null,
         initialWorkspaceBinding: {
@@ -167,14 +172,14 @@ function AgentTerminal({
       stamp,
     ],
   );
-  const activityEntries = useMemo(
-    () =>
-      buildActivityTimeline(timelineEntries, {
-        agentName: agentDisplayName,
-        fullAgentMessages: true,
-      }),
-    [agentDisplayName, timelineEntries],
-  );
+  const parts = runView.parts;
+  const headerSegments = runHeaderSegments({
+    kind: row?.kind,
+    startedAt: row?.startedAt,
+    completedAt: row?.completedAt,
+    createdAt: row?.createdAt,
+    projectName: row?.workspaceProjectName,
+  });
 
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<ScrollView | null>(null);
@@ -184,10 +189,10 @@ function AgentTerminal({
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 32);
     return () => clearTimeout(t);
-    // Depend on activityEntries (not just .length) so the feed keeps
-    // following a streaming reply that grows the last entry's text without
-    // adding new entries.
-  }, [activityEntries, isStreaming]);
+    // Depend on parts (not just .length) so the feed keeps following a
+    // streaming reply that grows the last part's text without adding
+    // new parts.
+  }, [parts, isStreaming]);
 
   function handleSend() {
     const text = draft.trim();
@@ -271,7 +276,15 @@ function AgentTerminal({
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 8 }}
         >
-          {activityEntries.length === 0 ? (
+          {parts.length > 0 && headerSegments.length > 0 ? (
+            <View className="mb-3 border-b border-border pb-2">
+              <Text className="text-muted-foreground text-[11px] font-mono">
+                {headerSegments.join("  ·  ")}
+              </Text>
+            </View>
+          ) : null}
+          <LivePlan items={runView.plan} />
+          {parts.length === 0 ? (
             <View className="px-4 py-12 items-center">
               <Text className="text-muted-foreground text-sm text-center">
                 {isStreaming
@@ -280,11 +293,9 @@ function AgentTerminal({
               </Text>
             </View>
           ) : (
-            activityEntries.map((entry) => (
-              <TimelineRow key={entry.key} entry={entry} />
-            ))
+            parts.map((part) => <RunPartRow key={part.key} part={part} />)
           )}
-          {isStreaming && activityEntries.length > 0 && (
+          {isStreaming && parts.length > 0 && (
             <View className="px-4 py-2 flex-row items-center gap-2">
               <ActivityIndicator size="small" />
               <Text className="text-muted-foreground text-xs">streaming…</Text>

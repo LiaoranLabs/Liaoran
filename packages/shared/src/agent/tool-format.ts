@@ -233,6 +233,17 @@ const projectsList: PureToolRenderer = {
       : "List projects",
 };
 
+const projectView: PureToolRenderer = {
+  formatCommand: (args) => {
+    const name = getProjectName(
+      typeof args.projectId === "string" ? args.projectId : undefined,
+    );
+    if (name) return `View project "${name}"`;
+    const id = shortId(args.projectId);
+    return id ? `View project ${id}` : "View project";
+  },
+};
+
 const delegate: PureToolRenderer = {
   // The brief is a full paragraph — show the short label on the
   // command line and leave the brief to the expandable result area.
@@ -262,6 +273,7 @@ const RENDERERS: Record<string, PureToolRenderer> = {
   task_assign: taskAssign,
   tasks_list: tasksList,
   projects_list: projectsList,
+  project_view: projectView,
 };
 
 export function getPureRenderer(

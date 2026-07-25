@@ -138,6 +138,23 @@ export interface TaskCommentResult {
   text: string;
 }
 
+export interface ProjectViewResult {
+  kind: "project_view";
+  project: {
+    id: string;
+    name: string;
+    description: string | null;
+    archived: boolean;
+  };
+  /** Pinned workspace dir; null when the project has none. */
+  dir: string | null;
+  counts: { total: number; open: number; done: number; archived: number };
+  /** Per-status preview rows (already sliced to the tool's limit). */
+  openPreview: Array<{ id: string; title: string; status: string }>;
+  donePreview: Array<{ id: string; title: string; status: string }>;
+  attachments: Array<{ label: string; taskId?: string }>;
+}
+
 export type GtdToolResult =
   | ProjectsListResult
   | TasksListResult
@@ -145,7 +162,8 @@ export type GtdToolResult =
   | TaskUpdateResult
   | TaskCreateResult
   | TaskAssignResult
-  | TaskCommentResult;
+  | TaskCommentResult
+  | ProjectViewResult;
 
 const GTD_RESULT_KINDS = new Set<string>([
   "projects_list",
@@ -155,85 +173,74 @@ const GTD_RESULT_KINDS = new Set<string>([
   "task_create",
   "task_assign",
   "task_comment",
+  "project_view",
 ]);
 
 /**
- * Parse a transcript result string into a typed payload, or null for
- * legacy markdown, error strings, and non-GTD output.
+ * The uniform tool-return contract (2026-07 protocol change): tools
+ * return JSON to the model — a structured envelope, not reconstructed
+ * markdown. `data` is the canonical result the client card also reads;
+ * `summary` is an optional one-line NL read-out; `error` is structured
+ * so the model can branch on it (code / retryable). The model reads the
+ * serialized envelope directly — there is no separate markdown channel.
  */
-export function parseGtdToolResult(raw: string): GtdToolResult | null {
+export interface ToolError {
+  code: string;
+  message: string;
+  retryable?: boolean;
+}
+export interface ToolEnvelope<T = GtdToolResult> {
+  ok: boolean;
+  data: T | null;
+  summary?: string;
+  error?: ToolError | null;
+}
+
+/** Success envelope. `summary` only when it adds a read-out the raw data
+ * doesn't already make obvious — never duplicate business values into it. */
+export function toolOk<T>(data: T, summary?: string): ToolEnvelope<T> {
+  return summary
+    ? { ok: true, data, summary, error: null }
+    : { ok: true, data, error: null };
+}
+
+/** Structured failure — replaces the old bare error strings. */
+export function toolErr(
+  code: string,
+  message: string,
+  retryable = false,
+): ToolEnvelope<never> {
+  return { ok: false, data: null, error: { code, message, retryable } };
+}
+
+/**
+ * Parse a transcript result string into a tool envelope, or null for
+ * non-envelope output (plain strings / anything without `ok`).
+ */
+export function parseToolEnvelope(raw: string): ToolEnvelope | null {
   if (!raw.startsWith("{")) return null;
   try {
-    const value = JSON.parse(raw) as { kind?: unknown };
-    if (typeof value.kind === "string" && GTD_RESULT_KINDS.has(value.kind)) {
-      return value as unknown as GtdToolResult;
-    }
-    return null;
+    const v = JSON.parse(raw) as Record<string, unknown>;
+    if (!v || typeof v !== "object" || typeof v.ok !== "boolean") return null;
+    const d = v.data as { kind?: unknown } | null | undefined;
+    const data =
+      d && typeof d.kind === "string" && GTD_RESULT_KINDS.has(d.kind)
+        ? (d as unknown as GtdToolResult)
+        : null;
+    return {
+      ok: v.ok,
+      data,
+      summary: typeof v.summary === "string" ? v.summary : undefined,
+      error: (v.error as ToolError | null | undefined) ?? null,
+    };
   } catch {
     return null;
   }
 }
 
-function isoDate(value: string | null | undefined): string | null {
-  if (!value) return null;
-  return new Date(value).toISOString().slice(0, 10);
-}
-
-export function formatProjectsListText(r: ProjectsListResult): string {
-  const lines: string[] = [
-    `# Projects (${r.projects.length}${r.includeArchived ? " incl. archived" : ""})`,
-  ];
-  if (r.projects.length === 0) {
-    lines.push("");
-    lines.push("(no projects)");
-  } else {
-    for (const p of r.projects) {
-      const archived = p.archived ? " [archived]" : "";
-      const desc = p.description ? ` — ${p.description.slice(0, 80)}` : "";
-      lines.push(`- ${p.id} (${p.dir ?? "no dir"}) — ${p.name}${archived}${desc}`);
-    }
-  }
-  return lines.join("\n");
-}
-
-export function formatTasksListText(r: TasksListResult): string {
-  const filterParts: string[] = [];
-  if (r.filters.view) filterParts.push(`view=${r.filters.view}`);
-  if (r.filters.status) filterParts.push(`status=${r.filters.status}`);
-  if (r.filters.projectId) filterParts.push(`projectId=${r.filters.projectId}`);
-  if (r.filters.assigneeId)
-    filterParts.push(`assigneeId=${r.filters.assigneeId}`);
-  const filterDesc =
-    filterParts.length > 0 ? `(${filterParts.join(", ")})` : "(no filters)";
-
-  const lines: string[] = [
-    `# Tasks ${filterDesc} — ${r.tasks.length} of ${r.total} total`,
-  ];
-  if (r.tasks.length === 0) {
-    lines.push("");
-    lines.push("(no matching tasks)");
-  } else {
-    for (const t of r.tasks) {
-      const project = t.projectId ? ` proj:${t.projectId.slice(0, 8)}` : "";
-      const due = t.dueDate ? ` due:${isoDate(t.dueDate)}` : "";
-      const priority = t.priority ? ` p:${t.priority}` : "";
-      const blocker =
-        t.status === "blocked" && t.blockerReason
-          ? ` — ${t.blockerReason.slice(0, 80)}`
-          : "";
-      const created = t.createdAt ? ` created:${isoDate(t.createdAt)}` : "";
-      const updated = t.updatedAt ? ` updated:${isoDate(t.updatedAt)}` : "";
-      lines.push(
-        `- [${t.status}] ${t.id} — ${t.title}${project}${due}${priority}${blocker}${created}${updated}`,
-      );
-    }
-    if (r.total > r.tasks.length) {
-      lines.push(
-        `… ${r.total - r.tasks.length} more not shown (raise the limit to see them).`,
-      );
-    }
-  }
-  return lines.join("\n");
+/** Convenience: the card payload alone (envelope unwrapped). */
+export function parseGtdToolResult(raw: string): GtdToolResult | null {
+  return parseToolEnvelope(raw)?.data ?? null;
 }
 
 /**
@@ -259,130 +266,6 @@ export function formatAttachmentLine(
   const when = att.createdAt ? ` · ${String(att.createdAt).slice(0, 10)}` : "";
   const ctx = opts.taskContext ? ` [task: ${opts.taskContext}]` : "";
   return `- ${title}${pathPart} — ${who}${when}${ctx}`;
-}
-
-export function formatTaskViewText(r: TaskViewResult): string {
-  const { task } = r;
-  const lines = [`# ${task.title}`, `id: ${task.id}`, `status: ${task.status}`];
-  if (task.priority) lines.push(`priority: ${task.priority}`);
-  if (task.energyLevel) lines.push(`energy: ${task.energyLevel}`);
-  if (task.dueDate) lines.push(`due: ${isoDate(task.dueDate)}`);
-  if (task.projectId) lines.push(`project: ${task.projectId}`);
-  if (task.assigneeId) lines.push(`assignee: ${task.assigneeId}`);
-  if (task.blockerReason) lines.push(`blocker reason: ${task.blockerReason}`);
-  if (task.blockedBy) lines.push(`blockedBy: ${task.blockedBy}`);
-  if (task.blocks) lines.push(`blocks: ${task.blocks}`);
-  if (task.recurrence) {
-    lines.push(
-      `recurrence: ${task.recurrence} — recurring; marking it done auto-advances the due date. Do NOT pass recurrence when completing it.`,
-    );
-  }
-  if (task.description) {
-    lines.push("");
-    lines.push("## Description");
-    lines.push(task.description);
-  }
-
-  if (r.attachments.length > 0) {
-    lines.push("");
-    lines.push(`## Attachments (${r.attachments.length})`);
-    for (const att of r.attachments) lines.push(formatAttachmentLine(att));
-  }
-
-  if (r.comments.length > 0) {
-    lines.push("");
-    lines.push(
-      `## Comments (${r.commentsTotal} total, showing latest ${r.comments.length})`,
-    );
-    for (const c of r.comments) {
-      const ts = new Date(c.createdAt)
-        .toISOString()
-        .replace("T", " ")
-        .slice(0, 16);
-      lines.push(`- [${ts}] ${c.author}: ${c.text}`);
-    }
-  }
-  return lines.join("\n");
-}
-
-export function formatTaskUpdateText(r: TaskUpdateResult): string {
-  const changeLines = r.changes.map(
-    (c) => `- ${c.label}: ${c.before} → ${c.after}`,
-  );
-  return [
-    "# Task updated",
-    ...(r.note ? [`NOTE: ${r.note}`, ""] : []),
-    `id: ${r.task.id}`,
-    `title: ${r.task.title}`,
-    `status: ${r.task.status}`,
-    `changed: ${r.changes.map((c) => c.field).join(", ") || "(none)"}`,
-    "",
-    "## Changes",
-    ...(changeLines.length > 0 ? changeLines : ["- No fields changed."]),
-  ].join("\n");
-}
-
-export function formatTaskCreateText(r: TaskCreateResult): string {
-  return `Created task ${r.task.id} ("${r.task.title}", status=${r.task.status}, parent=${r.task.parentTaskId ?? "(none)"}).`;
-}
-
-export function formatTaskAssignText(r: TaskAssignResult): string {
-  return `Assigned task ${r.taskId} to agent ${r.agentId}; queued agent-task ${r.agentTaskId}.`;
-}
-
-/** The one `toModelOutput` every GTD tool uses: strings (error paths)
- * pass through, payloads render as the legacy model-facing markdown. */
-export function gtdToModelOutput({
-  output,
-}: {
-  // Deliberately loose: a precise `GtdToolResult | string` here makes
-  // the AI SDK's tool() overload inference collapse (it tries to infer
-  // OUTPUT from this handler). Each tool's execute return type already
-  // guarantees the shape.
-  output: unknown;
-}): { type: "text"; value: string } {
-  return {
-    type: "text",
-    value:
-      typeof output === "string"
-        ? output
-        : formatGtdToolResultText(output as GtdToolResult),
-  };
-}
-
-/** Render any GTD payload as the legacy model-facing markdown. */
-export function formatGtdToolResultText(r: GtdToolResult): string {
-  switch (r.kind) {
-    case "projects_list":
-      return formatProjectsListText(r);
-    case "tasks_list":
-      return formatTasksListText(r);
-    case "task_view":
-      return formatTaskViewText(r);
-    case "task_update":
-      return formatTaskUpdateText(r);
-    case "task_create":
-      return formatTaskCreateText(r);
-    case "task_assign":
-      return formatTaskAssignText(r);
-    case "task_comment":
-      return formatTaskCommentText(r);
-  }
-}
-
-export function formatTaskCommentText(r: TaskCommentResult): string {
-  return [
-    "# Comment posted",
-    `taskId: ${r.taskId}`,
-    `title: ${r.taskTitle}`,
-    `commentId: ${r.commentId}`,
-    `author: ${r.author}`,
-    `authorId: ${r.authorId}`,
-    `createdAt: ${r.createdAt}`,
-    "",
-    "## Comment",
-    r.text.trim(),
-  ].join("\n");
 }
 
 // ── Sandbox exec (Task Workbench) ─────────────────────────

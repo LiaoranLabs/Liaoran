@@ -4,7 +4,7 @@
  * absolute path the user and the agent both see in the shell.
  */
 import {
-  gtdToModelOutput,
+  toolOk,
   type ProjectsListResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -68,9 +68,7 @@ export function createProjectsListTool(deps: ToolDeps) {
         }
       }
 
-      // Structured result: the UI consumes this payload directly
-      // (transcripts carry it as JSON); toModelOutput below renders
-      // the legacy markdown for the model, byte-identical.
+      // Structured result: model and UI both read this JSON directly.
       const payload: ProjectsListResult = {
         kind: "projects_list",
         includeArchived: args.includeArchived ?? false,
@@ -84,8 +82,7 @@ export function createProjectsListTool(deps: ToolDeps) {
           description: p.description,
         })),
       };
-      return payload;
+      return toolOk(payload);
     },
-    toModelOutput: gtdToModelOutput,
   });
 }

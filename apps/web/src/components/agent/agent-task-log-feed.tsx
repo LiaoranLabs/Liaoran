@@ -49,6 +49,8 @@ import {
   type AgentStepLog,
   type WorkspaceBinding,
 } from "./agent-task-log-feed.helpers";
+import { buildRunView } from "@liaoran/shared/agent/run-view";
+import { LivePlan, RunFeed, RunHeader } from "./run-feed";
 
 /** First line of a plan-gate blocked tool result (see the cloud's
  * plan-gated-tools.ts). Rendered as an upgrade card instead of the raw
@@ -624,17 +626,15 @@ export function AgentTaskLogFeed({
   // Single ordered walk over /get-messages output. Every renderable row
   // (user bubble, agent comment bubble, assistant text, tool block)
   // comes from this one pass — no cross-stream merge, no timestamp sort.
-  const timelineEntries = useMemo(
+  // Single ordered walk over /get-messages → the unified RunView both
+  // web and mobile render. Seed with the run's currently effective
+  // workspace binding; the walk overwrites it on the first
+  // set_workspace result.
+  const runView = useMemo(
     () =>
-      buildTimeline(messages, stamp, {
+      buildRunView(messages, stamp, {
         agentName: agentDisplayName ?? "agent",
         taskId,
-        // Seed with the run's currently effective binding. The walk
-        // overwrites this the moment it hits a `set_workspace` result,
-        // so the seed only matters for tool entries that appear before
-        // any set_workspace call in the visible history (typical when
-        // no set_workspace has fired — detail.workspaceProjectId
-        // matches the task.projectId fallback exactly).
         initialWorkspaceBinding: {
           projectId: detail?.workspaceProjectId ?? null,
           projectName: detail?.workspaceProjectName ?? null,
@@ -649,15 +649,7 @@ export function AgentTaskLogFeed({
       taskId,
     ],
   );
-  const activityEntries = useMemo(
-    () =>
-      buildActivityTimeline(timelineEntries, {
-        agentName: agentDisplayName ?? undefined,
-        fullAgentMessages: true,
-      }),
-    [agentDisplayName, timelineEntries],
-  );
-  const totalCount = activityEntries.length;
+  const totalCount = runView.parts.length;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const el = scrollRef.current;
@@ -709,56 +701,25 @@ export function AgentTaskLogFeed({
         onScroll={handleScroll}
         className="min-h-0 flex-1 overflow-y-auto bg-background px-4 py-3 font-mono text-sm leading-relaxed"
       >
-        {activityEntries.length === 0 ? (
-          <div className="flex h-full min-h-28 items-center justify-center">
-            <div className="text-center">
-              <Terminal className="mx-auto mb-3 h-10 w-10 text-tool-muted" />
-              <p className="font-mono text-sm text-tool-muted">
-                {t("terminal.waiting")}
-              </p>
-              {status === "pending" && (
-                <p className="mt-2 font-mono text-xs text-tool-muted">
-                  {t("terminal.queued")}
-                </p>
-              )}
-              {canSend && (
-                <p className="mt-2 font-mono text-xs text-tool-muted">
-                  {t("terminal.inputHint")}
-                </p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div>
-            {activityEntries.map((activity) => (
-              <ActivityTimelineRow
-                key={activity.key}
-                activity={activity}
-                defaultToolExpanded={defaultToolExpanded}
-              />
-            ))}
-            {status === "running" && (
-              <div className="mt-3 flex items-center gap-2 pl-3 text-xs text-tool-muted">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Working…</span>
-              </div>
-            )}
-            {status === "completed" && (
-              <div className="mt-4 border-t border-tool-border-strong pt-3 text-xs text-tool-muted">
-                {t("terminal.completed")}
-              </div>
-            )}
-            {status === "failed" && (
-              <div className="mt-4 border-t border-danger-border pt-3 text-xs text-priority-urgent">
-                <p className="font-semibold">{t("terminal.failed")}</p>
-                {detail?.error && (
-                  <pre className="mt-1 whitespace-pre-wrap break-all text-priority-urgent/90">
-                    {detail.error}
-                  </pre>
-                )}
-              </div>
-            )}
-          </div>
+        {runView.parts.length > 0 && (
+          <RunHeader
+            kind={detail?.kind}
+            startedAt={detail?.startedAt}
+            completedAt={detail?.completedAt}
+            createdAt={detail?.createdAt}
+            projectName={detail?.workspaceProjectName}
+          />
+        )}
+        <LivePlan items={runView.plan} />
+        <RunFeed
+          parts={runView.parts}
+          status={status}
+          errorText={detail?.error}
+        />
+        {runView.parts.length === 0 && canSend && (
+          <p className="mt-2 text-center font-mono text-xs text-tool-muted">
+            {t("terminal.inputHint")}
+          </p>
         )}
       </div>
 

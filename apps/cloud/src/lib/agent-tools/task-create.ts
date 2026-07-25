@@ -8,7 +8,7 @@
  */
 import type { TaskRecurrence } from "@liaoran/shared";
 import {
-  gtdToModelOutput,
+  toolOk,
   type TaskCreateResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -131,8 +131,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
           parentTaskId,
         },
       };
-      return payload;
+      return toolOk(payload);
     },
-    toModelOutput: gtdToModelOutput,
   });
 }

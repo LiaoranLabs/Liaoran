@@ -2,7 +2,8 @@
  * task_assign — assign a task to a public agent and queue it for execution.
  */
 import {
-  gtdToModelOutput,
+  toolOk,
+  toolErr,
   type TaskAssignResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -39,15 +40,21 @@ export function createTaskAssignTool(deps: ToolDeps) {
         | { projectId?: string | null; assigneeId?: string | null }
         | null;
       if (!task) {
-        return `Task ${args.taskId} not found.`;
+        return toolErr("not_found", `Task ${args.taskId} not found.`);
       }
       if (!task.projectId) {
-        return `Refusing to dispatch: task ${args.taskId} is not attached to a project. Move it into a project first via task_update(projectId).`;
+        return toolErr(
+          "no_project",
+          `Refusing to dispatch: task ${args.taskId} is not attached to a project. Move it into a project first via task_update(projectId).`,
+        );
       }
 
       const agent = await agentService.getAgentUser(deps.db, args.agentId);
       if (!agent) {
-        return `Refusing to dispatch: ${args.agentId} is not a public agent. Ask the user via task_comment which agent to route to, or create one from Agents.`;
+        return toolErr(
+          "not_public_agent",
+          `Refusing to dispatch: ${args.agentId} is not a public agent. Ask the user via task_comment which agent to route to, or create one from Agents.`,
+        );
       }
 
       if (task.assigneeId !== args.agentId) {
@@ -65,7 +72,11 @@ export function createTaskAssignTool(deps: ToolDeps) {
       });
 
       if (!result.ok) {
-        return `Failed to dispatch: ${result.reason} — ${result.message}`;
+        return toolErr(
+          "dispatch_failed",
+          `Failed to dispatch: ${result.reason} — ${result.message}`,
+          true,
+        );
       }
 
       const payload: TaskAssignResult = {
@@ -74,8 +85,7 @@ export function createTaskAssignTool(deps: ToolDeps) {
         agentId: args.agentId,
         agentTaskId: result.taskId,
       };
-      return payload;
+      return toolOk(payload);
     },
-    toModelOutput: gtdToModelOutput,
   });
 }
