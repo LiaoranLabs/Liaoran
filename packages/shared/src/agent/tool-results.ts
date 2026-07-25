@@ -83,6 +83,9 @@ export interface TaskViewResult {
     blockedBy: string | null;
     blocks: string | null;
     description: string | null;
+    /** Compact JSON of the recurrence rule, or null. Surfaced so the
+     * agent can see a task is recurring and never blindly clears it. */
+    recurrence: string | null;
   };
   attachments: AttachmentLite[];
   /** Total comment count on the task; `comments` holds the latest few. */
@@ -264,6 +267,11 @@ export function formatTaskViewText(r: TaskViewResult): string {
   if (task.blockerReason) lines.push(`blocker reason: ${task.blockerReason}`);
   if (task.blockedBy) lines.push(`blockedBy: ${task.blockedBy}`);
   if (task.blocks) lines.push(`blocks: ${task.blocks}`);
+  if (task.recurrence) {
+    lines.push(
+      `recurrence: ${task.recurrence} — recurring; marking it done auto-advances the due date. Do NOT pass recurrence when completing it.`,
+    );
+  }
   if (task.description) {
     lines.push("");
     lines.push("## Description");

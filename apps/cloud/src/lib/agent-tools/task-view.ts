@@ -36,6 +36,7 @@ interface TaskRow {
   blockedBy?: string | null;
   blocks?: string | null;
   description?: string | null;
+  recurrence?: unknown;
   attachments?: unknown;
 }
 
@@ -102,6 +103,8 @@ export function createTaskViewTool(deps: ToolDeps) {
           blockedBy: task.blockedBy ?? null,
           blocks: task.blocks ?? null,
           description: task.description ?? null,
+          recurrence:
+            task.recurrence == null ? null : JSON.stringify(task.recurrence),
         },
         attachments: readAttachments(task.attachments),
         commentsTotal: comments.length,

@@ -139,6 +139,12 @@ function formatTaskField(
     return formatNullable(contextNamesFromLabels(task.labels as Label[] | undefined));
   }
   if (field === "isFocusedToday") return task.isFocusedToday ? "yes" : "no";
+  if (field === "recurrence") {
+    // recurrence is an object — formatNullable would String() it into
+    // "[object Object]". Serialize it so the change reads meaningfully.
+    const value = task[field];
+    return value == null ? "(none)" : JSON.stringify(value);
+  }
   return formatNullable(task[field]);
 }
 
@@ -210,6 +216,16 @@ export function createTaskUpdateTool(deps: ToolDeps) {
           const parsed = parseRecurrenceInput(args.recurrence);
           if (!parsed.ok) return parsed.error;
           patch.recurrence = parsed.recurrence;
+        } else if (args.status === "done") {
+          // Marking a recurring task done means "roll to the next
+          // occurrence" — updateTask's recurring bump does that only when
+          // recurrence is left untouched. Agents routinely tack a stray
+          // `recurrence: null` onto a done-mark (task_view doesn't show
+          // them the recurrence, so they guess null), which both wipes
+          // the schedule AND suppresses the roll, permanently killing the
+          // task. Drop the clear here and let the roll happen. To
+          // genuinely stop a recurring task, clear recurrence in a
+          // non-done update.
         } else {
           patch.recurrence = null;
         }
