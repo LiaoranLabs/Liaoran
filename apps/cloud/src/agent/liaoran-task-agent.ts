@@ -166,6 +166,14 @@ const GC_HEARTBEAT_SECONDS = 7 * 24 * 60 * 60;
 const GC_ORPHAN_GRACE_SECONDS = 7 * 24 * 60 * 60;
 const GC_STALE_LIMIT_MS = 730 * DAY_MS;
 
+// Observability grace for the stuck-"pending" investigation. A healthy
+// run leaves "pending" sub-second — the turn fires off the submission
+// immediately (beforeTurn → markAgentTaskRunning). If a run armed by
+// startTask is still "pending" this long after, its Think submission
+// never drained; diagnoseStuckPending snapshots why. Temporary
+// instrumentation to find the root cause, not a recovery mechanism.
+const STUCK_PENDING_DIAGNOSTIC_SECONDS = 120;
+
 // Auto-compact the session once its estimated token count crosses this.
 // Checked after each appended message (session.compactAfter). 100k keeps
 // well under every configured provider's context window while letting
@@ -603,7 +611,21 @@ export class LiaoranTaskAgent extends Think<Env> {
     // turn so status badges, list filters, and other consumers see the
     // run as live again. agent.started broadcast prompts the WS-driven
     // cache invalidation to refetch.
-    await agentTaskService.markAgentTaskRunning(db, meta.agentTaskId);
+    const running = await agentTaskService.markAgentTaskRunning(
+      db,
+      meta.agentTaskId,
+    );
+    // Stuck-"pending" observability: log the pending→running latency on
+    // the first turn firing. Healthy = sub-second; a large value (or the
+    // absence of this line paired with a "run stuck pending" diagnostic)
+    // marks a run whose submission was slow/failed to drain.
+    if (running?.previousStatus === "pending") {
+      log.info("LiaoranTaskAgent", "run started", {
+        agentTaskId: meta.agentTaskId,
+        kind: meta.kind,
+        pendingMs: Date.now() - new Date(running.createdAt).getTime(),
+      });
+    }
     // Arm the safety-net GC. scheduleEvery dedups on callback +
     // interval, so this is the one hot-path arming site that covers
     // both fresh DOs (first turn) and pre-fix DOs (next turn after
@@ -1281,7 +1303,64 @@ export class LiaoranTaskAgent extends Think<Env> {
       },
     );
 
+    // Stuck-"pending" observability: arm a one-shot that snapshots why a
+    // run never left "pending" if that happens (diagnoseStuckPending). A
+    // run that starts normally makes it a no-op. Idempotent so a retried
+    // startTask doesn't pile up checks. NOTE: this rides the same alarm
+    // slot as the submission drain — if the wedge cause is a dead alarm
+    // subsystem, neither fires, and the ABSENCE of both "run started" and
+    // "run stuck pending" logs for a visibly-queued run is itself the tell.
+    await this.schedule(
+      STUCK_PENDING_DIAGNOSTIC_SECONDS,
+      "diagnoseStuckPending",
+      undefined,
+      { idempotent: true },
+    );
+
     return { accepted: true };
+  }
+
+  /**
+   * Stuck-"pending" diagnostic (armed by startTask). If the run has
+   * already left "pending" (a turn fired) this no-ops. If it's still
+   * pending after the grace window, its Think submission never drained
+   * into a turn — log a forensic snapshot (submission ledger + alarm /
+   * schedule state) so the root cause is on record instead of guessed.
+   * Read-only: this records evidence, it does NOT fail or touch the row.
+   */
+  async diagnoseStuckPending(): Promise<void> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return; // torn down between arming and firing
+    const db = await getUserDb(meta.userId, getUserDataManager(this.env));
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (!row || row.status !== "pending") return; // started or gone — healthy
+
+    const [submissions, alarmState] = await Promise.all([
+      this.listSubmissions({ limit: 20 }).catch(() => []),
+      this.debugAlarmState().catch(() => ({
+        alarm: null as string | null,
+        schedules: [] as Awaited<
+          ReturnType<LiaoranTaskAgent["debugAlarmState"]>
+        >["schedules"],
+      })),
+    ]);
+    log.error("LiaoranTaskAgent", "run stuck pending: turn never fired", {
+      agentTaskId: meta.agentTaskId,
+      kind: meta.kind,
+      taskId: meta.taskId,
+      pendingMs: Date.now() - new Date(row.createdAt).getTime(),
+      alarm: alarmState.alarm,
+      schedules: alarmState.schedules,
+      submissions: submissions.map((s) => ({
+        submissionId: s.submissionId,
+        status: s.status,
+        error: s.error,
+        idempotencyKey: s.idempotencyKey,
+        createdAt: s.createdAt,
+        startedAt: s.startedAt,
+        completedAt: s.completedAt,
+      })),
+    });
   }
 
   /** Backoffice diagnostics: this DO's worker alarm plus the agents-SDK

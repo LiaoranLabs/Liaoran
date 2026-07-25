@@ -828,6 +828,7 @@ export async function markAgentTaskRunning(db: Db, id: string) {
   const [row] = await db
     .select({
       id: schema.agentTasks.id,
+      status: schema.agentTasks.status,
       startedAt: schema.agentTasks.startedAt,
     })
     .from(schema.agentTasks)
@@ -846,7 +847,11 @@ export async function markAgentTaskRunning(db: Db, id: string) {
     })
     .where(eq(schema.agentTasks.id, id))
     .returning();
-  return updated ?? null;
+  if (!updated) return null;
+  // previousStatus lets callers detect the pending→running transition
+  // (the first turn firing) — beforeTurn logs its latency for the
+  // stuck-"pending" observability.
+  return { ...updated, previousStatus: row.status };
 }
 
 /**
