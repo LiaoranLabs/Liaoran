@@ -189,11 +189,19 @@ export interface ToolError {
   message: string;
   retryable?: boolean;
 }
-export interface ToolEnvelope<T = GtdToolResult> {
+export interface ToolEnvelope<T = unknown> {
   ok: boolean;
   data: T | null;
   summary?: string;
   error?: ToolError | null;
+}
+
+/** Display-oriented tools (search, memory recall, status confirmations)
+ * wrap their human-readable text in this — the "JSON shell + markdown
+ * field" pattern. The model reads `text`; the client shows it verbatim. */
+export interface TextResult {
+  kind: "text";
+  text: string;
 }
 
 /** Success envelope. `summary` only when it adds a read-out the raw data
@@ -202,6 +210,14 @@ export function toolOk<T>(data: T, summary?: string): ToolEnvelope<T> {
   return summary
     ? { ok: true, data, summary, error: null }
     : { ok: true, data, error: null };
+}
+
+/** Success envelope carrying a plain-text/markdown body. */
+export function toolText(
+  text: string,
+  summary?: string,
+): ToolEnvelope<TextResult> {
+  return toolOk({ kind: "text", text }, summary);
 }
 
 /** Structured failure — replaces the old bare error strings. */
@@ -222,14 +238,9 @@ export function parseToolEnvelope(raw: string): ToolEnvelope | null {
   try {
     const v = JSON.parse(raw) as Record<string, unknown>;
     if (!v || typeof v !== "object" || typeof v.ok !== "boolean") return null;
-    const d = v.data as { kind?: unknown } | null | undefined;
-    const data =
-      d && typeof d.kind === "string" && GTD_RESULT_KINDS.has(d.kind)
-        ? (d as unknown as GtdToolResult)
-        : null;
     return {
       ok: v.ok,
-      data,
+      data: "data" in v ? v.data : null,
       summary: typeof v.summary === "string" ? v.summary : undefined,
       error: (v.error as ToolError | null | undefined) ?? null,
     };
@@ -238,9 +249,30 @@ export function parseToolEnvelope(raw: string): ToolEnvelope | null {
   }
 }
 
-/** Convenience: the card payload alone (envelope unwrapped). */
+/** The envelope data is a known GTD card payload. */
+export function isGtdResult(data: unknown): data is GtdToolResult {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    typeof (data as { kind?: unknown }).kind === "string" &&
+    GTD_RESULT_KINDS.has((data as { kind: string }).kind)
+  );
+}
+
+/** The envelope data is a plain-text/markdown body. */
+export function isTextResult(data: unknown): data is TextResult {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    (data as { kind?: unknown }).kind === "text" &&
+    typeof (data as { text?: unknown }).text === "string"
+  );
+}
+
+/** Convenience: the GTD card payload alone (envelope unwrapped). */
 export function parseGtdToolResult(raw: string): GtdToolResult | null {
-  return parseToolEnvelope(raw)?.data ?? null;
+  const data = parseToolEnvelope(raw)?.data;
+  return isGtdResult(data) ? data : null;
 }
 
 /**
@@ -281,14 +313,23 @@ export interface SandboxExecResult {
   error?: string;
 }
 
+// Strip ANSI escape sequences (terminal color / cursor / erase codes) —
+// display noise in a rendered exec or bash view (e.g. a test runner's
+// green ✓ come through as `\x1b[32m✓\x1b[39m`).
+// eslint-disable-next-line no-control-regex
+const ANSI_RE = /\x1b\[[0-9;?]*[A-Za-z]/g;
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI_RE, "");
+}
+
 export function formatSandboxExecText(r: SandboxExecResult): string {
   const lines = [`$ ${r.command}`];
-  if (r.stdout) lines.push(r.stdout);
-  if (r.stderr) lines.push(`[stderr]\n${r.stderr}`);
+  if (r.stdout) lines.push(stripAnsi(r.stdout));
+  if (r.stderr) lines.push(`[stderr]\n${stripAnsi(r.stderr)}`);
   if (r.truncated) lines.push("[output truncated]");
   lines.push(
     r.error
-      ? `[error] ${r.error}`
+      ? `[error] ${stripAnsi(r.error)}`
       : `[exit ${r.exitCode}] (${Math.round(r.durationMs / 1000)}s)`,
   );
   return lines.join("\n");

@@ -1,4 +1,5 @@
 import type { AgentStepLog, TimelineEntry } from "./timeline.ts";
+import { parseToolEnvelope } from "./tool-results.ts";
 
 export type AgentActivityKind =
   | "user-message"
@@ -123,13 +124,20 @@ function isErrorText(text: string | undefined): boolean {
   return typeof text === "string" && text.trimStart().startsWith("ERROR:");
 }
 
+/** A tool envelope that came back `ok:false` (structured error). */
+function isEnvelopeError(text: string | undefined): boolean {
+  const env = typeof text === "string" ? parseToolEnvelope(text) : null;
+  return env ? env.ok === false : false;
+}
+
 function isToolError(
   entry: Extract<AgentActivitySourceEntry, { type: "tool" }>,
 ): boolean {
   return (
     entry.call.type === "error" ||
     entry.result?.type === "error" ||
-    isErrorText(entry.result?.result)
+    isErrorText(entry.result?.result) ||
+    isEnvelopeError(entry.result?.result)
   );
 }
 

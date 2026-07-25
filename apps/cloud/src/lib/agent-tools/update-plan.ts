@@ -8,6 +8,7 @@
  */
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
+import { toolText } from "@liaoran/shared/agent/tool-results";
 import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
@@ -44,9 +45,11 @@ export function createUpdatePlanTool(_deps: ToolDeps) {
       const plan = args.plan ?? [];
       const done = plan.filter((s) => s.status === "done").length;
       const active = plan.find((s) => s.status === "in_progress");
-      return active
-        ? `Plan updated (${done}/${plan.length} done). Current step: ${active.label}`
-        : `Plan updated (${done}/${plan.length} done).`;
+      return toolText(
+        active
+          ? `Plan updated (${done}/${plan.length} done). Current step: ${active.label}`
+          : `Plan updated (${done}/${plan.length} done).`,
+      );
     },
   });
 }

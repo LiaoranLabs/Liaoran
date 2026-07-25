@@ -78,11 +78,15 @@ function StatusGlyph({ status }: { status: ToolStatus }) {
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-priority-high" />
       );
     case "done":
-      return <Check className="h-3.5 w-3.5 shrink-0 text-success-foreground" />;
+      // Success is the norm — a subtle neutral dot, not a green check on
+      // every row. Colour/icons are reserved for running and error.
+      return <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tool-muted" />;
     case "error":
       return <X className="h-3.5 w-3.5 shrink-0 text-priority-urgent" />;
     default:
-      return <span className="h-2 w-2 shrink-0 rounded-full bg-tool-muted" />;
+      return (
+        <span className="h-2 w-2 shrink-0 rounded-full border border-tool-muted" />
+      );
   }
 }
 

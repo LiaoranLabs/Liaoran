@@ -25,6 +25,7 @@
 import type { CreateFetchToolsOptions } from "@cloudflare/think";
 import { createFetchTools } from "@cloudflare/think/tools/fetch";
 import type { Tool } from "ai";
+import { toolErr, toolOk } from "@liaoran/shared/agent/tool-results";
 import type { ToolDeps } from "./types";
 
 type ToModelOutput = NonNullable<Tool["toModelOutput"]>;
@@ -44,11 +45,49 @@ export function createFetchUrlTool(deps: Pick<ToolDeps, "workspace">): Tool {
       "createFetchTools returned no fetch_url tool — allowlist config broke",
     );
   }
-  const original = fetchUrl.toModelOutput as ToModelOutput | undefined;
-  if (!original) return fetchUrl as Tool;
-  const stringTolerant: ToModelOutput = (args) =>
+  // Envelope-wrap the result like the rest of the tool family; Think's
+  // execute (SSRF guards, download cap, redirect policy) stays untouched.
+  const baseExecute = fetchUrl.execute;
+  // toModelOutput serializes our envelope to JSON for the model, and
+  // passes plan-gate block strings (substituted for a result the tool
+  // never produced) through as plain text — the transcript-conversion
+  // hazard the old string-tolerant wrapper existed to dodge.
+  const toModelOutput: ToModelOutput = (args) =>
     typeof args.output === "string"
       ? { type: "text", value: args.output }
-      : original(args);
-  return { ...fetchUrl, toModelOutput: stringTolerant } as Tool;
+      : { type: "text", value: JSON.stringify(args.output) };
+  return {
+    ...fetchUrl,
+    toModelOutput,
+    execute: baseExecute
+      ? ((async (a, o) => {
+          try {
+            const out = await baseExecute(a, o);
+            // Think's fetch result already carries its own ok/code/
+            // message; map it onto the envelope instead of double-
+            // wrapping (a fetch failure must be ok:false, not a nested
+            // ok:false under ok:true).
+            if (out && typeof out === "object" && "ok" in out) {
+              const r = out as { ok?: unknown; code?: unknown; message?: unknown };
+              if (r.ok === false) {
+                return toolErr(
+                  typeof r.code === "string" ? r.code : "fetch_failed",
+                  typeof r.message === "string" ? r.message : "fetch failed",
+                  true,
+                );
+              }
+              const { ok: _ok, ...rest } = out as Record<string, unknown>;
+              return toolOk(rest);
+            }
+            return toolOk(out);
+          } catch (e) {
+            return toolErr(
+              "fetch_failed",
+              e instanceof Error ? e.message : String(e),
+              true,
+            );
+          }
+        }) as Tool["execute"])
+      : fetchUrl.execute,
+  } as Tool;
 }

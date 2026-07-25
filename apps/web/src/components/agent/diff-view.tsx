@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { FileCode2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface DiffViewProps {
@@ -52,23 +51,6 @@ function computeDiff(oldText: string, newText: string): DiffLine[] {
   return result.reverse();
 }
 
-function ChangeCount({ count, variant }: { count: number; variant: "removed" | "added" }) {
-  if (count === 0) return null;
-
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full border px-2 py-0.5 font-medium",
-        variant === "removed"
-          ? "border-status-blocked-border bg-status-blocked text-status-blocked-foreground"
-          : "border-success-border bg-success text-success-foreground",
-      )}
-    >
-      {variant === "removed" ? `-${count}` : `+${count}`}
-    </span>
-  );
-}
-
 function DiffContent({ text }: { text: string }) {
   if (text.length === 0) {
     return <span className="italic text-muted-foreground/60">␠ empty line</span>;
@@ -111,32 +93,29 @@ export function DiffView({ filePath, oldText, newText }: DiffViewProps) {
   const added = diff.filter((line) => line.type === "added").length;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-background text-xs shadow-sm">
-      <div className="flex items-start justify-between gap-3 border-b border-border bg-muted/40 px-3 py-2.5">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5 rounded-md border border-border bg-background p-1 text-muted-foreground">
-            <FileCode2 className="h-3.5 w-3.5" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate font-mono text-xs text-foreground">{filePath}</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {diff.length} line{diff.length !== 1 ? "s" : ""} in preview
-            </div>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <ChangeCount count={removed} variant="removed" />
-          <ChangeCount count={added} variant="added" />
-        </div>
+    <div className="overflow-hidden rounded-md border border-tool-border bg-tool-surface text-xs">
+      <div className="flex items-baseline gap-2 border-b border-tool-border px-3 py-1">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-tool-foreground">
+          {filePath}
+        </span>
+        <span className="flex shrink-0 items-baseline gap-2 text-[11px] text-tool-muted">
+          <span>
+            {diff.length} line{diff.length !== 1 ? "s" : ""}
+          </span>
+          {removed > 0 && (
+            <span className="text-danger-foreground">−{removed}</span>
+          )}
+          {added > 0 && <span className="text-success-foreground">+{added}</span>}
+        </span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] border-separate border-spacing-0 font-mono text-xs leading-4">
+        <table className="w-full min-w-[320px] border-separate border-spacing-0 font-mono text-xs leading-4">
           <tbody>
             {diff.map((line, idx) => (
               <tr key={idx} className={cn("align-top", getRowClasses(line.type))}>
                 <td
                   className={cn(
-                    "w-11 select-none border-b border-border/60 px-2 py-0.5 text-right tabular-nums",
+                    "w-px select-none whitespace-nowrap border-b border-border/60 pl-2 pr-1 py-px text-right tabular-nums",
                     getGutterClasses(line.type),
                   )}
                 >
@@ -144,7 +123,7 @@ export function DiffView({ filePath, oldText, newText }: DiffViewProps) {
                 </td>
                 <td
                   className={cn(
-                    "w-11 select-none border-b border-l border-border/60 px-2 py-0.5 text-right tabular-nums",
+                    "w-px select-none whitespace-nowrap border-b border-l border-border/60 pl-1.5 pr-1 py-px text-right tabular-nums",
                     getGutterClasses(line.type),
                   )}
                 >
@@ -152,13 +131,13 @@ export function DiffView({ filePath, oldText, newText }: DiffViewProps) {
                 </td>
                 <td
                   className={cn(
-                    "w-8 select-none border-b border-l border-border/60 px-2 py-0.5 text-center text-xs font-semibold",
+                    "w-px select-none whitespace-nowrap border-b border-l border-border/60 px-1 py-px text-center font-semibold",
                     getGutterClasses(line.type),
                   )}
                 >
                   {getMarker(line.type)}
                 </td>
-                <td className="border-b border-l border-border/60 px-3 py-1 text-foreground">
+                <td className="border-b border-l border-border/60 px-2 py-px text-foreground">
                   <DiffContent text={line.text} />
                 </td>
               </tr>
@@ -179,35 +158,24 @@ export function FileContentView({ filePath, content }: FileContentViewProps) {
   const lines = content.split("\n");
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-background text-xs shadow-sm">
-      <div className="flex items-start justify-between gap-3 border-b border-border bg-muted/40 px-3 py-2.5">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5 rounded-md border border-border bg-background p-1 text-muted-foreground">
-            <FileCode2 className="h-3.5 w-3.5" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate font-mono text-xs text-foreground">{filePath}</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {lines.length} line{lines.length !== 1 ? "s" : ""} in file
-            </div>
-          </div>
-        </div>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-success-border bg-success px-2 py-0.5 font-medium text-success-foreground">
-          NEW
+    <div className="overflow-hidden rounded-md border border-tool-border bg-tool-surface text-xs">
+      <div className="flex items-baseline gap-2 border-b border-tool-border px-3 py-1">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-tool-foreground">
+          {filePath}
+        </span>
+        <span className="shrink-0 text-[11px] text-tool-muted">
+          {lines.length} line{lines.length !== 1 ? "s" : ""} · new
         </span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[420px] border-separate border-spacing-0 font-mono text-xs leading-4">
+        <table className="w-full border-separate border-spacing-0 font-mono text-xs leading-4">
           <tbody>
             {lines.map((line, idx) => (
-              <tr key={idx} className="align-top border-l-2 border-l-diff-added-marker bg-diff-added-subtle">
-                <td className="w-11 select-none border-b border-border/60 bg-diff-added-subtle px-2 py-0.5 text-right tabular-nums text-diff-added-foreground">
+              <tr key={idx} className="align-top">
+                <td className="w-px select-none whitespace-nowrap pl-2 pr-2 py-px text-right align-top tabular-nums text-tool-muted">
                   {idx + 1}
                 </td>
-                <td className="w-8 select-none border-b border-l border-border/60 bg-diff-added-subtle px-2 py-0.5 text-center text-xs font-semibold text-diff-added-foreground">
-                  +
-                </td>
-                <td className="border-b border-l border-border/60 px-3 py-1 text-foreground">
+                <td className="pr-3 py-px text-tool-foreground">
                   <DiffContent text={line} />
                 </td>
               </tr>

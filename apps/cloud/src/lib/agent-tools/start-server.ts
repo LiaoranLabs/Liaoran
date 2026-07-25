@@ -15,6 +15,7 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { tool } from "ai";
+import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
 import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
@@ -45,7 +46,7 @@ export function createStartServerTool(deps: ToolDeps) {
       description:
         "Start a long-running server in the sandbox container as a background process. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
       inputSchema: typeboxSchema(Parameters),
-      execute: async () => sandbox.blockedReason,
+      execute: async () => toolErr("sandbox_disabled", sandbox.blockedReason),
     });
   }
   const serverDeps = sandbox;
@@ -56,7 +57,7 @@ export function createStartServerTool(deps: ToolDeps) {
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);
       if (port < 1 || port > 65535) {
-        return `Invalid port ${args.port} — expected 1-65535.`;
+        return toolErr("invalid_port", `Invalid port ${args.port} — expected 1-65535.`);
       }
       const readyTimeoutMs =
         Math.min(
@@ -73,18 +74,18 @@ export function createStartServerTool(deps: ToolDeps) {
 
       const logs = result.logsTail ? `\n\nRecent output:\n${result.logsTail}` : "";
       if (result.ready) {
-        return (
+        return toolText(
           `Server started in the background (process ${result.processId}); ` +
-          `port ${port} is accepting connections. ` +
-          `Call expose_preview(${port}) to get a public URL to share with the user. ` +
-          `It keeps running until the workbench sleeps or restarts.${logs}`
+            `port ${port} is accepting connections. ` +
+            `Call expose_preview(${port}) to get a public URL to share with the user. ` +
+            `It keeps running until the workbench sleeps or restarts.${logs}`,
         );
       }
-      return (
+      return toolText(
         `Started process ${result.processId} for \`${args.command}\`, but port ${port} ` +
-        `did not come up within ${Math.round(readyTimeoutMs / 1000)}s (status: ${result.status}). ` +
-        `It may still be starting, need a different port, or have crashed — inspect the output, ` +
-        `then retry (bump readyTimeoutSeconds) or fix the command.${logs}`
+          `did not come up within ${Math.round(readyTimeoutMs / 1000)}s (status: ${result.status}). ` +
+          `It may still be starting, need a different port, or have crashed — inspect the output, ` +
+          `then retry (bump readyTimeoutSeconds) or fix the command.${logs}`,
       );
     },
   });

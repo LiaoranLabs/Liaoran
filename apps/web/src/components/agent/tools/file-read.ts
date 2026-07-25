@@ -1,8 +1,8 @@
 import { createElement } from "react";
-import { FileCode2 } from "lucide-react";
 import {
   formatFileReadText,
   parseFileReadResult,
+  parseToolEnvelope,
 } from "@liaoran/shared/agent/tool-results";
 import { getResultText, type ToolRenderer } from "./types";
 
@@ -54,26 +54,18 @@ function renderLineText(text: string) {
 function renderRow(lineNumber: number | string, text: string, key: string) {
   return createElement(
     "tr",
-    { key, className: "align-top border-l-2 border-l-file-read-marker bg-file-read-subtle" },
+    { key, className: "align-top" },
     createElement(
       "td",
       {
         className:
-          "w-11 select-none border-b border-border/60 bg-info-subtle px-2 py-0.5 text-right tabular-nums text-info-foreground",
+          "w-px select-none whitespace-nowrap pl-2 pr-2 py-px text-right align-top tabular-nums text-tool-muted",
       },
       lineNumber,
     ),
     createElement(
       "td",
-      {
-        className:
-          "w-8 select-none border-b border-l border-border/60 bg-info-subtle px-2 py-0.5 text-center text-xs font-semibold text-info-foreground",
-      },
-      "›",
-    ),
-    createElement(
-      "td",
-      { className: "border-b border-l border-border/60 px-3 py-1 text-foreground" },
+      { className: "pr-3 py-px text-tool-foreground" },
       renderLineText(text),
     ),
   );
@@ -89,37 +81,19 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
 
   const header = createElement(
     "div",
-    { className: "flex items-start justify-between gap-3 border-b border-border bg-muted/40 px-3 py-2.5" },
+    {
+      className:
+        "flex items-baseline gap-2 border-b border-tool-border px-3 py-1",
+    },
     createElement(
-      "div",
-      { className: "flex min-w-0 items-start gap-2.5" },
-      createElement(
-        "div",
-        { className: "mt-0.5 rounded-md border border-border bg-background p-1 text-muted-foreground" },
-        createElement(FileCode2, { className: "h-3.5 w-3.5" }),
-      ),
-      createElement(
-        "div",
-        { className: "min-w-0" },
-        createElement(
-          "div",
-          { className: "truncate font-mono text-xs text-foreground" },
-          filePath,
-        ),
-        createElement(
-          "div",
-          { className: "mt-0.5 text-xs text-muted-foreground" },
-          isWaitingForOutput ? "Waiting for file contents…" : rangeLabel,
-        ),
-      ),
+      "span",
+      { className: "min-w-0 flex-1 truncate font-mono text-xs text-tool-foreground" },
+      filePath,
     ),
     createElement(
       "span",
-      {
-        className:
-          "inline-flex shrink-0 items-center rounded-full border border-info-border bg-info px-2 py-0.5 font-medium text-info-foreground",
-      },
-      "READ",
+      { className: "shrink-0 text-[11px] text-tool-muted" },
+      isWaitingForOutput ? "…" : rangeLabel,
     ),
   );
 
@@ -154,7 +128,7 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
 
   return createElement(
     "div",
-    { className: "overflow-hidden rounded-lg border border-border bg-background text-xs shadow-sm" },
+    { className: "overflow-hidden rounded-md border border-tool-border bg-tool-surface text-xs" },
     header,
     body,
   );
@@ -176,10 +150,20 @@ export const renderer: ToolRenderer = {
 
     // The step log stores the read tool's output JSON-encoded
     // ({ path, content, totalLines, … }); unwrap it to the numbered
-    // content the view renders. Error/media reads get the shared
-    // one-line text; unparseable legacy results fall through raw.
+    // content the view renders. Now enveloped ({ ok, data }) — take
+    // data when present. Error/media reads get the shared one-line
+    // text; unparseable legacy results fall through raw.
     const raw = getResultText(result);
-    const parsed = raw === null ? null : parseFileReadResult(raw);
+    const env = raw === null ? null : parseToolEnvelope(raw);
+    if (env?.error) {
+      return createElement(
+        "p",
+        { className: "text-sm leading-6 text-tool-foreground" },
+        env.error.message,
+      );
+    }
+    const source = env?.data ?? raw;
+    const parsed = source == null ? null : parseFileReadResult(source);
     if (parsed && parsed.kind !== "text") {
       return createElement(
         "p",

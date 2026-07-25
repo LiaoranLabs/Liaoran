@@ -16,12 +16,16 @@ import {
 import {
   formatFileReadText,
   formatSandboxExecText,
+  isGtdResult,
+  isTextResult,
   parseFileReadResult,
   parseSandboxExecResult,
   parseToolEnvelope,
+  stripAnsi,
   type GtdToolResult,
   type ToolError,
 } from "@liaoran/shared/agent/tool-results";
+import { formatByteSize } from "@liaoran/shared";
 import {
   Check,
   ChevronDown,
@@ -210,19 +214,24 @@ const ToolResultBody = memo(function ToolResultBody({
   // can't be misparsed by shape.
   const displayText = useMemo(() => {
     if (toolName === "read") {
-      const read = parseFileReadResult(resultText);
+      // read is enveloped ({ ok, data }) — unwrap before parsing.
+      const src = parseToolEnvelope(resultText)?.data ?? resultText;
+      const read = parseFileReadResult(src);
       if (read) return formatFileReadText(read);
     }
-    const exec = parseSandboxExecResult(resultText);
+    // sandbox is enveloped — unwrap before parsing the exec result.
+    const exec = parseSandboxExecResult(
+      parseToolEnvelope(resultText)?.data ?? resultText,
+    );
     return exec ? formatSandboxExecText(exec) : resultText;
   }, [resultText, toolName]);
   const lines = useMemo(() => displayText.split("\n"), [displayText]);
   return (
-    <View className="mt-1">
+    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
       {lines.map((line, i) => (
         <Text
           key={i}
-          className={isError ? "text-danger-foreground" : ""}
+          className={`text-xs leading-5 ${isError ? "text-danger-foreground" : ""}`}
           selectable
         >
           {isError ? line : colorizeResultLine(line)}
@@ -444,8 +453,9 @@ function ActivityDetails({ activity }: { activity: AgentActivityItem }) {
 
 function RunStatusIcon({ status }: { status: ToolStatus }) {
   if (status === "running") return <ActivityIndicator size="small" />;
+  // Success is the norm — a subtle neutral dot, not a check on every row.
   if (status === "done")
-    return <UiIcon as={Check} className="text-success-foreground" size={14} />;
+    return <View className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />;
   if (status === "error")
     return <UiIcon as={XCircle} className="text-danger-foreground" size={14} />;
   return (
@@ -477,7 +487,7 @@ function RunTaskUpdateCard({
             key={c.field}
             className={`flex-row gap-3 px-3 py-2 ${i > 0 ? "border-t border-border" : ""}`}
           >
-            <Text className="w-16 shrink-0 text-xs font-semibold uppercase text-muted-foreground">
+            <Text className="w-24 shrink-0 text-xs font-semibold uppercase text-muted-foreground">
               {c.label}
             </Text>
             <View className="flex-1">
@@ -961,6 +971,416 @@ function RunGtdCard({ result }: { result: GtdToolResult }) {
   }
 }
 
+/** list / find — path list. */
+function RunFileListCard({
+  header,
+  items,
+}: {
+  header: string;
+  items: string[];
+}) {
+  return (
+    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+      <View className="border-b border-border px-3 py-1.5">
+        <Text className="text-xs text-muted-foreground">{header}</Text>
+      </View>
+      {items.length === 0 ? (
+        <View className="px-3 py-1.5">
+          <Text className="text-xs text-muted-foreground">(empty)</Text>
+        </View>
+      ) : (
+        items.map((entry, i) => (
+          <View key={i} className="flex-row items-baseline gap-2 px-3 py-0.5">
+            <Text className="text-xs text-muted-foreground">
+              {entry.endsWith("/") ? "▸" : "·"}
+            </Text>
+            <Text
+              className="flex-1 text-xs leading-5 text-foreground"
+              selectable
+            >
+              {entry}
+            </Text>
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+/** bash — terminal output + changed-file summary. */
+function RunBashCard({ data }: { data: Record<string, unknown> }) {
+  const stdout = typeof data.stdout === "string" ? stripAnsi(data.stdout) : "";
+  const stderr = typeof data.stderr === "string" ? stripAnsi(data.stderr) : "";
+  const exitCode = typeof data.exitCode === "number" ? data.exitCode : null;
+  const changed = data.changedFiles as
+    | { created?: string[]; updated?: string[]; deleted?: string[] }
+    | undefined;
+  const changeSummary = changed
+    ? [
+        changed.created?.length ? `${changed.created.length} created` : null,
+        changed.updated?.length ? `${changed.updated.length} updated` : null,
+        changed.deleted?.length ? `${changed.deleted.length} deleted` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  const failed = exitCode !== null && exitCode !== 0;
+  return (
+    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+      <View className="flex-row flex-wrap items-center gap-x-2 border-b border-border px-3 py-1.5">
+        <Text
+          className={`text-xs ${failed ? "text-danger-foreground" : "text-muted-foreground"}`}
+        >
+          exit {exitCode ?? "?"}
+        </Text>
+        {changeSummary ? (
+          <Text className="text-xs text-muted-foreground">
+            · {changeSummary}
+          </Text>
+        ) : null}
+      </View>
+      {stdout ? (
+        <Text className="px-3 py-2 text-xs leading-5 text-foreground" selectable>
+          {stdout}
+        </Text>
+      ) : null}
+      {stderr ? (
+        <Text
+          className="border-t border-border px-3 py-2 text-xs leading-5 text-danger-foreground"
+          selectable
+        >
+          {stderr}
+        </Text>
+      ) : null}
+      {!stdout && !stderr ? (
+        <View className="px-3 py-2">
+          <Text className="text-xs text-muted-foreground">(no output)</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** attach_to_task — the pinned attachment. */
+function RunAttachCard({ data }: { data: Record<string, unknown> }) {
+  const attached = data.attached as
+    | { path?: string; title?: string }
+    | undefined;
+  if (!attached) return null;
+  const action = typeof data.action === "string" ? data.action : "attached";
+  const title = attached.title || attached.path || "(untitled)";
+  return (
+    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
+      <View className="flex-row items-baseline justify-between gap-2">
+        <Text
+          className="flex-1 text-xs font-medium leading-5 text-foreground"
+          selectable
+        >
+          {title}
+        </Text>
+        <Text className="text-[10px] uppercase text-muted-foreground">
+          {action}
+        </Text>
+      </View>
+      {attached.path && attached.title ? (
+        <Text className="mt-0.5 text-xs text-muted-foreground" selectable>
+          {attached.path}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** grep — matches grouped by file. */
+function RunGrepCard({ data }: { data: Record<string, unknown> }) {
+  const query = typeof data.query === "string" ? data.query : "";
+  const total = typeof data.totalMatches === "number" ? data.totalMatches : 0;
+  const filesWith =
+    typeof data.filesWithMatches === "number" ? data.filesWithMatches : 0;
+  const matches = Array.isArray(data.matches) ? data.matches : [];
+  const note = typeof data.note === "string" ? data.note : "";
+  return (
+    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+      <View className="border-b border-border px-3 py-1.5">
+        <Text className="text-xs text-muted-foreground">
+          {total} match{total === 1 ? "" : "es"} in {filesWith} file
+          {filesWith === 1 ? "" : "s"}
+          {query ? ` · “${query}”` : ""}
+        </Text>
+      </View>
+      {matches.length === 0 ? (
+        <View className="px-3 py-1.5">
+          <Text className="text-xs text-muted-foreground">(no matches)</Text>
+        </View>
+      ) : (
+        matches.map((m, i) => {
+          if (typeof m === "string") {
+            return (
+              <Text
+                key={i}
+                className="px-3 py-0.5 text-xs leading-5 text-foreground"
+                selectable
+              >
+                {m}
+              </Text>
+            );
+          }
+          const mm = m as { file?: string; line?: number; context?: string };
+          return (
+            <View key={i} className="px-3 py-1">
+              <Text className="text-[11px] text-muted-foreground" selectable>
+                {mm.file}:{mm.line}
+              </Text>
+              {mm.context ? (
+                <Text
+                  className="mt-0.5 text-xs leading-5 text-foreground"
+                  selectable
+                >
+                  {mm.context}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })
+      )}
+      {note ? (
+        <View className="border-t border-border px-3 py-1.5">
+          <Text className="text-xs text-muted-foreground">{note}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** delete — the removed path. */
+function RunDeleteCard({ data }: { data: Record<string, unknown> }) {
+  const deleted = typeof data.deleted === "string" ? data.deleted : "";
+  if (!deleted) return null;
+  return (
+    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
+      <Text className="text-xs leading-5 text-foreground" selectable>
+        <Text className="text-muted-foreground">Deleted </Text>
+        {deleted}
+      </Text>
+    </View>
+  );
+}
+
+/** fetch_url — response meta + body / json / saved path. */
+function RunFetchCard({ data }: { data: Record<string, unknown> }) {
+  const status = typeof data.status === "number" ? data.status : null;
+  const finalUrl = typeof data.finalUrl === "string" ? data.finalUrl : "";
+  const contentType =
+    typeof data.contentType === "string" ? data.contentType : "";
+  const bytes = typeof data.bytes === "number" ? data.bytes : null;
+  const response = typeof data.response === "string" ? data.response : "";
+  const body = typeof data.body === "string" ? data.body : "";
+  const path = typeof data.path === "string" ? data.path : "";
+  const meta = [
+    status !== null ? `HTTP ${status}` : null,
+    contentType || null,
+    bytes !== null ? formatByteSize(bytes) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+      <View className="border-b border-border px-3 py-1.5">
+        <Text className="text-xs text-muted-foreground">{meta}</Text>
+        {finalUrl ? (
+          <Text className="mt-0.5 text-[11px] text-muted-foreground" selectable>
+            {finalUrl}
+          </Text>
+        ) : null}
+      </View>
+      {response === "workspace" ? (
+        <View className="px-3 py-2">
+          <Text className="text-xs text-foreground" selectable>
+            Saved to {path}
+          </Text>
+        </View>
+      ) : response === "json" ? (
+        <Text className="px-3 py-2 text-xs leading-5 text-foreground" selectable>
+          {JSON.stringify(data.json, null, 2)}
+        </Text>
+      ) : body ? (
+        <Text className="px-3 py-2 text-xs leading-5 text-foreground" selectable>
+          {body}
+        </Text>
+      ) : (
+        <View className="px-3 py-2">
+          <Text className="text-xs text-muted-foreground">(empty body)</Text>
+        </View>
+      )}
+      {data.truncated ? (
+        <View className="border-t border-border px-3 py-1.5">
+          <Text className="text-xs text-muted-foreground">truncated</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Bespoke cards for enveloped workspace tools (by tool name); null →
+ * caller falls back to the plain result body. */
+function renderWorkspaceCard(
+  toolName: string | undefined,
+  data: Record<string, unknown>,
+): ReactNode | null {
+  switch (toolName) {
+    case "grep":
+      return <RunGrepCard data={data} />;
+    case "delete":
+      return <RunDeleteCard data={data} />;
+    case "fetch_url":
+      return <RunFetchCard data={data} />;
+    case "list": {
+      const entries = Array.isArray(data.entries)
+        ? (data.entries as string[])
+        : [];
+      const count = typeof data.count === "number" ? data.count : entries.length;
+      const path = typeof data.path === "string" ? data.path : "";
+      return (
+        <RunFileListCard
+          header={`${count} item${count === 1 ? "" : "s"}${path ? ` · ${path}` : ""}`}
+          items={entries}
+        />
+      );
+    }
+    case "find": {
+      const files = Array.isArray(data.files) ? (data.files as string[]) : [];
+      const count = typeof data.count === "number" ? data.count : files.length;
+      const pattern = typeof data.pattern === "string" ? data.pattern : "";
+      return (
+        <RunFileListCard
+          header={`${count} match${count === 1 ? "" : "es"}${pattern ? ` · ${pattern}` : ""}`}
+          items={files}
+        />
+      );
+    }
+    case "bash":
+      return <RunBashCard data={data} />;
+    case "attach_to_task":
+      return <RunAttachCard data={data} />;
+    default:
+      return null;
+  }
+}
+
+/** write — the written file content (from the call args), numbered. */
+function RunFileContentCard({
+  path,
+  content,
+}: {
+  path: string;
+  content: string;
+}) {
+  const lines = content.split("\n");
+  return (
+    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+      <View className="border-b border-border px-3 py-1.5">
+        <Text className="text-xs text-foreground" numberOfLines={1} selectable>
+          {path}
+        </Text>
+        <Text className="mt-0.5 text-xs text-muted-foreground">
+          {lines.length} line{lines.length === 1 ? "" : "s"} · new
+        </Text>
+      </View>
+      <View className="px-3 py-1">
+        {lines.map((l, i) => (
+          <View key={i} className="flex-row">
+            <Text className="w-8 shrink-0 text-right text-xs leading-5 text-muted-foreground">
+              {i + 1}
+            </Text>
+            <Text
+              className="ml-2 flex-1 text-xs leading-5 text-foreground"
+              selectable
+            >
+              {l || " "}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** edit — before/after of the replaced text (from the call args). */
+function RunDiffCard({
+  path,
+  oldText,
+  newText,
+}: {
+  path: string;
+  oldText: string;
+  newText: string;
+}) {
+  return (
+    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+      <View className="border-b border-border px-3 py-1.5">
+        <Text className="text-xs text-foreground" numberOfLines={1} selectable>
+          {path}
+        </Text>
+      </View>
+      {oldText ? (
+        <View className="border-b border-border px-3 py-1.5">
+          {oldText.split("\n").map((l, i) => (
+            <Text
+              key={i}
+              className="text-xs leading-5 text-danger-foreground"
+              selectable
+            >
+              − {l}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {newText ? (
+        <View className="px-3 py-1.5">
+          {newText.split("\n").map((l, i) => (
+            <Text
+              key={i}
+              className="text-xs leading-5 text-success-foreground"
+              selectable
+            >
+              + {l}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** write / edit render from the CALL ARGS (the content / the intended
+ * replacement), matching the web renderers — the result envelope only
+ * carries counts. */
+function renderArgsCard(
+  toolName: string | undefined,
+  args: unknown,
+): ReactNode | null {
+  if (!args || typeof args !== "object") return null;
+  const a = args as Record<string, unknown>;
+  if (
+    toolName === "write" &&
+    typeof a.path === "string" &&
+    typeof a.content === "string"
+  ) {
+    return <RunFileContentCard path={a.path} content={a.content} />;
+  }
+  if (
+    toolName === "edit" &&
+    typeof a.path === "string" &&
+    typeof a.old_string === "string" &&
+    typeof a.new_string === "string"
+  ) {
+    return (
+      <RunDiffCard path={a.path} oldText={a.old_string} newText={a.new_string} />
+    );
+  }
+  return null;
+}
+
 function RunToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
   const call: AgentStepLog = {
     step: 0,
@@ -983,6 +1403,12 @@ function RunToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
     () => (isError ? null : parseToolEnvelope(resultText)),
     [isError, resultText],
   );
+  const data = env?.data;
+  const workspaceCard =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? renderWorkspaceCard(part.toolName, data as Record<string, unknown>)
+      : null;
+  const argsCard = renderArgsCard(part.toolName, part.args);
   return (
     <View className="mt-2">
       <Pressable
@@ -1014,10 +1440,26 @@ function RunToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
       {planGate && <PlanUpgradeCard feature={planGate} />}
       {expanded &&
         hasResultOutput &&
-        (env?.data ? (
-          <RunGtdCard result={env.data} />
-        ) : env?.error ? (
+        (env?.error ? (
           <RunToolErrorCard error={env.error} />
+        ) : argsCard ? (
+          argsCard
+        ) : isGtdResult(data) ? (
+          <RunGtdCard result={data} />
+        ) : isTextResult(data) ? (
+          <ToolResultBody
+            resultText={data.text}
+            isError={false}
+            toolName={part.toolName}
+          />
+        ) : typeof data === "string" ? (
+          <ToolResultBody
+            resultText={data}
+            isError={false}
+            toolName={part.toolName}
+          />
+        ) : workspaceCard ? (
+          workspaceCard
         ) : (
           <ToolResultBody
             resultText={resultText}
@@ -1094,6 +1536,17 @@ function RunReasoningRow({ text, ts }: { text: string; ts: string }) {
   );
 }
 
+/** Plan-checklist glyph — unlike tool rows, a done step keeps its check
+ * (it's a to-do list; the check is the point). Mirrors web PlanGlyph. */
+function PlanStatusIcon({ status }: { status: PlanItem["status"] }) {
+  if (status === "done")
+    return <UiIcon as={Check} className="text-success-foreground" size={14} />;
+  if (status === "in_progress") return <ActivityIndicator size="small" />;
+  return (
+    <UiIcon as={CircleDashed} className="text-muted-foreground" size={14} />
+  );
+}
+
 export function LivePlan({ items }: { items: PlanItem[] }) {
   if (items.length === 0) return null;
   const done = items.filter((i) => i.status === "done").length;
@@ -1111,15 +1564,7 @@ export function LivePlan({ items }: { items: PlanItem[] }) {
           className={`flex-row items-center gap-2 px-3 py-1.5 ${i > 0 ? "border-t border-border" : ""}`}
         >
           <View className="h-5 w-4 items-center justify-center">
-            <RunStatusIcon
-              status={
-                item.status === "in_progress"
-                  ? "running"
-                  : item.status === "done"
-                    ? "done"
-                    : "pending"
-              }
-            />
+            <PlanStatusIcon status={item.status} />
           </View>
           <Text
             className={`flex-1 text-sm ${

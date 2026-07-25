@@ -9,7 +9,9 @@
  */
 import { parseSSEStream, type ExecEvent } from "@cloudflare/sandbox";
 import {
-  formatSandboxExecText,
+  stripAnsi,
+  toolErr,
+  toolOk,
   type SandboxExecResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
@@ -48,7 +50,7 @@ export function createSandboxTool(deps: ToolDeps) {
       description:
         "Run a shell command in the project's sandbox container. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
       inputSchema: typeboxSchema(Parameters),
-      execute: async () => sandbox.blockedReason,
+      execute: async () => toolErr("sandbox_disabled", sandbox.blockedReason),
     });
   }
   const execDeps = sandbox;
@@ -65,20 +67,19 @@ export function createSandboxTool(deps: ToolDeps) {
     execute: (args) => {
       const run = execChain.then(() => runExec(args));
       execChain = run.catch(() => {});
-      return run;
+      // Envelope-wrap like the rest of the tool family. Non-zero exits
+      // stay ok:true — they're data, carried in `data` (kind:"sandbox").
+      return run.then((r) => toolOk(r));
     },
-    // AI SDK passes the result WRAPPED as `{ output }` (same contract
-    // gtdToModelOutput / fetch-url follow) — NOT the bare value. Taking
-    // the arg as `output` directly fed the wrapper into
-    // formatSandboxExecText, whose every field read came back undefined
-    // ("$ undefined [exit undefined]"), which the model reported as
-    // "commands return undefined / the sandbox is down".
+    // AI SDK passes the result WRAPPED as `{ output }`. Serialize our
+    // envelope to JSON for the model (structured stdout/exitCode it can
+    // branch on); pass plan-gate block strings through unchanged.
     toModelOutput: ({ output }: { output: unknown }) => ({
       type: "text" as const,
       value:
         typeof output === "string"
           ? output // plan-gate block substitutes a reason string
-          : formatSandboxExecText(output as SandboxExecResult),
+          : JSON.stringify(output),
     }),
   });
 
@@ -163,8 +164,8 @@ export function createSandboxTool(deps: ToolDeps) {
       kind: "sandbox",
       command,
       exitCode,
-      stdout,
-      stderr,
+      stdout: stripAnsi(stdout),
+      stderr: stripAnsi(stderr),
       truncated,
       durationMs: Date.now() - started,
       ...(error ? { error } : {}),

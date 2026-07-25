@@ -1,7 +1,12 @@
-import type { SandboxExecResult } from "@liaoran/shared/agent/tool-results";
+import {
+  stripAnsi,
+  type SandboxExecResult,
+} from "@liaoran/shared/agent/tool-results";
 
 export function ExecResultView({ payload }: { payload: SandboxExecResult }) {
   const ok = payload.exitCode === 0 && !payload.error;
+  const stdout = payload.stdout ? stripAnsi(payload.stdout) : "";
+  const stderr = payload.stderr ? stripAnsi(payload.stderr) : "";
   return (
     <div className="rounded-md border border-border bg-tool/40 p-2 text-sm">
       <div className="flex items-center gap-2">
@@ -18,11 +23,11 @@ export function ExecResultView({ payload }: { payload: SandboxExecResult }) {
           {payload.error ? "error" : `exit ${payload.exitCode}`}
         </span>
       </div>
-      {(payload.stdout || payload.stderr || payload.error) && (
+      {(stdout || stderr || payload.error) && (
         <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs leading-5 text-tool-foreground">
-          {payload.stdout}
-          {payload.stderr ? `\n[stderr]\n${payload.stderr}` : ""}
-          {payload.error ? `\n[error] ${payload.error}` : ""}
+          {stdout}
+          {stderr ? `\n[stderr]\n${stderr}` : ""}
+          {payload.error ? `\n[error] ${stripAnsi(payload.error)}` : ""}
           {payload.truncated ? "\n[output truncated]" : ""}
         </pre>
       )}

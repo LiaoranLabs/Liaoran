@@ -9,6 +9,7 @@
  */
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
+import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
 import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
@@ -47,11 +48,10 @@ export function createWebSearchTool(deps: ToolDeps) {
     execute: async (args) => {
       const apiKey = deps.braveSearchApiKey;
       if (!apiKey) {
-        return [
-          "web_search is not configured.",
-          "",
-          "Set the BRAVE_SEARCH_API_KEY secret on the deploy (`wrangler secret put BRAVE_SEARCH_API_KEY`).",
-        ].join("\n");
+        return toolErr(
+          "not_configured",
+          "web_search is not configured. Set the BRAVE_SEARCH_API_KEY secret on the deploy (`wrangler secret put BRAVE_SEARCH_API_KEY`).",
+        );
       }
 
       const count = Math.min(Math.max(args.count ?? 5, 1), 20);
@@ -68,27 +68,27 @@ export function createWebSearchTool(deps: ToolDeps) {
           },
         });
       } catch (err) {
-        return [
-          "web_search call failed.",
-          "",
-          err instanceof Error ? err.message : String(err),
-        ].join("\n");
+        return toolErr(
+          "upstream_error",
+          `web_search call failed. ${err instanceof Error ? err.message : String(err)}`,
+          true,
+        );
       }
 
       if (!response.ok) {
         const body = await response.text().catch(() => "");
-        return [
-          `web_search returned HTTP ${response.status}.`,
-          "",
-          body.slice(0, 500),
-        ].join("\n");
+        return toolErr(
+          "http_error",
+          `web_search returned HTTP ${response.status}. ${body.slice(0, 500)}`,
+          true,
+        );
       }
 
       const data = (await response.json()) as BraveSearchResponse;
       const results = (data.web?.results ?? []).slice(0, count);
 
       if (results.length === 0) {
-        return `# web_search "${args.query}"\n\n(no matches)`;
+        return toolText(`# web_search "${args.query}"\n\n(no matches)`);
       }
 
       const lines: string[] = [`# web_search "${args.query}"`, ""];
@@ -104,7 +104,7 @@ export function createWebSearchTool(deps: ToolDeps) {
         lines.push("");
       });
 
-      return lines.join("\n").trimEnd();
+      return toolText(lines.join("\n").trimEnd());
     },
   });
 }

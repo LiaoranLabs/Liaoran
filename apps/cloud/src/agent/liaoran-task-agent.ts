@@ -83,6 +83,7 @@ import {
 } from "./switchable-workspace";
 import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
 import { createFetchUrlTool } from "../lib/agent-tools/fetch-url";
+import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
 import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "../lib/agent-tools/preview-guidance";
 import { loadProjectMemory, writeProjectMemory } from "./memory-context";
 import { LiaoranSubAgent, type SubTaskInput } from "./liaoran-sub-agent";
@@ -564,11 +565,18 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   override getTools(): ToolSet {
-    // Only fetch_url: it's the one registry tool whose PERSISTED
-    // outputs need our toModelOutput at transcript-conversion time
-    // (which runs with this base toolset, before beforeTurn's
-    // config.tools merge). It only consumes `workspace` from deps.
-    return { fetch_url: createFetchUrlTool({ workspace: this.workspace }) };
+    // fetch_url: the one registry tool whose PERSISTED outputs need our
+    // toModelOutput at transcript-conversion time (which runs with this
+    // base toolset, before beforeTurn's config.tools merge).
+    //
+    // Workspace file tools (read/write/edit/list/find/grep/delete/bash):
+    // envelope-wrapped here to override Think's auto-registered ones, so
+    // every file tool speaks the same { ok, data, error } contract. The
+    // `read` probe confirmed the override takes effect.
+    return {
+      fetch_url: createFetchUrlTool({ workspace: this.workspace }),
+      ...createEnvelopedWorkspaceTools({ workspace: this.workspace }),
+    };
   }
 
   override async beforeTurn(ctx: TurnContext): Promise<TurnConfig> {

@@ -1,5 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import {
+  isGtdResult,
+  isTextResult,
   parseToolEnvelope,
   type GtdToolResult,
   type ToolError,
@@ -460,7 +462,7 @@ function renderTaskUpdatePayload(p: TaskUpdateResult): ReactNode {
               key={c.field}
               className="flex gap-x-3 px-3 py-2 text-xs leading-5"
             >
-              <span className="w-16 shrink-0 font-semibold uppercase tracking-wide text-tool-muted">
+              <span className="w-24 shrink-0 font-semibold uppercase tracking-wide text-tool-muted">
                 {c.label}
               </span>
               <span className="min-w-0 flex-1">
@@ -663,24 +665,58 @@ function ToolErrorCard({ error }: { error: ToolError }) {
   );
 }
 
+/** Plain-text/markdown body for TextResult envelopes and raw output. */
+function TextBody({ text }: { text: string }) {
+  if (!text.trim()) return null;
+  return (
+    <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-tool-border bg-tool-surface-muted px-3 py-2 text-xs leading-5 text-tool-foreground">
+      {text}
+    </pre>
+  );
+}
+
+/** Render any tool envelope: GTD card / text body / structured error,
+ * with the raw JSON under "What the agent read". Returns null for
+ * non-envelope output (so callers fall back to plain text). */
+export function renderEnvelopeDetail(raw: string): ReactNode | null {
+  const env = parseToolEnvelope(raw);
+  if (!env) return null;
+  const data = env.data;
+  // GTD payloads get their card plus the raw envelope under "What the
+  // agent read".
+  if (isGtdResult(data)) {
+    return (
+      <div className="space-y-2">
+        {env.error && <ToolErrorCard error={env.error} />}
+        {renderTypedResult(data)}
+        <ModelFacingOutput raw={raw} />
+      </div>
+    );
+  }
+  // Everything else shows the human-facing body directly: a text body,
+  // or structured data (list/grep/bash/…) pretty-printed.
+  const text = isTextResult(data)
+    ? data.text
+    : typeof data === "string"
+      ? data
+      : data && typeof data === "object"
+        ? JSON.stringify(data, null, 2)
+        : null;
+  if (!env.error && text == null) return <ModelFacingOutput raw={raw} />;
+  return (
+    <div className="space-y-2">
+      {env.error && <ToolErrorCard error={env.error} />}
+      {text != null && <TextBody text={text} />}
+    </div>
+  );
+}
+
 function renderGtdResult(fallbackTitle: string) {
   return (_call: unknown, result?: { result?: unknown }) => {
     const raw = getResultText(result);
     if (!raw) return null;
-    const env = parseToolEnvelope(raw);
-    if (env) {
-      const typed = env.data ? renderTypedResult(env.data) : null;
-      return (
-        <div className="space-y-2">
-          {env.error && <ToolErrorCard error={env.error} />}
-          {typed}
-          <ModelFacingOutput raw={raw} />
-        </div>
-      );
-    }
-    // Legacy transcripts (pre-envelope markdown / plain strings) render
-    // as plain text — no markdown re-parsing.
-    return renderNotice(raw, fallbackTitle);
+    // Non-envelope output (plain strings) falls back to plain text.
+    return renderEnvelopeDetail(raw) ?? renderNotice(raw, fallbackTitle);
   };
 }
 

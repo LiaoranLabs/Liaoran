@@ -8,13 +8,15 @@
  * instances → null → buildToolSet skips the name (no catalog,
  * sub-agents).
  *
- * No output-contract shim: in think 0.12.1 these tools define no
- * `toModelOutput`, so the AI SDK default conversion already renders
- * their string outputs (including plan-gate block reasons) as plain
- * text. If a think upgrade adds one, re-check it against block
- * strings — see the transcript-poisoning note in fetch-url.ts.
+ * Envelope-wrapped like the rest of the tool family: each instance's
+ * result is wrapped in { ok, data, error } (its string output lands in
+ * `data`) and Think's toModelOutput (none in 0.12.1) is stripped so the
+ * model reads the serialized envelope. Plan-gate block strings are
+ * substituted for the result before execute, so they bypass the wrap
+ * and the AI SDK default renders them as plain text.
  */
 import type { Tool } from "ai";
+import { wrapToolEnvelope } from "./envelope-wrap";
 import type { ToolDeps } from "./types";
 
 export const SKILL_TOOL_NAMES = [
@@ -24,7 +26,10 @@ export const SKILL_TOOL_NAMES = [
 ] as const;
 
 function skillToolBuilder(name: (typeof SKILL_TOOL_NAMES)[number]) {
-  return (deps: ToolDeps): Tool | null => deps.skillTools?.[name] ?? null;
+  return (deps: ToolDeps): Tool | null => {
+    const base = deps.skillTools?.[name];
+    return base ? wrapToolEnvelope(name, base) : null;
+  };
 }
 
 export const createActivateSkillTool = skillToolBuilder("activate_skill");

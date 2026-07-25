@@ -5,6 +5,7 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { tool } from "ai";
+import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
 import { typeboxSchema } from "./schema";
 import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "./preview-guidance";
 import type { ToolDeps } from "./types";
@@ -26,7 +27,7 @@ export function createExposePreviewTool(deps: ToolDeps) {
       description:
         "Publish a sandbox container port behind a temporary public URL. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
       inputSchema: typeboxSchema(Parameters),
-      execute: async () => sandbox.blockedReason,
+      execute: async () => toolErr("sandbox_disabled", sandbox.blockedReason),
     });
   }
   return tool({
@@ -38,7 +39,7 @@ export function createExposePreviewTool(deps: ToolDeps) {
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);
       if (port < 1 || port > 65535) {
-        return `Invalid port ${args.port} — expected 1-65535.`;
+        return toolErr("invalid_port", `Invalid port ${args.port} — expected 1-65535.`);
       }
       let url: string;
       try {
@@ -49,17 +50,19 @@ export function createExposePreviewTool(deps: ToolDeps) {
         // result is cached, so a retry usually returns the URL — steer
         // the model to retry rather than treating this as fatal.
         const reason = e instanceof Error ? e.message : String(e);
-        return (
+        return toolErr(
+          "tunnel_not_ready",
           `The preview tunnel for port ${port} did not come up in time (${reason}). ` +
-          "The server is unaffected and the tunnel is still being set up in the background — " +
-          "call expose_preview again in a few seconds to get the URL. " +
-          "If it keeps timing out, the container may lack outbound network for the tunnel."
+            "The server is unaffected and the tunnel is still being set up in the background — " +
+            "call expose_preview again in a few seconds to get the URL. " +
+            "If it keeps timing out, the container may lack outbound network for the tunnel.",
+          true,
         );
       }
-      return (
+      return toolText(
         `Preview live: ${url} (container port ${port}). Share this URL with the user. ` +
-        "It is temporary — the workbench's idle sleep ends it and a restart changes it. " +
-        "Keep the server process running in the background."
+          "It is temporary — the workbench's idle sleep ends it and a restart changes it. " +
+          "Keep the server process running in the background.",
       );
     },
   });

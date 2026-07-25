@@ -15,6 +15,7 @@
  */
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
+import { toolOk, toolErr } from "@liaoran/shared/agent/tool-results";
 import { typeboxSchema } from "./schema";
 import * as projectWorkspaceService from "../../services/project-workspace";
 import * as taskService from "../../services/task";
@@ -87,19 +88,18 @@ export function createAttachToTaskTool(deps: ToolDeps) {
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.path.startsWith("/")) {
-        return {
-          ok: false as const,
-          error: `Path must be absolute and start with '/'. Got: ${JSON.stringify(args.path)}`,
-        };
+        return toolErr(
+          "invalid_path",
+          `Path must be absolute and start with '/'. Got: ${JSON.stringify(args.path)}`,
+        );
       }
 
       const taskId = args.taskId ?? deps.taskId;
       if (!taskId) {
-        return {
-          ok: false as const,
-          error:
-            "Task ID required. This run has no current task; pass taskId explicitly.",
-        };
+        return toolErr(
+          "task_id_required",
+          "Task ID required. This run has no current task; pass taskId explicitly.",
+        );
       }
 
       const task = (await taskService.getTask(deps.db, taskId)) as
@@ -111,15 +111,14 @@ export function createAttachToTaskTool(deps: ToolDeps) {
           }
         | null;
       if (!task) {
-        return { ok: false as const, error: `Task ${taskId} not found.` };
+        return toolErr("not_found", `Task ${taskId} not found.`);
       }
 
       if (!task.projectId) {
-        return {
-          ok: false as const,
-          error:
-            "Task has no project binding. Assign the task to a project before attaching files (call task_update with projectId, or have the user move it from Inbox).",
-        };
+        return toolErr(
+          "no_project",
+          "Task has no project binding. Assign the task to a project before attaching files (call task_update with projectId, or have the user move it from Inbox).",
+        );
       }
 
       // The project's pinned workspace directory — that's the prefix
@@ -130,10 +129,10 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       );
       const expectedPrefix = withTrailingSlash(projectDir);
       if (!args.path.startsWith(expectedPrefix)) {
-        return {
-          ok: false as const,
-          error: `Attached files must live under ${expectedPrefix}. Got: ${args.path}. Either write the file under that prefix and re-attach, or move the task to the project where the file already lives.`,
-        };
+        return toolErr(
+          "path_outside_project",
+          `Attached files must live under ${expectedPrefix}. Got: ${args.path}. Either write the file under that prefix and re-attach, or move the task to the project where the file already lives.`,
+        );
       }
 
       const projectId = task.projectId;
@@ -143,10 +142,10 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       // call exists with the absolute path directly.
       const exists = await deps.workspace.exists(args.path).catch(() => false);
       if (!exists) {
-        return {
-          ok: false as const,
-          error: `File not found in your workspace: ${args.path}. Write it first, or check the path is correct. If it's a sandbox container file, sandbox_cp it into the project's workspace directory first.`,
-        };
+        return toolErr(
+          "file_not_found",
+          `File not found in your workspace: ${args.path}. Write it first, or check the path is correct. If it's a sandbox container file, sandbox_cp it into the project's workspace directory first.`,
+        );
       }
 
       const now = new Date().toISOString();
@@ -212,12 +211,11 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         await deps.broadcast({ type: "task.updated", task: updated });
       }
 
-      return {
-        ok: true as const,
+      return toolOk({
         action,
         taskId,
         attached: { projectId, path: args.path, title, uri },
-      };
+      });
     },
   });
 }

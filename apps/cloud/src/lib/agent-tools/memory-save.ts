@@ -4,6 +4,7 @@
  */
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
+import { toolText } from "@liaoran/shared/agent/tool-results";
 import { typeboxSchema } from "./schema";
 import * as memoryReferenceService from "../../services/memory-reference";
 import { resolveToolProject } from "./resolve-project";
@@ -80,7 +81,9 @@ export function createMemorySaveTool(deps: ToolDeps) {
       const scopeLabel = project
         ? `project ${project.name}`
         : "general memory";
-      return `${action} memory file ${result.memory.path} (${scopeLabel}).${archived}`;
+      return toolText(
+        `${action} memory file ${result.memory.path} (${scopeLabel}).${archived}`,
+      );
     },
   });
 }

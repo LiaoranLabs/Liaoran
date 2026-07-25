@@ -17,6 +17,7 @@
  * inspects and continues.
  */
 import { formatByteSize } from "@liaoran/shared";
+import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
@@ -57,7 +58,7 @@ export function createSandboxCpTool(deps: ToolDeps) {
       description:
         "Copy files between the workspace and the sandbox container. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
       inputSchema: typeboxSchema(Parameters),
-      execute: async () => sandbox.blockedReason,
+      execute: async () => toolErr("sandbox_disabled", sandbox.blockedReason),
     });
   }
   const execDeps = sandbox;
@@ -74,10 +75,16 @@ export function createSandboxCpTool(deps: ToolDeps) {
       const sbxDest = parseUri(destUri, "sandbox");
 
       if (wsSrc && wsDest) {
-        return "both sides are workspace:// — use the workspace file tools (read/write/mv) instead.";
+        return toolErr(
+          "invalid_args",
+          "both sides are workspace:// — use the workspace file tools (read/write/mv) instead.",
+        );
       }
       if (sbxSrc && sbxDest) {
-        return "both sides are sandbox:// — run `cp` via the sandbox tool instead.";
+        return toolErr(
+          "invalid_args",
+          "both sides are sandbox:// — run `cp` via the sandbox tool instead.",
+        );
       }
 
       try {
@@ -90,25 +97,36 @@ export function createSandboxCpTool(deps: ToolDeps) {
             dest: resolveDest(sbxDest, wsSrc),
           });
           const bytes = copied.reduce((sum, f) => sum + f.size, 0);
-          return [
-            `Copied ${copied.length} file${copied.length === 1 ? "" : "s"} (${formatByteSize(bytes)}) into the sandbox:`,
-            // Enough for the model to reference paths; capped so a
-            // 200-file copy doesn't flood the transcript.
-            ...copied.slice(0, 20).map((f) => `  ${f.dest}`),
-            ...(copied.length > 20 ? [`  … +${copied.length - 20} more`] : []),
-          ].join("\n");
+          return toolText(
+            [
+              `Copied ${copied.length} file${copied.length === 1 ? "" : "s"} (${formatByteSize(bytes)}) into the sandbox:`,
+              // Enough for the model to reference paths; capped so a
+              // 200-file copy doesn't flood the transcript.
+              ...copied.slice(0, 20).map((f) => `  ${f.dest}`),
+              ...(copied.length > 20 ? [`  … +${copied.length - 20} more`] : []),
+            ].join("\n"),
+          );
         }
         if (sbxSrc && wsDest) {
           const r = await execDeps.copyToWorkspace({
             src: sbxSrc.replace(/\/+$/, ""),
             dest: resolveDest(wsDest, sbxSrc),
           });
-          return `Copied to workspace: ${r.dest} (${formatByteSize(r.size)})`;
+          return toolText(
+            `Copied to workspace: ${r.dest} (${formatByteSize(r.size)})`,
+          );
         }
       } catch (e) {
-        return `sandbox_cp failed: ${e instanceof Error ? e.message : String(e)}`;
+        return toolErr(
+          "copy_failed",
+          `sandbox_cp failed: ${e instanceof Error ? e.message : String(e)}`,
+          true,
+        );
       }
-      return `src/dest must be one workspace:///<abs path> and one sandbox:///<abs path under /workspace>. Got src=${args.src} dest=${args.dest}`;
+      return toolErr(
+        "invalid_args",
+        `src/dest must be one workspace:///<abs path> and one sandbox:///<abs path under /workspace>. Got src=${args.src} dest=${args.dest}`,
+      );
     },
   });
 }

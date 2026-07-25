@@ -2,14 +2,24 @@
 // @liaoran/shared/agent/tool-format; this file owns renderResult /
 // colorizeLine / preserveFormatting.
 import type { AgentStepLog } from "@/components/agent/agent-task-log-feed.helpers";
-import type { ToolRenderer } from "./types";
+import { getResultText, type ToolRenderer } from "./types";
 
 import { renderer as fileRead } from "./file-read";
 import { renderer as fileEdit } from "./file-edit";
 import { renderer as fileWrite } from "./file-write";
 import { exec } from "./exec";
 import {
+  attachView,
+  bashView,
+  deleteView,
+  fetchView,
+  findView,
+  grepView,
+  listView,
+} from "./workspace-views";
+import {
   projectsList,
+  renderEnvelopeDetail,
   taskAssign,
   taskComment,
   taskCreate,
@@ -37,6 +47,13 @@ const RENDERERS: Record<string, ToolRenderer> = {
   projects_list: projectsList,
   sandbox: exec,
   exec,
+  list: listView,
+  find: findView,
+  grep: grepView,
+  delete: deleteView,
+  bash: bashView,
+  attach_to_task: attachView,
+  fetch_url: fetchView,
 };
 
 function get(toolName?: string): ToolRenderer | undefined {
@@ -47,7 +64,13 @@ export function renderCustomResult(
   call: AgentStepLog,
   result?: AgentStepLog,
 ): React.ReactNode | null {
-  return get(call.toolName)?.renderResult?.(call, result) ?? null;
+  const specific = get(call.toolName)?.renderResult?.(call, result);
+  if (specific) return specific;
+  // Generic fallback: any tool that returns an envelope (structured
+  // error / text body / GTD payload without a bespoke renderer, e.g.
+  // memory, web_search, project_view) still renders sensibly.
+  const raw = getResultText(result);
+  return raw ? renderEnvelopeDetail(raw) : null;
 }
 
 export function getResultFormat(toolName?: string): {

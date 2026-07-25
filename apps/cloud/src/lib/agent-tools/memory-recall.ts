@@ -4,6 +4,7 @@
  */
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
+import { toolText } from "@liaoran/shared/agent/tool-results";
 import { typeboxSchema } from "./schema";
 import * as memoryReferenceService from "../../services/memory-reference";
 import { resolveToolProject } from "./resolve-project";
@@ -59,7 +60,7 @@ export function createMemoryRecallTool(deps: ToolDeps) {
           limit: args.limit,
         },
       );
-      return memoryReferenceService.formatMemoryReferences(rows);
+      return toolText(memoryReferenceService.formatMemoryReferences(rows));
     },
   });
 }
