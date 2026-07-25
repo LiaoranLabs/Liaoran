@@ -10,7 +10,7 @@
  * The composer / scroll / message-source shell stays there; this owns
  * only the feed body.
  */
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Bot,
   Check,
@@ -124,17 +124,17 @@ function toStepLogs(part: Extract<RunPart, { kind: "tool" }>): {
   return { call, result };
 }
 
-function ToolRow({
-  part,
-  defaultExpanded,
-}: {
-  part: Extract<RunPart, { kind: "tool" }>;
-  defaultExpanded: boolean;
-}) {
+function ToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
   const planGate =
     typeof part.result === "string" ? parsePlanGateFeature(part.result) : null;
-  const { call, result } = toStepLogs(part);
-  const custom = planGate ? null : renderCustomResult(call, result);
+  // Building the card tree (parse + render) is skipped while collapsed
+  // wouldn't help — the feed re-runs on every stream tick, so memoise it
+  // to the fields it actually depends on.
+  const custom = useMemo(() => {
+    if (planGate) return null;
+    const { call, result } = toStepLogs(part);
+    return renderCustomResult(call, result);
+  }, [planGate, part.toolName, part.args, part.result, part.status]);
   const hasRawOutput =
     !custom &&
     !planGate &&
@@ -142,9 +142,7 @@ function ToolRow({
     part.result.trim().length > 0;
   const hasDetail = Boolean(custom) || hasRawOutput;
   const isError = part.status === "error";
-  const [expanded, setExpanded] = useState(
-    defaultExpanded && hasDetail && !isError ? true : isError,
-  );
+  const [expanded, setExpanded] = useState(isError);
 
   const line = part.status === "running" ? part.activeForm : part.label;
 
@@ -201,7 +199,7 @@ function ToolRow({
 
 function ReasoningRow({ text, ts }: { text: string; ts: string }) {
   const [expanded, setExpanded] = useState(false);
-  const words = text.trim().split(/\s+/).length;
+  const words = useMemo(() => text.trim().split(/\s+/).length, [text]);
   return (
     <div className="mt-1.5">
       <button
@@ -290,7 +288,7 @@ function renderPart(part: RunPart): ReactNode {
     case "reasoning":
       return <ReasoningRow key={part.key} text={part.text} ts={part.timestamp} />;
     case "tool":
-      return <ToolRow key={part.key} part={part} defaultExpanded={false} />;
+      return <ToolRow key={part.key} part={part} />;
     case "error":
       return <ErrorRow key={part.key} text={part.text} />;
   }

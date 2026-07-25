@@ -63,108 +63,10 @@ export function GtdPanel({
   );
 }
 
-export function MetaGrid({ items }: { items: MetaItem[] }) {
-  const visible = items.filter((item) => item.value !== "" && item.value !== "null");
-  if (visible.length === 0) return null;
-
-  return (
-    <dl className="grid gap-2 sm:grid-cols-2">
-      {visible.map((item) => (
-        <div key={`${item.key}-${item.value}`} className="rounded-md border border-tool-border-strong bg-tool-surface px-2.5 py-2">
-          <dt className="text-xs font-medium uppercase tracking-wide text-tool-muted">
-            {item.label}
-          </dt>
-          <dd className="mt-0.5 break-words text-xs text-tool-foreground">
-            {compactMetaValue(item)}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-export function BodySection({ title, lines }: { title: string; lines: string[] }) {
-  const body = lines.join("\n").trim();
-  if (!body) return null;
-  return (
-    <section className="space-y-1.5">
-      <h4 className="text-xs font-semibold uppercase tracking-widest text-tool-muted">
-        {title}
-      </h4>
-      <div className="whitespace-pre-wrap rounded-md border border-tool-border bg-tool-surface px-3 py-2 text-sm leading-6 text-tool-foreground">
-        {body}
-      </div>
-    </section>
-  );
-}
-
-export function ChangeRows({ rows }: { rows: ChangeRow[] }) {
-  if (rows.length === 0) {
-    return <p className="text-sm text-tool-muted">No fields changed.</p>;
-  }
-
-  return (
-    <div className="space-y-2">
-      {rows.map((row) => (
-        <div
-          key={`${row.label}-${row.before ?? ""}-${row.after ?? ""}`}
-          className="rounded-md border border-tool-border bg-tool-surface px-3 py-2"
-        >
-          <div className="text-xs font-semibold uppercase tracking-wide text-tool-muted">
-            {row.label}
-          </div>
-          {row.before !== undefined ? (
-            <div className="mt-1 grid gap-1 text-xs leading-5 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
-              <span className="whitespace-pre-wrap break-words text-tool-muted">
-                {row.before}
-              </span>
-              <span className="hidden text-tool-muted sm:inline">→</span>
-              <span className="whitespace-pre-wrap break-words font-medium text-tool-foreground">
-                {row.after}
-              </span>
-            </div>
-          ) : (
-            <div className="mt-1 whitespace-pre-wrap break-words text-xs font-medium leading-5 text-tool-foreground">
-              {row.after}
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export interface CommentEntry {
   author: string;
   time: string;
   text: string;
-}
-
-export function Comments({ entries }: { entries: CommentEntry[] }) {
-  if (entries.length === 0) return null;
-
-  return (
-    <section className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-widest text-tool-muted">
-        Comments
-      </h4>
-      <div className="divide-y divide-tool-border rounded-md border border-tool-border bg-tool-surface-muted">
-        {entries.map((comment, index) => (
-          <article key={`${comment.time}-${comment.author}-${index}`} className="px-3 py-2">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="text-xs font-semibold text-tool-foreground">
-                {comment.author}
-              </span>
-              <time className="text-xs text-tool-muted">{comment.time}</time>
-            </div>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-tool-foreground">
-              {comment.text}
-            </p>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
 }
 
 export function TaskRows({ rows }: { rows: TaskRow[] }) {
@@ -201,42 +103,6 @@ export function TaskRows({ rows }: { rows: TaskRow[] }) {
               </div>
             )}
           </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-
-export function ProjectRows({ rows }: { rows: ProjectRow[] }) {
-  if (rows.length === 0) {
-    return (
-      <div className="rounded-md border border-tool-border bg-tool-surface-muted px-3 py-4 text-center text-sm text-tool-muted">
-        No projects to show.
-      </div>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-tool-border overflow-hidden rounded-md border border-tool-border bg-tool-surface-muted">
-      {rows.map((row) => (
-        <article key={row.id} className="px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1 truncate text-sm font-medium text-tool-foreground">
-              {row.name}
-            </div>
-            {row.archived && <StatusBadge status="archived" />}
-            <ShortCode value={row.id} />
-          </div>
-          {row.dir && (
-            <div className="mt-1.5 break-all font-mono text-xs leading-5 text-tool-muted">
-              {row.dir}
-            </div>
-          )}
-          {row.description && (
-            <p className="mt-1.5 text-xs leading-5 text-tool-muted">
-              {row.description}
-            </p>
-          )}
         </article>
       ))}
     </div>

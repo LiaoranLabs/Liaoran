@@ -1,7 +1,9 @@
 import { useMemo, type ReactNode } from "react";
 import {
+  cleanFieldValue,
   isGtdResult,
   isTextResult,
+  MAX_CARD_COMMENTS,
   parseToolEnvelope,
   type GtdToolResult,
   type ToolError,
@@ -23,20 +25,9 @@ import {
   getProjectName,
   getTaskTitle,
 } from "./resolve-names";
-import {
-  BodySection,
-  ChangeRows,
-  Comments,
-  GtdPanel,
-  MetaGrid,
-  ProjectRows,
-  ShortCode,
-  StatusBadge,
-  TaskRows,
-} from "./gtd-view-components";
+import { GtdPanel, TaskRows } from "./gtd-view-components";
 import {
   shortId,
-  type ChangeRow,
   type MetaItem,
   type TaskRow,
 } from "./gtd-view-model";
@@ -317,19 +308,6 @@ function LiveTasksList({ payload }: { payload: TasksListResult }) {
       </div>
     </GtdPanel>
   );
-}
-
-/** How many trailing comments a card shows inline; the rest stay in the
- * faithful "What the agent read" text. Long threads (a recurring +1
- * task) shouldn't blow up the card. */
-const MAX_CARD_COMMENTS = 5;
-
-/** Drop values not worth a field slot — nullish, blank, or the strings
- * "null"/"undefined" that leak in from serialized payloads. */
-function cleanFieldValue(v: string | null | undefined): string | null {
-  if (v == null) return null;
-  const s = String(v).trim();
-  return s && s !== "null" && s !== "undefined" ? s : null;
 }
 
 /** `LABEL value` pairs packed inline, wrapping — the shared field

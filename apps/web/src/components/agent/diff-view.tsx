@@ -89,8 +89,15 @@ function getMarker(type: DiffLine["type"]) {
 
 export function DiffView({ filePath, oldText, newText }: DiffViewProps) {
   const diff = useMemo(() => computeDiff(oldText, newText), [oldText, newText]);
-  const removed = diff.filter((line) => line.type === "removed").length;
-  const added = diff.filter((line) => line.type === "added").length;
+  const { removed, added } = useMemo(() => {
+    let removed = 0;
+    let added = 0;
+    for (const line of diff) {
+      if (line.type === "removed") removed++;
+      else if (line.type === "added") added++;
+    }
+    return { removed, added };
+  }, [diff]);
 
   return (
     <div className="overflow-hidden rounded-md border border-tool-border bg-tool-surface text-xs">

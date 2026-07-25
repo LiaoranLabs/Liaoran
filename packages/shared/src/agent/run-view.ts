@@ -324,10 +324,7 @@ export function buildRunView(
         ? "error"
         : hasOutput
           ? "done"
-          : rawPart.state === "input-available" ||
-              rawPart.state === "input-streaming"
-            ? "running"
-            : "running";
+          : "running";
 
       const result =
         hasError || hasOutput

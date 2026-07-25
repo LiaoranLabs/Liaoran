@@ -173,13 +173,23 @@ function AgentTerminal({
     ],
   );
   const parts = runView.parts;
-  const headerSegments = runHeaderSegments({
-    kind: row?.kind,
-    startedAt: row?.startedAt,
-    completedAt: row?.completedAt,
-    createdAt: row?.createdAt,
-    projectName: row?.workspaceProjectName,
-  });
+  const headerSegments = useMemo(
+    () =>
+      runHeaderSegments({
+        kind: row?.kind,
+        startedAt: row?.startedAt,
+        completedAt: row?.completedAt,
+        createdAt: row?.createdAt,
+        projectName: row?.workspaceProjectName,
+      }),
+    [
+      row?.kind,
+      row?.startedAt,
+      row?.completedAt,
+      row?.createdAt,
+      row?.workspaceProjectName,
+    ],
+  );
 
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<ScrollView | null>(null);

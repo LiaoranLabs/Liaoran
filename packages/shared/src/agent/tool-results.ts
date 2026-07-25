@@ -275,6 +275,18 @@ export function parseGtdToolResult(raw: string): GtdToolResult | null {
   return isGtdResult(data) ? data : null;
 }
 
+/** How many trailing comments a card shows inline; the rest stay in the
+ * faithful "What the agent read" text. Long threads shouldn't blow up a card. */
+export const MAX_CARD_COMMENTS = 5;
+
+/** Drop values not worth a field slot — nullish, blank, or the strings
+ * "null"/"undefined" that leak in from serialized payloads. */
+export function cleanFieldValue(v: string | null | undefined): string | null {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s && s !== "null" && s !== "undefined" ? s : null;
+}
+
 /**
  * Format one attachment as a single markdown-list line. Optional
  * `taskContext` annotates the line when one list mixes multiple tasks
@@ -335,8 +347,10 @@ export function formatSandboxExecText(r: SandboxExecResult): string {
   return lines.join("\n");
 }
 
-export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
-  const value =
+/** Coerce a raw tool result (a JSON string or an already-parsed object)
+ * to a plain object, or null if it isn't parseable / isn't an object. */
+function asObject(raw: unknown): Record<string, unknown> | null {
+  const v =
     typeof raw === "string"
       ? (() => {
           try {
@@ -346,16 +360,19 @@ export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
           }
         })()
       : raw;
+  return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+}
+
+export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
+  const value = asObject(raw);
   if (
     value &&
-    typeof value === "object" &&
     // "exec" is the tool's pre-rename kind; persisted transcripts
     // still carry it.
-    ((value as { kind?: unknown }).kind === "sandbox" ||
-      (value as { kind?: unknown }).kind === "exec") &&
-    typeof (value as { command?: unknown }).command === "string"
+    (value.kind === "sandbox" || value.kind === "exec") &&
+    typeof value.command === "string"
   ) {
-    return value as SandboxExecResult;
+    return value as unknown as SandboxExecResult;
   }
   return null;
 }
@@ -396,18 +413,8 @@ export type FileReadResult =
   | FileReadErrorResult;
 
 export function parseFileReadResult(raw: unknown): FileReadResult | null {
-  const value =
-    typeof raw === "string"
-      ? (() => {
-          try {
-            return JSON.parse(raw) as unknown;
-          } catch {
-            return null;
-          }
-        })()
-      : raw;
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
+  const record = asObject(raw);
+  if (!record) return null;
   if (typeof record.error === "string") {
     return { kind: "error", error: record.error };
   }
