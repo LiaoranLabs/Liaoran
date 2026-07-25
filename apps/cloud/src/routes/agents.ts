@@ -509,11 +509,14 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
       );
     }
 
-    // Wipe the DO before the D1 delete so its storage doesn't outlive
-    // the index entry. Best-effort: if the DO itself is broken (e.g.
-    // bricked storage — every request errors), still drop the row. A
-    // task the user asked to delete must never become undeletable; the
-    // logged failure is the follow-up trail for the leaked storage.
+    // Condemn the DO (arms its self-destruct) before the D1 delete so
+    // its storage can't outlive the index entry. wipe() returns once the
+    // deferred destroy is armed — the SDK drops the storage in a
+    // follow-up alarm and resumes if interrupted. Best-effort: if the DO
+    // itself is broken (e.g. bricked storage — every request errors),
+    // still drop the row. A task the user asked to delete must never
+    // become undeletable; the logged failure is the trail for the leaked
+    // storage.
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     try {
       await stub.wipe();

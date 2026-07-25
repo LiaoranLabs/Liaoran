@@ -1495,42 +1495,62 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
-   * Hard tear-down for this agent_task. Clears the DO's sqlite
-   * (Think chat session + meta blob). Does NOT touch any user
-   * workspace files — those are owned by UserWorkspace and survive
-   * the agent_task lifecycle per the unified-disk model.
+   * Hard tear-down for this agent_task. Releases live child facets, then
+   * arms a one-shot `gcDestroy` to run the SDK's teardown in a fresh
+   * alarm. Does NOT touch user workspace files — those are owned by
+   * UserWorkspace and survive the agent_task lifecycle per the
+   * unified-disk model.
    *
    * Called by the GC paths (alarm-driven orphan wipe + 2-year staleness
-   * cap) and on cascade from agent_task D1 row delete.
+   * cap) and on cascade from an agent_task D1 row delete.
    *
-   * Deliberately NOT the SDK's destroy(): destroy neither releases
-   * child facets (top-level destroy only drops tables/alarm/isolate)
-   * nor survives failure — it deletes the alarm BEFORE deleteAll, so
-   * a failed deleteAll would kill the gcHeartbeat→gcOrphanWipe retry
-   * chain that makes failed wipes self-healing.
+   * Why deferred, not the old inline deleteAll()+deleteAlarm(): that path
+   * dropped cf_agents_schedules on a warm isolate with no guard, so an
+   * interruption in the deleteAll→deleteAlarm window (or an alarm re-arm)
+   * left the physical alarm pointed at a table-less DO — and since the
+   * SDK's `_ensureSchema` only re-runs on a COLD construct, the next
+   * alarm threw "no such table: cf_agents_schedules" on every retry.
+   * Routing through the SDK's `destroy()` (see gcDestroy) fixes that: it
+   * writes a durable destroy-pending marker before dropping tables, so
+   * any stray/posthumous wake short-circuits to a clean destroy. We defer
+   * it to a one-shot instead of calling destroy() inline because destroy()
+   * aborts the isolate, which would surface to this RPC's caller.
+   *
+   * We release child facets first: the SDK's top-level destroy drops
+   * tables/alarm/isolate but does not reap our delegate sub-agent facets,
+   * which keep their own isolated storage.
    */
   async wipe(): Promise<{ wiped: true }> {
     log.info("LiaoranTaskAgent", "wipe", {
       agentTaskId: this.name,
     });
-    // Child facets (delegate sub-agents, codemode runtime) keep their
-    // own isolated storage — deleteAll on the parent doesn't reach it.
     await this.releaseSubAgents("all");
-    await this.ctx.storage.deleteAll();
-    // deleteAll does NOT clear the physical DO alarm. Order matters:
-    // alarm removal comes AFTER a successful deleteAll — if deleteAll
-    // throws, the surviving gc heartbeat is exactly what retries this
-    // wipe. Without this line a fully-cleaned DO gets one posthumous
-    // alarm wake that re-creates empty schema tables.
-    await this.ctx.storage.deleteAlarm();
+    // Idempotent so a concurrent GC + delete don't queue two; the
+    // one-shot row is durable, so an eviction before it fires re-runs it.
+    await this.schedule(0, "gcDestroy", undefined, { idempotent: true });
     return { wiped: true };
   }
 
   /**
-   * Test-only inspection RPC. Returns whether META_KEY is still set —
-   * a quick proxy for "has wipe() run since startTask/startChat?".
-   * Cheap enough to leave in production (one storage.get); the
-   * alternative would be a separate test-only build target.
+   * One-shot teardown callback armed by wipe(). Runs the SDK's public
+   * `destroy()` from a scheduled callback rather than inline in the wipe
+   * RPC. This is what keeps callers clean AND avoids re-introducing the
+   * dropped-table error: destroy() sets `_destroyed`, and the SDK alarm
+   * loop guards `if (this._destroyed) return` immediately after the
+   * callback — so dropping cf_agents_schedules mid-teardown skips the
+   * post-callback one-shot cleanup that would otherwise throw on it.
+   * destroy() also writes the durable destroy-pending marker first, so a
+   * mid-teardown eviction resumes to completion on the next wake.
+   */
+  async gcDestroy(): Promise<void> {
+    await this.destroy();
+  }
+
+  /**
+   * Test-only inspection RPC. Returns whether META_KEY is still set.
+   * Note: wipe() defers the actual storage drop to the gcDestroy alarm,
+   * so META outlives wipe()'s return — assert the armed `gcDestroy`
+   * schedule (listSchedules) to check that wipe() ran.
    */
   async _testHasMeta(): Promise<boolean> {
     return (await this.ctx.storage.get<TaskMeta>(META_KEY)) != null;

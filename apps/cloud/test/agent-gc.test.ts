@@ -160,7 +160,11 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
 
     await stub.gcHeartbeat();
 
-    expect(await stub._testHasMeta()).toBe(false);
+    // wipe() now defers the storage drop to a one-shot gcDestroy alarm,
+    // so the synchronous signal that wipe ran is the armed gcDestroy
+    // schedule, not META absence.
+    const destroy = await stub.listSchedules({ callback: "gcDestroy" });
+    expect(destroy).toHaveLength(1);
   });
 
   it("queues a single one-shot gcOrphanWipe when the D1 row is missing", async () => {
@@ -197,7 +201,8 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
 
     await stub.gcOrphanWipe();
 
-    expect(await stub._testHasMeta()).toBe(false);
+    const destroy = await stub.listSchedules({ callback: "gcDestroy" });
+    expect(destroy).toHaveLength(1);
   });
 
   it("gcOrphanWipe skips wipe when the D1 row reappears", async () => {
