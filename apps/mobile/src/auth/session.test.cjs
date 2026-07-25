@@ -177,6 +177,12 @@ function loadSession({
           },
         };
       }
+      if (request === "../lib/task-reminder-notifications") {
+        return {
+          clearScheduledTaskReminders: async () =>
+            calls.push("reminders.clearLocal"),
+        };
+      }
       if (request === "../query-client") {
         return {
           queryClient: {

@@ -10,6 +10,7 @@ import {
   revokeRemotePushToken,
   revokePushTokenBeforeAccountSwitch,
 } from "../lib/push-token-registration";
+import { clearScheduledTaskReminders } from "../lib/task-reminder-notifications";
 import * as SecureStore from "../lib/secure-storage";
 import { queryClient } from "../query-client";
 import {
@@ -499,6 +500,9 @@ export async function clearLocalSessionData(): Promise<void> {
 }
 
 export async function signOutAndClearLocalSession(): Promise<void> {
+  // Fallback-scheduled local reminders would keep firing the previous
+  // account's task titles after sign-out — drop them first.
+  await clearScheduledTaskReminders().catch(() => undefined);
   // Hold a public-request pause across the handoff from remote revocation to
   // local replica cleanup. Otherwise the still-mounted offline runtime can
   // issue an unauthenticated retry after signOutSession clears the tokens but

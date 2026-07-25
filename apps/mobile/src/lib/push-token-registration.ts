@@ -114,6 +114,13 @@ async function isCurrentAccessSession(
   );
 }
 
+/** True when this install holds a live remote push claim. Remote push
+ * owns reminders then; local scheduling (local-task-reminders.ts) is
+ * the fallback channel for devices that cannot receive FCM. */
+export async function hasActivePushRegistration(): Promise<boolean> {
+  return (await readStoredPushRegistration()) !== null;
+}
+
 async function readStoredPushRegistration(): Promise<StoredPushRegistration | null> {
   const stored = await SecureStore.getItemAsync(LAST_PUSH_TOKEN_KEY);
   if (!stored) return null;

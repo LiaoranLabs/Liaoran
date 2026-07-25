@@ -2,11 +2,12 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { RuntimeLoadingOverlay } from "../components/runtime-loading-overlay";
 import { TabsFab } from "../components/tabs-fab";
-import { registerRemotePushToken } from "../lib/push-token-registration";
 import {
-  useTaskReminderCleanup,
-  useTaskReminderNotificationObserver,
-} from "../lib/task-reminder-notifications";
+  syncLocalTaskReminders,
+  useLocalTaskReminderScheduling,
+} from "../lib/local-task-reminders";
+import { registerRemotePushToken } from "../lib/push-token-registration";
+import { useTaskReminderNotificationObserver } from "../lib/task-reminder-notifications";
 import { useWsConnection } from "../lib/use-ws";
 import { bootOffline, stopOffline } from "./runtime";
 
@@ -58,13 +59,24 @@ function RealtimeBridge() {
 
 function TaskReminderBridge() {
   useTaskReminderNotificationObserver();
-  useTaskReminderCleanup();
+  // Local-scheduled reminders: the fallback for installs without a
+  // working remote push channel (no FCM — Chinese ROMs, unconfigured
+  // dev builds). Also subsumes the old legacy-cleanup pass: when push
+  // IS registered, the reconcile clears every local entry.
+  useLocalTaskReminderScheduling();
   return null;
 }
 
 function PushRegistrationBridge() {
   useEffect(() => {
-    void registerRemotePushToken().catch(() => undefined);
+    void registerRemotePushToken()
+      .catch(() => undefined)
+      .finally(() => {
+        // Ownership may have just flipped (registration succeeded →
+        // remote owns reminders; failed → local keeps them). Re-run
+        // the reconcile either way.
+        void syncLocalTaskReminders().catch(() => undefined);
+      });
   }, []);
   return null;
 }

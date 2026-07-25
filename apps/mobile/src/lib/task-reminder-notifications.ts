@@ -94,12 +94,6 @@ export async function clearScheduledTaskReminders(): Promise<void> {
   );
 }
 
-export function useTaskReminderCleanup(): void {
-  useEffect(() => {
-    void clearScheduledTaskReminders().catch(() => undefined);
-  }, []);
-}
-
 export function useTaskReminderNotificationObserver(): void {
   useEffect(() => {
     let subscription: { remove: () => void } | undefined;
