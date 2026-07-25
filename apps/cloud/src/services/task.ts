@@ -629,14 +629,32 @@ export async function updateTask(
         const previousDue = current.dueDate
           ? new Date(current.dueDate)
           : null;
-        const nextDue = nextDueFromRecurrence(parsed, previousDue, new Date());
-        if (nextDue) {
+        if (
+          actor === "agent" &&
+          previousDue &&
+          previousDue.getTime() > Date.now()
+        ) {
+          // Idempotent for agents: the occurrence isn't due yet, so it was
+          // already rolled — an agent retrying a done-mark, not realizing
+          // the first one already rolled the task (the result read like a
+          // no-op: status "next"→"next"). Park it back on the scheduled
+          // next occurrence WITHOUT advancing (would skip occurrences) or
+          // terminating (would kill the schedule). A human early-completion
+          // still advances — that's the else branch below.
           updates.status = "next";
-          updates.dueDate = nextDue.toISOString();
           updates.completedAt = null;
           updates.archivedAt = null;
+          // dueDate deliberately left untouched.
+        } else {
+          const nextDue = nextDueFromRecurrence(parsed, previousDue, new Date());
+          if (nextDue) {
+            updates.status = "next";
+            updates.dueDate = nextDue.toISOString();
+            updates.completedAt = null;
+            updates.archivedAt = null;
+          }
+          // nextDue === null → `until` reached; fall through to normal done.
         }
-        // nextDue === null → `until` reached; fall through to normal done.
       } catch {
         // Recurrence row is corrupt — let the normal done write stand
         // rather than fail the completion.

@@ -86,7 +86,7 @@ const Parameters = Type.Object({
   recurrence: Type.Optional(
     Type.Union([RecurrenceInput, Type.Null()], {
       description:
-        "Repeat schedule (null clears it). Completing the task advances dueDate by the rule and reopens it — combine with an agent assignee and a datetime dueDate for a recurring scheduled run.",
+        "Repeat schedule — set or change the rule. You CANNOT remove an existing recurrence: don't pass null to stop a repeat (that's the user's call — tell them to do it in the app). Completing a recurring task auto-advances its dueDate and reopens it, so never pass recurrence when marking one done.",
     }),
   ),
   projectId: Type.Optional(
@@ -220,15 +220,17 @@ export function createTaskUpdateTool(deps: ToolDeps) {
           // Marking a recurring task done means "roll to the next
           // occurrence" — updateTask's recurring bump does that only when
           // recurrence is left untouched. Agents routinely tack a stray
-          // `recurrence: null` onto a done-mark (task_view doesn't show
-          // them the recurrence, so they guess null), which both wipes
-          // the schedule AND suppresses the roll, permanently killing the
-          // task. Drop the clear here and let the roll happen. To
-          // genuinely stop a recurring task, clear recurrence in a
-          // non-done update.
-        } else {
-          patch.recurrence = null;
+          // `recurrence: null` onto a done-mark (task_view didn't used to
+          // show them the recurrence, so they guessed null), which both
+          // wipes the schedule AND suppresses the roll. Drop the clear
+          // and let the roll happen.
+        } else if (existing.recurrence != null) {
+          // Removing a repeat schedule is a destructive change the user
+          // must own — agents don't get to do it unilaterally (they can
+          // still set or change a rule). Refuse and route to the user.
+          return "Can't clear this task's recurrence — agents aren't allowed to remove a repeat schedule. If the user wants it stopped, ask them to do it in the app (or set a different recurrence rule instead).";
         }
+        // else: no existing recurrence → nothing to clear; skip silently.
       }
       if (args.assigneeId !== undefined) patch.assigneeId = args.assigneeId;
       if (args.projectId !== undefined) patch.projectId = args.projectId;
@@ -288,13 +290,27 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         }
       }
 
+      const updatedStatus = (updated as { status?: string }).status ?? "";
+      // A done-mark that came back "next" means updateTask's recurring
+      // bump rolled the task to its next occurrence. The raw change reads
+      // "status next→next" (a no-op), which makes agents retry and each
+      // retry advances the schedule — so spell out what happened.
+      let note: string | undefined;
+      if (args.status === "done" && updatedStatus === "next") {
+        const due = (updated as { dueDate?: string | Date | null }).dueDate;
+        const dueStr = due
+          ? new Date(due).toISOString()
+          : "its next occurrence";
+        note = `Done recorded. This is a recurring task, so completing it rolled the schedule forward — it's back in "next", now due ${dueStr}. That is the expected, successful outcome. Do NOT mark it done again.`;
+      }
+
       const changedFields = Object.keys(patch);
       const payload: TaskUpdateResult = {
         kind: "task_update",
         task: {
           id: taskId,
           title: (updated as { title?: string }).title ?? "",
-          status: (updated as { status?: string }).status ?? "",
+          status: updatedStatus,
         },
         changes: changedFields.map((field) => ({
           field,
@@ -306,6 +322,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
             formatTaskField(updated as Record<string, unknown>, field),
           ),
         })),
+        ...(note ? { note } : {}),
       };
       return payload;
     },

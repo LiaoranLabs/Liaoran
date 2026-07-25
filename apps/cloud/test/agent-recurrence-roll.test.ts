@@ -88,6 +88,52 @@ describe("recurrence continuity after execution runs", () => {
     expect(after.status).toBe("blocked");
   });
 
+  it("agent done-mark is idempotent once the task has already rolled", async () => {
+    const db = await createUserDb();
+    const task = await taskService.createTask(db, {
+      title: "hourly",
+      status: "next",
+      dueDate: PAST_DUE,
+      recurrence: { rule: "interval", intervalMinutes: 60, strategy: "fluid" },
+    });
+
+    // First done: due was in the past → rolls forward to a future due.
+    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "agent" });
+    const due1 = new Date(
+      ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
+    ).getTime();
+    expect(due1).toBeGreaterThan(Date.now());
+
+    // Agent retries the done-mark — must NOT advance the schedule again.
+    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "agent" });
+    const due2 = new Date(
+      ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
+    ).getTime();
+    expect(due2).toBe(due1);
+  });
+
+  it("human done-mark still advances an already-rolled recurring task", async () => {
+    const db = await createUserDb();
+    const task = await taskService.createTask(db, {
+      title: "hourly",
+      status: "next",
+      dueDate: PAST_DUE,
+      recurrence: { rule: "interval", intervalMinutes: 60, strategy: "fluid" },
+    });
+
+    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "human" });
+    const due1 = new Date(
+      ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
+    ).getTime();
+
+    // Human completing an already-rolled (future-due) occurrence still advances.
+    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "human" });
+    const due2 = new Date(
+      ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
+    ).getTime();
+    expect(due2).toBeGreaterThan(due1);
+  });
+
   it("never auto-completes a non-recurring task", async () => {
     const db = await createUserDb();
     const task = await taskService.createTask(db, {

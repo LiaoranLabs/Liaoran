@@ -25,10 +25,10 @@ async function run(
   db: UserDb,
   taskId: string,
   args: Record<string, unknown>,
-): Promise<void> {
+): Promise<unknown> {
   const tool = createTaskUpdateTool(makeDeps(db, taskId));
   // execute only reads `args`; the ToolExecutionOptions arg is unused.
-  await (tool.execute as (a: unknown, o: unknown) => Promise<unknown>)(
+  return (tool.execute as (a: unknown, o: unknown) => Promise<unknown>)(
     args,
     {},
   );
@@ -59,7 +59,7 @@ describe("task_update recurrence guard", () => {
     expect(new Date(after.dueDate!).getTime()).toBeGreaterThan(Date.now());
   });
 
-  it("still clears recurrence on a non-done update", async () => {
+  it("refuses to clear an existing recurrence (agents can't stop a repeat)", async () => {
     const { db } = await provisionTestUser();
     const task = await taskService.createTask(db, {
       title: "stop me",
@@ -68,11 +68,48 @@ describe("task_update recurrence guard", () => {
       recurrence: { rule: "daily", strategy: "fluid" },
     });
 
-    await run(db, task.id, { recurrence: null });
+    const result = await run(db, task.id, { recurrence: null });
+
+    expect(String(result)).toMatch(/recurrence/i);
+    const after = (await taskService.getTask(db, task.id)) as {
+      recurrence: { rule?: string } | null;
+    };
+    expect(after.recurrence).not.toBeNull(); // schedule preserved
+    expect(after.recurrence?.rule).toBe("daily");
+  });
+
+  it("tells the agent a done-mark rolled the recurring task", async () => {
+    const { db } = await provisionTestUser();
+    const task = await taskService.createTask(db, {
+      title: "hourly",
+      status: "next",
+      dueDate: new Date(Date.now() - 60 * 60 * 1000),
+      recurrence: { rule: "interval", intervalMinutes: 60, strategy: "fluid" },
+    });
+
+    const result = (await run(db, task.id, { status: "done" })) as {
+      note?: string;
+      task?: { status?: string };
+    };
+
+    // The result must explain the roll so the agent doesn't retry.
+    expect(result.note ?? "").toMatch(/recurring|next|rolled|again/i);
+    expect(result.task?.status).toBe("next");
+  });
+
+  it("still lets an agent set a recurrence rule", async () => {
+    const { db } = await provisionTestUser();
+    const task = await taskService.createTask(db, {
+      title: "make me repeat",
+      status: "next",
+      dueDate: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    await run(db, task.id, { recurrence: { rule: "weekly" } });
 
     const after = (await taskService.getTask(db, task.id)) as {
-      recurrence: unknown;
+      recurrence: { rule?: string } | null;
     };
-    expect(after.recurrence).toBeNull();
+    expect(after.recurrence?.rule).toBe("weekly");
   });
 });

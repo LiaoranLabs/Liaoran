@@ -103,6 +103,11 @@ export interface TaskUpdateResult {
     before: string;
     after: string;
   }>;
+  /** Outcome the raw before/after can't convey — e.g. a done-mark that
+   * rolled a recurring task forward (status reads "next"→"next", which
+   * otherwise looks like a no-op and makes agents retry). Rendered
+   * prominently so the caller understands what happened. */
+  note?: string;
 }
 
 export interface TaskCreateResult {
@@ -306,6 +311,7 @@ export function formatTaskUpdateText(r: TaskUpdateResult): string {
   );
   return [
     "# Task updated",
+    ...(r.note ? [`NOTE: ${r.note}`, ""] : []),
     `id: ${r.task.id}`,
     `title: ${r.task.title}`,
     `status: ${r.task.status}`,
