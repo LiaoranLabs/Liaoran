@@ -120,6 +120,10 @@ async function runSync(): Promise<void> {
         // body.
         title: entry.title,
         body: dueBody,
+        // iOS plays a sound only when the content asks for one (the
+        // foreground handler doesn't apply to a background-delivered
+        // scheduled reminder); Android takes its sound from the channel.
+        sound: "default",
         data: {
           // `type` drives tap-routing (getReminderUrl); `kind` +
           // taskId + dueTime make the entry reconcilable/clearable.

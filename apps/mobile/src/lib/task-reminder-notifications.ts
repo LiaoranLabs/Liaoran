@@ -45,6 +45,11 @@ export async function configureNotificationRuntime(
       description: "Task due date reminders",
       importance: notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
+      // Android reads the sound off the channel, not the notification.
+      // NOTE: channels are immutable after creation — a device that
+      // already made this channel silently keeps the old settings until
+      // reinstall (or a channel-id bump).
+      sound: "default",
     });
     notificationChannelConfigured = true;
   }
