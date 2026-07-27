@@ -35,6 +35,27 @@ const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
       sql.exec("DELETE FROM sync_ops WHERE entity = 'notifications'");
     },
   },
+  {
+    // The specialized Liaoran clarify flows were retired (41f36b16):
+    // gtd-task-triage / gtd-inbox runs can no longer be created, and
+    // the 'chat' kind never had a creator in the cloud rebuild. Any
+    // still-open row of those kinds is a revival vector — pending rows
+    // are claimable, discussion/awaiting_approval rows wake on a
+    // comment or approval — so close them the way run superseding does
+    // (status stopped + error + completedAt; GC then reclaims their
+    // DOs). Terminal rows stay untouched: they are history.
+    id: "0003_retire_legacy_run_kinds",
+    up(sql) {
+      sql.exec(
+        "UPDATE agent_tasks SET status = 'stopped', " +
+          "error = 'Run kind retired (Liaoran clarify flows removed)', " +
+          "completed_at = ? " +
+          "WHERE kind IN ('gtd-task-triage', 'gtd-inbox', 'chat') " +
+          "AND status IN ('pending', 'running', 'discussion', 'awaiting_approval')",
+        new Date().toISOString(),
+      );
+    },
+  },
 ];
 
 function hasTable(sql: SqlStorage, table: string): boolean {

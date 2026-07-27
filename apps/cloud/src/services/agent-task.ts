@@ -47,31 +47,17 @@ export async function claimNextTask(db: Db): Promise<{
       SELECT at.id FROM agent_tasks at
       LEFT JOIN tasks t ON t.id = at.task_id
       WHERE at.status = 'pending'
-        AND (
-          (
-            at.kind = 'execution'
-            AND at.task_id IS NOT NULL
-            AND at.task_id NOT IN (
-              SELECT task_id FROM agent_tasks WHERE status = 'running' AND task_id IS NOT NULL
-            )
-            AND t.status IN ('next', 'waiting')
-            AND t.assignee_id = at.agent_id
-          )
-          OR (
-            at.kind = 'gtd-task-triage'
-            AND at.task_id IS NOT NULL
-            AND t.deleted_at IS NULL
-          )
-          OR (
-            at.kind = 'chat'
-            AND at.task_id IS NOT NULL
-            AND t.deleted_at IS NULL
-          )
-          OR (
-            at.kind = 'gtd-inbox'
-            AND at.task_id IS NULL
-          )
+        -- Only execution runs queue for claim. The retired kinds
+        -- (gtd-task-triage / gtd-inbox / 'chat') can no longer be
+        -- created, and migration 0003 closed their leftover rows;
+        -- agent-chat runs start directly via startChat, never here.
+        AND at.kind = 'execution'
+        AND at.task_id IS NOT NULL
+        AND at.task_id NOT IN (
+          SELECT task_id FROM agent_tasks WHERE status = 'running' AND task_id IS NOT NULL
         )
+        AND t.status IN ('next', 'waiting')
+        AND t.assignee_id = at.agent_id
       ORDER BY at.created_at ASC
       LIMIT 1
     )

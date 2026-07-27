@@ -131,7 +131,8 @@ export interface TaskMeta {
   agentTaskId: string;
   /** GTD task this run is attached to, when any. */
   taskId: string | null;
-  /** kind from agent_tasks (gtd-task-triage, gtd-inbox, etc.). */
+  /** kind from agent_tasks ("execution" | "agent-chat"; legacy rows may
+   * carry retired kinds, which kindDef falls back to execution). */
   kind: string;
   /** Single user message that bootstraps the turn. */
   brief: string;

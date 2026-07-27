@@ -106,50 +106,6 @@ export const KIND_REGISTRY = {
         "Pick up the conversation from the latest user message.",
       ]),
   },
-  "gtd-task-triage": {
-    notifyOnQueue: true,
-    taskless: false,
-    resumeTasklessOnRestart: false,
-    parkOnQuestion: true,
-    defaultTitle: "Liaoran triage",
-    buildModeInstruction: (cardId) =>
-      `**Mode:** Liaoran task triage — this is an agent_task run against target task \`${cardId}\`, not a separate GTD meta task. Do not mark the target done and do not change its assignee; you are organizing, not executing. Read the target with \`task_view({ taskId: "${cardId}" })\`, load broader context with \`projects_list()\` and \`tasks_list({ view: "available" })\`, then apply triage via \`task_update({ taskId: "${cardId}", ... })\`. If intent is ambiguous, post one focused question via \`task_comment({ taskId: "${cardId}", text: ... })\` and stop. When triage is complete or waiting on the user, stop; the runner closes this run automatically.`,
-    buildResumePrompt: (taskPrompt) =>
-      join([
-        "You are continuing a previous Liaoran triage activity.",
-        "Your prior conversation has been restored.",
-        "",
-        "Here is the current task context and the latest user comment:",
-        taskPrompt,
-        "",
-        "Continue the GTD clarification/organization flow from the latest user comment.",
-        "Do not execute the target task or mark it done.",
-      ]),
-  },
-  "gtd-inbox": {
-    notifyOnQueue: true,
-    taskless: true,
-    resumeTasklessOnRestart: true,
-    parkOnQuestion: false,
-    defaultTitle: "Process my inbox",
-    buildModeInstruction: () =>
-      `**Mode:** Liaoran inbox triage run — this is an agent_task only, not a GTD task. There is no internal meta task to update or complete. Use \`tasks_list({status: "inbox"})\` to find captured items, then use explicit task IDs with \`task_view\`, \`task_update\`, and \`task_comment\`. For each inbox item decide and apply: actionable → next/waiting/someday/reference with contexts, priority, project/area when clear; ambiguous → ask one focused question on that specific task. When many independent items need the same treatment, fan out with \`delegate\` in waves — the delegate tool description states the per-wave limit; consolidate results, then issue the next wave. When no more inbox items can be clarified now, stop; the runner closes this run automatically.`,
-    buildResumePrompt: (taskPrompt) =>
-      join([
-        "You are continuing a previous Liaoran inbox triage run.",
-        "Your prior conversation has been restored.",
-        "",
-        "Current state of the system:",
-        taskPrompt,
-        "",
-        "Pick up where you left off. Use `tasks_list({status: \"inbox\"})`",
-        "to find any items still uncleared and continue applying your",
-        "inbox-clarify rules. When no more inbox items can be clarified,",
-        "stop; the runner closes this run automatically.",
-      ]),
-    buildSystemPrompt: (params) =>
-      `You are running GTD inbox clarification.\n\n**Run ID:** ${params.cardId}\n**Title:** ${params.cardTitle}\n${params.memoriesSection}\n${params.instruction}`,
-  },
 } as const satisfies Record<string, AgentRunKindDef>;
 
 /** Every registered run kind. */
