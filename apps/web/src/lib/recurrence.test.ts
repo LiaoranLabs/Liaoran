@@ -6,6 +6,17 @@ import { describe, expect, it } from "vitest";
 
 const now = new Date("2026-05-15T12:00:00Z");
 
+function localDateTime(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return [
+    date.getFullYear(),
+    pad(date.getMonth() + 1),
+    pad(date.getDate()),
+    pad(date.getHours()),
+    pad(date.getMinutes()),
+  ].join("-");
+}
+
 describe("nextDueFromRecurrence", () => {
   it("daily fluid advances from previousDue when previousDue is past", () => {
     const next = nextDueFromRecurrence(
@@ -202,14 +213,14 @@ describe("interval recurrence", () => {
   it("expands a sub-daily interval as one occurrence per day", () => {
     const out = expandRecurrenceInRange(
       { rule: "interval", intervalMinutes: 360, strategy: "fluid" },
-      new Date("2026-05-15T00:00:00Z"),
-      new Date("2026-05-17T23:00:00Z"),
+      new Date(2026, 4, 15, 0),
+      new Date(2026, 4, 17, 23),
     );
     // 6h cadence collapses to the first on-grid occurrence per day.
-    expect(out.map((d) => d.toISOString())).toEqual([
-      "2026-05-15T00:00:00.000Z",
-      "2026-05-16T00:00:00.000Z",
-      "2026-05-17T00:00:00.000Z",
+    expect(out.map(localDateTime)).toEqual([
+      "2026-05-15-00-00",
+      "2026-05-16-00-00",
+      "2026-05-17-00-00",
     ]);
   });
 
@@ -229,14 +240,14 @@ describe("interval recurrence", () => {
   it("keeps a sub-daily grid phase when it does not align to midnight", () => {
     const out = expandRecurrenceInRange(
       { rule: "interval", intervalMinutes: 420, strategy: "fluid" },
-      new Date("2026-05-15T05:00:00Z"),
-      new Date("2026-05-16T23:59:00Z"),
+      new Date(2026, 4, 15, 5),
+      new Date(2026, 4, 16, 23, 59),
     );
     // 7h grid anchored at 05:00: next-day first occurrence is 02:00
     // (05:00 + 3×7h), not a re-anchored midnight.
-    expect(out.map((d) => d.toISOString())).toEqual([
-      "2026-05-15T05:00:00.000Z",
-      "2026-05-16T02:00:00.000Z",
+    expect(out.map(localDateTime)).toEqual([
+      "2026-05-15-05-00",
+      "2026-05-16-02-00",
     ]);
   });
 });
