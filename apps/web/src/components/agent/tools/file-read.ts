@@ -135,10 +135,6 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
 }
 
 export const renderer: ToolRenderer = {
-  formatCommand: (a) => {
-    const path = typeof a.path === "string" ? a.path : "";
-    return path ? `read ${path}` : "read file";
-  },
   renderResult: (call, result) => {
     const path = call.args?.path;
     const offset = call.args?.offset;
@@ -182,5 +178,4 @@ export const renderer: ToolRenderer = {
       limit: typeof limit === "number" ? limit : undefined,
     });
   },
-  foldByDefault: true,
 };

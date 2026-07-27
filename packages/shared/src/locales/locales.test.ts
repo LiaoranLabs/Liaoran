@@ -21,8 +21,6 @@ test("Simplified Chinese product and persona copy uses the Chinese brand", () =>
     "inbox.sample.kicker",
     "inbox.sample.description",
     "inbox.sample.cleared",
-    "task.liaoran.diff.label",
-    "task.detail.liaoran.banner",
     "task.detail.liaoran.reviewReady",
     "liaoran.bell.empty",
   ] as const;
@@ -48,8 +46,6 @@ test("shared locales expose the agent review copy for web and mobile", () => {
 
     "了然已完成，请复核变更。",
   );
-  assert.equal(translate("en", "task.list.reviewReady"), "Review");
-  assert.equal(translate("zh-CN", "task.list.reviewReady"), "待复核");
   assert.equal(
     translate("en", "settings.mobile.chooseLanguage"),
     "Choose language",

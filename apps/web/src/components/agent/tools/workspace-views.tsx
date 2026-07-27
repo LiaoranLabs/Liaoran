@@ -82,7 +82,6 @@ export const listView: ToolRenderer = {
       />
     );
   },
-  foldByDefault: true,
 };
 
 export const findView: ToolRenderer = {
@@ -100,7 +99,6 @@ export const findView: ToolRenderer = {
       />
     );
   },
-  foldByDefault: true,
 };
 
 function BashResultView({ data }: { data: Data }) {
@@ -148,7 +146,6 @@ function BashResultView({ data }: { data: Data }) {
 }
 
 export const bashView: ToolRenderer = {
-  preserveFormatting: true,
   renderResult: (_call, result) => {
     const { data, error } = unwrap(result);
     if (error) return <ErrorLine error={error} />;
@@ -218,7 +215,6 @@ export const grepView: ToolRenderer = {
     if (!data) return null;
     return <GrepView data={data} />;
   },
-  foldByDefault: true,
 };
 
 export const deleteView: ToolRenderer = {
@@ -236,7 +232,6 @@ export const deleteView: ToolRenderer = {
       </div>
     );
   },
-  foldByDefault: true,
 };
 
 function FetchView({ data }: { data: Data }) {
@@ -296,7 +291,6 @@ export const fetchView: ToolRenderer = {
     if (!data) return null;
     return <FetchView data={data} />;
   },
-  foldByDefault: true,
 };
 
 export const attachView: ToolRenderer = {
@@ -327,5 +321,4 @@ export const attachView: ToolRenderer = {
       </div>
     );
   },
-  foldByDefault: true,
 };

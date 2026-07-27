@@ -15,27 +15,6 @@ import { localFirstClient } from "./local-first";
  * the same persisted state.
  */
 
-export async function ensureLabel(
-  name: string,
-  kind: "label" | "context",
-): Promise<Label> {
-  return ensureLocalLabel(localFirstClient, name, kind);
-}
-
-export async function attachLabelToTask(
-  taskId: string,
-  labelName: string,
-): Promise<void> {
-  await attachLocalLabelToTask(localFirstClient, taskId, labelName);
-}
-
-export async function detachLabelFromTask(
-  taskId: string,
-  labelName: string,
-): Promise<void> {
-  await detachLocalLabelFromTask(localFirstClient, taskId, labelName);
-}
-
 /**
  * Diff the existing label/context set against `nextNames`, enqueue the
  * SQL delta, and optimistically mirror the local task row.

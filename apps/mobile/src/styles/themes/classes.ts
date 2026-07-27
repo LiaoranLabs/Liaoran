@@ -1,5 +1,4 @@
 import type { TaskPriority, TaskStatus } from "@liaoran/shared";
-import type { TaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 
 export interface TokenClassNames {
   text: string;
@@ -145,16 +144,3 @@ export const TASK_STATUS_CLASSES = {
     border: "border-status-archived-border",
   },
 } as const satisfies Record<TaskStatus | "scheduled", TokenClassNames>;
-
-export const VARIANT_CLASSES = {
-  inbox: TASK_STATUS_CLASSES.inbox,
-  next: TASK_STATUS_CLASSES.next,
-  scheduled: TASK_STATUS_CLASSES.scheduled,
-  in_progress: TASK_STATUS_CLASSES.in_progress,
-  waiting: TASK_STATUS_CLASSES.waiting,
-  blocked: TASK_STATUS_CLASSES.blocked,
-  someday: TASK_STATUS_CLASSES.someday,
-  reference: TASK_STATUS_CLASSES.reference,
-  done: TASK_STATUS_CLASSES.done,
-  archived: TASK_STATUS_CLASSES.archived,
-} as const satisfies Record<TaskPillVariant, TokenClassNames>;

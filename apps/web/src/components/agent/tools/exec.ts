@@ -7,9 +7,6 @@ import { ExecResultView } from "./exec-result-view";
 import { getResultText, type ToolRenderer } from "./types";
 
 export const exec: ToolRenderer = {
-  preserveFormatting: true,
-  formatCommand: (args) =>
-    typeof args.command === "string" ? `$ ${args.command}` : "Run command",
   renderResult: (_call, result) => {
     const raw = getResultText(result);
     if (!raw) return null;

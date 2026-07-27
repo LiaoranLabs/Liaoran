@@ -2,10 +2,6 @@ import { FileContentView } from "@/components/agent/diff-view";
 import type { ToolRenderer } from "./types";
 
 export const renderer: ToolRenderer = {
-  formatCommand: (a) => {
-    const p = typeof a.path === "string" ? a.path : "";
-    return p ? `write ${p}` : "write file";
-  },
   renderResult: (call) => {
     const path = call.args?.path;
     const content = call.args?.content;
@@ -14,5 +10,4 @@ export const renderer: ToolRenderer = {
     }
     return null;
   },
-  foldByDefault: true,
 };

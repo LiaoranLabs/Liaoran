@@ -76,13 +76,6 @@ export const ENERGY_OPTIONS: EnergyOption[] = [
 
 export const sameStatuses = sameTaskStatuses;
 export const matchesStatus = matchesTaskStatus;
-export const matchesProjects = matchesTaskProjects;
-export const matchesPriority = matchesTaskPriority;
-export const matchesAssignees = matchesTaskAssignees;
-export const matchesEnergy = matchesTaskEnergy;
-export const matchesContexts = matchesTaskContexts;
-export const matchesLabels = matchesTaskLabels;
-export const matchesSearch = matchesTaskSearch;
 export const matchesAllFilters = matchesAllTaskFilters;
 export const isDefaultFilters = isDefaultMobileTaskFilters;
 export { isOverdueEligibleTask, projectIdsToCreateProject };

@@ -28,12 +28,6 @@ import {
   tasksList,
 } from "./gtd";
 
-export {
-  formatCommand,
-  getPureRenderer,
-  shouldFoldByDefault,
-} from "@liaoran/shared/agent/tool-format";
-
 const RENDERERS: Record<string, ToolRenderer> = {
   read: fileRead,
   write: fileWrite,
@@ -71,15 +65,4 @@ export function renderCustomResult(
   // memory, web_search, project_view) still renders sensibly.
   const raw = getResultText(result);
   return raw ? renderEnvelopeDetail(raw) : null;
-}
-
-export function getResultFormat(toolName?: string): {
-  colorizeLine?: (line: string) => React.ReactNode;
-  preserveFormatting?: boolean;
-} {
-  const r = get(toolName);
-  return {
-    colorizeLine: r?.colorizeLine,
-    preserveFormatting: r?.preserveFormatting,
-  };
 }

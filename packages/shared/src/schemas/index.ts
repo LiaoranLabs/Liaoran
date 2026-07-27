@@ -399,7 +399,7 @@ export type RevokePushTokenInput = z.infer<typeof RevokePushTokenInput>;
 //   agent_comment  → entityId = comments.id, payload has preview/title
 //   task_assigned  → entityId = tasks.id,    payload has task title
 //   mention        → entityId = comments.id, payload has preview/title
-//   task_reminder  → entityId = task_reminder:<source>:<taskId>:<triggerAt>
+//   task_reminder  → entityId = task_reminder:<source>:<taskId>
 //
 // `payload` is intentionally loose here — each emitter writes the
 // shape the bell row needs and the renderer reads what it knows.

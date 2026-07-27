@@ -213,13 +213,6 @@ export async function purchaseRevenueCatPackage(
   }
 }
 
-export async function restoreRevenueCatPurchases(
-  config: RevenueCatBillingConfigResponse,
-): Promise<void> {
-  const Purchases = await configureRevenueCat(config);
-  await Purchases.restorePurchases();
-}
-
 export async function presentRevenueCatCustomerCenter(
   config: RevenueCatBillingConfigResponse,
 ): Promise<void> {

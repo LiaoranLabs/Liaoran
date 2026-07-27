@@ -183,17 +183,6 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                       contentStyle: { backgroundColor: bg },
                     }}
                   />
-                  <Stack.Screen
-                    name="filter"
-                    options={{
-                      presentation: "formSheet",
-                      sheetAllowedDetents: [0.6, 1.0],
-                      sheetGrabberVisible: true,
-                      sheetCornerRadius: SHEET_CORNER_RADIUS,
-                      sheetExpandsWhenScrolledToEdge: true,
-                      contentStyle: { backgroundColor: bg },
-                    }}
-                  />
                 </Stack>
                 <ProtectedRuntimeMount />
               </LocalFirstProvider>
