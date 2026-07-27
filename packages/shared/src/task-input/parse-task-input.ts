@@ -394,17 +394,33 @@ function findDate(input: string, refDate: Date): Match | null {
   const all = [...primary, ...fallback];
   if (all.length === 0) return null;
   all.sort((a, b) => b.text.length - a.text.length);
-  const r = all[0];
+  // Resolve each candidate and drop the ones already in the past
+  // (forwardDate only nudges AMBIGUOUS phrases forward — explicit past
+  // references like "yesterday"/"上周五" still resolve behind refDate).
+  // A past due auto-attached to a new task is never what the user
+  // meant; leave the phrase as plain title text instead. Date-only
+  // phrases resolve to end-of-day first, so "today" stays valid all day.
+  let picked: { r: (typeof all)[number]; date: Date; hasTime: boolean } | null =
+    null;
+  for (const candidate of all) {
+    const candidateHasTime = candidate.start.isCertain("hour");
+    // Date-only canonical shape: the shared end-of-day sentinel (matches
+    // the picker chips). A local-midnight shape is indistinguishable from
+    // a deliberately picked 00:00 — and on the server the UTC-midnight
+    // check ate every 08:00 UTC+8 reminder.
+    const candidateDate = candidateHasTime
+      ? candidate.start.date()
+      : endOfDay(candidate.start.date());
+    if (candidateDate.getTime() <= refDate.getTime()) continue;
+    picked = { r: candidate, date: candidateDate, hasTime: candidateHasTime };
+    break;
+  }
+  if (!picked) return null;
+  const { r, date, hasTime: hasExplicitTime } = picked;
   let start = r.index;
   const end = r.index + r.text.length;
   const lead = DATE_LEAD_RE.exec(input.slice(0, start));
   if (lead) start = lead.index + lead[1].length;
-  const hasExplicitTime = r.start.isCertain("hour");
-  // Date-only canonical shape: the shared end-of-day sentinel (matches
-  // the picker chips). A local-midnight shape is indistinguishable from
-  // a deliberately picked 00:00 — and on the server the UTC-midnight
-  // check ate every 08:00 UTC+8 reminder.
-  const date = hasExplicitTime ? r.start.date() : endOfDay(r.start.date());
   return {
     start,
     end,

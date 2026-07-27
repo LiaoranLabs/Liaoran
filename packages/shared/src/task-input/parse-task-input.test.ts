@@ -466,3 +466,29 @@ describe("parseTaskInput — combined cases", () => {
     expect(out.dueDate).toBeNull();
   });
 });
+
+describe("parseTaskInput — past dates never auto-attach", () => {
+  it("drops an explicit past reference and keeps it in the title", () => {
+    const out = parseTaskInput("write minutes yesterday", { refDate: REF });
+    expect(out.dueDate).toBeNull();
+    expect(out.tokens).toEqual([]);
+    expect(out.title).toBe("write minutes yesterday");
+  });
+
+  it("drops a Chinese past reference", () => {
+    const out = parseTaskInput("补记 昨天", { refDate: REF });
+    expect(out.dueDate).toBeNull();
+    expect(out.title).toBe("补记 昨天");
+  });
+
+  it("keeps 'today' valid for the rest of the day (end-of-day sentinel)", () => {
+    const out = parseTaskInput("pay rent today", { refDate: REF });
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 19,
+      hour: 23,
+      minute: 59,
+    });
+  });
+});
