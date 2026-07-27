@@ -287,31 +287,6 @@ export function cleanFieldValue(v: string | null | undefined): string | null {
   return s && s !== "null" && s !== "undefined" ? s : null;
 }
 
-/**
- * Format one attachment as a single markdown-list line. Optional
- * `taskContext` annotates the line when one list mixes multiple tasks
- * (project_view). Hoisted from the cloud's attachments.ts so the
- * transcript format has exactly one implementation.
- */
-export function formatAttachmentLine(
-  att: AttachmentLite,
-  opts: { taskContext?: string } = {},
-): string {
-  const title =
-    att.title ||
-    (att.path ? att.path.slice(att.path.lastIndexOf("/") + 1) : "(untitled)");
-  const pathPart = att.path ? ` — \`${att.path}\`` : "";
-  const who =
-    att.source === "manual_upload"
-      ? "uploaded by user"
-      : att.agentName
-        ? `by ${att.agentName}`
-        : "by agent";
-  const when = att.createdAt ? ` · ${String(att.createdAt).slice(0, 10)}` : "";
-  const ctx = opts.taskContext ? ` [task: ${opts.taskContext}]` : "";
-  return `- ${title}${pathPart} — ${who}${when}${ctx}`;
-}
-
 // ── Sandbox exec (Task Workbench) ─────────────────────────
 export interface SandboxExecResult {
   kind: "sandbox";

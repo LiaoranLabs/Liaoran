@@ -9,7 +9,6 @@ import {
   updateAgent,
 } from "../src/services/agent";
 import {
-  getUserBotStatus,
   getUserNameAndBotStatus,
 } from "../src/services/comment";
 
@@ -63,8 +62,6 @@ describe("agent actors", () => {
         }),
       ]),
     );
-    await expect(getUserBotStatus(db, userId)).resolves.toEqual({ isBot: 0 });
-    await expect(getUserBotStatus(db, aiAgentId)).resolves.toEqual({ isBot: 1 });
     await expect(getUserNameAndBotStatus(db, userId)).resolves.toEqual({
       name: "Human Agent",
       isBot: 0,

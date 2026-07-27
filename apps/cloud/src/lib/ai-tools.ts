@@ -269,19 +269,3 @@ export async function getAllToolDefs(): Promise<ToolInfo[]> {
 export function getAllToolNames(): string[] {
   return TOOLS.map((t) => t.name);
 }
-
-/** Names of every tool in the listed categories. */
-export function getToolNamesByCategory(...categories: ToolCategory[]): string[] {
-  const set = new Set(categories);
-  return TOOLS.filter((t) => set.has(t.category)).map((t) => t.name);
-}
-
-/** Read-only subset of `getToolNamesByCategory` — drops mutating tools. */
-export function getReadOnlyToolNamesByCategory(
-  ...categories: ToolCategory[]
-): string[] {
-  const set = new Set(categories);
-  return TOOLS.filter((t) => set.has(t.category) && t.isReadOnly).map(
-    (t) => t.name,
-  );
-}

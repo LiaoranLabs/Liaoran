@@ -17,14 +17,6 @@ const TERMINAL_STATUSES = new Set<TaskStatus>(["done", "archived"]);
 
 export type TaskReminderSource = "dueDate";
 
-export interface ScheduledTaskReminder {
-  id: string;
-  taskId: string;
-  dueTime: string;
-  title?: string;
-  source?: TaskReminderSource;
-}
-
 export interface TaskReminderRequest {
   taskId: string;
   title: string;
@@ -36,11 +28,6 @@ export interface TaskReminderRequest {
    * (a midnight notification the "date-only never reminds humans"
    * rule forbids). */
   dispatchOnly?: boolean;
-}
-
-export interface TaskReminderPlan {
-  cancelIds: string[];
-  schedule: TaskReminderRequest[];
 }
 
 type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
@@ -135,48 +122,4 @@ export function buildTaskReminderRequests({
     });
   }
   return out;
-}
-
-export function buildTaskReminderPlan({
-  tasks,
-  scheduled,
-  now = new Date(),
-  sources = ["dueDate"],
-}: {
-  tasks: ReminderTask[];
-  scheduled: ScheduledTaskReminder[];
-  now?: Date;
-  sources?: TaskReminderSource[];
-}): TaskReminderPlan {
-  const desired = new Map<string, TaskReminderRequest>();
-  for (const task of tasks) {
-    for (const request of buildTaskReminderRequests({ task, now, sources })) {
-      desired.set(reminderKey(request.taskId, request.source), request);
-    }
-  }
-
-  const cancelIds: string[] = [];
-  const keptKeys = new Set<string>();
-
-  for (const reminder of scheduled) {
-    const key = reminderKey(reminder.taskId, reminder.source);
-    const request = desired.get(key);
-    const dueTime = request?.triggerAt.toISOString();
-    if (
-      !request ||
-      reminder.dueTime !== dueTime ||
-      reminder.title !== request.title ||
-      keptKeys.has(key)
-    ) {
-      cancelIds.push(reminder.id);
-      continue;
-    }
-    keptKeys.add(key);
-  }
-
-  const schedule = [...desired.values()].filter(
-    (request) => !keptKeys.has(reminderKey(request.taskId, request.source)),
-  );
-
-  return { cancelIds, schedule };
 }

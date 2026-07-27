@@ -53,7 +53,6 @@ export const BillingFeatureFlagsSchema = z.object({
   customAgents: z.boolean(),
   sandbox: z.boolean(),
 });
-export type BillingFeatureFlags = z.infer<typeof BillingFeatureFlagsSchema>;
 
 export const BillingUsageResponseSchema = z.object({
   entitlement: z.object({

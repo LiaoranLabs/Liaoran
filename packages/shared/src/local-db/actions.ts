@@ -754,23 +754,6 @@ async function unarchiveLocalSectionUnlocked(
   ]);
 }
 
-async function deleteLocalSectionUnlocked(
-  client: LocalFirstClient,
-  sectionId: string,
-): Promise<void> {
-  const taskIds = new Set(
-    client.db
-      .listEntityRows("tasks")
-      .filter((task) => task.sectionId === sectionId)
-      .map((task) => task.id),
-  );
-  const changes = relatedTaskDeletes(client, taskIds);
-  if (client.db.getEntityRow("sections", [sectionId])) {
-    changes.push(remove("sections", [sectionId]));
-  }
-  await enqueue(client, changes);
-}
-
 async function createLocalTaskUnlocked(
   client: LocalFirstClient,
   input: CreateLocalTaskInput,
@@ -824,27 +807,6 @@ async function deleteLocalTaskUnlocked(
     await enqueue(client, relatedTaskDeletes(client, new Set([taskId])));
   }
   return { ok: true, action: "deleted", ...(task ? { task } : {}) };
-}
-
-export function buildOptimisticComment(input: {
-  id: string;
-  taskId: string;
-  text: string;
-  userId: string;
-  author: OptimisticCommentAuthor;
-  agentTaskId?: string | null;
-}): CommentWithAuthor {
-  const now = new Date();
-  return {
-    id: input.id,
-    taskId: input.taskId,
-    userId: input.userId,
-    text: input.text,
-    agentTaskId: input.agentTaskId ?? null,
-    createdAt: now,
-    updatedAt: now,
-    author: input.author,
-  };
 }
 
 async function createLocalCommentUnlocked(
@@ -1121,7 +1083,6 @@ export const archiveLocalSection = serializedMutation(archiveLocalSectionUnlocke
 export const unarchiveLocalSection = serializedMutation(
   unarchiveLocalSectionUnlocked,
 );
-export const deleteLocalSection = serializedMutation(deleteLocalSectionUnlocked);
 export const createLocalTask = serializedMutation(createLocalTaskUnlocked);
 export const updateLocalTask = updateLocalTaskUnlocked;
 export const deleteLocalTask = serializedMutation(deleteLocalTaskUnlocked);

@@ -466,24 +466,6 @@ function isConfigured(
   return false;
 }
 
-export function listProviders(env?: ProviderEnv): ProviderInfo[] {
-  const binding = readAiProviderEnv(env);
-  if (!binding) return [];
-  const provider = providerMap.get(binding.provider);
-  if (!provider) return [];
-  const settings = providerSettingsFromEnv(binding);
-  return [
-    {
-      name: provider.name,
-      label: provider.label,
-      configured: isConfigured(provider, settings, env),
-      auth: provider.auth,
-      keyLabel: provider.keyLabel,
-      keyPlaceholder: provider.keyPlaceholder,
-    },
-  ];
-}
-
 // In-memory model-list cache. Workers reuse isolates across many
 // requests, so this absorbs the bursty model-dropdown traffic without
 // any persistent storage. TTL is short enough that a freshly-published

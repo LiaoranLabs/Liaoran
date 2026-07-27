@@ -9,14 +9,11 @@
  * round-trip safely.
  */
 
-import {
-  formatAttachmentLine,
-  type AttachmentLite,
-} from "@liaoran/shared/agent/tool-results";
+import { type AttachmentLite } from "@liaoran/shared/agent/tool-results";
 
 // Single source: the shared module owns the type and the line format
 // (the task_view payload and project_view output must match).
-export { formatAttachmentLine, type AttachmentLite };
+export { type AttachmentLite };
 
 export function readAttachments(raw: unknown): AttachmentLite[] {
   if (Array.isArray(raw)) return raw as AttachmentLite[];
@@ -29,28 +26,4 @@ export function readAttachments(raw: unknown): AttachmentLite[] {
     }
   }
   return [];
-}
-
-/**
- * Build an `## Attachments (N)` block (or empty string when there are
- * no attachments). Designed to append onto the markdown body of
- * task_view / project_view output.
- */
-export function formatAttachmentsBlock(
-  items: AttachmentLite[],
-  opts: {
-    /** Heading text override. Default: "Attachments". */
-    heading?: string;
-    /** Per-row task annotation (taskId or title) — keyed by attachment id. */
-    taskContextById?: Map<string, string>;
-  } = {},
-): string {
-  if (items.length === 0) return "";
-  const heading = opts.heading ?? "Attachments";
-  const lines: string[] = ["", `## ${heading} (${items.length})`];
-  for (const att of items) {
-    const ctx = att.id ? opts.taskContextById?.get(att.id) : undefined;
-    lines.push(formatAttachmentLine(att, { taskContext: ctx }));
-  }
-  return lines.join("\n");
 }

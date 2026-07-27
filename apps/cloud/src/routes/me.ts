@@ -2,8 +2,7 @@
  * Per-user realtime helpers, talking to the user's UserData DO.
  *
  * /ws upgrades a WebSocket to the user's UserData (DO Hibernation API
- * keeps idle connections cheap). /api/me/broadcast lets server-side
- * code (or the user themselves) push messages to all of the user's
+ * keeps idle connections cheap).
  * open WebSockets.
  */
 import { Hono } from "hono";
@@ -37,20 +36,4 @@ meRouter.get("/ws", async (c) => {
   const id = c.env.UserData.idFromName(user.id);
   const stub = c.env.UserData.get(id);
   return stub.fetch(new Request("http://user-data/connect", c.req.raw));
-});
-
-meRouter.post("/api/me/broadcast", async (c) => {
-  let user: Awaited<ReturnType<typeof getAuthedUser>>;
-  try {
-    user = await getAuthedUser(c.env, c.req.raw.headers);
-  } catch {
-    return c.json({ error: "auth required" }, 401);
-  }
-  const body = await c.req.text();
-  const id = c.env.UserData.idFromName(user.id);
-  const stub = c.env.UserData.get(id);
-  const res = await stub.fetch(
-    new Request("http://user-data/broadcast", { method: "POST", body }),
-  );
-  return res;
 });

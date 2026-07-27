@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   installCryptoPolyfill,
-  sha256Digest,
 } from "./crypto-polyfill.ts";
 
 const originalCryptoDescriptor = Object.getOwnPropertyDescriptor(
@@ -18,23 +17,6 @@ function restoreCrypto() {
   delete (globalThis as { crypto?: unknown }).crypto;
 }
 
-test("sha256Digest matches Web Crypto when subtle digest is unavailable", async () => {
-  const payload = new TextEncoder().encode("liaoran-sha256-fallback");
-  const expected = await globalThis.crypto.subtle.digest("SHA-256", payload);
-  Object.defineProperty(globalThis, "crypto", {
-    configurable: true,
-    value: {},
-  });
-
-  try {
-    assert.deepEqual(
-      new Uint8Array(await sha256Digest(payload)),
-      new Uint8Array(expected),
-    );
-  } finally {
-    restoreCrypto();
-  }
-});
 
 test("installCryptoPolyfill patches randomUUID and SHA-256 digest fallbacks", async () => {
   const bytes = new TextEncoder().encode("polyfill");

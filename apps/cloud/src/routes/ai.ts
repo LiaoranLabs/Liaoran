@@ -16,7 +16,6 @@ import { log } from "../lib/log";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
   listModels,
-  listProviders,
   readAiProviderDefault,
   requireDispatchBinding,
   serverConfiguredModel,
@@ -42,12 +41,6 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
 } as const;
 
 // --- Providers + models ---------------------------------------------
-
-aiRouter.get("/providers", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    return c.json(listProviders(c.env));
-  }),
-);
 
 // Public, frontend-safe view of the enforced AI_PROVIDER tuple — only
 // provider + model, never credentials.
@@ -75,23 +68,6 @@ aiRouter.get("/providers/:provider/models", (c) =>
   }),
 );
 
-aiRouter.post("/providers/:provider/test", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    const provider = c.req.param("provider");
-    const selected = requireDispatchBinding(c.env);
-    if (!selected.ok) return c.json(selected.body, selected.status);
-    if (selected.provider !== provider) {
-      return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
-    }
-    try {
-      const models = await listModels(provider, c.env);
-      return c.json({ ok: true, modelCount: models.length });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return c.json({ ok: false, error: message });
-    }
-  }),
-);
 
 // --- Test the server-selected model with a minimal LLM call --------
 

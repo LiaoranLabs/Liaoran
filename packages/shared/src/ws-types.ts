@@ -56,4 +56,3 @@ export type WsServerMessage =
   | { type: "sandbox.exec.chunk"; agentTaskId: string; stream: "stdout" | "stderr"; data: string }
   | { type: "sandbox.exec.done"; agentTaskId: string; exitCode: number | null };
 
-export type WsMessage = WsClientMessage | WsServerMessage;

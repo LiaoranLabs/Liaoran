@@ -92,14 +92,6 @@ export function installCryptoPolyfill(options: CryptoPolyfillOptions = {}) {
   }
 }
 
-export async function sha256Digest(data: BufferSource): Promise<ArrayBuffer> {
-  const cryptoApi = (globalThis as { crypto?: CryptoLike }).crypto;
-  if (typeof cryptoApi?.subtle?.digest === "function") {
-    return cryptoApi.subtle.digest("SHA-256", data);
-  }
-  return sha256ArrayBuffer(toUint8Array(data));
-}
-
 async function digestWithFallback(
   algorithm: string | { name: string },
   data: BufferSource,

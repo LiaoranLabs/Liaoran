@@ -188,50 +188,6 @@ export async function listActiveTasksForTask(
     );
 }
 
-export async function listActiveTasksForAgent(
-  db: Db,
-  agentId: string,
-): Promise<ActiveAgentTaskRow[]> {
-  return db
-    .select({
-      id: schema.agentTasks.id,
-      taskId: schema.agentTasks.taskId,
-      agentId: schema.agentTasks.agentId,
-      status: schema.agentTasks.status,
-    })
-    .from(schema.agentTasks)
-    .where(
-      and(
-        eq(schema.agentTasks.agentId, agentId),
-        inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
-        ne(schema.agentTasks.kind, "chat"),
-      ),
-    );
-}
-
-export async function getRunningTaskForTask(
-  db: Db,
-  taskId: string,
-): Promise<ActiveAgentTaskRow | null> {
-  const [agentTask] = await db
-    .select({
-      id: schema.agentTasks.id,
-      taskId: schema.agentTasks.taskId,
-      agentId: schema.agentTasks.agentId,
-      status: schema.agentTasks.status,
-    })
-    .from(schema.agentTasks)
-    .where(
-      and(
-        eq(schema.agentTasks.taskId, taskId),
-        eq(schema.agentTasks.status, RUNNING_TASK_STATUS),
-      ),
-    )
-    .limit(1);
-
-  return agentTask ?? null;
-}
-
 export async function listSubTasks(db: Db, parentTaskId: string) {
   return db
     .select()
@@ -345,7 +301,7 @@ export async function queueAgentTaskForTask(
 
   // Sweep stale pending agent-tasks for this task — any pending agent-task
   // whose agent is no longer the task's assignee can never be claimed
-  // (claimNextTask requires agent_id = task.assignee_id), so it would
+  // (claim requires agent_id = task.assignee_id), so it would
   // otherwise block the queue forever.
   if (task.assigneeId) {
     await db
@@ -439,97 +395,6 @@ export async function queueAgentTaskForTask(
   return { ok: true, taskId: agentTask.id };
 }
 
-export async function requeueAgentTaskForChat(
-  db: Db,
-  params: {
-    agentTaskId: string;
-    triggerCommentId?: string | null;
-  },
-): Promise<QueueAgentTaskResult> {
-  const [existingTask] = await db
-    .select({
-      id: schema.agentTasks.id,
-      agentId: schema.agentTasks.agentId,
-      taskId: schema.agentTasks.taskId,
-      kind: schema.agentTasks.kind,
-      status: schema.agentTasks.status,
-    })
-    .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, params.agentTaskId))
-    .limit(1);
-  if (!existingTask)
-    return fail(
-      "task_not_found",
-      `Agent task not found: ${params.agentTaskId}`,
-    );
-  if (
-    existingTask.status === "pending" ||
-    existingTask.status === RUNNING_TASK_STATUS
-  ) {
-    return fail("task_has_active_task", "This activity is already active.");
-  }
-  if (!existingTask.taskId) {
-    return fail("task_not_found", "This activity is not attached to a task.");
-  }
-
-  // Source queried users; cloud uses runnable agents.
-  const agentFailure = await requireRunnableAgent(db, existingTask.agentId);
-  if (agentFailure) return agentFailure;
-
-  const [task] = await db
-    .select({ id: schema.tasks.id, deletedAt: schema.tasks.deletedAt })
-    .from(schema.tasks)
-    .where(eq(schema.tasks.id, existingTask.taskId))
-    .limit(1);
-  if (!task || task.deletedAt)
-    return fail("task_not_found", `Task not found: ${existingTask.taskId}`);
-
-  const activeFailure = await failIfTaskHasActiveTask(db, existingTask.taskId);
-  if (activeFailure) return activeFailure;
-
-  // Historical triage rows requeue as plain chat too — the dedicated
-  // clarify flow is retired; user-defined trigger automations replace it.
-  const nextKind = "chat";
-  const now = new Date().toISOString();
-  const [agentTask] = await db
-    .update(schema.agentTasks)
-    .set({
-      kind: nextKind,
-      status: "pending",
-      triggerCommentId: params.triggerCommentId ?? null,
-      resumeFromTaskId: existingTask.id,
-      startedAt: now,
-      completedAt: null,
-      error: null,
-    })
-    .where(eq(schema.agentTasks.id, existingTask.id))
-    .returning({ id: schema.agentTasks.id });
-
-  if (!agentTask) {
-    return fail("task_not_found", "Failed to requeue agent task.");
-  }
-
-  // Dispatch is handled by the run-driver layer (rewriting).
-  return { ok: true, taskId: agentTask.id };
-}
-
-export async function explainQueueAgentTaskForTask(
-  db: Db,
-  params: {
-    taskId: string;
-    agentId: string;
-  },
-): Promise<QueueAgentTaskResult> {
-  const [task] = await db
-    .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
-    .from(schema.tasks)
-    .where(eq(schema.tasks.id, params.taskId))
-    .limit(1);
-  if (!task) return fail("task_not_found", `Task not found: ${params.taskId}`);
-
-  return evaluateQueueGates(db, { task, agentId: params.agentId });
-}
-
 export async function abortActiveTasksForTask(
   db: Db,
   params: {
@@ -564,111 +429,4 @@ export async function abortActiveTasksForTask(
     );
 
   return activeTasks;
-}
-
-/**
- * Mark any pending agent_tasks older than `maxAgeMs` as failed. Rescues rows
- * orphaned by server restarts, agent re-assignment races, or eviction bugs so
- * they don't linger in the UI as "queued" forever.
- */
-export async function expirePendingTasksOlderThan(
-  db: Db,
-  maxAgeMs: number,
-): Promise<number> {
-  const cutoffIso = new Date(Date.now() - maxAgeMs).toISOString();
-  const expired = await db
-    .update(schema.agentTasks)
-    .set({
-      status: "failed",
-      error: `Pending task expired (stuck > ${Math.round(maxAgeMs / 60_000)} min)`,
-      completedAt: new Date().toISOString(),
-    })
-    .where(
-      and(
-        eq(schema.agentTasks.status, "pending"),
-        lt(schema.agentTasks.createdAt, cutoffIso),
-      ),
-    )
-    .returning({ id: schema.agentTasks.id });
-  return expired.length;
-}
-
-export async function syncParentTaskStatus(
-  db: Db,
-  parentTaskId: string,
-): Promise<void> {
-  const [parent] = await db
-    .select()
-    .from(schema.tasks)
-    .where(eq(schema.tasks.id, parentTaskId))
-    .limit(1);
-  if (!parent || parent.status === "done" || parent.status === "archived") {
-    return;
-  }
-
-  const children = await listSubTasks(db, parentTaskId);
-  if (children.length === 0) return;
-
-  const blockedChild = children.find(
-    (child: typeof schema.tasks.$inferSelect) => child.status === "blocked",
-  );
-  if (blockedChild) {
-    const blockerReason = buildExecutionBlockedReason(blockedChild.title);
-    await runEntityWrite(db, {
-      entity: "tasks",
-      statement: db
-        .update(schema.tasks)
-        .set({
-          status: "blocked",
-          blockerReason,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(schema.tasks.id, parentTaskId))
-        .returning({ id: schema.tasks.id }),
-    });
-    return;
-  }
-
-  const hasActiveChildren = children.some(
-    (child: typeof schema.tasks.$inferSelect) =>
-      child.status === "next" || child.status === "in_progress",
-  );
-  if (hasActiveChildren) {
-    await runEntityWrite(db, {
-      entity: "tasks",
-      statement: db
-        .update(schema.tasks)
-        .set({
-          status: "in_progress",
-          blockerReason: isExecutionDerivedBlockerReason(parent.blockerReason)
-            ? null
-            : parent.blockerReason,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(schema.tasks.id, parentTaskId))
-        .returning({ id: schema.tasks.id }),
-    });
-    return;
-  }
-
-  const allChildrenClosed = children.every(
-    (child: typeof schema.tasks.$inferSelect) =>
-      child.status === "done" || child.status === "archived",
-  );
-  if (allChildrenClosed) {
-    await runEntityWrite(db, {
-      entity: "tasks",
-      statement: db
-        .update(schema.tasks)
-        .set({
-          status: "next",
-          blockerReason: isExecutionDerivedBlockerReason(parent.blockerReason)
-            ? null
-            : parent.blockerReason,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(schema.tasks.id, parentTaskId))
-        .returning({ id: schema.tasks.id }),
-    });
-  }
 }

@@ -1,6 +1,5 @@
 import { WEB_THEME_VARS } from "./web-theme-vars.ts";
 
-export { WEB_THEME_VARS } from "./web-theme-vars.ts";
 
 /**
  * Shared named theme registry for web and mobile.

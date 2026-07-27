@@ -9,23 +9,6 @@ import * as schema from "../db/user/schema";
 
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
-export async function countUnreviewedTasks(db: Db): Promise<number> {
-  const rows = (await db
-    .select({ count: sql<number>`count(*)`.as("count") })
-    .from(schema.tasks)
-    .where(
-      and(
-        sql`${schema.tasks.agentLastRunId} IS NOT NULL`,
-        or(
-          isNull(schema.tasks.agentReviewedAt),
-          gt(schema.tasks.agentLastTouchedAt, schema.tasks.agentReviewedAt),
-        ),
-        isNull(schema.tasks.deletedAt),
-      ),
-    )) as Array<{ count: number }>;
-  return Number(rows[0]?.count ?? 0) || 0;
-}
-
 export async function ackAgentReview(
   db: Db,
   taskId: string,

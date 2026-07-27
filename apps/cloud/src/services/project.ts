@@ -59,16 +59,3 @@ export async function getProject(db: Db, projectId: string) {
   if (!project) return null;
   return { ...project, role: "admin" as const };
 }
-
-export async function getProjectPmAgentId(
-  db: Db,
-  projectId: string,
-): Promise<string | null> {
-  const [project] = (await db
-    .select({ pmAgentId: schema.projects.pmAgentId })
-    .from(schema.projects)
-    .where(eq(schema.projects.id, projectId))) as Array<{
-    pmAgentId: string | null;
-  }>;
-  return project?.pmAgentId ?? null;
-}

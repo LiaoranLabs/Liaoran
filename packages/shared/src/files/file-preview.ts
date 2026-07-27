@@ -58,10 +58,6 @@ export function filePreviewExt(path: string): string {
   return name.slice(dot + 1).toLowerCase();
 }
 
-export function isMarkdownPreviewPath(path: string): boolean {
-  return MARKDOWN_EXTS.has(filePreviewExt(path));
-}
-
 export function isLikelyTextPreview(
   mimeType: string | null | undefined,
   path: string,

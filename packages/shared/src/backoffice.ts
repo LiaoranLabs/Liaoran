@@ -52,7 +52,6 @@ export const BackofficeUserSummarySchema = z
     updatedAt: z.string(),
   })
   .strict();
-export type BackofficeUserSummary = z.infer<typeof BackofficeUserSummarySchema>;
 
 export const BackofficeUsageSnapshotSchema = z.object({
   periodStart: z.string().nullable(),

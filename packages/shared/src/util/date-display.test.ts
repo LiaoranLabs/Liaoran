@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import {
   formatDateFieldValue,
   formatDatePickerChip,
-  formatDatePickerRowValue,
   formatTaskDatePickerChip,
   formatTaskDatePickerTime,
 } from "./date-display.ts";
@@ -32,16 +31,6 @@ describe("date-display", () => {
     assert.equal(label, "2026-05-29");
   });
 
-  it("includes fixed date and time in the row value", () => {
-    const label = formatDatePickerRowValue(
-      new Date(2026, 4, 29, 9, 30),
-      "zh-CN",
-      NOW,
-    );
-
-    assert.equal(label, "2026-05-29 · 09:30");
-    assert.doesNotMatch(label, /Fri|May|AM|PM/);
-  });
 
   it("formats time only with two-digit minutes", () => {
     assert.match(

@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 
 import {
   CreateAgentInput,
-  CreateProjectAgentInput,
   ProviderSchema,
   UpdateAgentInput,
 } from "./index.ts";
@@ -29,18 +28,6 @@ describe("AI provider schemas", () => {
         provider: "openai",
         model: "gpt-test",
         ollamaBaseUrl: "http://localhost:11434",
-      }).success,
-      false,
-    );
-    assert.equal(
-      CreateProjectAgentInput.safeParse({
-        name: "Project Agent",
-        persona: "manager",
-        provider: "openai",
-        model: "gpt-test",
-        ollamaBaseUrl: "http://localhost:11434",
-        systemPrompt: "Manage",
-        tools: [],
       }).success,
       false,
     );

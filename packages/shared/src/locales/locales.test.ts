@@ -13,8 +13,6 @@ test("shared locales expose localized brand names", () => {
 
 test("Simplified Chinese product and persona copy uses the Chinese brand", () => {
   const keys = [
-    "auth.signInTitle",
-    "auth.signUpTitle",
     "login.logoAlt",
     "login.title",
     "inbox.empty.description",

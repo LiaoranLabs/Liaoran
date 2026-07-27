@@ -72,12 +72,6 @@ export async function requireBackofficeAdmin(
   };
 }
 
-export async function assertUserCanReceiveNewAccessToken(
-  _controlDb: D1Database,
-  _userId: string,
-): Promise<void> {
-}
-
 export async function assertBetterAuthNewSessionIsEnabled(
   _controlDb: D1Database,
   _userId: string,

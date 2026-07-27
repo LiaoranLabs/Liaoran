@@ -2,17 +2,6 @@ import { z } from "zod";
 
 // === Enums ===
 
-export const ActionType = z.enum([
-  "task.create",
-  "task.update",
-  "task.move",
-  "task.delete",
-  "comment.create",
-  "member.add",
-  "member.remove",
-]);
-export type ActionType = z.infer<typeof ActionType>;
-
 // === GTD core schemas ===
 
 export const ProjectStatus = z.enum([
@@ -25,7 +14,6 @@ export const ProjectStatus = z.enum([
   // the row as gone, the pair makes the intent unambiguous in audits.
   "delete",
 ]);
-export type ProjectStatus = z.infer<typeof ProjectStatus>;
 
 export const TaskStatus = z.enum([
   "inbox",
@@ -98,7 +86,6 @@ export const TaskAttachmentSchema = z.object({
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
 });
-export type TaskAttachment = z.infer<typeof TaskAttachmentSchema>;
 
 /**
  * Automation trigger condition: every present field must match the
@@ -229,7 +216,6 @@ export const TaskQuerySort = z.enum([
   "due-desc",
   "updated-desc",
 ]);
-export type TaskQuerySort = z.infer<typeof TaskQuerySort>;
 
 export const TaskQueryInput = z.object({
   search: z.string().optional(),
@@ -252,22 +238,6 @@ export type TaskQueryInput = z.infer<typeof TaskQueryInput>;
 
 // === Entity Schemas ===
 
-export const UserSchema = z.object({
-  id: z.string(),
-  email: z.string().email(),
-  name: z.string().min(1).max(255),
-  emailVerified: z.boolean(),
-  image: z.string().nullable(),
-  avatarUrl: z.string().nullable(),
-  isAdmin: z.boolean(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-});
-export type User = z.infer<typeof UserSchema>;
-
-export const UserPublicSchema = UserSchema.omit({ emailVerified: true });
-export type UserPublic = z.infer<typeof UserPublicSchema>;
-
 export const ProjectSchema = z.object({
   id: z.string(),
   name: z.string().min(1).max(255),
@@ -286,50 +256,6 @@ export const ProjectSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type Project = z.infer<typeof ProjectSchema>;
-
-export const AppSettingsSchema = z.object({
-  sandboxEnabled: z.boolean(),
-});
-export type AppSettings = z.infer<typeof AppSettingsSchema>;
-
-export const UpdateAppSettingsInput = AppSettingsSchema;
-
-// R2 prefix used as the project workspace location — drives the agent's
-// `Workspace` r2Prefix at run time. Lowercase letters/digits/dashes/dots,
-// slash-separated segments, no leading/trailing slash, no `..`. Read
-// schemas keep `path` loose because legacy rows may hold filesystem paths
-// from before the cloud rebuild — the agent ignores those at run time.
-export const R2WorkspacePrefix = z
-  .string()
-  .min(1)
-  .max(512)
-  .regex(
-    /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9._-]+)*$/,
-    "must be lowercase letters, digits, dots, dashes, slash-separated",
-  )
-  .refine((v) => !v.split("/").includes(".."), "must not contain ..");
-
-export const ProjectWorkspaceSchema = z.object({
-  id: z.string().uuid(),
-  projectId: z.string().uuid(),
-  name: z.string().min(1).max(255),
-  path: z.string().min(1),
-  isDefault: z.boolean(),
-  createdAt: z.coerce.date(),
-});
-export type ProjectWorkspace = z.infer<typeof ProjectWorkspaceSchema>;
-
-export const CreateProjectWorkspaceInput = z.object({
-  name: z.string().min(1).max(255),
-  path: R2WorkspacePrefix,
-  isDefault: z.boolean().optional(),
-});
-
-export const UpdateProjectWorkspaceInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  path: R2WorkspacePrefix.optional(),
-  isDefault: z.boolean().optional(),
-});
 
 export const CommentSchema = z.object({
   id: z.string().uuid(),
@@ -354,15 +280,6 @@ export const CommentWithAuthorSchema = CommentSchema.extend({
   author: CommentAuthorSchema.nullable(),
 });
 export type CommentWithAuthor = z.infer<typeof CommentWithAuthorSchema>;
-
-export const NotificationKindSchema = z.enum([
-  "agent_run",
-  "agent_comment",
-  "task_assigned",
-  "mention",
-  "task_reminder",
-]);
-export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
 export const PushPlatformSchema = z.enum(["ios", "android"]);
 export type PushPlatform = z.infer<typeof PushPlatformSchema>;
@@ -416,16 +333,6 @@ export const NotificationSchema = z.object({
 });
 export type Notification = z.infer<typeof NotificationSchema>;
 
-export const ActionSchema = z.object({
-  id: z.string().uuid(),
-  taskId: z.string().uuid(),
-  userId: z.string(),
-  type: ActionType,
-  data: z.record(z.string(), z.unknown()).nullable(),
-  createdAt: z.coerce.date(),
-});
-export type Action = z.infer<typeof ActionSchema>;
-
 // === AI Agent Schemas ===
 
 // Single source of truth for accepted providers across BotConfig +
@@ -443,10 +350,8 @@ export const PROVIDER_VALUES = [
   "workers-ai",
 ] as const;
 export const ProviderSchema = z.enum(PROVIDER_VALUES);
-export type Provider = z.infer<typeof ProviderSchema>;
 
 export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "high"]);
-export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
 export const BotConfigSchema = z.object({
   // Provider/model are projected from the server's AI_PROVIDER config.
@@ -461,32 +366,6 @@ export const BotConfigSchema = z.object({
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
-
-export const AgentTaskSchema = z.object({
-  id: z.string().uuid(),
-  agentId: z.string(),
-  taskId: z.string().uuid(),
-  status: z.enum([
-    "pending",
-    "running",
-    "discussion",
-    "awaiting_approval",
-    "completed",
-    "failed",
-    "stopped",
-  ]),
-  error: z.string().nullable(),
-  startedAt: z.coerce.date().nullable(),
-  completedAt: z.coerce.date().nullable(),
-  totalInputTokens: z.number().nullable().optional(),
-  totalOutputTokens: z.number().nullable().optional(),
-  totalCacheReadTokens: z.number().nullable().optional(),
-  totalCost: z.number().nullable().optional(),
-  turnCount: z.number().nullable().optional(),
-  resumeFromTaskId: z.string().nullable().optional(),
-  createdAt: z.coerce.date(),
-});
-export type AgentTask = z.infer<typeof AgentTaskSchema>;
 
 export const CreateAgentInput = z.object({
   name: z.string().min(1).max(255),
@@ -511,27 +390,3 @@ export const UpdateAgentInput = z.object({
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 
-export const RunAgentInput = z.object({
-  taskId: z.string().uuid(),
-});
-
-export const CreateProjectAgentInput = z.object({
-  name: z.string().min(1).max(255),
-  persona: z.string().min(1),
-  provider: z.never().optional(),
-  model: z.never().optional(),
-  systemPrompt: z.string(),
-  tools: z.array(z.string()),
-  thinkingLevel: z.enum(["off", "minimal", "low", "medium", "high"]).optional(),
-  ollamaBaseUrl: z.never().optional(),
-});
-
-
-export {
-  MemoryTypeSchema,
-  AgentMemorySchema,
-  AgentMemoryIndexEntry,
-  CreateMemoryInput,
-  UpdateMemoryInput,
-} from "./memory.ts";
-export type { MemoryType, AgentMemory } from "./memory.ts";

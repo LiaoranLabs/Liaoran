@@ -2,7 +2,6 @@ import type { UserData } from "../user-data";
 import type { EntitySqlOperation } from "../sync/user-data";
 import { instrumentUserDataManager } from "./sql-log";
 
-export type LocationHint = "apac" | "wnam" | "enam" | "weur" | "eeur" | "oc";
 
 export interface UserDataManager {
   query(

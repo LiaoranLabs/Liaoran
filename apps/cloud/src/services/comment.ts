@@ -83,35 +83,6 @@ export async function createComment(db: Db, params: CreateCommentParams) {
   }
 }
 
-export async function getTaskMembersForNotification(db: Db, taskId: string) {
-  return db
-    .select()
-    .from(schema.taskMembers)
-    .where(eq(schema.taskMembers.taskId, taskId));
-}
-
-/**
- * Apps/server resolved isBot via users.isBot. In cloud, runnable AI
- * agents have bot_config JSON; human agents live in the same table with
- * bot_config=NULL.
- */
-export async function getUserBotStatus(db: Db, userId: string) {
-  const [agent] = await db
-    .select({ botConfig: schema.agents.botConfig })
-    .from(schema.agents)
-    .where(eq(schema.agents.id, userId))
-    .limit(1);
-  return agentIsRunnable(agent?.botConfig)
-    ? { isBot: 1 as const }
-    : { isBot: 0 as const };
-}
-
-export async function getProjectPmAgent(db: Db, projectId: string) {
-  const { getProjectPmAgentId } = await import("./project");
-  const pmAgentId = await getProjectPmAgentId(db, projectId);
-  return pmAgentId ? { pmAgentId } : null;
-}
-
 export async function getComment(db: Db, commentId: string) {
   const [comment] = await db
     .select()
@@ -140,59 +111,6 @@ export async function getCommentByAuthor(
       ),
     );
   return comment ?? null;
-}
-
-export async function updateComment(
-  db: Db,
-  commentId: string,
-  updates: Record<string, unknown>,
-) {
-  const nextId = updates.id;
-  const [updated] = await runEntityWrite(db, {
-    entity: "comments",
-    statement: db
-      .update(schema.comments)
-      .set({ ...updates, updatedAt: sqliteNow() })
-      .where(eq(schema.comments.id, commentId))
-      .returning(),
-    previousKeys:
-      typeof nextId === "string" && nextId !== commentId
-        ? [[commentId]]
-        : undefined,
-  });
-  return updated ?? null;
-}
-
-export async function deleteComment(db: Db, commentId: string) {
-  await runEntityWrite(db, {
-    entity: "comments",
-    statement: db
-      .delete(schema.comments)
-      .where(eq(schema.comments.id, commentId))
-      .returning({ id: schema.comments.id }),
-  });
-}
-
-/** Get injected comments for steering (used by runner). */
-export async function getNewCommentsAfter(
-  db: Db,
-  taskId: string,
-  after: string,
-) {
-  return db
-    .select({
-      id: schema.comments.id,
-      text: schema.comments.text,
-      userId: schema.comments.userId,
-      createdAt: schema.comments.createdAt,
-    })
-    .from(schema.comments)
-    .where(
-      and(
-        eq(schema.comments.taskId, taskId),
-        gt(schema.comments.createdAt, after),
-      ),
-    );
 }
 
 /**

@@ -37,22 +37,6 @@ export function formatTaskDatePickerTime(
 }
 
 /**
- * Row value with date and optional time: e.g. `2026-05-03 · 09:30`.
- * Used by mobile.
- */
-export function formatDatePickerRowValue(
-  d: Date,
-  locale: DateDisplayLocale,
-  now: Date = new Date(),
-): string {
-  void locale;
-  void now;
-  const datePart = formatLocalDate(d);
-  if (isEndOfDay(d)) return datePart;
-  return `${datePart} · ${formatTaskDatePickerTime(d, locale)}`;
-}
-
-/**
  * Compact due chip: e.g. `2026-05-03 09:00`. Used by web.
  */
 export function formatDatePickerChip(

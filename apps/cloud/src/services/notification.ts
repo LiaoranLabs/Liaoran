@@ -287,7 +287,3 @@ export async function dismissAll(db: Db): Promise<void> {
     .where(isNull(schema.notifications.dismissedAt));
 }
 
-// ── clarify helpers ──────────────────────────────────────
-// Every gtd-* agent_task gets one Clarify notification whose payload
-// shadows the run's lifecycle. Updates happen at the same call sites
-// that flip agent_tasks.status, so the bell never needs to JOIN.

@@ -1,5 +1,4 @@
 export const POSITION_GAP = 65536;
-export const POSITION_MIN = 0;
 // Step used when placing before the first element. Linear (not halving —
 // halving toward zero underflows the float to 0 after ~1100 consecutive
 // top placements, collapsing the scope's order into ties) and small

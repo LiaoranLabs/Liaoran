@@ -300,7 +300,3 @@ export function formatCommand(entry: AgentStepLog): string {
   }
   return parts.length > 0 ? parts.join(" ") : "(no args)";
 }
-
-export function shouldFoldByDefault(toolName?: string): boolean {
-  return getPureRenderer(toolName)?.foldByDefault ?? false;
-}

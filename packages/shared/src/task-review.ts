@@ -33,7 +33,6 @@ export const ACTIVE_AGENT_TASK_STATUSES = [
   "discussion",
   "awaiting_approval",
 ] as const;
-export type ActiveAgentTaskStatus = (typeof ACTIVE_AGENT_TASK_STATUSES)[number];
 
 /** Every status an agent_task row can hold. */
 export type AgentTaskStatus = (typeof AGENT_TASK_STATUSES)[number];

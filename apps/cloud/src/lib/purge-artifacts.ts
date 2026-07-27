@@ -76,64 +76,6 @@ async function wipeAgentTaskDOsInBatches(
 }
 
 /**
- * Cascade-delete a project's runtime state. Workspace files under
- * `the project's workspace directory` survive in the user's UserWorkspace per
- * the unified-disk model; they become invisible to the UI but remain
- * accessible to agents that know the path. The agent_task GC cleans
- * up its own DO sqlite separately.
- *
- * Caller still has to db.delete the project row afterwards; the FK
- * cascade handles the rest of D1.
- */
-export async function purgeProjectArtifacts(
-  env: ArtifactsEnv,
-  db: Db,
-  projectId: string,
-): Promise<void> {
-  // 1) DO sqlite + per-task scratch R2 — fan out wipe over every
-  //    agent_task whose target task lives in this project.
-  const agentTaskRows = (await db
-    .select({ id: schema.agentTasks.id })
-    .from(schema.agentTasks)
-    .innerJoin(schema.tasks, eq(schema.agentTasks.taskId, schema.tasks.id))
-    .where(eq(schema.tasks.projectId, projectId))) as Array<{ id: string }>;
-
-  // D1 cleanup of the agent_tasks rows themselves rides the
-  // tasks → projects FK cascade fired by the caller's project delete,
-  // so chunking is purely about not flooding the Worker's subrequest
-  // budget with a single Promise.all over hundreds of stubs.
-  await wipeAgentTaskDOsInBatches(
-    env,
-    agentTaskRows.map((r) => r.id),
-  );
-
-  // 2) Legacy / defense-in-depth — projects created before the
-  //    unified-disk model wrote `path` into project_workspaces and the
-  //    agent bound a transient Workspace there. Workspace files now
-  //    survive in the user's UserWorkspace; this loop purges any old
-  //    standalone R2 prefixes recorded in project_workspaces.path.
-  const wsRows = (await db
-    .select({ path: schema.projectWorkspaces.path })
-    .from(schema.projectWorkspaces)
-    .where(eq(schema.projectWorkspaces.projectId, projectId))) as Array<{
-    path: string;
-  }>;
-
-  await Promise.all(
-    wsRows.map(async (w) => {
-      try {
-        await purgeR2Prefix(env.liaoran_artifacts, `${w.path}/`);
-      } catch (err) {
-        log.warn("purge-artifacts", "R2 purge failed", {
-          path: w.path,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }),
-  );
-}
-
-/**
  * Tear down everything an agent leaves behind before the agents row is
  * deleted:
  *   1) every agent_task DO this agent ever ran (including agent-chat

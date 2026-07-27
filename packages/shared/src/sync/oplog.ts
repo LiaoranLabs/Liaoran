@@ -11,7 +11,6 @@ export {
   SYNC_ENTITY_COLUMNS,
   SYNC_ENTITY_NAMES,
   SYNC_ENTITY_ROW_SCHEMAS,
-  SYNC_ENTITY_TABLES,
   SYNC_PRIMARY_KEYS,
 } from "./entity-schema.ts";
 export type { SyncEntityName } from "./entity-schema.ts";
@@ -150,7 +149,6 @@ export type SequencedEntityChange = z.infer<
 export const StoredEntityStateSchema = z
   .object({ kind: z.literal("entity_state"), change: CanonicalEntityChangeSchema })
   .strict();
-export type StoredEntityState = z.infer<typeof StoredEntityStateSchema>;
 
 export const EntityPushRequestSchema = z
   .object({
@@ -176,12 +174,6 @@ export const SyncUpgradeRequiredSchema = z
     requiredSchemaVersion: z.string().min(1).max(64),
   })
   .strict();
-export type SyncUpgradeRequired = z.infer<typeof SyncUpgradeRequiredSchema>;
-export const EntityPushResultSchema = z.union([
-  EntityPushResponseSchema,
-  SyncUpgradeRequiredSchema,
-]);
-export type EntityPushResult = z.infer<typeof EntityPushResultSchema>;
 
 export const EntityPullDiffResponseSchema = z
   .object({
@@ -231,9 +223,6 @@ export const EntityPullDiffResponseSchema = z
       });
     }
   });
-export type EntityPullDiffResponse = z.infer<
-  typeof EntityPullDiffResponseSchema
->;
 export const EntityPullBootstrapRequiredResponseSchema = z
   .object({
     mode: z.literal("bootstrap_required"),
@@ -241,19 +230,11 @@ export const EntityPullBootstrapRequiredResponseSchema = z
     head: z.number().int().nonnegative(),
   })
   .strict();
-export type EntityPullBootstrapRequiredResponse = z.infer<
-  typeof EntityPullBootstrapRequiredResponseSchema
->;
 export const EntityPullResponseSchema = z.discriminatedUnion("mode", [
   EntityPullDiffResponseSchema,
   EntityPullBootstrapRequiredResponseSchema,
 ]);
 export type EntityPullResponse = z.infer<typeof EntityPullResponseSchema>;
-export const EntityPullResultSchema = z.union([
-  EntityPullResponseSchema,
-  SyncUpgradeRequiredSchema,
-]);
-export type EntityPullResult = z.infer<typeof EntityPullResultSchema>;
 
 // Sync keys are `${entity}/${...keyParts}` joined with this separator. The
 // entity prefix keeps the key globally unique on its own (entity names are
@@ -345,10 +326,6 @@ export const SYNC_OPS_TABLE_DDL = [
   "  payload_json TEXT NOT NULL,",
   "  recorded_at TEXT NOT NULL",
   ");",
-].join("\n");
-export const SYNC_STORAGE_DDL = [
-  SYNC_META_TABLE_DDL,
-  SYNC_OPS_TABLE_DDL,
 ].join("\n");
 
 export const SYNC_UPGRADE_REQUIRED_ERROR = "upgrade_required";

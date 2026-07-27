@@ -49,24 +49,6 @@ export async function getDefaultWorkspace(db: Db, projectId: string) {
   return ws ?? null;
 }
 
-export async function getFirstWorkspace(db: Db, projectId: string) {
-  const [ws] = await db
-    .select()
-    .from(schema.projectWorkspaces)
-    .where(eq(schema.projectWorkspaces.projectId, projectId))
-    .limit(1);
-  return ws ?? null;
-}
-
-export async function getWorkspace(db: Db, workspaceId: string) {
-  const [ws] = await db
-    .select()
-    .from(schema.projectWorkspaces)
-    .where(eq(schema.projectWorkspaces.id, workspaceId))
-    .limit(1);
-  return ws ?? null;
-}
-
 export async function listWorkspaces(db: Db, projectId: string) {
   return db
     .select()

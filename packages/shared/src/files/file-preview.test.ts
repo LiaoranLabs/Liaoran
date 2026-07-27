@@ -2,7 +2,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyFilePreview,
-  isMarkdownPreviewPath,
   looksLikeTextContent,
   patchHtmlAnchors,
   previewNeedsTextContent,
@@ -66,11 +65,6 @@ describe("file preview classification", () => {
     );
   });
 
-  it("detects markdown paths directly", () => {
-    assert.equal(isMarkdownPreviewPath("/notes/plan.md"), true);
-    assert.equal(isMarkdownPreviewPath("/notes/plan.txt"), false);
-    assert.equal(isMarkdownPreviewPath("/notes/md"), false);
-  });
 });
 
 describe("patchHtmlAnchors", () => {

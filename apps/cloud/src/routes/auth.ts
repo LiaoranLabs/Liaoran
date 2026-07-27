@@ -283,38 +283,6 @@ authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {
   return appendSetCookies(response, [createClearAccessTokenCookie(c.env)]);
 });
 
-authRouter.get("/oauth/sign-out", async (c) => {
-  const callbackURL = c.req.query("callbackURL");
-  const location = callbackURL
-    ? resolveOAuthSignOutCallbackURL(callbackURL)
-    : undefined;
-  if (!location) return c.text("invalid callbackURL", 400);
-
-  const signOutURL = new URL(c.req.url);
-  signOutURL.pathname = "/api/auth/sign-out";
-  signOutURL.search = "";
-  signOutURL.hash = "";
-  const headers = new Headers(c.req.raw.headers);
-  headers.set("Origin", signOutURL.origin);
-  headers.set("Content-Type", "application/json");
-  const signOutResponse = await (
-    await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx))
-  ).handler(
-    new Request(signOutURL.toString(), {
-      method: "POST",
-      headers,
-      body: "{}",
-    }),
-  );
-
-  const response = c.redirect(location, 302);
-  response.headers.set("Cache-Control", "private, no-store");
-  return appendSetCookies(response, [
-    ...getSetCookieHeaders(signOutResponse.headers),
-    createClearAccessTokenCookie(c.env),
-  ]);
-});
-
 authRouter.get("/oauth/finish", async (c) => {
   const callbackURL = c.req.query("callbackURL");
   if (!callbackURL) return c.text("callbackURL required", 400);

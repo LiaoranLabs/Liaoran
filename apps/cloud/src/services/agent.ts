@@ -152,27 +152,6 @@ export async function getAgent(db: Db, id: string) {
   return rowToAgent(row);
 }
 
-export async function listAgentsByIds(db: Db, agentIds: string[]) {
-  if (agentIds.length === 0) return [];
-  const rows = (await db
-    .select({
-      id: schema.agents.id,
-      name: schema.agents.name,
-      botConfig: schema.agents.botConfig,
-    })
-    .from(schema.agents)
-    .where(inArray(schema.agents.id, agentIds))) as Array<{
-    id: string;
-    name: string;
-    botConfig: string | null;
-  }>;
-
-  return rows.map((row) => ({
-    ...row,
-    botConfig: normalizeDefaultPersonaBotConfig(parseBotConfig(row.botConfig)),
-  }));
-}
-
 /**
  * Returns the raw runnable agent row (parity with server's getAgentUser,
  * which returned the bot-flagged users row).
@@ -283,14 +262,6 @@ export async function deleteAgent(db: Db, agentId: string) {
 
 // ── Agent task queries ──────────────────────────────────
 
-export async function getTaskById(db: Db, taskId: string) {
-  const [task] = await db
-    .select()
-    .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, taskId));
-  return task ?? null;
-}
-
 export async function listTasksForCard(
   db: Db,
   taskId: string,
@@ -399,87 +370,6 @@ export async function listTasksForAgentIds(
       sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
       desc(schema.agentTasks.createdAt),
     );
-}
-
-export async function getAgentCards(db: Db, agentId: string) {
-  return db
-    .select({
-      id: schema.tasks.id,
-      title: schema.tasks.title,
-      status: schema.tasks.status,
-      projectId: schema.tasks.projectId,
-    })
-    .from(schema.tasks)
-    .where(and(eq(schema.tasks.assigneeId, agentId)));
-}
-
-/**
- * Legacy wrapper: agents are public, so this checks that the id refers
- * to an agent in this user's DB. The server version delegated to
- * isAgentOnProject which itself ignored the projectId — per-user-D1
- * means the same: ownership is implicit. Kept for API parity.
- */
-export async function isAgentInProject(
-  db: Db,
-  agentId: string,
-  _projectId: string,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ id: schema.agents.id })
-    .from(schema.agents)
-    .where(eq(schema.agents.id, agentId))
-    .limit(1);
-  return !!row;
-}
-
-export async function forceFailTask(db: Db, taskId: string) {
-  const { failAgentTask } = await import("./agent-task");
-  await failAgentTask(db, taskId, "Stopped by user");
-}
-
-export async function persistTaskUsage(
-  db: Db,
-  taskId: string,
-  usage: {
-    totalInputTokens: number;
-    totalOutputTokens: number;
-    totalCacheReadTokens: number;
-    totalCost: number;
-    turnCount: number;
-    modelId: string;
-    contextWindow: number;
-  },
-) {
-  await db
-    .update(schema.agentTasks)
-    .set({
-      totalInputTokens: usage.totalInputTokens,
-      totalOutputTokens: usage.totalOutputTokens,
-      totalCacheReadTokens: usage.totalCacheReadTokens,
-      totalCost: usage.totalCost,
-      turnCount: usage.turnCount,
-      modelId: usage.modelId,
-      contextWindow: usage.contextWindow,
-    })
-    .where(eq(schema.agentTasks.id, taskId));
-}
-
-/**
- * Whether at least one agent exists with the given persona key. Used by
- * the auth.user.create hook to avoid auto-creating duplicate Liaoran
- * agents when multiple users land on the database (e.g. the bootstrap
- * admin plus the actual login user — both fire the create hook).
- */
-export async function hasAgentWithPersona(
-  db: Db,
-  persona: string,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ id: schema.agents.id })
-    .from(schema.agents)
-    .where(like(schema.agents.botConfig, `%"persona":"${persona}"%`))
-    .limit(1);
-  return !!row;
 }
 
 export async function listAccessibleAgentIds(
