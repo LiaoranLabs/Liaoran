@@ -8,7 +8,6 @@
  *
  * The bell list reads this table directly with no joins — emitters
  * (agent-task lifecycle, comment.create, task.update) keep the
- * payload snapshot fresh via updateAgentRunNotification on status
  * transitions.
  */
 
@@ -292,41 +291,3 @@ export async function dismissAll(db: Db): Promise<void> {
 // Every gtd-* agent_task gets one Clarify notification whose payload
 // shadows the run's lifecycle. Updates happen at the same call sites
 // that flip agent_tasks.status, so the bell never needs to JOIN.
-
-export interface ClarifyPayload {
-  agentId: string;
-  agentName: string;
-  runKind: string;
-  status: string;
-  summary: unknown;
-  error: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  targetTaskId: string | null;
-}
-
-export async function updateAgentRunNotification(
-  db: Db,
-  agentTaskId: string,
-  patch: Partial<ClarifyPayload>,
-): Promise<NotificationRow | null> {
-  const [row] = (await db
-    .select()
-    .from(schema.notifications)
-    .where(
-      and(
-        eq(schema.notifications.kind, "agent_run"),
-        eq(schema.notifications.entityId, agentTaskId),
-      ),
-    )
-    .limit(1)) as Array<typeof schema.notifications.$inferSelect>;
-  if (!row) return null;
-  const current = (safeParse(row.payload) ?? {}) as Partial<ClarifyPayload>;
-  const next = { ...current, ...patch };
-  const [updated] = await db
-    .update(schema.notifications)
-    .set({ payload: JSON.stringify(next) })
-    .where(eq(schema.notifications.id, row.id))
-    .returning();
-  return updated ? deserialize(updated) : null;
-}

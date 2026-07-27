@@ -17,7 +17,6 @@ import * as schema from "../db/user/schema";
 import { log } from "../lib/log";
 import { parseTaskRelationIds } from "../lib/task-rules";
 import { getAgent } from "./agent";
-import * as notificationService from "./notification";
 import * as taskService from "./task";
 import { syncParentTaskStatus } from "./task-workflow";
 
@@ -661,30 +660,6 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
       resumeFromTaskId: params.resumeFromTaskId ?? null,
     })
     .returning();
-  if (row && kindDef(row.kind).notifyOnQueue) {
-    const [agent] = (await db
-      .select({ name: schema.agents.name })
-      .from(schema.agents)
-      .where(eq(schema.agents.id, row.agentId))
-      .limit(1)) as Array<{ name: string }>;
-    await notificationService.createNotification(db, {
-      kind: "agent_run",
-      taskId: row.taskId ?? null,
-      entityId: row.id,
-      actorId: row.agentId,
-      payload: {
-        agentId: row.agentId,
-        agentName: agent?.name ?? "Liaoran",
-        runKind: row.kind,
-        status: row.status,
-        summary: null,
-        error: null,
-        startedAt: row.startedAt,
-        completedAt: row.completedAt,
-        targetTaskId: row.taskId ?? null,
-      },
-    });
-  }
   return row;
 }
 
@@ -1042,19 +1017,6 @@ async function updateAgentTaskTerminalSideEffects(
     });
   }
 
-  try {
-    await notificationService.updateAgentRunNotification(
-      db,
-      agentTaskId,
-      payload,
-    );
-  } catch (error) {
-    log.warn("agent-task", "update clarify notification failed", {
-      agentTaskId,
-      status: payload.status,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
 }
 
 /**

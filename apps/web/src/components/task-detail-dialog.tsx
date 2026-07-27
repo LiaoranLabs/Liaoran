@@ -89,7 +89,7 @@ import {
   useRunAgent,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
-import { useAutoAckTaskOnMount, useAgentRun } from "@/hooks/use-agent-review";
+import { useAutoAckTaskOnMount } from "@/hooks/use-agent-review";
 import {
   useComments,
   useCreateComment,
@@ -334,7 +334,6 @@ function TaskDetailBody({
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto flex max-w-5xl flex-col gap-5">
-            <TaskLiaoranBanner task={task} />
             <TaskDescriptionField
               task={task}
               onSave={(description) => patch({ description })}
@@ -1010,41 +1009,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
         )}
       </div>
     </section>
-  );
-}
-
-function TaskLiaoranBanner({ task }: { task: Task }) {
-  const { t } = useI18n();
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  const unreviewed = isAwaitingReviewTask(task);
-  const { data: run } = useAgentRun(
-    unreviewed ? task.agentLastRunId ?? null : null,
-  );
-
-  if (!unreviewed || !run?.runSummary) return null;
-
-  const touchedTasks = Array.isArray(run.runSummary.touchedTasks)
-    ? run.runSummary.touchedTasks
-    : [];
-  const fieldCount =
-    touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;
-  const timeAgo = task.agentLastTouchedAt
-    ? relativeTime(new Date(task.agentLastTouchedAt))
-    : "just now";
-
-  return (
-    <div className="mb-3 flex items-center justify-between rounded-md border border-success-border bg-success-subtle px-3 py-2 text-xs">
-      <span className="text-success-foreground">
-        {interp(t("task.detail.liaoran.banner"), { time: timeAgo, count: fieldCount })}
-      </span>
-      <button
-        type="button"
-        className="text-success-foreground underline-offset-2 hover:underline"
-        onClick={() => openAgentTerminal(run.id)}
-      >
-        {t("terminal.open")}
-      </button>
-    </div>
   );
 }
 

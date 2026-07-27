@@ -23,10 +23,6 @@ function groupNotifications(rows: Notification[]): Record<"now" | "today" | "ear
   const earlier: Notification[] = [];
   const t = Date.now();
   for (const r of rows) {
-    if (isInFlight(r)) {
-      now.push(r);
-      continue;
-    }
     const ts = new Date(r.createdAt).getTime();
     if (t - ts < DAY_MS) today.push(r);
     else earlier.push(r);
@@ -34,15 +30,14 @@ function groupNotifications(rows: Notification[]): Record<"now" | "today" | "ear
   return { now, today, earlier };
 }
 
-function isInFlight(n: Notification): boolean {
-  if (n.kind !== "agent_run") return false;
-  const status = String((n.payload as Record<string, unknown> | null)?.status ?? "");
-  return status === "pending" || status === "running";
-}
 
 export function NotificationBell() {
   const { t } = useI18n();
-  const { data: rows = [] } = useNotifications();
+  const { data: allRows = [] } = useNotifications();
+  // agent_run notifications retired with the clarify flows — nothing
+  // creates them anymore; hide historical rows instead of special-casing
+  // their rendering below.
+  const rows = allRows.filter((n) => n.kind !== "agent_run");
   const dismissAll = useDismissAllNotifications();
   const dismiss = useDismissNotification();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
@@ -54,17 +49,6 @@ export function NotificationBell() {
   const groups = groupNotifications(rows);
 
   function onClickRow(n: Notification) {
-    if (n.kind === "agent_run") {
-      const payload = (n.payload ?? {}) as Record<string, unknown>;
-      const runKind = String(payload.runKind ?? "");
-      if (runKind === "gtd-inbox" && n.entityId) {
-        navigate("/inbox");
-        openAgentTerminal(n.entityId);
-      } else if (runKind === "gtd-task-triage" && n.taskId) {
-        openTaskDetail(n.taskId);
-      }
-      return;
-    }
     if (n.taskId) openTaskDetail(n.taskId);
   }
 
@@ -192,28 +176,12 @@ function NotificationRow({
 }
 
 function pickIcon(n: Notification, payload: Record<string, unknown>) {
-  if (n.kind === "agent_run") {
-    const status = String(payload.status ?? "");
-    if (status === "pending" || status === "running") return Loader2;
-    if (status === "discussion") return MessageSquare;
-    if (status === "awaiting_approval") return ShieldAlert;
-    if (status === "failed") return AlertTriangle;
-    return Check;
-  }
   if (n.kind === "agent_comment" || n.kind === "mention") return MessageSquare;
   if (n.kind === "task_assigned") return UserCheck;
   return Bell;
 }
 
 function pickIconClass(n: Notification, payload: Record<string, unknown>): string {
-  if (n.kind === "agent_run") {
-    const status = String(payload.status ?? "");
-    if (status === "running") return "animate-spin text-primary";
-    if (status === "awaiting_approval") return "text-info-foreground";
-    if (status === "failed") return "text-destructive";
-    if (status === "stopped") return "text-muted-foreground";
-    return "text-success-foreground";
-  }
   return "text-muted-foreground";
 }
 
@@ -223,11 +191,6 @@ function pickTitle(
   t: (key: TranslationKey) => string,
 ): string {
   const tr = (key: string) => t(key as TranslationKey);
-  if (n.kind === "agent_run") {
-    const runKind = String(payload.runKind ?? "");
-    if (runKind === "gtd-inbox") return tr("liaoran.bell.run.inbox");
-    return tr("liaoran.bell.run.task").replace("{title}", "");
-  }
   if (n.kind === "task_reminder") {
     return tr("liaoran.bell.reminder").replace(
       "{title}",

@@ -526,50 +526,6 @@ export const CreateProjectAgentInput = z.object({
   ollamaBaseUrl: z.never().optional(),
 });
 
-// === AgentRun (GTD-step agent run) summary ===
-
-export const AgentRunTouchedTaskSchema = z.object({
-  taskId: z.string(),
-  fields: z.array(z.string()),
-  assigneeChanged: z.boolean().optional(),
-  assignedTo: z.string().nullable().optional(),
-});
-
-export const AgentRunCommentSchema = z.object({
-  taskId: z.string(),
-  preview: z.string(),
-});
-
-export const AgentRunSummarySchema = z.object({
-  touchedTasks: z.array(AgentRunTouchedTaskSchema),
-  comments: z.array(AgentRunCommentSchema),
-  completedAt: z.coerce.date(),
-});
-export type AgentRunSummary = z.infer<typeof AgentRunSummarySchema>;
-
-export const AgentRunSchema = z.object({
-  id: z.string(),
-  agentId: z.string(),
-  agentName: z.string().nullable().optional(),
-  kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
-  status: z.enum([
-    "pending",
-    "running",
-    "discussion",
-    "awaiting_approval",
-    "completed",
-    "failed",
-    "stopped",
-  ]),
-  targetTaskId: z.string().nullable().optional(),
-  // Wire-format field — matches DB column agent_tasks.run_summary.
-  runSummary: AgentRunSummarySchema.nullable().optional(),
-  unreviewedCount: z.number().optional(),
-  startedAt: z.coerce.date().nullable().optional(),
-  completedAt: z.coerce.date().nullable().optional(),
-  createdAt: z.coerce.date(),
-});
-export type AgentRun = z.infer<typeof AgentRunSchema>;
 
 export {
   MemoryTypeSchema,

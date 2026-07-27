@@ -478,59 +478,6 @@ export interface UpdateTaskOptions {
    */
   agentTaskId?: string;
 }
-
-async function resolveAgentReviewedAtUpdate(
-  db: Db,
-  id: string,
-  params: UpdateTaskParams,
-  actor: "human" | "agent",
-): Promise<string | null> {
-  if (actor !== "human") return null;
-  const editedFields = Object.keys(params).filter(
-    (k) => params[k as keyof UpdateTaskParams] !== undefined,
-  );
-  if (editedFields.length === 0) return null;
-
-  const [existing] = await db
-    .select({
-      agentLastRunId: schema.tasks.agentLastRunId,
-      agentLastTouchedAt: schema.tasks.agentLastTouchedAt,
-      agentReviewedAt: schema.tasks.agentReviewedAt,
-    })
-    .from(schema.tasks)
-    .where(eq(schema.tasks.id, id));
-  if (!existing?.agentLastRunId) return null;
-  if (
-    existing.agentReviewedAt != null &&
-    (existing.agentLastTouchedAt ?? "") <= (existing.agentReviewedAt ?? "")
-  ) {
-    return null;
-  }
-
-  const [run] = await db
-    .select({ runSummary: schema.agentTasks.runSummary })
-    .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, existing.agentLastRunId));
-  let touchedFields: string[] = [];
-  if (run?.runSummary) {
-    try {
-      const summary = JSON.parse(run.runSummary) as {
-        touchedTasks?: Array<{ taskId: string; fields: string[] }>;
-      };
-      if (Array.isArray(summary?.touchedTasks)) {
-        touchedFields =
-          summary.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
-      }
-    } catch {
-      // Malformed runSummary JSON — treat as nothing touched rather
-      // than 500-ing the (human) task edit that triggered this lookup.
-    }
-  }
-  if (!editedFields.some((f) => touchedFields.includes(f))) return null;
-
-  return new Date().toISOString();
-}
-
 export async function updateTask(
   db: Db,
   id: string,
@@ -665,16 +612,6 @@ export async function updateTask(
     updates.completedAt = toIsoOrNull(params.completedAt);
   if (params.archivedAt !== undefined)
     updates.archivedAt = toIsoOrNull(params.archivedAt);
-
-  // Human edits to Liaoran-touched fields auto-clear agentReviewedAt so the
-  // Liaoran review banner stays visible until the user explicitly dismisses it.
-  const agentReviewedAt = await resolveAgentReviewedAtUpdate(
-    db,
-    id,
-    params,
-    actor,
-  );
-  if (agentReviewedAt) updates.agentReviewedAt = agentReviewedAt;
 
   // Agent writes stamp the row into the To-review queue so the user
   // sees what changed. Previously only gtd-* runs did this from the

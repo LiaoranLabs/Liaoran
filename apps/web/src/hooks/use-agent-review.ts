@@ -3,80 +3,20 @@ import {
   refreshLocalData,
   TaskSchema,
   useLocalDbSelector,
-  type AgentRun,
-  type Notification,
 } from "@liaoran/shared";
 import {
   useMutation,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { useEffect, useRef } from "react";
 import { api } from "@/api/client";
 import { localFirstClient } from "@/lib/local-first";
-import { useI18n } from "@/lib/i18n";
-import { useNotifications } from "@/hooks/use-notifications";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 
 // Push-driven: agent events still invalidate Liaoran command surfaces.
 // Review counts are local-db derived, so plain task updates do not need
 // a server refetch.
-
-// Look up a single AgentRun notification by agent_task id (entityId).
-// Used by the To-Review surface to render proposed-field pills off the
-// run's snapshotted summary. Returns null if the notification has been
-// dismissed or never created.
-export function useAgentRun(runId: string | null | undefined) {
-  const { t } = useI18n();
-  const fallbackAgentName = t("brand.agentName");
-  // Notifications left the local-first store — read the HTTP-backed
-  // bell query (same ["notifications"] key the WS events invalidate).
-  const { data: rows, isLoading, isError } = useNotifications();
-  const row = runId
-    ? (rows ?? []).find((n) => n.kind === "agent_run" && n.entityId === runId)
-    : null;
-  return {
-    data: row ? notificationToClarify(row, fallbackAgentName) : null,
-    isLoading,
-    isError,
-  };
-}
-
-function notificationToClarify(
-  row: Notification,
-  fallbackAgentName: string,
-): AgentRun | null {
-  const p = (row.payload ?? {}) as Record<string, unknown>;
-  const status = String(p.status ?? "pending");
-  const runKind = String(p.runKind ?? "");
-  if (runKind !== "gtd-inbox" && runKind !== "gtd-task-triage") {
-    return null;
-  }
-  if (
-    status !== "pending" &&
-    status !== "running" &&
-    status !== "completed" &&
-    status !== "failed"
-  ) {
-    return null;
-  }
-  return {
-    id: String(row.entityId ?? row.id),
-    agentId: String(p.agentId ?? row.actorId ?? ""),
-    agentName: localizeDefaultAgentName(
-      typeof p.agentName === "string" ? p.agentName : fallbackAgentName,
-      fallbackAgentName,
-    ),
-    kind: runKind,
-    status,
-    targetTaskId: (p.targetTaskId as string | null | undefined) ?? null,
-    runSummary: (p.summary as AgentRun["runSummary"]) ?? null,
-    startedAt: (p.startedAt as string | null | undefined) ?? null,
-    completedAt: (p.completedAt as string | null | undefined) ?? null,
-    createdAt: row.createdAt,
-  } as unknown as AgentRun;
-}
 
 export interface AckAgentReviewResult {
   ok: true;

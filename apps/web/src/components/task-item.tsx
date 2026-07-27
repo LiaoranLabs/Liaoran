@@ -25,7 +25,7 @@ import {
 import { useEffect, useRef } from "react";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
-import { useAckAgentReview, useAgentRun } from "@/hooks/use-agent-review";
+import { useAckAgentReview } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
@@ -53,26 +53,6 @@ import { TaskStatusMenuItems } from "./task/status-menu";
  * Enter/Space → open-detail behavior.
  */
 export type TaskItemSurface = "default" | "to-review";
-
-/** Field-name → human label for the Liaoran-proposed diff pills. */
-const LIAORAN_FIELD_LABELS: Record<string, string> = {
-  status: "status",
-  projectId: "project",
-  sectionId: "section",
-  contexts: "context",
-  dueDate: "due",
-  priority: "priority",
-  energyLevel: "energy",
-  timeEstimate: "time",
-  description: "description",
-  assigneeId: "assignee",
-  isFocusedToday: "today",
-  blockerReason: "blocker",
-};
-
-function liaoranFieldLabel(field: string): string {
-  return LIAORAN_FIELD_LABELS[field] ?? field;
-}
 
 const AGENT_PILL_BASE =
   "inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors";
@@ -148,21 +128,6 @@ export function TaskItem({
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const taskListFocusTaskId = useUiStore((s) => s.taskListFocusTaskId);
   const consumeTaskListFocus = useUiStore((s) => s.consumeTaskListFocus);
-  // To-review surface fetches the Clarify summary so each row can render
-  // a "Liaoran proposed: status, project, due" pill list. React Query
-  // dedups across rows that share the same agentLastRunId (the common
-  // case: all 5 rows from one inbox triage point at the same run id).
-  const clarifyFetchEnabled =
-    surface === "to-review" && !!task.agentLastRunId;
-  const { data: clarify } = useAgentRun(
-    clarifyFetchEnabled ? task.agentLastRunId : null,
-  );
-  const proposedFields: string[] =
-    clarifyFetchEnabled && clarify?.runSummary?.touchedTasks
-      ? (clarify.runSummary.touchedTasks.find((tt) => tt.taskId === task.id)
-          ?.fields ?? [])
-      : [];
-
   const contexts = contextNamesFromLabels(task.labels);
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
@@ -412,24 +377,6 @@ export function TaskItem({
                 <span>{t(agentPill.labelKey)}</span>
               </button>
             )}
-          </div>
-        )}
-        {proposedFields.length > 0 && (
-          <div
-            className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
-            data-testid="liaoran-diff-pills"
-          >
-            <span className="text-success-foreground">
-              {t("task.liaoran.diff.label")}
-            </span>
-            {proposedFields.map((field) => (
-              <span
-                key={field}
-                className="rounded bg-success px-1.5 py-0.5 text-success-foreground"
-              >
-                {liaoranFieldLabel(field)}
-              </span>
-            ))}
           </div>
         )}
       </div>

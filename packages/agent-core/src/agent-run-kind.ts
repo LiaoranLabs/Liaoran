@@ -3,7 +3,7 @@
  * agent_task run. Adding a new kind = add a row to KIND_REGISTRY.
  *
  * Each kind defines:
- *  - behavior flags (notifyOnQueue, taskless, resumeTasklessOnRestart,
+ *  - behavior flags (taskless, resumeTasklessOnRestart,
  *    parkOnQuestion) used by guards, recovery, and turn settlement.
  *  - defaultTitle, used as the cardTitle when there's no backing
  *    user task.
@@ -18,7 +18,6 @@
  */
 export interface AgentRunKindDef {
   /** Queueing this kind creates an agent_run bell notification. */
-  notifyOnQueue: boolean;
   taskless: boolean;
   /** Whether a TASKLESS run of this kind flips back to pending after a
    * restart interrupted it (vs failing). Named narrowly on purpose:
@@ -45,7 +44,6 @@ const join = (lines: string[]) => lines.join("\n");
 
 export const KIND_REGISTRY = {
   task: {
-    notifyOnQueue: false,
     taskless: false,
     resumeTasklessOnRestart: false,
     parkOnQuestion: true,
@@ -69,7 +67,6 @@ export const KIND_REGISTRY = {
   // agent replies conversationally; project context flows through the
   // GTD tools (projects_list / tasks_list) the agent can call itself.
   chat: {
-    notifyOnQueue: false,
     taskless: true,
     resumeTasklessOnRestart: false,
     parkOnQuestion: false,
