@@ -32,7 +32,14 @@ describe("exec tool", () => {
       sandbox: { blockedReason: "no workbench — start it first" },
     } as never)!;
     const result = await tool.execute!({ command: "ls" }, {} as never);
-    expect(result).toBe("no workbench — start it first");
+    // Envelope contract: blocked runs come back as a structured error.
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "sandbox_disabled",
+        message: "no workbench — start it first",
+      },
+    });
   });
 
   it("accumulates stdout/stderr and returns the exit code as data", async () => {
@@ -49,13 +56,18 @@ describe("exec tool", () => {
       ),
     )!;
     const result = await tool.execute!({ command: "false" }, {} as never);
+    // Non-zero exits are data, not errors — ok:true with the exec
+    // result in the envelope's data.
     expect(result).toMatchObject({
-      kind: "sandbox",
-      command: "false",
-      exitCode: 3,
-      stdout: "hello\n",
-      stderr: "warn\n",
-      truncated: false,
+      ok: true,
+      data: {
+        kind: "sandbox",
+        command: "false",
+        exitCode: 3,
+        stdout: "hello\n",
+        stderr: "warn\n",
+        truncated: false,
+      },
     });
     expect(
       broadcasts.some((b) => (b as { type: string }).type === "sandbox.exec.done"),
@@ -68,9 +80,8 @@ describe("exec tool", () => {
     )!;
     const result = await tool.execute!({ command: "x" }, {} as never);
     expect(result).toMatchObject({
-      kind: "sandbox",
-      exitCode: null,
-      error: "container died",
+      ok: true,
+      data: { kind: "sandbox", exitCode: null, error: "container died" },
     });
   });
 
@@ -108,11 +119,12 @@ describe("exec tool", () => {
       await vi.advanceTimersByTimeAsync(1000 + 10_000);
       const result = await pending;
       expect(result).toMatchObject({
-        kind: "sandbox",
-        exitCode: null,
-        stdout: "started\n",
+        ok: true,
+        data: { kind: "sandbox", exitCode: null, stdout: "started\n" },
       });
-      expect((result as { error?: string }).error).toMatch(/timed out after 1s/);
+      expect(
+        (result as { data?: { error?: string } }).data?.error,
+      ).toMatch(/timed out after 1s/);
     } finally {
       vi.useRealTimers();
     }
@@ -127,12 +139,18 @@ describe("exec tool", () => {
     )!;
     const result = await tool.execute!({ command: "echo hello" }, {} as never);
     // AI SDK hands toModelOutput the WRAPPED result, not the bare value.
+    // The model reads the serialized envelope: structured stdout /
+    // exitCode it can branch on, not formatted display text.
     const out = tool.toModelOutput!({ output: result } as never);
     expect(out.type).toBe("text");
-    expect(out.value).toContain("$ echo hello");
-    expect(out.value).toContain("hello");
-    expect(out.value).toContain("[exit 0]");
-    expect(out.value).not.toContain("undefined");
+    const parsed = JSON.parse(String(out.value)) as {
+      ok: boolean;
+      data: { command: string; stdout: string; exitCode: number };
+    };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.data.command).toBe("echo hello");
+    expect(parsed.data.stdout).toContain("hello");
+    expect(parsed.data.exitCode).toBe(0);
   });
 
   it("tolerates a plan-gate block string in toModelOutput", () => {

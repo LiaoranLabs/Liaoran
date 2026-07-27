@@ -40,7 +40,7 @@ import { getUserDb, type UserDb } from "../src/lib/user-db";
 import { persistBlockedAiTurn } from "../src/agent/billing-block";
 import { aiRouter } from "../src/routes/ai";
 import * as agentTaskService from "../src/services/agent-task";
-import * as notificationService from "../src/services/notification";
+import * as taskService from "../src/services/task";
 
 const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
 const PERIOD_END = new Date("2026-07-01T00:00:00.000Z");
@@ -1386,9 +1386,14 @@ describe("billing AI usage", () => {
     expect(task?.totalCost).toBeCloseTo(0.0165);
   });
 
-  it("completeAgentTask does not fail or duplicate usage when notification update fails", async () => {
+  it("completeAgentTask does not fail or duplicate usage when review stamping fails", async () => {
     const { db } = await createBillingFixture();
+    const parentTask = await taskService.createTask(db, {
+      title: "Agent work",
+      status: "next",
+    });
     const agentTaskId = await createAgentTask(db, {
+      taskId: parentTask.id,
       status: "running",
       totalInputTokens: 100,
       totalOutputTokens: 25,
@@ -1397,10 +1402,9 @@ describe("billing AI usage", () => {
       turnCount: 2,
       modelId: "previous-model",
     });
-    vi.spyOn(
-      notificationService,
-      "updateAgentRunNotification",
-    ).mockRejectedValueOnce(new Error("notification unavailable"));
+    vi.spyOn(taskService, "stampTaskForAgentReview").mockRejectedValueOnce(
+      new Error("review stamp unavailable"),
+    );
 
     await expect(
       agentTaskService.completeAgentTask(db, agentTaskId, {

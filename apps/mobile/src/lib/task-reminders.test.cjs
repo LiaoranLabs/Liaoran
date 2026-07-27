@@ -19,9 +19,28 @@ function loadTaskReminders() {
     },
   });
   const mod = { exports: {} };
+  // task-reminders.ts imports shared constants; give the vm a minimal
+  // require that loads sibling shared modules the same way.
+  const requireShim = (spec) => {
+    const path = resolve(mobileRoot, "../../packages/shared/src", spec);
+    const depSource = readFileSync(path, "utf8");
+    const dep = ts.transpileModule(depSource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    });
+    const depMod = { exports: {} };
+    vm.runInNewContext(
+      dep.outputText,
+      { module: depMod, exports: depMod.exports, Date },
+      { filename: spec },
+    );
+    return depMod.exports;
+  };
   vm.runInNewContext(
     outputText,
-    { module: mod, exports: mod.exports, Date },
+    { module: mod, exports: mod.exports, Date, require: requireShim },
     { filename: "task-reminders.ts" },
   );
   return mod.exports;
@@ -89,10 +108,13 @@ test("does not schedule date-only due dates", () => {
   });
 });
 
-test("does not schedule parser date-only due dates at midnight", () => {
+test("schedules explicit UTC-midnight dues (a real time for non-UTC users)", () => {
   withTimezone("Asia/Shanghai", () => {
     const { buildTaskReminderPlan } = loadTaskReminders();
 
+    // 00:00Z is 08:00 in Shanghai — a real picked time, NOT date-only.
+    // Date-only is the end-of-day sentinel; the old UTC-midnight
+    // heuristic silently ate these reminders and must not come back.
     const plan = buildTaskReminderPlan({
       tasks: [
         task({
@@ -103,7 +125,7 @@ test("does not schedule parser date-only due dates at midnight", () => {
       now: new Date("2026-06-01T08:00:00.000Z"),
     });
 
-    assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
+    assert.equal(normalize(plan).schedule.length, 1);
   });
 });
 

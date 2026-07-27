@@ -28,12 +28,18 @@ describe("fetch_url toModelOutput", () => {
     });
   });
 
-  it("delegates structured outputs to Think's converter", async () => {
+  it("serializes structured outputs as JSON for the model", async () => {
+    // Envelope contract: the model reads the serialized object (our
+    // toolErr envelope in practice), not Think's error-text conversion.
     const out = (await tool.toModelOutput?.({
       toolCallId: "t2",
       input: {},
       output: { ok: false, message: "fetch failed" },
     } as never)) as { type: string; value: unknown };
-    expect(out).toEqual({ type: "error-text", value: "fetch failed" });
+    expect(out.type).toBe("text");
+    expect(JSON.parse(String(out.value))).toEqual({
+      ok: false,
+      message: "fetch failed",
+    });
   });
 });

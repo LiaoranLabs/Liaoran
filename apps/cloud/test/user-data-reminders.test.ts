@@ -341,7 +341,7 @@ describe("UserData task reminders", () => {
     expect(notifications[0]?.kind).toBe("task_reminder");
     expect(notifications[0]?.taskId).toBe(task.id);
     expect(notifications[0]?.entityId).toBe(
-      `task_reminder:dueDate:${task.id}:2035-06-02T09:00:00.000Z`,
+      `task_reminder:dueDate:${task.id}`,
     );
   });
 

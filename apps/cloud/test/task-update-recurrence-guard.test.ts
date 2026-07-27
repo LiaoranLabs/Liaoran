@@ -70,7 +70,13 @@ describe("task_update recurrence guard", () => {
 
     const result = await run(db, task.id, { recurrence: null });
 
-    expect(String(result)).toMatch(/recurrence/i);
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "recurrence_locked",
+        message: expect.stringMatching(/recurrence/i),
+      },
+    });
     const after = (await taskService.getTask(db, task.id)) as {
       recurrence: { rule?: string } | null;
     };
@@ -88,13 +94,17 @@ describe("task_update recurrence guard", () => {
     });
 
     const result = (await run(db, task.id, { status: "done" })) as {
-      note?: string;
-      task?: { status?: string };
+      ok?: boolean;
+      data?: {
+        note?: string;
+        task?: { status?: string };
+      };
     };
 
     // The result must explain the roll so the agent doesn't retry.
-    expect(result.note ?? "").toMatch(/recurring|next|rolled|again/i);
-    expect(result.task?.status).toBe("next");
+    expect(result.ok).toBe(true);
+    expect(result.data?.note ?? "").toMatch(/recurring|next|rolled|again/i);
+    expect(result.data?.task?.status).toBe("next");
   });
 
   it("still lets an agent set a recurrence rule", async () => {
