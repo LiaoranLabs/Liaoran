@@ -955,6 +955,7 @@ export const messageKeys = [
   "task.detail.run.noProject",
   "task.detail.run.statusGate",
   "task.detail.run.alreadyActive",
+  "task.detail.titlePlaceholder",
   "task.detail.description",
   "task.detail.descriptionPlaceholder",
   "task.detail.noDescription",

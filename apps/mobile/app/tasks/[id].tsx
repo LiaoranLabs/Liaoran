@@ -118,6 +118,7 @@ interface AutoGrowingTitleInputProps {
   value: string;
   onChangeText: (value: string) => void;
   onBlur: () => void;
+  placeholder: string;
   placeholderTextColor: string;
 }
 
@@ -125,6 +126,7 @@ function AutoGrowingTitleInput({
   value,
   onChangeText,
   onBlur,
+  placeholder,
   placeholderTextColor,
 }: AutoGrowingTitleInputProps) {
   const [height, setHeight] = useState(TITLE_INPUT_MIN_HEIGHT);
@@ -141,7 +143,7 @@ function AutoGrowingTitleInput({
         setHeight((current) => (current === nextHeight ? current : nextHeight));
       }}
       onBlur={onBlur}
-      placeholder="Task title"
+      placeholder={placeholder}
       placeholderTextColor={placeholderTextColor}
       returnKeyType="done"
       submitBehavior="blurAndSubmit"
@@ -442,6 +444,7 @@ export default function TaskDetail() {
                   value={displayTitle}
                   onChangeText={setTitleDraft}
                   onBlur={commitTitleDraft}
+                  placeholder={t("task.detail.titlePlaceholder")}
                   placeholderTextColor={getMutedPlaceholderTextColor(
                     themeContext?.theme.colors.mutedForeground,
                   )}
