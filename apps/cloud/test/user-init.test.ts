@@ -23,6 +23,7 @@ describe("UserData init", () => {
       ["0001_task_trigger_spec"],
       ["0002_desync_notifications"],
       ["0003_retire_legacy_run_kinds"],
+      ["0004_rename_run_kinds"],
       ["init"],
     ]);
 

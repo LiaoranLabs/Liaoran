@@ -303,7 +303,7 @@ export function AgentDetailPage() {
                               r.error ??
                               r.taskTitle ??
                               r.taskId?.slice(0, 12) ??
-                              (r.kind === "agent-chat"
+                              (r.kind === "chat"
                                 ? t("agentDetail.newChat")
                                 : r.id.slice(0, 12))}
                           </span>
@@ -349,7 +349,7 @@ export function AgentDetailPage() {
                   )}
                 </span>
               )}
-              {selectedRun?.kind === "agent-chat" &&
+              {selectedRun?.kind === "chat" &&
                 !selectedRun.completedAt && (
                   <EndChatButton agentTaskId={selectedRun.id} />
                 )}

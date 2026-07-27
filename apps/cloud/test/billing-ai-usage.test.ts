@@ -128,7 +128,7 @@ async function createAgentTask(
     id: agentTaskId,
     agentId: crypto.randomUUID(),
     taskId: null,
-    kind: "execution",
+    kind: "task",
     status: "completed",
     completedAt: NOW.toISOString(),
     totalInputTokens: 1_200,
@@ -933,7 +933,7 @@ describe("billing AI usage", () => {
   it("settles only cumulative deltas for agent-chat rows", async () => {
     const { userId, db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db, {
-      kind: "agent-chat",
+      kind: "chat",
       status: "discussion",
       completedAt: null,
       totalInputTokens: 600,
@@ -1026,7 +1026,7 @@ describe("billing AI usage", () => {
   it("compensates stale summary deltas when agent-chat settlement CAS loses a race", async () => {
     const { userId, db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db, {
-      kind: "agent-chat",
+      kind: "chat",
       status: "discussion",
       completedAt: null,
       totalInputTokens: 600,
@@ -1118,7 +1118,7 @@ describe("billing AI usage", () => {
 
     const task = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(task).toMatchObject({
-      kind: "agent-chat",
+      kind: "chat",
       status: "discussion",
       creditsCharged: 0.0042,
       settledInputTokens: 2_400,
@@ -1206,7 +1206,7 @@ describe("billing AI usage", () => {
     const agentTaskId = await createAgentTask(db, {
       agentId,
       status: "pending",
-      kind: "execution",
+      kind: "task",
       error: null,
       completedAt: null,
     });
@@ -1219,7 +1219,7 @@ describe("billing AI usage", () => {
         agentId,
         agentTaskId,
         taskId: null,
-        kind: "execution",
+        kind: "task",
       },
       error: new BillingLimitError(
         "ai_credits_exhausted",
@@ -1253,7 +1253,7 @@ describe("billing AI usage", () => {
     const agentTaskId = await createAgentTask(db, {
       agentId,
       status: "pending",
-      kind: "agent-chat",
+      kind: "chat",
       error: null,
       completedAt: null,
     });
@@ -1266,7 +1266,7 @@ describe("billing AI usage", () => {
         agentId,
         agentTaskId,
         taskId: null,
-        kind: "agent-chat",
+        kind: "chat",
       },
       error: new BillingLimitError(
         "ai_credits_exhausted",
@@ -1326,7 +1326,7 @@ describe("billing AI usage", () => {
   it("markAgentTaskDiscussing without usage preserves existing usage totals", async () => {
     const { db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db, {
-      kind: "agent-chat",
+      kind: "chat",
       status: "running",
       totalInputTokens: 100,
       totalOutputTokens: 25,
@@ -1431,7 +1431,7 @@ describe("billing AI usage", () => {
   it("markAgentTaskDiscussing with usage increments totals and turn count", async () => {
     const { db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db, {
-      kind: "agent-chat",
+      kind: "chat",
       status: "running",
       totalInputTokens: 100,
       totalOutputTokens: 25,

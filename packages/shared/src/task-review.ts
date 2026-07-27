@@ -85,7 +85,7 @@ export function agentRunAwaitsComment(run: {
   status: string;
   kind: string;
 }): boolean {
-  return run.status === "discussion" && run.kind !== "agent-chat";
+  return run.status === "discussion" && run.kind !== "chat";
 }
 
 export function isActiveAgentTaskStatus(status: string): boolean {

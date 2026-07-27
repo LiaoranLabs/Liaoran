@@ -290,7 +290,7 @@ export const agentTasks = sqliteTable("agent_tasks", {
   id: uuid("id").primaryKey(),
   agentId: text("agent_id").notNull(),
   taskId: text("task_id"),
-  kind: text("kind").notNull().default("execution"),
+  kind: text("kind").notNull().default("task"),
   triggerCommentId: text("trigger_comment_id"),
   status: text("status").notNull().default("pending"),
   summary: text("summary"),

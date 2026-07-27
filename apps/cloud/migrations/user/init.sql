@@ -7,7 +7,7 @@ CREATE TABLE `agent_tasks` (
 	`id` text PRIMARY KEY NOT NULL,
 	`agent_id` text NOT NULL,
 	`task_id` text,
-	`kind` text DEFAULT 'execution' NOT NULL,
+	`kind` text DEFAULT 'task' NOT NULL,
 	`trigger_comment_id` text,
 	`status` text DEFAULT 'pending' NOT NULL,
 	`summary` text,

@@ -34,7 +34,7 @@ test("user provisioning + drizzle insert round-trips through UserData", async ()
     id: agentTaskId,
     agentId: crypto.randomUUID(),
     taskId: null,
-    kind: "agent-chat",
+    kind: "chat",
     status: "completed",
   });
   const rows = await db.select().from(schema.agentTasks);
@@ -66,7 +66,7 @@ test("user provisioning applies billing usage schema", async () => {
     id: agentTaskId,
     agentId: crypto.randomUUID(),
     taskId: null,
-    kind: "agent-chat",
+    kind: "chat",
     status: "completed",
   });
 
@@ -94,7 +94,7 @@ test("user DB can be opened directly from a trusted database id", async () => {
     id: agentTaskId,
     agentId: crypto.randomUUID(),
     taskId: null,
-    kind: "agent-chat",
+    kind: "chat",
     status: "completed",
   });
 

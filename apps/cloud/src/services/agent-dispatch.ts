@@ -139,7 +139,7 @@ export async function startAgentExecutionRun(
     agentId: params.agentId,
     agentTaskId,
     taskId: params.taskId,
-    kind: "execution",
+    kind: "task",
     brief: params.brief,
     provider: binding.provider,
     model: binding.model,

@@ -45,7 +45,7 @@ describe("withAuthedUserDb access token routing", () => {
           id: agentTaskId,
           agentId: crypto.randomUUID(),
           taskId: null,
-          kind: "agent-chat",
+          kind: "chat",
           status: "completed",
         });
         return new Response("ok");

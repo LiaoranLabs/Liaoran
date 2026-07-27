@@ -38,7 +38,7 @@ export async function persistBlockedAiTurn(
 ): Promise<void> {
   const message = billingLimitUserMessage(input.error);
 
-  if (input.meta.kind === "agent-chat") {
+  if (input.meta.kind === "chat") {
     await agentTaskService.markAgentTaskDiscussing(
       input.db,
       input.meta.agentTaskId,

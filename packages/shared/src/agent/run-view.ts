@@ -370,9 +370,8 @@ export function formatRunTimestamp(timestamp: string): string {
 // so web and mobile show the same thing; each renderer just joins them.
 
 const RUN_KIND_LABELS: Record<string, string> = {
-  execution: "Task run",
-  "agent-chat": "Chat",
-  "gtd-inbox": "Inbox triage",
+  task: "Task run",
+  chat: "Chat",
 };
 
 export interface RunHeaderInput {

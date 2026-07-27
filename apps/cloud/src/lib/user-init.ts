@@ -56,6 +56,23 @@ const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
       );
     },
   },
+  {
+    // Kind values renamed to the two real types: execution → task,
+    // agent-chat → chat. Runs AFTER 0003, which already terminalized
+    // the legacy task-bound 'chat' rows — renamed agent-chat rows are
+    // the only live 'chat' rows afterwards. TaskMeta persisted inside
+    // in-flight agent DOs still carries old strings; code normalizes
+    // via normalizeRunKind.
+    id: "0004_rename_run_kinds",
+    up(sql) {
+      sql.exec(
+        "UPDATE agent_tasks SET kind = 'task' WHERE kind = 'execution'",
+      );
+      sql.exec(
+        "UPDATE agent_tasks SET kind = 'chat' WHERE kind = 'agent-chat'",
+      );
+    },
+  },
 ];
 
 function hasTable(sql: SqlStorage, table: string): boolean {

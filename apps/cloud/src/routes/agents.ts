@@ -338,7 +338,7 @@ agentsRouter.post("/:agentId/run", (c) =>
 // /tasks/:agentTaskId/stop sets when the user explicitly ends the
 // chat), reuse it — sidebar clicks should resume the live conversation,
 // not pile up new rows. Otherwise create a fresh agent_task of kind
-// "agent-chat" and prime the per-task LiaoranTaskAgent DO with the
+// "chat" and prime the per-task LiaoranTaskAgent DO with the
 // server provider/model snapshot plus the agent's system prompt. The DO's
 // startChat skips auto-saveMessages, so turn 1 only fires once the user types
 // into the chat composer.
@@ -377,7 +377,7 @@ agentsRouter.post("/:agentId/chats", (c) =>
     const row = await agentTaskService.createAgentTask(db, {
       agentId,
       taskId: null,
-      kind: "agent-chat",
+      kind: "chat",
     });
     if (!row) return c.json({ error: "Failed to create chat" }, 500);
     // Chats start in the between-turns state (no agent activity yet,
@@ -392,7 +392,7 @@ agentsRouter.post("/:agentId/chats", (c) =>
       agentId,
       agentTaskId: row.id,
       taskId: null,
-      kind: "agent-chat",
+      kind: "chat",
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
@@ -409,13 +409,13 @@ agentsRouter.post("/:agentId/chats", (c) =>
 // User explicitly ends an agent-chat session. Marks the row completed
 // + completed_at=now() so findOpenChatForAgent stops returning it; the
 // next sidebar click will create a fresh chat row instead of reopening
-// this one. Limited to kind="agent-chat" — non-chat runs use /stop.
+// this one. Limited to kind="chat" — non-chat runs use /stop.
 agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Agent task not found" }, 404);
-    if (row.kind !== "agent-chat") {
+    if (row.kind !== "chat") {
       return c.json(
         { error: "end-chat is only valid for agent-chat runs" },
         400,
@@ -462,7 +462,7 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     await stub.abort();
 
-    if (agentTask.kind === "agent-chat") {
+    if (agentTask.kind === "chat") {
       await agentTaskService.markAgentTaskDiscussing(db, agentTaskId);
     } else if (agentTask.status === "discussion") {
       // Cancelling a parked "waiting for reply" run CONCLUDES it — the

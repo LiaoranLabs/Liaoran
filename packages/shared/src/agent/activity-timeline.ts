@@ -7,7 +7,7 @@ import {
 /**
  * The task activity feed: comments and run lifecycle events interleaved
  * chronologically. Events are derived from agent_tasks timestamps — no
- * extra storage; agent-chat rows are conversations, not runs, and stay
+ * extra storage; chat rows are conversations, not runs, and stay
  * hidden. Web and mobile render the same feed from this one builder.
  */
 
@@ -66,7 +66,7 @@ export function buildActivityTimeline<
   }));
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
   for (const run of runs) {
-    if (run.kind === "agent-chat") continue;
+    if (run.kind === "chat") continue;
     const agent = agentsById.get(run.agentId);
     const name = getAgentRunDisplayName(
       run,
@@ -109,7 +109,7 @@ export function lastFinishedRun<R extends ActivityRunRow>(
   let latest: R | null = null;
   let latestTs = -1;
   for (const run of runs) {
-    if (run.kind === "agent-chat") continue;
+    if (run.kind === "chat") continue;
     if (run.status !== "completed" && run.status !== "failed") continue;
     if (!run.completedAt) continue;
     const ts = new Date(run.completedAt).getTime();

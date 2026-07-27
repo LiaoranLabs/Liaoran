@@ -116,7 +116,7 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   const endChat = useEndAgentChat();
   const close = useUiStore((s) => s.closeAgentTerminal);
   const isOpenChat =
-    detail?.kind === "agent-chat" && !detail?.completedAt;
+    detail?.kind === "chat" && !detail?.completedAt;
 
   // Opening the terminal counts as "viewed" — ack the parent task's
   // review state. Server short-circuits when the task isn't actually

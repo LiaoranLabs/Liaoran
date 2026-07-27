@@ -131,8 +131,7 @@ export interface TaskMeta {
   agentTaskId: string;
   /** GTD task this run is attached to, when any. */
   taskId: string | null;
-  /** kind from agent_tasks ("execution" | "agent-chat"; legacy rows may
-   * carry retired kinds, which kindDef falls back to execution). */
+  /** kind from agent_tasks ("task" | "chat"). */
   kind: string;
   /** Single user message that bootstraps the turn. */
   brief: string;
@@ -538,7 +537,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     parts: ReadonlyArray<{ type: string; text?: string }>;
   }) {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
-    if (!meta || meta.kind !== "agent-chat") return;
+    if (!meta || meta.kind !== "chat") return;
 
     const text = message.parts
       .flatMap((p) =>
@@ -1818,7 +1817,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       meta.taskId != null &&
       kindDef(meta.kind).parkOnQuestion &&
       (this.turnQuestionPosted || endsWithQuestion(summary));
-    if (meta.kind === "agent-chat" || askedUser) {
+    if (meta.kind === "chat" || askedUser) {
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per
       // turn) → completed (only when the user ends the chat).
@@ -1834,7 +1833,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       await this.settlePersistedAgentTaskUsage(
         meta,
         db,
-        meta.kind === "agent-chat" ? "chat-turn" : "turn",
+        meta.kind === "chat" ? "chat-turn" : "turn",
       );
       this.ctx.waitUntil(
         broadcastToUser(this.env.UserData, meta.userId, {
@@ -1869,7 +1868,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     // recurring task whose occurrence was due rolls the schedule even
     // when the agent forgot to mark the task done — otherwise the
     // dueDate stays in the past and the next run never triggers.
-    if (meta.kind === "execution" && meta.taskId) {
+    if (meta.kind === "task" && meta.taskId) {
       const taskId = meta.taskId;
       this.ctx.waitUntil(
         rollRecurrenceAfterExecutionRun(db, {
@@ -2053,7 +2052,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const summary = extractAssistantText(result.message);
     log.info(
       "LiaoranTaskAgent",
-      meta.kind === "agent-chat" ? "chat turn finished" : "turn completed",
+      meta.kind === "chat" ? "chat turn finished" : "turn completed",
       { agentTaskId: meta.agentTaskId, summaryLen: summary.length },
     );
     await this.settleTurn(meta, db, summary);

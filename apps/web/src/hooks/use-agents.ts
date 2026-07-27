@@ -171,7 +171,7 @@ export function useRunAgent() {
 }
 
 // Open a fresh direct-chat session against a specific agent. Server
-// creates a taskless agent_task (kind="agent-chat") and primes the
+// creates a taskless agent_task (kind="chat") and primes the
 // LiaoranTaskAgent DO; the client opens the terminal drawer against
 // the returned agentTaskId, where the user types the first message.
 export function useStartAgentChat() {

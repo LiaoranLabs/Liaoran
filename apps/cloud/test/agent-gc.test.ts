@@ -72,7 +72,7 @@ async function insertAgentTaskRow(
     id: row.id,
     agentId: row.agentId,
     taskId: null,
-    kind: "agent-chat",
+    kind: "chat",
     status: row.status,
     createdAt: (row.createdAt ?? new Date()).toISOString(),
     startedAt: row.startedAt?.toISOString() ?? null,
@@ -126,7 +126,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
       agentId: fixture.agentId,
       agentTaskId: fixture.agentTaskId,
       taskId: null,
-      kind: "agent-chat",
+      kind: "chat",
       provider: "workers-ai",
       model: "test-model",
     });
@@ -153,7 +153,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
       agentId: fixture.agentId,
       agentTaskId: fixture.agentTaskId,
       taskId: null,
-      kind: "agent-chat",
+      kind: "chat",
       provider: "workers-ai",
       model: "test-model",
     });
@@ -175,7 +175,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
       agentId: fixture.agentId,
       agentTaskId: fixture.agentTaskId,
       taskId: null,
-      kind: "agent-chat",
+      kind: "chat",
       provider: "workers-ai",
       model: "test-model",
     });
@@ -194,7 +194,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
       agentId: fixture.agentId,
       agentTaskId: fixture.agentTaskId,
       taskId: null,
-      kind: "agent-chat",
+      kind: "chat",
       provider: "workers-ai",
       model: "test-model",
     });
@@ -211,7 +211,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
       agentId: fixture.agentId,
       agentTaskId: fixture.agentTaskId,
       taskId: null,
-      kind: "agent-chat",
+      kind: "chat",
       provider: "workers-ai",
       model: "test-model",
     });

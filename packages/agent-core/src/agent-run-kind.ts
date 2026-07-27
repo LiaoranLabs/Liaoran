@@ -44,7 +44,7 @@ export interface SystemPromptParams {
 const join = (lines: string[]) => lines.join("\n");
 
 export const KIND_REGISTRY = {
-  execution: {
+  task: {
     notifyOnQueue: false,
     taskless: false,
     resumeTasklessOnRestart: false,
@@ -64,31 +64,11 @@ export const KIND_REGISTRY = {
         "Any files you previously modified are still on disk.",
       ]),
   },
-  chat: {
-    notifyOnQueue: false,
-    taskless: false,
-    resumeTasklessOnRestart: false,
-    parkOnQuestion: false,
-    defaultTitle: "Chat",
-    buildModeInstruction: () =>
-      "**Mode:** Chat — this is a conversation task. Reply to the user's latest comment using `task_comment`. Be helpful and conversational. Do NOT change the task status, do NOT set it to in_progress or done. Just respond to what the user said.",
-    buildResumePrompt: (taskPrompt) =>
-      join([
-        "You are continuing a previous activity as a new chat.",
-        "Your prior conversation has been restored.",
-        "",
-        "Here is the current task context and the latest user comment:",
-        taskPrompt,
-        "",
-        "Reply to the latest human comment using `task_comment`.",
-        "Do not change the task status.",
-      ]),
-  },
   // Direct chat with an agent from the sidebar — taskless, no GTD task
   // backing it. The user types into the agent_task chat surface and the
   // agent replies conversationally; project context flows through the
   // GTD tools (projects_list / tasks_list) the agent can call itself.
-  "agent-chat": {
+  chat: {
     notifyOnQueue: false,
     taskless: true,
     resumeTasklessOnRestart: false,
@@ -111,7 +91,7 @@ export const KIND_REGISTRY = {
 /** Every registered run kind. */
 export type AgentRunKind = keyof typeof KIND_REGISTRY;
 
-const FALLBACK = KIND_REGISTRY.execution;
+const FALLBACK = KIND_REGISTRY.task;
 
 export function kindDef(kind: string): AgentRunKindDef {
   return (
@@ -119,6 +99,3 @@ export function kindDef(kind: string): AgentRunKindDef {
   );
 }
 
-export function isChatRun(kind: string): boolean {
-  return kind === "chat";
-}

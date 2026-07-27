@@ -72,7 +72,7 @@ describe("superseding run lifecycle", () => {
     const developerRun = await insertParkedRun(db, {
       taskId: task.id,
       agentId: developer,
-      kind: "execution",
+      kind: "task",
       status: "awaiting_approval",
     });
 
@@ -106,7 +106,7 @@ describe("superseding run lifecycle", () => {
     const parked = await insertParkedRun(db, {
       taskId: task.id,
       agentId: liaoran,
-      kind: "execution",
+      kind: "task",
       status: "discussion",
     });
 
@@ -137,7 +137,7 @@ describe("superseding run lifecycle", () => {
       id: crypto.randomUUID(),
       agentId: developer,
       taskId: task.id,
-      kind: "execution",
+      kind: "task",
       status: "running",
       startedAt: "2026-07-18T00:00:00.000Z",
     });

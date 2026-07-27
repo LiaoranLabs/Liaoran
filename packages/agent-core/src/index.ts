@@ -4,7 +4,6 @@ export {
   type SystemPromptParams,
   KIND_REGISTRY,
   kindDef,
-  isChatRun,
 } from "./agent-run-kind.js";
 
 export { hooks } from "./hooks.js";

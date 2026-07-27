@@ -76,7 +76,7 @@ function fail(
 }
 
 
-// Direct chat sessions (kind="agent-chat") are long-lived conversations
+// Direct chat sessions (kind="chat") are long-lived conversations
 // that cycle pending→running→completed across many turns. They must NOT
 // count as "the agent is busy" in workflow gates — otherwise an open
 // chat would block /ask-ai and other dispatches with 409s. Filter them
@@ -111,7 +111,7 @@ async function supersedeParkedRunsForTask(
           "discussion",
           "awaiting_approval",
         ]),
-        ne(schema.agentTasks.kind, "agent-chat"),
+        ne(schema.agentTasks.kind, "chat"),
         or(
           ne(schema.agentTasks.agentId, params.agentId),
           ne(schema.agentTasks.kind, params.kind),
@@ -183,7 +183,7 @@ export async function listActiveTasksForTask(
       and(
         eq(schema.agentTasks.taskId, taskId),
         inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
-        ne(schema.agentTasks.kind, "agent-chat"),
+        ne(schema.agentTasks.kind, "chat"),
       ),
     );
 }
@@ -204,7 +204,7 @@ export async function listActiveTasksForAgent(
       and(
         eq(schema.agentTasks.agentId, agentId),
         inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
-        ne(schema.agentTasks.kind, "agent-chat"),
+        ne(schema.agentTasks.kind, "chat"),
       ),
     );
 }
@@ -335,7 +335,7 @@ export async function queueAgentTaskForTask(
     resumeFromTaskId?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
-  const kind = "execution";
+  const kind = "task";
   const [task] = await db
     .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
     .from(schema.tasks)

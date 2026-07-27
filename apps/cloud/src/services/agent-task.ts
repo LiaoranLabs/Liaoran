@@ -47,11 +47,10 @@ export async function claimNextTask(db: Db): Promise<{
       SELECT at.id FROM agent_tasks at
       LEFT JOIN tasks t ON t.id = at.task_id
       WHERE at.status = 'pending'
-        -- Only execution runs queue for claim. The retired kinds
-        -- (gtd-task-triage / gtd-inbox / 'chat') can no longer be
-        -- created, and migration 0003 closed their leftover rows;
-        -- agent-chat runs start directly via startChat, never here.
-        AND at.kind = 'execution'
+        -- Only task runs queue for claim. The retired kinds can no
+        -- longer be created (migration 0003 closed their leftovers);
+        -- chat runs start directly via startChat, never here.
+        AND at.kind = 'task'
         AND at.task_id IS NOT NULL
         AND at.task_id NOT IN (
           SELECT task_id FROM agent_tasks WHERE status = 'running' AND task_id IS NOT NULL
@@ -657,7 +656,7 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
     .values({
       agentId: params.agentId,
       taskId: params.taskId ?? null,
-      kind: params.kind ?? "execution",
+      kind: params.kind ?? "task",
       triggerCommentId: params.triggerCommentId ?? null,
       resumeFromTaskId: params.resumeFromTaskId ?? null,
     })
@@ -856,7 +855,7 @@ export async function findOpenChatForAgent(db: Db, agentId: string) {
     .where(
       and(
         eq(schema.agentTasks.agentId, agentId),
-        eq(schema.agentTasks.kind, "agent-chat"),
+        eq(schema.agentTasks.kind, "chat"),
         isNull(schema.agentTasks.completedAt),
       ),
     )
