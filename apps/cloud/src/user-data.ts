@@ -66,6 +66,31 @@ const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
 
+// Alarm-run guards (fireDueReminders). The alarm must never run
+// unbounded: its loop interleaves storage ops with cross-DO dispatches,
+// and a pinned run backs the queued storage ops up past the platform
+// timeout — "storage operation exceeded timeout", the whole object is
+// RESET mid-run, and the alarm is lost (reminders stop until an entity
+// write happens to reconcile).
+/** Wall-clock budget for one alarm run; leftovers defer to the next. */
+const ALARM_TIME_BUDGET_MS = 20_000;
+/** Cap on one cross-DO auto-dispatch; a wedged agent DO must not pin
+ * the loop. On timeout the reminder is retried next alarm (the
+ * one-active-run-per-task invariant makes retry safe) and the shared
+ * delivery grace expires it as the final backstop. */
+const AUTO_DISPATCH_TIMEOUT_MS = 10_000;
+/** Armed before any alarm work so a mid-run object reset can't strand
+ * the queue with no alarm; the normal path overwrites it on rearm. */
+const ALARM_WATCHDOG_MS = 2 * 60_000;
+/** Re-poll floor after a deferred (budget/timeout) run — stops a still-
+ * due leftover from re-firing the alarm in a hot loop. */
+const ALARM_RETRY_FLOOR_MS = 60_000;
+/** Instrumentation floors: a run (or a bare reminder list) slower than
+ * this logs phase timings, so the next storage-timeout reset has an
+ * attributable warn right before it instead of a bare platform error. */
+const SLOW_ALARM_WARN_MS = 5_000;
+const SLOW_LIST_WARN_MS = 2_000;
+
 type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
   recurrence?: unknown;
   assigneeId?: string | null;
@@ -867,6 +892,9 @@ export class UserData extends DurableObject<Env> {
     // Fail closed on a pre-init store. Keep this outside the retry catch so an
     // incompatible schema cannot rearm itself every minute indefinitely.
     this.ensureDataSql();
+    // Watchdog first: if this run is killed by an object reset, the
+    // already-durable alarm still refires and the queue survives.
+    await this.ctx.storage.setAlarm(Date.now() + ALARM_WATCHDOG_MS);
     try {
       await this.fireDueReminders(new Date());
     } catch {
@@ -1100,7 +1128,7 @@ export class UserData extends DurableObject<Env> {
     };
   }
 
-  private async rearmAlarm(): Promise<ReminderState> {
+  private async rearmAlarm(notBeforeMs?: number): Promise<ReminderState> {
     const reminders = await this.listReminders();
     const receipts = await this.listPushReceipts();
     const candidates = [
@@ -1114,8 +1142,11 @@ export class UserData extends DurableObject<Env> {
     }
 
     const nearest = candidates.sort()[0];
-    await this.ctx.storage.setAlarm(new Date(nearest).getTime());
-    return { reminders, alarm: nearest };
+    // A deferred run passes a floor so leftover already-due entries
+    // re-poll on a pace instead of re-firing the alarm immediately.
+    const at = Math.max(new Date(nearest).getTime(), notBeforeMs ?? 0);
+    await this.ctx.storage.setAlarm(at);
+    return { reminders, alarm: new Date(at).toISOString() };
   }
 
   private async storePushReceiptChecks(
@@ -1349,7 +1380,9 @@ export class UserData extends DurableObject<Env> {
       return { fired: 0, skipped: 0, alarm: null };
     }
 
+    const runStartedAt = Date.now();
     const reminders = await this.listReminders();
+    const listMs = Date.now() - runStartedAt;
     const due = reminders.filter(
       (reminder) => new Date(reminder.triggerAt).getTime() <= now.getTime(),
     );
@@ -1358,6 +1391,14 @@ export class UserData extends DurableObject<Env> {
 
     const db = this.createInternalUserDb(userId);
     if (due.length === 0) {
+      // A slow bare list with nothing due points at prefix-key bloat
+      // (leaked reminder:/pushReceipt: entries), not at the fire loop.
+      if (listMs > SLOW_LIST_WARN_MS) {
+        log.warn("user-data", "slow reminder list", {
+          listMs,
+          reminderCount: reminders.length,
+        });
+      }
       const receipts = await this.takeDuePushReceipts(now);
       const state = await this.rearmAlarm();
       this.schedulePushReceiptProcessing(db, userId, receipts);
@@ -1369,11 +1410,31 @@ export class UserData extends DurableObject<Env> {
       source: TaskReminderSource;
     }[] = [];
 
+    const startedAt = Date.now();
+    // Set when work is left for the next alarm (budget hit / dispatch
+    // timed out) — the rearm below then floors the retry so leftovers
+    // don't re-fire the alarm in a hot loop.
+    let deferred = false;
+    // Phase timings for the slow-run warn: which suspect ate the budget
+    // (sync SQL task reads / cross-DO dispatch / notification writes).
+    let getTaskMs = 0;
+    let dispatchTotalMs = 0;
+    let notifyMs = 0;
+    let slowestTaskId: string | null = null;
+    let slowestReminderMs = 0;
+
     for (const reminder of due) {
+      if (Date.now() - startedAt > ALARM_TIME_BUDGET_MS) {
+        deferred = true;
+        break;
+      }
+      const reminderStartedAt = Date.now();
+      const getTaskStartedAt = Date.now();
       const task = (await taskService.getTask(
         db,
         reminder.taskId,
       )) as ReminderTask | null;
+      getTaskMs += Date.now() - getTaskStartedAt;
       if (!task) {
         await this.ctx.storage.delete(
           reminderKey(reminder.source, reminder.taskId),
@@ -1414,7 +1475,8 @@ export class UserData extends DurableObject<Env> {
       // an already-active run, provider outage) falls through to the
       // normal push path below.
       if (task.assigneeId) {
-        const dispatch = await this.dispatchAutoAgentRun(db, userId, {
+        const dispatchStartedAt = Date.now();
+        const dispatchPromise = this.dispatchAutoAgentRun(db, userId, {
           taskId: reminder.taskId,
           agentId: task.assigneeId,
           now,
@@ -1425,6 +1487,44 @@ export class UserData extends DurableObject<Env> {
             now,
           }),
         });
+        let dispatchTimer: ReturnType<typeof setTimeout> | undefined;
+        const raced = await Promise.race([
+          dispatchPromise,
+          new Promise<"timeout">((resolve) => {
+            dispatchTimer = setTimeout(
+              () => resolve("timeout"),
+              AUTO_DISPATCH_TIMEOUT_MS,
+            );
+          }),
+        ]);
+        if (dispatchTimer !== undefined) clearTimeout(dispatchTimer);
+        dispatchTotalMs += Date.now() - dispatchStartedAt;
+        {
+          const reminderMs = Date.now() - reminderStartedAt;
+          if (reminderMs > slowestReminderMs) {
+            slowestReminderMs = reminderMs;
+            slowestTaskId = reminder.taskId;
+          }
+        }
+        if (raced === "timeout") {
+          // A wedged agent DO must not pin this loop. Let the in-flight
+          // dispatch land in the background; the reminder stays stored
+          // and is retried next alarm (double-dispatch is declined by
+          // the one-active-run invariant), with the shared delivery
+          // grace as the expiry backstop.
+          this.ctx.waitUntil(dispatchPromise.then(
+            () => {},
+            () => {},
+          ));
+          log.warn("user-data", "auto agent dispatch timed out", {
+            taskId: reminder.taskId,
+            agentId: task.assigneeId,
+            triggerAt: reminder.triggerAt,
+          });
+          deferred = true;
+          continue;
+        }
+        const dispatch = raced;
         if (dispatch.ok) {
           await this.consumeReminder(reminder);
           fired++;
@@ -1473,14 +1573,23 @@ export class UserData extends DurableObject<Env> {
         continue;
       }
 
+      const notifyStartedAt = Date.now();
       const notification = await createTaskReminderNotification(db, {
         taskId: request.taskId,
         title: request.title,
         source: request.source,
         triggerAt: reminder.triggerAt,
       });
+      notifyMs += Date.now() - notifyStartedAt;
       await this.consumeReminder(reminder);
       fired++;
+      {
+        const reminderMs = Date.now() - reminderStartedAt;
+        if (reminderMs > slowestReminderMs) {
+          slowestReminderMs = reminderMs;
+          slowestTaskId = reminder.taskId;
+        }
+      }
       pushFanouts.push({
         notification,
         taskId: reminder.taskId,
@@ -1488,8 +1597,31 @@ export class UserData extends DurableObject<Env> {
       });
     }
 
+    // Attribute slow runs BEFORE the trailing storage ops: if the run
+    // dies to a storage-timeout reset right after, this warn is the
+    // evidence of which phase ate the time.
+    const loopMs = Date.now() - startedAt;
+    if (deferred || listMs + loopMs > SLOW_ALARM_WARN_MS) {
+      log.warn("user-data", "slow reminder alarm run", {
+        listMs,
+        loopMs,
+        reminderCount: reminders.length,
+        dueCount: due.length,
+        fired,
+        skipped,
+        deferred,
+        getTaskMs,
+        dispatchTotalMs,
+        notifyMs,
+        slowestTaskId,
+        slowestReminderMs,
+      });
+    }
+
     const receipts = await this.takeDuePushReceipts(now);
-    const state = await this.rearmAlarm();
+    const state = await this.rearmAlarm(
+      deferred ? Date.now() + ALARM_RETRY_FLOOR_MS : undefined,
+    );
     this.schedulePushReceiptProcessing(db, userId, receipts);
     if (pushFanouts.length > 0) {
       this.fanoutNotificationChanged();
