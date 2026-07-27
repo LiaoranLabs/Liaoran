@@ -46,6 +46,11 @@ interface DesiredReminder {
 function desiredLocalReminders(now: Date): DesiredReminder[] {
   const out: DesiredReminder[] = [];
   for (const task of localDb.listTasks()) {
+    // An agent runs its own recurring tasks server-side on schedule, so a
+    // local due reminder would just nag the human about work they aren't
+    // doing. Skip recurring, agent-assigned tasks (a personal recurring
+    // task — no assignee — still reminds).
+    if (task.recurrence != null && task.assigneeId != null) continue;
     for (const request of buildTaskReminderRequests({ task, now })) {
       // dispatchOnly = date-only due on an assigned task; it exists to
       // start the agent's run server-side and must never alert a human.
