@@ -10,7 +10,7 @@ import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { ChevronDown, Pencil, X } from "lucide-react-native";
+import { ChevronDown, Pencil } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -194,10 +194,11 @@ export default function TaskDetail() {
     return () => clearTimeout(timer);
   }, [descriptionOpen]);
 
-  // Descriptions commit as you go (blur -> patch -> coalesced push), so
-  // there is no Save button: dismissing the keyboard ENDS the edit
-  // session. The ref keeps the commit closure fresh for the listener
-  // without re-subscribing on every keystroke.
+  // Descriptions commit as you go (blur -> patch -> coalesced push):
+  // dismissing the keyboard ENDS the edit session, and the header Save
+  // button is just an explicit early trigger for the same commit. The
+  // ref keeps the commit closure fresh for the listener without
+  // re-subscribing on every keystroke.
   const endDescriptionEditRef = useRef(() => {});
   useEffect(() => {
     if (!descriptionOpen) return;
@@ -378,11 +379,12 @@ export default function TaskDetail() {
     setDescriptionOpen(false);
   };
 
-  // Everything commits as you go (blur, debounced toggle flush; the
-  // unmount cleanup flushes pending toggles) — the close affordance
-  // just makes sure open drafts aren't dropped.
-  function handleClose() {
+  // Save = commit everything and leave. Auto-save (blur, keyboard-hide,
+  // unmount flush) still covers the back-gesture path, so nothing is
+  // lost when the user never taps it.
+  function handleSave() {
     Keyboard.dismiss();
+    flushPendingDescription();
     commitTitleDraft();
     commitDescriptionDraft();
     closeTaskDetail();
@@ -415,9 +417,15 @@ export default function TaskDetail() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-hairline">
-          <Pressable onPress={handleClose} hitSlop={8}>
-            <UiIcon as={X} className="text-muted-foreground" size={22}  />
+        <View className="flex-row items-center justify-end px-4 py-3.5 border-b border-hairline">
+          <Pressable
+            onPress={handleSave}
+            hitSlop={8}
+            accessibilityRole="button"
+          >
+            <Text className="text-primary text-base font-medium">
+              {t("common.save")}
+            </Text>
           </Pressable>
         </View>
 
@@ -566,8 +574,8 @@ export default function TaskDetail() {
               <Text className="text-muted-foreground text-base">
                 {t("task.detail.description")}
               </Text>
-              {/* No Save button: edits commit on blur, and hiding
-                  the keyboard ends the edit session. */}
+              {/* Edits still commit on blur / keyboard-hide; the header
+                  Save button is an explicit early-commit on top. */}
               {!descriptionOpen && hasDescriptionText && (
                 <Pressable
                   onPress={openDescriptionEditor}
