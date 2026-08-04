@@ -31,8 +31,6 @@ export type AuthEnv = Pick<
   | "liaoran_control"
   | "BETTER_AUTH_SECRET"
   | "BETTER_AUTH_URL"
-  | "GITHUB_CLIENT_ID"
-  | "GITHUB_CLIENT_SECRET"
   | "IS_DEV"
 > & {
   BETTER_AUTH_COOKIE_DOMAIN?: string;
@@ -99,8 +97,6 @@ type AppleClientSecretInput = {
 type SocialProviderEnv = Partial<
   Pick<
     AuthEnv,
-    | "GITHUB_CLIENT_ID"
-    | "GITHUB_CLIENT_SECRET"
     | "GOOGLE_CLIENT_ID"
     | "GOOGLE_CLIENT_SECRET"
     | "APPLE_CLIENT_ID"
@@ -113,7 +109,7 @@ type SocialProviderEnv = Partial<
   >
 >;
 
-type SocialAuthProviderId = "github" | "google" | "apple";
+type SocialAuthProviderId = "google" | "apple";
 
 type BetterAuthSocialProviderConfig = {
   clientId: string;
@@ -401,11 +397,6 @@ function buildAppleExtraConfig(
 // builders do not need provider-id branches.
 export const SOCIAL_AUTH_PROVIDERS: readonly SocialAuthProviderConfig[] = [
   {
-    id: "github",
-    clientIdKey: "GITHUB_CLIENT_ID",
-    clientSecretKey: "GITHUB_CLIENT_SECRET",
-  },
-  {
     id: "google",
     clientIdKey: "GOOGLE_CLIENT_ID",
     clientSecretKey: "GOOGLE_CLIENT_SECRET",
@@ -577,7 +568,7 @@ export async function buildSocialProviders(
 // adapter. Schema reuses the canonical user/session/account/verification
 // tables we already shipped in step 1.
 //
-// GitHub OAuth is enabled when both client id + secret are present;
+// Social OAuth providers are enabled when their credentials are present;
 // email+password is always on for spike testing without the OAuth
 // round-trip.
 /** Cloudflare's request-scoped `waitUntil`, threaded so the OTP send

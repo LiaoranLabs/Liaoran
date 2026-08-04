@@ -12,7 +12,7 @@ describe("access token reset on auth transitions", () => {
   });
 
   it.each([
-    "/api/auth/callback/github",
+    "/api/auth/callback/google",
     "/api/auth-modes",
     "/api/auth/access-token",
   ])("keeps the access cookie on non-transition path %s", (pathname) => {

@@ -10,7 +10,7 @@ type LoginSocialProviderOptions = SocialProviderVisibilityOptions & {
   socialProviders: string[];
 };
 
-const LOGIN_SOCIAL_PROVIDERS = ["github", "google", "apple"] as const;
+const LOGIN_SOCIAL_PROVIDERS = ["google", "apple"] as const;
 const LOGIN_SOCIAL_PROVIDER_SET = new Set<string>(LOGIN_SOCIAL_PROVIDERS);
 const NATIVE_LOGIN_PLATFORMS = new Set(["android", "ios"]);
 

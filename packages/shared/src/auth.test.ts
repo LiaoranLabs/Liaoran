@@ -15,7 +15,7 @@ test("normalizes web and native Apple email errors", () => {
     normalizeAuthFailure("USER_EMAIL_NOT_FOUND", "APPLE"),
     "apple_email_unavailable",
   );
-  assert.equal(normalizeAuthFailure("email_not_found", "github"), "oauth_failed");
+  assert.equal(normalizeAuthFailure("email_not_found", "google"), "oauth_failed");
 });
 
 test("treats cancelled auth as a non-error and unknown codes as generic", () => {

@@ -8,21 +8,42 @@ import { classifyAuthEmailError } from "@liaoran/shared";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { useI18n } from "../lib/i18n";
+import { getMutedPlaceholderTextColor } from "../styles/themes/placeholders";
+import { ThemeConsumer } from "../styles/themes/theme-provider";
 import { POST_LOGIN_ROUTE } from "./route-guard";
 import { sendLoginOtp, verifyLoginOtp } from "./email-auth";
 
-type Step = "email" | "verify";
+export type EmailAuthStep = "email" | "verify";
+type Step = EmailAuthStep;
 
+// text-[16px] instead of text-base: text-base also sets lineHeight 24,
+// which throws off iOS TextInput vertical centering in a fixed-height
+// field; py-0 strips Android's default vertical padding for the same
+// reason. Without an explicit lineHeight both platforms center the text
+// and placeholder in the 48px field.
 const INPUT_CLASS =
-  "bg-card border border-border rounded-md p-3 text-foreground";
+  "h-12 bg-card border border-border rounded-xl px-4 py-0 text-[16px] text-foreground";
 
 export function EmailAuthForm({
   devVerificationCode,
+  onStepChange,
+  onEmailInputFocusChange,
 }: {
   devVerificationCode?: string;
+  /** Lets the login screen mirror the web flow, which hides the social
+   * buttons while the verification-code step is showing. */
+  onStepChange?: (step: EmailAuthStep) => void;
+  /** Fired when the email input gains/loses focus so the login screen
+   * can hide the social buttons while the user is typing. */
+  onEmailInputFocusChange?: (focused: boolean) => void;
 }) {
   const { t } = useI18n();
   const [step, setStep] = useState<Step>("email");
+
+  function goToStep(next: Step) {
+    setStep(next);
+    onStepChange?.(next);
+  }
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -50,7 +71,7 @@ export function EmailAuthForm({
         await sendLoginOtp(email.trim());
         setNotice("");
         setCode(devVerificationCode ?? "");
-        setStep("verify");
+        goToStep("verify");
       } catch (e) {
         setError(t(classifyAuthEmailError(e) ?? "login.failed"));
       }
@@ -90,15 +111,22 @@ export function EmailAuthForm({
           <Text className="text-muted-foreground text-sm">
             {t("login.verify.sentTo").replace("{email}", email)}
           </Text>
-          <TextInput
-            value={code}
-            onChangeText={setCode}
-            placeholder={t("login.verify.placeholder")}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            editable={!busy}
-            className={INPUT_CLASS}
-          />
+          <ThemeConsumer>
+            {(themeContext) => (
+              <TextInput
+                value={code}
+                onChangeText={setCode}
+                placeholder={t("login.verify.placeholder")}
+                placeholderTextColor={getMutedPlaceholderTextColor(
+                  themeContext?.theme.colors.mutedForeground,
+                )}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                editable={!busy}
+                className={INPUT_CLASS}
+              />
+            )}
+          </ThemeConsumer>
           {devVerificationCode ? (
             <Text className="text-muted-foreground text-xs">
               {t("login.verify.devHint").replace("{code}", devVerificationCode)}
@@ -107,7 +135,7 @@ export function EmailAuthForm({
           <Pressable
             onPress={submitVerify}
             disabled={busy || !code.trim()}
-            className="bg-primary rounded-md px-4 py-3 items-center"
+            className="h-12 bg-primary rounded-xl px-4 items-center justify-center"
           >
             {submitLabel(t("login.verify.submit"))}
           </Pressable>
@@ -126,7 +154,7 @@ export function EmailAuthForm({
             </Pressable>
             <Pressable
               onPress={() => {
-                setStep("email");
+                goToStep("email");
                 setCode("");
                 setError("");
               }}
@@ -139,20 +167,29 @@ export function EmailAuthForm({
         </>
       ) : (
         <>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            placeholder={t("login.email.placeholder")}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!busy}
-            className={INPUT_CLASS}
-          />
+          <ThemeConsumer>
+            {(themeContext) => (
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder={t("login.email.placeholder")}
+                placeholderTextColor={getMutedPlaceholderTextColor(
+                  themeContext?.theme.colors.mutedForeground,
+                )}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!busy}
+                onFocus={() => onEmailInputFocusChange?.(true)}
+                onBlur={() => onEmailInputFocusChange?.(false)}
+                className={INPUT_CLASS}
+              />
+            )}
+          </ThemeConsumer>
           <Pressable
             onPress={submitEmail}
             disabled={busy || !email.trim()}
-            className="bg-primary rounded-md px-4 py-3 items-center"
+            className="h-12 bg-primary rounded-xl px-4 items-center justify-center"
           >
             {submitLabel(t("login.continue"))}
           </Pressable>

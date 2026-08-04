@@ -143,10 +143,9 @@ export const zhCN: TranslationDictionary = {
   "login.error.oauthFailed.title": "登录未完成",
   "login.error.oauthFailed.body":
     "暂时无法完成登录。请重新尝试，或选择其他登录方式。",
-  "login.continueWithGithub": "使用 GitHub 继续",
   "login.continueWithGoogle": "使用 Google 继续",
   "login.continueWithApple": "使用 Apple 继续",
-  "login.email.placeholder": "you@example.com",
+  "login.email.placeholder": "请输入你的邮箱",
   "login.or": "或",
   "login.continue": "继续",
   "login.verify.title": "输入验证码",

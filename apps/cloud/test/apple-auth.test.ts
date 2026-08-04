@@ -94,10 +94,10 @@ describe("Apple profile email recovery", () => {
         updatedAt: now,
       },
       {
-        id: `github-account-${suffix}`,
+        id: `google-account-${suffix}`,
         userId,
         accountId: `other-${suffix}`,
-        providerId: "github",
+        providerId: "google",
         createdAt: now,
         updatedAt: now,
       },

@@ -31,7 +31,7 @@ import {
 } from "@liaoran/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 interface AuthModes {
@@ -51,13 +51,6 @@ const SOCIAL_PROVIDER_BUTTONS: Array<{
   className: string;
   logoClassName: string;
 }> = [
-  {
-    provider: "github",
-    labelKey: "login.continueWithGithub",
-    className:
-      "border-oauth-github-border bg-oauth-github text-oauth-github-foreground hover:bg-oauth-github-hover hover:text-oauth-github-foreground",
-    logoClassName: "size-5",
-  },
   {
     provider: "google",
     labelKey: "login.continueWithGoogle",
@@ -149,6 +142,13 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [emailFocused, setEmailFocused] = useState(false);
+  // Height of the social block (buttons + divider). The email form
+  // slides up by this distance while the buttons fade out — the block
+  // stays mounted at opacity 0, so the layout (and the logo above)
+  // never shifts. Mirrors the mobile login behavior.
+  const [socialBlockHeight, setSocialBlockHeight] = useState(0);
+  const socialBlockRef = useRef<HTMLDivElement | null>(null);
   const [authFailure, setAuthFailure] = useState<SocialAuthFailure | null>(() => {
     const failure = parseSocialAuthFailure(location.search);
     return failure?.reason ? failure : null;
@@ -184,6 +184,18 @@ export default function LoginPage() {
       : SOCIAL_PROVIDER_BUTTONS.filter(({ provider }) =>
           modes.socialProviders.includes(provider),
         );
+
+  const showSocial = !emailFocused && !loading;
+
+  useEffect(() => {
+    const el = socialBlockRef.current;
+    if (!el) return;
+    const measure = () => setSocialBlockHeight(el.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [socialProviderButtons.length, modes, step]);
 
   function reportError(err: unknown) {
     setError(t(classifyAuthEmailError(err) ?? "login.failed"));
@@ -275,7 +287,7 @@ export default function LoginPage() {
   ) : null;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-4 pb-[10vh]">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center">
           <LogoMark label={t("login.logoAlt")} className="mb-4 size-14" />
@@ -328,6 +340,7 @@ export default function LoginPage() {
               onChange={(e) => setCode(e.target.value)}
               autoFocus
               required
+              className="h-11 px-3.5"
             />
             {modes.devVerificationCode ? (
               <p className="text-xs text-muted-foreground">
@@ -337,7 +350,11 @@ export default function LoginPage() {
                 )}
               </p>
             ) : null}
-            <Button type="submit" disabled={loading || !code.trim()} className="w-full">
+            <Button
+              type="submit"
+              disabled={loading || !code.trim()}
+              className="h-11 w-full"
+            >
               {submitting ?? t("login.verify.submit")}
             </Button>
             <div className="flex items-center justify-between text-xs">
@@ -363,65 +380,85 @@ export default function LoginPage() {
           </form>
         ) : (
           <div className="flex flex-col gap-3">
-            {socialProviderButtons.map(
-              ({ provider, labelKey, className, logoClassName }) => (
-                <Button
-                  key={provider}
-                  type="button"
-                  variant="outline"
-                  data-provider={provider}
-                  disabled={loading}
-                  onClick={() => handleSocial(provider)}
-                  className={cn(
-                    "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",
-                    className,
-                  )}
-                >
-                  <span className="grid w-56 grid-cols-[1.25rem_1fr] items-center gap-3 text-left">
-                    <span
-                      aria-hidden="true"
-                      className="flex size-5 shrink-0 items-center justify-center"
+            {socialProviderButtons.length > 0 ? (
+              <div
+                ref={socialBlockRef}
+                aria-hidden={!showSocial}
+                className={cn(
+                  "flex flex-col gap-3 transition-opacity duration-200 motion-reduce:transition-none",
+                  !showSocial && "pointer-events-none opacity-0",
+                )}
+              >
+                {socialProviderButtons.map(
+                  ({ provider, labelKey, className, logoClassName }) => (
+                    <Button
+                      key={provider}
+                      type="button"
+                      variant="outline"
+                      data-provider={provider}
+                      disabled={loading}
+                      onClick={() => handleSocial(provider)}
+                      className={cn(
+                        "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",
+                        className,
+                      )}
                     >
-                      <SocialProviderLogo
-                        provider={provider}
-                        data-testid={`oauth-logo-${provider}`}
-                        className={logoClassName}
-                      />
-                    </span>
-                    <span className="min-w-0 text-left">{t(labelKey)}</span>
-                  </span>
-                </Button>
-              ),
-            )}
+                      <span className="grid w-56 grid-cols-[1.25rem_1fr] items-center gap-3 text-left">
+                        <span
+                          aria-hidden="true"
+                          className="flex size-5 shrink-0 items-center justify-center"
+                        >
+                          <SocialProviderLogo
+                            provider={provider}
+                            data-testid={`oauth-logo-${provider}`}
+                            className={logoClassName}
+                          />
+                        </span>
+                        <span className="min-w-0 text-left">{t(labelKey)}</span>
+                      </span>
+                    </Button>
+                  ),
+                )}
 
-            {modes.emailAuth ? (
-              <>
-                {socialProviderButtons.length > 0 ? (
+                {modes.emailAuth ? (
                   <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
                     <span className="h-px flex-1 bg-border" />
                     {t("login.or")}
                     <span className="h-px flex-1 bg-border" />
                   </div>
                 ) : null}
-                <form onSubmit={handleEmail} className="flex flex-col gap-3">
-                  <Input
-                    type="email"
-                    autoComplete="email"
-                    placeholder={t("login.email.placeholder")}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoFocus
-                    required
-                  />
-                  <Button
-                    type="submit"
-                    disabled={loading || !email.trim()}
-                    className="w-full"
-                  >
-                    {submitting ?? t("login.continue")}
-                  </Button>
-                </form>
-              </>
+              </div>
+            ) : null}
+
+            {modes.emailAuth ? (
+              <form
+                onSubmit={handleEmail}
+                className="flex flex-col gap-3 transition-transform duration-200 motion-reduce:transition-none"
+                style={{
+                  transform: showSocial
+                    ? "translateY(0)"
+                    : `translateY(-${socialBlockHeight + 12}px)`,
+                }}
+              >
+                <Input
+                  type="email"
+                  autoComplete="email"
+                  placeholder={t("login.email.placeholder")}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onFocus={() => setEmailFocused(true)}
+                  onBlur={() => setEmailFocused(false)}
+                  required
+                  className="h-11 px-3.5"
+                />
+                <Button
+                  type="submit"
+                  disabled={loading || !email.trim()}
+                  className="h-11 w-full"
+                >
+                  {submitting ?? t("login.continue")}
+                </Button>
+              </form>
             ) : null}
 
             {!modes.emailAuth && socialProviderButtons.length === 0 ? (

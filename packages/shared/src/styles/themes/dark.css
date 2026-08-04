@@ -92,10 +92,6 @@
   --overlay: color-mix(in oklab, #000000 30%, transparent);
   --elevation-shadow: color-mix(in oklab, #000000 45%, transparent);
 
-  --oauth-github: #24292f;
-  --oauth-github-hover: #1f2328;
-  --oauth-github-foreground: #ffffff;
-  --oauth-github-border: #24292f;
   --oauth-google: #ffffff;
   --oauth-google-hover: #f8fafd;
   --oauth-google-foreground: #1F1F1F;

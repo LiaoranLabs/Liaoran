@@ -144,12 +144,12 @@ test("native web login flow starts the selected provider directly", async () => 
     },
   });
 
-  const result = await oauth.startWebLoginFlow("github");
+  const result = await oauth.startWebLoginFlow("google");
 
   assert.equal(result, null);
   assert.equal(
     openCalls[0][0],
-    "https://liaoran.com/oauth/start/github?callbackURL=liaoran%3A%2F%2Fauth%2Fcallback&errorCallbackURL=liaoran%3A%2F%2Fauth%2Fcallback%3Fprovider%3Dgithub",
+    "https://liaoran.com/oauth/start/google?callbackURL=liaoran%3A%2F%2Fauth%2Fcallback&errorCallbackURL=liaoran%3A%2F%2Fauth%2Fcallback%3Fprovider%3Dgoogle",
   );
   assert.equal(openCalls[0][1], "liaoran://auth/callback");
 });

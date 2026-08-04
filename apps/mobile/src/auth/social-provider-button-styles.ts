@@ -25,12 +25,6 @@ type SocialProviderButtonDefinition = {
 };
 
 const SOCIAL_PROVIDER_BUTTON_CONFIGS = {
-  github: {
-    buttonClassName: "border-[#24292f] bg-[#24292f]",
-    textClassName: "text-white",
-    logoSize: 22,
-    labelKey: "login.continueWithGithub",
-  },
   google: {
     buttonClassName: "border-[#747775] bg-white",
     textClassName: "text-[#1F1F1F]",

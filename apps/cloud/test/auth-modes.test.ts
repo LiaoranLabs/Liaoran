@@ -6,14 +6,12 @@ describe("getConfiguredSocialProviders", () => {
   it("exposes Apple when the Apple OAuth credentials are configured", () => {
     expect(
       getConfiguredSocialProviders({
-        GITHUB_CLIENT_ID: "github-client",
-        GITHUB_CLIENT_SECRET: "github-secret",
         GOOGLE_CLIENT_ID: "google-client",
         GOOGLE_CLIENT_SECRET: "google-secret",
         APPLE_CLIENT_ID: "com.liaoran.web",
         APPLE_CLIENT_SECRET: "apple-client-secret-jwt",
       }),
-    ).toEqual(["github", "google", "apple"]);
+    ).toEqual(["google", "apple"]);
   });
 
   it("exposes Apple when the Apple OAuth signing key is configured", () => {
@@ -78,8 +76,6 @@ describe("getAuthModes", () => {
 describe("buildSocialProviders", () => {
   it("builds every provider from complete credentials", async () => {
     const env = {
-      GITHUB_CLIENT_ID: "github-client",
-      GITHUB_CLIENT_SECRET: "github-secret",
       GOOGLE_CLIENT_ID: "google-client",
       GOOGLE_CLIENT_SECRET: "google-secret",
       APPLE_CLIENT_ID: "com.liaoran.web",
@@ -88,10 +84,6 @@ describe("buildSocialProviders", () => {
     };
 
     await expect(buildSocialProviders(env)).resolves.toEqual({
-      github: {
-        clientId: "github-client",
-        clientSecret: "github-secret",
-      },
       google: {
         clientId: "google-client",
         clientSecret: "google-secret",
@@ -108,7 +100,6 @@ describe("buildSocialProviders", () => {
 
   it("omits providers whose credentials are incomplete", async () => {
     const env = {
-      GITHUB_CLIENT_ID: "github-client",
       GOOGLE_CLIENT_SECRET: "google-secret",
       APPLE_CLIENT_ID: "com.liaoran.web",
     };

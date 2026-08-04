@@ -12,7 +12,7 @@ describe("buildOAuthFinishCallbackURL", () => {
   it("keeps Better Auth's callback on the auth origin before returning to RNW", () => {
     expect(
       buildOAuthFinishCallbackURL(
-        "https://liaoran.com/oauth/start/github?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback",
+        "https://liaoran.com/oauth/start/google?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback",
         "https://m.liaoran.com/auth/callback",
       ),
     ).toBe(
@@ -47,9 +47,9 @@ describe("resolveOAuthErrorCallbackURL", () => {
     expect(
       resolveOAuthErrorCallbackURL(
         "https://m.liaoran.com/auth/callback",
-        "github",
+        "google",
       ),
-    ).toBe("https://m.liaoran.com/auth/callback?provider=github");
+    ).toBe("https://m.liaoran.com/auth/callback?provider=google");
   });
 
   it("accepts only the callback derived from the trusted success target", () => {

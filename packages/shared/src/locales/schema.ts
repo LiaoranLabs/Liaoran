@@ -173,7 +173,6 @@ export const messageKeys = [
   "today.attention.stuckWaiting",
   "inbox.attention.staleCaptures",
 
-  "login.continueWithGithub",
   "login.continueWithGoogle",
   "login.continueWithApple",
   "login.email.placeholder",

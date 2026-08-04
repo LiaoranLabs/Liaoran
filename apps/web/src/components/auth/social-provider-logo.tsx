@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export type SocialProviderLogoName = "github" | "google" | "apple";
+export type SocialProviderLogoName = "google" | "apple";
 
 type SocialProviderLogoProps = {
   provider: SocialProviderLogoName;
@@ -9,7 +9,6 @@ type SocialProviderLogoProps = {
 };
 
 const SOCIAL_PROVIDER_LOGO_SOURCES = {
-  github: "/oauth/github-invertocat-white.svg",
   google: "/oauth/google-g.svg",
   apple: "/oauth/apple-logo-white.svg",
 } satisfies Record<SocialProviderLogoName, string>;

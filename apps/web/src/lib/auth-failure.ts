@@ -4,7 +4,7 @@ import {
 } from "@liaoran/shared";
 import { getPostAuthDestination, type AuthRedirectState } from "./auth-redirect";
 
-export const SOCIAL_AUTH_PROVIDERS = ["github", "google", "apple"] as const;
+export const SOCIAL_AUTH_PROVIDERS = ["google", "apple"] as const;
 
 export type SocialAuthProvider = (typeof SOCIAL_AUTH_PROVIDERS)[number];
 

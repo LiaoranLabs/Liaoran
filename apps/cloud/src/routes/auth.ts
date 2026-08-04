@@ -326,7 +326,7 @@ authRouter.get("/auth/callback", (c) => {
 // endpoint, but they can follow a 302. This launcher does the POST
 // server-side, copies the Set-Cookie (state cookie) onto a 302 to the
 // provider's authorize URL — same response, same cookie jar, so the
-// GitHub callback later finds the state.
+// provider's callback later finds the state.
 //
 // Mobile clients launch this route directly after the user chooses a provider
 // in the app, avoiding a second provider picker on the apex login page.
@@ -358,7 +358,7 @@ authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
 
 // Browser-side launcher for OAuth flows. The state cookie BA sets during
 // sign-in/social must live in the same browser that gets redirected
-// back from GitHub, so the POST has to happen client-side. Spike-only
+// back from the provider, so the POST has to happen client-side. Spike-only
 // — replace with a real signin component using better-auth's client SDK.
 authRouter.get("/signin/:provider{[a-z]+}", (c) => {
   const provider = c.req.param("provider");

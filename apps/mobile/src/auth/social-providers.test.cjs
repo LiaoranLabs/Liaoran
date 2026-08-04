@@ -32,7 +32,7 @@ function loadSocialProviders({ platform = "ios" } = {}) {
   return mod.exports;
 }
 
-test("native app login shows GitHub, Google, and Apple", () => {
+test("native app login shows Google and Apple", () => {
   const socialProviders = loadSocialProviders({ platform: "android" });
 
   assert.deepEqual(
@@ -42,13 +42,15 @@ test("native app login shows GitHub, Google, and Apple", () => {
         socialProviders: [],
       }),
     ),
-    ["github", "google", "apple"],
+    ["google", "apple"],
   );
+  // Removed providers (e.g. github) reported by a stale server are
+  // filtered out on native platforms.
   assert.deepEqual(
     socialProviders.getVisibleSocialProviders(["github", "google", "apple"], {
       nativeAppleAvailable: false,
     }),
-    ["github", "google", "apple"],
+    ["google", "apple"],
   );
   assert.equal(
     socialProviders.shouldUseNativeAppleSignIn("apple", {
@@ -68,19 +70,19 @@ test("iOS keeps web OAuth providers visible and uses native Apple when available
         socialProviders: [],
       }),
     ),
-    ["github", "google", "apple"],
+    ["google", "apple"],
   );
   assert.deepEqual(
     socialProviders.getVisibleSocialProviders(["github", "google", "apple"], {
       nativeAppleAvailable: false,
     }),
-    ["github", "google", "apple"],
+    ["google", "apple"],
   );
   assert.deepEqual(
     socialProviders.getVisibleSocialProviders(["github", "google", "apple"], {
       nativeAppleAvailable: true,
     }),
-    ["github", "google", "apple"],
+    ["google", "apple"],
   );
   assert.equal(
     socialProviders.shouldUseNativeAppleSignIn("apple", {
@@ -91,12 +93,6 @@ test("iOS keeps web OAuth providers visible and uses native Apple when available
   assert.equal(
     socialProviders.shouldUseNativeAppleSignIn("apple", {
       nativeAppleAvailable: false,
-    }),
-    false,
-  );
-  assert.equal(
-    socialProviders.shouldUseNativeAppleSignIn("github", {
-      nativeAppleAvailable: true,
     }),
     false,
   );
