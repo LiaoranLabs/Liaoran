@@ -11,6 +11,7 @@ const PREVIEW_MIME_BY_EXT: Readonly<Record<string, string>> = {
   mp4: "video/mp4",
   mov: "video/quicktime",
   webm: "video/webm",
+  m4v: "video/x-m4v",
   txt: "text/plain; charset=utf-8",
   md: "text/markdown; charset=utf-8",
   json: "application/json; charset=utf-8",

@@ -30,12 +30,17 @@ const TEXT_EXTS = new Set([
 
 const MARKDOWN_EXTS = new Set(["md", "markdown", "mdx"]);
 
+/** Video extensions the preview byte routes serve with a video/* MIME
+ * (see preview-mime.ts) — browsers and native players stream these. */
+const VIDEO_EXTS = new Set(["mp4", "mov", "webm", "m4v"]);
+
 export type FilePreviewKind =
   | "html"
   | "markdown"
   | "image"
   | "svg"
   | "pdf"
+  | "video"
   | "text"
   | "unsupported";
 
@@ -93,6 +98,7 @@ export function classifyFilePreview(
     options.platform === "web" ? "image" : "svg";
   if (mediaType === "image/svg+xml") return svgKind;
   if (mediaType.startsWith("image/")) return "image";
+  if (mediaType.startsWith("video/")) return "video";
   if (ext === "svg") return svgKind;
   if (mediaType === "application/pdf") return "pdf";
 
@@ -100,6 +106,7 @@ export function classifyFilePreview(
   if (MARKDOWN_EXTS.has(ext)) return "markdown";
   if (ext === "pdf") return "pdf";
   if (COMMON_IMAGE_EXTS.has(ext)) return "image";
+  if (VIDEO_EXTS.has(ext)) return "video";
   if (isLikelyTextPreview(mimeType, path)) return "text";
   return "unsupported";
 }
@@ -110,14 +117,14 @@ export function classifyFilePreview(
 export const FILE_PREVIEW_MAX_BYTES = 5 * 1024 * 1024;
 
 /** Whether previewing this path needs the text-content endpoint at
- * all. Image/PDF previews stream from the bytes route — fetching the
- * UTF-8-decoded content for them is pure waste. */
+ * all. Image/PDF/video previews stream from the bytes route — fetching
+ * the UTF-8-decoded content for them is pure waste. */
 export function previewNeedsTextContent(
   path: string,
   options: FilePreviewOptions,
 ): boolean {
   const kind = classifyFilePreview(path, undefined, options);
-  return kind !== "image" && kind !== "pdf";
+  return kind !== "image" && kind !== "pdf" && kind !== "video";
 }
 
 /**

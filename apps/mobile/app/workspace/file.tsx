@@ -7,7 +7,13 @@ import {
   patchHtmlAnchors,
 } from "@liaoran/shared/files/file-preview";
 import { Code2, Eye, File, Share2, Trash2, X } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -47,6 +53,50 @@ function basename(path: string): string {
   return idx >= 0 ? path.slice(idx + 1) : path;
 }
 
+/**
+ * Download the bytes route into the cache directory, reporting progress
+ * as a 0..1 fraction (null while the total is unknown). A cached copy
+ * whose size matches the workspace stat is reused as-is — the video
+ * player and the share sheet both funnel through here, so a played
+ * video shares instantly and vice versa.
+ */
+async function downloadToCache(opts: {
+  accessToken: string;
+  bytesUrl: string;
+  expectedSize?: number;
+  onProgress?: (fraction: number | null) => void;
+  path: string;
+}): Promise<string> {
+  const safeName =
+    basename(opts.path).replace(/[^a-zA-Z0-9._-]/g, "_") || "file";
+  const localUri = `${FileSystem.cacheDirectory ?? ""}${safeName}`;
+  if (opts.expectedSize != null) {
+    const info = await FileSystem.getInfoAsync(localUri);
+    if (info.exists && !info.isDirectory && info.size === opts.expectedSize) {
+      opts.onProgress?.(1);
+      return localUri;
+    }
+  }
+  const resumable = FileSystem.createDownloadResumable(
+    opts.bytesUrl,
+    localUri,
+    { headers: { Authorization: `Bearer ${opts.accessToken}` } },
+    (p) => {
+      const total =
+        p.totalBytesExpectedToWrite > 0
+          ? p.totalBytesExpectedToWrite
+          : (opts.expectedSize ?? 0);
+      opts.onProgress?.(
+        total > 0 ? Math.min(p.totalBytesWritten / total, 1) : null,
+      );
+    },
+  );
+  const result = await resumable.downloadAsync();
+  if (!result) throw new Error("Download was interrupted");
+  if (result.status >= 400) throw new Error(`HTTP ${result.status}`);
+  return result.uri;
+}
+
 function parentDir(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx > 0 ? path.slice(0, idx) : "/";
@@ -69,6 +119,9 @@ export default function WorkspaceFileView() {
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(
+    null,
+  );
   const [imagePreviewState, setImagePreviewState] = useState<{
     message?: string;
     path: string;
@@ -159,16 +212,16 @@ export default function WorkspaceFileView() {
       return;
     }
     setDownloading(true);
+    setDownloadProgress(null);
     try {
-      const safeName = basename(path).replace(/[^a-zA-Z0-9._-]/g, "_") || "file";
-      const localUri = `${FileSystem.cacheDirectory ?? ""}${safeName}`;
-      const result = await FileSystem.downloadAsync(bytesUrl, localUri, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+      const localUri = await downloadToCache({
+        accessToken,
+        bytesUrl,
+        expectedSize: stat?.size,
+        onProgress: setDownloadProgress,
+        path,
       });
-      if (result.status >= 400) {
-        throw new Error(`HTTP ${result.status}`);
-      }
-      await Sharing.shareAsync(result.uri, {
+      await Sharing.shareAsync(localUri, {
         mimeType: stat?.mimeType ?? undefined,
         dialogTitle: basename(path),
       });
@@ -179,6 +232,7 @@ export default function WorkspaceFileView() {
       );
     } finally {
       setDownloading(false);
+      setDownloadProgress(null);
     }
   }
 
@@ -204,7 +258,11 @@ export default function WorkspaceFileView() {
             <UiIcon as={Share2} size={16} />
           )}
           <Text className="text-foreground text-sm font-medium">
-            {downloading ? "Preparing…" : "Open with…"}
+            {downloading
+              ? downloadProgress != null
+                ? `Downloading… ${Math.round(downloadProgress * 100)}%`
+                : "Preparing…"
+              : "Open with…"}
           </Text>
         </Pressable>
       </View>
@@ -349,6 +407,35 @@ export default function WorkspaceFileView() {
             {error instanceof Error ? error.message : "Couldn't load file."}
           </Text>
         </View>
+      ) : kind === "video" ? (
+        Platform.OS === "web" ? (
+          authHeaders == null ? (
+            <View className="flex-1 items-center justify-center">
+              <ActivityIndicator />
+            </View>
+          ) : (
+            // RNW: the web frame turns the authenticated bytes into a
+            // blob URL and the browser plays it natively in the iframe.
+            <FilePreviewFrame
+              title={basename(path)}
+              source={{ uri: bytesUrl, headers: authHeaders }}
+              style={{ flex: 1 }}
+            />
+          )
+        ) : accessToken == null ? (
+          <View className="flex-1 items-center justify-center">
+            <ActivityIndicator />
+          </View>
+        ) : (
+          <NativeVideoPreview
+            key={path}
+            accessToken={accessToken}
+            bytesUrl={bytesUrl}
+            expectedSize={stat?.size}
+            path={path}
+            renderFallback={renderOpenExternallyFallback}
+          />
+        )
       ) : kind === "svg" ? (
         stat && stat.size > FILE_PREVIEW_MAX_BYTES ? (
           renderOpenExternallyFallback(
@@ -430,5 +517,118 @@ export default function WorkspaceFileView() {
         </ScrollView>
       )}
     </SafeAreaView>
+  );
+}
+
+interface NativeVideoPreviewProps {
+  accessToken: string;
+  bytesUrl: string;
+  expectedSize?: number;
+  path: string;
+  renderFallback: (title: string, description: string) => ReactElement;
+}
+
+type NativeVideoState =
+  | { progress: number | null; status: "downloading" }
+  | { status: "ready"; uri: string }
+  | { message: string; status: "error" };
+
+/**
+ * There's no expo-video/expo-av in the dependency set, so native
+ * playback goes through the OS web engine: download the bytes first
+ * (the bytes route has no Range support, and a <video> inside a
+ * WebView can't attach the Authorization header to its media
+ * requests), then load the cached file directly — WKWebView and
+ * Android's Chromium WebView both render main-frame video files with
+ * their built-in player.
+ */
+function NativeVideoPreview({
+  accessToken,
+  bytesUrl,
+  expectedSize,
+  path,
+  renderFallback,
+}: NativeVideoPreviewProps) {
+  const [state, setState] = useState<NativeVideoState>({
+    progress: null,
+    status: "downloading",
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ progress: null, status: "downloading" });
+    downloadToCache({
+      accessToken,
+      bytesUrl,
+      expectedSize,
+      onProgress: (fraction) => {
+        if (cancelled) return;
+        setState((current) =>
+          current.status === "downloading"
+            ? { progress: fraction, status: "downloading" }
+            : current,
+        );
+      },
+      path,
+    })
+      .then((uri) => {
+        if (!cancelled) setState({ status: "ready", uri });
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setState({
+            message: e instanceof Error ? e.message : String(e),
+            status: "error",
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, bytesUrl, expectedSize, path]);
+
+  if (state.status === "error") {
+    return renderFallback(
+      "Couldn't load video",
+      `${state.message}. Try the system “Open with…” sheet instead.`,
+    );
+  }
+
+  if (state.status === "downloading") {
+    const pct =
+      state.progress != null ? Math.round(state.progress * 100) : null;
+    return (
+      <View className="flex-1 items-center justify-center px-10">
+        {pct == null ? (
+          <ActivityIndicator />
+        ) : (
+          <>
+            <Text className="text-muted-foreground text-sm mb-3">
+              Downloading video… {pct}%
+            </Text>
+            <View
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted/40"
+              style={{ maxWidth: 256 }}
+            >
+              <View
+                className="h-full rounded-full bg-primary"
+                style={{ width: `${pct}%` }}
+              />
+            </View>
+          </>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <FilePreviewFrame
+      allowFileAccess
+      allowsInlineMediaPlayback
+      javaScriptEnabled
+      source={{ uri: state.uri }}
+      style={{ flex: 1 }}
+      title={basename(path)}
+    />
   );
 }

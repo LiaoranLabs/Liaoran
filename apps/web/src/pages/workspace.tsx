@@ -274,10 +274,6 @@ export default function WorkspacePage() {
     return q && q.startsWith("/") ? q : null;
   })();
   const [selectedPath, setSelectedPath] = useState<string | null>(initialPath);
-  // Known size of the selected file (from its tree node) — null when
-  // selected via deep link / search, where size is unknown and the
-  // preview fetch proceeds unguarded.
-  const [selectedSize, setSelectedSize] = useState<number | null>(null);
 
   // Always includes ROOT; ancestors of a deep-linked path also pre-open.
   const [expanded, setExpanded] = useState<Set<string>>(() => {
@@ -301,7 +297,6 @@ export default function WorkspacePage() {
     const q = searchParams.get("path");
     if (q?.startsWith("/")) {
       setSelectedPath(q);
-      setSelectedSize(null); // size unknown via deep link
       setFocusedDir(dirOf(q));
       setExpanded((prev) => {
         const next = new Set(prev);
@@ -756,6 +751,18 @@ export default function WorkspacePage() {
     selectedPath && selectedPath.startsWith(SBX)
       ? sandboxIdParts(selectedPath)
       : null;
+  // Size of the selected file, looked up from its directory listing —
+  // the ONE source every selection entry (tree click, ?path= deep
+  // link, search result) shares, so the oversize gate can't diverge
+  // per entry. Null until the parent dir's listing loads.
+  const selectedSize = (() => {
+    if (!selectedPath) return null;
+    const siblings = sbxSelected
+      ? sbxEntriesByDirId.get(dirOf(selectedPath))
+      : entriesByDir.get(dirOf(selectedPath));
+    const targetPath = sbxSelected ? sbxSelected.path : selectedPath;
+    return siblings?.find((e) => e.path === targetPath)?.size ?? null;
+  })();
   // Skip the text-content fetch when it can't be used: image/pdf
   // stream from the bytes route, oversize files are download-only.
   const previewOversize =
@@ -936,7 +943,6 @@ export default function WorkspacePage() {
               selectedPath={selectedPath}
               onSelect={(path) => {
                 setSelectedPath(path);
-                setSelectedSize(null); // glob results carry no size
                 // Auto-expand ancestors so the result is visible in the
                 // tree the moment the user closes search.
                 setExpanded((prev) => {
@@ -981,10 +987,7 @@ export default function WorkspacePage() {
                   return next;
                 });
               }}
-              onSelectFile={(path, size) => {
-                setSelectedPath(path);
-                setSelectedSize(size);
-              }}
+              onSelectFile={setSelectedPath}
               onMove={handleMove}
               onDelete={handleDelete}
               onCopyPath={handleCopyPath}
@@ -1041,7 +1044,7 @@ interface WorkspaceTreeProps {
   selectedPath: string | null;
   focusedDir: string | null;
   onToggleDir: (id: string) => void;
-  onSelectFile: (path: string, size: number) => void;
+  onSelectFile: (path: string) => void;
   /** Drag-drop and inline rename both funnel here. Returns a Promise
    *  so the multi-drop case can await all moves via Promise.all. */
   onMove: (src: string, dest: string) => Promise<void> | void;
@@ -1098,7 +1101,7 @@ function WorkspaceTree({
         }}
         onActivate={(node) => {
           if (node.data.type === "file" || node.data.type === "symlink") {
-            onSelectFile(node.data.id, node.data.size);
+            onSelectFile(node.data.id);
           }
         }}
         // Container paths are read-only from this page: no drag,

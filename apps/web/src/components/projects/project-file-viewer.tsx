@@ -83,20 +83,27 @@ export function FileViewer({
   // content — plain text renders as source instead of the
   // "unsupported" panel. Binary stays unsupported (its UTF-8 decode
   // is replacement-char garbage, which the sniff rejects). Oversize
-  // files skipped the fetch entirely → download-only panel.
-  const kind: FilePreviewKind = oversize
-    ? "unsupported"
-    : declaredKind === "unsupported" &&
-        typeof query.data?.content === "string" &&
-        looksLikeTextContent(query.data.content)
-      ? "text"
-      : declaredKind;
+  // files skipped the fetch entirely → download-only panel — except
+  // bytes-route kinds (image/pdf/video), which stream regardless of
+  // size and never needed the text content.
+  const streamsFromBytesRoute =
+    declaredKind === "image" ||
+    declaredKind === "pdf" ||
+    declaredKind === "video";
+  const kind: FilePreviewKind =
+    oversize && !streamsFromBytesRoute
+      ? "unsupported"
+      : declaredKind === "unsupported" &&
+          typeof query.data?.content === "string" &&
+          looksLikeTextContent(query.data.content)
+        ? "text"
+        : declaredKind;
   const hasPreview = kind !== "unsupported";
   // Source toggle is only meaningful when the source itself is
-  // text-decodable. Image source view would dump base64 / binary noise.
-  // PDFs and images don't have a meaningful "source" view — their
-  // bytes are binary noise as text. Source toggle is hidden in both.
-  const hasSourceMode = kind !== "image" && kind !== "pdf";
+  // text-decodable. Images, PDFs, and videos don't have a meaningful
+  // "source" view — their bytes are binary noise as text.
+  const hasSourceMode =
+    kind !== "image" && kind !== "pdf" && kind !== "video";
   const [mode, setMode] = useState<ViewerMode>(hasPreview ? "preview" : "source");
   // Stored-path comparison (not a boolean) so switching files
   // implicitly clears a previous file's decode failure.
@@ -244,7 +251,20 @@ export function FileViewer({
           src={bytesSrc}
           className="min-h-0 flex-1 border-0 bg-file-preview"
         />
-      ) : kind === "unsupported" || (showPreview && kind === "image") ? (
+      ) : showPreview && kind === "video" && bytesSrc ? (
+        // Same cookie-auth bytes stream as images/PDFs; the browser's
+        // native <video> element handles buffering and controls.
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-file-preview p-4">
+          <video
+            key={path}
+            src={bytesSrc}
+            controls
+            playsInline
+            className="max-h-full max-w-full"
+          />
+        </div>
+      ) : kind === "unsupported" ||
+        (showPreview && (kind === "image" || kind === "video")) ? (
         // A preview-mode image only lands here when bytesSrc is
         // missing or the <img> failed to decode (the image branch
         // above already required both).

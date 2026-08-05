@@ -30,6 +30,23 @@ describe("file preview classification", () => {
     );
   });
 
+  it("classifies videos by extension and media type on both platforms", () => {
+    const web = { platform: "web" } as const;
+    const mobile = { platform: "mobile" } as const;
+    assert.equal(classifyFilePreview("/clips/demo.mp4", null, web), "video");
+    assert.equal(classifyFilePreview("/clips/demo.mov", null, mobile), "video");
+    assert.equal(classifyFilePreview("/clips/demo.webm", null, web), "video");
+    assert.equal(classifyFilePreview("/clips/demo.m4v", null, mobile), "video");
+    assert.equal(
+      classifyFilePreview("/clips/recording", "video/mp4", web),
+      "video",
+    );
+    assert.equal(
+      classifyFilePreview("/clips/recording", "VIDEO/QUICKTIME; foo=bar", mobile),
+      "video",
+    );
+  });
+
   it("routes SVG through the platform's supported renderer", () => {
     assert.equal(
       classifyFilePreview("/icons/logo.svg", null, { platform: "mobile" }),
@@ -115,6 +132,14 @@ describe("previewNeedsTextContent", () => {
     );
     assert.equal(
       previewNeedsTextContent("/a/logo.svg", { platform: "web" }),
+      false,
+    );
+    assert.equal(
+      previewNeedsTextContent("/a/clip.mp4", { platform: "web" }),
+      false,
+    );
+    assert.equal(
+      previewNeedsTextContent("/a/clip.mov", { platform: "mobile" }),
       false,
     );
   });

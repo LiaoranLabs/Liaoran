@@ -10,6 +10,10 @@ export type FilePreviewFrameSource =
   | { headers?: Record<string, string>; uri: string };
 
 interface FilePreviewFrameProps {
+  // file:// sources (e.g. a downloaded video played from cache) need
+  // explicit file access on Android; ignored by the web variant.
+  allowFileAccess?: boolean;
+  allowsInlineMediaPlayback?: boolean;
   domStorageEnabled?: boolean;
   javaScriptEnabled?: boolean;
   onOpenExternalUrl?: (url: string) => void;
@@ -19,6 +23,8 @@ interface FilePreviewFrameProps {
 }
 
 export function FilePreviewFrame({
+  allowFileAccess = false,
+  allowsInlineMediaPlayback = false,
   domStorageEnabled = false,
   javaScriptEnabled = false,
   onOpenExternalUrl,
@@ -31,6 +37,8 @@ export function FilePreviewFrame({
     originWhitelist: ["*"],
     javaScriptEnabled,
     domStorageEnabled,
+    allowFileAccess,
+    allowsInlineMediaPlayback,
   };
 
   if (onOpenExternalUrl) {
