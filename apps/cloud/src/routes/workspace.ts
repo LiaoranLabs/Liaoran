@@ -21,7 +21,10 @@ import {
 import { FILE_PREVIEW_MAX_BYTES } from "@liaoran/shared/files/file-preview";
 import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
 import { removeWorkspacePath } from "../lib/workspace-delete";
-import { workspaceStreamForHandle } from "../lib/workspace-file-stream";
+import {
+  parseByteRange,
+  workspaceStreamForHandle,
+} from "../lib/workspace-file-stream";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
@@ -85,11 +88,27 @@ workspaceRouter.get("/file/bytes", (c) =>
       return new Response(null, { status: 304 });
     }
 
+    // Range support is what makes <video> seeking work. If-Range with a
+    // stale validator means the client's partial copy is outdated —
+    // answer with the full current file instead of mixing versions.
+    const ifRange = c.req.header("If-Range");
+    const range = parseByteRange(
+      ifRange && ifRange !== etag ? null : c.req.header("Range"),
+      handle.size,
+    );
+    if (range === "unsatisfiable") {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${handle.size}` },
+      });
+    }
+
     const stream = await workspaceStreamForHandle(
       c.env.liaoran_artifacts,
       stub,
       path,
       handle,
+      range ?? undefined,
     );
     if (!stream) return c.json({ error: "Not found" }, 404);
 
@@ -97,14 +116,23 @@ workspaceRouter.get("/file/bytes", (c) =>
     const filename = path.split("/").pop() || "file";
     const disposition = inlineDispositionFor(filename);
     return new Response(stream, {
+      status: range ? 206 : 200,
       headers: {
+        "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=60",
         "Content-Disposition": disposition,
         "Content-Type": mimeType,
-        "Content-Length": String(handle.size),
+        "Content-Length": String(range ? range.length : handle.size),
         ETag: etag,
         // Embeddable in the cross-origin-isolated /workspace page's iframe.
         ...EMBEDDABLE_ISOLATION_HEADERS,
+        ...(range
+          ? {
+              "Content-Range": `bytes ${range.offset}-${
+                range.offset + range.length - 1
+              }/${handle.size}`,
+            }
+          : {}),
       },
     });
   }),
