@@ -283,6 +283,16 @@ export async function claimStoredPushRegistrationForCurrentAccount(): Promise<
   await claimStoredPushRegistrationForOwner(owner);
 }
 
+// Every silent abort in this chain looked identical from the outside
+// ("cloud has no tokens") — tag each one so `adb logcat -s ReactNativeJS`
+// / the Xcode console names the failing step.
+function logPushRegistrationAbort(reason: string, detail?: unknown): void {
+  console.warn(
+    `[push-registration] aborted: ${reason}`,
+    detail instanceof Error ? detail.message : (detail ?? ""),
+  );
+}
+
 async function prepareRemotePushTokenRegistration(
   owner: AccessSessionIdentity,
 ): Promise<PreparedPushRegistration | null> {
@@ -290,15 +300,34 @@ async function prepareRemotePushTokenRegistration(
   if (!(await isCurrentAccessSession(owner))) return null;
 
   const notifications = await loadNotifications();
-  if (!notifications) return null;
+  if (!notifications) {
+    logPushRegistrationAbort("expo-notifications module unavailable");
+    return null;
+  }
 
   await configureNotificationRuntime(notifications);
-  if (!(await ensureNotificationPermission(notifications))) return null;
+  if (!(await ensureNotificationPermission(notifications))) {
+    logPushRegistrationAbort("notification permission not granted");
+    return null;
+  }
 
   const projectId = getExpoProjectId();
-  if (!projectId) return null;
+  if (!projectId) {
+    logPushRegistrationAbort("no EAS projectId in app config");
+    return null;
+  }
 
-  const token = (await notifications.getExpoPushTokenAsync({ projectId })).data;
+  // Throws when FCM is unreachable: google-services.json missing from
+  // the build, or the device has no Google Play services (common on
+  // Chinese ROMs — those devices are served by the local reminder
+  // fallback instead and will never register a remote token).
+  let token: string;
+  try {
+    token = (await notifications.getExpoPushTokenAsync({ projectId })).data;
+  } catch (error) {
+    logPushRegistrationAbort("Expo push token fetch failed", error);
+    throw error;
+  }
   return {
     owner,
     token,
@@ -349,6 +378,8 @@ export async function registerRemotePushToken(): Promise<void> {
     if (committed) clearPushRegistrationRetry();
     else schedulePushRegistrationRetry();
   } catch (error) {
+    // Covers the server claim call — callers swallow this rethrow.
+    logPushRegistrationAbort("registering token with cloud failed", error);
     schedulePushRegistrationRetry();
     throw error;
   }
