@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -297,7 +298,12 @@ export default function Login() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <View
+      {/* The header is pinned OUTSIDE the keyboard-aware scroll view,
+          so the scroll view's tap-to-dismiss never covers it — dismiss
+          explicitly so tapping the logo/title blurs the email input. */}
+      <Pressable
+        accessible={false}
+        onPress={Keyboard.dismiss}
         className="w-full items-center gap-2 px-6"
         style={loginStyles.header}
       >
@@ -313,7 +319,7 @@ export default function Login() {
         <Text className="text-muted-foreground text-center text-sm font-medium">
           {t("login.title")}
         </Text>
-      </View>
+      </Pressable>
 
       <KeyboardAwareScrollView
         bottomOffset={24}
