@@ -3,26 +3,31 @@ import {
   listActiveDevicePushTokens,
   revokeDevicePushToken,
 } from "./push-token";
+import { getTask } from "./task";
 import { log } from "../lib/log";
 import type { UserDb as Db } from "../lib/user-db";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const RECEIPT_CHECK_DELAY_MS = 15 * 60 * 1000;
-// Push title budget in code points (surrogate-safe: an emoji must
-// never be cut in half). Platforms truncate around this anyway.
+// Push text budgets in code points (surrogate-safe: an emoji must
+// never be cut in half). Platforms truncate around these anyway.
 const PUSH_TITLE_MAX_CODE_POINTS = 80;
+const PUSH_BODY_MAX_CODE_POINTS = 160;
 
 type ReminderSource = "dueDate";
 
 export interface TaskReminderPushMessage {
   to: string;
-  /** The task's own title, and NOTHING else: user content is
-   * automatically in the user's language (no boilerplate copy → no
-   * localization problem) and says exactly WHICH task fired. Including
-   * task content in the push (it transits Expo and shows on the lock
-   * screen) is a deliberate product decision (2026-08-08). */
+  /** The task's own title — user content carries its own language (no
+   * boilerplate copy → no localization problem) and says exactly WHICH
+   * task fired. Including task content in the push (it transits Expo
+   * and shows on the lock screen) is a deliberate product decision
+   * (2026-08-08). */
   title: string;
+  /** The task's description (looked up at send time so edits are
+   * reflected), flattened to one line. Absent when the task has none. */
+  body?: string;
   sound: "default";
   data: {
     type: "task_reminder";
@@ -33,12 +38,18 @@ export interface TaskReminderPushMessage {
   };
 }
 
-function truncateTitle(title: string): string {
-  const codePoints = Array.from(title.trim());
-  if (codePoints.length <= PUSH_TITLE_MAX_CODE_POINTS) {
-    return codePoints.join("");
-  }
-  return `${codePoints.slice(0, PUSH_TITLE_MAX_CODE_POINTS).join("")}…`;
+function truncateCodePoints(value: string, max: number): string {
+  const codePoints = Array.from(value);
+  if (codePoints.length <= max) return codePoints.join("");
+  return `${codePoints.slice(0, max).join("")}…`;
+}
+
+/** Multi-line markdown collapses to one push-friendly line. */
+function pushBody(description: string | null | undefined): string | null {
+  if (!description) return null;
+  const flattened = description.replace(/\s+/g, " ").trim();
+  if (!flattened) return null;
+  return truncateCodePoints(flattened, PUSH_BODY_MAX_CODE_POINTS);
 }
 
 export interface SendTaskReminderPushOptions {
@@ -109,12 +120,18 @@ function isDeliverableTaskReminder(notification: NotificationRow): boolean {
 export function buildTaskReminderPushMessage(
   token: string,
   notification: NotificationRow,
+  description: string | null | undefined = null,
 ): TaskReminderPushMessage | null {
   if (!isDeliverableTaskReminder(notification)) return null;
 
+  const body = pushBody(description);
   return {
     to: token,
-    title: truncateTitle(notification.payload?.title as string),
+    title: truncateCodePoints(
+      (notification.payload?.title as string).trim(),
+      PUSH_TITLE_MAX_CODE_POINTS,
+    ),
+    ...(body ? { body } : {}),
     sound: "default",
     data: {
       type: "task_reminder",
@@ -138,9 +155,19 @@ export async function sendTaskReminderPushNotifications(
     options.userId,
     db,
   );
+  // Looked up at send time (not threaded through the reminder payload)
+  // so the push reflects the description as it is NOW; a deleted task
+  // degrades to a title-only push.
+  const task = notification.taskId
+    ? await getTask(db, notification.taskId).catch(() => null)
+    : null;
   const deliveries = tokens.flatMap((row) => {
     if (row.deviceId === null || row.claimId === null) return [];
-    const message = buildTaskReminderPushMessage(row.token, notification);
+    const message = buildTaskReminderPushMessage(
+      row.token,
+      notification,
+      task?.description,
+    );
     return message
       ? [{ message, deviceId: row.deviceId, claimId: row.claimId }]
       : [];

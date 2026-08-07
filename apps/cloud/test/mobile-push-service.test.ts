@@ -108,6 +108,42 @@ describe("mobile push service", () => {
     expect(encoded).not.toContain("2026-06-02T09:00:00.000Z");
   });
 
+  it("carries the description as the body — flattened, truncated, omitted when empty", async () => {
+    const user = await createUserDb();
+    const { db } = user;
+    const task = await taskService.createTask(db, { title: "Pay rent" });
+    const notification = await createNotification(db, {
+      kind: "task_reminder",
+      taskId: task.id,
+      payload: {
+        title: "Pay rent",
+        source: "dueDate",
+        triggerAt: "2026-06-02T09:00:00.000Z",
+      },
+    });
+
+    const flattened = buildTaskReminderPushMessage(
+      "ExponentPushToken[token-a]",
+      notification,
+      "line one\n- item\n\n  line two",
+    );
+    expect(flattened?.body).toBe("line one - item line two");
+
+    const truncated = buildTaskReminderPushMessage(
+      "ExponentPushToken[token-a]",
+      notification,
+      "B".repeat(200),
+    );
+    expect(truncated?.body).toBe(`${"B".repeat(160)}…`);
+
+    const blank = buildTaskReminderPushMessage(
+      "ExponentPushToken[token-a]",
+      notification,
+      "  \n ",
+    );
+    expect(blank && "body" in blank).toBe(false);
+  });
+
   it("truncates long task titles without carrying fixed copy", async () => {
     const user = await createUserDb();
     const { db } = user;
@@ -192,7 +228,10 @@ describe("mobile push service", () => {
       token: "ExponentPushToken[token-b]",
       platform: "android",
     });
-    const task = await taskService.createTask(db, { title: "Pay rent" });
+    const task = await taskService.createTask(db, {
+      title: "Pay rent",
+      description: "Transfer to landlord\nbefore  noon",
+    });
     const notification = await createNotification(db, {
       kind: "task_reminder",
       taskId: task.id,
@@ -248,6 +287,14 @@ describe("mobile push service", () => {
     expect(body.map((message: { to: string }) => message.to)).toEqual([
       "ExponentPushToken[token-b]",
       "ExponentPushToken[token-a]",
+    ]);
+    // Description is looked up from the task at send time and
+    // flattened to one line for the push body.
+    expect(
+      body.map((message: { body?: string }) => message.body),
+    ).toEqual([
+      "Transfer to landlord before noon",
+      "Transfer to landlord before noon",
     ]);
   });
 
