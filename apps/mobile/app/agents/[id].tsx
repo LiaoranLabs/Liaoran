@@ -30,6 +30,10 @@ import { useAiProviderDefault } from "../../src/lib/use-providers";
 import { goToUpgrade, useBillingUsage } from "../../src/lib/use-billing";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { safeBack } from "../../src/lib/navigation";
+import {
+  multilineInputStyle,
+  singleLineInputStyle,
+} from "../../src/styles/text-metrics";
 
 export default function AgentForm() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -228,11 +232,8 @@ export default function AgentForm() {
               autoCapitalize="words"
               className="text-foreground bg-muted/10 border border-border rounded-md px-3"
               style={{
-                fontSize: 16,
-                lineHeight: 20,
-                padding: 10,
-                textAlignVertical: "center",
-                includeFontPadding: false,
+                ...singleLineInputStyle({ height: 40, fontSize: 16 }),
+                paddingHorizontal: 10,
               }}
             />
           </View>
@@ -249,11 +250,8 @@ export default function AgentForm() {
               autoCorrect={false}
               className="text-foreground bg-muted/10 border border-border rounded-md"
               style={{
-                fontSize: 16,
-                lineHeight: 20,
-                padding: 10,
-                textAlignVertical: "center",
-                includeFontPadding: false,
+                ...singleLineInputStyle({ height: 40, fontSize: 16 }),
+                paddingHorizontal: 10,
               }}
             />
             {personaLabel !== "—" && personaLabel !== persona && (
@@ -314,12 +312,9 @@ export default function AgentForm() {
                   editable={!isSystemDefaultPersona}
                   className="text-foreground bg-muted/10 border border-border rounded-md"
                   style={{
-                    fontSize: 14,
-                    lineHeight: 20,
+                    ...multilineInputStyle({ fontSize: 14, lineHeight: 20 }),
                     padding: 10,
                     minHeight: 140,
-                    textAlignVertical: "top",
-                    includeFontPadding: false,
                     opacity: isSystemDefaultPersona ? 0.65 : 1,
                   }}
                 />

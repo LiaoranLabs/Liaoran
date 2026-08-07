@@ -56,6 +56,10 @@ import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useI18n } from "../../src/lib/i18n";
 import { localFirstClient } from "../../src/lib/local-first";
 import { safeBack } from "../../src/lib/navigation";
+import {
+  MULTILINE_INPUT_ALIGN_TOP,
+  multilineInputStyle,
+} from "../../src/styles/text-metrics";
 import { getMutedPlaceholderTextColor } from "../../src/styles/themes/placeholders";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
@@ -88,7 +92,7 @@ const taskDetailStyles = StyleSheet.create({
     flexShrink: 1,
     paddingTop: 0,
     paddingBottom: 0,
-    textAlignVertical: "top",
+    ...MULTILINE_INPUT_ALIGN_TOP,
   },
 });
 
@@ -625,7 +629,7 @@ export default function TaskDetail() {
                 scrollEnabled={false}
                 style={{
                   minHeight: descriptionHeight,
-                  textAlignVertical: "top",
+                  ...MULTILINE_INPUT_ALIGN_TOP,
                 }}
               />
             ) : (
@@ -752,11 +756,8 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
         scrollEnabled={false}
         className="text-danger-foreground text-base"
         style={{
-          fontSize: 16,
-          lineHeight: 22,
+          ...multilineInputStyle({ fontSize: 16, lineHeight: 22 }),
           padding: 0,
-          textAlignVertical: "top",
-          includeFontPadding: false,
           height,
         }}
       />

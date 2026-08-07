@@ -38,6 +38,7 @@ import {
 } from "../src/components/reorderable-task-common";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 import { localFirstClient } from "../src/lib/local-first";
+import { singleLineInputStyle } from "../src/styles/text-metrics";
 import { safeBack } from "../src/lib/navigation";
 
 const ROW_H = 56;
@@ -249,11 +250,8 @@ export default function ManageProjects() {
               editable={!creating}
               className="flex-1 text-foreground text-base bg-background border border-border rounded-md px-3 py-2"
               style={{
-                fontSize: 16,
-                lineHeight: 20,
-                padding: 8,
-                textAlignVertical: "center",
-                includeFontPadding: false,
+                ...singleLineInputStyle({ height: 36, fontSize: 16 }),
+                paddingHorizontal: 8,
               }}
             />
             <Pressable

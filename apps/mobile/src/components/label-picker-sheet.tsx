@@ -17,6 +17,7 @@ import {
   View,
 } from "react-native";
 import { localFirstClient } from "../lib/local-first";
+import { singleLineInputStyle } from "../styles/text-metrics";
 import { formatCopy } from "../lib/i18n-format";
 import { useI18n } from "../lib/i18n";
 import { BottomSheet } from "./bottom-sheet";
@@ -289,13 +290,7 @@ export function LabelPickerSheet({
               autoCorrect={false}
               returnKeyType="done"
               className="ml-2 flex-1 text-foreground"
-              style={{
-                fontSize: 16,
-                lineHeight: 20,
-                paddingVertical: 10,
-                textAlignVertical: "center",
-                includeFontPadding: false,
-              }}
+              style={singleLineInputStyle({ height: 40, fontSize: 16 })}
             />
           </View>
         </View>

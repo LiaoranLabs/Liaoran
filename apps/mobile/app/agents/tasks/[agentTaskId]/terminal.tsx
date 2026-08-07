@@ -32,6 +32,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { tokens } from "../../../../src/auth/tokens";
+import { multilineInputStyle } from "../../../../src/styles/text-metrics";
 import {
   LivePlan,
   RunPartRow,
@@ -327,13 +328,14 @@ function AgentTerminal({
               multiline
               className="flex-1 text-foreground bg-muted/15 rounded-md px-3"
               style={{
-                fontSize: 15,
-                lineHeight: 20,
+                ...multilineInputStyle({
+                  fontSize: 15,
+                  lineHeight: 20,
+                  align: "center",
+                }),
                 paddingVertical: 8,
                 maxHeight: 160,
                 minHeight: 36,
-                includeFontPadding: false,
-                textAlignVertical: "center",
               }}
               editable={!!agentTaskId}
             />

@@ -47,8 +47,15 @@ import {
 import { useComments, useCreateComment } from "../lib/use-comments";
 import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
+import { singleLineInputStyle } from "../styles/text-metrics";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
+
+const COMPOSER_INPUT_STYLE = singleLineInputStyle({
+  height: 40,
+  fontSize: 16,
+  iosOpticalLift: 3,
+});
 
 interface CommentsListProps {
   task: Task;
@@ -466,20 +473,8 @@ export function CommentComposerBar({ task }: { task: Task }) {
           placeholder={removeDesktopShortcutHint(t("task.detail.addComment"))}
           className="min-w-0 flex-1 rounded-full border border-border bg-card px-3.5 text-foreground"
           multiline={false}
-          // Vertical centering needs explicit metrics WITHOUT any
-          // lineHeight: the text-base class carries leading-6, which
-          // skews single-line placeholder/text on iOS. Font size lives
-          // here so no line height ever applies; Android additionally
-          // needs textAlignVertical.
-          style={{
-            height: 40,
-            paddingTop: 0,
-            // Slight optical lift: the glyph box sits low in a fixed-
-            // height single-line input on iOS.
-            paddingBottom: Platform.OS === "ios" ? 3 : 0,
-            fontSize: 16,
-            textAlignVertical: "center",
-          }}
+          // The 3px lift is device-calibrated for this rounded field.
+          style={COMPOSER_INPUT_STYLE}
         />
         <Pressable
           onPress={submitComment}

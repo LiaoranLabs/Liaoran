@@ -44,6 +44,7 @@ import { useI18n } from "../src/lib/i18n";
 import { localFirstClient } from "../src/lib/local-first";
 import { safeBack } from "../src/lib/navigation";
 import { cn } from "../src/lib/utils";
+import { MULTILINE_INPUT_ALIGN_TOP } from "../src/styles/text-metrics";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
 import { getMutedPlaceholderTextColor } from "../src/styles/themes/placeholders";
 import { ThemeConsumer } from "../src/styles/themes/theme-provider";
@@ -74,7 +75,7 @@ const captureStyles = StyleSheet.create({
     alignSelf: "stretch",
     flexShrink: 1,
     minHeight: 72,
-    textAlignVertical: "top",
+    ...MULTILINE_INPUT_ALIGN_TOP,
   },
 });
 
@@ -580,7 +581,7 @@ export default function CaptureRoute() {
               placeholder={t("quickAdd.descriptionPlaceholder")}
               className="text-foreground text-lg leading-6"
               multiline
-              style={{ minHeight: 80, textAlignVertical: "top" }}
+              style={{ minHeight: 80, ...MULTILINE_INPUT_ALIGN_TOP }}
             />
           </View>
         </KeyboardAwareScrollView>

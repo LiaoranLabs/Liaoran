@@ -76,6 +76,10 @@ import {
   TASK_STATUS_CLASSES,
   TONE_CLASSES,
 } from "../styles/themes/classes";
+import {
+  inlineBadgeLineStyle,
+  inlineTextBadgeStyle,
+} from "../styles/text-metrics";
 import { InlineMarkdown } from "./inline-markdown";
 import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
 import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
@@ -140,24 +144,14 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
-// The inline status pill sits on the text BASELINE. Web (real inline
-// layout) centers it via CSS vertical-align with a 2px optical lift
-// (middle aligns to the x-height midpoint, low against cap-height).
-// Native has no such control — the nudge is calibrated on-device
-// against text-lg/leading-6.
-const INLINE_STATUS_PILL_STYLE =
-  Platform.OS === "web"
-    ? ({
-        verticalAlign: "middle",
-        transform: [{ translateY: -2 }],
-      } as unknown as StyleProp<ViewStyle>)
-    : { transform: [{ translateY: 5.5 }] };
-// Native only: baseline alignment reserves the pill's full height as
-// ascent, inflating the first line's box above the text — pull the
-// line up so title-only rows sit centered in the row padding. Web's
-// middle alignment grows the line box symmetrically.
-const TITLE_LINE_STYLE =
-  Platform.OS === "web" ? undefined : { marginTop: -8 };
+// Cross-platform mechanics live in text-metrics; only the calibration
+// values (measured on-device against text-lg/leading-6 and the 24px
+// pill) belong to this row.
+const INLINE_STATUS_PILL_STYLE = inlineTextBadgeStyle(5.5);
+const TITLE_LINE_STYLE = inlineBadgeLineStyle({
+  iosPullUp: -8,
+  androidDescenderRoom: 6,
+});
 
 const ACTION_PANE_WIDTH = 96;
 // Finger travel (> pane width) needed to fully open a swipe pane — reduces the
