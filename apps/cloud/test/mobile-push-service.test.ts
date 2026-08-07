@@ -59,7 +59,11 @@ function ownership(user: UserContext) {
 }
 
 describe("mobile push service", () => {
-  it("builds an account-neutral task reminder payload", async () => {
+  // Product decision (2026-08-08): the push shows the task's OWN title —
+  // user content carries its own language (no boilerplate copy, no
+  // localization problem) and says exactly which task fired. Only the
+  // title and the task id travel; the rest of the payload stays out.
+  it("builds a title-only task reminder payload with a task deep link", async () => {
     const user = await createUserDb();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Pay rent" });
@@ -85,23 +89,26 @@ describe("mobile push service", () => {
 
     expect(message).toEqual({
       to: "ExponentPushToken[token-a]",
-      title: "任务提醒",
-      body: "打开应用查看提醒",
+      title: "Pay rent",
       sound: "default",
       data: {
         type: "task_reminder",
+        taskId: task.id,
         url: "/(tabs)/inbox",
       },
     });
-    expect(Object.keys(message?.data ?? {}).sort()).toEqual(["type", "url"]);
+    expect(Object.keys(message?.data ?? {}).sort()).toEqual([
+      "taskId",
+      "type",
+      "url",
+    ]);
     const encoded = JSON.stringify(message);
-    expect(encoded).not.toContain("Pay rent");
-    expect(encoded).not.toContain(task.id);
+    expect(encoded).not.toContain("Do not include full task JSON");
     expect(encoded).not.toContain(notification.id);
     expect(encoded).not.toContain("2026-06-02T09:00:00.000Z");
   });
 
-  it("does not expose long task titles in the visible push body", async () => {
+  it("truncates long task titles without carrying fixed copy", async () => {
     const user = await createUserDb();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Review lease" });
@@ -120,12 +127,11 @@ describe("mobile push service", () => {
       notification,
     );
 
-    expect(message?.title).toBe("任务提醒");
-    expect(message?.body).toBe("打开应用查看提醒");
-    expect(JSON.stringify(message)).not.toContain("A".repeat(200));
+    expect(message?.title).toBe(`${"A".repeat(80)}…`);
+    expect(message && "body" in message).toBe(false);
   });
 
-  it("does not expose emoji task titles in the push payload", async () => {
+  it("truncates on code-point boundaries so emoji never split", async () => {
     const user = await createUserDb();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Emoji boundary" });
@@ -133,6 +139,8 @@ describe("mobile push service", () => {
       kind: "task_reminder",
       taskId: task.id,
       payload: {
+        // 79 chars + emoji = 80 code points; the trailing Z is cut, the
+        // emoji survives whole.
         title: `${"A".repeat(79)}😀Z`,
         source: "dueDate",
         triggerAt: "2026-06-02T09:00:00.000Z",
@@ -144,8 +152,7 @@ describe("mobile push service", () => {
       notification,
     );
 
-    expect(message?.body).toBe("打开应用查看提醒");
-    expect(JSON.stringify(message)).not.toContain("😀");
+    expect(message?.title).toBe(`${"A".repeat(79)}😀…`);
   });
 
   it("returns null for non-task reminder notifications or missing task payload", async () => {
@@ -302,7 +309,7 @@ describe("mobile push service", () => {
     ]);
   });
 
-  it("keeps the payload neutral when ownership transfers after lookup", async () => {
+  it("bounds the ownership-transfer race to the visible title", async () => {
     const userA = await createUserDb();
     const userB = await createUserDb();
     await register(userA, {
@@ -324,9 +331,11 @@ describe("mobile push service", () => {
     });
     let encodedRequest = "";
     const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
-      // The authority changes after A's token lookup but before the provider
-      // accepts the request. Payload neutrality, not a second lookup, is the
-      // confidentiality boundary for this unavoidable race.
+      // The authority changes after A's token lookup but before the
+      // provider accepts the request. Content-bearing pushes are a
+      // product decision (2026-08-08), so this unavoidable race can
+      // expose the task TITLE and id — and must expose nothing else
+      // (no description, notification id, or timestamps).
       await register(userB, {
         token: "ExponentPushToken[token-b]",
         platform: "ios",
@@ -344,14 +353,15 @@ describe("mobile push service", () => {
     expect(JSON.parse(encodedRequest)).toEqual([
       {
         to: "ExponentPushToken[token-a]",
-        title: "任务提醒",
-        body: "打开应用查看提醒",
+        title: "Private acquisition plan",
         sound: "default",
-        data: { type: "task_reminder", url: "/(tabs)/inbox" },
+        data: {
+          type: "task_reminder",
+          taskId: task.id,
+          url: "/(tabs)/inbox",
+        },
       },
     ]);
-    expect(encodedRequest).not.toContain("Private acquisition plan");
-    expect(encodedRequest).not.toContain(task.id);
     expect(encodedRequest).not.toContain(notification.id);
     expect(encodedRequest).not.toContain("2026-06-02T09:00:00.000Z");
   });

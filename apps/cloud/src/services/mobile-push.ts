@@ -9,18 +9,36 @@ import type { UserDb as Db } from "../lib/user-db";
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const RECEIPT_CHECK_DELAY_MS = 15 * 60 * 1000;
+// Push title budget in code points (surrogate-safe: an emoji must
+// never be cut in half). Platforms truncate around this anyway.
+const PUSH_TITLE_MAX_CODE_POINTS = 80;
 
 type ReminderSource = "dueDate";
 
 export interface TaskReminderPushMessage {
   to: string;
-  title: "任务提醒";
-  body: "打开应用查看提醒";
+  /** The task's own title, and NOTHING else: user content is
+   * automatically in the user's language (no boilerplate copy → no
+   * localization problem) and says exactly WHICH task fired. Including
+   * task content in the push (it transits Expo and shows on the lock
+   * screen) is a deliberate product decision (2026-08-08). */
+  title: string;
   sound: "default";
   data: {
     type: "task_reminder";
+    /** Tap deep-links straight to the task (the app's handler prefers
+     * taskId; url is the fallback route for older clients). */
+    taskId: string;
     url: string;
   };
+}
+
+function truncateTitle(title: string): string {
+  const codePoints = Array.from(title.trim());
+  if (codePoints.length <= PUSH_TITLE_MAX_CODE_POINTS) {
+    return codePoints.join("");
+  }
+  return `${codePoints.slice(0, PUSH_TITLE_MAX_CODE_POINTS).join("")}…`;
 }
 
 export interface SendTaskReminderPushOptions {
@@ -96,11 +114,11 @@ export function buildTaskReminderPushMessage(
 
   return {
     to: token,
-    title: "任务提醒",
-    body: "打开应用查看提醒",
+    title: truncateTitle(notification.payload?.title as string),
     sound: "default",
     data: {
       type: "task_reminder",
+      taskId: notification.taskId as string,
       url: "/(tabs)/inbox",
     },
   };
