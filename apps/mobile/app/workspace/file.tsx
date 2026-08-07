@@ -432,6 +432,7 @@ export default function WorkspaceFileView() {
             accessToken={accessToken}
             bytesUrl={bytesUrl}
             expectedSize={stat?.size}
+            mimeType={stat?.mimeType ?? undefined}
             path={path}
             renderFallback={renderOpenExternallyFallback}
           />
@@ -524,6 +525,7 @@ interface NativeVideoPreviewProps {
   accessToken: string;
   bytesUrl: string;
   expectedSize?: number;
+  mimeType?: string;
   path: string;
   renderFallback: (title: string, description: string) => ReactElement;
 }
@@ -546,6 +548,7 @@ function NativeVideoPreview({
   accessToken,
   bytesUrl,
   expectedSize,
+  mimeType,
   path,
   renderFallback,
 }: NativeVideoPreviewProps) {
@@ -553,6 +556,33 @@ function NativeVideoPreview({
     progress: null,
     status: "downloading",
   });
+  const [sharing, setSharing] = useState(false);
+
+  // The WebView gives no callback when the file demuxes but the codec
+  // can't be decoded (e.g. HEVC .mov on an older Android WebView) — it
+  // just renders a dead player. So the hand-off to the system player,
+  // which decodes more than the web engine does, stays visible under
+  // the player instead of appearing only on download errors.
+  async function openWith(localUri: string) {
+    if (!(await Sharing.isAvailableAsync())) {
+      Alert.alert(
+        "Sharing unavailable",
+        "This device doesn't expose a sharing/open-with sheet.",
+      );
+      return;
+    }
+    setSharing(true);
+    try {
+      await Sharing.shareAsync(localUri, {
+        mimeType,
+        dialogTitle: basename(path),
+      });
+    } catch (e) {
+      Alert.alert("Open failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      setSharing(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -622,13 +652,28 @@ function NativeVideoPreview({
   }
 
   return (
-    <FilePreviewFrame
-      allowFileAccess
-      allowsInlineMediaPlayback
-      javaScriptEnabled
-      source={{ uri: state.uri }}
-      style={{ flex: 1 }}
-      title={basename(path)}
-    />
+    <View className="flex-1">
+      <FilePreviewFrame
+        allowFileAccess
+        allowsInlineMediaPlayback
+        javaScriptEnabled
+        source={{ uri: state.uri }}
+        style={{ flex: 1 }}
+        title={basename(path)}
+      />
+      <Pressable
+        onPress={() => void openWith(state.uri)}
+        disabled={sharing}
+        className="flex-row items-center justify-center gap-2 border-t border-border py-2.5 active:bg-muted/20"
+        style={{ opacity: sharing ? 0.5 : 1 }}
+      >
+        {sharing ? (
+          <ActivityIndicator size="small" />
+        ) : (
+          <UiIcon as={Share2} className="text-muted-foreground" size={14} />
+        )}
+        <Text className="text-muted-foreground text-sm">Open with…</Text>
+      </Pressable>
+    </View>
   );
 }
