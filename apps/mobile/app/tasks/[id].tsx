@@ -121,6 +121,7 @@ function closeTaskDetail() {
 interface AutoGrowingTitleInputProps {
   value: string;
   onChangeText: (value: string) => void;
+  onFocus: () => void;
   onBlur: () => void;
   placeholder: string;
   placeholderTextColor: string;
@@ -129,6 +130,7 @@ interface AutoGrowingTitleInputProps {
 function AutoGrowingTitleInput({
   value,
   onChangeText,
+  onFocus,
   onBlur,
   placeholder,
   placeholderTextColor,
@@ -146,6 +148,7 @@ function AutoGrowingTitleInput({
         );
         setHeight((current) => (current === nextHeight ? current : nextHeight));
       }}
+      onFocus={onFocus}
       onBlur={onBlur}
       placeholder={placeholder}
       placeholderTextColor={placeholderTextColor}
@@ -171,6 +174,9 @@ export default function TaskDetail() {
 
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  // Tracked so the comment composer can hide while the title owns the
+  // keyboard (same as the description editor below).
+  const [titleFocused, setTitleFocused] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [descriptionHeight, setDescriptionHeight] = useState(
@@ -455,7 +461,11 @@ export default function TaskDetail() {
                 <AutoGrowingTitleInput
                   value={displayTitle}
                   onChangeText={setTitleDraft}
-                  onBlur={commitTitleDraft}
+                  onFocus={() => setTitleFocused(true)}
+                  onBlur={() => {
+                    setTitleFocused(false);
+                    commitTitleDraft();
+                  }}
                   placeholder={t("task.detail.titlePlaceholder")}
                   placeholderTextColor={getMutedPlaceholderTextColor(
                     themeContext?.theme.colors.mutedForeground,
@@ -694,9 +704,9 @@ export default function TaskDetail() {
 
         {/* Comments are demoted to a chat-style single-line bar pinned
             above the keyboard at the bottom of the screen. Hidden while
-            the description editor is open — that editor owns the keyboard,
-            and the composer would otherwise sit on top of it. */}
-        {!descriptionOpen && (
+            the description editor or the title input owns the keyboard —
+            the composer would otherwise sit on top of it. */}
+        {!descriptionOpen && !titleFocused && (
           <KeyboardStickyView>
             <CommentComposerBar task={task} />
           </KeyboardStickyView>
