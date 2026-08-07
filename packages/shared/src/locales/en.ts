@@ -147,7 +147,7 @@ export const en: TranslationDictionary = {
     "We couldn't complete sign-in. Try again, or choose another sign-in method.",
   "login.continueWithGoogle": "Continue with Google",
   "login.continueWithApple": "Continue with Apple",
-  "login.email.placeholder": "Enter your email",
+  "login.email.placeholder": "Enter your email to sign in or sign up",
   "login.or": "or",
   "login.continue": "Continue",
   "login.verify.title": "Enter the verification code",

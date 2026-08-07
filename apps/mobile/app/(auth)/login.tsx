@@ -1,9 +1,11 @@
 /* oxlint-disable react-doctor/rn-prefer-expo-image -- expo-image is not a project dependency; login renders a local app icon only. */
 import { useQuery } from "@tanstack/react-query";
 import {
+  AUTH_MODES_STALE_TIME_MS,
   normalizeAuthFailure,
   readAuthErrorCode,
   type AuthFailureReason,
+  type AuthModes,
 } from "@liaoran/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { router } from "expo-router";
@@ -52,12 +54,6 @@ type SocialProviderButtonStyles = ReturnType<
   typeof getSocialProviderButtonStyles
 >;
 
-interface AuthModes {
-  emailAuth: boolean;
-  socialProviders: string[];
-  devVerificationCode?: string;
-}
-
 type SubmitFailure = {
   reason: AuthFailureReason;
   provider: string | null;
@@ -65,11 +61,9 @@ type SubmitFailure = {
 
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
 const LOGIN_LOGO_SIZE = 64;
-// Hide/show timing for the social buttons when the email input focuses.
-// Pure opacity + translateY transforms — no layout reflow involved.
+// Fade timing for the social buttons when the email input focuses.
+// Pure opacity — no layout reflow involved.
 const SOCIAL_TOGGLE_MS = 220;
-// The form column's gap-3 (12px) between the social block and the form.
-const LOGIN_COLUMN_GAP = 12;
 const SOCIAL_LOGIN_BUTTON_FRAME_STYLE = {
   width: "100%",
 } as const;
@@ -156,20 +150,13 @@ export default function Login() {
     queryKey: ["auth-modes"],
     queryFn: () => api.get<AuthModes>("/auth-modes"),
     retry: false,
-    staleTime: 5 * 60 * 1000,
+    staleTime: AUTH_MODES_STALE_TIME_MS,
     enabled: !webLoginRedirect,
   });
 
   const [activeAuth, setActiveAuth] = useState<string | null>(null);
   const [emailAuthStep, setEmailAuthStep] = useState<EmailAuthStep>("email");
-  const [emailInputFocused, setEmailInputFocused] = useState(false);
-  // Height of the social block (buttons + divider), measured via
-  // onLayout. The email form slides up by this distance to take the
-  // buttons' place while they fade out — the block itself stays mounted
-  // at opacity 0, so the column's height (and the logo above) never
-  // changes.
-  const [socialBlockHeight, setSocialBlockHeight] = useState(0);
-  // 1 = social buttons visible, 0 = hidden (email form in their place).
+  // 1 = social buttons visible, 0 = faded out (verify step / submit).
   const socialVisibility = useSharedValue(1);
   const [submitFailure, setSubmitFailure] = useState<SubmitFailure | null>(
     null,
@@ -273,9 +260,6 @@ export default function Login() {
 
   function handleEmailStepChange(step: EmailAuthStep) {
     setEmailAuthStep(step);
-    // The email input can unmount (step switch) without firing onBlur;
-    // reset so the social buttons are not stuck hidden afterwards.
-    setEmailInputFocused(false);
   }
 
   // Mirrors the web login: social providers render on every platform,
@@ -287,11 +271,11 @@ export default function Login() {
     socialProviders: authModes?.socialProviders ?? [],
   });
 
-  // Social buttons collapse while the user is typing their email so the
-  // form stays close to the keyboard, and while the verify step or a
+  // The email form renders ABOVE the social buttons (same order as the
+  // web login on mobile), so nothing needs to move or hide while the
+  // user types. The buttons only fade for the verify step and while a
   // submit is in flight.
-  const showSocial =
-    !submitting && emailAuthStep === "email" && !emailInputFocused;
+  const showSocial = !submitting && emailAuthStep === "email";
 
   useEffect(() => {
     socialVisibility.value = withTiming(showSocial ? 1 : 0, {
@@ -302,19 +286,6 @@ export default function Login() {
   const socialBlockStyle = useAnimatedStyle(() => ({
     opacity: socialVisibility.value,
   }));
-
-  const emailFormStyle = useAnimatedStyle(
-    () => ({
-      transform: [
-        {
-          translateY:
-            -(socialBlockHeight + LOGIN_COLUMN_GAP) *
-            (1 - socialVisibility.value),
-        },
-      ],
-    }),
-    [socialBlockHeight],
-  );
 
   if (webLoginRedirect) {
     return (
@@ -396,15 +367,30 @@ export default function Login() {
             />
           ) : null}
 
+          {authModes?.emailAuth && (
+            <View className="w-full">
+              <EmailAuthForm
+                devVerificationCode={authModes.devVerificationCode}
+                onStepChange={handleEmailStepChange}
+              />
+            </View>
+          )}
+
           {socialProviders.length > 0 ? (
             <Animated.View
               style={socialBlockStyle}
               pointerEvents={showSocial ? "auto" : "none"}
               className="w-full gap-3"
-              onLayout={(e) =>
-                setSocialBlockHeight(e.nativeEvent.layout.height)
-              }
             >
+              {authModes?.emailAuth ? (
+                <View className="flex-row items-center gap-3 py-1">
+                  <View className="bg-border h-px flex-1" />
+                  <Text className="text-muted-foreground text-xs">
+                    {t("login.or")}
+                  </Text>
+                  <View className="bg-border h-px flex-1" />
+                </View>
+              ) : null}
               {socialProviders.map((provider) => {
                 if (
                   shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable })
@@ -445,27 +431,8 @@ export default function Login() {
                 );
               })}
 
-              {authModes?.emailAuth ? (
-                <View className="flex-row items-center gap-3 py-1">
-                  <View className="bg-border h-px flex-1" />
-                  <Text className="text-muted-foreground text-xs">
-                    {t("login.or")}
-                  </Text>
-                  <View className="bg-border h-px flex-1" />
-                </View>
-              ) : null}
             </Animated.View>
           ) : null}
-
-          {authModes?.emailAuth && (
-            <Animated.View style={emailFormStyle} className="w-full">
-              <EmailAuthForm
-                devVerificationCode={authModes.devVerificationCode}
-                onStepChange={handleEmailStepChange}
-                onEmailInputFocusChange={setEmailInputFocused}
-              />
-            </Animated.View>
-          )}
         </View>
       </KeyboardAwareScrollView>
       <View pointerEvents="none" className="absolute bottom-6 right-6">

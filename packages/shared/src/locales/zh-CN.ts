@@ -145,7 +145,7 @@ export const zhCN: TranslationDictionary = {
     "暂时无法完成登录。请重新尝试，或选择其他登录方式。",
   "login.continueWithGoogle": "使用 Google 继续",
   "login.continueWithApple": "使用 Apple 继续",
-  "login.email.placeholder": "请输入你的邮箱",
+  "login.email.placeholder": "输入邮箱登录或注册",
   "login.or": "或",
   "login.continue": "继续",
   "login.verify.title": "输入验证码",

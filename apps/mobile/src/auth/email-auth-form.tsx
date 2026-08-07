@@ -4,8 +4,11 @@
  * account in or creates a new one). Mirrors the web login flow.
  */
 import { router } from "expo-router";
-import { classifyAuthEmailError } from "@liaoran/shared";
-import { useState } from "react";
+import {
+  useEmailOtpLogin,
+  type EmailOtpClient,
+  type EmailOtpStep,
+} from "@liaoran/shared/hooks/use-email-otp-login";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { useI18n } from "../lib/i18n";
 import { getMutedPlaceholderTextColor } from "../styles/themes/placeholders";
@@ -13,8 +16,12 @@ import { ThemeConsumer } from "../styles/themes/theme-provider";
 import { POST_LOGIN_ROUTE } from "./route-guard";
 import { sendLoginOtp, verifyLoginOtp } from "./email-auth";
 
-export type EmailAuthStep = "email" | "verify";
-type Step = EmailAuthStep;
+export type EmailAuthStep = EmailOtpStep;
+
+const emailOtpClient: EmailOtpClient = {
+  sendOtp: sendLoginOtp,
+  verifyOtp: verifyLoginOtp,
+};
 
 // text-[16px] instead of text-base: text-base also sets lineHeight 24,
 // which throws off iOS TextInput vertical centering in a fixed-height
@@ -27,68 +34,34 @@ const INPUT_CLASS =
 export function EmailAuthForm({
   devVerificationCode,
   onStepChange,
-  onEmailInputFocusChange,
 }: {
   devVerificationCode?: string;
   /** Lets the login screen mirror the web flow, which hides the social
    * buttons while the verification-code step is showing. */
   onStepChange?: (step: EmailAuthStep) => void;
-  /** Fired when the email input gains/loses focus so the login screen
-   * can hide the social buttons while the user is typing. */
-  onEmailInputFocusChange?: (focused: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [step, setStep] = useState<Step>("email");
-
-  function goToStep(next: Step) {
-    setStep(next);
-    onStepChange?.(next);
-  }
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  function finish() {
-    router.replace(POST_LOGIN_ROUTE);
-  }
-
-  async function run(fn: () => Promise<void>) {
-    setBusy(true);
-    setError("");
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function submitEmail() {
-    if (!email.trim()) return;
-    void run(async () => {
-      try {
-        await sendLoginOtp(email.trim());
-        setNotice("");
-        setCode(devVerificationCode ?? "");
-        goToStep("verify");
-      } catch (e) {
-        setError(t(classifyAuthEmailError(e) ?? "login.failed"));
-      }
-    });
-  }
-
-  function submitVerify() {
-    if (!code.trim()) return;
-    void run(async () => {
-      try {
-        await verifyLoginOtp(email.trim(), code.trim());
-        finish();
-      } catch (e) {
-        setError(t(classifyAuthEmailError(e) ?? "login.failed"));
-      }
-    });
-  }
+  const {
+    step,
+    email,
+    code,
+    busy,
+    errorKey,
+    noticeKey,
+    setEmail,
+    setCode,
+    submitEmail,
+    submitVerify,
+    resendCode,
+    backToEmail,
+  } = useEmailOtpLogin({
+    client: emailOtpClient,
+    devVerificationCode,
+    onSignedIn: () => router.replace(POST_LOGIN_ROUTE),
+    onStepChange,
+  });
+  const error = errorKey ? t(errorKey) : "";
+  const notice = noticeKey ? t(noticeKey) : "";
 
   const submitLabel = (label: string) =>
     busy ? <ActivityIndicator size="small" color="white" /> : (
@@ -140,25 +113,12 @@ export function EmailAuthForm({
             {submitLabel(t("login.verify.submit"))}
           </Pressable>
           <View className="flex-row justify-between">
-            <Pressable
-              onPress={() =>
-                void run(async () => {
-                  await sendLoginOtp(email.trim());
-                  setNotice(t("login.verify.resent"));
-                })
-              }
-            >
+            <Pressable onPress={resendCode}>
               <Text className="text-muted-foreground text-xs">
                 {t("login.verify.resend")}
               </Text>
             </Pressable>
-            <Pressable
-              onPress={() => {
-                goToStep("email");
-                setCode("");
-                setError("");
-              }}
-            >
+            <Pressable onPress={backToEmail}>
               <Text className="text-muted-foreground text-xs">
                 {t("login.verify.back")}
               </Text>
@@ -180,8 +140,6 @@ export function EmailAuthForm({
                 autoCapitalize="none"
                 autoCorrect={false}
                 editable={!busy}
-                onFocus={() => onEmailInputFocusChange?.(true)}
-                onBlur={() => onEmailInputFocusChange?.(false)}
                 className={INPUT_CLASS}
               />
             )}

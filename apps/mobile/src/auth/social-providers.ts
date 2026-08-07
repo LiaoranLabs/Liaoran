@@ -1,3 +1,4 @@
+import { LOGIN_SOCIAL_PROVIDERS } from "@liaoran/shared";
 import { Platform } from "react-native";
 
 type SocialProviderVisibilityOptions = {
@@ -9,8 +10,6 @@ type LoginSocialProviderOptions = SocialProviderVisibilityOptions & {
   emailAuth?: boolean;
   socialProviders: string[];
 };
-
-const LOGIN_SOCIAL_PROVIDERS = ["google", "apple"] as const;
 const LOGIN_SOCIAL_PROVIDER_SET = new Set<string>(LOGIN_SOCIAL_PROVIDERS);
 const NATIVE_LOGIN_PLATFORMS = new Set(["android", "ios"]);
 

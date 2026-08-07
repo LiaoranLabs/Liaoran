@@ -1,10 +1,11 @@
 import {
+  LOGIN_SOCIAL_PROVIDERS,
   normalizeAuthFailure,
   type AuthFailureReason,
 } from "@liaoran/shared";
 import { getPostAuthDestination, type AuthRedirectState } from "./auth-redirect";
 
-export const SOCIAL_AUTH_PROVIDERS = ["google", "apple"] as const;
+export const SOCIAL_AUTH_PROVIDERS = LOGIN_SOCIAL_PROVIDERS;
 
 export type SocialAuthProvider = (typeof SOCIAL_AUTH_PROVIDERS)[number];
 

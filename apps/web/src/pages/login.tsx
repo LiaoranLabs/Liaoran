@@ -24,48 +24,63 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
 import {
-  classifyAuthEmailError,
+  AUTH_MODES_STALE_TIME_MS,
   LIAORAN_COMMUNITY_LINKS,
+  LOGIN_SOCIAL_LABEL_KEYS,
+  LOGIN_SOCIAL_PROVIDERS,
   normalizeAuthFailure,
   readAuthErrorCode,
+  type AuthModes,
+  type LoginSocialProvider,
 } from "@liaoran/shared";
+import {
+  useEmailOtpLogin,
+  type EmailOtpClient,
+} from "@liaoran/shared/hooks/use-email-otp-login";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-interface AuthModes {
-  emailAuth: boolean;
-  socialProviders: string[];
-  /** Dev-only fixed verification code, pre-filled on the code screen. */
-  devVerificationCode?: string;
-}
-
-/** Passwordless login: `email` collects the address, `verify` the code
- * (which signs in an existing account or creates a new one). */
-type Step = "email" | "verify";
-
-const SOCIAL_PROVIDER_BUTTONS: Array<{
-  provider: SocialAuthProvider;
-  labelKey: TranslationKey;
-  className: string;
-  logoClassName: string;
-}> = [
-  {
-    provider: "google",
-    labelKey: "login.continueWithGoogle",
+// Provider list + labels come from the shared login contract; only the
+// DOM styling is web-specific.
+const SOCIAL_BUTTON_STYLES: Record<
+  LoginSocialProvider,
+  { className: string; logoClassName: string }
+> = {
+  google: {
     className:
       "border-oauth-google-border bg-oauth-google text-oauth-google-foreground hover:bg-oauth-google-hover hover:text-oauth-google-foreground",
     logoClassName: "size-5",
   },
-  {
-    provider: "apple",
-    labelKey: "login.continueWithApple",
+  apple: {
     className:
       "border-oauth-apple-border bg-oauth-apple text-oauth-apple-foreground hover:bg-oauth-apple-hover hover:text-oauth-apple-foreground",
     logoClassName: "size-5",
   },
-];
+};
+
+const SOCIAL_PROVIDER_BUTTONS = LOGIN_SOCIAL_PROVIDERS.map((provider) => ({
+  provider,
+  labelKey: LOGIN_SOCIAL_LABEL_KEYS[provider] satisfies TranslationKey,
+  ...SOCIAL_BUTTON_STYLES[provider],
+}));
+
+// The shared state machine expects throwing calls; better-auth's client
+// returns `{ error }`, so the adapter rethrows it.
+const webEmailOtpClient: EmailOtpClient = {
+  async sendOtp(email) {
+    const result = await emailOtp.sendVerificationOtp({
+      email,
+      type: "sign-in",
+    });
+    if (result.error) throw result.error;
+  },
+  async verifyOtp(email, otp) {
+    const result = await signIn.emailOtp({ email, otp });
+    if (result.error) throw result.error;
+  },
+};
 
 async function fetchAuthModes(): Promise<AuthModes | null> {
   try {
@@ -136,19 +151,7 @@ export default function LoginPage() {
   const location = useLocation();
   const { t } = useI18n();
 
-  const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [emailFocused, setEmailFocused] = useState(false);
-  // Height of the social block (buttons + divider). The email form
-  // slides up by this distance while the buttons fade out — the block
-  // stays mounted at opacity 0, so the layout (and the logo above)
-  // never shifts. Mirrors the mobile login behavior.
-  const [socialBlockHeight, setSocialBlockHeight] = useState(0);
-  const socialBlockRef = useRef<HTMLDivElement | null>(null);
+  const [socialPending, setSocialPending] = useState(false);
   const [authFailure, setAuthFailure] = useState<SocialAuthFailure | null>(() => {
     const failure = parseSocialAuthFailure(location.search);
     return failure?.reason ? failure : null;
@@ -175,7 +178,7 @@ export default function LoginPage() {
     queryKey: ["auth-modes"],
     queryFn: fetchAuthModes,
     retry: false,
-    staleTime: 5 * 60 * 1000,
+    staleTime: AUTH_MODES_STALE_TIME_MS,
   });
   const modes = authModes ?? null;
   const socialProviderButtons =
@@ -185,68 +188,48 @@ export default function LoginPage() {
           modes.socialProviders.includes(provider),
         );
 
-  const showSocial = !emailFocused && !loading;
-
-  useEffect(() => {
-    const el = socialBlockRef.current;
-    if (!el) return;
-    const measure = () => setSocialBlockHeight(el.offsetHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [socialProviderButtons.length, modes, step]);
-
-  function reportError(err: unknown) {
-    setError(t(classifyAuthEmailError(err) ?? "login.failed"));
-  }
+  const {
+    step,
+    email,
+    code,
+    busy,
+    errorKey,
+    noticeKey,
+    setEmail,
+    setCode,
+    submitEmail,
+    submitVerify,
+    resendCode,
+    backToEmail,
+    clearMessages,
+  } = useEmailOtpLogin({
+    client: webEmailOtpClient,
+    devVerificationCode: modes?.devVerificationCode,
+    onSignedIn: () => finish(),
+  });
+  const error = errorKey ? t(errorKey) : "";
+  const notice = noticeKey ? t(noticeKey) : "";
+  const loading = busy || socialPending;
 
   function finish() {
     navigate(getPostAuthDestination(location.state), { replace: true });
   }
 
-  async function handleEmail(e: React.FormEvent) {
+  function handleEmail(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
-    setNotice("");
     setAuthFailure(null);
-    setLoading(true);
-    // sign-in OTP: sends a code whether or not the email has an account
-    // (the account is created on verify).
-    const result = await emailOtp.sendVerificationOtp({
-      email: email.trim(),
-      type: "sign-in",
-    });
-    setLoading(false);
-    if (result.error) return reportError(result.error);
-    setCode(modes?.devVerificationCode ?? "");
-    setStep("verify");
+    submitEmail();
   }
 
-  async function handleVerify(e: React.FormEvent) {
+  function handleVerify(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
-    setLoading(true);
-    const result = await signIn.emailOtp({
-      email: email.trim(),
-      otp: code.trim(),
-    });
-    setLoading(false);
-    if (result.error) return reportError(result.error);
-    finish();
-  }
-
-  async function resendCode() {
-    setError("");
-    setNotice("");
-    await emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" });
-    setNotice(t("login.verify.resent"));
+    submitVerify();
   }
 
   async function handleSocial(provider: SocialAuthProvider) {
-    setError("");
+    clearMessages();
     setAuthFailure(null);
-    setLoading(true);
+    setSocialPending(true);
     const callbackFailure = parseSocialAuthFailure(location.search);
     const redirectState = callbackFailure
       ? restoreSocialAuthRedirectState(location.state, callbackFailure)
@@ -271,11 +254,11 @@ export default function LoginPage() {
         if (reason || !errorCode) {
           setAuthFailure({ provider, reason: reason ?? "oauth_failed", redirectTo });
         }
-        setLoading(false);
+        setSocialPending(false);
       }
     } catch {
       setAuthFailure({ provider, reason: "oauth_failed", redirectTo });
-      setLoading(false);
+      setSocialPending(false);
     }
   }
 
@@ -287,14 +270,30 @@ export default function LoginPage() {
   ) : null;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-background px-4 pb-[10vh]">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center">
-          <LogoMark label={t("login.logoAlt")} className="mb-4 size-14" />
+    // Small screens pin the card near the top (mirrors the native
+    // login's fixed 96px header offset): a vertically centered card
+    // gets scrolled off-screen — logo first — when the mobile keyboard
+    // opens and the browser pushes the focused input into view. Desktop
+    // keeps the optical centering.
+    // min-h-SVH, not dvh: dvh changes mid keyboard/toolbar animation
+    // on iOS Safari, so the container's height (and Safari's scroll
+    // clamping against it) shifted DURING the focus transition — the
+    // logo visibly sank then rose. svh is the smallest viewport value
+    // and never moves; the body background covers any leftover band
+    // when the toolbars are collapsed.
+    <div className="relative flex min-h-svh justify-center bg-background px-4">
+      {/* Mobile compresses the vertical rhythm so logo + email input +
+          Continue button ALL fit above the virtual keyboard (~340px of
+          visible height on a typical phone) — the browser only keeps
+          the focused input visible, never the button below it. Desktop
+          restores the airy spacing. */}
+      <div className="w-full max-w-sm pb-8 pt-8 sm:self-center sm:pb-[10vh] sm:pt-0">
+        <div className="mb-5 flex flex-col items-center sm:mb-8">
+          <LogoMark label={t("login.logoAlt")} className="mb-3 size-14 sm:mb-4" />
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             {t("brand.displayName")}
           </h1>
-          <p className="mt-2 text-center text-sm font-medium text-muted-foreground">
+          <p className="mt-1 text-center text-sm font-medium text-muted-foreground sm:mt-2">
             {t("login.title")}
           </p>
         </div>
@@ -360,18 +359,14 @@ export default function LoginPage() {
             <div className="flex items-center justify-between text-xs">
               <button
                 type="button"
-                onClick={() => void resendCode()}
+                onClick={resendCode}
                 className="text-muted-foreground hover:text-foreground"
               >
                 {t("login.verify.resend")}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setStep("email");
-                  setCode("");
-                  setError("");
-                }}
+                onClick={backToEmail}
                 className="text-muted-foreground hover:text-foreground"
               >
                 {t("login.verify.back")}
@@ -379,16 +374,41 @@ export default function LoginPage() {
             </div>
           </form>
         ) : (
+          // One layout on every viewport (matches the mobile login):
+          // email form first — the input stays right under the logo, so
+          // the mobile keyboard never scrolls anything important away —
+          // then the divider and the always-visible social buttons.
           <div className="flex flex-col gap-3">
+            {modes.emailAuth ? (
+              <form onSubmit={handleEmail} className="flex flex-col gap-3">
+                <Input
+                  type="email"
+                  autoComplete="email"
+                  placeholder={t("login.email.placeholder")}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="h-11 px-3.5"
+                />
+                <Button
+                  type="submit"
+                  disabled={loading || !email.trim()}
+                  className="h-11 w-full"
+                >
+                  {submitting ?? t("login.continue")}
+                </Button>
+              </form>
+            ) : null}
+
             {socialProviderButtons.length > 0 ? (
-              <div
-                ref={socialBlockRef}
-                aria-hidden={!showSocial}
-                className={cn(
-                  "flex flex-col gap-3 transition-opacity duration-200 motion-reduce:transition-none",
-                  !showSocial && "pointer-events-none opacity-0",
-                )}
-              >
+              <div className="flex flex-col gap-3">
+                {modes.emailAuth ? (
+                  <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" />
+                    {t("login.or")}
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                ) : null}
                 {socialProviderButtons.map(
                   ({ provider, labelKey, className, logoClassName }) => (
                     <Button
@@ -420,45 +440,7 @@ export default function LoginPage() {
                   ),
                 )}
 
-                {modes.emailAuth ? (
-                  <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
-                    <span className="h-px flex-1 bg-border" />
-                    {t("login.or")}
-                    <span className="h-px flex-1 bg-border" />
-                  </div>
-                ) : null}
               </div>
-            ) : null}
-
-            {modes.emailAuth ? (
-              <form
-                onSubmit={handleEmail}
-                className="flex flex-col gap-3 transition-transform duration-200 motion-reduce:transition-none"
-                style={{
-                  transform: showSocial
-                    ? "translateY(0)"
-                    : `translateY(-${socialBlockHeight + 12}px)`,
-                }}
-              >
-                <Input
-                  type="email"
-                  autoComplete="email"
-                  placeholder={t("login.email.placeholder")}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  onFocus={() => setEmailFocused(true)}
-                  onBlur={() => setEmailFocused(false)}
-                  required
-                  className="h-11 px-3.5"
-                />
-                <Button
-                  type="submit"
-                  disabled={loading || !email.trim()}
-                  className="h-11 w-full"
-                >
-                  {submitting ?? t("login.continue")}
-                </Button>
-              </form>
             ) : null}
 
             {!modes.emailAuth && socialProviderButtons.length === 0 ? (

@@ -84,3 +84,26 @@ export function isInternalAuthEmail(value: unknown): value is string {
   if (at < 1) return false;
   return value.slice(at + 1).toLowerCase() === INTERNAL_AUTH_EMAIL_DOMAIN;
 }
+
+/** `/api/auth-modes` response — the contract both login screens render
+ * from. Shared so the web and mobile logins can't drift. */
+export interface AuthModes {
+  emailAuth: boolean;
+  socialProviders: string[];
+  /** Dev-only fixed verification code, pre-filled on the code screen. */
+  devVerificationCode?: string;
+}
+
+export const AUTH_MODES_STALE_TIME_MS = 5 * 60 * 1000;
+
+/** The social providers the login screens offer, in display order.
+ * Per-platform button styling stays in each client; the list and the
+ * button labels are the shared contract. */
+export const LOGIN_SOCIAL_PROVIDERS = ["google", "apple"] as const;
+
+export type LoginSocialProvider = (typeof LOGIN_SOCIAL_PROVIDERS)[number];
+
+export const LOGIN_SOCIAL_LABEL_KEYS = {
+  google: "login.continueWithGoogle",
+  apple: "login.continueWithApple",
+} as const satisfies Record<LoginSocialProvider, string>;
