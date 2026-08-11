@@ -1,8 +1,8 @@
 import {
-  agentRunAwaitsComment,
+  findActiveAgentRun,
   formatRecurrenceLabel,
-  isActiveAgentTaskStatus,
   formatLocalDateTime,
+  resolveCommentComposerWake,
   type Task,
   type TaskStatus,
 } from "@liaoran/shared";
@@ -726,24 +726,15 @@ function TaskCommentsThread({ task }: { task: Task }) {
     sources: suggestionSources,
   });
 
-  // Resolve the assigned agent so the "Post + run" affordance only
-  // appears when there's actually someone to dispatch. botConfig
-  // already carries the AI_PROVIDER fallback for unset provider/model,
-  // so this check matches what the server will accept.
-  const commentAgent = task.assigneeId
-    ? agents.find((a) => a.id === task.assigneeId)
-    : undefined;
-  const commentAgentBound = !!(
-    commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
-  );
-  const activeRun = agentTasks.find((r) => isActiveAgentTaskStatus(r.status));
-  // A run parked in "discussion" is WAITING for exactly this comment —
-  // the reply is its wake-up (the queue reuses the row and the run
-  // resumes in place). pending/running turns must not be
-  // double-dispatched.
-  const parkedRun = !!activeRun && agentRunAwaitsComment(activeRun);
-  const canTrigger =
-    !!commentAgent && commentAgentBound && (!activeRun || parkedRun);
+  // ONE wake decision for both platforms — see composer-wake.ts for
+  // the server contract (steer vs parked vs fresh dispatch). Includes
+  // the Liaoran-persona fallback on unassigned tasks, which web
+  // previously lacked.
+  const { commentAgent, canTrigger } = resolveCommentComposerWake({
+    agents,
+    assigneeId: task.assigneeId,
+    agentTasks,
+  });
 
   const timeline = useMemo(
     () =>
@@ -1012,13 +1003,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
   );
 }
 
-function pickActiveRun(rows: AgentTaskRow[]): AgentTaskRow | undefined {
-  // "Active" = anything not in a terminal state. Discussion/approval
-  // wait on user input, which is still "the agent has this task open"
-  // from the human's perspective — and they hold the single active-run
-  // slot, so showing a dispatch CTA during them invites a bounce.
-  return rows.find((r) => isActiveAgentTaskStatus(r.status));
-}
 
 function basename(path: string): string {
   const idx = path.lastIndexOf("/");
@@ -1316,7 +1300,11 @@ function TaskAgentCluster({
   const [pickerFilter, setPickerFilter] = useState("");
 
   const assignee = agents.find((a) => a.id === task.assigneeId);
-  const activeRun = pickActiveRun(agentTasks);
+  // "Active" = anything not in a terminal state. Discussion/approval
+  // wait on user input, which is still "the agent has this task open"
+  // from the human's perspective — and they hold the single active-run
+  // slot, so showing a dispatch CTA during them invites a bounce.
+  const activeRun = findActiveAgentRun(agentTasks);
   const indicator = activeRun ? agentRunIndicator(activeRun.status) : null;
   const displayName = assignee
     ? getAgentDisplayName(assignee, t("brand.agentName"))

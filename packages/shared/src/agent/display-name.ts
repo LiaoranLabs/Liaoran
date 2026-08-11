@@ -2,6 +2,9 @@ import type { BotConfig } from "../schemas/index.ts";
 
 export const DEFAULT_LIAORAN_AGENT_NAME = "Liaoran";
 
+/** Persona id marking the workspace's built-in Liaoran agent. */
+export const LIAORAN_PERSONA = "liaoran";
+
 export interface AgentDisplayCandidate {
   name?: string | null;
   botConfig?: Pick<BotConfig, "persona"> | null;
@@ -21,7 +24,7 @@ export function getAgentDisplayName(
 ): string {
   const name = agent?.name?.trim() ?? "";
   if (
-    agent?.botConfig?.persona === "liaoran" &&
+    agent?.botConfig?.persona === LIAORAN_PERSONA &&
     (!name || name === DEFAULT_LIAORAN_AGENT_NAME)
   ) {
     return localizedLiaoranName;

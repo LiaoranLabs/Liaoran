@@ -24,6 +24,7 @@ export * from "./task-trigger";
 export * from "./util/task-pill-variant";
 export * from "./task-reminders";
 export * from "./comments/author-hydration";
+export * from "./comments/composer-wake";
 export * from "./theme";
 export * from "./locales/index";
 export * from "./recurrence";

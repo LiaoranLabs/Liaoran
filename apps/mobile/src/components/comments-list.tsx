@@ -1,4 +1,8 @@
-import { formatLocalDate, type Task } from "@liaoran/shared";
+import {
+  formatLocalDate,
+  resolveCommentComposerWake,
+  type Task,
+} from "@liaoran/shared";
 import {
   buildActivityTimeline,
   TIMELINE_VISIBLE_TAIL,
@@ -41,8 +45,6 @@ import {
   useAgentTasks,
   useAgents,
   useRunAgent,
-  type AgentSummary,
-  type AgentTaskRow,
 } from "../lib/use-agents";
 import { useComments, useCreateComment } from "../lib/use-comments";
 import { useWorkspaceSkills } from "../lib/use-workspace-skills";
@@ -75,22 +77,6 @@ function timeAgo(d: Date): string {
   const day = Math.floor(hr / 24);
   if (day < 7) return `${day}d ago`;
   return formatLocalDate(d);
-}
-
-function isActiveAgentTask(row: AgentTaskRow): boolean {
-  return (
-    row.status === "pending" ||
-    row.status === "running" ||
-    row.status === "discussion"
-  );
-}
-
-function isLiaoranAgent(agent: AgentSummary): boolean {
-  return agent.botConfig?.persona === "liaoran";
-}
-
-function findLiaoranAgent(agents: AgentSummary[]): AgentSummary | undefined {
-  return agents.find(isLiaoranAgent);
 }
 
 function removeDesktopShortcutHint(label: string): string {
@@ -246,7 +232,9 @@ export function CommentsList({
                 textClassName="text-foreground text-base leading-6"
               />
             ) : (
-              <Text className="text-foreground text-base leading-6">{c.text}</Text>
+              <Text selectable className="text-foreground text-base leading-6">
+                {c.text}
+              </Text>
             )}
           </View>
           );
@@ -341,19 +329,16 @@ export function CommentComposerBar({ task }: { task: Task }) {
     setTrigger(null);
   }
 
-  const assignedAgent = task.assigneeId
-    ? agents.find((agent) => agent.id === task.assigneeId)
-    : undefined;
-  const liaoran = findLiaoranAgent(agents);
-  const commentAgent = assignedAgent ?? liaoran;
+  // ONE wake decision for both platforms — see composer-wake.ts for
+  // the server contract (steer vs parked vs fresh dispatch).
+  const { commentAgent, canTrigger } = resolveCommentComposerWake({
+    agents,
+    assigneeId: task.assigneeId,
+    agentTasks,
+  });
   const commentAgentDisplayName = commentAgent
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
     : "";
-  const commentAgentBound = !!(
-    commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
-  );
-  const activeRun = agentTasks.find(isActiveAgentTask);
-  const canTrigger = !!commentAgent && commentAgentBound && !activeRun;
   const agentActionPending = runAgent.isPending;
   const submitDisabled =
     !draft.trim() || create.isPending || agentActionPending;

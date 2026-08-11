@@ -3,7 +3,7 @@ import {
   agentRunAwaitsComment,
   formatLocalDateTime,
   formatRecurrenceLabel,
-  isActiveAgentTaskStatus,
+  findActiveAgentRun,
   isAwaitingReviewTask,
   type Task,
 } from "@liaoran/shared";
@@ -51,10 +51,6 @@ function relativeTime(when: string | Date | null | undefined): string {
   return `${days}d ago`;
 }
 
-function pickActiveRun(rows: AgentTaskRow[]): AgentTaskRow | undefined {
-  return rows.find((r) => isActiveAgentTaskStatus(r.status));
-}
-
 interface StatusBadge {
   Icon: LucideIcon;
   classes: TokenClassNames;
@@ -100,7 +96,7 @@ export function AgentActivityBanner({
   const run = useRunAgent();
   const stop = useStopAgentTask();
 
-  const active = pickActiveRun(rows);
+  const active = findActiveAgentRun(rows);
   const awaitingReview = isAwaitingReviewTask(task);
   const reviewRunId = task.agentLastRunId;
   useAutoAckTaskOnMount(awaitingReview ? task.id : null);

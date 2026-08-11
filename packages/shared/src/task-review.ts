@@ -90,3 +90,11 @@ export function agentRunAwaitsComment(run: {
 export function isActiveAgentTaskStatus(status: string): boolean {
   return (ACTIVE_AGENT_TASK_STATUSES as readonly string[]).includes(status);
 }
+
+/** First non-terminal run in the list — THE "active run" lookup;
+ * call this instead of hand-rolling the find. */
+export function findActiveAgentRun<R extends { status: string }>(
+  rows: readonly R[],
+): R | undefined {
+  return rows.find((row) => isActiveAgentTaskStatus(row.status));
+}
