@@ -183,6 +183,7 @@ CREATE TABLE `tasks` (
 	`review_at` text,
 	`completed_at` text,
 	`recurrence` text,
+	`trigger_spec` text,
 	`attachments` text,
 	`checklist` text,
 	`project_id` text,
@@ -248,4 +249,4 @@ CREATE TABLE `sync_ops` (
 );
 --> statement-breakpoint
 INSERT INTO `_migrations` (`id`, `applied_at`)
-VALUES ('init', CAST(strftime('%s', 'now') AS integer) * 1000);
+VALUES ('0000_init', CAST(strftime('%s', 'now') AS integer) * 1000);

@@ -17,15 +17,11 @@ describe("UserData init", () => {
 
     await stub.query("SELECT 1");
 
+    // Post-squash baseline: 0000_init.sql alone is the complete schema;
+    // the incremental list is empty until the next real migration (0005+).
     expect(
       (await stub.query("SELECT id FROM _migrations ORDER BY id")).rows,
-    ).toEqual([
-      ["0001_task_trigger_spec"],
-      ["0002_desync_notifications"],
-      ["0003_retire_legacy_run_kinds"],
-      ["0004_rename_run_kinds"],
-      ["init"],
-    ]);
+    ).toEqual([["0000_init"]]);
 
     const tables = firstColumn(
       (
@@ -55,7 +51,6 @@ describe("UserData init", () => {
         "agent_last_run_id",
         "agent_last_touched_at",
         "agent_reviewed_at",
-        // Applied by USER_SCHEMA_MIGRATIONS on top of the init.sql baseline.
         "trigger_spec",
       ]),
     );

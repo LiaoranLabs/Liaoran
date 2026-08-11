@@ -1,79 +1,32 @@
 import { LOCAL_DB_SCHEMA_VERSION } from "@liaoran/shared";
-import initSql from "../../migrations/user/init.sql";
+import initSql from "../../migrations/user/0000_init.sql";
 import type { UserDataManager } from "./user-data-manager";
 
-const USER_SCHEMA_INIT_ID = "init";
+const USER_SCHEMA_INIT_ID = "0000_init";
 
 /**
  * Append-only incremental migrations, hand-written (the user store has
- * no drizzle-kit journal). init.sql is the frozen baseline: fresh
- * stores run it and then catch up through this list — the same path
- * existing stores take — so a schema change is exactly one entry here
- * plus the drizzle schema in @liaoran/shared. Never reorder entries.
+ * no drizzle-kit journal). init.sql is the baseline: fresh stores run
+ * it and then catch up through this list — the same path existing
+ * stores take — so a schema change is exactly one entry here plus the
+ * drizzle schema in @liaoran/shared. Never reorder entries.
  *
  * `up` runs synchronously inside the Durable Object (SqlStorage is
  * sync), at most once per store — DDL, backfills, and data fixes alike.
+ *
+ * SQUASHED 2026-08-09: the baseline was re-cut to absorb 0001–0004.
+ * 0001's trigger_spec column now lives in init.sql; 0002–0004 were
+ * data fixes that are no-ops on a fresh store. Already-migrated stores
+ * keep their _migrations rows (harmless); a store that predates the
+ * squash WITHOUT having applied all four is unsupported and must be
+ * wiped/reprovisioned, same as a pre-init store. Future entries
+ * continue at 0005 — never reuse a squashed id (old stores still hold
+ * those rows and would silently skip the new entry).
  */
 const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
   id: string;
   up: (sql: SqlStorage) => void;
-}> = [
-  {
-    id: "0001_task_trigger_spec",
-    up(sql) {
-      sql.exec("ALTER TABLE tasks ADD COLUMN trigger_spec text");
-    },
-  },
-  {
-    // Notifications left the sync entity catalog (device-fanout state,
-    // served over HTTP + WS now). Their leftover ops MUST go: the Pull
-    // path validates every op against the catalog schema and would
-    // throw on an unknown entity. The business table stays — it is the
-    // server-side source of truth for the bell.
-    id: "0002_desync_notifications",
-    up(sql) {
-      sql.exec("DELETE FROM sync_ops WHERE entity = 'notifications'");
-    },
-  },
-  {
-    // The specialized Liaoran clarify flows were retired (41f36b16):
-    // gtd-task-triage / gtd-inbox runs can no longer be created, and
-    // the 'chat' kind never had a creator in the cloud rebuild. Any
-    // still-open row of those kinds is a revival vector — pending rows
-    // are claimable, discussion/awaiting_approval rows wake on a
-    // comment or approval — so close them the way run superseding does
-    // (status stopped + error + completedAt; GC then reclaims their
-    // DOs). Terminal rows stay untouched: they are history.
-    id: "0003_retire_legacy_run_kinds",
-    up(sql) {
-      sql.exec(
-        "UPDATE agent_tasks SET status = 'stopped', " +
-          "error = 'Run kind retired (Liaoran clarify flows removed)', " +
-          "completed_at = ? " +
-          "WHERE kind IN ('gtd-task-triage', 'gtd-inbox', 'chat') " +
-          "AND status IN ('pending', 'running', 'discussion', 'awaiting_approval')",
-        new Date().toISOString(),
-      );
-    },
-  },
-  {
-    // Kind values renamed to the two real types: execution → task,
-    // agent-chat → chat. Runs AFTER 0003, which already terminalized
-    // the legacy task-bound 'chat' rows — renamed agent-chat rows are
-    // the only live 'chat' rows afterwards. TaskMeta persisted inside
-    // in-flight agent DOs still carries old strings; code normalizes
-    // via normalizeRunKind.
-    id: "0004_rename_run_kinds",
-    up(sql) {
-      sql.exec(
-        "UPDATE agent_tasks SET kind = 'task' WHERE kind = 'execution'",
-      );
-      sql.exec(
-        "UPDATE agent_tasks SET kind = 'chat' WHERE kind = 'agent-chat'",
-      );
-    },
-  },
-];
+}> = [];
 
 function hasTable(sql: SqlStorage, table: string): boolean {
   return (
@@ -106,10 +59,10 @@ export async function ensureUserDbInitialized(
 }
 
 /** Synchronous initializer used inside the owning UserData Durable Object.
- * Runs the frozen init.sql baseline if absent, then applies pending
- * USER_SCHEMA_MIGRATIONS — fresh and existing stores converge through
- * the same incremental path. Stores predating init.sql get wiped and
- * reprovisioned, not upgraded. */
+ * Runs the frozen 0000_init.sql baseline if absent, then applies
+ * pending USER_SCHEMA_MIGRATIONS — fresh and existing stores converge
+ * through the same incremental path. Stores predating the baseline get
+ * wiped and reprovisioned, not upgraded. */
 export function ensureUserSqlInitialized(sql: SqlStorage): void {
   if (!hasTable(sql, "_migrations")) {
     sql.exec(initSql);

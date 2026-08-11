@@ -7,7 +7,7 @@ Cloudflare Workers app — Hono routes + Better-Auth + Durable Objects. Hosts th
 ```bash
 cp apps/cloud/.dev.vars.example apps/cloud/.dev.vars
 # fill in BETTER_AUTH_SECRET (openssl rand -hex 32) and any GitHub OAuth ids
-pnpm --dir apps/cloud db:migrate:control:local   # applies control/init.sql to an empty D1
+pnpm --dir apps/cloud db:migrate:control:local   # applies control migrations to an empty D1
 pnpm dev                                          # wrangler dev + vite
 ```
 
@@ -25,11 +25,11 @@ pnpm dev
 ```
 
 The local reset deletes the control D1 and every local Durable Object before
-applying the single `apps/cloud/migrations/control/init.sql` initializer. The
-initializer is only valid for an empty D1; it is not an in-place migration for
-an older schema.
+applying `apps/cloud/migrations/control/0000_init.sql` and the numbered
+migrations after it. The initializer is only valid for an empty D1; it is not
+an in-place migration for an older schema.
 
-Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store is initialized once from `apps/cloud/migrations/user/init.sql`; existing UserData schemas are intentionally not upgraded in place. Local state sits under `.wrangler/state/v3/do/liaoran-UserData/`. The only D1 binding is the control-plane database for auth, billing, and provisioning metadata, and a fresh control D1 is initialized from `apps/cloud/migrations/control/init.sql`.
+Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store is initialized once from `apps/cloud/migrations/user/0000_init.sql` and catches up through the incremental list in `src/lib/user-init.ts`; re-cutting that baseline still requires wiping stores. Local state sits under `.wrangler/state/v3/do/liaoran-UserData/`. The only D1 binding is the control-plane database for auth, billing, and provisioning metadata, and a fresh control D1 is initialized from `apps/cloud/migrations/control/0000_init.sql` plus the numbered migrations after it.
 
 ## Environment variables
 
@@ -306,24 +306,24 @@ pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
 
 ### Replacing an existing control schema
 
-`apps/cloud/migrations/control/init.sql` is the only control schema file. It
+`apps/cloud/migrations/control/0000_init.sql` is the baseline control schema
+file; numbered migrations after it evolve the database in place. The baseline
 creates a fresh database and cannot be applied over a D1 initialized by an
 older schema or migration history.
 
-The package intentionally has no `db:generate:*` command: Drizzle's normal
-generate flow appends numbered migrations. When a schema changes, generate
-from the canonical TypeScript schema into an empty temporary directory, replace
-the corresponding `init.sql` and fresh snapshot, and reset the affected store.
-Never append a numbered SQL file beside `init.sql`.
-
-Use a coordinated maintenance cutover for every control-schema replacement:
+Control-schema changes ship as numbered migrations beside the baseline
+(`0001_…` and up, applied in filename order by `wrangler d1 migrations` and the
+test harness alike) — hand-written, with a matching entry in
+`meta/_journal.json`. Re-cutting the baseline itself (a squash) is the
+exception, not the rule, and requires the coordinated maintenance cutover
+below because the baseline only applies to an empty D1:
 
 1. Block Worker traffic so the old deployment cannot write while the database
    is being replaced.
 2. Export a backup if recovery of old data may be needed.
 3. Wipe the existing control D1 or create a replacement empty D1. When creating
    a replacement, update `d1_databases[].database_id` in `wrangler.jsonc`.
-4. Run `pnpm --dir apps/cloud db:migrate:control` once to apply `init.sql`.
+4. Run `pnpm --dir apps/cloud db:migrate:control` once to apply the control migrations.
 5. Deploy the Worker that matches the new schema, complete the coordinated
    UserData reset when its schema also changed, and then restore traffic.
 
@@ -363,8 +363,7 @@ pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_SECRET_API_KEY
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 
-# initialize an empty remote control D1 from migrations/control/init.sql
-# (not an in-place upgrade command)
+# applies pending migrations under migrations/control/ (baseline + numbered)
 pnpm --dir apps/cloud db:migrate:control
 
 # build apps/web and deploy the worker
@@ -403,6 +402,6 @@ Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is st
 - **Apple local testing.** Apple Sign in requires an HTTPS Service ID Return URL. Use a tunnel/custom HTTPS dev origin and set `BETTER_AUTH_URL` to that origin; `http://localhost:8787/api/auth/callback/apple` will not work.
 - **Apple client secret shape.** Apple does not issue a permanent OAuth client secret. It requires an ES256 JWT signed with your Apple Developer `.p8` key, with `aud=https://appleid.apple.com`, `sub=APPLE_CLIENT_ID`, and an expiration no more than six months out. The Worker generates a 175-day token from `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY`; `APPLE_CLIENT_SECRET` is only a fallback when those dynamic signing fields are absent.
 - **Apple native iOS token audience.** Native iOS Sign in with Apple returns an identity token for the app bundle id, while web/RNW OAuth uses the Apple Service ID. Set both `APPLE_CLIENT_ID` and `APPLE_APP_BUNDLE_IDENTIFIER`; the Worker config accepts both audiences for Apple id-token sign-in.
-- **Existing control D1 after a schema change.** Do not apply the new `migrations/control/init.sql` over it. The old D1 migration ledger does not make the squashed initializer compatible with existing tables; initialization will fail on the first duplicate table. Use the maintenance cutover above.
-- **Existing UserData after a schema change.** The per-user schema has no forward-compatibility chain. Use a coordinated maintenance cutover: block UserData traffic, deploy the new initializer, physically wipe and reprovision every UserData Durable Object, then restore traffic. Never wipe while the old Worker can still receive requests, because it can recreate the old schema. Publishing a changed `init.sql` alone does not mutate an initialized store.
+- **Existing control D1 after a baseline re-cut.** Do not apply a re-cut `migrations/control/0000_init.sql` over an initialized D1. The old migration ledger does not make a squashed initializer compatible with existing tables; initialization will fail on the first duplicate table. Use the maintenance cutover above. (Ordinary numbered migrations apply in place — this caution is about replacing the baseline.)
+- **Existing UserData after a schema change.** The per-user schema has no forward-compatibility chain. Use a coordinated maintenance cutover: block UserData traffic, deploy the new initializer, physically wipe and reprovision every UserData Durable Object, then restore traffic. Never wipe while the old Worker can still receive requests, because it can recreate the old schema. Publishing a changed `0000_init.sql` alone does not mutate an initialized store.
 - **Workers AI model list in dev.** Without `CF_API_TOKEN` the selected Workers AI provider's model catalog falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.

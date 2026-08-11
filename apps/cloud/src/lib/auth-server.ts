@@ -592,6 +592,23 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: getAuthBaseURL(env),
+    // The email-OTP flow creates first-time accounts with name "" (its
+    // route does `name: name || ""` and our clients send none), and an
+    // empty name renders as "Unknown user" everywhere authors show.
+    // Default it to the email's local part; users can rename in
+    // profile. Social sign-ins arrive with a real name and skip this.
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            if (user.name?.trim()) return;
+            const localPart = user.email.split("@")[0].trim();
+            if (!localPart) return;
+            return { data: { ...user, name: localPart } };
+          },
+        },
+      },
+    },
     // Passwordless email auth: sign-in AND sign-up are the same OTP
     // flow. /sign-in/email-otp verifies the code, creating a verified
     // account for a new email or signing an existing one in — no
