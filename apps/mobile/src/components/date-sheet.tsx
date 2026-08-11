@@ -25,7 +25,13 @@ import {
   Sunrise,
   X,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Platform,
   Pressable,
@@ -37,7 +43,10 @@ import {
 } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
-import { formatTaskDatePickerTime } from "@liaoran/shared/util/date-display";
+import {
+  formatTaskDatePickerDate,
+  formatTaskDatePickerTime,
+} from "@liaoran/shared/util/date-display";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
 import { cn } from "../lib/utils";
@@ -123,19 +132,15 @@ function parseTimeInputValue(base: Date, raw: string): Date | null {
   return out;
 }
 
-type BooleanStateAction = boolean | ((current: boolean) => boolean);
+/** At most one disclosure is open at a time — a union instead of
+ * per-section booleans so "time spinner AND date dialog open" is
+ * unrepresentable. "date" is only openable on Android (no inline
+ * calendar exists there; the date row summons the native dialog). */
+type DateSheetSection = "date" | "time" | "repeat";
 
 interface DateSheetDisclosureState {
   open: boolean;
-  timeOpen: boolean;
-  repeatOpen: boolean;
-}
-
-function applyBooleanStateAction(
-  current: boolean,
-  next: BooleanStateAction,
-): boolean {
-  return typeof next === "function" ? next(current) : next;
+  openSection: DateSheetSection | null;
 }
 
 function isAndroidPickerSetEvent(event: unknown): boolean {
@@ -264,6 +269,55 @@ function ThemedDateTimePicker({
       neutralButton={{ textColor: colors?.mutedForeground }}
       style={pickerStyle}
     />
+  );
+}
+
+interface DisclosureRowProps {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  valueMuted?: boolean;
+  trailing: ReactNode;
+  onPress: () => void;
+  className?: string;
+}
+
+/** The icon+label / value+affordance row shared by the date, time,
+ * and repeat disclosures — one styling path so the three can't drift. */
+function DisclosureRow({
+  icon,
+  label,
+  value,
+  valueMuted,
+  trailing,
+  onPress,
+  className,
+}: DisclosureRowProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className={cn(
+        "flex-row items-center justify-between active:opacity-70",
+        className,
+      )}
+    >
+      <View className="flex-row items-center gap-2">
+        <UiIcon as={icon} className="text-muted-foreground" size={16} />
+        <Text className="text-muted-foreground text-sm">{label}</Text>
+      </View>
+      <View className="flex-row items-center gap-2">
+        <Text
+          className={
+            valueMuted
+              ? "text-muted-foreground text-sm"
+              : "text-foreground text-sm"
+          }
+        >
+          {value}
+        </Text>
+        {trailing}
+      </View>
+    </Pressable>
   );
 }
 
@@ -439,11 +493,7 @@ function ThemedDateSheet({
   const { t, locale } = useI18n();
 
   const [disclosureState, setDisclosureState] =
-    useState<DateSheetDisclosureState>(() => ({
-      open,
-      timeOpen: false,
-      repeatOpen: false,
-    }));
+    useState<DateSheetDisclosureState>(() => ({ open, openSection: null }));
 
   // Draft-on-close: every adjustment inside the sheet edits this draft
   // only; the single commit (and sync push) happens when the sheet
@@ -464,7 +514,7 @@ function ThemedDateSheet({
   }));
 
   if (disclosureState.open !== open) {
-    setDisclosureState({ open, timeOpen: false, repeatOpen: false });
+    setDisclosureState({ open, openSection: null });
   }
   if (draftState.forOpen !== open) {
     setDraftState({
@@ -505,20 +555,15 @@ function ThemedDateSheet({
     onClose();
   }
 
-  const { timeOpen, repeatOpen } = disclosureState;
+  const { openSection } = disclosureState;
+  const dateOpen = openSection === "date";
+  const timeOpen = openSection === "time";
+  const repeatOpen = openSection === "repeat";
 
-  function setTimeOpen(next: BooleanStateAction) {
-    setDisclosureState((current) => ({
-      ...current,
-      timeOpen: applyBooleanStateAction(current.timeOpen, next),
-    }));
-  }
-
-  function setRepeatOpen(next: BooleanStateAction) {
-    setDisclosureState((current) => ({
-      ...current,
-      repeatOpen: applyBooleanStateAction(current.repeatOpen, next),
-    }));
+  function setOpenSection(next: DateSheetSection | null) {
+    setDisclosureState((current) =>
+      current.openSection === next ? current : { ...current, openSection: next },
+    );
   }
 
   // The native inline calendar can't represent null: its `value` falls
@@ -558,12 +603,13 @@ function ThemedDateSheet({
 
   function handleDateChange(event: unknown, selected?: Date) {
     if (Platform.OS === "android" && !isAndroidPickerSetEvent(event)) {
-      // Android cancel: discard, commit nothing.
-      onClose();
+      // Android cancel: close only the native dialog — the sheet stays
+      // so time/repeat remain reachable.
+      setOpenSection(null);
       return;
     }
     if (!selected) {
-      if (Platform.OS === "android") onClose();
+      if (Platform.OS === "android") setOpenSection(null);
       return;
     }
     let next: Date;
@@ -574,26 +620,26 @@ function ThemedDateSheet({
       // endOfDay overwrites the time, so the startOfDay step was a no-op.
       next = endOfDay(selected);
     }
-    if (Platform.OS === "android") {
-      commitAndClose({ value: next });
-      return;
-    }
+    // Draft only, on every platform: Android used to commitAndClose
+    // here, which slammed the sheet shut before time/repeat could ever
+    // be set. Commit happens on Done/backdrop like everywhere else.
     setDraftDate(next);
+    if (Platform.OS === "android") setOpenSection(null);
   }
 
   function handleTimeChange(event: unknown, selected?: Date) {
     if (Platform.OS === "android" && !isAndroidPickerSetEvent(event)) {
-      setTimeOpen(false);
+      setOpenSection(null);
       return;
     }
     if (!selected || !draftValue) {
-      if (Platform.OS === "android") setTimeOpen(false);
+      if (Platform.OS === "android") setOpenSection(null);
       return;
     }
     const d = new Date(draftValue);
     d.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
     setDraftDate(d);
-    if (Platform.OS === "android") setTimeOpen(false);
+    if (Platform.OS === "android") setOpenSection(null);
   }
 
   function addTime() {
@@ -601,18 +647,31 @@ function ThemedDateSheet({
     const d = new Date(base);
     if (isEndOfDay(d)) d.setHours(9, 0, 0, 0);
     setDraftDate(d);
-    setTimeOpen(true);
+    setOpenSection("time");
   }
 
   function clearTime() {
     if (!draftValue) return;
     setDraftDate(endOfDay(draftValue));
-    setTimeOpen(false);
+    setOpenSection(null);
   }
 
   const activeQuickKey = useMemo(() => {
     return QUICK_PICKS.find((p) => isQuickPickMatch(p, draftValue))?.key ?? null;
   }, [draftValue]);
+
+  // One instance shared by both platform arms below — only the wrapper
+  // (Android: on-demand behind the date row; elsewhere: inline) differs.
+  const datePicker = (
+    <ThemedDateTimePicker
+      theme={theme}
+      value={draftValue ?? new Date()}
+      mode="date"
+      iosDisplay="inline"
+      androidDisplay="default"
+      onChange={handleDateChange}
+    />
+  );
 
   return (
     <BottomSheet open={open} onClose={() => commitAndClose()} maxHeightRatio={0.92}>
@@ -630,9 +689,18 @@ function ThemedDateSheet({
         </Pressable>
       </View>
 
+      {/* Blur-to-collapse for the INLINE time spinner (iOS/web —
+          Android's time picker is a native dialog with its own
+          outside-tap cancel): any touch in the sheet body collapses
+          it; the time section stops propagation so using the spinner
+          doesn't collapse itself. Raw onTouchStart, not a Pressable,
+          so children keep their own press handling. */}
       <ScrollView
         style={{ flexShrink: 1 }}
         keyboardShouldPersistTaps="handled"
+        onTouchStart={() => {
+          if (timeOpen) setOpenSection(null);
+        }}
       >
         <View className="px-4 py-3 flex-row flex-wrap gap-2">
           {QUICK_PICKS.map((p) => {
@@ -667,55 +735,81 @@ function ThemedDateSheet({
           })}
         </View>
 
-        <View
-          className="border-t border-border"
-          style={
-            theme ? { backgroundColor: theme.colors.background } : undefined
-          }
-        >
-          <ThemedDateTimePicker
-            theme={theme}
-            value={draftValue ?? new Date()}
-            mode="date"
-            iosDisplay="inline"
-            androidDisplay="default"
-            onChange={handleDateChange}
-          />
-        </View>
+        {Platform.OS === "android" ? (
+          // No inline calendar exists on Android — the library's date
+          // picker is a modal dialog. A disclosure row summons it on
+          // demand (instead of unconditionally, which popped the dialog
+          // over the sheet the moment it opened), so the sheet stays
+          // alive and time/repeat remain reachable after picking.
+          <View className="border-t border-border px-4 py-3">
+            <DisclosureRow
+              icon={Calendar}
+              label={t("mobile.date.title")}
+              value={
+                draftValue
+                  ? formatTaskDatePickerDate(draftValue, locale)
+                  : t("mobile.date.none")
+              }
+              valueMuted={!draftValue}
+              trailing={
+                <UiIcon
+                  as={ChevronRight}
+                  className="text-muted-foreground"
+                  size={14}
+                />
+              }
+              onPress={() => setOpenSection("date")}
+            />
+            {dateOpen && datePicker}
+          </View>
+        ) : (
+          <View
+            className="border-t border-border"
+            style={
+              theme ? { backgroundColor: theme.colors.background } : undefined
+            }
+          >
+            {datePicker}
+          </View>
+        )}
 
         {draftValue && (
-          <View className="border-t border-border px-4 py-3">
-            <Pressable
-              onPress={() => (includeTime ? setTimeOpen((o) => !o) : addTime())}
-              className="flex-row items-center justify-between active:opacity-70"
-            >
-              <View className="flex-row items-center gap-2">
-                <UiIcon as={Clock} className="text-muted-foreground" size={16} />
-                <Text className="text-muted-foreground text-sm">
-                  {t("mobile.date.time")}
-                </Text>
-              </View>
-              <View className="flex-row items-center gap-2">
-                <Text
-                  className={
-                    includeTime
-                      ? "text-foreground text-sm"
-                      : "text-muted-foreground text-sm"
-                  }
-                >
-                  {includeTime
-                    ? formatTaskDatePickerTime(draftValue, locale)
-                    : t("mobile.date.none")}
-                </Text>
-                {includeTime ? (
+          <View
+            className="border-t border-border px-4 py-3"
+            onTouchStart={(e) => e.stopPropagation()}
+          >
+            <DisclosureRow
+              icon={Clock}
+              label={t("mobile.date.time")}
+              value={
+                includeTime
+                  ? formatTaskDatePickerTime(draftValue, locale)
+                  : t("mobile.date.none")
+              }
+              valueMuted={!includeTime}
+              trailing={
+                includeTime ? (
                   <Pressable onPress={clearTime} hitSlop={8}>
-                    <UiIcon as={X} className="text-muted-foreground" size={14} />
+                    <UiIcon
+                      as={X}
+                      className="text-muted-foreground"
+                      size={14}
+                    />
                   </Pressable>
                 ) : (
-                  <UiIcon as={ChevronRight} className="text-muted-foreground" size={14} />
-                )}
-              </View>
-            </Pressable>
+                  <UiIcon
+                    as={ChevronRight}
+                    className="text-muted-foreground"
+                    size={14}
+                  />
+                )
+              }
+              onPress={() =>
+                includeTime
+                  ? setOpenSection(timeOpen ? null : "time")
+                  : addTime()
+              }
+            />
             {includeTime && timeOpen && (
               <View
                 className="mt-1"
@@ -738,27 +832,20 @@ function ThemedDateSheet({
 
         {draftValue && showRecurrence && (
           <View className="border-t border-border">
-            <Pressable
-              onPress={() => setRepeatOpen((o) => !o)}
-              className="flex-row items-center justify-between px-4 py-3 active:opacity-70"
-            >
-              <View className="flex-row items-center gap-2">
-                <UiIcon as={Repeat} className="text-muted-foreground" size={16} />
-                <Text className="text-muted-foreground text-sm">
-                  {t("mobile.date.repeat")}
-                </Text>
-              </View>
-              <View className="flex-row items-center gap-2">
-                <Text className="text-foreground text-sm">
-                  {selectedRecurrenceLabel}
-                </Text>
-                {repeatOpen ? (
-                  <UiIcon as={ChevronDown} className="text-muted-foreground" size={14} />
-                ) : (
-                  <UiIcon as={ChevronRight} className="text-muted-foreground" size={14} />
-                )}
-              </View>
-            </Pressable>
+            <DisclosureRow
+              className="px-4 py-3"
+              icon={Repeat}
+              label={t("mobile.date.repeat")}
+              value={selectedRecurrenceLabel}
+              trailing={
+                <UiIcon
+                  as={repeatOpen ? ChevronDown : ChevronRight}
+                  className="text-muted-foreground"
+                  size={14}
+                />
+              }
+              onPress={() => setOpenSection(repeatOpen ? null : "repeat")}
+            />
             {repeatOpen && (
               <View className="border-t border-border">
                 {recurrenceOptions.map((opt) => {
@@ -779,7 +866,7 @@ function ThemedDateSheet({
                               ? { rule: opt.value, strategy: "fluid" }
                               : null,
                         );
-                        setRepeatOpen(false);
+                        setOpenSection(null);
                       }}
                       className="flex-row items-center px-4 py-3 active:bg-muted/20"
                     >

@@ -27,6 +27,16 @@ export function formatTaskDatePickerChip(
   return `${datePart} · ${formatLocalTime(d)}`;
 }
 
+/** Date part only, e.g. `2026-05-03` — for pickers that show the time
+ * on a separate row. */
+export function formatTaskDatePickerDate(
+  d: Date,
+  locale: DateDisplayLocale,
+): string {
+  void locale;
+  return formatLocalDate(d);
+}
+
 /** Time only, e.g. `09:30`. Always shows two-digit minutes. */
 export function formatTaskDatePickerTime(
   d: Date,
