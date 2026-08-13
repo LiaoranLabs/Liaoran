@@ -363,6 +363,35 @@ export async function stopAgentTask(db: Db, id: string) {
   });
 }
 
+/**
+ * Terminalize a run ONLY if it is still queued — the dispatch-failure
+ * reclaim. The status guard covers the lost-RPC-response race: if the
+ * agent DO actually started and only the reply went missing, the row
+ * is already "running" and must be left alone. Returns whether a row
+ * was reclaimed.
+ */
+export async function failAgentTaskIfPending(
+  db: Db,
+  id: string,
+  error: string,
+): Promise<boolean> {
+  const completedAt = sqliteNow();
+  const updated = await db
+    .update(schema.agentTasks)
+    .set({ status: "failed", error, completedAt })
+    .where(
+      and(eq(schema.agentTasks.id, id), eq(schema.agentTasks.status, "pending")),
+    )
+    .returning({ id: schema.agentTasks.id });
+  if (updated.length === 0) return false;
+  await updateAgentTaskTerminalSideEffects(db, id, {
+    status: "failed",
+    error,
+    completedAt,
+  });
+  return true;
+}
+
 export async function failAgentTask(db: Db, id: string, error: string) {
   const completedAt = sqliteNow();
   await db

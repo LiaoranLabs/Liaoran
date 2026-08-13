@@ -1,8 +1,10 @@
 import { getAgentByName } from "agents";
 import { requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
+import { log } from "../lib/log";
 import type { UserDb } from "../lib/user-db";
 import * as agentService from "./agent";
+import { failAgentTaskIfPending } from "./agent-task";
 import { queueAgentTaskForTask } from "./task-workflow";
 
 /** Common tail of every execution brief — one copy so the trigger
@@ -133,19 +135,46 @@ export async function startAgentExecutionRun(
 
   const agentTaskId = result.taskId;
   const stub = await getAgentByName(env.LiaoranTaskAgent, agentTaskId);
-  await stub.startTask({
-    dispatchId: params.triggerCommentId ?? undefined,
-    userId: params.userId,
-    agentId: params.agentId,
-    agentTaskId,
-    taskId: params.taskId,
-    kind: "task",
-    brief: params.brief,
-    provider: binding.provider,
-    model: binding.model,
-    systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
-    responseLanguage: params.responseLanguage,
-  });
+  try {
+    await stub.startTask({
+      dispatchId: params.triggerCommentId ?? undefined,
+      userId: params.userId,
+      agentId: params.agentId,
+      agentTaskId,
+      taskId: params.taskId,
+      kind: "task",
+      brief: params.brief,
+      provider: binding.provider,
+      model: binding.model,
+      systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
+      responseLanguage: params.responseLanguage,
+    });
+  } catch (error) {
+    // The row was already queued; without this reclaim a failed DO
+    // hand-off leaves it wedged at "pending" forever, holding the
+    // task's single active-run slot so every retry gets declined
+    // (there is no retry loop or expiry). Distinct from the
+    // still-unexplained submission-drain wedge (d515b740): this is a
+    // plainly failed RPC, so reclaiming destroys no evidence.
+    const message = error instanceof Error ? error.message : String(error);
+    const reclaimed = await failAgentTaskIfPending(
+      db,
+      agentTaskId,
+      `Agent dispatch failed: ${message}`,
+    );
+    log.warn("agent-dispatch", "startTask hand-off failed", {
+      agentTaskId,
+      taskId: params.taskId,
+      agentId: params.agentId,
+      reclaimed,
+      error: message,
+    });
+    return {
+      ok: false,
+      reason: "dispatch_failed",
+      message: "Agent dispatch failed; try again",
+    };
+  }
 
   return { ok: true, agentTaskId };
 }
