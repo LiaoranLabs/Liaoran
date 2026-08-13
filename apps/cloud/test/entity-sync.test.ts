@@ -1499,7 +1499,11 @@ describe("latest-state entity sync", () => {
 });
 
 describe("tombstone GC", () => {
-  const FUTURE = new Date("2026-09-15T00:00:00.000Z"); // > 45d past NOW
+  // Comfortably past the 45-day tombstone horizon RELATIVE TO WHEN THE
+  // TEST RUNS — a hardcoded calendar date here rotted into a time bomb
+  // (ops are inserted at real now; once the wall clock passed the
+  // hardcoded date minus the horizon, nothing was "aged" anymore).
+  const FUTURE = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
 
   async function seedPutAndDelete(fixture: ReturnType<typeof userDataFixture>) {
     const keepId = crypto.randomUUID();

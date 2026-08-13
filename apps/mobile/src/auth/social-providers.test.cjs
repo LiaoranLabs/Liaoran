@@ -6,12 +6,13 @@ const vm = require("node:vm");
 const ts = require("typescript");
 
 const mobileRoot = resolve(__dirname, "../..");
+const sharedRoot = resolve(mobileRoot, "../../packages/shared");
 
-function loadSocialProviders({ platform = "ios" } = {}) {
-  const source = readFileSync(
-    resolve(mobileRoot, "src/auth/social-providers.ts"),
-    "utf8",
-  );
+/** Transpile one TS module to CJS and evaluate it with a custom
+ * require — node can't load the shared package's TS sources directly
+ * from a .cjs test. */
+function loadTsModule(path, requireImpl, filename) {
+  const source = readFileSync(path, "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -19,17 +20,34 @@ function loadSocialProviders({ platform = "ios" } = {}) {
     },
   });
   const mod = { exports: {} };
-  const sandbox = {
-    module: mod,
-    exports: mod.exports,
-    require: (request) => {
+  vm.runInNewContext(
+    outputText,
+    { module: mod, exports: mod.exports, require: requireImpl },
+    { filename },
+  );
+  return mod.exports;
+}
+
+function loadSocialProviders({ platform = "ios" } = {}) {
+  return loadTsModule(
+    resolve(mobileRoot, "src/auth/social-providers.ts"),
+    (request) => {
       if (request === "react-native") return { Platform: { OS: platform } };
+      // The shared barrel drags in the whole package (which node cannot
+      // resolve from a CJS test); the login contract lives in the
+      // dependency-free auth module — load THAT, so the test sees the
+      // real LOGIN_SOCIAL_PROVIDERS instead of a drift-prone mock.
+      if (request === "@liaoran/shared") {
+        return loadTsModule(
+          resolve(sharedRoot, "src/auth.ts"),
+          require,
+          "shared-auth.ts",
+        );
+      }
       return require(request);
     },
-  };
-
-  vm.runInNewContext(outputText, sandbox, { filename: "social-providers.ts" });
-  return mod.exports;
+    "social-providers.ts",
+  );
 }
 
 test("native app login shows Google and Apple", () => {

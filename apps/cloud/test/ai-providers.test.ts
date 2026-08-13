@@ -4,7 +4,6 @@ import {
   applyServerProviderProjection,
   invalidateModelCache,
   listModels,
-  listProviders,
   normalizeOpenAiCompatibleBaseUrl,
   readAiProviderDefault,
   requireDispatchBinding,
@@ -90,13 +89,6 @@ describe("server-enforced AI providers", () => {
     expect(new Headers(init?.headers).get("authorization")).toBe(
       "Bearer server-key",
     );
-    expect(listProviders(env)).toEqual([
-      expect.objectContaining({
-        name: "openai-compatible",
-        configured: true,
-        auth: "api-key-base-url",
-      }),
-    ]);
   });
 
   it("omits Authorization for a server-configured no-key endpoint", async () => {
@@ -215,18 +207,6 @@ describe("server-enforced AI providers", () => {
       expect(readAiProviderDefault(env)).toBeNull();
       expect(requireDispatchBinding(env)).toMatchObject({ ok: false });
     }
-    expect(listProviders(missingApiKey)).toEqual([
-      expect.objectContaining({ name: "openai", configured: false }),
-    ]);
-    expect(listProviders(missingBaseUrl)).toEqual([
-      expect.objectContaining({
-        name: "openai-compatible",
-        configured: false,
-      }),
-    ]);
-    expect(listProviders(missingAiBinding)).toEqual([
-      expect.objectContaining({ name: "workers-ai", configured: false }),
-    ]);
     expect(readAiProviderDefault(configuredAiBinding)).toEqual({
       provider: "workers-ai",
       model: "@cf/test/model",

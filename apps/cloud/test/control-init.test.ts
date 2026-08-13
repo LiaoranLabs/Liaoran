@@ -12,7 +12,7 @@ describe("control D1 init", () => {
   it("creates the final schema from the single init migration", async () => {
     expect(
       await selectNames("SELECT name FROM d1_migrations ORDER BY id"),
-    ).toEqual(["init.sql"]);
+    ).toEqual(["0000_init.sql"]);
 
     const tables = await selectNames(
       `SELECT name

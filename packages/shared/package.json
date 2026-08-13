@@ -25,7 +25,7 @@
   },
   "scripts": {
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test 'src/**/*.test.ts'"
+    "test": "node --experimental-strip-types --test --test-timeout=30000 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.75.0",
