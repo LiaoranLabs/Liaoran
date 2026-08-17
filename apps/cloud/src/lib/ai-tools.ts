@@ -41,6 +41,12 @@ export const CLOUD_TOOL_INFO = {
     isReadOnly: true,
     category: "gtd",
   },
+  task_changes: {
+    description:
+      "List tasks that changed since the agent's last successfully completed run — the incremental alternative to a full tasks_list scan.",
+    isReadOnly: true,
+    category: "gtd",
+  },
   task_view: {
     description:
       "Read a single task's full state, including attachments (files attached to the task with their workspace paths).",

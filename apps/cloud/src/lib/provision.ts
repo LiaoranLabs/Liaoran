@@ -63,6 +63,7 @@ export async function provisionUser(
       query: (sql, params) => userData.query(input.userId, sql, params),
       entityBatch: (operations) =>
         userData.entityBatch(input.userId, operations),
+      agentSyncCursor: (op) => userData.agentSyncCursor(input.userId, op),
     });
     await agentService.upsertHumanAgent(userDb, {
       id: input.userId,

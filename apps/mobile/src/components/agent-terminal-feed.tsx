@@ -15,6 +15,7 @@ import {
   parseToolEnvelope,
   stripAnsi,
   cleanFieldValue,
+  formatTaskChangesHeader,
   MAX_CARD_COMMENTS,
   type GtdToolResult,
   type ToolError,
@@ -448,48 +449,132 @@ function RunTasksListCard({
         </Text>
       </View>
       {tasks.length > 0 ? (
-        tasks.map((t, i) => {
-          const meta = [
-            t.projectId
-              ? (projects?.find((p) => p.id === t.projectId)?.name ??
-                t.projectId.slice(0, 8))
-              : null,
-            t.dueDate ? t.dueDate.slice(5, 10) : null,
-            cleanFieldValue(t.priority),
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <View
-              key={t.id}
-              className={`flex-row items-center gap-2 px-3 py-1.5 ${i > 0 ? "border-t border-border" : ""}`}
-            >
-              <Text
-                className="w-14 shrink-0 text-[10px] font-medium uppercase text-muted-foreground"
-                numberOfLines={1}
-              >
-                {t.status}
-              </Text>
-              <Text
-                className="flex-1 text-xs leading-5 text-foreground"
-                numberOfLines={1}
-              >
-                {t.title}
-              </Text>
-              {meta ? (
-                <Text
-                  className="shrink-0 text-xs text-muted-foreground"
-                  numberOfLines={1}
-                >
-                  {meta}
-                </Text>
-              ) : null}
-            </View>
-          );
-        })
+        tasks.map((t, i) => (
+          <RunTaskToolRow
+            key={t.id}
+            status={t.status}
+            title={t.title}
+            meta={runTaskToolRowMeta(projects, t)}
+            topBorder={i > 0}
+          />
+        ))
       ) : (
         <View className="px-3 py-2">
           <Text className="text-xs text-muted-foreground">No tasks match.</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Shared row for the task-list-shaped cards (tasks_list, task_changes). */
+function RunTaskToolRow({
+  status,
+  title,
+  meta,
+  deleted,
+  topBorder,
+}: {
+  status: string;
+  title: string;
+  meta: string;
+  deleted?: boolean;
+  topBorder: boolean;
+}) {
+  return (
+    <View
+      className={`flex-row items-center gap-2 px-3 py-1.5 ${topBorder ? "border-t border-border" : ""}`}
+    >
+      <Text
+        className="w-14 shrink-0 text-[10px] font-medium uppercase text-muted-foreground"
+        numberOfLines={1}
+      >
+        {status}
+      </Text>
+      <Text
+        className={`flex-1 text-xs leading-5 ${deleted ? "text-muted-foreground line-through" : "text-foreground"}`}
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
+      {meta ? (
+        <Text
+          className="shrink-0 text-xs text-muted-foreground"
+          numberOfLines={1}
+        >
+          {meta}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function runTaskToolRowMeta(
+  projects: Array<{ id: string; name: string }> | undefined,
+  t: {
+    projectId?: string | null;
+    dueDate?: string | null;
+    priority?: string | null;
+  },
+): string {
+  return [
+    t.projectId
+      ? (projects?.find((p) => p.id === t.projectId)?.name ??
+        t.projectId.slice(0, 8))
+      : null,
+    t.dueDate ? t.dueDate.slice(5, 10) : null,
+    cleanFieldValue(t.priority),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** task_changes — incremental feed rows: status/deleted · title · meta. */
+function RunTaskChangesCard({
+  payload,
+}: {
+  payload: Extract<GtdToolResult, { kind: "task_changes" }>;
+}) {
+  const { data: projects } = useProjects(true);
+  if (payload.reset) {
+    return (
+      <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+        <View className="border-b border-border px-3 py-1.5">
+          <Text className="text-[10px] font-medium uppercase text-muted-foreground">
+            {payload.resetReason === "history_reset"
+              ? "Sync history reset"
+              : "First incremental read"}
+          </Text>
+        </View>
+        <View className="px-3 py-2">
+          <Text className="text-xs text-muted-foreground">{payload.note}</Text>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
+      <View className="border-b border-border px-3 py-1.5">
+        <Text className="text-[10px] font-medium uppercase text-muted-foreground">
+          {formatTaskChangesHeader(payload)}
+        </Text>
+      </View>
+      {payload.changes.length > 0 ? (
+        payload.changes.map((t, i) => (
+          <RunTaskToolRow
+            key={t.id}
+            status={t.deleted ? "deleted" : (t.status ?? "")}
+            title={t.title ?? t.id.slice(0, 8)}
+            meta={runTaskToolRowMeta(projects, t)}
+            deleted={t.deleted}
+            topBorder={i > 0}
+          />
+        ))
+      ) : (
+        <View className="px-3 py-2">
+          <Text className="text-xs text-muted-foreground">
+            No changes since the last completed run.
+          </Text>
         </View>
       )}
     </View>
@@ -735,6 +820,8 @@ function RunGtdCard({ result }: { result: GtdToolResult }) {
       return <RunTaskViewCard payload={result} />;
     case "tasks_list":
       return <RunTasksListCard payload={result} />;
+    case "task_changes":
+      return <RunTaskChangesCard payload={result} />;
     case "projects_list":
       return <RunProjectsListCard payload={result} />;
     case "task_create":

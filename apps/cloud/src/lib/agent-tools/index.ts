@@ -17,6 +17,7 @@ import { createMemorySaveTool } from "./memory-save";
 import { createProjectViewTool } from "./project-view";
 import { createProjectsListTool } from "./projects-list";
 import { createTaskAssignTool } from "./task-assign";
+import { createTaskChangesTool } from "./task-changes";
 import { createTaskCommentTool } from "./task-comment";
 import { createTaskCreateTool } from "./task-create";
 import { createTaskUpdateTool } from "./task-update";
@@ -39,6 +40,7 @@ export type { ToolDeps } from "./types";
 
 const ALL_BUILDERS = {
   tasks_list: createTasksListTool,
+  task_changes: createTaskChangesTool,
   task_view: createTaskViewTool,
   task_create: createTaskCreateTool,
   task_update: createTaskUpdateTool,

@@ -2,6 +2,10 @@ import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SyncEntityName } from "@liaoran/shared";
 import * as userSchema from "../db/user/schema";
+import type {
+  AgentSyncCursorOp,
+  AgentSyncCursorOpResult,
+} from "../sync/agent-cursor";
 import type { EntitySqlOperation } from "../sync/user-data";
 import type { UserDataManager } from "./user-data-manager";
 import { ensureUserDbInitialized } from "./user-init";
@@ -45,9 +49,15 @@ interface UserDbExecutor {
   entityBatch(
     operations: readonly EntitySqlOperation[],
   ): Promise<{ results: Array<{ rows: unknown[][] }> }>;
+  /** Agent sync-cursor ops (read/count/commit for the incremental
+   * change feed). Generic SQL cannot write sync metadata
+   * (PROTECTED_SYNC_TABLES), so this is the sanctioned channel into
+   * the UserData DO's sync module. */
+  agentSyncCursor(op: AgentSyncCursorOp): Promise<AgentSyncCursorOpResult>;
 }
 
 const ENTITY_SYNC_TRANSACTION = Symbol("liaoran.entity-sync-transaction");
+const AGENT_SYNC_CURSOR = Symbol("liaoran.agent-sync-cursor");
 
 type EntitySyncTransactionRunner = <Entries extends EntitySyncStatements>(
   entries: Entries,
@@ -55,6 +65,9 @@ type EntitySyncTransactionRunner = <Entries extends EntitySyncStatements>(
 
 export type UserDb = BaseUserDb & {
   [ENTITY_SYNC_TRANSACTION]: EntitySyncTransactionRunner;
+  [AGENT_SYNC_CURSOR]: (
+    op: AgentSyncCursorOp,
+  ) => Promise<AgentSyncCursorOpResult>;
 };
 
 export function createUserDbProxy(executor: UserDbExecutor): UserDb {
@@ -99,7 +112,19 @@ export function createUserDbProxy(executor: UserDbExecutor): UserDb {
       ) as Promise<EntitySyncResults<Entries>>;
     },
   });
+  Object.defineProperty(db, AGENT_SYNC_CURSOR, {
+    enumerable: false,
+    value: executor.agentSyncCursor.bind(executor),
+  });
   return db;
+}
+
+/** Run an agent sync-cursor op through the DO's sanctioned channel. */
+export function runAgentSyncCursorOp(
+  db: UserDb,
+  op: AgentSyncCursorOp,
+): Promise<AgentSyncCursorOpResult> {
+  return db[AGENT_SYNC_CURSOR](op);
 }
 
 export function runEntitySyncTransaction<Entries extends EntitySyncStatements>(
@@ -159,6 +184,7 @@ function createUserDbForUserDataId(
   return createUserDbProxy({
     query: (sql, params) => userData.query(userDataId, sql, params),
     entityBatch: (operations) => userData.entityBatch(userDataId, operations),
+    agentSyncCursor: (op) => userData.agentSyncCursor(userDataId, op),
   });
 }
 

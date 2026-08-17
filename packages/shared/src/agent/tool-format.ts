@@ -226,6 +226,11 @@ const tasksList: PureToolRenderer = {
     ]),
 };
 
+const taskChanges: PureToolRenderer = {
+  formatCommand: (args) =>
+    withFilters("Changed tasks since last run", args, ["limit"]),
+};
+
 const projectsList: PureToolRenderer = {
   formatCommand: (args) =>
     args.includeArchived === true
@@ -272,6 +277,7 @@ const RENDERERS: Record<string, PureToolRenderer> = {
   task_create: taskCreate,
   task_assign: taskAssign,
   tasks_list: tasksList,
+  task_changes: taskChanges,
   projects_list: projectsList,
   project_view: projectView,
 };

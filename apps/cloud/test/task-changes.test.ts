@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { isAgentLastToucher } from "@liaoran/shared";
+import type { CanonicalEntityChange } from "@liaoran/shared";
+import {
+  parseAgentSyncCursor,
+  parsePendingAgentSyncCursor,
+} from "../src/sync/agent-cursor";
+import { projectTaskChange } from "../src/services/task-changes";
+
+describe("agent sync cursor parsing", () => {
+  it("round-trips a valid cursor", () => {
+    expect(
+      parseAgentSyncCursor(JSON.stringify({ generation: "a".repeat(32), seq: 42 })),
+    ).toEqual({ generation: "a".repeat(32), seq: 42 });
+  });
+
+  it("rejects null, malformed JSON, and wrong shapes", () => {
+    expect(parseAgentSyncCursor(null)).toBeNull();
+    expect(parseAgentSyncCursor("not json")).toBeNull();
+    expect(parseAgentSyncCursor("[1,2]")).toBeNull();
+    expect(parseAgentSyncCursor(JSON.stringify({ generation: "", seq: 1 }))).toBeNull();
+    expect(parseAgentSyncCursor(JSON.stringify({ generation: "g", seq: -1 }))).toBeNull();
+    expect(parseAgentSyncCursor(JSON.stringify({ generation: "g", seq: "1" }))).toBeNull();
+  });
+
+  it("pending cursor additionally requires the reading run's id", () => {
+    const base = { generation: "g1", seq: 7 };
+    expect(parsePendingAgentSyncCursor(JSON.stringify(base))).toBeNull();
+    expect(
+      parsePendingAgentSyncCursor(
+        JSON.stringify({ ...base, agentTaskId: "run-1" }),
+      ),
+    ).toEqual({ generation: "g1", seq: 7, agentTaskId: "run-1" });
+  });
+});
+
+describe("isAgentLastToucher", () => {
+  it("is true only when the review stamp is at or after updatedAt", () => {
+    const stamped = {
+      agentLastRunId: "run-1",
+      agentLastTouchedAt: "2026-08-17T02:00:00.000Z",
+      updatedAt: "2026-08-17T02:00:00.000Z",
+    };
+    expect(isAgentLastToucher(stamped)).toBe(true);
+    // Human edited after the agent's stamp.
+    expect(
+      isAgentLastToucher({ ...stamped, updatedAt: "2026-08-17T03:00:00.000Z" }),
+    ).toBe(false);
+    // Never agent-touched.
+    expect(
+      isAgentLastToucher({ ...stamped, agentLastRunId: null }),
+    ).toBe(false);
+    expect(
+      isAgentLastToucher({ ...stamped, agentLastTouchedAt: null }),
+    ).toBe(false);
+    // Missing updatedAt counts as human — the safe failure direction.
+    expect(isAgentLastToucher({ ...stamped, updatedAt: null })).toBe(false);
+  });
+});
+
+describe("projectTaskChange", () => {
+  const taskRow = {
+    id: "t1",
+    title: "Buy cat food",
+    status: "inbox",
+    projectId: null,
+    priority: "medium",
+    dueDate: "2026-08-20T00:00:00.000Z",
+    assigneeId: null,
+    blockerReason: null,
+    deletedAt: null,
+    createdAt: "2026-08-17T01:00:00.000Z",
+    updatedAt: "2026-08-17T02:00:00.000Z",
+    description: "should not leak",
+  };
+  const put = (row: Record<string, unknown>) =>
+    ({ op: "put", entity: "tasks", row }) as unknown as CanonicalEntityChange;
+
+  it("projects a put row to the compact model-facing shape", () => {
+    expect(projectTaskChange(put(taskRow))).toEqual({
+      id: "t1",
+      title: "Buy cat food",
+      status: "inbox",
+      projectId: null,
+      priority: "medium",
+      dueDate: "2026-08-20T00:00:00.000Z",
+      assigneeId: null,
+      blockerReason: null,
+      createdAt: "2026-08-17T01:00:00.000Z",
+      updatedAt: "2026-08-17T02:00:00.000Z",
+    });
+  });
+
+  it("flags soft-deleted rows and hard-delete tombstones", () => {
+    expect(
+      projectTaskChange(
+        put({ ...taskRow, id: "t2", deletedAt: "2026-08-17T03:00:00.000Z" }),
+      ),
+    ).toMatchObject({ id: "t2", deleted: true });
+    expect(
+      projectTaskChange({
+        op: "delete",
+        entity: "tasks",
+        key: ["t3"],
+      } as CanonicalEntityChange),
+    ).toEqual({ id: "t3", deleted: true });
+  });
+
+  it("ignores non-task entities", () => {
+    expect(
+      projectTaskChange({
+        op: "delete",
+        entity: "comments",
+        key: ["c1"],
+      } as CanonicalEntityChange),
+    ).toBeNull();
+  });
+});

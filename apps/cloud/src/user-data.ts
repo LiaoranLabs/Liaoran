@@ -17,6 +17,11 @@ import {
   type TaskReminderSource,
 } from "@liaoran/shared";
 import { errorMessage, log } from "./lib/log";
+import {
+  applyAgentSyncCursorOp,
+  type AgentSyncCursorOp,
+  type AgentSyncCursorOpResult,
+} from "./sync/agent-cursor";
 import { createUserDbProxy, type UserDb } from "./lib/user-db";
 import { ensureUserSqlInitialized } from "./lib/user-init";
 import {
@@ -284,6 +289,17 @@ export class UserData extends DurableObject<Env> {
       values: params as (string | number | boolean | null)[],
     });
     return { rows: result.rows };
+  }
+
+  /** Agent sync-cursor ops (incremental change feed: read / count /
+   * commit). Generic user SQL cannot write sync metadata by design,
+   * so all cursor work comes through this sanctioned method and runs
+   * inside the sync module (sync/agent-cursor). */
+  async agentSyncCursor(
+    op: AgentSyncCursorOp,
+  ): Promise<AgentSyncCursorOpResult> {
+    this.ensureDataSql();
+    return applyAgentSyncCursorOp(this.ctx.storage.sql, op);
   }
 
   async entityBatch(
@@ -572,6 +588,7 @@ export class UserData extends DurableObject<Env> {
         return { rows: result.rows };
       },
       entityBatch: (operations) => this.entityBatch(operations, userId),
+      agentSyncCursor: (op) => this.agentSyncCursor(op),
     });
   }
 

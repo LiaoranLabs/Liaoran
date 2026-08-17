@@ -1,10 +1,11 @@
 import { getAgentByName } from "agents";
 import { requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
-import { log } from "../lib/log";
+import { errorMessage, log } from "../lib/log";
 import type { UserDb } from "../lib/user-db";
 import * as agentService from "./agent";
 import { failAgentTaskIfPending } from "./agent-task";
+import { countHumanTaskChangesSinceCursor } from "./task-changes";
 import { queueAgentTaskForTask } from "./task-workflow";
 
 /** Common tail of every execution brief — one copy so the trigger
@@ -134,6 +135,26 @@ export async function startAgentExecutionRun(
   }
 
   const agentTaskId = result.taskId;
+
+  // Best-effort incremental-feed hint: when the agent has a usable
+  // task_changes cursor and something changed since its last completed
+  // run, say so in the brief — one line that steers the model to the
+  // cheap incremental read instead of a full re-scan. One DO round
+  // trip; never blocks or fails the dispatch.
+  const changed = await countHumanTaskChangesSinceCursor(
+    db,
+    params.agentId,
+  ).catch((error) => {
+    log.warn("agent-dispatch", "task_changes brief hint failed", {
+      agentId: params.agentId,
+      error: errorMessage(error),
+    });
+    return null;
+  });
+  const brief = changed
+    ? `${params.brief}\n\n${changed} task(s) changed since your last completed run — call task_changes to see them before re-reading everything.`
+    : params.brief;
+
   const stub = await getAgentByName(env.LiaoranTaskAgent, agentTaskId);
   try {
     await stub.startTask({
@@ -143,7 +164,7 @@ export async function startAgentExecutionRun(
       agentTaskId,
       taskId: params.taskId,
       kind: "task",
-      brief: params.brief,
+      brief,
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,

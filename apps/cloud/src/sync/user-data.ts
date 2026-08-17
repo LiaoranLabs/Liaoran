@@ -182,13 +182,34 @@ export function readOrCreateSyncGeneration(sql: DurableSql): string {
   return generation;
 }
 
-function writeSyncMetaValue(sql: DurableSql, key: string, value: string): void {
+export function writeSyncMetaValue(
+  sql: DurableSql,
+  key: string,
+  value: string,
+): void {
   sql.exec(
     `INSERT INTO sync_meta (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     key,
     value,
   );
+}
+
+export function readSyncMetaValue(
+  sql: DurableSql,
+  key: string,
+): string | null {
+  return (
+    first<{ value: string }>(
+      sql,
+      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+      key,
+    )?.value ?? null
+  );
+}
+
+export function deleteSyncMetaValue(sql: DurableSql, key: string): void {
+  sql.exec("DELETE FROM sync_meta WHERE key = ?", key);
 }
 
 export function readTombstonesPrunedThrough(sql: DurableSql): number {

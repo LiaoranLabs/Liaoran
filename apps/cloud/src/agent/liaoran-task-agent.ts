@@ -1823,7 +1823,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       // TURN_TICK: token/cost fields landed per step (persistStepUsage);
       // this zero-usage marker exists so the settle UPDATE ticks
       // turnCount (+1 via usageIncrementSet's second argument).
-      await agentTaskService.markAgentTaskDiscussing(
+      await agentTaskService.settleAgentTaskTurn(
         db,
         meta.agentTaskId,
         TURN_TICK,

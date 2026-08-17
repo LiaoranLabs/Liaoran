@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import {
   cleanFieldValue,
+  formatTaskChangesHeader,
   isGtdResult,
   isTextResult,
   MAX_CARD_COMMENTS,
@@ -11,6 +12,7 @@ import {
   type ProjectViewResult,
   type TaskAssignResult,
   type TaskCommentResult,
+  type TaskChangesResult,
   type TaskCreateResult,
   type TasksListResult,
   type TaskUpdateResult,
@@ -49,6 +51,8 @@ function renderTypedResult(payload: GtdToolResult): ReactNode | null {
       return renderProjectsListPayload(payload);
     case "tasks_list":
       return renderTasksListPayload(payload);
+    case "task_changes":
+      return renderTaskChangesPayload(payload);
     case "task_view":
       return renderTaskViewPayload(payload);
     case "task_update":
@@ -64,6 +68,88 @@ function renderTypedResult(payload: GtdToolResult): ReactNode | null {
     default:
       return null;
   }
+}
+
+/** Shared row for the task-list-shaped cards (tasks_list, task_changes). */
+function TaskToolRow({
+  status,
+  title,
+  meta,
+  deleted,
+}: {
+  status: string;
+  title: string;
+  meta: string[];
+  deleted?: boolean;
+}) {
+  return (
+    <div className="flex items-baseline gap-x-2 px-3 py-1.5 text-xs leading-5">
+      <span className="w-14 shrink-0 truncate text-[10px] font-medium uppercase tracking-wide text-tool-muted">
+        {status}
+      </span>
+      <span
+        className={`min-w-0 flex-1 truncate ${deleted ? "text-tool-muted line-through" : "text-tool-foreground"}`}
+      >
+        {title}
+      </span>
+      {meta.length > 0 && (
+        <span className="shrink-0 text-tool-muted">{meta.join(" · ")}</span>
+      )}
+    </div>
+  );
+}
+
+function taskToolRowMeta(t: {
+  projectId?: string | null;
+  dueDate?: string | null;
+  priority?: string | null;
+}): string[] {
+  return [
+    t.projectId
+      ? (getProjectName(t.projectId) ?? t.projectId.slice(0, 8))
+      : null,
+    t.dueDate ? t.dueDate.slice(5, 10) : null,
+    cleanFieldValue(t.priority),
+  ].filter((v): v is string => Boolean(v));
+}
+
+function renderTaskChangesPayload(payload: TaskChangesResult): ReactNode {
+  if (payload.reset) {
+    return (
+      <div className="overflow-hidden rounded-md border border-tool-border bg-tool-surface">
+        <div className="border-b border-tool-border px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-tool-muted">
+          {payload.resetReason === "history_reset"
+            ? "Sync history reset"
+            : "First incremental read"}
+        </div>
+        <div className="px-3 py-2 text-xs text-tool-muted">{payload.note}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="overflow-hidden rounded-md border border-tool-border bg-tool-surface">
+      <div className="border-b border-tool-border px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-tool-muted">
+        {formatTaskChangesHeader(payload)}
+      </div>
+      {payload.changes.length > 0 ? (
+        <div className="divide-y divide-tool-border">
+          {payload.changes.map((t) => (
+            <TaskToolRow
+              key={t.id}
+              status={t.deleted ? "deleted" : (t.status ?? "")}
+              title={t.title ?? getTaskTitle(t.id) ?? t.id.slice(0, 8)}
+              meta={taskToolRowMeta(t)}
+              deleted={t.deleted}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="px-3 py-2 text-xs text-tool-muted">
+          No changes since the last completed run.
+        </div>
+      )}
+    </div>
+  );
 }
 
 function renderProjectViewPayload(p: ProjectViewResult): ReactNode {
@@ -399,33 +485,14 @@ function renderTasksListPayload(payload: TasksListResult): ReactNode {
       </div>
       {tasks.length > 0 ? (
         <div className="divide-y divide-tool-border">
-          {tasks.map((t) => {
-            const meta = [
-              t.projectId
-                ? (getProjectName(t.projectId) ?? t.projectId.slice(0, 8))
-                : null,
-              t.dueDate ? t.dueDate.slice(5, 10) : null,
-              cleanFieldValue(t.priority),
-            ].filter(Boolean);
-            return (
-              <div
-                key={t.id}
-                className="flex items-baseline gap-x-2 px-3 py-1.5 text-xs leading-5"
-              >
-                <span className="w-14 shrink-0 truncate text-[10px] font-medium uppercase tracking-wide text-tool-muted">
-                  {t.status}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-tool-foreground">
-                  {t.title}
-                </span>
-                {meta.length > 0 && (
-                  <span className="shrink-0 text-tool-muted">
-                    {meta.join(" · ")}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+          {tasks.map((t) => (
+            <TaskToolRow
+              key={t.id}
+              status={t.status}
+              title={t.title}
+              meta={taskToolRowMeta(t)}
+            />
+          ))}
         </div>
       ) : (
         <div className="px-3 py-2 text-xs text-tool-muted">No tasks match.</div>

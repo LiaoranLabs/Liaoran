@@ -22,6 +22,30 @@ export function isAwaitingReviewTask(task: {
 }
 
 /**
+ * True when an agent made the LAST write to this task row. Every agent
+ * write through the task services stamps `agentLastTouchedAt` with the
+ * same timestamp it writes to `updatedAt` (agentReviewStamp), while
+ * human writes bump `updatedAt` alone — so stamp >= updatedAt means
+ * "agent wrote last". Used by the task_changes feed to filter the
+ * agent's own writes out of the incremental window. ISO-8601 strings
+ * compare correctly as text; Date values are normalized. Known LWW
+ * boundary: an agent overwrite masks the human edit before it.
+ */
+export function isAgentLastToucher(task: {
+  agentLastRunId?: string | null;
+  agentLastTouchedAt?: Date | string | null;
+  updatedAt?: Date | string | null;
+}): boolean {
+  if (!task.agentLastRunId || !task.agentLastTouchedAt || !task.updatedAt) {
+    return false;
+  }
+  return (
+    new Date(task.agentLastTouchedAt).getTime() >=
+    new Date(task.updatedAt).getTime()
+  );
+}
+
+/**
  * Agent-task statuses that count as "in flight" from the user's
  * perspective. `discussion` (a chat awaiting the user's reply) and
  * `awaiting_approval` (a run paused on an approval gate) are included —

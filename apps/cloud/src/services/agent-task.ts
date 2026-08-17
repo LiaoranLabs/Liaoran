@@ -17,6 +17,7 @@ import * as schema from "../db/user/schema";
 import { log } from "../lib/log";
 import { getAgent } from "./agent";
 import * as taskService from "./task";
+import { commitAgentSyncCursor } from "./task-changes";
 
 import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
@@ -418,49 +419,71 @@ async function updateAgentTaskTerminalSideEffects(
     error?: string;
   },
 ): Promise<void> {
-  try {
-    await stampParentTaskForReview(db, agentTaskId, payload.completedAt);
-  } catch (error) {
-    log.warn("agent-task", "stamp parent task for review failed", {
-      agentTaskId,
-      status: payload.status,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-
-}
-
-/**
- * On every terminal transition (complete / fail) we stamp the parent
- * GTD task with this run as the latest clarify activity. Any
- * unviewed run — even one that did no field edits — keeps the task
- * in the To-review queue and lights up the row stripe in the list
- * + kanban surfaces, until the user opens the task detail or the
- * agent terminal (both auto-ack via `/tasks/:id/ack-review`).
- *
- * Resolve the parent task first so the synced task UPDATE remains
- * portable to client-local SQLite. The user sync oplog only includes
- * task/project/section data; it cannot replay SQL that references
- * server-only agent_tasks.
- */
-async function stampParentTaskForReview(
-  db: Db,
-  agentTaskId: string,
-  touchedAt: string,
-): Promise<void> {
-  const [agentTask] = await db
-    .select({ taskId: schema.agentTasks.taskId })
+  const [run] = await db
+    .select({
+      taskId: schema.agentTasks.taskId,
+      agentId: schema.agentTasks.agentId,
+    })
     .from(schema.agentTasks)
     .where(eq(schema.agentTasks.id, agentTaskId))
     .limit(1);
-  if (!agentTask?.taskId) return;
 
-  await taskService.stampTaskForAgentReview(
-    db,
-    agentTask.taskId,
-    agentTaskId,
-    touchedAt,
-  );
+  // On every terminal transition (complete / fail) we stamp the parent
+  // GTD task with this run as the latest clarify activity. Any
+  // unviewed run — even one that did no field edits — keeps the task
+  // in the To-review queue and lights up the row stripe in the list
+  // + kanban surfaces, until the user opens the task detail or the
+  // agent terminal (both auto-ack via `/tasks/:id/ack-review`).
+  // Resolved from agent_tasks first so the synced task UPDATE remains
+  // portable to client-local SQLite (the user sync oplog cannot replay
+  // SQL that references server-only agent_tasks).
+  if (run?.taskId) {
+    try {
+      await taskService.stampTaskForAgentReview(
+        db,
+        run.taskId,
+        agentTaskId,
+        payload.completedAt,
+      );
+    } catch (error) {
+      log.warn("agent-task", "stamp parent task for review failed", {
+        agentTaskId,
+        status: payload.status,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  // task_changes cursor: only a SUCCESSFUL run may promote its pending
+  // read mark — failed/stopped runs re-deliver the same window next
+  // time. Best-effort inside commitAgentSyncCursor.
+  if (payload.status === "completed") {
+    await commitAgentSyncCursor(db, { agentTaskId, agentId: run?.agentId });
+  }
+}
+
+/**
+ * Park a run in "discussion" for a CLEANLY SETTLED turn — a chat turn
+ * that finished, or a task run that ended its turn by asking the user
+ * a question. This is the per-turn sibling of completeAgentTask's
+ * terminal side effects: a settled turn also promotes the run's
+ * task_changes cursor (chats almost never complete — only on explicit
+ * end-chat — so without this a chat would report reset forever).
+ * Other discussion flips (billing blocks, route state fixes) are NOT
+ * settlements and should keep calling markAgentTaskDiscussing.
+ */
+export async function settleAgentTaskTurn(
+  db: Db,
+  id: string,
+  usage?: NormalizedAiUsage,
+  options: { summary?: string } = {},
+) {
+  const updated = await markAgentTaskDiscussing(db, id, usage, options);
+  await commitAgentSyncCursor(db, {
+    agentTaskId: id,
+    agentId: updated?.agentId,
+  });
+  return updated;
 }
 
 // Runs parked in "discussion" are waiting on the USER — pin them ahead

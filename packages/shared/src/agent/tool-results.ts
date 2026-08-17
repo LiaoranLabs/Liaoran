@@ -28,6 +28,20 @@ export interface ProjectsListResult {
   }>;
 }
 
+/** One task row as tool results carry it (tasks_list, task_changes). */
+export interface TaskListItem {
+  id: string;
+  title: string;
+  status: string;
+  priority: string | null;
+  /** Full ISO timestamp (or date) as stored; formatters slice the date. */
+  dueDate: string | null;
+  projectId: string | null;
+  blockerReason: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
 export interface TasksListResult {
   kind: "tasks_list";
   filters: {
@@ -38,18 +52,48 @@ export interface TasksListResult {
   };
   /** Rows matching the filters before the limit was applied. */
   total: number;
-  tasks: Array<{
-    id: string;
-    title: string;
-    status: string;
-    priority: string | null;
-    /** Full ISO timestamp (or date) as stored; formatters slice the date. */
-    dueDate: string | null;
-    projectId: string | null;
-    blockerReason: string | null;
-    createdAt: string | null;
-    updatedAt: string | null;
-  }>;
+  tasks: TaskListItem[];
+}
+
+/** One row of the incremental task_changes feed: the task's CURRENT
+ * state (not a diff). A hard-purge tombstone carries only `id`, so
+ * everything beyond the id is optional. */
+export type TaskChangeItem = Partial<TaskListItem> & {
+  id: string;
+  /** Soft-deleted (deletedAt set) or hard-purged (tombstone). */
+  deleted?: true;
+  assigneeId?: string | null;
+};
+
+export interface TaskChangesResult {
+  kind: "task_changes";
+  /** No usable cursor — first use, sync-history reset, or a cursor
+   * older than the tombstone-GC horizon. `changes` is empty then. */
+  reset: boolean;
+  resetReason: "first_use" | "history_reset" | null;
+  /** Committed cursor the window starts after; null on reset. */
+  sinceSeq: number | null;
+  /** Current sync head. */
+  head: number;
+  /** Task ops in the delivered window, before self-filtering. */
+  totalChangedOps: number;
+  /** Ops skipped because an agent was the last writer. */
+  agentTouchedSkipped: number;
+  changes: TaskChangeItem[];
+  truncated: boolean;
+  note: string;
+}
+
+/** Header line the web/mobile task_changes cards share. */
+export function formatTaskChangesHeader(result: TaskChangesResult): string {
+  const bits = [
+    `${result.changes.length} changed task${result.changes.length === 1 ? "" : "s"}`,
+  ];
+  if (result.truncated) bits.push("truncated");
+  if (result.agentTouchedSkipped > 0) {
+    bits.push(`${result.agentTouchedSkipped} agent-touched skipped`);
+  }
+  return bits.join(" · ");
 }
 
 /** Attachment shape stored on task rows. Single definition — the cloud
@@ -158,6 +202,7 @@ export interface ProjectViewResult {
 export type GtdToolResult =
   | ProjectsListResult
   | TasksListResult
+  | TaskChangesResult
   | TaskViewResult
   | TaskUpdateResult
   | TaskCreateResult
@@ -168,6 +213,7 @@ export type GtdToolResult =
 const GTD_RESULT_KINDS = new Set<string>([
   "projects_list",
   "tasks_list",
+  "task_changes",
   "task_view",
   "task_update",
   "task_create",
