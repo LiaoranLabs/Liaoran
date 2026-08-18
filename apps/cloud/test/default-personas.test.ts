@@ -7,65 +7,18 @@ import {
 } from "../src/services/agent";
 
 describe("default agent personas", () => {
-  it("exposes only the core everyday workflow presets", () => {
-    expect(Object.keys(DEFAULT_PERSONAS)).toEqual([
-      "liaoran",
-      "developer",
-      "manager",
-    ]);
+  it("ships exactly one persona: the Liaoran secretary", () => {
+    // Single-secretary decision (charter v2, 2026-08-18): the user-facing
+    // multi-agent surface is retired; liaoran is the only seeded persona.
+    expect(Object.keys(DEFAULT_PERSONAS)).toEqual(["liaoran"]);
     expect(DEFAULT_PERSONAS.liaoran?.persona).toBe("Liaoran");
-    expect(DEFAULT_PERSONAS.developer?.persona).toBe("Developer");
-    expect(DEFAULT_PERSONAS.manager?.persona).toBe("Manager");
-    expect(DEFAULT_PERSONAS).not.toHaveProperty("team-advisor");
-    expect(DEFAULT_PERSONAS).not.toHaveProperty("full-stack-developer");
-    expect(DEFAULT_PERSONAS).not.toHaveProperty("project-manager");
   });
 
-  it("keeps the persona API response shapes derivable from the defaults", () => {
-    const recordResponse = Object.fromEntries(
-      Object.entries(DEFAULT_PERSONAS).map(([key, value]) => [
-        key,
-        { ...value },
-      ]),
-    );
-    expect(recordResponse).toHaveProperty("liaoran.systemPrompt");
-    expect(recordResponse).toHaveProperty("developer.tools");
-    expect(recordResponse).toHaveProperty("manager.persona", "Manager");
-
-    const arrayResponse = Object.entries(DEFAULT_PERSONAS).map(([key, p]) => ({
-      key,
-      ...p,
-    }));
-    expect(arrayResponse).toHaveLength(3);
-    expect(arrayResponse.map((p) => p.key)).toEqual([
-      "liaoran",
-      "developer",
-      "manager",
-    ]);
-    expect(arrayResponse[0]).toEqual(
-      expect.objectContaining({
-        key: "liaoran",
-        persona: "Liaoran",
-        systemPrompt: expect.any(String),
-        tools: expect.any(Array),
-      }),
-    );
-  });
-
-  it("enables connected MCP tools for the default working agents", () => {
-    expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("mcp");
-    expect(DEFAULT_PERSONAS.developer?.tools).toContain("mcp");
-    expect(DEFAULT_PERSONAS.manager?.tools).toContain("mcp");
-  });
-
-  it("activates every runtime tool for every default persona", () => {
+  it("enables connected MCP tools and every runtime tool", () => {
     // Sandbox tools included by design (default-enabled, user decision
     // 2026-07-05) — the max-plan call-time gate is the real control.
-    const allToolNames = getAllToolNames();
-
-    expect(DEFAULT_PERSONAS.liaoran?.tools).toEqual(allToolNames);
-    expect(DEFAULT_PERSONAS.developer?.tools).toEqual(allToolNames);
-    expect(DEFAULT_PERSONAS.manager?.tools).toEqual(allToolNames);
+    expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("mcp");
+    expect(DEFAULT_PERSONAS.liaoran?.tools).toEqual(getAllToolNames());
     expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("sandbox");
   });
 });
@@ -73,15 +26,15 @@ describe("default agent personas", () => {
 describe("system-owned default persona configs", () => {
   it("recognizes only shipped default persona keys as system-owned", () => {
     expect(isSystemDefaultPersonaKey("liaoran")).toBe(true);
-    expect(isSystemDefaultPersonaKey("developer")).toBe(true);
-    expect(isSystemDefaultPersonaKey("manager")).toBe(true);
-    expect(isSystemDefaultPersonaKey("custom-researcher")).toBe(false);
+    // Retired presets (developer/manager) fall into the same unknown-key
+    // branch as any custom persona: rows keep their stored botConfig.
+    expect(isSystemDefaultPersonaKey("developer")).toBe(false);
     expect(isSystemDefaultPersonaKey(undefined)).toBe(false);
   });
 
-  it("overrides prompt and tools for default persona keys while preserving runtime fields", () => {
+  it("overrides prompt and tools for the liaoran key while preserving runtime fields", () => {
     const normalized = normalizeDefaultPersonaBotConfig({
-      persona: "developer",
+      persona: "liaoran",
       systemPrompt: "user edited prompt",
       tools: ["not_real_tool"],
       provider: "openai",
@@ -91,9 +44,9 @@ describe("system-owned default persona configs", () => {
     });
 
     expect(normalized).toEqual({
-      persona: "developer",
-      systemPrompt: DEFAULT_PERSONAS.developer?.systemPrompt,
-      tools: DEFAULT_PERSONAS.developer?.tools,
+      persona: "liaoran",
+      systemPrompt: DEFAULT_PERSONAS.liaoran?.systemPrompt,
+      tools: DEFAULT_PERSONAS.liaoran?.tools,
       provider: "openai",
       model: "gpt-test",
       ollamaBaseUrl: "http://localhost:11434",

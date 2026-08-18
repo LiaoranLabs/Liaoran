@@ -367,26 +367,3 @@ export const BotConfigSchema = z.object({
 });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
 
-export const CreateAgentInput = z.object({
-  name: z.string().min(1).max(255),
-  persona: z.string().min(1),
-  // Agent callers cannot select the runtime tuple; Cloud enforces AI_PROVIDER.
-  provider: z.never().optional(),
-  model: z.never().optional(),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.never().optional(),
-  thinkingLevel: ThinkingLevelSchema.optional(),
-});
-
-export const UpdateAgentInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  persona: z.string().min(1).optional(),
-  provider: z.never().optional(),
-  model: z.never().optional(),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.never().optional(),
-  thinkingLevel: ThinkingLevelSchema.optional(),
-});
-

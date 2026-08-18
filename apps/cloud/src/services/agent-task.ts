@@ -331,7 +331,8 @@ export async function addAgentTaskUsage(
 
 /**
  * Hard-delete an agent_task row. Caller is expected to have already
- * wiped the per-task DO (see purge-artifacts.wipeAgentTaskDO) — this
+ * wiped the per-task DO (routes/agents.ts run-deletion does the
+ * wipe inline) — this
  * helper only touches D1. Returns false if the row was already gone,
  * letting the route translate that into a 404.
  *

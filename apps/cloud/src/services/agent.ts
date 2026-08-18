@@ -59,7 +59,9 @@ export function normalizeDefaultPersonaBotConfig(
   if (!config) return null;
   const persona = config.persona;
   if (!isSystemDefaultPersonaKey(persona)) return config;
-  const preset = DEFAULT_PERSONAS[persona];
+  const preset = (
+    DEFAULT_PERSONAS as Record<string, (typeof DEFAULT_PERSONAS)["liaoran"]>
+  )[persona];
   if (!preset) return config;
   return {
     ...config,
@@ -171,7 +173,6 @@ export interface CreateAgentParams {
   persona: string;
   systemPrompt: string;
   tools: string[];
-  thinkingLevel?: string;
 }
 
 export async function createAgent(db: Db, params: CreateAgentParams) {
@@ -181,8 +182,7 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
     persona: params.persona,
     systemPrompt: params.systemPrompt,
     tools: params.tools,
-    ...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
-  };
+    };
   const normalizedConfig =
     normalizeDefaultPersonaBotConfig(rawConfig) ?? rawConfig;
   const botConfig = JSON.stringify(normalizedConfig);
@@ -203,61 +203,6 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
   // Durable Object storage when the run-trigger plumbing lands.
 
   return rowToAgent(row);
-}
-
-export interface UpdateAgentParams {
-  name?: string;
-  persona?: string;
-  systemPrompt?: string;
-  tools?: string[];
-  thinkingLevel?: string;
-}
-
-export async function updateAgent(
-  db: Db,
-  agentId: string,
-  params: UpdateAgentParams,
-) {
-  const existing = await getAgent(db, agentId);
-  if (!existing) return null;
-  if (!agentIsRunnable(existing.botConfig)) return null;
-
-  const existingConfig = existing.botConfig ?? {};
-  const mergedConfig: BotConfig = {
-    ...existingConfig,
-    ...(params.persona !== undefined ? { persona: params.persona } : {}),
-    ...(params.systemPrompt !== undefined
-      ? { systemPrompt: params.systemPrompt }
-      : {}),
-    ...(params.tools !== undefined ? { tools: params.tools } : {}),
-    ...(params.thinkingLevel !== undefined
-      ? { thinkingLevel: params.thinkingLevel }
-      : {}),
-  };
-  const normalizedConfig =
-    normalizeDefaultPersonaBotConfig(mergedConfig) ?? mergedConfig;
-
-  const updates: Record<string, unknown> = {
-    botConfig: JSON.stringify(normalizedConfig),
-    updatedAt: sqliteNow(),
-  };
-  if (params.name !== undefined) updates.name = params.name;
-
-  const [row] = (await db
-    .update(schema.agents)
-    .set(updates)
-    .where(eq(schema.agents.id, agentId))
-    .returning()) as Array<typeof schema.agents.$inferSelect>;
-  if (!row) return null;
-  return rowToAgent(row);
-}
-
-export async function deleteAgent(db: Db, agentId: string) {
-  const existing = await getAgent(db, agentId);
-  if (!existing) return false;
-  if (!agentIsRunnable(existing.botConfig)) return false;
-  await db.delete(schema.agents).where(eq(schema.agents.id, agentId));
-  return true;
 }
 
 // ── Agent task queries ──────────────────────────────────

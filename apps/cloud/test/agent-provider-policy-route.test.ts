@@ -8,9 +8,7 @@ vi.mock("../src/lib/with-auth", () => ({
 }));
 
 vi.mock("../src/services/agent", () => ({
-  createAgent: vi.fn(),
   getAgent: vi.fn(),
-  updateAgent: vi.fn(),
 }));
 
 vi.mock("../src/services/agent-task", () => ({
@@ -59,43 +57,22 @@ describe("agent route provider policy", () => {
   });
 
   it.each([
-    {
-      method: "POST",
-      path: "/",
-      body: {
-        name: "Attacker-selected Agent",
-        persona: "developer",
-        provider: "openai",
-        model: "attacker-model",
-        ollamaBaseUrl: "http://attacker.invalid:11434",
-      },
-      service: "createAgent" as const,
-    },
-    {
-      method: "PATCH",
-      path: "/agent-1",
-      body: {
-        provider: "openai",
-        model: "attacker-model",
-        ollamaBaseUrl: "http://attacker.invalid:11434",
-      },
-      service: "updateAgent" as const,
-    },
+    { method: "POST", path: "/" },
+    { method: "PATCH", path: "/agent-1" },
+    { method: "DELETE", path: "/agent-1" },
   ])(
-    "rejects provider fields before $method agent persistence",
-    async ({ method, path, body, service }) => {
+    "has no $method agent-management route (single-secretary cleanup)",
+    async ({ method, path }) => {
+      // Create/update/delete were removed outright — attacker-supplied
+      // provider/model fields can't reach persistence because nothing
+      // is listening. The read-side strip (parseBotConfig) is covered
+      // by agent-actors.test.ts.
       const response = await agentsRouter.request(
         `https://example.test${path}`,
-        {
-          method,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-        },
+        { method },
         {} as Env,
       );
-
-      expect(response.status).toBe(400);
-      expect(agentService[service]).not.toHaveBeenCalled();
+      expect(response.status).toBe(404);
     },
   );
 });

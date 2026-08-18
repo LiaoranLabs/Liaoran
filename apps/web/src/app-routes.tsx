@@ -16,7 +16,6 @@ const FiltersPage = lazy(() => import("./pages/filters"));
 const FilterDetailPage = lazy(() => import("./pages/filter-detail"));
 const LabelDetailPage = lazy(() => import("./pages/label-detail"));
 const AgentPage = lazy(() => import("./pages/agent"));
-const AgentsPage = lazy(() => import("./pages/agents"));
 const McpPage = lazy(() => import("./pages/mcp"));
 const SkillsPage = lazy(() => import("./pages/skills"));
 const SandboxesPage = lazy(() => import("./pages/sandboxes"));
@@ -57,7 +56,6 @@ export function AppRoutes() {
             <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
             <Route path="/labels/:labelName" element={<LabelDetailPage />} />
             <Route path="/agent/:agentId" element={<AgentPage />} />
-            <Route path="/settings/agents" element={<AgentsPage />} />
             <Route path="/settings/mcp" element={<McpPage />} />
             <Route path="/settings/skills" element={<SkillsPage />} />
             <Route path="/settings/sandboxes" element={<SandboxesPage />} />

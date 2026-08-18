@@ -1,6 +1,5 @@
 import type { AgentTaskStatus } from "@liaoran/shared";
 import type { BotConfig } from "@liaoran/shared";
-import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import {
   useInfiniteQuery,
   useMutation,
@@ -8,10 +7,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import {
-  pickAgentWriteBody,
-  type AgentWriteBody,
-} from "./agent-write-body";
 
 const AGENT_HISTORY_PAGE_SIZE = 20;
 
@@ -20,16 +15,6 @@ export interface AgentSummary {
   name: string;
   avatarUrl: string | null;
   botConfig: BotConfig | null;
-}
-
-export type { ToolCategory, ToolInfo };
-
-export function useAvailableTools() {
-  return useQuery({
-    queryKey: ["available-tools"],
-    queryFn: () => api.get<ToolInfo[]>("/ai/tools"),
-    staleTime: Infinity,
-  });
 }
 
 export interface AgentTaskRow {
@@ -289,52 +274,12 @@ export function useAgent(agentId: string | null | undefined) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: ["agents", agentId],
-    queryFn: async () => {
-      const list = await api.get<AgentSummary[]>("/agents");
-      const found = list.find((a) => a.id === agentId);
-      if (!found) throw new Error("Agent not found");
-      qc.setQueryData(["agents"], list);
-      return found;
-    },
+    queryFn: () => api.get<AgentSummary>(`/agents/${agentId}`),
     enabled: !!agentId,
     placeholderData: () => {
       if (!agentId) return undefined;
       const list = qc.getQueryData<AgentSummary[]>(["agents"]);
       return list?.find((a) => a.id === agentId);
     },
-  });
-}
-
-export function useUpdateAgent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      agentId,
-      ...input
-    }: AgentWriteBody & { agentId: string }) =>
-      api.patch<AgentSummary>(
-        `/agents/${agentId}`,
-        pickAgentWriteBody(input),
-      ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
-  });
-}
-
-export function useCreateAgent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (
-      input: AgentWriteBody & { name: string; persona: string },
-    ) =>
-      api.post<AgentSummary>("/agents", pickAgentWriteBody(input)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
-  });
-}
-
-export function useDeleteAgent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (agentId: string) => api.delete(`/agents/${agentId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
   });
 }

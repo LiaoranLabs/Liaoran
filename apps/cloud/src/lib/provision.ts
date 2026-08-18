@@ -57,7 +57,8 @@ export async function provisionUser(
   // chat the moment they land in the app — matches the "team of one"
   // framing where the Clarify/triage flow assumes a Liaoran exists.
   // Best-effort: if seeding fails the rest of provisioning still
-  // succeeds and the user can open Agents → Add to recover.
+  // succeeds, and the next sign-in reprovisions (ensureLoginProvisioned
+  // counts RUNNABLE agents, so a human-only store retries the seed).
   try {
     const userDb = createUserDbProxy({
       query: (sql, params) => userData.query(input.userId, sql, params),
@@ -106,7 +107,11 @@ export async function ensureLoginProvisioned(
   try {
     const { rows } = await userData.query(
       input.userId,
-      "SELECT COUNT(*) FROM agents",
+      // Count RUNNABLE agents only: upsertHumanAgent runs before the
+      // liaoran seed, so a failed seed leaves one human row — counting
+      // all rows would make that state permanent (the management UI
+      // that offered manual recovery is gone).
+      "SELECT COUNT(*) FROM agents WHERE bot_config IS NOT NULL",
     );
     if (Number(rows[0]?.[0] ?? 0) > 0) return;
     await provisionUser(controlDb, userData, input);

@@ -4,10 +4,7 @@ import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { getUserDb } from "../src/lib/user-db";
 import { provisionUser } from "../src/lib/provision";
-import {
-  listAgents,
-  updateAgent,
-} from "../src/services/agent";
+import { getAgent, listAgents } from "../src/services/agent";
 import {
   getUserNameAndBotStatus,
 } from "../src/services/comment";
@@ -72,7 +69,10 @@ describe("agent actors", () => {
     });
   });
 
-  it("scrubs historical provider/model keys on every agent update", async () => {
+  it("scrubs historical provider/model keys on read", async () => {
+    // updateAgent (and its lazy write-side scrub) was removed with the
+    // agent-management routes — parseBotConfig's read-side strip is the
+    // surviving invariant for rows that still carry legacy keys.
     const { db } = await createProvisionedUserDb();
     const agentId = crypto.randomUUID();
     await db.insert(schema.agents).values({
@@ -88,23 +88,10 @@ describe("agent actors", () => {
       }),
     });
 
-    const updated = await updateAgent(db, agentId, {
-      name: "Updated Agent",
-    });
-
-    expect(updated?.botConfig).not.toHaveProperty("provider");
-    expect(updated?.botConfig).not.toHaveProperty("model");
-    expect(updated?.botConfig).not.toHaveProperty("ollamaBaseUrl");
-    const stored = (await db.select().from(schema.agents)).find(
-      (agent) => agent.id === agentId,
-    );
-    const rawConfig = JSON.parse(stored?.botConfig ?? "null") as Record<
-      string,
-      unknown
-    >;
-    expect(rawConfig).not.toHaveProperty("provider");
-    expect(rawConfig).not.toHaveProperty("model");
-    expect(rawConfig).not.toHaveProperty("ollamaBaseUrl");
-    expect(rawConfig).toMatchObject({ persona: "custom" });
+    const loaded = await getAgent(db, agentId);
+    expect(loaded?.botConfig).not.toHaveProperty("provider");
+    expect(loaded?.botConfig).not.toHaveProperty("model");
+    expect(loaded?.botConfig).not.toHaveProperty("ollamaBaseUrl");
+    expect(loaded?.botConfig).toMatchObject({ persona: "custom" });
   });
 });

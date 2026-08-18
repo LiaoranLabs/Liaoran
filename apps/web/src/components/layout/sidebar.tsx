@@ -30,7 +30,6 @@ import {
   useParams,
 } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
-import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { TaskCreateDialog } from "@/components/task-create-dialog";
 import { ShortcutHint } from "@/components/keyboard-shortcuts";
 import { Button } from "@/components/ui/button";
@@ -376,7 +375,6 @@ export function Sidebar() {
     projectId ? new Set([projectId]) : new Set(),
   );
   const [createOpen, setCreateOpen] = useState(false);
-  const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const { data: agents = [] } = useAgents();
   const { data: workingAgentIds } = useWorkingAgentIds();
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
@@ -627,49 +625,19 @@ export function Sidebar() {
           </div>
 
           <div className="mb-3">
-            <div className="mb-1 flex items-center justify-between px-2">
-              <Link
-                to="/settings/agents"
-                className={cn(
-                  "text-xs font-medium uppercase tracking-wide transition-colors",
-                  pathname === "/settings/agents"
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Bot className="mr-1 inline h-3 w-3 align-[-2px]" />
-                {t("sidebar.agents")}
-              </Link>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => setCreateAgentOpen(true)}
-                    />
-                  }
-                >
-                  <Plus className="h-3 w-3" />
-                </TooltipTrigger>
-                <TooltipContent side="right">
-                  {t("sidebar.newAgent")}
-                </TooltipContent>
-              </Tooltip>
-            </div>
+            <span className="mb-1 block px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Bot className="mr-1 inline h-3 w-3 align-[-2px]" />
+              {t("sidebar.agents")}
+            </span>
             <div className="space-y-0.5">
-              {agents.length === 0 ? (
-                <p className="px-2 py-1 text-xs text-muted-foreground">—</p>
-              ) : (
-                agents.map((agent) => (
-                  <AgentRow
-                    key={agent.id}
-                    agent={agent}
-                    active={pathname === `/agent/${agent.id}`}
-                    working={workingAgentIds?.has(agent.id) ?? false}
-                  />
-                ))
-              )}
+              {agents.map((agent) => (
+                <AgentRow
+                  key={agent.id}
+                  agent={agent}
+                  active={pathname === `/agent/${agent.id}`}
+                  working={workingAgentIds?.has(agent.id) ?? false}
+                />
+              ))}
             </div>
           </div>
 
@@ -691,11 +659,6 @@ export function Sidebar() {
       </div>
 
       <ProjectCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
-      <AgentFormDialog
-        open={createAgentOpen}
-        onOpenChange={setCreateAgentOpen}
-        mode="create"
-      />
       <TaskCreateDialog />
     </aside>
   );

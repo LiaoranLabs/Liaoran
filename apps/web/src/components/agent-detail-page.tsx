@@ -6,7 +6,6 @@ import {
   Loader2,
   LogOut,
   MessageCircle,
-  Pencil,
   Trash2,
   XCircle,  ShieldAlert,
 } from "lucide-react";
@@ -15,7 +14,6 @@ import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
-import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -173,7 +171,6 @@ export function AgentDetailPage() {
   const selectedRun = selectedRunId
     ? runs.find((r) => r.id === selectedRunId) ?? null
     : null;
-  const [editOpen, setEditOpen] = useState(false);
 
   useEffect(() => {
     setSelectedRunId(null);
@@ -246,12 +243,6 @@ export function AgentDetailPage() {
             {t("agentDetail.unbound")}
           </Badge>
         )}
-        <div className="ml-auto">
-          <Button variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
-            <Pencil className="h-3.5 w-3.5" />
-            {t("common.edit")}
-          </Button>
-        </div>
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[380px_minmax(0,1fr)] xl:grid-cols-[420px_minmax(0,1fr)]">
@@ -386,13 +377,6 @@ export function AgentDetailPage() {
           </section>
         </main>
       </div>
-
-      <AgentFormDialog
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        mode="edit"
-        agent={agent}
-      />
     </div>
   );
 }

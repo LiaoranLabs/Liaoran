@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 import type { BillingPlan } from "@liaoran/shared";
 import {
-  Bot,
   Box,
   ChevronRight,
   CreditCard,
@@ -123,10 +122,6 @@ export function UserAccountMenu() {
             : t("settings.billing.open")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link to="/settings/agents" />}>
-          <Bot className="size-4" />
-          {t("settings.agents")}
-        </DropdownMenuItem>
         <DropdownMenuItem render={<Link to="/settings/mcp" />}>
           <PlugZap className="size-4" />
           {t("settings.mcp")}

@@ -7,7 +7,6 @@ import {
 } from "@liaoran/shared";
 import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
 import {
-  Bot,
   ChevronRight,
   CreditCard,
   Database,
@@ -345,11 +344,6 @@ export default function Settings() {
           icon={Folder}
           label={t("sidebar.projects")}
           onPress={() => router.push("/manage-projects")}
-        />
-        <NavRow
-          icon={Bot}
-          label={t("sidebar.agents")}
-          onPress={() => router.push("/manage-agents")}
         />
         <NavRow
           icon={Sparkles}

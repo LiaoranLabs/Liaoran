@@ -1,6 +1,5 @@
 import type { AgentTaskStatus } from "@liaoran/shared";
 import type { BotConfig } from "@liaoran/shared";
-import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 
@@ -138,71 +137,5 @@ export function useStopAgentTask() {
       qc.invalidateQueries({ queryKey: ["agent-task", vars.agentTaskId] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
     },
-  });
-}
-
-interface AgentMutationBody {
-  name: string;
-  persona: string;
-  systemPrompt?: string;
-  tools?: string[];
-}
-
-export function useCreateAgent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: AgentMutationBody) =>
-      api.post<AgentSummary>("/agents", body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
-  });
-}
-
-export function useUpdateAgent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      agentId,
-      ...body
-    }: { agentId: string } & Partial<AgentMutationBody>) =>
-      api.patch<AgentSummary>(`/agents/${agentId}`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
-  });
-}
-
-export function useDeleteAgent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (agentId: string) => api.delete(`/agents/${agentId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
-  });
-}
-
-export interface Persona {
-  key: string;
-  persona: string;
-  systemPrompt: string;
-  tools: string[];
-}
-
-export function usePersonas() {
-  return useQuery({
-    queryKey: ["personas"],
-    queryFn: async () => {
-      const raw = await api.get<Record<string, Omit<Persona, "key">>>(
-        "/agents/personas",
-      );
-      return Object.entries(raw).map(([key, value]) => ({ key, ...value }));
-    },
-    staleTime: Infinity,
-  });
-}
-
-export type { ToolCategory, ToolInfo };
-
-export function useAvailableTools() {
-  return useQuery({
-    queryKey: ["available-tools"],
-    queryFn: () => api.get<ToolInfo[]>("/ai/tools"),
-    staleTime: Infinity,
   });
 }

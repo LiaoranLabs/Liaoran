@@ -16,11 +16,9 @@ import { log } from "../lib/log";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
   listModels,
-  readAiProviderDefault,
   requireDispatchBinding,
   serverConfiguredModel,
 } from "../lib/ai-providers";
-import { getAllToolDefs } from "../lib/ai-tools";
 import {
   assertCanStartAi,
   normalizeGenerateTextUsage,
@@ -41,14 +39,6 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
 } as const;
 
 // --- Providers + models ---------------------------------------------
-
-// Public, frontend-safe view of the enforced AI_PROVIDER tuple — only
-// provider + model, never credentials.
-aiRouter.get("/provider-default", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    return c.json(readAiProviderDefault(c.env));
-  }),
-);
 
 aiRouter.get("/providers/:provider/models", (c) =>
   withAuthedUserDb(c, async (_user, _db) => {
@@ -169,14 +159,6 @@ aiRouter.post("/test-model", (c) =>
       });
       return c.json({ ok: false, error: msg });
     }
-  }),
-);
-
-// --- Tools -----------------------------------------------------------
-
-aiRouter.get("/tools", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    return c.json(await getAllToolDefs());
   }),
 );
 

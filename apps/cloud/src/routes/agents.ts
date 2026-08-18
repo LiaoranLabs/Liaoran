@@ -1,9 +1,4 @@
-import { zValidator } from "@hono/zod-validator";
-import {
-  ACTIVE_AGENT_TASK_STATUSES,
-  CreateAgentInput,
-  UpdateAgentInput,
-} from "@liaoran/shared";
+import { ACTIVE_AGENT_TASK_STATUSES } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
 import {
@@ -16,16 +11,13 @@ import {
   BillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
-import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
-import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as projectService from "../services/project";
 import * as taskService from "../services/task";
-import { purgeAgentArtifacts } from "../lib/purge-artifacts";
 import { getComment } from "../services/comment";
 import { abortActiveTasksForTask } from "../services/task-workflow";
 import {
@@ -35,21 +27,6 @@ import {
 } from "../services/agent-dispatch";
 
 export const agentsRouter = new Hono<{ Bindings: Env }>();
-
-// ── Personas (Record shape, mirrors apps/server's /agents/personas) ──
-
-// apps/web's use-personas.ts hits this endpoint and expects a
-// Record<key, { persona, systemPrompt, tools }>. The standalone
-// /api/personas endpoint returns an array — both shapes are wired.
-agentsRouter.get("/personas", (c) =>
-  withAuthedUserDb(c, async () => {
-    const resolved: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(DEFAULT_PERSONAS)) {
-      resolved[key] = { ...value };
-    }
-    return c.json(resolved);
-  }),
-);
 
 // ── Agent task queries (under /agents/tasks) ──
 
@@ -156,95 +133,11 @@ agentsRouter.get("/", (c) =>
   }),
 );
 
-agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
-  withAuthedUserDb(c, async (user, db) => {
-    const input = c.req.valid("json");
-    try {
-      await assertCanUseBillingFeature({
-        env: c.env,
-        controlDb: c.env.liaoran_control,
-        userId: user.id,
-        feature: "customAgents",
-      });
-    } catch (error) {
-      if (error instanceof BillingLimitError) {
-        const response = billingLimitErrorToHttpResponse(error);
-        return c.json(response.body, response.status);
-      }
-      throw error;
-    }
-    const persona = DEFAULT_PERSONAS[input.persona];
-    const systemPrompt = input.systemPrompt ?? persona?.systemPrompt ?? "";
-    // Persona resolver returns []; honor whatever the caller passed.
-    const tools = input.tools ?? persona?.tools ?? [];
-
-    const created = await agentService.createAgent(db, {
-      name: input.name,
-      persona: input.persona,
-      systemPrompt,
-      tools,
-      ...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
-    });
-    const agent = applyServerProviderProjection(c.env, created);
-
-    c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
-        type: "agent.created",
-        agent,
-      }),
-    );
-
-    return c.json(agent, 201);
-  }),
-);
-
 agentsRouter.get("/:id", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agent = await agentService.getAgent(db, c.req.param("id"));
     if (!agent) return c.json({ error: "Not found" }, 404);
     return c.json(applyServerProviderProjection(c.env, agent));
-  }),
-);
-
-agentsRouter.patch("/:id", zValidator("json", UpdateAgentInput), (c) =>
-  withAuthedUserDb(c, async (user, db) => {
-    const id = c.req.param("id");
-    const input = c.req.valid("json");
-    const updated = await agentService.updateAgent(db, id, input);
-    if (!updated) return c.json({ error: "Not found" }, 404);
-    const agent = applyServerProviderProjection(c.env, updated);
-
-    c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
-        type: "agent.updated",
-        agent,
-      }),
-    );
-
-    return c.json(agent);
-  }),
-);
-
-agentsRouter.delete("/:id", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
-    const id = c.req.param("id");
-    // Purge Cloudflare artifacts (DO sqlite + per-task R2 spill for
-    // every run this agent ever did, including agent-chat sessions)
-    // before D1 cascade. Project R2 prefixes are not touched —
-    // workspaces are shared with the project, not owned by the agent.
-    await purgeAgentArtifacts(c.env, db, id);
-
-    const ok = await agentService.deleteAgent(db, id);
-    if (!ok) return c.json({ error: "Not found" }, 404);
-
-    c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
-        type: "agent.deleted",
-        agentId: id,
-      }),
-    );
-
-    return c.json({ ok: true });
   }),
 );
 

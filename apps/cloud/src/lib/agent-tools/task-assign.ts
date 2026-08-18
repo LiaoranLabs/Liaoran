@@ -20,7 +20,7 @@ const Parameters = Type.Object({
   }),
   agentId: Type.String({
     description:
-      "Public agent (bot user) UUID to assign and dispatch. There's no tool to enumerate agents — if you don't already know the candidate, ask the user via task_comment.",
+      "Public agent (bot user) UUID to assign and dispatch. Normally this is yourself; only pass another id when the user explicitly named an agent that exists in their workspace.",
   }),
   triggerComment: Type.Optional(
     Type.String({
@@ -53,7 +53,7 @@ export function createTaskAssignTool(deps: ToolDeps) {
       if (!agent) {
         return toolErr(
           "not_public_agent",
-          `Refusing to dispatch: ${args.agentId} is not a public agent. Ask the user via task_comment which agent to route to, or create one from Agents.`,
+          `Refusing to dispatch: ${args.agentId} is not a runnable agent in this workspace. Assign to yourself, or ask the user via task_comment.`,
         );
       }
 

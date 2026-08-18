@@ -70,7 +70,6 @@ export const planColumns: Array<{
       "landing.plans.pro.webAccess",
       "landing.plans.pro.projectCount",
       "landing.plans.pro.liaoranAgent",
-      "landing.plans.pro.customAgent",
       "landing.plans.pro.triageIntelligence",
       "landing.plans.pro.agentPlatform",
     ],
@@ -94,7 +93,6 @@ export const planColumns: Array<{
       "landing.plans.max.webAccess",
       "landing.plans.max.projectCount",
       "landing.plans.max.liaoranAgent",
-      "landing.plans.max.customAgent",
       "landing.plans.max.triageIntelligence",
       "landing.plans.max.agentPlatform",
       "landing.plans.max.sandbox",
@@ -169,12 +167,6 @@ const baseComparisonRows: PlanComparisonRow[] = [
   {
     labelKey: "landing.compare.row.liaoranAgent",
     freeKey: "landing.compare.value.support",
-    proKey: "landing.compare.value.support",
-    maxKey: "landing.compare.value.support",
-  },
-  {
-    labelKey: "landing.compare.row.customAgent",
-    freeKey: "landing.compare.value.noSupport",
     proKey: "landing.compare.value.support",
     maxKey: "landing.compare.value.support",
   },
