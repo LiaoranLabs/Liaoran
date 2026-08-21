@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   STALE_INBOX_DAYS,
-  STUCK_WAITING_DAYS,
   isStaleCapture,
-  isStuckWaiting,
   taskAttentionMarker,
 } from "./diagnostics";
 
@@ -53,34 +51,6 @@ describe("isStaleCapture", () => {
       createdAt: new Date(now.getTime() - (STALE_INBOX_DAYS + 1) * DAY).toISOString(),
     });
     expect(isStaleCapture(task, now)).toBe(true);
-  });
-});
-
-describe("isStuckWaiting", () => {
-  const now = new Date("2026-05-20T00:00:00Z");
-
-  it("returns true for waiting tasks updated more than STUCK_WAITING_DAYS days ago", () => {
-    const task = makeTask({
-      status: "waiting",
-      updatedAt: new Date(now.getTime() - (STUCK_WAITING_DAYS + 1) * DAY),
-    });
-    expect(isStuckWaiting(task, now)).toBe(true);
-  });
-
-  it("returns false for waiting tasks updated within the window", () => {
-    const task = makeTask({
-      status: "waiting",
-      updatedAt: new Date(now.getTime() - 3 * DAY),
-    });
-    expect(isStuckWaiting(task, now)).toBe(false);
-  });
-
-  it("returns false for non-waiting statuses", () => {
-    const task = makeTask({
-      status: "next",
-      updatedAt: new Date(now.getTime() - 30 * DAY),
-    });
-    expect(isStuckWaiting(task, now)).toBe(false);
   });
 });
 

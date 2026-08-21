@@ -562,8 +562,6 @@ export const zhCN: TranslationDictionary = {
   "today.overdue": "已逾期",
   "today.today": "今天",
   "today.empty": "今天没有事项。",
-  "today.attention.stuckWaiting": "{count} 个任务等待超过 14 天",
-
   "agentDetail.back": "返回",
   "agentDetail.unbound": "服务器 AI 提供方不可用，请联系部署管理员",
   "agentDetail.recentRuns": "最近运行",

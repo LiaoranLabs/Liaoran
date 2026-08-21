@@ -587,8 +587,6 @@ export const en: TranslationDictionary = {
   "today.overdue": "Overdue",
   "today.today": "Today",
   "today.empty": "Nothing due today.",
-  "today.attention.stuckWaiting": "{count} tasks have been waiting > 14 days",
-
   "agentDetail.back": "Back",
   "agentDetail.unbound": "Server AI provider unavailable — contact the deployment administrator",
   "agentDetail.recentRuns": "Recent runs",

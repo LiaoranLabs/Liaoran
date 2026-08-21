@@ -168,7 +168,6 @@ export const messageKeys = [
   "calendar.monthPicker.previous",
   "calendar.monthPicker.next",
 
-  "today.attention.stuckWaiting",
   "inbox.attention.staleCaptures",
 
   "login.continueWithGoogle",
