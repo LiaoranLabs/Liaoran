@@ -3,8 +3,7 @@ import {
   BillingRedirectResponseSchema,
   BillingUsageResponseSchema,
   createBillingFormatters,
-  formatPlanQuota,
-  PLAN_CARD_SIZE_FIELD,
+  formatPlanCardFeature,
   RevenueCatBillingConfigResponseSchema,
   RevenueCatBillingSyncResponseSchema,
   type BillingCheckoutRequest,
@@ -104,6 +103,7 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
       "landing.plans.free.workspaceLimit",
       "landing.plans.free.tasksCount",
       "landing.plans.free.projectCount",
+      "landing.plans.free.dailyAutoRuns",
       "landing.plans.free.liaoranAgent",
       "landing.plans.free.triageIntelligence",
       "landing.plans.free.agentPlatform",
@@ -125,6 +125,7 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
       "landing.plans.pro.skills",
       "landing.plans.pro.mcpAccess",
       "landing.plans.pro.projectCount",
+      "landing.plans.pro.dailyAutoRuns",
       "landing.plans.pro.liaoranAgent",
       "landing.plans.pro.triageIntelligence",
       "landing.plans.pro.agentPlatform",
@@ -146,6 +147,7 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
       "landing.plans.max.skills",
       "landing.plans.max.mcpAccess",
       "landing.plans.max.projectCount",
+      "landing.plans.max.dailyAutoRuns",
       "landing.plans.max.liaoranAgent",
       "landing.plans.max.triageIntelligence",
       "landing.plans.max.agentPlatform",
@@ -611,18 +613,15 @@ function PlanCatalogCard({
   const { t, locale } = useI18n();
   const { data: quotas } = usePlanQuotas();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
-  const featureLabel = (key: TranslationKey): string => {
-    const field = PLAN_CARD_SIZE_FIELD[key];
-    if (!field) return t(key);
-    const size = formatPlanQuota(
+  const featureLabel = (key: TranslationKey): string =>
+    formatPlanCardFeature(
+      key,
+      t(key),
       quotas,
       plan.id,
-      field,
       formatters,
       t("billing.unlimited"),
     );
-    return t(key).replace("{size}", size);
-  };
   const priceKey =
     showYearly && plan.priceYearlyKey ? plan.priceYearlyKey : plan.priceKey;
   const billingKey =

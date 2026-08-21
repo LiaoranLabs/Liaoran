@@ -111,9 +111,10 @@ function toBillingUsageResponse(input: {
 
 export const billingRouter = new Hono<{ Bindings: Env }>();
 
-// Public: the pricing/landing plan cards render storage + upload limits
-// from the same BILLING_PLAN_QUOTAS_JSON config the server enforces, so
-// the numbers can't drift from a hand-maintained copy in translations.
+// Public: the pricing/landing plan cards render storage/upload limits and
+// the daily automated-run cap from the same BILLING_PLAN_QUOTAS_JSON config
+// the server enforces, so the numbers can't drift from a hand-maintained
+// copy in translations.
 billingRouter.get("/plans", (c) => {
   let quotas: ReturnType<typeof readPlanQuotas>;
   try {
@@ -127,6 +128,7 @@ billingRouter.get("/plans", (c) => {
   const limits = (quota: BillingPlanQuota) => ({
     workspaceBytes: quota.workspaceBytes,
     maxFileBytes: quota.maxFileBytes,
+    agentAutoRunsPerDay: quota.agentAutoRunsPerDay,
   });
   // No Cache-Control: the handler does no I/O (in-memory var + a tiny zod
   // parse), Workers don't edge-cache a bare header anyway, and react-query

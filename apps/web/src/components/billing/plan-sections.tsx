@@ -1,8 +1,8 @@
 import {
   createBillingFormatters,
   formatPlanQuota,
-  PLAN_CARD_SIZE_FIELD,
-  type PlanUploadLimits,
+  formatPlanCardFeature,
+  type PublicPlanLimits,
 } from "@liaoran/shared";
 import { Check, CircleCheck, Infinity as InfinityIcon, Minus } from "lucide-react";
 import { useId, useMemo, useState } from "react";
@@ -46,6 +46,7 @@ export const planColumns: Array<{
       "landing.plans.free.workspaceLimit",
       "landing.plans.free.tasksCount",
       "landing.plans.free.projectCount",
+      "landing.plans.free.dailyAutoRuns",
       "landing.plans.free.liaoranAgent",
       "landing.plans.free.triageIntelligence",
       "landing.plans.free.agentPlatform",
@@ -69,6 +70,7 @@ export const planColumns: Array<{
       "landing.plans.pro.codeExecution",
       "landing.plans.pro.webAccess",
       "landing.plans.pro.projectCount",
+      "landing.plans.pro.dailyAutoRuns",
       "landing.plans.pro.liaoranAgent",
       "landing.plans.pro.triageIntelligence",
       "landing.plans.pro.agentPlatform",
@@ -92,6 +94,7 @@ export const planColumns: Array<{
       "landing.plans.max.codeExecution",
       "landing.plans.max.webAccess",
       "landing.plans.max.projectCount",
+      "landing.plans.max.dailyAutoRuns",
       "landing.plans.max.liaoranAgent",
       "landing.plans.max.triageIntelligence",
       "landing.plans.max.agentPlatform",
@@ -104,7 +107,7 @@ type PlanComparisonRow = {
   labelKey: TranslationKey;
   // When set, the row's cells render each plan's quota (from config)
   // instead of a static translation key.
-  bytesField?: keyof PlanUploadLimits;
+  quotaField?: keyof PublicPlanLimits;
   freeKey?: TranslationKey;
   proKey?: TranslationKey;
   maxKey?: TranslationKey;
@@ -113,7 +116,7 @@ type PlanComparisonRow = {
 // Supported plans per row: quota rows carry a value on every plan;
 // flag rows count the cells that aren't "noSupport".
 function rowSupportCount(row: PlanComparisonRow): number {
-  if (row.bytesField) return 3;
+  if (row.quotaField) return 3;
   return [row.freeKey, row.proKey, row.maxKey].filter(
     (key) => key && key !== "landing.compare.value.noSupport",
   ).length;
@@ -122,11 +125,11 @@ function rowSupportCount(row: PlanComparisonRow): number {
 const baseComparisonRows: PlanComparisonRow[] = [
   {
     labelKey: "landing.compare.row.uploadSize",
-    bytesField: "maxFileBytes",
+    quotaField: "maxFileBytes",
   },
   {
     labelKey: "landing.compare.row.workspaceLimit",
-    bytesField: "workspaceBytes",
+    quotaField: "workspaceBytes",
   },
   {
     labelKey: "landing.compare.row.tasksCount",
@@ -163,6 +166,10 @@ const baseComparisonRows: PlanComparisonRow[] = [
     freeKey: "landing.compare.value.projectsFree",
     proKey: "landing.compare.value.unlimited",
     maxKey: "landing.compare.value.unlimited",
+  },
+  {
+    labelKey: "landing.compare.row.dailyAutoRuns",
+    quotaField: "agentAutoRunsPerDay",
   },
   {
     labelKey: "landing.compare.row.liaoranAgent",
@@ -291,18 +298,15 @@ function PlanCard({
   const billedYearlyId = useId();
   const [billedYearly, setBilledYearly] = useState(true);
 
-  const featureText = (featureKey: TranslationKey): string => {
-    const field = PLAN_CARD_SIZE_FIELD[featureKey];
-    if (!field) return t(featureKey);
-    const size = formatPlanQuota(
+  const featureText = (featureKey: TranslationKey): string =>
+    formatPlanCardFeature(
+      featureKey,
+      t(featureKey),
       quotas,
       plan.id,
-      field,
       formatters,
       t("billing.unlimited"),
     );
-    return t(featureKey).replace("{size}", size);
-  };
   const hasInterval = Boolean(plan.priceYearlyKey);
   const showYearly = hasInterval && billedYearly;
   const priceKey =
@@ -439,13 +443,13 @@ export function PlanFeatureComparison({
           </thead>
           <tbody>
             {planComparisonRows.map((row) => {
-              const bytesField = row.bytesField;
+              const quotaField = row.quotaField;
               return (
               <tr key={row.labelKey}>
                 <td className="bg-background px-4 py-4 text-left font-medium leading-6 text-foreground">
                   {t(row.labelKey)}
                 </td>
-                {bytesField
+                {quotaField
                   ? planColumns.map((plan) => (
                       <td
                         key={`${row.labelKey}-${plan.id}`}
@@ -454,7 +458,7 @@ export function PlanFeatureComparison({
                         {formatPlanQuota(
                           quotas,
                           plan.id,
-                          bytesField,
+                          quotaField,
                           formatters,
                           t("billing.unlimited"),
                         )}
