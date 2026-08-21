@@ -211,7 +211,7 @@ export function CommentsList({
           const c = item.comment;
           return (
           <View key={item.key} className="px-4 py-3.5 border-b border-hairline">
-            <View className="flex-row items-baseline gap-2 mb-1.5">
+            <View className="mb-1.5 flex-row items-center gap-2">
               <Text className="text-foreground text-base font-medium">
                 {c.author?.isBot && c.author?.name
                   ? localizeDefaultAgentName(c.author.name, t("brand.agentName"))
