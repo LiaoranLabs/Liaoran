@@ -6,13 +6,12 @@
  * route layer takes care of broadcasts.
  */
 
-import { and, asc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import {
   nextDueFromRecurrence,
   supersededOrderScopeKeys,
   TaskRecurrenceSchema,
   TaskTriggerSchema,
-  TERMINAL_TASK_STATUSES,
   type TaskRecurrence,
   type TaskTrigger,
 } from "@liaoran/shared";
@@ -335,62 +334,6 @@ export async function getTask(db: Db, id: string) {
   const { listLabelsForTasks } = await import("./label");
   const labelsByTaskId = await listLabelsForTasks(db, [id]);
   return { ...toWireTask(row), labels: labelsByTaskId.get(id) ?? [] };
-}
-
-/** Automation-rule statuses that switch the rule OFF (closed statuses
- * plus someday). Reactivating a rule = moving its task back to an
- * active status. */
-const AUTOMATION_DISABLED_STATUSES = [...TERMINAL_TASK_STATUSES, "someday"];
-
-export interface TaskAutomation {
-  id: string;
-  title: string;
-  description: string | null;
-  assigneeId: string;
-  trigger: TaskTrigger;
-}
-
-/**
- * Enabled automation rules: tasks holding a trigger, in an active
- * status, assigned to an agent (the rule's executor — an unassigned
- * rule is inert by design, which is also what makes imported rules
- * safe until the importer picks their own agent). Ordered by creation
- * so first-created wins when several rules match one task. Rows whose
- * trigger JSON fails validation are skipped, not fatal.
- */
-export async function listTaskAutomations(db: Db): Promise<TaskAutomation[]> {
-  const rows = await db
-    .select({
-      id: schema.tasks.id,
-      title: schema.tasks.title,
-      description: schema.tasks.description,
-      assigneeId: schema.tasks.assigneeId,
-      trigger: schema.tasks.trigger,
-      createdAt: schema.tasks.createdAt,
-    })
-    .from(schema.tasks)
-    .where(
-      and(
-        isNotNull(schema.tasks.trigger),
-        isNotNull(schema.tasks.assigneeId),
-        isNull(schema.tasks.deletedAt),
-        notInArray(schema.tasks.status, AUTOMATION_DISABLED_STATUSES),
-      ),
-    )
-    .orderBy(asc(schema.tasks.createdAt), asc(schema.tasks.id));
-  return rows.flatMap((row) => {
-    const trigger = parseTriggerForWire(row.trigger);
-    if (!trigger || !row.assigneeId) return [];
-    return [
-      {
-        id: row.id,
-        title: row.title,
-        description: row.description ?? null,
-        assigneeId: row.assigneeId,
-        trigger,
-      },
-    ];
-  });
 }
 
 export interface ListTasksParams {

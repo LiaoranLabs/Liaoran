@@ -31,6 +31,8 @@ import {
   filterLabelsByKind,
 } from "@liaoran/shared/util/label-kind";
 import { syncTaskLabels } from "../../src/lib/task-labels";
+import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
+import { useAgents } from "../../src/lib/use-agents";
 import {
   CommentComposerBar,
   CommentsList,
@@ -44,6 +46,7 @@ import {
 } from "../../src/components/status-picker-sheet.helpers";
 import {
   AgentActivityBanner,
+  TaskAgentActionSheet,
   TaskAutomationLine,
 } from "../../src/components/task-agent-section";
 import {
@@ -171,6 +174,12 @@ export default function TaskDetail() {
   const taskId = typeof id === "string" ? id : undefined;
 
   const { data: task, isLoading } = useTask(taskId);
+  const [agentActionOpen, setAgentActionOpen] = useState(false);
+  const [dueSheetOpen, setDueSheetOpen] = useState(false);
+  const { data: ownerAgents = [] } = useAgents();
+  // Binary owner model: a bot assignee = Liaoran owns this task, and
+  // the due field reads as "next run" instead of a human deadline.
+  const liaoranOwned = isLiaoranOwned(task?.assigneeId, ownerAgents);
 
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
@@ -217,6 +226,12 @@ export default function TaskDetail() {
     });
     return () => sub.remove();
   }, [descriptionOpen]);
+  useEffect(() => {
+    endDescriptionEditRef.current = () => {
+      commitDescriptionDraft();
+      setDescriptionOpen(false);
+    };
+  });
 
   // Pending checkbox toggles chain off this ref SYNCHRONOUSLY, so
   // rapid taps compose instead of both computing from the
@@ -384,11 +399,6 @@ export default function TaskDetail() {
     setDescriptionDraft(null);
   }
 
-  endDescriptionEditRef.current = () => {
-    commitDescriptionDraft();
-    setDescriptionOpen(false);
-  };
-
   // Save = commit everything and leave. Auto-save (blur, keyboard-hide,
   // unmount flush) still covers the back-gesture path, so nothing is
   // lost when the user never taps it.
@@ -419,7 +429,7 @@ export default function TaskDetail() {
   );
   const taskContexts = contextNamesFromLabels(task.labels);
 
-  const variant = getTaskPillVariant(task);
+  const variant = getTaskPillVariant(task, { agentOwned: liaoranOwned });
   const variantDisplay = getVariantDisplay(variant);
   const VariantIcon = variantDisplay.icon;
   const suffix = buildSuffix(task, variant, locale);
@@ -475,39 +485,41 @@ export default function TaskDetail() {
             </ThemeConsumer>
           </View>
 
-          <Pressable
-            onPress={() => setStatusSheetOpen(true)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: statusSheetOpen }}
-            className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted/20"
-          >
-            <UiIcon
-              as={VariantIcon}
-              className={variantDisplay.textClassName}
-              size={20}
-            />
-            <View className="ml-2 min-w-0 flex-1 flex-row items-center">
-              <Text
-                className={`${variantDisplay.textClassName} min-w-0 shrink text-base font-semibold`}
-                numberOfLines={1}
-              >
-                {t(variantDisplay.labelKey)}
-              </Text>
-              {suffix ? (
+          {liaoranOwned && (
+            <Pressable
+              onPress={() => setStatusSheetOpen(true)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: statusSheetOpen }}
+              className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted/20"
+            >
+              <UiIcon
+                as={VariantIcon}
+                className={variantDisplay.textClassName}
+                size={20}
+              />
+              <View className="ml-2 min-w-0 flex-1 flex-row items-center">
                 <Text
-                  className="min-w-0 shrink text-muted-foreground text-base"
+                  className={`${variantDisplay.textClassName} min-w-0 shrink text-base font-semibold`}
                   numberOfLines={1}
                 >
-                  {suffix}
+                  {t(variantDisplay.labelKey)}
                 </Text>
-              ) : null}
-            </View>
-            <UiIcon
-              as={ChevronDown}
-              className="ml-3 text-muted-foreground"
-              size={18}
-            />
-          </Pressable>
+                {suffix ? (
+                  <Text
+                    className="min-w-0 shrink text-muted-foreground text-base"
+                    numberOfLines={1}
+                  >
+                    {suffix}
+                  </Text>
+                ) : null}
+              </View>
+              <UiIcon
+                as={ChevronDown}
+                className="ml-3 text-muted-foreground"
+                size={18}
+              />
+            </Pressable>
+          )}
 
           {task.status === "blocked" && (
             <BlockerReasonBanner
@@ -528,7 +540,14 @@ export default function TaskDetail() {
               );
             }}
           />
-          <TaskAutomationLine task={task} />
+          <TaskAutomationLine task={task} liaoranOwned={liaoranOwned} />
+          <TaskAgentActionSheet
+            task={task}
+            open={agentActionOpen}
+            onClose={() => setAgentActionOpen(false)}
+            onPatch={patch}
+            onSchedule={() => setDueSheetOpen(true)}
+          />
 
           <TaskMetaRows
             priority={task.priority ?? null}
@@ -544,11 +563,15 @@ export default function TaskDetail() {
               patch({ energyLevel: next })
             }
             duePlaceholder={
-              task.status === "someday"
-                ? t("task.detail.reviewLater")
-                : t("mobile.meta.addDue")
+              liaoranOwned
+                ? t("task.detail.nextRunAt")
+                : task.status === "someday"
+                  ? t("task.detail.reviewLater")
+                  : t("mobile.meta.addDue")
             }
             dueDate={task.dueDate ?? null}
+            dueSheetOpen={dueSheetOpen}
+            onDueSheetOpenChange={setDueSheetOpen}
             onDueDateChange={(next) => {
               const body: Partial<Task> = { dueDate: next };
               if (task.status === "someday") {
@@ -577,12 +600,11 @@ export default function TaskDetail() {
             }}
             assigneeId={task.assigneeId ?? null}
             onAssigneeChange={(next) => patch({ assigneeId: next })}
+            onAssigneePress={() => setAgentActionOpen(true)}
             toolbarExtras={taskMetaToolbarExtras}
             splitLabelContextRow
             chipLayout="grid"
           />
-
-
           <View className="px-4 py-3.5">
             <View className="mb-2 flex-row items-center justify-between">
               <Text className="text-muted-foreground text-base">

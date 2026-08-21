@@ -7,7 +7,6 @@ import {
   useLocalDbSelector,
 } from "@liaoran/shared";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { useAgents } from "@/hooks/use-agents";
 import { hasSameItems } from "@/components/filters/multi-check-filter.helpers";
 import type { LockedScope, Priority } from "@/lib/task-filters";
 import type { TaskSortKey } from "@/lib/task-sort";
@@ -98,11 +97,6 @@ export function useTaskFilters(
     [pageKey, defaults],
   );
 
-  const agentsQuery = useAgents();
-  const agents = useMemo(
-    () => (agentsQuery.data ?? []).map((a) => ({ id: a.id, name: a.name })),
-    [agentsQuery.data],
-  );
 
   const projects = useLocalDbSelector((db) => db.listProjects());
   const projectsById = useMemo(() => {
@@ -161,7 +155,6 @@ export function useTaskFilters(
     setContexts: (contexts) => commit({ contexts }),
     setSectionIds: (sectionIds) => commit({ sectionIds }),
     setSortKeys: (sortKeys) => commit({ sortKeys }),
-    agents,
     projects,
     clearAll: () => resetFilters(pageKey),
     isFiltered,

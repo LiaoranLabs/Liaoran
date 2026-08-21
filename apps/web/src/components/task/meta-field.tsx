@@ -135,15 +135,22 @@ export function DateField({
   onChange,
   recurrence,
   onRecurrenceChange,
+  openSignal,
 }: {
   labelKey: TranslationKey;
   value: Date | null;
   onChange: (date: Date | null) => void;
   recurrence?: TaskRecurrence | null;
   onRecurrenceChange?: (next: TaskRecurrence | null) => void;
+  /** Bump to open this picker from a sibling (定时执行 reuses the
+   * field's own popover instead of a second calendar). */
+  openSignal?: number;
 }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (openSignal) setOpen(true);
+  }, [openSignal]);
   const dateValue = toDateValue(value);
   // Edits inside the popover accumulate as a draft and commit ONCE
   // when the popover closes — adjusting a date/time/recurrence must

@@ -12,7 +12,6 @@ import {
   Battery,
   BatteryMedium,
   BookOpen,
-  Bot,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -33,7 +32,6 @@ import {
   type LucideIcon,
   Search,
   Type,
-  User,
   X,
   XCircle,
   Zap,
@@ -66,7 +64,11 @@ import {
   shouldShowSectionFilter,
 } from "@liaoran/shared";
 import { filterLabelledOptions } from "../lib/filter-options";
-import { useAgents, type AgentSummary } from "../lib/use-agents";
+import {
+  findSecretaryAgent,
+  getAgentDisplayName,
+} from "@liaoran/shared/agent/display-name";
+import { useAgents } from "../lib/use-agents";
 import type { TranslationKey } from "../locales";
 import { searchInputStyles } from "../styles/search-input";
 import { BottomSheet } from "./bottom-sheet";
@@ -80,7 +82,6 @@ type SheetKind =
   | "status"
   | "priority"
   | "energy"
-  | "agent"
   | "sort";
 type SelectActionRow = {
   key: string;
@@ -344,19 +345,6 @@ function energyLabel(
   return summarizeNames(labels, t("mobile.filters.energy")).label;
 }
 
-function agentLabel(
-  assigneeIds: string[],
-  agentsById: Map<string, AgentSummary>,
-  t: ReturnType<typeof useI18n>["t"],
-) {
-  const labels = assigneeIds.map((assigneeId) =>
-    assigneeId === FILTER_NONE_ID
-      ? t("filters.agentNone")
-      : (agentsById.get(assigneeId)?.name ?? assigneeId),
-  );
-  return summarizeNames(labels, t("filters.section.agent")).label;
-}
-
 function sortLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
   const labels = filters.sortKeys
     .map((key) => TASK_SORT_OPTIONS.find((option) => option.key === key))
@@ -434,11 +422,6 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   );
   const sortedSections = sections ?? EMPTY_SECTIONS;
   const { data: agents } = useAgents();
-  const agentsById = useMemo(() => {
-    const map = new Map<string, AgentSummary>();
-    for (const agent of agents ?? []) map.set(agent.id, agent);
-    return map;
-  }, [agents]);
   const projectsById = useMemo(() => {
     const map = new Map<string, Project>();
     for (const project of sortedProjects) map.set(project.id, project);
@@ -564,28 +547,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     })),
   ];
 
-  const agentRows: SelectActionRow[] = [
-    {
-      key: FILTER_NONE_ID,
-      label: t("filters.agentNone"),
-      selected: filters.assigneeIds.includes(FILTER_NONE_ID),
-      icon: User,
-      onPress: () =>
-        patchFilters({
-          assigneeIds: toggleSelected(filters.assigneeIds, FILTER_NONE_ID),
-        }),
-    },
-    ...(agents ?? []).map((agent) => ({
-      key: agent.id,
-      label: agent.name,
-      selected: filters.assigneeIds.includes(agent.id),
-      icon: Bot,
-      onPress: () =>
-        patchFilters({
-          assigneeIds: toggleSelected(filters.assigneeIds, agent.id),
-        }),
-    })),
-  ];
+  const filterSecretary = findSecretaryAgent(agents ?? []);
 
   const sortRows: SelectActionRow[] = TASK_SORT_OPTIONS.map((option) => ({
     key: option.key,
@@ -663,17 +625,6 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           ? {
               label: t("filters.energyAll"),
               onPress: () => patchFilters({ energyLevels: [] }),
-            }
-          : null,
-    },
-    agent: {
-      title: t("filters.section.agent"),
-      rows: agentRows,
-      action:
-        filters.assigneeIds.length > 0
-          ? {
-              label: t("filters.agentAll"),
-              onPress: () => patchFilters({ assigneeIds: [] }),
             }
           : null,
     },
@@ -762,11 +713,20 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           active={filters.energyLevels.length > 0}
           onPress={() => openSheet("energy")}
         />
-        <SelectChip
-          label={agentLabel(filters.assigneeIds, agentsById, t)}
-          active={filters.assigneeIds.length > 0}
-          onPress={() => openSheet("agent")}
-        />
+        {filterSecretary && (
+          // Binary axis: agent involved or not — toggles in place.
+          <SelectChip
+            label={getAgentDisplayName(filterSecretary, t("brand.agentName"))}
+            active={filters.assigneeIds.includes(filterSecretary.id)}
+            onPress={() =>
+              patchFilters({
+                assigneeIds: filters.assigneeIds.includes(filterSecretary.id)
+                  ? []
+                  : [filterSecretary.id],
+              })
+            }
+          />
+        )}
       </ScrollView>
 
       <BottomSheet

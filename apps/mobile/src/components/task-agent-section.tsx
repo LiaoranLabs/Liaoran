@@ -1,14 +1,14 @@
 import {
   AGENT_TASK_STATUS_LABEL_KEYS,
   agentRunAwaitsComment,
-  formatLocalDateTime,
-  formatRecurrenceLabel,
   findActiveAgentRun,
   isAwaitingReviewTask,
   type Task,
 } from "@liaoran/shared";
 import {
+  findSecretaryAgent,
   getAgentDisplayName,
+  isLiaoranOwned,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
@@ -18,15 +18,27 @@ import {
   Play,
   RotateCw,
   Square,
+  UserRound,
   XCircle,
   type LucideIcon,
 } from "lucide-react-native";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useCallback, useRef } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
+import { confirmDestructive, showAlert } from "../lib/alerts";
 import { useI18n } from "../lib/i18n";
+import { formatCopy } from "../lib/i18n-format";
 import { cn } from "../lib/utils";
 import { lastFinishedRun } from "@liaoran/shared/agent/activity-timeline";
+import { formatRelativeTime } from "@liaoran/shared/util/date-display";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
 import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
@@ -37,19 +49,6 @@ import {
   useStopAgentTask,
   type AgentTaskRow,
 } from "../lib/use-agents";
-
-function relativeTime(when: string | Date | null | undefined): string {
-  if (!when) return "just now";
-  const d = when instanceof Date ? when : new Date(when);
-  const diffMs = Date.now() - d.getTime();
-  const minutes = Math.round(diffMs / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  return `${days}d ago`;
-}
 
 interface StatusBadge {
   Icon: LucideIcon;
@@ -78,8 +77,8 @@ function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
 /**
  * Top-of-detail banner. Renders either the active run's status + Stop
  * affordance, or a "Run @agent" button when an assignee is configured.
- * Mirrors web's AgentActivityBanner — but doubles as the run trigger,
- * since mobile doesn't auto-dispatch on comment submit yet.
+ * Unassigned tasks render nothing; assignment lives in the task's meta
+ * controls instead of appearing as a duplicate Liaoran call-to-action.
  */
 export function AgentActivityBanner({
   task,
@@ -90,7 +89,7 @@ export function AgentActivityBanner({
    * where the reply actually goes; other states open the terminal. */
   onReplyPress?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { data: rows = [] } = useAgentTasks(task.id);
   const { data: agents = [] } = useAgents();
   const run = useRunAgent();
@@ -104,12 +103,6 @@ export function AgentActivityBanner({
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : undefined;
-  const agentBound = !!(
-    assignee?.botConfig?.provider && assignee?.botConfig?.model
-  );
-  const assigneeDisplayName = assignee
-    ? getAgentDisplayName(assignee, t("brand.agentName"))
-    : null;
 
   if (active) {
     const badge = runStatusBadge(active.status);
@@ -154,7 +147,7 @@ export function AgentActivityBanner({
               : "Agent"} · {t(AGENT_TASK_STATUS_LABEL_KEYS[active.status])}
           </Text>
           <Text className="text-muted-foreground text-sm">
-            {relativeTime(startedAt)}
+            {formatRelativeTime(startedAt, locale)}
           </Text>
         </View>
         <Pressable
@@ -178,7 +171,7 @@ export function AgentActivityBanner({
 
   if (awaitingReview && reviewRunId) {
     const touchedAt = task.agentLastTouchedAt
-      ? relativeTime(task.agentLastTouchedAt)
+      ? formatRelativeTime(task.agentLastTouchedAt, locale)
       : "just now";
     const openTerminal = () =>
       router.push({
@@ -214,7 +207,15 @@ export function AgentActivityBanner({
     );
   }
 
-  if (assignee) {
+  if (assignee?.botConfig) {
+    // Liaoran owns this task: "run now" jumps the schedule.
+    const agentBound = !!(
+      assignee.botConfig.provider && assignee.botConfig.model
+    );
+    const assigneeName = getAgentDisplayName(
+      assignee,
+      t("brand.agentName"),
+    );
     const handleRun = () => {
       if (!agentBound || run.isPending) return;
       run.mutate({ agentId: assignee.id, taskId: task.id });
@@ -232,7 +233,7 @@ export function AgentActivityBanner({
           <UiIcon as={Play} className="text-primary" size={16} />
         )}
         <Text className="text-primary text-base font-medium ml-2">
-          {t("task.detail.agent.run")} @{assigneeDisplayName}
+          {formatCopy(t("task.detail.agent.run"), { name: assigneeName })}
         </Text>
       </Pressable>
     );
@@ -241,63 +242,250 @@ export function AgentActivityBanner({
   return null;
 }
 
-/**
- * Slim automation strip for agent-assigned scheduled tasks — cadence,
- * next run time, last outcome. Mirrors web's TaskAutomationLine.
- */
-export function TaskAutomationLine({ task }: { task: Task }) {
+function AgentActionRow({
+  icon,
+  label,
+  onPress,
+  disabled = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      className="flex-row items-center px-4 py-3.5 active:bg-muted/20"
+      style={{ opacity: disabled ? 0.5 : 1 }}
+    >
+      <UiIcon as={icon} className="text-foreground" size={18} />
+      <Text className="text-foreground text-base ml-3">{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The mobile counterpart of web's TaskAgentCluster popover. The badge
+ * only opens this sheet; all ownership and execution changes happen
+ * through the same two-state menu used on web. */
+export function TaskAgentActionSheet({
+  task,
+  open,
+  onClose,
+  onPatch,
+  onSchedule,
+}: {
+  task: Task;
+  open: boolean;
+  onClose: () => void;
+  onPatch: (body: Partial<Task>) => void;
+  onSchedule: () => void;
+}) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
   const { data: rows = [] } = useAgentTasks(task.id);
+  const run = useRunAgent();
+  const stop = useStopAgentTask();
+  const pendingScheduleRef = useRef(false);
 
-  const assignee = task.assigneeId
-    ? agents.find((a) => a.id === task.assigneeId)
-    : undefined;
-  if (!assignee?.botConfig || !task.dueDate) return null;
+  const assignee = agents.find((agent) => agent.id === task.assigneeId);
+  const secretary = findSecretaryAgent(agents);
+  const actionAgentName = getAgentDisplayName(
+    assignee ?? secretary,
+    t("brand.agentName"),
+  );
+  const liaoranOwned = isLiaoranOwned(task.assigneeId, agents);
+  const activeRun = findActiveAgentRun(rows);
+  const isBound = !!(
+    assignee?.botConfig?.provider && assignee?.botConfig?.model
+  );
 
-  const lastRun = lastFinishedRun(rows);
-  const recurrenceLabel = task.recurrence
-    ? formatRecurrenceLabel(task.recurrence, t)
-    : null;
+  const flushSchedule = useCallback(() => {
+    if (!pendingScheduleRef.current) return;
+    pendingScheduleRef.current = false;
+    onSchedule();
+  }, [onSchedule]);
+
+  function showRunError(error: unknown) {
+    showAlert(
+      t("terminal.failed"),
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+
+  function dispatchRun(agentId: string, mode?: "handover") {
+    onClose();
+    run.mutate(
+      { agentId, taskId: task.id, mode },
+      {
+        onSuccess: (result) => {
+          if (!result?.id) return;
+          router.push({
+            pathname: "/agents/tasks/[agentTaskId]/terminal",
+            params: { agentTaskId: result.id },
+          });
+        },
+        onError: showRunError,
+      },
+    );
+  }
+
+  function handOverNow() {
+    if (!secretary || run.isPending) return;
+    onPatch({ assigneeId: secretary.id });
+    dispatchRun(secretary.id, "handover");
+  }
+
+  function handOverSchedule() {
+    if (!secretary) return;
+    onPatch({ assigneeId: secretary.id });
+    pendingScheduleRef.current = true;
+    onClose();
+    // iOS must wait for the action sheet Modal to finish dismissing
+    // before DateSheet presents its own Modal. Android/RNW never fire
+    // Modal.onDismiss reliably, so continue on the next tick there.
+    if (Platform.OS !== "ios") setTimeout(flushSchedule, 0);
+  }
+
+  function runAssignee() {
+    if (!assignee || !isBound || run.isPending) return;
+    dispatchRun(assignee.id);
+  }
+
+  function commitTakeBack() {
+    if (activeRun) {
+      stop.mutate(
+        { agentTaskId: activeRun.id, taskId: task.id },
+        { onError: showRunError },
+      );
+    }
+    onPatch({ assigneeId: null });
+    onClose();
+  }
+
+  function takeBack() {
+    if (!activeRun) {
+      commitTakeBack();
+      return;
+    }
+    confirmDestructive({
+      title: t("task.owner.takeBack"),
+      message: t("task.owner.takeBackConfirm"),
+      confirmLabel: t("task.owner.takeBack"),
+      cancelLabel: t("common.cancel"),
+      onConfirm: commitTakeBack,
+    });
+  }
 
   return (
-    <View className="mx-4 mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1">
-      <View className="flex-row items-center gap-1.5">
-        <UiIcon as={RotateCw} className="text-muted-foreground" size={12} />
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      onDismiss={flushSchedule}
+      maxHeightRatio={0.5}
+    >
+      <View className="py-2">
+        {liaoranOwned ? (
+          <>
+            <AgentActionRow
+              icon={Play}
+              label={formatCopy(t("task.detail.agent.run"), {
+                name: actionAgentName,
+              })}
+              onPress={runAssignee}
+              disabled={!isBound || run.isPending}
+            />
+            <View className="h-px bg-border mx-4" />
+            <AgentActionRow
+              icon={UserRound}
+              label={t("task.owner.takeBack")}
+              onPress={takeBack}
+              disabled={stop.isPending}
+            />
+          </>
+        ) : secretary ? (
+          <>
+            <AgentActionRow
+              icon={Play}
+              label={formatCopy(t("task.detail.agent.run"), {
+                name: actionAgentName,
+              })}
+              onPress={handOverNow}
+              disabled={run.isPending}
+            />
+            <View className="h-px bg-border mx-4" />
+            <AgentActionRow
+              icon={RotateCw}
+              label={t("task.owner.menuSchedule")}
+              onPress={handOverSchedule}
+            />
+          </>
+        ) : null}
+      </View>
+    </BottomSheet>
+  );
+}
+
+/** Last-run outcome under the task detail — the due chip already
+ * carries the next time and recurrence. */
+export function TaskAutomationLine({
+  task,
+  liaoranOwned,
+}: {
+  task: Task;
+  liaoranOwned: boolean;
+}) {
+  const { t, locale } = useI18n();
+  const { data: rows = [] } = useAgentTasks(task.id);
+
+  if (!liaoranOwned) return null;
+
+  // A Liaoran-owned task always shows a definite scheduling state —
+  // the next run, or an explicit "nothing scheduled" line.
+  if (!task.dueDate) {
+    return (
+      <View className="mx-4 mt-2">
         <Text className="text-muted-foreground text-xs">
-          {recurrenceLabel ? `${recurrenceLabel} · ` : ""}
-          {t("task.detail.agent.nextRun")}{" "}
-          {formatLocalDateTime(new Date(task.dueDate))}
+          {t("task.owner.unscheduled")}
         </Text>
       </View>
-      {lastRun && (
-        <Pressable
-          onPress={() =>
-            router.push({
-              pathname: "/agents/tasks/[agentTaskId]/terminal",
-              params: { agentTaskId: lastRun.id },
-            })
+    );
+  }
+
+  // The due chip already carries the next time + recurrence; the only
+  // information it can't carry is the last run's outcome.
+  const lastRun = lastFinishedRun(rows);
+  if (!lastRun) return null;
+
+  return (
+    <View className="mx-4 mt-2">
+      <Pressable
+        onPress={() =>
+          router.push({
+            pathname: "/agents/tasks/[agentTaskId]/terminal",
+            params: { agentTaskId: lastRun.id },
+          })
+        }
+        hitSlop={8}
+        className="flex-row items-center gap-1"
+      >
+        <Text className="text-muted-foreground text-xs">
+          {t("task.detail.agent.lastRun")}
+        </Text>
+        <UiIcon
+          as={lastRun.status === "completed" ? CheckCircle2 : XCircle}
+          className={
+            lastRun.status === "completed"
+              ? "text-success-solid"
+              : "text-destructive"
           }
-          hitSlop={8}
-          className="flex-row items-center gap-1"
-        >
-          <Text className="text-muted-foreground text-xs">
-            {t("task.detail.agent.lastRun")}
-          </Text>
-          <UiIcon
-            as={lastRun.status === "completed" ? CheckCircle2 : XCircle}
-            className={
-              lastRun.status === "completed"
-                ? "text-success-solid"
-                : "text-destructive"
-            }
-            size={12}
-          />
-          <Text className="text-muted-foreground text-xs">
-            {relativeTime(lastRun.completedAt)}
-          </Text>
-        </Pressable>
-      )}
+          size={12}
+        />
+        <Text className="text-muted-foreground text-xs">
+          {formatRelativeTime(lastRun.completedAt!, locale)}
+        </Text>
+      </Pressable>
     </View>
   );
 }

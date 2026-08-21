@@ -87,39 +87,15 @@ export const TaskAttachmentSchema = z.object({
   updatedAt: z.string().optional(),
 });
 
-/**
- * Automation trigger condition: every present field must match the
- * candidate task (AND semantics). Omitted field = don't care; a `null`
- * value on nullable fields = "must be empty". Vocabulary grows by
- * adding fields here + a control in the trigger form — never scripts.
- */
-export const TaskTriggerConditionSchema = z
-  .object({
-    status: TaskStatus.optional(),
-    projectId: z.string().nullable().optional(),
-    priority: TaskPriority.nullable().optional(),
-    hasDueDate: z.boolean().optional(),
-    hasDescription: z.boolean().optional(),
-    /** Case-insensitive; "@name" matches context labels, a plain name
-     * matches label-kind labels — same semantics as the list filters. */
-    labelIncludes: z.string().optional(),
-  })
-  .strict();
-export type TaskTriggerCondition = z.infer<typeof TaskTriggerConditionSchema>;
-
-/**
- * Marks a task as an automation: when `event` fires for another task
- * matching `condition`, the system queues an agent run briefed by this
- * task's title + description. A task holding a trigger is still a
- * normal task — status drives enablement (someday/archived/done =
- * off), export/import carries it like any other field.
- */
+/** Vestigial: the trigger engine was retired 2026-08-21 and nothing
+ * reads this for behavior. Kept only so pre-retirement rows keep
+ * syncing; parsed loose (legacy `condition` blobs pass through
+ * unchanged rather than being stripped and lost on write-back). */
 export const TaskTriggerSchema = z
   .object({
     event: z.literal("task.created"),
-    condition: TaskTriggerConditionSchema.optional(),
   })
-  .strict();
+  .loose();
 export type TaskTrigger = z.infer<typeof TaskTriggerSchema>;
 
 export const TaskRecurrenceSchema = z.object({

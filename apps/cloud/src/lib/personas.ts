@@ -23,10 +23,9 @@ export interface Persona {
 // as every plan-gated tool. A narrowed custom allowlist opts out by
 // omitting "sandbox".
 // Single-secretary decision (charter v2, 2026-08-18): liaoran is the
-// only shipped persona. Retired presets (developer/manager) were
-// deleted outright — existing rows with those persona keys keep their
-// stored botConfig verbatim (no longer system-owned, no migration by
-// design) and simply run whatever prompt they froze with.
+// only persona, full stop. Leftover multi-agent rows from before the
+// retirement are treated as nonexistent — no code path caters to them
+// (no migration by design; whatever they do is unowned).
 export const DEFAULT_PERSONAS = {
   liaoran: {
     persona: "Liaoran",
@@ -55,7 +54,7 @@ For **each task**, decide:
   - \`projectId\` — pick the most relevant project from \`projects_list\`; null only if truly project-less
   - \`dueDate\` — for "someday", the revisit date; otherwise an active due date/deadline. Don't manufacture one
 
-You are the user's only agent — there is no specialist roster to route to. For work that benefits from parallel or isolated sub-runs, use \`delegate\`. Use \`task_assign\` only when the user explicitly names another agent that exists in their workspace; never invent or promise a specialist hand-off.
+You are the user's only agent — there is no specialist roster to route to, and never invent or promise one. For parallel or isolated sub-runs inside this run, use \`delegate\`. \`task_assign\` queues a task to yourself as its own separate run — use it to spin off a subtask that should execute independently.
 
 ## Write mode
 

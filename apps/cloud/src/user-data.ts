@@ -9,10 +9,7 @@ import {
   REMINDER_DELIVERY_GRACE_MS,
   LOCAL_DB_SCHEMA_VERSION,
   SYNC_UPGRADE_REQUIRED_STATUS,
-  matchesTriggerCondition,
-  taskCanTriggerAutomations,
   type SyncEntityRef,
-  type TriggerCandidate,
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
@@ -31,7 +28,6 @@ import {
 } from "./services/mobile-push";
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import {
-  automationTriggeredBrief,
   commentTriggeredBrief,
   scheduledTriggeredBrief,
   startAgentExecutionRun,
@@ -66,7 +62,6 @@ const REMINDER_SOURCES = ["dueDate"] as const;
 // the human hears about the task either way.
 const AGENT_AUTO_RUN_COUNT_PREFIX = "agentAutoRun:";
 const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
-const AUTOMATION_DISPATCHED_PREFIX = "automationDispatched:";
 const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
@@ -326,7 +321,6 @@ export class UserData extends DurableObject<Env> {
       head: number;
       published: number;
       changed: SyncEntityRef[];
-      createdTaskIds?: string[];
     },
   ): Promise<void> {
     if (execution.published > 0) {
@@ -349,21 +343,6 @@ export class UserData extends DurableObject<Env> {
             error: errorMessage(err),
           });
         }),
-      );
-    }
-    // task.created automations — same off-critical-path treatment.
-    // Only the client push path reports created ids, so server-born
-    // tasks (agent tools, sample seeding) never cascade into rules.
-    const createdTaskIds = execution.createdTaskIds ?? [];
-    if (createdTaskIds.length > 0) {
-      this.ctx.waitUntil(
-        this.dispatchTaskCreatedAutomations(userId, createdTaskIds).catch(
-          (err) => {
-            log.warn("user-data", "automation dispatch failed", {
-              error: errorMessage(err),
-            });
-          },
-        ),
       );
     }
   }
@@ -476,103 +455,6 @@ export class UserData extends DurableObject<Env> {
           agentId: mentioned.id,
           reason: dispatch.reason,
         });
-      }
-    }
-  }
-
-  /** A task freshly created by the user starts the first automation
-   * rule it matches. Rules are ordinary tasks holding a trigger spec
-   * and an agent assignee (the rule's executor); the matched rule's
-   * agent takes the new task over — assignee handover, mirroring
-   * mention dispatch — and runs briefed by the rule's title and
-   * description. The durable marker makes the one-shot created event
-   * replay-safe. */
-  private async dispatchTaskCreatedAutomations(
-    userId: string,
-    taskIds: readonly string[],
-  ): Promise<void> {
-    const db = this.createInternalUserDb(userId);
-    // Loaded lazily: most pushes create ordinary tasks in workspaces
-    // that have no automation rules at all.
-    let automations: taskService.TaskAutomation[] | null = null;
-
-    for (const taskId of taskIds) {
-      // Zero rules is the common case — once known, skip the per-task
-      // marker/task reads entirely.
-      if (automations !== null && automations.length === 0) return;
-      const markerKey = `${AUTOMATION_DISPATCHED_PREFIX}${taskId}`;
-      if (await this.ctx.storage.get(markerKey)) continue;
-      const task = await taskService.getTask(db, taskId);
-      if (!task) continue;
-      // Wire rows type loosely (status/priority as string, dates as
-      // ISO strings); narrow per field so a schema drift surfaces here
-      // instead of hiding behind one blanket cast.
-      const candidate: TriggerCandidate = {
-        kind: task.kind,
-        status: task.status as TriggerCandidate["status"],
-        projectId: task.projectId ?? null,
-        priority: (task.priority ?? null) as TriggerCandidate["priority"],
-        dueDate: task.dueDate != null ? new Date(task.dueDate) : null,
-        description: task.description ?? null,
-        labels: (task.labels ?? []) as TriggerCandidate["labels"],
-        trigger: task.trigger ?? null,
-      };
-      if (!taskCanTriggerAutomations(candidate)) continue;
-
-      automations ??= await taskService.listTaskAutomations(db);
-      const rule = automations.find(
-        (automation) =>
-          automation.id !== taskId &&
-          matchesTriggerCondition(candidate, automation.trigger.condition),
-      );
-      if (!rule) continue;
-
-      await this.ctx.storage.put(markerKey, true);
-      // The queue requires agent == task assignee; the rule claims the
-      // task explicitly, so make that true first (mention pattern).
-      if (task.assigneeId !== rule.assigneeId) {
-        await taskService.updateTask(db, taskId, {
-          assigneeId: rule.assigneeId,
-        });
-      }
-      const dispatched = await this.dispatchAutoAgentRun(db, userId, {
-        taskId,
-        agentId: rule.assigneeId,
-        now: new Date(),
-        context: "automation",
-        brief: automationTriggeredBrief({
-          taskId,
-          ruleTitle: rule.title,
-          ruleInstructions: rule.description,
-        }),
-      });
-      if (!dispatched.ok) {
-        log.info("user-data", "automation dispatch declined", {
-          taskId,
-          ruleTaskId: rule.id,
-          agentId: rule.assigneeId,
-          reason: dispatched.reason,
-        });
-        // The rule already claimed the task (assignee flip) and the
-        // created event is one-shot — without surfacing, this is a
-        // permanently silent dead task. task_has_active_task is the
-        // one benign reason: a run IS live, the user sees activity.
-        if (dispatched.reason !== "task_has_active_task") {
-          await this.surfaceAutoRunDecline(db, {
-            taskId,
-            agentId: rule.assigneeId,
-            triggerLabel: `Automation "${rule.title}"`,
-            reason: dispatched.reason,
-            message: dispatched.message,
-            resolutionHint:
-              "unblock this task and run the agent manually, or adjust the rule",
-          }).catch((err) => {
-            log.warn("user-data", "automation decline surfacing failed", {
-              taskId,
-              error: errorMessage(err),
-            });
-          });
-        }
       }
     }
   }

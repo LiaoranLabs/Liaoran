@@ -159,11 +159,27 @@ agentsRouter.post("/:agentId/run", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
     const body = await c.req
-      .json<{ taskId?: string; triggerCommentId?: string }>()
-      .catch(() => ({}) as { taskId?: string; triggerCommentId?: string });
+      .json<{ taskId?: string; triggerCommentId?: string; mode?: string }>()
+      .catch(
+        () =>
+          ({}) as { taskId?: string; triggerCommentId?: string; mode?: string },
+      );
     const taskId = body.taskId;
     if (!taskId) {
       return c.json({ error: "taskId is required" }, 400);
+    }
+
+    // Hand-over: the one-button flow's "run now". The client patches
+    // assigneeId optimistically through local-first sync, but that
+    // push races this dispatch — so the route writes the assignee
+    // authoritatively first (same claim-then-dispatch shape as the
+    // mention hand-over in user-data.ts) and the ownership gate then
+    // passes on the server row, not on sync timing.
+    if (body.mode === "handover") {
+      const updated = await taskService.updateTask(db, taskId, {
+        assigneeId: agentId,
+      });
+      if (!updated) return c.json({ error: "Task not found" }, 404);
     }
     const triggerCommentId =
       typeof body.triggerCommentId === "string" && body.triggerCommentId

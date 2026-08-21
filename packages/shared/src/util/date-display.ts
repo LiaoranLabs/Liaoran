@@ -71,3 +71,26 @@ export function formatDateFieldValue(
   void now;
   return isEndOfDay(d) ? formatLocalDate(d) : formatLocalDateTime(d);
 }
+
+const RELATIVE_FORMATTERS = new Map<string, Intl.RelativeTimeFormat>();
+
+/** Locale-aware relative time, both directions ("in 3 hours" /
+ * "3小时前"). Unit auto-scales: minutes under an hour, hours under a
+ * day, days beyond. One formatter per locale, cached. */
+export function formatRelativeTime(
+  target: Date | string | number,
+  locale: string,
+): string {
+  let rtf = RELATIVE_FORMATTERS.get(locale);
+  if (!rtf) {
+    rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+    RELATIVE_FORMATTERS.set(locale, rtf);
+  }
+  const diffMs = new Date(target).getTime() - Date.now();
+  const abs = Math.abs(diffMs);
+  if (abs < 3_600_000) return rtf.format(Math.round(diffMs / 60_000), "minute");
+  if (abs < 86_400_000) {
+    return rtf.format(Math.round(diffMs / 3_600_000), "hour");
+  }
+  return rtf.format(Math.round(diffMs / 86_400_000), "day");
+}

@@ -29,10 +29,13 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
+import {
+  findSecretaryAgent,
+  getAgentDisplayName,
+} from "@liaoran/shared/agent/display-name";
 import { useAgents } from "../lib/use-agents";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
-import { AssigneePickerSheet } from "./assignee-picker-sheet";
 import { BottomSheet } from "./bottom-sheet";
 import { DateSheet } from "./date-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
@@ -120,6 +123,10 @@ export interface TaskMetaRowsProps {
   dueDate: Date | null;
   onDueDateChange: (next: Date | null) => void;
   duePlaceholder?: string;
+  /** Task detail can control the existing date sheet so the agent
+   * action menu can open it after its own Modal dismisses. */
+  dueSheetOpen?: boolean;
+  onDueSheetOpenChange?: (open: boolean) => void;
 
   /** Full recurrence so custom intervals (agent-set) display; edits
    * from the picker still commit one of the preset rules. */
@@ -136,6 +143,9 @@ export interface TaskMetaRowsProps {
   /** Assignee row appears only when both are supplied. */
   assigneeId?: string | null;
   onAssigneeChange?: (next: string | null) => void;
+  /** Task detail uses the web-parity agent action sheet instead of
+   * mutating assignee directly. Capture leaves this unset. */
+  onAssigneePress?: () => void;
 
   /** Extra task-scope action chips rendered alongside the primary meta chips. */
   extraChips?: ReactNode;
@@ -258,6 +268,8 @@ export function TaskMetaRows({
   dueDate,
   onDueDateChange,
   duePlaceholder,
+  dueSheetOpen,
+  onDueSheetOpenChange,
   recurrence,
   onRecurrenceChange,
   supportsRecurrence = true,
@@ -267,27 +279,49 @@ export function TaskMetaRows({
   onLabelNamesChange,
   assigneeId,
   onAssigneeChange,
+  onAssigneePress,
   extraChips,
   toolbarExtras,
   splitLabelContextRow,
   chipLayout = "flow",
 }: TaskMetaRowsProps) {
   const { t, locale } = useI18n();
-  const [dateOpen, setDateOpen] = useState(false);
+  const [internalDateOpen, setInternalDateOpen] = useState(false);
+  const dateOpen = dueSheetOpen ?? internalDateOpen;
+  function setDateOpen(open: boolean) {
+    if (dueSheetOpen === undefined) setInternalDateOpen(open);
+    onDueSheetOpenChange?.(open);
+  }
   const [priorityOpen, setPriorityOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
   const [sectionOpen, setSectionOpen] = useState(false);
   const [energyOpen, setEnergyOpen] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
-  const [assigneeOpen, setAssigneeOpen] = useState(false);
 
   const showAssignee = onAssigneeChange != null;
   const { data: agents } = useAgents();
+  const secretary = findSecretaryAgent(agents ?? []);
+  const secretaryName = secretary
+    ? getAgentDisplayName(secretary, t("brand.agentName"))
+    : null;
   const assigneeName = useMemo(() => {
     if (!showAssignee || assigneeId == null) return null;
-    return agents?.find((a) => a.id === assigneeId)?.name ?? "—";
-  }, [showAssignee, assigneeId, agents]);
+    const assignee = agents?.find((a) => a.id === assigneeId);
+    return assignee
+      ? getAgentDisplayName(assignee, t("brand.agentName"))
+      : "—";
+  }, [showAssignee, assigneeId, agents, t]);
+
+  function handleAssigneePress() {
+    if (onAssigneePress) {
+      onAssigneePress();
+      return;
+    }
+    onAssigneeChange?.(
+      assigneeId != null ? null : (secretary?.id ?? null),
+    );
+  }
 
   // Live data for the chip-row name + color lookups:
   //   • projects: name resolution for the bound projectId (include
@@ -471,13 +505,18 @@ export function TaskMetaRows({
       onClear={() => onSectionChange(null)}
     />
   );
+  // Task detail routes this press into the same action menu as web.
+  // Capture has no persisted task to run yet, so it retains the local
+  // form toggle fallback.
   const assigneeChipNode = (
     <MetaChip
       icon={Bot}
       label={assigneeName ?? "—"}
-      onPress={() => setAssigneeOpen(true)}
+      onPress={handleAssigneePress}
       onClear={
-        onAssigneeChange ? () => onAssigneeChange(null) : undefined
+        !onAssigneePress && onAssigneeChange
+          ? () => onAssigneeChange(null)
+          : undefined
       }
     />
   );
@@ -535,14 +574,6 @@ export function TaskMetaRows({
         onCommit={onContextsChange}
         onClose={() => setContextOpen(false)}
       />
-      {showAssignee && (
-        <AssigneePickerSheet
-          open={assigneeOpen}
-          selectedAgentId={assigneeId ?? null}
-          onSelect={(id) => onAssigneeChange?.(id)}
-          onClose={() => setAssigneeOpen(false)}
-        />
-      )}
     </>
   );
 
@@ -635,14 +666,13 @@ export function TaskMetaRows({
               />
             )}
             {toolbarExtras}
-            {showAssignee && assigneeId == null && (
+            {showAssignee && assigneeId == null && secretary && (
               <MetaToolbarButton
                 icon={Bot}
-                label={t("mobile.sheet.assignee")}
-                onPress={() => setAssigneeOpen(true)}
+                label={secretaryName ?? secretary.name}
+                onPress={handleAssigneePress}
               />
             )}
-
           </View>
         </View>
 

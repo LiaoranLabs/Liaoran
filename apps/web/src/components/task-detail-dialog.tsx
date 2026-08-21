@@ -1,6 +1,5 @@
 import {
   findActiveAgentRun,
-  formatRecurrenceLabel,
   formatLocalDateTime,
   resolveCommentComposerWake,
   type Task,
@@ -14,9 +13,13 @@ import {
 import {
   getAgentDisplayName,
   localizeDefaultAgentName,
+  findSecretaryAgent,
+  isLiaoranOwned,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
+import { formatRelativeTime } from "@liaoran/shared/util/date-display";
+import { NextRunCountdown } from "@/components/task/next-run-countdown";
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
@@ -36,7 +39,6 @@ import {
   Minus,
   Pencil,
   Plus,
-  RotateCw,
   Send,
   Terminal,
   Upload,
@@ -87,6 +89,7 @@ import {
   useAgentTasks,
   useAgents,
   useRunAgent,
+  useStopAgentTask,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
 import { useAutoAckTaskOnMount } from "@/hooks/use-agent-review";
@@ -127,7 +130,6 @@ import {
   resolveAttachmentImagePreviewPath,
 } from "@liaoran/shared/files/task-attachment-preview";
 
-
 function interp(
   template: string,
   vars: Record<string, string | number>,
@@ -135,17 +137,6 @@ function interp(
   return template.replace(/\{(\w+)\}/g, (_, k) =>
     k in vars ? String(vars[k]) : `{${k}}`,
   );
-}
-
-function relativeTime(date: Date): string {
-  const diffMs = Date.now() - date.getTime();
-  const minutes = Math.round(diffMs / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  return `${days}d ago`;
 }
 
 function formatCommentTimestamp(value: string): string {
@@ -267,6 +258,9 @@ function TaskDetailBody({
   const uploadAttachments = useUploadTaskAttachments();
   const ackTaskId = task && isAwaitingReviewTask(task) ? task.id : null;
   useAutoAckTaskOnMount(ackTaskId);
+  // 定时执行 reuses the meta grid's own date field: the cluster bumps
+  // this signal and DateField opens itself — same mechanism as mobile.
+  const [openDueSignal, setOpenDueSignal] = useState(0);
 
   if (isLoading || !task) {
     return (
@@ -322,13 +316,16 @@ function TaskDetailBody({
             <TaskTitleField task={task} onSave={(title) => patch({ title })} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-            <TaskAgentCluster task={task} patch={patch} />
+            <TaskAgentCluster
+              task={task}
+              patch={patch}
+              onSchedule={() => setOpenDueSignal((n) => n + 1)}
+            />
           </div>
         </div>
       </div>
 
       <TaskStateRow task={task} patch={patch} onClose={onClose} />
-      <TaskAutomationLine task={task} />
       <BlockerBanner task={task} patch={patch} />
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -352,7 +349,7 @@ function TaskDetailBody({
         <aside className="min-h-0 overflow-y-auto border-t border-border bg-background/50 px-5 py-5 lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0 xl:w-96">
           <div className="flex flex-col gap-5">
             <SidebarSection title={t("task.detail.organize")}>
-              <TaskMetaGrid task={task} patch={patch} />
+              <TaskMetaGrid task={task} patch={patch} openDueSignal={openDueSignal} />
             </SidebarSection>
             <SidebarSection title={t("task.detail.contexts")}>
               <TaskLabelsEditor
@@ -579,12 +576,15 @@ function TaskDescriptionField({
 function TaskMetaGrid({
   task,
   patch,
+  openDueSignal,
 }: {
   task: Task;
   patch: (body: Partial<Task>) => void;
+  openDueSignal: number;
 }) {
   const { data: projects = [] } = useProjects();
   const { data: sections = [] } = useSections(task.projectId ?? null);
+  const { data: metaAgents = [] } = useAgents();
   const createProject = useCreateProject();
   const createSection = useCreateSection();
 
@@ -610,6 +610,9 @@ function TaskMetaGrid({
 
   const isSomeday = task.status === "someday";
   const dateFieldValue = task.dueDate ?? null;
+  // Owner-based relabel: the same dueDateTime reads "next run" once
+  // Liaoran owns the task (its due-time wakes the agent, not the human).
+  const liaoranOwnsDate = isLiaoranOwned(task.assigneeId, metaAgents);
 
   function patchDateField(date: Date | null) {
     patch({
@@ -647,7 +650,14 @@ function TaskMetaGrid({
       />
       <div className="col-span-2">
         <DateField
-          labelKey={isSomeday ? "task.detail.reviewLater" : "task.detail.dueDate"}
+          openSignal={openDueSignal}
+          labelKey={
+            liaoranOwnsDate
+              ? "task.detail.nextRunAt"
+              : isSomeday
+                ? "task.detail.reviewLater"
+                : "task.detail.dueDate"
+          }
           value={dateFieldValue}
           onChange={patchDateField}
           recurrence={isSomeday ? null : (task.recurrence ?? null)}
@@ -655,6 +665,7 @@ function TaskMetaGrid({
             isSomeday ? undefined : (next) => patch({ recurrence: next })
           }
         />
+        <TaskAutomationLine task={task} liaoranOwned={liaoranOwnsDate} />
       </div>
       <MetaSelect
         labelKey="task.detail.priority"
@@ -688,9 +699,8 @@ function TaskMetaGrid({
   );
 }
 
-
 function TaskCommentsThread({ task }: { task: Task }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const taskId = task.id;
   const { data: comments = [] } = useComments(taskId);
   const { data: agents = [] } = useAgents();
@@ -868,7 +878,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
                     <Terminal className="h-3 w-3" />
                   )}
                   <span>{item.label}</span>
-                  <span>· {relativeTime(new Date(item.ts))}</span>
+                  <span>· {formatRelativeTime(item.ts, locale)}</span>
                 </button>
               );
             }
@@ -1003,7 +1013,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
   );
 }
 
-
 function basename(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx >= 0 ? path.slice(idx + 1) : path;
@@ -1076,7 +1085,7 @@ function TaskAttachmentsSection({
   onUploadFiles: (files: FileList | File[]) => void;
   uploadPending: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // Hooks must run unconditionally — the empty-state early return
   // happens AFTER all hooks are read so React's hook order stays
   // stable across renders.
@@ -1237,7 +1246,7 @@ function TaskAttachmentsSection({
                     <span className="block truncate text-[11px] text-muted-foreground">
                       {byline}
                       {att.createdAt
-                        ? ` · ${relativeTime(new Date(att.createdAt))}`
+                        ? ` · ${formatRelativeTime(att.createdAt, locale)}`
                         : ""}
                     </span>
                   </span>
@@ -1287,9 +1296,12 @@ function focusTaskComposer() {
 function TaskAgentCluster({
   task,
   patch,
+  onSchedule,
 }: {
   task: Task;
   patch: (body: Partial<Task>) => void;
+  /** 定时执行: after assigning, open the meta grid's own due picker. */
+  onSchedule: () => void;
 }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
@@ -1297,35 +1309,28 @@ function TaskAgentCluster({
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerFilter, setPickerFilter] = useState("");
+  const stop = useStopAgentTask();
 
+  // Binary owner model: a bot assignee means Liaoran owns the task
+  // (an automation); anything else — null or a legacy human row —
+  // reads as "me". The secretary is the one hand-off target.
   const assignee = agents.find((a) => a.id === task.assigneeId);
+  const secretary = findSecretaryAgent(agents);
+  const liaoranOwned = isLiaoranOwned(task.assigneeId, agents);
   // "Active" = anything not in a terminal state. Discussion/approval
   // wait on user input, which is still "the agent has this task open"
   // from the human's perspective — and they hold the single active-run
   // slot, so showing a dispatch CTA during them invites a bounce.
   const activeRun = findActiveAgentRun(agentTasks);
   const indicator = activeRun ? agentRunIndicator(activeRun.status) : null;
-  const displayName = assignee
-    ? getAgentDisplayName(assignee, t("brand.agentName"))
-    : null;
+  const brandName = t("brand.agentName");
+  const buttonName = getAgentDisplayName(assignee ?? secretary, brandName);
   const isBound = !!(
     assignee?.botConfig?.provider && assignee?.botConfig?.model
   );
-  const filteredAgents = agents.filter((a) =>
-    a.name.toLowerCase().includes(pickerFilter.trim().toLowerCase()),
-  );
-
-  function setAssignee(id: string | null) {
-    patch({ assigneeId: id });
-    setPickerOpen(false);
-    setPickerFilter("");
-  }
-
-  function handleRun() {
-    if (!assignee) return;
+  function dispatchRun(agentId: string, mode?: "handover") {
     run.mutate(
-      { agentId: assignee.id, taskId: task.id },
+      { agentId, taskId: task.id, mode },
       {
         onSuccess: (res) => {
           if (res?.id) openAgentTerminal(res.id);
@@ -1335,60 +1340,109 @@ function TaskAgentCluster({
     );
   }
 
+  function handleRun() {
+    if (assignee) dispatchRun(assignee.id);
+  }
+
+  /** The one Liaoran entry point: run now, or schedule. Both assign;
+   * the local patch is the optimistic mirror — the route claims the
+   * assignee authoritatively (mode "handover") so the ownership gate
+   * never races the sync push. */
+  function handOverNow() {
+    if (!secretary) return;
+    patch({ assigneeId: secretary.id });
+    setPickerOpen(false);
+    dispatchRun(secretary.id, "handover");
+  }
+
+  function handOverSchedule() {
+    if (!secretary) return;
+    patch({ assigneeId: secretary.id });
+    setPickerOpen(false);
+    onSchedule();
+  }
+
+  /** Take back a Liaoran-owned task. The one confirmed action in the
+   * owner UX: stopping a live run must be deliberate. */
+  function takeBack() {
+    if (activeRun) {
+      if (!window.confirm(t("task.owner.takeBackConfirm"))) return;
+      stop.mutate({ agentTaskId: activeRun.id, taskId: task.id });
+    }
+    patch({ assigneeId: null });
+    setPickerOpen(false);
+  }
+
+  // dispatchUnbound carries no placeholders — the old interp() call
+  // was a leftover from the deleted "Send to {name}" tooltip.
   const blockedReason =
-    assignee && !isBound
-      ? interp(t("task.detail.liaoran.dispatchUnbound"), {
-          name: displayName ?? assignee.name,
-        })
-      : null;
+    liaoranOwned && !isBound ? t("task.detail.liaoran.dispatchUnbound") : null;
 
   return (
     <div className="flex items-center gap-1.5">
+      {liaoranOwned && task.dueDate && !activeRun && (
+        <NextRunCountdown due={task.dueDate} />
+      )}
       <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
         <PopoverTrigger
           render={
             <button
               type="button"
-              aria-label={displayName ?? t("task.detail.agent.assign")}
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition",
-                assignee
-                  ? "border-border bg-background text-foreground hover:bg-accent/40"
+                // Owner state must read at a glance: primary fill when
+                // Liaoran is responsible, dashed grey when it's mine.
+                liaoranOwned
+                  ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
                   : "border-dashed border-border bg-transparent text-muted-foreground hover:bg-accent/30",
               )}
             />
           }
         >
           <Bot className="h-3.5 w-3.5" />
-          <span>{displayName ?? t("task.detail.agent.assign")}</span>
+          <span>{buttonName}</span>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-64 p-2">
-          <Input
-            autoFocus
-            value={pickerFilter}
-            onChange={(e) => setPickerFilter(e.target.value)}
-            placeholder={t("task.detail.assignee")}
-            className="mb-2 h-8 text-sm"
-          />
-          <button
-            type="button"
-            onClick={() => setAssignee(null)}
-            className="w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent/40"
-          >
-            {t("task.detail.none")}
-          </button>
-          {filteredAgents.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => setAssignee(a.id)}
-              className={`w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent/40 ${
-                a.id === task.assigneeId ? "text-primary" : "text-foreground"
-              }`}
-            >
-              {a.name}
-            </button>
-          ))}
+        <PopoverContent align="end" className="w-72 p-2">
+          {liaoranOwned ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerOpen(false);
+                  handleRun();
+                }}
+                disabled={!!blockedReason || run.isPending}
+                title={blockedReason ?? undefined}
+                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {interp(t("task.detail.agent.run"), { name: buttonName })}
+              </button>
+              <button
+                type="button"
+                onClick={takeBack}
+                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
+              >
+                {t("task.owner.takeBack")}
+              </button>
+            </>
+          ) : secretary ? (
+            <>
+              <button
+                type="button"
+                onClick={handOverNow}
+                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
+              >
+                {interp(t("task.detail.agent.run"), { name: buttonName })}
+              </button>
+              <button
+                type="button"
+                onClick={handOverSchedule}
+                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
+              >
+                {t("task.owner.menuSchedule")}
+              </button>
+            </>
+          ) : null}
         </PopoverContent>
       </Popover>
       {activeRun && indicator ? (
@@ -1405,73 +1459,58 @@ function TaskAgentCluster({
           <RunIndicatorIcon indicator={indicator} className="h-3 w-3" />
           <span>{t(indicator.labelKey)}</span>
         </button>
-      ) : assignee?.botConfig ? (
-        <button
-          type="button"
-          onClick={handleRun}
-          disabled={!!blockedReason || run.isPending}
-          title={
-            blockedReason ??
-            interp(t("task.detail.liaoran.dispatchTo"), {
-              name: displayName ?? assignee.name,
-            })
-          }
-          className="inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {run.isPending ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <Send className="h-3 w-3" />
-          )}
-          <span>{t("task.detail.agent.run")}</span>
-        </button>
       ) : null}
     </div>
   );
 }
 
-/**
- * Slim automation strip for agent-assigned scheduled tasks — the task
- * is a job now, so answer the job questions: cadence, next run, last
- * outcome. Renders nothing for unscheduled or human tasks.
- */
-function TaskAutomationLine({ task }: { task: Task }) {
-  const { t } = useI18n();
-  const { data: agents = [] } = useAgents();
+/** Last-run outcome (and the explicit no-next-run state) under the
+ * next-run field — everything else the field itself already shows. */
+function TaskAutomationLine({
+  task,
+  liaoranOwned,
+}: {
+  task: Task;
+  liaoranOwned: boolean;
+}) {
+  const { t, locale } = useI18n();
   const { data: agentTasks = [] } = useAgentTasks(task.id);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
-  const assignee = agents.find((a) => a.id === task.assigneeId);
-  if (!assignee?.botConfig || !task.dueDate) return null;
+  if (!liaoranOwned) return null;
 
+  // A Liaoran-owned task must always show a definite scheduling state:
+  // either the next run, or an explicit "nothing scheduled" line —
+  // never an ambiguous blank (charter: no vague "keeping an eye on it").
+  if (!task.dueDate) {
+    return (
+      <div className="mt-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        {t("task.owner.unscheduled")}
+      </div>
+    );
+  }
+
+  // The DateField right above already shows the next time and the
+  // recurrence pill — repeating them here was pure noise. The only
+  // information the field can't carry is the last run's outcome.
   const lastRun = lastFinishedRun(agentTasks);
-  const recurrenceLabel = task.recurrence
-    ? formatRecurrenceLabel(task.recurrence, t)
-    : null;
+  if (!lastRun) return null;
 
   return (
-    <div className="mx-6 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <span className="inline-flex items-center gap-1.5">
-        <RotateCw className="size-3" />
-        {recurrenceLabel ? `${recurrenceLabel} · ` : ""}
-        {t("task.detail.agent.nextRun")}{" "}
-        {formatLocalDateTime(new Date(task.dueDate))}
-      </span>
-      {lastRun && (
-        <button
-          type="button"
-          onClick={() => openAgentTerminal(lastRun.id)}
-          className="inline-flex items-center gap-1 hover:text-foreground"
-        >
-          {t("task.detail.agent.lastRun")}
-          {lastRun.status === "completed" ? (
-            <CheckCircle2 className="size-3 text-success-solid" />
-          ) : (
-            <XCircle className="size-3 text-destructive" />
-          )}
-          {relativeTime(new Date(lastRun.completedAt!))}
-        </button>
-      )}
+    <div className="mt-1.5 text-xs text-muted-foreground">
+      <button
+        type="button"
+        onClick={() => openAgentTerminal(lastRun.id)}
+        className="inline-flex items-center gap-1 hover:text-foreground"
+      >
+        {t("task.detail.agent.lastRun")}
+        {lastRun.status === "completed" ? (
+          <CheckCircle2 className="size-3 text-success-solid" />
+        ) : (
+          <XCircle className="size-3 text-destructive" />
+        )}
+        {formatRelativeTime(lastRun.completedAt!, locale)}
+      </button>
     </div>
   );
 }

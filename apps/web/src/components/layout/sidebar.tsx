@@ -22,7 +22,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortProjectsByOrder } from "@liaoran/shared";
-import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
+import {
+  findSecretaryAgent,
+  getAgentDisplayName,
+} from "@liaoran/shared/agent/display-name";
 import {
   Link,
   useLocation,
@@ -377,6 +380,7 @@ export function Sidebar() {
   const [createOpen, setCreateOpen] = useState(false);
   const { data: agents = [] } = useAgents();
   const { data: workingAgentIds } = useWorkingAgentIds();
+  const secretary = findSecretaryAgent(agents);
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
   const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -624,22 +628,18 @@ export function Sidebar() {
             </div>
           </div>
 
-          <div className="mb-3">
-            <span className="mb-1 block px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              <Bot className="mr-1 inline h-3 w-3 align-[-2px]" />
-              {t("sidebar.agents")}
-            </span>
-            <div className="space-y-0.5">
-              {agents.map((agent) => (
-                <AgentRow
-                  key={agent.id}
-                  agent={agent}
-                  active={pathname === `/agent/${agent.id}`}
-                  working={workingAgentIds?.has(agent.id) ?? false}
-                />
-              ))}
+          {/* Single-secretary: one fixed row for liaoran, no roster
+              section. Leftover multi-agent rows are treated as
+              nonexistent and never rendered here. */}
+          {secretary && (
+            <div className="mb-3">
+              <AgentRow
+                agent={secretary}
+                active={pathname === `/agent/${secretary.id}`}
+                working={workingAgentIds?.has(secretary.id) ?? false}
+              />
             </div>
-          </div>
+          )}
 
         </div>
       </ScrollArea>

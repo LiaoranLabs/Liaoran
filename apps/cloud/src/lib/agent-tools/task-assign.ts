@@ -1,5 +1,7 @@
 /**
- * task_assign — assign a task to a public agent and queue it for execution.
+ * task_assign — assign a task to the calling agent and queue it for
+ * execution as its own run. Single-secretary era: there is no one else
+ * to assign to, so the tool takes no agent id at all.
  */
 import {
   toolOk,
@@ -9,7 +11,6 @@ import {
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
-import * as agentService from "../../services/agent";
 import * as taskService from "../../services/task";
 import * as taskWorkflowService from "../../services/task-workflow";
 import type { ToolDeps } from "./types";
@@ -17,10 +18,6 @@ import type { ToolDeps } from "./types";
 const Parameters = Type.Object({
   taskId: Type.String({
     description: "Task UUID to assign — typically a subtask you just created.",
-  }),
-  agentId: Type.String({
-    description:
-      "Public agent (bot user) UUID to assign and dispatch. Normally this is yourself; only pass another id when the user explicitly named an agent that exists in their workspace.",
   }),
   triggerComment: Type.Optional(
     Type.String({
@@ -33,7 +30,7 @@ const Parameters = Type.Object({
 export function createTaskAssignTool(deps: ToolDeps) {
   return tool({
     description:
-      "Assign a task to a public agent and queue it for execution. Use to dispatch independent subtasks to specialized agents.",
+      "Assign a task to yourself and queue it for execution as its own run. Use it to spin off a (sub)task you want executed separately from this run.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const task = (await taskService.getTask(deps.db, args.taskId)) as
@@ -49,26 +46,21 @@ export function createTaskAssignTool(deps: ToolDeps) {
         );
       }
 
-      const agent = await agentService.getAgentUser(deps.db, args.agentId);
-      if (!agent) {
-        return toolErr(
-          "not_public_agent",
-          `Refusing to dispatch: ${args.agentId} is not a runnable agent in this workspace. Assign to yourself, or ask the user via task_comment.`,
-        );
-      }
+      // Always self: the calling agent is by definition runnable.
+      const agentId = deps.agentId;
 
-      if (task.assigneeId !== args.agentId) {
+      if (task.assigneeId !== agentId) {
         await taskService.updateTask(
           deps.db,
           args.taskId,
-          { assigneeId: args.agentId },
+          { assigneeId: agentId },
           { actor: "agent", agentTaskId: deps.agentTaskId },
         );
       }
 
       const result = await taskWorkflowService.queueAgentTaskForTask(deps.db, {
         taskId: args.taskId,
-        agentId: args.agentId,
+        agentId,
       });
 
       if (!result.ok) {
@@ -82,7 +74,7 @@ export function createTaskAssignTool(deps: ToolDeps) {
       const payload: TaskAssignResult = {
         kind: "task_assign",
         taskId: args.taskId,
-        agentId: args.agentId,
+        agentId,
         agentTaskId: result.taskId,
       };
       return toolOk(payload);

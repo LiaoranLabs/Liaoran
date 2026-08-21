@@ -49,3 +49,24 @@ export function getAgentRunDisplayName(
   }
   return fallback;
 }
+
+/** Resolves the workspace's single secretary agent: the seeded
+ * `liaoran` persona, else the first bot row. */
+export function findSecretaryAgent<
+  A extends { botConfig?: { persona?: string } | null },
+>(agents: readonly A[]): A | undefined {
+  return (
+    agents.find((agent) => agent.botConfig?.persona === LIAORAN_PERSONA) ??
+    agents.find((agent) => agent.botConfig != null)
+  );
+}
+
+/** The binary owner model's one predicate: a bot assignee means
+ * Liaoran owns the task (it's an automation); null and legacy human
+ * rows both read as "mine". */
+export function isLiaoranOwned<
+  A extends { id: string; botConfig?: object | null },
+>(assigneeId: string | null | undefined, agents: readonly A[]): boolean {
+  if (!assigneeId) return false;
+  return agents.find((agent) => agent.id === assigneeId)?.botConfig != null;
+}

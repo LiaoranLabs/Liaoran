@@ -1,4 +1,5 @@
 import type { Task, TaskRecurrence } from "@liaoran/shared";
+import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   LoaderCircle,
@@ -15,6 +16,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { useAgents } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import type { TranslationKey } from "@/locales/schema";
@@ -103,8 +105,11 @@ export function TaskStateRow({
    * header cluster; this slot hosts secondary agent actions). */
 }) {
   const { t, locale } = useI18n();
+  const { data: stateAgents = [] } = useAgents();
   const del = useDeleteTask();
-  const variant = getTaskPillVariant(task);
+  const variant = getTaskPillVariant(task, {
+    agentOwned: isLiaoranOwned(task.assigneeId, stateAgents),
+  });
   const Icon = PILL_ICON[variant];
   const isDone = task.status === "done";
   const isArchived = task.status === "archived";

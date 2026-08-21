@@ -138,14 +138,19 @@ export function useRunAgent() {
       agentId,
       taskId,
       triggerCommentId,
+      mode,
     }: {
       agentId: string;
       taskId: string;
       triggerCommentId?: string;
+      /** "handover": the route claims the assignee server-side before
+       * queueing, so the ownership gate can't race the sync push. */
+      mode?: "handover";
     }) =>
       api.post<{ id: string }>(`/agents/${agentId}/run`, {
         taskId,
         ...(triggerCommentId ? { triggerCommentId } : {}),
+        ...(mode ? { mode } : {}),
       }),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });

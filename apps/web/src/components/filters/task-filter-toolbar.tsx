@@ -1,3 +1,8 @@
+import {
+  findSecretaryAgent,
+  getAgentDisplayName,
+} from "@liaoran/shared/agent/display-name";
+import { useAgents } from "@/hooks/use-agents";
 import { FILTER_NONE_ID, type TaskStatus } from "@liaoran/shared";
 import {
   Archive,
@@ -14,13 +19,13 @@ import {
   Play,
   Search,
   Tag,
-  UserX,
   X,
   XCircle,
   Zap,
   type LucideIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { PRIORITY_DISPLAY } from "@/lib/task-meta-display";
@@ -125,7 +130,6 @@ export function TaskFilterToolbar({
     setEnergyLevels,
     setLabels,
     setContexts,
-    agents,
     isFiltered,
     clearAll,
   } = filters;
@@ -166,23 +170,10 @@ export function TaskFilterToolbar({
       ),
     [user.projectIds, projectsById, t],
   );
-  const agentsById = useMemo(() => {
-    const m = new Map<string, { id: string; name: string }>();
-    for (const a of agents) m.set(a.id, a);
-    return m;
-  }, [agents]);
-  const agentSummary = useMemo(
-    () =>
-      summarizeSelection(
-        t("filters.agentAll"),
-        user.assigneeIds.map((id) =>
-          id === FILTER_NONE_ID
-            ? t("filters.agentNone")
-            : agentsById.get(id)?.name ?? id,
-        ),
-      ),
-    [user.assigneeIds, agentsById, t],
-  );
+  const { data: fullAgents = [] } = useAgents();
+  const secretary = findSecretaryAgent(fullAgents);
+  const liaoranFilterOn =
+    !!secretary && user.assigneeIds.includes(secretary.id);
 
   const statusOptions = useMemo<MultiCheckOption<TaskStatus>[]>(
     () =>
@@ -221,19 +212,6 @@ export function TaskFilterToolbar({
         icon: Zap,
       })),
     [t],
-  );
-
-  const agentOptions = useMemo<MultiCheckOption<string>[]>(
-    () => [
-      {
-        value: FILTER_NONE_ID,
-        label: t("filters.agentNone"),
-        icon: UserX,
-        muted: true,
-      },
-      ...agents.map((a) => ({ value: a.id, label: a.name, icon: Bot })),
-    ],
-    [agents, t],
   );
 
   const projectOptions = useMemo<MultiCheckOption<string>[]>(
@@ -376,16 +354,25 @@ export function TaskFilterToolbar({
           onClear={() => setEnergyLevels([])}
         />
       )}
-      {!hidden.has("assignee") && agents.length > 0 && (
-        <MultiCheckFilter
-          title={t("filters.section.agent")}
-          summary={agentSummary}
-          emptyLabel={t("filters.agentAll")}
-          options={agentOptions}
-          selected={user.assigneeIds}
-          onToggle={(v) => setAssigneeIds(toggleSelected(user.assigneeIds, v))}
-          onClear={() => setAssigneeIds([])}
-        />
+      {!hidden.has("assignee") && secretary && (
+        // Binary axis — is the agent involved or not — so a checkbox-
+        // style toggle, not a select. On = only Liaoran-owned tasks.
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-pressed={liaoranFilterOn}
+          onClick={() =>
+            setAssigneeIds(liaoranFilterOn ? [] : [secretary.id])
+          }
+          className={cn(
+            "h-8 gap-1.5 px-2.5 text-xs",
+            liaoranFilterOn && "border-primary/40 bg-primary/10 text-foreground",
+          )}
+        >
+          <Bot className="h-3.5 w-3.5" />
+          {getAgentDisplayName(secretary, t("brand.agentName"))}
+        </Button>
       )}
       {isFiltered && (
         <button

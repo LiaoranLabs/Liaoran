@@ -15,13 +15,18 @@ export type TaskPillVariant = TaskStateValue | "in_progress" | "blocked";
 
 /**
  * Collapses raw status + dueDate into the canonical state value the
- * detail UI displays. `scheduled` is derived (status: next + dueDate),
- * not a real DB status.
+ * detail UI displays. `scheduled` is derived (status: next + dueDate
+ * + Liaoran owns it — the due time will WAKE THE AGENT), not a real
+ * DB status. A human-owned task with a due date is just a task with a
+ * deadline and keeps its plain status.
  */
-export function getTaskStateValue(task: {
-  status: TaskStatus;
-  dueDate?: unknown;
-}): TaskStateValue {
+export function getTaskStateValue(
+  task: {
+    status: TaskStatus;
+    dueDate?: unknown;
+  },
+  options: { agentOwned?: boolean } = {},
+): TaskStateValue {
   if (
     task.status === "waiting" ||
     task.status === "someday" ||
@@ -31,7 +36,9 @@ export function getTaskStateValue(task: {
   ) {
     return task.status;
   }
-  if (task.status === "next" && task.dueDate) return "scheduled";
+  if (task.status === "next" && task.dueDate && options.agentOwned) {
+    return "scheduled";
+  }
   if (task.status === "inbox") return "inbox";
   return "next";
 }
@@ -40,13 +47,16 @@ export function getTaskStateValue(task: {
  * Like getTaskStateValue but surfaces the two raw statuses that the
  * detail pill treats specially (in_progress, blocked).
  */
-export function getTaskPillVariant(task: {
-  status: TaskStatus;
-  dueDate?: unknown;
-}): TaskPillVariant {
+export function getTaskPillVariant(
+  task: {
+    status: TaskStatus;
+    dueDate?: unknown;
+  },
+  options: { agentOwned?: boolean } = {},
+): TaskPillVariant {
   if (task.status === "in_progress") return "in_progress";
   if (task.status === "blocked") return "blocked";
-  return getTaskStateValue(task);
+  return getTaskStateValue(task, options);
 }
 
 /**
