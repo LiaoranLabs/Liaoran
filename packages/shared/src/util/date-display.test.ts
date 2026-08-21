@@ -11,6 +11,26 @@ import {
 
 const NOW = new Date(2026, 4, 29, 8, 0);
 
+/** Runs `fn` with the named Intl formatters removed, then restores them. */
+function withoutIntlFormatters(
+  names: Array<"RelativeTimeFormat" | "DateTimeFormat">,
+  fn: () => void,
+): void {
+  const saved = names.map((name) => {
+    const descriptor = Object.getOwnPropertyDescriptor(Intl, name);
+    assert.ok(descriptor);
+    Object.defineProperty(Intl, name, { configurable: true, value: undefined });
+    return { name, descriptor };
+  });
+  try {
+    fn();
+  } finally {
+    for (const { name, descriptor } of saved) {
+      Object.defineProperty(Intl, name, descriptor);
+    }
+  }
+}
+
 describe("date-display", () => {
   it("formats the dot-separated chip with fixed date and 24h time", () => {
     const label = formatTaskDatePickerChip(
@@ -73,6 +93,34 @@ describe("date-display", () => {
 
     assert.equal(formatRelativeTime(target, "en", NOW), "15 minutes ago");
     assert.equal(formatRelativeTime(target, "zh-CN", NOW), "15分钟前");
+  });
+
+  it("uses locale-aware absolute time when RelativeTimeFormat is unavailable", () => {
+    const future = new Date(NOW.getTime() + 3 * 60 * 60 * 1000);
+    const expected = new Intl.DateTimeFormat("fr-FR", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(future);
+
+    withoutIntlFormatters(["RelativeTimeFormat"], () => {
+      assert.equal(formatRelativeTime(future, "fr-FR", NOW), expected);
+      assert.equal(
+        formatRelativeTime(future, "zz-ZZ", NOW),
+        "2026-05-29 11:00",
+      );
+    });
+  });
+
+  it("uses a fixed locale-neutral time when Intl formatting is unavailable", () => {
+    withoutIntlFormatters(["RelativeTimeFormat", "DateTimeFormat"], () => {
+      assert.equal(
+        formatRelativeTime(new Date(2026, 4, 29, 11, 0), "fr-FR", NOW),
+        "2026-05-29 11:00",
+      );
+    });
   });
 
   it("refreshes minutely only while less than one hour from the target", () => {

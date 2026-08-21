@@ -2,6 +2,8 @@
 import "../src/lib/crypto-polyfill";
 import "partysocket/event-target-polyfill";
 import "../src/lib/web-event-polyfills";
+// Hermes Intl gaps — must load before anything formats relative time.
+import "../src/lib/intl-relative-time-format-polyfill";
 import "../src/lib/agent-resolvers";
 
 import "../global.css";
