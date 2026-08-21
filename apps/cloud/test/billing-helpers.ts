@@ -1,5 +1,8 @@
 import { env } from "cloudflare:test";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
 
+import * as control from "../src/db/control/schema";
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
@@ -25,6 +28,22 @@ export async function createBillingFixture(sessionId: string): Promise<{
     sessionId,
   });
   return { userId, token };
+}
+
+/** Writes (or clears) the admin quota-override blob on a provisioned
+ * user's entitlement row. */
+export async function setQuotaOverride(
+  userId: string,
+  override: Record<string, unknown> | null,
+): Promise<void> {
+  const controlDb = drizzle(env.liaoran_control, { schema: control });
+  await controlDb
+    .update(control.userEntitlements)
+    .set({
+      overrideJson: override == null ? null : JSON.stringify(override),
+      updatedAt: new Date(),
+    })
+    .where(eq(control.userEntitlements.userId, userId));
 }
 
 export function routeEnv(

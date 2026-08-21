@@ -3,6 +3,7 @@ import { LOCAL_DB_SCHEMA_VERSION, type TaskSyncRow } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 
 import userOpLogSource from "../src/user-data.ts?raw";
+import { setQuotaOverride } from "./billing-helpers";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
@@ -201,6 +202,7 @@ describe("UserData task reminders", () => {
           triggerAt: "2035-06-02T09:00:00.000Z",
         },
       ],
+      cappedDispatches: [],
       alarm: "2035-06-02T09:00:00.000Z",
     });
   });
@@ -215,6 +217,7 @@ describe("UserData task reminders", () => {
 
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
       reminders: [],
+      cappedDispatches: [],
       alarm: null,
     });
   });
@@ -274,6 +277,7 @@ describe("UserData task reminders", () => {
           triggerAt: "2035-06-02T09:00:00.000Z",
         },
       ],
+      cappedDispatches: [],
       alarm: "2035-06-02T09:00:00.000Z",
     });
   });
@@ -301,11 +305,13 @@ describe("UserData task reminders", () => {
           triggerAt: "2035-06-02T09:00:00.000Z",
         },
       ],
+      cappedDispatches: [],
       alarm: "2035-06-02T09:00:00.000Z",
     });
 
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
       reminders: result.reminders,
+      cappedDispatches: [],
       alarm: "2035-06-02T09:00:00.000Z",
     });
   });
@@ -411,11 +417,11 @@ describe("UserData task reminders", () => {
     const recheckIndex = userOpLogSource.indexOf(
       "request?.triggerAt.toISOString() !== reminder.triggerAt",
     );
-    // The automation loop calls the same dispatcher earlier in the
+    // The parked-dispatch retry calls the same helper earlier in the
     // file — anchor on the fire loop's call by searching past the
     // recheck.
     const dispatchIndex = userOpLogSource.indexOf(
-      "this.dispatchAutoAgentRun(db, userId,",
+      "this.dispatchScheduledRun(db, userId, {",
       recheckIndex,
     );
     const createNotificationCallIndex = userOpLogSource.indexOf(
@@ -495,6 +501,7 @@ describe("UserData task reminders", () => {
 
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
       reminders: [],
+      cappedDispatches: [],
       alarm: null,
     });
   });
@@ -564,6 +571,7 @@ describe("UserData task reminders", () => {
     });
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
       reminders: [],
+      cappedDispatches: [],
       alarm: null,
     });
     await expect(
@@ -596,6 +604,7 @@ describe("UserData task reminders", () => {
     ).resolves.toHaveLength(0);
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
       reminders: [],
+      cappedDispatches: [],
       alarm: null,
     });
   });
@@ -758,6 +767,81 @@ describe("UserData task reminders", () => {
     await expect(
       listNotifications(db, { kind: "task_reminder", limit: 10 }),
     ).resolves.toHaveLength(1);
+  });
+
+  it("parks a cap-declined scheduled run and retries it when the daily cap resets", async () => {
+    const { db, stub, userId } = await createUser();
+    await setQuotaOverride(userId, { agentAutoRunsPerDay: 0 });
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Capped loop",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+      recurrence: { rule: "interval", intervalMinutes: 1, strategy: "fluid" },
+    });
+
+    // Cap declined → NOT blocked; parked for the next UTC-midnight
+    // window with the alarm armed to cover it.
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T09:01:00.000Z",
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      fired: 0,
+      skipped: 1,
+      alarm: "2035-06-03T00:00:00.000Z",
+    });
+
+    expect((await taskService.getTask(db, task.id))?.status).toBe("inbox");
+    const comments = await listComments(db, task.id);
+    expect(comments).toHaveLength(1);
+    expect(comments[0]?.userId).toBe(agent.id);
+    expect(comments[0]?.text).toContain("retry automatically");
+
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      reminders: unknown[];
+      cappedDispatches: { taskId: string; retryAt: string }[];
+    };
+    expect(state.reminders).toHaveLength(0);
+    expect(state.cappedDispatches).toMatchObject([
+      { taskId: task.id, retryAt: "2035-06-03T00:00:00.000Z" },
+    ]);
+
+    // Still capped when the window reopens → re-parked for the next one.
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-03T00:01:00.000Z",
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      fired: 0,
+      skipped: 0,
+      alarm: "2035-06-04T00:00:00.000Z",
+    });
+    expect((await taskService.getTask(db, task.id))?.status).toBe("inbox");
+
+    // Cap lifted: the retry goes back through the normal dispatch path.
+    // The test env has no AI provider, so it declines there — which must
+    // now surface as a stall (blocked + comment) and drop the parked
+    // entry rather than re-parking forever.
+    await setQuotaOverride(userId, null);
+    await postJson(stub, "/reminders/_test-fire", {
+      now: "2035-06-04T00:01:00.000Z",
+    });
+
+    const blocked = await taskService.getTask(db, task.id);
+    expect(blocked?.status).toBe("blocked");
+    expect(blocked?.blockerReason).toContain("could not start");
+    const after = (await getJson(stub, "/reminders/_test-list")) as {
+      cappedDispatches: unknown[];
+    };
+    expect(after.cappedDispatches).toHaveLength(0);
   });
 
   it("falls back to a plain reminder when dispatch is declined (no provider binding)", async () => {

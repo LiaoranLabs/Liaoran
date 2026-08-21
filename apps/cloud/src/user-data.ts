@@ -61,7 +61,19 @@ const REMINDER_SOURCES = ["dueDate"] as const;
 // past the cap (or failed ones) fall back to a normal push reminder so
 // the human hears about the task either way.
 const AGENT_AUTO_RUN_COUNT_PREFIX = "agentAutoRun:";
+const CAPPED_DISPATCH_PREFIX = "cappedDispatch:";
 const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
+// Statuses where a task's autonomous loop is deliberately not running:
+// terminal, parked, or paused by the stall surfacing (unblocking is the
+// re-arm gesture). Shared by the recurring re-anchor and the parked-
+// dispatch retry so the two automation paths can't diverge.
+const PAUSED_TASK_STATUSES = new Set(["done", "archived", "blocked", "someday"]);
+// Decline reasons that are not stalls: a human assignee owns the loop,
+// or a run is already visibly live.
+const NON_STALL_DECLINE_REASONS = new Set([
+  "agent_not_found",
+  "task_has_active_task",
+]);
 const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
@@ -114,6 +126,19 @@ interface StoredPushReceipt {
   checkAfterAt: string;
 }
 
+/** An autonomous run declined by the daily cap, parked for a retry when
+ * the cap window reopens. Unlike reminders this is NOT derived from the
+ * task row — the trigger already fired and was consumed; this entry is
+ * the only thing keeping the run alive. */
+interface StoredCappedDispatch {
+  taskId: string;
+  agentId: string;
+  /** The scheduled instant whose run was capped (kept for the brief). */
+  triggerAt: string;
+  /** Next attempt instant — when the daily cap window reopens. */
+  retryAt: string;
+}
+
 interface ReconcileTaskBody {
   userId: string;
   task: ReminderTask;
@@ -126,7 +151,14 @@ interface TestFireBody {
 
 type AutoDispatchResult =
   | { ok: true }
-  | { ok: false; reason: string; message: string };
+  | {
+      ok: false;
+      reason: string;
+      message: string;
+      /** Set when the decline clears on its own at a known instant
+       * (the daily cap window); callers park the run until then. */
+      retryAt?: Date;
+    };
 
 interface FireResult {
   fired: number;
@@ -136,6 +168,7 @@ interface FireResult {
 
 interface ReminderState {
   reminders: StoredReminder[];
+  cappedDispatches: StoredCappedDispatch[];
   alarm: string | null;
 }
 
@@ -166,6 +199,23 @@ function reminderFiredKey(
 
 function pushReceiptKey(receiptId: string): string {
   return `${PUSH_RECEIPT_PREFIX}${receiptId}`;
+}
+
+function cappedDispatchKey(taskId: string): string {
+  return `${CAPPED_DISPATCH_PREFIX}${taskId}`;
+}
+
+/** The one definition of the daily auto-run cap window: the UTC day.
+ * Both the counter key and the instant a capped dispatch becomes
+ * runnable again derive from it, so they cannot desynchronize. */
+function autoRunCapWindow(now: Date): { countKey: string; resetAt: Date } {
+  const dayStartMs = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
+  return {
+    countKey: `${AGENT_AUTO_RUN_COUNT_PREFIX}${new Date(dayStartMs)
+      .toISOString()
+      .slice(0, 10)}`,
+    resetAt: new Date(dayStartMs + DAY_MS),
+  };
 }
 
 function parseNow(value: string | undefined): Date {
@@ -716,7 +766,7 @@ export class UserData extends DurableObject<Env> {
       task.dueDate.getTime() > now.getTime() ||
       typeof task.recurrence !== "string" ||
       task.recurrence.length === 0 ||
-      ["done", "archived", "blocked", "someday"].includes(task.status)
+      PAUSED_TASK_STATUSES.has(task.status)
     ) {
       return;
     }
@@ -997,21 +1047,36 @@ export class UserData extends DurableObject<Env> {
     return Response.json({ deleted: true });
   }
 
-  private async listReminders(): Promise<StoredReminder[]> {
-    const reminders = await this.ctx.storage.list<StoredReminder>({
-      prefix: "reminder:",
-    });
-    return [...reminders.values()].sort((a, b) =>
-      a.triggerAt.localeCompare(b.triggerAt),
+  /** All entries under a storage prefix, sorted ascending by an ISO
+   * timestamp field. */
+  private async listByPrefix<T>(
+    prefix: string,
+    sortKey: (entry: T) => string,
+  ): Promise<T[]> {
+    const entries = await this.ctx.storage.list<T>({ prefix });
+    return [...entries.values()].sort((a, b) =>
+      sortKey(a).localeCompare(sortKey(b)),
     );
   }
 
-  private async listPushReceipts(): Promise<StoredPushReceipt[]> {
-    const receipts = await this.ctx.storage.list<StoredPushReceipt>({
-      prefix: PUSH_RECEIPT_PREFIX,
-    });
-    return [...receipts.values()].sort((a, b) =>
-      a.checkAfterAt.localeCompare(b.checkAfterAt),
+  private listReminders(): Promise<StoredReminder[]> {
+    return this.listByPrefix<StoredReminder>(
+      "reminder:",
+      (entry) => entry.triggerAt,
+    );
+  }
+
+  private listCappedDispatches(): Promise<StoredCappedDispatch[]> {
+    return this.listByPrefix<StoredCappedDispatch>(
+      CAPPED_DISPATCH_PREFIX,
+      (entry) => entry.retryAt,
+    );
+  }
+
+  private listPushReceipts(): Promise<StoredPushReceipt[]> {
+    return this.listByPrefix<StoredPushReceipt>(
+      PUSH_RECEIPT_PREFIX,
+      (entry) => entry.checkAfterAt,
     );
   }
 
@@ -1021,23 +1086,29 @@ export class UserData extends DurableObject<Env> {
   }
 
   private async getReminderState(): Promise<ReminderState> {
-    return {
-      reminders: await this.listReminders(),
-      alarm: await this.getAlarmIso(),
-    };
+    const [reminders, cappedDispatches, alarm] = await Promise.all([
+      this.listReminders(),
+      this.listCappedDispatches(),
+      this.getAlarmIso(),
+    ]);
+    return { reminders, cappedDispatches, alarm };
   }
 
   private async rearmAlarm(notBeforeMs?: number): Promise<ReminderState> {
-    const reminders = await this.listReminders();
-    const receipts = await this.listPushReceipts();
+    const [reminders, cappedDispatches, receipts] = await Promise.all([
+      this.listReminders(),
+      this.listCappedDispatches(),
+      this.listPushReceipts(),
+    ]);
     const candidates = [
       reminders[0]?.triggerAt,
+      cappedDispatches[0]?.retryAt,
       receipts[0]?.checkAfterAt,
     ].filter((value): value is string => typeof value === "string");
 
     if (candidates.length === 0) {
       await this.ctx.storage.deleteAlarm();
-      return { reminders, alarm: null };
+      return { reminders, cappedDispatches, alarm: null };
     }
 
     const nearest = candidates.sort()[0];
@@ -1045,7 +1116,7 @@ export class UserData extends DurableObject<Env> {
     // re-poll on a pace instead of re-firing the alarm immediately.
     const at = Math.max(new Date(nearest).getTime(), notBeforeMs ?? 0);
     await this.ctx.storage.setAlarm(at);
-    return { reminders, alarm: new Date(at).toISOString() };
+    return { reminders, cappedDispatches, alarm: new Date(at).toISOString() };
   }
 
   private async storePushReceiptChecks(
@@ -1131,11 +1202,6 @@ export class UserData extends DurableObject<Env> {
     this.sendToSockets(JSON.stringify({ type: "notification.changed" }));
   }
 
-  /** Try to start an agent run for a task whose scheduled time just
-   * arrived. Returns true when a run was dispatched (the reminder is
-   * consumed); false means "fall back to the normal push reminder" —
-   * the assignee isn't a runnable agent, the daily cap is spent, or
-   * the dispatch failed (billing, active run, provider). */
   /** Cap-guarded autonomous dispatch shared by the scheduled reminder
    * path and task-created automations: one per-UTC-day budget — the
    * plan quota `agentAutoRunsPerDay` (null = unlimited) — covers every
@@ -1166,7 +1232,7 @@ export class UserData extends DurableObject<Env> {
         this.env,
         entitlement,
       ).agentAutoRunsPerDay;
-      const countKey = `${AGENT_AUTO_RUN_COUNT_PREFIX}${params.now.toISOString().slice(0, 10)}`;
+      const { countKey, resetAt } = autoRunCapWindow(params.now);
       const count = (await this.ctx.storage.get<number>(countKey)) ?? 0;
       if (limit !== null && count >= limit) {
         log.warn("user-data", "agent auto-run daily cap hit", {
@@ -1181,6 +1247,9 @@ export class UserData extends DurableObject<Env> {
           ok: false,
           reason: "auto_run_cap",
           message: `Daily autonomous-run cap reached (${count}/${limit} on the ${entitlement.plan} plan).`,
+          // The one decline that clears on its own — callers park the
+          // run until here instead of surfacing a stall.
+          retryAt: resetAt,
         };
       }
 
@@ -1207,9 +1276,9 @@ export class UserData extends DurableObject<Env> {
       if (count === 0) {
         // First dispatch of the day: drop the day-before-yesterday
         // counter so at most two keys ever exist.
-        const previousDay = new Date(params.now.getTime() - 2 * DAY_MS);
         await this.ctx.storage.delete(
-          `${AGENT_AUTO_RUN_COUNT_PREFIX}${previousDay.toISOString().slice(0, 10)}`,
+          autoRunCapWindow(new Date(params.now.getTime() - 2 * DAY_MS))
+            .countKey,
         );
       }
       return { ok: true };
@@ -1225,6 +1294,185 @@ export class UserData extends DurableObject<Env> {
         ? { ok: false, reason: billing.code, message: billing.message }
         : { ok: false, reason: "dispatch_error", message: errorMessage(err) };
     }
+  }
+
+  /** Race a dispatch against the wedge timeout so a stuck agent DO
+   * cannot pin the alarm loop. On "timeout" the in-flight dispatch is
+   * left to land in the background (double-dispatch is declined by the
+   * one-active-run invariant). */
+  private async raceAutoDispatch(
+    dispatchPromise: Promise<AutoDispatchResult>,
+  ): Promise<AutoDispatchResult | "timeout"> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const raced = await Promise.race([
+      dispatchPromise,
+      new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), AUTO_DISPATCH_TIMEOUT_MS);
+      }),
+    ]);
+    if (timer !== undefined) clearTimeout(timer);
+    if (raced === "timeout") {
+      this.ctx.waitUntil(dispatchPromise.then(
+        () => {},
+        () => {},
+      ));
+    }
+    return raced;
+  }
+
+  /** The scheduled-trigger dispatch shape shared by the due-reminder
+   * loop and the parked-dispatch retry. */
+  private dispatchScheduledRun(
+    db: UserDb,
+    userId: string,
+    params: { taskId: string; agentId: string; triggerAt: string; now: Date },
+  ): Promise<AutoDispatchResult | "timeout"> {
+    return this.raceAutoDispatch(
+      this.dispatchAutoAgentRun(db, userId, {
+        taskId: params.taskId,
+        agentId: params.agentId,
+        now: params.now,
+        context: "scheduled",
+        brief: scheduledTriggeredBrief({
+          taskId: params.taskId,
+          triggerAt: params.triggerAt,
+          now: params.now,
+        }),
+      }),
+    );
+  }
+
+  /** Scheduled-run flavor of surfaceAutoRunDecline: owns the trigger
+   * label and the recurring vs one-shot resolution hint. */
+  private async surfaceScheduledRunDecline(
+    db: UserDb,
+    params: {
+      taskId: string;
+      agentId: string;
+      triggerAt: string;
+      reason: string;
+      message: string;
+      recurring: boolean;
+    },
+  ): Promise<void> {
+    await this.surfaceAutoRunDecline(db, {
+      taskId: params.taskId,
+      agentId: params.agentId,
+      triggerLabel: `Scheduled run at ${params.triggerAt}`,
+      reason: params.reason,
+      message: params.message,
+      resolutionHint: params.recurring
+        ? "unblock it to re-arm the schedule at the next occurrence"
+        : "unblock it and re-set its due date",
+    });
+  }
+
+  /** Park an autonomous run whose decline clears on its own (the daily
+   * cap) and retry it when the window reopens. Stalling the task behind
+   * a manual unblock would demand a human gesture for a condition that
+   * resolves itself — possibly even earlier than `retryAt`, since the
+   * retry re-checks the entitlement (plan upgrades, quota overrides). */
+  private async deferCappedDispatch(
+    db: UserDb,
+    params: {
+      taskId: string;
+      agentId: string;
+      triggerAt: string;
+      retryAt: Date;
+      message: string;
+    },
+  ): Promise<void> {
+    const retryAt = params.retryAt.toISOString();
+    await this.ctx.storage.put(cappedDispatchKey(params.taskId), {
+      taskId: params.taskId,
+      agentId: params.agentId,
+      triggerAt: params.triggerAt,
+      retryAt,
+    } satisfies StoredCappedDispatch);
+    await createComment(db, {
+      taskId: params.taskId,
+      userId: params.agentId,
+      text: `⏳ Scheduled run at ${params.triggerAt} is waiting on the daily run cap (${params.message})\n\nI'll retry automatically once the cap resets (${retryAt}).`,
+    });
+  }
+
+  /** Retry autonomous runs parked by the daily cap. Runs on the shared
+   * alarm: each due entry goes back through the normal dispatch path
+   * (cap + entitlement re-checked), a still-capped run is pushed to the
+   * next window, and any other decline surfaces like a stalled
+   * schedule. */
+  private async fireDueCappedDispatches(
+    db: UserDb,
+    userId: string,
+    now: Date,
+  ): Promise<{ fired: number; deferred: boolean }> {
+    const due = (await this.listCappedDispatches()).filter(
+      (entry) => new Date(entry.retryAt).getTime() <= now.getTime(),
+    );
+    let fired = 0;
+    let deferred = false;
+    const startedAt = Date.now();
+    for (const entry of due) {
+      if (Date.now() - startedAt > ALARM_TIME_BUDGET_MS) {
+        deferred = true;
+        break;
+      }
+      const key = cappedDispatchKey(entry.taskId);
+      const task = (await taskService.getTask(
+        db,
+        entry.taskId,
+      )) as ReminderTask | null;
+      // Only worth reviving while the task still belongs to the same
+      // runnable loop; a reassigned/paused/finished task drops silently.
+      if (
+        !task ||
+        task.assigneeId !== entry.agentId ||
+        PAUSED_TASK_STATUSES.has(task.status)
+      ) {
+        await this.ctx.storage.delete(key);
+        continue;
+      }
+      const raced = await this.dispatchScheduledRun(db, userId, {
+        taskId: entry.taskId,
+        agentId: entry.agentId,
+        triggerAt: entry.triggerAt,
+        now,
+      });
+      if (raced === "timeout") {
+        // Entry stays stored (still due); the rearm floor paces the retry.
+        log.warn("user-data", "capped dispatch retry timed out", {
+          taskId: entry.taskId,
+          agentId: entry.agentId,
+          triggerAt: entry.triggerAt,
+        });
+        deferred = true;
+        continue;
+      }
+      if (raced.ok) {
+        await this.ctx.storage.delete(key);
+        fired++;
+        continue;
+      }
+      // Still capped: wait for the next window.
+      if (raced.retryAt) {
+        await this.ctx.storage.put(key, {
+          ...entry,
+          retryAt: raced.retryAt.toISOString(),
+        } satisfies StoredCappedDispatch);
+        continue;
+      }
+      await this.ctx.storage.delete(key);
+      if (NON_STALL_DECLINE_REASONS.has(raced.reason)) continue;
+      await this.surfaceScheduledRunDecline(db, {
+        taskId: entry.taskId,
+        agentId: entry.agentId,
+        triggerAt: entry.triggerAt,
+        reason: raced.reason,
+        message: raced.message,
+        recurring: task.recurrence != null,
+      });
+    }
+    return { fired, deferred };
   }
 
   /** Make a permanently-declined autonomous run visible where the user
@@ -1289,19 +1537,13 @@ export class UserData extends DurableObject<Env> {
     let skipped = 0;
 
     const db = this.createInternalUserDb(userId);
-    if (due.length === 0) {
-      // A slow bare list with nothing due points at prefix-key bloat
-      // (leaked reminder:/pushReceipt: entries), not at the fire loop.
-      if (listMs > SLOW_LIST_WARN_MS) {
-        log.warn("user-data", "slow reminder list", {
-          listMs,
-          reminderCount: reminders.length,
-        });
-      }
-      const receipts = await this.takeDuePushReceipts(now);
-      const state = await this.rearmAlarm();
-      this.schedulePushReceiptProcessing(db, userId, receipts);
-      return { fired, skipped, alarm: state.alarm };
+    // A slow bare list with nothing due points at prefix-key bloat
+    // (leaked reminder:/pushReceipt: entries), not at the fire loop.
+    if (due.length === 0 && listMs > SLOW_LIST_WARN_MS) {
+      log.warn("user-data", "slow reminder list", {
+        listMs,
+        reminderCount: reminders.length,
+      });
     }
     const pushFanouts: {
       notification: Awaited<ReturnType<typeof createTaskReminderNotification>>;
@@ -1370,33 +1612,18 @@ export class UserData extends DurableObject<Env> {
       }
 
       // Agent-assigned task reaching its scheduled time → dispatch a
-      // run instead of reminding the human. Any failure (cap, billing,
-      // an already-active run, provider outage) falls through to the
+      // run instead of reminding the human. A cap decline parks the run
+      // for an automatic retry; any other failure (billing, an
+      // already-active run, provider outage) falls through to the
       // normal push path below.
       if (task.assigneeId) {
         const dispatchStartedAt = Date.now();
-        const dispatchPromise = this.dispatchAutoAgentRun(db, userId, {
+        const raced = await this.dispatchScheduledRun(db, userId, {
           taskId: reminder.taskId,
           agentId: task.assigneeId,
+          triggerAt: reminder.triggerAt,
           now,
-          context: "scheduled",
-          brief: scheduledTriggeredBrief({
-            taskId: reminder.taskId,
-            triggerAt: reminder.triggerAt,
-            now,
-          }),
         });
-        let dispatchTimer: ReturnType<typeof setTimeout> | undefined;
-        const raced = await Promise.race([
-          dispatchPromise,
-          new Promise<"timeout">((resolve) => {
-            dispatchTimer = setTimeout(
-              () => resolve("timeout"),
-              AUTO_DISPATCH_TIMEOUT_MS,
-            );
-          }),
-        ]);
-        if (dispatchTimer !== undefined) clearTimeout(dispatchTimer);
         dispatchTotalMs += Date.now() - dispatchStartedAt;
         {
           const reminderMs = Date.now() - reminderStartedAt;
@@ -1406,15 +1633,9 @@ export class UserData extends DurableObject<Env> {
           }
         }
         if (raced === "timeout") {
-          // A wedged agent DO must not pin this loop. Let the in-flight
-          // dispatch land in the background; the reminder stays stored
-          // and is retried next alarm (double-dispatch is declined by
-          // the one-active-run invariant), with the shared delivery
+          // A wedged agent DO must not pin this loop; the reminder stays
+          // stored and is retried next alarm, with the shared delivery
           // grace as the expiry backstop.
-          this.ctx.waitUntil(dispatchPromise.then(
-            () => {},
-            () => {},
-          ));
           log.warn("user-data", "auto agent dispatch timed out", {
             taskId: reminder.taskId,
             agentId: task.assigneeId,
@@ -1429,31 +1650,41 @@ export class UserData extends DurableObject<Env> {
           fired++;
           continue;
         }
+        // A self-clearing decline (the daily cap) is not a stall — park
+        // the run for an automatic retry at `retryAt` instead of
+        // blocking the task or pushing a reminder the human can't act
+        // on (the parked comment says what happens next).
+        if (dispatch.retryAt) {
+          await this.deferCappedDispatch(db, {
+            taskId: reminder.taskId,
+            agentId: task.assigneeId,
+            triggerAt: reminder.triggerAt,
+            retryAt: dispatch.retryAt,
+            message: dispatch.message,
+          });
+          await this.consumeReminder(reminder);
+          skipped++;
+          continue;
+        }
         // Surface declines that die silently: a recurring loop (no run
         // → no roll → never re-arms) or a dispatch-only trigger (no
-        // push fallback below). Excluded: agent_not_found — a HUMAN
-        // assignee, whose loop continues through their own completion —
-        // and task_has_active_task, where a run is visibly live.
+        // push fallback below).
         const permanentlySilent =
           task.recurrence != null || reminder.dispatchOnly === true;
         if (
           permanentlySilent &&
-          dispatch.reason !== "agent_not_found" &&
-          dispatch.reason !== "task_has_active_task"
+          !NON_STALL_DECLINE_REASONS.has(dispatch.reason)
         ) {
-          const stalled = {
-            taskId: reminder.taskId,
-            agentId: task.assigneeId,
-            triggerLabel: `Scheduled run at ${reminder.triggerAt}`,
-            reason: dispatch.reason,
-            message: dispatch.message,
-            resolutionHint:
-              task.recurrence != null
-                ? "unblock it to re-arm the schedule at the next occurrence"
-                : "unblock it and re-set its due date",
-          };
+          const assigneeId = task.assigneeId;
           this.ctx.waitUntil(
-            this.surfaceAutoRunDecline(db, stalled).catch((err) => {
+            this.surfaceScheduledRunDecline(db, {
+              taskId: reminder.taskId,
+              agentId: assigneeId,
+              triggerAt: reminder.triggerAt,
+              reason: dispatch.reason,
+              message: dispatch.message,
+              recurring: task.recurrence != null,
+            }).catch((err) => {
               log.warn("user-data", "auto-run decline surfacing failed", {
                 taskId: reminder.taskId,
                 error: errorMessage(err),
@@ -1517,9 +1748,13 @@ export class UserData extends DurableObject<Env> {
       });
     }
 
+    const capped = await this.fireDueCappedDispatches(db, userId, now);
+    fired += capped.fired;
     const receipts = await this.takeDuePushReceipts(now);
     const state = await this.rearmAlarm(
-      deferred ? Date.now() + ALARM_RETRY_FLOOR_MS : undefined,
+      deferred || capped.deferred
+        ? Date.now() + ALARM_RETRY_FLOOR_MS
+        : undefined,
     );
     this.schedulePushReceiptProcessing(db, userId, receipts);
     if (pushFanouts.length > 0) {
