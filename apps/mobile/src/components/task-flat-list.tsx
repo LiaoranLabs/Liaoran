@@ -31,6 +31,7 @@ import {
 import { TaskRow } from "./task-row";
 import { UndoToast } from "./undo-toast";
 import { useHiddenSearchRowList } from "../lib/use-hidden-search-row-list";
+import { useAgents } from "../lib/use-agents";
 import { useTaskListRefresh } from "../lib/use-task-list-refresh";
 import { useUndoableDelete } from "../lib/use-undoable-delete";
 import { useI18n } from "../lib/i18n";
@@ -74,6 +75,7 @@ export function TaskFlatList({
     filters.search.length > 0,
   );
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
+  const { data: agents } = useAgents();
   const { data: projects = [] } = useProjects(true);
   const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
   const { data: filterSectionsData } = useSections(sectionFilterProjectId, {
@@ -110,6 +112,7 @@ export function TaskFlatList({
       if (task.id === pendingId) return false;
       if (!includeTask(task)) return false;
       return matchesAllFilters(task, matchFilters, {
+        agents,
         projectsById,
         sectionsById,
       });
@@ -123,6 +126,7 @@ export function TaskFlatList({
     );
   }, [
     allTasks,
+    agents,
     filters,
     includeTask,
     matchFilters,
@@ -137,10 +141,14 @@ export function TaskFlatList({
       const next = { ...item, status };
       return (
         includeTask(next) &&
-        matchesAllFilters(next, matchFilters, { projectsById, sectionsById })
+        matchesAllFilters(next, matchFilters, {
+          agents,
+          projectsById,
+          sectionsById,
+        })
       );
     },
-    [includeTask, matchFilters, projectsById, sectionsById],
+    [agents, includeTask, matchFilters, projectsById, sectionsById],
   );
 
   // Shared by both list paths. On the reorderable list `onLongPress` is the

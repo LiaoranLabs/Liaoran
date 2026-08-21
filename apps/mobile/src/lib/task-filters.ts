@@ -2,7 +2,6 @@ import {
   DEFAULT_MOBILE_TASK_FILTERS,
   DEFAULT_OPEN_TASK_STATUSES,
   matchesAllTaskFilters,
-  matchesTaskAssignees,
   matchesTaskContexts,
   matchesTaskEnergy,
   matchesTaskLabels,

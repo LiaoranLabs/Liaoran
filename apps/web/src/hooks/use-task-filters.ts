@@ -3,6 +3,7 @@ import {
   DEFAULT_TASK_FILTER_STATE,
   type Task,
   type TaskFilterState,
+  type TaskOwnerFilter,
   type TaskStatus,
   useLocalDbSelector,
 } from "@liaoran/shared";
@@ -20,6 +21,7 @@ import {
   mergeTaskOverrides,
   useTaskOverridesStore,
 } from "@/stores/task-overrides";
+import { useAgents } from "@/hooks/use-agents";
 
 export interface UseTaskFiltersOptions {
   /** Store key — pages filter independently (product decision), so
@@ -39,14 +41,12 @@ export interface UseTaskFiltersResult {
   setStatuses: (s: TaskStatus[]) => void;
   setPriorities: (p: Priority[]) => void;
   setProjectIds: (p: string[]) => void;
-  setAssigneeIds: (a: string[]) => void;
+  setOwner: (owner: TaskOwnerFilter) => void;
   setEnergyLevels: (e: TaskFilterState["energyLevels"]) => void;
   setLabels: (labels: string[]) => void;
   setContexts: (contexts: string[]) => void;
   setSectionIds: (sectionIds: string[]) => void;
   setSortKeys: (sortKeys: TaskSortKey[]) => void;
-  /** Runnable agents, for the assignee filter control. */
-  agents: Array<{ id: string; name: string }>;
   /** Projects, for the project filter control. */
   projects: Array<{ id: string; name: string }>;
   clearAll: () => void;
@@ -110,6 +110,7 @@ export function useTaskFilters(
     for (const section of sections) m.set(section.id, section);
     return m;
   }, [sections]);
+  const { data: ownerAgents } = useAgents();
 
   // Optimistic overrides take priority over the live data — click
   // handlers stamp a patch into the store before firing the mutation,
@@ -124,8 +125,16 @@ export function useTaskFilters(
       applyTaskFilterState(effectiveTasks, lockedScope, state, new Date(), {
         projectsById,
         sectionsById,
+        agents: ownerAgents,
       }),
-    [effectiveTasks, lockedScope, state, projectsById, sectionsById],
+    [
+      effectiveTasks,
+      lockedScope,
+      state,
+      projectsById,
+      sectionsById,
+      ownerAgents,
+    ],
   );
 
   const isFiltered = useMemo(
@@ -135,7 +144,7 @@ export function useTaskFilters(
       !hasSameItems(state.priorities, defaults.priorities) ||
       !hasSameItems(state.projectIds, defaults.projectIds) ||
       !hasSameItems(state.sectionIds, defaults.sectionIds) ||
-      !hasSameItems(state.assigneeIds, defaults.assigneeIds) ||
+      state.owner !== defaults.owner ||
       !hasSameItems(state.energyLevels, defaults.energyLevels) ||
       !hasSameItems(state.labels, defaults.labels) ||
       !hasSameItems(state.contexts, defaults.contexts),
@@ -149,7 +158,7 @@ export function useTaskFilters(
     setStatuses: (statuses) => commit({ statuses }),
     setPriorities: (priorities) => commit({ priorities }),
     setProjectIds: (projectIds) => commit({ projectIds }),
-    setAssigneeIds: (assigneeIds) => commit({ assigneeIds }),
+    setOwner: (owner) => commit({ owner }),
     setEnergyLevels: (energyLevels) => commit({ energyLevels }),
     setLabels: (labels) => commit({ labels }),
     setContexts: (contexts) => commit({ contexts }),

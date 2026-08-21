@@ -26,6 +26,7 @@ import { filterTaskQueryTasks } from "@/lib/task-query";
 import { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useAllSections } from "@liaoran/shared/hooks/use-sections";
+import { useAgents } from "@/hooks/use-agents";
 
 export { useTasks, useTask };
 
@@ -108,10 +109,15 @@ export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolea
   const { data: sections = [] } = useAllSections({
     includeArchived: true,
   });
+  const { data: ownerAgents } = useAgents();
   if (!enabled) {
     return { data: undefined, isLoading: false, isError: false };
   }
-  const filtered = filterTaskQueryTasks(tasks, input, { projects, sections });
+  const filtered = filterTaskQueryTasks(tasks, input, {
+    projects,
+    sections,
+    agents: ownerAgents,
+  });
   const total = filtered.length;
   const offset = input.offset ?? 0;
   const limit = input.limit ?? total;

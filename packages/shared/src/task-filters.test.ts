@@ -6,8 +6,10 @@ import {
   DEFAULT_MOBILE_TASK_FILTERS,
   applyTaskFilterState,
   groupOverdueVsToday,
+  isDefaultMobileTaskFilters,
   matchesAllTaskFilters,
   matchesTaskContexts,
+  matchesTaskOwner,
   overdueDropDueDate,
   rescheduleDateForTodayBucket,
   type MobileTaskFilterState,
@@ -111,6 +113,19 @@ describe("matchesAllTaskFilters", () => {
     );
   });
 
+  it("does not let awaiting-review tasks bypass the owner filter", () => {
+    const agents = [{ id: "liaoran", botConfig: {} }];
+
+    assert.equal(
+      matchesAllTaskFilters(
+        awaitingReview({ assigneeId: null, status: "done" }),
+        filters({ owner: "liaoran", statuses: ["next"] }),
+        { agents },
+      ),
+      false,
+    );
+  });
+
   it("matches contexts from context labels", () => {
     assert.equal(
       matchesTaskContexts(
@@ -124,6 +139,75 @@ describe("matchesAllTaskFilters", () => {
         task({ labels: [contextLabel("@office")] }),
         ["home"],
       ),
+      false,
+    );
+  });
+});
+
+describe("task owner filter", () => {
+  const agents = [
+    { id: "liaoran", botConfig: {} },
+    { id: "legacy-bot", botConfig: {} },
+    { id: "human", botConfig: null },
+  ];
+
+  it("keeps both human and Liaoran tasks in the default all mode", () => {
+    assert.equal(matchesTaskOwner(task({ assigneeId: null }), "all", agents), true);
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: "liaoran" }), "all", agents),
+      true,
+    );
+  });
+
+  it("classifies unassigned, human, and dangling assignees as mine", () => {
+    assert.equal(matchesTaskOwner(task({ assigneeId: null }), "mine", agents), true);
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: "human" }), "mine", agents),
+      true,
+    );
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: "missing" }), "mine", agents),
+      true,
+    );
+  });
+
+  it("classifies every known bot assignee as Liaoran-owned", () => {
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: "liaoran" }), "liaoran", agents),
+      true,
+    );
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: "legacy-bot" }), "liaoran", agents),
+      true,
+    );
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: "human" }), "liaoran", agents),
+      false,
+    );
+  });
+
+  it("does not let a past agent run change human ownership", () => {
+    assert.equal(
+      matchesTaskOwner(
+        task({ assigneeId: null, agentLastRunId: "run-1" }),
+        "mine",
+        agents,
+      ),
+      true,
+    );
+  });
+
+  it("treats only all as the default owner mode", () => {
+    assert.equal(
+      isDefaultMobileTaskFilters(filters({ owner: "all" })),
+      true,
+    );
+    assert.equal(
+      isDefaultMobileTaskFilters(filters({ owner: "mine" })),
+      false,
+    );
+    assert.equal(
+      isDefaultMobileTaskFilters(filters({ owner: "liaoran" })),
       false,
     );
   });

@@ -1,9 +1,8 @@
 import {
-  findSecretaryAgent,
-  getAgentDisplayName,
-} from "@liaoran/shared/agent/display-name";
-import { useAgents } from "@/hooks/use-agents";
-import { FILTER_NONE_ID, type TaskStatus } from "@liaoran/shared";
+  FILTER_NONE_ID,
+  type TaskOwnerFilter,
+  type TaskStatus,
+} from "@liaoran/shared";
 import {
   Archive,
   AtSign,
@@ -19,14 +18,22 @@ import {
   Play,
   Search,
   Tag,
+  User,
+  Users,
   X,
   XCircle,
   Zap,
   type LucideIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useI18n } from "@/lib/i18n";
 import { PRIORITY_DISPLAY } from "@/lib/task-meta-display";
 import {
@@ -79,6 +86,71 @@ const STATUS_ICON: Record<TaskStatus, LucideIcon> = {
   archived: Archive,
 };
 
+const OWNER_OPTIONS = [
+  { value: "all", labelKey: "filters.owner.all", icon: Users },
+  { value: "mine", labelKey: "filters.owner.mine", icon: User },
+  { value: "liaoran", labelKey: "filters.owner.liaoran", icon: Bot },
+] satisfies Array<{
+  value: TaskOwnerFilter;
+  labelKey: TranslationKey;
+  icon: LucideIcon;
+}>;
+
+function isTaskOwnerFilter(value: string | null): value is TaskOwnerFilter {
+  return value === "all" || value === "mine" || value === "liaoran";
+}
+
+function TaskOwnerSelect({
+  value,
+  onChange,
+}: {
+  value: TaskOwnerFilter;
+  onChange: (value: TaskOwnerFilter) => void;
+}) {
+  const { t } = useI18n();
+  const selected =
+    OWNER_OPTIONS.find((option) => option.value === value) ?? OWNER_OPTIONS[0];
+  const SelectedIcon = selected.icon;
+  const triggerLabelKey =
+    value === "all" ? "filters.owner.title" : selected.labelKey;
+
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        if (isTaskOwnerFilter(next)) onChange(next);
+      }}
+    >
+      <SelectTrigger
+        aria-label={t("filters.owner.title")}
+        className={cn(
+          "h-8 max-w-48 rounded-md px-2.5 text-xs",
+          value !== "all" &&
+            "border-primary/40 bg-primary/10 text-foreground",
+        )}
+      >
+        <SelectValue>
+          <span className="flex items-center gap-1.5 truncate">
+            <SelectedIcon className="size-3.5" />
+            {t(triggerLabelKey)}
+          </span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent align="start">
+        {OWNER_OPTIONS.map((option) => {
+          const Icon = option.icon;
+          return (
+            <SelectItem key={option.value} value={option.value}>
+              <Icon className="size-3.5 text-muted-foreground" />
+              {t(option.labelKey)}
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /** The slice of useTaskFilters' result the filter controls consume.
  * Call sites pass the hook result straight through instead of hand-
  * copying a dozen setter props. */
@@ -89,11 +161,10 @@ export interface TaskFilterController {
   setStatuses: (s: TaskStatus[]) => void;
   setPriorities: (p: Priority[]) => void;
   setProjectIds: (p: string[]) => void;
-  setAssigneeIds: (a: string[]) => void;
+  setOwner: (owner: TaskOwnerFilter) => void;
   setEnergyLevels: (e: TaskFilterState["energyLevels"]) => void;
   setLabels: (labels: string[]) => void;
   setContexts: (contexts: string[]) => void;
-  agents: Array<{ id: string; name: string }>;
   isFiltered: boolean;
   clearAll: () => void;
 }
@@ -126,7 +197,7 @@ export function TaskFilterToolbar({
     setStatuses,
     setPriorities,
     setProjectIds,
-    setAssigneeIds,
+    setOwner,
     setEnergyLevels,
     setLabels,
     setContexts,
@@ -170,11 +241,6 @@ export function TaskFilterToolbar({
       ),
     [user.projectIds, projectsById, t],
   );
-  const { data: fullAgents = [] } = useAgents();
-  const secretary = findSecretaryAgent(fullAgents);
-  const liaoranFilterOn =
-    !!secretary && user.assigneeIds.includes(secretary.id);
-
   const statusOptions = useMemo<MultiCheckOption<TaskStatus>[]>(
     () =>
       STATUS_OPTIONS.map((s) => ({
@@ -255,7 +321,6 @@ export function TaskFilterToolbar({
   const showLabels = !hidden.has("label") && labelMultiOptions.length > 0;
   const showContexts =
     !hidden.has("context") && contextMultiOptions.length > 0;
-
   return (
     <div
       className={cn(
@@ -354,25 +419,11 @@ export function TaskFilterToolbar({
           onClear={() => setEnergyLevels([])}
         />
       )}
-      {!hidden.has("assignee") && secretary && (
-        // Binary axis — is the agent involved or not — so a checkbox-
-        // style toggle, not a select. On = only Liaoran-owned tasks.
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-pressed={liaoranFilterOn}
-          onClick={() =>
-            setAssigneeIds(liaoranFilterOn ? [] : [secretary.id])
-          }
-          className={cn(
-            "h-8 gap-1.5 px-2.5 text-xs",
-            liaoranFilterOn && "border-primary/40 bg-primary/10 text-foreground",
-          )}
-        >
-          <Bot className="h-3.5 w-3.5" />
-          {getAgentDisplayName(secretary, t("brand.agentName"))}
-        </Button>
+      {!hidden.has("owner") && (
+        <TaskOwnerSelect
+          value={user.owner}
+          onChange={setOwner}
+        />
       )}
       {isFiltered && (
         <button

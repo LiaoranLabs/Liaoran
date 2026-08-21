@@ -2,18 +2,20 @@ import {
   applyTaskFilterState,
   sortTasksByKeys,
   type Task,
+  type TaskFilterOwnerAgent,
   type TaskQueryInput,
 } from "@liaoran/shared";
 
 interface TaskQueryContext {
   projects: Array<{ id: string; name: string }>;
   sections: Array<{ id: string; title: string }>;
+  agents?: readonly TaskFilterOwnerAgent[];
 }
 
 export function filterTaskQueryTasks(
   tasks: Task[],
   input: TaskQueryInput,
-  { projects, sections }: TaskQueryContext,
+  { projects, sections, agents }: TaskQueryContext,
 ): Task[] {
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const sectionsById = new Map(sections.map((section) => [section.id, section]));
@@ -26,14 +28,14 @@ export function filterTaskQueryTasks(
       priorities: input.priorities ?? [],
       projectIds: input.projectIds ?? [],
       sectionIds: [],
-      assigneeIds: input.assigneeIds ?? [],
+      owner: input.owner ?? "all",
       energyLevels: input.energyLevels ?? [],
       labels: input.labels ?? [],
       contexts: input.contexts ?? [],
       sortKeys: [],
     },
     new Date(),
-    { projectsById, sectionsById },
+    { projectsById, sectionsById, agents },
   );
 
   return sortTasksByKeys(

@@ -52,6 +52,7 @@ import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
 import { cn } from "../../src/lib/utils";
 import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
+import { useAgents } from "../../src/lib/use-agents";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
@@ -94,6 +95,7 @@ export default function Today() {
   // pulled every task by passing kind:"all" + includeArchived; the
   // inline header filters narrow it locally.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
+  const { data: agents } = useAgents();
   const { data: projects = [] } = useProjects(true);
   const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
   const { data: allSectionsData } = useSections(sectionFilterProjectId, {
@@ -147,7 +149,13 @@ export default function Today() {
 
     for (const task of allTasks) {
       if (task.id === pendingId) continue;
-      if (!matchesAllFilters(task, filters, { projectsById, sectionsById })) {
+      if (
+        !matchesAllFilters(task, filters, {
+          agents,
+          projectsById,
+          sectionsById,
+        })
+      ) {
         continue;
       }
       candidates.push(task);
@@ -179,7 +187,7 @@ export default function Today() {
       });
     }
     return next;
-  }, [allTasks, pendingId, filters, projectsById, sectionsById, t]);
+  }, [agents, allTasks, pendingId, filters, projectsById, sectionsById, t]);
 
   // Long-press-to-reorder is native-only and only in manual order (a task sort
   // supplies the order instead). Web keeps the SectionList.

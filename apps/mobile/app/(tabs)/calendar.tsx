@@ -61,6 +61,7 @@ import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
 import { cn } from "../../src/lib/utils";
 import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
+import { useAgents } from "../../src/lib/use-agents";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
@@ -137,6 +138,7 @@ export default function Calendar() {
   // Pass kind:"all" + includeArchived so the page filters can decide
   // what to render.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
+  const { data: agents } = useAgents();
   const { data: projects = [] } = useProjects(true);
   const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
   const { data: allSectionsData } = useSections(sectionFilterProjectId, {
@@ -163,7 +165,13 @@ export default function Calendar() {
       const inRange: Task[] = [];
       for (const t of allTasks) {
         if (t.id === pendingId) continue;
-        if (!matchesAllFilters(t, filters, { projectsById, sectionsById })) {
+        if (
+          !matchesAllFilters(t, filters, {
+            agents,
+            projectsById,
+            sectionsById,
+          })
+        ) {
           continue;
         }
         if (t.status === "someday") {
@@ -235,6 +243,7 @@ export default function Calendar() {
     },
     [
       allTasks,
+      agents,
       today,
       windowDays,
       pendingId,

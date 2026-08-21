@@ -193,12 +193,18 @@ export const TaskQuerySort = z.enum([
   "updated-desc",
 ]);
 
+/** UI ownership is intentionally semantic rather than an assignee-id list:
+ * every task belongs either to the human or to Liaoran, while "all" keeps
+ * both categories visible. */
+export const TaskOwnerFilter = z.enum(["all", "mine", "liaoran"]);
+export type TaskOwnerFilter = z.infer<typeof TaskOwnerFilter>;
+
 export const TaskQueryInput = z.object({
   search: z.string().optional(),
   statuses: z.array(TaskStatus).optional(),
   priorities: z.array(TaskPriority).optional(),
   projectIds: z.array(z.string()).optional(),
-  assigneeIds: z.array(z.string()).optional(),
+  owner: TaskOwnerFilter.optional(),
   energyLevels: z.array(TaskEnergyLevel).optional(),
   labels: z.array(z.string()).optional(),
   contexts: z.array(z.string()).optional(),
@@ -342,4 +348,3 @@ export const BotConfigSchema = z.object({
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
-

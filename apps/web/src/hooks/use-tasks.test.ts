@@ -2,10 +2,15 @@ import type { Task } from "@liaoran/shared";
 import { describe, expect, it, vi } from "vitest";
 
 const hooks = vi.hoisted(() => ({
+  useAgents: vi.fn(),
   useProjects: vi.fn(),
   useSections: vi.fn(),
   useAllSections: vi.fn(),
   useTasks: vi.fn(),
+}));
+
+vi.mock("@/hooks/use-agents", () => ({
+  useAgents: hooks.useAgents,
 }));
 
 vi.mock("@liaoran/shared/hooks/use-projects", () => ({
@@ -83,6 +88,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 
 describe("useTaskQuery", () => {
   it("searches section names when no project is selected", () => {
+    hooks.useAgents.mockReturnValue({ data: [] });
     hooks.useTasks.mockReturnValue({
       data: [
         makeTask({ id: "matched", sectionId: "s1" }),

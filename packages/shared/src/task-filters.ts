@@ -1,6 +1,7 @@
 import type {
   BuiltInTaskFilterKey,
   Task,
+  TaskOwnerFilter,
   TaskPriority,
   TaskStatus,
 } from "./schemas/index";
@@ -11,6 +12,7 @@ import {
   OPEN_TASK_STATUSES,
 } from "./schemas/index.ts";
 import type { TranslationKey } from "./locales/schema";
+import { isLiaoranOwned } from "./agent/display-name.ts";
 import { isAwaitingReviewTask } from "./task-review.ts";
 import {
   FILTER_NONE_ID,
@@ -43,7 +45,7 @@ export type TaskFilterAxis =
   | "label"
   | "context"
   | "energy"
-  | "assignee";
+  | "owner";
 
 export interface TaskFilterDef {
   key: TaskFilterKey;
@@ -69,7 +71,7 @@ export interface MobileTaskFilterState {
   projectIds: ProjectFilterSelection;
   sectionIds: SectionFilterSelection;
   priorities: TaskPriority[];
-  assigneeIds: string[];
+  owner: TaskOwnerFilter;
   energyLevels: TaskFilterEnergyLevel[];
   contexts: string[];
   labels: string[];
@@ -77,7 +79,17 @@ export interface MobileTaskFilterState {
   sortKeys: TaskSortKey[];
 }
 
-export interface ApplyTaskFiltersOptions extends TaskSearchOptions {}
+export interface TaskFilterOwnerAgent {
+  id: string;
+  botConfig?: object | null;
+}
+
+export interface ApplyTaskFiltersOptions extends TaskSearchOptions {
+  /** Known bot directory used to distinguish Liaoran from legacy human
+   * assignees. While the directory is unavailable, the modern null/non-null
+   * ownership model is used as a fallback. */
+  agents?: readonly TaskFilterOwnerAgent[];
+}
 
 export const DEFAULT_OPEN_TASK_STATUSES = OPEN_TASK_STATUSES;
 
@@ -88,7 +100,7 @@ export const DEFAULT_MOBILE_TASK_FILTERS: MobileTaskFilterState = {
   projectIds: [],
   sectionIds: [],
   priorities: [],
-  assigneeIds: [],
+  owner: "all",
   energyLevels: [],
   contexts: [],
   labels: [],
@@ -166,14 +178,20 @@ export function matchesTaskProjects(
   return projectIds.includes(task.projectId);
 }
 
-/** Assignee filter: empty = all; FILTER_NONE_ID matches unassigned. */
-export function matchesTaskAssignees(
+/** The product-level owner axis: all tasks, human-owned tasks, or any task
+ * owned by a known bot (Liaoran automation). Historical human assignees stay
+ * on the human side; a one-off agent run does not change task ownership. */
+export function matchesTaskOwner(
   task: Task,
-  assigneeIds: readonly string[],
+  owner: TaskOwnerFilter,
+  agents?: readonly TaskFilterOwnerAgent[],
 ): boolean {
-  if (assigneeIds.length === 0) return true;
-  if (!task.assigneeId) return assigneeIds.includes(FILTER_NONE_ID);
-  return assigneeIds.includes(task.assigneeId);
+  if (owner === "all") return true;
+  const liaoranOwned =
+    agents === undefined
+      ? task.assigneeId != null
+      : isLiaoranOwned(task.assigneeId, agents);
+  return owner === "liaoran" ? liaoranOwned : !liaoranOwned;
 }
 
 export function projectIdsToCreateProject(
@@ -236,7 +254,7 @@ export function matchesTaskBuiltInFilter(
 export function matchesAllTaskFilters(
   task: Task,
   filters: MobileTaskFilterState,
-  options: TaskSearchOptions = {},
+  options: ApplyTaskFiltersOptions = {},
 ): boolean {
   const awaitingReview = isAwaitingReviewTask(task);
   return (
@@ -244,7 +262,7 @@ export function matchesAllTaskFilters(
     matchesTaskProjects(task, filters.projectIds) &&
     matchesSectionFilter(task, filters.sectionIds, filters.projectIds) &&
     matchesTaskPriority(task, filters.priorities) &&
-    matchesTaskAssignees(task, filters.assigneeIds) &&
+    matchesTaskOwner(task, filters.owner, options.agents) &&
     matchesTaskEnergy(task, filters.energyLevels) &&
     matchesTaskContexts(task, filters.contexts) &&
     matchesTaskLabels(task, filters.labels) &&
@@ -259,7 +277,7 @@ export function isDefaultMobileTaskFilters(filters: MobileTaskFilterState): bool
     (filters.sectionIds.length === 0 ||
       !shouldShowSectionFilter(filters.projectIds)) &&
     filters.priorities.length === 0 &&
-    filters.assigneeIds.length === 0 &&
+    filters.owner === "all" &&
     filters.energyLevels.length === 0 &&
     filters.contexts.length === 0 &&
     filters.labels.length === 0 &&

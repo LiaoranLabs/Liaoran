@@ -12,6 +12,7 @@ import {
   Battery,
   BatteryMedium,
   BookOpen,
+  Bot,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -32,6 +33,8 @@ import {
   type LucideIcon,
   Search,
   Type,
+  User,
+  Users,
   X,
   XCircle,
   Zap,
@@ -64,11 +67,6 @@ import {
   shouldShowSectionFilter,
 } from "@liaoran/shared";
 import { filterLabelledOptions } from "../lib/filter-options";
-import {
-  findSecretaryAgent,
-  getAgentDisplayName,
-} from "@liaoran/shared/agent/display-name";
-import { useAgents } from "../lib/use-agents";
 import type { TranslationKey } from "../locales";
 import { searchInputStyles } from "../styles/search-input";
 import { BottomSheet } from "./bottom-sheet";
@@ -82,6 +80,7 @@ type SheetKind =
   | "status"
   | "priority"
   | "energy"
+  | "owner"
   | "sort";
 type SelectActionRow = {
   key: string;
@@ -89,6 +88,7 @@ type SelectActionRow = {
   selected: boolean;
   icon?: LucideIcon;
   order?: number;
+  selectionRole?: "checkbox" | "radio";
   onPress: () => void;
 };
 interface SheetAction {
@@ -131,6 +131,12 @@ const SORT_ICON = {
   title: Type,
 } satisfies Record<TaskSortKey, LucideIcon>;
 
+const OWNER_TRIGGER_LABEL_KEYS = {
+  all: "filters.owner.title",
+  mine: "filters.owner.mine",
+  liaoran: "filters.owner.liaoran",
+} satisfies Record<TaskFilters["owner"], TranslationKey>;
+
 interface FilterableListHeaderProps {
   title: string;
   filters: TaskFilters;
@@ -160,6 +166,8 @@ function SelectChip({ label, active = false, onPress }: SelectChipProps) {
     <Pressable
       onPress={onPress}
       hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       className={
         active
           ? "h-9 flex-row items-center gap-1.5 rounded-md border border-primary/45 bg-primary/10 px-3 active:bg-primary/15"
@@ -187,10 +195,11 @@ function SelectChip({ label, active = false, onPress }: SelectChipProps) {
 
 function SelectActionListItem({ item }: { item: SelectActionRow }) {
   const Icon = item.icon;
+  const isRadio = item.selectionRole === "radio";
   return (
     <Pressable
       onPress={item.onPress}
-      accessibilityRole="checkbox"
+      accessibilityRole={isRadio ? "radio" : "checkbox"}
       accessibilityState={
         item.selected
           ? CHECKED_ACCESSIBILITY_STATE
@@ -198,7 +207,7 @@ function SelectActionListItem({ item }: { item: SelectActionRow }) {
       }
       className="flex-row items-center px-4 py-3 active:bg-muted/20"
     >
-      <CheckboxIndicator checked={item.selected} />
+      <CheckboxIndicator checked={item.selected} radio={isRadio} />
       {Icon ? (
         <UiIcon as={Icon} className="ml-3 text-muted-foreground" size={18} />
       ) : (
@@ -246,23 +255,36 @@ function SortIconButton({
   );
 }
 
-function CheckboxIndicator({ checked }: { checked: boolean }) {
+function CheckboxIndicator({
+  checked,
+  radio = false,
+}: {
+  checked: boolean;
+  radio?: boolean;
+}) {
   return (
     <View
       className={
         checked
-          ? "h-5 w-5 items-center justify-center rounded border border-primary bg-primary"
-          : "h-5 w-5 rounded border border-border bg-background"
+          ? radio
+            ? "h-5 w-5 items-center justify-center rounded-full border border-primary bg-primary"
+            : "h-5 w-5 items-center justify-center rounded border border-primary bg-primary"
+          : radio
+            ? "h-5 w-5 rounded-full border border-border bg-background"
+            : "h-5 w-5 rounded border border-border bg-background"
       }
     >
-      {checked && (
-        <UiIcon
-          as={Check}
-          className="text-primary-foreground"
-          size={14}
-          strokeWidth={3}
-        />
-      )}
+      {checked &&
+        (radio ? (
+          <View className="h-2 w-2 rounded-full bg-primary-foreground" />
+        ) : (
+          <UiIcon
+            as={Check}
+            className="text-primary-foreground"
+            size={14}
+            strokeWidth={3}
+          />
+        ))}
     </View>
   );
 }
@@ -421,7 +443,6 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     [projects],
   );
   const sortedSections = sections ?? EMPTY_SECTIONS;
-  const { data: agents } = useAgents();
   const projectsById = useMemo(() => {
     const map = new Map<string, Project>();
     for (const project of sortedProjects) map.set(project.id, project);
@@ -438,6 +459,11 @@ export const FilterableListHeader = memo(function FilterableListHeader({
 
   function patchFilters(patch: Partial<TaskFilters>) {
     onFiltersChange((prev) => ({ ...prev, ...patch }));
+  }
+
+  function selectOwner(owner: TaskFilters["owner"]) {
+    patchFilters({ owner });
+    setSheet(null);
   }
 
   function openSheet(next: SheetKind) {
@@ -547,7 +573,32 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     })),
   ];
 
-  const filterSecretary = findSecretaryAgent(agents ?? []);
+  const ownerRows: SelectActionRow[] = [
+    {
+      key: "all",
+      label: t("filters.owner.all"),
+      selected: filters.owner === "all",
+      icon: Users,
+      selectionRole: "radio",
+      onPress: () => selectOwner("all"),
+    },
+    {
+      key: "mine",
+      label: t("filters.owner.mine"),
+      selected: filters.owner === "mine",
+      icon: User,
+      selectionRole: "radio",
+      onPress: () => selectOwner("mine"),
+    },
+    {
+      key: "liaoran",
+      label: t("filters.owner.liaoran"),
+      selected: filters.owner === "liaoran",
+      icon: Bot,
+      selectionRole: "radio",
+      onPress: () => selectOwner("liaoran"),
+    },
+  ];
 
   const sortRows: SelectActionRow[] = TASK_SORT_OPTIONS.map((option) => ({
     key: option.key,
@@ -627,6 +678,11 @@ export const FilterableListHeader = memo(function FilterableListHeader({
               onPress: () => patchFilters({ energyLevels: [] }),
             }
           : null,
+    },
+    owner: {
+      title: t("filters.owner.title"),
+      rows: ownerRows,
+      action: null,
     },
     sort: {
       title: t("task.sort.label"),
@@ -713,20 +769,11 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           active={filters.energyLevels.length > 0}
           onPress={() => openSheet("energy")}
         />
-        {filterSecretary && (
-          // Binary axis: agent involved or not — toggles in place.
-          <SelectChip
-            label={getAgentDisplayName(filterSecretary, t("brand.agentName"))}
-            active={filters.assigneeIds.includes(filterSecretary.id)}
-            onPress={() =>
-              patchFilters({
-                assigneeIds: filters.assigneeIds.includes(filterSecretary.id)
-                  ? []
-                  : [filterSecretary.id],
-              })
-            }
-          />
-        )}
+        <SelectChip
+          label={t(OWNER_TRIGGER_LABEL_KEYS[filters.owner])}
+          active={filters.owner !== "all"}
+          onPress={() => openSheet("owner")}
+        />
       </ScrollView>
 
       <BottomSheet

@@ -79,4 +79,57 @@ describe("filterTaskQueryTasks", () => {
 
     expect(filtered.map((task) => task.id)).toEqual(["review-p1", "next-p1"]);
   });
+
+  it("keeps unassigned, known-human, and dangling assignees in my tasks", () => {
+    const tasks = [
+      makeTask({ id: "unassigned", assigneeId: null }),
+      makeTask({ id: "known-human", assigneeId: "human" }),
+      makeTask({ id: "current-bot", assigneeId: "liaoran" }),
+      makeTask({ id: "legacy-bot", assigneeId: "legacy-bot" }),
+      makeTask({ id: "dangling", assigneeId: "missing-user" }),
+    ];
+    const agents = [
+      { id: "human", botConfig: null },
+      { id: "liaoran", botConfig: { persona: "liaoran" } },
+      { id: "legacy-bot", botConfig: { persona: "developer" } },
+    ];
+
+    const filtered = filterTaskQueryTasks(
+      tasks,
+      { owner: "mine" },
+      { projects: [], sections: [], agents },
+    );
+
+    expect(filtered.map((task) => task.id)).toEqual([
+      "unassigned",
+      "known-human",
+      "dangling",
+    ]);
+  });
+
+  it("keeps current and legacy bot assignees in Liaoran's tasks", () => {
+    const tasks = [
+      makeTask({ id: "unassigned", assigneeId: null }),
+      makeTask({ id: "known-human", assigneeId: "human" }),
+      makeTask({ id: "current-bot", assigneeId: "liaoran" }),
+      makeTask({ id: "legacy-bot", assigneeId: "legacy-bot" }),
+      makeTask({ id: "dangling", assigneeId: "missing-user" }),
+    ];
+    const agents = [
+      { id: "human", botConfig: null },
+      { id: "liaoran", botConfig: { persona: "liaoran" } },
+      { id: "legacy-bot", botConfig: { persona: "developer" } },
+    ];
+
+    const filtered = filterTaskQueryTasks(
+      tasks,
+      { owner: "liaoran" },
+      { projects: [], sections: [], agents },
+    );
+
+    expect(filtered.map((task) => task.id)).toEqual([
+      "current-bot",
+      "legacy-bot",
+    ]);
+  });
 });
