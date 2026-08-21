@@ -73,6 +73,18 @@ export function formatDateFieldValue(
 }
 
 const RELATIVE_FORMATTERS = new Map<string, Intl.RelativeTimeFormat>();
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+
+/** Refresh cadence for a relative-time label. Near-term labels change
+ * by the minute; labels at least an hour away only need an hourly tick. */
+export function getRelativeTimeRefreshDelay(
+  target: Date | string | number,
+  now: Date | string | number = new Date(),
+): number {
+  const diffMs = new Date(target).getTime() - new Date(now).getTime();
+  return Math.abs(diffMs) < HOUR_MS ? MINUTE_MS : HOUR_MS;
+}
 
 /** Locale-aware relative time, both directions ("in 3 hours" /
  * "3小时前"). Unit auto-scales: minutes under an hour, hours under a
@@ -80,17 +92,18 @@ const RELATIVE_FORMATTERS = new Map<string, Intl.RelativeTimeFormat>();
 export function formatRelativeTime(
   target: Date | string | number,
   locale: string,
+  now: Date | string | number = new Date(),
 ): string {
   let rtf = RELATIVE_FORMATTERS.get(locale);
   if (!rtf) {
     rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
     RELATIVE_FORMATTERS.set(locale, rtf);
   }
-  const diffMs = new Date(target).getTime() - Date.now();
+  const diffMs = new Date(target).getTime() - new Date(now).getTime();
   const abs = Math.abs(diffMs);
-  if (abs < 3_600_000) return rtf.format(Math.round(diffMs / 60_000), "minute");
+  if (abs < HOUR_MS) return rtf.format(Math.round(diffMs / MINUTE_MS), "minute");
   if (abs < 86_400_000) {
-    return rtf.format(Math.round(diffMs / 3_600_000), "hour");
+    return rtf.format(Math.round(diffMs / HOUR_MS), "hour");
   }
   return rtf.format(Math.round(diffMs / 86_400_000), "day");
 }

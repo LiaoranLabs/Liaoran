@@ -1,4 +1,5 @@
 import {
+  AGENT_TASK_STATUS_LABEL_KEYS,
   findActiveAgentRun,
   formatLocalDateTime,
   resolveCommentComposerWake,
@@ -19,7 +20,7 @@ import {
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import { formatRelativeTime } from "@liaoran/shared/util/date-display";
-import { NextRunCountdown } from "@/components/task/next-run-countdown";
+import { useNextRunCountdown } from "@/components/task/next-run-countdown";
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ import {
   ChevronDown,
   ChevronsUp,
   ChevronUp,
+  Clock3,
   ExternalLink,
   FileImage,
   FileText,
@@ -1380,9 +1382,6 @@ function TaskAgentCluster({
 
   return (
     <div className="flex items-center gap-1.5">
-      {liaoranOwned && task.dueDate && !activeRun && (
-        <NextRunCountdown due={task.dueDate} />
-      )}
       <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
         <PopoverTrigger
           render={
@@ -1464,8 +1463,9 @@ function TaskAgentCluster({
   );
 }
 
-/** Last-run outcome (and the explicit no-next-run state) under the
- * next-run field — everything else the field itself already shows. */
+/** Automation summary under the task detail. The due field carries the
+ * exact time and recurrence; this line adds a live relative countdown
+ * plus the last-run outcome. */
 function TaskAutomationLine({
   task,
   liaoranOwned,
@@ -1476,6 +1476,12 @@ function TaskAutomationLine({
   const { t, locale } = useI18n();
   const { data: agentTasks = [] } = useAgentTasks(task.id);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+  const activeRun = findActiveAgentRun(agentTasks);
+  const nextRun = useNextRunCountdown(task, liaoranOwned && !activeRun);
+  const lastRun = lastFinishedRun(agentTasks);
+  const lastRunRelativeTime = lastRun
+    ? formatRelativeTime(lastRun.completedAt!, locale)
+    : "";
 
   if (!liaoranOwned) return null;
 
@@ -1490,27 +1496,39 @@ function TaskAutomationLine({
     );
   }
 
-  // The DateField right above already shows the next time and the
-  // recurrence pill — repeating them here was pure noise. The only
-  // information the field can't carry is the last run's outcome.
-  const lastRun = lastFinishedRun(agentTasks);
-  if (!lastRun) return null;
+  if (!nextRun && !lastRun) return null;
 
   return (
-    <div className="mt-1.5 text-xs text-muted-foreground">
-      <button
-        type="button"
-        onClick={() => openAgentTerminal(lastRun.id)}
-        className="inline-flex items-center gap-1 hover:text-foreground"
-      >
-        {t("task.detail.agent.lastRun")}
-        {lastRun.status === "completed" ? (
-          <CheckCircle2 className="size-3 text-success-solid" />
-        ) : (
-          <XCircle className="size-3 text-destructive" />
-        )}
-        {formatRelativeTime(lastRun.completedAt!, locale)}
-      </button>
+    <div className="mt-1.5 flex min-w-0 items-center gap-3 overflow-hidden text-xs">
+      {nextRun ? (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <Clock3 className={cn("size-3 shrink-0", nextRun.tone)} />
+          <span
+            className={cn("truncate tabular-nums", nextRun.tone)}
+            title={nextRun.text}
+          >
+            {nextRun.text}
+          </span>
+        </div>
+      ) : null}
+      {lastRun ? (
+        <button
+          type="button"
+          onClick={() => openAgentTerminal(lastRun.id)}
+          aria-label={`${t("task.detail.agent.lastRun")} · ${t(AGENT_TASK_STATUS_LABEL_KEYS[lastRun.status])} · ${lastRunRelativeTime}`}
+          title={`${t("task.detail.agent.lastRun")} · ${lastRunRelativeTime}`}
+          className="flex min-w-0 flex-1 items-center gap-1 text-muted-foreground hover:text-foreground"
+        >
+          {lastRun.status === "completed" ? (
+            <CheckCircle2 className="size-3 shrink-0 text-success-solid" />
+          ) : (
+            <XCircle className="size-3 shrink-0 text-destructive" />
+          )}
+          <span className="truncate tabular-nums">
+            {t("task.detail.agent.lastRun")} · {lastRunRelativeTime}
+          </span>
+        </button>
+      ) : null}
     </div>
   );
 }

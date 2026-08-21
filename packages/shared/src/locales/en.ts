@@ -756,7 +756,7 @@ export const en: TranslationDictionary = {
   "task.detail.timeline.backToTop": "Back to top",
   "task.detail.composer.handOver": "Posting hands this task to {name}.",
   "task.detail.agent.run": "Run {name} Now",
-  "task.detail.agent.lastRun": "last",
+  "task.detail.agent.lastRun": "Last run",
   "task.owner.menuSchedule": "Schedule…",
   "task.owner.takeBack": "Unassign",
   "task.owner.takeBackConfirm": "Stop the current run and unassign?",

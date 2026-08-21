@@ -731,7 +731,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.timeline.backToTop": "回到顶部",
   "task.detail.composer.handOver": "发送后将把任务移交给 {name}。",
   "task.detail.agent.run": "请{name}立即处理",
-  "task.detail.agent.lastRun": "上次",
+  "task.detail.agent.lastRun": "上次处理",
   "task.owner.menuSchedule": "定时执行…",
   "task.owner.takeBack": "取消指派",
   "task.owner.takeBackConfirm": "停止当前运行并取消指派？",

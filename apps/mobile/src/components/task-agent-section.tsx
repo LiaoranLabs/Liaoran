@@ -14,6 +14,7 @@ import {
 import { router } from "expo-router";
 import {
   CheckCircle2,
+  Clock3,
   MessageCircle,
   Play,
   RotateCw,
@@ -41,6 +42,7 @@ import { lastFinishedRun } from "@liaoran/shared/agent/activity-timeline";
 import { formatRelativeTime } from "@liaoran/shared/util/date-display";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
+import { useNextRunCountdown } from "./use-next-run-countdown";
 import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
 import {
   useAgentTasks,
@@ -182,27 +184,22 @@ export function AgentActivityBanner({
     return (
       <Pressable
         onPress={openTerminal}
-        className="mx-4 mt-3 flex-row items-center rounded-md border border-review-border bg-review px-3.5 py-3 active:opacity-80"
+        accessibilityRole="button"
+        className="mx-4 mt-3 flex-row items-start rounded-md border border-review-border bg-review px-3.5 py-3 active:opacity-80"
       >
         <UiIcon
           as={CheckCircle2}
-          className="text-review-foreground"
+          className="mt-0.5 text-review-foreground"
           size={16}
         />
         <View className="flex-1 ml-2 min-w-0">
-          <Text
-            className="text-review-foreground text-base font-medium"
-            numberOfLines={1}
-          >
+          <Text className="text-review-foreground text-base font-medium">
             {t("task.detail.liaoran.reviewReady")}
           </Text>
-          <Text className="text-review-foreground text-sm">
+          <Text className="mt-1 text-review-foreground text-sm">
             {touchedAt}
           </Text>
         </View>
-        <Text className="text-review-foreground text-sm font-medium underline">
-          {t("terminal.open")}
-        </Text>
       </Pressable>
     );
   }
@@ -427,8 +424,9 @@ export function TaskAgentActionSheet({
   );
 }
 
-/** Last-run outcome under the task detail — the due chip already
- * carries the next time and recurrence. */
+/** Automation summary under the task detail. The due chip carries the
+ * exact time and recurrence; this line adds a live relative countdown
+ * plus the last-run outcome. */
 export function TaskAutomationLine({
   task,
   liaoranOwned,
@@ -438,6 +436,12 @@ export function TaskAutomationLine({
 }) {
   const { t, locale } = useI18n();
   const { data: rows = [] } = useAgentTasks(task.id);
+  const activeRun = findActiveAgentRun(rows);
+  const nextRun = useNextRunCountdown(task, liaoranOwned && !activeRun);
+  const lastRun = lastFinishedRun(rows);
+  const lastRunRelativeTime = lastRun
+    ? formatRelativeTime(lastRun.completedAt!, locale)
+    : "";
 
   if (!liaoranOwned) return null;
 
@@ -453,39 +457,52 @@ export function TaskAutomationLine({
     );
   }
 
-  // The due chip already carries the next time + recurrence; the only
-  // information it can't carry is the last run's outcome.
-  const lastRun = lastFinishedRun(rows);
-  if (!lastRun) return null;
+  if (!nextRun && !lastRun) return null;
 
   return (
-    <View className="mx-4 mt-2">
-      <Pressable
-        onPress={() =>
-          router.push({
-            pathname: "/agents/tasks/[agentTaskId]/terminal",
-            params: { agentTaskId: lastRun.id },
-          })
-        }
-        hitSlop={8}
-        className="flex-row items-center gap-1"
-      >
-        <Text className="text-muted-foreground text-xs">
-          {t("task.detail.agent.lastRun")}
-        </Text>
-        <UiIcon
-          as={lastRun.status === "completed" ? CheckCircle2 : XCircle}
-          className={
-            lastRun.status === "completed"
-              ? "text-success-solid"
-              : "text-destructive"
+    <View className="mx-4 mt-2 flex-row items-center gap-3 overflow-hidden">
+      {nextRun && (
+        <View className="min-w-0 flex-1 flex-row items-center gap-1">
+          <UiIcon as={Clock3} className={nextRun.tone} size={12} />
+          <Text
+            className={cn("min-w-0 flex-1 text-xs tabular-nums", nextRun.tone)}
+            numberOfLines={1}
+          >
+            {nextRun.text}
+          </Text>
+        </View>
+      )}
+      {lastRun && (
+        <Pressable
+          onPress={() =>
+            router.push({
+              pathname: "/agents/tasks/[agentTaskId]/terminal",
+              params: { agentTaskId: lastRun.id },
+            })
           }
-          size={12}
-        />
-        <Text className="text-muted-foreground text-xs">
-          {formatRelativeTime(lastRun.completedAt!, locale)}
-        </Text>
-      </Pressable>
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("task.detail.agent.lastRun")} · ${t(AGENT_TASK_STATUS_LABEL_KEYS[lastRun.status])} · ${lastRunRelativeTime}`}
+          className="min-w-0 flex-1 flex-row items-center gap-1"
+        >
+          <UiIcon
+            as={lastRun.status === "completed" ? CheckCircle2 : XCircle}
+            className={
+              lastRun.status === "completed"
+                ? "text-success-solid"
+                : "text-destructive"
+            }
+            size={12}
+          />
+          <Text
+            className="min-w-0 flex-1 text-muted-foreground text-xs tabular-nums"
+            numberOfLines={1}
+          >
+            {t("task.detail.agent.lastRun")} ·{" "}
+            {lastRunRelativeTime}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }

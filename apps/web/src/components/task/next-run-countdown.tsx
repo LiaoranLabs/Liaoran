@@ -1,24 +1,35 @@
+import { buildTaskReminderRequests, type Task } from "@liaoran/shared";
+import {
+  formatRelativeTime,
+  getRelativeTimeRefreshDelay,
+} from "@liaoran/shared/util/date-display";
 import { useEffect, useState } from "react";
-import { formatRelativeTime } from "@liaoran/shared/util/date-display";
-import { dueDateTone } from "@/lib/task-due";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { dueDateTone } from "@/lib/task-due";
 
-/** Live countdown to a Liaoran task's next run. Refresh cadence
- * follows the distance (minutely under an hour, then hourly) so a
- * far-out run doesn't tick 1440 times a day for the same label. */
-export function NextRunCountdown({ due }: { due: string | Date }) {
-  const { locale } = useI18n();
-  const [, setTick] = useState(0);
-  const diffMs = new Date(due).getTime() - Date.now();
+/** Live relative time for a Liaoran-owned task's next wake-up.
+ * It updates only as precisely as the rendered label can change. */
+export function useNextRunCountdown(task: Task, enabled: boolean) {
+  const { t, locale } = useI18n();
+  const [tick, setTick] = useState(0);
+  const nextRun = enabled
+    ? buildTaskReminderRequests({ task, now: new Date() })[0]
+    : undefined;
+  const dueDate = nextRun?.triggerAt ?? null;
+  const dueTime = dueDate?.getTime() ?? null;
+
   useEffect(() => {
-    const delay = Math.abs(diffMs) < 3_600_000 ? 60_000 : 3_600_000;
-    const id = setTimeout(() => setTick((n) => n + 1), delay);
+    if (dueTime == null) return;
+    const id = setTimeout(
+      () => setTick((value) => value + 1),
+      getRelativeTimeRefreshDelay(dueTime),
+    );
     return () => clearTimeout(id);
-  });
-  return (
-    <span className={cn("text-xs tabular-nums", dueDateTone(new Date(due)))}>
-      {formatRelativeTime(due, locale)}
-    </span>
-  );
+  }, [dueTime, tick]);
+
+  if (!dueDate) return null;
+  return {
+    text: `${t("task.detail.nextRunAt")} · ${formatRelativeTime(dueDate, locale)}`,
+    tone: dueDateTone(dueDate),
+  };
 }
