@@ -50,8 +50,18 @@ export function scheduledTriggeredBrief(params: {
   taskId: string;
   triggerAt: string;
   now: Date;
+  recurring: boolean;
+  quietScheduledAutomation?: boolean;
 }): string {
-  return `Scheduled run: task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()}). Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining what is blocking it.${BRIEF_WORKSPACE_SUFFIX}`;
+  // One copy of the timing sentence; only the label and instructions vary.
+  const timing = `task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()})`;
+  if (params.recurring && params.quietScheduledAutomation) {
+    return `Scheduled automation run: recurring ${timing}. Read it with task_view and follow its instructions. Do not update or mark the recurring control task done; the scheduler advances it after this run. Put any user-visible result or focused clarification on the relevant target task with task_comment. Complete this run after commenting rather than waiting for a reply; if there is nothing useful to report, finish quietly.${BRIEF_WORKSPACE_SUFFIX}`;
+  }
+  if (params.recurring) {
+    return `Scheduled recurring run: ${timing}. Read it with task_view and follow its instructions. Do not mark it done via task_update; after this run completes, the scheduler advances it to the next occurrence.${BRIEF_WORKSPACE_SUFFIX}`;
+  }
+  return `Scheduled run: ${timing}. Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining what is blocking it.${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
 export type AgentRunDispatchResult =
@@ -79,6 +89,9 @@ export async function startAgentExecutionRun(
     brief: string;
     triggerCommentId?: string | null;
     responseLanguage?: string;
+    /** A marked built-in task assistant: completion itself stays quiet;
+     * explicit target-task writes/comments remain reviewable. */
+    quietScheduledAutomation?: boolean;
   },
 ): Promise<AgentRunDispatchResult> {
   // One fetch covers both existence and runnability — human assignees
@@ -147,6 +160,7 @@ export async function startAgentExecutionRun(
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
       responseLanguage: params.responseLanguage,
+      quietScheduledAutomation: params.quietScheduledAutomation,
     });
   } catch (error) {
     // The row was already queued; without this reclaim a failed DO

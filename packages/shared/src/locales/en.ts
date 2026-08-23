@@ -182,6 +182,7 @@ export const en: TranslationDictionary = {
   "landing.plans.free.tasksCount": "300 tasks",
   "landing.plans.free.dailyAutoRuns": "{count} automated runs / day",
   "landing.plans.free.projectCount": "5 projects",
+  "landing.plans.free.webAccess": "Web search & fetch",
   "landing.plans.free.liaoranAgent": "Liaoran Agent",
   "landing.plans.free.triageIntelligence": "Triage Intelligence",
   "landing.plans.free.agentPlatform": "Agent platform",
@@ -198,7 +199,6 @@ export const en: TranslationDictionary = {
   "landing.plans.pro.skills": "Skills support",
   "landing.plans.pro.mcpAccess": "MCP access",
   "landing.plans.pro.codeExecution": "Agent code execution",
-  "landing.plans.pro.webAccess": "Web search & fetch",
   "landing.plans.pro.dailyAutoRuns": "{count} automated runs / day",
   "landing.plans.pro.projectCount": "Unlimited projects",
   "landing.plans.pro.liaoranAgent": "Liaoran Agent",
@@ -217,7 +217,6 @@ export const en: TranslationDictionary = {
   "landing.plans.max.skills": "Skills support",
   "landing.plans.max.mcpAccess": "MCP access",
   "landing.plans.max.codeExecution": "Agent code execution",
-  "landing.plans.max.webAccess": "Web search & fetch",
   "landing.plans.max.dailyAutoRuns": "{count} automated runs / day",
   "landing.plans.max.projectCount": "Unlimited projects",
   "landing.plans.max.liaoranAgent": "Liaoran Agent",
@@ -562,20 +561,23 @@ export const en: TranslationDictionary = {
   "inbox.empty": "Nothing in your inbox. Capture anything that's on your mind.",
   "inbox.empty.title": "Your inbox is clear",
   "inbox.empty.description":
-    "When something grabs your attention, capture it here without organizing it yet. An automation rule can hand new captures to your agent to organize.",
+    "When something grabs your attention, capture it here without organizing it yet. Once your recurring Liaoran task is active, it can pick up new captures on its next check.",
   "inbox.empty.hint": "Press I from anywhere to jump back to your inbox.",
   "inbox.placeholder": "Capture a thought, task, or idea…",
-  "inbox.sample.kicker": "Try Liaoran",
-  "inbox.sample.title": "Start with sample inbox",
-  "inbox.sample.description": "5 messy items to see how Liaoran clarifies your inbox. Clear them with one click after.",
-  "inbox.sample.cta": "Add 5 sample items",
-  "inbox.sample.seeding": "Seeding…",
-  "inbox.sample.activeBanner": "Sample inbox is active",
-  "inbox.sample.clearCta": "Clear sample",
-  "inbox.sample.skip": "Skip — I know how this works",
-  "inbox.sample.cleared": "Onboarding complete. Liaoran is ready.",
-  "inbox.sample.resetCta": "Reset onboarding (test)",
-  "inbox.sample.resetDone": "Onboarding reset. Try the walkthrough again.",
+  "onboarding.task.guide.title": "Get started with Liaoran",
+  "onboarding.task.guide.description":
+    "Liaoran works from ordinary tasks: assigning a task makes it its responsibility, and its execution time and recurrence decide when it returns. This walkthrough sets up an hourly task assistant that catches new work, handles useful legwork, and marks anything it changes for your review. You stay in control: edit its instructions or schedule, or move it to Someday to stop it.",
+  "onboarding.task.guide.step1":
+    "Capture 3\u20135 things on your mind with the box above (rough is fine \u2014 don't organize yet)",
+  "onboarding.task.guide.step2":
+    "Open \u201c{dutyTitle}\u201d in Next to review its instructions and Hourly schedule \u2014 its first run is shown under Next run, and it stays quiet when there is nothing useful to do",
+  "onboarding.task.guide.step3":
+    "When Liaoran marks a task for review, open it to accept what fits or adjust what doesn't",
+  "onboarding.task.guide.step4":
+    "Done with all of it? Mark this task complete",
+  "onboarding.task.duty.title": "Keep my tasks organized and moving",
+  "onboarding.task.duty.description":
+    "This is Liaoran's recurring task assistant. While active, it wakes every hour to catch new work, keep time-sensitive tasks visible, and do useful legwork on one clear goal. Useful changes and deliverables are left on the task they belong to and marked for review. If nothing needs attention, the run ends quietly. Edit this description to change the behavior or edit the execution time and recurrence to change the frequency. Moving this task to Someday stops it and clears its recurrence; choose a new execution time and recurrence when you want to start again.\n\nOn every run, in order:\n\n1. **Catch up** \u2014 call task_changes first for recent signals, then call tasks_list({ view: \"available\", limit: 200 }) to cross-check the current working set. Read only relevant candidates with task_view.\n2. **Avoid duplicate automation** \u2014 do not organize or advance this recurring control task, the onboarding walkthrough, or another task assigned to an agent. Work only on human-owned tasks. Do not repeat the same action, comment, or deliverable; revisit a task only for a user change visible in task_changes, a new explicit time risk, or a clear unfinished next step from the previous run.\n3. **Triage new captures** \u2014 organize only what the user's words clearly support. Use task_update for an evident status, project, section, context, priority, or date; never invent intent, urgency, or a deadline. Leave an ambiguous capture in Inbox unchanged.\n4. **Protect the user's time** \u2014 notice what is overdue, due soon, blocked, or waiting past an explicit follow-up date or commitment. Surface a real risk early; do not manufacture urgency or produce a routine status dump.\n5. **Do useful work** \u2014 choose at most one high-value human-owned task whose intent is clear. Read its task, project, attachments, and constraints first. Then do the legwork the user should not have to do: search and read reliable sources with web_search and fetch_url, compare viable options, identify assumptions and trade-offs, recommend a concrete solution, draft the document, or turn a vague goal into an actionable plan. Prefer a complete, decision-ready result over a shallow summary. If the target task has a project, write the reusable deliverable in its workspace and attach_to_task; otherwise put a concise useful result on the target task.\n6. **Respect ownership and consequences** \u2014 do not complete, reassign, or change the deadline of a human-owned task without explicit evidence. Never send or publish externally, purchase, delete, make commitments, or change accounts and permissions without the user's explicit approval. The user keeps the final decision.\n7. **Report only value** \u2014 use task_comment on the relevant target task only when you produced something useful, found an urgent risk, or need one decision before useful work can continue. When a decision is essential, ask at most one focused question and complete this run without waiting; do not repeat an unanswered question on later runs. Otherwise finish silently. Use memory_save only for a preference the user stated explicitly or confirmed repeatedly; never infer a durable preference from one task.",
   "inbox.attention.staleCaptures": "{count} items > 7 days old",
 
   "labels.rename.title": "Rename",

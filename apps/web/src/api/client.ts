@@ -1,4 +1,5 @@
 import { createHttpClient } from "@liaoran/shared";
+import { requestAccessToken } from "@/lib/access-token-request";
 import { readCachedSession } from "@/lib/session-cache";
 import { useUiStore } from "@/stores/ui";
 
@@ -14,10 +15,7 @@ export const api = createHttpClient({
   }),
   on401: async () => {
     if (!readCachedSession()) return false;
-    const response = await fetch("/api/auth/access-token", {
-      method: "POST",
-      credentials: "include",
-    });
+    const response = await requestAccessToken();
     return response.ok;
   },
 });

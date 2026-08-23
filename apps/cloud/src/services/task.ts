@@ -409,10 +409,9 @@ export interface UpdateTaskParams {
 }
 
 export interface UpdateTaskOptions {
-  /** "human" auto-clears agentReviewedAt when a touched field is edited.
-   *  "agent" stamps `agentLastRunId` / `agentLastTouchedAt` (when
+  /** "agent" stamps `agentLastRunId` / `agentLastTouchedAt` (when
    *  `agentTaskId` is provided) so the row lands in the To-review queue.
-   *  Default: "human". */
+   *  The default is an un-attributed user/application write with no stamp. */
   actor?: "human" | "agent";
   /**
    * The agent_task UUID owning this write. Required when actor="agent"

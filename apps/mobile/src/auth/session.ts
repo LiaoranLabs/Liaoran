@@ -10,7 +10,7 @@ import {
   revokeRemotePushToken,
   revokePushTokenBeforeAccountSwitch,
 } from "../lib/push-token-registration";
-import { clearScheduledTaskReminders } from "../lib/task-reminder-notifications";
+import { clearLocalTaskRemindersForAccountChange } from "../lib/local-task-reminders";
 import * as SecureStore from "../lib/secure-storage";
 import { queryClient } from "../query-client";
 import {
@@ -274,13 +274,37 @@ async function runAccessTokenTransition(
 ): Promise<VerifiedOfflineOwner | null> {
   const installed = await enqueueAuthSideEffect(async () => {
     if (!isCurrentAuthTransition(generation)) return false;
-    await suspendOfflineUser();
+    const suspendedOwner = await suspendOfflineUser();
     if (!isCurrentAuthTransition(generation)) return false;
     // Requests that entered the interceptor under the previous owner must
     // finish (or observe their aborted signal) before the global bearer can
     // change. Otherwise a delayed interceptor can read the new owner's token.
     await requestPause.waitForDrain();
     if (!isCurrentAuthTransition(generation)) return false;
+    const nextOwner = accessSessionIdentity(token);
+    const storedOwner =
+      suspendedOwner || verifiedOfflineOwner
+        ? null
+        : parseVerifiedOfflineOwner(
+            await SecureStore.getItemAsync(LAST_USER_KEY).catch(() => null),
+          );
+    const previousOwnerId =
+      suspendedOwner?.userId ??
+      verifiedOfflineOwner?.userId ??
+      storedOwner?.userId ??
+      null;
+    if (
+      previousOwnerId &&
+      (!nextOwner || previousOwnerId !== nextOwner.userId)
+    ) {
+      // Local notifications include the task title. Clear the previous
+      // account's schedule before installing another owner's bearer; the new
+      // replica will rebuild its own reminders once its agent directory is
+      // available. Notification cleanup is best-effort and must not strand an
+      // otherwise valid account handoff.
+      await clearLocalTaskRemindersForAccountChange().catch(() => undefined);
+      if (!isCurrentAuthTransition(generation)) return false;
+    }
     try {
       await revokePushTokenBeforeAccountSwitch(
         token,
@@ -502,7 +526,7 @@ export async function clearLocalSessionData(): Promise<void> {
 export async function signOutAndClearLocalSession(): Promise<void> {
   // Fallback-scheduled local reminders would keep firing the previous
   // account's task titles after sign-out — drop them first.
-  await clearScheduledTaskReminders().catch(() => undefined);
+  await clearLocalTaskRemindersForAccountChange().catch(() => undefined);
   // Hold a public-request pause across the handoff from remote revocation to
   // local replica cleanup. Otherwise the still-mounted offline runtime can
   // issue an unauthenticated retry after signOutSession clears the tokens but

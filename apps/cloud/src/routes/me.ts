@@ -35,5 +35,6 @@ meRouter.get("/ws", async (c) => {
   }
   const id = c.env.UserData.idFromName(user.id);
   const stub = c.env.UserData.get(id);
+  // The DO's /connect handler stamps user activity itself.
   return stub.fetch(new Request("http://user-data/connect", c.req.raw));
 });

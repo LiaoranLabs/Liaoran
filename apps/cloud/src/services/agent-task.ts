@@ -297,6 +297,7 @@ export async function completeAgentTask(
   db: Db,
   id: string,
   result?: CompleteAgentTaskResult,
+  options: { stampParentForReview?: boolean } = {},
 ) {
   const completedAt = sqliteNow();
   const usage = usageFromCompleteResult(result);
@@ -313,6 +314,7 @@ export async function completeAgentTask(
   await updateAgentTaskTerminalSideEffects(db, id, {
     status: "completed",
     completedAt,
+    stampParentForReview: options.stampParentForReview ?? true,
   });
 }
 
@@ -418,6 +420,7 @@ async function updateAgentTaskTerminalSideEffects(
     status: "completed" | "failed" | "stopped";
     completedAt: string;
     error?: string;
+    stampParentForReview?: boolean;
   },
 ): Promise<void> {
   const [run] = await db
@@ -429,16 +432,15 @@ async function updateAgentTaskTerminalSideEffects(
     .where(eq(schema.agentTasks.id, agentTaskId))
     .limit(1);
 
-  // On every terminal transition (complete / fail) we stamp the parent
-  // GTD task with this run as the latest clarify activity. Any
-  // unviewed run — even one that did no field edits — keeps the task
-  // in the To-review queue and lights up the row stripe in the list
-  // + kanban surfaces, until the user opens the task detail or the
-  // agent terminal (both auto-ack via `/tasks/:id/ack-review`).
+  // Terminal transitions normally stamp the parent task with the run
+  // as its latest activity. A recurring task assistant can opt out on
+  // SUCCESS so a no-op check stays quiet; explicit agent writes
+  // and comments already stamp the task they changed, while failed and
+  // stopped runs keep the default visible behavior.
   // Resolved from agent_tasks first so the synced task UPDATE remains
   // portable to client-local SQLite (the user sync oplog cannot replay
   // SQL that references server-only agent_tasks).
-  if (run?.taskId) {
+  if (run?.taskId && payload.stampParentForReview !== false) {
     try {
       await taskService.stampTaskForAgentReview(
         db,

@@ -7,6 +7,7 @@ import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as agentTaskService from "../src/services/agent-task";
+import * as taskService from "../src/services/task";
 
 async function createUserDb(): Promise<UserDb> {
   const userId = crypto.randomUUID();
@@ -26,6 +27,34 @@ async function readAgentTask(db: UserDb, id: string) {
     .where(eq(userSchema.agentTasks.id, id))
     .limit(1);
   return row;
+}
+
+async function createTaskBackedRun(db: UserDb) {
+  const agentId = crypto.randomUUID();
+  const agentTaskId = crypto.randomUUID();
+  const task = await taskService.createTask(db, {
+    title: "Parent task",
+    status: "next",
+  });
+
+  await db.insert(userSchema.agents).values({
+    id: agentId,
+    name: "Test Agent",
+    description: null,
+    botConfig: {},
+    isBot: true,
+    active: true,
+  });
+  await db.insert(userSchema.agentTasks).values({
+    id: agentTaskId,
+    agentId,
+    taskId: task.id,
+    kind: "task",
+    status: "running",
+    startedAt: "2026-06-12T02:30:24.556Z",
+  });
+
+  return { agentTaskId, taskId: task.id };
 }
 
 describe("agent task lifecycle", () => {
@@ -58,5 +87,33 @@ describe("agent task lifecycle", () => {
     expect(row?.status).toBe("completed");
     expect(row?.summary).toBe("existing result");
     expect(row?.completedAt).toBeTruthy();
+  });
+
+  it("stamps the parent task for review on completion by default", async () => {
+    const db = await createUserDb();
+    const { agentTaskId, taskId } = await createTaskBackedRun(db);
+
+    await agentTaskService.completeAgentTask(db, agentTaskId);
+
+    const parent = await taskService.getTask(db, taskId);
+    expect(parent?.agentLastRunId).toBe(agentTaskId);
+    expect(parent?.agentLastTouchedAt).toBeTruthy();
+  });
+
+  it("can quietly complete without stamping the parent task for review", async () => {
+    const db = await createUserDb();
+    const { agentTaskId, taskId } = await createTaskBackedRun(db);
+
+    await agentTaskService.completeAgentTask(db, agentTaskId, undefined, {
+      stampParentForReview: false,
+    });
+
+    const run = await readAgentTask(db, agentTaskId);
+    expect(run?.status).toBe("completed");
+    expect(run?.completedAt).toBeTruthy();
+
+    const parent = await taskService.getTask(db, taskId);
+    expect(parent?.agentLastRunId).toBeNull();
+    expect(parent?.agentLastTouchedAt).toBeNull();
   });
 });

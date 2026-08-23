@@ -4,6 +4,14 @@ import { describe, expect, it } from "vitest";
 
 import userOpLogSource from "../src/user-data.ts?raw";
 import { setQuotaOverride } from "./billing-helpers";
+import {
+  SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
+  USER_ACTIVITY_PREFERENCE_KEY,
+} from "../src/lib/user-activity";
+import {
+  isQuietScheduledAutomation,
+  TASK_ASSISTANT_MODE_MARKER,
+} from "../src/lib/task-automation-mode";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
@@ -120,6 +128,53 @@ function nextMessage(ws: WebSocket): Promise<unknown> {
 }
 
 describe("UserData task reminders", () => {
+  it("loads the description used to recognize quiet scheduled automation", async () => {
+    const { db, stub } = await createUser();
+    const task = await taskService.createTask(db, {
+      title: "Quiet coordinator",
+      description: `Instructions\n${TASK_ASSISTANT_MODE_MARKER}`,
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      recurrence: {
+        rule: "interval",
+        intervalMinutes: 60,
+        strategy: "fluid",
+      },
+    });
+
+    const tasks = await (
+      stub as unknown as {
+        readReminderTasks(
+          taskIds: readonly string[],
+        ): Promise<
+          Map<
+            string,
+            {
+              description?: string | null;
+              recurrence?: unknown;
+            }
+          >
+        >;
+      }
+    ).readReminderTasks([task.id]);
+
+    expect(tasks.get(task.id)?.description).toContain(
+      TASK_ASSISTANT_MODE_MARKER,
+    );
+    expect(isQuietScheduledAutomation(tasks.get(task.id)!)).toBe(true);
+  });
+
+  it("stores client activity monotonically in the user database", async () => {
+    const { stub } = await createUser();
+    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
+    await stub.touchUserActivity("2035-06-01T09:01:00.000Z");
+
+    await expect(
+      stub.query("SELECT value FROM user_preferences WHERE key = ?", [
+        USER_ACTIVITY_PREFERENCE_KEY,
+      ]),
+    ).resolves.toEqual({ rows: [["2035-06-02T09:01:00.000Z"]] });
+  });
+
   it("keeps push fanout after durable notification creation, cleanup, and rearm", async () => {
     const createNotificationIndex = userOpLogSource.indexOf(
       "createTaskReminderNotification",
@@ -222,6 +277,43 @@ describe("UserData task reminders", () => {
     });
   });
 
+  it("pauses someday and blocked reminders, then re-arms them on next", async () => {
+    const { db, stub } = await createUser();
+    const dueDate = new Date("2035-06-02T09:00:00.000Z");
+    const [agent] = await agentService.listAgents(db, { persona: "liaoran" });
+    expect(agent).toBeDefined();
+    expect(agent?.botConfig).not.toBeNull();
+    const task = await taskService.createTask(db, {
+      title: "Daily round",
+      status: "next",
+      dueDate,
+      assigneeId: agent!.id,
+    });
+
+    for (const status of ["someday", "blocked"] as const) {
+      await taskService.updateTask(db, task.id, { status });
+      await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+        reminders: [],
+        cappedDispatches: [],
+        alarm: null,
+      });
+
+      await taskService.updateTask(db, task.id, { status: "next" });
+      await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+        reminders: [
+          {
+            taskId: task.id,
+            title: "Daily round",
+            source: "dueDate",
+            triggerAt: dueDate.toISOString(),
+          },
+        ],
+        cappedDispatches: [],
+        alarm: dueDate.toISOString(),
+      });
+    }
+  });
+
   it("records the push owner from the entity write so the alarm can fire", async () => {
     const { db, stub } = await createUser();
     const task = await taskService.createTask(db, {
@@ -246,6 +338,7 @@ describe("UserData task reminders", () => {
   it("schedules the reminder from a client sync push", async () => {
     const { stub, userId } = await createUser();
     const taskId = crypto.randomUUID();
+    const activityFloor = Date.now();
     const response = await stub.fetch("https://user-data.test/sync/push", {
       method: "POST",
       headers: {
@@ -267,6 +360,13 @@ describe("UserData task reminders", () => {
       }),
     });
     expect(response.status).toBe(200);
+    const [[activityAt]] = (
+      await stub.query("SELECT value FROM user_preferences WHERE key = ?", [
+        USER_ACTIVITY_PREFERENCE_KEY,
+      ])
+    ).rows as [[string]];
+    expect(new Date(activityAt).getTime()).toBeGreaterThanOrEqual(activityFloor);
+    expect(new Date(activityAt).getTime()).toBeLessThanOrEqual(Date.now());
 
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
       reminders: [
@@ -426,6 +526,7 @@ describe("UserData task reminders", () => {
     );
     const createNotificationCallIndex = userOpLogSource.indexOf(
       "await createTaskReminderNotification(db, {",
+      dispatchIndex,
     );
     expect(recheckIndex).toBeGreaterThan(-1);
     expect(dispatchIndex).toBeGreaterThan(recheckIndex);
@@ -462,6 +563,7 @@ describe("UserData task reminders", () => {
 
   it("drops a date-only trigger silently when dispatch declines (never a midnight push)", async () => {
     const { db, stub } = await createUser();
+    await stub.touchUserActivity("2035-06-02T00:05:00.000Z");
     const endOfDay = new Date("2035-06-02T00:00:00.000Z");
     endOfDay.setHours(23, 59, 59, 999);
     const agent = await agentService.createAgent(db, {
@@ -726,8 +828,162 @@ describe("UserData task reminders", () => {
     );
   });
 
+  it("advances an inactive user's recurring agent task without dispatching or notifying", async () => {
+    const { db, stub } = await createUser();
+    const fireAt = new Date("2035-06-02T09:01:00.000Z");
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const recurrence = {
+      rule: "interval" as const,
+      intervalMinutes: 60,
+      strategy: "fluid" as const,
+    };
+    const task = await taskService.createTask(db, {
+      title: "User-created hourly loop",
+      status: "next",
+      description: "A normal recurring automation without a built-in marker.",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+      recurrence,
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: fireAt.toISOString(),
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      fired: 0,
+      skipped: 1,
+      alarm: "2035-06-02T10:00:00.000Z",
+    });
+
+    const advanced = await taskService.getTask(db, task.id);
+    expect(advanced).toMatchObject({
+      status: "next",
+      recurrence,
+      blockerReason: null,
+    });
+    expect(new Date(advanced!.dueDate as unknown as string).toISOString()).toBe(
+      "2035-06-02T10:00:00.000Z",
+    );
+    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
+      0,
+    );
+    await expect(listComments(db, task.id)).resolves.toHaveLength(0);
+    await expect(
+      listNotifications(db, { kind: "task_reminder", limit: 10 }),
+    ).resolves.toHaveLength(0);
+    await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
+      reminders: [
+        {
+          taskId: task.id,
+          title: "User-created hourly loop",
+          source: "dueDate",
+          triggerAt: "2035-06-02T10:00:00.000Z",
+        },
+      ],
+      cappedDispatches: [],
+      alarm: "2035-06-02T10:00:00.000Z",
+    });
+  });
+
+  it("keeps a recurring agent task active at exactly the 72-hour boundary", async () => {
+    const { db, stub } = await createUser();
+    const fireAt = new Date("2035-06-02T09:01:00.000Z");
+    await stub.touchUserActivity(
+      new Date(
+        fireAt.getTime() - SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
+      ).toISOString(),
+    );
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Boundary loop",
+      status: "next",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+      recurrence: {
+        rule: "interval",
+        intervalMinutes: 60,
+        strategy: "fluid",
+      },
+    });
+
+    // No AI provider in the test environment. Reaching the ordinary
+    // provider-decline path proves that exactly 72h is still admitted.
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: fireAt.toISOString(),
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    let blocked = await taskService.getTask(db, task.id);
+    for (let i = 0; i < 40 && blocked?.status !== "blocked"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      blocked = await taskService.getTask(db, task.id);
+    }
+    expect(blocked?.status).toBe("blocked");
+    expect(blocked?.blockerReason).toContain("could not start");
+    await expect(listComments(db, task.id)).resolves.toHaveLength(1);
+    await expect(
+      listNotifications(db, { kind: "task_reminder", limit: 10 }),
+    ).resolves.toHaveLength(1);
+  });
+
+  it("turns an inactive user's one-shot agent schedule into a human reminder", async () => {
+    const { db, stub } = await createUser();
+    const fireAt = new Date("2035-06-02T09:01:00.000Z");
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "One-shot handoff",
+      status: "next",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+    });
+
+    // The activity gate skips the Agent run but falls through to the ordinary
+    // human reminder, so the one-shot deadline is not silently swallowed.
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: fireAt.toISOString(),
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    expect(await taskService.getTask(db, task.id)).toMatchObject({
+      status: "next",
+      recurrence: null,
+      blockerReason: null,
+    });
+    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
+      0,
+    );
+    await expect(listComments(db, task.id)).resolves.toHaveLength(0);
+    const notifications = await listNotifications(db, {
+      kind: "task_reminder",
+      limit: 10,
+    });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]?.taskId).toBe(task.id);
+  });
+
   it("blocks a recurring task and comments the reason when dispatch is declined", async () => {
     const { db, stub } = await createUser();
+    const fireAt = new Date("2035-06-02T09:01:00.000Z");
+    await stub.touchUserActivity(fireAt.toISOString());
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
       persona: "assistant",
@@ -745,7 +1001,7 @@ describe("UserData task reminders", () => {
     // A recurring task's loop dies right here (no run → no roll → no
     // re-armed reminder), so the stall must be surfaced on the task.
     await postJson(stub, "/reminders/_test-fire", {
-      now: "2035-06-02T09:01:00.000Z",
+      now: fireAt.toISOString(),
     });
 
     // The stall marking runs via waitUntil — poll briefly.
@@ -771,6 +1027,7 @@ describe("UserData task reminders", () => {
 
   it("parks a cap-declined scheduled run and retries it when the daily cap resets", async () => {
     const { db, stub, userId } = await createUser();
+    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
     await setQuotaOverride(userId, { agentAutoRunsPerDay: 0 });
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
@@ -844,8 +1101,115 @@ describe("UserData task reminders", () => {
     expect(after.cappedDispatches).toHaveLength(0);
   });
 
+  it("turns an inactive capped one-shot retry into a human reminder", async () => {
+    const { db, stub, userId } = await createUser();
+    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
+    await setQuotaOverride(userId, { agentAutoRunsPerDay: 0 });
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "One-shot after cap reset",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-02T09:01:00.000Z",
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      fired: 0,
+      skipped: 1,
+      alarm: "2035-06-03T00:00:00.000Z",
+    });
+
+    // Simulate the account becoming inactive while this one-shot is parked.
+    // A direct user-db write is intentional here: the public activity RPC is
+    // monotonic and correctly refuses to move a real user's clock backwards.
+    await stub.query(
+      "UPDATE user_preferences SET value = ? WHERE key = ?",
+      ["2035-05-29T00:00:00.000Z", USER_ACTIVITY_PREFERENCE_KEY],
+    );
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-03T00:01:00.000Z",
+      }),
+    ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
+
+    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
+      0,
+    );
+    const notifications = await listNotifications(db, {
+      kind: "task_reminder",
+      limit: 10,
+    });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]?.taskId).toBe(task.id);
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      cappedDispatches: unknown[];
+    };
+    expect(state.cappedDispatches).toHaveLength(0);
+  });
+
+  it("drops a capped occurrence after the user changes its due time", async () => {
+    const { db, stub, userId } = await createUser();
+    await stub.touchUserActivity("2035-06-03T00:01:00.000Z");
+    await setQuotaOverride(userId, { agentAutoRunsPerDay: 0 });
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Rescheduled one-shot",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+      assigneeId: agent.id,
+    });
+
+    await postJson(stub, "/reminders/_test-fire", {
+      now: "2035-06-02T09:01:00.000Z",
+    });
+    await taskService.updateTask(db, task.id, {
+      dueDate: new Date("2035-06-04T09:00:00.000Z"),
+    });
+
+    await expect(
+      postJson(stub, "/reminders/_test-fire", {
+        now: "2035-06-03T00:01:00.000Z",
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      fired: 0,
+      skipped: 0,
+      alarm: "2035-06-04T09:00:00.000Z",
+    });
+
+    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
+      0,
+    );
+    await expect(
+      listNotifications(db, { kind: "task_reminder", limit: 10 }),
+    ).resolves.toHaveLength(0);
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      cappedDispatches: unknown[];
+      reminders: { triggerAt: string }[];
+    };
+    expect(state.cappedDispatches).toHaveLength(0);
+    expect(state.reminders).toMatchObject([
+      { triggerAt: "2035-06-04T09:00:00.000Z" },
+    ]);
+  });
+
   it("falls back to a plain reminder when dispatch is declined (no provider binding)", async () => {
     const { db, stub } = await createUser();
+    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
       persona: "assistant",

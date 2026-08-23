@@ -169,6 +169,8 @@ export async function getAgentUser(db: Db, agentId: string) {
 }
 
 export interface CreateAgentParams {
+  /** Stable identities make retryable factory provisioning idempotent. */
+  id?: string;
   name: string;
   persona: string;
   systemPrompt: string;
@@ -176,33 +178,43 @@ export interface CreateAgentParams {
 }
 
 export async function createAgent(db: Db, params: CreateAgentParams) {
-  const id = crypto.randomUUID();
+  const id = params.id ?? crypto.randomUUID();
 
   const rawConfig: BotConfig = {
     persona: params.persona,
     systemPrompt: params.systemPrompt,
     tools: params.tools,
-    };
+  };
   const normalizedConfig =
     normalizeDefaultPersonaBotConfig(rawConfig) ?? rawConfig;
   const botConfig = JSON.stringify(normalizedConfig);
 
-  const [row] = (await db
-    .insert(schema.agents)
-    .values({
-      id,
-      name: params.name,
-      avatarUrl: null,
-      botConfig,
-    })
-    .returning()) as Array<typeof schema.agents.$inferSelect>;
+  const insert = db.insert(schema.agents).values({
+    id,
+    name: params.name,
+    avatarUrl: null,
+    botConfig,
+  });
+  const [inserted] = (params.id
+    ? await insert
+        .onConflictDoNothing({ target: schema.agents.id })
+        .returning()
+    : await insert.returning()) as Array<typeof schema.agents.$inferSelect>;
+
+  // A stable-id retry may lose the insert race. Return the winner so every
+  // caller observes the same agent instead of turning an expected conflict
+  // into a provisioning failure.
+  const agent = inserted ? rowToAgent(inserted) : await getAgent(db, id);
+  if (!agent) {
+    throw new Error(`Agent ${id} was not available after creation`);
+  }
 
   // installDefaultSkills dropped: the server hook writes skill files to
   // the agent's home directory on disk. Cloud workers have no
   // filesystem, so default skills will need to be wired through R2 /
   // Durable Object storage when the run-trigger plumbing lands.
 
-  return rowToAgent(row);
+  return agent;
 }
 
 // ── Agent task queries ──────────────────────────────────

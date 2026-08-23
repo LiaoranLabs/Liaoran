@@ -178,6 +178,7 @@ export const zhCN: TranslationDictionary = {
   "landing.plans.free.tasksCount": "300 个任务",
   "landing.plans.free.dailyAutoRuns": "每天 {count} 次自动运行",
   "landing.plans.free.projectCount": "5 个项目",
+  "landing.plans.free.webAccess": "支持联网搜索与抓取",
   "landing.plans.free.liaoranAgent": "了然 Agent",
   "landing.plans.free.triageIntelligence": "Triage Intelligence",
   "landing.plans.free.agentPlatform": "Agent platform",
@@ -194,7 +195,6 @@ export const zhCN: TranslationDictionary = {
   "landing.plans.pro.skills": "支持技能",
   "landing.plans.pro.mcpAccess": "支持 MCP",
   "landing.plans.pro.codeExecution": "支持代码执行",
-  "landing.plans.pro.webAccess": "支持联网搜索与抓取",
   "landing.plans.pro.dailyAutoRuns": "每天 {count} 次自动运行",
   "landing.plans.pro.projectCount": "无限项目",
   "landing.plans.pro.liaoranAgent": "了然 Agent",
@@ -213,7 +213,6 @@ export const zhCN: TranslationDictionary = {
   "landing.plans.max.skills": "支持技能",
   "landing.plans.max.mcpAccess": "支持 MCP",
   "landing.plans.max.codeExecution": "支持代码执行",
-  "landing.plans.max.webAccess": "支持联网搜索与抓取",
   "landing.plans.max.dailyAutoRuns": "每天 {count} 次自动运行",
   "landing.plans.max.projectCount": "无限项目",
   "landing.plans.max.liaoranAgent": "了然 Agent",
@@ -537,20 +536,23 @@ export const zhCN: TranslationDictionary = {
   "inbox.empty": "收件箱是空的。把你想到的事情捕获进来。",
   "inbox.empty.title": "收件箱已清空",
   "inbox.empty.description":
-    "当某件事占据你的注意力，先把它捕获到这里，不急着分类。配置自动化规则后，新捕获会自动交给了然帮你整理。",
+    "当某件事占据你的注意力，先把它捕获到这里，不急着分类。启用了然的循环任务后，它会在下一次检查时处理新捕获。",
   "inbox.empty.hint": "在任意页面按 I 回到收件箱。",
   "inbox.placeholder": "记录一个想法、任务或主意…",
-  "inbox.sample.kicker": "试用了然",
-  "inbox.sample.title": "用示例收件箱开始",
-  "inbox.sample.description": "5 个原始捕获的样本，用来看了然如何澄清你的收件箱。看完后一键清除。",
-  "inbox.sample.cta": "添加 5 条样本",
-  "inbox.sample.seeding": "正在生成…",
-  "inbox.sample.activeBanner": "示例收件箱已开启",
-  "inbox.sample.clearCta": "清除样本",
-  "inbox.sample.skip": "跳过 — 我已经熟悉",
-  "inbox.sample.cleared": "完成入门。了然准备就绪。",
-  "inbox.sample.resetCta": "重置入门（测试用）",
-  "inbox.sample.resetDone": "入门已重置，可重新走一遍流程。",
+  "onboarding.task.guide.title": "开始使用了然",
+  "onboarding.task.guide.description":
+    "了然也通过普通任务工作：把任务指派给它，就代表交由它负责；执行时间和周期决定它何时回来。下面的步骤会帮你启用一条每小时运行的任务助手：它会留意新事项、替你做费时的前期工作，并把改动标记为待复核。你始终掌控：可以修改它的说明和周期，也可以移到「将来/也许」来停止它。",
+  "onboarding.task.guide.step1":
+    "用上方输入框，把现在占着你脑子的事捕捉 3\u20135 条（想到什么写什么，不用整理）",
+  "onboarding.task.guide.step2":
+    "在「下一步」中打开「{dutyTitle}」，确认它的说明和「每小时」周期——首次执行时间会显示在「下次处理」，无事可做时保持安静",
+  "onboarding.task.guide.step3":
+    "了然把任务标记为待复核后，打开任务验收：合适的接受，不合适的改掉",
+  "onboarding.task.guide.step4":
+    "都做完了，把这条任务标记完成",
+  "onboarding.task.duty.title": "帮我打理任务，推进重要事项",
+  "onboarding.task.duty.description":
+    "这是了然的循环任务助手。启用后，它每小时醒来一次，接住新事项，留意有时效的任务，并替你深入推进一个意图清晰的目标。有用的改动和产出会留在对应任务下，并标记为待复核；没有需要处理的事就安静结束。修改本说明可以调整做法，修改执行时间和周期可以调整频率。移到「将来/也许」会停止任务并清除周期；想重新开始时，请重新设置执行时间和周期。请始终用中文与用户交流。\n\n每轮按顺序执行：\n\n1. **对齐变化** ——先调用 task_changes 获取最近变化，再调用 tasks_list({ view: \"available\", limit: 200 }) 核对当前工作集。只对相关候选使用 task_view。\n2. **避免重复自动化** ——不要整理或推进当前这条循环控制任务、入门引导任务，以及其他已经指派给智能体的任务。只处理由用户负责的任务。不要重复相同的操作、留言或产出；只有 task_changes 中出现用户改动、出现新的明确时间风险，或上轮留下了清晰的未完成步骤时，才再次处理。\n3. **整理新捕获** ——只整理用户原话能明确支持的信息。可以用 task_update 设置有明确依据的状态、项目、分组、情境、优先级或日期；不要猜测意图、紧迫性或截止日期。意图不清的任务原样留在收件箱。\n4. **守住时间** ——留意逾期、即将到期、受阻，或超过明确跟进日期或承诺时间的事项。真实风险要及时提醒；不制造紧迫感，也不产出例行的状态流水账。\n5. **实际代劳** ——每轮最多选一个意图清晰、价值较高且由用户负责的任务。先读完它的任务、项目、附件和约束，再替用户做不必亲自耗时处理的工作：用 web_search 和 fetch_url 搜索并阅读可靠资料，对比可行方案，说清假设与取舍，推荐具体解法，起草文档，或把模糊目标拆成可执行的计划。要给出能用来决策的完整结果，不做浅层复述。目标任务已属于项目时，把可复用产出写入工作区并用 attach_to_task 挂回任务；没有项目时，把简洁但有用的结果留在目标任务下。\n6. **尊重归属与后果** ——没有明确依据时，不完成、改指派或改动由用户负责任务的截止日期。没有用户明确授权，永远不向外发送或发布、购买、删除、作出承诺，也不更改账号和权限。最终决定权在用户。\n7. **只汇报价值** ——只有产出了有用结果、发现紧急风险，或必须先得到一个决定才能继续时，才用 task_comment 在对应目标任务下留言。必须由用户决定时，最多问一个聚焦问题，留言后直接完成本轮，不要等待回复；后续运行不要重复尚未回答的问题。否则安静结束。只有用户明确表达或多次确认的偏好才能用 memory_save 保存，不要从一条任务推断长期偏好。",
   "inbox.attention.staleCaptures": "{count} 个超过 7 天",
 
   "labels.rename.title": "重命名",
@@ -736,7 +738,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.timeline.showEarlier": "展开更早的 {count} 条",
   "task.detail.timeline.backToTop": "回到顶部",
   "task.detail.composer.handOver": "发送后将把任务移交给 {name}。",
-  "task.detail.agent.run": "请{name}立即处理",
+  "task.detail.agent.run": "了然一下",
   "task.detail.agent.lastRun": "上次处理",
   "task.owner.menuSchedule": "定时执行…",
   "task.owner.takeBack": "取消指派",

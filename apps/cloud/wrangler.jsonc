@@ -24,7 +24,7 @@
                 "skills": false,
                 "mcpAccess": false,
                 "codeExecution": false,
-                "webAccess": false,
+                "webAccess": true,
                 "customAgents": false,
                 "sandbox": false
             },

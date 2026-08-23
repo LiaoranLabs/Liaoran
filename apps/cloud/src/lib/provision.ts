@@ -2,7 +2,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as control from "../db/control/schema";
 import * as agentService from "../services/agent";
+import type { Locale } from "@liaoran/shared";
 import { createDefaultFreeEntitlement } from "./billing/entitlements";
+import { seedOnboardingTasks } from "../services/onboarding";
+import { deriveStableEntityId } from "./stable-entity-id";
 import type { UserDataManager } from "./user-data-manager";
 import { log } from "./log";
 import { DEFAULT_PERSONAS } from "./personas";
@@ -13,12 +16,16 @@ export type ProvisionInput = {
   userId: string;
   email: string;
   name: string;
+  /** UI language for the seeded onboarding tasks. Present only on the
+   * interactive sign-in path — admin/test provisioning omits it and
+   * skips the onboarding seed entirely. */
+  onboardingLocale?: Locale;
 };
 
 // Ensures the control-plane user and per-user UserData SQLite store exist.
-// Seeding is best-effort: on failure the store stays agent-less, which
-// ensureLoginProvisioned reads as "not yet seeded" and retries at the
-// next sign-in.
+// Seeding is best-effort: ensureLoginProvisioned checks the runnable
+// agent and onboarding-task halves independently, so a partial failure
+// is repaired on the next interactive sign-in.
 export async function provisionUser(
   controlDb: D1Database,
   userData: UserDataManager,
@@ -57,8 +64,9 @@ export async function provisionUser(
   // chat the moment they land in the app — matches the "team of one"
   // framing where the Clarify/triage flow assumes a Liaoran exists.
   // Best-effort: if seeding fails the rest of provisioning still
-  // succeeds, and the next sign-in reprovisions (ensureLoginProvisioned
-  // counts RUNNABLE agents, so a human-only store retries the seed).
+  // succeeds, and the next sign-in reprovisions whichever half is
+  // missing (a runnable agent and, for interactive login, onboarding
+  // tasks).
   try {
     const userDb = createUserDbProxy({
       query: (sql, params) => userData.query(input.userId, sql, params),
@@ -76,14 +84,26 @@ export async function provisionUser(
     });
     if (liaoran && existing.length === 0) {
       await agentService.createAgent(userDb, {
+        id: await deriveStableEntityId(
+          "default-agent",
+          input.userId,
+          "liaoran",
+        ),
         name: liaoran.persona,
         persona: "liaoran",
         systemPrompt: liaoran.systemPrompt,
         tools: liaoran.tools,
       });
     }
+    // Onboarding tasks come after the agent seed (the recurring duty is
+    // assigned to it) and only on interactive sign-ins. The seeder
+    // itself refuses non-empty stores, so a login-retry cannot inject
+    // tasks into real data.
+    if (input.onboardingLocale) {
+      await seedOnboardingTasks(userDb, input.onboardingLocale);
+    }
   } catch (err) {
-    log.warn("provisionUser", "Liaoran agent seed failed", {
+    log.warn("provisionUser", "default account seed failed", {
       userId: input.userId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -94,10 +114,13 @@ export async function provisionUser(
 
 /**
  * Sign-in hook. The user's own store is the authority on whether
- * factory provisioning is needed: zero agents means it was never
- * seeded — a brand-new signup, an admin data wipe, and an earlier
- * failed seed all look the same and get the same fix. Costs one DO
- * round trip per sign-in (which also lazily initializes the schema).
+ * factory provisioning is needed. Interactive sign-in checks both
+ * halves independently: a runnable agent and at least one task row.
+ * This matters when the agent seed succeeds but the onboarding task
+ * transaction fails — the next sign-in must retry instead of treating
+ * the half-seeded account as complete. Soft-deleted task rows still
+ * count, so real accounts never get onboarding injected again.
+ * Costs one DO round trip per sign-in (and lazily initializes schema).
  */
 export async function ensureLoginProvisioned(
   controlDb: D1Database,
@@ -108,12 +131,17 @@ export async function ensureLoginProvisioned(
     const { rows } = await userData.query(
       input.userId,
       // Count RUNNABLE agents only: upsertHumanAgent runs before the
-      // liaoran seed, so a failed seed leaves one human row — counting
-      // all rows would make that state permanent (the management UI
-      // that offered manual recovery is gone).
-      "SELECT COUNT(*) FROM agents WHERE bot_config IS NOT NULL",
+      // liaoran seed, so a failed seed leaves one human row. Task rows
+      // include soft-deleted entries by design: only a never-used store
+      // is eligible for onboarding.
+      `SELECT
+         (SELECT COUNT(*) FROM agents WHERE bot_config IS NOT NULL),
+         (SELECT COUNT(*) FROM tasks)`,
     );
-    if (Number(rows[0]?.[0] ?? 0) > 0) return;
+    const hasRunnableAgent = Number(rows[0]?.[0] ?? 0) > 0;
+    const hasAnyTask = Number(rows[0]?.[1] ?? 0) > 0;
+    const onboardingComplete = !input.onboardingLocale || hasAnyTask;
+    if (hasRunnableAgent && onboardingComplete) return;
     await provisionUser(controlDb, userData, input);
   } catch (err) {
     // Sign-in must never fail because the user's store is broken or

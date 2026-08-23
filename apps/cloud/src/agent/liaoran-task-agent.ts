@@ -90,10 +90,12 @@ import { LiaoranSubAgent, type SubTaskInput } from "./liaoran-sub-agent";
 import {
   isPlanGateOpen,
   PLAN_GATED_TOOLS,
-  planGateBlockReason,
-  planGateHardStopReason,
   planGateUserQuestion,
 } from "./plan-gated-tools";
+import {
+  planGateRunPolicy,
+  withScheduledAutomationContract,
+} from "./scheduled-automation";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getUserDataManager } from "../lib/user-data-manager";
@@ -134,6 +136,9 @@ export interface TaskMeta {
   kind: string;
   /** Single user message that bootstraps the turn. */
   brief: string;
+  /** Built-in recurring task assistant. Its control-task completion is
+   * bookkeeping, so only explicit target writes/comments surface. */
+  quietScheduledAutomation?: boolean;
   provider: string;
   model: string;
   systemPrompt?: string;
@@ -923,9 +928,11 @@ export class LiaoranTaskAgent extends Think<Env> {
           )
         : undefined;
 
-    const baseSystem =
+    const baseSystem = withScheduledAutomationContract(
       meta.systemPrompt ??
-      "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.";
+        "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.",
+      meta.quietScheduledAutomation === true,
+    );
     const responseLanguage = resolveResponseLanguage({
       responseLanguage: meta.responseLanguage,
       messages: ctx.messages,
@@ -1072,14 +1079,11 @@ export class LiaoranTaskAgent extends Think<Env> {
    * search/fetch, code execution, skills) stays registered, and a call
    * without the entitlement is blocked here with an upgrade directive.
    *
-   * The first blocked call this turn is a warning: the block result
-   * (rendered by the terminal feed as an upgrade card) directs the
-   * model to stop and ask the user ONE question — question-parking
-   * keeps the run resumable in place. A SECOND gated call in the same
-   * turn means the model ignored the directive (live testing showed
-   * hopping web_search → fetch_url → substitute APIs): the host takes
-   * over — parks the run with the canned question and cancels the
-   * turn.
+   * For an ordinary run, the first blocked call directs the model to
+   * ask one question and a SECOND gated call makes the host park and
+   * cancel the run. The marked recurring task assistant cannot park
+   * here: both calls return a stop-and-settle directive so the normal
+   * turn lifecycle can complete and roll its recurrence.
    */
   override beforeToolCall(
     ctx: ToolCallContext,
@@ -1087,7 +1091,15 @@ export class LiaoranTaskAgent extends Think<Env> {
     const feature = PLAN_GATED_TOOLS[ctx.toolName];
     if (!feature || this.turnPlanFeatures?.[feature]) return;
 
-    if (this.turnPlanGateWarned) {
+    const alreadyWarned = this.turnPlanGateWarned;
+    this.turnPlanGateWarned = true;
+    const policy = planGateRunPolicy(feature, {
+      alreadyWarned,
+      quietScheduledAutomation:
+        this.turnMeta?.quietScheduledAutomation === true,
+    });
+
+    if (policy.parkForUserDecision) {
       if (!this.turnPlanGateParked) {
         this.turnPlanGateParked = true;
         this.ctx.waitUntil(
@@ -1100,10 +1112,8 @@ export class LiaoranTaskAgent extends Think<Env> {
         );
         this.cancelAllChats();
       }
-      return { action: "block", reason: planGateHardStopReason(feature) };
     }
-    this.turnPlanGateWarned = true;
-    return { action: "block", reason: planGateBlockReason(feature) };
+    return { action: "block", reason: policy.reason };
   }
 
   /**
@@ -1794,6 +1804,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     // broadcast agent.completed / agent.discussion twice per turn.
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "running") return;
+    const quietScheduledAutomation =
+      meta.quietScheduledAutomation === true;
     // The turn is over: any delegate children are terminal and their
     // summaries live in this transcript — reap the facets now instead
     // of letting N child stores idle until the eventual wipe().
@@ -1813,6 +1825,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     // park — a finished run that reported its result is completed, not
     // "waiting for your reply".
     const askedUser =
+      !quietScheduledAutomation &&
       meta.taskId != null &&
       kindDef(meta.kind).parkOnQuestion &&
       (this.turnQuestionPosted || endsWithQuestion(summary));
@@ -1858,10 +1871,17 @@ export class LiaoranTaskAgent extends Think<Env> {
       }
       return;
     }
-    await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
-      summary: summary || undefined,
-      usage: TURN_TICK,
-    });
+    await agentTaskService.completeAgentTask(
+      db,
+      meta.agentTaskId,
+      {
+        summary: summary || undefined,
+        usage: TURN_TICK,
+      },
+      {
+        stampParentForReview: !quietScheduledAutomation,
+      },
+    );
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
     // Recurrence continuity net: an execution run that completed on a
     // recurring task whose occurrence was due rolls the schedule even
@@ -1872,7 +1892,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       this.ctx.waitUntil(
         rollRecurrenceAfterExecutionRun(db, {
           taskId,
-          agentTaskId: meta.agentTaskId,
         })
           .then((updated) => {
             if (!updated) return;
@@ -1897,9 +1916,16 @@ export class LiaoranTaskAgent extends Think<Env> {
         taskId: meta.taskId,
       }),
     );
-    // Post the agent's closing summary as a task comment so the result
-    // lands on the task (skipped when this turn already commented).
-    if (meta.taskId && summary.trim() && !this.turnCommentPosted) {
+    // Ordinary runs post their closing summary onto the task.
+    // The built-in recurring task assistant is quiet by default: its brief
+    // requires explicit task_comment for real user-visible value, so a
+    // generic closing summary cannot create review noise every cycle.
+    if (
+      !quietScheduledAutomation &&
+      meta.taskId &&
+      summary.trim() &&
+      !this.turnCommentPosted
+    ) {
       this.ctx.waitUntil(this.postSummaryCommentOnce(meta, db, summary));
     }
   }

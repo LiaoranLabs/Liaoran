@@ -1,6 +1,7 @@
 /**
  * tasks_list — list GTD tasks with status / project / assignee filters.
  */
+import { sortTasksByKeys } from "@liaoran/shared";
 import {
   toolOk,
   type TasksListResult,
@@ -71,7 +72,7 @@ const MAX_LIMIT = 200;
 export function createTasksListTool(deps: ToolDeps) {
   return tool({
     description:
-      "List GTD tasks across one or all projects, filtered by status / project / assignee. Use to summarize the inbox, drive a weekly review, or find candidate work.",
+      "List GTD tasks across one or all projects, filtered by status / project / assignee. Each row includes assigneeId: null is human-owned; a non-null id means it is assigned and should not be claimed by another automation. Results are newest activity first. Use to summarize the inbox, drive a weekly review, or find candidate work.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const limit = Math.min(args.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
@@ -98,11 +99,18 @@ export function createTasksListTool(deps: ToolDeps) {
             )
           : rows;
 
-      const shown = visibleRows.slice(0, limit) as Array<{
+      // Agent scans should surface fresh captures even when the account has
+      // more tasks than the response limit. Keep the service's collection
+      // baseline untouched; this ordering belongs to the model-facing view.
+      const shown = sortTasksByKeys(visibleRows, ["updated", "created"]).slice(
+        0,
+        limit,
+      ) as Array<{
         id: string;
         title: string;
         status: string;
         projectId?: string | null;
+        assigneeId?: string | null;
         dueDate?: string | Date | null;
         priority?: string | null;
         blockerReason?: string | null;
@@ -129,6 +137,7 @@ export function createTasksListTool(deps: ToolDeps) {
           priority: t.priority ?? null,
           dueDate: iso(t.dueDate),
           projectId: t.projectId ?? null,
+          assigneeId: t.assigneeId ?? null,
           blockerReason: t.blockerReason ?? null,
           createdAt: iso(t.createdAt),
           updatedAt: iso(t.updatedAt),

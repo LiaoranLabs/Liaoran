@@ -13,7 +13,11 @@ export function useNextRunCountdown(task: Task, enabled: boolean) {
   const { t, locale } = useI18n();
   const [tick, setTick] = useState(0);
   const nextRun = enabled
-    ? buildTaskReminderRequests({ task, now: new Date() })[0]
+    ? buildTaskReminderRequests({
+        task,
+        now: new Date(),
+        isAutomation: true,
+      })[0]
     : undefined;
   const dueDate = nextRun?.triggerAt ?? null;
   const dueTime = dueDate?.getTime() ?? null;

@@ -186,41 +186,6 @@ export const useCreateTask = () =>
     errorToast: "Couldn't create task.",
   });
 
-// ── Sample inbox seeder (W2 onboarding walkthrough) ─────
-
-export interface SampleInboxResult {
-  created: boolean;
-  taskIds: string[];
-}
-
-export function useSeedSampleInbox() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.post<SampleInboxResult>("/inbox/sample/seed", {}),
-    onSuccess: () => refreshTaskCaches(qc, ["sample-inbox"]),
-  });
-}
-
-export function useClearSampleInbox() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.post<{ deleted: number }>("/inbox/sample/clear", {}),
-    onSuccess: () => refreshTaskCaches(qc, ["sample-inbox"]),
-  });
-}
-
-/** Whether sample tasks currently exist. Drives the "Clear sample"
- *  affordance visibility on the inbox page. Polls infrequently via
- *  the standard staleTime; invalidated by seed/clear mutations above. */
-export function useHasSampleInbox() {
-  return useQuery<boolean>({
-    queryKey: ["sample-inbox", "exists"],
-    queryFn: async () => {
-      const res = await api.get<{ exists: boolean }>("/inbox/sample/exists");
-      return res?.exists ?? false;
-    },
-  });
-}
 
 export const useUpdateTask = () =>
   useLocalMutation<{ taskId: string } & Partial<Task>, Task>({

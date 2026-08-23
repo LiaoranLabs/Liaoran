@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { InboxEmptyState } from "@/components/inbox-empty-state";
-import { InboxSampleBar } from "@/components/inbox-sample-bar";
 import { TaskListPage } from "@/components/task-list-page";
 import { useTasks } from "@/hooks/use-tasks";
 import { isStaleCapture } from "@/lib/diagnostics";
@@ -33,7 +32,6 @@ export default function InboxPage() {
       showCapture
       showSort={false}
       headerExtras={<StaleCapturesChip />}
-      belowCapture={<InboxSampleBar />}
       emptyState={<InboxEmptyState />}
     />
   );

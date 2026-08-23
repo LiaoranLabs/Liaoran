@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { requestAccessToken } from "./access-token-request";
 import type { ProtectedSession } from "./session-context";
 
 type AccessTokenResponse = {
@@ -63,10 +64,7 @@ function canReuseCachedAccessSession(): boolean {
 }
 
 async function requestAccessSession(): Promise<AccessSessionResult> {
-  const response = await fetch("/api/auth/access-token", {
-    method: "POST",
-    credentials: "include",
-  });
+  const response = await requestAccessToken();
   if (response.status === 401) {
     return { session: null, expiresAt: null };
   }

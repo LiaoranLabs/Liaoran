@@ -32,7 +32,6 @@ describe("recurrence continuity after execution runs", () => {
 
     const rolled = await rollRecurrenceAfterExecutionRun(db, {
       taskId: task.id,
-      agentTaskId: crypto.randomUUID(),
     });
     expect(rolled).not.toBeNull();
 
@@ -40,10 +39,14 @@ describe("recurrence continuity after execution runs", () => {
       status: string;
       dueDate: string | Date | null;
       completedAt: string | Date | null;
+      agentLastRunId: string | null;
+      agentLastTouchedAt: string | Date | null;
     };
     expect(after.status).toBe("next");
     expect(after.completedAt).toBeNull();
     expect(new Date(after.dueDate!).getTime()).toBeGreaterThan(Date.now());
+    expect(after.agentLastRunId).toBeNull();
+    expect(after.agentLastTouchedAt).toBeNull();
   });
 
   it("does nothing when the agent already rolled it (future due)", async () => {
@@ -58,7 +61,6 @@ describe("recurrence continuity after execution runs", () => {
     await expect(
       rollRecurrenceAfterExecutionRun(db, {
         taskId: task.id,
-        agentTaskId: crypto.randomUUID(),
       }),
     ).resolves.toBeNull();
   });
@@ -79,7 +81,6 @@ describe("recurrence continuity after execution runs", () => {
     await expect(
       rollRecurrenceAfterExecutionRun(db, {
         taskId: task.id,
-        agentTaskId: crypto.randomUUID(),
       }),
     ).resolves.toBeNull();
     const after = (await taskService.getTask(db, task.id)) as {
@@ -145,7 +146,6 @@ describe("recurrence continuity after execution runs", () => {
     await expect(
       rollRecurrenceAfterExecutionRun(db, {
         taskId: task.id,
-        agentTaskId: crypto.randomUUID(),
       }),
     ).resolves.toBeNull();
     const after = (await taskService.getTask(db, task.id)) as {

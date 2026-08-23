@@ -121,12 +121,9 @@ async function supersedeParkedRunsForTask(
 }
 
 /**
- * Recurrence continuity net for agent runs. The design asks the agent
- * to mark its task done (which rolls the recurrence via updateTask's
- * recurring bump), but that is prompt compliance — a model that posts
- * its output and stops leaves the dueDate in the past forever and the
- * schedule dies. After an execution run completes, roll the recurrence
- * server-side when the agent didn't:
+ * Recurrence continuity for agent runs. Scheduled recurring briefs do
+ * not ask the model to mutate their control task; after an execution
+ * run completes, the scheduler rolls the recurrence server-side:
  * - only recurring tasks with a PAST due (the fired occurrence). A
  *   future due means the agent already rolled it (or the run was an
  *   early manual one — the scheduled occurrence should still fire).
@@ -138,7 +135,7 @@ async function supersedeParkedRunsForTask(
  */
 export async function rollRecurrenceAfterExecutionRun(
   db: Db,
-  params: { taskId: string; agentTaskId: string },
+  params: { taskId: string },
 ): Promise<Awaited<ReturnType<typeof updateTask>> | null> {
   const [task] = await db
     .select({
@@ -156,15 +153,11 @@ export async function rollRecurrenceAfterExecutionRun(
   }
   if (!["inbox", "next", "in_progress"].includes(task.status)) return null;
 
-  // updateTask's recurring bump converts the done-mark into
+  // updateTask's recurring bump converts the bookkeeping done-mark into
   // status="next" + advanced dueDate (phase-preserving), which re-arms
-  // the reminder → the next scheduled dispatch.
-  return updateTask(
-    db,
-    params.taskId,
-    { status: "done" },
-    { actor: "agent", agentTaskId: params.agentTaskId },
-  );
+  // the reminder → the next scheduled dispatch. Leave this bookkeeping
+  // write un-attributed: advancing the schedule is not review work itself.
+  return updateTask(db, params.taskId, { status: "done" });
 }
 
 export async function listActiveTasksForTask(

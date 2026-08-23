@@ -67,6 +67,9 @@ function loadOauth({
       }
       if (request === "react-native") return { Platform: { OS: platform } };
       if (request === "../lib/env") return { CLOUD_URL: "https://liaoran.com" };
+      if (request === "../lib/i18n") {
+        return { getStoredLocale: async () => "zh-CN" };
+      }
       if (request === "./session") return { applySession };
       return require(request);
     },
@@ -261,4 +264,5 @@ test("RNW callback can fetch a cookie-backed access JWT", async () => {
   assert.equal(calls[0][0], "https://liaoran.com/api/auth/access-token");
   assert.equal(calls[0][1].method, "POST");
   assert.equal(calls[0][1].credentials, "include");
+  assert.equal(calls[0][1].headers["x-liaoran-locale"], "zh-CN");
 });

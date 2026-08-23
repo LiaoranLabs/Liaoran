@@ -14,21 +14,21 @@ import {
 
 const FREE_QUOTA = {
   aiCredits: 1,
-  agentAutoRunsPerDay: 5,
+  agentAutoRunsPerDay: 24,
   workspaceBytes: 1 * 1024 ** 3,
   maxFileBytes: 10_485_760,
 };
 
 const PRO_QUOTA = {
   aiCredits: 10,
-  agentAutoRunsPerDay: 50,
+  agentAutoRunsPerDay: 128,
   workspaceBytes: 100 * 1024 ** 3,
   maxFileBytes: 100 * 1024 ** 2,
 };
 
 const MAX_QUOTA = {
   aiCredits: 20,
-  agentAutoRunsPerDay: 500,
+  agentAutoRunsPerDay: 512,
   workspaceBytes: 1 * 1024 ** 4,
   maxFileBytes: 100 * 1024 ** 2,
 };
@@ -40,7 +40,7 @@ const FREE_CONFIG = {
   skills: false,
   mcpAccess: false,
   codeExecution: false,
-  webAccess: false,
+  webAccess: true,
   customAgents: false,
   sandbox: false,
 };

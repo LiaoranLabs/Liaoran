@@ -98,11 +98,20 @@ export function planGateLabel(
   return translate(locale, FEATURE_LABEL_KEY[feature]);
 }
 
-export function planGateBlockReason(feature: BillingFeature): string {
+/** The marker line the terminal feed keys on plus the shared upgrade
+ * sentence — one copy for every gate-reason variant. */
+export function planGateReasonHeader(feature: BillingFeature): string[] {
   const label = planGateLabel(feature);
   return [
     `${PLAN_GATE_BLOCK_MARKER} feature=${feature}`,
     `${label[0]?.toUpperCase()}${label.slice(1)} is required for this step but is not included in the user's current plan; upgrading enables it.`,
+  ];
+}
+
+export function planGateBlockReason(feature: BillingFeature): string {
+  const label = planGateLabel(feature);
+  return [
+    ...planGateReasonHeader(feature),
     "STOP working toward this step. Do NOT retry this tool, do NOT call any other plan-gated tool, and do NOT improvise a workaround (no substitute APIs, no imitation via other tools).",
     "Your NEXT action must be asking the user ONE clear question — via task_comment when this run is attached to a task, otherwise in your reply — in the user's language, that:",
     `- names the step that needs ${label} and notes it is available on an upgraded plan;`,

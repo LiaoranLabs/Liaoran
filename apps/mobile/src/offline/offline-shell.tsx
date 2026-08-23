@@ -8,6 +8,7 @@ import {
 } from "../lib/local-task-reminders";
 import { registerRemotePushToken } from "../lib/push-token-registration";
 import { useTaskReminderNotificationObserver } from "../lib/task-reminder-notifications";
+import { useAgents } from "../lib/use-agents";
 import { useWsConnection } from "../lib/use-ws";
 import { bootOffline, stopOffline } from "./runtime";
 
@@ -58,12 +59,16 @@ function RealtimeBridge() {
 }
 
 function TaskReminderBridge() {
+  // `/agents` (without includeHumans) is the existing runnable-bot
+  // directory. Reminder ownership must be resolved against it because humans
+  // and bots share task.assigneeId.
+  const { data: agents } = useAgents();
   useTaskReminderNotificationObserver();
   // Local-scheduled reminders: the fallback for installs without a
   // working remote push channel (no FCM — Chinese ROMs, unconfigured
   // dev builds). Also subsumes the old legacy-cleanup pass: when push
   // IS registered, the reconcile clears every local entry.
-  useLocalTaskReminderScheduling();
+  useLocalTaskReminderScheduling(agents);
   return null;
 }
 

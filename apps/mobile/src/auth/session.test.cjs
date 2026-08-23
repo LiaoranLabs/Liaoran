@@ -177,9 +177,9 @@ function loadSession({
           },
         };
       }
-      if (request === "../lib/task-reminder-notifications") {
+      if (request === "../lib/local-task-reminders") {
         return {
-          clearScheduledTaskReminders: async () =>
+          clearLocalTaskRemindersForAccountChange: async () =>
             calls.push("reminders.clearLocal"),
         };
       }
@@ -321,6 +321,12 @@ test("applySession binds a different account without clearing its preserved repl
 
   assert.ok(calls.includes("offline.bind:user-B"));
   assert.ok(!calls.includes("offline.clear"), "other account replica is preserved");
+  assert.ok(calls.includes("reminders.clearLocal"));
+  assert.ok(
+    calls.indexOf("reminders.clearLocal") <
+      calls.findIndex((call) => call.startsWith("access.set:")),
+    "the previous account's titled reminders clear before the new bearer installs",
+  );
   assert.ok(
     calls.includes(
       'store.set:liaoran-offline-last-user={"userId":"user-B","sessionId":"access-session"}',
@@ -340,6 +346,10 @@ test("applySession rebinds the same account without clearing its offline state",
 
   assert.ok(calls.includes("offline.bind:user-A"));
   assert.ok(!calls.includes("offline.clear"), "queued offline work survives");
+  assert.ok(
+    !calls.includes("reminders.clearLocal"),
+    "same-account authentication preserves its scheduled reminders",
+  );
 });
 
 test("applySession records the stable verified access-session owner", async () => {
@@ -518,6 +528,10 @@ test("a different account can install after best-effort push revocation fails", 
   assert.equal(getCurrentAccessToken(), tokenB);
   assert.ok(calls.includes(`access.set:${tokenB}`));
   assert.ok(calls.includes("offline.bind:user-B"));
+  assert.equal(
+    calls.filter((call) => call === "reminders.clearLocal").length,
+    1,
+  );
 });
 
 test("a superseded users/me response cannot persist or rebind its account", async () => {

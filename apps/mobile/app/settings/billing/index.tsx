@@ -104,6 +104,7 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
       "landing.plans.free.tasksCount",
       "landing.plans.free.projectCount",
       "landing.plans.free.dailyAutoRuns",
+      "landing.plans.free.webAccess",
       "landing.plans.free.liaoranAgent",
       "landing.plans.free.triageIntelligence",
       "landing.plans.free.agentPlatform",

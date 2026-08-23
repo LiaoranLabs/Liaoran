@@ -1,4 +1,3 @@
-import type { Task } from "./schemas/index";
 import type { TranslationKey } from "./locales/index";
 
 export type TaskSortKey =
@@ -23,17 +22,20 @@ export const TASK_SORT_OPTIONS: Array<{
   { key: "title", labelKey: "task.sort.title" },
 ];
 
-type TaskSortFields = Pick<
-  Task,
-  | "id"
-  | "title"
-  | "status"
-  | "priority"
-  | "energyLevel"
-  | "dueDate"
-  | "createdAt"
-  | "updatedAt"
->;
+// Structural (not Pick<Task,...>) so raw DB rows sort too: status/
+// priority/energy widen to string (the rank lookups treat unknown
+// values as unranked) and date fields accept the ISO strings
+// timeValue() already parses.
+type TaskSortFields = {
+  id: string;
+  title: string;
+  status: string;
+  priority?: string | null;
+  energyLevel?: string | null;
+  dueDate?: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+};
 
 const PRIORITY_RANK: Record<string, number> = {
   urgent: 0,

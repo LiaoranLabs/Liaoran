@@ -27,6 +27,9 @@ function loadAccessToken({ fetch, tokens } = {}) {
       if (request === "../lib/env") {
         return { CLOUD_URL: "https://liaoran.com" };
       }
+      if (request === "../lib/i18n") {
+        return { getStoredLocale: async () => "zh-CN" };
+      }
       if (request === "../api/request-gate") {
         const controller = new AbortController();
         return {
@@ -77,6 +80,7 @@ test("requestAccessTokenForSession posts the Better Auth session token", async (
   assert.equal(calls[0][1].method, "POST");
   assert.equal(calls[0][1].credentials, "include");
   assert.equal(calls[0][1].headers.Authorization, "Bearer better-session");
+  assert.equal(calls[0][1].headers["x-liaoran-locale"], "zh-CN");
   assert.equal(calls[0][1].signal, controller.signal);
 });
 

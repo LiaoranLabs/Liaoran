@@ -14,6 +14,15 @@ export const TASK_REMINDER_CHANNEL_ID = "task-reminders";
 export const TASK_REMINDER_KIND = "task-due";
 
 const TERMINAL_STATUSES = new Set<TaskStatus>(["done", "archived"]);
+// Parking an automation in Someday or blocking it is the user's pause
+// gesture, so its due date remains visible but must not arm a run.
+// Ownership cannot be inferred from assigneeId alone (human assignees
+// use the same field), so callers resolve the agent directory and pass
+// isAutomation explicitly. Human reminders retain their old behavior.
+export const AUTOMATION_PAUSED_STATUSES = new Set<TaskStatus>([
+  "blocked",
+  "someday",
+]);
 
 export type TaskReminderSource = "dueDate";
 
@@ -84,13 +93,22 @@ export function buildTaskReminderRequests({
   now = new Date(),
   sources = ["dueDate"],
   futureOnly = true,
+  isAutomation = false,
 }: {
   task: ReminderTask;
   now?: Date;
   sources?: TaskReminderSource[];
   futureOnly?: boolean;
+  /** True only when the assignee resolves to a runnable agent. A human
+   * assignee shares assigneeId but must keep ordinary reminder rules. */
+  isAutomation?: boolean;
 }): TaskReminderRequest[] {
-  if (TERMINAL_STATUSES.has(task.status)) return [];
+  if (
+    TERMINAL_STATUSES.has(task.status) ||
+    (isAutomation && AUTOMATION_PAUSED_STATUSES.has(task.status))
+  ) {
+    return [];
+  }
 
   const out: TaskReminderRequest[] = [];
   for (const source of sources) {

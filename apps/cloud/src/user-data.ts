@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { getAgentByName } from "agents";
 import {
+  AUTOMATION_PAUSED_STATUSES,
   buildTaskReminderRequests,
   DAY_MS,
   nextRecurrenceOccurrenceAfter,
@@ -14,6 +15,12 @@ import {
   type TaskReminderSource,
 } from "@liaoran/shared";
 import { errorMessage, log } from "./lib/log";
+import { inferResponseLanguageFromText } from "./lib/agent-language";
+import { isQuietScheduledAutomation } from "./lib/task-automation-mode";
+import {
+  isUserActivityRecent,
+  USER_ACTIVITY_PREFERENCE_KEY,
+} from "./lib/user-activity";
 import {
   applyAgentSyncCursorOp,
   type AgentSyncCursorOp,
@@ -76,6 +83,9 @@ const NON_STALL_DECLINE_REASONS = new Set([
 ]);
 const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
+/** Activity consumers work at multi-day granularity; hot paths (sync
+ * push, WS connect) skip the upsert when a touch landed this recently. */
+const ACTIVITY_TOUCH_THROTTLE_MS = 5 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
 
 // Alarm-run guards (fireDueReminders). The alarm must never run
@@ -104,6 +114,7 @@ const SLOW_ALARM_WARN_MS = 5_000;
 const SLOW_LIST_WARN_MS = 2_000;
 
 type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
+  description?: string | null;
   recurrence?: unknown;
   assigneeId?: string | null;
 };
@@ -164,6 +175,32 @@ interface FireResult {
   fired: number;
   skipped: number;
   alarm: string | null;
+}
+
+/** A reminder notification created during an alarm run, queued for the
+ * post-loop push fanout. */
+interface ReminderPushFanout {
+  notification: Awaited<ReturnType<typeof createTaskReminderNotification>>;
+  taskId: string;
+  source: TaskReminderSource;
+}
+
+type ResolveRunnableAgent = (
+  assigneeId: string,
+) => Promise<Awaited<ReturnType<typeof getAgentUser>> | null>;
+
+/** Parse a stored recurrence value and compute the next occurrence
+ * after `now`. Throws on a corrupt rule — callers keep their own
+ * fail-open handling. */
+function nextStoredRecurrenceDue(
+  recurrence: unknown,
+  dueDate: Date,
+  now: Date,
+): Date | null {
+  const rule = TaskRecurrenceSchema.parse(
+    typeof recurrence === "string" ? JSON.parse(recurrence) : recurrence,
+  );
+  return nextRecurrenceOccurrenceAfter(rule, dueDate, now);
 }
 
 interface ReminderState {
@@ -272,6 +309,8 @@ function syncUpgradeRequiredResponse(): Response {
 // channels that share the same per-user coordinator.
 export class UserData extends DurableObject<Env> {
   private dataSchemaReady = false;
+  /** In-memory only — resets on DO restart, costing one extra write. */
+  private lastActivityTouchMs = 0;
   private readonly fetchRoutes: UserDataFetchRoute[] = [
     {
       method: "GET",
@@ -334,6 +373,39 @@ export class UserData extends DurableObject<Env> {
       values: params as (string | number | boolean | null)[],
     });
     return { rows: result.rows };
+  }
+
+  /** Record authenticated client activity in this user's own SQLite store.
+   * This is operational scheduler metadata, deliberately written outside
+   * entity sync so it never appears as a user edit or wakes an Agent by
+   * itself. Calls are monotonic: a delayed request cannot rewind activity. */
+  async touchUserActivity(at?: string): Promise<void> {
+    this.ensureDataSql();
+    const activityAt = at == null ? new Date() : new Date(at);
+    if (!Number.isFinite(activityAt.getTime())) {
+      throw new Error("invalid user activity timestamp");
+    }
+    const iso = activityAt.toISOString();
+    await executeUserSql({
+      storage: this.ctx.storage,
+      statement: `INSERT INTO user_preferences (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+          value = excluded.value,
+          updated_at = excluded.updated_at
+        WHERE user_preferences.value IS NULL
+          OR user_preferences.value < excluded.value`,
+      values: [USER_ACTIVITY_PREFERENCE_KEY, iso, iso],
+    });
+  }
+
+  /** Throttled touch for high-frequency paths. */
+  private async touchUserActivityThrottled(): Promise<void> {
+    if (Date.now() - this.lastActivityTouchMs < ACTIVITY_TOUCH_THROTTLE_MS) {
+      return;
+    }
+    await this.touchUserActivity();
+    this.lastActivityTouchMs = Date.now();
   }
 
   /** Agent sync-cursor ops (incremental change feed: read / count /
@@ -563,6 +635,11 @@ export class UserData extends DurableObject<Env> {
     if (request.headers.get("upgrade") !== "websocket") {
       return new Response("Expected WebSocket upgrade", { status: 426 });
     }
+    // Connecting is client activity; stamp it here instead of a second
+    // route→DO RPC, and off the upgrade's critical path.
+    this.ctx.waitUntil(
+      this.touchUserActivityThrottled().catch(() => undefined),
+    );
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
     // Hibernation: ctx.acceptWebSocket persists the socket across
@@ -633,6 +710,7 @@ export class UserData extends DurableObject<Env> {
       changes: body.changes,
     });
     await this.afterEntityWrite(userId, execution);
+    await this.touchUserActivityThrottled();
     return Response.json(execution.response);
   }
 
@@ -664,9 +742,23 @@ export class UserData extends DurableObject<Env> {
       body.task.id,
       body.task,
       parseNow(body.now),
+      this.createRunnableAgentResolver(this.createInternalUserDb(body.userId)),
     );
     const state = await this.rearmAlarm();
     return Response.json({ ok: true, ...state });
+  }
+
+  /** Memoized assignee → runnable-agent lookup for one reconcile batch
+   * or alarm run: the loops resolve the same one or two agents for
+   * every task, so each distinct assignee costs one SELECT. */
+  private createRunnableAgentResolver(db: UserDb): ResolveRunnableAgent {
+    const cache = new Map<string, Awaited<ReturnType<typeof getAgentUser>>>();
+    return async (assigneeId) => {
+      if (!cache.has(assigneeId)) {
+        cache.set(assigneeId, await getAgentUser(db, assigneeId));
+      }
+      return cache.get(assigneeId) ?? null;
+    };
   }
 
   /** Put/delete the stored reminder for every source of one task.
@@ -675,13 +767,23 @@ export class UserData extends DurableObject<Env> {
     taskId: string,
     task: ReminderTask | null,
     now: Date,
+    resolveAgent: ResolveRunnableAgent,
   ): Promise<void> {
+    // assigneeId is shared by humans and bots. Resolve the directory
+    // before applying automation-only pause semantics so a human-owned
+    // Someday/blocked task keeps its ordinary reminder behavior.
+    const isAutomation = Boolean(
+      task?.assigneeId &&
+      AUTOMATION_PAUSED_STATUSES.has(task.status) &&
+      (await resolveAgent(task.assigneeId)),
+    );
     const desired = new Map(
       (task
         ? buildTaskReminderRequests({
             task,
             now,
             sources: [...REMINDER_SOURCES],
+            isAutomation,
           })
         : []
       ).map((reminder) => [reminder.source, reminder]),
@@ -729,10 +831,14 @@ export class UserData extends DurableObject<Env> {
     await this.ctx.storage.put(REMINDER_USER_KEY, userId);
     const now = new Date();
     const tasksById = await this.readReminderTasks(taskIds);
+    const db = this.createInternalUserDb(userId);
+    const resolveAgent = this.createRunnableAgentResolver(db);
     for (const taskId of taskIds) {
       const task = tasksById.get(taskId) ?? null;
-      if (task) await this.advanceStaleRecurringDue(userId, task, now);
-      await this.writeTaskReminderState(taskId, task, now);
+      if (task) {
+        await this.advanceStaleRecurringDue(db, resolveAgent, task, now);
+      }
+      await this.writeTaskReminderState(taskId, task, now, resolveAgent);
     }
     await this.rearmAlarm();
   }
@@ -756,7 +862,8 @@ export class UserData extends DurableObject<Env> {
    * statuses are never advanced. The dueDate write recurses into this
    * reconcile once; the second pass sees a future due and no-ops. */
   private async advanceStaleRecurringDue(
-    userId: string,
+    db: UserDb,
+    resolveAgent: ResolveRunnableAgent,
     task: ReminderTask,
     now: Date,
   ): Promise<void> {
@@ -772,16 +879,14 @@ export class UserData extends DurableObject<Env> {
     }
     let nextDue: Date | null = null;
     try {
-      const rule = TaskRecurrenceSchema.parse(JSON.parse(task.recurrence));
-      nextDue = nextRecurrenceOccurrenceAfter(rule, task.dueDate, now);
+      nextDue = nextStoredRecurrenceDue(task.recurrence, task.dueDate, now);
     } catch {
       return; // corrupt rule — leave the row alone
     }
     if (!nextDue) return; // `until` exhausted the series
-    const db = this.createInternalUserDb(userId);
     // Human assignees read as null here (agents table, runnable bots
     // only) — their loop stays anchored, same as unassigned.
-    if (!(await getAgentUser(db, task.assigneeId))) return;
+    if (!(await resolveAgent(task.assigneeId))) return;
     await taskService.updateTask(db, task.id, { dueDate: nextDue });
     // Keep this pass's reminder derivation in step with what was just
     // written (the recursive reconcile writes the same state).
@@ -802,14 +907,23 @@ export class UserData extends DurableObject<Env> {
       const chunk = taskIds.slice(start, start + CHUNK);
       const result = await executeUserSql({
         storage: this.ctx.storage,
-        statement: `SELECT id, title, status, due_date, assignee_id, recurrence FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
+        statement: `SELECT id, title, status, description, due_date, assignee_id, recurrence FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
         values: chunk,
       });
       for (const raw of result.rows) {
-        const [id, title, status, dueDate, assigneeId, recurrence] = raw as [
+        const [
+          id,
+          title,
+          status,
+          description,
+          dueDate,
+          assigneeId,
+          recurrence,
+        ] = raw as [
           string,
           string,
           ReminderTask["status"],
+          string | null,
           string | null,
           string | null,
           string | null,
@@ -818,6 +932,7 @@ export class UserData extends DurableObject<Env> {
           id,
           title,
           status,
+          description,
           dueDate: dueDate == null ? null : new Date(dueDate),
           assigneeId,
           recurrence,
@@ -1202,14 +1317,11 @@ export class UserData extends DurableObject<Env> {
     this.sendToSockets(JSON.stringify({ type: "notification.changed" }));
   }
 
-  /** Cap-guarded autonomous dispatch shared by the scheduled reminder
-   * path and task-created automations: one per-UTC-day budget — the
-   * plan quota `agentAutoRunsPerDay` (null = unlimited) — covers every
-   * run agents start without a human in the loop. The cap is the
-   * runaway brake (sub-daily recurrences, bulk imports matching an
-   * automation); billing remains the cost gate. Returns true when a
-   * run was dispatched; false means declined — callers keep their own
-   * fallbacks. */
+  /** Cap-guarded scheduled dispatch: one per-UTC-day budget — the plan
+   * quota `agentAutoRunsPerDay` (null = unlimited) — covers runs agents
+   * start without a human in the loop. The cap is the runaway brake for
+   * sub-daily recurrences and multiple scheduled tasks; billing remains
+   * the cost gate. Returns true when dispatched; false means declined. */
   private async dispatchAutoAgentRun(
     db: UserDb,
     userId: string,
@@ -1218,8 +1330,10 @@ export class UserData extends DurableObject<Env> {
       agentId: string;
       brief: string;
       now: Date;
-      /** Which autonomous trigger asked for this run (log context). */
-      context: "scheduled" | "automation";
+      /** A marked built-in task assistant completes quietly unless it
+       * wrote an explicit target-task change or comment. */
+      quietScheduledAutomation?: boolean;
+      responseLanguage?: string;
     },
   ): Promise<AutoDispatchResult> {
     try {
@@ -1236,7 +1350,7 @@ export class UserData extends DurableObject<Env> {
       const count = (await this.ctx.storage.get<number>(countKey)) ?? 0;
       if (limit !== null && count >= limit) {
         log.warn("user-data", "agent auto-run daily cap hit", {
-          context: params.context,
+          context: "scheduled",
           taskId: params.taskId,
           agentId: params.agentId,
           plan: entitlement.plan,
@@ -1262,10 +1376,12 @@ export class UserData extends DurableObject<Env> {
         taskId: params.taskId,
         triggerCommentId: null,
         brief: params.brief,
+        quietScheduledAutomation: params.quietScheduledAutomation,
+        responseLanguage: params.responseLanguage,
       });
       if (!result.ok) {
         log.info("user-data", "auto agent dispatch declined", {
-          context: params.context,
+          context: "scheduled",
           taskId: params.taskId,
           agentId: params.agentId,
           reason: result.reason,
@@ -1284,7 +1400,7 @@ export class UserData extends DurableObject<Env> {
       return { ok: true };
     } catch (err) {
       log.warn("user-data", "auto agent dispatch failed", {
-        context: params.context,
+        context: "scheduled",
         taskId: params.taskId,
         agentId: params.agentId,
         error: errorMessage(err),
@@ -1321,22 +1437,36 @@ export class UserData extends DurableObject<Env> {
   }
 
   /** The scheduled-trigger dispatch shape shared by the due-reminder
-   * loop and the parked-dispatch retry. */
+   * loop and the parked-dispatch retry. Derives every task-dependent
+   * field itself so the two call sites can't drift. */
   private dispatchScheduledRun(
     db: UserDb,
     userId: string,
-    params: { taskId: string; agentId: string; triggerAt: string; now: Date },
+    params: {
+      task: ReminderTask;
+      agentId: string;
+      triggerAt: string;
+      now: Date;
+    },
   ): Promise<AutoDispatchResult | "timeout"> {
+    const { task } = params;
+    const recurring = task.recurrence != null;
+    const quietScheduledAutomation = isQuietScheduledAutomation(task);
     return this.raceAutoDispatch(
       this.dispatchAutoAgentRun(db, userId, {
-        taskId: params.taskId,
+        taskId: task.id,
         agentId: params.agentId,
         now: params.now,
-        context: "scheduled",
+        quietScheduledAutomation,
+        responseLanguage: inferResponseLanguageFromText(
+          `${task.title}\n${task.description ?? ""}`,
+        ),
         brief: scheduledTriggeredBrief({
-          taskId: params.taskId,
+          taskId: task.id,
           triggerAt: params.triggerAt,
           now: params.now,
+          recurring,
+          quietScheduledAutomation,
         }),
       }),
     );
@@ -1405,12 +1535,18 @@ export class UserData extends DurableObject<Env> {
     db: UserDb,
     userId: string,
     now: Date,
-  ): Promise<{ fired: number; deferred: boolean }> {
+    getUserIsActive: () => Promise<boolean>,
+  ): Promise<{
+    fired: number;
+    deferred: boolean;
+    pushFanouts: ReminderPushFanout[];
+  }> {
     const due = (await this.listCappedDispatches()).filter(
       (entry) => new Date(entry.retryAt).getTime() <= now.getTime(),
     );
     let fired = 0;
     let deferred = false;
+    const pushFanouts: ReminderPushFanout[] = [];
     const startedAt = Date.now();
     for (const entry of due) {
       if (Date.now() - startedAt > ALARM_TIME_BUDGET_MS) {
@@ -1432,8 +1568,59 @@ export class UserData extends DurableObject<Env> {
         await this.ctx.storage.delete(key);
         continue;
       }
+      const [currentRequest] = buildTaskReminderRequests({
+        task,
+        now,
+        futureOnly: false,
+        isAutomation: true,
+      });
+      // A task edit may have replaced this parked occurrence with a new due
+      // reminder. Never execute or notify for the stale capped trigger.
+      if (
+        !currentRequest ||
+        currentRequest.triggerAt.toISOString() !== entry.triggerAt
+      ) {
+        await this.ctx.storage.delete(key);
+        continue;
+      }
+      // A parked retry is still an autonomous scheduled run. Re-check the
+      // same account-activity gate when the cap window reopens so a churned
+      // account cannot bypass the gate merely because its trigger was
+      // parked earlier.
+      if (!(await getUserIsActive())) {
+        if (task.recurrence != null) {
+          if (await this.advanceInactiveRecurringTask(db, task, now)) {
+            await this.ctx.storage.delete(key);
+          } else {
+            // Fail closed on inactivity. Keep the parked entry and pace the
+            // retry rather than turning a transient recurrence-write error
+            // into an Agent run.
+            deferred = true;
+          }
+          continue;
+        }
+        // Match the ordinary reminder path for an inactive account: an
+        // exact-time one-shot becomes a human reminder, while a date-only
+        // trigger stays silent rather than sending a midnight push.
+        if (!currentRequest.dispatchOnly) {
+          const notification = await createTaskReminderNotification(db, {
+            taskId: currentRequest.taskId,
+            title: currentRequest.title,
+            source: currentRequest.source,
+            triggerAt: entry.triggerAt,
+          });
+          pushFanouts.push({
+            notification,
+            taskId: currentRequest.taskId,
+            source: currentRequest.source,
+          });
+          fired++;
+        }
+        await this.ctx.storage.delete(key);
+        continue;
+      }
       const raced = await this.dispatchScheduledRun(db, userId, {
-        taskId: entry.taskId,
+        task,
         agentId: entry.agentId,
         triggerAt: entry.triggerAt,
         now,
@@ -1472,23 +1659,22 @@ export class UserData extends DurableObject<Env> {
         recurring: task.recurrence != null,
       });
     }
-    return { fired, deferred };
+    return { fired, deferred, pushFanouts };
   }
 
-  /** Make a permanently-declined autonomous run visible where the user
+  /** Make a permanently-declined scheduled run visible where the user
    * already looks: flip the task to blocked (with the reason) and
    * leave a comment on the thread, authored by the agent that was
    * supposed to run. Used when no other signal will fire — a stalled
-   * recurring schedule, a dispatch-only trigger with no push fallback,
-   * or an automation claim whose run couldn't start. Deliberately NOT
-   * the [execution] blocker prefix — that family auto-clears, while
-   * this one must stay until the human resolves the cause. */
+   * recurring schedule or a dispatch-only trigger with no push fallback.
+   * Deliberately NOT the [execution] blocker prefix — that family
+   * auto-clears, while this one stays until the human resolves the cause. */
   private async surfaceAutoRunDecline(
     db: UserDb,
     params: {
       taskId: string;
       agentId: string;
-      /** e.g. `Scheduled run at <iso>` or `Automation "<rule>"`. */
+      /** e.g. `Scheduled run at <iso>`. */
       triggerLabel: string;
       reason: string;
       message: string;
@@ -1515,9 +1701,76 @@ export class UserData extends DurableObject<Env> {
       reminderFiredKey(reminder.source, reminder.taskId),
       reminder.triggerAt,
     );
-    await this.ctx.storage.delete(
-      reminderKey(reminder.source, reminder.taskId),
-    );
+    const key = reminderKey(reminder.source, reminder.taskId);
+    const current = await this.ctx.storage.get<StoredReminder>(key);
+    // Updating a recurring due date reconciles the next reminder into the
+    // same KV key. Never let consumption of the old occurrence erase that
+    // freshly-created future trigger.
+    if (current?.triggerAt === reminder.triggerAt) {
+      await this.ctx.storage.delete(
+        reminderKey(reminder.source, reminder.taskId),
+      );
+    }
+  }
+
+  /** One user-db lookup shared by every scheduled task in this alarm run.
+   * Failure is fail-open: an activity-read outage must not silently discard
+   * explicit user schedules. */
+  private async scheduledAutomationUserIsActive(
+    userId: string,
+    now: Date,
+  ): Promise<boolean> {
+    try {
+      const result = await executeUserSql({
+        storage: this.ctx.storage,
+        statement:
+          "SELECT value FROM user_preferences WHERE key = ? LIMIT 1",
+        values: [USER_ACTIVITY_PREFERENCE_KEY],
+      });
+      return isUserActivityRecent(result.rows[0]?.[0], now);
+    } catch (err) {
+      log.warn("user-data", "scheduled automation activity check failed", {
+        userId,
+        error: errorMessage(err),
+      });
+      return true;
+    }
+  }
+
+  /** Skip one occurrence without starting an Agent run. The recurrence
+   * remains the sole scheduler state: move its due date to the next future
+   * occurrence (or finish an exhausted series), and normal entity-write
+   * reconciliation installs the next reminder. */
+  private async advanceInactiveRecurringTask(
+    db: UserDb,
+    task: ReminderTask,
+    now: Date,
+  ): Promise<boolean> {
+    if (task.recurrence == null || task.dueDate == null) return false;
+    try {
+      const nextDue = nextStoredRecurrenceDue(
+        task.recurrence,
+        new Date(task.dueDate),
+        now,
+      );
+      if (nextDue) {
+        await taskService.updateTask(db, task.id, { dueDate: nextDue });
+      } else {
+        await taskService.updateTask(db, task.id, {
+          status: "done",
+          recurrence: null,
+        });
+      }
+      return true;
+    } catch (err) {
+      // A corrupt rule should retain the old fail-open behavior instead of
+      // becoming a permanently-due alarm hot loop.
+      log.warn("user-data", "inactive recurring schedule could not advance", {
+        taskId: task.id,
+        error: errorMessage(err),
+      });
+      return false;
+    }
   }
 
   private async fireDueReminders(now: Date): Promise<FireResult> {
@@ -1537,6 +1790,13 @@ export class UserData extends DurableObject<Env> {
     let skipped = 0;
 
     const db = this.createInternalUserDb(userId);
+    const resolveAgent = this.createRunnableAgentResolver(db);
+    let userActivityPromise: Promise<boolean> | undefined;
+    const getUserIsActive = () =>
+      (userActivityPromise ??= this.scheduledAutomationUserIsActive(
+        userId,
+        now,
+      ));
     // A slow bare list with nothing due points at prefix-key bloat
     // (leaked reminder:/pushReceipt: entries), not at the fire loop.
     if (due.length === 0 && listMs > SLOW_LIST_WARN_MS) {
@@ -1545,11 +1805,7 @@ export class UserData extends DurableObject<Env> {
         reminderCount: reminders.length,
       });
     }
-    const pushFanouts: {
-      notification: Awaited<ReturnType<typeof createTaskReminderNotification>>;
-      taskId: string;
-      source: TaskReminderSource;
-    }[] = [];
+    const pushFanouts: ReminderPushFanout[] = [];
 
     const startedAt = Date.now();
     // Set when work is left for the next alarm (budget hit / dispatch
@@ -1584,11 +1840,15 @@ export class UserData extends DurableObject<Env> {
         continue;
       }
 
+      const automationAssignee = task.assigneeId
+        ? await resolveAgent(task.assigneeId)
+        : null;
       const [request] = buildTaskReminderRequests({
         task,
         now,
         sources: [reminder.source],
         futureOnly: false,
+        isAutomation: automationAssignee != null,
       });
       if (request?.triggerAt.toISOString() !== reminder.triggerAt) {
         await this.ctx.storage.delete(
@@ -1616,81 +1876,97 @@ export class UserData extends DurableObject<Env> {
       // for an automatic retry; any other failure (billing, an
       // already-active run, provider outage) falls through to the
       // normal push path below.
-      if (task.assigneeId) {
-        const dispatchStartedAt = Date.now();
-        const raced = await this.dispatchScheduledRun(db, userId, {
-          taskId: reminder.taskId,
-          agentId: task.assigneeId,
-          triggerAt: reminder.triggerAt,
-          now,
-        });
-        dispatchTotalMs += Date.now() - dispatchStartedAt;
-        {
-          const reminderMs = Date.now() - reminderStartedAt;
-          if (reminderMs > slowestReminderMs) {
-            slowestReminderMs = reminderMs;
-            slowestTaskId = reminder.taskId;
-          }
-        }
-        if (raced === "timeout") {
-          // A wedged agent DO must not pin this loop; the reminder stays
-          // stored and is retried next alarm, with the shared delivery
-          // grace as the expiry backstop.
-          log.warn("user-data", "auto agent dispatch timed out", {
-            taskId: reminder.taskId,
-            agentId: task.assigneeId,
-            triggerAt: reminder.triggerAt,
-          });
-          deferred = true;
-          continue;
-        }
-        const dispatch = raced;
-        if (dispatch.ok) {
-          await this.consumeReminder(reminder);
-          fired++;
-          continue;
-        }
-        // A self-clearing decline (the daily cap) is not a stall — park
-        // the run for an automatic retry at `retryAt` instead of
-        // blocking the task or pushing a reminder the human can't act
-        // on (the parked comment says what happens next).
-        if (dispatch.retryAt) {
-          await this.deferCappedDispatch(db, {
-            taskId: reminder.taskId,
-            agentId: task.assigneeId,
-            triggerAt: reminder.triggerAt,
-            retryAt: dispatch.retryAt,
-            message: dispatch.message,
-          });
+      if (task.assigneeId && automationAssignee) {
+        const userIsActive = await getUserIsActive();
+        // Recurring schedules cheaply skip this occurrence and retain their
+        // configured cadence. A one-shot schedule is also denied an Agent
+        // run, but falls through to the existing human reminder path so its
+        // explicit deadline is not silently lost.
+        if (
+          task.recurrence != null &&
+          !userIsActive &&
+          (await this.advanceInactiveRecurringTask(db, task, now))
+        ) {
           await this.consumeReminder(reminder);
           skipped++;
           continue;
         }
-        // Surface declines that die silently: a recurring loop (no run
-        // → no roll → never re-arms) or a dispatch-only trigger (no
-        // push fallback below).
-        const permanentlySilent =
-          task.recurrence != null || reminder.dispatchOnly === true;
-        if (
-          permanentlySilent &&
-          !NON_STALL_DECLINE_REASONS.has(dispatch.reason)
-        ) {
-          const assigneeId = task.assigneeId;
-          this.ctx.waitUntil(
-            this.surfaceScheduledRunDecline(db, {
+        if (userIsActive) {
+          const dispatchStartedAt = Date.now();
+          const raced = await this.dispatchScheduledRun(db, userId, {
+            task,
+            agentId: task.assigneeId,
+            triggerAt: reminder.triggerAt,
+            now,
+          });
+          dispatchTotalMs += Date.now() - dispatchStartedAt;
+          {
+            const reminderMs = Date.now() - reminderStartedAt;
+            if (reminderMs > slowestReminderMs) {
+              slowestReminderMs = reminderMs;
+              slowestTaskId = reminder.taskId;
+            }
+          }
+          if (raced === "timeout") {
+            // A wedged agent DO must not pin this loop; the reminder stays
+            // stored and is retried next alarm, with the shared delivery
+            // grace as the expiry backstop.
+            log.warn("user-data", "auto agent dispatch timed out", {
               taskId: reminder.taskId,
-              agentId: assigneeId,
+              agentId: task.assigneeId,
               triggerAt: reminder.triggerAt,
-              reason: dispatch.reason,
+            });
+            deferred = true;
+            continue;
+          }
+          const dispatch = raced;
+          if (dispatch.ok) {
+            await this.consumeReminder(reminder);
+            fired++;
+            continue;
+          }
+          // A self-clearing decline (the daily cap) is not a stall — park
+          // the run for an automatic retry at `retryAt` instead of
+          // blocking the task or pushing a reminder the human can't act
+          // on (the parked comment says what happens next).
+          if (dispatch.retryAt) {
+            await this.deferCappedDispatch(db, {
+              taskId: reminder.taskId,
+              agentId: task.assigneeId,
+              triggerAt: reminder.triggerAt,
+              retryAt: dispatch.retryAt,
               message: dispatch.message,
-              recurring: task.recurrence != null,
-            }).catch((err) => {
-              log.warn("user-data", "auto-run decline surfacing failed", {
+            });
+            await this.consumeReminder(reminder);
+            skipped++;
+            continue;
+          }
+          // Surface declines that die silently: a recurring loop (no run
+          // → no roll → never re-arms) or a dispatch-only trigger (no
+          // push fallback below).
+          const permanentlySilent =
+            task.recurrence != null || reminder.dispatchOnly === true;
+          if (
+            permanentlySilent &&
+            !NON_STALL_DECLINE_REASONS.has(dispatch.reason)
+          ) {
+            const assigneeId = task.assigneeId;
+            this.ctx.waitUntil(
+              this.surfaceScheduledRunDecline(db, {
                 taskId: reminder.taskId,
-                error: errorMessage(err),
-              });
-            }),
-          );
+                agentId: assigneeId,
+                triggerAt: reminder.triggerAt,
+                reason: dispatch.reason,
+                message: dispatch.message,
+                recurring: task.recurrence != null,
+              }).catch((err) => {
+                log.warn("user-data", "auto-run decline surfacing failed", {
+                  taskId: reminder.taskId,
+                  error: errorMessage(err),
+                });
+              }),
+            );
+          }
         }
       }
 
@@ -1748,8 +2024,14 @@ export class UserData extends DurableObject<Env> {
       });
     }
 
-    const capped = await this.fireDueCappedDispatches(db, userId, now);
+    const capped = await this.fireDueCappedDispatches(
+      db,
+      userId,
+      now,
+      getUserIsActive,
+    );
     fired += capped.fired;
+    pushFanouts.push(...capped.pushFanouts);
     const receipts = await this.takeDuePushReceipts(now);
     const state = await this.rearmAlarm(
       deferred || capped.deferred

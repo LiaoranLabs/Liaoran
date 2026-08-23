@@ -37,6 +37,7 @@ export interface TaskListItem {
   /** Full ISO timestamp (or date) as stored; formatters slice the date. */
   dueDate: string | null;
   projectId: string | null;
+  assigneeId: string | null;
   blockerReason: string | null;
   createdAt: string | null;
   updatedAt: string | null;

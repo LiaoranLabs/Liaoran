@@ -26,7 +26,9 @@ import {
   type SocialAuthProvider,
 } from "../lib/auth-server";
 import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
+import { RESPONSE_LANGUAGE_HEADER } from "../lib/agent-language";
 import { getUserDataManager } from "../lib/user-data-manager";
+import { getPreferredLocale, isLocale } from "@liaoran/shared";
 import { ensureLoginProvisioned } from "../lib/provision";
 import { touchUserUpdatedAt } from "../lib/user-activity";
 import type { RouteEnv } from "../lib/with-auth";
@@ -151,12 +153,22 @@ function readAccessTokenSession(session: unknown): AccessTokenSession | null {
 async function ensureAccessTokenUserProvisioned(
   env: RouteEnv,
   session: AccessTokenSession,
+  request: Request,
 ) {
   await ensureLoginProvisioned(env.liaoran_control, getUserDataManager(env), {
     userId: session.user.id,
     email: session.user.email,
     name: session.user.name,
+    onboardingLocale: getOnboardingLocale(request.headers),
   });
+}
+
+/** The explicit app selection wins over the browser/device fallback. */
+export function getOnboardingLocale(headers: Headers) {
+  const selected = headers.get(RESPONSE_LANGUAGE_HEADER)?.trim();
+  return selected && isLocale(selected)
+    ? selected
+    : getPreferredLocale(headers.get("accept-language"));
 }
 
 function isBackofficeAdminEmail(env: RouteEnv, email: string): boolean {
@@ -249,9 +261,17 @@ authRouter.post("/api/auth/access-token", async (c) => {
     return response;
   }
 
-  await ensureAccessTokenUserProvisioned(c.env, accessSession);
+  await ensureAccessTokenUserProvisioned(c.env, accessSession, c.req.raw);
   const now = new Date();
-  await touchUserUpdatedAt(c.env.liaoran_control, accessSession.user.id, now);
+  const userData = c.env.UserData.get(
+    c.env.UserData.idFromName(accessSession.user.id),
+  );
+  // Independent stores (control D1 vs the user's DO) — touch both in
+  // parallel rather than serializing two round trips.
+  await Promise.all([
+    touchUserUpdatedAt(c.env.liaoran_control, accessSession.user.id, now),
+    userData.touchUserActivity(now.toISOString()),
+  ]);
   const issuedAt = Math.floor(now.getTime() / 1000);
   const token = await signAccessToken(
     c.env,

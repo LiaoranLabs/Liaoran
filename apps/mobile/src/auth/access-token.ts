@@ -1,4 +1,5 @@
 import { CLOUD_URL } from "../lib/env";
+import { getStoredLocale } from "../lib/i18n";
 import { pauseApiRequests } from "../api/request-gate";
 import { cancelAuthTransitions } from "./auth-transition";
 import { tokens } from "./tokens";
@@ -53,10 +54,14 @@ async function requestAccessToken(
   signal?: AbortSignal,
 ): Promise<string | null> {
   if (typeof fetch !== "function") return null;
+  const locale = await getStoredLocale();
   const response = await fetch(`${CLOUD_URL}/api/auth/access-token`, {
     method: "POST",
     credentials: "include",
-    headers: sessionHeaders(sessionToken),
+    headers: {
+      ...sessionHeaders(sessionToken),
+      "x-liaoran-locale": locale,
+    },
     signal,
   });
   if (!response.ok) return null;

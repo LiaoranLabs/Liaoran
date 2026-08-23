@@ -1,6 +1,7 @@
 import * as WebBrowser from "expo-web-browser";
 import { normalizeAuthFailure } from "@liaoran/shared";
 import { CLOUD_URL } from "../lib/env";
+import { getStoredLocale } from "../lib/i18n";
 import { applySession } from "./session";
 
 // Custom-scheme deep link the cloud's OAuth callback redirects to.
@@ -124,9 +125,11 @@ export function buildOAuthLauncherURL(
 
 export async function fetchCookieAccessToken(): Promise<string | null> {
   if (typeof fetch !== "function") return null;
+  const locale = await getStoredLocale();
   const response = await fetch(`${CLOUD_URL}/api/auth/access-token`, {
     method: "POST",
     credentials: "include",
+    headers: { "x-liaoran-locale": locale },
   });
   if (!response.ok) return null;
   const parsed = (await response.json().catch(() => null)) as {
