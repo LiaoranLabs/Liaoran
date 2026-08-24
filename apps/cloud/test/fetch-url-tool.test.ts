@@ -4,7 +4,7 @@ import { createFetchUrlTool } from "../src/lib/agent-tools/fetch-url";
 import type { ToolDeps } from "../src/lib/agent-tools/types";
 
 // The string-tolerant toModelOutput is the fix for a documented
-// run-bricking failure: a plan-gate block substitutes a reason STRING
+// run-bricking failure: a legacy plan-gate block substituted a reason STRING
 // as the tool result, and every later turn's transcript conversion
 // feeds it back through this toModelOutput — Think's own converter
 // reads `.ok`/`.message` off it and emits
@@ -16,7 +16,7 @@ describe("fetch_url toModelOutput", () => {
     workspace: undefined,
   } as unknown as Pick<ToolDeps, "workspace">);
 
-  it("passes block-reason strings through as plain text", async () => {
+  it("keeps legacy block-reason strings readable in persisted runs", async () => {
     const out = await tool.toModelOutput?.({
       toolCallId: "t1",
       input: {},

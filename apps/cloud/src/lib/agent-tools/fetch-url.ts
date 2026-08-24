@@ -8,7 +8,7 @@
  * pin is the model-output contract: persisted tool outputs are fed
  * back through the tool's own `toModelOutput` on every later turn's
  * transcript conversion — including outputs the tool never produced,
- * like a plan-gate block reason string substituted as the result.
+ * like a legacy plan-gate block reason string substituted as the result.
  * Think's fetch `toModelOutput` assumes its own output shape (reads
  * `.ok` / `.message`), so a bare string yields `{type: "error-text",
  * value: undefined}`, streamText's ModelMessage schema validation
@@ -49,8 +49,8 @@ export function createFetchUrlTool(deps: Pick<ToolDeps, "workspace">): Tool {
   // execute (SSRF guards, download cap, redirect policy) stays untouched.
   const baseExecute = fetchUrl.execute;
   // toModelOutput serializes our envelope to JSON for the model, and
-  // passes plan-gate block strings (substituted for a result the tool
-  // never produced) through as plain text — the transcript-conversion
+  // passes legacy plan-gate block strings (substituted for a result the
+  // tool never produced) through as plain text — the transcript-conversion
   // hazard the old string-tolerant wrapper existed to dodge.
   const toModelOutput: ToModelOutput = (args) =>
     typeof args.output === "string"

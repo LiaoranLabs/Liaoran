@@ -117,7 +117,6 @@ export const CLOUD_TOOL_INFO = {
       "Search the public web via Brave Search and read back the top result titles, URLs, and snippets.",
     isReadOnly: true,
     category: "search",
-    planGate: "webAccess",
   },
   fetch_url: {
     // Our string-tolerant wrapper around Think's fetch tool — a
@@ -126,7 +125,6 @@ export const CLOUD_TOOL_INFO = {
       "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
     isReadOnly: true,
     category: "search",
-    planGate: "webAccess",
   },
   // --- Codemode ---
   execute_code: {

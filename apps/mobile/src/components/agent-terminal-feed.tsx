@@ -194,7 +194,7 @@ const ToolResultBody = memo(function ToolResultBody({
 });
 
 /** First line of a plan-gate blocked tool result (see the cloud's
- * plan-gated-tools.ts). Rendered as an upgrade card, mirroring the web
+ * plan-gated-tools.ts). Rendered as a readable card, mirroring the web
  * terminal feed. */
 const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
 
@@ -212,7 +212,7 @@ function parsePlanGateFeature(result: string): string | null {
   return /feature=([\w-]+)/.exec(firstLine)?.[1] ?? "generic";
 }
 
-function PlanUpgradeCard({ feature }: { feature: string }) {
+function PlanGateCard({ feature }: { feature: string }) {
   const { t } = useI18n();
   const messageKey =
     PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic";
@@ -224,17 +224,19 @@ function PlanUpgradeCard({ feature }: { feature: string }) {
       >
         {t(messageKey)}
       </Text>
-      <Pressable
-        onPress={() => {
-          requestBillingPlans();
-          router.push("/settings/billing");
-        }}
-        className="h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 active:opacity-80"
-      >
-        <Text className="text-primary-foreground text-sm font-medium">
-          {t("agent.featureBlocked.action")}
-        </Text>
-      </Pressable>
+      {feature !== "webAccess" ? (
+        <Pressable
+          onPress={() => {
+            requestBillingPlans();
+            router.push("/settings/billing");
+          }}
+          className="h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 active:opacity-80"
+        >
+          <Text className="text-primary-foreground text-sm font-medium">
+            {t("agent.featureBlocked.action")}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -1309,7 +1311,7 @@ function RunToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
           <Timestamp ts={formatStepTimestamp(part.timestamp)} />
         </View>
       </Pressable>
-      {planGate && <PlanUpgradeCard feature={planGate} />}
+      {planGate && <PlanGateCard feature={planGate} />}
       {expanded &&
         hasResultOutput &&
         (env?.error ? (
@@ -1478,4 +1480,3 @@ export function RunPartRow({ part }: { part: RunPart }) {
       );
   }
 }
-

@@ -13,8 +13,6 @@ describe("plan gate derivation", () => {
   // enforce through this map.
   it("keeps every gated tool gated with its feature", () => {
     expect(PLAN_GATED_TOOLS).toEqual({
-      web_search: "webAccess",
-      fetch_url: "webAccess",
       execute_code: "codeExecution",
       sandbox: "sandbox",
       sandbox_cp: "sandbox",
@@ -27,11 +25,12 @@ describe("plan gate derivation", () => {
   });
 
   it("fails closed when plan features are unresolvable", () => {
-    expect(isPlanGateOpen("web_search", null)).toBe(false);
     expect(isPlanGateOpen("execute_code", null)).toBe(false);
   });
 
-  it("keeps ungated tools open regardless of features", () => {
+  it("keeps universally available tools open regardless of features", () => {
+    expect(isPlanGateOpen("web_search", null)).toBe(true);
+    expect(isPlanGateOpen("fetch_url", null)).toBe(true);
     expect(isPlanGateOpen("tasks_list", null)).toBe(true);
   });
 });

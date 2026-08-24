@@ -36,7 +36,7 @@ import type { TranslationKey } from "@/locales";
 import { renderCustomResult } from "./tools";
 
 /** Plan-gated tools return `[plan-upgrade-required] feature=…` as their
- * result (see the cloud's plan-gated-tools.ts). Render an upgrade card
+ * result (see the cloud's plan-gated-tools.ts). Render a readable card
  * instead of the raw directive text. */
 const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
 const PLAN_GATE_MESSAGE_KEYS: Record<string, TranslationKey> = {
@@ -51,7 +51,7 @@ function parsePlanGateFeature(result: string): string | null {
   return /feature=([\w-]+)/.exec(firstLine)?.[1] ?? "generic";
 }
 
-function PlanUpgradeBlock({ feature }: { feature: string }) {
+function PlanGateBlock({ feature }: { feature: string }) {
   const { t } = useI18n();
   const messageKey =
     PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic";
@@ -60,13 +60,15 @@ function PlanUpgradeBlock({ feature }: { feature: string }) {
       <span className="min-w-0 flex-1 text-sm leading-6 text-foreground">
         {t(messageKey)}
       </span>
-      <Link
-        to="/settings/billing"
-        onClick={(e) => e.stopPropagation()}
-        className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-      >
-        {t("agent.featureBlocked.action")}
-      </Link>
+      {feature !== "webAccess" ? (
+        <Link
+          to="/settings/billing"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          {t("agent.featureBlocked.action")}
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -181,7 +183,7 @@ function ToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
       </button>
       {planGate && (
         <div className="pl-[22px]">
-          <PlanUpgradeBlock feature={planGate} />
+          <PlanGateBlock feature={planGate} />
         </div>
       )}
       {expanded && hasDetail && (
