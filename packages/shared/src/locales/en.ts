@@ -741,6 +741,25 @@ export const en: TranslationDictionary = {
   "task.detail.createSectionFailed": "Couldn't create section.",
   "task.detail.assignee": "Assignee",
   "task.detail.moreActions": "More actions",
+  "task.automation.export": "Export task",
+  "task.automation.exportFailed": "Couldn't export this task.",
+  "task.automation.import": "Import task",
+  "task.automation.copy": "Copy",
+  "task.automation.copied": "Copied",
+  "task.automation.copyFailed": "Couldn't copy this task.",
+  "task.automation.exportHint":
+    "Copy this Base64 task content to share it with someone else.",
+  "task.automation.assignedToLiaoran": "Assigned to Liaoran",
+  "task.automation.invalid": "This isn't valid task Base64 content.",
+  "task.automation.tooLarge": "This task content is too large to import.",
+  "task.automation.unsupported":
+    "This task content was created by a newer version of Liaoran. Update the app to import it.",
+  "task.automation.noAgent":
+    "Liaoran isn't available for this account yet. Try again after reconnecting.",
+  "task.automation.pastOneShot":
+    "Its scheduled time has passed. Choose a new time before saving.",
+  "task.automation.expiredRecurrence":
+    "Its recurring schedule has ended. Choose a new time and repeat rule before saving.",
   "task.detail.organize": "Organize",
   "task.detail.none": "None",
   "task.detail.titlePlaceholder": "Task title",

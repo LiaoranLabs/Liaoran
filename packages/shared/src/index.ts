@@ -20,6 +20,7 @@ export * from "./task-filters";
 export * from "./task-search";
 export * from "./task-sort";
 export * from "./task-order";
+export * from "./task-import-export";
 export * from "./util/task-pill-variant";
 export * from "./task-reminders";
 export * from "./comments/author-hydration";

@@ -156,6 +156,7 @@ export interface CreateTaskBody {
   startDate?: Date | string | null;
   projectId?: string | null;
   sectionId?: string | null;
+  assigneeId?: string | null;
   orderNums?: Record<string, number> | null;
   /**
    * GTD contexts (`@phone`, `@home`, ...). Persisted as `kind="context"`
@@ -179,6 +180,7 @@ export const useCreateTask = () =>
         contexts: body.contexts,
         projectId: body.projectId,
         sectionId: body.sectionId,
+        assigneeId: body.assigneeId,
         orderNums: body.orderNums,
         recurrence: body.recurrence,
       });

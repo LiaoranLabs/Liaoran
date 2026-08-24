@@ -1,9 +1,18 @@
 import {
   createLocalTask,
+  decodeTaskExport,
+  prepareTaskImport,
+  TASK_IMPORT_ERROR_KEYS,
+  TASK_IMPORT_WARNING_KEYS,
+  TaskImportExportError,
+  unresolvedImportWarnings,
   type Task,
+  type TaskExportPayload,
+  type TaskImportWarning,
   type TaskPriority,
   type TaskRecurrence,
 } from "@liaoran/shared";
+import { findSecretaryAgent } from "@liaoran/shared/agent/display-name";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { randomUUID } from "@liaoran/shared/util/uuid";
 import {
@@ -17,6 +26,7 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
+  Bot,
   FileText,
   Folder,
   Minus,
@@ -41,6 +51,7 @@ import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 import { useI18n } from "../src/lib/i18n";
+import { useAgents } from "../src/lib/use-agents";
 import { localFirstClient } from "../src/lib/local-first";
 import { safeBack } from "../src/lib/navigation";
 import { cn } from "../src/lib/utils";
@@ -226,6 +237,9 @@ export default function CaptureRoute() {
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
   const lastParsedProjectKeyRef = useRef<string | null>(null);
+  const importGenerationRef = useRef(0);
+  const importingRef = useRef(false);
+  const importedRef = useRef(false);
   // Guards against a double Save tap during the back navigation transition.
   // Pressable can fire onPress again while the screen is unmounting if
   // the user taps fast; without this each tap would generate a fresh
@@ -249,12 +263,31 @@ export default function CaptureRoute() {
   const [pendingAttachments, setPendingAttachments] = useState<UploadAsset[]>(
     [],
   );
+  const [taskImport, setTaskImport] = useState<{
+    importing: boolean;
+    imported: {
+      owner: TaskExportPayload["owner"];
+      status: Task["status"];
+      warnings: TaskImportWarning[];
+      sourceHadSchedule: boolean;
+    } | null;
+  }>({ importing: false, imported: null });
+  const { importing, imported } = taskImport;
 
   const uploadAttachments = useUploadTaskAttachments();
+  const agentsQuery = useAgents();
+  const secretary = useMemo(
+    () => findSecretaryAgent(agentsQuery.data ?? []),
+    [agentsQuery.data],
+  );
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 250);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      importGenerationRef.current += 1;
+      importingRef.current = false;
+    };
   }, []);
 
   // Capture uses projects for the parser's name→id resolver and the
@@ -274,6 +307,7 @@ export default function CaptureRoute() {
     () => (allProjects ?? []).flatMap((p) => (p.name ? [p.name] : [])),
     [allProjects],
   );
+
   const captureToolbarExtras = (
     <AttachmentPickerButton
       iconOnly
@@ -302,6 +336,7 @@ export default function CaptureRoute() {
   const parsedContextKey = lowerKey(parsed.contextNames);
 
   useEffect(() => {
+    if (importedRef.current) return;
     if (
       parsedProjectKey === null &&
       lastParsedProjectKeyRef.current === null
@@ -313,12 +348,15 @@ export default function CaptureRoute() {
   }, [parsedProjectKey, parsedProjectId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedDueMs is the stable signature for parsed.dueDate
   useEffect(() => {
+    if (importedRef.current) return;
     if (parsed.dueDate) setDueDate(parsed.dueDate);
   }, [parsedDueMs]);
   useEffect(() => {
+    if (importedRef.current) return;
     setPriority(parsed.priority);
   }, [parsed.priority]);
   useEffect(() => {
+    if (importedRef.current) return;
     setRecurrence(
       parsed.recurrence
         ? { rule: parsed.recurrence, strategy: "fluid" }
@@ -327,19 +365,142 @@ export default function CaptureRoute() {
   }, [parsed.recurrence]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedLabelKey is the stable signature for parsed.labelNames
   useEffect(() => {
+    if (importedRef.current) return;
     setLabelNames([...parsed.labelNames]);
   }, [parsedLabelKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedContextKey is the stable signature for parsed.contextNames
   useEffect(() => {
+    if (importedRef.current) return;
     setContexts([...parsed.contextNames]);
   }, [parsedContextKey]);
 
-  const canSave = parsed.title.trim().length > 0;
+  async function importTaskFromTitle(
+    payload: TaskExportPayload,
+    generation: number,
+  ) {
+    try {
+      // Human-owned exports never wait for the agent directory. Liaoran
+      // exports retry the directory once before reporting no agent.
+      let importSecretary = secretary;
+      if (
+        payload.owner === "liaoran" &&
+        (agentsQuery.data === undefined || !importSecretary)
+      ) {
+        try {
+          const refreshed = await agentsQuery.refetch();
+          importSecretary = findSecretaryAgent(refreshed.data ?? []);
+        } catch {
+          importSecretary = undefined;
+        }
+      }
+      if (generation !== importGenerationRef.current) return;
+      if (payload.owner === "liaoran" && !importSecretary) {
+        importingRef.current = false;
+        setTaskImport((current) => ({ ...current, importing: false }));
+        Alert.alert(t("task.automation.import"), t("task.automation.noAgent"));
+        return;
+      }
+      const prepared = prepareTaskImport(payload, {
+        liaoranAgentId: importSecretary?.id,
+      });
+      if (generation !== importGenerationRef.current) return;
+      const input = prepared.input;
+      importingRef.current = false;
+      importedRef.current = true;
+      setTaskImport({
+        importing: false,
+        imported: {
+          owner: payload.owner,
+          status: input.status ?? "inbox",
+          warnings: prepared.warnings,
+          sourceHadSchedule: prepared.sourceHadSchedule,
+        },
+      });
+      setText(input.title);
+      setDescription(input.description ?? "");
+      setAssigneeId(input.assigneeId ?? null);
+      setDueDate(input.dueDate ?? null);
+      setRecurrence(input.recurrence ?? null);
+      setPriority(input.priority ?? null);
+      setEnergyLevel(input.energyLevel ?? null);
+      setProjectId(null);
+      setSectionId(null);
+      setLabelNames([]);
+      setContexts([]);
+      setPendingAttachments([]);
+    } catch (caught) {
+      if (generation !== importGenerationRef.current) return;
+      importingRef.current = false;
+      setTaskImport((current) => ({ ...current, importing: false }));
+      Alert.alert(
+        t("task.automation.import"),
+        t(
+          caught instanceof TaskImportExportError
+            ? TASK_IMPORT_ERROR_KEYS[caught.code]
+            : TASK_IMPORT_ERROR_KEYS.invalid,
+        ),
+      );
+    }
+  }
+
+  function handleTitleChange(nextText: string) {
+    const generation = importGenerationRef.current + 1;
+    importGenerationRef.current = generation;
+    let payload: TaskExportPayload;
+    try {
+      payload = decodeTaskExport(nextText);
+    } catch {
+      // Decode failures — including malformed, unsupported, and oversized
+      // content — are ordinary title text, so the existing parser owns them.
+      importingRef.current = false;
+      setTaskImport((current) =>
+        current.importing ? { ...current, importing: false } : current,
+      );
+      setText(nextText);
+      return;
+    }
+
+    // A complete export never lands in the title field. Keep the existing
+    // draft untouched until prepare succeeds, and synchronously block Save.
+    importingRef.current = true;
+    setTaskImport((current) => ({ ...current, importing: true }));
+    void importTaskFromTitle(payload, generation);
+  }
+
+  const importWarnings = imported?.owner === "liaoran"
+    ? unresolvedImportWarnings(
+        imported.warnings,
+        imported.sourceHadSchedule,
+        dueDate,
+        recurrence,
+      )
+    : [];
+  const savedTitle = imported ? text.trim() : parsed.title.trim();
+  const canSave =
+    savedTitle.length > 0 &&
+    !importing &&
+    importWarnings.length === 0;
 
   function handleSave() {
-    if (submittingRef.current) return;
-    const title = parsed.title.trim();
+    if (submittingRef.current || importingRef.current) return;
+    const title = savedTitle;
     if (!title) return;
+    if (imported?.owner === "liaoran") {
+      const warnings = unresolvedImportWarnings(
+        imported.warnings,
+        imported.sourceHadSchedule,
+        dueDate,
+        recurrence,
+        new Date(),
+      );
+      if (warnings.length > 0) {
+        Alert.alert(
+          t("task.automation.import"),
+          t(TASK_IMPORT_WARNING_KEYS[warnings[0]]),
+        );
+        return;
+      }
+    }
     submittingRef.current = true;
 
     const id = randomUUID();
@@ -353,7 +514,9 @@ export default function CaptureRoute() {
         await createLocalTask(localFirstClient, {
           id,
           title,
-          status: "inbox",
+          // The prepared import owns the status rule; plain captures
+          // land in the inbox.
+          status: imported?.status ?? "inbox",
           description: description.trim() ? description.trim() : null,
           ...(dueDate && { dueDate }),
           ...(priority && { priority }),
@@ -455,7 +618,7 @@ export default function CaptureRoute() {
                 <TextInput
                   ref={inputRef}
                   value={text}
-                  onChangeText={setText}
+                  onChangeText={handleTitleChange}
                   multiline
                   placeholder={t("mobile.capture.placeholder")}
                   placeholderTextColor={getMutedPlaceholderTextColor(
@@ -474,7 +637,7 @@ export default function CaptureRoute() {
                 />
               )}
             </ThemeConsumer>
-            {parsed.tokens.length > 0 && (
+            {!imported && parsed.tokens.length > 0 && (
               <View className="flex-row flex-wrap gap-2 mt-3.5">
                 {parsed.tokens.map((token) => {
                   const lower = token.display.toLowerCase();
@@ -493,12 +656,35 @@ export default function CaptureRoute() {
                 })}
               </View>
             )}
-            {parsed.tokens.length === 0 && text.length > 0 && (
+            {!imported && parsed.tokens.length === 0 && text.length > 0 && (
               <Text className="text-muted-foreground/60 text-sm mt-3">
                 {t("mobile.capture.tip")}
               </Text>
             )}
           </View>
+
+          {imported?.owner === "liaoran" && (
+            <View className="mx-4 mb-2 rounded-md border border-info-border bg-info px-3 py-2.5">
+              <View className="flex-row items-center gap-2">
+                <UiIcon
+                  as={Bot}
+                  className="text-info-foreground"
+                  size={16}
+                />
+                <Text className="text-sm font-medium text-info-foreground">
+                  {t("task.automation.assignedToLiaoran")}
+                </Text>
+              </View>
+              {importWarnings.map((warning) => (
+                <Text
+                  key={warning}
+                  className="mt-1 text-xs text-info-foreground"
+                >
+                  {t(TASK_IMPORT_WARNING_KEYS[warning])}
+                </Text>
+              ))}
+            </View>
+          )}
 
           {/* Field pickers — the title parser mirrors into these
               live; manual tweaks survive until the corresponding
@@ -521,7 +707,9 @@ export default function CaptureRoute() {
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
             assigneeId={assigneeId}
-            onAssigneeChange={setAssigneeId}
+            onAssigneeChange={
+              imported?.owner === "liaoran" ? undefined : setAssigneeId
+            }
             splitLabelContextRow
             chipLayout="grid"
             toolbarExtras={captureToolbarExtras}

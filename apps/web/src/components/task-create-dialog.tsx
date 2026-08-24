@@ -1,6 +1,18 @@
-import type { Task, TaskPriority } from "@liaoran/shared";
+import {
+  decodeTaskExport,
+  prepareTaskImport,
+  TASK_IMPORT_ERROR_KEYS,
+  TASK_IMPORT_WARNING_KEYS,
+  TaskImportExportError,
+  unresolvedImportWarnings,
+  type Task,
+  type TaskExportPayload,
+  type TaskImportWarning,
+  type TaskPriority,
+} from "@liaoran/shared";
+import { findSecretaryAgent } from "@liaoran/shared/agent/display-name";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
-import { FileText, Paperclip, X } from "lucide-react";
+import { Bot, FileText, Paperclip, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
@@ -17,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MetaChipStrip } from "@/components/task/meta-chip-strip";
 import { syncTaskLabels } from "@/lib/task-labels";
 import { useProjects } from "@/hooks/use-projects";
+import { useAgents } from "@/hooks/use-agents";
 import { useCreateTask, useUploadTaskAttachments } from "@/hooks/use-tasks";
 import { useCaptureContext } from "@/lib/use-capture-context";
 import { useI18n } from "@/lib/i18n";
@@ -73,7 +86,15 @@ export function TaskCreateDialog() {
   const create = useCreateTask();
   const uploadAttachments = useUploadTaskAttachments();
   const { data: projects = [] } = useProjects();
+  const agentsQuery = useAgents();
+  const secretary = useMemo(
+    () => findSecretaryAgent(agentsQuery.data ?? []),
+    [agentsQuery.data],
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importingRef = useRef(false);
+  const importGenerationRef = useRef(0);
+  const importedRef = useRef(false);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -93,6 +114,17 @@ export function TaskCreateDialog() {
   // so we hold them until after `create.mutateAsync` returns.
   const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [taskImport, setTaskImport] = useState<{
+    importing: boolean;
+    imported: {
+      assigneeId: string | null;
+      status: Task["status"];
+      automated: boolean;
+      warnings: TaskImportWarning[];
+      sourceHadSchedule: boolean;
+    } | null;
+  }>({ importing: false, imported: null });
+  const { importing, imported } = taskImport;
 
   const allProjects = projects;
 
@@ -130,16 +162,20 @@ export function TaskCreateDialog() {
   // re-asserts the parsed value.
   // biome-ignore lint/correctness/useExhaustiveDependencies: project map is read fresh from latest render
   useEffect(() => {
+    if (importedRef.current) return;
     setProjectId(parsedProjectId);
   }, [parsedProjectId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: dueMs is the stable signature for parsed.dueDate
   useEffect(() => {
+    if (importedRef.current) return;
     setDueDate(parsed.dueDate ?? null);
   }, [parsedDueMs]);
   useEffect(() => {
+    if (importedRef.current) return;
     setPriority(parsed.priority);
   }, [parsed.priority]);
   useEffect(() => {
+    if (importedRef.current) return;
     setRecurrence(
       parsed.recurrence
         ? { rule: parsed.recurrence, strategy: "fluid" }
@@ -148,10 +184,12 @@ export function TaskCreateDialog() {
   }, [parsed.recurrence]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedLabelKey is the stable signature for parsed.labelNames
   useEffect(() => {
+    if (importedRef.current) return;
     setLabelNames([...parsed.labelNames]);
   }, [parsedLabelKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedContextKey is the stable signature for parsed.contextNames
   useEffect(() => {
+    if (importedRef.current) return;
     setContexts([...parsed.contextNames]);
   }, [parsedContextKey]);
 
@@ -178,16 +216,45 @@ export function TaskCreateDialog() {
     setContexts([]);
     setAttachments([]);
     setError(null);
+    importedRef.current = false;
+    importingRef.current = false;
+    importGenerationRef.current += 1;
+    setTaskImport({ importing: false, imported: null });
   }, [open]);
 
-  const submitting = create.isPending || uploadAttachments.isPending;
-  const canSubmit = parsed.title.trim().length > 0 && !submitting;
+  const submitting =
+    create.isPending || uploadAttachments.isPending || importing;
+  const savedTitle = imported ? title.trim() : parsed.title.trim();
+  const importWarnings = imported?.automated
+    ? unresolvedImportWarnings(
+        imported.warnings,
+        imported.sourceHadSchedule,
+        dueDate,
+        recurrence,
+      )
+    : [];
+  const canSubmit =
+    savedTitle.length > 0 && importWarnings.length === 0 && !submitting;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (importingRef.current) return;
     setError(null);
-    const cleanedTitle = parsed.title.trim();
+    const cleanedTitle = savedTitle;
     if (!cleanedTitle) return;
+    if (imported?.automated) {
+      const warnings = unresolvedImportWarnings(
+        imported.warnings,
+        imported.sourceHadSchedule,
+        dueDate,
+        recurrence,
+        new Date(),
+      );
+      if (warnings.length > 0) {
+        setError(t(TASK_IMPORT_WARNING_KEYS[warnings[0]]));
+        return;
+      }
+    }
 
     try {
       const task = await create.mutateAsync({
@@ -200,6 +267,9 @@ export function TaskCreateDialog() {
         sectionId,
         recurrence,
         contexts: contexts.length > 0 ? contexts : undefined,
+        ...(imported
+          ? { status: imported.status, assigneeId: imported.assigneeId }
+          : {}),
       });
       if (task?.id) {
         await Promise.all([
@@ -247,9 +317,88 @@ export function TaskCreateDialog() {
     setAttachments((prev) => [...prev, ...Array.from(list)]);
   }
 
+  function handleTitleChange(nextTitle: string) {
+    if (importingRef.current) return;
+
+    let taskFile: TaskExportPayload;
+    try {
+      taskFile = decodeTaskExport(nextTitle);
+    } catch {
+      setTitle(nextTitle);
+      setError(null);
+      return;
+    }
+
+    const generation = importGenerationRef.current + 1;
+    importGenerationRef.current = generation;
+    importingRef.current = true;
+    setError(null);
+    setTaskImport((current) => ({ ...current, importing: true }));
+    void applyTaskImport(taskFile, generation);
+  }
+
+  async function applyTaskImport(
+    taskFile: TaskExportPayload,
+    generation: number,
+  ) {
+    try {
+      const automated = taskFile.owner === "liaoran";
+      let importAgent = secretary;
+      if (automated && !importAgent) {
+        const refreshed = await agentsQuery.refetch();
+        importAgent = findSecretaryAgent(refreshed.data ?? []);
+      }
+      if (generation !== importGenerationRef.current) return;
+      if (automated && !importAgent) {
+        setError(t("task.automation.noAgent"));
+        return;
+      }
+      const prepared = prepareTaskImport(taskFile, {
+        liaoranAgentId: importAgent?.id,
+      });
+      const input = prepared.input;
+      importedRef.current = true;
+      setTaskImport({
+        importing: true,
+        imported: {
+          assigneeId: input.assigneeId ?? null,
+          status: input.status ?? "inbox",
+          automated,
+          warnings: prepared.warnings,
+          sourceHadSchedule: prepared.sourceHadSchedule,
+        },
+      });
+      setTitle(input.title);
+      setDescription(input.description ?? "");
+      setDueDate(input.dueDate ?? null);
+      setRecurrence(input.recurrence ?? null);
+      setPriority(input.priority ?? null);
+      setEnergyLevel(input.energyLevel ?? null);
+      setProjectId(null);
+      setSectionId(null);
+      setLabelNames([]);
+      setContexts([]);
+      setAttachments([]);
+    } catch (caught) {
+      if (generation !== importGenerationRef.current) return;
+      setError(
+        t(
+          caught instanceof TaskImportExportError
+            ? TASK_IMPORT_ERROR_KEYS[caught.code]
+            : TASK_IMPORT_ERROR_KEYS.invalid,
+        ),
+      );
+    } finally {
+      if (generation === importGenerationRef.current) {
+        importingRef.current = false;
+        setTaskImport((current) => ({ ...current, importing: false }));
+      }
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={(v) => !v && close()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t("quickAdd.title")}</DialogTitle>
         </DialogHeader>
@@ -259,16 +408,18 @@ export function TaskCreateDialog() {
             <Input
               autoFocus
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => handleTitleChange(e.target.value)}
               placeholder={t("quickAdd.titlePlaceholder")}
               disabled={submitting}
               className="h-11 text-base"
               required
             />
-            <ParsedTokenChips
-              tokens={parsed.tokens}
-              knownProjectsLower={knownProjectsLower}
-            />
+            {!imported && (
+              <ParsedTokenChips
+                tokens={parsed.tokens}
+                knownProjectsLower={knownProjectsLower}
+              />
+            )}
           </div>
 
           <Textarea
@@ -320,6 +471,23 @@ export function TaskCreateDialog() {
               onClick={() => fileInputRef.current?.click()}
             />
           </div>
+
+          {imported?.automated && (
+            <div
+              role="status"
+              className="rounded-md border border-success-border bg-success px-3 py-2 text-sm text-success-foreground"
+            >
+              <div className="flex items-center gap-2">
+                <Bot className="size-4" />
+                {t("task.automation.assignedToLiaoran")}
+              </div>
+              {importWarnings.map((warning) => (
+                <p key={warning} className="mt-1 text-xs">
+                  {t(TASK_IMPORT_WARNING_KEYS[warning])}
+                </p>
+              ))}
+            </div>
+          )}
 
           {attachments.length > 0 && (
             <div className="flex flex-col gap-1.5">

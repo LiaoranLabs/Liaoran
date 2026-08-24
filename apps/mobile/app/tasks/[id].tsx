@@ -1,4 +1,5 @@
 import {
+  encodeTaskExport,
   formatDueDate,
   updateLocalTask,
   type Locale,
@@ -10,10 +11,11 @@ import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { ChevronDown, Pencil } from "lucide-react-native";
+import { ChevronDown, Copy, Pencil } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Keyboard,
   Pressable,
   StyleSheet,
@@ -55,6 +57,7 @@ import {
   taskHasAttachments,
 } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
+import { TaskExportSheet } from "../../src/components/task-export-sheet";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useI18n } from "../../src/lib/i18n";
 import { localFirstClient } from "../../src/lib/local-first";
@@ -176,11 +179,11 @@ export default function TaskDetail() {
   const { data: task, isLoading } = useTask(taskId);
   const [agentActionOpen, setAgentActionOpen] = useState(false);
   const [dueSheetOpen, setDueSheetOpen] = useState(false);
-  const { data: ownerAgents = [] } = useAgents();
+  const ownerAgentsQuery = useAgents();
+  const ownerAgents = ownerAgentsQuery.data ?? [];
   // Binary owner model: a bot assignee = Liaoran owns this task, and
   // the due field reads as "next run" instead of a human deadline.
   const liaoranOwned = isLiaoranOwned(task?.assigneeId, ownerAgents);
-
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   // Tracked so the comment composer can hide while the title owns the
@@ -198,6 +201,7 @@ export default function TaskDetail() {
   const descriptionRef = useRef<TextInput>(null);
   const scrollRef = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
+  const [taskExportText, setTaskExportText] = useState<string | null>(null);
   const { t, locale } = useI18n();
 
   // Open the caret at the START of the text (not the end): the
@@ -414,6 +418,39 @@ export default function TaskDetail() {
     patch(buildStatusPatch(task!, next));
   }
 
+  function handleExportTask() {
+    Keyboard.dismiss();
+    try {
+      // Export what the user can currently see, including edits that have not
+      // reached the local-first store yet. Export must never lag one blur
+      // behind the task detail UI.
+      const visibleTask: Task = {
+        ...task!,
+        title: titleDraft == null ? task!.title : titleDraft.trim(),
+        description:
+          descriptionDraft ??
+          pendingDescriptionRef.current ??
+          task!.description ??
+          null,
+      };
+      // Before the agent directory loads, omit `owner` — the encoder's
+      // own assigneeId-based default covers that case.
+      setTaskExportText(
+        encodeTaskExport(
+          visibleTask,
+          ownerAgentsQuery.data === undefined
+            ? {}
+            : { owner: liaoranOwned ? "liaoran" : "user" },
+        ),
+      );
+    } catch {
+      Alert.alert(
+        t("task.automation.export"),
+        t("task.automation.exportFailed"),
+      );
+    }
+  }
+
   const commentCount = taskComments?.length ?? 0;
   const activityDefaultOpen = commentCount > 0;
   const activityOpen = activityToggled ?? activityDefaultOpen;
@@ -437,7 +474,20 @@ export default function TaskDetail() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-row items-center justify-end px-4 py-3.5 border-b border-hairline">
+        <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-hairline">
+          <Pressable
+            onPress={handleExportTask}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t("task.automation.export")}
+            className="size-8 items-center justify-center rounded-md active:bg-muted/20"
+          >
+              <UiIcon
+                as={Copy}
+                className="text-muted-foreground"
+                size={19}
+            />
+          </Pressable>
           <Pressable
             onPress={handleSave}
             hitSlop={8}
@@ -740,6 +790,11 @@ export default function TaskDetail() {
           value={task.status}
           onSelect={handleStatusSelect}
           onClose={() => setStatusSheetOpen(false)}
+        />
+        <TaskExportSheet
+          open={taskExportText !== null}
+          value={taskExportText ?? ""}
+          onClose={() => setTaskExportText(null)}
         />
     </SafeAreaView>
   );

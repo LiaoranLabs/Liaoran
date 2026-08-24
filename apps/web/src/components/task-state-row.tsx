@@ -1,4 +1,8 @@
-import type { Task, TaskRecurrence } from "@liaoran/shared";
+import {
+  encodeTaskExport,
+  type Task,
+  type TaskRecurrence,
+} from "@liaoran/shared";
 import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
@@ -7,6 +11,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Copy,
   Folder,
   Inbox,
   Moon,
@@ -17,10 +22,19 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
+import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import type { TranslationKey } from "@/locales/schema";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,6 +54,7 @@ import {
 import { useDeleteTask } from "@/hooks/use-tasks";
 import { useProjects } from "@/hooks/use-projects";
 import { formatDueDate } from "@/lib/task-due";
+import { copyToClipboard } from "@/lib/workspace-paths";
 import {
   getTaskPillVariant,
   type TaskPillVariant,
@@ -105,10 +120,13 @@ export function TaskStateRow({
    * header cluster; this slot hosts secondary agent actions). */
 }) {
   const { t, locale } = useI18n();
-  const { data: stateAgents = [] } = useAgents();
+  const { data: stateAgents } = useAgents();
   const del = useDeleteTask();
+  const liaoranOwned = isLiaoranOwned(task.assigneeId, stateAgents ?? []);
+  const [exportText, setExportText] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const variant = getTaskPillVariant(task, {
-    agentOwned: isLiaoranOwned(task.assigneeId, stateAgents),
+    agentOwned: liaoranOwned,
   });
   const Icon = PILL_ICON[variant];
   const isDone = task.status === "done";
@@ -328,6 +346,31 @@ export function TaskStateRow({
   function handleDelete() {
     del.mutate(task.id);
     onClose();
+  }
+
+  function handleExportTask() {
+    try {
+      setCopied(false);
+      // Before the agent directory loads, omit `owner` — the encoder's
+      // own assigneeId-based default covers that case.
+      setExportText(
+        encodeTaskExport(
+          task,
+          stateAgents ? { owner: liaoranOwned ? "liaoran" : "user" } : {},
+        ),
+      );
+    } catch {
+      toast.error(t("task.automation.exportFailed"));
+    }
+  }
+
+  async function handleCopyExport() {
+    if (!exportText) return;
+    if (await copyToClipboard(exportText)) {
+      setCopied(true);
+      return;
+    }
+    toast.error(t("task.automation.copyFailed"));
   }
 
   return (
@@ -566,6 +609,10 @@ export function TaskStateRow({
               {t("task.detail.state.reference")}
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem onClick={handleExportTask}>
+            <Copy className="size-4" />
+            {t("task.automation.export")}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           {isArchived ? (
             <DropdownMenuItem onClick={handleDelete}>
@@ -580,6 +627,37 @@ export function TaskStateRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <Dialog
+        open={exportText !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setExportText(null);
+            setCopied(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("task.automation.export")}</DialogTitle>
+            <DialogDescription>
+              {t("task.automation.exportHint")}
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            readOnly
+            value={exportText ?? ""}
+            aria-label={t("task.automation.export")}
+            className="max-h-64 min-h-36 resize-none font-mono text-xs"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <DialogFooter>
+            <Button type="button" onClick={() => void handleCopyExport()}>
+              <Copy className="size-4" />
+              {t(copied ? "task.automation.copied" : "task.automation.copy")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
