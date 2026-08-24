@@ -1,5 +1,9 @@
 import { env } from "cloudflare:test";
-import { LOCAL_DB_SCHEMA_VERSION, type TaskSyncRow } from "@liaoran/shared";
+import {
+  LOCAL_DB_SCHEMA_VERSION,
+  REMINDER_DELIVERY_GRACE_MS,
+  type TaskSyncRow,
+} from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 
 import userOpLogSource from "../src/user-data.ts?raw";
@@ -561,6 +565,43 @@ describe("UserData task reminders", () => {
     expect(state.reminders[0]?.triggerAt).toBe("2035-06-02T00:00:00.000Z");
   });
 
+  it("re-anchors a date-only daily automation set to today after its trigger grace", async () => {
+    const { db, stub } = await createUser();
+    const agent = await agentService.createAgent(db, {
+      name: "Scheduler",
+      persona: "assistant",
+      systemPrompt: "You schedule things.",
+      tools: [],
+    });
+    // Model a user's local end-of-today two hours before their midnight.
+    // The raw EOD value is still future, while its effective day-start
+    // trigger is almost 22 hours stale — the mismatch behind this bug.
+    const endOfToday = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    endOfToday.setUTCSeconds(59, 999);
+    const task = await taskService.createTask(db, {
+      title: "Daily date-only automation",
+      dueDate: endOfToday,
+      recurrence: { rule: "daily", strategy: "fluid" },
+    });
+
+    // Assigning Liaoran is the write that activates the automation. Its
+    // recurring anchor must move to tomorrow before deriving the reminder.
+    await taskService.updateTask(db, task.id, { assigneeId: agent.id });
+
+    const updated = await taskService.getTask(db, task.id);
+    const nextDue = new Date(updated!.dueDate as unknown as string);
+    expect(nextDue.getTime() - endOfToday.getTime()).toBe(24 * 60 * 60 * 1000);
+    const nextTrigger = new Date(endOfToday.getTime() + 1).toISOString();
+    const state = (await getJson(stub, "/reminders/_test-list")) as {
+      reminders: { taskId: string; triggerAt: string }[];
+      alarm: string | null;
+    };
+    expect(state.reminders).toEqual([
+      expect.objectContaining({ taskId: task.id, triggerAt: nextTrigger }),
+    ]);
+    expect(state.alarm).toBe(nextTrigger);
+  });
+
   it("drops a date-only trigger silently when dispatch declines (never a midnight push)", async () => {
     const { db, stub } = await createUser();
     await stub.touchUserActivity("2035-06-02T00:05:00.000Z");
@@ -756,7 +797,7 @@ describe("UserData task reminders", () => {
     expect(notifications[0]?.taskId).toBe(task.id);
   });
 
-  it("re-anchors an overdue recurring task on its next occurrence when touched", async () => {
+  it("re-anchors a recurring task whose trigger is stale when touched", async () => {
     const { db, stub } = await createUser();
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
@@ -764,12 +805,19 @@ describe("UserData task reminders", () => {
       systemPrompt: "You schedule things.",
       tools: [],
     });
-    // A recurring task whose due passed 10 minutes ago with no run —
-    // the classic "assign an agent to an overdue recurring task" case.
+    const originalDue = new Date(
+      Date.now() - REMINDER_DELIVERY_GRACE_MS - 10 * 60 * 1000,
+    );
+    // The classic "assign an agent to an overdue recurring task" case,
+    // beyond the late-delivery grace so the missed occurrence is stale.
     const task = await taskService.createTask(db, {
       title: "Overdue loop",
-      dueDate: new Date("2035-06-02T08:50:00.000Z"),
-      recurrence: { rule: "interval", intervalMinutes: 1, strategy: "fluid" },
+      dueDate: originalDue,
+      recurrence: {
+        rule: "interval",
+        intervalMinutes: 60,
+        strategy: "fluid",
+      },
     });
 
     // Any task write triggers reconcile — assigning the agent is the
@@ -781,8 +829,7 @@ describe("UserData task reminders", () => {
     // Advanced to a FUTURE occurrence, phase-preserved on the minute grid.
     expect(due.getTime()).toBeGreaterThan(Date.now());
     expect(
-      (due.getTime() - new Date("2035-06-02T08:50:00.000Z").getTime()) %
-        60_000,
+      (due.getTime() - originalDue.getTime()) % (60 * 60 * 1000),
     ).toBe(0);
 
     const state = (await getJson(stub, "/reminders/_test-list")) as {

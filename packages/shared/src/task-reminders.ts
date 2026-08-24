@@ -127,7 +127,7 @@ export function buildTaskReminderRequests({
     }
     if (
       futureOnly &&
-      triggerAt.getTime() <= now.getTime() - REMINDER_DELIVERY_GRACE_MS
+      triggerAt.getTime() < now.getTime() - REMINDER_DELIVERY_GRACE_MS
     ) {
       continue;
     }

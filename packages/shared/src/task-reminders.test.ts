@@ -35,6 +35,36 @@ describe("buildTaskReminderRequests automation pause semantics", () => {
     }
   });
 
+  it("keeps a trigger through the delivery grace boundary", () => {
+    const triggerAtGrace = new Date(now.getTime() - 60 * 60 * 1000);
+    const task = {
+      id: "task-at-grace",
+      title: "Run at the grace boundary",
+      status: "next" as const,
+      dueDate: triggerAtGrace,
+      assigneeId: "liaoran-agent",
+    };
+
+    assert.deepEqual(buildTaskReminderRequests({ task, now }), [
+      {
+        taskId: task.id,
+        title: task.title,
+        source: "dueDate",
+        triggerAt: triggerAtGrace,
+      },
+    ]);
+    assert.deepEqual(
+      buildTaskReminderRequests({
+        task: {
+          ...task,
+          dueDate: new Date(triggerAtGrace.getTime() - 1),
+        },
+        now,
+      }),
+      [],
+    );
+  });
+
   it("keeps reminders for unassigned blocked or someday tasks by default", () => {
     for (const status of ["blocked", "someday"] as const) {
       const task = reminderTask({ status });

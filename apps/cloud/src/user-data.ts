@@ -843,12 +843,14 @@ export class UserData extends DurableObject<Env> {
     await this.rearmAlarm();
   }
 
-  /** A recurring task whose due instant passed without a completed run
-   * (declined past the grace, dev downtime) is otherwise dead forever:
-   * the roll only happens on run completion, and reminder derivation
-   * skips past dues. Any write that touches the task re-anchors it on
-   * the next future occurrence (phase-preserving), which also makes
-   * "assign an agent to an overdue recurring task" just work.
+  /** A recurring task whose effective trigger passed without a completed
+   * run (declined past the grace, dev downtime) is otherwise dead forever:
+   * the roll only happens on run completion, and reminder derivation skips
+   * stale triggers. Any write that touches the task re-anchors it on the
+   * next future occurrence (phase-preserving), which also makes "assign an
+   * agent to an overdue recurring task" just work. Effective trigger matters
+   * for date-only values: they are stored as end-of-day but dispatch at the
+   * start of that day.
    *
    * ONLY for tasks assigned to a runnable agent: the re-anchor exists
    * to revive the agent's automation loop. An unassigned (or
@@ -870,10 +872,23 @@ export class UserData extends DurableObject<Env> {
     if (
       !task.assigneeId ||
       !task.dueDate ||
-      task.dueDate.getTime() > now.getTime() ||
       typeof task.recurrence !== "string" ||
       task.recurrence.length === 0 ||
       PAUSED_TASK_STATUSES.has(task.status)
+    ) {
+      return;
+    }
+    const [currentRequest] = buildTaskReminderRequests({
+      task,
+      now,
+      sources: ["dueDate"],
+      futureOnly: false,
+      isAutomation: true,
+    });
+    if (
+      !currentRequest ||
+      currentRequest.triggerAt.getTime() >=
+        now.getTime() - REMINDER_DELIVERY_GRACE_MS
     ) {
       return;
     }
