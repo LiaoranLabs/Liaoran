@@ -104,10 +104,17 @@ describe("agent task lifecycle", () => {
     const db = await createUserDb();
     const { agentTaskId, taskId } = await createTaskBackedRun(db);
 
-    await agentTaskService.completeAgentTask(db, agentTaskId, undefined, {
-      stampParentForReview: false,
-    });
+    const completed = await agentTaskService.completeAgentTask(
+      db,
+      agentTaskId,
+      undefined,
+      {
+        stampParentForReview: false,
+        expectedStatus: "running",
+      },
+    );
 
+    expect(completed).toBe(true);
     const run = await readAgentTask(db, agentTaskId);
     expect(run?.status).toBe("completed");
     expect(run?.completedAt).toBeTruthy();
@@ -115,5 +122,29 @@ describe("agent task lifecycle", () => {
     const parent = await taskService.getTask(db, taskId);
     expect(parent?.agentLastRunId).toBeNull();
     expect(parent?.agentLastTouchedAt).toBeNull();
+  });
+
+  it("does not complete a run that was concurrently stopped", async () => {
+    const db = await createUserDb();
+    const { agentTaskId, taskId } = await createTaskBackedRun(db);
+    await agentTaskService.stopAgentTask(db, agentTaskId);
+    const stopped = await readAgentTask(db, agentTaskId);
+
+    const completed = await agentTaskService.completeAgentTask(
+      db,
+      agentTaskId,
+      { summary: "Finished after the user stopped the run." },
+      { expectedStatus: "running" },
+    );
+
+    expect(completed).toBe(false);
+    const run = await readAgentTask(db, agentTaskId);
+    expect(run?.status).toBe("stopped");
+    expect(run?.summary).not.toBe("Finished after the user stopped the run.");
+    expect(run?.completedAt).toBe(stopped?.completedAt);
+    expect(run?.turnCount).toBe(stopped?.turnCount);
+
+    const parent = await taskService.getTask(db, taskId);
+    expect(parent?.agentLastRunId).toBe(agentTaskId);
   });
 });

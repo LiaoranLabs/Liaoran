@@ -1,4 +1,4 @@
-import { RotateCw, type LucideIcon } from "lucide-react";
+import { Calendar, RotateCw, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
@@ -45,13 +45,17 @@ export interface MetaSelectOption {
 }
 
 export function MetaSelect({
+  icon: FieldIcon,
   labelKey,
   value,
   onChange,
   options,
   nullable,
+  noneIcon: NoneIcon = FieldIcon,
   disabled,
 }: {
+  icon: LucideIcon;
+  noneIcon?: LucideIcon;
   labelKey: TranslationKey;
   value: string | null;
   onChange: (value: string | null) => void;
@@ -68,38 +72,56 @@ export function MetaSelect({
   // (unlike Radix, which auto-resolves via Item children). Use the
   // children render-prop to render icon + label.
   const renderTrigger = (v: unknown) => {
-    if (v == null || v === NONE) return noneLabel;
-    const opt = options.find((o) => o.value === v);
-    if (!opt) return noneLabel;
-    const Icon = opt.icon;
+    const opt =
+      v == null || v === NONE
+        ? undefined
+        : options.find((o) => o.value === v);
+    if (!opt) {
+      return (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <FieldIcon className="size-3.5 shrink-0" />
+          {noneLabel}
+        </span>
+      );
+    }
+    const Icon = opt.icon ?? FieldIcon;
     return (
       <span className="flex items-center gap-1.5">
-        {Icon && (
-          <Icon className="size-3.5" style={opt.iconColor ? { color: opt.iconColor } : undefined} />
-        )}
+        <Icon
+          className="size-3.5"
+          style={opt.iconColor ? { color: opt.iconColor } : undefined}
+        />
         {labelOf(opt)}
       </span>
     );
   };
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
-      </label>
+      </div>
       <Select
         value={selected}
         onValueChange={(v) => onChange(v === NONE ? null : v)}
         disabled={disabled}
       >
-        <SelectTrigger className="h-9 w-full rounded-md bg-background/60 px-3 text-sm">
+        <SelectTrigger
+          aria-label={t(labelKey)}
+          className="h-9 w-full rounded-md bg-background/60 px-3 text-sm"
+        >
           <SelectValue placeholder={noneLabel}>{renderTrigger}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {nullable && (
-            <SelectItem value={NONE}>{noneLabel}</SelectItem>
+            <SelectItem value={NONE}>
+              <span className="flex items-center gap-1.5">
+                <NoneIcon className="size-3.5 text-muted-foreground" />
+                {noneLabel}
+              </span>
+            </SelectItem>
           )}
           {options.map((opt) => {
-            const Icon = opt.icon;
+            const Icon = opt.icon ?? FieldIcon;
             return (
               <SelectItem key={opt.value} value={opt.value}>
                 <span className="flex items-center gap-1.5">
@@ -233,23 +255,26 @@ export function DateField({
 
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
-      </label>
+      </div>
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger
           render={
             <button
               type="button"
               className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
-              aria-label={display ?? t("task.detail.scheduleFor")}
+              aria-label={`${t(labelKey)}: ${display ?? t("task.detail.scheduleFor")}`}
             />
           }
         >
           <span
-            className={`min-w-0 truncate ${display ? "text-foreground" : "text-muted-foreground"}`}
+            className={`flex min-w-0 items-center gap-1.5 ${display ? "text-foreground" : "text-muted-foreground"}`}
           >
-            {display ?? `${t("task.detail.scheduleFor")}…`}
+            <Calendar className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate">
+              {display ?? `${t("task.detail.scheduleFor")}…`}
+            </span>
           </span>
           {recurrenceLabel && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">

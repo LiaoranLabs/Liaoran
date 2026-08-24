@@ -201,6 +201,14 @@ function buildSections(
     },
     {
       type: "goto",
+      id: "goto-filters",
+      to: "/filters",
+      label: t("sidebar.filters"),
+      icon: Filter,
+      shortcutId: "go-filters",
+    },
+    {
+      type: "goto",
       id: "goto-next",
       to: "/filters?status=next",
       label: t("command.goto.nextActions"),

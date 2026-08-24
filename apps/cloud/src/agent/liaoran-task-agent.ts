@@ -105,8 +105,14 @@ import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import { commentTriggeredBrief } from "../services/agent-dispatch";
+import {
+  ensureTaskQuestionComment,
+  resolvePersistedTaskComments,
+  settleTaskRunQuestion,
+  type PostedTaskComment,
+  type TaskRunQuestionSettlement,
+} from "../services/agent-question-settlement";
 import { rollRecurrenceAfterExecutionRun } from "../services/task-workflow";
-import * as commentService from "../services/comment";
 import type { MemoryWorkspace } from "../services/memory-reference";
 import * as projectService from "../services/project";
 import * as projectWorkspaceService from "../services/project-workspace";
@@ -147,6 +153,14 @@ export interface TaskMeta {
 }
 
 const META_KEY = "meta";
+const TURN_POSTED_COMMENTS_KEY = "turn-posted-comments";
+
+interface TurnPostedCommentsState {
+  agentTaskId: string;
+  turnOrdinal: number;
+  userMessageId: string;
+  comments: PostedTaskComment[];
+}
 // === Safety-net GC ===
 //
 // The old raw-`setAlarm` path fought the cf_agents SDK over the DO's
@@ -232,16 +246,22 @@ function isRunLive(status: string | null | undefined): boolean {
   return status === "pending" || status === "running";
 }
 
-function endsWithQuestion(text: string): boolean {
-  const trimmed = text.trim();
-  return trimmed.endsWith("?") || trimmed.endsWith("？");
-}
-
 function extractAssistantText(message: UIMessage): string {
   return message.parts
     .flatMap((p) => (p.type === "text" ? [p.text] : []))
     .join("\n")
     .trim();
+}
+
+function latestUserMessageId(
+  messages: readonly UIMessage[],
+  fallback: string,
+): string {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role === "user" && message.id) return message.id;
+  }
+  return fallback;
 }
 
 export class LiaoranTaskAgent extends Think<Env> {
@@ -330,14 +350,14 @@ export class LiaoranTaskAgent extends Think<Env> {
     return defaultContextOverflowClassifier(error);
   }
 
-  /** True when the current turn posted a task comment (set via
-   * ToolDeps.noteCommentPosted, reset each beforeTurn). One of the two
-   * "the agent asked the user something" signals settleTurn uses to
-   * park triage runs in "discussion". */
-  private turnCommentPosted = false;
-  /** True only when a comment posted THIS turn reads as a question —
-   * plain output comments must not park the run in "discussion". */
-  private turnQuestionPosted = false;
+  /** Task-comment intents from this logical turn. Each intent is stored
+   * before the D1 INSERT and verified against the resulting row during
+   * settlement, closing both sides of a recovery interruption. */
+  private turnPostedTaskComments: PostedTaskComment[] = [];
+  private turnOrdinal = 0;
+  /** This turn's user-message identity, computed once in beforeTurn and
+   * reused by every comment-intent write. */
+  private turnUserMessageId = "";
   /** Pinned project dirs already mkdir'd by this instance (see
    *  beforeTurn) — skip the no-op DO round trip on later turns. */
   private ensuredProjectDirs = new Set<string>();
@@ -350,8 +370,8 @@ export class LiaoranTaskAgent extends Think<Env> {
    * beforeTurn is denied, not allowed. */
   private turnPlanFeatures: BillingPlanFeatures | null = null;
 
-  /** Run identity for beforeToolCall's feature-blocked broadcast (the
-   * hook is sync, so it can't read META_KEY from storage itself). */
+  /** Run identity for beforeToolCall's feature-blocked handling. Kept
+   * in memory so every tool call avoids another durable-storage read. */
   private turnMeta: TaskMeta | null = null;
 
   /** beforeTurn-resolved per-user DB handle, reused by the per-step
@@ -711,12 +731,31 @@ export class LiaoranTaskAgent extends Think<Env> {
       userId: meta.userId,
     });
 
-    this.turnCommentPosted = false;
-    this.turnQuestionPosted = false;
+    const turnOrdinal = (running?.turnCount ?? 0) + 1;
+    this.turnOrdinal = turnOrdinal;
+    const userMessageId = latestUserMessageId(
+      this.messages,
+      `${meta.startedAt}:${turnOrdinal}`,
+    );
+    this.turnUserMessageId = userMessageId;
+    // A stale record (different run/turn/user message) is simply not
+    // restored — no reset write needed: every restore re-validates this
+    // triple, and the first real comment intent rewrites the record.
+    const storedTurnComments =
+      await this.ctx.storage.get<TurnPostedCommentsState>(
+        TURN_POSTED_COMMENTS_KEY,
+      );
+    const storedTurnMatches =
+      storedTurnComments?.agentTaskId === meta.agentTaskId &&
+      storedTurnComments.turnOrdinal === turnOrdinal &&
+      storedTurnComments.userMessageId === userMessageId &&
+      Array.isArray(storedTurnComments.comments);
+    this.turnPostedTaskComments = storedTurnMatches
+      ? storedTurnComments.comments
+      : [];
     const deps: ToolDeps = {
-      noteCommentPosted: (text) => {
-        this.turnCommentPosted = true;
-        if (endsWithQuestion(text)) this.turnQuestionPosted = true;
+      noteCommentIntent: async (comment) => {
+        await this.recordTurnCommentIntent(meta, comment);
       },
       db,
       billingEnv: this.env,
@@ -1085,9 +1124,9 @@ export class LiaoranTaskAgent extends Think<Env> {
    * here: both calls return a stop-and-settle directive so the normal
    * turn lifecycle can complete and roll its recurrence.
    */
-  override beforeToolCall(
+  override async beforeToolCall(
     ctx: ToolCallContext,
-  ): ToolCallDecision | void {
+  ): Promise<ToolCallDecision | void> {
     const feature = PLAN_GATED_TOOLS[ctx.toolName];
     if (!feature || this.turnPlanFeatures?.[feature]) return;
 
@@ -1102,18 +1141,86 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (policy.parkForUserDecision) {
       if (!this.turnPlanGateParked) {
         this.turnPlanGateParked = true;
-        this.ctx.waitUntil(
-          this.parkPlanGatedRun(feature).catch((err: unknown) => {
-            log.warn("LiaoranTaskAgent", "plan-gate park failed", {
-              agentTaskId: this.turnMeta?.agentTaskId,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }),
-        );
-        this.cancelAllChats();
+        try {
+          const shouldCancel = await this.parkPlanGatedRun(
+            feature,
+            ctx.toolCallId,
+          );
+          if (shouldCancel) this.cancelAllChats();
+        } catch (err) {
+          // The asynchronous park did not reach a durable terminal or
+          // parked state. Let a later gated call retry instead of
+          // permanently suppressing the hard-stop path for this turn.
+          this.turnPlanGateParked = false;
+          log.warn("LiaoranTaskAgent", "plan-gate park failed", {
+            agentTaskId: this.turnMeta?.agentTaskId,
+            error: errorMessage(err),
+          });
+        }
       }
     }
     return { action: "block", reason: policy.reason };
+  }
+
+  /**
+   * Fail a still-running run whose clarification question could not be
+   * persisted to the task thread — parking without a visible question
+   * would strand the run waiting on a reply nobody can give.
+   */
+  private async failQuestionParking(
+    meta: TaskMeta,
+    db: UserDb,
+    error: unknown,
+    phase: string,
+  ): Promise<void> {
+    const failure = "Unable to post the clarification question to task comments.";
+    log.warn("LiaoranTaskAgent", "question comment persistence failed", {
+      agentTaskId: meta.agentTaskId,
+      phase,
+      error: errorMessage(error),
+    });
+    const failed = await agentTaskService.failAgentTaskIfRunning(
+      db,
+      meta.agentTaskId,
+      failure,
+    );
+    if (!failed) return;
+    await this.settlePersistedAgentTaskUsage(meta, db, phase);
+    this.ctx.waitUntil(
+      broadcastToUser(this.env.UserData, meta.userId, {
+        type: "agent.failed",
+        agentId: meta.agentId,
+        agentTaskId: meta.agentTaskId,
+        taskId: meta.taskId,
+        error: failure,
+      }),
+    );
+  }
+
+  private async recordTurnCommentIntent(
+    meta: TaskMeta,
+    comment: PostedTaskComment,
+  ): Promise<void> {
+    const existingIndex = this.turnPostedTaskComments.findIndex(
+      (candidate) => candidate.commentId === comment.commentId,
+    );
+    if (existingIndex >= 0) {
+      this.turnPostedTaskComments[existingIndex] = comment;
+    } else {
+      this.turnPostedTaskComments.push(comment);
+    }
+    // task_comment and the plan-gate path await this write before
+    // inserting the comment. Settlement verifies the intent against
+    // D1, so recovery cannot invent a question if INSERT never ran.
+    await this.ctx.storage.put<TurnPostedCommentsState>(
+      TURN_POSTED_COMMENTS_KEY,
+      {
+        agentTaskId: meta.agentTaskId,
+        turnOrdinal: this.turnOrdinal,
+        userMessageId: this.turnUserMessageId,
+        comments: this.turnPostedTaskComments,
+      },
+    );
   }
 
   /**
@@ -1123,9 +1230,12 @@ export class LiaoranTaskAgent extends Think<Env> {
    * user's reply resumes it in place, and broadcast the state flip.
    * The caller cancels the in-flight turn.
    */
-  private async parkPlanGatedRun(feature: BillingFeature): Promise<void> {
+  private async parkPlanGatedRun(
+    feature: BillingFeature,
+    toolCallId: string,
+  ): Promise<boolean> {
     const meta = this.turnMeta;
-    if (!meta) return;
+    if (!meta) return false;
     const userData = getUserDataManager(this.env);
     const db = await getUserDb(meta.userId, userData);
     const preferChinese = /[一-鿿]/.test(
@@ -1133,35 +1243,41 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
     const question = planGateUserQuestion(feature, preferChinese);
 
-    await agentTaskService.markAgentTaskDiscussing(
+    if (meta.taskId) {
+      try {
+        const commentId = await deriveStableEntityId(
+          "agent-plan-gate-comment",
+          meta.agentTaskId,
+          feature,
+          toolCallId,
+        );
+        await this.recordTurnCommentIntent(meta, {
+          commentId,
+          taskId: meta.taskId,
+          text: question,
+        });
+        await ensureTaskQuestionComment(db, {
+          agentTaskId: meta.agentTaskId,
+          agentId: meta.agentId,
+          ownerUserId: meta.userId,
+          taskId: meta.taskId,
+          commentId,
+          text: question,
+          broadcast: (event) =>
+            broadcastToUser(this.env.UserData, meta.userId, event),
+        });
+      } catch (error) {
+        await this.failQuestionParking(meta, db, error, "plan-gate-question");
+        return true;
+      }
+    }
+    const parked = await agentTaskService.markAgentTaskDiscussing(
       db,
       meta.agentTaskId,
       undefined,
-      { summary: question },
+      { summary: question, expectedStatus: "running" },
     );
-    if (meta.taskId) {
-      await postAgentComment(
-        db,
-        {
-          taskId: meta.taskId,
-          commentId: await deriveStableEntityId(
-            "agent-plan-gate-comment",
-            meta.agentTaskId,
-            feature,
-          ),
-          agentId: meta.agentId,
-          agentTaskId: meta.agentTaskId,
-          ownerUserId: meta.userId,
-          text: question,
-        },
-        (event) => broadcastToUser(this.env.UserData, meta.userId, event),
-      ).catch((err: unknown) => {
-        log.warn("LiaoranTaskAgent", "plan-gate question comment failed", {
-          agentTaskId: meta.agentTaskId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-    }
+    if (!parked) return false;
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.discussion",
@@ -1173,6 +1289,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       agentTaskId: meta.agentTaskId,
       feature,
     });
+    return true;
   }
 
   /**
@@ -1814,34 +1931,72 @@ export class LiaoranTaskAgent extends Think<Env> {
     // can't eat what this run produced — restore-on-touch brings it
     // back. Best-effort; snapshotSandbox no-ops without a registry row.
     this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
-    // A task-bound run that ended by asking the user something parks
-    // in "discussion" (waiting for the reply) instead of completing —
-    // the comment wake-up reuses this same row/DO, so the conversation
-    // resumes in place. Registry-driven (parkOnQuestion excludes
-    // chat-shaped kinds whose normal output IS a comment). "Asked
-    // something" means an actual QUESTION reached the user: a
-    // question-shaped comment this turn, or a closing summary that is
-    // itself a question. Merely posting output as a comment does NOT
-    // park — a finished run that reported its result is completed, not
-    // "waiting for your reply".
-    const askedUser =
+    // Verified intents feed only the question-parking settlement and
+    // the closing-summary suppression below — both are skipped for
+    // chats, quiet automations, and taskless runs, so don't spend the
+    // D1 reads there (chat settle is the hottest per-message path).
+    const needsPostedComments =
       !quietScheduledAutomation &&
       meta.taskId != null &&
-      kindDef(meta.kind).parkOnQuestion &&
-      (this.turnQuestionPosted || endsWithQuestion(summary));
-    if (meta.kind === "chat" || askedUser) {
+      meta.kind !== "chat" &&
+      this.turnPostedTaskComments.length > 0;
+    const postedComments = needsPostedComments
+      ? await resolvePersistedTaskComments(db, {
+          agentTaskId: meta.agentTaskId,
+          agentId: meta.agentId,
+          comments: this.turnPostedTaskComments,
+        })
+      : [];
+    const turnCommentPosted = postedComments.length > 0;
+    // A task-bound run may park only after its question is durable in
+    // the SOURCE task's comments. This is deliberately awaited before
+    // the running → discussion CAS: the UI must never say "Waiting for
+    // reply" while the thread contains no question to answer. Questions
+    // posted to another task do not park this run because a reply there
+    // cannot resume the source task's run.
+    let questionSettlement: TaskRunQuestionSettlement = "none";
+    if (
+      !quietScheduledAutomation &&
+      meta.taskId != null &&
+      kindDef(meta.kind).parkOnQuestion
+    ) {
+      try {
+        questionSettlement = await settleTaskRunQuestion(db, {
+          agentTaskId: meta.agentTaskId,
+          agentId: meta.agentId,
+          ownerUserId: meta.userId,
+          sourceTaskId: meta.taskId,
+          summary,
+          postedComments,
+          turnCount: row.turnCount ?? 0,
+          usage: TURN_TICK,
+          broadcast: (event) =>
+            broadcastToUser(this.env.UserData, meta.userId, event),
+        });
+      } catch (error) {
+        await this.failQuestionParking(meta, db, error, "turn-question");
+        return;
+      }
+      // A concurrent Stop or another settlement won the status CAS.
+      // Do not complete or broadcast over that newer state.
+      if (questionSettlement === "no-longer-running") return;
+    }
+
+    if (meta.kind === "chat" || questionSettlement === "parked") {
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per
       // turn) → completed (only when the user ends the chat).
       // TURN_TICK: token/cost fields landed per step (persistStepUsage);
       // this zero-usage marker exists so the settle UPDATE ticks
       // turnCount (+1 via usageIncrementSet's second argument).
-      await agentTaskService.settleAgentTaskTurn(
-        db,
-        meta.agentTaskId,
-        TURN_TICK,
-        askedUser && summary.trim() ? { summary } : {},
-      );
+      if (meta.kind === "chat") {
+        const settled = await agentTaskService.settleAgentTaskTurn(
+          db,
+          meta.agentTaskId,
+          TURN_TICK,
+        );
+        if (!settled) return;
+      }
       await this.settlePersistedAgentTaskUsage(
         meta,
         db,
@@ -1854,24 +2009,9 @@ export class LiaoranTaskAgent extends Think<Env> {
           agentTaskId: meta.agentTaskId,
         }),
       );
-      // Surface the question on the task thread so the user can reply
-      // (same summary-as-comment behavior the completed branch has).
-      if (
-        askedUser &&
-        meta.taskId &&
-        summary.trim() &&
-        // Known-commented: the question already reached the thread via
-        // task_comment this turn (flag = this turn; the DB check inside
-        // postSummaryCommentOnce covers earlier turns of a reused row).
-        !this.turnCommentPosted
-      ) {
-        this.ctx.waitUntil(
-          this.postSummaryCommentOnce(meta, db, summary),
-        );
-      }
       return;
     }
-    await agentTaskService.completeAgentTask(
+    const completed = await agentTaskService.completeAgentTask(
       db,
       meta.agentTaskId,
       {
@@ -1880,8 +2020,13 @@ export class LiaoranTaskAgent extends Think<Env> {
       },
       {
         stampParentForReview: !quietScheduledAutomation,
+        expectedStatus: "running",
       },
     );
+    // A concurrent Stop or another settlement won the terminal status.
+    // Only the running -> completed winner may settle usage, roll a
+    // recurrence, broadcast completion, or post the closing summary.
+    if (!completed) return;
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
     // Recurrence continuity net: an execution run that completed on a
     // recurring task whose occurrence was due rolls the schedule even
@@ -1924,18 +2069,17 @@ export class LiaoranTaskAgent extends Think<Env> {
       !quietScheduledAutomation &&
       meta.taskId &&
       summary.trim() &&
-      !this.turnCommentPosted
+      !turnCommentPosted
     ) {
       this.ctx.waitUntil(this.postSummaryCommentOnce(meta, db, summary));
     }
   }
 
   /**
-   * Post the run's closing summary to the task thread, unless the run
-   * already commented during the turn (its tool comments carry this
-   * agentTaskId) — don't echo it. Shared by the completed branch and
-   * the triage "discussion" park, where the summary IS the question
-   * the user needs to see and reply to.
+   * Post a completed run's closing summary to the task thread, unless
+   * the run already commented. Questions use settleTaskRunQuestion
+   * instead: historical or plain comments must never suppress the
+   * question that makes a run wait for a reply.
    */
   private async postSummaryCommentOnce(
     meta: TaskMeta,
@@ -1944,9 +2088,6 @@ export class LiaoranTaskAgent extends Think<Env> {
   ): Promise<void> {
     if (!meta.taskId) return;
     try {
-      if (await commentService.hasAgentTaskComment(db, meta.agentTaskId)) {
-        return;
-      }
       await postAgentComment(
         db,
         {
@@ -1954,6 +2095,7 @@ export class LiaoranTaskAgent extends Think<Env> {
           commentId: await deriveStableEntityId(
             "agent-summary-comment",
             meta.agentTaskId,
+            String(this.turnOrdinal),
           ),
           agentId: meta.agentId,
           agentTaskId: meta.agentTaskId,

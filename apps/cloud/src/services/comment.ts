@@ -7,7 +7,7 @@
  * There is no comments.userId → agents.id FK; userId is plain text so
  * old comments can still render even if an actor profile is removed.
  */
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
 import { agentIsRunnable } from "./agent";
@@ -24,24 +24,6 @@ export async function listComments(db: Db, taskId: string) {
   // author block is intentionally absent from the row. Callers join
   // actor info from the agents directory when they need display data.
   return rows;
-}
-
-/**
- * Whether this agent run already produced a comment (its tool comments
- * are stamped with the run's agentTaskId). Lets the run's completion
- * hook skip auto-posting a closing summary when the agent already
- * commented during the run.
- */
-export async function hasAgentTaskComment(
-  db: Db,
-  agentTaskId: string,
-): Promise<boolean> {
-  const rows = await db
-    .select({ id: schema.comments.id })
-    .from(schema.comments)
-    .where(eq(schema.comments.agentTaskId, agentTaskId))
-    .limit(1);
-  return rows.length > 0;
 }
 
 export interface CreateCommentParams {
@@ -89,6 +71,18 @@ export async function getComment(db: Db, commentId: string) {
     .from(schema.comments)
     .where(eq(schema.comments.id, commentId));
   return comment ?? null;
+}
+
+/** Batched id lookup — one SELECT instead of a round trip per id. */
+export async function getCommentsByIds(
+  db: Db,
+  commentIds: readonly string[],
+) {
+  if (commentIds.length === 0) return [];
+  return db
+    .select()
+    .from(schema.comments)
+    .where(inArray(schema.comments.id, [...commentIds]));
 }
 
 // Author-scoped lookup. Only used by createComment's idempotent-retry

@@ -4,6 +4,7 @@ import {
   Loader2,
   Plus,
   Search,
+  type LucideIcon,
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -21,21 +22,21 @@ import type { MetaSelectOption } from "./meta-field";
 type CreatableMetaSelectResult = string | null | undefined;
 
 function MetaOptionContent({
+  fallbackIcon,
   label,
   option,
 }: {
+  fallbackIcon: LucideIcon;
   label: string;
   option: MetaSelectOption;
 }) {
-  const Icon = option.icon;
+  const Icon = option.icon ?? fallbackIcon;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      {Icon && (
-        <Icon
-          className="size-3.5 shrink-0"
-          style={option.iconColor ? { color: option.iconColor } : undefined}
-        />
-      )}
+      <Icon
+        className="size-3.5 shrink-0"
+        style={option.iconColor ? { color: option.iconColor } : undefined}
+      />
       <span className="min-w-0 truncate">{label}</span>
     </span>
   );
@@ -46,14 +47,18 @@ export function CreatableMetaSelect({
   createLabelKey,
   disabled,
   emptyKey,
+  icon: FieldIcon,
   labelKey,
   nullable,
+  noneIcon: NoneIcon = FieldIcon,
   onChange,
   onCreate,
   options,
   searchPlaceholderKey,
   value,
 }: {
+  icon: LucideIcon;
+  noneIcon?: LucideIcon;
   labelKey: TranslationKey;
   value: string | null;
   onChange: (value: string | null) => void;
@@ -149,9 +154,9 @@ export function CreatableMetaSelect({
 
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {fieldLabel}
-      </label>
+      </div>
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger
           render={
@@ -171,11 +176,15 @@ export function CreatableMetaSelect({
           >
             {selectedOption ? (
               <MetaOptionContent
+                fallbackIcon={FieldIcon}
                 option={selectedOption}
                 label={selectedLabel}
               />
             ) : (
-              noneLabel
+              <span className="flex items-center gap-1.5">
+                <FieldIcon className="size-3.5 shrink-0" />
+                {noneLabel}
+              </span>
             )}
           </span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
@@ -237,7 +246,10 @@ export function CreatableMetaSelect({
                 onClick={() => choose(null)}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
               >
-                <span className="min-w-0 flex-1 truncate">{noneLabel}</span>
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+                  <NoneIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  {noneLabel}
+                </span>
                 {value == null && <Check className="size-4 text-primary" />}
               </button>
             )}
@@ -252,7 +264,11 @@ export function CreatableMetaSelect({
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
                 >
                   <span className="min-w-0 flex-1">
-                    <MetaOptionContent option={opt} label={optionLabel} />
+                    <MetaOptionContent
+                      fallbackIcon={FieldIcon}
+                      option={opt}
+                      label={optionLabel}
+                    />
                   </span>
                   {opt.value === value && (
                     <Check className="size-4 text-primary" />

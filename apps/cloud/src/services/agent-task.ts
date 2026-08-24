@@ -150,17 +150,18 @@ export async function setSummaryIfNull(
 }
 
 /**
- * Park an agent-chat row in the between-turns state. Used by
- * LiaoranTaskAgent.onChatResponse after each chat turn finishes — the
- * agent has replied and the conversation is in flight, just not
- * actively inferring. "discussion" is a chat-specific status; non-chat
- * kinds use completed/failed as their terminal states.
+ * Park a run in discussion. Chats use it between turns; task runs use
+ * it while a question in the source task's comments awaits a reply.
  */
 export async function markAgentTaskDiscussing(
   db: Db,
   id: string,
   usage?: NormalizedAiUsage,
-  options: { error?: string | null; summary?: string } = {},
+  options: {
+    error?: string | null;
+    summary?: string;
+    expectedStatus?: "running";
+  } = {},
 ) {
   const [updated] = await db
     .update(schema.agentTasks)
@@ -170,9 +171,19 @@ export async function markAgentTaskDiscussing(
       ...(options.summary !== undefined ? { summary: options.summary } : {}),
       ...(usage ? usageIncrementSet(usage, 1) : {}),
     })
-    .where(eq(schema.agentTasks.id, id))
+    .where(whereAgentTask(id, options.expectedStatus))
     .returning();
   return updated ?? null;
+}
+
+/** id filter, optionally CAS-guarded on the row's current status. */
+function whereAgentTask(id: string, expectedStatus?: "pending" | "running") {
+  return expectedStatus
+    ? and(
+        eq(schema.agentTasks.id, id),
+        eq(schema.agentTasks.status, expectedStatus),
+      )
+    : eq(schema.agentTasks.id, id);
 }
 
 /**
@@ -297,11 +308,14 @@ export async function completeAgentTask(
   db: Db,
   id: string,
   result?: CompleteAgentTaskResult,
-  options: { stampParentForReview?: boolean } = {},
-) {
+  options: {
+    stampParentForReview?: boolean;
+    expectedStatus?: "running";
+  } = {},
+): Promise<boolean> {
   const completedAt = sqliteNow();
   const usage = usageFromCompleteResult(result);
-  await db
+  const updated = await db
     .update(schema.agentTasks)
     .set({
       status: "completed",
@@ -310,12 +324,15 @@ export async function completeAgentTask(
       logs: result?.logs == null ? null : JSON.stringify(result.logs),
       ...(usage ? usageIncrementSet(usage, 1) : {}),
     })
-    .where(eq(schema.agentTasks.id, id));
+    .where(whereAgentTask(id, options.expectedStatus))
+    .returning({ id: schema.agentTasks.id });
+  if (updated.length === 0) return false;
   await updateAgentTaskTerminalSideEffects(db, id, {
     status: "completed",
     completedAt,
     stampParentForReview: options.stampParentForReview ?? true,
   });
+  return true;
 }
 
 export async function addAgentTaskUsage(
@@ -374,18 +391,34 @@ export async function stopAgentTask(db: Db, id: string) {
  * is already "running" and must be left alone. Returns whether a row
  * was reclaimed.
  */
-export async function failAgentTaskIfPending(
+export function failAgentTaskIfPending(
   db: Db,
   id: string,
   error: string,
+): Promise<boolean> {
+  return failAgentTaskIfStatus(db, id, error, "pending");
+}
+
+/** Fail a live run without reviving a row concurrently stopped or settled. */
+export function failAgentTaskIfRunning(
+  db: Db,
+  id: string,
+  error: string,
+): Promise<boolean> {
+  return failAgentTaskIfStatus(db, id, error, "running");
+}
+
+async function failAgentTaskIfStatus(
+  db: Db,
+  id: string,
+  error: string,
+  expectedStatus: "pending" | "running",
 ): Promise<boolean> {
   const completedAt = sqliteNow();
   const updated = await db
     .update(schema.agentTasks)
     .set({ status: "failed", error, completedAt })
-    .where(
-      and(eq(schema.agentTasks.id, id), eq(schema.agentTasks.status, "pending")),
-    )
+    .where(whereAgentTask(id, expectedStatus))
     .returning({ id: schema.agentTasks.id });
   if (updated.length === 0) return false;
   await updateAgentTaskTerminalSideEffects(db, id, {
@@ -481,7 +514,11 @@ export async function settleAgentTaskTurn(
   usage?: NormalizedAiUsage,
   options: { summary?: string } = {},
 ) {
-  const updated = await markAgentTaskDiscussing(db, id, usage, options);
+  const updated = await markAgentTaskDiscussing(db, id, usage, {
+    ...options,
+    expectedStatus: "running",
+  });
+  if (!updated) return null;
   await commitAgentSyncCursor(db, {
     agentTaskId: id,
     agentId: updated?.agentId,

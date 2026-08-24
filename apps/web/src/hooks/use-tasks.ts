@@ -163,6 +163,7 @@ export interface CreateTaskBody {
    * label rows in the task_labels join table.
    */
   contexts?: string[];
+  labelNames?: string[];
   recurrence?: TaskRecurrence | null;
 }
 
@@ -178,6 +179,7 @@ export const useCreateTask = () =>
         dueDate: body.dueDate ? new Date(body.dueDate) : null,
         startDate: body.startDate ? new Date(body.startDate) : null,
         contexts: body.contexts,
+        labelNames: body.labelNames,
         projectId: body.projectId,
         sectionId: body.sectionId,
         assigneeId: body.assigneeId,

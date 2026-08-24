@@ -1418,7 +1418,7 @@ describe("billing AI usage", () => {
           modelId: "current-model",
         },
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(true);
 
     const task = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(task).toMatchObject({

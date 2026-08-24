@@ -2,15 +2,15 @@
 // Energy / Labels / Contexts as pill-shaped triggers, each opening a
 // popover with the relevant picker. Mirrors the mobile TaskMetaRows
 // so add-task feels the same on both surfaces.
-import type { Project, Task, TaskPriority } from "@liaoran/shared";
+import type { Project, Section, Task, TaskPriority } from "@liaoran/shared";
 import {
-  Battery,
-  BatteryMedium,
   Calendar,
-  ChevronDown,
-  ChevronUp,
-  ChevronsUp,
+  Check,
+  ChevronLeft,
+  Flag,
   Folder,
+  FolderX,
+  Layers,
   Minus,
   RotateCw,
   X,
@@ -19,10 +19,16 @@ import {
 } from "lucide-react";
 import {
   formatRecurrenceLabel,
+  sortProjectsByOrder,
   type TaskRecurrence,
 } from "@liaoran/shared";
+import {
+  useAllSections,
+  useSections,
+} from "@liaoran/shared/hooks/use-sections";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { ENERGY_DISPLAY, PRIORITY_DISPLAY } from "@/lib/task-meta-display";
 import { cn } from "@/lib/utils";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
@@ -37,26 +43,7 @@ type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
 const PRIORITY_ORDER: TaskPriority[] = ["urgent", "high", "medium", "low"];
 
-const PRIORITY_DISPLAY: Record<
-  TaskPriority,
-  { icon: LucideIcon; tone: string; label: string }
-> = {
-  urgent: { icon: ChevronsUp, tone: "var(--priority-urgent)", label: "Urgent" },
-  high: { icon: ChevronUp, tone: "var(--priority-high)", label: "High" },
-  medium: { icon: Minus, tone: "var(--priority-medium)", label: "Medium" },
-  low: { icon: ChevronDown, tone: "var(--priority-low)", label: "Low" },
-};
-
 const ENERGY_ORDER: EnergyLevel[] = ["low", "medium", "high"];
-
-const ENERGY_DISPLAY: Record<
-  EnergyLevel,
-  { icon: LucideIcon; tone: string; label: string }
-> = {
-  low: { icon: Battery, tone: "var(--energy-low)", label: "Low" },
-  medium: { icon: BatteryMedium, tone: "var(--energy-medium)", label: "Medium" },
-  high: { icon: Zap, tone: "var(--energy-high)", label: "High" },
-};
 
 interface ChipVisualProps {
   icon: LucideIcon;
@@ -195,7 +182,11 @@ export interface MetaChipStripProps {
   onRecurrenceChange: (next: TaskRecurrence | null) => void;
 
   projectId: string | null;
-  onProjectChange: (next: string | null) => void;
+  sectionId: string | null;
+  onPlacementChange: (next: {
+    projectId: string | null;
+    sectionId: string | null;
+  }) => void;
 
   priority: TaskPriority | null;
   onPriorityChange: (next: TaskPriority | null) => void;
@@ -219,7 +210,8 @@ export function MetaChipStrip({
   recurrence,
   onRecurrenceChange,
   projectId,
-  onProjectChange,
+  sectionId,
+  onPlacementChange,
   priority,
   onPriorityChange,
   energyLevel,
@@ -231,10 +223,22 @@ export function MetaChipStrip({
   extraChips,
 }: MetaChipStripProps) {
   const { t, locale } = useI18n();
+  // Only the current project's sections are needed while the strip is
+  // mounted; the project picker subscribes to the full cross-project
+  // list itself, and only while its popover is open.
+  const { data: projectSections = [] } = useSections(projectId);
+  const sortedProjects = useMemo(
+    () => sortProjectsByOrder(projects),
+    [projects],
+  );
   const projectName = useMemo(() => {
-    if (projectId == null) return "Inbox";
+    if (projectId == null) return t("sidebar.inbox");
     return projects.find((p) => p.id === projectId)?.name ?? "—";
-  }, [projectId, projects]);
+  }, [projectId, projects, t]);
+  const sectionName = useMemo(
+    () => projectSections.find((section) => section.id === sectionId)?.title,
+    [projectSections, sectionId],
+  );
   const priorityChip = priority ? PRIORITY_DISPLAY[priority] : null;
   const energyChip = energyLevel ? ENERGY_DISPLAY[energyLevel] : null;
 
@@ -256,7 +260,11 @@ export function MetaChipStrip({
       <div className="flex flex-wrap items-center gap-2">
         <ChipPopover
           icon={Calendar}
-          label={dueDate ? formatDatePickerChip(dueDate, locale) : "Add due"}
+          label={
+            dueDate
+              ? formatDatePickerChip(dueDate, locale)
+              : t("mobile.meta.addDue")
+          }
           placeholder={dueDate == null}
           onClear={dueDate ? clearDueDate : undefined}
           contentClassName="w-64 p-3"
@@ -276,15 +284,46 @@ export function MetaChipStrip({
           placeholder={projectId == null}
           content={(close) => (
             <ProjectPickerList
-              projects={projects}
-              selectedId={projectId}
-              onSelect={(id) => {
-                onProjectChange(id);
+              projects={sortedProjects}
+              selectedProjectId={projectId}
+              selectedSectionId={sectionId}
+              onSelect={(nextProjectId, nextSectionId) => {
+                onPlacementChange({
+                  projectId: nextProjectId,
+                  sectionId: nextSectionId,
+                });
                 close();
               }}
             />
           )}
         />
+
+        {projectId != null &&
+          (projectSections.length > 0 || sectionId != null) && (
+            <ChipPopover
+              icon={Layers}
+              label={sectionName ?? t("task.detail.section")}
+              placeholder={sectionId == null}
+              onClear={
+                sectionId != null
+                  ? () => onPlacementChange({ projectId, sectionId: null })
+                  : undefined
+              }
+              content={(close) => (
+                <SectionPickerList
+                  sections={projectSections}
+                  selectedId={sectionId}
+                  onSelect={(nextSectionId) => {
+                    onPlacementChange({
+                      projectId,
+                      sectionId: nextSectionId,
+                    });
+                    close();
+                  }}
+                />
+              )}
+            />
+          )}
 
         {recurrence && (
           <ChipPopover
@@ -306,49 +345,57 @@ export function MetaChipStrip({
         )}
 
         <ChipPopover
-          icon={priorityChip?.icon ?? Minus}
-          label={priorityChip?.label ?? "Priority"}
-          tone={priorityChip?.tone}
+          icon={priorityChip?.Icon ?? Flag}
+          label={
+            priorityChip
+              ? t(priorityChip.labelKey)
+              : t("task.detail.priority")
+          }
+          tone={priorityChip?.color}
           placeholder={priority == null}
           onClear={priority ? () => onPriorityChange(null) : undefined}
           content={(close) => (
             <OptionsList
+              clearIcon={X}
               items={PRIORITY_ORDER.map((p) => ({
                 value: p,
-                label: PRIORITY_DISPLAY[p].label,
-                icon: PRIORITY_DISPLAY[p].icon,
-                tone: PRIORITY_DISPLAY[p].tone,
+                label: t(PRIORITY_DISPLAY[p].labelKey),
+                icon: PRIORITY_DISPLAY[p].Icon,
+                tone: PRIORITY_DISPLAY[p].color,
               }))}
               selected={priority}
               onSelect={(v) => {
                 onPriorityChange(v);
                 close();
               }}
-              clearLabel="No priority"
+              clearLabel={t("mobile.priority.noPriority")}
             />
           )}
         />
 
         <ChipPopover
-          icon={energyChip?.icon ?? Zap}
-          label={energyChip?.label ?? "Energy"}
-          tone={energyChip?.tone}
+          icon={energyChip?.Icon ?? Zap}
+          label={
+            energyChip ? t(energyChip.labelKey) : t("task.detail.energy")
+          }
+          tone={energyChip?.color}
           placeholder={energyLevel == null}
           onClear={energyLevel ? () => onEnergyChange(null) : undefined}
           content={(close) => (
             <OptionsList
+              clearIcon={Minus}
               items={ENERGY_ORDER.map((e) => ({
                 value: e,
-                label: ENERGY_DISPLAY[e].label,
-                icon: ENERGY_DISPLAY[e].icon,
-                tone: ENERGY_DISPLAY[e].tone,
+                label: t(ENERGY_DISPLAY[e].labelKey),
+                icon: ENERGY_DISPLAY[e].Icon,
+                tone: ENERGY_DISPLAY[e].color,
               }))}
               selected={energyLevel}
               onSelect={(v) => {
                 onEnergyChange(v);
                 close();
               }}
-              clearLabel="No energy"
+              clearLabel={t("mobile.energy.noPreference")}
             />
           )}
         />
@@ -375,58 +422,219 @@ export function MetaChipStrip({
   );
 }
 
+/** One row in the project/section pickers: icon, truncated label, and
+ * a check when selected. */
+function PickerRowButton({
+  icon: Icon,
+  label,
+  selected,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent",
+        selected && "bg-accent/60",
+      )}
+    >
+      <Icon className="size-4 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {selected && <Check className="size-4 text-primary" />}
+    </button>
+  );
+}
+
+function PickerSearchInput({
+  value,
+  onChange,
+  placeholder,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  placeholder: string;
+  ariaLabel: string;
+}) {
+  return (
+    <input
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      className="mb-1 h-8 rounded-md border border-input bg-background/60 px-2 text-sm outline-none focus-visible:border-primary/60"
+    />
+  );
+}
+
 function ProjectPickerList({
   projects,
-  selectedId,
+  selectedProjectId,
+  selectedSectionId,
   onSelect,
 }: {
   projects: Project[];
-  selectedId: string | null;
-  onSelect: (next: string | null) => void;
+  selectedProjectId: string | null;
+  selectedSectionId: string | null;
+  onSelect: (projectId: string | null, sectionId: string | null) => void;
 }) {
+  const { t } = useI18n();
+  // Mounted only while the popover is open, so the cross-project
+  // section subscription doesn't run for the strip's whole lifetime.
+  const { data: sections = [] } = useAllSections();
   const [query, setQuery] = useState("");
+  const [stagedProject, setStagedProject] = useState<Project | null>(null);
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
     if (!q) return projects;
     return projects.filter((p) => p.name.toLowerCase().includes(q));
   }, [projects, query]);
+  const stagedSections = useMemo(
+    () =>
+      stagedProject
+        ? sections.filter((section) => section.projectId === stagedProject.id)
+        : [],
+    [sections, stagedProject],
+  );
+
+  function commit(projectId: string | null, sectionId: string | null) {
+    setQuery("");
+    setStagedProject(null);
+    onSelect(projectId, sectionId);
+  }
+
+  function selectProject(project: Project | null) {
+    if (project == null) {
+      commit(null, null);
+      return;
+    }
+    const hasSections = sections.some(
+      (section) => section.projectId === project.id,
+    );
+    if (!hasSections) {
+      commit(project.id, null);
+      return;
+    }
+    setStagedProject(project);
+  }
+
+  if (stagedProject) {
+    return (
+      <div className="flex max-h-72 flex-col gap-1">
+        <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-1 pb-2">
+          <button
+            type="button"
+            onClick={() => setStagedProject(null)}
+            aria-label={t("task.detail.project")}
+            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+          <span className="min-w-0 truncate text-sm font-medium">
+            {stagedProject.name}
+          </span>
+        </div>
+        <SectionPickerList
+          sections={stagedSections}
+          selectedId={
+            stagedProject.id === selectedProjectId
+              ? selectedSectionId
+              : undefined
+          }
+          onSelect={(sectionId) => commit(stagedProject.id, sectionId)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex max-h-72 flex-col gap-1">
-      <input
+      <PickerSearchInput
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search projects…"
-        aria-label="Search projects"
-        className="mb-1 h-8 rounded-md border border-input bg-background/60 px-2 text-sm outline-none focus-visible:border-primary/60"
+        onChange={setQuery}
+        placeholder={t("task.detail.projectPickerPlaceholder")}
+        ariaLabel={t("task.detail.project")}
       />
       <div className="-mx-1 flex-1 overflow-y-auto">
-        <button
-          type="button"
-          onClick={() => onSelect(null)}
-          className={cn(
-            "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent",
-            selectedId === null && "bg-accent/60",
-          )}
-        >
-          <Folder className="size-4 text-muted-foreground" />
-          <span>Inbox</span>
-        </button>
+        <PickerRowButton
+          icon={FolderX}
+          label={t("sidebar.inbox")}
+          selected={selectedProjectId === null}
+          onClick={() => selectProject(null)}
+        />
         {filtered.map((p) => (
-          <button
+          <PickerRowButton
             key={p.id}
-            type="button"
-            onClick={() => onSelect(p.id)}
-            className={cn(
-              "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent",
-              selectedId === p.id && "bg-accent/60",
-            )}
-          >
-            <Folder className="size-4 text-muted-foreground" />
-            <span className="truncate">{p.name}</span>
-          </button>
+            icon={Folder}
+            label={p.name}
+            selected={selectedProjectId === p.id}
+            onClick={() => selectProject(p)}
+          />
         ))}
         {filtered.length === 0 && (
-          <p className="px-2 py-3 text-xs text-muted-foreground">No matches.</p>
+          <p className="px-2 py-3 text-xs text-muted-foreground">
+            {t("task.detail.noProjectMatches")}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SectionPickerList({
+  sections,
+  selectedId,
+  onSelect,
+}: {
+  sections: Section[];
+  /** Undefined means the staged project has not been committed yet. */
+  selectedId: string | null | undefined;
+  onSelect: (next: string | null) => void;
+}) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const normalized = query.toLowerCase().trim();
+    if (!normalized) return sections;
+    return sections.filter((section) =>
+      section.title.toLowerCase().includes(normalized),
+    );
+  }, [query, sections]);
+
+  return (
+    <div className="flex max-h-72 min-h-0 flex-col gap-1">
+      <PickerSearchInput
+        value={query}
+        onChange={setQuery}
+        placeholder={t("task.detail.sectionPickerPlaceholder")}
+        ariaLabel={t("task.detail.section")}
+      />
+      <div className="-mx-1 overflow-y-auto">
+        <PickerRowButton
+          icon={Layers}
+          label={t("filters.sectionNone")}
+          selected={selectedId === null}
+          onClick={() => onSelect(null)}
+        />
+        {filtered.map((section) => (
+          <PickerRowButton
+            key={section.id}
+            icon={Layers}
+            label={section.title}
+            selected={selectedId === section.id}
+            onClick={() => onSelect(section.id)}
+          />
+        ))}
+        {filtered.length === 0 && query.trim().length > 0 && (
+          <p className="px-2 py-3 text-xs text-muted-foreground">
+            {t("task.detail.noSectionMatches")}
+          </p>
         )}
       </div>
     </div>
@@ -434,11 +642,13 @@ function ProjectPickerList({
 }
 
 function OptionsList<T extends string>({
+  clearIcon: ClearIcon,
   items,
   selected,
   onSelect,
   clearLabel,
 }: {
+  clearIcon: LucideIcon;
   items: { value: T; label: string; icon: LucideIcon; tone: string }[];
   selected: T | null;
   onSelect: (next: T | null) => void;
@@ -448,14 +658,16 @@ function OptionsList<T extends string>({
     <div className="flex flex-col">
       <button
         type="button"
+        aria-pressed={selected == null}
         onClick={() => onSelect(null)}
         className={cn(
           "flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent",
           selected == null && "bg-accent/60",
         )}
       >
-        <X className="size-4" />
-        <span>{clearLabel}</span>
+        <ClearIcon className="size-4" />
+        <span className="min-w-0 flex-1">{clearLabel}</span>
+        {selected == null && <Check className="size-4 text-primary" />}
       </button>
       {items.map((item) => {
         const Icon = item.icon;
@@ -463,6 +675,7 @@ function OptionsList<T extends string>({
           <button
             key={item.value}
             type="button"
+            aria-pressed={selected === item.value}
             onClick={() => onSelect(item.value)}
             className={cn(
               "flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent",
@@ -470,7 +683,12 @@ function OptionsList<T extends string>({
             )}
           >
             <Icon className="size-4" style={{ color: item.tone }} />
-            <span style={{ color: item.tone }}>{item.label}</span>
+            <span className="min-w-0 flex-1" style={{ color: item.tone }}>
+              {item.label}
+            </span>
+            {selected === item.value && (
+              <Check className="size-4 text-primary" />
+            )}
           </button>
         );
       })}

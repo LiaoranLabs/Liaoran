@@ -53,15 +53,22 @@ export function createTaskCommentTool(deps: ToolDeps) {
         );
       }
 
+      const commentId = await deriveStableEntityId(
+        "agent-comment",
+        deps.agentTaskId,
+        toolCallId,
+      );
+      await deps.noteCommentIntent?.({
+        commentId,
+        taskId,
+        text: args.text,
+      });
+
       const result = await postAgentComment(
         deps.db,
         {
           taskId,
-          commentId: await deriveStableEntityId(
-            "agent-comment",
-            deps.agentTaskId,
-            toolCallId,
-          ),
+          commentId,
           agentId: deps.agentId,
           agentTaskId: deps.agentTaskId,
           linkCommentToRun: deps.linkCommentsToRun,
@@ -71,7 +78,6 @@ export function createTaskCommentTool(deps: ToolDeps) {
         deps.broadcast,
       );
 
-      if (result.ok) deps.noteCommentPosted?.(args.text);
       if (!result.ok) {
         return result.reason === "empty"
           ? toolErr("empty_comment", "Refusing to post empty comment.")

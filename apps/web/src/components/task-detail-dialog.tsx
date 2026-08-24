@@ -25,29 +25,29 @@ import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
 import {
-  Battery,
-  BatteryMedium,
   Bot,
   CheckCircle2,
   ChevronDown,
-  ChevronsUp,
   ChevronUp,
   Clock3,
   ExternalLink,
   FileImage,
   FileText,
+  Flag,
+  Folder,
+  FolderX,
+  Layers,
   Loader2,
-  ShieldAlert,
   Minus,
+  Paperclip,
   Pencil,
   Plus,
   Send,
+  ShieldAlert,
   Terminal,
-  Upload,
   X,
   XCircle,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -127,6 +127,7 @@ import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import { collectClipboardFiles } from "@/lib/clipboard-files";
 import { cn } from "@/lib/utils";
+import { ENERGY_DISPLAY, PRIORITY_DISPLAY } from "@/lib/task-meta-display";
 import {
   attachmentImageBytesUrl,
   resolveAttachmentImagePreviewPath,
@@ -168,29 +169,8 @@ const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
     "border-status-archived-border bg-gradient-to-r from-status-archived-header-from via-status-archived-header-via to-background",
 };
 
-const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
+const PRIORITY_OPTIONS = ["urgent", "high", "medium", "low"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
-
-// Theme tokens — match the priority/energy palette used by chips
-// elsewhere while staying theme-adjustable.
-const PRIORITY_ICON: Record<
-  (typeof PRIORITY_OPTIONS)[number],
-  { icon: LucideIcon; color: string }
-> = {
-  urgent: { icon: ChevronsUp,  color: "var(--priority-urgent)" },
-  high:   { icon: ChevronUp,   color: "var(--priority-high)" },
-  medium: { icon: Minus,       color: "var(--priority-medium)" },
-  low:    { icon: ChevronDown, color: "var(--priority-low)" },
-};
-
-const ENERGY_ICON: Record<
-  (typeof ENERGY_OPTIONS)[number],
-  { icon: LucideIcon; color: string }
-> = {
-  high:   { icon: Zap,           color: "var(--energy-high)" },
-  medium: { icon: BatteryMedium, color: "var(--energy-medium)" },
-  low:    { icon: Battery,       color: "var(--energy-low)" },
-};
 
 function getCommentAuthorInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -626,6 +606,8 @@ function TaskMetaGrid({
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-3">
       <CreatableMetaSelect
+        icon={Folder}
+        noneIcon={FolderX}
         labelKey="task.detail.project"
         value={task.projectId ?? null}
         onChange={(v) => patch({ projectId: v, sectionId: null })}
@@ -638,6 +620,7 @@ function TaskMetaGrid({
         nullable
       />
       <CreatableMetaSelect
+        icon={Layers}
         labelKey="task.detail.section"
         value={task.sectionId ?? null}
         onChange={(v) => patch({ sectionId: v })}
@@ -670,6 +653,8 @@ function TaskMetaGrid({
         <TaskAutomationLine task={task} liaoranOwned={liaoranOwnsDate} />
       </div>
       <MetaSelect
+        icon={Flag}
+        noneIcon={X}
         labelKey="task.detail.priority"
         value={task.priority ?? null}
         onChange={(v) =>
@@ -678,12 +663,14 @@ function TaskMetaGrid({
         options={PRIORITY_OPTIONS.map((p) => ({
           value: p,
           labelKey: `task.priority.${p}` as TranslationKey,
-          icon: PRIORITY_ICON[p].icon,
-          iconColor: PRIORITY_ICON[p].color,
+          icon: PRIORITY_DISPLAY[p].Icon,
+          iconColor: PRIORITY_DISPLAY[p].color,
         }))}
         nullable
       />
       <MetaSelect
+        icon={Zap}
+        noneIcon={Minus}
         labelKey="task.detail.energy"
         value={task.energyLevel ?? null}
         onChange={(v) =>
@@ -692,8 +679,8 @@ function TaskMetaGrid({
         options={ENERGY_OPTIONS.map((e) => ({
           value: e,
           labelKey: `task.energy.${e}` as TranslationKey,
-          icon: ENERGY_ICON[e].icon,
-          iconColor: ENERGY_ICON[e].color,
+          icon: ENERGY_DISPLAY[e].Icon,
+          iconColor: ENERGY_DISPLAY[e].color,
         }))}
         nullable
       />
@@ -1176,7 +1163,7 @@ function TaskAttachmentsSection({
           {uploadPending ? (
             <Loader2 className="size-3 animate-spin" />
           ) : (
-            <Upload className="size-3" />
+            <Paperclip className="size-3" />
           )}
           <span>
             {uploadPending

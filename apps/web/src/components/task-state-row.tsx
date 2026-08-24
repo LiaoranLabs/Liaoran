@@ -10,6 +10,7 @@ import {
   Archive,
   BookOpen,
   CheckCircle2,
+  Circle,
   Clock,
   Copy,
   Folder,
@@ -86,8 +87,8 @@ const PILL_TONE: Record<TaskPillVariant, string> = {
   archived: "border-status-archived-border bg-status-archived text-status-archived-foreground",
 };
 
-const PILL_ICON: Record<TaskPillVariant, typeof Inbox> = {
-  inbox: Inbox,
+const PILL_ICON: Record<TaskPillVariant, typeof Circle> = {
+  inbox: Circle,
   next: Play,
   scheduled: Clock,
   waiting: Pause,

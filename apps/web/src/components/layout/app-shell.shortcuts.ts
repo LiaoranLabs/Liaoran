@@ -60,8 +60,15 @@ export const APP_SHORTCUTS: AppShortcut[] = [
     id: "go-today",
     category: "navigate",
     labelKey: "sidebar.today",
-    combos: [{ kind: "key", key: "f" }],
+    combos: [{ kind: "key", key: "t" }],
     action: { type: "navigate", to: "/today" },
+  },
+  {
+    id: "go-filters",
+    category: "navigate",
+    labelKey: "sidebar.filters",
+    combos: [{ kind: "key", key: "f" }],
+    action: { type: "navigate", to: "/filters" },
   },
   {
     id: "go-next",

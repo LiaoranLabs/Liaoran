@@ -1,6 +1,7 @@
 import type { Workspace } from "@cloudflare/shell";
 import type { createExecuteTool } from "@cloudflare/think/tools/execute";
 import type { ToolSet } from "ai";
+import type { PostedTaskComment } from "../../services/agent-question-settlement";
 import type { UserDb } from "../user-db";
 
 /**
@@ -53,11 +54,10 @@ export interface ToolDeps {
    * instead of crashing the run.
    */
   braveSearchApiKey: string | null;
-  /** Invoked when the run posts a task comment mid-turn — settleTurn
-   * uses it to park question-asking triage runs in "discussion". */
-  /** Called with the posted comment's text so the runtime can tell a
-   * question (parks the run waiting for a reply) from plain output. */
-  noteCommentPosted?: (text: string) => void;
+  /** Persisted before task_comment writes its row. Settlement verifies
+   * the commentId against D1, closing the crash window between the
+   * comment INSERT and the tool's remaining broadcasts/notifications. */
+  noteCommentIntent?: (comment: PostedTaskComment) => void | Promise<void>;
   /**
    * When false, task_comment's comment ROW skips the agent_task_id
    * run link (review stamp and broadcasts still fire off agentTaskId).

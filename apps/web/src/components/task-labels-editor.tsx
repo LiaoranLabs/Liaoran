@@ -1,5 +1,12 @@
 import type { Label, LabelKind } from "@liaoran/shared";
-import { AtSign, Plus, Search, Tag, Trash2 } from "lucide-react";
+import {
+  AtSign,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -279,7 +286,14 @@ export function TaskLabelsEditor({
                 />
               }
             >
-              {displayTagName(label.name, kind)}
+              <Icon className="h-3 w-3 shrink-0" />
+              {/* Context chips render bare names — the @ prefix is the
+                  icon's job here. */}
+              <span>
+                {kind === "context"
+                  ? label.name.trim().replace(/^@+/, "")
+                  : label.name}
+              </span>
             </PopoverTrigger>
           ))}
           <PopoverTrigger
@@ -287,7 +301,11 @@ export function TaskLabelsEditor({
               <Button size="xs" variant="ghost" className="h-6 px-2 text-xs" />
             }
           >
-            <Plus className="h-3 w-3" />
+            {visibleTaskLabels.length === 0 ? (
+              <Icon className="h-3 w-3" />
+            ) : (
+              <Plus className="h-3 w-3" />
+            )}
             {t(copy.addButton)}
           </PopoverTrigger>
         </div>
@@ -333,6 +351,7 @@ export function TaskLabelsEditor({
                 key={`selected:${label.name}`}
                 label={displayTagName(label.name, kind)}
                 color={label.color ?? (kind === "context" ? "blue" : undefined)}
+                icon={Icon}
                 checked
                 onClick={() => toggleLabel(label.name)}
                 onDelete={() => handlePermanentDelete(label)}
@@ -350,6 +369,7 @@ export function TaskLabelsEditor({
                 key={label.name}
                 label={displayTagName(label.name, kind)}
                 color={label.color ?? (kind === "context" ? "blue" : undefined)}
+                icon={Icon}
                 onClick={() => toggleLabel(label.name)}
                 onDelete={() => handlePermanentDelete(label)}
                 deleteLabel={t("labels.delete.action")}
@@ -439,7 +459,7 @@ function PickerRow({
   color?: string | null;
   deleteLabel?: string;
   disabled?: boolean;
-  icon?: typeof Plus;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
   onDelete?: () => void;
@@ -463,25 +483,17 @@ function PickerRow({
       }}
       className="group flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
     >
-      {Icon ? (
-        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-      ) : (
-        <Checkbox
-          checked={checked}
-          tabIndex={-1}
-          className="pointer-events-none"
-          aria-hidden="true"
-        />
-      )}
-      {!Icon && (
-        <span
-          aria-hidden="true"
-          className="size-2.5 shrink-0 rounded-full border border-border"
-          style={{ backgroundColor: solidLabelColor(color) }}
-        />
-      )}
+      <Checkbox
+        checked={checked}
+        tabIndex={-1}
+        className="pointer-events-none"
+        aria-hidden="true"
+      />
+      <Icon
+        aria-hidden="true"
+        className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+        style={{ color: solidLabelColor(color) }}
+      />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {onDelete && (
         <button
