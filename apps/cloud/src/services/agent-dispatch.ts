@@ -56,7 +56,7 @@ export function scheduledTriggeredBrief(params: {
   // One copy of the timing sentence; only the label and instructions vary.
   const timing = `task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()})`;
   if (params.recurring && params.quietScheduledAutomation) {
-    return `Scheduled automation run: recurring ${timing}. Read it with task_view and follow its instructions. Do not update or mark the recurring control task done; the scheduler advances it after this run. Put any user-visible result or focused clarification on the relevant target task with task_comment. Complete this run after commenting rather than waiting for a reply; if there is nothing useful to report, finish quietly.${BRIEF_WORKSPACE_SUFFIX}`;
+    return `Scheduled automation run: recurring ${timing}. Read it with task_view and follow its instructions. Do not update, complete, or comment on the recurring control task; the scheduler advances it after this run. Put only a genuinely useful result or focused clarification on the relevant target task with task_comment. Complete this run after such a comment rather than waiting for a reply. If there are no user changes, actionable Inbox items, replies, real risks, or useful results, do not call task_comment and finish with no user-visible message.${BRIEF_WORKSPACE_SUFFIX}`;
   }
   if (params.recurring) {
     return `Scheduled recurring run: ${timing}. Read it with task_view and follow its instructions. Do not mark it done via task_update; after this run completes, the scheduler advances it to the next occurrence.${BRIEF_WORKSPACE_SUFFIX}`;
@@ -88,6 +88,10 @@ export async function startAgentExecutionRun(
     taskId: string;
     brief: string;
     triggerCommentId?: string | null;
+    /** Exact parked discussion row to continue, even if ownership changed. */
+    resumeAgentTaskId?: string | null;
+    /** startedAt value of the parked turn selected by the client. */
+    resumeAgentTaskStartedAt?: string | null;
     responseLanguage?: string;
     /** A marked built-in task assistant: completion itself stays quiet;
      * explicit target-task writes/comments remain reviewable. */
@@ -120,6 +124,8 @@ export async function startAgentExecutionRun(
     taskId: params.taskId,
     agentId: params.agentId,
     triggerCommentId: params.triggerCommentId ?? null,
+    resumeAgentTaskId: params.resumeAgentTaskId ?? null,
+    resumeAgentTaskStartedAt: params.resumeAgentTaskStartedAt ?? null,
   });
   if (!result.ok) {
     return { ok: false, reason: result.reason, message: result.message };

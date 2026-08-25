@@ -1,4 +1,5 @@
 import { ACTIVE_AGENT_TASK_STATUSES } from "@liaoran/shared";
+import type { AgentRunRequestBody } from "@liaoran/shared/agent/run-request";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../lib/billing/errors";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
+import { shouldUseQuietTaskAssistantLifecycle } from "../lib/task-automation-mode";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -159,46 +161,62 @@ agentsRouter.post("/:agentId/run", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
     const body = await c.req
-      .json<{ taskId?: string; triggerCommentId?: string; mode?: string }>()
-      .catch(
-        () =>
-          ({}) as { taskId?: string; triggerCommentId?: string; mode?: string },
-      );
+      .json<Partial<AgentRunRequestBody>>()
+      .catch(() => ({}) as Partial<AgentRunRequestBody>);
     const taskId = body.taskId;
     if (!taskId) {
       return c.json({ error: "taskId is required" }, 400);
     }
+    const str = (value: unknown): string | null =>
+      typeof value === "string" && value ? value : null;
+    const resumeAgentTaskId = str(body.resumeAgentTaskId);
+    const resumeAgentTaskStartedAt = str(body.resumeAgentTaskStartedAt);
+    const triggerCommentId = str(body.triggerCommentId);
+    const triggerCommentText = str(body.triggerCommentText)?.trim() ?? null;
 
-    // Hand-over: the one-button flow's "run now". The client patches
-    // assigneeId optimistically through local-first sync, but that
-    // push races this dispatch — so the route writes the assignee
-    // authoritatively first (same claim-then-dispatch shape as the
-    // mention hand-over in user-data.ts) and the ownership gate then
-    // passes on the server row, not on sync timing.
-    if (body.mode === "handover") {
-      const updated = await taskService.updateTask(db, taskId, {
-        assigneeId: agentId,
-      });
-      if (!updated) return c.json({ error: "Task not found" }, 404);
+    // Local-first comments may not be stored here yet, so authenticated
+    // callers can carry the text with the command. Once a row exists it
+    // must belong to this task; otherwise do not mutate ownership or run.
+    const [task, storedTriggerComment] = await Promise.all([
+      taskService.getTask(db, taskId),
+      triggerCommentId ? getComment(db, triggerCommentId) : null,
+    ]);
+    if (!task) return c.json({ error: "Task not found" }, 404);
+    if (
+      triggerCommentId &&
+      ((storedTriggerComment && storedTriggerComment.taskId !== taskId) ||
+        (!storedTriggerComment && !triggerCommentText))
+    ) {
+      return c.json({ error: "Invalid triggering comment" }, 400);
     }
-    const triggerCommentId =
-      typeof body.triggerCommentId === "string" && body.triggerCommentId
-        ? body.triggerCommentId
-        : null;
 
+    // Fresh hand-over: task edits are local-first, so the optimistic
+    // assignee can race this command. Claim authoritatively before the
+    // new run. A parked reply is different: it continues the exact
+    // existing conversation without changing the task's current owner.
+    let taskForDispatch = task;
+    if (body.mode === "handover" && !resumeAgentTaskId) {
+      if (task.assigneeId !== agentId) {
+        const updated = await taskService.updateTask(db, taskId, {
+          assigneeId: agentId,
+        });
+        if (!updated) return c.json({ error: "Task not found" }, 404);
+        taskForDispatch = updated;
+      }
+    }
     const binding = requireDispatchBinding(c.env);
     if (!binding.ok) return c.json(binding.body, binding.status);
 
-    // Comment-triggered dispatches get an explicit prompt nudge so
-    // the agent reads the latest comment first instead of starting
-    // from the original brief alone. task_view returns the recent
-    // comment thread, so no extra plumbing — just tell the agent
-    // where to look.
+    // Comment-triggered dispatches embed the reply in the brief. The
+    // client includes it because local-first sync can land after this
+    // command; prefer the stored row once it is already available.
     const brief = triggerCommentId
       ? commentTriggeredBrief({
           taskId,
           trigger: "comment",
-          text: (await getComment(db, triggerCommentId))?.text ?? null,
+          // The validation above already 400'd any stored comment on a
+          // different task.
+          text: storedTriggerComment?.text ?? triggerCommentText,
         })
       : `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria.${BRIEF_WORKSPACE_SUFFIX}`;
 
@@ -210,7 +228,16 @@ agentsRouter.post("/:agentId/run", (c) =>
         taskId,
         brief,
         triggerCommentId,
+        resumeAgentTaskId,
+        resumeAgentTaskStartedAt,
         responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
+        // Run Now on the built-in coordinator keeps the same quiet
+        // lifecycle as its alarm. A real comment/reply is interactive
+        // and must remain visible, so it deliberately does not opt in.
+        quietScheduledAutomation: await shouldUseQuietTaskAssistantLifecycle(
+          taskForDispatch,
+          { triggerCommentId, resumeAgentTaskId },
+        ),
       });
     } catch (error) {
       if (error instanceof BillingLimitError) {

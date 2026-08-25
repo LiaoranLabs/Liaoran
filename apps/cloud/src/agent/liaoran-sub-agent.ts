@@ -51,6 +51,9 @@ export interface SubTaskInput {
   agentId: string;
   parentAgentTaskId: string;
   taskId: string | null;
+  /** Quiet coordinators may delegate target work, but their child must not
+   * write no-op/progress comments back onto the recurring control task. */
+  blockedCommentTaskId?: string;
   provider: string;
   model: string;
   responseLanguage?: string;
@@ -182,6 +185,7 @@ export class LiaoranSubAgent extends Think<Env> {
       taskId: meta.taskId ?? undefined,
       agentTaskKind: "sub-task",
       requireExplicitTaskId: meta.taskId == null,
+      blockedCommentTaskId: meta.blockedCommentTaskId,
       // See ToolDeps.linkCommentsToRun — a run-linked child comment
       // would suppress the parent's own closing question comment.
       linkCommentsToRun: false,

@@ -45,6 +45,9 @@ export interface ToolDeps {
   agentTaskKind?: string;
   /** When true, GTD tools that default to taskId require an explicit taskId. */
   requireExplicitTaskId?: boolean;
+  /** A quiet recurring coordinator may produce value on target tasks, but
+   * must never narrate its own no-op/progress state on the control task. */
+  blockedCommentTaskId?: string;
   projectId?: string;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
   /**

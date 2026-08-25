@@ -16,7 +16,7 @@ import {
 } from "@liaoran/shared";
 import { errorMessage, log } from "./lib/log";
 import { inferResponseLanguageFromText } from "./lib/agent-language";
-import { isQuietScheduledAutomation } from "./lib/task-automation-mode";
+import { isQuietTaskAssistant } from "./lib/task-automation-mode";
 import {
   isUserActivityRecent,
   USER_ACTIVITY_PREFERENCE_KEY,
@@ -506,37 +506,38 @@ export class UserData extends DurableObject<Env> {
       }));
       const mentioned = findMentionedAgent(comment.text, agents);
 
-      const task = (await taskService.getTask(db, comment.taskId)) as {
-        assigneeId?: string | null;
-      } | null;
+      // Independent reads — don't serialize two round trips per comment.
+      const [task, liveRuns] = await Promise.all([
+        taskService.getTask(db, comment.taskId) as Promise<{
+          assigneeId?: string | null;
+        } | null>,
+        // Live steering: a comment on a task with a unique mid-run turn
+        // (pending/running) goes straight into that conversation —
+        // Think queues it for the next inference turn — instead of
+        // bouncing off the task_has_active_task queue gate and going
+        // silent. A mention of a DIFFERENT agent is a hand-over and
+        // skips this; idle and parked (discussion) runs keep going
+        // through the clients' /run comment wake-up. steerUserComment
+        // dedupes on the comment id, so a re-synced comment is a no-op.
+        listActiveTasksForTask(db, comment.taskId),
+      ]);
       if (!task) continue;
-
-      // Live steering: a comment on a task whose assignee is mid-run
-      // (pending/running) goes straight into that run's conversation —
-      // Think queues it for the next inference turn — instead of
-      // bouncing off the task_has_active_task queue gate and going
-      // silent. A mention of a DIFFERENT agent is a hand-over and
-      // skips this; idle and parked (discussion) runs keep going
-      // through the clients' /run comment wake-up. steerUserComment
-      // dedupes on the comment id, so a re-synced comment is a no-op.
-      if (
-        task.assigneeId &&
-        (!mentioned || mentioned.id === task.assigneeId)
-      ) {
-        const liveRun = (
-          await listActiveTasksForTask(db, comment.taskId)
-        ).find((row) => row.agentId === task.assigneeId);
-        if (liveRun) {
-          const stub = await getAgentByName(
-            this.env.LiaoranTaskAgent,
-            liveRun.id,
-          );
-          await stub.steerUserComment({
-            commentId: comment.id,
-            text: comment.text,
-          });
-          continue;
-        }
+      const liveRun = liveRuns.length === 1 ? liveRuns[0] : null;
+      if (liveRun && (!mentioned || mentioned.id === liveRun.agentId)) {
+        // The client can start a comment-triggered run before its
+        // local-first comment reaches this DO. That run already embeds
+        // the reply text in its brief; do not enqueue the same comment
+        // as a second turn when the sync push arrives later.
+        if (liveRun.triggerCommentId === comment.id) continue;
+        const stub = await getAgentByName(
+          this.env.LiaoranTaskAgent,
+          liveRun.id,
+        );
+        await stub.steerUserComment({
+          commentId: comment.id,
+          text: comment.text,
+        });
+        continue;
       }
 
       if (!mentioned) continue;
@@ -1454,7 +1455,7 @@ export class UserData extends DurableObject<Env> {
   /** The scheduled-trigger dispatch shape shared by the due-reminder
    * loop and the parked-dispatch retry. Derives every task-dependent
    * field itself so the two call sites can't drift. */
-  private dispatchScheduledRun(
+  private async dispatchScheduledRun(
     db: UserDb,
     userId: string,
     params: {
@@ -1466,7 +1467,7 @@ export class UserData extends DurableObject<Env> {
   ): Promise<AutoDispatchResult | "timeout"> {
     const { task } = params;
     const recurring = task.recurrence != null;
-    const quietScheduledAutomation = isQuietScheduledAutomation(task);
+    const quietScheduledAutomation = await isQuietTaskAssistant(task);
     return this.raceAutoDispatch(
       this.dispatchAutoAgentRun(db, userId, {
         taskId: task.id,

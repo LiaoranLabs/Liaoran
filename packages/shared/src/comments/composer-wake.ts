@@ -29,20 +29,71 @@ export interface ComposerWakeAgent {
 }
 
 export interface ComposerWakeRun {
+  id: string;
+  agentId: string;
+  startedAt: string | null;
   status: string;
   kind: string;
 }
 
 export interface CommentComposerWake<A extends ComposerWakeAgent> {
-  /** Who a posted comment would wake. Assignee first; otherwise the
-   * workspace's Liaoran persona, so talking to the copilot works
-   * anywhere. */
+  /** Who a posted comment would wake. A parked question keeps its
+   * original agent/conversation; otherwise the current assignee wins,
+   * with the workspace's Liaoran persona as the unassigned fallback. */
   commentAgent: A | undefined;
   /** The active run is parked in "discussion". */
   parkedRun: boolean;
+  /** Exact parked row to resume. Null means this is a fresh dispatch. */
+  resumeAgentTaskId: string | null;
+  /** Generation token for the parked turn; prevents stale-reply ABA. */
+  resumeAgentTaskStartedAt: string | null;
+  /** A fresh fallback dispatch changes ownership to the selected agent. */
+  handsOverTask: boolean;
   /** Post should ALSO fire the /run wake-up (with the new comment as
    * triggerCommentId). */
   canTrigger: boolean;
+}
+
+/** Extra /run body fields for the wake a posted comment fires: a parked
+ * question resumes its exact conversation (with its generation token);
+ * an advertised fallback hand-over claims the selected agent
+ * server-side; an ordinary wake adds nothing. Shared so the dispatch
+ * decision can't drift between the web and mobile composers. */
+export function composerWakeRunOptions(
+  wake: Pick<
+    CommentComposerWake<ComposerWakeAgent>,
+    "resumeAgentTaskId" | "resumeAgentTaskStartedAt" | "handsOverTask"
+  >,
+):
+  | { resumeAgentTaskId: string; resumeAgentTaskStartedAt?: string }
+  | { mode: "handover" }
+  | Record<string, never> {
+  if (wake.resumeAgentTaskId) {
+    return {
+      resumeAgentTaskId: wake.resumeAgentTaskId,
+      ...(wake.resumeAgentTaskStartedAt
+        ? { resumeAgentTaskStartedAt: wake.resumeAgentTaskStartedAt }
+        : {}),
+    };
+  }
+  return wake.handsOverTask ? { mode: "handover" } : {};
+}
+
+/** Name to advertise in the composer's hand-over hint, or null when the
+ * post stays in the current conversation. A live mention of a different
+ * agent wins; otherwise a fallback dispatch that changes ownership
+ * names its wake target. */
+export function composerHandOverName(
+  wake: Pick<
+    CommentComposerWake<ComposerWakeAgent>,
+    "canTrigger" | "handsOverTask"
+  >,
+  names: { mentionName: string | null; commentAgentName: string },
+): string | null {
+  if (names.mentionName) return names.mentionName;
+  return wake.canTrigger && wake.handsOverTask
+    ? names.commentAgentName
+    : null;
 }
 
 export function resolveCommentComposerWake<A extends ComposerWakeAgent>(options: {
@@ -50,24 +101,34 @@ export function resolveCommentComposerWake<A extends ComposerWakeAgent>(options:
   assigneeId: string | null | undefined;
   agentTasks: readonly ComposerWakeRun[];
 }): CommentComposerWake<A> {
+  const activeRun = findActiveAgentRun(options.agentTasks);
+  const parkedRun = !!activeRun && agentRunAwaitsComment(activeRun);
   const assigned = options.assigneeId
     ? options.agents.find((agent) => agent.id === options.assigneeId)
     : undefined;
-  const commentAgent =
-    assigned ??
-    options.agents.find(
-      (agent) => agent.botConfig?.persona === LIAORAN_PERSONA,
-    );
+  const commentAgent = parkedRun
+    ? options.agents.find((agent) => agent.id === activeRun.agentId)
+    : (assigned ??
+      options.agents.find(
+        (agent) => agent.botConfig?.persona === LIAORAN_PERSONA,
+      ));
   // botConfig carries the AI_PROVIDER fallback for unset provider/model,
   // so this check matches what the server will accept.
   const bound = !!(
     commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
   );
-  const activeRun = findActiveAgentRun(options.agentTasks);
-  const parkedRun = !!activeRun && agentRunAwaitsComment(activeRun);
   return {
     commentAgent,
     parkedRun,
-    canTrigger: !!commentAgent && bound && (!activeRun || parkedRun),
+    resumeAgentTaskId: parkedRun ? activeRun.id : null,
+    resumeAgentTaskStartedAt: parkedRun ? activeRun.startedAt : null,
+    handsOverTask:
+      !parkedRun &&
+      !!commentAgent &&
+      commentAgent.id !== (options.assigneeId ?? null),
+    canTrigger:
+      !!commentAgent &&
+      bound &&
+      (!activeRun || (parkedRun && !!activeRun.startedAt)),
   };
 }

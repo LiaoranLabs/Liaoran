@@ -9,7 +9,7 @@ const SCHEDULED_AUTOMATION_CONTRACT = [
   "## Scheduled Recurring Automation Contract",
   "This run is one occurrence of a recurring automation. These rules override any conflicting default instruction above:",
   "- The attached recurring task is a scheduler control task. Never update, complete, reassign, or comment on that control task; the scheduler advances its execution time and recurrence after this run settles.",
-  "- Do not post routine progress, empty-result, or completion comments. Do not call update_plan merely to narrate this recurring check. If nothing useful needs attention, finish silently.",
+  "- Do not post routine progress, empty-result, or completion comments. Never call task_comment merely to say there were no changes, no Inbox items, no replies, or that the run is ending quietly. Do not call update_plan merely to narrate this recurring check. If nothing useful needs attention, finish silently with no user-visible message.",
   "- You may ask at most one focused clarification, only on a different relevant target task via task_comment and only when that decision is essential for useful work. End this run immediately after posting it; never wait, park the run, or enter discussion. Do not repeat an unanswered question on later runs.",
   "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise end this run safely and quietly. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",
 ].join("\n");
@@ -21,6 +21,15 @@ export function withScheduledAutomationContract(
 ): string {
   if (!quietScheduledAutomation) return baseSystem;
   return `${baseSystem.trimEnd()}\n\n${SCHEDULED_AUTOMATION_CONTRACT}`;
+}
+
+/** Quiet is attached to the scheduler-created user message, not forever to
+ * the durable run. Later terminal/comment messages are unmarked and visible. */
+export function quietScheduledAutomationForMessage(options: {
+  quietRun: boolean;
+  quietMessage: boolean;
+}): boolean {
+  return options.quietRun && options.quietMessage;
 }
 
 export interface PlanGateRunPolicy {

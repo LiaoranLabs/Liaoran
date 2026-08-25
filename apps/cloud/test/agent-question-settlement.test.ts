@@ -290,23 +290,90 @@ describe("task_comment turn bookkeeping", () => {
       agentId: fixture.agentId,
       agentTaskId: fixture.agentTaskId,
       taskId: fixture.sourceTaskId,
+      blockedCommentTaskId: fixture.sourceTaskId,
       broadcast: async () => {},
       noteCommentIntent,
     } as unknown as ToolDeps);
 
-    await (
+    const result = await (
       tool.execute as (args: unknown, options: unknown) => Promise<unknown>
     )(
       { taskId: otherTask.id, text: "Which option do you want?" },
       { toolCallId: "other-task-question" },
     );
 
+    expect(result).toMatchObject({
+      ok: true,
+      data: { taskId: otherTask.id, text: "Which option do you want?" },
+    });
     expect(noteCommentIntent).toHaveBeenCalledWith({
       commentId: expect.any(String),
       taskId: otherTask.id,
       text: "Which option do you want?",
     });
+    await expect(
+      commentService.listComments(fixture.db, otherTask.id),
+    ).resolves.toEqual([
+      expect.objectContaining({ text: "Which option do you want?" }),
+    ]);
+    await expect(
+      commentService.listComments(fixture.db, fixture.sourceTaskId),
+    ).resolves.toEqual([]);
+    await expect(
+      taskService.getTask(fixture.db, otherTask.id),
+    ).resolves.toMatchObject({ agentLastRunId: fixture.agentTaskId });
+    await expect(
+      taskService.getTask(fixture.db, fixture.sourceTaskId),
+    ).resolves.toMatchObject({
+      agentLastRunId: null,
+      agentLastTouchedAt: null,
+    });
   });
+
+  it.each([false, true])(
+    "does not write quiet status comments to a recurring control task (explicit=%s)",
+    async (explicitTaskId) => {
+      const fixture = await createRunningTaskRun();
+      const noteCommentIntent = vi.fn();
+      const broadcast = vi.fn();
+      const tool = createTaskCommentTool({
+        db: fixture.db,
+        userId: fixture.userId,
+        agentId: fixture.agentId,
+        agentTaskId: fixture.agentTaskId,
+        taskId: fixture.sourceTaskId,
+        blockedCommentTaskId: fixture.sourceTaskId,
+        broadcast,
+        noteCommentIntent,
+      } as unknown as ToolDeps);
+
+      const result = await (
+        tool.execute as (args: unknown, options: unknown) => Promise<unknown>
+      )(
+        {
+          ...(explicitTaskId ? { taskId: fixture.sourceTaskId } : {}),
+          text: "无用户新活动、无收件箱、无回复。安静收尾。",
+        },
+        { toolCallId: "quiet-control-status" },
+      );
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "control_task_comment_blocked" },
+      });
+      expect(noteCommentIntent).not.toHaveBeenCalled();
+      expect(broadcast).not.toHaveBeenCalled();
+      await expect(
+        commentService.listComments(fixture.db, fixture.sourceTaskId),
+      ).resolves.toEqual([]);
+      await expect(
+        taskService.getTask(fixture.db, fixture.sourceTaskId),
+      ).resolves.toMatchObject({
+        agentLastRunId: null,
+        agentLastTouchedAt: null,
+      });
+    },
+  );
 
   it("waits for turn bookkeeping before returning the tool result", async () => {
     const fixture = await createRunningTaskRun();

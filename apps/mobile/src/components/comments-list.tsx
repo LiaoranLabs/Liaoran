@@ -1,4 +1,6 @@
 import {
+  composerHandOverName,
+  composerWakeRunOptions,
   formatLocalDate,
   resolveCommentComposerWake,
   type Task,
@@ -331,7 +333,13 @@ export function CommentComposerBar({ task }: { task: Task }) {
 
   // ONE wake decision for both platforms — see composer-wake.ts for
   // the server contract (steer vs parked vs fresh dispatch).
-  const { commentAgent, canTrigger } = resolveCommentComposerWake({
+  const {
+    commentAgent,
+    canTrigger,
+    handsOverTask,
+    resumeAgentTaskId,
+    resumeAgentTaskStartedAt,
+  } = resolveCommentComposerWake({
     agents,
     assigneeId: task.assigneeId,
     agentTasks,
@@ -348,8 +356,18 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const liveMention = findMentionedAgent(draft, runnableAgents);
   const mentionHandsOver =
     !!liveMention && liveMention.id !== commentAgent?.id;
-  const composerHint = mentionHandsOver
-    ? t("task.detail.composer.handOver").replace("{name}", liveMention.name)
+  const handOverDisplayName = composerHandOverName(
+    { canTrigger, handsOverTask },
+    {
+      mentionName: mentionHandsOver ? liveMention.name : null,
+      commentAgentName: commentAgentDisplayName,
+    },
+  );
+  const composerHint = handOverDisplayName
+    ? t("task.detail.composer.handOver").replace(
+        "{name}",
+        handOverDisplayName,
+      )
     : canTrigger
       ? t("task.detail.commentWakesAgent").replace(
           "{name}",
@@ -374,6 +392,12 @@ export function CommentComposerBar({ task }: { task: Task }) {
               agentId: commentAgent.id,
               taskId,
               triggerCommentId: comment.id,
+              triggerCommentText: trimmed,
+              ...composerWakeRunOptions({
+                resumeAgentTaskId,
+                resumeAgentTaskStartedAt,
+                handsOverTask,
+              }),
             },
             {
               onSuccess: (res) => openAgentTerminal(res.id),

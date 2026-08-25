@@ -1,5 +1,6 @@
 import type { AgentTaskStatus } from "@liaoran/shared";
 import type { BotConfig } from "@liaoran/shared";
+import type { AgentRunRequestBody } from "@liaoran/shared/agent/run-request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 
@@ -99,24 +100,13 @@ export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
+    // Body fields are the shared AgentRunRequestBody wire contract;
+    // undefined values drop out in JSON serialization.
     mutationFn: ({
       agentId,
-      taskId,
-      triggerCommentId,
-      mode,
-    }: {
-      agentId: string;
-      taskId: string;
-      triggerCommentId?: string;
-      /** "handover": the route claims the assignee server-side before
-       * queueing, so the ownership gate can't race the sync push. */
-      mode?: "handover";
-    }) =>
-      api.post<{ id: string }>(`/agents/${agentId}/run`, {
-        taskId,
-        ...(triggerCommentId ? { triggerCommentId } : {}),
-        ...(mode ? { mode } : {}),
-      }),
+      ...body
+    }: AgentRunRequestBody & { agentId: string }) =>
+      api.post<{ id: string }>(`/agents/${agentId}/run`, body),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });

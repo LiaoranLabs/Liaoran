@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   planGateRunPolicy,
+  quietScheduledAutomationForMessage,
   withScheduledAutomationContract,
 } from "../src/agent/scheduled-automation";
 import {
+  isQuietTaskAssistant,
   isQuietScheduledAutomation,
+  shouldUseQuietTaskAssistantLifecycle,
   TASK_ASSISTANT_MODE_MARKER,
+  workLoopTaskId,
 } from "../src/lib/task-automation-mode";
+import { deriveStableEntityId } from "../src/lib/stable-entity-id";
 
 describe("scheduled automation lifecycle contract", () => {
   it("opts only explicitly marked recurring assistants into quiet mode", () => {
@@ -31,6 +36,76 @@ describe("scheduled automation lifecycle contract", () => {
     ).toBe(false);
   });
 
+  it("keeps the built-in coordinator quiet after its editable marker is removed", async () => {
+    const agentId = crypto.randomUUID();
+    const taskId = await deriveStableEntityId(
+      "onboarding-work-loop",
+      agentId,
+    );
+
+    await expect(
+      isQuietTaskAssistant({
+        id: taskId,
+        assigneeId: agentId,
+        description: "User-edited instructions without an internal marker",
+        recurrence: { rule: "daily" },
+      }),
+    ).resolves.toBe(true);
+    await expect(
+      isQuietTaskAssistant({
+        id: crypto.randomUUID(),
+        assigneeId: agentId,
+        description: "Ordinary recurring task",
+        recurrence: { rule: "daily" },
+      }),
+    ).resolves.toBe(false);
+  });
+
+  it("keeps Run Now quiet for the stable coordinator but makes replies interactive", async () => {
+    const assigneeId = crypto.randomUUID();
+    const task = {
+      id: await workLoopTaskId(assigneeId),
+      assigneeId,
+      description: "User-edited instructions without an internal marker",
+      recurrence: { rule: "daily" },
+    };
+
+    await expect(
+      shouldUseQuietTaskAssistantLifecycle(task),
+    ).resolves.toBe(true);
+    await expect(
+      shouldUseQuietTaskAssistantLifecycle(task, {
+        triggerCommentId: crypto.randomUUID(),
+      }),
+    ).resolves.toBe(false);
+    await expect(
+      shouldUseQuietTaskAssistantLifecycle(task, {
+        resumeAgentTaskId: crypto.randomUUID(),
+      }),
+    ).resolves.toBe(false);
+  });
+
+  it("marks only the dispatch-created message as quiet", () => {
+    expect(
+      quietScheduledAutomationForMessage({
+        quietRun: true,
+        quietMessage: true,
+      }),
+    ).toBe(true);
+    expect(
+      quietScheduledAutomationForMessage({
+        quietRun: true,
+        quietMessage: false,
+      }),
+    ).toBe(false);
+    expect(
+      quietScheduledAutomationForMessage({
+        quietRun: false,
+        quietMessage: true,
+      }),
+    ).toBe(false);
+  });
+
   it("does not alter ordinary agent system prompts", () => {
     expect(withScheduledAutomationContract("Base prompt", false)).toBe(
       "Base prompt",
@@ -46,6 +121,8 @@ describe("scheduled automation lifecycle contract", () => {
     );
     expect(system).toContain("Do not call update_plan");
     expect(system).toContain("finish silently");
+    expect(system).toContain("Never call task_comment merely to say");
+    expect(system).toContain("no user-visible message");
     expect(system).toContain("at most one focused clarification");
     expect(system).toContain("never wait, park the run, or enter discussion");
   });

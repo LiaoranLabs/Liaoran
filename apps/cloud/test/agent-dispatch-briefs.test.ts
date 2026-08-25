@@ -17,6 +17,8 @@ describe("scheduled agent dispatch briefs", () => {
 
     expect(brief).toContain("task_comment");
     expect(brief).toMatch(/recurr|schedule/i);
+    expect(brief).toContain("do not call task_comment");
+    expect(brief).toContain("no user-visible message");
     expect(brief).not.toContain("mark it done via task_update");
   });
 

@@ -30,7 +30,10 @@ import {
 import * as schema from "../db/user/schema";
 import { responseLanguageMarker } from "../lib/agent-language";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
-import { TASK_ASSISTANT_MODE_MARKER } from "../lib/task-automation-mode";
+import {
+  TASK_ASSISTANT_MODE_MARKER,
+  workLoopTaskId,
+} from "../lib/task-automation-mode";
 import { listAgents } from "./agent";
 
 import {
@@ -76,7 +79,9 @@ export async function seedOnboardingTasks(
   // onConflictDoNothing below closes the race between that check and insert.
   const [guideId, dutyId, ...checklistIds] = await Promise.all([
     deriveStableEntityId("onboarding-guide", defaultAgent.id),
-    deriveStableEntityId("onboarding-work-loop", defaultAgent.id),
+    // The shared helper owns the seed — isQuietTaskAssistant's identity
+    // fallback matches this row by the same derivation.
+    workLoopTaskId(defaultAgent.id),
     ...GUIDE_STEP_KEYS.map((_, index) =>
       deriveStableEntityId(
         "onboarding-guide-step",

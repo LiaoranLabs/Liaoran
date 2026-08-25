@@ -234,6 +234,13 @@ export async function listTasksForCard(
             eq(schema.agentTasks.status, status),
           )
         : eq(schema.agentTasks.taskId, taskId),
+    )
+    .orderBy(
+      sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
+      desc(
+        sql`coalesce(${schema.agentTasks.startedAt}, ${schema.agentTasks.createdAt})`,
+      ),
+      desc(schema.agentTasks.createdAt),
     );
   return rows;
 }

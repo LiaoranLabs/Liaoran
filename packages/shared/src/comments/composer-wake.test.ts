@@ -9,6 +9,16 @@ const AGENTS = [
   { id: "unbound", botConfig: { persona: "bare" } },
 ];
 
+function run(status: string, agentId = "a1", kind = "task") {
+  return {
+    id: `run-${agentId}`,
+    agentId,
+    startedAt: "2026-08-25T00:00:00.000Z",
+    status,
+    kind,
+  };
+}
+
 describe("resolveCommentComposerWake", () => {
   it("wakes the bound assignee when no run is active", () => {
     const wake = resolveCommentComposerWake({
@@ -19,6 +29,8 @@ describe("resolveCommentComposerWake", () => {
     assert.equal(wake.commentAgent?.id, "a1");
     assert.equal(wake.canTrigger, true);
     assert.equal(wake.parkedRun, false);
+    assert.equal(wake.resumeAgentTaskId, null);
+    assert.equal(wake.handsOverTask, false);
   });
 
   it("falls back to the Liaoran persona on unassigned tasks", () => {
@@ -29,6 +41,7 @@ describe("resolveCommentComposerWake", () => {
     });
     assert.equal(wake.commentAgent?.id, "liao");
     assert.equal(wake.canTrigger, true);
+    assert.equal(wake.handsOverTask, true);
   });
 
   it("does not double-dispatch over a pending/running run", () => {
@@ -36,7 +49,7 @@ describe("resolveCommentComposerWake", () => {
       const wake = resolveCommentComposerWake({
         agents: AGENTS,
         assigneeId: "a1",
-        agentTasks: [{ status, kind: "task" }],
+        agentTasks: [run(status)],
       });
       assert.equal(wake.canTrigger, false, status);
     }
@@ -46,9 +59,26 @@ describe("resolveCommentComposerWake", () => {
     const wake = resolveCommentComposerWake({
       agents: AGENTS,
       assigneeId: "a1",
-      agentTasks: [{ status: "discussion", kind: "task" }],
+      agentTasks: [run("discussion")],
     });
     assert.equal(wake.parkedRun, true);
+    assert.equal(wake.canTrigger, true);
+    assert.equal(wake.resumeAgentTaskId, "run-a1");
+    assert.equal(
+      wake.resumeAgentTaskStartedAt,
+      "2026-08-25T00:00:00.000Z",
+    );
+    assert.equal(wake.handsOverTask, false);
+  });
+
+  it("resumes the agent that asked even when ownership changed", () => {
+    const wake = resolveCommentComposerWake({
+      agents: AGENTS,
+      assigneeId: "liao",
+      agentTasks: [run("discussion", "a1")],
+    });
+    assert.equal(wake.commentAgent?.id, "a1");
+    assert.equal(wake.resumeAgentTaskId, "run-a1");
     assert.equal(wake.canTrigger, true);
   });
 
@@ -56,7 +86,7 @@ describe("resolveCommentComposerWake", () => {
     const wake = resolveCommentComposerWake({
       agents: AGENTS,
       assigneeId: "a1",
-      agentTasks: [{ status: "discussion", kind: "chat" }],
+      agentTasks: [run("discussion", "a1", "chat")],
     });
     assert.equal(wake.parkedRun, false);
     assert.equal(wake.canTrigger, false);

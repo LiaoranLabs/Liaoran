@@ -52,6 +52,12 @@ export function createTaskCommentTool(deps: ToolDeps) {
           "Task ID required. This run has no current task; pass taskId explicitly.",
         );
       }
+      if (taskId === deps.blockedCommentTaskId) {
+        return toolErr(
+          "control_task_comment_blocked",
+          "Do not comment on the recurring control task. Put a genuinely useful result on its relevant target task, or finish silently when there is nothing to report.",
+        );
+      }
 
       const commentId = await deriveStableEntityId(
         "agent-comment",

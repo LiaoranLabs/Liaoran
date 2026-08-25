@@ -125,6 +125,99 @@ describe("superseding run lifecycle", () => {
     expect(row?.status).toBe("pending");
   });
 
+  it("resumes the exact parked question after task ownership changes", async () => {
+    const db = await createUserDb();
+    const askingAgent = await insertAgent(db, "Asking agent");
+    const newOwner = await insertAgent(db, "New owner");
+    const task = await taskService.createTask(db, {
+      title: "Whose answer?",
+      assigneeId: askingAgent,
+    });
+    const parked = await insertParkedRun(db, {
+      taskId: task.id,
+      agentId: askingAgent,
+      kind: "task",
+      status: "discussion",
+    });
+    await taskService.updateTask(db, task.id, { assigneeId: newOwner });
+    await taskService.createTask(db, {
+      title: "Unfinished child",
+      parentTaskId: task.id,
+    });
+    const replyCommentId = crypto.randomUUID();
+
+    const result = await queueAgentTaskForTask(db, {
+      taskId: task.id,
+      agentId: askingAgent,
+      triggerCommentId: replyCommentId,
+      resumeAgentTaskId: parked,
+      resumeAgentTaskStartedAt: "2026-07-18T00:00:00.000Z",
+    });
+    expect(result).toEqual({ ok: true, taskId: parked });
+
+    const [run] = await db
+      .select({
+        status: userSchema.agentTasks.status,
+        triggerCommentId: userSchema.agentTasks.triggerCommentId,
+      })
+      .from(userSchema.agentTasks)
+      .where(eq(userSchema.agentTasks.id, parked));
+    expect(run?.status).toBe("pending");
+    expect(run?.triggerCommentId).toBe(replyCommentId);
+
+    const [storedTask] = await db
+      .select({ assigneeId: userSchema.tasks.assigneeId })
+      .from(userSchema.tasks)
+      .where(eq(userSchema.tasks.id, task.id));
+    expect(storedTask?.assigneeId).toBe(newOwner);
+  });
+
+  it("does not bypass ownership without an exact parked continuation", async () => {
+    const db = await createUserDb();
+    const askingAgent = await insertAgent(db, "Asking agent");
+    const task = await taskService.createTask(db, { title: "Mine" });
+
+    const result = await queueAgentTaskForTask(db, {
+      taskId: task.id,
+      agentId: askingAgent,
+      triggerCommentId: crypto.randomUUID(),
+      resumeAgentTaskId: crypto.randomUUID(),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("task_not_discussable");
+  });
+
+  it("rejects a stale generation token for a later discussion turn", async () => {
+    const db = await createUserDb();
+    const askingAgent = await insertAgent(db, "Asking agent");
+    const task = await taskService.createTask(db, {
+      title: "Which turn?",
+      assigneeId: askingAgent,
+    });
+    const parked = await insertParkedRun(db, {
+      taskId: task.id,
+      agentId: askingAgent,
+      kind: "task",
+      status: "discussion",
+    });
+
+    const result = await queueAgentTaskForTask(db, {
+      taskId: task.id,
+      agentId: askingAgent,
+      triggerCommentId: crypto.randomUUID(),
+      resumeAgentTaskId: parked,
+      resumeAgentTaskStartedAt: "2026-07-17T00:00:00.000Z",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("task_not_discussable");
+
+    const [run] = await db
+      .select({ status: userSchema.agentTasks.status })
+      .from(userSchema.agentTasks)
+      .where(eq(userSchema.agentTasks.id, parked));
+    expect(run?.status).toBe("discussion");
+  });
+
   it("still declines while a run is genuinely pending or running", async () => {
     const db = await createUserDb();
     const liaoran = await insertAgent(db, "Liaoran");

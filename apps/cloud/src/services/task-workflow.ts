@@ -9,7 +9,16 @@
  * module only manages agent_task rows + status transitions.
  */
 
-import { and, desc, eq, inArray, lt, ne, or } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  lt,
+  ne,
+  notExists,
+  or,
+} from "drizzle-orm";
 import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
 import { updateTask } from "./task";
@@ -51,6 +60,7 @@ type ActiveAgentTaskRow = {
   id: string;
   taskId: string | null;
   agentId: string;
+  triggerCommentId: string | null;
   status: string;
 };
 
@@ -169,6 +179,7 @@ export async function listActiveTasksForTask(
       id: schema.agentTasks.id,
       taskId: schema.agentTasks.taskId,
       agentId: schema.agentTasks.agentId,
+      triggerCommentId: schema.agentTasks.triggerCommentId,
       status: schema.agentTasks.status,
     })
     .from(schema.agentTasks)
@@ -282,15 +293,58 @@ export async function queueAgentTaskForTask(
     agentId: string;
     triggerCommentId?: string | null;
     resumeFromTaskId?: string | null;
+    /** Exact discussion row to continue after its user replies. */
+    resumeAgentTaskId?: string | null;
+    /** startedAt generation token for the selected discussion turn. */
+    resumeAgentTaskStartedAt?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
   const kind = "task";
-  const [task] = await db
-    .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
-    .from(schema.tasks)
-    .where(eq(schema.tasks.id, params.taskId))
-    .limit(1);
+  // The task row and the parked-row verification are independent reads.
+  const [taskRows, parkedRows] = await Promise.all([
+    db
+      .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, params.taskId))
+      .limit(1),
+    params.resumeAgentTaskId
+      ? db
+          .select({
+            id: schema.agentTasks.id,
+            taskId: schema.agentTasks.taskId,
+            agentId: schema.agentTasks.agentId,
+            kind: schema.agentTasks.kind,
+            status: schema.agentTasks.status,
+            startedAt: schema.agentTasks.startedAt,
+          })
+          .from(schema.agentTasks)
+          .where(eq(schema.agentTasks.id, params.resumeAgentTaskId))
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
+  const [task] = taskRows;
   if (!task) return fail("task_not_found", `Task not found: ${params.taskId}`);
+
+  let parkedContinuationId: string | null = null;
+  if (params.resumeAgentTaskId) {
+    const [parked] = parkedRows;
+    if (
+      !params.triggerCommentId ||
+      !params.resumeAgentTaskStartedAt ||
+      !parked ||
+      parked.taskId !== params.taskId ||
+      parked.agentId !== params.agentId ||
+      parked.kind !== kind ||
+      parked.status !== "discussion" ||
+      parked.startedAt !== params.resumeAgentTaskStartedAt
+    ) {
+      return fail(
+        "task_not_discussable",
+        "Agent task is not waiting for a reply on this task.",
+      );
+    }
+    parkedContinuationId = parked.id;
+  }
 
   // Sweep stale pending agent-tasks for this task — any pending agent-task
   // whose agent is no longer the task's assignee can never be claimed
@@ -311,6 +365,65 @@ export async function queueAgentTaskForTask(
           ne(schema.agentTasks.agentId, task.assigneeId),
         ),
       );
+  }
+
+  const now = new Date().toISOString();
+  // One reset shape for both "resume the parked row" and "recycle a
+  // terminal row" below. resumeFromTaskId was for cross-row transcript
+  // replay — same-row reuse makes it dead weight; clear it so a future
+  // run-driver doesn't double-replay.
+  const pendingReset = {
+    status: "pending",
+    triggerCommentId: params.triggerCommentId ?? null,
+    resumeFromTaskId: null,
+    startedAt: now,
+    completedAt: null,
+    error: null,
+  } as const;
+
+  if (parkedContinuationId) {
+    // The resume path needs only the runnable-agent gate: the assignee
+    // and sub-task gates deliberately don't apply to a continuation,
+    // and the active-run check lives in the guarded UPDATE below —
+    // it's re-run only to classify a miss.
+    const agentFailure = await requireRunnableAgent(db, params.agentId);
+    if (agentFailure) return agentFailure;
+
+    const conflictingActiveRun = db
+      .select({ id: schema.agentTasks.id })
+      .from(schema.agentTasks)
+      .where(
+        and(
+          eq(schema.agentTasks.taskId, params.taskId),
+          inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
+          ne(schema.agentTasks.id, parkedContinuationId),
+        ),
+      );
+    const [resumed] = await db
+      .update(schema.agentTasks)
+      .set(pendingReset)
+      .where(
+        and(
+          eq(schema.agentTasks.id, parkedContinuationId),
+          eq(schema.agentTasks.status, "discussion"),
+          eq(
+            schema.agentTasks.startedAt,
+            params.resumeAgentTaskStartedAt ?? "",
+          ),
+          notExists(conflictingActiveRun),
+        ),
+      )
+      .returning({ id: schema.agentTasks.id });
+    if (!resumed) {
+      return (
+        (await failIfTaskHasActiveTask(db, params.taskId)) ??
+        fail(
+          "task_not_discussable",
+          "Agent task is no longer waiting for a reply.",
+        )
+      );
+    }
+    return { ok: true, taskId: resumed.id };
   }
 
   const evaluation = await evaluateQueueGates(db, {
@@ -347,21 +460,10 @@ export async function queueAgentTaskForTask(
     .orderBy(desc(schema.agentTasks.createdAt))
     .limit(1);
 
-  const now = new Date().toISOString();
   if (existing) {
     await db
       .update(schema.agentTasks)
-      .set({
-        status: "pending",
-        triggerCommentId: params.triggerCommentId ?? null,
-        // resumeFromTaskId was for cross-row transcript replay — same
-        // row reuse makes it dead weight. Clear it so a future
-        // run-driver doesn't double-replay.
-        resumeFromTaskId: null,
-        startedAt: now,
-        completedAt: null,
-        error: null,
-      })
+      .set(pendingReset)
       .where(eq(schema.agentTasks.id, existing.id));
     return { ok: true, taskId: existing.id };
   }
@@ -383,7 +485,6 @@ export async function queueAgentTaskForTask(
   if (!agentTask) {
     return fail("task_not_found", "Failed to create agent task.");
   }
-
   // Dispatch is handled by the run-driver layer (rewriting).
   return { ok: true, taskId: agentTask.id };
 }

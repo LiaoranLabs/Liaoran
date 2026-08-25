@@ -1,5 +1,7 @@
 import {
   AGENT_TASK_STATUS_LABEL_KEYS,
+  composerHandOverName,
+  composerWakeRunOptions,
   findActiveAgentRun,
   formatLocalDateTime,
   resolveCommentComposerWake,
@@ -729,7 +731,13 @@ function TaskCommentsThread({ task }: { task: Task }) {
   // the server contract (steer vs parked vs fresh dispatch). Includes
   // the Liaoran-persona fallback on unassigned tasks, which web
   // previously lacked.
-  const { commentAgent, canTrigger } = resolveCommentComposerWake({
+  const {
+    commentAgent,
+    canTrigger,
+    handsOverTask,
+    resumeAgentTaskId,
+    resumeAgentTaskStartedAt,
+  } = resolveCommentComposerWake({
     agents,
     assigneeId: task.assigneeId,
     agentTasks,
@@ -772,8 +780,17 @@ function TaskCommentsThread({ task }: { task: Task }) {
   );
   const handOverMention =
     liveMention && liveMention.id !== commentAgent?.id ? liveMention : null;
-  const composerHint = handOverMention
-    ? interp(t("task.detail.composer.handOver"), { name: handOverMention.name })
+  const handOverDisplayName = composerHandOverName(
+    { canTrigger, handsOverTask },
+    {
+      mentionName: handOverMention?.name ?? null,
+      commentAgentName: commentAgentDisplayName,
+    },
+  );
+  const composerHint = handOverDisplayName
+    ? interp(t("task.detail.composer.handOver"), {
+        name: handOverDisplayName,
+      })
     : canTrigger
       ? interp(t("task.detail.commentWakesAgent"), {
           name: commentAgentDisplayName,
@@ -789,18 +806,22 @@ function TaskCommentsThread({ task }: { task: Task }) {
         onSuccess: (comment) => {
           setText("");
           if (handOverMention) return;
-          // Auto-dispatch the assigned agent on every human comment
-          // when the task is idle. This is the documented GTD wake-up
-          // path: leaving a note on an agent-owned task means "look
-          // at this." Agent-authored comments come through
-          // task_comment with userId=agentId and bypass this hook
-          // entirely, so there's no self-trigger loop.
+          // A parked question resumes its exact conversation. An
+          // explicitly advertised fallback hand-over claims the selected
+          // agent server-side first. Agent-authored comments bypass this
+          // hook entirely.
           if (canTrigger && commentAgent) {
             runAgent.mutate(
               {
                 agentId: commentAgent.id,
                 taskId,
                 triggerCommentId: comment.id,
+                triggerCommentText: trimmed,
+                ...composerWakeRunOptions({
+                  resumeAgentTaskId,
+                  resumeAgentTaskStartedAt,
+                  handsOverTask,
+                }),
               },
               {
                 onSuccess: (res) => {
