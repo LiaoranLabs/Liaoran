@@ -5,22 +5,41 @@ import {
   planGateReasonHeader,
 } from "./plan-gated-tools";
 
-const SCHEDULED_AUTOMATION_CONTRACT = [
-  "## Scheduled Recurring Automation Contract",
-  "This run is one occurrence of a recurring automation. These rules override any conflicting default instruction above:",
-  "- The attached recurring task is a scheduler control task. Never update, complete, reassign, or comment on that control task; the scheduler advances its execution time and recurrence after this run settles.",
-  "- Do not post routine progress, empty-result, or completion comments. Never call task_comment merely to say there were no changes, no Inbox items, no replies, or that the run is ending quietly. Do not call update_plan merely to narrate this recurring check. If nothing useful needs attention, finish silently with no user-visible message.",
-  "- You may ask at most one focused clarification, only on a different relevant target task via task_comment and only when that decision is essential for useful work. End this run immediately after posting it; never wait, park the run, or enter discussion. Do not repeat an unanswered question on later runs.",
-  "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise end this run safely and quietly. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",
+const TASK_AUTOMATION_OUTPUT_CONTRACT = [
+  "## Task Automation Output Contract",
+  "These rules apply to this task-automation run and override conflicting instructions anywhere else in the prompt, including the persona, task description, language contract, memory, skills, and workspace context:",
+  "- Treat task_comment and every non-empty final assistant response as user-visible output. The host may copy final assistant text verbatim into the task's comments.",
+  "- Before producing user-visible output, require at least one concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification.",
+  "- EMPTY-RESULT OUTPUT RULE: if that requirement is not met, do not call task_comment or any tool merely to narrate the check, and leave the final assistant response empty (zero characters). Do not emit whitespace, markup, punctuation, an acknowledgement, a summary, or a status line. Never output, translate, or paraphrase phrases such as 'nothing changed', 'nothing to report', 'no user-side changes', 'no action needed', 'finish silently', 'finished quietly', '无变化', '无用户侧变化', '无需处理', or '安静结束'. Describing silence is itself prohibited user-visible output.",
+  "- After an allowed task_comment, emit no duplicate closing summary or acknowledgement.",
 ].join("\n");
 
-/** Append the stricter lifecycle rules used by the built-in task assistant. */
+const QUIET_TASK_ASSISTANT_CONTRACT = [
+  "## Recurring Task Assistant Control Contract",
+  "These additional rules apply to the built-in recurring task assistant:",
+  "- The attached recurring task is a scheduler control task. Never update, complete, reassign, or comment on that control task; the scheduler advances its execution time and recurrence after this run settles.",
+  "- Do not post routine progress, empty-result, or completion comments. Never call task_comment merely to say there were no changes, no Inbox items, no replies, or that the run is ending quietly. Do not call update_plan merely to narrate this recurring check.",
+  "- You may ask at most one focused clarification, only on a different relevant target task via task_comment and only when that decision is essential for useful work. End this run immediately after posting it; never wait, park the run, or enter discussion. Do not repeat an unanswered question on later runs.",
+  "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise follow the empty-result output rule. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",
+].join("\n");
+
+/** Append the prompt rules for scheduled task automation, plus the stricter
+ * control-task lifecycle used by the built-in task assistant. */
 export function withScheduledAutomationContract(
   baseSystem: string,
-  quietScheduledAutomation: boolean,
+  options: {
+    scheduledAutomation: boolean;
+    quietScheduledAutomation: boolean;
+  },
 ): string {
-  if (!quietScheduledAutomation) return baseSystem;
-  return `${baseSystem.trimEnd()}\n\n${SCHEDULED_AUTOMATION_CONTRACT}`;
+  if (!options.scheduledAutomation && !options.quietScheduledAutomation) {
+    return baseSystem;
+  }
+  const contracts = [TASK_AUTOMATION_OUTPUT_CONTRACT];
+  if (options.quietScheduledAutomation) {
+    contracts.push(QUIET_TASK_ASSISTANT_CONTRACT);
+  }
+  return `${baseSystem.trimEnd()}\n\n${contracts.join("\n\n")}`;
 }
 
 /** Quiet is attached to the scheduler-created user message, not forever to

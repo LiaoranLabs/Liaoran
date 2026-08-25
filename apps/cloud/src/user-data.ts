@@ -1392,6 +1392,7 @@ export class UserData extends DurableObject<Env> {
         taskId: params.taskId,
         triggerCommentId: null,
         brief: params.brief,
+        scheduledAutomation: true,
         quietScheduledAutomation: params.quietScheduledAutomation,
         responseLanguage: params.responseLanguage,
       });

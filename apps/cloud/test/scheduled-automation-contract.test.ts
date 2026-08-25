@@ -107,22 +107,41 @@ describe("scheduled automation lifecycle contract", () => {
   });
 
   it("does not alter ordinary agent system prompts", () => {
-    expect(withScheduledAutomationContract("Base prompt", false)).toBe(
-      "Base prompt",
-    );
+    expect(
+      withScheduledAutomationContract("Base prompt", {
+        scheduledAutomation: false,
+        quietScheduledAutomation: false,
+      }),
+    ).toBe("Base prompt");
+  });
+
+  it("requires an empty response from every no-result scheduled automation", () => {
+    const system = withScheduledAutomationContract("Base prompt", {
+      scheduledAutomation: true,
+      quietScheduledAutomation: false,
+    });
+
+    expect(system).toContain("Task Automation Output Contract");
+    expect(system).toContain("every non-empty final assistant response");
+    expect(system).toContain("empty (zero characters)");
+    expect(system).toContain("安静结束");
+    expect(system).not.toContain("scheduler control task");
   });
 
   it("protects the recurring control task and requires a quiet settle", () => {
-    const system = withScheduledAutomationContract("Base prompt", true);
+    const system = withScheduledAutomationContract("Base prompt", {
+      scheduledAutomation: true,
+      quietScheduledAutomation: true,
+    });
 
-    expect(system).toContain("override any conflicting default instruction");
+    expect(system).toContain("override conflicting instructions anywhere");
     expect(system).toContain(
       "Never update, complete, reassign, or comment on that control task",
     );
     expect(system).toContain("Do not call update_plan");
-    expect(system).toContain("finish silently");
+    expect(system).toContain("Describing silence is itself prohibited");
     expect(system).toContain("Never call task_comment merely to say");
-    expect(system).toContain("no user-visible message");
+    expect(system).toContain("empty (zero characters)");
     expect(system).toContain("at most one focused clarification");
     expect(system).toContain("never wait, park the run, or enter discussion");
   });

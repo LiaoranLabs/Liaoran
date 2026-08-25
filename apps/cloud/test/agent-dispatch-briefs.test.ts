@@ -18,7 +18,7 @@ describe("scheduled agent dispatch briefs", () => {
     expect(brief).toContain("task_comment");
     expect(brief).toMatch(/recurr|schedule/i);
     expect(brief).toContain("do not call task_comment");
-    expect(brief).toContain("no user-visible message");
+    expect(brief).toContain("exactly zero final assistant-text characters");
     expect(brief).not.toContain("mark it done via task_update");
   });
 
@@ -33,6 +33,8 @@ describe("scheduled agent dispatch briefs", () => {
 
     expect(brief).toContain("Scheduled recurring run");
     expect(brief).toContain("scheduler advances");
+    expect(brief).toContain("exactly zero final assistant-text characters");
+    expect(brief).toContain("do not call task_comment");
     expect(brief).not.toContain("finish quietly");
   });
 
@@ -45,5 +47,7 @@ describe("scheduled agent dispatch briefs", () => {
     });
 
     expect(brief).toContain("mark it done via task_update");
+    expect(brief).toContain("exactly zero final assistant-text characters");
+    expect(brief).toContain("do not call task_comment");
   });
 });

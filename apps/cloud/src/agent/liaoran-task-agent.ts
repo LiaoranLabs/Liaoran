@@ -143,6 +143,9 @@ export interface TaskMeta {
   kind: string;
   /** Single user message that bootstraps the turn. */
   brief: string;
+  /** Automatically triggered due-time task automation. Enables the common
+   * no-value/no-output prompt contract without changing settlement. */
+  scheduledAutomation?: boolean;
   /** Built-in recurring task assistant. Its control-task completion is
    * bookkeeping, so only explicit target writes/comments surface. */
   quietScheduledAutomation?: boolean;
@@ -997,7 +1000,10 @@ export class LiaoranTaskAgent extends Think<Env> {
     const baseSystem = withScheduledAutomationContract(
       meta.systemPrompt ??
         "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.",
-      this.turnQuietScheduledAutomation,
+      {
+        scheduledAutomation: meta.scheduledAutomation === true,
+        quietScheduledAutomation: this.turnQuietScheduledAutomation,
+      },
     );
     const responseLanguage = resolveResponseLanguage({
       responseLanguage: meta.responseLanguage,
