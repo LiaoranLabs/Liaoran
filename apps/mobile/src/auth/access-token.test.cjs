@@ -27,8 +27,8 @@ function loadAccessToken({ fetch, tokens } = {}) {
       if (request === "../lib/env") {
         return { CLOUD_URL: "https://liaoran.com" };
       }
-      if (request === "../lib/i18n") {
-        return { getStoredLocale: async () => "zh-CN" };
+      if (request === "../lib/locale-preference") {
+        return { getStoredLocalePreference: async () => "zh-CN" };
       }
       if (request === "../api/request-gate") {
         const controller = new AbortController();

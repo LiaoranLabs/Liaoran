@@ -1,4 +1,6 @@
-export const RESPONSE_LANGUAGE_HEADER = "x-liaoran-locale";
+import { LOCALE_HEADER, type Locale } from "@liaoran/shared/locales";
+
+export const RESPONSE_LANGUAGE_HEADER = LOCALE_HEADER;
 const RESPONSE_LANGUAGE_MARKER =
   /<!--\s*liaoran:response-language=([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\s*-->/i;
 
@@ -31,12 +33,6 @@ export function normalizeResponseLanguage(
   }
   if (lower.includes("english") || lower === "en") return "English";
   return raw;
-}
-
-export function responseLanguageFromHeaders(headers: Headers): string | undefined {
-  return (
-    normalizeResponseLanguage(headers.get(RESPONSE_LANGUAGE_HEADER)) ?? undefined
-  );
 }
 
 function collectText(value: unknown): string[] {
@@ -107,18 +103,42 @@ export function inferResponseLanguageFromText(
 }
 
 export function resolveResponseLanguage({
+  preferredLocale,
   responseLanguage,
   messages,
   fallbackText,
 }: {
+  preferredLocale?: Locale | null;
   responseLanguage?: string | null;
   messages?: readonly unknown[];
   fallbackText?: string | null;
 }): string {
+  const preferred = normalizeResponseLanguage(preferredLocale);
+  if (preferred) return preferred;
   const explicit = normalizeResponseLanguage(responseLanguage);
   if (explicit) return explicit;
   return inferResponseLanguageFromText(
     latestUserTextFromMessages(messages) ?? fallbackText,
+  );
+}
+
+/** Decide whether the durable account preference is newer/more authoritative
+ * than a request-language snapshot stored on the run. Scheduled work has no
+ * live request, so a valid account preference always wins there. */
+export function shouldUseStoredLanguagePreference({
+  preferenceUpdatedAt,
+  responseLanguage,
+  responseLanguageObservedAt,
+}: {
+  preferenceUpdatedAt: string;
+  responseLanguage?: string | null;
+  responseLanguageObservedAt: number;
+}): boolean {
+  if (!responseLanguage) return true;
+  const preferenceTime = new Date(preferenceUpdatedAt).getTime();
+  return (
+    !Number.isFinite(preferenceTime) ||
+    preferenceTime >= responseLanguageObservedAt
   );
 }
 

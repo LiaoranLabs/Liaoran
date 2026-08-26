@@ -1,29 +1,14 @@
 import { createHttpClient, type HttpClient } from "@liaoran/shared/http";
-import { getPreferredLocale, isLocale } from "@liaoran/shared/locales";
 import { refreshAccessToken } from "../auth/access-token";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
-import * as SecureStore from "../lib/secure-storage";
+import { getStoredLocalePreference } from "../lib/locale-preference";
 import {
   pauseApiRequests,
   runApiRequest,
   waitForApiRequestsResumed,
   type ApiRequestPauseLease,
 } from "./request-gate";
-
-const LOCALE_STORAGE_KEY = "liaoran-mobile-locale";
-
-async function getRequestLocale(): Promise<string> {
-  const stored = await SecureStore.getItemAsync(LOCALE_STORAGE_KEY).catch(
-    () => null,
-  );
-  if (stored && isLocale(stored)) return stored;
-  try {
-    return getPreferredLocale(Intl.DateTimeFormat().resolvedOptions().locale);
-  } catch {
-    return "en";
-  }
-}
 
 // baseUrl includes /api so callers use root-relative paths
 // (`/tasks`, `/users/me`) matching apps/web's convention and the
@@ -39,7 +24,7 @@ function createRawApi(
     requestInterceptor: async (init) => {
       const [accessToken, locale] = await Promise.all([
         tokens.getAccessToken(),
-        getRequestLocale(),
+        getStoredLocalePreference(),
       ]);
       return {
         ...init,

@@ -74,7 +74,9 @@ import { persistBlockedAiTurn } from "./billing-block";
 import {
   buildAgentSystemPrompt,
   latestUserTextFromMessages,
+  normalizeResponseLanguage,
   resolveResponseLanguage,
+  shouldUseStoredLanguagePreference,
 } from "../lib/agent-language";
 import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
 import {
@@ -95,6 +97,7 @@ import {
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
+  taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
 } from "./scheduled-automation";
 import { serverConfiguredModel } from "../lib/ai-providers";
@@ -119,6 +122,7 @@ import * as projectService from "../services/project";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
+import { getUserLanguagePreference } from "../services/user-language-preference";
 import type { UserWorkspace } from "./user-workspace";
 import type { SkillSource } from "agents/skills";
 import {
@@ -153,12 +157,18 @@ export interface TaskMeta {
   model: string;
   systemPrompt?: string;
   responseLanguage?: string;
+  /** Server timestamp for the request locale snapshot. Distinct from
+   * startedAt because validation/queueing can happen between the two. */
+  responseLanguageObservedAt?: number;
   startedAt: number;
 }
 
 const META_KEY = "meta";
 const TURN_POSTED_COMMENTS_KEY = "turn-posted-comments";
-const QUIET_TURN_PREFIX = "quiet-turn:";
+/** Marks the dispatch-created user message. Scheduled-output and quiet
+ * behavior belong only to that message's turn; the flags themselves
+ * live in TaskMeta, so one marker serves both. */
+const DISPATCH_TURN_PREFIX = "dispatch-turn:";
 
 interface TurnPostedCommentsState {
   agentTaskId: string;
@@ -381,6 +391,9 @@ export class LiaoranTaskAgent extends Think<Env> {
   /** Quiet is a turn-level policy: the dispatch-created turn is silent,
    * while any later user-authored message in the durable run is interactive. */
   private turnQuietScheduledAutomation = false;
+  /** Common scheduled-output policy is also scoped to its dispatch message;
+   * later user-authored turns must keep ordinary interactive behavior. */
+  private turnScheduledAutomation = false;
 
   /** In quiet turns, task_comment on the control task is hard-blocked
    * at the tool level (for this run and its sub-agents alike). */
@@ -388,6 +401,18 @@ export class LiaoranTaskAgent extends Think<Env> {
     return this.turnQuietScheduledAutomation
       ? (meta.taskId ?? undefined)
       : undefined;
+  }
+
+  /** Clear per-message automation markers only after a durable terminal or
+   * parked transition. Keeping them through failures lets recovery replay the
+   * same message with the same output policy. */
+  private clearTurnAutomationMarkers(): void {
+    if (!this.turnUserMessageId) return;
+    this.ctx.waitUntil(
+      this.ctx.storage
+        .delete(`${DISPATCH_TURN_PREFIX}${this.turnUserMessageId}`)
+        .catch(() => {}),
+    );
   }
 
   /** beforeTurn-resolved per-user DB handle, reused by the per-step
@@ -689,21 +714,33 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-    // Parallelize the four independent reads — none depends on the
+    // Parallelize the independent reads — none depends on the
     // others, so firing them together saves sequential round-trips.
     const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
     // Stored TaskMeta provider/model are audit snapshots, not runtime
     // authority: always resolve the current deployment tuple so provider
     // rotations do not brick existing chats/runs.
     const model = serverConfiguredModel(this.env);
-    const [userRow, agent, task, planFeatures] = await Promise.all([
-      userService.getCurrentUser(ctrlDb, meta.userId).catch(() => null),
-      agentService.getAgent(db, meta.agentId),
-      meta.taskId
-        ? taskService.getTask(db, meta.taskId).catch(() => null)
-        : Promise.resolve(null),
-      resolvePlanFeaturesOrNull(this.env.liaoran_control, this.env, meta.userId),
-    ]);
+    const [userRow, agent, task, planFeatures, languagePreference] =
+      await Promise.all([
+        userService.getCurrentUser(ctrlDb, meta.userId).catch(() => null),
+        agentService.getAgent(db, meta.agentId),
+        meta.taskId
+          ? taskService.getTask(db, meta.taskId).catch(() => null)
+          : Promise.resolve(null),
+        resolvePlanFeaturesOrNull(
+          this.env.liaoran_control,
+          this.env,
+          meta.userId,
+        ),
+        getUserLanguagePreference(db).catch((error) => {
+          log.warn("LiaoranTaskAgent", "user language preference read failed", {
+            agentTaskId: meta.agentTaskId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return null;
+        }),
+      ]);
     // Project workspace directory — what the user (and the agent)
     // see in the shell as "this project's folder". Pinned: resolves
     // deterministically for every project task (legacy rows override),
@@ -754,18 +791,23 @@ export class LiaoranTaskAgent extends Think<Env> {
       `${meta.startedAt}:${turnOrdinal}`,
     );
     this.turnUserMessageId = userMessageId;
-    // Quiet belongs only to the initial scheduled/Run-Now submission.
-    // Every later user-authored message (task comment or terminal input)
-    // has a different id and is interactive by default. Keeping the marker
-    // keyed by message id also survives eviction, recovery, and retries.
-    const quietTurn =
-      meta.quietScheduledAutomation === true &&
+    // Scheduled-output and quiet behavior belong only to the
+    // dispatch-created message. Later task comments or terminal messages
+    // use a different id and retain ordinary interactive prompt and
+    // settlement behavior. Keeping the marker keyed by message id also
+    // survives eviction, recovery, and retries; the read is skipped for
+    // runs that never wrote one.
+    const dispatchTurn =
+      (meta.scheduledAutomation === true ||
+        meta.quietScheduledAutomation === true) &&
       (await this.ctx.storage.get<boolean>(
-        `${QUIET_TURN_PREFIX}${userMessageId}`,
+        `${DISPATCH_TURN_PREFIX}${userMessageId}`,
       )) === true;
+    this.turnScheduledAutomation =
+      dispatchTurn && meta.scheduledAutomation === true;
     this.turnQuietScheduledAutomation = quietScheduledAutomationForMessage({
       quietRun: meta.quietScheduledAutomation === true,
-      quietMessage: quietTurn,
+      quietMessage: dispatchTurn,
     });
     // A stale record (different run/turn/user message) is simply not
     // restored — no reset write needed: every restore re-validates this
@@ -972,6 +1014,9 @@ export class LiaoranTaskAgent extends Think<Env> {
     // model can explain what an upgrade would unlock instead of the
     // capability silently not existing.
     const allowedCloudTools = baseAllowedTools ?? [...CLOUD_TOOL_NAMES];
+    const scheduledOutputTools = this.turnScheduledAutomation
+      ? ["task_comment"]
+      : [];
     const activeTools =
       configuredTools.length > 0
         ? Array.from(
@@ -992,6 +1037,9 @@ export class LiaoranTaskAgent extends Think<Env> {
               ...(this.env.LOADER ? ["execute_code"] : []),
               // delegate likewise only orchestrates allowlisted tools.
               "delegate",
+              // A scheduled run publishes real prose explicitly because its
+              // plain closing text is never copied into task comments.
+              ...scheduledOutputTools,
               ...mcpToolNames,
             ]),
           )
@@ -1001,15 +1049,36 @@ export class LiaoranTaskAgent extends Think<Env> {
       meta.systemPrompt ??
         "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.",
       {
-        scheduledAutomation: meta.scheduledAutomation === true,
+        scheduledAutomation: this.turnScheduledAutomation,
         quietScheduledAutomation: this.turnQuietScheduledAutomation,
       },
     );
+    // A manual start carries the request's locale snapshot in TaskMeta. If
+    // persisting that request failed, an older account preference must not
+    // override the fresh snapshot. Scheduled runs carry no snapshot, so
+    // their stored account preference is authoritative.
+    const responseLanguageObservedAt =
+      meta.responseLanguageObservedAt ?? meta.startedAt;
+    const useStoredLanguagePreference =
+      languagePreference != null &&
+      shouldUseStoredLanguagePreference({
+        preferenceUpdatedAt: languagePreference.updatedAt,
+        responseLanguage: meta.responseLanguage,
+        responseLanguageObservedAt,
+      });
     const responseLanguage = resolveResponseLanguage({
+      preferredLocale: useStoredLanguagePreference
+        ? languagePreference.locale
+        : null,
       responseLanguage: meta.responseLanguage,
       messages: ctx.messages,
-      fallbackText: meta.brief,
+      fallbackText: [task?.title, task?.description, meta.brief]
+        .filter(Boolean)
+        .join("\n"),
     });
+    // All host-side output for this turn (plan-gate questions included)
+    // consumes the same resolved language as the model contract.
+    this.turnMeta = { ...meta, responseLanguage };
 
     // One declared policy for BOTH subordinate execution surfaces —
     // the codemode sandbox's tools.* and the delegate children's
@@ -1067,7 +1136,12 @@ export class LiaoranTaskAgent extends Think<Env> {
       // them outside buildToolSet. activeTools below still controls
       // what a narrowed model may call.
       Array.from(
-        new Set([...allowedCloudTools, "execute_code", ...SKILL_TOOL_NAMES]),
+        new Set([
+          ...allowedCloudTools,
+          ...scheduledOutputTools,
+          "execute_code",
+          ...SKILL_TOOL_NAMES,
+        ]),
       ),
     );
 
@@ -1105,7 +1179,7 @@ export class LiaoranTaskAgent extends Think<Env> {
             blockedCommentTaskId: this.blockedCommentTaskIdFor(meta),
             provider: meta.provider,
             model: meta.model,
-            responseLanguage: meta.responseLanguage,
+            responseLanguage,
             allowedTools: subordinateToolNames,
           };
           const result = await this.runAgentTool(LiaoranSubAgent, {
@@ -1272,9 +1346,12 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (!meta) return false;
     const userData = getUserDataManager(this.env);
     const db = await getUserDb(meta.userId, userData);
-    const preferChinese = /[一-鿿]/.test(
-      `${meta.responseLanguage ?? ""}${meta.brief}`,
-    );
+    // beforeTurn resolves the durable user preference (with safe request/text
+    // fallbacks) into turnMeta. Do not re-infer from the task brief here: an
+    // English preference must remain authoritative even for a Chinese task.
+    const preferChinese =
+      normalizeResponseLanguage(meta.responseLanguage) ===
+      "Simplified Chinese (zh-CN)";
     const question = planGateUserQuestion(feature, preferChinese);
 
     if (meta.taskId) {
@@ -1459,11 +1536,13 @@ export class LiaoranTaskAgent extends Think<Env> {
     // onChatResponse (completed / error) and onChatError; the GC
     // heartbeat remains the backstop for runs that never execute.
     const messageId = crypto.randomUUID();
-    // Mark only the dispatch-created user message as quiet. A later
-    // terminal/task-comment message is not marked and therefore gets the
-    // ordinary interactive prompt, comment tool, and settlement behavior.
-    if (meta.quietScheduledAutomation === true) {
-      await this.ctx.storage.put(`${QUIET_TURN_PREFIX}${messageId}`, true);
+    // Mark the dispatch-created message. Later comments and terminal
+    // messages use different ids, so they keep interactive delivery.
+    if (
+      meta.scheduledAutomation === true ||
+      meta.quietScheduledAutomation === true
+    ) {
+      await this.ctx.storage.put(`${DISPATCH_TURN_PREFIX}${messageId}`, true);
     }
     await this.submitMessages(
       [
@@ -1962,15 +2041,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     // broadcast agent.completed / agent.discussion twice per turn.
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "running") return;
-    // The initial quiet-message marker is single-use; drop it once that
-    // turn settles. Interactive turns have no marker, so this is a no-op.
-    if (meta.quietScheduledAutomation === true) {
-      this.ctx.waitUntil(
-        this.ctx.storage
-          .delete(`${QUIET_TURN_PREFIX}${this.turnUserMessageId}`)
-          .catch(() => {}),
-      );
-    }
     const quietScheduledAutomation =
       this.turnQuietScheduledAutomation;
     // The turn is over: any delegate children are terminal and their
@@ -1998,6 +2068,13 @@ export class LiaoranTaskAgent extends Think<Env> {
         })
       : [];
     const turnCommentPosted = postedComments.length > 0;
+    const outputPolicy = taskAutomationSettlementPolicy({
+      scheduledAutomation: this.turnScheduledAutomation,
+      quietScheduledAutomation,
+      hasSourceTask: meta.taskId != null,
+      summary,
+      turnCommentPosted,
+    });
     // A task-bound run may park only after its question is durable in
     // the SOURCE task's comments. This is deliberately awaited before
     // the running → discussion CAS: the UI must never say "Waiting for
@@ -2016,7 +2093,7 @@ export class LiaoranTaskAgent extends Think<Env> {
           agentId: meta.agentId,
           ownerUserId: meta.userId,
           sourceTaskId: meta.taskId,
-          summary,
+          summary: outputPolicy.questionSummary,
           postedComments,
           turnCount: row.turnCount ?? 0,
           usage: TURN_TICK,
@@ -2033,6 +2110,9 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
 
     if (meta.kind === "chat" || questionSettlement === "parked") {
+      if (questionSettlement === "parked") {
+        this.clearTurnAutomationMarkers();
+      }
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per
       // turn) → completed (only when the user ends the chat).
@@ -2077,6 +2157,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     // Only the running -> completed winner may settle usage, roll a
     // recurrence, broadcast completion, or post the closing summary.
     if (!completed) return;
+    this.clearTurnAutomationMarkers();
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
     // Recurrence continuity net: an execution run that completed on a
     // recurring task whose occurrence was due rolls the schedule even
@@ -2111,16 +2192,11 @@ export class LiaoranTaskAgent extends Think<Env> {
         taskId: meta.taskId,
       }),
     );
-    // Ordinary runs post their closing summary onto the task.
-    // The built-in recurring task assistant is quiet by default: its brief
-    // requires explicit task_comment for real user-visible value, so a
-    // generic closing summary cannot create review noise every cycle.
-    if (
-      !quietScheduledAutomation &&
-      meta.taskId &&
-      summary.trim() &&
-      !turnCommentPosted
-    ) {
+    // Manual/comment-triggered runs retain the convenient automatic summary.
+    // Scheduled and quiet automation must deliver real prose explicitly with
+    // task_comment, so an ignored prompt cannot turn a no-op status line into
+    // recurring comment noise.
+    if (outputPolicy.postClosingSummary) {
       this.ctx.waitUntil(this.postSummaryCommentOnce(meta, db, summary));
     }
   }

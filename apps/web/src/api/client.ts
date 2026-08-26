@@ -1,4 +1,5 @@
 import { createHttpClient } from "@liaoran/shared";
+import { LOCALE_HEADER } from "@liaoran/shared/locales";
 import { requestAccessToken } from "@/lib/access-token-request";
 import { readCachedSession } from "@/lib/session-cache";
 import { useUiStore } from "@/stores/ui";
@@ -9,7 +10,7 @@ export const api = createHttpClient({
     ...init,
     headers: {
       ...init.headers,
-      "x-liaoran-locale": useUiStore.getState().locale,
+      [LOCALE_HEADER]: useUiStore.getState().locale,
     },
     credentials: "include",
   }),

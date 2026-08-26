@@ -13,8 +13,8 @@ import { queueAgentTaskForTask } from "./task-workflow";
 export const BRIEF_WORKSPACE_SUFFIX =
   " The project workspace (if any) is already mounted as your file workspace.";
 
-const SCHEDULED_EMPTY_RESULT_PROTOCOL =
-  "OUTPUT RULE: task_comment and every non-empty final assistant response are user-visible output, and the host may copy final text verbatim into this task's comments. If this run produces no concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification, do not call task_comment or update_plan merely to report the check and emit exactly zero final assistant-text characters. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as \"nothing changed\", \"nothing to report\", \"no action needed\", \"无变化\", \"无用户侧变化\", \"无需处理\", or \"安静结束\", or any paraphrase or translation. An empty response, not a sentence describing silence, is the only valid empty-result output.";
+const SCHEDULED_OUTPUT_PROTOCOL =
+  "OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as \"nothing changed\", \"nothing to report\", \"no human-side changes\", \"no action needed\", \"无变化\", \"无用户侧变化\", \"无需处理\", or \"安静结束\", or any paraphrase or translation.";
 
 const BRIEF_COMMENT_MAX_CHARS = 2000;
 
@@ -59,12 +59,12 @@ export function scheduledTriggeredBrief(params: {
   // One copy of the timing sentence; only the label and instructions vary.
   const timing = `task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()})`;
   if (params.recurring && params.quietScheduledAutomation) {
-    return `Scheduled automation run: recurring ${timing}. Read it with task_view and follow its instructions. Do not update, complete, or comment on the recurring control task; the scheduler advances it after this run. Put only a genuinely useful result or focused clarification on the relevant target task with task_comment. Complete this run after such a comment rather than waiting for a reply, and emit no duplicate closing summary. ${SCHEDULED_EMPTY_RESULT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
+    return `Scheduled automation run: recurring ${timing}. Read it with task_view and follow its instructions. Do not update, complete, or comment on the recurring control task; the scheduler advances it after this run. Put only a genuinely useful result or focused clarification on the relevant target task with task_comment. Complete this run after such a comment rather than waiting for a reply, and emit no duplicate closing summary. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
   }
   if (params.recurring) {
-    return `Scheduled recurring run: ${timing}. Read it with task_view and follow its instructions. Do not mark it done via task_update; after this run completes, the scheduler advances it to the next occurrence. ${SCHEDULED_EMPTY_RESULT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
+    return `Scheduled recurring run: ${timing}. Read it with task_view and follow its instructions. Do not mark it done via task_update; after this run completes, the scheduler advances it to the next occurrence. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
   }
-  return `Scheduled run: ${timing}. Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining a real blocker. ${SCHEDULED_EMPTY_RESULT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
+  return `Scheduled run: ${timing}. Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining a real blocker. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
 export type AgentRunDispatchResult =
@@ -96,6 +96,7 @@ export async function startAgentExecutionRun(
     /** startedAt value of the parked turn selected by the client. */
     resumeAgentTaskStartedAt?: string | null;
     responseLanguage?: string;
+    responseLanguageObservedAt?: number;
     /** This dispatch came from a due-time automation occurrence. */
     scheduledAutomation?: boolean;
     /** A marked built-in task assistant: completion itself stays quiet;
@@ -171,6 +172,7 @@ export async function startAgentExecutionRun(
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
       responseLanguage: params.responseLanguage,
+      responseLanguageObservedAt: params.responseLanguageObservedAt,
       scheduledAutomation: params.scheduledAutomation,
       quietScheduledAutomation: params.quietScheduledAutomation,
     });

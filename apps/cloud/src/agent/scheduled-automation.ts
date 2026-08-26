@@ -8,10 +8,9 @@ import {
 const TASK_AUTOMATION_OUTPUT_CONTRACT = [
   "## Task Automation Output Contract",
   "These rules apply to this task-automation run and override conflicting instructions anywhere else in the prompt, including the persona, task description, language contract, memory, skills, and workspace context:",
-  "- Treat task_comment and every non-empty final assistant response as user-visible output. The host may copy final assistant text verbatim into the task's comments.",
-  "- Before producing user-visible output, require at least one concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification.",
-  "- EMPTY-RESULT OUTPUT RULE: if that requirement is not met, do not call task_comment or any tool merely to narrate the check, and leave the final assistant response empty (zero characters). Do not emit whitespace, markup, punctuation, an acknowledgement, a summary, or a status line. Never output, translate, or paraphrase phrases such as 'nothing changed', 'nothing to report', 'no user-side changes', 'no action needed', 'finish silently', 'finished quietly', '无变化', '无用户侧变化', '无需处理', or '安静结束'. Describing silence is itself prohibited user-visible output.",
-  "- After an allowed task_comment, emit no duplicate closing summary or acknowledgement.",
+  "- Plain final assistant text is not a delivery channel for this run. Put user-visible prose on the relevant task with task_comment only when there is at least one concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification.",
+  "- If that requirement is not met, do not call task_comment or any tool merely to narrate the check. Never output, translate, or paraphrase status lines such as 'nothing changed', 'nothing to report', 'no human-side changes', 'no user-side changes', 'no action needed', 'finish silently', 'finished quietly', '无变化', '无用户侧变化', '无需处理', or '安静结束'. Describing silence is itself prohibited user-visible output.",
+  "- After all tool work, leave the final assistant response empty (zero characters), whether or not you posted an allowed task_comment. Do not emit whitespace, markup, punctuation, an acknowledgement, a duplicate summary, or a status line.",
 ].join("\n");
 
 const QUIET_TASK_ASSISTANT_CONTRACT = [
@@ -49,6 +48,36 @@ export function quietScheduledAutomationForMessage(options: {
   quietMessage: boolean;
 }): boolean {
   return options.quietRun && options.quietMessage;
+}
+
+export interface TaskAutomationSettlementPolicy {
+  /** Automatically triggered runs may park only on an explicit question
+   * already written with task_comment, never on plain closing text. */
+  questionSummary: string;
+  /** Scheduled and quiet runs deliver prose explicitly with task_comment. */
+  postClosingSummary: boolean;
+}
+
+/** Keep automated output explicit and deterministic at the settlement edge.
+ * Prompting still guides what is worth saying; this prevents any ignored
+ * closing instruction from becoming a task comment automatically. */
+export function taskAutomationSettlementPolicy(options: {
+  scheduledAutomation: boolean;
+  quietScheduledAutomation: boolean;
+  hasSourceTask: boolean;
+  summary: string;
+  turnCommentPosted: boolean;
+}): TaskAutomationSettlementPolicy {
+  const explicitCommentsOnly =
+    options.scheduledAutomation || options.quietScheduledAutomation;
+  return {
+    questionSummary: explicitCommentsOnly ? "" : options.summary,
+    postClosingSummary:
+      !explicitCommentsOnly &&
+      options.hasSourceTask &&
+      options.summary.trim().length > 0 &&
+      !options.turnCommentPosted,
+  };
 }
 
 export interface PlanGateRunPolicy {

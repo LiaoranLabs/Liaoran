@@ -1,7 +1,4 @@
 import {
-  defaultLocale,
-  getPreferredLocale,
-  isLocale,
   localeLabels,
   supportedLocales,
   translate,
@@ -17,9 +14,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import * as SecureStore from "./secure-storage";
-
-const LOCALE_STORAGE_KEY = "liaoran-mobile-locale";
+import {
+  getDeviceLocale,
+  getStoredLocalePreference,
+  setStoredLocalePreference,
+} from "./locale-preference";
+import { persistUserLanguagePreference } from "./user-language-preference";
 
 export type TranslateFn = (key: TranslationKey) => string;
 
@@ -33,36 +33,18 @@ type I18nContextValue = {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-function getDeviceLocale(): Locale {
-  try {
-    return getPreferredLocale(Intl.DateTimeFormat().resolvedOptions().locale);
-  } catch {
-    return defaultLocale;
-  }
-}
-
-/** Locale read for code that runs OUTSIDE React (e.g. scheduling
- * notifications): the persisted choice, else the device locale. Mirrors
- * the provider's SecureStore-then-device resolution. */
-export async function getStoredLocale(): Promise<Locale> {
-  try {
-    const stored = await SecureStore.getItemAsync(LOCALE_STORAGE_KEY);
-    if (stored && isLocale(stored)) return stored;
-  } catch {
-    // fall through to the device locale
-  }
-  return getDeviceLocale();
-}
-
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(getDeviceLocale);
 
   useEffect(() => {
     let cancelled = false;
-    void SecureStore.getItemAsync(LOCALE_STORAGE_KEY).then((stored) => {
-      if (!cancelled && stored && isLocale(stored)) {
-        setLocaleState(stored);
-      }
+    // A setLocale racing this read wins: getStoredLocalePreference
+    // re-checks the in-memory snapshot after every await, so `resolved`
+    // is always the freshest selection.
+    void getStoredLocalePreference().then((resolved) => {
+      if (cancelled) return;
+      setLocaleState(resolved);
+      void persistUserLanguagePreference(resolved).catch(() => undefined);
     });
     return () => {
       cancelled = true;
@@ -71,7 +53,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
-    void SecureStore.setItemAsync(LOCALE_STORAGE_KEY, next);
+    void setStoredLocalePreference(next).catch(() => undefined);
+    void persistUserLanguagePreference(next).catch(() => undefined);
   }, []);
 
   const t = useCallback<TranslateFn>((key) => translate(locale, key), [locale]);

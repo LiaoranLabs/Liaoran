@@ -1,6 +1,5 @@
+import { LOCALE_HEADER } from "@liaoran/shared/locales";
 import { useUiStore } from "@/stores/ui";
-
-const LOCALE_HEADER = "x-liaoran-locale";
 
 /** Direct access-token exchanges bypass the regular API interceptor. */
 export function requestAccessToken(): Promise<Response> {

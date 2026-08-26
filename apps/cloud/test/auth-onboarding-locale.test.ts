@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { getOnboardingLocale } from "../src/routes/auth";
+import {
+  getOnboardingLocale,
+  getSelectedAppLocale,
+} from "../src/routes/auth";
 
 describe("getOnboardingLocale", () => {
   it("prefers the selected app locale over Accept-Language", () => {
@@ -10,6 +13,7 @@ describe("getOnboardingLocale", () => {
     });
 
     expect(getOnboardingLocale(headers)).toBe("zh-CN");
+    expect(getSelectedAppLocale(headers)).toBe("zh-CN");
   });
 
   it("falls back to Accept-Language for older clients", () => {
@@ -27,10 +31,12 @@ describe("getOnboardingLocale", () => {
       });
 
       expect(getOnboardingLocale(headers)).toBe("zh-CN");
+      expect(getSelectedAppLocale(headers)).toBeNull();
     },
   );
 
   it("uses the default locale when no signal exists", () => {
     expect(getOnboardingLocale(new Headers())).toBe("en");
+    expect(getSelectedAppLocale(new Headers())).toBeNull();
   });
 });

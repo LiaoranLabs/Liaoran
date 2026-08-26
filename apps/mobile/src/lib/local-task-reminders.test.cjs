@@ -77,8 +77,8 @@ function loadReminderModule({
       };
     }
     if (specifier === "../locales") return { translate: () => "Due" };
-    if (specifier === "./i18n") {
-      return { getStoredLocale: async () => "en" };
+    if (specifier === "./locale-preference") {
+      return { getStoredLocalePreference: async () => "en" };
     }
     if (specifier === "../offline/runtime") {
       return {

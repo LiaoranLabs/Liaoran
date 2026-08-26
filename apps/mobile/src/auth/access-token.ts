@@ -1,5 +1,5 @@
 import { CLOUD_URL } from "../lib/env";
-import { getStoredLocale } from "../lib/i18n";
+import { getStoredLocalePreference } from "../lib/locale-preference";
 import { pauseApiRequests } from "../api/request-gate";
 import { cancelAuthTransitions } from "./auth-transition";
 import { tokens } from "./tokens";
@@ -54,7 +54,7 @@ async function requestAccessToken(
   signal?: AbortSignal,
 ): Promise<string | null> {
   if (typeof fetch !== "function") return null;
-  const locale = await getStoredLocale();
+  const locale = await getStoredLocalePreference();
   const response = await fetch(`${CLOUD_URL}/api/auth/access-token`, {
     method: "POST",
     credentials: "include",

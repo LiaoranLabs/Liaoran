@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
+  taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
 } from "../src/agent/scheduled-automation";
 import {
@@ -122,10 +123,62 @@ describe("scheduled automation lifecycle contract", () => {
     });
 
     expect(system).toContain("Task Automation Output Contract");
-    expect(system).toContain("every non-empty final assistant response");
+    expect(system).toContain(
+      "Plain final assistant text is not a delivery channel",
+    );
     expect(system).toContain("empty (zero characters)");
     expect(system).toContain("安静结束");
     expect(system).not.toContain("scheduler control task");
+  });
+
+  it("never turns scheduled closing text into a task comment or question", () => {
+    const status =
+      "No human-side changes. No concrete new result, durable change, actionable item, risk, or essential clarification to report.";
+
+    expect(
+      taskAutomationSettlementPolicy({
+        scheduledAutomation: true,
+        quietScheduledAutomation: false,
+        hasSourceTask: true,
+        summary: status,
+        turnCommentPosted: false,
+      }),
+    ).toEqual({ questionSummary: "", postClosingSummary: false });
+  });
+
+  it("keeps automatic closing comments for interactive task runs", () => {
+    const summary = "Here is the result.";
+
+    expect(
+      taskAutomationSettlementPolicy({
+        scheduledAutomation: false,
+        quietScheduledAutomation: false,
+        hasSourceTask: true,
+        summary,
+        turnCommentPosted: false,
+      }),
+    ).toEqual({ questionSummary: summary, postClosingSummary: true });
+    expect(
+      taskAutomationSettlementPolicy({
+        scheduledAutomation: false,
+        quietScheduledAutomation: false,
+        hasSourceTask: true,
+        summary,
+        turnCommentPosted: true,
+      }).postClosingSummary,
+    ).toBe(false);
+  });
+
+  it("keeps the built-in quiet lifecycle explicit-comment-only", () => {
+    expect(
+      taskAutomationSettlementPolicy({
+        scheduledAutomation: false,
+        quietScheduledAutomation: true,
+        hasSourceTask: true,
+        summary: "No changes.",
+        turnCommentPosted: false,
+      }),
+    ).toEqual({ questionSummary: "", postClosingSummary: false });
   });
 
   it("protects the recurring control task and requires a quiet settle", () => {

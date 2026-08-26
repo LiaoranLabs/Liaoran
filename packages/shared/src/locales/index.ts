@@ -7,6 +7,10 @@ export { defaultLocale, localeLabels, supportedLocales };
 export type { Locale, TranslationDictionary, TranslationKey };
 export { getPreferredLocale, isLocale, resolveLocale } from "./schema.ts";
 
+/** Wire header carrying the app's explicit locale selection — the ONE
+ * name shared by the cloud routes and the web/mobile clients. */
+export const LOCALE_HEADER = "x-liaoran-locale";
+
 export const dictionaries: Record<Locale, TranslationDictionary> = {
   en,
   "zh-CN": zhCN,

@@ -23,7 +23,7 @@ import {
   TASK_REMINDER_KIND,
 } from "@liaoran/shared/task-reminders";
 import { translate } from "../locales";
-import { getStoredLocale } from "./i18n";
+import { getStoredLocalePreference } from "./locale-preference";
 import { localDb } from "../offline/runtime";
 import { hasActivePushRegistration } from "./push-token-registration";
 import {
@@ -120,7 +120,7 @@ async function runSync(
   await configureNotificationRuntime(notifications);
   if (!(await ensureNotificationPermission(notifications))) return;
 
-  const locale = await getStoredLocale();
+  const locale = await getStoredLocalePreference();
   const dueBody = translate(locale, "liaoran.reminder.due");
 
   const tasks = localDb.listTasks();

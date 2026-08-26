@@ -67,8 +67,8 @@ function loadOauth({
       }
       if (request === "react-native") return { Platform: { OS: platform } };
       if (request === "../lib/env") return { CLOUD_URL: "https://liaoran.com" };
-      if (request === "../lib/i18n") {
-        return { getStoredLocale: async () => "zh-CN" };
+      if (request === "../lib/locale-preference") {
+        return { getStoredLocalePreference: async () => "zh-CN" };
       }
       if (request === "./session") return { applySession };
       return require(request);

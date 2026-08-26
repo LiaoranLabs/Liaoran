@@ -15,7 +15,6 @@ import {
   type TaskReminderSource,
 } from "@liaoran/shared";
 import { errorMessage, log } from "./lib/log";
-import { inferResponseLanguageFromText } from "./lib/agent-language";
 import { isQuietTaskAssistant } from "./lib/task-automation-mode";
 import {
   isUserActivityRecent,
@@ -1349,7 +1348,6 @@ export class UserData extends DurableObject<Env> {
       /** A marked built-in task assistant completes quietly unless it
        * wrote an explicit target-task change or comment. */
       quietScheduledAutomation?: boolean;
-      responseLanguage?: string;
     },
   ): Promise<AutoDispatchResult> {
     try {
@@ -1394,7 +1392,6 @@ export class UserData extends DurableObject<Env> {
         brief: params.brief,
         scheduledAutomation: true,
         quietScheduledAutomation: params.quietScheduledAutomation,
-        responseLanguage: params.responseLanguage,
       });
       if (!result.ok) {
         log.info("user-data", "auto agent dispatch declined", {
@@ -1475,9 +1472,9 @@ export class UserData extends DurableObject<Env> {
         agentId: params.agentId,
         now: params.now,
         quietScheduledAutomation,
-        responseLanguage: inferResponseLanguageFromText(
-          `${task.title}\n${task.description ?? ""}`,
-        ),
+        // No responseLanguage: scheduled runs have no live request
+        // locale. beforeTurn owns the single resolution seam — stored
+        // account preference first, text inference as the fallback.
         brief: scheduledTriggeredBrief({
           taskId: task.id,
           triggerAt: params.triggerAt,

@@ -6,7 +6,6 @@ import {
   applyServerProviderProjection,
   requireDispatchBinding,
 } from "../lib/ai-providers";
-import { responseLanguageFromHeaders } from "../lib/agent-language";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import {
   BillingLimitError,
@@ -15,6 +14,7 @@ import {
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { shouldUseQuietTaskAssistantLifecycle } from "../lib/task-automation-mode";
+import type { UserDb } from "../lib/user-db";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -27,8 +27,34 @@ import {
   commentTriggeredBrief,
   startAgentExecutionRun,
 } from "../services/agent-dispatch";
+import {
+  setUserLanguagePreference,
+  userLanguagePreferenceFromHeaders,
+} from "../services/user-language-preference";
 
 export const agentsRouter = new Hono<{ Bindings: Env }>();
+
+/** The snapshot is derived synchronously; the DB mirror runs off the
+ * response path — its outcome is arbitrated later via observedAt, so
+ * dispatch never waits on the user-DO round trip. */
+function persistRequestLanguagePreference(
+  db: UserDb,
+  headers: Headers,
+  waitUntil: (promise: Promise<unknown>) => void,
+) {
+  const locale = userLanguagePreferenceFromHeaders(headers);
+  if (!locale) return undefined;
+  const observedAt = new Date();
+  waitUntil(
+    setUserLanguagePreference(db, locale, { observedAt }).catch((error) => {
+      log.warn("agents", "user language preference write failed", {
+        locale,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }),
+  );
+  return { locale, observedAt: observedAt.getTime() };
+}
 
 // ── Agent task queries (under /agents/tasks) ──
 
@@ -160,6 +186,11 @@ agentsRouter.get("/:id", (c) =>
 agentsRouter.post("/:agentId/run", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
+    const requestLocale = persistRequestLanguagePreference(
+      db,
+      c.req.raw.headers,
+      (promise) => c.executionCtx.waitUntil(promise),
+    );
     const body = await c.req
       .json<Partial<AgentRunRequestBody>>()
       .catch(() => ({}) as Partial<AgentRunRequestBody>);
@@ -230,7 +261,8 @@ agentsRouter.post("/:agentId/run", (c) =>
         triggerCommentId,
         resumeAgentTaskId,
         resumeAgentTaskStartedAt,
-        responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
+        responseLanguage: requestLocale?.locale,
+        responseLanguageObservedAt: requestLocale?.observedAt,
         // Run Now on the built-in coordinator keeps the same quiet
         // lifecycle as its alarm. A real comment/reply is interactive
         // and must remain visible, so it deliberately does not opt in.
@@ -283,6 +315,11 @@ agentsRouter.post("/:agentId/chats", (c) =>
     const agentId = c.req.param("agentId");
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
+    const requestLocale = persistRequestLanguagePreference(
+      db,
+      c.req.raw.headers,
+      (promise) => c.executionCtx.waitUntil(promise),
+    );
 
     const binding = requireDispatchBinding(c.env);
     if (!binding.ok) return c.json(binding.body, binding.status);
@@ -332,7 +369,8 @@ agentsRouter.post("/:agentId/chats", (c) =>
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
-      responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
+      responseLanguage: requestLocale?.locale,
+      responseLanguageObservedAt: requestLocale?.observedAt,
     });
 
     return c.json(

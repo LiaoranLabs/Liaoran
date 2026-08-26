@@ -26,12 +26,19 @@ import {
   type SocialAuthProvider,
 } from "../lib/auth-server";
 import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
-import { RESPONSE_LANGUAGE_HEADER } from "../lib/agent-language";
 import { getUserDataManager } from "../lib/user-data-manager";
-import { getPreferredLocale, isLocale } from "@liaoran/shared";
+import { getUserDb } from "../lib/user-db";
+import {
+  getPreferredLocale,
+  type Locale,
+} from "@liaoran/shared/locales";
 import { ensureLoginProvisioned } from "../lib/provision";
 import { touchUserUpdatedAt } from "../lib/user-activity";
 import type { RouteEnv } from "../lib/with-auth";
+import {
+  setUserLanguagePreference,
+  userLanguagePreferenceFromHeaders,
+} from "../services/user-language-preference";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -155,18 +162,29 @@ async function ensureAccessTokenUserProvisioned(
   session: AccessTokenSession,
   request: Request,
 ) {
+  const onboardingLocale = getOnboardingLocale(request.headers);
   await ensureLoginProvisioned(env.liaoran_control, getUserDataManager(env), {
     userId: session.user.id,
     email: session.user.email,
     name: session.user.name,
-    onboardingLocale: getOnboardingLocale(request.headers),
+    onboardingLocale,
   });
+  return {
+    onboardingLocale,
+    selectedLocale: getSelectedAppLocale(request.headers),
+  };
+}
+
+/** Only an explicit, supported app selection is authoritative enough to
+ * replace an existing account preference. */
+export function getSelectedAppLocale(headers: Headers): Locale | null {
+  return userLanguagePreferenceFromHeaders(headers);
 }
 
 /** The explicit app selection wins over the browser/device fallback. */
 export function getOnboardingLocale(headers: Headers) {
-  const selected = headers.get(RESPONSE_LANGUAGE_HEADER)?.trim();
-  return selected && isLocale(selected)
+  const selected = getSelectedAppLocale(headers);
+  return selected
     ? selected
     : getPreferredLocale(headers.get("accept-language"));
 }
@@ -261,10 +279,28 @@ authRouter.post("/api/auth/access-token", async (c) => {
     return response;
   }
 
-  await ensureAccessTokenUserProvisioned(c.env, accessSession, c.req.raw);
+  const { onboardingLocale, selectedLocale } =
+    await ensureAccessTokenUserProvisioned(c.env, accessSession, c.req.raw);
   const now = new Date();
   const userData = c.env.UserData.get(
     c.env.UserData.idFromName(accessSession.user.id),
+  );
+  // Locale is operational preference metadata in the user's own DB. A
+  // temporary UserData failure must not block access-token issuance; manual
+  // Agent starts still carry the request locale as their immediate fallback.
+  c.executionCtx.waitUntil(
+    getUserDb(accessSession.user.id, getUserDataManager(c.env))
+      .then((db) =>
+        // onboardingLocale already prefers the explicit selection when
+        // one was sent (see getOnboardingLocale).
+        setUserLanguagePreference(db, onboardingLocale, {
+          // Accept-Language/default is only a bootstrap for old clients. It
+          // must never overwrite an explicit app selection already stored.
+          ifMissing: selectedLocale == null,
+          observedAt: now,
+        }),
+      )
+      .catch(() => undefined),
   );
   // Independent stores (control D1 vs the user's DO) — touch both in
   // parallel rather than serializing two round trips.
