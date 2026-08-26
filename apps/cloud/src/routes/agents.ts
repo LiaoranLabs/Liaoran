@@ -224,7 +224,11 @@ agentsRouter.post("/:agentId/run", (c) =>
 
 
     let taskForDispatch = task;
-    if (body.mode === "handover" && !resumeAgentTaskId) {
+    if (
+      body.mode === "handover" &&
+      !triggerCommentId &&
+      !resumeAgentTaskId
+    ) {
       if (task.assigneeId !== agentId) {
         const updated = await taskService.updateTask(db, taskId, {
           assigneeId: agentId,

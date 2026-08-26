@@ -2,6 +2,7 @@ import {
   createLocalComment,
   deleteLocalComment,
   hydrateCommentAuthors,
+  PENDING_COMMENT_AUTHOR_ID,
   updateLocalComment,
   type Comment,
   type CommentAuthor,
@@ -31,7 +32,7 @@ export function useComments(taskId: string | null | undefined) {
 
 export function useCreateComment() {
   const { data: me } = useCurrentUser();
-  const userId = me?.id ?? "self";
+  const userId = me?.id ?? PENDING_COMMENT_AUTHOR_ID;
   const author: OptimisticCommentAuthor = me?.name.trim()
     ? {
         id: me.id,

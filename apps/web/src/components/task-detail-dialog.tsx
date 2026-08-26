@@ -1,6 +1,5 @@
 import {
   AGENT_TASK_STATUS_LABEL_KEYS,
-  composerHandOverName,
   composerWakeRunOptions,
   findActiveAgentRun,
   formatLocalDateTime,
@@ -23,7 +22,6 @@ import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import { formatRelativeTime } from "@liaoran/shared/util/date-display";
 import { useNextRunCountdown } from "@/components/task/next-run-countdown";
-import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
 import {
@@ -734,7 +732,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const {
     commentAgent,
     canTrigger,
-    handsOverTask,
     resumeAgentTaskId,
     resumeAgentTaskStartedAt,
   } = resolveCommentComposerWake({
@@ -774,28 +771,11 @@ function TaskCommentsThread({ task }: { task: Task }) {
 
 
 
-  const liveMention = useMemo(
-    () => findMentionedAgent(text, runnableAgents),
-    [text, runnableAgents],
-  );
-  const handOverMention =
-    liveMention && liveMention.id !== commentAgent?.id ? liveMention : null;
-  const handOverDisplayName = composerHandOverName(
-    { canTrigger, handsOverTask },
-    {
-      mentionName: handOverMention?.name ?? null,
-      commentAgentName: commentAgentDisplayName,
-    },
-  );
-  const composerHint = handOverDisplayName
-    ? interp(t("task.detail.composer.handOver"), {
-        name: handOverDisplayName,
+  const composerHint = canTrigger
+    ? interp(t("task.detail.commentWakesAgent"), {
+        name: commentAgentDisplayName,
       })
-    : canTrigger
-      ? interp(t("task.detail.commentWakesAgent"), {
-          name: commentAgentDisplayName,
-        })
-      : null;
+    : null;
 
   function submit() {
     const trimmed = text.trim();
@@ -805,10 +785,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
       {
         onSuccess: (comment) => {
           setText("");
-          if (handOverMention) return;
-
-
-
 
           if (canTrigger && commentAgent) {
             runAgent.mutate(
@@ -820,7 +796,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
                 ...composerWakeRunOptions({
                   resumeAgentTaskId,
                   resumeAgentTaskStartedAt,
-                  handsOverTask,
                 }),
               },
               {

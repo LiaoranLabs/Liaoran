@@ -194,7 +194,6 @@ async function requireRunnableAgent(
   return null;
 }
 
-
 async function failIfTaskHasActiveTask(
   db: Db,
   taskId: string,
@@ -218,12 +217,16 @@ async function evaluateQueueGates(
   params: {
     task: { id: string; assigneeId: string | null };
     agentId: string;
+    triggerCommentId: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
   const agentFailure = await requireRunnableAgent(db, params.agentId);
   if (agentFailure) return agentFailure;
 
-  if (params.task.assigneeId !== params.agentId) {
+  if (
+    params.task.assigneeId !== params.agentId &&
+    !params.triggerCommentId
+  ) {
     return fail(
       "assignee_mismatch",
       "Task can only queue an agent task for its assigned agent.",
@@ -396,6 +399,7 @@ export async function queueAgentTaskForTask(
   const evaluation = await evaluateQueueGates(db, {
     task,
     agentId: params.agentId,
+    triggerCommentId: params.triggerCommentId ?? null,
   });
   if (!evaluation.ok) return evaluation;
 

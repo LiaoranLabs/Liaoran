@@ -3,6 +3,7 @@ import { getAgentByName } from "agents";
 import {
   AUTOMATION_PAUSED_STATUSES,
   buildTaskReminderRequests,
+  PENDING_COMMENT_AUTHOR_ID,
   DAY_MS,
   nextRecurrenceOccurrenceAfter,
   TaskRecurrenceSchema,
@@ -59,8 +60,10 @@ import {
   type EntitySqlOperation,
 } from "./sync/user-data";
 
+export const SYNC_USER_ID_HEADER = "x-liaoran-user-id";
+
 const REMINDER_USER_KEY = "reminders:userId";
-const REMINDER_INTEGRITY_REPAIR_AT_KEY = "reminders:integrityRepairAt";
+const REMINDER_INTEGRITY_REPAIR_AT_KEY = "reminders:integrityRepairAt:v2";
 const REMINDER_SOURCES = ["dueDate"] as const;
 
 
@@ -315,7 +318,9 @@ export class UserData extends DurableObject<Env> {
   private dataSchemaReady = false;
 
   private lastActivityTouchMs = 0;
-  private lastReminderIntegrityRepairMs = 0;
+  private reminderIntegrityRepairRunning = false;
+  private knownReminderUserId: string | null = null;
+  private knownIntegrityRepairedAt: number | null | undefined = undefined;
   private readonly fetchRoutes: UserDataFetchRoute[] = [
     {
       method: "GET",
@@ -488,7 +493,13 @@ export class UserData extends DurableObject<Env> {
         userId: string;
         text: string;
       } | null;
-      if (!comment || comment.userId !== userId) continue;
+      if (
+        !comment ||
+        (comment.userId !== userId &&
+          comment.userId !== PENDING_COMMENT_AUTHOR_ID)
+      ) {
+        continue;
+      }
 
       agents ??= (await listAgents(db)).map((agent) => ({
         id: agent.id,
@@ -497,21 +508,7 @@ export class UserData extends DurableObject<Env> {
       const mentioned = findMentionedAgent(comment.text, agents);
 
 
-      const [task, liveRuns] = await Promise.all([
-        taskService.getTask(db, comment.taskId) as Promise<{
-          assigneeId?: string | null;
-        } | null>,
-
-
-
-
-
-
-
-
-        listActiveTasksForTask(db, comment.taskId),
-      ]);
-      if (!task) continue;
+      const liveRuns = await listActiveTasksForTask(db, comment.taskId);
       const liveRun = liveRuns.length === 1 ? liveRuns[0] : null;
       if (liveRun && (!mentioned || mentioned.id === liveRun.agentId)) {
 
@@ -540,14 +537,6 @@ export class UserData extends DurableObject<Env> {
         values: [comment.id],
       });
       if (existing.rows.length > 0) continue;
-
-
-
-      if (task.assigneeId !== mentioned.id) {
-        await taskService.updateTask(db, comment.taskId, {
-          assigneeId: mentioned.id,
-        });
-      }
 
       const dispatch = await startAgentExecutionRun(this.env, db, {
         userId,
@@ -626,11 +615,8 @@ export class UserData extends DurableObject<Env> {
     if (request.headers.get("upgrade") !== "websocket") {
       return new Response("Expected WebSocket upgrade", { status: 426 });
     }
-
-
-    this.ctx.waitUntil(
-      this.touchUserActivityThrottled().catch(() => undefined),
-    );
+    const userId = this.getSyncUserId(request);
+    this.ctx.waitUntil(this.repairActiveUserReminders(userId));
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
 
@@ -718,9 +704,12 @@ export class UserData extends DurableObject<Env> {
     if (!/^\d+$/.test(sinceRaw) || !Number.isSafeInteger(since) || since < 0) {
       return Response.json({ error: "invalid since" }, { status: 400 });
     }
-    return Response.json(
-      await pullEntityChanges({ storage: this.ctx.storage, since }),
-    );
+    const response = await pullEntityChanges({
+      storage: this.ctx.storage,
+      since,
+    });
+    this.ctx.waitUntil(this.repairActiveUserReminders(userId));
+    return Response.json(response);
   }
 
   private async handleReminderReconcileTask(
@@ -755,7 +744,7 @@ export class UserData extends DurableObject<Env> {
     task: ReminderTask | null,
     now: Date,
     resolveAgent: ResolveRunnableAgent,
-  ): Promise<void> {
+  ): Promise<StoredReminder[]> {
 
 
 
@@ -775,6 +764,7 @@ export class UserData extends DurableObject<Env> {
         : []
       ).map((reminder) => [reminder.source, reminder]),
     );
+    const stored: StoredReminder[] = [];
     for (const source of REMINDER_SOURCES) {
       const key = reminderKey(source, taskId);
       const reminder = desired.get(source);
@@ -783,19 +773,25 @@ export class UserData extends DurableObject<Env> {
         const fired = await this.ctx.storage.get<string>(
           reminderFiredKey(source, taskId),
         );
-        if (fired === triggerAt) continue;
-        await this.ctx.storage.put(key, {
+        if (fired === triggerAt) {
+          await this.ctx.storage.delete(key);
+          continue;
+        }
+        const entry = {
           taskId: reminder.taskId,
           title: reminder.title,
           source: reminder.source,
           triggerAt,
           ...(reminder.dispatchOnly ? { dispatchOnly: true } : {}),
-        } satisfies StoredReminder);
+        } satisfies StoredReminder;
+        await this.ctx.storage.put(key, entry);
+        stored.push(entry);
       } else {
         await this.ctx.storage.delete(key);
         await this.ctx.storage.delete(reminderFiredKey(source, taskId));
       }
     }
+    return stored;
   }
 
 
@@ -813,11 +809,16 @@ export class UserData extends DurableObject<Env> {
     if (taskIds.length === 0) return;
 
 
-    await this.ctx.storage.put(REMINDER_USER_KEY, userId);
-    const now = new Date();
-    const tasksById = await this.readReminderTasks(taskIds);
-    await this.reconcileReminderTaskSet(userId, taskIds, tasksById, now);
-    await this.rearmAlarm();
+    try {
+      await this.ctx.storage.put(REMINDER_USER_KEY, userId);
+      const now = new Date();
+      const tasksById = await this.readReminderTasks(taskIds);
+      await this.reconcileReminderTaskSet(userId, taskIds, tasksById, now);
+      await this.rearmAlarm();
+    } catch (error) {
+      await this.scheduleReminderIntegrityRepairRetry();
+      throw error;
+    }
   }
 
   private async reconcileReminderTaskSet(
@@ -825,16 +826,25 @@ export class UserData extends DurableObject<Env> {
     taskIds: Iterable<string>,
     tasksById: Map<string, ReminderTask>,
     now: Date,
-  ): Promise<void> {
+  ): Promise<StoredReminder[]> {
     const db = this.createInternalUserDb(userId);
     const resolveAgent = this.createRunnableAgentResolver(db);
+    const stored: StoredReminder[] = [];
     for (const taskId of taskIds) {
       const task = tasksById.get(taskId) ?? null;
       if (task) {
         await this.advanceStaleRecurringDue(db, resolveAgent, task, now);
       }
-      await this.writeTaskReminderState(taskId, task, now, resolveAgent);
+      stored.push(
+        ...(await this.writeTaskReminderState(
+          taskId,
+          task,
+          now,
+          resolveAgent,
+        )),
+      );
     }
+    return stored;
   }
 
 
@@ -907,7 +917,7 @@ export class UserData extends DurableObject<Env> {
   private async readAllReminderTasks(): Promise<Map<string, ReminderTask>> {
     const result = await executeUserSql({
       storage: this.ctx.storage,
-      statement: `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND due_date IS NOT NULL`,
+      statement: `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND archived_at IS NULL AND status <> 'archived' AND due_date IS NOT NULL`,
       values: [],
     });
     const tasks = new Map<string, ReminderTask>();
@@ -921,14 +931,14 @@ export class UserData extends DurableObject<Env> {
   private async reconcileReminderIntegrity(
     userId: string,
     now: Date,
-  ): Promise<void> {
+  ): Promise<StoredReminder[]> {
     const [tasks, reminders] = await Promise.all([
       this.readAllReminderTasks(),
       this.listReminders(),
     ]);
     const taskIds = new Set<string>(tasks.keys());
     for (const reminder of reminders) taskIds.add(reminder.taskId);
-    await this.reconcileReminderTaskSet(userId, taskIds, tasks, now);
+    return this.reconcileReminderTaskSet(userId, taskIds, tasks, now);
   }
 
   private async activeReminderUserId(now: Date): Promise<string | null> {
@@ -939,36 +949,100 @@ export class UserData extends DurableObject<Env> {
       : null;
   }
 
-  private async runReminderIntegrityRepairIfDue(now: Date): Promise<void> {
-    if (
-      Date.now() - this.lastReminderIntegrityRepairMs <
-      REMINDER_INTEGRITY_THROTTLE_MS
-    ) {
+  private async repairActiveUserReminders(
+    userId: string | null,
+  ): Promise<void> {
+    if (userId && userId !== this.knownReminderUserId) {
+      await this.ctx.storage.put(REMINDER_USER_KEY, userId);
+      this.knownReminderUserId = userId;
+    }
+    await this.touchUserActivityThrottled().catch(() => undefined);
+    await this.runReminderIntegrityRepairIfDue(new Date(), true);
+  }
+
+  private async getIntegrityRepairedAt(): Promise<number | null> {
+    if (this.knownIntegrityRepairedAt === undefined) {
+      this.knownIntegrityRepairedAt =
+        (await this.ctx.storage.get<number>(
+          REMINDER_INTEGRITY_REPAIR_AT_KEY,
+        )) ?? null;
+    }
+    return this.knownIntegrityRepairedAt;
+  }
+
+  private async ensureReminderIntegrityAlarm(at: number): Promise<void> {
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm == null || alarm > at) {
+      await this.rearmAlarmVerified(at);
+    }
+  }
+
+  private async scheduleReminderIntegrityRepairRetry(): Promise<void> {
+    this.knownIntegrityRepairedAt = null;
+    await this.ctx.storage
+      .delete(REMINDER_INTEGRITY_REPAIR_AT_KEY)
+      .catch(() => undefined);
+    const retryAt = Date.now() + ALARM_RETRY_FLOOR_MS;
+    const alarm = await this.ctx.storage.getAlarm().catch(() => null);
+    if (alarm == null || alarm > retryAt) {
+      await this.ctx.storage.setAlarm(retryAt).catch(() => undefined);
+    }
+  }
+
+  private async runReminderIntegrityRepairIfDue(
+    now: Date,
+    assumeActive = false,
+  ): Promise<void> {
+    if (this.reminderIntegrityRepairRunning) {
       return;
     }
-    const persistedAt =
-      (await this.ctx.storage.get<number>(
-        REMINDER_INTEGRITY_REPAIR_AT_KEY,
-      )) ?? 0;
-    if (Date.now() - persistedAt < REMINDER_INTEGRITY_THROTTLE_MS) {
-      this.lastReminderIntegrityRepairMs = persistedAt;
-      return;
-    }
-    this.lastReminderIntegrityRepairMs = Date.now();
-    const userId = await this.activeReminderUserId(now);
-    if (!userId) return;
+    const requestedAt = Date.now();
+    this.reminderIntegrityRepairRunning = true;
     try {
-      await this.reconcileReminderIntegrity(userId, now);
+      const persistedAt = (await this.getIntegrityRepairedAt()) ?? 0;
+      const persistedDueAt = persistedAt + REMINDER_INTEGRITY_THROTTLE_MS;
+      if (persistedAt > 0 && requestedAt < persistedDueAt) {
+        await this.ensureReminderIntegrityAlarm(persistedDueAt);
+        return;
+      }
+      const userId = assumeActive
+        ? ((await this.ctx.storage.get<string>(REMINDER_USER_KEY)) ?? null)
+        : await this.activeReminderUserId(now);
+      if (!userId) {
+        this.knownIntegrityRepairedAt = null;
+        await this.ctx.storage.delete(REMINDER_INTEGRITY_REPAIR_AT_KEY);
+        await this.rearmAlarmVerified();
+        return;
+      }
+      const repairedAt = Date.now();
+      const expected = await this.reconcileReminderIntegrity(userId, now);
+      const state = await this.rearmAlarmVerified(
+        repairedAt + REMINDER_INTEGRITY_THROTTLE_MS,
+      );
+      const reminderIdentity = (reminder: {
+        source: string;
+        taskId: string;
+        triggerAt: string;
+      }): string =>
+        `${reminder.source}:${reminder.taskId}:${reminder.triggerAt}`;
+      const actual = new Set(state.reminders.map(reminderIdentity));
+      if (
+        expected.some((reminder) => !actual.has(reminderIdentity(reminder)))
+      ) {
+        throw new Error("task reminder was not present after reconciliation");
+      }
       await this.ctx.storage.put(
         REMINDER_INTEGRITY_REPAIR_AT_KEY,
-        Date.now(),
+        repairedAt,
       );
-      await this.rearmAlarm();
+      this.knownIntegrityRepairedAt = repairedAt;
     } catch (error) {
-      this.lastReminderIntegrityRepairMs = 0;
+      await this.scheduleReminderIntegrityRepairRetry();
       log.warn("user-data", "reminder integrity repair failed", {
         error: errorMessage(error),
       });
+    } finally {
+      this.reminderIntegrityRepairRunning = false;
     }
   }
 
@@ -1015,7 +1089,7 @@ export class UserData extends DurableObject<Env> {
   }
 
   private getSyncUserId(request: Request): string | null {
-    return request.headers.get("x-liaoran-user-id");
+    return request.headers.get(SYNC_USER_ID_HEADER);
   }
 
   private syncUnauthorized(): Response {
@@ -1238,16 +1312,31 @@ export class UserData extends DurableObject<Env> {
     return { reminders, cappedDispatches, alarm };
   }
 
-  private async rearmAlarm(notBeforeMs?: number): Promise<ReminderState> {
-    const [reminders, cappedDispatches, receipts] = await Promise.all([
-      this.listReminders(),
-      this.listCappedDispatches(),
-      this.listPushReceipts(),
-    ]);
+  private async rearmAlarm(
+    options: { notBeforeMs?: number; integrityDueAt?: number } = {},
+  ): Promise<ReminderState> {
+    const { notBeforeMs, integrityDueAt } = options;
+    const [reminders, cappedDispatches, receipts, repairedAt] =
+      await Promise.all([
+        this.listReminders(),
+        this.listCappedDispatches(),
+        this.listPushReceipts(),
+        integrityDueAt == null
+          ? this.getIntegrityRepairedAt()
+          : Promise.resolve(null),
+      ]);
+    const nextIntegrityAt =
+      integrityDueAt ??
+      (repairedAt == null
+        ? undefined
+        : repairedAt + REMINDER_INTEGRITY_THROTTLE_MS);
     const candidates = [
       reminders[0]?.triggerAt,
       cappedDispatches[0]?.retryAt,
       receipts[0]?.checkAfterAt,
+      nextIntegrityAt == null
+        ? undefined
+        : new Date(nextIntegrityAt).toISOString(),
     ].filter((value): value is string => typeof value === "string");
 
     if (candidates.length === 0) {
@@ -1261,6 +1350,16 @@ export class UserData extends DurableObject<Env> {
     const at = Math.max(new Date(nearest).getTime(), notBeforeMs ?? 0);
     await this.ctx.storage.setAlarm(at);
     return { reminders, cappedDispatches, alarm: new Date(at).toISOString() };
+  }
+
+  private async rearmAlarmVerified(
+    integrityDueAt?: number,
+  ): Promise<ReminderState> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const state = await this.rearmAlarm({ integrityDueAt });
+      if ((await this.getAlarmIso()) === state.alarm) return state;
+    }
+    throw new Error("reminder alarm did not match the earliest queued event");
   }
 
   private async storePushReceiptChecks(
@@ -2029,8 +2128,8 @@ export class UserData extends DurableObject<Env> {
     const receipts = await this.takeDuePushReceipts(now);
     const state = await this.rearmAlarm(
       deferred || capped.deferred
-        ? Date.now() + ALARM_RETRY_FLOOR_MS
-        : undefined,
+        ? { notBeforeMs: Date.now() + ALARM_RETRY_FLOOR_MS }
+        : {},
     );
     this.schedulePushReceiptProcessing(db, userId, receipts);
     if (pushFanouts.length > 0) {

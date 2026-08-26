@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
+import { getProvisionedLiaoran } from "./user-fixture";
 
 import * as userSchema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
@@ -9,7 +10,7 @@ import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as taskService from "../src/services/task";
 import { queueAgentTaskForTask } from "../src/services/task-workflow";
 
-async function createUserDb(): Promise<UserDb> {
+async function createUserDb(): Promise<{ db: UserDb; userId: string }> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
   await provisionUser(env.liaoran_control, userData, {
@@ -17,23 +18,17 @@ async function createUserDb(): Promise<UserDb> {
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, userData);
+  return { db: await getUserDb(userId, userData), userId };
 }
 
-async function insertAgent(db: UserDb, name: string): Promise<string> {
-  const id = crypto.randomUUID();
-  await db.insert(userSchema.agents).values({
-    id,
-    name,
-    botConfig: { persona: "assistant" },
-  });
-  return id;
+async function getLiaoranId(db: UserDb): Promise<string> {
+  return (await getProvisionedLiaoran(db)).id;
 }
 
 describe("hand-over run gate", () => {
   it("queue requires the server-side assignee to match", async () => {
-    const db = await createUserDb();
-    const liaoran = await insertAgent(db, "Liaoran");
+    const { db } = await createUserDb();
+    const liaoran = await getLiaoranId(db);
     const task = await taskService.createTask(db, { title: "Mine" });
 
     const denied = await queueAgentTaskForTask(db, {
@@ -45,10 +40,8 @@ describe("hand-over run gate", () => {
   });
 
   it("claim-then-queue (the /run handover shape) passes the gate", async () => {
-    // The route writes the assignee authoritatively before queueing so
-    // the gate never races the client's local-first sync push.
-    const db = await createUserDb();
-    const liaoran = await insertAgent(db, "Liaoran");
+    const { db } = await createUserDb();
+    const liaoran = await getLiaoranId(db);
     const task = await taskService.createTask(db, { title: "Hand me over" });
 
     await taskService.updateTask(db, task.id, { assigneeId: liaoran });
@@ -69,4 +62,27 @@ describe("hand-over run gate", () => {
       expect(run).toMatchObject({ status: "pending", agentId: liaoran });
     }
   });
+
+  it.each(["unassigned", "human"] as const)(
+    "runs from a human comment on a %s task without changing ownership",
+    async (ownership) => {
+      const { db, userId } = await createUserDb();
+      const liaoran = await getLiaoranId(db);
+      const assigneeId = ownership === "human" ? userId : null;
+      const task = await taskService.createTask(db, {
+        title: "Help me here",
+        assigneeId,
+      });
+
+      const queued = await queueAgentTaskForTask(db, {
+        taskId: task.id,
+        agentId: liaoran,
+        triggerCommentId: crypto.randomUUID(),
+      });
+      expect(queued.ok).toBe(true);
+
+      const stored = await taskService.getTask(db, task.id);
+      expect(stored?.assigneeId ?? null).toBe(assigneeId);
+    },
+  );
 });

@@ -25,13 +25,9 @@ export interface CommentComposerWake<A extends ComposerWakeAgent> {
 
   commentAgent: A | undefined;
 
-  parkedRun: boolean;
-
   resumeAgentTaskId: string | null;
 
   resumeAgentTaskStartedAt: string | null;
-
-  handsOverTask: boolean;
 
   canTrigger: boolean;
 }
@@ -40,11 +36,10 @@ export interface CommentComposerWake<A extends ComposerWakeAgent> {
 export function composerWakeRunOptions(
   wake: Pick<
     CommentComposerWake<ComposerWakeAgent>,
-    "resumeAgentTaskId" | "resumeAgentTaskStartedAt" | "handsOverTask"
+    "resumeAgentTaskId" | "resumeAgentTaskStartedAt"
   >,
 ):
   | { resumeAgentTaskId: string; resumeAgentTaskStartedAt?: string }
-  | { mode: "handover" }
   | Record<string, never> {
   if (wake.resumeAgentTaskId) {
     return {
@@ -54,21 +49,7 @@ export function composerWakeRunOptions(
         : {}),
     };
   }
-  return wake.handsOverTask ? { mode: "handover" } : {};
-}
-
-
-export function composerHandOverName(
-  wake: Pick<
-    CommentComposerWake<ComposerWakeAgent>,
-    "canTrigger" | "handsOverTask"
-  >,
-  names: { mentionName: string | null; commentAgentName: string },
-): string | null {
-  if (names.mentionName) return names.mentionName;
-  return wake.canTrigger && wake.handsOverTask
-    ? names.commentAgentName
-    : null;
+  return {};
 }
 
 export function resolveCommentComposerWake<A extends ComposerWakeAgent>(options: {
@@ -94,13 +75,8 @@ export function resolveCommentComposerWake<A extends ComposerWakeAgent>(options:
   );
   return {
     commentAgent,
-    parkedRun,
     resumeAgentTaskId: parkedRun ? activeRun.id : null,
     resumeAgentTaskStartedAt: parkedRun ? activeRun.startedAt : null,
-    handsOverTask:
-      !parkedRun &&
-      !!commentAgent &&
-      commentAgent.id !== (options.assigneeId ?? null),
     canTrigger:
       !!commentAgent &&
       bound &&

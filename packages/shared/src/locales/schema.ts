@@ -793,7 +793,6 @@ export const messageKeys = [
   "task.detail.timeline.runFailed",
   "task.detail.timeline.showEarlier",
   "task.detail.timeline.backToTop",
-  "task.detail.composer.handOver",
   "task.detail.agent.run",
   "task.detail.agent.lastRun",
   "task.owner.menuSchedule",

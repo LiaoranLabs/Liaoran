@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import { getAuthedUser } from "../lib/auth";
 import type { RouteEnv } from "../lib/with-auth";
+import { SYNC_USER_ID_HEADER } from "../user-data";
 
 export const meRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -29,6 +30,7 @@ meRouter.get("/ws", async (c) => {
   }
   const id = c.env.UserData.idFromName(user.id);
   const stub = c.env.UserData.get(id);
-
-  return stub.fetch(new Request("http://user-data/connect", c.req.raw));
+  const request = new Request("http://user-data/connect", c.req.raw);
+  request.headers.set(SYNC_USER_ID_HEADER, user.id);
+  return stub.fetch(request);
 });

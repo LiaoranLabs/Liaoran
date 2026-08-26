@@ -1,5 +1,4 @@
 import {
-  composerHandOverName,
   composerWakeRunOptions,
   formatLocalDate,
   resolveCommentComposerWake,
@@ -14,7 +13,6 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
-import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -331,7 +329,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const {
     commentAgent,
     canTrigger,
-    handsOverTask,
     resumeAgentTaskId,
     resumeAgentTaskStartedAt,
   } = resolveCommentComposerWake({
@@ -348,27 +345,12 @@ export function CommentComposerBar({ task }: { task: Task }) {
 
 
 
-  const liveMention = findMentionedAgent(draft, runnableAgents);
-  const mentionHandsOver =
-    !!liveMention && liveMention.id !== commentAgent?.id;
-  const handOverDisplayName = composerHandOverName(
-    { canTrigger, handsOverTask },
-    {
-      mentionName: mentionHandsOver ? liveMention.name : null,
-      commentAgentName: commentAgentDisplayName,
-    },
-  );
-  const composerHint = handOverDisplayName
-    ? t("task.detail.composer.handOver").replace(
+  const composerHint = canTrigger
+    ? t("task.detail.commentWakesAgent").replace(
         "{name}",
-        handOverDisplayName,
+        commentAgentDisplayName,
       )
-    : canTrigger
-      ? t("task.detail.commentWakesAgent").replace(
-          "{name}",
-          commentAgentDisplayName,
-        )
-      : null;
+    : null;
 
   function submitComment() {
     const trimmed = draft.trim();
@@ -379,7 +361,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
       {
         onSuccess: (comment) => {
           setDraft("");
-          if (mentionHandsOver) return;
           if (!canTrigger || !commentAgent) return;
 
           runAgent.mutate(
@@ -391,7 +372,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
               ...composerWakeRunOptions({
                 resumeAgentTaskId,
                 resumeAgentTaskStartedAt,
-                handsOverTask,
               }),
             },
             {

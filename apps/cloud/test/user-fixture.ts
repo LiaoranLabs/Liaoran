@@ -4,6 +4,7 @@ import { provisionUser } from "../src/lib/provision";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { getUserDb, type UserDb } from "../src/lib/user-db";
 import type { UserDataManager } from "../src/lib/user-data-manager";
+import * as agentService from "../src/services/agent";
 
 export interface TestUser {
   userId: string;
@@ -22,4 +23,10 @@ export async function provisionTestUser(name = "Test User"): Promise<TestUser> {
   });
   const db = await getUserDb(userId, userData);
   return { userId, userData, db };
+}
+
+export async function getProvisionedLiaoran(db: UserDb) {
+  const [liaoran] = await agentService.listAgents(db, { persona: "liaoran" });
+  if (!liaoran) throw new Error("Liaoran was not provisioned");
+  return liaoran;
 }

@@ -1,6 +1,7 @@
 import {
   createLocalComment,
   hydrateCommentAuthors,
+  PENDING_COMMENT_AUTHOR_ID,
   type CommentAuthor,
   type CommentWithAuthor,
 } from "@liaoran/shared";
@@ -56,7 +57,7 @@ export function useComments(taskId: string | null | undefined) {
 export function useCreateComment() {
   const { data: me } = useCurrentUser();
   const [isPending, setIsPending] = useState(false);
-  const userId = me?.id ?? "self";
+  const userId = me?.id ?? PENDING_COMMENT_AUTHOR_ID;
   const author: OptimisticCommentAuthor = useMemo(() => {
     const name = me?.name.trim();
     if (!me || !name) return null;

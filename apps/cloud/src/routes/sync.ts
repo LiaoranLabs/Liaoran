@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { getAuthedUser } from "../lib/auth";
 import type { RouteEnv } from "../lib/with-auth";
+import { SYNC_USER_ID_HEADER } from "../user-data";
 
 export const syncRouter = new Hono<{ Bindings: RouteEnv }>();
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
@@ -74,7 +75,7 @@ syncRouter.post("/push", (c) =>
       method: "POST",
       headers: {
         "content-type": c.req.header("content-type") ?? "application/json",
-        "x-liaoran-user-id": userId,
+        [SYNC_USER_ID_HEADER]: userId,
       },
       body: await readPushBody(c.req.raw),
     });
@@ -87,7 +88,7 @@ syncRouter.get("/pull", (c) =>
     forwardParam(c, target, "schemaVersion");
     return new Request(target, {
       method: "GET",
-      headers: { "x-liaoran-user-id": userId },
+      headers: { [SYNC_USER_ID_HEADER]: userId },
     });
   }),
 );
