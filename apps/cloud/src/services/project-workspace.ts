@@ -1,16 +1,4 @@
-/**
- * Project workspace service — DB operations for project_workspaces in
- * UserData SQLite.
- *
- * Cloud rebuild port of apps/server/src/services/workspace.ts. The
- * cloud-first model stores `path` as an opaque text identifier (git
- * remote URL, R2 prefix, etc.) — there is NO filesystem materialization
- * here. The local-first server's mkdir / path.resolve / open-dir hooks
- * intentionally do not port. This service just CRUDs the row.
- *
- * Named project-workspace.ts (not workspace.ts) because services/workspace.ts
- * is reserved for Phase 3's R2 tarball workspace storage.
- */
+
 
 import { and, eq } from "drizzle-orm";
 import * as schema from "../db/user/schema";
@@ -18,14 +6,7 @@ import * as schema from "../db/user/schema";
 import { projectDirFor } from "../agent/workspace-paths";
 import type { UserDb as Db } from "../lib/user-db";
 
-/**
- * THE way to get a project's workspace directory — never null. The
- * deterministic `/projects/<projectId>` (projectDirFor) is the answer
- * for every project; a legacy default project_workspaces row, where
- * one exists, overrides it (rows have no creation path in the current
- * product — only pre-rebuild data has them). Callers can rely on the
- * result unconditionally; the agent run ensures the dir exists.
- */
+
 export async function resolveProjectDir(
   db: Db,
   projectId: string,

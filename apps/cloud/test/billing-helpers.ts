@@ -10,8 +10,8 @@ import {
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 
-// Provisions a fresh user and returns a signed access token for it —
-// the shared fixture for billing route tests across providers.
+
+
 export async function createBillingFixture(sessionId: string): Promise<{
   userId: string;
   token: string;
@@ -30,8 +30,7 @@ export async function createBillingFixture(sessionId: string): Promise<{
   return { userId, token };
 }
 
-/** Writes (or clears) the admin quota-override blob on a provisioned
- * user's entitlement row. */
+
 export async function setQuotaOverride(
   userId: string,
   override: Record<string, unknown> | null,

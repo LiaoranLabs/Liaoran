@@ -71,8 +71,7 @@ interface DateSheetProps {
   open: boolean;
   value: Date | null;
   onCommitDate: (next: Date | null) => void;
-  /** Full recurrence: presets + Hourly (stored as interval/60);
-   * other agent-set intervals display via their formatted label. */
+
   recurrence?: TaskRecurrence | null;
   onCommitRecurrence?: (next: TaskRecurrence | null) => void;
   onClose: () => void;
@@ -132,10 +131,7 @@ function parseTimeInputValue(base: Date, raw: string): Date | null {
   return out;
 }
 
-/** At most one disclosure is open at a time — a union instead of
- * per-section booleans so "time spinner AND date dialog open" is
- * unrepresentable. "date" is only openable on Android (no inline
- * calendar exists there; the date row summons the native dialog). */
+
 type DateSheetSection = "date" | "time" | "repeat";
 
 interface DateSheetDisclosureState {
@@ -282,8 +278,7 @@ interface DisclosureRowProps {
   className?: string;
 }
 
-/** The icon+label / value+affordance row shared by the date, time,
- * and repeat disclosures — one styling path so the three can't drift. */
+
 function DisclosureRow({
   icon,
   label,
@@ -452,9 +447,9 @@ function WebTimePicker({
       <TextInput
         value={draft}
         onChangeText={setDraft}
-        // Commit ONCE on unfocus — per-keystroke commits pushed a sync
-        // write for every intermediate valid string. Invalid input
-        // snaps back to the current value.
+
+
+
         onBlur={() => {
           const selected = parseTimeInputValue(value, draft);
           if (selected) {
@@ -495,10 +490,10 @@ function ThemedDateSheet({
   const [disclosureState, setDisclosureState] =
     useState<DateSheetDisclosureState>(() => ({ open, openSection: null }));
 
-  // Draft-on-close: every adjustment inside the sheet edits this draft
-  // only; the single commit (and sync push) happens when the sheet
-  // closes. Seeded per open via the same render-time reset as the
-  // disclosures.
+
+
+
+
   const [draftState, setDraftState] = useState<{
     forOpen: boolean;
     value: Date | null;
@@ -526,10 +521,10 @@ function ThemedDateSheet({
     });
   }
   const draftValue = draftState.value;
-  // Render-synced mirror: commit paths that fire in the same event as
-  // a draft mutation pass an override; all others read the mirror,
-  // never a stale closure — and no side effects live inside setState
-  // updaters.
+
+
+
+
   const draftRef = useRef(draftState);
   draftRef.current = draftState;
 
@@ -541,7 +536,7 @@ function ThemedDateSheet({
     setDraftState((d) => ({ ...d, recurrence: next, recurrenceDirty: true }));
   }
 
-  /** Commit dirty drafts, then close. */
+
   function commitAndClose(override?: { value?: Date | null }) {
     const d = draftRef.current;
     const hasOverride = !!override && "value" in override;
@@ -566,10 +561,10 @@ function ThemedDateSheet({
     );
   }
 
-  // The native inline calendar can't represent null: its `value` falls
-  // back to today, so tapping today may not fire onChange. Seed the
-  // DRAFT with today (not dirty — dismissing without an action commits
-  // nothing; the old code committed a date merely for opening).
+
+
+
+
   useEffect(() => {
     if (open && Platform.OS !== "android" && draftValue == null) {
       setDraftState((d) =>
@@ -603,8 +598,8 @@ function ThemedDateSheet({
 
   function handleDateChange(event: unknown, selected?: Date) {
     if (Platform.OS === "android" && !isAndroidPickerSetEvent(event)) {
-      // Android cancel: close only the native dialog — the sheet stays
-      // so time/repeat remain reachable.
+
+
       setOpenSection(null);
       return;
     }
@@ -617,12 +612,12 @@ function ThemedDateSheet({
       next = new Date(selected);
       next.setHours(draftValue.getHours(), draftValue.getMinutes(), 0, 0);
     } else {
-      // endOfDay overwrites the time, so the startOfDay step was a no-op.
+
       next = endOfDay(selected);
     }
-    // Draft only, on every platform: Android used to commitAndClose
-    // here, which slammed the sheet shut before time/repeat could ever
-    // be set. Commit happens on Done/backdrop like everywhere else.
+
+
+
     setDraftDate(next);
     if (Platform.OS === "android") setOpenSection(null);
   }
@@ -660,8 +655,8 @@ function ThemedDateSheet({
     return QUICK_PICKS.find((p) => isQuickPickMatch(p, draftValue))?.key ?? null;
   }, [draftValue]);
 
-  // One instance shared by both platform arms below — only the wrapper
-  // (Android: on-demand behind the date row; elsewhere: inline) differs.
+
+
   const datePicker = (
     <ThemedDateTimePicker
       theme={theme}
@@ -689,12 +684,7 @@ function ThemedDateSheet({
         </Pressable>
       </View>
 
-      {/* Blur-to-collapse for the INLINE time spinner (iOS/web —
-          Android's time picker is a native dialog with its own
-          outside-tap cancel): any touch in the sheet body collapses
-          it; the time section stops propagation so using the spinner
-          doesn't collapse itself. Raw onTouchStart, not a Pressable,
-          so children keep their own press handling. */}
+      {null}
       <ScrollView
         style={{ flexShrink: 1 }}
         keyboardShouldPersistTaps="handled"
@@ -736,11 +726,11 @@ function ThemedDateSheet({
         </View>
 
         {Platform.OS === "android" ? (
-          // No inline calendar exists on Android — the library's date
-          // picker is a modal dialog. A disclosure row summons it on
-          // demand (instead of unconditionally, which popped the dialog
-          // over the sheet the moment it opened), so the sheet stays
-          // alive and time/repeat remain reachable after picking.
+
+
+
+
+
           <View className="border-t border-border px-4 py-3">
             <DisclosureRow
               icon={Calendar}
@@ -849,8 +839,8 @@ function ThemedDateSheet({
             {repeatOpen && (
               <View className="border-t border-border">
                 {recurrenceOptions.map((opt) => {
-                  // An hourly value has rule "interval", which never
-                  // collides with a preset or the null option.
+
+
                   const selected =
                     opt.value === "hourly"
                       ? isHourlyRecurrence(draftState.recurrence)

@@ -1,11 +1,4 @@
-/**
- * Agent service — DB operations for agents in UserData SQLite.
- *
- * Cloud rebuild port of apps/server/src/services/agent.ts. The legacy
- * version stored agents as users rows with isBot=1 and a botConfig JSON
- * column. In cloud, the per-scope `agents` table is the actor directory:
- * human agents have botConfig=null, runnable AI agents have botConfig JSON.
- */
+
 
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { DEFAULT_PERSONAS } from "../lib/personas";
@@ -32,9 +25,9 @@ export function parseBotConfig(
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
-    // Runtime selection is controlled exclusively by AI_PROVIDER; strip
-    // historical per-agent bindings here so stored rows can never surface
-    // them through any read or merge path.
+
+
+
     const {
       provider: _provider,
       model: _model,
@@ -82,13 +75,9 @@ function rowToAgent(row: typeof schema.agents.$inferSelect) {
   };
 }
 
-// ── Agent CRUD ──────────────────────────────────────────
 
-/**
- * The one place that encodes the human/AI distinction: runnable AI
- * agents carry a botConfig JSON, human agents share the table with
- * botConfig=null.
- */
+
+
 export function agentIsRunnable(botConfig: unknown): boolean {
   return botConfig != null;
 }
@@ -154,10 +143,7 @@ export async function getAgent(db: Db, id: string) {
   return rowToAgent(row);
 }
 
-/**
- * Returns the raw runnable agent row (parity with server's getAgentUser,
- * which returned the bot-flagged users row).
- */
+
 export async function getAgentUser(db: Db, agentId: string) {
   const [row] = (await db
     .select()
@@ -169,7 +155,7 @@ export async function getAgentUser(db: Db, agentId: string) {
 }
 
 export interface CreateAgentParams {
-  /** Stable identities make retryable factory provisioning idempotent. */
+
   id?: string;
   name: string;
   persona: string;
@@ -201,23 +187,23 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
         .returning()
     : await insert.returning()) as Array<typeof schema.agents.$inferSelect>;
 
-  // A stable-id retry may lose the insert race. Return the winner so every
-  // caller observes the same agent instead of turning an expected conflict
-  // into a provisioning failure.
+
+
+
   const agent = inserted ? rowToAgent(inserted) : await getAgent(db, id);
   if (!agent) {
     throw new Error(`Agent ${id} was not available after creation`);
   }
 
-  // installDefaultSkills dropped: the server hook writes skill files to
-  // the agent's home directory on disk. Cloud workers have no
-  // filesystem, so default skills will need to be wired through R2 /
-  // Durable Object storage when the run-trigger plumbing lands.
+
+
+
+
 
   return agent;
 }
 
-// ── Agent task queries ──────────────────────────────────
+
 
 export async function listTasksForCard(
   db: Db,
@@ -281,9 +267,9 @@ export async function listTasksForAgent(
     .leftJoin(schema.tasks, eq(schema.agentTasks.taskId, schema.tasks.id))
     .where(and(...conditions))
     .orderBy(
-      // Runs waiting on the USER (parked chats/questions) pin to the
-      // top of the agent's history; offset pagination stays stable
-      // because the ORDER BY prefix is deterministic.
+
+
+
       sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
       desc(
         sql`coalesce(${schema.agentTasks.completedAt}, ${schema.agentTasks.startedAt}, ${schema.agentTasks.createdAt})`,
@@ -328,8 +314,8 @@ export async function listTasksForAgentIds(
         ? and(inArray(schema.agentTasks.agentId, agentIds), statusFilter)
         : inArray(schema.agentTasks.agentId, agentIds),
     )
-    // Discussion runs wait on the user — pin them first (see
-    // DISCUSSION_FIRST_ORDER in agent-task.ts).
+
+
     .orderBy(
       sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
       desc(schema.agentTasks.createdAt),
@@ -340,9 +326,9 @@ export async function listAccessibleAgentIds(
   db: Db,
   _userId: string,
 ): Promise<string[]> {
-  // Per-user-D1: every agent in this DB is owned by the human user.
-  // Project membership doesn't gate visibility — agents are teammates,
-  // not project resources.
+
+
+
   const rows = await db.select({ id: schema.agents.id }).from(schema.agents);
   return rows.map((r: { id: string }) => r.id);
 }

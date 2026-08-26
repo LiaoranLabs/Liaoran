@@ -93,7 +93,7 @@ function decodeCursor(value: string | undefined): ListCursor | null {
       }
     }
   } catch {
-    // fall through to the invalid-cursor error
+
   }
   throw new BackofficeHttpError(422, "invalid cursor");
 }
@@ -416,8 +416,8 @@ export async function setBackofficeUserPlanOverride(input: {
   const now = input.now ?? new Date();
   const db = drizzle(input.controlDb, { schema: control });
   await getExistingUser(db, input.userId);
-  // "free" clears the grant: the override is a floor on the effective
-  // plan, so it can never demote below an active paid subscription.
+
+
   await setUserEntitlementPlanOverride(
     input.controlDb,
     input.userId,

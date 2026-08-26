@@ -18,9 +18,9 @@ export function useBillingUsage() {
   });
 }
 
-// Send a plan-gated user to the billing screen with the plan catalog
-// expanded (the mobile equivalent of the web upgrade dialog). Use
-// `replace` from a gated screen so Back doesn't return to it.
+
+
+
 export function goToUpgrade(options?: { replace?: boolean }): void {
   requestBillingPlans();
   if (options?.replace) router.replace("/settings/billing");

@@ -12,14 +12,7 @@ interface EmptyStateProps {
 
 export const EMPTY_STATE_LIST_CONTAINER_CLASS = "px-4 pt-6";
 
-/**
- * Mirror of apps/web's inbox-empty-state DESIGN.md pattern:
- *   rounded-xl border-dashed border-border bg-card/30
- *   + centered icon in a bg-primary/10 circle
- *   + semibold title + muted description + muted hint
- *
- * Reused by Inbox, Today, and Calendar empty surfaces.
- */
+
 export function EmptyState({ icon, title, description, hint }: EmptyStateProps) {
   return (
     <View className="min-h-64 justify-center rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 items-center">

@@ -1,7 +1,4 @@
-/**
- * task_view — read a single GTD task with its recent comments and
- * attachments.
- */
+
 import {
   toolOk,
   toolErr,
@@ -80,10 +77,10 @@ export function createTaskViewTool(deps: ToolDeps) {
         const who = await commentService
           .getUserNameAndBotStatus(deps.db, c.userId)
           .catch(() => null);
-        // getUserNameAndBotStatus only resolves agents (per-user DB
-        // has no users table). For the workspace owner's userId,
-        // fall back to the pre-resolved deps.userName; only if both
-        // miss do we leak the bare UUID.
+
+
+
+
         const author =
           who?.name ??
           (c.userId === deps.userId ? deps.userName : null) ??

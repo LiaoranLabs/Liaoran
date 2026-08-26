@@ -82,16 +82,13 @@ type TaskLabelsEditorProps = {
   kind?: LabelKind;
 } & (
   | {
-      /** Attached mode — the task already exists server-side, so
-       *  attach/detach call the mutation hooks. */
+
       taskId: string;
       selectedNames?: never;
       onChange?: never;
     }
   | {
-      /** Controlled (draft) mode — used by the create-task dialog
-       *  where there's no task yet. Selection lives in `selectedNames`;
-       *  caller persists labels after task creation. */
+
       taskId?: undefined;
       selectedNames: string[];
       onChange: (next: string[]) => void;
@@ -120,10 +117,10 @@ export function TaskLabelsEditor({
   const [createColor, setCreateColor] = useState("gray");
   const [deletedKeys, setDeletedKeys] = useState<Set<string>>(new Set());
 
-  // In draft mode, "current labels" is the controlled selectedNames
-  // resolved against allLabels (so we get colors/etc.). Names not in
-  // allLabels yet (e.g., a context the user is about to create) fall
-  // back to a synthetic Label-shaped object.
+
+
+
+
   const taskLabels: Label[] =
     taskId === undefined
       ? selectedNames.map((name) => {
@@ -287,8 +284,7 @@ export function TaskLabelsEditor({
               }
             >
               <Icon className="h-3 w-3 shrink-0" />
-              {/* Context chips render bare names — the @ prefix is the
-                  icon's job here. */}
+              {null}
               <span>
                 {kind === "context"
                   ? label.name.trim().replace(/^@+/, "")

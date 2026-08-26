@@ -1,7 +1,7 @@
 import * as SecureStore from "../lib/secure-storage";
 
-// Native uses iOS Keychain / Android Keystore through the storage adapter.
-// Web uses localStorage because expo-secure-store has no browser backend.
+
+
 const ACCESS_TOKEN_KEY = "accessToken";
 const SESSION_TOKEN_KEY = "sessionToken";
 

@@ -18,6 +18,5 @@ export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
     if (ackedRef.current === taskId) return;
     ackedRef.current = taskId;
     ack.mutate(taskId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 }

@@ -114,9 +114,9 @@ function RunPanel({ agentTaskId }: { agentTaskId: string }) {
 
   useAutoAckTaskOnMount(detail?.taskId);
 
-  // Transcript-only. The previous Files tab duplicated the unified
-  // /workspace explorer — file chips inside the transcript link
-  // there directly via `?path=`.
+
+
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Suspense
@@ -366,8 +366,8 @@ export function AgentDetailPage() {
               )}
             </div>
             {selectedRunId ? (
-              // Key by run id so tab + selected-file state resets
-              // cleanly when the user picks a different run.
+
+
               <RunPanel key={selectedRunId} agentTaskId={selectedRunId} />
             ) : (
               <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">

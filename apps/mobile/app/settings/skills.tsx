@@ -1,4 +1,4 @@
-/* oxlint-disable react-doctor/rn-prefer-content-inset-adjustment -- SafeAreaView also wraps the fixed header, not only the ScrollView. */
+
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { router } from "expo-router";
@@ -80,7 +80,7 @@ export default function SkillsSettingsScreen() {
   const upload = useUploadWorkspaceFiles();
   const billing = useBillingUsage();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  // Skills are a paid feature — prompt free users to upgrade.
+
   const skillsBlocked = billing.data?.features.skills === false;
 
   async function handleUploadSkillFile() {

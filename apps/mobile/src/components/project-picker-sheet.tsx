@@ -23,8 +23,7 @@ interface ProjectPickerSheetProps {
   open: boolean;
   selectedProjectId: string | null;
   selectedSectionId?: string | null;
-  /** Picking a project with sections drills into a section step, so one
-   * sheet commits both. sectionId is null for "no section" / no project. */
+
   onSelect: (projectId: string | null, sectionId: string | null) => void;
   onClose: () => void;
 }
@@ -82,14 +81,14 @@ export function ProjectPickerSheet({
   onClose,
 }: ProjectPickerSheetProps) {
   const { t } = useI18n();
-  // Step 2: the project picked in step 1, while its sections are offered.
+
   const [stagedProject, setStagedProject] = useState<Project | null>(null);
   const { data: stagedSections } = useSections(stagedProject?.id ?? null);
   const createProject = useCreateProject();
   const [query, setQuery] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
-  // Picker excludes archived projects — assigning a task to one is
-  // unusual enough that the default exclude is fine.
+
+
   const { data: projects } = useProjects();
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects ?? []),
@@ -152,8 +151,8 @@ export function ProjectPickerSheet({
     },
     [commit, sortedProjects],
   );
-  // Sectionless projects skip the section step the moment the local
-  // replica answers (synchronously in practice).
+
+
   useEffect(() => {
     if (!stagedProject || stagedSections === undefined) return;
     if (stagedSections.length === 0) {

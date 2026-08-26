@@ -49,8 +49,8 @@ function ProtectedRoute() {
     if (sessionUserId) {
       let cancelled = false;
       void (async () => {
-        // /api/auth/access-token is the app auth bootstrap. Do not also call
-        // Better Auth's separate session endpoint here.
+
+
         writeCachedSession({
           userId: sessionUserId,
           name: sessionUserName,
@@ -85,11 +85,11 @@ function ProtectedRoute() {
 
   if (isPending) return <LoadingScreen />;
   if (!session) {
-    // No session AND the check failed at the network level: we're
-    // offline with a previously authenticated user. Boot into the
-    // cached app — the auth cookie still authenticates real requests
-    // once connectivity returns, and an actually-expired cookie just
-    // means pending entity changes hold until the user signs back in.
+
+
+
+
+
     const cachedSession = readCachedSession();
     const offlineFallback =
       (hasSessionError || !navigator.onLine) && cachedSession !== null;

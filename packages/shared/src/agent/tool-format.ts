@@ -1,16 +1,12 @@
 import type { AgentStepLog } from "./timeline";
 
-/**
- * Platform-agnostic tool-call summary formatters. Each app's renderer
- * layer adds its own React.ReactNode-returning hooks on top of this.
- */
+
 export interface PureToolRenderer {
   formatCommand?: (args: Record<string, unknown>) => string;
   foldByDefault?: boolean;
 }
 
-/** Apps register id → name resolvers at startup. Defaults return null
- * (formatter falls back to a short id slice). */
+
 export interface AgentResolvers {
   getTaskTitle: (id: string | null | undefined) => string | null;
   getProjectName: (id: string | null | undefined) => string | null;
@@ -250,8 +246,8 @@ const projectView: PureToolRenderer = {
 };
 
 const delegate: PureToolRenderer = {
-  // The brief is a full paragraph — show the short label on the
-  // command line and leave the brief to the expandable result area.
+
+
   formatCommand: (args) => {
     const title = text(args.title);
     if (title) return `Delegate: ${title}`;

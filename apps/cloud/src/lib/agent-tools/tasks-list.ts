@@ -1,6 +1,4 @@
-/**
- * tasks_list — list GTD tasks with status / project / assignee filters.
- */
+
 import { sortTasksByKeys } from "@liaoran/shared";
 import {
   toolOk,
@@ -77,8 +75,8 @@ export function createTasksListTool(deps: ToolDeps) {
     execute: async (args) => {
       const limit = Math.min(args.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
 
-      // view="inbox" is sugar — normalize it into status before deciding
-      // the effective preset. Explicit `status` always wins.
+
+
       const effectiveStatus =
         args.status ?? (args.view === "inbox" ? "inbox" : undefined);
       const view = effectiveStatus
@@ -99,9 +97,9 @@ export function createTasksListTool(deps: ToolDeps) {
             )
           : rows;
 
-      // Agent scans should surface fresh captures even when the account has
-      // more tasks than the response limit. Keep the service's collection
-      // baseline untouched; this ordering belongs to the model-facing view.
+
+
+
       const shown = sortTasksByKeys(visibleRows, ["updated", "created"]).slice(
         0,
         limit,

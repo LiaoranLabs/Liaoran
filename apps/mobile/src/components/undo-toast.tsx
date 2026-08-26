@@ -7,8 +7,8 @@ interface UndoToastProps {
   onUndo: () => void;
 }
 
-// Floating toast pinned above the bottom safe area. Absolute-positioned so
-// it overlays whatever list is behind it without taking layout space.
+
+
 export function UndoToast({ message, onUndo }: UndoToastProps) {
   const { t } = useI18n();
   return (

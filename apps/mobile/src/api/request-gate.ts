@@ -36,7 +36,7 @@ function emitGateSnapshot(): void {
     try {
       listener(snapshot);
     } catch {
-      // Lifecycle observers must not be able to break the auth gate itself.
+
     }
   }
 }
@@ -105,9 +105,9 @@ export function pauseApiRequests(): ApiRequestPauseLease {
   return {
     waitForDrain: drainActiveRequests,
     run<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
-      // A newer auth transition permanently supersedes an older lease. Do not
-      // let the old lifecycle become authoritative again merely because the
-      // newer lease has already released.
+
+
+
       if (released || nextPauseId !== id || !pauseLeases.has(id)) {
         return Promise.reject(new ApiRequestsPausedError());
       }

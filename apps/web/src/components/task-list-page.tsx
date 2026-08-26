@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { QuickAddBar } from "./quick-add-bar";
 
-// The page IS the status, so its own status axis defaults to "all".
+
 const STATUS_PAGE_DEFAULTS = { statuses: [] };
 
 interface TaskListPageProps {
@@ -19,13 +19,13 @@ interface TaskListPageProps {
   headerExtras?: React.ReactNode;
   emptyKey: TranslationKey;
   showCapture?: boolean;
-  /** Optional guide content rendered before capture/list controls. */
+
   intro?: React.ReactNode;
-  /** Slot for status-specific actions rendered between QuickAddBar and the list. */
+
   belowCapture?: React.ReactNode;
-  /** Optional custom zero-state for surfaces that need stronger onboarding. */
+
   emptyState?: React.ReactNode;
-  /** Hide sorting on capture-first pages where manual inbox order is the UI. */
+
   showSort?: boolean;
 }
 
@@ -43,9 +43,9 @@ export function TaskListPage({
 }: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
-  // The page IS the status — hide that axis; everything else uses the
-  // standard filter structure (same state shape/store as every other
-  // list surface, and as mobile).
+
+
+
   const filters = useTaskFilters({
     pageKey: `status:${status}`,
     tasks,

@@ -1,23 +1,4 @@
-/**
- * Structured JSON logging for Workers Logs.
- *
- * Every line ships to the dashboard as a single JSON object so it can
- * be filtered by `tag`, `msg`, or any custom field. Free-text logs end
- * up as opaque bytes in the message column and can't be searched.
- *
- * Conventions:
- *   - `tag` is a stable identifier ("LiaoranTaskAgent", "purge-artifacts",
- *     "provisionUser") so dashboard filters group related lines.
- *   - `msg` is a short human-readable summary; keep it stable across
- *     calls so log queries can match on it.
- *   - everything else goes in `fields` and is merged into the line.
- *   - `error` accepts an unknown — we extract message + stack so the
- *     log line carries actionable detail without dumping `[object Object]`.
- *
- * `console.error` carries error severity in Workers Logs; `console.warn`
- * is warning severity; `console.log` is info. Pick the right level so
- * the dashboard's severity filter does the obvious thing.
- */
+
 
 type Fields = Record<string, unknown>;
 

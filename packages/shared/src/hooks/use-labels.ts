@@ -26,8 +26,8 @@ export function useTaskLabels(
   taskId: string | null | undefined,
   kind: LabelKind = "label",
 ) {
-  // Delegate the row lookup to useTask so task reads have a single
-  // shared local-db path. Post-filter the embedded labels by kind.
+
+
   const { data: task, isLoading, isError } = useTask(taskId);
   const labels = useMemo<Label[] | undefined>(
     () =>
@@ -39,10 +39,7 @@ export function useTaskLabels(
   return { data: labels, isLoading, isError };
 }
 
-/**
- * Tasks bearing a given label. Client-derived over the shared local DB,
- * replaces the previous GET /labels/:name/tasks round-trip.
- */
+
 export function useLabelTasks(labelName: string | null | undefined) {
   const tasks = useLocalDbSelector((db) => db.listTasks());
   const filtered = useMemo(
@@ -63,11 +60,7 @@ export function useLabelTasks(labelName: string | null | undefined) {
 
 export type LabelWithCount = Label & { taskCount: number };
 
-/**
- * Labels with task counts, derived from the shared local DB. Replaces the
- * previous GET /labels/with-counts aggregate query. Labels are global;
- * `kind` filters label vs context.
- */
+
 export function useLabelsWithCounts(kind: LabelKind = "label") {
   const labels = useLabels(kind);
   const tasks = useLocalDbSelector((db) => db.listTasks());

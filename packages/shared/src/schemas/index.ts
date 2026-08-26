@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-// === GTD core schemas ===
+
 
 export const ProjectStatus = z.enum([
   "active",
   "someday",
   "waiting",
   "archived",
-  // Soft-delete sentinel. Paired with the projects.deletedAt
-  // timestamp; either signal alone is enough for read paths to treat
-  // the row as gone, the pair makes the intent unambiguous in audits.
+
+
+
   "delete",
 ]);
 
@@ -26,9 +26,7 @@ export const TaskStatus = z.enum([
 ]);
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
-/** Statuses that count as "open" — i.e. still on someone's plate.
- *  Used as the default chip selection in every list view across
- *  cloud/web/mobile. */
+
 export const OPEN_TASK_STATUSES: TaskStatus[] = [
   "inbox",
   "next",
@@ -39,7 +37,7 @@ export const OPEN_TASK_STATUSES: TaskStatus[] = [
   "reference",
 ];
 
-/** Statuses that count as "closed" — done or archived. */
+
 export const TERMINAL_TASK_STATUSES: TaskStatus[] = ["done", "archived"];
 
 export function isOpenStatus(status: TaskStatus): boolean {
@@ -67,28 +65,25 @@ export const TaskAttachmentSchema = z.object({
   uri: z.string(),
   mimeType: z.string().optional(),
   size: z.number().optional(),
-  // Workspace deep-link coordinates for kind="file" attachments living
-  // in a ProjectWorkspace. Stored alongside the canonical `uri` so the
-  // UI can render the chip and route a click without re-parsing the URI.
+
+
+
   projectId: z.string().optional(),
   path: z.string().optional(),
-  // Provenance. Agent-generated attachments stamp these at attach time;
-  // future manual uploads will leave them undefined / use
-  // source="manual_upload".
+
+
+
   source: z.enum(["agent_write", "manual_upload"]).optional(),
   agentId: z.string().optional(),
   agentTaskId: z.string().optional(),
-  // Snapshot of the agent's display name at attach time — survives a
-  // later rename so the UI doesn't need to re-resolve every render.
+
+
   agentName: z.string().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
 });
 
-/** Vestigial: the trigger engine was retired 2026-08-21 and nothing
- * reads this for behavior. Kept only so pre-retirement rows keep
- * syncing; parsed loose (legacy `condition` blobs pass through
- * unchanged rather than being stripped and lost on write-back). */
+
 export const TaskTriggerSchema = z
   .object({
     event: z.literal("task.created"),
@@ -98,9 +93,9 @@ export type TaskTrigger = z.infer<typeof TaskTriggerSchema>;
 
 export const TaskRecurrenceSchema = z.object({
   rule: z.enum(["daily", "weekly", "monthly", "yearly", "interval"]),
-  // rule="interval": repeat every `intervalMinutes` minutes (the single
-  // canonical unit — "every 2 hours" is 120). Built for agent-recurrent
-  // tasks (sub-daily monitors, custom cadences).
+
+
+
   intervalMinutes: z.number().int().positive().optional(),
   strategy: z.enum(["strict", "fluid"]).default("fluid"),
   byDay: z.array(z.string()).optional(),
@@ -116,9 +111,9 @@ export const SectionSchema = z.object({
   description: z.string().nullable().optional(),
   orderNum: z.number().nullable().optional(),
   isCollapsed: z.boolean().nullable().optional(),
-  // Soft-archived sections set this; the row stays in the DB so an
-  // un-archive flow can restore them. The kanban hides archived
-  // sections unless the user toggles the Archived status filter.
+
+
+
   archivedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -142,7 +137,7 @@ export const TaskSchema = z.object({
   id: z.string(),
   title: z.string(),
   status: TaskStatus,
-  /** "user" by default; reserved for future task kinds. Liaoran runs use agent_tasks.kind. */
+
   kind: z.string().default("user"),
   description: z.string().nullable().optional(),
   priority: TaskPriority.nullable().optional(),
@@ -191,9 +186,7 @@ export const TaskQuerySort = z.enum([
   "updated-desc",
 ]);
 
-/** UI ownership is intentionally semantic rather than an assignee-id list:
- * every task belongs either to the human or to Liaoran, while "all" keeps
- * both categories visible. */
+
 export const TaskOwnerFilter = z.enum(["all", "mine", "liaoran"]);
 export type TaskOwnerFilter = z.infer<typeof TaskOwnerFilter>;
 
@@ -216,7 +209,7 @@ export const TaskQueryInput = z.object({
 export type TaskQueryInput = z.infer<typeof TaskQueryInput>;
 
 
-// === Entity Schemas ===
+
 
 export const ProjectSchema = z.object({
   id: z.string(),
@@ -226,10 +219,10 @@ export const ProjectSchema = z.object({
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().nullable().optional(),
   isFocused: z.boolean().nullable().optional(),
-  // User-controlled sort order. Lower numbers appear first; null sorts
-  // last (legacy rows pre-dating the column), with createdAt as the
-  // tiebreaker. Set via drag-to-reorder in web sidebar / mobile
-  // "Manage projects".
+
+
+
+
   orderNum: z.number().nullable().optional(),
   archivedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
@@ -290,16 +283,16 @@ export const RevokePushTokenInput = z.object({
 });
 export type RevokePushTokenInput = z.infer<typeof RevokePushTokenInput>;
 
-// Per-user D1 means every notification row is implicitly for the DB
-// owner — no userId. `kind` discriminates the payload shape:
-//   clarify        → entityId = agent_tasks.id, payload snapshots run state
-//   agent_comment  → entityId = comments.id, payload has preview/title
-//   task_assigned  → entityId = tasks.id,    payload has task title
-//   mention        → entityId = comments.id, payload has preview/title
-//   task_reminder  → entityId = task_reminder:<source>:<taskId>
-//
-// `payload` is intentionally loose here — each emitter writes the
-// shape the bell row needs and the renderer reads what it knows.
+
+
+
+
+
+
+
+
+
+
 export const NotificationSchema = z.object({
   id: z.string().uuid(),
   kind: z.string(),
@@ -313,12 +306,12 @@ export const NotificationSchema = z.object({
 });
 export type Notification = z.infer<typeof NotificationSchema>;
 
-// === AI Agent Schemas ===
 
-// Single source of truth for accepted providers across BotConfig +
-// agent CRUD inputs. `workers-ai` is the cloud-only managed binding;
-// `openai-codex` and `github-copilot` work only in apps/server (their
-// OAuth flow needs a localhost callback the worker runtime can't bind).
+
+
+
+
+
 export const PROVIDER_VALUES = [
   "ollama",
   "claude",
@@ -334,9 +327,9 @@ export const ProviderSchema = z.enum(PROVIDER_VALUES);
 export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "high"]);
 
 export const BotConfigSchema = z.object({
-  // Provider/model are projected from the server's AI_PROVIDER config.
-  // ollamaBaseUrl remains parseable for historical rows but is never accepted
-  // by the public agent create/update inputs below.
+
+
+
   provider: ProviderSchema.optional(),
   model: z.string().min(1).optional(),
   persona: z.string().min(1),

@@ -10,8 +10,8 @@ export const exec: ToolRenderer = {
   renderResult: (_call, result) => {
     const raw = getResultText(result);
     if (!raw) return null;
-    // sandbox is enveloped ({ ok, data, error }) — unwrap; blocked runs
-    // come back as a structured error.
+
+
     const env = parseToolEnvelope(raw);
     if (env?.error) {
       return createElement(
@@ -25,7 +25,7 @@ export const exec: ToolRenderer = {
     }
     const payload = parseSandboxExecResult(env?.data ?? raw);
     if (payload) return createElement(ExecResultView, { payload });
-    // Plan-gate block reasons and legacy strings render as plain text.
+
     return createElement(
       "p",
       { className: "whitespace-pre-wrap text-sm leading-6 text-tool-foreground" },

@@ -1,12 +1,4 @@
-/**
- * Built-in persona templates.
- *
- * Cloud rebuild port of apps/server/src/ai/agents/personas.ts. Tools
- * are resolved from the cloud tool registry's category metadata so
- * the defaults stay in sync as new tools land. Categories not yet
- * shipped on the cloud runtime (e.g. shell) simply yield empty lists,
- * matching what the runtime can actually run.
- */
+
 
 import {
   getAllToolNames,
@@ -18,14 +10,14 @@ export interface Persona {
   tools: string[];
 }
 
-// Sandbox workbench tools ride along by default (user decision
-// 2026-07-05) — the real gate is the max-plan call-time check, same
-// as every plan-gated tool. A narrowed custom allowlist opts out by
-// omitting "sandbox".
-// Single-secretary decision (charter v2, 2026-08-18): liaoran is the
-// only persona, full stop. Leftover multi-agent rows from before the
-// retirement are treated as nonexistent — no code path caters to them
-// (no migration by design; whatever they do is unowned).
+
+
+
+
+
+
+
+
 export const DEFAULT_PERSONAS = {
   liaoran: {
     persona: "Liaoran",

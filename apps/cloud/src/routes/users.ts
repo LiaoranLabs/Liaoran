@@ -33,10 +33,10 @@ usersRouter.put("/me/preferences/language", (c) =>
   }),
 );
 
-// List users for member assignment. Per-user-D1 only knows about the
-// authed user (humans live in the control DB; bots are agents). Surface
-// just the current user so apps/web's assignee-picker has a non-empty
-// list without paraphrasing apps/server's full project-scoped merge.
+
+
+
+
 usersRouter.get("/", (c) =>
   withAuthedUserDb(c, async (user) => {
     const ctrl = drizzle(c.env.liaoran_control, { schema: control });

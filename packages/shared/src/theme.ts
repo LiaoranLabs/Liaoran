@@ -1,14 +1,7 @@
 import { WEB_THEME_VARS } from "./web-theme-vars.ts";
 
 
-/**
- * Shared named theme registry for web and mobile.
- *
- * `vars` is the full web-authored CSS variable contract used by the web
- * runtime. `nativeVars` and the plain JS color buckets are React Native-safe
- * adapters for NativeWind and native props that cannot consume web-only color
- * functions such as `oklch()` or `color-mix()`.
- */
+
 
 export const DEFAULT_THEME = "midnight";
 export const SYSTEM_THEME = "system";
@@ -45,7 +38,7 @@ export interface ThemeColors {
   overlay: string;
 }
 
-/** Semantic color with a readable foreground, subtle background, and border. */
+
 export interface StatusColor {
   fg: string;
   bg: string;
@@ -66,15 +59,15 @@ export interface Theme {
   name: AppThemeName;
   label: string;
   colorScheme: ThemeColorScheme;
-  /** Full web CSS variables mirrored from packages/shared/src/styles/themes/*.css. */
+
   vars: Record<string, string>;
-  /** React Native-safe variables for NativeWind utilities. */
+
   nativeVars: Record<string, string>;
-  /** Plain colors for RN native props. */
+
   colors: ThemeColors;
-  /** General semantic buckets. */
+
   status: ThemeStatus;
-  /** Task workflow status tones. */
+
   taskStatus: Record<string, StatusColor>;
   priority: Record<"urgent" | "high" | "medium" | "low", StatusColor>;
   energy: Record<"high" | "medium" | "low", StatusColor>;
@@ -102,7 +95,7 @@ export const APP_THEMES = [
   { value: "forest", label: "Forest", colorScheme: "light" },
 ] as const satisfies readonly ThemeOption[];
 
-/** rgba(...) with its alpha halved; non-rgba values pass through. */
+
 function halveAlpha(color: string): string {
   const m = color.match(
     /^rgba\((\s*\d+\s*),(\s*\d+\s*),(\s*\d+\s*),\s*([\d.]+)\s*\)$/,
@@ -172,9 +165,9 @@ function buildNativeVars(
     "--destructive": colors.destructive,
     "--destructive-foreground": colors.primaryForeground,
     "--border": colors.border,
-    // Section/list dividers at half the border strength. Derived here so
-    // every theme (and the native vars() injection, which is the ONLY
-    // variable source on mobile) gets it automatically.
+
+
+
     "--hairline": halveAlpha(colors.border),
     "--input": colors.border,
     "--ring": colors.primary,

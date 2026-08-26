@@ -85,9 +85,9 @@ export function readRevenueCatServerBillingConfig(
   };
 }
 
-// Resolves the response served to native clients, mapping a missing or
-// invalid RevenueCat configuration to an explicit "unavailable" payload
-// instead of an error.
+
+
+
 export function resolveRevenueCatBillingConfigResponse(
   env: unknown,
   appUserId: string,

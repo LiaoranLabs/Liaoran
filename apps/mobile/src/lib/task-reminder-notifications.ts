@@ -45,10 +45,10 @@ export async function configureNotificationRuntime(
       description: "Task due date reminders",
       importance: notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      // Android reads the sound off the channel, not the notification.
-      // NOTE: channels are immutable after creation — a device that
-      // already made this channel silently keeps the old settings until
-      // reinstall (or a channel-id bump).
+
+
+
+
       sound: "default",
     });
     notificationChannelConfigured = true;
@@ -70,8 +70,8 @@ const REMINDER_INBOX_URL = "/(tabs)/inbox";
 function getReminderUrl(request: NotificationRequest): string | null {
   const data = request.content.data;
   if (!data || data.type !== "task_reminder") return null;
-  // Open the task the reminder is for; fall back to the inbox only when
-  // the payload has no taskId (older scheduled entries).
+
+
   if (typeof data.taskId === "string" && data.taskId) {
     return `/tasks/${data.taskId}`;
   }

@@ -21,20 +21,20 @@ import { cn } from "@/lib/utils";
 import { KanbanCard } from "./kanban-card";
 import { DROP_TARGET_HIGHLIGHT, SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
 
-// Single source of truth for the column show/hide transition duration —
-// both the CSS transition here and the board's unmount timer derive from
-// it, so they can't drift out of sync.
+
+
+
 export const KANBAN_COLUMN_TRANSITION_MS = 360;
 
 export interface KanbanColumnData {
   id: string;
   title: string;
-  /** null for the unsorted virtual column */
+
   section: Section | null;
   tasks: Task[];
-  /** Dynamic order scope used by cards in this column. */
+
   taskOrderScope: string;
-  /** Order for a newly-created card appended at the bottom of this column. */
+
   createTaskOrderNum: number;
   isExiting?: boolean;
 }
@@ -59,9 +59,9 @@ export function KanbanColumn({
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState(column.title);
   const [renameError, setRenameError] = useState<string | null>(null);
-  // Only real sections are sortable. The "Unsorted" virtual column stays put.
-  // Use a distinct sortable id so it doesn't collide with the column's
-  // droppable id (which is column.id, used by card drops).
+
+
+
   const { ref: setSortableRef, isDragging } = useSortable({
     id: `section-sortable:${column.id}`,
     index,
@@ -73,9 +73,9 @@ export function KanbanColumn({
     disabled: !column.section || renaming,
     plugins: SORTABLE_PLUGINS,
   });
-  // CollisionPriority.Low so card-on-card drops resolve before the column's
-  // body — without this, dropping past a card's centerline always fell
-  // through to the column drop and lost the precise insertion index.
+
+
+
   const { ref: setDroppableRef, isDropTarget } = useDroppable({
     id: column.id,
     type: "column",
@@ -99,13 +99,13 @@ export function KanbanColumn({
       setAdding(false);
       return;
     }
-    // flushSync forces React to render the input-close BEFORE
-    // createTask.mutate fires. Without it, React 19's concurrent
-    // renderer can batch the setState calls behind the local-db change
-    // emission, which keeps the input mounted until the sync write
-    // lands. useCreateTask's optimistic insert adds the task on this
-    // same tick — by the time mutate runs the input is already gone
-    // and the new card takes its place.
+
+
+
+
+
+
+
     flushSync(() => {
       setDraft("");
       setAdding(false);
@@ -142,7 +142,7 @@ export function KanbanColumn({
         ]);
       }
     } catch {
-      // Non-blocking: useCreateTask already shows localized failure copy.
+
     }
   }
 

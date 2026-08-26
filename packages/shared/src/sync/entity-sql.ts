@@ -5,11 +5,7 @@ import {
   type SyncEntityName,
 } from "./entity-schema.ts";
 
-/**
- * Canonical entity SQL shared by the client replica appliers and the server
- * reconciler. Both sides execute exactly these statements so the projection
- * and authoritative rows cannot drift on quoting or conflict handling.
- */
+
 export type CanonicalSqlValue = string | number | null;
 
 export interface EntitySqlStatement {
@@ -45,7 +41,7 @@ export function entityColumnForProperty(
   return column;
 }
 
-/** Raw primary-key column names in declaration order. */
+
 export const CANONICAL_KEY_COLUMNS: Record<
   SyncEntityName,
   readonly string[]
@@ -58,7 +54,7 @@ export const CANONICAL_KEY_COLUMNS: Record<
   ]),
 ) as Record<SyncEntityName, readonly string[]>;
 
-/** `"column" AS "property"` select list producing canonical property names. */
+
 export const CANONICAL_SELECT_LISTS: Record<SyncEntityName, string> =
   Object.fromEntries(
     SYNC_ENTITY_NAMES.map((entity): [SyncEntityName, string] => [

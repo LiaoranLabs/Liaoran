@@ -14,18 +14,18 @@ import { isEmailConfigured, sendEmail } from "./email";
 import { log } from "./log";
 import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
-// Dev without a mailer uses a fixed, always-known verification code so
-// email sign-in works locally with no email service. Exposed to the
-// client through /api/auth-modes (dev-only) so the code screen can
-// pre-fill it.
+
+
+
+
 export const DEV_VERIFICATION_OTP = "000000";
 
-// Google/Apple credentials (and the SEND_EMAIL binding / EMAIL_FROM) are
-// declared as optional rather than `Pick`ed from
-// `Env` so the file typechecks on fresh clones whose `.dev.vars` (and
-// therefore the wrangler-generated `Env`) don't include the keys yet.
-// Once they land in `.dev.vars` / prod secrets, `env.GOOGLE_CLIENT_ID`
-// resolves to a real string at runtime.
+
+
+
+
+
+
 export type AuthEnv = Pick<
   Env,
   | "liaoran_control"
@@ -392,9 +392,9 @@ function buildAppleExtraConfig(
   };
 }
 
-// Single source of truth for the social OAuth providers we support.
-// Provider-specific differences live on the entry so the generic auth
-// builders do not need provider-id branches.
+
+
+
 export const SOCIAL_AUTH_PROVIDERS: readonly SocialAuthProviderConfig[] = [
   {
     id: "google",
@@ -444,9 +444,7 @@ export function getTrustedAuthOrigins(
   if (request) {
     try {
       origins.add(new URL(request.url).origin);
-    } catch {
-      /* ignore malformed request URLs */
-    }
+    } catch {null}
     const requestOrigin = request.headers.get("Origin");
     if (requestOrigin && env.IS_DEV === "1") {
       origins.add(requestOrigin);
@@ -539,8 +537,8 @@ export function getUseSecureCookies(
   return undefined;
 }
 
-// Builds Better-Auth's `socialProviders` config from the same registry
-// that gates the public configured-provider list.
+
+
 export async function buildSocialProviders(
   env: SocialProviderEnv,
 ): Promise<BetterAuthSocialProviders> {
@@ -564,14 +562,11 @@ export async function buildSocialProviders(
   return providers;
 }
 
-// Wires Better-Auth against the control-plane D1 via the Drizzle
-// adapter, over the canonical user/session/account/verification
-// tables. Social OAuth providers are enabled when their credentials
-// are present.
-/** Cloudflare's request-scoped `waitUntil`, threaded so the OTP send
- * can run AFTER the auth response is returned without the runtime
- * cancelling the in-flight email send. Omitted (tests / non-request
- * callers) → the send is awaited inline. */
+
+
+
+
+
 type BackgroundTask = (promise: Promise<unknown>) => void;
 
 export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
@@ -589,11 +584,11 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: getAuthBaseURL(env),
-    // The email-OTP flow creates first-time accounts with name "" (its
-    // route does `name: name || ""` and our clients send none), and an
-    // empty name renders as "Unknown user" everywhere authors show.
-    // Default it to the email's local part; users can rename in
-    // profile. Social sign-ins arrive with a real name and skip this.
+
+
+
+
+
     databaseHooks: {
       user: {
         create: {
@@ -606,60 +601,60 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
         },
       },
     },
-    // Passwordless email auth: sign-in AND sign-up are the same OTP
-    // flow. /sign-in/email-otp verifies the code, creating a verified
-    // account for a new email or signing an existing one in — no
-    // password anywhere. Bearer lets the mobile client exchange the
-    // resulting session token for a Liaoran access JWT.
+
+
+
+
+
     plugins: [
       bearer(),
       emailOTP({
         otpLength: 6,
         expiresIn: 600,
-        // Dev: fixed known code so local sign-in works offline. Prod
-        // omits the key entirely — the plugin spreads options over its
-        // default generator, so passing `generateOTP: undefined` would
-        // clobber the default and throw "generateOTP is not a function".
+
+
+
+
         ...(emailUsesDevOtp(env)
           ? { generateOTP: () => DEV_VERIFICATION_OTP }
           : {}),
         sendVerificationOTP: async ({ email, otp }, ctx) => {
-          // Dev never sends (fixed code, offline); a misconfigured prod
-          // (no mailer) degrades to a logged no-op rather than a 500.
+
+
           if (emailUsesDevOtp(env) || !isEmailConfigured(env)) {
             log.info("auth", "verification OTP not sent", { email, otp });
             return;
           }
-          // Localize the email to the caller's active locale — clients
-          // tag the send request with x-liaoran-locale (mobile api client,
-          // web auth client); Accept-Language is the browser fallback.
+
+
+
           const locale = getPreferredLocale(
             ctx?.headers?.get(RESPONSE_LANGUAGE_HEADER) ??
               ctx?.headers?.get("accept-language"),
           );
           const { subject, html } = verificationOtpEmail(otp, locale);
-          // Keep the send off the auth response's critical path.
-          // waitUntil keeps the worker alive to finish it; a plain
-          // un-awaited send would be cancelled.
+
+
+
           const send = sendEmail(env, { to: email, subject, html });
           if (waitUntil) waitUntil(send);
           else await send;
         },
       }),
     ],
-    // Trust the configured auth URL, explicit static frontend origins, the host
-    // the worker is actually being hit at, and dev-only private/loopback browser
-    // origins such as RNW preview on http://192.168.x.x:4174. Better-Auth's CSRF
-    // check compares the browser's Origin header against trustedOrigins;
-    // production never trusts arbitrary private-network origins.
-    //
-    // `liaoran://` is the mobile deep-link scheme; the OAuth callback
-    // redirects there after sign-in. Custom-scheme origins cannot be
-    // spoofed by a browser, so trusting it unconditionally is safe.
+
+
+
+
+
+
+
+
+
     trustedOrigins: (request) => getTrustedAuthOrigins(request, env),
-    // When the OAuth callback would redirect to a mobile/RNW callback URL,
-    // the client picks up the Better Auth session token from the URL and
-    // immediately exchanges it for a Liaoran access JWT.
+
+
+
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
         const newSession = ctx.context?.newSession;
@@ -685,28 +680,24 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
     advanced: {
       useSecureCookies: getUseSecureCookies(env),
       ...(crossSubDomainCookies ? { crossSubDomainCookies } : {}),
-      // Cloudflare puts the real client IP in cf-connecting-ip, not the
-      // standard x-forwarded-for. Without this, rate limiting silently
-      // skips every request ("could not determine client IP address").
+
+
+
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
       },
     },
-    // No emailAndPassword: auth is passwordless (OTP only).
+
     socialProviders: await buildSocialProviders(env),
   });
 }
 
-/** Email OTP auth is available in dev (fixed dev OTP, no mailer needed)
- * or in any env where the mailer (SEND_EMAIL + EMAIL_FROM) is set. */
+
 export function isEmailAuthEnabled(env: AuthEnv): boolean {
   return env.IS_DEV === "1" || isEmailConfigured(env);
 }
 
-/** Dev always uses the fixed known OTP and never sends — gated on
- * IS_DEV alone, independent of EMAIL_FROM (which lives in shared
- * wrangler vars, so it's present in dev too). Prod uses real random
- * codes delivered by the mailer. */
+
 export function emailUsesDevOtp(env: AuthEnv): boolean {
   return env.IS_DEV === "1";
 }

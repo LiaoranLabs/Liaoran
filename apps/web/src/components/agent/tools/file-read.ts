@@ -144,11 +144,11 @@ export const renderer: ToolRenderer = {
       return null;
     }
 
-    // The step log stores the read tool's output JSON-encoded
-    // ({ path, content, totalLines, … }); unwrap it to the numbered
-    // content the view renders. Now enveloped ({ ok, data }) — take
-    // data when present. Error/media reads get the shared one-line
-    // text; unparseable legacy results fall through raw.
+
+
+
+
+
     const raw = getResultText(result);
     const env = raw === null ? null : parseToolEnvelope(raw);
     if (env?.error) {

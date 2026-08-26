@@ -42,12 +42,12 @@ import { SORTABLE_PLUGINS } from "./dnd";
 
 const KANBAN_CHIP_SIZE_CLASS = "rounded px-1.5 py-0.5 text-xs";
 
-// The card body is itself the drag handle, so a plain mouse click on it
-// would otherwise start a drag instead of opening the task detail. Require
-// 5px of travel for a mouse press on the handle (so a click stays a click);
-// every other case (touch/pen, presses off the handle) delegates to the
-// library default, which keeps dnd-kit's touch-hold behavior intact. The
-// typeof guard only satisfies the union type — the default is a function.
+
+
+
+
+
+
 const KANBAN_CARD_SENSORS = [
   PointerSensor.configure({
     activationConstraints(event, source) {
@@ -105,8 +105,8 @@ export function KanbanCard({
 
   const contexts = contextNamesFromLabels(task.labels);
   const due = task.dueDate ?? null;
-  // Closed tasks aren't "late" — finished/archived rows skip the
-  // tiered tone (overdue/today/etc.) and read as muted.
+
+
   const isDone = task.status === "done";
   const isArchived = task.status === "archived";
   const closed = isDone || isArchived;
@@ -120,16 +120,16 @@ export function KanbanCard({
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
-  // Same review contract as task rows: unreviewed Liaoran edits get
-  // a green border around the whole card instead of a side stripe.
+
+
   const awaitingReview = isAwaitingReviewTask(task);
   const reviewBorderClass = awaitingReview ? "border-review" : "";
   const status = task.status as TaskStatus;
   const statusLabelKey = TASK_STATUS_LABEL_KEYS[status];
   const statusTone = TASK_STATUS_CHIP_TONE[status];
-  // One wrapping meta line, fields in the fixed order shared across
-  // task surfaces: due time, contexts, labels, priority, energy,
-  // assignee (+ run state). The board column already scopes the project.
+
+
+
   const hasMetaLine =
     !!due ||
     !!recurrence ||

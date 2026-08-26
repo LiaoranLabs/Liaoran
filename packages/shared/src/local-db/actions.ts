@@ -56,7 +56,7 @@ export interface UpdateLocalProjectPatch {
   isFocused?: boolean | null;
   orderNum?: number | null;
   archivedAt?: Date | null;
-  /** Web compatibility field mapped to status + archivedAt. */
+
   archived?: boolean;
 }
 
@@ -760,8 +760,8 @@ async function createLocalTaskUnlocked(
 ): Promise<Task> {
   const { id = randomUUID(), labelNames = [], ...overrides } = input;
   const task = buildOptimisticTask(id, overrides);
-  // New tasks land FIRST in every list they appear on unless the caller
-  // positioned them explicitly (e.g. a kanban column insert).
+
+
   if (!overrides.orderNums) {
     task.orderNums = newTaskFirstOrderNums(client.db.listTasks(), task);
   }
@@ -1073,8 +1073,8 @@ async function syncLocalTaskLabelsUnlocked(
 }
 
 export const createLocalProject = serializedMutation(createLocalProjectUnlocked);
-// These implementations already hold the mutation queue across their read,
-// merge, and enqueue phases.
+
+
 export const updateLocalProject = updateLocalProjectUnlocked;
 export const deleteLocalProject = serializedMutation(deleteLocalProjectUnlocked);
 export const createLocalSection = serializedMutation(createLocalSectionUnlocked);

@@ -16,8 +16,8 @@ export default function ProjectSandboxPage() {
   const billingUsage = useBillingUsage();
   const requestBillingPlans = useUiStore((s) => s.requestBillingPlans);
   if (!projectId) return null;
-  // Sandbox is a paid feature — show an upgrade CTA in place of the
-  // workbench (an in-page prompt, not a modal, so the user isn't stranded).
+
+
   if (billingUsage.data?.features.sandbox === false) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -36,8 +36,8 @@ export default function ProjectSandboxPage() {
       </div>
     );
   }
-  // No workbench: don't mount the page (its reviving calls would 403);
-  // point at the create flow in project settings instead.
+
+
   if (!sandbox.isLoading && !sandbox.entry) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">

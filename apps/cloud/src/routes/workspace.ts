@@ -1,8 +1,4 @@
-/**
- * /api/workspace — the user's shell-native file explorer.
- * Per-user-D1 makes "the auth'd user IS the workspace owner" implicit;
- * the only gate is getAuthedUser via withAuthedUserDb.
- */
+
 import { Hono, type Context } from "hono";
 import { getAgentByName } from "agents";
 import {
@@ -54,18 +50,18 @@ workspaceRouter.get("/file", (c) =>
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
     const stat = await stub.stat(path);
     if (!stat) return c.json({ error: "Not found" }, 404);
-    // Viewers cap text previews at FILE_PREVIEW_MAX_BYTES, so don't
-    // read (and JSON-ship through the single-threaded DO) content they
-    // would discard — oversize bytes stay behind /file/bytes.
+
+
+
     const content =
       stat.size > FILE_PREVIEW_MAX_BYTES ? null : await stub.readFile(path);
     return c.json({ path, content, stat });
   }),
 );
 
-// Streams raw bytes for inline image/pdf/video preview, with ETag
-// matching /api/projects/:id/file/bytes so the browser does the
-// same conditional GETs.
+
+
+
 workspaceRouter.get("/file/bytes", (c) =>
   withAuthedUserDb(c, async (user) => {
     const path = c.req.query("path");
@@ -73,24 +69,24 @@ workspaceRouter.get("/file/bytes", (c) =>
       return c.json({ error: "path must be an absolute path" }, 400);
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    // Metadata-only DO call. The bytes deliberately do NOT transit the
-    // single-threaded UserWorkspace DO: an R2-backed file is read
-    // straight from the bucket binding below, so a large download
-    // can't pin the DO (and every other file op for this user) for
-    // the whole transfer.
+
+
+
+
+
     const handle = await stub.fileHandle(path).catch(() => null);
     if (!handle) return c.json({ error: "Not found" }, 404);
 
     const etag = `"v1-${handle.updatedAt}"`;
-    // Short-circuit before touching the bytes — a matching conditional
-    // GET never needs to open the file stream.
+
+
     if (c.req.header("If-None-Match") === etag) {
       return new Response(null, { status: 304 });
     }
 
-    // Range support is what makes <video> seeking work. If-Range with a
-    // stale validator means the client's partial copy is outdated —
-    // answer with the full current file instead of mixing versions.
+
+
+
     const ifRange = c.req.header("If-Range");
     const range = parseByteRange(
       ifRange && ifRange !== etag ? null : c.req.header("Range"),
@@ -124,7 +120,7 @@ workspaceRouter.get("/file/bytes", (c) =>
         "Content-Type": mimeType,
         "Content-Length": String(range ? range.length : handle.size),
         ETag: etag,
-        // Embeddable in the cross-origin-isolated /workspace page's iframe.
+
         ...EMBEDDABLE_ISOLATION_HEADERS,
         ...(range
           ? {
@@ -138,13 +134,13 @@ workspaceRouter.get("/file/bytes", (c) =>
   }),
 );
 
-// Streaming single-file upload: the raw request body is piped straight
-// into the workspace, never buffered in the Worker. This bypasses the
-// 128MB Worker-memory ceiling that the multipart /upload path hits (it
-// parseBody()s the whole request) and the 32MiB RPC arg limit
-// (writeFileStream streams its ReadableStream over RPC). The only cap
-// left is Cloudflare's per-request body limit, enforced at the edge by
-// account plan (Free/Pro 100MB · Business 200MB · Enterprise 500MB).
+
+
+
+
+
+
+
 workspaceRouter.put("/file/bytes", (c) =>
   withAuthedUserDb(c, async (user) => {
     const path = c.req.query("path");
@@ -153,17 +149,17 @@ workspaceRouter.put("/file/bytes", (c) =>
     }
     const body = c.req.raw.body;
     if (!body) return c.json({ error: "request body is required" }, 400);
-    // Streaming write needs a known length (FixedLengthStream). Require
-    // Content-Length so there's a single path — known-length → streamed →
-    // quota-checked; a chunked/omitted body would otherwise buffer in the
-    // DO and bypass the quota check.
+
+
+
+
     const size = Number(c.req.header("content-length"));
     if (!Number.isFinite(size) || size < 0) {
       return c.json({ error: "Content-Length is required" }, 411);
     }
-    // Missing/empty defaults to overwrite; a non-empty typo (e.g. "skpi")
-    // must NOT silently fall through to overwrite — reject it, matching the
-    // old multipart parser's 400 for unsupported strategies.
+
+
+
     const rawConflict = c.req.query("conflict");
     if (
       rawConflict &&
@@ -176,10 +172,10 @@ workspaceRouter.put("/file/bytes", (c) =>
     }
     const conflict: WorkspaceUploadConflict =
       (rawConflict as WorkspaceUploadConflict) || "overwrite";
-    // Path-shape limits used to be enforced by the multipart parser;
-    // this PUT is now the choke point, so run them server-side too —
-    // the shared pre-flight only covers well-behaved clients. Same rule
-    // as the client, applied to the absolute workspace path.
+
+
+
+
     const shape = getWorkspacePathShapeViolation(path);
     if (shape) {
       return c.json(
@@ -195,8 +191,8 @@ workspaceRouter.put("/file/bytes", (c) =>
     const mimeType = c.req.header("content-type") || undefined;
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    // Same conflict handling as the multipart /upload path: skip returns
-    // null when the file exists; rename picks a free "name-N" path.
+
+
     let target: string | null;
     try {
       target = await resolveUploadConflictPath(stub, path, conflict);
@@ -206,9 +202,9 @@ workspaceRouter.put("/file/bytes", (c) =>
     if (!target) return c.json({ ok: true, skipped: true, path });
 
     try {
-      // assertWriteAllowed runs inside writeFileStream before the stream
-      // is consumed, so an over-quota upload is rejected without spooling;
-      // writeFileStream creates the parent dir itself.
+
+
+
       await stub.writeFileStream(target, body, mimeType, size);
     } catch (err) {
       return uploadErrorResponse(c, err);
@@ -217,9 +213,9 @@ workspaceRouter.put("/file/bytes", (c) =>
   }),
 );
 
-// `recursive=true` is required for directories (POSIX `rm` vs `rm -r`);
-// `force=true` swallows ENOENT so a best-effort delete doesn't 500 on
-// a row that vanished mid-request.
+
+
+
 workspaceRouter.delete("/file", (c) =>
   withAuthedUserDb(c, async (user) => {
     const path = c.req.query("path");
@@ -238,8 +234,8 @@ workspaceRouter.delete("/file", (c) =>
   }),
 );
 
-// Recursive by default (mkdir -p). Re-creating an existing dir is
-// a no-op on the underlying Workspace.
+
+
 workspaceRouter.post("/mkdir", (c) =>
   withAuthedUserDb(c, async (user) => {
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -262,9 +258,9 @@ workspaceRouter.post("/mkdir", (c) =>
   }),
 );
 
-// A rename is a `mv` whose `dest` shares the `src` parent; same
-// route. Recursive on by default so dragging a folder works without
-// the caller passing a flag.
+
+
+
 workspaceRouter.post("/mv", (c) =>
   withAuthedUserDb(c, async (user) => {
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -282,8 +278,8 @@ workspaceRouter.post("/mv", (c) =>
     if (src === dest) {
       return c.json({ ok: true, src, dest, noop: true });
     }
-    // Reject upfront — the underlying shell's error for this case is
-    // confusing and the partial state is a pain to recover.
+
+
     if (dest.startsWith(`${src}/`)) {
       return c.json(
         { error: "cannot move a directory under itself" },
@@ -301,8 +297,8 @@ workspaceRouter.post("/mv", (c) =>
   }),
 );
 
-// Maps upload validation errors to HTTP responses and rethrows anything
-// else. Keeps status mapping in one place across the route's guarded steps.
+
+
 function uploadErrorResponse(c: Context<{ Bindings: Env }>, err: unknown) {
   const billingError = asBillingLimitError(err);
   if (billingError) {
@@ -322,8 +318,7 @@ class WorkspaceUploadError extends Error {
   }
 }
 
-/** Given a path that already exists, produce a non-colliding
- *  "name (N).ext" variant for the `rename` conflict strategy. */
+
 function buildConflictRenamePath(path: string, attempt: number): string {
   const slash = path.lastIndexOf("/");
   const dir = slash <= 0 ? "" : path.slice(0, slash);
@@ -367,11 +362,11 @@ async function workspacePathExists(
   }
 }
 
-// Two search modes:
-//   • Glob (contains `* ? [ ]`) → passed straight to Workspace.glob.
-//   • Plain text → case-insensitive substring scan across all paths.
-//     Globs `**/*` then JS-filters because Workspace.glob has no
-//     "contains" mode; swap for a sqlite LIKE if N ever bites.
+
+
+
+
+
 const GLOB_LIMIT = 500;
 const GLOB_META = /[*?[\]]/;
 

@@ -1,6 +1,6 @@
-// Resolvers run as pure functions inside the shared tool-format
-// registry — no hooks. Defaults return null; formatter falls back to a
-// short id slice.
+
+
+
 import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
 import { getLocalProject, getLocalTask } from "@liaoran/shared";
 import { queryClient } from "../query-client";

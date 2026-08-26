@@ -189,9 +189,7 @@ function ParsedChip({
   isUnresolved,
 }: {
   token: ParsedToken;
-  /** A `+project` token that didn't match an existing project. We
-   *  don't auto-create projects, so render muted-red and skip linking
-   *  on save. */
+
   isUnresolved: boolean;
 }) {
   const { t } = useI18n();
@@ -240,16 +238,16 @@ export default function CaptureRoute() {
   const importGenerationRef = useRef(0);
   const importingRef = useRef(false);
   const importedRef = useRef(false);
-  // Guards against a double Save tap during the back navigation transition.
-  // Pressable can fire onPress again while the screen is unmounting if
-  // the user taps fast; without this each tap would generate a fresh
-  // UUID + POST /tasks and duplicate the row.
+
+
+
+
   const submittingRef = useRef(false);
 
-  // Form fields below the title. The title's parser mirrors into
-  // these via per-field effects, so editing the title re-asserts the
-  // parsed value while a manual picker tweak survives until the
-  // corresponding token in the title changes again.
+
+
+
+
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [projectId, setProjectId] = useState<string | null>(seedProjectId);
   const [sectionId, setSectionId] = useState<string | null>(null);
@@ -258,8 +256,8 @@ export default function CaptureRoute() {
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
-  // Staged picks — the upload endpoint needs a taskId, so we hold these
-  // locally and flush them after the task is created.
+
+
   const [pendingAttachments, setPendingAttachments] = useState<UploadAsset[]>(
     [],
   );
@@ -290,10 +288,10 @@ export default function CaptureRoute() {
     };
   }, []);
 
-  // Capture uses projects for the parser's name→id resolver and the
-  // chip-resolution UI; archived projects matter because users may
-  // still reference them by name. Match the inline query's "all rows"
-  // semantics.
+
+
+
+
   const { data: allProjects } = useProjects(true);
   const projectByName = useMemo(() => {
     const map = new Map<string, string>();
@@ -317,11 +315,11 @@ export default function CaptureRoute() {
     />
   );
 
-  // Reparse on every keystroke. The parser is pure + cheap (a few
-  // regex passes + chrono); throttling would just add latency. We
-  // hand the parser the workspace's project names so it can resolve
-  // a bare "Finish Work report" to project=Work without an explicit
-  // `+marker`.
+
+
+
+
+
   const parsed = useMemo(
     () => parseTaskInput(text, { knownProjects: knownProjectNames }),
     [text, knownProjectNames],
@@ -346,7 +344,7 @@ export default function CaptureRoute() {
     lastParsedProjectKeyRef.current = parsedProjectKey;
     setProjectId(parsedProjectId);
   }, [parsedProjectKey, parsedProjectId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedDueMs is the stable signature for parsed.dueDate
+
   useEffect(() => {
     if (importedRef.current) return;
     if (parsed.dueDate) setDueDate(parsed.dueDate);
@@ -363,12 +361,12 @@ export default function CaptureRoute() {
         : null,
     );
   }, [parsed.recurrence]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedLabelKey is the stable signature for parsed.labelNames
+
   useEffect(() => {
     if (importedRef.current) return;
     setLabelNames([...parsed.labelNames]);
   }, [parsedLabelKey]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedContextKey is the stable signature for parsed.contextNames
+
   useEffect(() => {
     if (importedRef.current) return;
     setContexts([...parsed.contextNames]);
@@ -379,8 +377,8 @@ export default function CaptureRoute() {
     generation: number,
   ) {
     try {
-      // Human-owned exports never wait for the agent directory. Liaoran
-      // exports retry the directory once before reporting no agent.
+
+
       let importSecretary = secretary;
       if (
         payload.owner === "liaoran" &&
@@ -450,8 +448,8 @@ export default function CaptureRoute() {
     try {
       payload = decodeTaskExport(nextText);
     } catch {
-      // Decode failures — including malformed, unsupported, and oversized
-      // content — are ordinary title text, so the existing parser owns them.
+
+
       importingRef.current = false;
       setTaskImport((current) =>
         current.importing ? { ...current, importing: false } : current,
@@ -460,8 +458,8 @@ export default function CaptureRoute() {
       return;
     }
 
-    // A complete export never lands in the title field. Keep the existing
-    // draft untouched until prepare succeeds, and synchronously block Save.
+
+
     importingRef.current = true;
     setTaskImport((current) => ({ ...current, importing: true }));
     void importTaskFromTitle(payload, generation);
@@ -514,8 +512,8 @@ export default function CaptureRoute() {
         await createLocalTask(localFirstClient, {
           id,
           title,
-          // The prepared import owns the status rule; plain captures
-          // land in the inbox.
+
+
           status: imported?.status ?? "inbox",
           description: description.trim() ? description.trim() : null,
           ...(dueDate && { dueDate }),
@@ -533,9 +531,9 @@ export default function CaptureRoute() {
           }),
         });
 
-        // Uploads need the saved task id, so flush staged picks after
-        // the insert persists. Projectless tasks use the user
-        // workspace; project-bound tasks use their project workspace.
+
+
+
         if (capturedAttachments.length > 0) {
           await uploadAttachments.mutateAsync({
             taskId: id,
@@ -641,9 +639,9 @@ export default function CaptureRoute() {
               <View className="flex-row flex-wrap gap-2 mt-3.5">
                 {parsed.tokens.map((token) => {
                   const lower = token.display.toLowerCase();
-                  // Projects aren't auto-created — if the name didn't
-                  // resolve, render the chip muted-red and skip the
-                  // projectId on save.
+
+
+
                   const isUnresolved =
                     token.kind === "project" && !projectByName.has(lower);
                   return (
@@ -686,9 +684,7 @@ export default function CaptureRoute() {
             </View>
           )}
 
-          {/* Field pickers — the title parser mirrors into these
-              live; manual tweaks survive until the corresponding
-              title token changes. */}
+          {null}
           <TaskMetaRows
             priority={priority}
             onPriorityChange={setPriority}
@@ -715,8 +711,7 @@ export default function CaptureRoute() {
             toolbarExtras={captureToolbarExtras}
           />
 
-          {/* Attachments are staged locally and uploaded after the task
-              is created because the endpoint needs taskId. */}
+          {null}
           {pendingAttachments.length > 0 && (
             <View className="border-t border-border">
               <View className="flex-row items-center justify-between px-4 py-2.5">

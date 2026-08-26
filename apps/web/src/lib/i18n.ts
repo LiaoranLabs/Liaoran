@@ -25,8 +25,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = locale;
     document.title = translate(locale, "brand.documentTitle");
-    // The local choice remains instant/offline-first; the authenticated
-    // mirror lets future background Agent turns use the same language.
+
+
     void persistUserLanguagePreference(locale).catch(() => undefined);
   }, [locale]);
 

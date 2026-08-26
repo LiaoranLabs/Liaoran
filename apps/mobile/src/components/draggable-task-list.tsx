@@ -20,13 +20,13 @@ import {
   useTaskReorder,
 } from "./reorderable-task-common";
 
-// Virtualized drag-to-reorder list (react-native-reorderable-list). Long-press
-// a row to pick it up, drag, release to commit — no handle. Used as the native
-// manual-order Inbox/Tasks list; the FlatList path stays for web and sorted
-// lists. Today's buckets use NestedReorderableList with the same shared pieces.
 
-// Scroll plumbing from useHiddenSearchRowList — the ReorderableList ref is a
-// FlatList, so the search-row hide hook drives it directly (no cast).
+
+
+
+
+
+
 interface HiddenSearchRow {
   ref: Ref<FlatList<Task>>;
   contentOffset: { x: number; y: number } | undefined;
@@ -38,7 +38,7 @@ interface HiddenSearchRow {
 interface DraggableTaskListProps {
   tasks: Task[];
   orderScope: string;
-  /** Renders the row; `drag` is wired to the row's long-press to start a drag. */
+
   renderRow: (task: Task, drag: () => void) => ReactElement;
   header: ReactElement;
   empty: ReactElement;

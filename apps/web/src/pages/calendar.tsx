@@ -54,7 +54,7 @@ import type { TranslationKey } from "@/locales/schema";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 
 const INITIAL_WINDOW_DAYS = 60;
-const WINDOW_STEP_DAYS = 60; // how many days each "load more" sentinel hit appends
+const WINDOW_STEP_DAYS = 60;
 
 const OVERDUE_GROUP = "calendar:overdue";
 const SOMEDAY_GROUP = "calendar:someday";
@@ -63,9 +63,9 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-// Locale-aware first day of week. Uses Intl.Locale#weekInfo when available
-// (Chromium-based); falls back to Monday — Liaoran's primary locales (zh, en)
-// both consider Monday week-start in practice.
+
+
+
 function firstWeekday(locale?: string): number {
   try {
     const wi = (new Intl.Locale(locale ?? "en") as unknown as {
@@ -73,16 +73,14 @@ function firstWeekday(locale?: string): number {
       getWeekInfo?: () => { firstDay: number };
     });
     const info = wi.getWeekInfo?.() ?? wi.weekInfo;
-    if (info?.firstDay != null) return info.firstDay; // 1=Mon..7=Sun
-  } catch {
-    /* fall through */
-  }
+    if (info?.firstDay != null) return info.firstDay;
+  } catch {null}
   return 1;
 }
 
 function startOfWeek(d: Date, firstDay: number): Date {
   const out = startOfDay(d);
-  const dow = out.getDay() === 0 ? 7 : out.getDay(); // 1..7 Mon..Sun
+  const dow = out.getDay() === 0 ? 7 : out.getDay();
   const delta = (dow - firstDay + 7) % 7;
   out.setDate(out.getDate() - delta);
   return out;
@@ -139,9 +137,9 @@ const priorityRank = (p: Task["priority"]): number => {
   }
 };
 
-// Within-day sort: priority+title baseline, then dynamic day-order overrides.
-// Mirrors the synthetic-key approach in lib/task-order so dragged
-// tasks land at their absolute position without snapping to the top.
+
+
+
 function baselineSortDayTasks(tasks: Task[]): Task[] {
   return tasks.slice().sort((a, b) => {
     const dp = priorityRank(a.priority) - priorityRank(b.priority);
@@ -159,8 +157,8 @@ function sortDayTasksByManualOrder(tasks: Task[], scope: string): Task[] {
   return keyed.sort((a, b) => a.key - b.key).map((k) => k.task);
 }
 
-// Stable per-task sort key (scoped value or baseline-derived synthetic).
-// Used at drag-end to compute the new day-order value from visible neighbors.
+
+
 function keyDayTasks(tasks: Task[], scope: string): Map<string, number> {
   const baseline = baselineSortDayTasks(tasks);
   const keyById = new Map<string, number>();
@@ -207,9 +205,9 @@ function orderNumForInsertedTaskPosition(
 ): number {
   const taskIndex = tasks.findIndex((item) => item.id === taskId);
   const resolvedIndex = taskIndex === -1 ? tasks.length : taskIndex;
-  // Exclude the dragged task before keying: keyDayTasks assigns positional
-  // fallback keys to unordered siblings, so its presence would shift their
-  // baseline indices and skew the neighbor keys.
+
+
+
   const tasksWithoutDragged = tasks.filter((item) => item.id !== taskId);
   return orderNumBetweenVisibleNeighbors(
     tasks,
@@ -284,9 +282,7 @@ function pushTaskIntoDay(
 interface AgendaModel {
   overdue: Task[];
   days: DayBucket[];
-  /** Parking-lot someday tasks with no due date set.
-   *  Someday tasks WITH a due date get slotted into the day buckets;
-   *  the date means "revisit on" while the task remains parked. */
+
   someday: Task[];
 }
 
@@ -326,13 +322,13 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
     const due = asDate(task.dueDate);
     if (!due) continue;
 
-    // Recurring tasks project across the visible window: a daily task
-    // due May 15 appears on May 15, 16, 17, … Each projection wears the
-    // master task's id (same row) but a synthesized dueDate so the
-    // kanban-card / drag flows treat them as that day's instance.
-    // Only the master's actual dueDate ever lands in `overdue` —
-    // projecting past instances back into overdue would flood the
-    // bucket with synthetic stale rows the user can't act on.
+
+
+
+
+
+
+
     const occurrences = isTerminalStatus(task.status)
       ? [due]
       : task.recurrence
@@ -340,11 +336,11 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
           task.recurrence,
           due,
           horizon,
-          // Cap must span the whole visible window (due → horizon); the
-          // default 90 silently drops daily recurring tasks once infinite
-          // scroll pushes the horizon past ~90 days (sooner when the master
-          // due date is in the past and eats into the budget). Still bounded
-          // — the horizon is finite — and never below the original 90.
+
+
+
+
+
           Math.max(
             90,
             Math.ceil((horizonMs - startOfDay(due).getTime()) / DAY_MS) + 2,
@@ -371,19 +367,19 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
       if (bucket) bucket.push(instance);
       else byIso.set(iso, [instance]);
     }
-    // Tasks beyond the current horizon are not bucketed — they'll be
-    // picked up when infinite scroll extends `windowDays` and
-    // buildAgenda re-runs with a larger horizon.
+
+
+
   }
 
-  // Sort overdue oldest-first so the most-rotten items rise to the top.
+
   overdue.sort(
     (a, b) => +new Date(a.dueDate ?? 0) - +new Date(b.dueDate ?? 0),
   );
 
-  // Emit a bucket for EVERY day in the window so users can plan into
-  // empty days (Todoist-style "Upcoming"). The empty-section render
-  // still gets a quick-add footer + acts as a drop target.
+
+
+
   const days: DayBucket[] = [];
   const pastIsos = Array.from(byIso.keys())
     .filter((iso) => startOfDay(dateFromIso(iso)).getTime() < todayMs)
@@ -413,9 +409,9 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
     });
   }
 
-  // Stable order so the parking lot doesn't reshuffle on every
-  // unrelated edit. Newest first — recently parked items rise to the
-  // top where they're easier to fish back out.
+
+
+
   someday.sort(
     (a, b) => +new Date(b.createdAt ?? 0) - +new Date(a.createdAt ?? 0),
   );
@@ -439,18 +435,14 @@ interface DayDropZoneProps {
   group: string;
   count: number;
   children: React.ReactNode;
-  /** Fixed date header line, e.g. "2026-05-20". */
+
   heading: string;
-  /** Optional sub-heading (e.g. "Drop to reschedule"). */
+
   subHeading?: string;
   isToday?: boolean;
-  /** When true, the section is a drag SOURCE only — no drop registration,
-   *  no hover affordance. Use for the virtual Overdue bucket, which isn't a
-   *  real day and can't accept a meaningful dueDate. */
+
   dropDisabled?: boolean;
-  /** Highlight from outside — fires when the drag hovers over a task INSIDE
-   *  this section (the task's sortable wins the collision, so this section's
-   *  own isDropTarget stays false). Page-level dragOver resolves the day. */
+
   isHovered?: boolean;
   registerRef?: (iso: string, el: HTMLElement | null) => void;
 }
@@ -468,8 +460,8 @@ function DayDropZone({
   registerRef,
 }: DayDropZoneProps) {
   const { t } = useI18n();
-  // Hooks can't be called conditionally; pass `disabled` so dnd-kit ignores
-  // collisions on this zone instead of skipping the hook.
+
+
   const { ref: dropRef, isDropTarget } = useDroppable({
     id: group,
     type: "day",
@@ -494,10 +486,10 @@ function DayDropZone({
 
   const highlighted = (isDropTarget || isHovered) && !dropDisabled;
   const hasTasks = count > 0;
-  // No card chrome — flat date header + tasks. Hover/drag-target
-  // surfaces with a subtle tinted background rectangle around the
-  // body so the drop region is still legible, but nothing rendered
-  // here looks like a 60-cell grid.
+
+
+
+
   return (
     <section
       ref={captureRefs}
@@ -535,8 +527,8 @@ function DayDropZone({
       <div
         className={cn(
           "px-1",
-          // Reserve a thin drop target on empty days; with-tasks days
-          // grow naturally from their content.
+
+
           !dropDisabled && !hasTasks && "min-h-10",
         )}
       >
@@ -608,7 +600,7 @@ function WeekStrip({
 
 interface QuickAddRowProps {
   iso: string;
-  /** Localized placeholder, e.g. "Add task on Today". */
+
   placeholder: string;
   addLabel: string;
   cancelLabel: string;
@@ -629,9 +621,9 @@ function QuickAddRow({
     if (!title) return;
     const task = await createTask.mutateAsync({
       title,
-      // ISO date string is what CreateTaskBody.dueDate expects; the
-      // server stores it as a Date. Use noon local time to avoid DST
-      // boundaries shifting the date.
+
+
+
       dueDate: new Date(
         ...(iso.split("-").map((p, i) => (i === 1 ? +p - 1 : +p)) as [
           number,
@@ -710,9 +702,9 @@ export default function CalendarPage() {
   const clearTaskOverride = useTaskOverridesStore((s) => s.clear);
 
   const [now, setNow] = useState(() => new Date());
-  // Tick every minute but only re-render when the calendar day actually rolls
-  // over: `now` feeds startOfDay() only, so refreshing it mid-day would
-  // rebuild the whole agenda and re-render every visible row for nothing.
+
+
+
   useEffect(() => {
     const id = window.setInterval(() => {
       setNow((prev) =>
@@ -724,18 +716,18 @@ export default function CalendarPage() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Forward horizon extends on demand: the sentinel at the bottom of
-  // the day list fires an IntersectionObserver that bumps this by
-  // WINDOW_STEP_DAYS, buildAgenda re-runs, and React appends the new
-  // day buckets. Existing buckets keep their refs because they're
-  // keyed by iso.
+
+
+
+
+
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW_DAYS);
   const agenda = useMemo(
     () => buildAgenda(filters.filtered, now, windowDays),
     [filters.filtered, now, windowDays],
   );
-  // Per-group task record for move()/preview; memoized so it isn't rebuilt on
-  // every pointer move during a drag.
+
+
   const dragGroups = useMemo(() => buildCalendarDragGroups(agenda), [agenda]);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -743,9 +735,9 @@ export default function CalendarPage() {
   const todayIso = isoForDate(today);
   const tomorrowIso = isoForDate(new Date(today.getTime() + DAY_MS));
 
-  // Collect day-section refs so the "Today" button can scroll us back
-  // and the IntersectionObserver below can sync the week strip to the
-  // current scroll position.
+
+
+
   const dayRefs = useRef<Map<string, HTMLElement>>(new Map());
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -760,8 +752,8 @@ export default function CalendarPage() {
       dayRefs.current.delete(iso);
     }
   }, []);
-  // Smooth-scroll a day's section into view. Falls forward to the next day
-  // with tasks if the requested day is empty (empty days aren't rendered).
+
+
   const scrollToDay = useCallback(
     (iso: string) => {
       const el = dayRefs.current.get(iso);
@@ -784,10 +776,10 @@ export default function CalendarPage() {
     todayIso,
   ]);
 
-  // Week-strip state: which week is visible (Mon..Sun in most locales) and
-  // which day is highlighted. Selecting a day scrolls the corresponding
-  // section into view; arrow buttons advance the strip without changing
-  // the selection unless the selected day falls off the visible range.
+
+
+
+
   const localeFirstDay = useMemo(() => firstWeekday(locale), [locale]);
   const [selectedIso, setSelectedIso] = useState(todayIso);
   const [weekStart, setWeekStart] = useState(() =>
@@ -803,10 +795,10 @@ export default function CalendarPage() {
   const handleSelectDay = useCallback(
     (iso: string) => {
       setSelectedIso(iso);
-      // Slide the week strip to the picked day's week so the strip
-      // visibly contains the highlighted cell. Otherwise picking a day
-      // outside the visible week from the month popover leaves the
-      // selected day off-strip.
+
+
+
+
       const [y, m, d] = iso
         .split("-")
         .map((p) => Number.parseInt(p, 10));
@@ -822,10 +814,10 @@ export default function CalendarPage() {
 
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
-  // Sync week strip + selected day to whatever is scrolled into view.
-  // We observe each day section against the scroll container and pick
-  // the topmost intersecting one — its iso becomes the new "current"
-  // day, and the strip slides to that week if it's not already there.
+
+
+
+
   useEffect(() => {
     const root = scrollContainerRef.current;
     if (!root) return;
@@ -858,9 +850,9 @@ export default function CalendarPage() {
       },
       {
         root,
-        // Bias to the top of the scroll viewport — fire while the
-        // section header is within the top ~30% so the strip syncs
-        // to "whatever you're currently looking at the top of".
+
+
+
         rootMargin: "0px 0px -70% 0px",
         threshold: 0,
       },
@@ -873,10 +865,10 @@ export default function CalendarPage() {
     };
   }, [localeFirstDay]);
 
-  // Infinite-scroll forward: a sentinel sits below the last day bucket
-  // and triggers a horizon extension whenever it crosses into the
-  // viewport. The 200px rootMargin pre-loads the next slab before the
-  // sentinel is fully on-screen so scrolling stays smooth.
+
+
+
+
   useEffect(() => {
     const root = scrollContainerRef.current;
     const sentinel = loadMoreRef.current;
@@ -884,11 +876,11 @@ export default function CalendarPage() {
     const io = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
-        // Single-shot per horizon extension. The effect re-runs when
-        // windowDays changes, so a fresh observer attaches to the
-        // newly-pushed-down sentinel; without disconnecting here, the
-        // observer can fire several times before React commits the
-        // state and we'd over-extend by 2-3 slabs at once.
+
+
+
+
+
         io.disconnect();
         setWindowDays((n) => n + WINDOW_STEP_DAYS);
       },
@@ -898,15 +890,15 @@ export default function CalendarPage() {
     return () => io.disconnect();
   }, [windowDays]);
 
-  // dragOver fires repeatedly during a drag; track the day under the
-  // pointer so the corresponding section can show the hover highlight.
-  // (The section's own `isDropTarget` only fires when the section IS the
-  // closest target; if the pointer is over a task inside it, the task
-  // wins the collision and the section would otherwise look idle.)
+
+
+
+
+
   const [hoveredIso, setHoveredIso] = useState<string | null>(null);
 
-  // Within-day reorder preview. Cross-day drops use a task override instead
-  // so the row moves straight to its new date while the mutation settles.
+
+
   const [dayPreview, setDayPreview] = useState<DayPreview | null>(null);
   const pendingReorderRef = useRef<{
     taskId: string;
@@ -921,8 +913,8 @@ export default function CalendarPage() {
         | undefined;
       if (!targetData) return null;
       if (targetData.type === "day" && targetData.iso) return targetData.iso;
-      // An overdue card carries the overdue group; resolve it to the section,
-      // not to the card's own (past) due date.
+
+
       if (targetData.group === OVERDUE_GROUP) return "overdue";
       if (targetData.type === "task" && targetData.task?.dueDate) {
         const d = asDate(targetData.task.dueDate);
@@ -950,8 +942,8 @@ export default function CalendarPage() {
         return;
       }
       if (iso === "overdue") {
-        // Overdue is date-ordered; preview the moved order so the drop position
-        // is visible. The drop encodes it as a positioned past due date.
+
+
         const moved = move(dragGroups, event) as Record<string, Task[]>;
         setDayPreview({ iso: "overdue", tasks: moved[OVERDUE_GROUP] ?? [] });
         return;
@@ -959,8 +951,8 @@ export default function CalendarPage() {
       const sourceIso = source.dueDate
         ? isoForDate(asDate(source.dueDate)!)
         : null;
-      // Only preview when reordering inside the source's own day.
-      // Cross-day position is applied on drop via the task override.
+
+
       if (sourceIso !== iso) {
         setDayPreview(null);
         return;
@@ -1001,8 +993,8 @@ export default function CalendarPage() {
 
       const task = sourceData.task;
       if (targetIso === "overdue") {
-        // Encode the drop position in the date-ordered Overdue section as a
-        // positioned past due date (mirrors the mobile Calendar overdue).
+
+
         setDayPreview(null);
         const moved = move(dragGroups, event) as Record<string, Task[]>;
         const dueDate = overdueDropDueDate(moved[OVERDUE_GROUP] ?? [], task.id);
@@ -1028,9 +1020,9 @@ export default function CalendarPage() {
       }
       const currentIso = task.dueDate ? isoForDate(asDate(task.dueDate)!) : null;
 
-      // Same-day → reorder this date's dynamic order scope. Compute the new
-      // value from preview neighbors' stable keys so unordered siblings don't
-      // snap the dragged task to the top.
+
+
+
       if (currentIso === targetIso) {
         const preview =
           dayPreview?.iso === currentIso ? dayPreview.tasks : null;
@@ -1052,9 +1044,9 @@ export default function CalendarPage() {
           setDayPreview(null);
           return;
         }
-        // Hold the preview until the live data reflects the new scoped order
-        // — the useEffect below clears it. Same anti-flicker pattern as
-        // the filter list view.
+
+
+
         pendingReorderRef.current = {
           taskId: task.id,
           orderScope,
@@ -1067,8 +1059,8 @@ export default function CalendarPage() {
         return;
       }
 
-      // Cross-day -> reschedule. Someday tasks keep their status; dueDate
-      // means "revisit on" for that status.
+
+
       setDayPreview(null);
       const patch = buildCrossDayReschedulePatch({
         agenda,
@@ -1106,9 +1098,9 @@ export default function CalendarPage() {
     ],
   );
 
-  // Drop the day preview once the optimistic scoped order lands in `tasks`.
-  // Without this hold, clearing preview on drop renders the pre-mutation
-  // order for one frame before the live query catches up.
+
+
+
   useEffect(() => {
     const pending = pendingReorderRef.current;
     if (!pending) return;
@@ -1119,15 +1111,15 @@ export default function CalendarPage() {
     }
   }, [tasks]);
 
-  // "Nothing scheduled" placeholder fires only when there are no tasks
-  // in the window — every day is rendered, so we can't gate on day count.
+
+
   const hasAnything =
     agenda.overdue.length > 0 ||
     agenda.days.some((d) => d.tasks.length > 0) ||
     agenda.someday.length > 0;
 
-  // Month label derived from the visible week (the week strip is
-  // the user's anchor — when they shift the strip, the label follows).
+
+
   const monthLabel = useMemo(
     () => formatLocalDate(weekStart).slice(0, 7),
     [weekStart],
@@ -1293,9 +1285,9 @@ export default function CalendarPage() {
                 );
                 const isToday = bucket.iso === todayIso;
                 const group = dayGroupId(bucket.iso);
-                // Show calendar-context relative date as a sub-heading on
-                // non-today/non-tomorrow days so users get "+3d" style
-                // distance feedback without parsing dates.
+
+
+
                 const distance = dayDiff(bucket.date, today);
                 const subHeading =
                   isToday || bucket.iso === tomorrowIso

@@ -1,21 +1,4 @@
-/**
- * sandbox_cp — copy between the workspace and the sandbox container
- * with cp-style scheme'd paths (`workspace:///abs`, `sandbox:///abs`).
- * The schemes make the direction self-describing (bare paths on the
- * old sandbox_import invited the two-filesystems confusion the primer
- * fights).
- *
- * workspace→sandbox: file, or a directory's contents (capped file
- * count, enforced in SandboxExecDeps.copyFromWorkspace).
- * sandbox→workspace: ONE file (user re-opened the reverse direction
- * 2026-07-10 — the attach_to_task flow needs container artifacts in
- * the workspace; quota-checked by writeFileStream).
- *
- * Copies are one-way snapshots, never synced. Registration/gating
- * mirrors the sandbox tool (deps.sandbox presence + blocked stub +
- * call-time plan gate); errors come back as data so the model
- * inspects and continues.
- */
+
 import { formatByteSize } from "@liaoran/shared";
 import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -34,8 +17,7 @@ const Parameters = Type.Object({
   }),
 });
 
-/** `scheme:///abs/path` → "/abs/path"; tolerant of `scheme://abs/path`
- *  (missing third slash). Null when the scheme doesn't match. */
+
 function parseUri(uri: string, scheme: "workspace" | "sandbox"): string | null {
   const prefix = `${scheme}://`;
   if (!uri.startsWith(prefix)) return null;
@@ -43,7 +25,7 @@ function parseUri(uri: string, scheme: "workspace" | "sandbox"): string | null {
   return `/${rest.replace(/^\/+/, "")}`;
 }
 
-/** Trailing-slash dest = "into this directory": append src's basename. */
+
 function resolveDest(rawDest: string, src: string): string {
   if (!rawDest.endsWith("/") || rawDest === "/") return rawDest;
   const base = src.replace(/\/+$/, "").split("/").pop() || "file";
@@ -88,9 +70,9 @@ export function createSandboxCpTool(deps: ToolDeps) {
       }
 
       try {
-        // Plain-text results (like start_server / expose_preview):
-        // the model and every log surface read the same line — no
-        // per-surface JSON rendering needed.
+
+
+
         if (wsSrc && sbxDest) {
           const { copied } = await execDeps.copyFromWorkspace({
             src: wsSrc.replace(/\/+$/, "") || "/",
@@ -100,8 +82,8 @@ export function createSandboxCpTool(deps: ToolDeps) {
           return toolText(
             [
               `Copied ${copied.length} file${copied.length === 1 ? "" : "s"} (${formatByteSize(bytes)}) into the sandbox:`,
-              // Enough for the model to reference paths; capped so a
-              // 200-file copy doesn't flood the transcript.
+
+
               ...copied.slice(0, 20).map((f) => `  ${f.dest}`),
               ...(copied.length > 20 ? [`  … +${copied.length - 20} more`] : []),
             ].join("\n"),

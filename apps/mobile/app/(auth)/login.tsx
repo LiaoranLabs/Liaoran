@@ -1,4 +1,4 @@
-/* oxlint-disable react-doctor/rn-prefer-expo-image -- expo-image is not a project dependency; login renders a local app icon only. */
+
 import { useQuery } from "@tanstack/react-query";
 import {
   AUTH_MODES_STALE_TIME_MS,
@@ -62,17 +62,17 @@ type SubmitFailure = {
 
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
 const LOGIN_LOGO_SIZE = 64;
-// Fade timing for the social buttons when the email input focuses.
-// Pure opacity — no layout reflow involved.
+
+
 const SOCIAL_TOGGLE_MS = 220;
 const SOCIAL_LOGIN_BUTTON_FRAME_STYLE = {
   width: "100%",
 } as const;
 
-// The header (logo + title) is pinned at a fixed offset from the top,
-// OUTSIDE the keyboard-aware scroll view, so the keyboard can never move
-// it: the window only ever shrinks from the bottom. Only the form area
-// below lives in the scroll view and adjusts to the keyboard.
+
+
+
+
 const loginStyles = StyleSheet.create({
   header: { paddingTop: 96 },
   fill: { flex: 1, width: "100%" },
@@ -157,7 +157,7 @@ export default function Login() {
 
   const [activeAuth, setActiveAuth] = useState<string | null>(null);
   const [emailAuthStep, setEmailAuthStep] = useState<EmailAuthStep>("email");
-  // 1 = social buttons visible, 0 = faded out (verify step / submit).
+
   const socialVisibility = useSharedValue(1);
   const [submitFailure, setSubmitFailure] = useState<SubmitFailure | null>(
     null,
@@ -263,19 +263,19 @@ export default function Login() {
     setEmailAuthStep(step);
   }
 
-  // Mirrors the web login: social providers render on every platform,
-  // including the RN-web dev preview (production mobile web redirects to
-  // the apex login before this screen is visible).
+
+
+
   const socialProviders = getLoginSocialProviders({
     emailAuth: authModes?.emailAuth,
     nativeAppleAvailable,
     socialProviders: authModes?.socialProviders ?? [],
   });
 
-  // The email form renders ABOVE the social buttons (same order as the
-  // web login on mobile), so nothing needs to move or hide while the
-  // user types. The buttons only fade for the verify step and while a
-  // submit is in flight.
+
+
+
+
   const showSocial = !submitting && emailAuthStep === "email";
 
   useEffect(() => {
@@ -298,9 +298,7 @@ export default function Login() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      {/* The header is pinned OUTSIDE the keyboard-aware scroll view,
-          so the scroll view's tap-to-dismiss never covers it — dismiss
-          explicitly so tapping the logo/title blurs the email input. */}
+      {null}
       <Pressable
         accessible={false}
         onPress={Keyboard.dismiss}

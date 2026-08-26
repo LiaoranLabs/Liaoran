@@ -30,19 +30,18 @@ const HARD_PAGE_ROWS = 2_000;
 const HARD_PAGE_BYTES = 4_000_000;
 const BASELINE_BACKFILL_ROWS = 500;
 const BASELINE_BACKFILL_BYTES = 1_000_000;
-// Cloudflare caps a SQLite string and complete table row at 2 MB. Keep room
-// for the sync key, timestamp, SQLite record header, and future metadata.
+
+
 const MAX_SERVER_CANONICAL_PAYLOAD_BYTES = 1_500_000;
 const SERVER_BASELINE_STATE_KEY = "entity_baseline_state";
 const SERVER_GENERATION_KEY = "sync_generation";
-// Tombstone GC bookkeeping. Delete ops only matter to INCREMENTAL
-// clients (a from-zero replay reconstructs state from live put rows
-// alone), so tombstones older than the horizon are pruned and any
-// cursor that could have missed one is forced to re-bootstrap.
+
+
+
+
 const TOMBSTONES_PRUNED_THROUGH_KEY = "sync_tombstones_pruned_through";
 const TOMBSTONES_PRUNED_AT_KEY = "sync_tombstones_pruned_at";
-/** Must stay comfortably above every soft-delete retention window a
- * purge sweep may use — a pruned tombstone is unrecoverable. */
+
 const TOMBSTONE_HORIZON_MS = 45 * 24 * 60 * 60 * 1000;
 const TOMBSTONE_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const TOMBSTONE_PRUNE_BATCH = 500;
@@ -91,8 +90,7 @@ export interface EntitySyncExecution<T> {
   value: T;
   published: number;
   head: number;
-  /** Entity refs the transaction touched — the DO reconciles derived
-   * state (task reminder alarms) off this after commit. */
+
   changed: SyncEntityRef[];
 }
 
@@ -165,8 +163,8 @@ export function readOrCreateSyncGeneration(sql: DurableSql): string {
   );
   if (stored) return SyncGenerationSchema.parse(stored.value);
 
-  // A deliberate sync-state reset may remove the generation before the next
-  // Pull. Recreate it lazily without changing schemaVersion.
+
+
   const generation = SyncGenerationSchema.parse(createSyncGeneration());
   sql.exec(
     "INSERT INTO sync_meta (key, value) VALUES (?, ?)",
@@ -216,19 +214,7 @@ export function readTombstonesPrunedThrough(sql: DurableSql): number {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
-/**
- * Prune delete tombstones older than the horizon from sync_ops.
- *
- * Safety invariants:
- * - Only `op: "delete"` rows are removed. Put rows ARE the from-zero
- *   replay state (one latest-state row per key) and are never pruned.
- * - `sync_tombstones_pruned_through` advances to the highest pruned
- *   seq; pullEntityChanges forces any cursor below it to re-bootstrap
- *   (wipe + replay from zero), so no client can keep a zombie row a
- *   pruned tombstone would have deleted.
- * - The head row (MAX seq) is never pruned, so getEntitySyncHead never
- *   regresses on an idle account whose last op was a delete.
- */
+
 export function pruneEntityTombstones(
   sql: DurableSql,
   options: { now?: Date; horizonMs?: number; limit?: number } = {},
@@ -274,8 +260,7 @@ export function pruneEntityTombstones(
   return { pruned: seqs.length, prunedThrough };
 }
 
-/** Daily opportunistic GC on the Pull path — every live account pulls
- * regularly, and the off-cycle cost is one indexed sync_meta read. */
+
 function maybePruneEntityTombstones(sql: DurableSql): void {
   const now = new Date();
   const stored = first<{ value: string }>(
@@ -308,9 +293,9 @@ function readServerBaselineState(sql: DurableSql): ServerBaselineState {
     "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
     SERVER_BASELINE_STATE_KEY,
   );
-  // init.sql and deliberate sync-state resets leave this marker absent.
-  // Missing therefore means "start", not "complete"; a fresh empty store
-  // reaches complete on its first Pull.
+
+
+
   if (!stored) return initialServerBaselineState();
 
   let value: unknown;
@@ -324,9 +309,9 @@ function readServerBaselineState(sql: DurableSql): ServerBaselineState {
   }
   const candidate = value as Record<string, unknown>;
   if (candidate.status === "complete") return { status: "complete" };
-  // A backfill cursor parked on an entity that has since LEFT the sync
-  // catalog (e.g. notifications) is stale bookkeeping, not corruption —
-  // restart the baseline walk from the top instead of wedging Pull.
+
+
+
   if (
     typeof candidate.entity === "string" &&
     !SYNC_ENTITY_NAMES.includes(candidate.entity as SyncEntityName)
@@ -432,9 +417,9 @@ function backfillServerEntityBaseline(sql: DurableSql): number {
     const page = listBaselineEntityRefs(sql, entity, after, remaining);
     refs.push(...page);
     if (page.length === remaining) {
-      // Do not issue an extra look-ahead query merely to prove exhaustion.
-      // The next Pull either publishes the following batch or scans to the end
-      // and persists the empty confirmation state.
+
+
+
       nextState = {
         status: "backfill",
         entity,
@@ -480,8 +465,8 @@ function backfillServerEntityBaseline(sql: DurableSql): number {
   return published;
 }
 
-// Read and validate the canonical state once at publication time. Pull streams
-// this immutable latest-state payload without querying relational tables.
+
+
 function readEntityChange(
   sql: DurableSql,
   entityRef: SyncEntityRef,
@@ -579,9 +564,9 @@ export async function pullEntityChanges(params: {
     const sql = params.storage.sql;
     const generation = readOrCreateSyncGeneration(sql);
     maybePruneEntityTombstones(sql);
-    // Compare a future client cursor to the head that existed before baseline
-    // publication. Otherwise the backfill itself could hide a destructive
-    // server sequence reset by advancing the head past that stale cursor.
+
+
+
     const headBeforeBackfill = getEntitySyncHead(sql);
     if (params.since > headBeforeBackfill) {
       return EntityPullResponseSchema.parse({
@@ -590,10 +575,10 @@ export async function pullEntityChanges(params: {
         head: headBeforeBackfill,
       });
     }
-    // A cursor below the tombstone-GC line may have missed pruned delete
-    // ops — its local state could keep rows the server already forgot.
-    // Force a wipe + from-zero replay. since=0 stays allowed: a fresh
-    // replay has no local rows a missing tombstone could orphan.
+
+
+
+
     if (params.since > 0 && params.since < readTombstonesPrunedThrough(sql)) {
       return EntityPullResponseSchema.parse({
         mode: "bootstrap_required",
@@ -601,10 +586,10 @@ export async function pullEntityChanges(params: {
         head: headBeforeBackfill,
       });
     }
-    // Baseline facts are synthetic publication of already-existing business
-    // state, not a new business mutation. The requesting client observes the
-    // new head in this response and keeps Pulling until an empty confirmation;
-    // broadcasting each 500-row batch would only wake unrelated replicas.
+
+
+
+
     backfillServerEntityBaseline(sql);
     const head = getEntitySyncHead(sql);
 
@@ -676,18 +661,18 @@ function publishEntityStates(
   sql: DurableSql,
   entityRefs: readonly SyncEntityRef[],
 ): number {
-  // Stream complete states into sync_ops so a large server-side bulk mutation
-  // does not retain every encoded business row in memory at once. A later
-  // validation/write failure still rolls the whole storage transaction back.
+
+
+
   const recordedAt = nowIso();
   let published = 0;
   for (const entityRef of entityRefs) {
     const entry = encodeEntityChange(readEntityChange(sql, entityRef));
-    // A write that left the canonical state byte-identical mints no new
-    // sequence. At-least-once replays and no-op client writes would
-    // otherwise inflate the head forever and poke every replica awake —
-    // a single misbehaving client could drive an endless push→poke→pull
-    // feedback loop across the whole account.
+
+
+
+
+
     const existing = first<{ payload_json: string }>(
       sql,
       "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
@@ -735,8 +720,8 @@ export async function withEntitySyncTransaction<T>(params: {
   run: (context: EntitySyncTransactionContext) => T | Promise<T>;
 }): Promise<EntitySyncExecution<T>> {
   return params.storage.transaction(async () => {
-    // Cloudflare may retry a storage transaction callback. Keep its mutable
-    // footprint inside the callback so a failed attempt cannot leak refs.
+
+
     const affected = new Map<string, SyncEntityRef>();
     const record = (rawRef: SyncEntityRef) => {
       const ref = SyncEntityRefSchema.parse(rawRef);
@@ -755,10 +740,10 @@ export async function withEntitySyncTransaction<T>(params: {
     const entityRefs = [...affected.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([, ref]) => ref);
-    // A protected writer may use raw repository SQL whose SQLite shape is
-    // broader than the canonical sync schema (for example, an integer flag
-    // outside 0/1). Publication validates every complete final state before
-    // either the relational mutation or its canonical payload can commit.
+
+
+
+
     const published = publishEntityStates(params.storage.sql, entityRefs);
     return {
       value,
@@ -769,17 +754,17 @@ export async function withEntitySyncTransaction<T>(params: {
   });
 }
 
-// Derived from the catalog so a newly synchronized entity is protected the
-// moment it exists; a hand-maintained list here would fail open.
+
+
 const PROTECTED_ENTITY_TABLES = new Set<string>(SYNC_ENTITY_NAMES);
 const PROTECTED_SYNC_TABLES = new Set<string>([
   "sync_ops",
   "sync_meta",
 ]);
 
-// Tokenize only SQL syntax and identifiers. Comments and string literals are
-// discarded so callers cannot hide a protected write with legal whitespace or
-// comment placement (for example `UPDATE /* ... */ projects`).
+
+
+
 const QUOTED_IDENTIFIER_PREFIX = "quoted:";
 
 function sqlIdentifier(token: string): string {
@@ -927,9 +912,9 @@ export interface UserSqlResult {
   head: number;
 }
 
-// Generic UserData SQL is intentionally unable to mutate synchronized tables.
-// Repositories use executeEntitySqlBatch so actual RETURNING rows explicitly
-// define the transaction footprint.
+
+
+
 export async function executeUserSql(params: {
   storage: DurableObjectStorage;
   statement: string;
@@ -997,8 +982,8 @@ export async function executeEntitySqlBatch(params: {
           ),
         ];
         recordRows(operation.entity, returnedRows);
-        // Key-changing UPDATEs explicitly provide the old identities. Only
-        // record them when RETURNING proves that the statement affected rows.
+
+
         if (returnedRows.length > 0) {
           for (const key of operation.previousKeys ?? []) {
             record(SyncEntityRefSchema.parse({ entity: operation.entity, key }));

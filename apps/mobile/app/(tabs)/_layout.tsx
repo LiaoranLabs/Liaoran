@@ -13,8 +13,8 @@ import { useI18n } from "../../src/lib/i18n";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
 
-// The task-create FAB is rendered at the root layout (see <TabsFab/> in
-// app/_layout.tsx) so it sits outside this navigator's subtree.
+
+
 
 export default function TabsLayout() {
   return (

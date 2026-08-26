@@ -30,11 +30,7 @@ import { useAgents } from "@/hooks/use-agents";
 
 export { useTasks, useTask };
 
-/**
- * Refresh task-related caches after a server-side command outside the
- * local-db SQL op path. Local task reads update through local-db; the
- * remaining React Query keys cover command-side views and agent history.
- */
+
 function refreshTaskCaches(qc: QueryClient, ...extras: QueryKey[]) {
   void refreshLocalData(localFirstClient);
   qc.invalidateQueries({ queryKey: ["tasks-query"] });
@@ -145,7 +141,7 @@ export const useCaptureTask = () =>
     errorToast: "Couldn't capture task.",
   });
 
-// Subset of fields the quick-add dialog wires into the local-first create action.
+
 export interface CreateTaskBody {
   title: string;
   status?: TaskStatus;
@@ -158,10 +154,7 @@ export interface CreateTaskBody {
   sectionId?: string | null;
   assigneeId?: string | null;
   orderNums?: Record<string, number> | null;
-  /**
-   * GTD contexts (`@phone`, `@home`, ...). Persisted as `kind="context"`
-   * label rows in the task_labels join table.
-   */
+
   contexts?: string[];
   labelNames?: string[];
   recurrence?: TaskRecurrence | null;
@@ -205,16 +198,10 @@ export interface DeleteTaskResult {
   task?: Task;
 }
 
-// Deletes route through the shared local-first action: the SQL op is
-// durably queued and the row leaves the local store immediately.
 
-/**
- * Upload one or more files as task attachments. The server writes each
- * file into the task's project workspace when bound, otherwise into
- * the user's workspace under `/uploads/tasks/<taskId>/…`, and appends
- * a `manual_upload` row to `task.attachments`; the returned row is
- * mirrored into the shared local DB on success.
- */
+
+
+
 export function useUploadTaskAttachments() {
   const qc = useQueryClient();
   return useMutation({

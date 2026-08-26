@@ -14,9 +14,9 @@ type RevenueCatOfferings = {
   } | null;
 };
 
-// The single catalog of purchasable RevenueCat packages. Store-specific
-// product IDs stay in the RevenueCat Offering configuration; code selects
-// packages by stable RevenueCat package identifiers.
+
+
+
 export const REVENUECAT_PACKAGE_OPTIONS = [
   {
     identifier: "liaoran_pro_monthly",

@@ -36,9 +36,9 @@ async function readPushBody(request: Request): Promise<Uint8Array> {
   return body;
 }
 
-// Resolve the authenticated user and forward to their UserData DO,
-// mapping an unauthenticated request to a 401. Every /sync/* route is a
-// thin proxy that only needs the user id and a forwarded request.
+
+
+
 async function proxyToUserData(
   c: Context<{ Bindings: RouteEnv }>,
   build: (userId: string) => Request | Promise<Request>,
@@ -60,8 +60,8 @@ async function proxyToUserData(
   }
 }
 
-// Copy a single query param from the incoming request onto the proxied
-// target URL when present.
+
+
 function forwardParam(c: Context, target: URL, name: string): URL {
   const value = new URL(c.req.url).searchParams.get(name);
   if (value !== null) target.searchParams.set(name, value);

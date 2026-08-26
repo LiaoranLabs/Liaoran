@@ -7,21 +7,12 @@ import { useI18n } from "../lib/i18n";
 import { offlineRuntime } from "../offline/runtime";
 import { Icon as UiIcon } from "./ui/icon";
 
-// Online with a queue that isn't draining is normal for a moment after
-// every local write; only call it "stuck" (and show the banner) once it
-// persists this long.
+
+
+
 const ONLINE_STUCK_DELAY_MS = 5000;
 
-/**
- * Sync is meant to be invisible: routine syncing shows nothing. Only
- * exceptional states surface, as a text banner — offline with queued
- * changes, a queue that stopped draining while online, or a required
- * schema upgrade. Rendered as part of the tabs navigator's tab-bar
- * block, directly above the tab bar: the content area shrinks to fit,
- * nothing gets covered, and modal/pushed screens stack over it.
- * Tapping retries the drain. Local change-capture failures surface
- * once via Alert.
- */
+
 export function SyncStatusBar() {
   const { t } = useI18n();
   const status = useSyncStatus(offlineRuntime.status);

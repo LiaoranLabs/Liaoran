@@ -1,14 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
-/**
- * Shared scaffolding for local-first mutation hooks.
- *
- * Wraps a Promise-returning `run` with:
- *  - `mutate` / `mutateAsync` in the React Query-style call shape callers expect
- *  - a `useState`-backed `isPending` for gating submit buttons
- *  - a unified error toast so call sites don't repeat the same one-liner
- */
+
 
 interface MutationOptions<TResult> {
   onSuccess?: (result: TResult) => void;

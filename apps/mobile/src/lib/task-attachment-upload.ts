@@ -2,7 +2,7 @@ export interface TaskAttachmentUploadAsset {
   uri: string;
   name: string;
   mimeType?: string;
-  /** Browser File supplied by Expo's web pickers. */
+
   file?: File;
 }
 
@@ -19,8 +19,8 @@ async function browserFileForAsset(
 ): Promise<File> {
   if (asset.file) return asset.file;
 
-  // Expo's current web pickers provide `file`, but retain a blob/data URI
-  // fallback for older assets and callers restored from in-memory state.
+
+
   const response = await fetchImpl(asset.uri);
   if (!response.ok) {
     throw new Error(
@@ -33,12 +33,7 @@ async function browserFileForAsset(
   });
 }
 
-/**
- * Browser FormData only accepts strings and Blob/File values; appending
- * React Native's `{ uri, name, type }` descriptor stringifies it to
- * "[object Object]". Native fetch needs that descriptor, so keep the two
- * platform representations explicit at the FormData boundary.
- */
+
 export async function appendTaskAttachmentFile(
   form: FormData,
   asset: TaskAttachmentUploadAsset,
@@ -87,8 +82,8 @@ export async function createTaskAttachmentFormData(
   platform: TaskAttachmentUploadPlatform,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FormData> {
-  // Resolve browser blob URIs concurrently, then append in selection order.
-  // Order matters when two selected files share a name and the latter wins.
+
+
   const parts = await Promise.all(
     assets.map((asset) =>
       prepareTaskAttachmentPart(asset, platform, fetchImpl),

@@ -8,8 +8,8 @@ const ACCESS_TOKEN_TYP = "liaoran-access+jwt";
 export const ACCESS_TOKEN_COOKIE_NAME = "liaoran_access";
 export const ACCESS_TOKEN_TTL_SECONDS = 10 * 60;
 
-// Stateless coders are reused across requests — they're allocation-free
-// to share and this runs on every authenticated request.
+
+
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
 
@@ -144,9 +144,9 @@ function base64UrlDecodeJson(value: string): unknown {
   return JSON.parse(utf8Decoder.decode(bytes));
 }
 
-// Importing the HMAC key is the same cost on every sign/verify, so cache
-// it per secret at module scope — the key persists across requests in a
-// warm isolate, and keying by secret keeps a rotated secret correct.
+
+
+
 const signingKeyCache = new Map<string, Promise<CryptoKey>>();
 
 function getSigningKey(env: AccessTokenEnv): Promise<CryptoKey> {

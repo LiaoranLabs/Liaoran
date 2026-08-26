@@ -1,4 +1,4 @@
-/* oxlint-disable react-doctor/js-hoist-intl -- Intl formatters are cached once per locale; one hoisted instance would lock formatting to a single locale. */
+
 import { DAY_MS } from "../constants.ts";
 import type { Locale } from "../locales/schema.ts";
 import {
@@ -8,15 +8,12 @@ import {
   isEndOfDay,
 } from "./date.ts";
 
-// Fixed date/time labels shared by the web and mobile task UIs.
-// End-of-day values are treated as "date only" (the sentinel emitted when
-// no explicit time is set), so the time half is dropped for them.
+
+
+
 type DateDisplayLocale = Locale | string;
 
-/**
- * Compact due chip, dot-separated: e.g. `2026-05-03 · 09:00`.
- * Used by mobile.
- */
+
 export function formatTaskDatePickerChip(
   d: Date,
   locale: DateDisplayLocale,
@@ -29,8 +26,7 @@ export function formatTaskDatePickerChip(
   return `${datePart} · ${formatLocalTime(d)}`;
 }
 
-/** Date part only, e.g. `2026-05-03` — for pickers that show the time
- * on a separate row. */
+
 export function formatTaskDatePickerDate(
   d: Date,
   locale: DateDisplayLocale,
@@ -39,7 +35,7 @@ export function formatTaskDatePickerDate(
   return formatLocalDate(d);
 }
 
-/** Time only, e.g. `09:30`. Always shows two-digit minutes. */
+
 export function formatTaskDatePickerTime(
   d: Date,
   locale: DateDisplayLocale,
@@ -48,9 +44,7 @@ export function formatTaskDatePickerTime(
   return formatLocalTime(d);
 }
 
-/**
- * Compact due chip: e.g. `2026-05-03 09:00`. Used by web.
- */
+
 export function formatDatePickerChip(
   d: Date,
   locale: DateDisplayLocale,
@@ -61,9 +55,7 @@ export function formatDatePickerChip(
   return isEndOfDay(d) ? formatLocalDate(d) : formatLocalDateTime(d);
 }
 
-/**
- * Field value: e.g. `2026-05-03 09:30`. Used by web.
- */
+
 export function formatDateFieldValue(
   d: Date,
   locale: DateDisplayLocale,
@@ -79,9 +71,7 @@ const ABSOLUTE_FORMATTERS = new Map<string, Intl.DateTimeFormat | null>();
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 
-/** One formatter per locale. `null` records a locale the runtime cannot
- * format (missing locale data, throwing constructor), so the probe runs at
- * most once per locale. */
+
 function getCachedFormatter<T>(
   cache: Map<string, T | null>,
   locale: string,
@@ -102,9 +92,9 @@ function getCachedFormatter<T>(
 function getRelativeTimeFormatter(
   locale: string,
 ): Intl.RelativeTimeFormat | undefined {
-  // Some embedded JS runtimes expose Intl without shipping this formatter
-  // or its locale data. Relative time is display-only, so use the
-  // locale-aware absolute fallback instead of taking down the task detail.
+
+
+
   if (typeof Intl.RelativeTimeFormat !== "function") return undefined;
   return getCachedFormatter(RELATIVE_FORMATTERS, locale, () =>
     Intl.RelativeTimeFormat.supportedLocalesOf(locale).length > 0
@@ -131,8 +121,7 @@ function formatAbsoluteTimeFallback(date: Date, locale: string): string {
   return formatter ? formatter.format(date) : formatLocalDateTime(date);
 }
 
-/** Refresh cadence for a relative-time label. Near-term labels change
- * by the minute; labels at least an hour away only need an hourly tick. */
+
 export function getRelativeTimeRefreshDelay(
   target: Date | string | number,
   now: Date | string | number = new Date(),
@@ -141,9 +130,7 @@ export function getRelativeTimeRefreshDelay(
   return Math.abs(diffMs) < HOUR_MS ? MINUTE_MS : HOUR_MS;
 }
 
-/** Locale-aware relative time, both directions ("in 3 hours" /
- * "3小时前"). Unit auto-scales: minutes under an hour, hours under a
- * day, days beyond. One formatter per locale, cached. */
+
 export function formatRelativeTime(
   target: Date | string | number,
   locale: string,

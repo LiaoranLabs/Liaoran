@@ -3,8 +3,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import svgr from "vite-plugin-svgr";
 import tsconfigPaths from "vite-tsconfig-paths";
-// The displayed app version has a single source: the monorepo root
-// package.json (mobile's app.config.js reads the same file).
+
+
 import rootPackage from "../../package.json";
 
 const crossOriginIsolationHeaders = {
@@ -18,19 +18,19 @@ export default defineConfig({
   },
   plugins: [
     react(),
-    // `@/*` alias is read from tsconfig paths (single source of truth) —
-    // no need to also declare it under resolve.alias here.
+
+
     tsconfigPaths(),
-    // Import SVGs as React components via `?react` (see LogoMark).
+
     svgr(),
     tailwindcss(),
   ],
   build: {
     rollupOptions: {
       output: {
-        // Route-level React.lazy imports were creating dozens of tiny chunks.
-        // Keep source-level lazy boundaries, but emit the app as one JS bundle
-        // so the browser does not request a long tail of modules.
+
+
+
         inlineDynamicImports: true,
       },
     },
@@ -41,13 +41,13 @@ export default defineConfig({
     headers: crossOriginIsolationHeaders,
     port: 5173,
     proxy: {
-      // apps/cloud (wrangler dev) is the backend. All three blocks
-      // target http://; `ws: true` opts the path into WebSocket
-      // upgrade handling on top. Using ws:// as the target breaks
-      // regular HTTP requests on the same prefix, which matters
-      // because useAgentChat does both an HTTP GET on
-      // /agents/<slug>/<name>/get-messages and a WS upgrade on
-      // /agents/<slug>/<name>.
+
+
+
+
+
+
+
       "/api": {
         target: "http://localhost:8787",
         changeOrigin: true,
@@ -67,7 +67,6 @@ export default defineConfig({
   preview: {
     headers: crossOriginIsolationHeaders,
   },
-  // @ts-expect-error vitest config — not in vite's type but picked up by vitest
   test: {
     globals: true,
   },

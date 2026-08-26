@@ -1,9 +1,4 @@
-/**
- * `@agent` / `/skill` suggestion popup for the comment composer.
- * Trigger detection and insertion live in the shared
- * composer-triggers util; this hook owns the open/close + keyboard
- * state and the component renders the floating list above the input.
- */
+
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -21,7 +16,7 @@ import {
 
 export interface ComposerCandidate {
   id: string;
-  /** Listed name; also what gets inserted after the trigger char. */
+
   name: string;
   description?: string;
 }
@@ -37,8 +32,7 @@ export function useComposerSuggestions({
   sources,
 }: {
   setText: (next: string) => void;
-  /** The hook is ref-driven: text and cursor are read from the
-   * textarea element, not from React state. */
+
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   sources: ComposerSuggestionSources;
 }) {
@@ -59,9 +53,9 @@ export function useComposerSuggestions({
     if (!el) return;
     const next = detectComposerTrigger(el.value, el.selectionStart ?? 0);
     setTrigger((prev) => {
-      // Value-equal triggers keep their identity so the second
-      // per-keystroke event (onChange + onSelect both fire) bails out
-      // of a re-render.
+
+
+
       if (
         prev?.start === next?.start &&
         prev?.kind === next?.kind &&
@@ -98,7 +92,7 @@ export function useComposerSuggestions({
     [textareaRef, trigger, setText],
   );
 
-  /** Returns true when the key was consumed by the popup. */
+
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (!trigger || candidates.length === 0) return false;
@@ -149,7 +143,7 @@ export function ComposerSuggestionsPopup({
         <button
           key={candidate.id}
           type="button"
-          // mousedown (not click) so the textarea never blurs first.
+
           onMouseDown={(e) => {
             e.preventDefault();
             suggestions.select(candidate);

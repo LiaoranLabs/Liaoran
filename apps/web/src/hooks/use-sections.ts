@@ -20,8 +20,8 @@ interface CreateSectionData {
   orderNum?: number;
 }
 
-// Real `isPending` state — the local SQL op is queued before the dialog
-// reports success. Submit buttons gate on it.
+
+
 export const useCreateSection = () =>
   useLocalMutation<CreateSectionData, Section>({
     run: async (data) => {
@@ -65,10 +65,10 @@ interface UnarchiveSectionVars {
   projectId: string;
 }
 
-// Un-archive only flips archivedAt back to null on the section row.
-// Tasks inside stay archived — the server can't reliably restore
-// their pre-archive status. The user un-archives individual tasks
-// from the archived task view if needed.
+
+
+
+
 export const useUnarchiveSection = () =>
   useLocalMutation<UnarchiveSectionVars>({
     run: async ({ sectionId }) => {

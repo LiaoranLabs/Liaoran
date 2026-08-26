@@ -1,12 +1,4 @@
-/**
- * `sandbox` — run a shell command in the project's sandbox workbench
- * (per-run session). Registered like every
- * cloud tool; deps.sandbox is present only when the agent opted in via
- * botConfig.tools AND the env has the Sandbox binding — absent, the
- * builder returns null and the name is skipped. Plan gating (max) is
- * call-time via the catalog planGate; blocked calls substitute a plain
- * string, so toModelOutput MUST tolerate strings.
- */
+
 import { parseSSEStream, type ExecEvent } from "@cloudflare/sandbox";
 import {
   stripAnsi,
@@ -22,10 +14,7 @@ import type { ToolDeps } from "./types";
 const OUTPUT_CAP_BYTES = 64 * 1024;
 const MAX_TIMEOUT_MS = 10 * 60_000;
 const BROADCAST_INTERVAL_MS = 250;
-/** Extra time past the container-side timeout before the worker aborts
- * the stream itself. The container kill is preferred (clean complete/
- * error event); the abort is the guarantee that a sandbox call — and
- * the serial exec chain queued behind it — can never hang forever. */
+
 const TIMEOUT_ABORT_GRACE_MS = 10_000;
 
 const Parameters = Type.Object({
@@ -42,9 +31,9 @@ type Args = Static<typeof Parameters>;
 export function createSandboxTool(deps: ToolDeps) {
   const sandbox = deps.sandbox;
   if (!sandbox) return null;
-  // Project hasn't opted in: register sandbox as a stub so the model can
-  // EXPLAIN the situation instead of hallucinating around a missing
-  // tool. Never provisions a container (cost control).
+
+
+
   if ("blockedReason" in sandbox) {
     return tool({
       description:
@@ -54,11 +43,11 @@ export function createSandboxTool(deps: ToolDeps) {
     });
   }
   const execDeps = sandbox;
-  // The model may emit several exec calls in ONE message; the per-run
-  // session runs commands serially, so interleaved streams would
-  // corrupt each other. Chain whole executions (command → stream fully
-  // drained) through this per-toolset lock — callers still see their
-  // own result/rejection.
+
+
+
+
+
   let execChain: Promise<unknown> = Promise.resolve();
   return tool({
     description:
@@ -67,18 +56,18 @@ export function createSandboxTool(deps: ToolDeps) {
     execute: (args) => {
       const run = execChain.then(() => runExec(args));
       execChain = run.catch(() => {});
-      // Envelope-wrap like the rest of the tool family. Non-zero exits
-      // stay ok:true — they're data, carried in `data` (kind:"sandbox").
+
+
       return run.then((r) => toolOk(r));
     },
-    // AI SDK passes the result WRAPPED as `{ output }`. Serialize our
-    // envelope to JSON for the model (structured stdout/exitCode it can
-    // branch on); pass plan-gate block strings through unchanged.
+
+
+
     toModelOutput: ({ output }: { output: unknown }) => ({
       type: "text" as const,
       value:
         typeof output === "string"
-          ? output // plan-gate block substitutes a reason string
+          ? output
           : JSON.stringify(output),
     }),
   });
@@ -104,8 +93,8 @@ export function createSandboxTool(deps: ToolDeps) {
       const now = Date.now();
       if (data && now - lastFlush >= BROADCAST_INTERVAL_MS) {
         lastFlush = now;
-        // Fire-and-forget: the live-output broadcast must not slow
-        // stream draining, and its error is swallowed anyway.
+
+
         void deps
           .broadcast({
             type: "sandbox.exec.chunk",
@@ -121,10 +110,10 @@ export function createSandboxTool(deps: ToolDeps) {
       (args.timeoutSeconds ?? 300) * 1000,
       MAX_TIMEOUT_MS,
     );
-    // The container-side timeout is advisory — a stream that keeps
-    // emitting output (or a container that ignores the kill) would
-    // otherwise pin this for-await forever. On abort, parseSSEStream
-    // cancels the underlying reader and throws.
+
+
+
+
     const abort = new AbortController();
     const abortTimer = setTimeout(
       () => abort.abort(),

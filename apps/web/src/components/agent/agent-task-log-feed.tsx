@@ -21,14 +21,12 @@ import { isNearBottom } from "./agent-task-log-feed.helpers";
 import { buildRunView } from "@liaoran/shared/agent/run-view";
 import { LivePlan, RunFeed, RunHeader } from "./run-feed";
 
-/** First line of a plan-gate blocked tool result (see the cloud's
- * plan-gated-tools.ts). Rendered as an upgrade card instead of the raw
- * model-facing directive text. */
+
 interface AgentTaskLogFeedProps {
   agentTaskId: string;
-  /** Show the composer when the run is active (status: running/pending). */
+
   showInput?: boolean;
-  /** Show the composer when the run is finished (sends a new turn). */
+
   allowChatAgain?: boolean;
   className?: string;
   defaultToolExpanded?: boolean;
@@ -53,10 +51,10 @@ export function AgentTaskLogFeed({
   const [inputValue, setInputValue] = useState("");
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
 
-  // Stable timestamp cache — first time we see a key (message id + part
-  // index + role), record the wall clock; on subsequent renders return
-  // the cached value. Without this every streaming chunk would refresh
-  // the displayed time on every prior entry.
+
+
+
+
   const stampCacheRef = useRef<Map<string, string>>(new Map());
   const stamp = useCallback((key: string) => {
     const cache = stampCacheRef.current;
@@ -73,20 +71,20 @@ export function AgentTaskLogFeed({
   const taskId = detail?.taskId ?? null;
   const stop = useStopAgentTask();
   const dbActive = status === "running" || status === "pending";
-  // The DB row reaches "completed" when LiaoranTaskAgent's onChatResponse
-  // fires, which can lag a beat behind the live chunk stream. Treat the
-  // run as active while either side says so.
+
+
+
   const isActive = dbActive || isStreaming;
-  // A task-bound run parked in "discussion" (waiting for the user's
-  // reply) stays closable — Cancel concludes it as "completed"
-  // server-side. agent-chat is excluded: discussion is its normal open
-  // state and closing goes through the explicit End-chat button.
+
+
+
+
   const isWaitingReply = agentRunAwaitsComment({
     status: status ?? "",
     kind: detail?.kind ?? "",
   });
-  // One boolean drives everything cancel-related: button visibility
-  // (with isActive), label, and the calm non-destructive styling.
+
+
   const stopLabel = isWaitingReply ? t("common.cancel") : t("terminal.stop");
 
   if (inputAgentTaskIdRef.current !== agentTaskId) {
@@ -94,13 +92,13 @@ export function AgentTaskLogFeed({
     setInputValue("");
   }
 
-  // The composer routes through chat.sendMessage in all cases. During
-  // an active turn Think queues the new message into the next inference
-  // step (messageConcurrency: "queue"); after a turn it triggers a
-  // fresh turn on the same DO. Never disable the input while streaming
-  // — steering a running agent is the whole point, and isStreaming is
-  // true for the entire turn (observers get the server's streaming
-  // state too since the agents-SDK alignment).
+
+
+
+
+
+
+
   const canSend = (showInput || allowChatAgain) && !!agentTaskId;
   const showComposer = canSend;
   const localizedAgentName = t("brand.agentName");
@@ -109,13 +107,13 @@ export function AgentTaskLogFeed({
     localizedAgentName,
   );
 
-  // Single ordered walk over /get-messages output. Every renderable row
-  // (user bubble, agent comment bubble, assistant text, tool block)
-  // comes from this one pass — no cross-stream merge, no timestamp sort.
-  // Single ordered walk over /get-messages → the unified RunView both
-  // web and mobile render. Seed with the run's currently effective
-  // workspace binding; the walk overwrites it on the first
-  // set_workspace result.
+
+
+
+
+
+
+
   const runView = useMemo(
     () =>
       buildRunView(messages, stamp, {
@@ -150,7 +148,7 @@ export function AgentTaskLogFeed({
     setIsAwayFromBottom(!isNearBottom(el));
   }, []);
 
-  // Auto-scroll on new entries unless the user scrolled up.
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -249,18 +247,18 @@ export function AgentTaskLogFeed({
                 </Badge>
               )}
               <Button
-                // Cancelling a parked "waiting for reply" run is a
-                // calm, expected action — not the red emergency brake
-                // that interrupting a live inference is.
+
+
+
                 variant={isWaitingReply ? "outline" : "destructive"}
                 size="sm"
                 className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
                 onClick={() => {
-                  // stopChat() aborts the WS stream client-side; the
-                  // mutation flips the DB row off "running" so the
-                  // status badge stops lying. The /stop route handles
-                  // taskless runs (chats) — drop the previous taskId
-                  // guard which silently no-op'd this for agent-chat.
+
+
+
+
+
                   stopChat();
                   stop.mutate({ agentTaskId, taskId: taskId ?? null });
                 }}

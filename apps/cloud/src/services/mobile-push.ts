@@ -10,8 +10,8 @@ import type { UserDb as Db } from "../lib/user-db";
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const RECEIPT_CHECK_DELAY_MS = 15 * 60 * 1000;
-// Push text budgets in code points (surrogate-safe: an emoji must
-// never be cut in half). Platforms truncate around these anyway.
+
+
 const PUSH_TITLE_MAX_CODE_POINTS = 80;
 const PUSH_BODY_MAX_CODE_POINTS = 160;
 
@@ -19,20 +19,14 @@ type ReminderSource = "dueDate";
 
 export interface TaskReminderPushMessage {
   to: string;
-  /** The task's own title — user content carries its own language (no
-   * boilerplate copy → no localization problem) and says exactly WHICH
-   * task fired. Including task content in the push (it transits Expo
-   * and shows on the lock screen) is a deliberate product decision
-   * (2026-08-08). */
+
   title: string;
-  /** The task's description (looked up at send time so edits are
-   * reflected), flattened to one line. Absent when the task has none. */
+
   body?: string;
   sound: "default";
   data: {
     type: "task_reminder";
-    /** Tap deep-links straight to the task (the app's handler prefers
-     * taskId; url is the fallback route for older clients). */
+
     taskId: string;
     url: string;
   };
@@ -44,7 +38,7 @@ function truncateCodePoints(value: string, max: number): string {
   return `${codePoints.slice(0, max).join("")}…`;
 }
 
-/** Multi-line markdown collapses to one push-friendly line. */
+
 function pushBody(description: string | null | undefined): string | null {
   if (!description) return null;
   const flattened = description.replace(/\s+/g, " ").trim();
@@ -155,9 +149,9 @@ export async function sendTaskReminderPushNotifications(
     options.userId,
     db,
   );
-  // Looked up at send time (not threaded through the reminder payload)
-  // so the push reflects the description as it is NOW; a deleted task
-  // degrades to a title-only push.
+
+
+
   const task = notification.taskId
     ? await getTask(db, notification.taskId).catch(() => null)
     : null;

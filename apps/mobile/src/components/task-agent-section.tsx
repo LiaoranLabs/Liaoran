@@ -57,8 +57,8 @@ interface StatusBadge {
   classes: TokenClassNames;
 }
 
-// Open states render the shared run-indicator contract (queued waits
-// with an hourglass — never a spinner); terminal states stay local.
+
+
 function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
   const indicator = agentRunIndicator(status);
   if (indicator) {
@@ -76,19 +76,13 @@ function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
   return { Icon: XCircle, classes: TONE_CLASSES.neutral };
 }
 
-/**
- * Top-of-detail banner. Renders either the active run's status + Stop
- * affordance, or a "Run @agent" button when an assignee is configured.
- * Unassigned tasks render nothing; assignment lives in the task's meta
- * controls instead of appearing as a duplicate Liaoran call-to-action.
- */
+
 export function AgentActivityBanner({
   task,
   onReplyPress,
 }: {
   task: Task;
-  /** Discussion states jump here (the comment composer) — that's
-   * where the reply actually goes; other states open the terminal. */
+
   onReplyPress?: () => void;
 }) {
   const { t, locale } = useI18n();
@@ -109,8 +103,8 @@ export function AgentActivityBanner({
   if (active) {
     const badge = runStatusBadge(active.status);
     const isDiscussion = active.status === "discussion";
-    // A run parked waiting for the user's reply is cancelled, not
-    // force-stopped — mirror web's calmer "Cancel" wording there.
+
+
     const isWaitingReply = agentRunAwaitsComment({
       status: active.status,
       kind: active.kind,
@@ -154,7 +148,7 @@ export function AgentActivityBanner({
         </View>
         <Pressable
           onPress={(e) => {
-            // Don't bubble to the row's "open terminal" press.
+
             e.stopPropagation();
             if (stop.isPending) return;
             stop.mutate({ agentTaskId: active.id, taskId: task.id });
@@ -205,7 +199,7 @@ export function AgentActivityBanner({
   }
 
   if (assignee?.botConfig) {
-    // Liaoran owns this task: "run now" jumps the schedule.
+
     const agentBound = !!(
       assignee.botConfig.provider && assignee.botConfig.model
     );
@@ -263,9 +257,7 @@ function AgentActionRow({
   );
 }
 
-/** The mobile counterpart of web's TaskAgentCluster popover. The badge
- * only opens this sheet; all ownership and execution changes happen
- * through the same two-state menu used on web. */
+
 export function TaskAgentActionSheet({
   task,
   open,
@@ -339,9 +331,9 @@ export function TaskAgentActionSheet({
     onPatch({ assigneeId: secretary.id });
     pendingScheduleRef.current = true;
     onClose();
-    // iOS must wait for the action sheet Modal to finish dismissing
-    // before DateSheet presents its own Modal. Android/RNW never fire
-    // Modal.onDismiss reliably, so continue on the next tick there.
+
+
+
     if (Platform.OS !== "ios") setTimeout(flushSchedule, 0);
   }
 
@@ -424,9 +416,7 @@ export function TaskAgentActionSheet({
   );
 }
 
-/** Automation summary under the task detail. The due chip carries the
- * exact time and recurrence; this line adds a live relative countdown
- * plus the last-run outcome. */
+
 export function TaskAutomationLine({
   task,
   liaoranOwned,
@@ -445,8 +435,8 @@ export function TaskAutomationLine({
 
   if (!liaoranOwned) return null;
 
-  // A Liaoran-owned task always shows a definite scheduling state —
-  // the next run, or an explicit "nothing scheduled" line.
+
+
   if (!task.dueDate) {
     return (
       <View className="mx-4 mt-2">

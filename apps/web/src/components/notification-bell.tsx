@@ -34,9 +34,9 @@ function groupNotifications(rows: Notification[]): Record<"now" | "today" | "ear
 export function NotificationBell() {
   const { t } = useI18n();
   const { data: allRows = [] } = useNotifications();
-  // agent_run notifications retired with the clarify flows — nothing
-  // creates them anymore; hide historical rows instead of special-casing
-  // their rendering below.
+
+
+
   const rows = allRows.filter((n) => n.kind !== "agent_run");
   const dismissAll = useDismissAllNotifications();
   const dismiss = useDismissNotification();
@@ -129,8 +129,8 @@ function NotificationRow({
   const Icon = pickIcon(notification, payload);
   const iconClass = pickIconClass(notification, payload);
   const title = pickTitle(notification, payload, t);
-  // Comment-family rows carry the latest comment text — showing it is
-  // most of the bell's information value.
+
+
   const preview =
     notification.kind === "agent_comment" || notification.kind === "mention"
       ? String(payload.preview ?? "")
@@ -159,10 +159,10 @@ function NotificationRow({
         role="button"
         aria-label="dismiss"
         className="text-muted-foreground hover:text-foreground"
-        // Without this, mousedown focuses the enclosing row button;
-        // dismissing then removes the focused node and the menu's
-        // focus guard re-focuses the popup's bottom edge — scrolling
-        // the list to the end. Suppress the implicit focus instead.
+
+
+
+
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           e.stopPropagation();

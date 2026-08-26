@@ -1,7 +1,7 @@
-// Shared chip-preview row for the parsed-input surfaces (QuickAddBar +
-// TaskCreateDialog). Renders one chip per ParsedToken with kind-tinted
-// styling. +project names with no matching project render an error
-// (projects aren't auto-created; labels/contexts are).
+
+
+
+
 import type { ParsedToken } from "@liaoran/shared/task-input/parse-task-input";
 import {
   AtSign,
@@ -50,7 +50,7 @@ function chipFor(token: ParsedToken): ChipDisplay {
 
 export interface ParsedTokenChipsProps {
   tokens: readonly ParsedToken[];
-  /** Lowercased name → project id; missing entries render an error chip. */
+
   knownProjectsLower: ReadonlySet<string>;
   className?: string;
 }

@@ -18,8 +18,8 @@ export async function runSignOutFlow({
   try {
     await signOut();
   } catch {
-    // Local cleanup still needs to run when the server cannot be
-    // reached; redirecting to login clears the visible session.
+
+
   } finally {
     await localCleanup;
     redirect();

@@ -35,16 +35,11 @@ import type { FilterAxis } from "@/lib/task-filters";
 
 type ProjectView = "kanban" | "list";
 
-// Project axis is always hidden — this page is scoped. Labels and contexts are
-// rendered as full-width chip rows below the toolbar.
+
+
 const HIDDEN_FILTER_AXES: FilterAxis[] = ["project", "label", "context"];
 
-/**
- * Effective view, one deterministic rule:
- *   1. explicit ?view= (only written by the toggles, this session)
- *   2. a section deep-link implies list DISPLAY (not a preference)
- *   3. the remembered per-project preference (UI store)
- */
+
 function resolveProjectView(
   searchParams: URLSearchParams,
   storedView: ProjectView,
@@ -68,19 +63,19 @@ export default function ProjectDetailPage() {
 
   const { data: project, isLoading } = useProject(projectId ?? "");
   const { data: projects = [] } = useProjects();
-  // Sandbox entry only when the workbench exists (created in settings).
+
   const hasSandbox = !!useProjectSandbox(projectId ?? null).entry;
   const { data: tasks = [] } = useTasks({
     projectId: projectId ?? undefined,
     includeArchived: true,
   });
-  // Sidebar deep-links a section as ?section=<id> (or "unsorted" for
-  // tasks with no section). Filter both views so the user sees only
-  // that section's tasks until they clear the chip.
+
+
+
   const sectionFilter = searchParams.get("section");
-  // Include archived sections in the local lookup so the section chip
-  // can still resolve a title when the user deep-links to one (and so
-  // the kanban can render them when the Archived status filter is on).
+
+
+
   const { data: sectionDefs = [] } = useSections(projectId ?? null, {
     includeArchived: true,
   });
@@ -93,11 +88,11 @@ export default function ProjectDetailPage() {
     next.delete("section");
     setSearchParams(next, { replace: true });
   }
-  // Kanban shows the full lifecycle by default — `done` plus the open
-  // set — because its Done column would otherwise sit empty. List view
-  // passes no override and falls back to the open-only default shared
-  // with the Filters page. Statuses the user picks explicitly live in
-  // the URL, so they survive a board/list switch.
+
+
+
+
+
   const kanbanDefaults = useMemo(
     () => ({ statuses: [...OPEN_TASK_STATUSES, "done" as const] }),
     [],
@@ -111,9 +106,9 @@ export default function ProjectDetailPage() {
     defaults: filterDefaults,
   });
 
-  // Facets drive the label/context chip rows only; keep them outside
-  // the current label/context selection so those rows stay stable while
-  // slow task-result updates settle locally.
+
+
+
   const facetQueryInput = useMemo(
     () => ({
       search: filters.user.search || undefined,
@@ -145,8 +140,8 @@ export default function ProjectDetailPage() {
     () => taskFacetLabelsToChipOptions(facetQuery.data?.facets?.contexts),
     [facetQuery.data?.facets?.contexts],
   );
-  // Apply the section filter on top of whatever filters.filtered / the
-  // server query produced. unsorted matches tasks with sectionId === null.
+
+
   const sectionFilteredTasks = useMemo(() => {
     if (!sectionFilter) return filters.filtered;
     if (sectionFilter === "unsorted") {
@@ -169,9 +164,9 @@ export default function ProjectDetailPage() {
     return null;
   }
 
-  // Share the section's kanban-column order (or the project list order) with the
-  // board and mobile via the one resolver. The `?section=` URL sentinel
-  // "unsorted" maps to the filter's FILTER_NONE_ID (the unsorted column).
+
+
+
   const listOrderScope = taskOrderScopeForFilters(
     [projectId],
     sectionFilter
@@ -180,8 +175,8 @@ export default function ProjectDetailPage() {
   );
 
   function setView(next: ProjectView) {
-    // Explicit toggle: write the preference AND pin the choice in the
-    // URL for this session (so it beats the section-implies-list rule).
+
+
     const merged = new URLSearchParams(searchParams);
     merged.set("view", next);
     setSearchParams(merged, { replace: true });

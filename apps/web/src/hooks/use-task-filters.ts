@@ -24,8 +24,7 @@ import {
 import { useAgents } from "@/hooks/use-agents";
 
 export interface UseTaskFiltersOptions {
-  /** Store key — pages filter independently (product decision), so
-   * each page/page-instance passes its own identity. */
+
   pageKey: string;
   tasks: Task[];
   lockedScope?: LockedScope;
@@ -34,8 +33,7 @@ export interface UseTaskFiltersOptions {
 
 export interface UseTaskFiltersResult {
   user: TaskFilterState;
-  /** The page's resolved defaults — what clearAll restores and what the
-   * toolbar's "Default" status affordance targets. */
+
   defaults: TaskFilterState;
   setSearch: (s: string) => void;
   setStatuses: (s: TaskStatus[]) => void;
@@ -47,7 +45,7 @@ export interface UseTaskFiltersResult {
   setContexts: (contexts: string[]) => void;
   setSectionIds: (sectionIds: string[]) => void;
   setSortKeys: (sortKeys: TaskSortKey[]) => void;
-  /** Projects, for the project filter control. */
+
   projects: Array<{ id: string; name: string }>;
   clearAll: () => void;
   isFiltered: boolean;
@@ -61,17 +59,15 @@ export function useTaskFilters(
 
   const defaults = useMemo<TaskFilterState>(
     () => ({ ...DEFAULT_TASK_FILTER_STATE, ...userDefaults }),
-    // Compare by content; pages may pass fresh object literals.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [JSON.stringify(userDefaults)],
   );
 
-  // Stabilize by field values — pages pass fresh scope literals per render,
-  // and an identity-keyed dep would refilter the full list on every render.
+
+
   const scope = options.lockedScope;
   const lockedScope = useMemo<LockedScope>(
     () => scope ?? {},
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       scope?.builtInFilterKey,
       scope?.labelName,
@@ -112,9 +108,9 @@ export function useTaskFilters(
   }, [sections]);
   const { data: ownerAgents } = useAgents();
 
-  // Optimistic overrides take priority over the live data — click
-  // handlers stamp a patch into the store before firing the mutation,
-  // so the visual response is decoupled from the network round-trip.
+
+
+
   const overrides = useTaskOverridesStore((s) => s.overrides);
   const effectiveTasks = useMemo(
     () => mergeTaskOverrides(tasks, overrides),

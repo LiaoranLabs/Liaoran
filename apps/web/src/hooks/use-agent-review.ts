@@ -14,9 +14,9 @@ import { api } from "@/api/client";
 import { localFirstClient } from "@/lib/local-first";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 
-// Push-driven: agent events still invalidate Liaoran command surfaces.
-// Review counts are local-db derived, so plain task updates do not need
-// a server refetch.
+
+
+
 
 export interface AckAgentReviewResult {
   ok: true;
@@ -47,23 +47,13 @@ export function useAckAgentReview() {
     mutationFn: (taskId: string) =>
       api.post<AckAgentReviewResult>(`/tasks/${taskId}/ack-review`, {}),
     onSuccess: (result) => applyAckAgentReviewResult(result, queryClient),
-    // The route still broadcasts task.updated for other clients/tabs,
-    // but the initiating client writes the HTTP response immediately
-    // so review badges don't depend on websocket delivery timing.
+
+
+
   });
 }
 
-/**
- * Fires `ack-review` once when a view that "consumes" the task
- * mounts. Single-fires per taskId change via a ref so React Query
- * refetches (or StrictMode double-mounts in dev) don't re-ack the
- * same row. Use from the task detail dialog, the agent terminal,
- * the agent detail page's run panel — anywhere opening the view
- * counts as the user having seen the agent activity.
- *
- * Pass `null` / `undefined` while the parent's data is still
- * loading; the hook waits.
- */
+
 export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
   const ack = useAckAgentReview();
   const ackedRef = useRef<string | null>(null);
@@ -72,7 +62,6 @@ export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
     if (ackedRef.current === taskId) return;
     ackedRef.current = taskId;
     ack.mutate(taskId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 }
 

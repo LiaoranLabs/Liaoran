@@ -26,13 +26,7 @@ function snapshotSandbox(base: string) {
   }).catch(() => {});
 }
 
-/**
- * Full-page workbench chrome shared by the project sandbox page and
- * the sandbox detail page. Terminal is the primary surface and fills
- * the viewport; it stays MOUNTED across tab switches (hidden via CSS)
- * so switching to Files and back keeps the WS connection and
- * scrollback instead of reconnecting the PTY.
- */
+
 export function WorkbenchPage({
   target,
   title,
@@ -51,19 +45,19 @@ export function WorkbenchPage({
   const stop = useSandboxStop(target);
   const restart = useSandboxRestart(target);
 
-  // Snapshot when the user walks away: terminal/file work would
-  // otherwise only survive until the container auto-sleeps (~10 min).
-  // Best-effort belt for interactive sessions — the authoritative
-  // snapshot is the server-side one at every run conclusion/Stop.
-  // keepalive lets the request outlive tab close; server-side it's a
-  // no-op when the container isn't running.
+
+
+
+
+
+
   const base = sandboxApiBase(target);
   useEffect(() => {
     const snapshot = () => snapshotSandbox(base);
     window.addEventListener("pagehide", snapshot);
     return () => {
       window.removeEventListener("pagehide", snapshot);
-      snapshot(); // SPA navigation away from the page
+      snapshot();
     };
   }, [base]);
 
@@ -121,9 +115,9 @@ export function WorkbenchPage({
             size="sm"
             variant="outline"
             disabled={!s?.exists || stop.isPending}
-            // Stop backs up + tears down server-side; leave the page so the
-            // still-mounted terminal / file explorer don't touch the
-            // container and revive it right back.
+
+
+
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
             }

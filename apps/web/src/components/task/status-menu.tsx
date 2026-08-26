@@ -20,9 +20,9 @@ const TASK_STATUS_MENU_OPTIONS: TaskStatus[] = [
   "archived",
 ];
 
-// Menu items read as imperative verbs ("Archive") rather than the state
-// nouns the badges use ("Archived"). English happens to collide for "done",
-// but zh-CN does not (完成 vs 已完成), so both overrides are kept.
+
+
+
 const TASK_STATUS_MENU_LABEL_KEYS: Partial<Record<TaskStatus, TranslationKey>> = {
   done: "task.statusMenu.done",
   archived: "task.statusMenu.archived",

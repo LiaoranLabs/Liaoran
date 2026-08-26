@@ -70,8 +70,8 @@ export function buildTaskStatusPatch(
         archivedAt: null,
       };
     case "archived":
-      // Stamp the archival time; completedAt is left intact (a done task can
-      // be archived). Non-archived transitions above clear archivedAt.
+
+
       return { status: "archived", archivedAt: new Date() };
   }
 }

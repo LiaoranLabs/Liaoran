@@ -5,11 +5,7 @@ import type {
   TaskTrigger,
 } from "../schemas/index";
 
-/**
- * Build a fully-shaped Task for local-first insert. Server-derived fields
- * (createdAt/updatedAt timestamps, server-side defaults) are reconciled
- * when the next ordered sync pull applies newer SQL ops.
- */
+
 export function buildOptimisticTask(
   id: string,
   overrides: {

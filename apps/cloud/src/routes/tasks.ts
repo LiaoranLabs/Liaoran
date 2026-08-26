@@ -18,20 +18,20 @@ import * as taskService from "../services/task";
 
 export const tasksRouter = new Hono<{ Bindings: Env }>();
 
-// Manual upload — user picks files in the task detail dialog, server
-// writes them to the task's project workspace when bound, otherwise
-// to the user's workspace under /uploads/tasks/<taskId>/, then
-// appends a "manual_upload" attachment row per file. Multipart body
-// with the field name `files` (one or many).
+
+
+
+
+
 tasksRouter.post("/:taskId/attachments", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Not found" }, 404);
 
-    // Hono's parseBody returns either a single value or an array per
-    // field. `all: true` widens both cases to arrays so we don't have
-    // to branch on shape.
+
+
+
     const body = await c.req.parseBody({ all: true });
     const raw = body.files;
     const candidates = Array.isArray(raw) ? raw : raw ? [raw] : [];
@@ -41,9 +41,9 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     }
 
     const projectId = task.projectId ?? null;
-    // Pinned project dir — resolves for EVERY project (deterministic
-    // /projects/<id>, legacy rows override), so project-task uploads
-    // can't 400 on a missing row anymore.
+
+
+
     const projectDir = projectId
       ? await projectWorkspaceService.resolveProjectDir(db, projectId)
       : null;
@@ -63,10 +63,10 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       });
     }
 
-    // Project tasks share `<project-dir>/uploads/`; projectless tasks
-    // use `/uploads/tasks/<taskId>/` in the user's workspace. A same-
-    // task re-upload overwrites in place (kept attachment id +
-    // createdAt). A collision with another task picks a fresh suffix.
+
+
+
+
     async function pickUploadTarget(
       safeName: string,
     ): Promise<TaskAttachmentUploadTarget> {
@@ -92,10 +92,10 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       const target = await pickUploadTarget(safeName);
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       try {
-        // Stream over the RPC boundary: writeFileBytes carries the
-        // whole file as ONE RPC arg and dies at the 32MiB cap (a 94MB
-        // attachment upload hit it). The stream + declared size rides
-        // the transport uncapped and pipes straight to R2 in the DO.
+
+
+
+
         await stub.writeFileStream(
           target.storagePath,
           file.stream(),
@@ -126,7 +126,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
         projectId: target.projectId,
         path: target.path,
         source: "manual_upload" as const,
-        // Provenance — no agent involved.
+
         agentId: undefined,
         agentTaskId: undefined,
         agentName: undefined,
@@ -155,10 +155,10 @@ tasksRouter.post("/:taskId/attachments", (c) =>
   }),
 );
 
-// Remove an attachment from the task row. This intentionally detaches
-// the task chip only; the workspace file is left in place because
-// agent-written and manually uploaded files may still be useful from
-// the project/workspace file browser or another task.
+
+
+
+
 tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
@@ -192,8 +192,8 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
   }),
 );
 
-// Mark a task's Liaoran activity as reviewed. Updates the row's
-// agentReviewedAt and broadcasts so the inbox + dialog refresh.
+
+
 tasksRouter.post("/:taskId/ack-review", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");

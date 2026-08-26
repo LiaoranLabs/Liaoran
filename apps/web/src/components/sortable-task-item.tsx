@@ -9,16 +9,12 @@ export interface SortableTaskItemProps {
   index: number;
   group: string;
   surface?: TaskItemSurface;
-  /** Extra data attached to the drag source; merged with { type, task, group }. */
+
   data?: Record<string, unknown>;
   dragDisabled?: boolean;
 }
 
-/**
- * TaskItem wrapped in a sortable, with a hover-revealed drag handle in the
- * left gutter. Reused across list views and the calendar so the same drag
- * affordance appears wherever a task can be dragged.
- */
+
 export function SortableTaskItem({
   task,
   index,

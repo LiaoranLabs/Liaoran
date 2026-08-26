@@ -26,10 +26,7 @@ function parseSocialAuthProvider(value: string | null): SocialAuthProvider | nul
   return SOCIAL_AUTH_PROVIDERS.find((provider) => provider === value) ?? null;
 }
 
-/**
- * Reads only the OAuth callback fields the login screen understands. A null
- * reason means the provider reported a user cancellation, which stays silent.
- */
+
 export function parseSocialAuthFailure(search: string): SocialAuthFailure | null {
   const params = new URLSearchParams(search);
   const code = params.get("error");
@@ -45,7 +42,7 @@ export function parseSocialAuthFailure(search: string): SocialAuthFailure | null
   };
 }
 
-/** Restores a validated destination after the provider replaced router state. */
+
 export function restoreSocialAuthRedirectState(
   state: unknown,
   failure: SocialAuthFailure,
@@ -55,7 +52,7 @@ export function restoreSocialAuthRedirectState(
   return { ...existingState, redirectTo: failure.redirectTo };
 }
 
-/** Removes consumed callback fields while preserving native handoff data. */
+
 export function removeSocialAuthFailureParams(search: string): string {
   const params = new URLSearchParams(search);
   for (const key of AUTH_CALLBACK_QUERY_KEYS) params.delete(key);

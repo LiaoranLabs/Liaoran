@@ -7,9 +7,9 @@ export type ProjectView = "kanban" | "list";
 type UiState = {
   sidebarOpen: boolean;
   toggleSidebar: () => void;
-  // Each project remembers its own board/list view (seeded from the URL for the
-  // project you're viewing), so the sidebar title/badge open each project in its
-  // own last-chosen view instead of a shared default.
+
+
+
   projectViews: Record<string, ProjectView>;
   setProjectView: (projectId: string, view: ProjectView) => void;
   taskDetailId: string | null;
@@ -18,8 +18,8 @@ type UiState = {
   taskListFocusTaskId: string | null;
   requestTaskListFocus: (taskId: string) => void;
   consumeTaskListFocus: (taskId: string) => boolean;
-  // One-shot signal (e.g. from the upgrade dialog) to open the plan
-  // catalog when the billing page next reads it. Ephemeral, not persisted.
+
+
   billingPlansRequested: boolean;
   requestBillingPlans: () => void;
   consumeBillingPlans: () => boolean;

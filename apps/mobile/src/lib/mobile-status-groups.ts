@@ -13,7 +13,7 @@ export interface MobileStatusGroup {
   label: string;
   labelKey: TranslationKey;
   statuses: TaskStatus[];
-  /** Raw status written when the user chooses this grouped status. */
+
   defaultStatus: TaskStatus;
 }
 

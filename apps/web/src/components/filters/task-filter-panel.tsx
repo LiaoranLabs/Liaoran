@@ -67,8 +67,8 @@ function TaskFilterChip({ item }: { item: TaskFilterChipItem }) {
           type="button"
           onClick={(event) => {
             event.stopPropagation();
-            // Anchor the edit popover to the whole chip (the pencil's parent),
-            // not the bottom-of-page trigger, so it opens next to the badge.
+
+
             item.onEdit?.(event.currentTarget.parentElement ?? event.currentTarget);
           }}
           aria-label={item.editLabel}
@@ -92,9 +92,7 @@ function TaskFilterChipRow({ row }: { row: TaskFilterChipRowConfig }) {
       ) : row.emptyMessage ? (
         <span className="text-xs text-muted-foreground">{row.emptyMessage}</span>
       ) : null}
-      {/* No standing "Any …" chip — the unfiltered state is the
-          default. A trailing clear affordance appears only while a
-          selection exists. */}
+      {null}
       {row.emptyLabel && row.onEmptyClick && !row.emptyActive && (
         <button
           type="button"

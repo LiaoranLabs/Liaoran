@@ -1,11 +1,4 @@
-/**
- * Tool catalog — exactly the tools cloud actually serves at runtime.
- * The single-sourcing contract lives on CLOUD_TOOL_INFO below. The
- * only literal names outside it are the 7 workspace tools Think
- * auto-registers off `this.workspace` (their names are Think's,
- * verbatim) and the MCP policy toggle (`MCP_TOOL_TOGGLE`), which
- * expands at runtime to tools discovered from the user's MCP servers.
- */
+
 import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import { MCP_TOOL_TOGGLE } from "./agent-tools/mcp";
 import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "./agent-tools/preview-guidance";
@@ -13,28 +6,14 @@ import type { BillingFeature } from "./billing/plan-features";
 
 export type { ToolCategory, ToolInfo };
 
-/** Catalog entry: shared display metadata plus `planGate`, the
- * billing feature that unlocks the tool at call time (cloud-only —
- * clients render gating from the [plan-upgrade-required] marker, not
- * this field). The feature's human name is i18n copy — see
- * planGateLabel in agent/plan-gated-tools.ts. */
+
 export interface CloudToolInfo extends ToolInfo {
   planGate?: BillingFeature;
 }
 
-/**
- * THE tool descriptors — every cloud tool's name exists exactly once,
- * as a key of this object; `planGate` here is the single declaration
- * point for plan gating (agent/plan-gated-tools.ts derives its
- * enforcement map from these entries). CLOUD_TOOL_NAMES and the
- * CloudToolName type are derived from the keys, and the builder
- * registry (agent-tools/index.ts) is locked to them via a TYPE-ONLY
- * import (erased at compile time — a runtime import would recreate
- * the ai-tools → index → builders → services → personas → ai-tools
- * module cycle vitest caught).
- */
+
 export const CLOUD_TOOL_INFO = {
-  // --- GTD ---
+
   tasks_list: {
     description:
       "List GTD tasks across one or all projects, filtered by status / project / assignee.",
@@ -98,7 +77,7 @@ export const CLOUD_TOOL_INFO = {
     isReadOnly: true,
     category: "gtd",
   },
-  // --- Memory ---
+
   memory_save: {
     description:
       "Save or update a project memory as markdown under /.liaoran/memory in the user's shared workspace. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.",
@@ -111,7 +90,7 @@ export const CLOUD_TOOL_INFO = {
     isReadOnly: true,
     category: "memory",
   },
-  // --- Search ---
+
   web_search: {
     description:
       "Search the public web via Brave Search and read back the top result titles, URLs, and snippets.",
@@ -119,14 +98,14 @@ export const CLOUD_TOOL_INFO = {
     category: "search",
   },
   fetch_url: {
-    // Our string-tolerant wrapper around Think's fetch tool — a
-    // regular registry tool (lib/agent-tools/fetch-url.ts).
+
+
     description:
       "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
     isReadOnly: true,
     category: "search",
   },
-  // --- Codemode ---
+
   execute_code: {
     description:
       "Run an LLM-written program in an isolated sandbox that calls the same allowlisted tools (tools.*) — one program instead of long chains of tool-call round trips.",
@@ -134,7 +113,7 @@ export const CLOUD_TOOL_INFO = {
     category: "codemode",
     planGate: "codeExecution",
   },
-  // --- Sandbox (Task Workbench container) ---
+
   sandbox: {
     description:
       "Run a shell command in the project's sandbox CONTAINER (Python 3.11, Node 20, git; open network) — a separate filesystem from the workspace: the file tools (read/write/edit) cannot see it, and it cannot see workspace paths. /workspace/project is the default working dir and starts empty; files arrive via the user (workbench upload / terminal), this tool itself (git clone, curl), or sandbox_cp (copies workspace files in); no sync with the workspace. Install dependencies PROJECT-LOCALLY (node_modules / venv under /workspace) — only /workspace survives recycling via snapshots. Non-zero exit codes come back as data, not errors.",
@@ -165,7 +144,7 @@ export const CLOUD_TOOL_INFO = {
     category: "sandbox",
     planGate: "sandbox",
   },
-  // --- Skills (instances constructed by Think's skill registry) ---
+
   activate_skill: {
     description:
       "Load a local skill's full instructions from /.liaoran/skills when a listed skill matches the user's request.",
@@ -194,8 +173,8 @@ export const CLOUD_TOOL_NAMES = Object.keys(
   CLOUD_TOOL_INFO,
 ) as CloudToolName[];
 
-// Think-owned workspace tools: auto-registered off `this.workspace`;
-// names match Think's keys verbatim (not ours to derive).
+
+
 const WORKSPACE_TOOLS: CloudToolInfo[] = [
   {
     name: "read",
@@ -240,11 +219,11 @@ const WORKSPACE_TOOLS: CloudToolInfo[] = [
     category: "files",
   },
   {
-    // Think's built-in workspace bash: mounts workspace files into a
-    // just-bash virtual FS (no network) and writes changes back — the
-    // official "one filesystem" answer for shell-style workflows over
-    // workspace files. Heavy toolchains (installs, builds, real
-    // network) belong in the sandbox container via `sandbox`.
+
+
+
+
+
     name: "bash",
     description:
       "Run a sandboxed Bash script against WORKSPACE files (no network; changes write back to the workspace). For shell-style workflows over workspace files — use `sandbox` (the container) for installs, builds, and anything needing network.",
@@ -269,7 +248,7 @@ export async function getAllToolDefs(): Promise<ToolInfo[]> {
   return TOOLS;
 }
 
-/** Names of every runtime tool in the registry. */
+
 export function getAllToolNames(): string[] {
   return TOOLS.map((t) => t.name);
 }

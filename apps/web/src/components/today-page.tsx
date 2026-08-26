@@ -5,8 +5,8 @@ import { taskOrderScope } from "@/lib/task-order-scopes";
 
 export function TodayPage() {
   const { t } = useI18n();
-  // includeArchived so the toolbar's Status filter can opt archived tasks in;
-  // the lockedScope.dueDateBefore narrows them back to today's date range.
+
+
   const { data: tasks = [], isLoading } = useTasks({ includeArchived: true });
 
   return (

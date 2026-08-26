@@ -221,14 +221,7 @@ function normalizeUsageFields(
   };
 }
 
-/**
- * Persist one inference step's spend as an atomic SQL increment on the
- * agent_task row, swallowing (but logging) failures so a billing
- * hiccup never kills the run. Both LiaoranTaskAgent and
- * LiaoranSubAgent bill through this — identical timing by
- * construction, and eviction / stop / maxSteps can't lose recorded
- * spend because nothing is held in memory.
- */
+
 export async function persistStepUsage(
   db: UserDb,
   agentTaskId: string,
@@ -447,9 +440,9 @@ export async function settleAgentTaskUsage(
     usageNumber(row.totalCost) - row.settledCost,
   );
 
-  // Delta pricing (basis choice + cumulative per-run minimum) lives in
-  // config.ts next to calculateAiCredits — pricing policy is its
-  // domain; this function owns watermarks and ledger writes.
+
+
+
   const deltaPricedCredits = priceAiUsageDelta(
     {
       cost: costDelta,
@@ -460,12 +453,12 @@ export async function settleAgentTaskUsage(
     row.creditsCharged,
     rules,
   );
-  // Ledger repair: legacy rows whose token watermarks advanced without
-  // charging credits price to zero under delta pricing — the whole-row
-  // recompute still sees the debt, so charge the larger view. On
-  // basis-switched recycled rows (the freeze the delta pricing exists
-  // to fix) the recompute sits below the charged watermark and never
-  // wins.
+
+
+
+
+
+
   const catchUpCredits = Math.max(
     0,
     calculateAiCredits(row, rules) - row.creditsCharged,

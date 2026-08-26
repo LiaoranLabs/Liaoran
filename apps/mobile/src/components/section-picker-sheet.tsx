@@ -44,8 +44,8 @@ export function SectionPickerSheet({
   const createSection = useCreateSection();
   const [query, setQuery] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
-  // useSections handles both filters (projectId match + archivedAt
-  // is null) through local-db selectors, so no post-filter is needed.
+
+
   const { data: sectionsData } = useSections(projectId);
   const sections = sectionsData ?? EMPTY_SECTIONS;
   const filteredSections = useMemo(

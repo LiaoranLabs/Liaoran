@@ -151,7 +151,6 @@ function writeStoredThemeSelection(theme: AppThemeSelection) {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
-    // Storage can be unavailable in restricted browser contexts.
   }
 }
 

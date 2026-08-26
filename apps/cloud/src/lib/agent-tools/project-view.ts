@@ -1,13 +1,4 @@
-/**
- * project_view — read a single project's metadata, task summary, and
- * attachments produced by tasks in it. Use when you need a quick
- * pulse on a project without chaining `projects_list` →
- * `tasks_list({ projectId })` → per-task `task_view`.
- *
- * Attachments are aggregated across every non-deleted task in the
- * project and annotated with the source task's id so the agent can
- * trace a file back to the task it belongs to.
- */
+
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
@@ -26,10 +17,7 @@ const Parameters = Type.Object({
   projectId: Type.String({
     description: "Project UUID. Look one up with `projects_list` if you only have a name.",
   }),
-  /**
-   * Cap on the per-status task preview list. Keep it small; the agent
-   * can always call `tasks_list({ projectId })` if it needs more.
-   */
+
   taskPreviewLimit: Type.Optional(
     Type.Number({
       description:
@@ -70,16 +58,16 @@ export function createProjectViewTool(deps: ToolDeps) {
       if (!project) {
         return toolErr("not_found", `Project ${args.projectId} not found.`);
       }
-      // Pinned project dir — resolves for every project.
+
       const projectDir = await projectWorkspaceService.resolveProjectDir(
         deps.db,
         args.projectId,
       );
 
-      // `listTasks` with `kind="user"` skips Liaoran's internal task
-      // kinds; `includeArchived: true` keeps archived rows in the
-      // count so the summary line stays honest. We filter open vs.
-      // done vs. archived locally to format the preview.
+
+
+
+
       const tasks = (await taskService.listTasks(deps.db, {
         projectId: args.projectId,
         includeArchived: true,
@@ -96,8 +84,8 @@ export function createProjectViewTool(deps: ToolDeps) {
 
       const previewLimit = args.taskPreviewLimit ?? 5;
 
-      // Flatten task attachments and remember which task each came
-      // from, so the formatted line can annotate with `[task: <id>]`.
+
+
       const attachments: AttachmentLite[] = [];
       const taskContextById = new Map<string, string>();
       for (const t of tasks) {
@@ -107,9 +95,9 @@ export function createProjectViewTool(deps: ToolDeps) {
           if (a.id) taskContextById.set(a.id, t.id);
         }
       }
-      // De-dup by uri so the same file attached to multiple tasks
-      // (unusual but possible if the agent re-attached cross-task)
-      // only shows once. Keep the first-seen entry.
+
+
+
       const seenUri = new Set<string>();
       const unique = attachments.filter((a) => {
         const key = a.uri ?? a.path ?? a.id;

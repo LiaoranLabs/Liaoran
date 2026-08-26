@@ -195,9 +195,9 @@ function DestructiveUserActionButton({
   );
 }
 
-// Wipes the user's entire UserData DO: tasks, projects, comments, sync
-// state, reminders. The account is marked for factory re-provisioning —
-// their next sign-in reseeds the fresh-signup defaults (Liaoran agent).
+
+
+
 export function WipeUserDataButton({
   userId,
   email,
@@ -421,9 +421,7 @@ export function DoStatusDetail({
         />
       </StatusSubsection>
 
-      {/* Diagnostic fields evolve faster than this view — the raw
-          payload stays available, collapsed, as the debugging
-          source of truth. */}
+      {null}
       <details className="text-xs">
         <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
           Raw payload

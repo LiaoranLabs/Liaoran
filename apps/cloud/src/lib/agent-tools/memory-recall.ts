@@ -1,7 +1,4 @@
-/**
- * memory_recall — read project memory markdown from the user's shared
- * UserWorkspace under /.liaoran/memory.
- */
+
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText } from "@liaoran/shared/agent/tool-results";

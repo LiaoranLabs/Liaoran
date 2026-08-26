@@ -35,15 +35,15 @@ export function LabelRenamePopover({
   onOpenChange: (open: boolean) => void;
   onRenamed?: (oldName: string, newName: string) => void;
   onDeleted?: (name: string) => void;
-  /** Element the popover is positioned against (the clicked label chip). */
+
   anchor?: Element | null;
 }) {
   const { t } = useI18n();
   const rename = useRenameLabel();
   const del = useDeleteLabel();
   const setColor = useSetLabelColor();
-  // The live label carries the current color; falls back to gray (the display
-  // default for a color-less label) so a swatch always reads as selected.
+
+
   const { data: liveLabel } = useLabel(label.name);
   const color = liveLabel?.color ?? "gray";
 
@@ -137,7 +137,7 @@ export function LabelRenamePopover({
         {error && (
           <p className="mt-2 text-xs text-destructive">{error}</p>
         )}
-        {/* Contexts (@name) don't carry a color — only labels are colorable. */}
+        {null}
         {!isContext && (
           <>
             <span className="mb-1.5 mt-3 block text-xs font-medium text-muted-foreground">

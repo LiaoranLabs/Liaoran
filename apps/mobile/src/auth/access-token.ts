@@ -31,8 +31,8 @@ let refreshAccessTokenPromise: Promise<boolean> | null = null;
 let authWriteGeneration = 0;
 let refreshBlockedBySignOut = false;
 
-// A newly installed bearer must not be overwritten by a refresh that started
-// under the preceding authentication lifecycle.
+
+
 export function invalidateAccessTokenRefresh(): void {
   authWriteGeneration += 1;
   refreshAccessTokenPromise = null;
@@ -107,9 +107,9 @@ export function refreshAccessToken(signal?: AbortSignal): Promise<boolean> {
 
 export async function signOutSession(): Promise<void> {
   const requestPause = pauseApiRequests();
-  // Invalidate owner lookups synchronously. Remote sign-out can take an
-  // arbitrary amount of time and must not leave an older /users/me response
-  // able to rebind the replica while it is in flight.
+
+
+
   cancelAuthTransitions();
   refreshBlockedBySignOut = true;
   try {
@@ -120,8 +120,8 @@ export async function signOutSession(): Promise<void> {
     }
     const sessionToken = await tokens.getSessionToken();
     await clearStoredAuthTokens();
-    // The cookie-jar sign-out and the bearer-token revoke target different
-    // session stores; run them in parallel.
+
+
     const requests = [
       requestPause
         .run((signal) =>

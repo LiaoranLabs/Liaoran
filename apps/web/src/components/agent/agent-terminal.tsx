@@ -17,9 +17,9 @@ import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { AgentTaskLogFeed } from "./agent-task-log-feed";
 
-// Local fallback so swapping between agent_tasks suspends the terminal
-// area only — without it, useAgentChat's get-messages promise bubbles
-// up to the route Suspense boundary and the entire page flashes.
+
+
+
 function TerminalLoading() {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-tool-muted">
@@ -96,9 +96,9 @@ export function AgentTerminal() {
         aria-describedby={undefined}
       >
         {taskId ? (
-          // Key on agentTaskId so switching runs hard-resets the
-          // selected-file state — opening a fresh terminal shouldn't
-          // inherit the previous run's file pin.
+
+
+
           <TerminalBody key={taskId} agentTaskId={taskId} />
         ) : (
           <SheetHeader className="sr-only">
@@ -118,9 +118,9 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   const isOpenChat =
     detail?.kind === "chat" && !detail?.completedAt;
 
-  // Opening the terminal counts as "viewed" — ack the parent task's
-  // review state. Server short-circuits when the task isn't actually
-  // awaiting review, so re-opens on quiet runs are free.
+
+
+
   useAutoAckTaskOnMount(detail?.taskId);
 
   function handleEndChat() {
@@ -128,9 +128,9 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
     endChat.mutate(agentTaskId, { onSuccess: () => close() });
   }
 
-  // Terminal is transcript-only. The old Workspace tab duplicated
-  // the unified /workspace explorer — file chips in the transcript
-  // now deep-link there with `?path=`.
+
+
+
   const agentDisplayName = localizeDefaultAgentName(
     detail?.agentName,
     t("brand.agentName"),

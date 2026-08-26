@@ -9,11 +9,11 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-// Public plan storage/upload limits, sourced from the server's
-// BILLING_PLAN_QUOTAS_JSON so pricing copy stays in sync with enforcement.
-// Config only changes on deploy, but keep a short staleTime (not Infinity)
-// so an edit is picked up on the next mount/focus rather than frozen for
-// the whole session.
+
+
+
+
+
 export function usePlanQuotas() {
   return useQuery({
     queryKey: ["billing-plans"],

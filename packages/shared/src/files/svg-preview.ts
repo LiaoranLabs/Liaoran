@@ -24,12 +24,7 @@ export interface SvgPreviewValidationOptions {
 const EMBEDDED_RASTER_IMAGE =
   /^data:image\/(?:avif|bmp|gif|heic|heif|jpe?g|png|webp);base64,/i;
 
-/**
- * Validate the AST produced by react-native-svg before it is recursively
- * converted into native elements. This is intentionally stricter than a
- * browser image context: native <image> nodes would otherwise be free to
- * issue network requests.
- */
+
 export function validateNativeSvgPreviewAst(
   root: SvgPreviewAstNode,
   options: SvgPreviewValidationOptions = {},

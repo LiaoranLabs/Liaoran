@@ -1,15 +1,6 @@
 import type { Project } from "../schemas/index";
 
-/**
- * Comparator that respects the user-chosen `orderNum` first, with
- * `createdAt` and finally `name` as tiebreakers. Used by every list
- * surface that renders projects so server, web sidebar, web /projects,
- * mobile pager, and mobile Manage projects all agree on order.
- *
- * The name fallback matters only when both projects have null
- * orderNum *and* identical createdAt — typically legacy data on a
- * client that hasn't seen the migration's alpha-rank backfill yet.
- */
+
 export function compareProjectsByOrder(a: Project, b: Project): number {
   const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
   const bo = b.orderNum ?? Number.POSITIVE_INFINITY;

@@ -58,13 +58,13 @@ function DropdownMenuLabel({
 }: React.ComponentPropsWithoutRef<"div"> & {
   inset?: boolean
 }) {
-  // Render as a plain styled div, not <Menu.GroupLabel>. Base UI's
-  // GroupLabel requires a parent <Menu.Group> for the
-  // MenuGroupRootContext lookup (throws Base UI error #31 otherwise),
-  // but the shadcn API uses Label as a free-standing heading inside
-  // Menu.Content (see header.tsx language/profile menus). Keeping it
-  // a div restores the call-site contract without forcing every
-  // consumer to add a <DropdownMenuGroup> wrapper.
+
+
+
+
+
+
+
   return (
     <div
       data-slot="dropdown-menu-label"

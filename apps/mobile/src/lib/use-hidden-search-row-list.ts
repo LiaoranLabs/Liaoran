@@ -128,17 +128,17 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     hideSearchRow();
   }, [hideSearchRow]);
 
-  // Content size changes never invalidate the current offset — only the
-  // FIRST measure force-applies the hidden offset. Growth (the calendar's
-  // infinite day window extends on end-reached) lands below the viewport,
-  // and force-hiding on it yanked the reader back to the top on every
-  // extension. Shrink is just as unsafe to react to: during a fast fling
-  // the virtualized list's content height is partly estimated and jitters
-  // downward as real row measurements land, and force-hiding on those
-  // transients snapped the scroll back to the top mid-fling. A real
-  // shrink can't expose the search row either — contentContainerStyle
-  // guarantees minHeight = viewport + row height, so a clamped offset
-  // still ends at or below the hidden position.
+
+
+
+
+
+
+
+
+
+
+
   const lastContentHeightRef = useRef(0);
   const handleContentSizeChange = useCallback(
     (_width: number, height: number) => {
@@ -153,15 +153,15 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     [forceHide, hideSearchRow],
   );
 
-  // Re-hide when the owning screen gains focus, not only when it blurs. On
-  // web a blurred tab screen is display:none, so blur-time scroll writes are
-  // dropped while hideApplied still flips true, leaving the empty search row
-  // visible on return. Focus is the moment the viewport becomes live again —
-  // but only roughly: react-native-screens detaches inactive tab screens'
-  // native views, and a scroll command issued before the view re-attaches is
-  // silently dropped. Hiding is idempotent (re-scrolling to the same offset
-  // is invisible), so retry briefly until the view is real. The window stays
-  // short: a late retry would yank a user who already started scrolling.
+
+
+
+
+
+
+
+
+
   useFocusEffect(
     useCallback(() => {
       forceHide();
@@ -181,22 +181,22 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
       const nextHeight = event.nativeEvent.layout.height;
-      // Keep the LARGEST height this list has ever laid out at. The keyboard
-      // squeezes the list (e.g. 643 -> 245), and the restoring layout event
-      // is dropped when it lands while the screen is detached (switching
-      // tabs with the keyboard up). A shrunken value would poison the
-      // compensation below — minHeight ends up smaller than the real
-      // viewport, short lists become unscrollable, and the hidden offset is
-      // clamped back to zero, revealing the empty search row. The app is
-      // portrait-locked, so the maximum is the true viewport height.
-      //
-      // Force-hide only when this layout sets a new max (first measure or
-      // genuine viewport growth, where the minHeight compensation was
-      // computed against a smaller viewport and the offset may have been
-      // clamped). Layout events at or below the known max fire constantly
-      // during scrolling on the mobile web (the browser toolbar collapses
-      // and expands with scroll direction), and force-hiding on each one
-      // yanked the reader back to the top mid-fling.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
       if (nextHeight > maxViewportHeightRef.current) {
         maxViewportHeightRef.current = nextHeight;
         setViewportHeight(nextHeight);
@@ -211,9 +211,9 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
       searchActive || viewportHeight <= 0
         ? undefined
         : {
-            // Guarantees the list can scroll at least SEARCH_ROW_HEIGHT even
-            // when its content is shorter than the viewport, so the hidden
-            // offset is always reachable.
+
+
+
             minHeight: viewportHeight + FILTERABLE_LIST_SEARCH_ROW_HEIGHT,
           },
     [searchActive, viewportHeight],

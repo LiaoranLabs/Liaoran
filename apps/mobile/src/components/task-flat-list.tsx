@@ -54,9 +54,9 @@ interface TaskFlatListProps {
 const includeEveryTask: IncludeTask = () => true;
 const EMPTY_SECTIONS: never[] = [];
 
-// Flat task list (single FlatList, no project grouping). Filtering and the
-// manual-order scope live in task-list-common so a task's order is stored
-// under the same key across the Inbox and Tasks surfaces (and web).
+
+
+
 export function TaskFlatList({
   filterKey,
   title,
@@ -151,8 +151,8 @@ export function TaskFlatList({
     [agents, includeTask, matchFilters, projectsById, sectionsById],
   );
 
-  // Shared by both list paths. On the reorderable list `onLongPress` is the
-  // drag trigger; on the FlatList it's omitted (long-press arms the swipe).
+
+
   const renderTaskRow = useCallback(
     (item: Task, onLongPress?: () => void) => (
       <TaskRow
@@ -172,9 +172,9 @@ export function TaskFlatList({
     [renderTaskRow],
   );
 
-  // Long-press-to-reorder is native-only and only meaningful in manual order: a
-  // task sort supplies the order instead. Web (RNW) keeps the FlatList — its
-  // scroll relies on FlatList + the swipe layer's touch-action.
+
+
+
   const canReorder =
     Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 

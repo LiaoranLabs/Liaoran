@@ -1,11 +1,4 @@
-/**
- * Label service — DB operations for labels in UserData SQLite.
- *
- * Cloud rebuild port of apps/server/src/services/label.ts. Pure DB:
- * apps/server-side concerns like WS broadcasts and external hooks are
- * dropped. Functions take `db: Db` as the first param so callers wrap
- * with `withAuthedUserDb`.
- */
+
 
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -55,10 +48,7 @@ async function getLabelByNameIncludingDeleted(db: Db, name: string) {
 export async function listLabelsForTasks(
   db: Db,
   taskIds: string[],
-  /** Filter by kind. Pass "all" (or omit when the new behaviour is wanted)
-   *  to include both label and context kinds in a single map — the wire
-   *  shape on `task.labels` carries both, so the client can filter
-   *  client-side by `label.kind`. */
+
   kind: LabelKind | "all" = "all",
 ): Promise<Map<string, Label[]>> {
   const result = new Map<string, Label[]>();

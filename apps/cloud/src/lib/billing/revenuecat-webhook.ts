@@ -19,8 +19,8 @@ import {
 
 const REVENUECAT_LOG_TAG = "billing:revenuecat";
 
-// Only the fields the handler consumes; unknown fields are dropped and
-// malformed optional fields fall back instead of rejecting the event.
+
+
 const RevenueCatWebhookPayloadSchema = z.object({
   api_version: z.string().min(1),
   event: z.object({
@@ -163,11 +163,11 @@ function statusForInactiveSubscriber(
   return "expired";
 }
 
-// Emits the debug sync snapshot, and — regardless of REVENUECAT_DEBUG —
-// warns when a subscriber has store subscriptions but no entitlements,
-// the canonical RevenueCat misconfiguration (products not attached to
-// an entitlement), since that is exactly the state nobody debugs with
-// logging pre-enabled.
+
+
+
+
+
 function logSubscriberSyncDiagnostics(input: {
   config: RevenueCatServerBillingConfig;
   userId: string;

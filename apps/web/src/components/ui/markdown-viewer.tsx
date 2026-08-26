@@ -14,11 +14,7 @@ type MarkdownViewerProps = {
   className?: string;
   compact?: boolean;
   resolveHref?: MarkdownHrefResolver;
-  /** Makes GFM task-list checkboxes clickable; called with the task
-   * item's 1-based SOURCE line (from the renderer's own position data,
-   * so it can't drift from what's on screen). Pair with
-   * `toggleMarkdownTaskCheckboxAtLine` to write the flip back.
-   * Omitted → checkboxes stay disabled (GFM default). */
+
   onToggleCheckbox?: (sourceLine: number) => void;
 };
 
@@ -119,8 +115,8 @@ function createComponents(
         <input
           {...props}
           disabled={false}
-          // readOnly: the click is preventDefault-ed and routed to the
-          // source toggle; the re-render carries the new state.
+
+
           readOnly
           onClick={onCheckboxClick}
           className={cn("cursor-pointer accent-primary", className)}
@@ -162,9 +158,9 @@ function createComponents(
     ol: ({ className, ...props }) => (
       <ol className={cn(theme.list, "list-decimal", className)} {...props} />
     ),
-    // Task-list items carry their source line so a checkbox click can
-    // target the exact line — the renderer's own position data is the
-    // single parsing authority (no re-scan of the markdown).
+
+
+
     li: ({ className, node, ...props }) => (
       <li
         data-md-line={
@@ -184,9 +180,9 @@ function createComponents(
     a: ({ className, onClick, href, children, ...props }) => {
       const resolvedHref = href ? (resolveHref?.(href) ?? href) : href;
       const linkClass = cn(theme.link, className);
-      // The renderer is often nested inside a clickable card or
-      // edit-on-click panel — let the browser navigate without also
-      // triggering the parent.
+
+
+
       const stop = (e: React.MouseEvent<HTMLAnchorElement>) => {
         e.stopPropagation();
         onClick?.(e);

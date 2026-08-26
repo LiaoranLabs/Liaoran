@@ -148,22 +148,22 @@ function ProjectItem({
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
-  // Sandbox shortcut only while the workbench is RUNNING. The registry
-  // row persists across a stop (keepRegistryRow), so gate on live status,
-  // not mere existence — a stopped sandbox would otherwise show a
-  // shortcut that just revives it on click. (Create/open lives in
-  // project settings.) sandbox-list is invalidated on stop, so this
-  // hides shortly after the container is torn down.
+
+
+
+
+
+
   const hasSandbox =
     useProjectSandbox(project.id).entry?.status === "running";
-  // The row always reflects the project's REMEMBERED view (written only
-  // by the explicit board/list toggle on the project page) — never the
-  // transient URL, so a section deep-link's forced list rendering
-  // doesn't repaint or re-target this row.
+
+
+
+
   const view = useUiStore((s) => s.projectViews[project.id] ?? "kanban");
   const setProjectView = useUiStore((s) => s.setProjectView);
-  // Plain URL: the project page resolves its view from the store. Only
-  // the explicit toggles (this badge, the page header) write the store.
+
+
   const projectHref = `/projects/${project.id}`;
   const targetView: ProjectView = view === "list" ? "kanban" : "list";
 
@@ -190,9 +190,9 @@ function ProjectItem({
         </button>
         <Link
           to={projectHref}
-          // The project root link navigates and can open the subtree, but
-          // collapsing is reserved for the chevron so section -> root
-          // navigation does not hide the current project tree.
+
+
+
           onClick={() => {
             if (!isExpanded) onToggle();
           }}
@@ -357,17 +357,17 @@ function AgentRow({
 export function Sidebar() {
   const { pathname } = useLocation();
   const { projectId } = useParams<{ projectId?: string }>();
-  // The board/list view of the project you're viewing, from the URL (mirrors
-  // project-detail's viewFromParams). Each project keeps its own remembered view
-  // in the store; we seed the current one from the URL below.
+
+
+
   const { t } = useI18n();
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const openShortcuts = useUiStore((s) => s.openShortcuts);
   const { data: projects = [] } = useProjects();
-  // Mirror the /projects page sort so drag-to-reorder there re-flows
-  // the sidebar within the same live-query tick.
+
+
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects),
     [projects],
@@ -391,7 +391,6 @@ export function Sidebar() {
     try {
       window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(clamped));
     } catch {
-      // ignore storage errors
     }
   }
 
@@ -628,9 +627,7 @@ export function Sidebar() {
             </div>
           </div>
 
-          {/* Single-secretary: one fixed row for liaoran, no roster
-              section. Leftover multi-agent rows are treated as
-              nonexistent and never rendered here. */}
+          {null}
           {secretary && (
             <div className="mb-3">
               <AgentRow

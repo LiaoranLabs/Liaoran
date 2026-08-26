@@ -113,9 +113,9 @@ function patchIndexHtml(outputDir) {
   if (!existsSync(indexPath)) return;
   let html = readFileSync(indexPath, "utf8");
 
-  // Home-screen installs should always run chrome-less, regardless of
-  // which tab the user saved from. iOS 17+ defaults to standalone, but
-  // older iOS and Android Chrome still key off these metas.
+
+
+
   html = upsertHeadTag(
     html,
     'name="mobile-web-app-capable"',
@@ -139,8 +139,8 @@ function patchIndexHtml(outputDir) {
       `content="${appAppleStatusBarStyle}" />`,
     ].join(" "),
   );
-  // Home-screen icon: iOS reads apple-touch-icon, Android Chrome reads
-  // the manifest icons. Without these the bookmark gets a letter tile.
+
+
   html = upsertHeadTag(
     html,
     'rel="apple-touch-icon"',
@@ -167,9 +167,9 @@ function writeWebAppAssets(outputDir) {
         name: "了然 Liaoran",
         short_name: "了然",
         start_url: "/",
-        // Every same-origin path is in-app: without an explicit scope,
-        // iOS treats the saved page as the only in-scope URL and shows
-        // the URL bar as soon as the user switches tabs.
+
+
+
         scope: "/",
         display: "standalone",
         background_color: appBackground,

@@ -17,9 +17,9 @@ const PLAN_RANK: Record<BillingPlan, number> = {
   max: 2,
 };
 
-// The per-plan card action (subscribe / manage / current) wired to Stripe
-// checkout + portal. Shared by the billing page and the upgrade dialog's
-// plan catalog so both drive the same checkout flow.
+
+
+
 export function usePlanCatalogActions(
   usage: BillingUsageResponse,
 ): Record<BillingPlanId, PlanAction> {

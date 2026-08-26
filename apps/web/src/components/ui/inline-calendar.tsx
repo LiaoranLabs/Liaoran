@@ -24,22 +24,17 @@ import { cn } from "@/lib/utils";
 export type RecurrenceRule = "daily" | "weekly" | "monthly" | "yearly";
 
 type InlineCalendarProps = {
-  /** Selected date (with optional time) or null. */
+
   value: Date | null;
-  /** Fires with a Date when a day is selected, or null to clear. */
+
   onChange: (next: Date | null) => void;
-  /** Locale used for month headers, weekday labels, and date aria labels. */
+
   locale?: string;
-  /** Optional "Today" button label (defaults to the localized "Today"). */
+
   todayLabel?: string;
-  /** Optional clear-button relabel (defaults to the localized "Clear"). */
+
   clearLabel?: string;
-  /**
-   * Full recurrence. Only renders a Repeat row when this AND the
-   * matching setter are provided. Besides the four calendar presets
-   * the picker offers Hourly (stored as interval/60); other agent-set
-   * intervals display read-only.
-   */
+
   recurrence?: TaskRecurrence | null;
   onRecurrenceChange?: (next: TaskRecurrence | null) => void;
 };
@@ -52,7 +47,7 @@ const RECURRENCE_OPTIONS: RecurrenceRule[] = [
 ];
 
 const DEFAULT_WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
-// Default time used when the "Add time" toggle is first flipped on.
+
 const DEFAULT_TIME = { hours: 9, minutes: 0 };
 const TIME_NUMBER_FORMAT = {
   maximumFractionDigits: 0,
@@ -68,11 +63,7 @@ function isoDay(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/**
- * A Date is "time-bearing" if its time component is anything other
- * than the end-of-day sentinel we emit when "Add time" is off. This
- * lets us round-trip the toggle state from a stored value.
- */
+
 function isEndOfDay(d: Date): boolean {
   return d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59;
 }
@@ -108,16 +99,16 @@ interface TimeFieldsProps {
 function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
   const hourInputRef = useRef<HTMLInputElement>(null);
   const minuteInputRef = useRef<HTMLInputElement>(null);
-  // Edits accumulate locally and commit ONCE when focus leaves the
-  // whole time group — committing per keystroke pushed a sync write
-  // for every digit typed.
+
+
+
   const [draft, setDraft] = useState({ hours, minutes });
   useEffect(() => {
     setDraft({ hours, minutes });
   }, [hours, minutes]);
-  // Clicking outside the popover unmounts this component WITHOUT a
-  // blur event, which used to silently drop the typed time. Flush the
-  // pending draft on unmount (refs, so the cleanup sees the latest).
+
+
+
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const committedRef = useRef({ hours, minutes });
@@ -188,8 +179,8 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
     <div
       className="flex h-full items-center rounded-md border border-input bg-background/60 px-1 text-xs tabular-nums text-foreground"
       onBlur={(e) => {
-        // Commit only when focus leaves the hour+minute group entirely
-        // (moving between the two fields is still editing).
+
+
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           commitDraft();
         }
@@ -253,7 +244,7 @@ interface MonthCell {
 
 function monthGrid(viewYear: number, viewMonth: number): MonthCell[] {
   const first = new Date(viewYear, viewMonth, 1);
-  const startWeekday = first.getDay(); // 0 = Sunday
+  const startWeekday = first.getDay();
   const start = new Date(viewYear, viewMonth, 1 - startWeekday);
   const cells: MonthCell[] = [];
   for (let i = 0; i < 42; i++) {
@@ -287,9 +278,9 @@ export function InlineCalendar({
 }: InlineCalendarProps) {
   const { locale: appLocale, t } = useI18n();
   const resolvedLocale = locale ?? appLocale;
-  // Gated by the deployment's IS_DEV flag (via /api/app-config) — the
-  // local workflow serves the production web build through wrangler
-  // dev, so a build-time gate could never be true where it matters.
+
+
+
   const devMinutePresets: readonly number[] = useIsDevMode()
     ? DEV_MINUTE_PRESET_MINUTES
     : [];
@@ -325,7 +316,7 @@ export function InlineCalendar({
     const formatter = new Intl.DateTimeFormat(resolvedLocale, {
       weekday: "short",
     });
-    const sunday = new Date(2026, 7, 2); // 2026-08-02 is a Sunday
+    const sunday = new Date(2026, 7, 2);
     return Array.from({ length: 7 }, (_, index) => {
       const d = new Date(sunday);
       d.setDate(sunday.getDate() + index);
@@ -349,10 +340,10 @@ export function InlineCalendar({
     emit(day, hasTime);
   }
 
-  // Toggling time OFF unmounts the time fields, whose unmount flush
-  // would otherwise resurrect the just-cleared time from its pending
-  // draft. Suppress picks after an explicit clear (re-enabling the
-  // toggle lifts the suppression).
+
+
+
+
   const timeClearedRef = useRef(false);
 
   function toggleTime(next: boolean) {

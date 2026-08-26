@@ -33,10 +33,10 @@ interface FileResponse {
   stat: ProjectFileEntry;
 }
 
-// Inline file viewer. HTML files default to a rendered iframe preview
-// with a Source toggle; everything else just renders the raw text.
-// Generic over the data source: pass any React Query result that resolves to
-// FileResponse.
+
+
+
+
 export function FileViewer({
   path,
   query,
@@ -48,28 +48,16 @@ export function FileViewer({
 }: {
   path: string;
   query: UseQueryResult<FileResponse, unknown>;
-  /**
-   * File exceeds the preview size cap — the caller skipped the
-   * content fetch; render the download-only panel.
-   */
+
   oversize?: boolean;
-  /**
-   * URL that streams the file's raw bytes (cookie-auth). Required for
-   * image / video / pdf preview where the text-content JSON endpoint
-   * can't round-trip the data. Wrappers compute this from their own
-   * the caller's file identity + path.
-   */
+
   bytesSrc?: string;
   resolveMarkdownHref?: (
     href: string,
     currentPath: string,
   ) => string | undefined;
   onClose: () => void;
-  /**
-   * Called when the user confirms the delete affordance. Parent
-   * (wrapper) owns the mutation + cache invalidation. Omit to hide
-   * the delete button entirely.
-   */
+
   onDelete?: () => void;
 }) {
   const { t } = useI18n();
@@ -79,13 +67,13 @@ export function FileViewer({
   const declaredKind = classifyFilePreview(path, stat?.mimeType, {
     platform: "web",
   });
-  // Extensionless / unknown-type files: sniff the already-fetched
-  // content — plain text renders as source instead of the
-  // "unsupported" panel. Binary stays unsupported (its UTF-8 decode
-  // is replacement-char garbage, which the sniff rejects). Oversize
-  // files skipped the fetch entirely → download-only panel — except
-  // bytes-route kinds (image/pdf/video), which stream regardless of
-  // size and never needed the text content.
+
+
+
+
+
+
+
   const streamsFromBytesRoute =
     declaredKind === "image" ||
     declaredKind === "pdf" ||
@@ -99,18 +87,18 @@ export function FileViewer({
         ? "text"
         : declaredKind;
   const hasPreview = kind !== "unsupported";
-  // Source toggle is only meaningful when the source itself is
-  // text-decodable. Images, PDFs, and videos don't have a meaningful
-  // "source" view — their bytes are binary noise as text.
+
+
+
   const hasSourceMode =
     kind !== "image" && kind !== "pdf" && kind !== "video";
   const [mode, setMode] = useState<ViewerMode>(hasPreview ? "preview" : "source");
-  // Stored-path comparison (not a boolean) so switching files
-  // implicitly clears a previous file's decode failure.
+
+
   const [failedImagePath, setFailedImagePath] = useState<string | null>(null);
   const imagePreviewFailed = kind === "image" && failedImagePath === path;
-  // Reset mode when switching files so opening an HTML after a .ts
-  // doesn't leave us stuck in source view (and vice versa).
+
+
   useEffect(() => {
     setMode(
       classifyFilePreview(path, stat?.mimeType, { platform: "web" }) !==
@@ -198,16 +186,16 @@ export function FileViewer({
           {t("projectFiles.loadError")}
         </div>
       ) : showPreview && kind === "html" ? (
-        // `srcDoc` inlines the HTML so we don't need a network round-
-        // trip. `sandbox="allow-scripts"` lets the page run JS but
-        // intentionally omits `allow-same-origin` — agent-authored HTML
-        // shouldn't reach into our origin's cookies, storage, or DOM.
-        // No `allow-forms` either; previews are read-only.
-        //
-        // `patchHtmlAnchors` injects a small click handler so
-        // `<a href="#section">` links scroll within the iframe
-        // instead of getting tangled with the parent SPA's router /
-        // Chrome's `about:srcdoc#…` reload behavior.
+
+
+
+
+
+
+
+
+
+
         <iframe
           key={path}
           title={path}
@@ -230,10 +218,10 @@ export function FileViewer({
         kind === "image" &&
         bytesSrc &&
         !imagePreviewFailed ? (
-        // Cookie-auth GET to /file/bytes streams the raw image with
-        // the right Content-Type; the browser handles decoding.
-        // object-contain so portrait + landscape both fit; the
-        // checker-style bg helps spot transparent PNGs.
+
+
+
+
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-file-preview p-4">
           <img
             src={bytesSrc}
@@ -243,8 +231,8 @@ export function FileViewer({
           />
         </div>
       ) : showPreview && kind === "pdf" && bytesSrc ? (
-        // Browsers render PDFs natively via <iframe>. Cookie-auth
-        // works because the iframe shares our origin's session.
+
+
         <iframe
           key={path}
           title={path}
@@ -252,8 +240,8 @@ export function FileViewer({
           className="min-h-0 flex-1 border-0 bg-file-preview"
         />
       ) : showPreview && kind === "video" && bytesSrc ? (
-        // Same cookie-auth bytes stream as images/PDFs; the browser's
-        // native <video> element handles buffering and controls.
+
+
         <div className="flex min-h-0 flex-1 items-center justify-center bg-file-preview p-4">
           <video
             key={path}
@@ -265,17 +253,17 @@ export function FileViewer({
         </div>
       ) : kind === "unsupported" ||
         (showPreview && (kind === "image" || kind === "video")) ? (
-        // A preview-mode image only lands here when bytesSrc is
-        // missing or the <img> failed to decode (the image branch
-        // above already required both).
-        // Unsupported file type. We deliberately don't render
-        // `content` here — the cloud's /file route returns UTF-8
-        // decoded bytes, and binary files that happen to decode
-        // without throwing produce replacement-char garbage (乱码).
-        // No auto-download either: the OS-level handler is exposed
-        // via the explicit "Open in new tab" link; clicking it
-        // navigates rather than downloading, so the browser picks
-        // its inline viewer when it has one and otherwise prompts.
+
+
+
+
+
+
+
+
+
+
+
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center">
           <FileIcon className="h-10 w-10 text-muted-foreground/60" />
           <div>
@@ -311,17 +299,12 @@ export function FileViewer({
   );
 }
 
-/**
- * The plain-text source view. Pulled into its own component for the
- * ref + key handler: a bare `<pre>` lets Ctrl/Cmd+A bubble up to the
- * document and select the entire SPA. We make the pre focusable and
- * scope Select-All to its own contents when it has focus.
- */
+
 function SourcePane({ content }: { content: string }) {
   const preRef = useRef<HTMLPreElement>(null);
   function handleKeyDown(e: React.KeyboardEvent<HTMLPreElement>) {
-    // Cmd+A on macOS, Ctrl+A elsewhere. Ignore when other modifiers
-    // are held (e.g., Ctrl+Shift+A is a different binding).
+
+
     const isSelectAll =
       (e.metaKey || e.ctrlKey) &&
       !e.shiftKey &&
@@ -341,10 +324,10 @@ function SourcePane({ content }: { content: string }) {
   return (
     <pre
       ref={preRef}
-      // tabIndex makes the pre focusable so clicking inside puts
-      // keyboard focus here — onKeyDown then reliably fires on the
-      // very next Ctrl/Cmd+A. -1 keeps it out of the tab order so we
-      // don't add a stop between the viewer's existing controls.
+
+
+
+
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       className="min-h-0 flex-1 overflow-auto bg-background px-4 py-3 font-mono text-xs leading-relaxed outline-none"

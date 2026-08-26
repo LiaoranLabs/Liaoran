@@ -1,7 +1,4 @@
-/**
- * memory_save — persist long-lived agent memory as markdown in the user's
- * shared UserWorkspace under /.liaoran/memory.
- */
+
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText } from "@liaoran/shared/agent/tool-results";

@@ -4,9 +4,9 @@ import { ActivityIndicator, Platform, View } from "react-native";
 import { resolveInitialAccessToken } from "../src/auth/bootstrap";
 import { decideRootAuthDestination } from "../src/auth/route-guard";
 
-// Root route is a pure auth gate. We read the access token once on mount
-// and then redirect — never render UI of our own beyond the splash
-// spinner. The real screens live under (auth) and (tabs).
+
+
+
 export default function Index() {
   const [accessToken, setAccessToken] = useState<string | null | undefined>(
     undefined,

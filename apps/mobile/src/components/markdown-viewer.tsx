@@ -1,4 +1,4 @@
-/* oxlint-disable react-doctor/rn-prefer-expo-image -- expo-image is not a project dependency; keep markdown image rendering dependency-free. */
+
 import {
   Children,
   createContext,
@@ -22,16 +22,13 @@ interface MarkdownViewerProps {
   text: string;
   className?: string;
   textClassName?: string;
-  /** Makes GFM task-list checkboxes tappable; called with the task
-   * item's 1-based SOURCE line (from the renderer's own position
-   * data). Pair with `toggleMarkdownTaskCheckboxAtLine` to write the
-   * flip back. Omitted → static glyphs. */
+
   onToggleCheckbox?: (sourceLine: number) => void;
 }
 
-// The GFM checkbox <input> node carries no source position, but its
-// parent <li> does — the li renderer provides the line through context
-// so the nested checkbox glyph knows which source line it represents.
+
+
+
 const TaskItemLineContext = createContext<number | null>(null);
 
 function TaskCheckbox({
@@ -44,24 +41,24 @@ function TaskCheckbox({
   onToggle?: (sourceLine: number) => void;
 }) {
   const line = useContext(TaskItemLineContext);
-  // Local optimistic flip: the tap flips THIS component's state only —
-  // the surrounding markdown tree stays untouched (a full re-parse per
-  // tap replaces the element mid-gesture and swallows rapid taps).
-  // The flip is anchored to the `checked` value it was made against,
-  // so it expires by itself when the persisted text delivers the new
-  // prop — no reliance on a remount (react-markdown reconciles by
-  // position, so same-position checkboxes keep their state).
+
+
+
+
+
+
+
   const [flippedFrom, setFlippedFrom] = useState<boolean | null>(null);
   if (!onToggle || line === null) {
     return <Text className={textClassName}>{checked ? "☑ " : "☐ "}</Text>;
   }
   const shown = flippedFrom === checked ? !checked : checked;
   return (
-    // Text onPress claims the touch before any wrapping Pressable.
-    // Emoji squares read as tappable controls (the static variant
-    // stays a quiet text glyph); the default press highlight gives
-    // touch feedback. The separator space lives OUTSIDE the pressable
-    // span so the highlight hugs the glyph instead of sitting lopsided.
+
+
+
+
+
     <>
       <Text
         className={textClassName}
@@ -317,10 +314,10 @@ function createComponents(
         </View>
       );
     },
-    // RN has no host elements for these, so the defaults would crash.
-    // Keep inline-only tags as Text so they're valid in both block (View) and
-    // inline (Text) contexts. br -> newline, GFM task list -> a checkbox
-    // glyph. GFM footnotes use sup + section above.
+
+
+
+
     br: () => <Text>{"\n"}</Text>,
     img: ({ alt, src }) => (
       <MarkdownImage alt={alt} src={src} textClassName={textClassName} />
@@ -335,10 +332,10 @@ function createComponents(
   };
 }
 
-// memo: markdown re-parse is the most expensive render work on this
-// screen — isolate it from unrelated parent state changes (sheets,
-// title typing). Callers should keep onToggleCheckbox referentially
-// stable (useCallback) for the memo to hold.
+
+
+
+
 export const MarkdownViewer = memo(function MarkdownViewer({
   text,
   className,

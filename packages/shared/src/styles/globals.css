@@ -2,9 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Themes — see styles/themes/README. Add a new theme by creating
-   themes/<name>.css with a data-theme selector and the same variable
-   names, then `@import` it below. */
+
 @import "./themes/light.css";
 @import "./themes/dark.css";
 @import "./themes/sepia.css";

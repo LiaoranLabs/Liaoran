@@ -90,10 +90,10 @@ export default function Today() {
   const hiddenSearchRowList = useHiddenSearchRowList<
     SectionList<Task, TodaySection> | FlatList<FlatReorderItem>
   >(filters.search.length > 0);
-  // Today aggregates across kinds + statuses (e.g. someday review-at,
-  // done items still in window). Match the original inline query that
-  // pulled every task by passing kind:"all" + includeArchived; the
-  // inline header filters narrow it locally.
+
+
+
+
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: agents } = useAgents();
   const { data: projects = [] } = useProjects(true);
@@ -116,8 +116,8 @@ export default function Today() {
   const contentFiltered = !isDefaultFilters({ ...filters, sortKeys: [] });
   const isLoading = allTasks === undefined;
 
-  // Shared by both paths. On the reorderable list `onLongPress` is the drag
-  // trigger; on the SectionList it's omitted (swipe stays horizontal-only).
+
+
   const renderTaskRow = useCallback(
     (item: Task, onLongPress?: () => void) => (
       <TaskRow
@@ -175,9 +175,9 @@ export default function Today() {
         data: sortedOverdue,
       });
     }
-    // Keep the Today section whenever the tab has any tasks (even with nothing
-    // due today) so an overdue task can be dragged into it. When the tab is
-    // entirely empty, drop it and let the empty state show instead.
+
+
+
     if (sortedDueToday.length > 0 || sortedOverdue.length > 0) {
       next.push({
         iso: TODAY_ISO,
@@ -189,8 +189,8 @@ export default function Today() {
     return next;
   }, [agents, allTasks, pendingId, filters, projectsById, sectionsById, t]);
 
-  // Long-press-to-reorder is native-only and only in manual order (a task sort
-  // supplies the order instead). Web keeps the SectionList.
+
+
   const canReorder =
     Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 
@@ -224,9 +224,9 @@ export default function Today() {
     (context: FlatReorderContext): FlatReorderWrite | null => {
       const bucket: TodayBucket =
         context.targetSectionKey === OVERDUE_ISO ? "overdue" : "today";
-      // Crossing buckets re-dates the task to reclassify it; reordering within a
-      // bucket keeps the real due date. The re-dating lives in shared so it
-      // can't drift from groupOverdueVsToday's boundaries.
+
+
+
       return sectionReorderWrite(
         context,
         todayBucketOrderScope(bucket),

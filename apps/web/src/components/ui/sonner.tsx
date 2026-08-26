@@ -15,7 +15,7 @@ const Toaster = ({ ...props }: ToasterProps) => (
       <Sonner
         theme={(theme?.colorScheme ?? "light") as ToasterProps["theme"]}
         className="toaster group"
-        // No swipe-to-dismiss on web; toasts auto-dismiss or use the close button.
+
         swipeDirections={[]}
         icons={{
           success: <CircleCheckIcon className="size-4" />,

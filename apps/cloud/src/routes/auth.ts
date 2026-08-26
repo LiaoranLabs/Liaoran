@@ -1,9 +1,4 @@
-/**
- * Auth surface. Better-Auth owns the full /api/auth/* tree (signup,
- * signin, signout, session, OAuth callback). The /signin/:provider
- * launcher is a tiny browser-side helper for spike testing — apps/web
- * uses better-auth's client SDK in production.
- */
+
 import { Hono } from "hono";
 import { splitSetCookieHeader } from "better-auth/cookies";
 import {
@@ -62,12 +57,12 @@ function publicString(value: unknown): string | undefined {
 
 export function getAuthModes(env: Record<string, unknown>) {
   const googleClientId = publicString(env.GOOGLE_CLIENT_ID);
-  // The enable/dev-OTP invariants live in auth-server.ts — the server
-  // offering email OTP auth ⇔ auth-modes reporting it, and the server
-  // generating the fixed dev OTP ⇔ auth-modes emitting it — so reuse
-  // the same predicates instead of a parallel inline copy that can
-  // drift. `emailAuth` = passwordless email-code sign-in; the dev code
-  // lets the code screen pre-fill the always-known value.
+
+
+
+
+
+
   const authEnv = env as AuthEnv;
   const devVerificationCode = emailUsesDevOtp(authEnv)
     ? DEV_VERIFICATION_OTP
@@ -175,13 +170,12 @@ async function ensureAccessTokenUserProvisioned(
   };
 }
 
-/** Only an explicit, supported app selection is authoritative enough to
- * replace an existing account preference. */
+
 export function getSelectedAppLocale(headers: Headers): Locale | null {
   return userLanguagePreferenceFromHeaders(headers);
 }
 
-/** The explicit app selection wins over the browser/device fallback. */
+
 export function getOnboardingLocale(headers: Headers) {
   const selected = getSelectedAppLocale(headers);
   return selected
@@ -251,20 +245,20 @@ export function resolveOAuthErrorCallbackURL(
   }
 }
 
-// Tells the unauthenticated login page which auth modes the server
-// actually supports: whether email/password sign-up is enabled, which
-// OAuth providers are configured, and (dev-no-mailer only) the fixed
-// verification code to pre-fill. The client renders its form off this
-// instead of an import.meta.env.DEV check, which was wrong whenever
-// wrangler served a prod-built apps/web bundle from /dist.
-//
-// Must come BEFORE the /api/auth/* catch-all that hands the request
-// off to Better-Auth, otherwise BA returns 404 for anything it doesn't
-// own.
+
+
+
+
+
+
+
+
+
+
 authRouter.get("/api/auth-modes", (c) => {
-  // Optional social auth env keys may not be in the wrangler-generated `Env`
-  // (they're discovered from `.dev.vars`), so read through an `unknown`
-  // cast to keep this typechecking on fresh clones.
+
+
+
   const env = c.env as unknown as Record<string, unknown>;
   return c.json(getAuthModes(env));
 });
@@ -285,25 +279,25 @@ authRouter.post("/api/auth/access-token", async (c) => {
   const userData = c.env.UserData.get(
     c.env.UserData.idFromName(accessSession.user.id),
   );
-  // Locale is operational preference metadata in the user's own DB. A
-  // temporary UserData failure must not block access-token issuance; manual
-  // Agent starts still carry the request locale as their immediate fallback.
+
+
+
   c.executionCtx.waitUntil(
     getUserDb(accessSession.user.id, getUserDataManager(c.env))
       .then((db) =>
-        // onboardingLocale already prefers the explicit selection when
-        // one was sent (see getOnboardingLocale).
+
+
         setUserLanguagePreference(db, onboardingLocale, {
-          // Accept-Language/default is only a bootstrap for old clients. It
-          // must never overwrite an explicit app selection already stored.
+
+
           ifMissing: selectedLocale == null,
           observedAt: now,
         }),
       )
       .catch(() => undefined),
   );
-  // Independent stores (control D1 vs the user's DO) — touch both in
-  // parallel rather than serializing two round trips.
+
+
   await Promise.all([
     touchUserUpdatedAt(c.env.liaoran_control, accessSession.user.id, now),
     userData.touchUserActivity(now.toISOString()),
@@ -364,12 +358,12 @@ authRouter.get("/oauth/finish", async (c) => {
 });
 
 authRouter.get("/auth/callback", (c) => {
-  // TRANSITIONAL: mobile OAuth now targets m.liaoran.com/auth/callback
-  // directly (the session-append hook trusts it), so nothing new lands
-  // here. This forwarder catches flows whose apex callbackURL was baked
-  // into provider state before that deploy — forward ?token&userId,
-  // never drop them (token storage is per-origin). Delete after a
-  // release cycle.
+
+
+
+
+
+
   const response = c.redirect(
     MOBILE_WEB_AUTH_CALLBACK_URL + new URL(c.req.url).search,
     302,
@@ -378,14 +372,14 @@ authRouter.get("/auth/callback", (c) => {
   return response;
 });
 
-// Mobile in-app browsers can't reach the JSON POST /sign-in/social
-// endpoint, but they can follow a 302. This launcher does the POST
-// server-side, copies the Set-Cookie (state cookie) onto a 302 to the
-// provider's authorize URL — same response, same cookie jar, so the
-// provider's callback later finds the state.
-//
-// Mobile clients launch this route directly after the user chooses a provider
-// in the app, avoiding a second provider picker on the apex login page.
+
+
+
+
+
+
+
+
 authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   const provider = c.req.param("provider");
   const callbackURL = c.req.query("callbackURL");
@@ -412,10 +406,10 @@ authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   return new Response(null, { status: 302, headers: out });
 });
 
-// Browser-side launcher for OAuth flows. The state cookie BA sets during
-// sign-in/social must live in the same browser that gets redirected
-// back from the provider, so the POST has to happen client-side. Spike-only
-// — replace with a real signin component using better-auth's client SDK.
+
+
+
+
 authRouter.get("/signin/:provider{[a-z]+}", (c) => {
   const provider = c.req.param("provider");
   return c.html(`<!doctype html>

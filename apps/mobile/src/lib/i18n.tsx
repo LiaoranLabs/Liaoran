@@ -38,9 +38,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    // A setLocale racing this read wins: getStoredLocalePreference
-    // re-checks the in-memory snapshot after every await, so `resolved`
-    // is always the freshest selection.
+
+
+
     void getStoredLocalePreference().then((resolved) => {
       if (cancelled) return;
       setLocaleState(resolved);

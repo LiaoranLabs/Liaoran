@@ -84,7 +84,7 @@ export const TaskExportPayloadSchema = z
 export type TaskExportPayload = z.infer<typeof TaskExportPayloadSchema>;
 export type TaskExportOwner = TaskExportPayload["owner"];
 export interface EncodeTaskExportOptions {
-  /** Override the binary ownership inferred from `task.assigneeId`. */
+
   owner?: TaskExportOwner;
 }
 export type TaskImportWarning = "past_one_shot" | "expired_recurrence";
@@ -94,15 +94,13 @@ export type TaskImportExportErrorCode =
   | "too_large"
   | "agent_required";
 
-/** User-facing message key per import warning — one copy for every
- * platform's import UI. */
+
 export const TASK_IMPORT_WARNING_KEYS = {
   past_one_shot: "task.automation.pastOneShot",
   expired_recurrence: "task.automation.expiredRecurrence",
 } as const satisfies Record<TaskImportWarning, TranslationKey>;
 
-/** User-facing message key per import/export error code. Exhaustive by
- * type: adding a code without a key fails to compile. */
+
 export const TASK_IMPORT_ERROR_KEYS = {
   invalid: "task.automation.invalid",
   unsupported_version: "task.automation.unsupported",
@@ -198,8 +196,7 @@ function portableRecurrence(
   return result.data;
 }
 
-/** Bytes → binary string for btoa, chunked so a 1 MiB export doesn't
- * build the string one character at a time. */
+
 function toBinaryString(bytes: Uint8Array): string {
   const CHUNK = 0x8000;
   const parts: string[] = [];
@@ -212,8 +209,8 @@ function toBinaryString(bytes: Uint8Array): string {
 }
 
 function decodeUtf8(bytes: Uint8Array): string {
-  // Hermes ships TextEncoder but (unlike every other supported runtime)
-  // may lack TextDecoder — fall back to percent-decoding there.
+
+
   if (typeof TextDecoder === "function") {
     return new TextDecoder().decode(bytes);
   }
@@ -247,7 +244,7 @@ function decodeBase64Utf8(value: string): string {
   if (!compact || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact)) {
     throw new Error("Invalid Base64 content");
   }
-  // Tolerate unpadded input; atob itself rejects any other bad padding.
+
   const padded = compact.padEnd(Math.ceil(compact.length / 4) * 4, "=");
   const binary = globalThis.atob(padded);
   const bytes = Uint8Array.from(binary, (character) =>
@@ -297,16 +294,16 @@ function taskExportPayload(
     );
   }
   if (!dueDate && task.recurrence) {
-    // Mirrors TaskExportPayloadSchema's superRefine so an export can
-    // never produce a payload its own import would reject.
+
+
     throw new TaskImportExportError(
       "invalid",
       "Recurring tasks require a due date",
     );
   }
-  // Field-by-field construction plus portableRecurrence's schema check
-  // already guarantee the shape; `satisfies` keeps it compile-checked
-  // without re-parsing up to 1 MiB of description on every export.
+
+
+
   return {
     kind: TASK_EXPORT_KIND,
     version: TASK_EXPORT_VERSION,
@@ -322,7 +319,7 @@ function taskExportPayload(
   } satisfies TaskExportPayload;
 }
 
-/** Encode the portable fields of a task as copyable Base64 text. */
+
 export function encodeTaskExport(
   task: Task,
   options: EncodeTaskExportOptions = {},
@@ -330,7 +327,7 @@ export function encodeTaskExport(
   return encodeBase64Utf8(JSON.stringify(taskExportPayload(task, options)));
 }
 
-/** Decode Base64 text produced by {@link encodeTaskExport}. */
+
 export function decodeTaskExport(value: string): TaskExportPayload {
   try {
     return validateTaskExportPayload(JSON.parse(decodeBase64Utf8(value)));
@@ -368,13 +365,11 @@ export function prepareTaskImport(
 ): {
   input: CreateLocalTaskInput;
   warnings: TaskImportWarning[];
-  /** Whether the exported task carried any schedule — callers need this
-   * to re-check warnings after the user edits the draft, without
-   * reaching back into the raw payload. */
+
   sourceHadSchedule: boolean;
 } {
-  // Trusts its typed input: the only producer is decodeTaskExport,
-  // which just ran the full schema validation.
+
+
   const parsed = payload;
   const now = options.now ? new Date(options.now) : new Date();
   if (!Number.isFinite(now.getTime())) {
@@ -441,13 +436,7 @@ export function prepareTaskImport(
   };
 }
 
-/**
- * Warnings still blocking an automated import after the user may have
- * edited the drafted schedule: an automated task whose source had (or
- * whose import produced) a schedule must end up scheduled in the
- * future. Shared by every platform's import UI — render-time gating
- * and the submit-time re-check both call this.
- */
+
 export function unresolvedImportWarnings(
   warnings: readonly TaskImportWarning[],
   sourceHadSchedule: boolean,

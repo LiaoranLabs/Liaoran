@@ -66,8 +66,8 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
   };
 }
 
-// The admin grant only shows as the effective source while it actually
-// outranks every active paid subscription.
+
+
 function planOverrideIsEffective(
   planOverride: BillingPlan | null,
   activeSubscriptions: BillingSubscriptionSummary[],

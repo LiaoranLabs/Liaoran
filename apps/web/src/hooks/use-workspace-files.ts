@@ -28,10 +28,7 @@ interface GlobResponse {
   truncated: boolean;
 }
 
-/** Invalidate the workspace-files entry for one directory + the
- *  matching workspace-file. WS fan-out via workspace.files-changed
- *  handles cross-tab; the local call closes the response-vs-broadcast
- *  race for the originating tab. */
+
 function invalidateForPath(qc: QueryClient, path: string): void {
   qc.invalidateQueries({ queryKey: ["workspace-files", dirOf(path)] });
   qc.invalidateQueries({ queryKey: ["workspace-file", path] });
@@ -67,9 +64,9 @@ export function useDeleteWorkspaceFile() {
   });
 }
 
-// Bypasses the shared `api` client because that helper hard-codes
-// Content-Type: application/json and JSON.stringify's the body, both
-// of which break multipart uploads.
+
+
+
 export function useUploadWorkspaceFiles() {
   const qc = useQueryClient();
   return useMutation({
@@ -89,10 +86,10 @@ export function useUploadWorkspaceFiles() {
     }> => {
       const written: Array<{ path: string; size: number }> = [];
       const skipped: Array<{ path: string; reason: "exists" }> = [];
-      // One streaming PUT per file — the raw body flows straight through
-      // the Worker into the workspace (never parseBody-buffered), so the
-      // 100MB Worker-memory ceiling is gone. Serial keeps quota checks
-      // and error reporting simple.
+
+
+
+
       for (const file of files) {
         const target = joinPath(dir, getUploadRelativePath(file));
         const res = await fetch(

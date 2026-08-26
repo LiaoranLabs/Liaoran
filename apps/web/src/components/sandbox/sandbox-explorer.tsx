@@ -20,17 +20,17 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-// Tree + Viewer explorer over ONE sandbox's container filesystem —
-// the same layout and row language as the workspace Files page, minus
-// the write operations (container paths are read-only from the UI;
-// upload/mkdir live on the Files page tree). Node ids are container
-// paths, lazily listed per expanded directory via the shared
-// use-sandbox hooks (one cache across all sandbox surfaces).
+
+
+
+
+
+
 
 const ROOT = "/workspace";
 
 interface ExplorerNode {
-  id: string; // absolute container path
+  id: string;
   name: string;
   type: "file" | "directory";
   size: number;
@@ -72,7 +72,7 @@ export function SandboxExplorer({ target }: { target: SandboxTarget }) {
   const { t } = useI18n();
   const base = sandboxApiBase(target);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([ROOT]));
-  // Size rides along so oversize files can skip the content fetch.
+
   const [selected, setSelected] = useState<{
     path: string;
     size: number;
@@ -93,8 +93,8 @@ export function SandboxExplorer({ target }: { target: SandboxTarget }) {
     [entriesById, expanded],
   );
 
-  // Skip the text-content fetch when it can't be used: image/pdf
-  // stream from the bytes route, oversize files are download-only.
+
+
   const oversize = !!selected && selected.size > FILE_PREVIEW_MAX_BYTES;
   const wantsText =
     !!selectedPath && !oversize && previewNeedsTextContent(selectedPath, { platform: "web" });

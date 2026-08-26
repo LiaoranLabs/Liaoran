@@ -69,10 +69,10 @@ import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
 const DESCRIPTION_INPUT_MIN_HEIGHT = 72;
-// Checkbox taps batch locally and persist as ONE write (and one sync
-// push) after the user stops tapping for this long. Flush safety nets:
-// leaving the screen (close/unmount) and opening the editor (which
-// hands the pending text over to the draft instead).
+
+
+
+
 const CHECKBOX_FLUSH_DELAY_MS = 2000;
 
 const taskDetailStyles = StyleSheet.create({
@@ -177,21 +177,21 @@ export default function TaskDetail() {
   const [agentActionOpen, setAgentActionOpen] = useState(false);
   const [dueSheetOpen, setDueSheetOpen] = useState(false);
   const { data: ownerAgents = [] } = useAgents();
-  // Binary owner model: a bot assignee = Liaoran owns this task, and
-  // the due field reads as "next run" instead of a human deadline.
+
+
   const liaoranOwned = isLiaoranOwned(task?.assigneeId, ownerAgents);
-  // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
+
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
-  // Tracked so the comment composer can hide while the title owns the
-  // keyboard (same as the description editor below).
+
+
   const [titleFocused, setTitleFocused] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [descriptionHeight, setDescriptionHeight] = useState(
     DESCRIPTION_INPUT_MIN_HEIGHT,
   );
-  // Comments are demoted below the content: collapsed unless there IS
-  // activity (agent replies must stay discoverable) or the user opens it.
+
+
   const [activityToggled, setActivityToggled] = useState<boolean | null>(null);
   const { data: taskComments } = useComments(taskId ?? "");
   const descriptionRef = useRef<TextInput>(null);
@@ -199,10 +199,10 @@ export default function TaskDetail() {
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const { t, locale } = useI18n();
 
-  // Open the caret at the START of the text (not the end): the
-  // keyboard-aware scroll follows the caret, so an end-caret would make
-  // it jump to the bottom of a long description. Cleared once the user
-  // moves the cursor (onSelectionChange) so editing stays natural.
+
+
+
+
   const [descriptionSelection, setDescriptionSelection] = useState<
     { start: number; end: number } | undefined
   >(undefined);
@@ -212,11 +212,11 @@ export default function TaskDetail() {
     return () => clearTimeout(timer);
   }, [descriptionOpen]);
 
-  // Descriptions commit as you go (blur -> patch -> coalesced push):
-  // dismissing the keyboard ENDS the edit session, and the header Save
-  // button is just an explicit early trigger for the same commit. The
-  // ref keeps the commit closure fresh for the listener without
-  // re-subscribing on every keystroke.
+
+
+
+
+
   const endDescriptionEditRef = useRef(() => {});
   useEffect(() => {
     if (!descriptionOpen) return;
@@ -232,30 +232,30 @@ export default function TaskDetail() {
     };
   });
 
-  // Pending checkbox toggles chain off this ref SYNCHRONOUSLY, so
-  // rapid taps compose instead of both computing from the
-  // not-yet-synced store text (which made the second tap silently undo
-  // the first). Deliberately a ref, NOT state — and the store write is
-  // DEBOUNCED: applying the local mutation fires live-query listeners
-  // on the same JS thread, re-rendering the screen and re-parsing the
-  // markdown per tap, which old devices can't keep up with. While the
-  // user taps, only the checkbox's own local state changes; one write
-  // lands after the taps settle. Toggles never add/remove lines, so
-  // source line numbers stay valid against the still-displayed text.
+
+
+
+
+
+
+
+
+
+
   const pendingDescriptionRef = useRef<string | null>(null);
   const pendingFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  // While a toggle is pending (unflushed or awaiting the sync echo),
-  // the viewer keeps showing THIS frozen text: our own store write and
-  // its echo change `task.description`, and letting that reach the
-  // viewer would re-parse + remount the tree mid-interaction (the
-  // checkbox's local flip already shows the correct state). The swap
-  // to store text happens silently on a later render, after settle.
+
+
+
+
+
+
   const frozenViewerTextRef = useRef<string | null>(null);
-  // Mirror for the toggle callback so it can read the latest text
-  // without depending on it — the callback identity must stay stable
-  // or every flush busts the viewer's memo right when the user taps.
+
+
+
   const taskDescriptionRef = useRef(task?.description ?? null);
   useEffect(() => {
     taskDescriptionRef.current = task?.description ?? null;
@@ -264,11 +264,11 @@ export default function TaskDetail() {
       frozenViewerTextRef.current = null;
     }
   }, [task?.description]);
-  // The ONE flush path (timer, unmount) — idempotent via
-  // lastFlushedDescriptionRef, because pendingDescriptionRef must stay
-  // set until the store echo lands (the freeze depends on it) and a
-  // close right after the timer fired would otherwise write (and sync)
-  // the identical text again.
+
+
+
+
+
   const lastFlushedDescriptionRef = useRef<string | null>(null);
   const flushPendingDescription = useCallback(() => {
     if (pendingFlushTimerRef.current) {
@@ -285,8 +285,8 @@ export default function TaskDetail() {
       void updateLocalTask(localFirstClient, id, { description: pending });
     }
   }, [id]);
-  // Unmount: persist whatever is still pending so navigating away
-  // never drops a toggle.
+
+
   useEffect(
     () => () => flushPendingDescription(),
     [flushPendingDescription],
@@ -298,8 +298,8 @@ export default function TaskDetail() {
         pendingDescriptionRef.current ?? taskDescriptionRef.current ?? "";
       const next = toggleMarkdownTaskCheckboxAtLine(base, sourceLine);
       if (next === null) return;
-      // Freeze what the viewer currently shows before the store text
-      // starts moving underneath it.
+
+
       frozenViewerTextRef.current ??= taskDescriptionRef.current ?? "";
       pendingDescriptionRef.current = next;
       if (pendingFlushTimerRef.current) {
@@ -314,9 +314,9 @@ export default function TaskDetail() {
   );
 
   function openDescriptionEditor() {
-    // Hand un-flushed toggles over to the draft so the editor never
-    // opens on stale text — and cancel the flush so it can't later
-    // overwrite what the editor commits.
+
+
+
     const pending = pendingDescriptionRef.current;
     if (pending !== null) {
       if (pendingFlushTimerRef.current) {
@@ -327,15 +327,15 @@ export default function TaskDetail() {
       frozenViewerTextRef.current = null;
       setDescriptionDraft(pending);
     }
-    // Caret to the top so auto-focus doesn't scroll to the text's end.
+
     setDescriptionSelection({ start: 0, end: 0 });
     setDescriptionOpen(true);
   }
 
   const displayDescription = descriptionDraft ?? task?.description ?? "";
-  // What the read-only viewer renders: frozen while toggles are in
-  // flight (tree stability beats freshness — the flips already show
-  // the correct state), the store text otherwise.
+
+
+
   const readViewText = frozenViewerTextRef.current ?? task?.description ?? "";
   const hasDescriptionText = displayDescription.trim().length > 0;
 
@@ -398,9 +398,9 @@ export default function TaskDetail() {
     setDescriptionDraft(null);
   }
 
-  // Save = commit everything and leave. Auto-save (blur, keyboard-hide,
-  // unmount flush) still covers the back-gesture path, so nothing is
-  // lost when the user never taps it.
+
+
+
   function handleSave() {
     Keyboard.dismiss();
     flushPendingDescription();
@@ -417,8 +417,8 @@ export default function TaskDetail() {
   const activityDefaultOpen = commentCount > 0;
   const activityOpen = activityToggled ?? activityDefaultOpen;
   const displayTitle = titleDraft ?? task.title;
-  // With attachments present the section header carries its own add
-  // affordance — the toolbar badge would be a duplicate.
+
+
   const taskMetaToolbarExtras = taskHasAttachments(task) ? null : (
     <TaskAttachmentPickerChip key="attach" task={task} iconOnly />
   );
@@ -454,11 +454,11 @@ export default function TaskDetail() {
           style={taskDetailStyles.fill}
           contentContainerStyle={taskDetailStyles.scrollContent}
           keyboardShouldPersistTaps="handled"
-          // No onScrollBeginDrag=Keyboard.dismiss: while the description
-          // editor is open, dismissing the keyboard blurs it and ends
-          // the edit session (keyboardDidHide), so scrolling to read
-          // would kick you out of editing. Deliberate dismissal (tap
-          // outside, iOS interactive drag-down, Done) still ends it.
+
+
+
+
+
           keyboardDismissMode="interactive"
         >
           <View
@@ -575,9 +575,9 @@ export default function TaskDetail() {
                 body.recurrence = null;
                 body.reviewAt = null;
               }
-              // Setting a due date on an inbox task drops it into the
-              // "scheduled" variant — mirror web by promoting status
-              // (web's InlineCalendar handler does the same).
+
+
+
               if (next != null && task.status === "inbox") {
                 body.status = "next";
                 body.reviewAt = null;
@@ -607,8 +607,7 @@ export default function TaskDetail() {
               <Text className="text-muted-foreground text-base">
                 {t("task.detail.description")}
               </Text>
-              {/* Edits still commit on blur / keyboard-hide; the header
-                  Save button is an explicit early-commit on top. */}
+              {null}
               {!descriptionOpen && hasDescriptionText && (
                 <Pressable
                   onPress={openDescriptionEditor}
@@ -637,13 +636,13 @@ export default function TaskDetail() {
                 }
                 onFocus={() => setDescriptionOpen(true)}
                 onChangeText={setDescriptionDraft}
-                // Blur = the edit session is over: commit AND leave
-                // edit mode (same as keyboardDidHide), so moving focus
-                // elsewhere doesn't leave a lingering editor.
+
+
+
                 onBlur={() => endDescriptionEditRef.current()}
-                // Native multiline auto-grows, but RNW keeps the initial
-                // height and scrolls internally — drive height from the
-                // measured content (same as the title/blocker inputs).
+
+
+
                 onContentSizeChange={(event) => {
                   const nextHeight = Math.max(
                     DESCRIPTION_INPUT_MIN_HEIGHT,
@@ -662,8 +661,8 @@ export default function TaskDetail() {
                 }}
               />
             ) : (
-              // Read-only surface: checkbox taps toggle in place; use
-              // the explicit Edit affordance above to open the editor.
+
+
               <View className="rounded-lg border border-border bg-card px-3.5 py-3">
                 {looksLikeMarkdown(readViewText) ? (
                   <MarkdownViewer
@@ -721,10 +720,7 @@ export default function TaskDetail() {
           <View className="h-12" />
         </KeyboardAwareScrollView>
 
-        {/* Comments are demoted to a chat-style single-line bar pinned
-            above the keyboard at the bottom of the screen. Hidden while
-            the description editor or the title input owns the keyboard —
-            the composer would otherwise sit on top of it. */}
+        {null}
         {!descriptionOpen && !titleFocused && (
           <KeyboardStickyView>
             <CommentComposerBar task={task} />
@@ -747,19 +743,15 @@ interface BlockerReasonBannerProps {
   onChange: (next: string) => void;
 }
 
-/**
- * Mirrors web's BlockerBanner (apps/web/src/components/task-state-row.tsx):
- * an inline danger editor that appears whenever status === "blocked", so the
- * "what's blocking you?" detail stays one tap away.
- */
+
 const BLOCKER_INPUT_MIN_HEIGHT = 22;
 
 function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
   const [draft, setDraft] = useState(value ?? "");
-  // Native's multiline TextInput auto-grows on its own, but RNW renders
-  // a plain <textarea> that keeps its initial single-row height and
-  // scrolls internally unless height is driven explicitly — same
-  // onContentSizeChange measurement AutoGrowingTitleInput uses above.
+
+
+
+
   const [height, setHeight] = useState(BLOCKER_INPUT_MIN_HEIGHT);
 
   return (

@@ -3,9 +3,7 @@ import { useI18n } from "../lib/i18n";
 import { goToUpgrade } from "../lib/use-billing";
 import { BottomSheet } from "./bottom-sheet";
 
-/** Mobile equivalent of the web upgrade dialog: explains the plan limit,
- *  then "Upgrade" sends the user to the billing screen (catalog expanded).
- *  Uses BottomSheet (RN Modal) so it works on RN Web, unlike Alert. */
+
 export function UpgradeSheet({
   open,
   onClose,

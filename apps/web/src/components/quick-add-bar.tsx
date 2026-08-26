@@ -1,7 +1,7 @@
-// Todoist-style quick-add: client-side parse of `+project #label
-// @context p1-p4 every X / "tomorrow 3pm" / 明天每周一` plus a live
-// chip preview. Mirrors apps/mobile/app/capture.tsx so both clients
-// share the same parser and auto-create semantics.
+
+
+
+
 import { createLocalTask } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { useMemo, useState } from "react";
@@ -16,10 +16,10 @@ import { useI18n } from "@/lib/i18n";
 import { randomUUID } from "@/lib/uuid";
 import { useUiStore } from "@/stores/ui";
 
-// Prominent capture bar — the inbox's primary surface. GTD's whole
-// premise is that Capture has to be friction-free, so the input is
-// oversized and primary-tinted to read as the main action on the
-// page, not a toolbar widget.
+
+
+
+
 export function QuickAddBar() {
   const { t } = useI18n();
   const requestTaskListFocus = useUiStore((s) => s.requestTaskListFocus);
@@ -53,12 +53,12 @@ export function QuickAddBar() {
     const title = parsed.title.trim();
     if (!title) return;
 
-    // flushSync forces React to commit the empty input BEFORE this
-    // handler returns. Without it, a held Enter / double-click can
-    // re-fire submit in the same render cycle while `parsed.title`
-    // still resolves to the old value, generating a fresh UUID and
-    // duplicating the task. After flushSync the next event lands on
-    // an empty form and the !title guard short-circuits.
+
+
+
+
+
+
     flushSync(() => {
       setValue("");
     });
@@ -89,9 +89,9 @@ export function QuickAddBar() {
           }),
         });
       } catch (err) {
-        // Optimistic row is rolled back by the tx on failure; surface
-        // a non-blocking toast so the user knows the capture didn't
-        // stick.
+
+
+
         toast.error(
           err instanceof Error ? err.message : "Couldn't save task",
         );

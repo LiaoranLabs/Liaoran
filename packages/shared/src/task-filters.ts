@@ -58,14 +58,11 @@ export interface LockedTaskFilterScope {
   labelName?: string;
   contextName?: string;
   projectId?: string;
-  /**
-   * "endOfToday" is resolved at filter-apply time against the supplied `now`,
-   * so a tab left open across midnight rolls forward without a manual refresh.
-   */
+
   dueDateBefore?: Date | "endOfToday";
 }
 
-/** The canonical cross-platform filter state (web + mobile). */
+
 export interface MobileTaskFilterState {
   statuses: TaskStatus[];
   projectIds: ProjectFilterSelection;
@@ -85,9 +82,7 @@ export interface TaskFilterOwnerAgent {
 }
 
 export interface ApplyTaskFiltersOptions extends TaskSearchOptions {
-  /** Known bot directory used to distinguish Liaoran from legacy human
-   * assignees. While the directory is unavailable, the modern null/non-null
-   * ownership model is used as a fallback. */
+
   agents?: readonly TaskFilterOwnerAgent[];
 }
 
@@ -178,9 +173,7 @@ export function matchesTaskProjects(
   return projectIds.includes(task.projectId);
 }
 
-/** The product-level owner axis: all tasks, human-owned tasks, or any task
- * owned by a known bot (Liaoran automation). Historical human assignees stay
- * on the human side; a one-off agent run does not change task ownership. */
+
 export function matchesTaskOwner(
   task: Task,
   owner: TaskOwnerFilter,
@@ -351,9 +344,7 @@ function matchesLockedScope(
 
 export const DEFAULT_TASK_FILTER_STATE = DEFAULT_MOBILE_TASK_FILTERS;
 
-/** Locked page scope + the canonical filter state in one pass — the
- * single filtering entry point for web pages (mobile applies
- * matchesAllTaskFilters directly; its surfaces have no locked scopes). */
+
 export function applyTaskFilterState(
   tasks: Task[],
   scope: LockedTaskFilterScope,
@@ -397,14 +388,7 @@ export type TodayBucket = "overdue" | "today";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * The dueDate to write when a task is dragged into a Today bucket so it
- * reclassifies there per {@link groupOverdueVsToday}: yesterday lands in
- * `overdue` (< startToday), today lands in `today` (< startTomorrow). Uses NOON
- * of the target day, not a day boundary — a 23:59 local time serializes to the
- * adjacent UTC calendar day and would land the task on the wrong date. Shared by
- * the web and mobile Today drag lists so the re-dating can't drift.
- */
+
 export function rescheduleDateForTodayBucket(
   bucket: TodayBucket,
   now: Date = new Date(),
@@ -415,14 +399,7 @@ export function rescheduleDateForTodayBucket(
   return date;
 }
 
-/**
- * The dueDate to write when a task is dropped at a manual position within the
- * Overdue list, which is ordered by due date. Encodes the drop position as a
- * synthetic past due date: the midpoint of the neighbours' due times, clamped
- * before today so the task stays overdue. `ordered` is the overdue list
- * (ascending due date) AFTER the drop, including the moved task at its dropped
- * index. Shared by the web Today/Calendar overdue lists and the mobile Calendar.
- */
+
 export function overdueDropDueDate(
   ordered: Task[],
   movedId: string,

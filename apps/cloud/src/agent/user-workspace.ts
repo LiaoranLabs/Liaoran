@@ -1,28 +1,4 @@
-/**
- * UserWorkspace — per-user shared filesystem DO. Holds one
- * `@cloudflare/shell` Workspace whose sqlite is the user's source of
- * truth for file metadata, with R2 spillover for bytes above the
- * default inline threshold (1.5 MB).
- *
- * Addressed by `getAgentByName(env.UserWorkspace, userId)`. Stays
- * alive across runs; wiped only when the user themselves is deleted.
- *
- * Path namespace: shell-native. Both the user and the agent see the
- * same absolute paths — there is no UUID layer and no resolver.
- * Each project's directory is whatever its default
- * `project_workspaces.path` row says (typically /projects/<name>/,
- * but the user can rename it anywhere). Anything else (notes,
- * scratch, uploads-by-agent) lives wherever the writer put it. The
- * DO is unaware of project membership — that mapping is held in
- * the user's UserData SQLite via project_workspaces.
- *
- * Concurrency: agent_task DOs RPC in to read/write. Cloudflare DOs
- * are single-threaded per instance; JS event loop interleaves at
- * await boundaries. Sqlite serializes intra-row writes; same-file
- * write races resolve last-writer-wins. Don't run CPU-heavy work
- * inside this DO; offload to one-shot executor DOs if/when that
- * lands.
- */
+
 import {
   Agent,
   type AddMcpServerOptions,
@@ -53,7 +29,7 @@ import type {
 const TEXT_ENCODER = new TextEncoder();
 const MAX_SYMLINK_DEPTH = 40;
 
-// R2 prefix convention for spillover bytes.
+
 function userR2Prefix(userId: string): string {
   return `liaoran-users/${userId}`;
 }
@@ -135,10 +111,10 @@ export function buildMcpAddServerOptions(
 }
 
 export class UserWorkspace extends Agent<Env> {
-  // Lazy init: `this.name` (= userId) is set after construction
-  // (resolves via getAgentByName), so the Workspace can't be a
-  // class-field initializer that reads name eagerly. The first
-  // method call materializes it.
+
+
+
+
   private _workspace: Workspace | null = null;
 
   private get workspace(): Workspace {
@@ -148,10 +124,10 @@ export class UserWorkspace extends Agent<Env> {
         r2: this.env.liaoran_artifacts,
         r2Prefix: userR2Prefix(this.name),
         name: () => `user:${this.name}`,
-        // Fire-and-forget WS broadcast on every create / update /
-        // delete. waitUntil keeps the DO alive past the synchronous
-        // method that triggered the change so the broadcast doesn't
-        // get cut off.
+
+
+
+
         onChange: (event) => {
           this.ctx.waitUntil(this.broadcastChange(event));
         },
@@ -199,10 +175,10 @@ export class UserWorkspace extends Agent<Env> {
     });
   }
 
-  // ── Filesystem RPCs ───────────────────────────────────────
-  // Surface kept identical to @cloudflare/shell's WorkspaceFsLike so
-  // cross-DO proxies + the agent's SwitchableWorkspace forwarding work
-  // unchanged.
+
+
+
+
 
   async readFile(path: string): Promise<string | null> {
     return this.workspace.readFile(path);
@@ -212,42 +188,22 @@ export class UserWorkspace extends Agent<Env> {
     return this.workspace.readFileBytes(path);
   }
 
-  /**
-   * Streams a file's bytes instead of returning the whole Uint8Array.
-   * readFileBytes serializes the entire file as an RPC return value —
-   * anything over the 32 MiB RPC cap fails outright, and large files
-   * balloon Worker memory. A ReadableStream rides the RPC transport
-   * without either limit. Returns null when the file doesn't exist.
-   */
+
   async readFileStream(
     path: string,
   ): Promise<ReadableStream<Uint8Array> | null> {
     return this.workspace.readFileStream(path);
   }
 
-  /**
-   * Metadata-only handle for a file, so callers can move the BYTES
-   * outside this DO: an R2-backed file returns its `r2Key` and the
-   * caller reads the object straight from the bucket binding — this
-   * single-threaded DO serves a millisecond metadata call instead of
-   * being pinned for a whole download ("DO for metadata, blobs read
-   * directly" — the pattern R2 itself uses internally). `r2Key: null`
-   * = inline (sqlite) or symlink-reached content; fall back to
-   * readFileStream. Null = not found / not a regular file at `path`.
-   *
-   * Reads shell's own row (same coupling as putFileStreamToR2 — the
-   * schema/key formula is pinned with the dependency). Symlinks keep
-   * the DO path: stat() resolves them but the row at `path` is the
-   * link, and re-implementing resolution here isn't worth it.
-   */
+
   async fileHandle(path: string): Promise<{
     size: number;
     mimeType: string | null;
     updatedAt: number;
     r2Key: string | null;
   } | null> {
-    // stat first: normalizes, resolves symlinks, and (via ensureInit)
-    // guarantees the shell table exists before the raw query below.
+
+
     const stat = await this.workspace.stat(path).catch(() => null);
     if (!stat || stat.type !== "file") return null;
     const row = this.readShellRow(normalizeWorkspacePath(path));
@@ -288,12 +244,12 @@ export class UserWorkspace extends Agent<Env> {
     this.refreshUsageSnapshotSoon();
   }
 
-  // Streamed write: the caller hands us a ReadableStream (streamed over
-  // RPC, so it isn't bound by the 32 MiB RPC-argument limit that
-  // writeFileBytes hits on large files), and the workspace spills it to
-  // R2. `declaredBytes` (the uploader's Content-Length for this part) is
-  // checked against the workspace capacity up front; the usage snapshot
-  // reconciles the true size afterwards.
+
+
+
+
+
+
   async writeFileStream(
     path: string,
     stream: ReadableStream<Uint8Array>,
@@ -301,10 +257,10 @@ export class UserWorkspace extends Agent<Env> {
     declaredBytes?: number,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFileStream");
-    // Require a known length. shell.writeFileStream is a fake stream that
-    // buffers the whole body into DO memory before writing (OOMs on large
-    // uploads) and skips the quota check — never silently fall back to it.
-    // The /file/bytes endpoint enforces Content-Length.
+
+
+
+
     if (typeof declaredBytes !== "number") {
       throw new Error("writeFileStream requires a byte length.");
     }
@@ -314,14 +270,11 @@ export class UserWorkspace extends Agent<Env> {
     this.refreshUsageSnapshotSoon();
   }
 
-  /** Normalize + follow symlinks + reject root — the write-target
-   *  resolution for the streamed R2-backed write path, so the
-   *  hand-written row/key always match what shell derives on later
-   *  stat/read/rm. */
+
   private async resolveUploadTarget(path: string): Promise<string> {
-    // Normalize up front so the hand-written row/key match the path shell
-    // derives on later stat/read/rm — an unnormalized `//a.txt` would
-    // otherwise be listed but unopenable/undeletable.
+
+
+
     let target = normalizeWorkspacePath(path);
     if (target === "/") {
       throw new Error("EISDIR: cannot write to root directory");
@@ -333,7 +286,7 @@ export class UserWorkspace extends Agent<Env> {
     return target;
   }
 
-  /** Match Workspace.writeFileBytes by following a symlink at the target. */
+
   private async resolveStreamWriteTarget(
     path: string,
     depth = 0,
@@ -352,15 +305,7 @@ export class UserWorkspace extends Agent<Env> {
     return this.resolveStreamWriteTarget(target, depth + 1);
   }
 
-  /**
-   * True streaming write: pipe the body straight to R2 (FixedLengthStream
-   * tells R2 the size so nothing buffers) and register the file in shell's
-   * own SQLite. Writes exactly the row shell.writeFileBytes writes for an
-   * R2-backed file — same key formula (`<r2Prefix>/<namespace><path>`,
-   * namespace defaults to "default") and same `cf_workspace_default`
-   * schema — so shell reads it back transparently. Couples to shell
-   * internals; a schema/key change surfaces as an INSERT failure here.
-   */
+
   private async putFileStreamToR2(
     path: string,
     stream: ReadableStream<Uint8Array>,
@@ -368,21 +313,21 @@ export class UserWorkspace extends Agent<Env> {
     size: number,
   ): Promise<void> {
     const mime = mimeType || "application/octet-stream";
-    // Creates the shell table (ensureInit) + the parent dir row.
+
     await this.workspace.mkdir(parentDirForUploadPath(path), {
       recursive: true,
     });
 
     const key = `${userR2Prefix(this.name)}/default${path}`;
-    // Read the pre-existing row BEFORE overwriting the object: on an
-    // overwrite the deterministic key means the old row already points at
-    // `key`, and the failure cleanup in upsertShellR2Row must know that.
+
+
+
     const existing = this.readShellRow(path);
     const fixed = new FixedLengthStream(size);
     const pumped = stream.pipeTo(fixed.writable);
-    // If put() rejects first (e.g. the client aborts mid-upload), pumped
-    // rejects with nobody awaiting it yet — mark it handled so it can't
-    // surface as an unhandled rejection; the await below still rethrows.
+
+
+
     pumped.catch(() => {});
     await this.env.liaoran_artifacts.put(key, fixed.readable, {
       httpMetadata: { contentType: mime },
@@ -405,10 +350,7 @@ export class UserWorkspace extends Agent<Env> {
       .toArray()[0];
   }
 
-  /** Upsert the shell row for an R2-backed file — exactly the row
-   *  shell.writeFileBytes writes, so shell reads it back transparently.
-   *  Fires the files-changed broadcast (the hand-written INSERT
-   *  bypasses shell.emit()). */
+
   private async upsertShellR2Row(input: {
     path: string;
     key: string;
@@ -442,10 +384,10 @@ export class UserWorkspace extends Agent<Env> {
         now,
       );
     } catch (err) {
-      // Compensate only when the key was fresh. On an overwrite of an
-      // r2-backed file the (unchanged) old row still points at `key`, so
-      // deleting it would destroy the file's only remaining bytes — leave
-      // the object; the row's stale size/mime beats an unreadable file.
+
+
+
+
       if (!(existing?.storage_backend === "r2" && existing.r2_key === key)) {
         await this.env.liaoran_artifacts.delete(key).catch(() => {});
       }
@@ -564,10 +506,10 @@ export class UserWorkspace extends Agent<Env> {
     return this.workspace.getWorkspaceInfo();
   }
 
-  // ── MCP client RPCs ─────────────────────────────────────
-  // MCP connections live on the user-level DO so OAuth tokens and
-  // discovered tools survive across task runs. LiaoranTaskAgent builds
-  // per-turn AI SDK proxy tools that call back into these RPC methods.
+
+
+
+
 
   async connectMcpServer(input: UserMcpServerInput) {
     const name = input.name.trim();
@@ -632,15 +574,9 @@ export class UserWorkspace extends Agent<Env> {
     }
   }
 
-  // ── Lifecycle ─────────────────────────────────────────────
 
-  /**
-   * Hard-tear-down. Purges the R2 prefix and clears DO sqlite.
-   * Called from one place: control-DB user deletion. Best-effort R2
-   * purge — a partial failure is logged but the sqlite clear still
-   * runs so the DO doesn't keep stale indices pointing at orphaned
-   * R2 keys.
-   */
+
+
   async wipe(): Promise<{ wiped: true }> {
     log.info("UserWorkspace", "wipe", { userId: this.name });
     try {
@@ -659,21 +595,9 @@ export class UserWorkspace extends Agent<Env> {
     return { wiped: true };
   }
 
-  // ── onChange dispatcher ───────────────────────────────────
 
-  /**
-   * Single broadcast per file event: `workspace.files-changed` with
-   * the absolute path. The DO has no D1 access, so it can't translate
-   * a path like `/projects/my-app/foo.md` back to a project id without
-   * a remote lookup — and the previous `project.files-changed` event
-   * existed only to save the frontend that mapping for cache
-   * invalidation. Local-first clients broadly invalidate workspace
-   * and project-file query keys from this transient event.
-   *
-   * `broadcastToUser` is best-effort and swallows exceptions
-   * internally (see apps/cloud/src/lib/broadcast.ts), so no try/catch
-   * needed here.
-   */
+
+
   private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
     await broadcastToUser(this.env.UserData, this.name, {
       type: "workspace.files-changed",

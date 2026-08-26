@@ -41,10 +41,7 @@ function renderNotice(raw: string, fallbackTitle: string) {
   );
 }
 
-/**
- * Typed-payload rendering: each GTD envelope kind maps to its compact
- * card. Non-envelope output falls back to plain text via renderNotice.
- */
+
 function renderTypedResult(payload: GtdToolResult): ReactNode | null {
   switch (payload.kind) {
     case "projects_list":
@@ -70,7 +67,7 @@ function renderTypedResult(payload: GtdToolResult): ReactNode | null {
   }
 }
 
-/** Shared row for the task-list-shaped cards (tasks_list, task_changes). */
+
 function TaskToolRow({
   status,
   title,
@@ -229,8 +226,7 @@ function renderProjectViewPayload(p: ProjectViewResult): ReactNode {
   );
 }
 
-/** `LABEL value` pairs packed inline, wrapping — the shared field
- * grammar for every card (task_view, task_create, …). */
+
 function InlineFields({
   fields,
 }: {
@@ -252,11 +248,11 @@ function InlineFields({
 }
 
 function renderTaskViewPayload(p: TaskViewResult): ReactNode {
-  // Redesigned card (terminal rewrite): the tool row above names the
-  // task, so this is a compact state readout — fields packed inline
-  // (not one row each), then description / attachments / comments as
-  // light sub-sections. No embedded interactive row, no duplicate
-  // header — that was the "太大一坨".
+
+
+
+
+
   const t = p.task;
   const fields: Array<{ label: string; value: string }> = [];
   const push = (label: string, v: string | null | undefined) => {
@@ -341,10 +337,10 @@ function renderTaskViewPayload(p: TaskViewResult): ReactNode {
 }
 
 function renderTaskUpdatePayload(p: TaskUpdateResult): ReactNode {
-  // Redesigned card (terminal rewrite): the tool row above already
-  // names the task, so the card is just the outcome — an optional note
-  // (things raw before/after can't convey, e.g. a recurring roll) plus
-  // the changed fields as clean `label · before → after` rows.
+
+
+
+
   return (
     <div className="overflow-hidden rounded-md border border-tool-border bg-tool-surface">
       {p.note && (
@@ -388,8 +384,8 @@ function renderTaskUpdatePayload(p: TaskUpdateResult): ReactNode {
 }
 
 function renderTaskCreatePayload(p: TaskCreateResult): ReactNode {
-  // The tool row already reads "Create task «title»" — the card is just
-  // the resulting status (+ parent, for a subtask).
+
+
   const fields: Array<{ label: string; value: string }> = [];
   const status = cleanFieldValue(p.task.status);
   if (status) fields.push({ label: "Status", value: status });
@@ -501,11 +497,7 @@ function renderTasksListPayload(payload: TasksListResult): ReactNode {
   );
 }
 
-/** The exact JSON the agent read for this tool call — the serialized
- * envelope the model receives (tools return JSON, not reconstructed
- * markdown). Collapsed by default; pretty-printed so a run can be
- * debugged from the terminal. Kept verbatim: it must match what the
- * model actually read. */
+
 function ModelFacingOutput({ raw }: { raw: string }) {
   const pretty = useMemo(() => {
     try {
@@ -543,7 +535,7 @@ function ToolErrorCard({ error }: { error: ToolError }) {
   );
 }
 
-/** Plain-text/markdown body for TextResult envelopes and raw output. */
+
 function TextBody({ text }: { text: string }) {
   if (!text.trim()) return null;
   return (
@@ -553,15 +545,13 @@ function TextBody({ text }: { text: string }) {
   );
 }
 
-/** Render any tool envelope: GTD card / text body / structured error,
- * with the raw JSON under "What the agent read". Returns null for
- * non-envelope output (so callers fall back to plain text). */
+
 export function renderEnvelopeDetail(raw: string): ReactNode | null {
   const env = parseToolEnvelope(raw);
   if (!env) return null;
   const data = env.data;
-  // GTD payloads get their card plus the raw envelope under "What the
-  // agent read".
+
+
   if (isGtdResult(data)) {
     return (
       <div className="space-y-2">
@@ -571,8 +561,8 @@ export function renderEnvelopeDetail(raw: string): ReactNode | null {
       </div>
     );
   }
-  // Everything else shows the human-facing body directly: a text body,
-  // or structured data (list/grep/bash/…) pretty-printed.
+
+
   const text = isTextResult(data)
     ? data.text
     : typeof data === "string"
@@ -593,7 +583,7 @@ function renderGtdResult(fallbackTitle: string) {
   return (_call: unknown, result?: { result?: unknown }) => {
     const raw = getResultText(result);
     if (!raw) return null;
-    // Non-envelope output (plain strings) falls back to plain text.
+
     return renderEnvelopeDetail(raw) ?? renderNotice(raw, fallbackTitle);
   };
 }

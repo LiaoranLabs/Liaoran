@@ -1,8 +1,8 @@
-// Single "Attach" task chip that opens a bottom sheet with Camera /
-// Photos / Files options. Used by both the task-detail screen (upload
-// immediately) and the capture screen (stage locally, upload after the
-// task is created). Permissions and asset shape normalization live
-// here so each call site just consumes an `UploadAsset[]`.
+
+
+
+
+
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -27,8 +27,8 @@ import { Icon as UiIcon } from "./ui/icon";
 
 function defaultPhotoName(asset: ImagePicker.ImagePickerAsset): string {
   if (asset.fileName) return asset.fileName;
-  // ImagePicker on iOS sometimes drops fileName for camera captures;
-  // synthesize one so the server has something readable.
+
+
   const ext = asset.uri.split(".").pop()?.toLowerCase() ?? "jpg";
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   return asset.type === "video" ? `clip-${stamp}.${ext}` : `photo-${stamp}.${ext}`;
@@ -39,8 +39,8 @@ function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadAsset {
     uri: asset.uri,
     name: defaultPhotoName(asset),
     file: asset.file,
-    // ImagePicker provides mimeType on Android always and on iOS when
-    // exif decoding ran; fall back to the obvious image/* default.
+
+
     mimeType:
       asset.mimeType ??
       (asset.type === "video" ? "video/mp4" : "image/jpeg"),
@@ -99,14 +99,13 @@ async function takePhoto(): Promise<UploadAsset[]> {
 
 export interface AttachmentPickerButtonProps {
   onAssetsPicked: (assets: UploadAsset[]) => void;
-  /** Disable + dim the chip while an upload is in flight. */
+
   pending?: boolean;
-  /** Render a small spinner inside the chip when pending. */
+
   showSpinner?: boolean;
-  /** Icon-only form for the meta add-toolbar. */
+
   iconOnly?: boolean;
-  /** Inline icon+text form matching section-header affordances
-   * (e.g. the description Edit button). Wins over iconOnly. */
+
   inlineLabel?: string;
 }
 
@@ -118,10 +117,10 @@ export function AttachmentPickerButton({
   inlineLabel,
 }: AttachmentPickerButtonProps) {
   const [open, setOpen] = useState(false);
-  // Stash the picker chosen from the sheet so we can run it AFTER the
-  // sheet's Modal has fully dismissed. iOS won't present a second
-  // native modal (camera / photo / document picker) while another is
-  // on screen, so the picker call silently no-ops if we don't wait.
+
+
+
+
   const pendingRef = useRef<(() => Promise<UploadAsset[]>) | null>(null);
 
   async function runPending() {
@@ -135,10 +134,10 @@ export function AttachmentPickerButton({
   function handle(fn: () => Promise<UploadAsset[]>) {
     pendingRef.current = fn;
     setOpen(false);
-    // Android's Modal closes synchronously and never fires onDismiss,
-    // so launch the picker on the next tick. iOS routes through
-    // BottomSheet's onDismiss (forwarded to Modal) which fires once
-    // the native VC has fully dismissed.
+
+
+
+
     if (Platform.OS !== "ios") {
       setTimeout(runPending, 0);
     }

@@ -97,18 +97,7 @@ function TaskAssigneeChip({
   );
 }
 
-/**
- * Add-task dialog. The title input runs the shared NL parser; parsed
- * tokens are mirrored into the form state below so the pickers stay in
- * lockstep with the title. An initially absent project/date token does
- * not erase context inherited from the current route, matching Mobile
- * capture. After the title settles, manual picker changes stick until
- * the corresponding token changes again.
- *
- * The saved title is `parsed.title` — markers (`#`, `@`, the date /
- * priority / recurrence spans, the `+` of `+project`) get stripped so
- * the title reads cleanly in the list view.
- */
+
 export function TaskCreateDialog() {
   const { t } = useI18n();
   const open = useUiStore((s) => s.quickAddOpen);
@@ -118,9 +107,9 @@ export function TaskCreateDialog() {
 
   const create = useCreateTask();
   const uploadAttachments = useUploadTaskAttachments();
-  // One local-db subscription (this dialog stays mounted app-wide):
-  // the parser resolves names against every project, archived included;
-  // the picker list derives the active subset from the same data.
+
+
+
   const { data: parserProjects = [] } = useProjects(true);
   const projects = useMemo(
     () => parserProjects.filter((project) => project.status !== "archived"),
@@ -145,9 +134,9 @@ export function TaskCreateDialog() {
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
-  // Project and section are one placement value: the two-step picker only
-  // commits after both choices are known, so a section can never leak into
-  // a different project while the second step is still open.
+
+
+
   const [placement, setPlacement] = useState<{
     projectId: string | null;
     sectionId: string | null;
@@ -155,13 +144,13 @@ export function TaskCreateDialog() {
   const { projectId, sectionId } = placement;
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
-  // Files staged via the picker; the upload endpoint requires a taskId,
-  // so we hold them until after `create.mutateAsync` returns.
+
+
   const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
-  // Rendered saving state; spans create + attachment upload, so the
-  // mutations' isPending flags (which dip between the two awaits) can't
-  // replace it. submittingRef is its synchronous same-tick guard.
+
+
+
   const [saving, setSaving] = useState(false);
   const [taskImport, setTaskImport] = useState<{
     importing: boolean;
@@ -202,12 +191,12 @@ export function TaskCreateDialog() {
   const parsedLabelKey = lowerKey(parsed.labelNames);
   const parsedContextKey = lowerKey(parsed.contextNames);
 
-  // Mirror parsed tokens into the form fields below. Each effect's
-  // dependency is the parsed value itself (or a stable key for arrays /
-  // dates) — so re-renders that don't change a token leave any manual
-  // picker tweak alone, while editing the corresponding title token
-  // re-asserts the parsed value.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: project map is read fresh from latest render
+
+
+
+
+
+
   useEffect(() => {
     if (importedRef.current) return;
     if (
@@ -217,15 +206,15 @@ export function TaskCreateDialog() {
       return;
     }
     lastParsedProjectKeyRef.current = parsedProjectKey;
-    // Preserve a route-inherited section when the parsed token names the
-    // same project. A real project change commits the pair with no section.
+
+
     setPlacement((current) =>
       current.projectId === parsedProjectId
         ? current
         : { projectId: parsedProjectId, sectionId: null },
     );
   }, [parsedProjectKey, parsedProjectId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: dueMs is the stable signature for parsed.dueDate
+
   useEffect(() => {
     if (importedRef.current) return;
     if (parsed.dueDate) setDueDate(parsed.dueDate);
@@ -242,21 +231,21 @@ export function TaskCreateDialog() {
         : null,
     );
   }, [parsed.recurrence]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedLabelKey is the stable signature for parsed.labelNames
+
   useEffect(() => {
     if (importedRef.current) return;
     setLabelNames([...parsed.labelNames]);
   }, [parsedLabelKey]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedContextKey is the stable signature for parsed.contextNames
+
   useEffect(() => {
     if (importedRef.current) return;
     setContexts([...parsed.contextNames]);
   }, [parsedContextKey]);
 
-  // Reset on close; on open seed projectId/sectionId/dueDate from the
-  // current route so capture inherits the page's scope (project page,
-  // section deep-link, /today).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: captureContext is read fresh per open, not as a dep
+
+
+
+
   useEffect(() => {
     if (open) {
       setPlacement({
@@ -337,9 +326,9 @@ export function TaskCreateDialog() {
         labelNames: labelNames.length > 0 ? labelNames : undefined,
         ...(assigneeId ? { assigneeId } : {}),
       });
-      // Flush staged attachments after task creation. Projectless
-      // tasks upload into the user workspace; project-bound tasks
-      // upload into the project workspace.
+
+
+
       if (attachments.length > 0 && task?.id) {
         try {
           await uploadAttachments.mutateAsync({
@@ -347,7 +336,7 @@ export function TaskCreateDialog() {
             files: attachments,
           });
         } catch (err) {
-          // Task is saved either way — surface a non-blocking warning.
+
           console.warn("attachment upload failed", err);
           showQuotaAwareErrorToast(
             t,
@@ -508,7 +497,7 @@ export function TaskCreateDialog() {
             className="hidden"
             onChange={(e) => {
               handleFilesChosen(e.target.files);
-              // Reset so re-picking the same file fires onChange.
+
               e.target.value = "";
             }}
           />

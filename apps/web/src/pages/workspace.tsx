@@ -92,30 +92,22 @@ import {
   stripTrailingSlash,
 } from "@/lib/workspace-paths";
 
-// Full-page explorer over the user's unified UserWorkspace. Tree is
-// react-arborist, lazy-loaded per directory via `expanded` + useQueries;
-// the right pane reuses the project FileViewer fed by useWorkspaceFile.
+
+
+
 
 interface ArboristNode {
-  id: string; // absolute path — guaranteed unique
-  name: string; // basename (== what the agent and user both see)
+  id: string;
+  name: string;
   type: "file" | "directory" | "symlink" | "sandboxDisk";
   size: number;
   mimeType: string | undefined;
-  children?: ArboristNode[]; // present only on directories
-  /** sandboxDisk only: has this disk ever been opened this session? */
+  children?: ArboristNode[];
+
   mounted?: boolean;
 }
 
-/**
- * Sandbox workbenches join the tree as external-disk root nodes under
- * a dedicated id namespace so every workspace handler (move, delete,
- * upload targeting, preview) can tell the two filesystems apart:
- *   sandbox://<key>            — the disk itself (container /workspace)
- *   sandbox://<key>/workspace… — a path inside the container
- * Nothing is fetched for a disk until its first expand ("mount") — an
- * unmounted row never touches (and never revives) the container.
- */
+
 const SBX = "sandbox://";
 
 function sandboxIdParts(id: string): { key: string; path: string } {
@@ -190,9 +182,9 @@ function preventUploadDragOver(e: React.DragEvent) {
 }
 
 function handleWorkspaceDownload(node: ArboristNode) {
-  // Anchor click triggers the browser's download dialog using the
-  // Content-Disposition: inline + filename header the bytes route
-  // serves. Open in new tab as a fallback if the click is blocked.
+
+
+
   const a = document.createElement("a");
   a.href = node.id.startsWith(SBX)
     ? sandboxBytesUrlFor(node.id)
@@ -205,8 +197,7 @@ function handleWorkspaceDownload(node: ArboristNode) {
   a.remove();
 }
 
-/** Unique directories an upload batch writes into: each target's
- *  parent chain from its dir up to (and including) the base dir. */
+
 function collectUploadDirs(baseDir: string, files: File[]): Set<string> {
   const dirs = new Set<string>([baseDir]);
   for (const f of files) {
@@ -241,13 +232,13 @@ function buildTree(
         mimeType: entry.mimeType,
       };
     }
-    // Unexpanded dirs get [] so arborist still shows the chevron.
+
     const children = expanded.has(entry.path)
       ? buildTree(entry.path, entriesByDir, expanded, projectNames)
       : [];
-    // Pinned project dirs are keyed by projectId (/projects/<id>) —
-    // render the project's display name instead of the raw UUID. The
-    // node id stays the real path, so every action still works.
+
+
+
     return {
       id: entry.path,
       name: workspaceEntryDisplayName(dir, entry, projectNames),
@@ -259,23 +250,22 @@ function buildTree(
   });
 }
 
-// Existing explorer state is intentionally kept together for now; this bugfix
-// only changes upload quota validation.
-// eslint-disable-next-line react-doctor/no-giant-component
+
+
 export default function WorkspacePage() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Selecting a directory toggles expansion; only files set this.
-  // `?path=` deep-links the file viewer from the agent transcript chip.
+
+
   const initialPath = (() => {
     const q = searchParams.get("path");
     return q && q.startsWith("/") ? q : null;
   })();
   const [selectedPath, setSelectedPath] = useState<string | null>(initialPath);
 
-  // Always includes ROOT; ancestors of a deep-linked path also pre-open.
+
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     const s = new Set<string>([ROOT]);
     if (initialPath) {
@@ -289,10 +279,9 @@ export default function WorkspacePage() {
     return s;
   });
 
-  // Consume `?path=` whenever it appears. This covers both first-load
-  // deep links and same-page markdown links rendered inside FileViewer.
-  // Deep-link sync updates independent tree, focus, and selection state.
-  // eslint-disable-next-line react-doctor/no-cascading-set-state
+
+
+
   useEffect(() => {
     const q = searchParams.get("path");
     if (q?.startsWith("/")) {
@@ -318,23 +307,23 @@ export default function WorkspacePage() {
   const [search, setSearch] = useState("");
   const [searchActive, setSearchActive] = useState(false);
 
-  // Drives where New Folder, Upload, and drop-from-OS land. Set
-  // explicitly on directory click; falls back to the open file's
-  // parent, then root. Independent of selectedPath so clicking a
-  // file doesn't move the upload target.
+
+
+
+
   const [focusedDir, setFocusedDir] = useState<string | null>(null);
   const uploadDir = useMemo(() => {
     if (focusedDir) return focusedDir;
     if (selectedPath) return dirOf(selectedPath);
     return ROOT;
   }, [focusedDir, selectedPath]);
-  // Prompts and toasts show the container path, not the sandbox:// id.
+
   const uploadDirLabel = uploadDir.startsWith(SBX)
     ? sandboxIdParts(uploadDir).path
     : uploadDir;
 
-  // `expanded` holds both workspace dirs and sandbox:// ids — split
-  // per backend, each side lazily fetching only its own open dirs.
+
+
   const expandedList = useMemo(
     () => Array.from(expanded).filter((id) => !id.startsWith(SBX)).sort(),
     [expanded],
@@ -365,10 +354,10 @@ export default function WorkspacePage() {
   });
   const { entriesById: sbxEntriesByDirId } = useSandboxDirEntries(sbxDirs);
 
-  // Memo deps key on each query's dataUpdatedAt timestamp — useQueries
-  // returns a fresh array on every render, so depending on `dirQueries`
-  // directly would rebuild this map (and re-sort the tree below) every
-  // render even when nothing changed.
+
+
+
+
   const dirQueriesKey = dirQueries.map((q) => q.dataUpdatedAt).join("|");
   const entriesByDir = useMemo(() => {
     const map = new Map<string, WorkspaceFileEntry[]>();
@@ -377,16 +366,15 @@ export default function WorkspacePage() {
       if (data) map.set(dir, data.entries);
     });
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react-doctor/exhaustive-deps
   }, [expandedList, dirQueriesKey]);
 
-  // No status polling here — the tree only needs the rows.
+
   const sandboxList = useSandboxList({ poll: false });
   const { data: projects = [] } = useProjects(true);
 
-  // Two memos so sandbox churn (list refetches, disk expands) never
-  // rebuilds the workspace tree recursion, and vice versa. The server
-  // returns rows most-recently-used first.
+
+
+
   const projectNames = useMemo(() => projectNameById(projects), [projects]);
   const wsTree = useMemo(
     () => buildTree(ROOT, entriesByDir, expanded, projectNames),
@@ -402,8 +390,8 @@ export default function WorkspacePage() {
           type: "sandboxDisk",
           size: 0,
           mimeType: undefined,
-          // "Mount" hint = this disk hasn't been opened (no listing
-          // cached) — expanding is the container-reviving touch.
+
+
           mounted: expanded.has(id) || sbxEntriesByDirId.has(id),
           children: expanded.has(id)
             ? buildSandboxTree(id, sbxEntriesByDirId, expanded)
@@ -489,7 +477,7 @@ export default function WorkspacePage() {
     if (src === dest) return;
     try {
       await mv.mutateAsync({ src, dest });
-      // Follow the file the user was viewing so the right pane doesn't 404.
+
       if (selectedPath === src) setSelectedPath(dest);
       if (focusedDir === src) setFocusedDir(dest);
     } catch (e) {
@@ -504,9 +492,9 @@ export default function WorkspacePage() {
 
   function handleUnmount(node: ArboristNode) {
     const { key } = sandboxIdParts(node.id);
-    // Collapse the disk and every expanded dir under it first, so the
-    // file-listing queries disable and stop reviving the container — then
-    // stop it (the server backs up + tears the container down).
+
+
+
     setExpanded((prev) => {
       const next = new Set(prev);
       for (const id of prev) {
@@ -515,9 +503,9 @@ export default function WorkspacePage() {
       return next;
     });
     if (selectedPath?.startsWith(node.id)) setSelectedPath(null);
-    // Clear focus too — else uploadDir still resolves to this sandbox's
-    // disk and the next New Folder/Upload would revive the container we
-    // just stopped.
+
+
+
     if (focusedDir?.startsWith(node.id)) setFocusedDir(null);
     const base = sandboxApiBase({ sandboxKey: key });
     void api
@@ -530,7 +518,7 @@ export default function WorkspacePage() {
   }
 
   function handleDelete(node: ArboristNode) {
-    if (node.id.startsWith(SBX)) return; // container files: read-only here
+    if (node.id.startsWith(SBX)) return;
     if (del.isPending) return;
     const isDir = node.type === "directory";
     const confirmMsg = isDir
@@ -542,8 +530,8 @@ export default function WorkspacePage() {
       {
         onSuccess: () => {
           if (selectedPath === node.id) setSelectedPath(null);
-          // If the deleted node was an open directory, drop it from
-          // the expanded set so we stop trying to fetch its children.
+
+
           if (isDir) {
             setExpanded((prev) => {
               if (!prev.has(node.id)) return prev;
@@ -569,8 +557,8 @@ export default function WorkspacePage() {
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
       uploadDir.startsWith(SBX)
-        ? // Container files carry no plan quota — waive the size check
-          // (keep file-count / path checks); server quota is the gate.
+        ?
+
           UNBOUNDED_UPLOAD_LIMITS
         : billingUsage.data
           ? planUploadLimits(billingUsage.data.quotas)
@@ -580,15 +568,15 @@ export default function WorkspacePage() {
       toast.error(formatWorkspaceUploadLimitViolation(violation));
       return;
     }
-    // Uploads run in the module-level upload manager (XHR; workspace
-    // writes serial, sandbox writes up to concurrency 3): they survive
-    // SPA navigation, and the global UploadProgress widget shows per-file
-    // progress. Toast strings are built HERE so i18n stays in React; the
-    // manager fires them when the batch settles — possibly after this
-    // page unmounted.
-    // Error path goes through the quota-aware toast: a quota failure
-    // (413 workspace_capacity_exceeded etc.) gets the upgrade action,
-    // anything else falls back to the plain message.
+
+
+
+
+
+
+
+
+
     const notify = (
       kind: "success" | "error",
       message: string,
@@ -599,8 +587,8 @@ export default function WorkspacePage() {
         : showQuotaAwareErrorToast(t, errorBody, message);
     const dirLabel = uploadDirLabel;
     if (uploadDir.startsWith(SBX)) {
-      // Container upload (overwrite semantics). Flat names only —
-      // nested folder uploads stay workspace-only.
+
+
       const { key, path: dir } = sandboxIdParts(uploadDir);
       const base = sandboxApiBase({ sandboxKey: key });
       enqueueUploadBatch({
@@ -634,10 +622,10 @@ export default function WorkspacePage() {
           name: rel,
         };
       }),
-      // Invalidate exactly the dirs this batch writes into (each
-      // target's ancestor chain down to uploadDir — folder drops
-      // create subdirectories) instead of refetching every expanded
-      // dir in the workspace.
+
+
+
+
       invalidateKeys: [
         ...[...collectUploadDirs(uploadDir, files)].map((dir) => [
           "workspace-files",
@@ -734,7 +722,7 @@ export default function WorkspacePage() {
 
   const globQuery = useWorkspaceGlob(search, { enabled: searchActive });
 
-  // Debounce: search fires 300ms after the last keystroke.
+
   useEffect(() => {
     if (search.length === 0) {
       setSearchActive(false);
@@ -745,16 +733,16 @@ export default function WorkspacePage() {
     return () => clearTimeout(handle);
   }, [search]);
 
-  // Preview data source forks on the selected id's namespace: the
-  // workspace endpoint 400s on sandbox:// ids and vice versa.
+
+
   const sbxSelected =
     selectedPath && selectedPath.startsWith(SBX)
       ? sandboxIdParts(selectedPath)
       : null;
-  // Size of the selected file, looked up from its directory listing —
-  // the ONE source every selection entry (tree click, ?path= deep
-  // link, search result) shares, so the oversize gate can't diverge
-  // per entry. Null until the parent dir's listing loads.
+
+
+
+
   const selectedSize = (() => {
     if (!selectedPath) return null;
     const siblings = sbxSelected
@@ -763,8 +751,8 @@ export default function WorkspacePage() {
     const targetPath = sbxSelected ? sbxSelected.path : selectedPath;
     return siblings?.find((e) => e.path === targetPath)?.size ?? null;
   })();
-  // Skip the text-content fetch when it can't be used: image/pdf
-  // stream from the bytes route, oversize files are download-only.
+
+
   const previewOversize =
     selectedSize != null && selectedSize > FILE_PREVIEW_MAX_BYTES;
   const previewWantsText =
@@ -789,9 +777,9 @@ export default function WorkspacePage() {
     qc.invalidateQueries({ queryKey: ["workspace-glob"] });
   }
 
-  // arborist reads `initialOpenState` once; we re-key the Tree on the
-  // open-count so newly-expanded dirs pick up their freshly-fetched
-  // children. Tradeoff: collapse/expand churns scroll position.
+
+
+
   const initialOpenState = useMemo(() => {
     const m: Record<string, boolean> = {};
     for (const dir of expanded) m[dir] = true;
@@ -871,8 +859,7 @@ export default function WorkspacePage() {
                 <Button type="button" variant="outline" size="sm" />
               }
             >
-              {/* Uploads run in the background manager — the button
-                  never locks; progress lives in the global widget. */}
+              {null}
               <UploadIcon className="mr-1.5 size-3.5" />
               {t("workspace.upload")}
               <ChevronDown className="ml-1 size-3" />
@@ -915,7 +902,7 @@ export default function WorkspacePage() {
               const list = e.target.files;
               if (!list) return;
               handleUpload(Array.from(list));
-              // Reset so picking the same file again still fires change.
+
               e.target.value = "";
             }}
           />
@@ -943,8 +930,8 @@ export default function WorkspacePage() {
               selectedPath={selectedPath}
               onSelect={(path) => {
                 setSelectedPath(path);
-                // Auto-expand ancestors so the result is visible in the
-                // tree the moment the user closes search.
+
+
                 setExpanded((prev) => {
                   const next = new Set(prev);
                   let cur = dirOf(path);
@@ -977,8 +964,8 @@ export default function WorkspacePage() {
               selectedPath={selectedPath}
               focusedDir={focusedDir}
               onToggleDir={(id) => {
-                // Sandbox dirs are valid upload/mkdir targets too —
-                // handleUpload/handleNewFolder fork on the id prefix.
+
+
                 setFocusedDir(id);
                 setExpanded((prev) => {
                   const next = new Set(prev);
@@ -999,8 +986,8 @@ export default function WorkspacePage() {
 
         <main className="min-w-0 flex-1">
           {selectedPath && sbxSelected ? (
-            // Container file: read-only preview — no delete, and
-            // markdown links can't resolve against workspace paths.
+
+
             <FileViewer
               path={sbxSelected.path}
               query={sbxFileQuery}
@@ -1045,8 +1032,7 @@ interface WorkspaceTreeProps {
   focusedDir: string | null;
   onToggleDir: (id: string) => void;
   onSelectFile: (path: string) => void;
-  /** Drag-drop and inline rename both funnel here. Returns a Promise
-   *  so the multi-drop case can await all moves via Promise.all. */
+
   onMove: (src: string, dest: string) => Promise<void> | void;
   onDelete: (node: ArboristNode) => void;
   onCopyPath: (node: ArboristNode) => void;
@@ -1094,8 +1080,8 @@ function WorkspaceTree({
         indent={14}
         openByDefault={false}
         disableMultiSelection
-        // Only directories can be toggled, so we don't need to inspect
-        // the node — just forward the id to our `expanded` mirror.
+
+
         onToggle={(id) => {
           onToggleDir(id);
         }}
@@ -1104,23 +1090,23 @@ function WorkspaceTree({
             onSelectFile(node.data.id);
           }
         }}
-        // Container paths are read-only from this page: no drag,
-        // rename, or drops into them.
+
+
         disableDrag={(data) => data.id.startsWith(SBX)}
         disableEdit={(data) => data.id.startsWith(SBX)}
         onRename={({ id, name }) => {
           const dest = `${stripTrailingSlash(dirOf(id))}/${name}`;
           if (dest !== id) onMove(id, dest);
         }}
-        // Drop into root → parentId is null; otherwise it's the new
-        // parent dir's absolute path. arborist's `index` (in-list
-        // order) doesn't apply to a filesystem, ignore.
+
+
+
         onMove={({ dragIds, parentId }) => {
           const parent = parentId == null ? "" : stripTrailingSlash(parentId);
-          // Multi-select drop: fire all moves in parallel. Each
-          // mutation's onSuccess invalidates surgically by parent dir,
-          // so concurrent calls don't duplicate fetches for the same
-          // destination.
+
+
+
+
           void Promise.all(
             dragIds.map((dragId) => {
               const basename = dragId.split("/").pop() ?? "";
@@ -1128,8 +1114,8 @@ function WorkspaceTree({
             }),
           );
         }}
-        // arborist doesn't catch "drop a node onto its own descendant"
-        // and the server-side error is confusing — reject upfront.
+
+
         disableDrop={({ parentNode, dragNodes }) =>
           parentNode.data.id.startsWith(SBX) ||
           dragNodes.some(
@@ -1260,8 +1246,7 @@ function WorkspaceRow({
             <Download className="h-3 w-3" />
           </RowButton>
         )}
-        {/* Container paths are read-only from this page — download is
-            the only action a sandbox row offers. */}
+        {null}
         {!isSandbox && (
           <>
             <RowButton

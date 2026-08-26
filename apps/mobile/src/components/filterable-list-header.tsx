@@ -614,8 +614,8 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       }),
   }));
 
-  // One entry per sheet kind — adding a sheet is a single addition here
-  // instead of splicing three parallel ternary chains.
+
+
   const sheetConfigs: Record<
     SheetKind,
     { title: string; rows: SelectActionRow[]; action: SheetAction | null }

@@ -21,9 +21,9 @@ import {
   WipeUserDataButton,
 } from "./backoffice";
 
-// Live-ish DO state while an admin has the page open: alarms, reminder
-// queues, and row counts move as the user's schedule fires. Each poll
-// also wakes up to 3 agent-run DOs, so keep the cadence modest.
+
+
+
 const DO_STATUS_REFRESH_MS = 10_000;
 
 export default function BackofficeUserPage() {

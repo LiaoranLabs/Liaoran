@@ -82,9 +82,9 @@ function BillingContent({
   const cancellationPending =
     usage.billing.subscription?.cancelAtPeriodEnd === true;
   const [plansOpen, setPlansOpen] = useState(false);
-  // Expand the catalog when the upgrade dialog requested it (one-shot,
-  // consumed here). Works whether we land fresh or are already mounted —
-  // the store flag flip re-renders this component.
+
+
+
   const billingPlansRequested = useUiStore((s) => s.billingPlansRequested);
   const consumeBillingPlans = useUiStore((s) => s.consumeBillingPlans);
   useEffect(() => {

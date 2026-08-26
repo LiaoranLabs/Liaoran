@@ -114,9 +114,7 @@ async function isCurrentAccessSession(
   );
 }
 
-/** True when this install holds a live remote push claim. Remote push
- * owns reminders then; local scheduling (local-task-reminders.ts) is
- * the fallback channel for devices that cannot receive FCM. */
+
 export async function hasActivePushRegistration(): Promise<boolean> {
   return (await readStoredPushRegistration()) !== null;
 }
@@ -220,9 +218,9 @@ async function persistPushTokenClaim(params: {
     LAST_PUSH_TOKEN_KEY,
     JSON.stringify(registration),
   );
-  // SecureStore writes are asynchronous and are not part of the API request
-  // gate. If an account transition began during the write, remove only the
-  // marker this invocation just wrote.
+
+
+
   if (!(await isCurrentAccessSession(params.owner))) {
     await deleteStoredPushRegistrationIfCurrent(registration);
     return false;
@@ -238,10 +236,10 @@ async function transferStoredPushRegistration(
     const stored = await readStoredPushRegistration();
     if (!stored || stored.userId === owner.userId) return true;
 
-    // A previous account's revoke may have failed because its credential was
-    // expired or the network disappeared. Claim the already persisted Expo
-    // token/device under the verified current account before prompting for
-    // notification permission or asking Expo for a fresh token.
+
+
+
+
     const claim = await requestPushTokenClaim({
       token: stored.token,
       deviceId: stored.deviceId,
@@ -264,8 +262,8 @@ async function claimStoredPushRegistrationForOwner(
     if (transferred) clearPushRegistrationRetry();
     else schedulePushRegistrationRetry();
   } catch {
-    // The mismatched durable marker remains a retry record. Keep attempting the
-    // ownership handoff even if permission is denied or Expo lookup later fails.
+
+
     schedulePushRegistrationRetry();
   }
 }
@@ -283,9 +281,9 @@ export async function claimStoredPushRegistrationForCurrentAccount(): Promise<
   await claimStoredPushRegistrationForOwner(owner);
 }
 
-// Every silent abort in this chain looked identical from the outside
-// ("cloud has no tokens") — tag each one so `adb logcat -s ReactNativeJS`
-// / the Xcode console names the failing step.
+
+
+
 function logPushRegistrationAbort(reason: string, detail?: unknown): void {
   console.warn(
     `[push-registration] aborted: ${reason}`,
@@ -317,10 +315,10 @@ async function prepareRemotePushTokenRegistration(
     return null;
   }
 
-  // Throws when FCM is unreachable: google-services.json missing from
-  // the build, or the device has no Google Play services (common on
-  // Chinese ROMs — those devices are served by the local reminder
-  // fallback instead and will never register a remote token).
+
+
+
+
   let token: string;
   try {
     token = (await notifications.getExpoPushTokenAsync({ projectId })).data;
@@ -341,13 +339,13 @@ async function commitRemotePushTokenRegistration(
   const { owner, token, appVersion } = prepared;
   if (!(await isCurrentAccessSession(owner))) return false;
   const deviceId = await getInstallationId();
-  // Permission prompts and Expo token lookup can outlive an account switch.
-  // Re-check immediately before entering the request gate; a transition that
-  // begins after this point aborts/drains the tracked request before changing
-  // the global bearer.
+
+
+
+
   if (!(await isCurrentAccessSession(owner))) return false;
   const claim = await requestPushTokenClaim({ token, deviceId, appVersion });
-  // Never let a completed A request overwrite B's local revocation marker.
+
   return persistPushTokenClaim({
     owner,
     token,
@@ -367,8 +365,8 @@ export async function registerRemotePushToken(): Promise<void> {
 
   await claimStoredPushRegistrationForOwner(owner);
 
-  // Permission prompts and Expo token discovery intentionally stay outside the
-  // lifecycle queue so an account transition never waits on user interaction.
+
+
   const prepared = await prepareRemotePushTokenRegistration(owner);
   if (!prepared) return;
   try {
@@ -378,7 +376,7 @@ export async function registerRemotePushToken(): Promise<void> {
     if (committed) clearPushRegistrationRetry();
     else schedulePushRegistrationRetry();
   } catch (error) {
-    // Covers the server claim call — callers swallow this rethrow.
+
     logPushRegistrationAbort("registering token with cloud failed", error);
     schedulePushRegistrationRetry();
     throw error;
@@ -404,9 +402,9 @@ async function revokeRemotePushTokenNow(client: HttpClient): Promise<void> {
       claimId: registration.claimId,
     },
   );
-  // Retain the marker on failure so an account transition cannot silently
-  // strand this device token in the previous user's database. An exact compare
-  // also prevents a delayed A response from deleting B's newer claim marker.
+
+
+
   await deleteStoredPushRegistrationIfCurrent(registration);
 }
 
@@ -428,13 +426,13 @@ export async function revokePushTokenBeforeAccountSwitch(
       if (!registration) return;
       const nextUserId = accessSessionIdentity(nextAccessToken)?.userId ?? null;
       if (!nextUserId || nextUserId === registration.userId) return;
-      // The server atomically transfers an installation to the owner of the next
-      // successful registration. This pre-switch delete reduces the handoff
-      // window, but missing/expired A credentials or a network failure must not
-      // permanently prevent B from signing in.
+
+
+
+
       await revokeRemotePushTokenNow(client);
     } catch {
-      // Keep the stored marker for retry/owner transfer on registration.
+
     }
   });
 }

@@ -18,9 +18,7 @@ export function getDeviceLocale(): Locale {
   }
 }
 
-/** Authoritative locale read outside React. The synchronous snapshot makes a
- * just-selected locale visible immediately; awaiting the queue prevents a
- * direct storage read from racing an older pending write. */
+
 export async function getStoredLocalePreference(): Promise<Locale> {
   if (localeSnapshot) return localeSnapshot;
   await localeStorageWriteQueue;
@@ -28,8 +26,8 @@ export async function getStoredLocalePreference(): Promise<Locale> {
   const stored = await SecureStore.getItemAsync(LOCALE_STORAGE_KEY).catch(
     () => null,
   );
-  // An explicit selection may have landed while the async read was in
-  // flight. Its synchronous snapshot is newer and must not be overwritten.
+
+
   if (localeSnapshot) return localeSnapshot;
   localeSnapshot = stored && isLocale(stored) ? stored : getDeviceLocale();
   return localeSnapshot;

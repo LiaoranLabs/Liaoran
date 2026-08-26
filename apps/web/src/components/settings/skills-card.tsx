@@ -42,8 +42,8 @@ export function SkillsCard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
   const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
-  // Skills are a paid feature — prompt to upgrade instead of opening the
-  // file picker.
+
+
   const skillsBlocked = billingUsage.data?.features.skills === false;
   const pickOrUpgrade = (open: () => void) => {
     if (skillsBlocked) {

@@ -47,13 +47,13 @@ export function isMobileUserAgent(
   return !!userAgent && MOBILE_USER_AGENT.test(userAgent);
 }
 
-// Mobile browsers complete OAuth against the auth origin, but the
-// callbackURL points STRAIGHT at the m-origin callback route: the
-// cloud's session-append hook trusts it and attaches ?token&userId,
-// and the RNW app stores them in its own origin's storage — token
-// storage is per-origin, so any handoff that drops the query strands
-// the user. (The apex /auth/callback forwarder stays server-side as a
-// transitional net for flows started before this deploy.)
+
+
+
+
+
+
+
 export function getSocialAuthCallbackURL(
   state: unknown,
   userAgent: string,
@@ -81,8 +81,8 @@ export function getMobileWebAuthCallbackFallbackURL({
   if (pathname !== "/auth/callback" && pathname !== "/auth/callback/") {
     return null;
   }
-  // Preserve ?token&userId — the m-origin callback route consumes them;
-  // dropping the query strands the RNW app without credentials.
+
+
   return isMobileUserAgent(userAgent)
     ? `${MOBILE_WEB_CALLBACK_URL}${search}`
     : null;

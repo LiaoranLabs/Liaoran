@@ -72,7 +72,7 @@ const STATUS_BADGES: Record<string, StatusBadge> = {
     animate: false,
   },
   failed: { Icon: XCircle, classes: TONE_CLASSES.danger, label: "Failed", animate: false },
-  // Deliberate user cancel — neutral, never the failure red.
+
   stopped: {
     Icon: XCircle,
     classes: TONE_CLASSES.neutral,
@@ -81,8 +81,8 @@ const STATUS_BADGES: Record<string, StatusBadge> = {
   },
 };
 
-// readyState: 0=CONNECTING, 1=OPEN, 2=CLOSING, 3=CLOSED. 1 renders no
-// chip — only off-OPEN states need surfacing.
+
+
 const WS_LABELS: Record<number, { classes: TokenClassNames; text: string }> = {
   0: { classes: TONE_CLASSES.warning, text: "connecting…" },
   2: { classes: TONE_CLASSES.warning, text: "closing…" },
@@ -139,8 +139,8 @@ function AgentTerminal({
   const wsLabel = chat.readyState === 1 ? null : WS_LABELS[chat.readyState];
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
-  // Drop the cache when switching runs so its keys never outlive a
-  // terminal session.
+
+
   useEffect(() => {
     stampCacheRef.current = new Map();
   }, [agentTaskId]);
@@ -200,9 +200,9 @@ function AgentTerminal({
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 32);
     return () => clearTimeout(t);
-    // Depend on parts (not just .length) so the feed keeps following a
-    // streaming reply that grows the last part's text without adding
-    // new parts.
+
+
+
   }, [parts, isStreaming]);
 
   function handleSend() {
@@ -224,8 +224,8 @@ function AgentTerminal({
   }
 
   const badge = row?.status ? STATUS_BADGES[row.status] : undefined;
-  // "discussion" (waiting for the user's reply) stays closable too —
-  // Cancel concludes the parked run as "completed" server-side.
+
+
   const canStop =
     row?.status === "running" || row?.status === "pending" || isWaitingReply;
 

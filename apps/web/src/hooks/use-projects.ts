@@ -9,7 +9,7 @@ import {
 import { localFirstClient } from "@/lib/local-first";
 import { useLocalMutation } from "@/lib/local-mutation";
 
-// Reads come from shared (cross-platform with mobile).
+
 export { useProjects, useProject } from "@liaoran/shared/hooks/use-projects";
 
 interface CreateProjectData {
@@ -20,8 +20,8 @@ interface CreateProjectData {
 
 type CreatedProject = Project & { pmAgentId: string | null };
 
-// Real `isPending` state — server allocates the project id, so no optimistic
-// insert. Callers gate submit buttons on it.
+
+
 export const useCreateProject = () =>
   useLocalMutation<CreateProjectData, CreatedProject>({
     run: async (data) => {

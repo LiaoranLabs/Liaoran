@@ -39,8 +39,7 @@ export interface LocalFirstSyncRuntimeDeps {
   db: LocalDb;
   now?: () => number;
   random?: () => number;
-  /** Coalescing window for local-edit pushes (see LOCAL_PUSH_DELAY_MS).
-   * Tests pass 0 for immediate pushes. */
+
   localPushDelayMs?: number;
 }
 
@@ -49,12 +48,12 @@ type SyncStatusUpdate = Partial<Omit<SyncStatusSnapshot, "failedOps">>;
 const MAX_PUSH_CHANGES = 10_000;
 const MAX_PUSH_BODY_BYTES = 1_000_000;
 const REQUEST_TIMEOUT_MS = 30_000;
-// Local edits land in sync_ops immediately but push on a short delay:
-// the outbox keeps one latest-state row per entity key, so every edit
-// inside the window merges into a single push instead of one request
-// per keystroke/toggle. The window is fixed from the FIRST unpushed
-// edit (not reset per edit) so continuous editing can't starve the
-// push. Pokes, manual drains, and retries still push immediately.
+
+
+
+
+
+
 const LOCAL_PUSH_DELAY_MS = 1_500;
 const INITIAL_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
@@ -116,8 +115,7 @@ export function createLocalFirstSyncRuntime({
     localPushTimer = null;
   };
 
-  /** Trailing-edge coalesced push for local edits. The first edit arms
-   * the timer; edits that follow ride the same window. */
+
   const scheduleLocalPush = (): void => {
     if (!started || status.getSnapshot().upgradeRequired) return;
     if (localPushDelayMs <= 0) {
@@ -205,8 +203,8 @@ export function createLocalFirstSyncRuntime({
         }),
       ]);
     } catch (error) {
-      // Error responses, especially 426, must obey the same account/runtime
-      // epoch guard as successful responses before they can pause sync.
+
+
       assertCurrentResponse(epoch, token);
       throw error;
     } finally {
@@ -264,17 +262,17 @@ export function createLocalFirstSyncRuntime({
       pending.map(capturePending),
       response.isCurrent,
     );
-    // A stale response means another serialized local operation won the
-    // race. That operation is responsible for scheduling reconciliation.
-    // Retrying here can spin forever when the persisted queue and the
-    // in-memory snapshot disagree.
+
+
+
+
     if (settled === "stale") {
       const currentByKey = new Map(
         db.getPendingChanges().map((row) => [row.syncKey, row]),
       );
-      // A newer value for one of the captured keys is concrete progress, so
-      // drain it even when the caller wrote the LocalDb directly. An unchanged
-      // capture is a persistent stale condition and must stop here.
+
+
+
       const capturedStateChanged = pending.some((captured) => {
         const current = currentByKey.get(captured.syncKey);
         return (
@@ -294,9 +292,9 @@ export function createLocalFirstSyncRuntime({
   const oldestPushPrefix = (): PendingEntityChange[] => {
     const candidates = db.getPendingChanges();
     const prefix: PendingEntityChange[] = [];
-    // The JSON body grows additively (envelope + changes + comma separators),
-    // so the size cap uses a running sum instead of re-encoding the whole
-    // accumulated prefix for every recordedAt group.
+
+
+
     const envelopeBytes = textEncoder.encode(
       JSON.stringify({ schemaVersion: db.getSchemaVersion(), changes: [] }),
     ).byteLength;
@@ -353,9 +351,9 @@ export function createLocalFirstSyncRuntime({
     ) {
       const since = db.getBootstrapWatermark() ?? 0;
       const stagedGeneration = db.getBootstrapGeneration();
-      // A pre-generation client may have committed staged pages without a
-      // lineage marker. Those rows cannot safely be continued against any
-      // server generation, so discard them before issuing another page GET.
+
+
+
       if (since > 0 && stagedGeneration === null) {
         const restarted = await db.restartBootstrap({
           expectedWatermark: since,
@@ -394,9 +392,9 @@ export function createLocalFirstSyncRuntime({
           rerunRequested ||= await reloadStaleLocalState();
           return;
         }
-        // A future staging watermark legitimately restarts from zero. A server
-        // that also rejects zero cannot make progress and must enter backoff
-        // instead of creating a tight request loop.
+
+
+
         if (since === 0) {
           throw new Error("Pull requested bootstrap restart at zero");
         }
@@ -464,20 +462,20 @@ export function createLocalFirstSyncRuntime({
         changes: body.changes,
         isCurrent: response.isCurrent,
       });
-      // Do not self-schedule a stale page. Concurrent local work already
-      // schedules its own pass; a persistent stale condition must not become
-      // an unbounded same-watermark GET loop.
+
+
+
       if (applied === "stale") {
         rerunRequested ||= await reloadStaleLocalState();
         return;
       }
-      // The store has performed its transactional consistency guards, but an
-      // empty terminal page changed no durable or observable local state.
+
+
       if (applied === "unchanged") return;
       emitRefetch();
-      // Even a non-empty page at head needs one more GET. The server may
-      // materialize another bounded baseline batch between Pull requests; only
-      // an empty page at the same since value confirms completion.
+
+
+
       if (body.nextSince === since) {
         throw new Error("Pull page did not advance toward head");
       }
@@ -553,8 +551,8 @@ export function createLocalFirstSyncRuntime({
         );
         throw error;
       }
-      // A fully suppressed no-op write (identical to replica state) changed
-      // nothing observable: no refetch, no push window.
+
+
       if (pending.length > 0) {
         updateStatus({ pendingCount: db.getPendingChanges().length });
         emitRefetch();
@@ -563,16 +561,16 @@ export function createLocalFirstSyncRuntime({
       return pending.map((row) => row.change);
     },
     requestDrain() {
-      // Manual drains flush the coalescing window immediately.
+
       clearLocalPushTimer();
       void requestReconciliation();
     },
     drain: requestReconciliation,
     reconcile(options) {
-      // A converged client may skip the Pull only when the poke proves both
-      // the head AND the sync_ops generation match its local replica. A head
-      // without a generation cannot identify a reset lineage, so it always
-      // Pulls; every WS reconnect greeting would otherwise be a blind GET.
+
+
+
+
       if (
         options?.remoteHead !== undefined &&
         options.generation !== undefined &&
@@ -595,9 +593,9 @@ export function createLocalFirstSyncRuntime({
       try {
         await db.restore();
       } catch (error) {
-        // A runtime whose replica never opened must not stay marked as
-        // running: pokes and retries would otherwise drive an endless
-        // pull-and-fail loop against a database that cannot open.
+
+
+
         started = false;
         throw error;
       }

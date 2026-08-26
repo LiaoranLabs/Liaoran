@@ -4,8 +4,7 @@ import { eq, lte } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 import type { UserDb } from "../lib/user-db";
 
-/** Canonical app locale selected by the user. This lives in UserData's
- * user_preferences table, never in the control DB. */
+
 export const USER_LANGUAGE_PREFERENCE_KEY = "user:locale";
 
 export type UserLanguagePreference = {
@@ -64,9 +63,9 @@ export async function setUserLanguagePreference(
   await insert.onConflictDoUpdate({
     target: schema.userPreferences.key,
     set: { value: locale, updatedAt },
-    // An earlier request may finish after a later explicit selection. The
-    // server-observed timestamp keeps that delayed write from rolling back
-    // the newer account preference.
+
+
+
     setWhere: lte(schema.userPreferences.updatedAt, updatedAt),
   });
 }

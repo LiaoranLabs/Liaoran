@@ -22,10 +22,10 @@ export const TASK_SORT_OPTIONS: Array<{
   { key: "title", labelKey: "task.sort.title" },
 ];
 
-// Structural (not Pick<Task,...>) so raw DB rows sort too: status/
-// priority/energy widen to string (the rank lookups treat unknown
-// values as unranked) and date fields accept the ISO strings
-// timeValue() already parses.
+
+
+
+
 type TaskSortFields = {
   id: string;
   title: string;

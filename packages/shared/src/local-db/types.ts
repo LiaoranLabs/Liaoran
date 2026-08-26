@@ -85,7 +85,7 @@ export interface LocalDb {
   flush(): Promise<void>;
   clear(): Promise<void>;
   close(): Promise<void>;
-  /** Close the adapter and forget only the in-memory replica projection. */
+
   unload(): Promise<void>;
 
   getWatermark(): number;

@@ -10,10 +10,10 @@ import {
   type ApiRequestPauseLease,
 } from "./request-gate";
 
-// baseUrl includes /api so callers use root-relative paths
-// (`/tasks`, `/users/me`) matching apps/web's convention and the
-// shared HTTP client. The cloud's worker mounts every non-system
-// route under /api.
+
+
+
+
 function createRawApi(
   signal: AbortSignal,
   refreshOnUnauthorized: boolean,
@@ -29,15 +29,15 @@ function createRawApi(
       return {
         ...init,
         headers: {
-          // Better-Auth's CSRF middleware on /sign-in/email and
-          // /sign-up/email validates Origin against trustedOrigins as
-          // soon as the request carries a cookie. RN's NSURLSession
-          // shares its cookie jar across runs, so a stale auth cookie
-          // from a prior session is enough to force-validate, and the
-          // request would otherwise arrive with no Origin → 403.
-          // `liaoran://` is whitelisted in trustedOrigins (added for
-          // the OAuth deep-link), so claiming it here satisfies the
-          // check without weakening web's protections.
+
+
+
+
+
+
+
+
+
           Origin: "liaoran://",
           ...init.headers,
           "x-liaoran-locale": locale,
@@ -90,8 +90,8 @@ function wrapApi(
 
 export const api: HttpClient = wrapApi(runApiRequest, true);
 
-// Ownership-sensitive one-shot operations should fail on 401 instead of
-// refreshing through whatever session happens to be persisted at that moment.
+
+
 export const apiWithoutAuthRefresh: HttpClient = wrapApi(runApiRequest, false);
 
 export function apiForAuthTransition(lease: ApiRequestPauseLease): HttpClient {

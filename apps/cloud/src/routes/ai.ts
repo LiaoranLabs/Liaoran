@@ -1,13 +1,4 @@
-/**
- * /api/ai/* — Settings, providers, models, tools, OAuth.
- *
- * Provider/model selection and credentials are deployment-controlled through
- * AI_PROVIDER. UserData provider settings are not a runtime input:
- *   - GET /provider-settings: {} (legacy read shape, no server secrets)
- *   - PUT/DELETE /provider-settings/:provider: 403
- *   - POST /test-model: { ok, response? } | { ok:false, error }
- *   - GET /providers/:provider/models: ProviderModel[] (200) or { error } (500)
- */
+
 import { generateText } from "ai";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
@@ -38,7 +29,7 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
   code: "provider_config_managed",
 } as const;
 
-// --- Providers + models ---------------------------------------------
+
 
 aiRouter.get("/providers/:provider/models", (c) =>
   withAuthedUserDb(c, async (_user, _db) => {
@@ -59,7 +50,7 @@ aiRouter.get("/providers/:provider/models", (c) =>
 );
 
 
-// --- Test the server-selected model with a minimal LLM call --------
+
 
 aiRouter.post("/test-model", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -162,7 +153,7 @@ aiRouter.post("/test-model", (c) =>
   }),
 );
 
-// --- MCP servers -----------------------------------------------------
+
 
 aiRouter.get("/mcp-servers", (c) =>
   withAuthedUserDb(c, async (user, _db) => {
@@ -249,7 +240,7 @@ aiRouter.delete("/mcp-servers/:id", (c) =>
   }),
 );
 
-// --- Provider settings ----------------------------------------------
+
 
 aiRouter.get("/provider-settings", (c) =>
   withAuthedUserDb(c, async (_user, _db) => {
@@ -268,10 +259,3 @@ aiRouter.delete("/provider-settings/:provider", (c) =>
     return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
   }),
 );
-
-// OAuth providers (openai-codex, github-copilot) are intentionally not
-// supported in cloud. The flow needs a localhost callback server (port
-// 1455) which Workers can't bind, and the Codex API endpoint
-// (chatgpt.com/backend-api) blocks workerd's TLS fingerprint regardless
-// of valid credentials. They remain in the shared schema only for legacy
-// data compatibility.

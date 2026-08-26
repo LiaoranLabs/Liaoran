@@ -45,13 +45,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dro
 import { InlineMarkdown } from "./ui/inline-markdown";
 import { TaskStatusMenuItems } from "./task/status-menu";
 
-/**
- * Surface the row is rendered in. "to-review" remaps Enter to ack
- * Liaoran changes (without opening detail) and binds E to open
- * detail for editing — per /plan-design-review's review-queue
- * keyboard contract. Other surfaces keep the legacy
- * Enter/Space → open-detail behavior.
- */
+
 export type TaskItemSurface = "default" | "to-review";
 
 const AGENT_PILL_BASE =
@@ -96,21 +90,21 @@ export function TaskItem({
   const { t, locale } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
-  // Optimistic-override stamps. See stores/task-overrides.ts. We
-  // patch BEFORE the mutation so the list re-renders instantly even
-  // if the local-db selector propagation feels network-bound.
+
+
+
   const setPatch = useTaskOverridesStore((s) => s.setPatch);
   const setDeleted = useTaskOverridesStore((s) => s.setDeleted);
   const clearOverride = useTaskOverridesStore((s) => s.clear);
-  // Merge the override into the visible task so the row itself
-  // (checkbox, status pill, etc.) reads the patched state.
+
+
   const ownOverride = useTaskOverridesStore((s) => s.overrides.get(task.id));
   const effectiveTask = ownOverride?.patch
     ? ({ ...task, ...ownOverride.patch } as Task)
     : task;
-  // Stamp the override BEFORE firing the mutation so any filter list
-  // re-renders instantly with the patched state, then clear it on
-  // success/error so the live data takes over.
+
+
+
   const optimisticPatch = (patch: Partial<Task>) => {
     setPatch(task.id, patch);
     const settle = () => clearOverride(task.id);
@@ -119,8 +113,8 @@ export function TaskItem({
       { onSuccess: settle, onError: settle },
     );
   };
-  // Past this point, use `effectiveTask` instead of `task` for any
-  // status-derived flag the row reads (isDone / isArchived etc).
+
+
   task = effectiveTask;
   const rowRef = useRef<HTMLDivElement>(null);
   const ackLiaoran = useAckAgentReview();
@@ -145,10 +139,10 @@ export function TaskItem({
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const activeAgentRun = activeAgentTaskIds?.get(task.id) ?? null;
   const activeAgentTaskId = activeAgentRun?.id ?? null;
-  // Runs that need the USER to act get distinct pills instead of the
-  // busy spinner (pending/running both read as "the agent is on it"):
-  // "discussion" waits on a chat reply, "awaiting_approval" waits on an
-  // approval decision.
+
+
+
+
   const agentPill = activeAgentRun ? listAgentRunPill(activeAgentRun.status) : null;
   const project = task.projectId
     ? projects.find((p) => p.id === task.projectId)
@@ -164,17 +158,17 @@ export function TaskItem({
     : null;
   const displayDate = task.dueDate ?? null;
   const dueLabel = formatDueDate(displayDate, { locale });
-  // Once a task is closed there's nothing to be late for — drop the
-  // overdue/today tone so finished rows do not keep screaming at the user.
+
+
   const dueTone =
     isDone || isArchived ? "text-muted-foreground" : dueDateTone(displayDate);
   const recurrence = task.recurrence;
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
-  // One wrapping meta line under the title, fields in the fixed order
-  // shared across task surfaces: due time, contexts, labels, priority,
-  // energy, project/section, assignee.
+
+
+
   const hasMetadataLine =
     !!dueLabel ||
     !!recurrenceLabel ||
@@ -208,9 +202,9 @@ export function TaskItem({
       tabIndex={0}
       onClick={() => openTaskDetail(task.id)}
       onKeyDown={(e) => {
-        // Liaoran-review surface remaps Enter (ack only) and E (open
-        // detail). Falls through to legacy Enter/Space → open-detail
-        // for rows with no Liaoran activity, or surfaces other than to-review.
+
+
+
         if (
           surface === "to-review" &&
           task.agentLastRunId &&
@@ -269,8 +263,7 @@ export function TaskItem({
         />
       </button>
       <div className="flex-1 min-w-0 text-left">
-        {/* Status pill flows inline with the title (mobile-row layout):
-            wrapped title lines take the full width. */}
+        {null}
         <div className="min-w-0 break-words text-sm">
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -419,7 +412,7 @@ export function TaskItem({
         onClick={(e) => {
           stop(e);
           if (isArchived) {
-            // Tombstone the row so it leaves every list instantly.
+
             setDeleted(task.id);
             const settle = () => clearOverride(task.id);
             del.mutate(task.id, { onSuccess: settle, onError: settle });

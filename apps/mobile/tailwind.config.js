@@ -1,4 +1,4 @@
-/** @type {import('tailwindcss').Config} */
+
 module.exports = {
   content: ["./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   darkMode: "class",
@@ -6,8 +6,8 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // All colors read from variables injected by app/_layout.tsx via vars().
-        // Adding a new theme means adding the same variable contract in colors.ts.
+
+
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: {

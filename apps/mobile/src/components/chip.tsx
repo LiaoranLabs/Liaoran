@@ -7,24 +7,20 @@ import { Icon as UiIcon } from "./ui/icon";
 interface ChipProps {
   label: string;
   icon?: LucideIcon;
-  /** Colored dot prefix (e.g. for priority indicator). Mutually exclusive with `icon`. */
+
   dotColor?: string;
   dotClassName?: string;
-  /** Optional small numeric suffix rendered after the label, e.g. "Inbox · 3". */
+
   count?: number;
   active: boolean;
-  /** Optional semantic theme token classes for the selected state. */
+
   activeClasses?: TokenClassNames;
-  /** Compact variant: no icon padding, smaller text. Used for the
-   *  "fine-tune" row beneath presets so it sits visually quieter. */
+
   compact?: boolean;
   onPress: () => void;
 }
 
-/**
- * Linear-style ghost chip used across filter and capture surfaces.
- * Outlined when inactive, subtle primary tint when selected.
- */
+
 export function Chip({
   label,
   icon: Icon,

@@ -4,14 +4,9 @@ import {
   type AgentDisplayCandidate,
 } from "./display-name.ts";
 
-/**
- * The task activity feed: comments and run lifecycle events interleaved
- * chronologically. Events are derived from agent_tasks timestamps — no
- * extra storage; chat rows are conversations, not runs, and stay
- * hidden. Web and mobile render the same feed from this one builder.
- */
 
-/** Long threads collapse to this recent tail; one tap restores history. */
+
+
 export const TIMELINE_VISIBLE_TAIL = 10;
 
 export type ActivityTimelineEventKind = "started" | "completed" | "failed";
@@ -102,7 +97,7 @@ export function buildActivityTimeline<
   return items.sort((a, b) => a.ts - b.ts);
 }
 
-/** The most recently finished execution run, for "last run ✓/✗" lines. */
+
 export function lastFinishedRun<R extends ActivityRunRow>(
   runs: readonly R[],
 ): R | null {

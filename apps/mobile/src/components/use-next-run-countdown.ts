@@ -25,9 +25,7 @@ function dueDateTone(due: Date): string {
   }
 }
 
-/** Live relative time for a Liaoran-owned task's next wake-up.
- * It updates only as precisely as the rendered label can change and
- * refreshes immediately when the app returns from the background. */
+
 export function useNextRunCountdown(task: Task, enabled: boolean) {
   const { t, locale } = useI18n();
   const [tick, setTick] = useState(0);

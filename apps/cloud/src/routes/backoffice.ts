@@ -102,8 +102,8 @@ backofficeRouter.get(
   }),
 );
 
-// Backfill do_id for users created before the column existed. Idempotent;
-// call until { remaining: 0 }. Admin-only.
+
+
 backofficeRouter.post(
   "/user-dos/backfill",
   withBackofficeAdmin(async (c) => {
@@ -121,7 +121,7 @@ backofficeRouter.post(
   }),
 );
 
-// Debug: inspect one DO by its raw hex id (works for orphans too). Admin-only.
+
 backofficeRouter.get(
   "/user-dos/:doId/status",
   withBackofficeAdmin(async (c) => {
@@ -148,9 +148,9 @@ backofficeRouter.get(
   ),
 );
 
-// Wipe one live user's entire UserData DO: business rows, sync state, and
-// alarms. Admin-only and destructive — the store re-initializes empty on the
-// next request and every client replica re-bootstraps.
+
+
+
 backofficeRouter.post(
   "/users/:userId/wipe-data",
   withBackofficeAdmin(async (c) => {
@@ -185,14 +185,14 @@ backofficeRouter.post(
   }),
 );
 
-// Sandbox workbenches a user has created (registry rows: project
-// attribution, snapshot presence, last activity). Admin-only. The
-// registry lives in the user's DB now, so both routes are addressed
-// per user — there is no global sandbox listing, and a bare
-// sandboxKey (an opaque hash) can no longer be reverse-mapped to its
-// owner. Accepted tradeoff: ops holding only a key can destroy the
-// container DO directly by name; the registry row self-reaps via
-// the lazy GC.
+
+
+
+
+
+
+
+
 backofficeRouter.get(
   "/users/:userId/sandboxes",
   withBackofficeAdmin(async (c) => {
@@ -204,8 +204,8 @@ backofficeRouter.get(
   }),
 );
 
-// Full cleanup of one workbench: container + registry row + R2
-// snapshot objects. Admin-only and destructive (nothing restorable).
+
+
 backofficeRouter.delete(
   "/users/:userId/sandboxes/:sandboxKey",
   withBackofficeAdmin(async (c) => {

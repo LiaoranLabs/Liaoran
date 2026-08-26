@@ -4,12 +4,12 @@
     "main": "src/worker.ts",
     "compatibility_date": "2026-05-01",
     "compatibility_flags": ["nodejs_compat"],
-    // Without this, `wrangler deploy` does a destructive sync of the
-    // bindings namespace each release — anything not listed in this
-    // config (including secrets set via `wrangler secret put`) is
-    // wiped. `true` keeps out-of-config bindings, so prod secrets
-    // like `AI_PROVIDER`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`,
-    // `BETTER_AUTH_SECRET`, etc. survive deploys.
+
+
+
+
+
+
     "keep_vars": true,
     "vars": {
         "EMAIL_FROM": "noreply@liaoran.com",
@@ -75,32 +75,32 @@
         },
         "APPLE_APP_BUNDLE_IDENTIFIER": "com.liaoran.app",
         "APPLE_CLIENT_ID": "com.liaoran.web",
-        // Sandbox snapshot storage (createBackup presigned-URL path in
-        // prod; local dev passes `localBucket: true` instead). The SDK's
-        // presign path needs ALL of: this bucket name, the two R2 secrets
-        // (R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY), AND
-        // CLOUDFLARE_ACCOUNT_ID. The SDK also supports an R2-specific
-        // account-id override; this project uses the shared binding for
-        // both backups and our account-scoped Cloudflare API clients.
-        // Missing any one of them = every snapshot throws
-        // InvalidBackupConfigError, swallowed as "snapshot failed".
+
+
+
+
+
+
+
+
+
         "BACKUP_BUCKET_NAME": "liaoran-sandbox-backups",
         "CLOUDFLARE_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264",
-        // capnp RPC channel to the container: raw binary file streams
-        // (readFile encoding "none", writeFileStream) — the HTTP
-        // transport only offers SSE/base64 framing.
+
+
+
         "SANDBOX_TRANSPORT": "rpc"
-        // `AI_PROVIDER` is intentionally NOT listed here. It's the
-        // server-enforced provider/model/connection for every AI run —
-        // a JSON string of the form
-        //   {"provider":"…","model":"…","apiKey":"…","baseUrl":"…"}
-        // Set in dev via `.dev.vars`, in prod via `wrangler secret
-        // put AI_PROVIDER`. Listing it as a var (even empty) would
-        // overwrite the prod secret on every `wrangler deploy`,
-        // because vars and secrets share a namespace and vars win.
-        // The reader (`readAiProviderEnv`) uses an index access on
-        // `unknown`, so the binding doesn't need to appear in the
-        // generated worker-configuration.d.ts.
+
+
+
+
+
+
+
+
+
+
+
     },
     "ai": {
         "binding": "AI"
@@ -125,9 +125,9 @@
             }
         ]
     },
-    // Sandbox Task Workbench: one container per project workbench.
-    // `basic` because `lite` OOMs on npm install; max_instances caps
-    // account-wide concurrent containers.
+
+
+
     "containers": [
         {
             "class_name": "Sandbox",
@@ -136,9 +136,9 @@
             "max_instances": 5
         }
     ],
-    // Dynamic Workers for the execute_code tool (codemode). The
-    // runtime facet class is exported from src/worker.ts; facets ride
-    // the parent DO, so no durable_objects binding or migration entry.
+
+
+
     "worker_loaders": [
         {
             "binding": "LOADER"
@@ -172,25 +172,25 @@
             "binding": "liaoran_artifacts"
         },
         {
-            // Sandbox /workspace snapshots (squashfs via createBackup).
-            // The binding name BACKUP_BUCKET is REQUIRED by the SDK.
-            // Prod additionally needs `wrangler r2 bucket create
-            // liaoran-sandbox-backups`, the R2_ACCESS_KEY_ID /
-            // R2_SECRET_ACCESS_KEY secrets, the CLOUDFLARE_ACCOUNT_ID
-            // var (all three gate the presigned-URL path), and a
-            // 31-day lifecycle rule on backups/ as the orphan backstop
-            // (rolling delete in snapshot.ts is the primary cleanup).
+
+
+
+
+
+
+
+
             "bucket_name": "liaoran-sandbox-backups",
             "binding": "BACKUP_BUCKET"
         }
     ],
-    // Transactional email (verification codes) via Cloudflare Email
-    // Service's send_email binding. Once a sending domain is onboarded
-    // (Compute > Email Service > Email Sending > Onboard Domain, which
-    // auto-adds MX/SPF/DKIM/DMARC — the zone must use Cloudflare DNS),
-    // it delivers to ANY recipient (Workers Paid). Before onboarding it
-    // only reaches verified destination addresses. Prod: onboard the
-    // domain and set EMAIL_FROM to an address on it.
+
+
+
+
+
+
+
     "send_email": [
         {
             "name": "SEND_EMAIL"
@@ -202,9 +202,9 @@
         "not_found_handling": "single-page-application",
         "run_worker_first": true
     },
-    // Logs at 100% — sample down later if volume becomes a cost issue.
-    // Traces at 1% — invocation traces are a deeper diagnostic, not
-    // every-request signal, so a low sample rate is the prod default.
+
+
+
     "observability": {
         "enabled": true,
         "logs": {

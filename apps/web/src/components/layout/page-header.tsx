@@ -18,15 +18,15 @@ interface BreadcrumbItemModel {
 }
 
 interface PageHeaderProps {
-  /** Breadcrumb trail before the current page title */
+
   breadcrumbs?: BreadcrumbItemModel[];
-  /** Current page title — double-click to rename */
+
   title: string;
-  /** Called when title is renamed */
+
   onRename?: (newName: string) => void;
-  /** Label shown after the title (e.g. "Board", "Project") */
+
   badge?: string;
-  /** Extra content in the right area */
+
   actions?: ReactNode;
 }
 

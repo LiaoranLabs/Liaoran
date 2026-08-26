@@ -319,9 +319,9 @@ export async function processStripeWebhookEvent(input: {
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
-      // All three reconcile the same way — upsert the subscription row and
-      // recompute the entitlement. The event type alone drives the
-      // period-preservation decision inside processSubscriptionEvent.
+
+
+
       await processSubscriptionEvent({
         controlDb: input.controlDb,
         config: input.config,

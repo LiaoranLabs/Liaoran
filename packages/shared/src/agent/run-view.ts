@@ -1,23 +1,4 @@
-/**
- * Unified, platform-agnostic view-model for the agent terminal — the
- * single "what to show" layer that both web and mobile render, so the
- * two surfaces can't drift (they used to consume two different models:
- * buildTimeline's TimelineEntry on web, activity.ts's AgentActivityItem
- * on mobile).
- *
- * A run is a flat, positional list of typed parts. Each renderer maps
- * one part kind → one component. The grammar is deliberately small:
- *   message   — a user or agent chat bubble (agent bubbles come from
- *               task_comment; plain assistant text is NOT a bubble).
- *   reasoning — the model's thinking; collapsed, summarized, never mixed
- *               into prose (expanding it by default is a bug, per Zed).
- *   tool      — one tool call, carrying a status state-machine + a human
- *               one-liner (present-tense while running, past-tense done)
- *               + the raw args/result for on-demand depth.
- *   error     — a surfaced failure.
- *
- * Order is positional — never sorted by timestamp.
- */
+
 import type { UIMessage } from "ai";
 import { userBubbleDisplayText } from "./brief-display.ts";
 import { formatLocalTime } from "../util/date.ts";
@@ -26,14 +7,10 @@ import type { AgentStepLog, WorkspaceBinding } from "./timeline.ts";
 
 export type { WorkspaceBinding } from "./timeline.ts";
 
-/** The tool state-machine. `pending` = queued, not started; `running` =
- * dispatched, no result yet; `done`/`error` = terminal. Status drives
- * the glyph (spinner / check / ✗) and the label tense. */
+
 export type ToolStatus = "pending" | "running" | "done" | "error";
 
-/** One step of the run's live plan, maintained by the agent via the
- * `update_plan` tool. The latest update_plan call wins; the tool part
- * itself is elided from the feed and rendered as a pinned plan instead. */
+
 export type PlanItemStatus = "pending" | "in_progress" | "done";
 export interface PlanItem {
   label: string;
@@ -64,7 +41,7 @@ export type RunPart =
       kind: "message";
       key: string;
       role: "user" | "agent";
-      /** Present only for agent messages. */
+
       author?: string;
       text: string;
       timestamp: string;
@@ -80,12 +57,12 @@ export type RunPart =
       key: string;
       toolName: string;
       status: ToolStatus;
-      /** Past/neutral one-liner shown when terminal ("Updated task X"). */
+
       label: string;
-      /** Present-tense one-liner shown while running ("Updating task X…"). */
+
       activeForm: string;
       args: Record<string, unknown>;
-      /** Raw tool output text (or `ERROR: …`); undefined while running. */
+
       result?: string;
       workspaceBinding: WorkspaceBinding;
       timestamp: string;
@@ -99,24 +76,22 @@ export type RunPart =
 
 export interface RunView {
   parts: RunPart[];
-  /** The run's current plan (latest `update_plan`), or empty. Rendered
-   * pinned in the run header, not inline in the feed. */
+
   plan: PlanItem[];
 }
 
 export interface BuildRunViewOpts {
   agentName: string;
-  /** `task_comment` calls targeting a different task are dropped. */
+
   taskId: string | null;
-  /** Seed binding for tool parts before the first set_workspace result. */
+
   initialWorkspaceBinding: WorkspaceBinding;
 }
 
-/** Caller-supplied stamp cache so re-renders don't tick the displayed
- * clock forward on every stream chunk (see buildTimeline). */
+
 export type StampFn = (key: string) => string;
 
-// ── message-part shape (loose; the AI SDK types are wide) ──────────────
+
 interface RawPart {
   type: string;
   toolCallId?: string;
@@ -186,9 +161,7 @@ function parseSetWorkspaceResult(resultText: string): WorkspaceBinding | null {
   return null;
 }
 
-/** Leading imperative verb → present participle, so a running tool row
- * narrates itself ("Updating task X…"). Keyed off the verbs
- * formatCommand emits; anything unmapped falls back to the label + "…". */
+
 const ACTIVE_VERB: Record<string, string> = {
   Update: "Updating",
   Create: "Creating",
@@ -206,9 +179,7 @@ const ACTIVE_VERB: Record<string, string> = {
   rm: "Deleting",
 };
 
-/** Present-tense narration of a tool, shown while it's running. The
- * spinner already signals "in progress", so an unmapped verb degrading
- * to "<label>…" reads fine. */
+
 function toActiveForm(label: string): string {
   const match = label.match(/^([A-Za-z]+)(.*)$/);
   if (match) {
@@ -251,7 +222,7 @@ export function buildRunView(
         kind: "message",
         key: `user:${message.id}`,
         role: "user",
-        // Comment-triggered briefs display as just the user's comment.
+
         text: userBubbleDisplayText(text),
         timestamp: messageTs ?? stamp(`user:${message.id}`),
       });
@@ -278,10 +249,10 @@ export function buildRunView(
       }
 
       if (rawPart.type === "text") {
-        // Plain assistant prose is not a bubble in the terminal grammar;
-        // agent-authored chat surfaces via task_comment below. We drop
-        // bare assistant text (it's the model narrating tool use, which
-        // the tool rows already show).
+
+
+
+
         continue;
       }
 
@@ -308,7 +279,7 @@ export function buildRunView(
       }
 
       if (toolName === "update_plan") {
-        // Plan lives in the header, not the feed. Latest call wins.
+
         const next = coercePlan(args.plan);
         if (next) plan = next;
         continue;
@@ -348,8 +319,8 @@ export function buildRunView(
         timestamp: messageTs ?? stamp(`${baseKey}:call`),
       });
 
-      // Mutate *after* push so the set_workspace row renders with its
-      // pre-call binding while later rows see the new one.
+
+
       if (toolName === "set_workspace" && result) {
         const next = parseSetWorkspaceResult(result);
         if (next) currentBinding = next;
@@ -360,14 +331,14 @@ export function buildRunView(
   return { parts, plan };
 }
 
-/** Timestamp helper shared with the renderers. */
+
 export function formatRunTimestamp(timestamp: string): string {
   return formatLocalTime(new Date(timestamp), { seconds: true });
 }
 
-// ── run header ────────────────────────────────────────────────────────
-// The compact meta bar at the top of a run. Segment-building lives here
-// so web and mobile show the same thing; each renderer just joins them.
+
+
+
 
 const RUN_KIND_LABELS: Record<string, string> = {
   task: "Task run",
@@ -392,9 +363,7 @@ function formatDuration(ms: number): string {
   return `${hrs}h ${mins % 60}m`;
 }
 
-/** The " · "-joinable meta segments for the run header: run kind, start
- * time, duration (once finished), workspace. Empty when there's nothing
- * to say. */
+
 export function runHeaderSegments(input: RunHeaderInput): string[] {
   const segments: string[] = [];
   if (input.kind) segments.push(RUN_KIND_LABELS[input.kind] ?? input.kind);

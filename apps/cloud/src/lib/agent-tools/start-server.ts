@@ -1,18 +1,4 @@
-/**
- * start_server — launch a long-running server/watcher in the sandbox
- * container as a MANAGED BACKGROUND PROCESS and (optionally) wait until
- * its port is listening. This is the reliable counterpart to running a
- * dev server through `sandbox`: that tool streams a foreground command
- * and only returns when its stdio closes, so a server started there
- * blocks the run until its timeout. start_server returns immediately
- * with a process handle, then TCP-probes the port so the caller can
- * hand the port straight to `expose_preview` without racing an
- * un-booted server.
- *
- * Same gating story as `sandbox`: present only when the agent opted into the
- * sandbox and env.Sandbox exists; a `blockedReason` variant registers a
- * stub that explains itself instead of executing.
- */
+
 import { Type, type Static } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";

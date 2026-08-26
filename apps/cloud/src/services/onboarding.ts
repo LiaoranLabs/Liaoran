@@ -1,25 +1,4 @@
-/**
- * Onboarding task seeder.
- *
- * Runs at signup (provisionUser) so a brand-new account opens on two
- * real tasks — nothing here is demo data to clear later:
- *
- *   - A guide task whose checklist walks the core loop: brain-dump a
- *     few real captures, inspect Liaoran's recurring work loop, then
- *     confirm its changes in To review. Completing the checklist IS
- *     completing onboarding; the task is marked done like any other.
- *   - The work loop (triage new captures, protect the user's time, and
- *     do useful legwork): an ordinary hourly recurring task assigned
- *     to the default agent and active in Next. Its description is the
- *     editable rulebook. The first due is minutes out so the first run
- *     happens while the user is still looking; later runs advance to
- *     the next hourly occurrence.
- *
- * Content lives in the shared locale dictionaries (onboarding.task.*),
- * seeded in the signup request's preferred language. The user-facing
- * copy deliberately describes what Liaoran does — assigned tasks get
- * done, recurring tasks keep a schedule — without naming a role.
- */
+
 
 import {
   HOURLY_RECURRENCE,
@@ -50,12 +29,7 @@ const GUIDE_STEP_KEYS = [
 
 const DEFAULT_WORK_LOOP_RECURRENCE = HOURLY_RECURRENCE;
 
-/**
- * Seed the two onboarding tasks (guide + recurring work loop). Only a
- * never-used store gets them: any existing task row — soft-deleted
- * included — means this is not a fresh account, so a provision retry
- * or an admin re-provision never injects tasks into real data.
- */
+
 export async function seedOnboardingTasks(
   db: Db,
   locale: Locale,
@@ -74,13 +48,13 @@ export async function seedOnboardingTasks(
     throw new Error("Cannot seed onboarding without the default Liaoran agent");
   }
 
-  // Stable business IDs make concurrent sign-in retries converge on the
-  // same two rows. The empty-store check protects existing accounts;
-  // onConflictDoNothing below closes the race between that check and insert.
+
+
+
   const [guideId, dutyId, ...checklistIds] = await Promise.all([
     deriveStableEntityId("onboarding-guide", defaultAgent.id),
-    // The shared helper owns the seed — isQuietTaskAssistant's identity
-    // fallback matches this row by the same derivation.
+
+
     workLoopTaskId(defaultAgent.id),
     ...GUIDE_STEP_KEYS.map((_, index) =>
       deriveStableEntityId(
@@ -90,16 +64,16 @@ export async function seedOnboardingTasks(
       ),
     ),
   ]);
-  // The guide's step copy names the duty task; fill the placeholder
-  // from the same key the duty row uses so they cannot drift apart.
+
+
   const checklist = GUIDE_STEP_KEYS.map((key, index) => ({
     id: checklistIds[index]!,
     title: t(key).replaceAll("{dutyTitle}", dutyTitle),
     isCompleted: false,
   }));
 
-  // Stamp the guide one second newer so it sorts above wherever
-  // created-desc applies.
+
+
   const baseMs = Date.now();
   const guideCreatedAt = new Date(baseMs).toISOString();
   const dutyCreatedAt = new Date(baseMs - 1000).toISOString();

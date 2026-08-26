@@ -37,8 +37,8 @@ export function buildTaskAttachmentUploadTarget({
       projectId,
       path,
       storagePath,
-      // Workspace viewer deep link — the only format with a consumer.
-      // (`/projects/<id>?file=…` was dead: no page ever read `file`.)
+
+
       uri: `/workspace?path=${encodeURIComponent(storagePath)}`,
     };
   }

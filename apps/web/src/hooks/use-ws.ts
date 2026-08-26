@@ -7,14 +7,14 @@ import { resolveWsAuthDecision } from "@/lib/ws-auth";
 import { offlineRuntime } from "@/offline/runtime";
 
 let ws: WebSocket | null = null;
-// Broadcasts sent while the socket was down are gone forever — only a
-// RE-connect needs the catch-up refetch (the boot fetch covers the
-// first connect).
 
-// `agent.log` events are no longer broadcast over the UserData WS — the
-// terminal feed connects directly to LiaoranTaskAgent via useAgentChat.
-// Only app-wide events (task.updated, comment.created, agent.failed)
-// flow through here now.
+
+
+
+
+
+
+
 
 type WsSubscriber = (msg: WsServerMessage) => void;
 const subscribers = new Set<WsSubscriber>();
@@ -26,11 +26,11 @@ export function useWsSubscription(callback: WsSubscriber) {
   }, [callback]);
 }
 
-// The bell (["notifications"]) refetches on its own `notification.`
-// signal — every server-side notification write emits one — plus the
-// `agent.` lifecycle events whose run rows shadow into notifications.
-// task./comment. deliberately do NOT touch it: each of those used to
-// abort-and-restart a /notifications GET per event during agent runs.
+
+
+
+
+
 const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
   ["task.", ["tasks", "tasks-query"]],
   ["project.", ["projects"]],
@@ -60,8 +60,8 @@ export function invalidateByType(
     return;
   }
   if (type === "sandbox.status-changed") {
-    // Pushed by the server on the real running↔stopped transitions
-    // (revive-on-touch, stop). One event refreshes every status surface.
+
+
     queryClient.invalidateQueries({ queryKey: ["sandbox-list"] });
     queryClient.invalidateQueries({ queryKey: ["sandbox-status"] });
     return;
@@ -79,8 +79,8 @@ export function invalidateByType(
 
 function maybeToastAgentFailure(msg: WsServerMessage) {
   if (msg.type !== "agent.failed") return;
-  // Provider/model failures are deployment-managed. Surface the server's
-  // message without offering a client-side configuration action.
+
+
   toast.error(msg.error, {
     duration: 10000,
   });
@@ -95,7 +95,7 @@ function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQ
     });
   }
   for (const sub of subscribers) {
-    try { sub(msg); } catch { /* ignore subscriber errors */ }
+    try { sub(msg); } catch {null}
   }
   invalidateByType(msg.type, queryClient);
 }
@@ -131,8 +131,8 @@ export function useWsConnection() {
         ws = socket;
 
         socket.onopen = () => {
-          // UserData immediately sends a head-bearing sync.changed message;
-          // it performs catch-up without a blind Pull on every reconnect.
+
+
           offlineRuntime.notifyWsConnected();
         };
 
@@ -141,7 +141,7 @@ export function useWsConnection() {
             const msg = JSON.parse(evt.data) as WsServerMessage;
             handleMessage(msg, queryClient);
           } catch {
-            // Ignore invalid messages
+
           }
         };
 
@@ -167,10 +167,10 @@ export function useWsConnection() {
       active.current = false;
       clearTimeout(reconnectTimer.current);
       if (ws) {
-        // Detach onclose before closing: close() fires it asynchronously and
-        // the handler schedules a 2s reconnect, so without this an unmount
-        // (or a StrictMode remount) leaves an orphaned socket reconnecting
-        // after the component is gone.
+
+
+
+
         ws.onclose = null;
         ws.close();
         ws = null;

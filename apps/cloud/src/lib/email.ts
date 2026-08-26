@@ -1,21 +1,4 @@
-/**
- * Transactional email via Cloudflare Email Service's send_email binding
- * (SEND_EMAIL), using the structured send() API. Used by Better Auth's
- * email-verification codes (auth-server.ts). No external API/secret, no
- * MIME building.
- *
- * Recipients: once a sending domain is onboarded to Email Service
- * (Workers Paid), it delivers to ANY recipient — what open-signup OTP
- * needs. Before onboarding, only verified destination addresses reach.
- * See wrangler.jsonc.
- *
- * EMAIL_FROM is the sending address (on the onboarded domain) and
- * doubles as the "email configured" signal — the SEND_EMAIL binding
- * exists in every env, so EMAIL_FROM being unset is what keeps dev on
- * the fixed 000000 code with no send. When either is absent, send is a
- * logged no-op returning `false` rather than throwing — an auth flow
- * that can't email should degrade, not 500.
- */
+
 import { log } from "./log";
 
 export interface EmailEnv {
@@ -37,8 +20,7 @@ export function isEmailConfigured(env: EmailEnv): boolean {
   );
 }
 
-/** Parse "Name <addr@x>" (or a bare address) into the structured sender
- * the send() API expects. */
+
 function parseFrom(from: string): EmailAddress {
   const match = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
   if (match) return { name: match[1] || "Liaoran", email: match[2].trim() };

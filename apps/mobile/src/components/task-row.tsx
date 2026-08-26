@@ -93,23 +93,19 @@ import {
 interface TaskRowProps {
   task: Task;
   onPress?: () => void;
-  /** Swipe-right on a NON-done task — mark done. */
+
   onComplete?: () => void;
-  /** Swipe-right on an ALREADY-done task — move back to inbox. */
+
   onUncomplete?: () => void;
-  /** Swipe-left on an OPEN task — archive (status -> "archived"). */
+
   onArchive?: () => void;
-  /** Swipe-left on an ALREADY-archived task — delete permanently. */
+
   onDelete?: () => void;
   animateCompleteExit?: boolean;
   animateUncompleteExit?: boolean;
   animateArchiveExit?: boolean;
   animateDeleteExit?: boolean;
-  /**
-   * Long-press handler. Reorderable lists pass the drag trigger here so a
-   * long-press picks the row up. Swipe actions activate on a horizontal swipe
-   * and never need a long-press.
-   */
+
   onLongPress?: () => void;
 }
 
@@ -144,9 +140,9 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
-// Cross-platform mechanics live in text-metrics; only the calibration
-// values (measured on-device against text-lg/leading-6 and the 24px
-// pill) belong to this row.
+
+
+
 const INLINE_STATUS_PILL_STYLE = inlineTextBadgeStyle(5.5);
 const TITLE_LINE_STYLE = inlineBadgeLineStyle({
   iosPullUp: -8,
@@ -154,17 +150,17 @@ const TITLE_LINE_STYLE = inlineBadgeLineStyle({
 });
 
 const ACTION_PANE_WIDTH = 96;
-// Finger travel (> pane width) needed to fully open a swipe pane — reduces the
-// swipe gain so it feels deliberate.
+
+
 const SWIPE_OPEN_TRAVEL = 1.7 * ACTION_PANE_WIDTH;
-// Single source of truth for the swipe transfer function: the eased fraction of
-// the pane that is open for a given fraction `t` of SWIPE_OPEN_TRAVEL travelled.
-// Slow → fast (t⁴, via RN's Easing.poly). Everything else derives from this —
-// the row's interpolation table, the settle-open target (SWIPE_OPEN_TRAVEL, where
-// swipeGain reaches 1), and the (web) reveal width — so they can't desync.
+
+
+
+
+
 const swipeGain = Easing.poly(4);
 const SWIPE_EASE_SAMPLES = [0, 0.25, 0.5, 0.75, 0.875, 1];
-// Mirror a positive-side sample array to a full symmetric range.
+
 const mirrorSwipeRange = (side: number[]) => [
   ...side.slice(1).reverse().map((v) => -v),
   ...side,
@@ -186,8 +182,8 @@ type SwipeActionSide = "left" | "right";
 type SwipeActionRevealMode = "clipped" | "native";
 const TASK_ROW_SWIPE_ACTION_REVEAL_MODE: SwipeActionRevealMode =
   Platform.OS === "web" ? "clipped" : "native";
-// Swipe activates on horizontal movement on every platform, leaving a
-// long-press free to start a reorder drag on lists that pass `onLongPress`.
+
+
 const TASK_ROW_SWIPE_PAN_GESTURE_PROPS = {
   activeOffsetX: TASK_ROW_SWIPE_ACTIVE_OFFSET_X,
 };
@@ -215,9 +211,9 @@ function clearTaskRowSwipeArmedTaskId(taskId: string) {
   setTaskRowSwipeArmedTaskId(null);
 }
 
-// Per-row boolean subscription: the snapshot is "am I the armed row",
-// so arming/disarming only re-renders the row(s) whose answer flipped —
-// never the whole visible list.
+
+
+
 function useTaskRowSwipeArmed(taskId: string) {
   return useSyncExternalStore(
     subscribeTaskRowSwipeArmedTask,
@@ -226,12 +222,12 @@ function useTaskRowSwipeArmed(taskId: string) {
   );
 }
 
-// The single open swipe pane, published for a top-level overlay that dismisses
-// on any tap outside the exposed confirm strip (empty space, headers, other
-// rows — a row can't catch taps outside its own bounds). Published IMMEDIATELY
-// (rect null) so the full-bleed dismiss layer is up the instant a pane opens,
-// independent of measureInWindow; the confirm strip's window rect fills in once
-// measured. `rect` is the exposed strip; everything else dismisses.
+
+
+
+
+
+
 interface ActiveSwipeReveal {
   taskId: string;
   rect: { x: number; y: number; width: number; height: number } | null;
@@ -269,14 +265,7 @@ function useActiveSwipeReveal() {
   );
 }
 
-/**
- * Top-level overlay for an open swipe pane. Mount ONCE near the app root (over
- * the navigator, in window space) so its coordinates line up with the row's
- * `measureInWindow`. While a pane is open it renders a full-screen catcher that
- * dismisses on touch-down, and — layered above it — a confirm hit-target on the
- * exposed strip. So a tap on the strip confirms; a tap/touch on anything else
- * dismisses. Renders nothing when no pane is open.
- */
+
 
 export function TaskSwipeRevealOverlay() {
   const reveal = useActiveSwipeReveal();
@@ -284,9 +273,7 @@ export function TaskSwipeRevealOverlay() {
   const { rect, confirm, dismiss } = reveal;
   return (
     <View style={StyleSheet.absoluteFill}>
-      {/* Dismiss on touch-DOWN so even the start of a scroll/drag on empty
-          space (or a re-swipe on the open row) closes the pane immediately. The
-          confirm strip sits above this and swallows its own touches. */}
+      {null}
       <Pressable style={StyleSheet.absoluteFill} onPressIn={dismiss} />
       {rect && (
         <Pressable
@@ -490,9 +477,9 @@ function previewConfirmedSwipeActionReveal(
   setRevealTranslation: (translationX: number) => void,
 ) {
   if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") return;
-  // Feed the raw travel that eases to a full pane width — matching the row's
-  // open animation target (SWIPE_OPEN_TRAVEL). Passing ACTION_PANE_WIDTH here
-  // would run swipeGain over it again and settle the reveal at ~1/8 width.
+
+
+
   const revealTranslation =
     side === "right" ? SWIPE_OPEN_TRAVEL : -SWIPE_OPEN_TRAVEL;
   setRevealTranslation(revealTranslation);
@@ -533,17 +520,17 @@ export function TaskRow({
   onLongPress,
 }: TaskRowProps) {
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
-  // Brief scale "pop" played when a horizontal swipe arms the row. A scale
-  // (not a sideways shake) keeps the feedback off the swipe axis so it
-  // never reads as an accidental swipe.
+
+
+
   const armPulseScale = useRef(new Animated.Value(1)).current;
   const rowExitContentProgress = useRef(new Animated.Value(1)).current;
   const rowExitProgress = useRef(new Animated.Value(1)).current;
-  // True while a swipe action pane is held open (revealed, then committing) so
-  // the arm/disarm logic — which runs inside gesture callbacks — doesn't
-  // collapse it before the user taps to confirm or dismiss.
+
+
+
   const swipeRevealedRef = useRef(false);
-  // Guards the confirm commit against a double-tap on the revealed pane.
+
   const swipeCommitStartedRef = useRef(false);
   const rowExitInFlightRef = useRef(false);
   const swipePointerHeldRef = useRef(false);
@@ -551,8 +538,8 @@ export function TaskRow({
   const swipeArmedRef = useRef(false);
   const swipeRevealSideRef = useRef<SwipeActionSide | null>(null);
   const swipeRevealWidthRef = useRef(0);
-  // The row's clip frame — measured in window space when a pane opens so the
-  // top-level overlay can place its confirm hit-target on the exposed strip.
+
+
   const rowFrameRef = useRef<View>(null);
   const [swipeVisualStatus, setSwipeVisualStatus] =
     useState<TaskStatus | null>(null);
@@ -563,19 +550,19 @@ export function TaskRow({
   const [swipeActionRevealWidth, setSwipeActionRevealWidth] = useState(0);
   const [rowMeasuredHeight, setRowMeasuredHeight] = useState(0);
   const [rowExiting, setRowExiting] = useState(false);
-  // Immediate touch-down highlight, set/cleared from the Pressable's
-  // onPressIn/onPressOut (see handleRowPressIn).
+
+
   const [pressed, setPressed] = useState(false);
   const rawStatus = task.status as TaskStatus;
   const status = swipeVisualStatus ?? rawStatus;
   const swipeArmed = useTaskRowSwipeArmed(task.id);
-  // Two-stage destructive (left swipe): open → archive;
-  // archived → delete.
+
+
   const swipeLeftHandler = rawStatus === "archived" ? onDelete : onArchive;
   const renderSwipeLeft =
     rawStatus === "archived" ? DeleteAction : ArchiveAction;
-  // Two-stage complete (right swipe): non-done → done;
-  // done → back to inbox.
+
+
   const swipeRightHandler =
     rawStatus === "done" ? onUncomplete : onComplete;
   const renderSwipeRight =
@@ -587,7 +574,7 @@ export function TaskRow({
     hasRightAction: swipeRightHandler != null,
     hasLeftAction: swipeLeftHandler != null,
   });
-  // Agent lookups are React-Query cached + WS-invalidated.
+
   const { data: agents } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const { data: projects } = useProjects(true);
@@ -643,9 +630,9 @@ export function TaskRow({
   const agentPill = activeAgentTask
     ? listAgentRunPill(activeAgentTask.status)
     : null;
-  // One wrapping meta line under the title, fields in a fixed order
-  // shared with the web surfaces: due time, contexts, labels, priority,
-  // energy, project/section, assignee (+ run state).
+
+
+
   const hasMeta =
     showDateRepeatChip ||
     contexts.length > 0 ||
@@ -655,8 +642,8 @@ export function TaskRow({
     !!projectScope?.projectScopeLabel ||
     !!assignee ||
     !!agentPill;
-  // Row translation follows the eased swipe transfer (see swipeGain). Memoized
-  // so the AnimatedInterpolation node isn't rebuilt on every render of the row.
+
+
   const clampedSwipeTranslateX = useMemo(
     () =>
       swipeTranslateX.interpolate({
@@ -711,9 +698,9 @@ export function TaskRow({
     const wasArmed = swipeArmedRef.current;
     swipeArmedRef.current = next;
     if (next) {
-      // Fire on the not-armed -> armed transition. The row arms when the swipe
-      // pan reaches ACTIVE (a horizontal drag) — long-press is reserved for
-      // reorder and never arms the swipe.
+
+
+
       if (!wasArmed) playArmFeedback();
       setTaskRowSwipeArmedTaskId(task.id);
       return;
@@ -724,9 +711,9 @@ export function TaskRow({
   function disarmSwipeGestures() {
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    // A revealed pane keeps the row armed (it holds the single "active row"
-    // slot, dimming the others) so tapping/swiping elsewhere dismisses it — see
-    // the swipeArmed effect. Don't tear that down here.
+
+
+
     if (swipeRevealedRef.current) return;
     setSwipeArmedState(false);
     setConfirmingSwipeSide(null);
@@ -736,8 +723,8 @@ export function TaskRow({
   function setSwipeActionRevealState(translationX: number) {
     const nextSide =
       translationX > 0 ? "right" : translationX < 0 ? "left" : null;
-    // Match the eased row translation (swipeGain), not the raw finger distance,
-    // so the revealed width and the sliding row body stay in sync.
+
+
     const nextWidth =
       nextSide === null
         ? 0
@@ -764,7 +751,7 @@ export function TaskRow({
   }
 
   function handleRowPress() {
-    // Tap the revealed row → dismiss the open pane (one tap; see closeSwipeReveal).
+
     if (confirmingSwipeSide !== null) {
       closeSwipeReveal();
       return;
@@ -784,7 +771,7 @@ export function TaskRow({
   }
 
   function playArmFeedback() {
-    // The scale pop is the visible fallback when the haptic can't fire.
+
     playImpact();
     armPulseScale.stopAnimation();
     armPulseScale.setValue(1);
@@ -805,16 +792,16 @@ export function TaskRow({
   }
 
   function handleRowPressIn() {
-    // Immediate touch-down highlight, bracketed reliably by onPressOut.
-    // Not driven off the pan handler's BEGAN: it emits a spurious
-    // trailing BEGAN *after* release (FAILED -> BEGAN) which would
-    // re-stick the highlight once the finger is already up.
+
+
+
+
     setPressed(true);
     swipePointerHeldRef.current = true;
   }
 
   function handleRowPressOut() {
-    // Clear the touch-down highlight the instant the finger lifts.
+
     setPressed(false);
     if (swipePanTrackingRef.current) return;
     swipePointerHeldRef.current = false;
@@ -841,9 +828,9 @@ export function TaskRow({
     }
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    // The side the finger crossed the threshold toward, if any. A revealed pane
-    // is covered by the dismiss overlay, so this only ever runs for a fresh
-    // swipe — a touch on an open row hits the overlay and dismisses instead.
+
+
+
     const side: SwipeActionSide | null =
       translationX >= SWIPE_ACTION_THRESHOLD
         ? "right"
@@ -917,9 +904,9 @@ export function TaskRow({
     return side === "right" ? swipeRightHandler : swipeLeftHandler;
   }
 
-  // Clear the reveal/commit bookkeeping (shared by every path that leaves the
-  // revealed state: re-swipe, confirm, dismiss). Callers add their own tail
-  // (translation reset, disarm) as needed.
+
+
+
   function clearSwipeRevealFlags() {
     swipeCommitStartedRef.current = false;
     swipeRevealedRef.current = false;
@@ -927,11 +914,11 @@ export function TaskRow({
     clearActiveSwipeReveal(task.id);
   }
 
-  // A swipe past the threshold no longer fires the action — it settles the
-  // pane open and waits for a confirm tap. `swipeRevealedRef` stays true for
-  // the whole revealed→committed window so the disarm/arm logic leaves the open
-  // pane alone until the user taps the exposed strip (confirm) or the row body /
-  // another row (dismiss).
+
+
+
+
+
   function revealSwipeAction(side: SwipeActionSide) {
     const handler = getSwipeHandler(side);
     if (!handler) {
@@ -948,16 +935,16 @@ export function TaskRow({
     setConfirmingSwipeSide(side);
     previewConfirmedSwipeActionReveal(side, setSwipeActionRevealState);
     Animated.timing(swipeTranslateX, {
-      // Target the raw travel that eases to a full pane width, not the pane
-      // width itself — otherwise the row settles back to ~1/8 open.
+
+
       toValue: side === "right" ? SWIPE_OPEN_TRAVEL : -SWIPE_OPEN_TRAVEL,
       duration: SWIPE_SETTLE_MS,
       useNativeDriver: true,
     }).start();
-    // Show the dismiss overlay immediately (rect null → full-screen catcher up
-    // the instant the pane opens), then fill in the confirm strip's window rect
-    // once measured. A right swipe exposes the pane on the LEFT edge (and vice
-    // versa); the frame doesn't translate, so the rect is stable.
+
+
+
+
     const publishReveal = (rect: ActiveSwipeReveal["rect"]) =>
       setActiveSwipeReveal({
         taskId: task.id,
@@ -976,8 +963,8 @@ export function TaskRow({
     });
   }
 
-  // Tapping the revealed pane confirms — runs the exit animation (if any) then
-  // the action, the way the swipe used to auto-commit.
+
+
   function commitSwipeAction(side: SwipeActionSide) {
     const handler = getSwipeHandler(side);
     if (!handler || swipeCommitStartedRef.current) return;
@@ -1001,13 +988,13 @@ export function TaskRow({
     });
   }
 
-  // Dismiss the revealed pane without running the action. This is an EXPLICIT
-  // dismiss, so tear down fully and immediately: clear the reveal flags, drop
-  // the armed slot, and snap the row closed. Do NOT route the disarm through
-  // scheduleSwipeDisarm — it's guarded by swipePointerHeldRef/swipePanTrackingRef,
-  // which are still set when this runs from a tap (a Pressable fires onPress
-  // before onPressOut/the pan resolves), so the guarded disarm no-ops and the
-  // row stays armed (dimmed "ActionState") until a second tap clears it.
+
+
+
+
+
+
+
   function closeSwipeReveal() {
     clearSwipeRevealFlags();
     setSwipeArmedState(false);
@@ -1056,9 +1043,9 @@ export function TaskRow({
     if (swipeArmed) return;
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    // Losing the armed slot while a pane is open means another row took the
-    // slot (started its own swipe) — dismiss this reveal so the single-open-
-    // pane invariant holds.
+
+
+
     if (swipeRevealedRef.current) {
       closeSwipeReveal();
       return;
@@ -1070,30 +1057,21 @@ export function TaskRow({
     disarmSwipeGestures();
   }, [task.id, task.status]);
 
-  // The row body cached as one element: swipe arm/disarm and the press
-  // highlight re-render the row, and on Android a full-tree reconcile of
-  // pills/markdown/chips per render made the swipe reveal and dismiss
-  // janky. With a stable element reference React bails out of the whole
-  // subtree, so those re-renders only touch the thin gesture shell below.
+
+
+
+
+
   const rowContent = useMemo(
     () => (
       <>
-        {/* Line 1: the title WRAPS AROUND the pill, so the pill must live
-            inside the text flow — RN's layout has no float; only <Text>
-            can flow content, and inline views align to the BASELINE with
-            no cross-platform control (verticalAlign is Android-only,
-            web needs CSS vertical-align). The per-platform nudge below
-            is the irreducible cost of the wrap-around design. */}
+        {null}
         <Text style={TITLE_LINE_STYLE}>
           <View
             className={cn("rounded px-2.5 py-1", statusClasses.bg)}
             style={INLINE_STATUS_PILL_STYLE}
           >
-            {/* Explicit 16px line height: text-sm's default 20 makes
-                iOS sink glyphs to the line-box bottom, while a tight
-                14 box floats them high — 16 matches the font's natural
-                ascent+descent so the symmetric py centers the glyphs
-                on both platforms. */}
+            {null}
             <Text
               className={cn(
                 "text-sm font-medium leading-4",
@@ -1298,27 +1276,21 @@ export function TaskRow({
               swipeActionRevealWidth,
               renderSwipeLeft,
             )}
-          {/* The confirm hit-target for the revealed strip lives in the
-              top-level TaskSwipeRevealOverlay (window space), so a tap on any
-              other pixel — empty space, headers, other rows — dismisses. */}
-          {/* Swipe activates on horizontal movement (activeOffsetX) on
-              every platform, so a long-press stays free to start a reorder
-              drag on lists that pass `onLongPress`. */}
+          {null}
+          {null}
           <PanGestureHandler
             {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
             failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
-            // Web only (no-op on native): without this RNGH stamps
-            // touch-action:none on the swipe layer, which blocks the
-            // browser from vertical-scrolling the list on touch (wheel
-            // still works). pan-y hands vertical panning to the browser
-            // while horizontal stays available for the swipe.
+
+
+
+
+
             touchAction="pan-y"
             onGestureEvent={handleSwipeGesture}
             onHandlerStateChange={handleSwipeStateChange}
           >
-            {/* Opaque base so the (translucent) highlight tint never
-                reveals the action panes behind it. This is also the
-                layer that slides on swipe to expose those panes. */}
+            {null}
             <Animated.View
               className="bg-background"
               style={{
@@ -1337,11 +1309,11 @@ export function TaskRow({
                 delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
                 className={cn(
                   "px-4 py-4",
-                  // Stay highlighted while a horizontal swipe is armed too:
-                  // the swipe pan clears `pressed` when it activates, so
-                  // `swipeArmed` carries the highlight through the swipe.
-                  // Awaiting-review rows get the green review wash as the
-                  // row BACKGROUND. The press highlight still wins.
+
+
+
+
+
                   pressed || swipeArmed
                     ? "bg-muted"
                     : awaitingReview

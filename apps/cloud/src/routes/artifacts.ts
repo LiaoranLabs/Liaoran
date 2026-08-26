@@ -1,8 +1,4 @@
-/**
- * Generic R2 blob upload/download under /artifacts/<key>. Used as a
- * dumping ground for ad-hoc artifacts the rest of the worker doesn't
- * own a typed surface for.
- */
+
 import { Hono } from "hono";
 
 export const artifactsRouter = new Hono<{ Bindings: Env }>();

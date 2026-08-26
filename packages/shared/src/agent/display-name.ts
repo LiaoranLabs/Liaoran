@@ -2,7 +2,7 @@ import type { BotConfig } from "../schemas/index.ts";
 
 export const DEFAULT_LIAORAN_AGENT_NAME = "Liaoran";
 
-/** Persona id marking the workspace's built-in Liaoran agent. */
+
 export const LIAORAN_PERSONA = "liaoran";
 
 export interface AgentDisplayCandidate {
@@ -32,9 +32,9 @@ export function getAgentDisplayName(
   return name || fallback;
 }
 
-// Resolve the name to show for a single agent run: the name stored on the
-// run (the agent as it was when the run started) wins, then the live agent
-// record, then a caller-supplied fallback (e.g. the run's kind).
+
+
+
 export function getAgentRunDisplayName(
   run: { agentName?: string | null },
   agent: AgentDisplayCandidate | null | undefined,
@@ -50,8 +50,7 @@ export function getAgentRunDisplayName(
   return fallback;
 }
 
-/** Resolves the workspace's single secretary agent: the seeded
- * `liaoran` persona, else the first bot row. */
+
 export function findSecretaryAgent<
   A extends { botConfig?: { persona?: string } | null },
 >(agents: readonly A[]): A | undefined {
@@ -61,9 +60,7 @@ export function findSecretaryAgent<
   );
 }
 
-/** The binary owner model's one predicate: a bot assignee means
- * Liaoran owns the task (it's an automation); null and legacy human
- * rows both read as "mine". */
+
 export function isLiaoranOwned<
   A extends { id: string; botConfig?: object | null },
 >(assigneeId: string | null | undefined, agents: readonly A[]): boolean {

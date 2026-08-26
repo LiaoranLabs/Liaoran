@@ -2,15 +2,7 @@ export const MEMORY_ROOT = "/.liaoran/memory";
 export const MEMORY_INDEX_FILENAME = "MEMORY.md";
 export const DEFAULT_MAX_ACTIVE_MEMORY_REFERENCES = 80;
 
-/**
- * Reserved scope for memories with no project affiliation — saved from
- * taskless runs (agent-chat) or facts that aren't about any one project.
- * Reuses the whole topic-file machinery (index, retention, archival) as
- * a pseudo-project under the same projects/ root; the projectId filter
- * partitions it from any real project the user happens to name
- * "general". memory_recall always searches this scope in addition to
- * the run's project.
- */
+
 export const GENERAL_MEMORY_SCOPE = {
   projectId: "__general__",
   projectName: "general",
@@ -21,8 +13,8 @@ const MAX_MEMORY_BODY_CHARS = 8000;
 const MAX_MEMORY_REFERENCE_CAP = 500;
 const MARKDOWN_MIME = "text/markdown; charset=utf-8";
 
-// Single source of truth for memory kinds — the extractor's zod enum and
-// the memory_save Typebox union both derive from this array.
+
+
 export const MEMORY_KINDS = [
   "preference",
   "architecture",
@@ -511,13 +503,7 @@ export async function saveMemoryReference(
 
 const CJK_RE = /[぀-ヿ㐀-鿿豈-﫿]/;
 
-/**
- * Split a query into matchable terms. Whitespace-delimited words as
- * before; terms containing CJK additionally contribute character
- * bigrams, because CJK carries no whitespace boundaries — without this
- * a sentence-shaped Chinese query is one giant term that never
- * substring-matches keyword-shaped memory files.
- */
+
 function queryTerms(query: string): string[] {
   const terms = new Set<string>();
   for (const raw of query.toLowerCase().split(/\s+/)) {
@@ -553,15 +539,7 @@ function scoreMemory(memory: MemoryFile, terms: string[]): number {
   return score;
 }
 
-/**
- * Recall across one or more scopes (a project, the general scope, or
- * both), scored together so the best match wins regardless of scope.
- *
- * No-hit fallback: when a query matches nothing, return the most
- * recently updated entries instead of an empty list — recall doubles as
- * "what do you know", and a recency sample beats silence when substring
- * scoring misses (the model judges relevance from the excerpts).
- */
+
 export async function recallMemories(
   workspace: MemoryWorkspace,
   params: {
@@ -640,8 +618,8 @@ export async function buildMemoryContext(
 
   const budget = params.budgetChars ?? 3500;
   const lines = ["## Project Memory", ""];
-  // Track the joined length as we go instead of re-joining every
-  // iteration to measure it (was O(n²) over the accumulated output).
+
+
   let used = lines.join("\n").length;
   for (const memory of memories) {
     const item = [
@@ -655,7 +633,7 @@ export async function buildMemoryContext(
       .join("\n");
     if (used + item.length > budget) break;
     lines.push(item);
-    used += item.length + 1; // +1 for the "\n" join separator
+    used += item.length + 1;
   }
   return lines.join("\n").trim();
 }

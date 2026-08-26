@@ -45,9 +45,7 @@ type DropLike = {
   files?: Iterable<File> | ArrayLike<File>;
 };
 
-/** The streaming-upload wire format lives in packages/shared (mobile
- *  builds the same URL) — re-exported so hook and manager callers keep
- *  one import site. */
+
 export { workspaceUploadWirePath as workspaceUploadUrl } from "@liaoran/shared/files/workspace-upload";
 
 export function getUploadRelativePath(file: File): string {

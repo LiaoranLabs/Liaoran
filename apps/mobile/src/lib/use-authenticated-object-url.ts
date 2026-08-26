@@ -7,12 +7,7 @@ interface AuthenticatedObjectUrlState {
 
 const IDLE: AuthenticatedObjectUrlState = { objectUrl: null, error: null };
 
-/**
- * React Native Web ignores headers on Image/iframe sources. Fetches the
- * protected resource explicitly and exposes a same-origin blob URL; the
- * in-flight request is aborted and the URL revoked on change/unmount.
- * Only web component variants import this — native passes headers directly.
- */
+
 export function useAuthenticatedObjectUrl(
   uri: string | null | undefined,
   headers: Record<string, string> | undefined,

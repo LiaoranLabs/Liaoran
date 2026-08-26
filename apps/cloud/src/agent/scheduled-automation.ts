@@ -22,8 +22,7 @@ const QUIET_TASK_ASSISTANT_CONTRACT = [
   "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise follow the empty-result output rule. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",
 ].join("\n");
 
-/** Append the prompt rules for scheduled task automation, plus the stricter
- * control-task lifecycle used by the built-in task assistant. */
+
 export function withScheduledAutomationContract(
   baseSystem: string,
   options: {
@@ -41,8 +40,7 @@ export function withScheduledAutomationContract(
   return `${baseSystem.trimEnd()}\n\n${contracts.join("\n\n")}`;
 }
 
-/** Quiet is attached to the scheduler-created user message, not forever to
- * the durable run. Later terminal/comment messages are unmarked and visible. */
+
 export function quietScheduledAutomationForMessage(options: {
   quietRun: boolean;
   quietMessage: boolean;
@@ -51,16 +49,13 @@ export function quietScheduledAutomationForMessage(options: {
 }
 
 export interface TaskAutomationSettlementPolicy {
-  /** Automatically triggered runs may park only on an explicit question
-   * already written with task_comment, never on plain closing text. */
+
   questionSummary: string;
-  /** Scheduled and quiet runs deliver prose explicitly with task_comment. */
+
   postClosingSummary: boolean;
 }
 
-/** Keep automated output explicit and deterministic at the settlement edge.
- * Prompting still guides what is worth saying; this prevents any ignored
- * closing instruction from becoming a task comment automatically. */
+
 export function taskAutomationSettlementPolicy(options: {
   scheduledAutomation: boolean;
   quietScheduledAutomation: boolean;
@@ -82,8 +77,7 @@ export function taskAutomationSettlementPolicy(options: {
 
 export interface PlanGateRunPolicy {
   reason: string;
-  /** Ordinary runs park on a repeated gated call. The marked assistant
-   * must settle normally so its recurrence can advance. */
+
   parkForUserDecision: boolean;
 }
 
@@ -101,7 +95,7 @@ function scheduledPlanGateReason(
   ].join("\n");
 }
 
-/** Resolve the tool-block response and whether the host should park the run. */
+
 export function planGateRunPolicy(
   feature: BillingFeature,
   options: {

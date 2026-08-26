@@ -11,10 +11,10 @@ import {
 import { localFirstClient } from "@/lib/local-first";
 import { useLocalMutation } from "@/lib/local-mutation";
 
-// Read hooks live in @liaoran/shared so web + mobile share the
-// local-db implementation. useLabelTasks and useLabelsWithCounts are
-// client-derived from the shared local DB
-// (no more /labels/with-counts or /labels/:name/tasks round-trips).
+
+
+
+
 export {
   useLabels,
   useLabel,

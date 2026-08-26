@@ -22,4 +22,3 @@ export function panelTone(tone: Tone): string {
       return "border-tool-border-strong bg-tool-surface-strong";
   }
 }
-

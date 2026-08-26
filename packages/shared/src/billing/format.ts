@@ -1,6 +1,6 @@
-// Display formatting for billing screens, shared by web and mobile so
-// the date/currency recipes (and the same-date period heuristic that
-// depends on them) cannot drift between platforms.
+
+
+
 import { formatLocalDate, formatLocalDateTime } from "../util/date.ts";
 import { isUnlimitedBillingQuota } from "./usage.ts";
 
@@ -48,9 +48,9 @@ function scaleBytes(bytes: number): { value: number; unitIndex: number } {
   return { value, unitIndex };
 }
 
-// Locale-free byte size for plain strings (log/error messages) where no
-// Intl formatters are on hand — e.g. "202.6 MB". Use formatBytes when a
-// locale-aware BillingFormatters is available (UI).
+
+
+
 export function formatByteSize(bytes: number): string {
   const { value, unitIndex } = scaleBytes(bytes);
   const rounded = unitIndex === 0 ? String(value) : value.toFixed(1);
@@ -65,8 +65,8 @@ export function formatBytes(
   return `${formatters.bytes(value, unitIndex)} ${BYTE_UNITS[unitIndex]}`;
 }
 
-// Renders a quota byte count as a human size, or the given label when the
-// quota is the "unlimited" sentinel.
+
+
 export function formatQuotaBytes(
   bytes: number,
   formatters: Pick<BillingFormatters, "bytes">,
@@ -77,9 +77,9 @@ export function formatQuotaBytes(
     : formatBytes(bytes, formatters);
 }
 
-// Sandbox renewals can start and end within the same displayed date —
-// show times for those periods so the range doesn't render as
-// zero-length, while normal multi-day periods stay date-only.
+
+
+
 export function formatBillingPeriod(
   period: { currentPeriodStart: string; currentPeriodEnd: string },
   formatters: Pick<BillingFormatters, "date" | "dateTime">,

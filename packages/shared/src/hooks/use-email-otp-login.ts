@@ -4,15 +4,9 @@ import type { TranslationKey } from "../locales/schema";
 
 export type EmailOtpStep = "email" | "verify";
 
-/**
- * Platform adapter for the passwordless email flow. Both calls THROW on
- * failure: the mobile client already does; web's better-auth client
- * returns `{ error }` — its adapter throws that value so
- * `classifyAuthEmailError` sees the same shapes on every platform.
- */
+
 export interface EmailOtpClient {
-  /** sign-in OTP: sends a code whether or not the email has an account
-   * (the account is created on verify). */
+
   sendOtp(email: string): Promise<void>;
   verifyOtp(email: string, code: string): Promise<void>;
 }
@@ -22,8 +16,7 @@ export interface EmailOtpLogin {
   email: string;
   code: string;
   busy: boolean;
-  /** Untranslated — each client applies its own `t`. Mutually
-   * exclusive with `noticeKey`. */
+
   errorKey: TranslationKey | null;
   noticeKey: TranslationKey | null;
   setEmail: (value: string) => void;
@@ -32,18 +25,11 @@ export interface EmailOtpLogin {
   submitVerify: () => void;
   resendCode: () => void;
   backToEmail: () => void;
-  /** Clear error/notice without changing step — e.g. when the user
-   * pivots to a social button and its flow now owns the messaging. */
+
   clearMessages: () => void;
 }
 
-/**
- * The login state machine both platforms share: `email` collects the
- * address, `verify` the code (which signs an existing account in or
- * creates a new one). Views own rendering and navigation; everything
- * that could drift between web and mobile — step transitions, error
- * classification, dev-code prefill, resend notices — lives here.
- */
+
 export function useEmailOtpLogin({
   client,
   devVerificationCode,
@@ -90,8 +76,8 @@ export function useEmailOtpLogin({
     void run(async () => {
       await client.sendOtp(email.trim());
       setNoticeKey(null);
-      // Dev environments pin the code — pre-fill so the tap-through is
-      // one button instead of a copy-paste.
+
+
       setCode(devVerificationCode ?? "");
       goToStep("verify");
     });

@@ -9,7 +9,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-// Better-Auth canonical tables (singular names per BA convention).
+
 
 export const user = sqliteTable(
   "user",
@@ -21,9 +21,9 @@ export const user = sqliteTable(
       .default(false),
     name: text("name").notNull(),
     image: text("image"),
-    // idFromName(user.id).toString() for this user's UserData DO. Persisted
-    // so DO-id → user attribution is an indexed lookup (O(page)) instead of
-    // hashing every user. Nullable until backfilled / set at provision.
+
+
+
     doId: text("do_id"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
@@ -31,9 +31,9 @@ export const user = sqliteTable(
   (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
 );
 
-// One authoritative owner per native app installation. Per-user push-token
-// rows are delivery metadata/caches; this control-plane row decides whether a
-// token may actually receive a user's notifications after an account switch.
+
+
+
 export const pushInstallationOwners = sqliteTable(
   "push_installation_owners",
   {
@@ -110,11 +110,11 @@ export const userEntitlements = sqliteTable("user_entitlements", {
   currentPeriodEnd: integer("current_period_end", {
     mode: "timestamp_ms",
   }).notNull(),
-  // Admin override blob: {"plan"?: "pro"|"max", aiCredits?, workspaceBytes?,
-  // maxFileBytes?}. "plan" is a floor applied at read time: the `plan`
-  // column above stays subscription-derived (webhook-written) and
-  // resolveUserEntitlement returns max(plan, override plan), so webhook
-  // recomputes cannot revert an admin grant.
+
+
+
+
+
   overrideJson: text("override_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),

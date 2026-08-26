@@ -29,7 +29,7 @@ export class BillingLimitError extends Error {
   }
 }
 
-// Shape an arbitrary thrown value into log/detail-friendly fields.
+
 export function errorDetails(error: unknown): Record<string, unknown> {
   if (error instanceof Error) {
     return { errorName: error.name, message: error.message };
@@ -38,9 +38,9 @@ export function errorDetails(error: unknown): Record<string, unknown> {
 }
 
 function entitlementFailureCode(error: unknown): BillingLimitCode {
-  // A config error whose message isn't about availability means the
-  // billing config itself is wrong; anything else means the entitlement
-  // store couldn't be reached.
+
+
+
   if (
     error instanceof BillingConfigError &&
     !/unavailable/i.test(error.message)
@@ -50,9 +50,9 @@ function entitlementFailureCode(error: unknown): BillingLimitCode {
   return "billing_entitlement_unavailable";
 }
 
-// Single home for the "resolving an entitlement failed" → BillingLimitError
-// translation, previously copy-pasted across ai-usage, workspace-quota, and
-// the billing route.
+
+
+
 export function entitlementBillingError(
   userId: string,
   error: unknown,
@@ -99,9 +99,9 @@ export function billingLimitErrorToHttpResponse(
   error: BillingLimitError,
 ): BillingLimitHttpResponse {
   const billingUrl = "/settings/billing" as const;
-  // Exhaustive switch — a new BillingLimitCode without a case here is a
-  // compile error (via unhandledBillingLimitCode), so the mapping can't
-  // silently fall through to a 500 for an unrecognized code.
+
+
+
   switch (error.code) {
     case "ai_credits_exhausted":
       return {
@@ -159,8 +159,8 @@ export function billingLimitErrorToHttpResponse(
       };
     case "billing_config_invalid":
     case "billing_entitlement_unavailable":
-      // Server-side faults (bad config / unreachable entitlement store) —
-      // surface the raw message at 500 so they're diagnosable.
+
+
       return {
         status: 500,
         body: {

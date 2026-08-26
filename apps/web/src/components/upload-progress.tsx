@@ -1,10 +1,4 @@
-/**
- * Global upload progress widget — renders the upload-manager's job
- * list as a fixed bottom-right card on EVERY page (mounted in
- * app-shell), so uploads started on the workspace page stay visible
- * after navigating away. Hidden when no jobs exist; finished rows
- * auto-clear (the manager owns that timing).
- */
+
 import { useSyncExternalStore } from "react";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 import {

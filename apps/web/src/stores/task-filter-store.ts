@@ -1,10 +1,10 @@
 import type { TaskFilterState } from "@liaoran/shared";
 
-// Mirrors apps/mobile/src/stores/filter-store.ts — same state shape,
-// same get/set/subscribe surface — with one deliberate difference per
-// product decision: web pages filter independently, so state is keyed
-// per page instead of shared globally. In-memory only (no URL, no
-// persistence), matching mobile.
+
+
+
+
+
 
 const states = new Map<string, TaskFilterState>();
 const listeners = new Map<string, Set<() => void>>();
@@ -13,9 +13,7 @@ function notify(key: string): void {
   listeners.get(key)?.forEach((fn) => fn());
 }
 
-/** Returns the page's state, or the caller's defaults object (by
- * reference — callers must pass a stable object so snapshots stay
- * referentially equal while the page is untouched). */
+
 export function getFilters(
   key: string,
   defaults: TaskFilterState,

@@ -72,9 +72,9 @@ const INITIAL_WINDOW = 30;
 const WINDOW_STEP = 30;
 const EMPTY_SECTIONS: Section[] = [];
 
-// Sentinel iso used by the synthesized "Overdue" section. Headers matching
-// this iso don't get an add-task affordance — overdue is a derived view, not a
-// real date.
+
+
+
 const OVERDUE_ISO = "__overdue__";
 
 function calendarTaskKey(item: Task): string {
@@ -133,10 +133,10 @@ export default function Calendar() {
   >(filters.search.length > 0);
   const { pendingId, queue, undo } = useUndoableDelete();
 
-  // Calendar pulls every task (status splits into overdue / windowed /
-  // parking-lot someday) — the original inline query did the same.
-  // Pass kind:"all" + includeArchived so the page filters can decide
-  // what to render.
+
+
+
+
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: agents } = useAgents();
   const { data: projects = [] } = useProjects(true);
@@ -292,8 +292,8 @@ export default function Calendar() {
   }, []);
   const sections = useMemo(() => buildSections(), [buildSections]);
 
-  // Long-press-to-reorder is native-only and only in manual order (a task sort
-  // supplies the order instead). Web keeps the SectionList.
+
+
   const canReorder =
     Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 
@@ -327,9 +327,9 @@ export default function Calendar() {
     (context: FlatReorderContext): FlatReorderWrite | null => {
       const { movedTask, targetSectionKey, targetTasks } = context;
       if (targetSectionKey === OVERDUE_ISO) {
-        // Overdue has no manual-order scope, so the drop position is encoded as
-        // a synthetic past due date between the neighbours (shared with the web
-        // Today/Calendar overdue lists).
+
+
+
         return {
           update: {
             dueDate: overdueDropDueDate(targetTasks, movedTask.id, today),

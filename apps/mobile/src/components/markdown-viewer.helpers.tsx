@@ -1,4 +1,4 @@
-/* oxlint-disable react-doctor/no-polymorphic-children -- Markdown renderer receives arbitrary ReactNode trees from react-markdown and must normalize primitive text nodes. */
+
 import { Children, isValidElement, type ReactNode } from "react";
 import { Text } from "react-native";
 

@@ -1,18 +1,4 @@
-/**
- * Incremental task-change feed for agent runs (the `task_changes` tool).
- *
- * All oplog/cursor mechanics live inside the sync module and run in
- * the UserData DO (sync/agent-cursor.ts, reached through the
- * `agentSyncCursor` channel — one RPC per call). This service only
- * shapes the DO's answer into the model-facing TaskChangesResult and
- * owns the commit call sites' entry point.
- *
- * Commit protocol: reading NEVER advances the committed cursor; a
- * run's clean settle promotes the pending mark (commitAgentSyncCursor,
- * called from agent-task's terminal/turn-settle side effects), so a
- * failed run re-delivers the same window. A cursor is disposable
- * derived state — losing it costs one `reset` re-anchor, never data.
- */
+
 
 import { eq } from "drizzle-orm";
 import type { CanonicalEntityChange } from "@liaoran/shared";
@@ -27,9 +13,7 @@ import { runAgentSyncCursorOp, type UserDb } from "../lib/user-db";
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
 
-/** Project one canonical oplog change into the compact shape the model
- * reads. Rows arrive schema-validated from the sync module, so this is
- * a straight field pick; non-task entities are ignored defensively. */
+
 export function projectTaskChange(
   change: CanonicalEntityChange,
 ): TaskChangeItem | null {
@@ -104,9 +88,7 @@ export async function readTaskChangesForAgent(
   };
 }
 
-/** Human-side task ops since the agent's committed cursor, or null when
- * no usable cursor exists — used for the best-effort dispatch-brief
- * hint, never for correctness. One DO round trip. */
+
 export async function countHumanTaskChangesSinceCursor(
   db: UserDb,
   agentId: string,
@@ -118,14 +100,7 @@ export async function countHumanTaskChangesSinceCursor(
   return result.kind === "count" ? result.count : null;
 }
 
-/**
- * Promote the pending mark to the committed cursor after a run settled
- * cleanly (completed, or a chat/question turn that ended without
- * error). Validation — pending belongs to this run, cursor never
- * rewinds within a generation — happens atomically inside the DO.
- * Best-effort by contract: failures are logged and swallowed; a lost
- * commit only re-delivers the same window next time.
- */
+
 export async function commitAgentSyncCursor(
   db: UserDb,
   params: { agentTaskId: string; agentId?: string | null },

@@ -11,8 +11,7 @@ export interface TestUser {
   db: UserDb;
 }
 
-/** Provision a fresh user (control row + initialized user DB) — the
- * fixture every user-DB test hand-rolled before this existed. */
+
 export async function provisionTestUser(name = "Test User"): Promise<TestUser> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);

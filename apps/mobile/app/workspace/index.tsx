@@ -1,4 +1,4 @@
-/* oxlint-disable react-doctor/rn-prefer-content-inset-adjustment -- SafeAreaView also wraps the fixed header and breadcrumb, not only the ScrollView. */
+
 import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -69,9 +69,9 @@ function handleEntryPress(entry: WorkspaceFileEntry) {
 
 export default function WorkspaceRoute() {
   const params = useLocalSearchParams<{ dir?: string }>();
-  // `dir` query param drives nested navigation by router.setParams —
-  // staying on the same route instead of pushing a stack entry for
-  // every folder hop.
+
+
+
   const dir = params.dir ?? "/";
 
   const {

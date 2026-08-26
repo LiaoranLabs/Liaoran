@@ -24,25 +24,25 @@ const mobileWebAuthCallbackFallbackURL = getMobileWebAuthCallbackFallbackURL({
 });
 
 if (mobileWebAuthCallbackFallbackURL) {
-  // Old service workers may still serve the SPA shell for this auth handoff.
+
   window.location.replace(mobileWebAuthCallbackFallbackURL);
 } else {
   void retireServiceWorkers().catch(() => undefined);
   initPostHog();
 
-  // Route chunks are hashed and code-split. After a deploy, a tab left open
-  // can request an old chunk the new build no longer ships, which throws a
-  // preload error instead of rendering. Reload once to pull fresh chunks;
-  // the session flag prevents a reload loop if it ever fails to recover.
+
+
+
+
   window.addEventListener("vite:preloadError", () => {
     if (sessionStorage.getItem("vite-preload-reloaded")) return;
     sessionStorage.setItem("vite-preload-reloaded", "1");
     window.location.reload();
   });
 
-  // Hydrate the persisted local-db snapshot + start pending SQL op sync
-  // before first paint so an offline cold start renders cached data
-  // instead of an empty shell. Never let sync plumbing block the app.
+
+
+
   bootOffline().catch(() => undefined).finally(renderApp);
 }
 

@@ -151,9 +151,7 @@ function TaskOwnerSelect({
   );
 }
 
-/** The slice of useTaskFilters' result the filter controls consume.
- * Call sites pass the hook result straight through instead of hand-
- * copying a dozen setter props. */
+
 export interface TaskFilterController {
   user: TaskFilterState;
   defaults: TaskFilterState;
@@ -173,9 +171,9 @@ export interface TaskFilterToolbarProps {
   filters: TaskFilterController;
   hiddenAxes?: FilterAxis[];
   projects: Array<{ id: string; name: string }>;
-  /** Available label options for the multi-check. Empty = control hidden. */
+
   labelOptions?: Array<{ name: string }>;
-  /** Available context options for the multi-check. Empty = control hidden. */
+
   contextOptions?: Array<{ name: string }>;
   searchAccessory?: ReactNode;
   className?: string;
@@ -356,8 +354,8 @@ export function TaskFilterToolbar({
           title={t("task.detail.status")}
           summary={statusSummary}
           actions={
-            // A page whose default is already "all statuses" has nothing
-            // for the Default/All toggle to do — hide it.
+
+
             defaultStatuses.length > 0
               ? [
                   {

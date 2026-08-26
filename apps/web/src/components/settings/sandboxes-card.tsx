@@ -20,8 +20,7 @@ import {
 } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
 
-/** List row = status + snapshot info + delete. The workbench itself
- * (terminal / files) lives on the detail page the row links to. */
+
 function SandboxRow({
   entry,
   projectName,
@@ -32,8 +31,8 @@ function SandboxRow({
   const { t } = useI18n();
   const purge = useSandboxPurge();
   const stop = useSandboxStop({ sandboxKey: entry.sandboxKey });
-  // Probed container liveness (list endpoint), refreshed by the 10s
-  // poll + action invalidations.
+
+
   const chip = sandboxStatusChip(entry.status, t);
   return (
     <li className="flex items-center gap-3 px-1 py-2">
@@ -74,8 +73,8 @@ function SandboxRow({
         size="sm"
         variant="ghost"
         className="text-destructive"
-        // Must stop a running container before deleting it, or the purge
-        // could orphan a still-running container against the instance cap.
+
+
         disabled={purge.isPending || entry.status === "running"}
         title={
           entry.status === "running"
@@ -115,7 +114,7 @@ export function SandboxesCard() {
           </p>
         ) : (
           <ul className="divide-y divide-border/60">
-            {/* Server returns rows most-recently-used first. */}
+            {null}
             {list.data.map((entry) => (
               <SandboxRow
                 key={entry.sandboxKey}

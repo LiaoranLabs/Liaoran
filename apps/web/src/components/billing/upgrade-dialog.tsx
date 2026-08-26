@@ -12,9 +12,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 
-/** Shown instead of an inline error when an action fails with a
- * billing-limit code — explains the limit and sends the user to Billing
- * with the plan catalog expanded. */
+
 export function UpgradeDialog({
   open,
   onOpenChange,

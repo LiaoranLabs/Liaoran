@@ -1,8 +1,8 @@
-// Polyfills must run before partysocket/agents load.
+
 import "../src/lib/crypto-polyfill";
 import "partysocket/event-target-polyfill";
 import "../src/lib/web-event-polyfills";
-// Hermes Intl gaps — must load before anything formats relative time.
+
 import "../src/lib/intl-relative-time-format-polyfill";
 import "../src/lib/agent-resolvers";
 
@@ -123,18 +123,18 @@ export default function RootLayout() {
 const SHEET_CORNER_RADIUS = 24;
 
 function ThemedRootLayout({ theme }: { theme: Theme }) {
-  // RN has no document cascade, so CSS variables must be injected on
-  // a regular React Native node via `vars({...})`. Keep RNGH's root
-  // view focused on gesture coordination, and let the inner View own
-  // theme variables for Tailwind descendants.
+
+
+
+
   const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
   const taskDetailScreenOptions =
     Platform.OS === "android"
       ? {
-          // Android native-stack `modal` does not provide iOS-style
-          // pull-down dismiss; formSheet gives it the same draggable
-          // bottom-sheet behavior as the capture route.
+
+
+
           presentation: "formSheet" as const,
           sheetAllowedDetents: [1.0],
           sheetInitialDetentIndex: "last" as const,
@@ -142,8 +142,8 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
           contentStyle: { backgroundColor: bg },
         }
       : {
-          // iOS inherits contentStyle from the parent Stack's screenOptions —
-          // if that default is removed, add contentStyle: { backgroundColor: bg } here.
+
+
           presentation: "modal" as const,
           animation: "slide_from_bottom" as const,
         };
@@ -161,8 +161,8 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                 <Stack
                   screenOptions={{
                     headerShown: false,
-                    // Native screen container backgrounds — exposed by iOS
-                    // over-scroll bounce and sheet/modal slide-in transitions.
+
+
                     contentStyle: { backgroundColor: bg },
                   }}
                 >
@@ -170,10 +170,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                     name="tasks/[id]"
                     options={taskDetailScreenOptions}
                   />
-                  {/* Native bottom sheets — iOS UISheetPresentationController
-                    (drag between detents, drag-to-dismiss) and Android
-                    BottomSheetDialogFragment. Sheet props are iOS-only;
-                    Android falls back to a standard bottom sheet. */}
+                  {null}
                   <Stack.Screen
                     name="capture"
                     options={{
@@ -191,19 +188,16 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
             </QueryClientProvider>
           </KeyboardProvider>
         </SafeAreaProvider>
-        {/* Above the navigator, in window space: catches taps outside an open
-            swipe pane (dismiss) while keeping the confirm strip tappable. Its
-            rect comes from TaskRow's measureInWindow, so it must sit on this
-            full-window root view, not inside a safe-area/inset container. */}
+        {null}
         <TaskSwipeRevealOverlay />
       </View>
     </GestureHandlerRootView>
   );
 }
 
-// Mounts the lazy runtime shell (offline boot, realtime, push, FAB) only on
-// protected routes. Reads segments here — not in ThemedRootLayout — so route
-// changes re-render this leaf instead of the whole root tree.
+
+
+
 function ProtectedRuntimeMount() {
   const segments = useSegments();
   if (isPublicAuthRoute(segments)) return null;

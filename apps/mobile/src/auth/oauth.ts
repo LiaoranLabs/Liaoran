@@ -4,8 +4,8 @@ import { CLOUD_URL } from "../lib/env";
 import { getStoredLocalePreference } from "../lib/locale-preference";
 import { applySession } from "./session";
 
-// Custom-scheme deep link the cloud's OAuth callback redirects to.
-// Matches "scheme": "liaoran" in app.json.
+
+
 export const NATIVE_REDIRECT = "liaoran://auth/callback";
 const WEB_CALLBACK_PATH = "/auth/callback";
 const WEB_CALLBACK_STORAGE_KEY = "liaoran.oauth.callback";
@@ -93,9 +93,9 @@ export function consumeRememberedOAuthCallback(): CallbackData | null {
           typeof parsed.provider === "string" ? parsed.provider : null,
       };
     }
-    // Keep accepting callbacks stored by versions that predate the explicit
-    // success/error discriminator so an in-flight OAuth popup can still
-    // complete after an app update.
+
+
+
     if (typeof parsed.token !== "string" || !parsed.token) return null;
     return {
       kind: "success",
@@ -140,9 +140,9 @@ export async function fetchCookieAccessToken(): Promise<string | null> {
     : null;
 }
 
-// Native OAuth starts the selected provider directly. The cloud launcher
-// performs Better Auth's sign-in init on the auth origin, then redirects to
-// the provider while preserving the state cookie in the in-app browser.
+
+
+
 export async function startWebLoginFlow(
   provider: string,
 ): Promise<CallbackData | null> {

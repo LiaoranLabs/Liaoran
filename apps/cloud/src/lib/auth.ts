@@ -18,9 +18,9 @@ export type ResolvedAuth = {
   accessTokenClaims: AccessTokenClaims;
 };
 
-// Business APIs authenticate only with Liaoran access JWTs. Better Auth
-// sessions are accepted by /api/auth/access-token, where they are
-// exchanged for this token.
+
+
+
 export async function resolveAuth(
   env: AuthEnv,
   headers: Headers,

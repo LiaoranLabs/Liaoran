@@ -1,18 +1,4 @@
-/**
- * attach_to_task — pin a file the agent just produced (via `write` /
- * `edit`) onto a GTD task's attachment list, so the user sees it
- * under the task's "Files generated" section instead of having to
- * dig through the workspace tree.
- *
- * Agents write with absolute paths into the unified workspace. The
- * tool expects a path under `/projects/<task's-project-slug>/` so
- * attached files are reachable from the project's file tab. If the
- * task has no project binding, the tool errors with a clear message —
- * assign the task to a project first.
- *
- * De-dup: keyed by (projectId, path). Re-attaching the same file
- * bumps `updatedAt` instead of creating a duplicate row.
- */
+
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolOk, toolErr } from "@liaoran/shared/agent/tool-results";
@@ -121,8 +107,8 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         );
       }
 
-      // The project's pinned workspace directory — that's the prefix
-      // the path must live under. Resolves for every project.
+
+
       const projectDir = await projectWorkspaceService.resolveProjectDir(
         deps.db,
         task.projectId,
@@ -137,9 +123,9 @@ export function createAttachToTaskTool(deps: ToolDeps) {
 
       const projectId = task.projectId;
 
-      // Verify the file exists in the user workspace. deps.workspace
-      // is the user-DO stub (no scoping after the refactor), so we
-      // call exists with the absolute path directly.
+
+
+
       const exists = await deps.workspace.exists(args.path).catch(() => false);
       if (!exists) {
         return toolErr(
@@ -151,8 +137,8 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       const now = new Date().toISOString();
       const title =
         (args.title ?? basename(args.path)).trim() || basename(args.path);
-      // Workspace viewer deep link (args.path is workspace-absolute).
-      // `/projects/<id>?file=…` was dead — no page ever consumed `file`.
+
+
       const uri = `/workspace?path=${encodeURIComponent(args.path)}`;
 
       const existing = parseExistingAttachments(task.attachments);
@@ -203,10 +189,10 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         { actor: "agent", agentTaskId: deps.agentTaskId },
       );
 
-      // `use-ws.applyRealtimeCacheUpdate` writes the row through the
-      // tasks collection directly from the payload — so we need to
-      // send the FULL task, not just the id. Matches what routes/tasks
-      // and task_update do.
+
+
+
+
       if (updated) {
         await deps.broadcast({ type: "task.updated", task: updated });
       }

@@ -100,16 +100,16 @@ export const planColumns: Array<{
 
 type PlanComparisonRow = {
   labelKey: TranslationKey;
-  // When set, the row's cells render each plan's quota (from config)
-  // instead of a static translation key.
+
+
   quotaField?: keyof PublicPlanLimits;
   freeKey?: TranslationKey;
   proKey?: TranslationKey;
   maxKey?: TranslationKey;
 };
 
-// Supported plans per row: quota rows carry a value on every plan;
-// flag rows count the cells that aren't "noSupport".
+
+
 function rowSupportCount(row: PlanComparisonRow): number {
   if (row.quotaField) return 3;
   return [row.freeKey, row.proKey, row.maxKey].filter(
@@ -180,9 +180,9 @@ const baseComparisonRows: PlanComparisonRow[] = [
   },
 ];
 
-// Display order: universally supported rows first, plan-exclusive rows
-// sink — so the table opens with checks, not crosses. Stable sort keeps
-// the hand-curated relative order within each support tier.
+
+
+
 export const planComparisonRows: PlanComparisonRow[] = [
   ...baseComparisonRows,
 ].sort((a, b) => rowSupportCount(b) - rowSupportCount(a));

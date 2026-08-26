@@ -1,28 +1,4 @@
-/**
- * workspace-skills — an `agents/skills` SkillSource over the user's
- * shared workspace (`/.liaoran/skills` in the UserWorkspace DO).
- *
- * Replaces the hand-rolled services/agent-skills.ts + invoke_skills
- * tool: Think's skill registry now owns registration, dedup, and the
- * `activate_skill` / `read_skill_resource` tools. This module only
- * turns workspace files into skills.
- *
- * The source is deliberately lazy and self-sufficient: Think calls
- * `getSkills()` once at DO start — before `startTask` has stored the
- * run's meta — and refreshes the registry at the top of every turn,
- * BEFORE `beforeTurn` runs. So the source resolves its workspace (and
- * whether skills are allowed at all) through a callback at scan time,
- * returning an empty catalog until the run is briefed. The fingerprint
- * changing on a later scan makes the registry re-inject the catalog.
- *
- * Layout rules preserved from the old system:
- *   /.liaoran/skills/<dir>/SKILL.md   — directory skill (may bundle
- *     resources next to SKILL.md; exposed via read_skill_resource)
- *   /.liaoran/skills/<name>.md        — bare single-file skill
- * Frontmatter `name` / `description` fall back to the file name and
- * first body line, and `${LIAORAN_SKILL_DIR}` in the body expands to
- * the skill's directory.
- */
+
 import { parseSkillFrontmatter } from "agents/skills";
 import type {
   SkillContent,
@@ -51,18 +27,13 @@ export type WorkspaceEntry = {
   type: "file" | "directory" | "symlink";
 };
 
-/** The minimal read surface the source needs; the UserWorkspace RPC
- * stub satisfies it structurally. */
+
 export interface SkillsWorkspaceLike {
   readFile(path: string): Promise<string | null>;
   readDir(path: string): Promise<WorkspaceEntry[]>;
 }
 
-/**
- * Resolves the workspace to scan, or null when skills are unavailable
- * for this run (no meta yet, billing plan without the skills feature,
- * or the agent's botConfig doesn't opt in).
- */
+
 export type SkillsWorkspaceResolver = () => Promise<SkillsWorkspaceLike | null>;
 
 type ScannedSkill = {
@@ -70,7 +41,7 @@ type ScannedSkill = {
   body: string;
   path: string;
   baseDir: string;
-  /** Directory skills may bundle resources; bare .md skills do not. */
+
   hasResourceDir: boolean;
 };
 
@@ -88,12 +59,7 @@ export class WorkspaceSkillSource implements SkillSource {
     return this.cachedDescriptors();
   }
 
-  /**
-   * Last-scan catalog without a rescan. Think's registry refresh scans
-   * at the top of every turn, before `beforeTurn` builds the system
-   * prompt — this lets the primer reuse that scan instead of paying a
-   * second RPC walk of /.liaoran/skills.
-   */
+
   cachedDescriptors(): SkillDescriptor[] {
     return [...this.skills.values()].map((skill) => skill.descriptor);
   }
@@ -203,13 +169,7 @@ export class WorkspaceSkillSource implements SkillSource {
   }
 }
 
-/**
- * The system-prompt index of available skills. Think normally injects
- * its own catalog via a session context block, but this agent owns its
- * whole system prompt in `beforeTurn` (persona + primers), which
- * bypasses session context — so the index is rendered here and joined
- * into that prompt instead.
- */
+
 export function buildSkillsPrimer(
   descriptors: SkillDescriptor[],
   opts?: { limit?: number; budgetChars?: number },
@@ -325,4 +285,3 @@ function basename(path: string): string {
 function trimTrailingSlash(path: string): string {
   return path.replace(/\/+$/, "");
 }
-

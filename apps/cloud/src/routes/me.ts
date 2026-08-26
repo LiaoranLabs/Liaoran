@@ -1,9 +1,4 @@
-/**
- * Per-user realtime helpers, talking to the user's UserData DO.
- *
- * /ws upgrades a WebSocket to the user's UserData (DO Hibernation API
- * keeps idle connections cheap).
- */
+
 import { Hono } from "hono";
 import { getAuthedUser } from "../lib/auth";
 import type { RouteEnv } from "../lib/with-auth";
@@ -14,10 +9,10 @@ meRouter.get("/ws", async (c) => {
   if (c.req.header("upgrade") !== "websocket") {
     return c.text("Expected WebSocket upgrade", 426);
   }
-  // Header auth first (cookie / Authorization). Fall back to ?token=
-  // for RN clients that can't attach custom headers to the WebSocket
-  // constructor — the token still rides over TLS but does appear in
-  // request logs, so prefer headers when the runtime allows.
+
+
+
+
   let headers = c.req.raw.headers;
   if (!headers.get("authorization")) {
     const token = c.req.query("token");
@@ -34,6 +29,6 @@ meRouter.get("/ws", async (c) => {
   }
   const id = c.env.UserData.idFromName(user.id);
   const stub = c.env.UserData.get(id);
-  // The DO's /connect handler stamps user activity itself.
+
   return stub.fetch(new Request("http://user-data/connect", c.req.raw));
 });

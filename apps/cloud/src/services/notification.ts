@@ -1,15 +1,4 @@
-/**
- * Notification service — DB operations for the per-user notifications
- * table. Replaces the old liaoran-runs surface: each Clarify (gtd-*
- * agent run), agent-authored comment, task assignment, and mention
- * becomes a notification row whose `payload` snapshots the rendering
- * data the bell needs. Per-user D1 means every row is implicitly for
- * the DB owner, so there is no userId column.
- *
- * The bell list reads this table directly with no joins — emitters
- * (agent-task lifecycle, comment.create, task.update) keep the
- * transitions.
- */
+
 
 import { and, desc, eq, isNull } from "drizzle-orm";
 import * as schema from "../db/user/schema";
@@ -115,13 +104,7 @@ export interface CreateTaskReminderNotificationParams {
   triggerAt: string;
 }
 
-/**
- * One bell row per (source, task): a new occurrence REVIVES the
- * existing row (fresh payload/createdAt, unread, undismissed) instead
- * of stacking one row per fire — a minute-recurring task keeps a
- * single entry. Re-fires of the SAME occurrence (double-fire guard)
- * return the row untouched, preserving the old idempotency contract.
- */
+
 export async function createTaskReminderNotification(
   db: Db,
   params: CreateTaskReminderNotificationParams,
@@ -153,9 +136,9 @@ export async function createTaskReminderNotification(
     if (updated) return deserialize(updated);
   }
 
-  // The (kind, entityId) unique index makes the insert idempotent: a
-  // first fire creates and returns the row; a concurrent duplicate
-  // conflicts (nothing returned) and we read back the existing one.
+
+
+
   const [created] = await db
     .insert(schema.notifications)
     .values({
@@ -186,14 +169,7 @@ export interface CoalesceAgentCommentNotificationParams {
   preview: string;
 }
 
-/**
- * One live bell row per task for agent comments: a chatty agent
- * (per-run summaries, minute recurrences) refreshes a single row —
- * latest preview wins, `payload.count` accumulates for the "{n} new"
- * copy — instead of stacking one row per comment. Dismissing closes
- * the thread's row; the next comment starts a fresh one. A replay of
- * the row's own latest comment (sync retry) is a no-op.
- */
+
 export async function coalesceAgentCommentNotification(
   db: Db,
   params: CoalesceAgentCommentNotificationParams,
@@ -286,4 +262,3 @@ export async function dismissAll(db: Db): Promise<void> {
     .set({ dismissedAt: sqliteNow() })
     .where(isNull(schema.notifications.dismissedAt));
 }
-

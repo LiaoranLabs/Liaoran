@@ -18,11 +18,11 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { formatSize, iconForFile } from "./project-file-tree.helpers";
 
-// Lazy-loading file tree for a workspace-shaped backend. Each
-// directory is fetched on demand the first time the user expands it;
-// React Query caches subsequent visits. Designed to live inside any
-// sidebar/panel — selecting a file emits onSelectFile, the caller
-// decides where to render the contents.
+
+
+
+
+
 
 interface ListResponse {
   dir: string;
@@ -32,25 +32,20 @@ interface ListResponse {
 interface FileTreeProps {
   queryKey: (dir: string) => QueryKey;
   queryFn: (dir: string) => Promise<ListResponse>;
-  // Bumps the React Query keys this tree depends on. Wired to the
-  // header refresh button.
+
+
   onRefresh: () => void;
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
-  /** Show the "Files" header bar with refresh button. */
+
   showHeader?: boolean;
-  /** Label shown next to the folder icon when `showHeader` is true. */
+
   headerLabel?: string;
-  /** Shown when the root directory is empty. */
+
   rootEmpty?: string;
-  /** When provided, every non-root node shows a per-row trash button
-   *  that calls this handler. Project-scoped trees opt in; the agent
-   *  terminal's read-only mirror omits it. */
+
   onDelete?: (entry: ProjectFileEntry) => void;
-  /** Root directory the tree starts at. Defaults to "/" (workspace
-   *  root). Callers can pass any absolute prefix to scope the tree to
-   *  a subtree (project page passes `/projects/<slug>/` indirectly via
-   *  the projects route's scoping). */
+
   rootDir?: string;
 }
 
@@ -124,7 +119,7 @@ interface ChildrenProps {
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
   onDelete?: (entry: ProjectFileEntry) => void;
-  /** Shown when the directory is the tree root and is empty. */
+
   rootEmpty?: string;
 }
 
@@ -171,7 +166,7 @@ function FileTreeChildren(props: ChildrenProps) {
     );
   }
 
-  // Directories first, then files; alphabetically within each group.
+
   const sorted = [...entries].sort((a, b) => {
     if (a.type !== b.type) return a.type === "directory" ? -1 : 1;
     return a.name.localeCompare(b.name);
@@ -269,10 +264,10 @@ function FileTreeNode(props: NodeProps) {
         {onDelete && (
           <button
             type="button"
-            // Sibling of the main row button so we don't nest <button>
-            // elements (invalid HTML, broken a11y). Hidden until hover
-            // / focus to keep the tree visually quiet; keyboard tab
-            // still reaches it because focus-within bumps opacity.
+
+
+
+
             onClick={() => onDelete(entry)}
             title={
               isDir ? t("projectFiles.deleteDir") : t("projectFiles.delete")

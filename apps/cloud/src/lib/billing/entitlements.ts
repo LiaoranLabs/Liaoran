@@ -114,9 +114,9 @@ export interface EntitlementOverride {
   quota: Partial<BillingPlanQuota> | null;
 }
 
-// The override blob is one flat JSON object: an optional "plan" key next
-// to optional quota keys, e.g. {"plan":"max","aiCredits":42}. Rows written
-// before the plan key existed hold quota keys only and stay valid.
+
+
+
 export function parseEntitlementOverride(
   row: UserEntitlementRow,
 ): EntitlementOverride {
@@ -180,8 +180,8 @@ function normalizeEntitlement(
   const currentPeriodEnd = row.currentPeriodEnd;
   const override = parseEntitlementOverride(row);
 
-  // The stored plan is subscription-derived only; the admin override is
-  // applied here, at read time, as a floor. Writers never merge the two.
+
+
   const basePlan = parseBillingPlan(row);
   const plan =
     override.plan && PLAN_RANK[override.plan] > PLAN_RANK[basePlan]
@@ -280,10 +280,10 @@ export async function createDefaultFreeEntitlement(
     .onConflictDoNothing();
 }
 
-// Writes only the admin-granted plan floor; it takes effect at read
-// time (normalizeEntitlement), so neither the stored plan column nor
-// the webhook recompute is involved. Quota keys already present in the
-// override blob are preserved.
+
+
+
+
 export async function setUserEntitlementPlanOverride(
   controlDb: D1Database,
   userId: string,

@@ -1,31 +1,10 @@
-/**
- * Single source of truth for everything kind-specific about an
- * agent_task run. Adding a new kind = add a row to KIND_REGISTRY.
- *
- * Each kind defines:
- *  - behavior flags (taskless, resumeTasklessOnRestart,
- *    parkOnQuestion) used by guards, recovery, and turn settlement.
- *  - defaultTitle, used as the cardTitle when there's no backing
- *    user task.
- *  - buildModeInstruction(cardId): the single-paragraph "Mode: ..."
- *    line injected into the default system-prompt template.
- *  - buildResumePrompt(taskPrompt): the system message written when
- *    an interrupted session resumes.
- *  - buildSystemPrompt(params): optional early-return that bypasses
- *    the default template entirely. Returns null to fall through.
- *    Use this for taskless kinds whose default per-task framing is
- *    actively wrong.
- */
+
 export interface AgentRunKindDef {
-  /** Queueing this kind creates an agent_run bell notification. */
+
   taskless: boolean;
-  /** Whether a TASKLESS run of this kind flips back to pending after a
-   * restart interrupted it (vs failing). Named narrowly on purpose:
-   * task-bound runs always requeue regardless of this flag. */
+
   resumeTasklessOnRestart: boolean;
-  /** Task-bound runs that end by asking the user something park in
-   * "discussion" (waiting for the reply) instead of completing. False
-   * for chat-shaped kinds whose normal output IS a comment. */
+
   parkOnQuestion: boolean;
   defaultTitle: string;
   buildModeInstruction: (cardId: string) => string;
@@ -62,10 +41,10 @@ export const KIND_REGISTRY = {
         "Any files you previously modified are still on disk.",
       ]),
   },
-  // Direct chat with an agent from the sidebar — taskless, no GTD task
-  // backing it. The user types into the agent_task chat surface and the
-  // agent replies conversationally; project context flows through the
-  // GTD tools (projects_list / tasks_list) the agent can call itself.
+
+
+
+
   chat: {
     taskless: true,
     resumeTasklessOnRestart: false,
@@ -85,7 +64,7 @@ export const KIND_REGISTRY = {
   },
 } as const satisfies Record<string, AgentRunKindDef>;
 
-/** Every registered run kind. */
+
 export type AgentRunKind = keyof typeof KIND_REGISTRY;
 
 const FALLBACK = KIND_REGISTRY.task;
@@ -95,4 +74,3 @@ export function kindDef(kind: string): AgentRunKindDef {
     (KIND_REGISTRY as Record<string, AgentRunKindDef>)[kind] ?? FALLBACK
   );
 }
-

@@ -1,8 +1,4 @@
-/**
- * Agent-review service — DB-side helpers for the to-review counter and
- * the "I read this" stamp on tasks. The bell list and per-run
- * dismissals live in services/notification.ts (kind = 'agent_run').
- */
+
 
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import * as schema from "../db/user/schema";
@@ -13,13 +9,13 @@ export async function ackAgentReview(
   db: Db,
   taskId: string,
 ): Promise<typeof schema.tasks.$inferSelect | null> {
-  // Short-circuit: every terminal/task-detail mount fires this even
-  // for already-reviewed rows. Skip the write (and the WS task.updated
-  // broadcast cascade) when the row isn't actually pending review.
-  // Must match the ISO format used when agentLastTouchedAt is stamped
-  // (lib/agent-tools/task-update.ts). Mismatched formats break both the
-  // SQL-side gt() comparison (text sort: space < 'T') and the client's
-  // Date(...) comparison (TZ-naive string parses as local time).
+
+
+
+
+
+
+
   const [existing] = await db
     .select()
     .from(schema.tasks)

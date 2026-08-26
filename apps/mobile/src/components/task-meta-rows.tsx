@@ -1,6 +1,6 @@
-// Todoist-style compact meta surface for capture and task detail.
-// Core scheduling chips stay first; labels and contexts can either
-// share that strip or move to their own row for add-task rhythm.
+
+
+
 import type { Task, TaskPriority, TaskRecurrence } from "@liaoran/shared";
 import { formatRecurrenceLabel, resolveChipHex } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
@@ -123,13 +123,11 @@ export interface TaskMetaRowsProps {
   dueDate: Date | null;
   onDueDateChange: (next: Date | null) => void;
   duePlaceholder?: string;
-  /** Task detail can control the existing date sheet so the agent
-   * action menu can open it after its own Modal dismisses. */
+
   dueSheetOpen?: boolean;
   onDueSheetOpenChange?: (open: boolean) => void;
 
-  /** Full recurrence so custom intervals (agent-set) display; edits
-   * from the picker still commit one of the preset rules. */
+
   recurrence: TaskRecurrence | null;
   onRecurrenceChange: (next: TaskRecurrence | null) => void;
   supportsRecurrence?: boolean;
@@ -140,22 +138,21 @@ export interface TaskMetaRowsProps {
   labelNames: string[];
   onLabelNamesChange: (next: string[]) => void;
 
-  /** Assignee row appears only when both are supplied. */
+
   assigneeId?: string | null;
   onAssigneeChange?: (next: string | null) => void;
-  /** Task detail uses the web-parity agent action sheet instead of
-   * mutating assignee directly. Capture leaves this unset. */
+
   onAssigneePress?: () => void;
 
-  /** Extra task-scope action chips rendered alongside the primary meta chips. */
+
   extraChips?: ReactNode;
-  /** Icon-only buttons appended to the grid layout's add-toolbar. */
+
   toolbarExtras?: ReactNode;
 
-  /** Move labels and contexts into their own chip row for capture-style forms. */
+
   splitLabelContextRow?: boolean;
 
-  /** Capture uses fixed two-column chip rhythm; task detail keeps flow rows. */
+
   chipLayout?: "flow" | "grid";
 }
 
@@ -163,11 +160,11 @@ interface MetaChipProps {
   icon: LucideIcon;
   iconColor?: string;
   label: string;
-  /** Faded styling for placeholder chips such as empty date/project. */
+
   placeholder?: boolean;
-  /** Hex text color (e.g. a label's own color). */
+
   tone?: string;
-  /** Semantic text color class (e.g. contexts' info tone). */
+
   textClassName?: string;
   tokenClasses?: TokenClassNames;
   trailing?: ReactNode;
@@ -175,8 +172,7 @@ interface MetaChipProps {
   onClear?: () => void;
 }
 
-/** Icon-only affordance for an UNSET field: the add-toolbar under the
- * set-field chips. Fields only occupy chip space once they hold a value. */
+
 export function MetaToolbarButton({
   icon,
   label,
@@ -215,11 +211,11 @@ function MetaChip({
   onPress,
   onClear,
 }: MetaChipProps) {
-  // Button form: unlike the task rows' passive bare fields, detail
-  // chips are tappable editors, and on the light theme no neutral tint
-  // has enough contrast to carry that alone — so buttons keep a border
-  // as their affordance, with the flat system's small radius and
-  // semantic text colors. Placeholders drop the card fill.
+
+
+
+
+
   const textClass =
     textClassName ??
     tokenClasses?.text ??
@@ -323,14 +319,14 @@ export function TaskMetaRows({
     );
   }
 
-  // Live data for the chip-row name + color lookups:
-  //   • projects: name resolution for the bound projectId (include
-  //     archived so an archived project still renders its name).
-  //   • sections: name resolution for the bound sectionId. Scoped to
-  //     the current project — includeArchived so a task that lives
-  //     in a since-archived section still shows the right title.
-  //   • labels: color lookup keyed by name; not project-scoped because
-  //     a task may carry global labels alongside project labels.
+
+
+
+
+
+
+
+
   const { data: projects } = useProjects(true);
   const { data: allSections } = useSections(projectId, {
     includeArchived: true,
@@ -505,9 +501,9 @@ export function TaskMetaRows({
       onClear={() => onSectionChange(null)}
     />
   );
-  // Task detail routes this press into the same action menu as web.
-  // Capture has no persisted task to run yet, so it retains the local
-  // form toggle fallback.
+
+
+
   const assigneeChipNode = (
     <MetaChip
       icon={Bot}
@@ -578,11 +574,11 @@ export function TaskMetaRows({
   );
 
   if (splitLabelContextRow && chipLayout === "grid") {
-    // Set fields render as value chips; unset fields collapse into one
-    // icon-only add-toolbar — an empty task shows a single quiet row
-    // instead of a wall of placeholder chips.
-    // Field order matches the task rows' metadata line: due, contexts,
-    // labels, priority, energy, project/section, assignee.
+
+
+
+
+
     const setChipNodes: ChipNode[] = [
       ...(dueDate != null ? [{ key: "due", element: dueChipNode }] : []),
       ...selectedContextChipNodes,

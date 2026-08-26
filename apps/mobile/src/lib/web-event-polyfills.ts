@@ -1,19 +1,19 @@
-// Hermes polyfill for MessageEvent / CloseEvent / ErrorEvent.
-//
-// RN 0.81 has native Event + EventTarget but not these subclasses;
-// partysocket's cloneEventNode does `new MessageEvent(...)`. Two
-// constraints fix the shape of this file:
-//
-//   1. `class Shim extends globalThis.Event {}` throws at module-eval
-//      time on Hermes — so we use function constructors + setPrototypeOf
-//      to chain through Event.prototype.
-//   2. event-target-polyfill's dispatchEvent rejects anything where
-//      `event instanceof Event` is false — so the prototype chain is
-//      load-bearing, not cosmetic.
-//   3. RN's native MessageEvent stores `data` as a prototype getter
-//      backed by `_data`. Object.assign would only copy `_data` and
-//      the WS chunks would silently lose their payload — readField
-//      goes through the getter.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 type EventLike = Record<string, unknown>;
 

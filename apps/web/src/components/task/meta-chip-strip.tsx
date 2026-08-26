@@ -1,7 +1,7 @@
-// Todoist-style chip strip — Due / Project / Recurrence / Priority /
-// Energy / Labels / Contexts as pill-shaped triggers, each opening a
-// popover with the relevant picker. Mirrors the mobile TaskMetaRows
-// so add-task feels the same on both surfaces.
+
+
+
+
 import type { Project, Section, Task, TaskPriority } from "@liaoran/shared";
 import {
   Calendar,
@@ -48,11 +48,11 @@ const ENERGY_ORDER: EnergyLevel[] = ["low", "medium", "high"];
 interface ChipVisualProps {
   icon: LucideIcon;
   label: string;
-  /** Hex used for the icon, border, and text. */
+
   tone?: string;
-  /** Faded styling for unset chips ("Add due", "Inbox"). */
+
   placeholder?: boolean;
-  /** Tinted background — e.g. recurrence token, label color. */
+
   bg?: string;
 }
 
@@ -71,8 +71,7 @@ function pillStyle(tone: string | undefined, bg: string | undefined) {
   return undefined;
 }
 
-/** Pure display chip (no popover). For already-attached labels /
- *  contexts where the click target is the X clear. */
+
 export function MetaChip({
   icon: Icon,
   label,
@@ -103,21 +102,15 @@ export function MetaChip({
 }
 
 interface ChipPopoverProps extends ChipVisualProps {
-  /** "x" clear button rendered next to the main pill body. Click is
-   *  separate from the popover trigger so opening the popover doesn't
-   *  clear the value. */
+
   onClear?: () => void;
-  /** Static popover body, OR a render-prop receiving a `close`
-   *  callback so the picker can dismiss itself after a selection. */
+
   content: React.ReactNode | ((close: () => void) => React.ReactNode);
-  /** Width override for the popover content. */
+
   contentClassName?: string;
 }
 
-/** Popover-triggered chip — the pill body is the trigger button, so
- *  Radix anchors the popover to the chip's actual bounding box. The
- *  optional X clear is rendered as a sibling button inside the pill
- *  wrapper so clicks on it don't open the popover. */
+
 function ChipPopover({
   icon: Icon,
   label,
@@ -223,9 +216,9 @@ export function MetaChipStrip({
   extraChips,
 }: MetaChipStripProps) {
   const { t, locale } = useI18n();
-  // Only the current project's sections are needed while the strip is
-  // mounted; the project picker subscribes to the full cross-project
-  // list itself, and only while its popover is open.
+
+
+
   const { data: projectSections = [] } = useSections(projectId);
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects),
@@ -422,8 +415,7 @@ export function MetaChipStrip({
   );
 }
 
-/** One row in the project/section pickers: icon, truncated label, and
- * a check when selected. */
+
 function PickerRowButton({
   icon: Icon,
   label,
@@ -485,8 +477,8 @@ function ProjectPickerList({
   onSelect: (projectId: string | null, sectionId: string | null) => void;
 }) {
   const { t } = useI18n();
-  // Mounted only while the popover is open, so the cross-project
-  // section subscription doesn't run for the strip's whole lifetime.
+
+
   const { data: sections = [] } = useAllSections();
   const [query, setQuery] = useState("");
   const [stagedProject, setStagedProject] = useState<Project | null>(null);
@@ -593,7 +585,7 @@ function SectionPickerList({
   onSelect,
 }: {
   sections: Section[];
-  /** Undefined means the staged project has not been committed yet. */
+
   selectedId: string | null | undefined;
   onSelect: (next: string | null) => void;
 }) {

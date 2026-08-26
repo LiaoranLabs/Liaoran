@@ -59,9 +59,9 @@ function LandingActionLink({
 
 function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t } = useI18n();
-  // The page scrolls in its own container, so navigating "/" after an
-  // anchor jump (#compare/#plans) clears the hash but leaves the
-  // scroll position — scroll back up explicitly.
+
+
+
   const scrollToTop = () => {
     document
       .querySelector('[data-testid="landing-page"]')

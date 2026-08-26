@@ -1,19 +1,13 @@
-/**
- * Shared "agent posts a task comment" path: create the comment,
- * broadcast `comment.created` so apps/web refreshes, and fan out the
- * `agent_comment` (+ `mention`) notifications. Used by the `task_comment`
- * tool (agent-initiated) and by the agent run's completion hook
- * (auto-post the closing summary).
- */
+
 import * as commentService from "../services/comment";
 import * as notificationService from "../services/notification";
 import * as taskService from "../services/task";
 import type { UserDb } from "./user-db";
 import { deriveStableEntityId } from "./stable-entity-id";
 
-// Match `@<token>` where token is the DB-owner's user id (UUID-ish).
-// Per-user D1 has exactly one human (the owner), so a mention IS a
-// reference to them. Cross-user mentions aren't a thing here.
+
+
+
 function mentionsOwner(text: string, ownerUserId: string): boolean {
   if (!ownerUserId) return false;
   return new RegExp(`@${ownerUserId}\\b`).test(text);
@@ -22,18 +16,12 @@ function mentionsOwner(text: string, ownerUserId: string): boolean {
 export interface PostAgentCommentParams {
   taskId: string;
   commentId?: string;
-  /** Author — the agent's (bot) user id. */
+
   agentId: string;
   agentTaskId?: string;
-  /**
-   * When false, the comment ROW is not linked to the run
-   * (comments.agent_task_id stays null) while `agentTaskId` still
-   * drives the review stamp + task.updated broadcast. Sub-agents use
-   * this: their comments must flag the task for review, but a
-   * run-linked row would trip the parent's summary-comment dedup.
-   */
+
   linkCommentToRun?: boolean;
-  /** Owner user id, for `@mention` detection. */
+
   ownerUserId: string;
   text: string;
 }
@@ -71,10 +59,10 @@ export async function postAgentComment(
     | undefined;
   if (!comment?.id) return { ok: false, reason: "task-not-found" };
 
-  // Any agent write to a task flags it for review; comments were the
-  // one write path that didn't route through updateTask's stamp. The
-  // broadcast patches the row fetched above with the returned stamp —
-  // no re-read.
+
+
+
+
   if (params.agentTaskId) {
     const stamp = await taskService.stampTaskForAgentReview(
       db,
@@ -133,9 +121,9 @@ export async function postAgentComment(
       },
     });
   }
-  // Notifications are HTTP-served (not entity-synced) — one nudge
-  // AFTER every notification write of this comment, so a refetch it
-  // triggers can never miss the mention row.
+
+
+
   await broadcast({ type: "notification.changed" });
 
   return {

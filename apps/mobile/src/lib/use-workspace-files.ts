@@ -97,9 +97,9 @@ export function useUploadWorkspaceFiles() {
       const written: Array<{ path: string; size: number }> = [];
       const skipped: Array<{ path: string; reason: "exists" }> = [];
       const base = dir.replace(/\/+$/, "");
-      // One streaming PUT per file — expo sends the file's bytes as the
-      // raw request body (BINARY_CONTENT), never loading it into JS
-      // memory, so there's no Worker-side buffering ceiling.
+
+
+
       for (const file of files) {
         const target = `${base}/${file.relativePath.replace(/^\/+/, "")}`;
         const res = await FileSystem.uploadAsync(

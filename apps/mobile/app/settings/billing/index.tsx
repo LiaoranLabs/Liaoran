@@ -1,4 +1,4 @@
-/* oxlint-disable react-doctor/query-mutation-missing-invalidation -- checkout mutations only request external redirect URLs; they do not mutate local cached billing state. */
+
 import {
   BillingRedirectResponseSchema,
   BillingUsageResponseSchema,
@@ -211,8 +211,8 @@ function BillingContent({
   const [nativeActionPending, setNativeActionPending] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
   const [showYearly, setShowYearly] = useState(true);
-  // Expand the catalog when a plan-gated upgrade CTA requested it (one-shot,
-  // consumed on mount — the billing screen is pushed fresh from the CTA).
+
+
   useEffect(() => {
     if (consumeBillingPlans()) setPlansOpen(true);
   }, []);
@@ -288,9 +288,9 @@ function BillingContent({
     await queryClient.invalidateQueries({ queryKey: ["billing-usage"] });
   }
 
-  // Shared guard/sync/alert flow for native RevenueCat actions.
-  // `run` reports whether server-side billing state may have changed; a
-  // canceled purchase skips the sync and usage refetch entirely.
+
+
+
   async function runNativeAction(input: {
     failedTitle: string;
     run: (
@@ -922,8 +922,8 @@ function useBillingUsage() {
   });
 }
 
-// Per-plan storage/upload limits (GET /billing/plans) so the cards render
-// the live config instead of the raw "{size}" placeholder.
+
+
 function usePlanQuotas() {
   return useQuery({
     queryKey: ["billing-plans"],

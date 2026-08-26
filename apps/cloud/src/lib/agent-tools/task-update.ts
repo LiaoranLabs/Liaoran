@@ -1,9 +1,4 @@
-/**
- * task_update — update GTD task fields. The task service stamps the
- * review-state on every agent write (via `actor: "agent"` +
- * `agentTaskId`), so the To-review queue picks the row up
- * immediately regardless of run kind.
- */
+
 import { Type } from "@sinclair/typebox";
 import type { Label } from "@liaoran/shared";
 import {
@@ -141,8 +136,8 @@ function formatTaskField(
   }
   if (field === "isFocusedToday") return task.isFocusedToday ? "yes" : "no";
   if (field === "recurrence") {
-    // recurrence is an object — formatNullable would String() it into
-    // "[object Object]". Serialize it so the change reads meaningfully.
+
+
     const value = task[field];
     return value == null ? "(none)" : JSON.stringify(value);
   }
@@ -224,23 +219,23 @@ export function createTaskUpdateTool(deps: ToolDeps) {
           if (!parsed.ok) return toolErr("invalid_recurrence", parsed.error);
           patch.recurrence = parsed.recurrence;
         } else if (args.status === "done") {
-          // Marking a recurring task done means "roll to the next
-          // occurrence" — updateTask's recurring bump does that only when
-          // recurrence is left untouched. Agents routinely tack a stray
-          // `recurrence: null` onto a done-mark (task_view didn't used to
-          // show them the recurrence, so they guessed null), which both
-          // wipes the schedule AND suppresses the roll. Drop the clear
-          // and let the roll happen.
+
+
+
+
+
+
+
         } else if (existing.recurrence != null) {
-          // Removing a repeat schedule is a destructive change the user
-          // must own — agents don't get to do it unilaterally (they can
-          // still set or change a rule). Refuse and route to the user.
+
+
+
           return toolErr(
             "recurrence_locked",
             "Can't clear this task's recurrence — agents aren't allowed to remove a repeat schedule. If the user wants it stopped, ask them to do it in the app (or set a different recurrence rule instead).",
           );
         }
-        // else: no existing recurrence → nothing to clear; skip silently.
+
       }
       if (args.assigneeId !== undefined) patch.assigneeId = args.assigneeId;
       if (args.projectId !== undefined) patch.projectId = args.projectId;
@@ -269,10 +264,10 @@ export function createTaskUpdateTool(deps: ToolDeps) {
 
       await deps.broadcast({ type: "task.updated", task: updated });
 
-      // Emit a `task_assigned` notification when an agent reassigns a
-      // task to a non-agent (i.e. the human owner). Skip self-loops
-      // (agent → same agent) and assignments TO another agent — those
-      // aren't notifications the human cares about.
+
+
+
+
       const previousAssigneeId =
         typeof existing.assigneeId === "string" ? existing.assigneeId : null;
       if (
@@ -297,17 +292,17 @@ export function createTaskUpdateTool(deps: ToolDeps) {
               assigneeId: args.assigneeId,
             },
           });
-          // Notifications are HTTP-served — bells refresh on this
-          // signal, not on the task.updated broadcast above.
+
+
           await deps.broadcast({ type: "notification.changed" });
         }
       }
 
       const updatedStatus = (updated as { status?: string }).status ?? "";
-      // A done-mark that came back "next" means updateTask's recurring
-      // bump rolled the task to its next occurrence. The raw change reads
-      // "status next→next" (a no-op), which makes agents retry and each
-      // retry advances the schedule — so spell out what happened.
+
+
+
+
       let note: string | undefined;
       if (args.status === "done" && updatedStatus === "next") {
         const due = (updated as { dueDate?: string | Date | null }).dueDate;

@@ -74,12 +74,7 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
   return [];
 }
 
-/**
- * Mirrors web's `TaskAttachmentsSection`. Reads `task.attachments`
- * directly from local-db and
- * shows the uploaded file list. The Attach trigger lives in the task
- * chip row so metadata edits and task-scoped actions stay together.
- */
+
 export function taskHasAttachments(task: Task): boolean {
   return readAttachments(task.attachments).length > 0;
 }
@@ -144,9 +139,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
 
   return (
     <View>
-      {/* Header rhythm matches the description section: same padding,
-          same muted title, same inline icon+text affordance on the
-          right (Edit there, Add here). */}
+      {null}
       <View className="flex-row items-center justify-between px-4 pt-3.5 pb-2">
         <Text className="text-muted-foreground text-base">Attachments</Text>
         <TaskAttachmentPickerChip task={task} inlineLabel={t("common.add")} />
@@ -168,8 +161,8 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
             : att.agentName
               ? `by @${localizeDefaultAgentName(att.agentName, t("brand.agentName"))}`
               : "added by agent";
-        // Prefer the workspace file viewer whenever the attachment has a path;
-        // older URI-only attachments still fall back to the browser.
+
+
         const handlePress = () => {
           if (workspacePath) {
             router.push({
@@ -292,7 +285,7 @@ export function TaskAttachmentPickerChip({
 }
 
 async function handleOpen(uri: string): Promise<void> {
-  // Relative app paths need an absolute URL before handing them to the browser.
+
   const url = uri.startsWith("http") ? uri : `${CLOUD_URL}${uri}`;
   await WebBrowser.openBrowserAsync(url);
 }

@@ -1,9 +1,4 @@
-/**
- * Bespoke result cards for the enveloped workspace tools that would
- * otherwise fall to the generic JSON dump: list / find (path lists) and
- * bash (terminal output). Each unwraps the { ok, data, error } envelope
- * and renders `data`. Registered in ./index.
- */
+
 import { formatByteSize } from "@liaoran/shared";
 import {
   parseToolEnvelope,

@@ -59,9 +59,9 @@ const SIZE_UNIT_BYTES: Record<string, number> = {
 };
 const SIZE_STRING_RE = /^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb)$/i;
 
-// A byte quota may be written as a raw number or a human-readable size
-// like "500GB" / "10MB" (binary units, 1024-based) so the config file
-// stays readable. Both normalize to a byte count.
+
+
+
 const ByteSizeSchema = z.union([
   z.number().int().nonnegative(),
   z.string().transform((raw, ctx) => {
@@ -88,10 +88,10 @@ const BillingPlanConfigSchema = BillingPlanQuotaSchema
   .extend({
     workspaceBytes: ByteSizeSchema,
     maxFileBytes: ByteSizeSchema,
-    // Default (the old hard-coded cap) so configs predating the field
-    // parse instead of failing every billing read. Config-parse only —
-    // the quota-override schema must NOT default, or a partial override
-    // would silently reset the plan's configured cap.
+
+
+
+
     agentAutoRunsPerDay: z
       .number()
       .int()
@@ -138,16 +138,7 @@ function quotaFromPlanConfig(
   };
 }
 
-/**
- * Price an UNSETTLED usage increment on its own basis — actual cost
- * when present, token estimate otherwise — and apply the per-run
- * minimum CUMULATIVELY against what the row has already been charged.
- * Never reprice the whole row and subtract the charged watermark: when
- * the pricing basis switches mid-row (usage accounting enabled over
- * token-estimate history on a recycled run row) the whole-row recompute
- * starts below the watermark and max(0, …) freezes credits while cost
- * keeps accruing.
- */
+
 export function priceAiUsageDelta(
   delta: {
     cost: number;
@@ -186,9 +177,9 @@ export function requireEnvString(env: unknown, name: string): string {
   return value;
 }
 
-// Reads a binding without coercing to string, so a JSON-object `vars`
-// entry (delivered already parsed) survives alongside the JSON-string form.
-// Presence is enforced downstream by parseJsonConfig (throws "required").
+
+
+
 export function envValue(env: unknown, name: string): unknown {
   return (env as Record<string, unknown>)[name];
 }
@@ -202,8 +193,8 @@ export function parseJsonConfig<T>(
     throw new BillingConfigError(`${bindingName} is required`);
   }
 
-  // A wrangler `vars` entry can be a JSON object (delivered already parsed)
-  // or a JSON string (secrets, tests); accept both.
+
+
   let parsed: unknown;
   if (typeof raw === "string") {
     try {
@@ -250,9 +241,9 @@ export function parsePlanQuotas(raw: unknown): PlanQuotaMap {
   };
 }
 
-// Memoized on the raw binding value (stable object identity per
-// isolate): the quotas are re-read on every autonomous dispatch and
-// billing read, and the JSON.parse + Zod validation is pure.
+
+
+
 let planQuotasCache: { source: unknown; value: PlanQuotaMap } | null = null;
 
 export function readPlanQuotas(

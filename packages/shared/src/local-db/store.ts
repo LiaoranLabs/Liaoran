@@ -206,15 +206,15 @@ const DROP_ALL_LOCAL_TABLES: LocalSqlStatement[] = [
   { sql: "DROP TABLE IF EXISTS sync_meta" },
   { sql: "DROP TABLE IF EXISTS local_pending_ops" },
   { sql: "DROP TABLE IF EXISTS local_sync_meta" },
-  // notifications left the sync catalog in schema v8; SYNC_TABLES no
-  // longer names it, so the v7→v8 rebuild must drop the orphan
-  // projection explicitly or old client DBs carry it forever.
+
+
+
   { sql: "DROP TABLE IF EXISTS notifications" },
 ];
 
-// The catalog declares entities parent-before-child, so puts follow catalog
-// order and deletes run in reverse. A new catalog entity joins both phases
-// automatically.
+
+
+
 const PUT_PHASE: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
 const DELETE_PHASE: readonly SyncEntityName[] = [...SYNC_ENTITY_NAMES].reverse();
 
@@ -626,11 +626,11 @@ class SqliteLocalDb implements LocalDb {
   private entityRows = emptyEntityRows();
   private listeners = new Set<() => void>();
   private revision = 0;
-  // Per-revision memo of the hot list*() reads. Task-list rows call these
-  // once per row per render; without the memo every call re-materializes
-  // the whole table into fresh objects, and the fresh identities defeat
-  // all downstream React memoization. Cleared in emit(), which every
-  // entityRows mutation reaches synchronously.
+
+
+
+
+
   private listTasksCache: Task[] | null = null;
   private listProjectsCache: ProjectWithRole[] | null = null;
   private listSectionsCache: Section[] | null = null;
@@ -761,13 +761,13 @@ class SqliteLocalDb implements LocalDb {
           );
         }
 
-        // A write that leaves the entity byte-identical to the current
-        // replica state enqueues nothing. The cache always reflects the
-        // newest local state, so an identical put means either the server
-        // already has this exact row or an identical op is already pending —
-        // re-enqueueing would only bump its seq and turn an in-flight push
-        // settle stale. This is what keeps a rewrite-on-refetch bug from
-        // becoming an endless push loop.
+
+
+
+
+
+
+
         const rows = changes
           .map((change) => ({
             change,
@@ -873,8 +873,8 @@ class SqliteLocalDb implements LocalDb {
         return true;
       });
       if (!applied) return "stale";
-      // The transaction verified each captured row matched the persisted row
-      // before deleting it, so the in-memory queue can drop them directly.
+
+
       const settledKeys = new Set(captured.map((row) => row.syncKey));
       this.pendingChanges = this.pendingChanges.filter(
         (row) => !settledKeys.has(row.syncKey),
@@ -1135,9 +1135,9 @@ class SqliteLocalDb implements LocalDb {
       try {
         if (this.opened) await this.adapter.close();
       } finally {
-        // Account isolation cannot depend on a successful adapter shutdown.
-        // Forget the old owner's projection even when close rejects, then let
-        // that error propagate so callers cannot proceed to another account.
+
+
+
         this.opened = false;
         this.watermark = 0;
         this.generation = null;
@@ -1394,7 +1394,7 @@ class SqliteLocalDb implements LocalDb {
     syncKeys: readonly string[],
   ): Promise<Map<string, RawPendingRow>> {
     const rows = new Map<string, RawPendingRow>();
-    // Chunk to stay under conservative SQLite bound-parameter limits.
+
     for (let offset = 0; offset < syncKeys.length; offset += 500) {
       const chunk = syncKeys.slice(offset, offset + 500);
       const selected = await this.adapter.select<RawPendingRow>(
@@ -1407,10 +1407,10 @@ class SqliteLocalDb implements LocalDb {
     return rows;
   }
 
-  // Merges freshly committed rows into the in-memory queue without re-reading
-  // and re-parsing the whole outbox. Upserted keys always move to the newest
-  // seq, so dropping stale entries and appending in seq order keeps the queue
-  // sorted.
+
+
+
+
   private async reloadPendingChangesFor(
     syncKeys: readonly string[],
   ): Promise<void> {

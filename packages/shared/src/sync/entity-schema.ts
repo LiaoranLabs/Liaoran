@@ -14,14 +14,7 @@ import {
   tasks,
 } from "../db/user/schema.ts";
 
-/**
- * The synchronized entity catalog contains references to the canonical
- * Drizzle tables, never a second copy of their fields.
- *
- * Declaration order is a contract: parents precede children (projects before
- * sections/tasks, tasks and labels before task_labels). Appliers derive their
- * put order from this order and their delete order from its reverse.
- */
+
 export const SYNC_ENTITY_TABLES = {
   projects,
   sections,
@@ -41,13 +34,13 @@ export const SYNC_ENTITY_NAMES = Object.keys(SYNC_ENTITY_TABLES) as [
 
 const NullableFlagSchema = z.union([z.literal(0), z.literal(1)]).nullable();
 
-// Rows serialized into sync_ops / stored entity states before an
-// additive migration lack the newly added columns entirely. An absent
-// column reads as NULL in SQL, so absent nullable properties are filled
-// with null before validation — derived from the same Drizzle metadata,
-// never hand-listed per column. NOT NULL columns stay required and
-// unknown keys stay rejected: those absences/extras are genuine bugs,
-// not schema evolution.
+
+
+
+
+
+
+
 function fillAbsentNullableColumns<Schema extends z.ZodType>(
   table: SQLiteTable,
   schema: Schema,
@@ -70,11 +63,11 @@ function fillAbsentNullableColumns<Schema extends z.ZodType>(
   }, schema);
 }
 
-// createSelectSchema derives field names, required fields, nullability, scalar
-// types, and text enums from Drizzle. The four integer flags need refinements
-// because Drizzle's `$type<0 | 1>()` is intentionally compile-time only.
-// (Each entry composes with fillAbsentNullableColumns explicitly — a generic
-// wrapper fights drizzle-zod's overloads for no real win.)
+
+
+
+
+
 export const SYNC_ENTITY_ROW_SCHEMAS = {
   projects: fillAbsentNullableColumns(
     projects,
@@ -150,7 +143,7 @@ function primaryKeyProperties(table: SQLiteTable): string[] {
   });
 }
 
-/** Trusted property/SQL-column pairs used by both sync readers and appliers. */
+
 export const SYNC_ENTITY_COLUMNS = Object.fromEntries(
   Object.entries(SYNC_ENTITY_TABLES).map(([entity, table]) => [
     entity,
@@ -158,7 +151,7 @@ export const SYNC_ENTITY_COLUMNS = Object.fromEntries(
   ]),
 ) as Record<SyncEntityName, readonly SyncEntityColumn[]>;
 
-/** Primary-key properties are materialized from the same Drizzle tables. */
+
 export const SYNC_PRIMARY_KEYS = Object.fromEntries(
   Object.entries(SYNC_ENTITY_TABLES).map(([entity, table]) => [
     entity,

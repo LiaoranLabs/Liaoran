@@ -53,9 +53,9 @@ function isActivePaidSubscription(row: BillingSubscriptionRow): boolean {
   );
 }
 
-// The single business rule for ranking concurrent subscriptions: the
-// higher plan wins, ties broken by the later period end. Shared with the
-// provider webhooks so the rule cannot drift per provider.
+
+
+
 export function isBetterPlanSnapshot(
   candidate: { plan: BillingPlan; currentPeriodEnd: Date },
   current: { plan: BillingPlan; currentPeriodEnd: Date },

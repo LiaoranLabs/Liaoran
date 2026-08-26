@@ -35,11 +35,11 @@ import {
   useReorderPanGesture,
 } from "./reorderable-task-common";
 
-// A single flat virtualized reorderable list over sectioned tasks (day headers
-// + tasks, or Today's overdue/today buckets). Because it's one list, a drag can
-// cross section boundaries; the screen decides what that means via
-// `onReorderTask` (reschedule + reorder). Keeps onEndReached (infinite scroll)
-// when the screen passes it.
+
+
+
+
+
 
 export type FlatReorderItem =
   | { type: "header"; key: string; sectionKey: string; element: ReactElement }
@@ -49,20 +49,20 @@ export interface FlatReorderContext {
   movedTask: Task;
   sourceSectionKey: string;
   targetSectionKey: string;
-  /** The target section's tasks in post-move order (includes the moved task). */
+
   targetTasks: Task[];
 }
 
 export interface FlatReorderWrite {
-  /** The dueDate / orderNums to persist. */
+
   update: Partial<Pick<Task, "dueDate" | "orderNums">>;
-  /** The order scope written — set when `update.orderNums` is (drives settle). */
+
   scope?: string;
 }
 
-// A day/bucket drop: reorder within the target section's manual `scope`, and
-// (when the drop crossed sections) re-date the task via `dueDateFor`. Shared by
-// Today's buckets and Calendar's day sections. Returns null for a no-op.
+
+
+
 export function sectionReorderWrite(
   { movedTask, sourceSectionKey, targetSectionKey, targetTasks }: FlatReorderContext,
   scope: string,
@@ -80,8 +80,8 @@ export function sectionReorderWrite(
   };
 }
 
-// The write has landed once the live row reflects every field we wrote: the
-// due day (for `dueDate`) and the scoped order value (for `orderNums`).
+
+
 function isWriteSettled(task: Task, write: FlatReorderWrite): boolean {
   if (write.update.dueDate != null) {
     const target = coerceTaskDate(write.update.dueDate);
@@ -101,12 +101,12 @@ function isWriteSettled(task: Task, write: FlatReorderWrite): boolean {
 interface FlatReorderableTaskListProps {
   items: FlatReorderItem[];
   liveTasks: Task[] | undefined;
-  /** Compute the write for a drop; return null for a no-op (snaps back). */
+
   onReorderTask: (context: FlatReorderContext) => FlatReorderWrite | null;
   renderRow: (task: Task, drag: () => void) => ReactElement;
-  /** Rendered as ListHeaderComponent (the search row). */
+
   header: ReactElement;
-  /** Rendered when there are no items (e.g. Today with nothing due). */
+
   empty?: ReactElement;
   refreshing: boolean;
   onRefresh: () => void;
@@ -157,7 +157,7 @@ export function FlatReorderableTaskList({
       if (!moved || moved.type !== "task") return;
       const reordered = reorderItems(effective, from, to);
       const newIndex = reordered.findIndex((item) => item.key === moved.key);
-      // Target section = nearest header above the drop.
+
       let headerIndex = -1;
       for (let i = newIndex - 1; i >= 0; i -= 1) {
         if (reordered[i]?.type === "header") {

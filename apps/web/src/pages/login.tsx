@@ -42,8 +42,8 @@ import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-// Provider list + labels come from the shared login contract; only the
-// DOM styling is web-specific.
+
+
 const SOCIAL_BUTTON_STYLES: Record<
   LoginSocialProvider,
   { className: string; logoClassName: string }
@@ -66,8 +66,8 @@ const SOCIAL_PROVIDER_BUTTONS = LOGIN_SOCIAL_PROVIDERS.map((provider) => ({
   ...SOCIAL_BUTTON_STYLES[provider],
 }));
 
-// The shared state machine expects throwing calls; better-auth's client
-// returns `{ error }`, so the adapter rethrows it.
+
+
 const webEmailOtpClient: EmailOtpClient = {
   async sendOtp(email) {
     const result = await emailOtp.sendVerificationOtp({
@@ -270,23 +270,19 @@ export default function LoginPage() {
   ) : null;
 
   return (
-    // Small screens pin the card near the top (mirrors the native
-    // login's fixed 96px header offset): a vertically centered card
-    // gets scrolled off-screen — logo first — when the mobile keyboard
-    // opens and the browser pushes the focused input into view. Desktop
-    // keeps the optical centering.
-    // min-h-SVH, not dvh: dvh changes mid keyboard/toolbar animation
-    // on iOS Safari, so the container's height (and Safari's scroll
-    // clamping against it) shifted DURING the focus transition — the
-    // logo visibly sank then rose. svh is the smallest viewport value
-    // and never moves; the body background covers any leftover band
-    // when the toolbars are collapsed.
+
+
+
+
+
+
+
+
+
+
+
     <div className="relative flex min-h-svh justify-center bg-background px-4">
-      {/* Mobile compresses the vertical rhythm so logo + email input +
-          Continue button ALL fit above the virtual keyboard (~340px of
-          visible height on a typical phone) — the browser only keeps
-          the focused input visible, never the button below it. Desktop
-          restores the airy spacing. */}
+      {null}
       <div className="w-full max-w-sm pb-8 pt-8 sm:self-center sm:pb-[10vh] sm:pt-0">
         <div className="mb-5 flex flex-col items-center sm:mb-8">
           <LogoMark label={t("login.logoAlt")} className="mb-3 size-14 sm:mb-4" />
@@ -374,10 +370,10 @@ export default function LoginPage() {
             </div>
           </form>
         ) : (
-          // One layout on every viewport (matches the mobile login):
-          // email form first — the input stays right under the logo, so
-          // the mobile keyboard never scrolls anything important away —
-          // then the divider and the always-visible social buttons.
+
+
+
+
           <div className="flex flex-col gap-3">
             {modes.emailAuth ? (
               <form onSubmit={handleEmail} className="flex flex-col gap-3">

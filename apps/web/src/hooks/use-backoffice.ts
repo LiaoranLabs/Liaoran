@@ -66,9 +66,9 @@ export interface BackofficeUserDataObjectStatus {
   migrations?: string[] | null;
   syncHeadSeq?: number | null;
   rowCounts?: Record<string, number | string>;
-  /** Next DO alarm time (ISO), or null when nothing is armed. */
+
   reminderAlarm?: string | null;
-  /** Alarm-driving queues: task reminders and push-receipt checks. */
+
   reminders?: {
     taskId: string;
     triggerAt: string;
@@ -81,7 +81,7 @@ export interface BackofficeUserDataObjectStatus {
     deviceId: string;
     checkAfterAt: string;
   }[];
-  /** Worker alarms of the user's live agent-run DOs. */
+
   agentAlarms?: {
     agentTaskId: string;
     kind: string;
@@ -100,8 +100,8 @@ export interface BackofficeUserDataObjectStatus {
   error?: string;
 }
 
-// Inspect a single DO's storage/migration state by its raw hex id.
-// Fetches only when a doId is selected.
+
+
 export function useBackofficeUserDataObjectStatus(
   doId: string | null,
   options: { refetchIntervalMs?: number } = {},
@@ -138,9 +138,9 @@ function invalidateBackofficeUser(queryClient: QueryClient, userId: string) {
   queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
 }
 
-// Wipe one user's entire UserData DO (business rows + sync state). The store
-// re-initializes empty and every client replica re-bootstraps. Admin-only
-// and destructive.
+
+
+
 export function useWipeBackofficeUserData() {
   const queryClient = useQueryClient();
   return useMutation({

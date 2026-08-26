@@ -13,13 +13,7 @@ export type TaskStateValue =
 
 export type TaskPillVariant = TaskStateValue | "in_progress" | "blocked";
 
-/**
- * Collapses raw status + dueDate into the canonical state value the
- * detail UI displays. `scheduled` is derived (status: next + dueDate
- * + Liaoran owns it — the due time will WAKE THE AGENT), not a real
- * DB status. A human-owned task with a due date is just a task with a
- * deadline and keeps its plain status.
- */
+
 export function getTaskStateValue(
   task: {
     status: TaskStatus;
@@ -43,10 +37,7 @@ export function getTaskStateValue(
   return "next";
 }
 
-/**
- * Like getTaskStateValue but surfaces the two raw statuses that the
- * detail pill treats specially (in_progress, blocked).
- */
+
 export function getTaskPillVariant(
   task: {
     status: TaskStatus;
@@ -59,12 +50,7 @@ export function getTaskPillVariant(
   return getTaskStateValue(task, options);
 }
 
-/**
- * Open tasks whose due instant has passed. Shared by the web and
- * mobile overdue badges — the diagnostic for "why isn't the agent
- * running this": an overdue assigned task means the loop is NOT
- * running (blocked, or it was unassigned when the time hit).
- */
+
 export function isOverdueTask(
   task: { status: TaskStatus; dueDate?: Date | string | null },
   now: Date,
@@ -82,12 +68,7 @@ export function isOverdueTask(
   return due.getTime() < now.getTime();
 }
 
-/**
- * Patch to apply when the user marks a task done. Mirrors the
- * server's bump-on-done logic in cloud/src/services/task.ts so the
- * optimistic UI flips to the next occurrence immediately instead of
- * flashing through `done` while the round-trip completes.
- */
+
 export function buildMarkDonePatch(task: Task): Partial<Task> {
   if (task.recurrence) {
     const previousDue = task.dueDate ? new Date(task.dueDate) : null;
@@ -100,6 +81,6 @@ export function buildMarkDonePatch(task: Task): Partial<Task> {
       return { status: "next", dueDate: nextDue, completedAt: null };
     }
   }
-  // Terminal done — stamp the completion time.
+
   return { status: "done", completedAt: new Date() };
 }

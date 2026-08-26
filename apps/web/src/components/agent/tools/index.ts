@@ -1,6 +1,6 @@
-// React-DOM renderer registry. Pure formatters live in
-// @liaoran/shared/agent/tool-format; this file owns renderResult /
-// colorizeLine / preserveFormatting.
+
+
+
 import type { AgentStepLog } from "@/components/agent/agent-task-log-feed.helpers";
 import { getResultText, type ToolRenderer } from "./types";
 
@@ -60,9 +60,9 @@ export function renderCustomResult(
 ): React.ReactNode | null {
   const specific = get(call.toolName)?.renderResult?.(call, result);
   if (specific) return specific;
-  // Generic fallback: any tool that returns an envelope (structured
-  // error / text body / GTD payload without a bespoke renderer, e.g.
-  // memory, web_search, project_view) still renders sensibly.
+
+
+
   const raw = getResultText(result);
   return raw ? renderEnvelopeDetail(raw) : null;
 }

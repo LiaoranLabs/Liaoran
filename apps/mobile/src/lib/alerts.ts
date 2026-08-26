@@ -1,7 +1,7 @@
 import { Alert, Platform } from "react-native";
 
-// react-native-web's Alert is a silent no-op, so alert/confirm flows must go
-// through the browser primitives on web or the user sees nothing happen.
+
+
 
 export function showAlert(title: string, message?: string): void {
   if (Platform.OS === "web") {

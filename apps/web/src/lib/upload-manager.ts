@@ -1,27 +1,10 @@
-/**
- * Module-singleton upload manager: uploads run OUTSIDE any page
- * component, so SPA navigation never interrupts them, and XHR (not
- * fetch, which can't observe request bodies) reports per-file upload
- * progress to the global UploadProgress widget.
- *
- * One raw-body request per file (PUT /workspace/file/bytes or POST
- * /sandbox/.../upload) — same transport the old page-local mutations
- * used; only the owner of the request moved. Workspace PUTs remain
- * serial because conflict resolution and quota checks are sensitive to
- * concurrent writes; independent sandbox uploads may use all workers.
- * Query invalidation and the batch-completion toast live HERE, not in
- * the enqueuing page: the page may be unmounted by the time the batch
- * settles.
- *
- * A full page reload still aborts in-flight XHRs (nothing survives
- * the document) — a beforeunload warning covers that case.
- */
+
 import { extractErrorMessage } from "@liaoran/shared";
 import { queryClient } from "@/query-client";
 
 export interface UploadJob {
   id: string;
-  /** Display name — the file's upload-relative path. */
+
   name: string;
   loaded: number;
   total: number;
@@ -34,26 +17,20 @@ export interface UploadItem {
   method: "PUT" | "POST";
   url: string;
   name: string;
-  /** Concurrency policy, not transport: workspace writes are serial
-   *  (conflict resolution + quota are racy under concurrent writes);
-   *  sandbox uploads may use all workers. */
+
   kind: "workspace" | "sandbox";
 }
 
 export interface UploadBatchInput {
   items: UploadItem[];
-  /** Query keys to invalidate once the whole batch settles. */
+
   invalidateKeys: unknown[][];
-  /** Batch-completion messages — built by the caller so i18n stays in
-   *  React. `error` receives the FIRST failure's message. */
+
   messages: {
     success: (written: number, skipped: number) => string;
     error: (firstError: string) => string;
   };
-  /** Fired with the toast body once the batch settles. On error,
-   *  `errorBody` is the FIRST failure's parsed response JSON — pages
-   *  feed it to showQuotaAwareErrorToast so quota failures keep their
-   *  upgrade action. */
+
   notify: (
     kind: "success" | "error",
     message: string,
@@ -76,7 +53,7 @@ interface Batch {
   written: number;
   skipped: number;
   errors: string[];
-  /** Parsed response JSON of the first failure (quota details etc.). */
+
   firstErrorBody?: unknown;
   input: UploadBatchInput;
 }
@@ -84,8 +61,8 @@ interface Batch {
 let jobs: UploadJob[] = [];
 const queue: QueueEntry[] = [];
 let active = 0;
-// Workspace uploads are strictly serial — a boolean states the ≤1
-// invariant directly.
+
+
 let workspaceUploadActive = false;
 let nextId = 1;
 const listeners = new Set<() => void>();
@@ -106,7 +83,7 @@ function removeJobLater(id: string, ms: number): void {
   }, ms);
 }
 
-/** Subscribe/getSnapshot pair for useSyncExternalStore. */
+
 export function subscribeUploads(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -210,8 +187,7 @@ function markSettled(job: UploadJob, batch: Batch, skipped: boolean): void {
   removeJobLater(job.id, CLEAR_DONE_MS);
 }
 
-/** One XHR with upload progress wired to the job. status 0 = network
- *  error / abort. */
+
 function xhrSend(
   job: UploadJob,
   input: {
@@ -227,9 +203,9 @@ function xhrSend(
     xhr.open(input.method, input.url);
     xhr.withCredentials = input.withCredentials;
     xhr.setRequestHeader("Content-Type", input.contentType);
-    // Throttle store commits: onprogress fires many times per second
-    // per file and every patch rebuilds the jobs array + re-renders
-    // the widget; sub-256KB deltas aren't visible in the UI anyway.
+
+
+
     let lastLoaded = 0;
     xhr.upload.onprogress = (e) => {
       if (!e.lengthComputable) return;
@@ -244,7 +220,7 @@ function xhrSend(
       try {
         body = JSON.parse(xhr.responseText) as UploadResponse;
       } catch {
-        // non-JSON body — status decides
+
       }
       resolve({ status: xhr.status, body });
     };
@@ -276,8 +252,8 @@ async function runUpload({ job, item, batch }: QueueEntry): Promise<void> {
   markSettled(job, batch, res.body?.skipped === true);
 }
 
-// A document unload is the one thing the manager can't survive —
-// warn instead of silently killing in-flight uploads.
+
+
 window.addEventListener("beforeunload", (e) => {
   if (!hasActiveUploads()) return;
   e.preventDefault();

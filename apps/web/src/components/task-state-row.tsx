@@ -117,8 +117,7 @@ export function TaskStateRow({
   task: Task;
   patch: (body: Partial<Task>) => void;
   onClose: () => void;
-  /** Rendered at the row's far end (the agent home moved to the
-   * header cluster; this slot hosts secondary agent actions). */
+
 }) {
   const { t, locale } = useI18n();
   const { data: stateAgents } = useAgents();
@@ -211,8 +210,8 @@ export function TaskStateRow({
     setWaitingOpen(false);
   }
 
-  // Picker edits accumulate as a draft and commit ONCE when the
-  // popover closes — no sync push per adjustment.
+
+
   const [scheduleDate, setScheduleDate] = useState<Date | null>(
     () => toDateValue(task.dueDate),
   );
@@ -221,9 +220,9 @@ export function TaskStateRow({
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const scheduleDirtyRef = useRef(false);
-  // Time-field edits flush from an unmount cleanup DURING the close
-  // render — closure state in the close handler is a frame stale, so
-  // drafts mirror into refs and the commit runs from the close effect.
+
+
+
   const scheduleDateRef = useRef<Date | null>(toDateValue(task.dueDate));
   const scheduleRecurrenceRef = useRef<TaskRecurrence | null>(
     task.recurrence ?? null,
@@ -246,17 +245,16 @@ export function TaskStateRow({
       scheduleRecurrenceRef.current = task.recurrence ?? null;
       scheduleDirtyRef.current = false;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.dueDate, task.recurrence, scheduleOpen]);
 
-  // Explicit args (not closure state): the clear path commits in the
-  // same event as its setState, where the closure still holds the old
-  // draft.
+
+
+
   function commitSchedule(
     date: Date | null,
     recurrence: TaskRecurrence | null,
   ) {
-    // Only user actions commit — open-then-dismiss must be a no-op.
+
     if (!scheduleDirtyRef.current) return;
     scheduleDirtyRef.current = false;
     const patchBody: Partial<Task> = {
@@ -300,11 +298,10 @@ export function TaskStateRow({
       somedayDateRef.current = toDateValue(task.dueDate);
       somedayDirtyRef.current = false;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.dueDate, somedayOpen]);
 
   function commitSomeday(date: Date | null) {
-    // Only user actions commit — open-then-dismiss must be a no-op.
+
     if (!somedayDirtyRef.current) return;
     somedayDirtyRef.current = false;
     patch({
@@ -332,8 +329,8 @@ export function TaskStateRow({
   );
 
   function setProject(id: string | null) {
-    // Mirror the task-detail-dialog meta picker: changing project
-    // clears the section (sections belong to a specific project).
+
+
     patch({ projectId: id, sectionId: null });
     setProjectOpen(false);
     setProjectFilter("");
@@ -352,8 +349,8 @@ export function TaskStateRow({
   function handleExportTask() {
     try {
       setCopied(false);
-      // Before the agent directory loads, omit `owner` — the encoder's
-      // own assigneeId-based default covers that case.
+
+
       setExportText(
         encodeTaskExport(
           task,
@@ -464,15 +461,15 @@ export function TaskStateRow({
             onChange={(next) => {
               scheduleDirtyRef.current = true;
               scheduleDateRef.current = next;
-              // Late flush from the closing popup's time fields (it
-              // stays mounted through the exit animation): commit
-              // directly, the close commit has already run.
+
+
+
               if (!scheduleOpenRef.current) {
                 commitSchedule(next, scheduleRecurrenceRef.current);
                 return;
               }
               setScheduleDate(next);
-              // Clearing is a one-tap action: commit and close now.
+
               if (next === null) {
                 scheduleRecurrenceRef.current = null;
                 commitSchedule(null, null);
@@ -517,7 +514,7 @@ export function TaskStateRow({
                 return;
               }
               setSomedayDate(next);
-              // "No date" someday is a one-tap action: commit + close.
+
               if (next === null) {
                 commitSomeday(null);
                 setSomedayOpen(false);
@@ -678,10 +675,10 @@ export function BlockerBanner({
     setValue(task.blockerReason ?? "");
   }, [task.blockerReason]);
 
-  // Auto-grow to fit the full reason with no scrollbar, driven from JS
-  // rather than the field-sizing-content class alone — that CSS
-  // property still isn't universal, and this makes the full text
-  // visible on mount too, not just after the next keystroke.
+
+
+
+
   useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;

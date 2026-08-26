@@ -25,8 +25,8 @@ export const TASK_STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
-// Shared status chip tones. Keep these muted: status is important metadata,
-// but the task title should stay the primary scan target.
+
+
 export const TASK_STATUS_CHIP_TONE: Record<TaskStatus, string> = {
   inbox: "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
   next: "border-status-next-border bg-status-next text-status-next-foreground",

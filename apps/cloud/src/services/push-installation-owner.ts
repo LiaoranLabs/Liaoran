@@ -18,13 +18,7 @@ export interface ClaimPushInstallationParams {
   currentToken: string;
 }
 
-/**
- * Atomically transfers one installation to the authenticated user.
- *
- * This control-plane write intentionally happens before the per-user cache
- * write. A later cache failure can temporarily suppress delivery, while the
- * opposite order could leave the previous and next accounts both eligible.
- */
+
 export async function claimPushInstallation(
   controlDb: D1Database,
   params: ClaimPushInstallationParams,
@@ -33,9 +27,9 @@ export async function claimPushInstallation(
   const now = new Date();
   const claimId = crypto.randomUUID();
   const [, claimedRows] = await db.batch([
-    // Expo tokens are installation credentials too. If secure storage was
-    // reset and the app generated a new deviceId while Expo reused its token,
-    // the old installation mapping must not remain independently deliverable.
+
+
+
     db
       .update(control.pushInstallationOwners)
       .set({ revokedAt: now, updatedAt: now })
@@ -87,11 +81,7 @@ export async function listPushInstallationOwners(
     .where(inArray(control.pushInstallationOwners.deviceId, uniqueIds));
 }
 
-/**
- * Revokes only the mapping still owned by this user and token. A delayed
- * logout or Expo receipt from the previous account cannot revoke a mapping
- * that has already moved to another account or rotated to another token.
- */
+
 export async function revokeOwnedPushInstallation(
   controlDb: D1Database,
   ownerUserId: string,

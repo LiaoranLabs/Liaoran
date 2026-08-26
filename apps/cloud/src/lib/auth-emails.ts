@@ -1,12 +1,4 @@
-/**
- * Email body for the OTP verification-code flow (email-otp plugin,
- * passwordless sign-in / sign-up). Copy lives in the shared i18n
- * dictionary (packages/shared/src/locales) under the `email.verify.*`
- * keys and is resolved for the recipient's app locale — auth-server.ts
- * derives that locale from the request's x-liaoran-locale header.
- * Minimal inline HTML: a heading, one line of context, and the code
- * shown large.
- */
+
 import { defaultLocale, translate, type Locale } from "@liaoran/shared/locales";
 
 interface AuthEmail {

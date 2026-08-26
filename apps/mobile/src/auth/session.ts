@@ -92,14 +92,7 @@ export interface AccessTokenIdentity {
   email: string | null;
 }
 
-/**
- * Display identity (sub/name/email) decoded from the locally stored
- * access token — the same claims web's session bootstrap renders from.
- * Purely local: lets Settings show who is signed in instantly while
- * /users/me revalidates over the network. Expiry is deliberately not
- * checked — an expired token still names the account the next refresh
- * will mint for.
- */
+
 export async function readAccessTokenIdentity(): Promise<AccessTokenIdentity | null> {
   const token = await tokens.getAccessToken().catch(() => null);
   if (!token) return null;
@@ -116,9 +109,9 @@ export async function readAccessTokenIdentity(): Promise<AccessTokenIdentity | n
   };
 }
 
-// Access JWTs rotate every ten minutes, while (sub, sid) identifies the stable
-// authenticated session that issued them. Claims are used only after an online
-// /users/me verification has persisted the matching association.
+
+
+
 function accessSessionIdentity(token: string): AccessSessionIdentity | null {
   const parts = token.split(".");
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
@@ -173,9 +166,9 @@ function ownerMatchesToken(owner: VerifiedOfflineOwner, token: string): boolean 
 async function clearSessionUnlessOwnedByAccessToken(token: string): Promise<void> {
   const storedSessionToken = await tokens.getSessionToken();
   if (!storedSessionToken) return;
-  // The cloud signs `sid` from Better Auth's `session.token`, which is also
-  // the value persisted by applySession. A different (or undecodable) sid
-  // means a later 401 could otherwise refresh this replica as another user.
+
+
+
   const identity = accessSessionIdentity(token);
   if (!identity || identity.sessionId !== storedSessionToken) {
     await tokens.clearSessionToken();
@@ -255,9 +248,9 @@ async function activateOfflineOwner(params: {
     try {
       await bindOfflineUser(params.owner.userId);
     } catch {
-      // The account is verified; a replica that cannot open (for example the
-      // web OPFS pool is owned by another tab) degrades to online-only mode
-      // instead of failing the sign-in and bouncing the user to /login.
+
+
+
       return isCurrentAuthTransition(params.generation);
     }
     if (!isCurrentAuthTransition(params.generation)) return false;
@@ -276,9 +269,9 @@ async function runAccessTokenTransition(
     if (!isCurrentAuthTransition(generation)) return false;
     const suspendedOwner = await suspendOfflineUser();
     if (!isCurrentAuthTransition(generation)) return false;
-    // Requests that entered the interceptor under the previous owner must
-    // finish (or observe their aborted signal) before the global bearer can
-    // change. Otherwise a delayed interceptor can read the new owner's token.
+
+
+
     await requestPause.waitForDrain();
     if (!isCurrentAuthTransition(generation)) return false;
     const nextOwner = accessSessionIdentity(token);
@@ -297,11 +290,11 @@ async function runAccessTokenTransition(
       previousOwnerId &&
       (!nextOwner || previousOwnerId !== nextOwner.userId)
     ) {
-      // Local notifications include the task title. Clear the previous
-      // account's schedule before installing another owner's bearer; the new
-      // replica will rebuild its own reminders once its agent directory is
-      // available. Notification cleanup is best-effort and must not strand an
-      // otherwise valid account handoff.
+
+
+
+
+
       await clearLocalTaskRemindersForAccountChange().catch(() => undefined);
       if (!isCurrentAuthTransition(generation)) return false;
     }
@@ -339,8 +332,8 @@ async function runAccessTokenTransition(
       initialToken: token,
     });
     if (owner || !isCurrentAuthTransition(generation)) return owner;
-    // A token for a new/unverified account must never silently expose the
-    // previous account's in-memory replica. Callers treat this as signed out.
+
+
     throw error;
   }
 
@@ -363,15 +356,15 @@ async function runAndActivateAccessTokenTransition(
     requestPause,
     retainOnlyMatchingStoredSession,
   );
-  // Verification is complete and the prior account cache is already empty.
-  // Open the public API before booting the new runtime so its initial Pull is
-  // a real authenticated request instead of an intentional gate rejection.
+
+
+
   requestPause.release();
   await waitForApiRequestsResumed();
   if (!owner || !isCurrentAuthTransition(generation)) return;
-  // If revoking the previous account failed, transfer the already persisted
-  // installation before a potentially long replica boot and before depending
-  // on notification permission or a fresh Expo token lookup.
+
+
+
   await claimStoredPushRegistrationForCurrentAccount().catch(() => undefined);
   if (!isCurrentAuthTransition(generation)) return;
   const activated = await activateOfflineOwner({ generation, owner });
@@ -422,9 +415,9 @@ export async function applySession(sessionToken: string): Promise<void> {
   queryClient.clear();
 
   try {
-    // The Better Auth session token selects which account a 401 refresh will
-    // mint an access token for. Detach and drain the previous account before
-    // changing it so no old sync request can consume the new session.
+
+
+
     const prepared = await enqueueAuthSideEffect(async () => {
       if (!isCurrentAuthTransition(generation)) return false;
       await suspendOfflineUser();
@@ -524,13 +517,13 @@ export async function clearLocalSessionData(): Promise<void> {
 }
 
 export async function signOutAndClearLocalSession(): Promise<void> {
-  // Fallback-scheduled local reminders would keep firing the previous
-  // account's task titles after sign-out — drop them first.
+
+
   await clearLocalTaskRemindersForAccountChange().catch(() => undefined);
-  // Hold a public-request pause across the handoff from remote revocation to
-  // local replica cleanup. Otherwise the still-mounted offline runtime can
-  // issue an unauthenticated retry after signOutSession clears the tokens but
-  // before clearLocalSessionData stops it.
+
+
+
+
   const lifecyclePause = pauseApiRequests();
   queryClient.clear();
   try {

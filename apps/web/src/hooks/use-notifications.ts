@@ -1,11 +1,4 @@
-/**
- * Bell notifications over HTTP. Notifications are device-fanout state
- * derived from agent activity — they are NOT part of the local-first
- * entity sync (they used to be ~half of sync_ops and most of its
- * daily churn). The `["notifications"]` query invalidates on every
- * relevant WS event (`notification.` / `comment.` / `task.` /
- * `agent.` — see use-ws.ts), so the bell stays live without polling.
- */
+
 import { NotificationSchema, type Notification } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";

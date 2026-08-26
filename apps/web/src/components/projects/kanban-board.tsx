@@ -70,9 +70,9 @@ function sortKanbanTasksByBaseline<T extends KanbanTaskOrderFields>(
   );
 }
 
-// Kanban has its own per-column order scope. Give unordered siblings synthetic
-// slots in the provided visual/baseline order, so scoped order values can
-// persist between them without touching other task-list surfaces.
+
+
+
 function scopedOrderKeyById<T extends KanbanTaskOrderFields>(
   tasks: readonly T[],
   scope: string,
@@ -136,10 +136,10 @@ type DragOrigin =
 export interface KanbanBoardProps {
   projectId: string;
   tasks: Task[];
-  // Surface archived sections as columns too. Wired up from the
-  // project page when the user toggles the Archived status filter,
-  // otherwise archived tasks (which keep their sectionId) would be
-  // orphaned with no column to land in.
+
+
+
+
   includeArchivedSections?: boolean;
   sortKeys?: TaskSortKey[];
 }
@@ -168,13 +168,13 @@ export function KanbanBoard({
   const previousRawUnsortedColumnVisibleRef = useRef(false);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
-  // Drag-time preview — drives the visual reorder while the user is
-  // dragging. On drop, keep it visible until the local-first mutation
-  // resolves; clearing immediately re-renders the old order for a frame
-  // and makes Kanban feel less direct than task lists.
+
+
+
+
   const [taskPreview, setTaskPreview] = useState<Task[] | null>(null);
   const [sectionPreview, setSectionPreview] = useState<Section[] | null>(null);
-  // The column under the pointer, so its whole body highlights while dragging.
+
   const [hoveredColumnId, setHoveredColumnId] = useState<string | null>(null);
 
   const effectiveTasks = taskPreview ?? tasks;
@@ -239,8 +239,8 @@ export function KanbanBoard({
   ]);
 
   const columns = useMemo<KanbanColumnData[]>(() => {
-    // effectiveSections is in the user's intended visual order during
-    // drag (sectionPreview), otherwise the live-query-sorted order.
+
+
     const sortedSections = effectiveSections;
     const sortSettledTasks = taskPreview === null;
     const tasksBySection = new Map<string | null, Task[]>();
@@ -356,9 +356,9 @@ export function KanbanBoard({
       | { type: string; section?: Section | null }
       | undefined;
 
-    // Section reorder — arrayMove on the preview array. dragEnd reads
-    // the resulting order to compute a single getPositionBetween value
-    // for the moved section.
+
+
+
     if (sd?.type === "section" && sd.section) {
       if (td?.type !== "section" || !td.section) return;
       if (sd.section.id === td.section.id) return;
@@ -370,9 +370,9 @@ export function KanbanBoard({
       return;
     }
 
-    // Task move — build per-column groups, run move() from @dnd-kit/helpers,
-    // flatten back. Don't touch any stored order value here — dragEnd writes
-    // only this column's dynamic order scope for the moved task.
+
+
+
     if (sd?.type !== "task" || !sd.task) return;
     const sourceTaskId = sd.task.id;
     const base = taskPreview ?? tasks;
@@ -398,7 +398,7 @@ export function KanbanBoard({
       const arr = after[col.id] ?? [];
       for (const task of arr) {
         const isSource = task.id === sourceTaskId;
-        if (isSource) hoveredCol = col.id; // the column the drag landed in
+        if (isSource) hoveredCol = col.id;
         flat.push(isSource ? { ...task, sectionId } : task);
       }
     }
@@ -416,7 +416,7 @@ export function KanbanBoard({
     setHoveredColumnId(null);
 
     if (event.canceled || !origin) {
-      // Discard the preview; live data takes over again.
+
       setTaskPreview(null);
       setSectionPreview(null);
       return;
@@ -452,8 +452,8 @@ export function KanbanBoard({
       const before = beforeTask ? keyById.get(beforeTask.id) ?? null : null;
       const after = afterTask ? keyById.get(afterTask.id) ?? null : null;
       const newOrderNum = getPositionBetween(before, after);
-      // Hold the preview until the mutation settles so the card doesn't
-      // flash back to its old order for a frame.
+
+
       const settle = () => setTaskPreview(null);
       updateTask.mutate(
         {

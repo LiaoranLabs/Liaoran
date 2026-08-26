@@ -1,9 +1,9 @@
 import type { UserData } from "../user-data";
 
-// Best-effort POST of a JSON body to the user's UserData DO. Failures are
-// swallowed so a missed delivery never blocks the API mutation that
-// triggered it — the DO is derived state (broadcasts, reminder alarms)
-// that reconciles on the next user action.
+
+
+
+
 export async function postToUserData(
   ns: DurableObjectNamespace<UserData>,
   userId: string,
@@ -20,14 +20,14 @@ export async function postToUserData(
       }),
     );
   } catch {
-    // best-effort; see note above.
+
   }
 }
 
-// Push a JSON-encoded event to all WebSockets the user has open
-// against their UserData DO. Best-effort UX (apps/web's React Query cache
-// invalidates on each event); a missed broadcast just means a query stays
-// cached until the next user action.
+
+
+
+
 export async function broadcastToUser(
   ns: DurableObjectNamespace<UserData>,
   userId: string,

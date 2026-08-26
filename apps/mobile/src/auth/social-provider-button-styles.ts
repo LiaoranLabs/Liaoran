@@ -15,8 +15,8 @@ export type SocialProviderButtonConfig = {
   labelKey?: TranslationKey;
 };
 
-// The per-provider deltas. The constant content/logo classes don't vary by
-// provider, so they're folded in by getSocialProviderButtonStyles.
+
+
 type SocialProviderButtonDefinition = {
   buttonClassName: string;
   textClassName: string;

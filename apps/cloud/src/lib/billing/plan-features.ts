@@ -43,13 +43,7 @@ export function getPlanFeatures(
   };
 }
 
-/**
- * Resolve the user's plan features, failing CLOSED: any resolution
- * error returns null — callers treat null as "every gated feature
- * off" for their scope instead of failing the run. One control-D1
- * read; both agent DOs (parent beforeTurn and sub-agent beforeTurn)
- * funnel through here.
- */
+
 export async function resolvePlanFeaturesOrNull(
   controlDb: D1Database,
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,

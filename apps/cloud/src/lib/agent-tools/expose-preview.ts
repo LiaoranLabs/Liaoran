@@ -1,8 +1,4 @@
-/**
- * expose_preview — publish a container port behind a temporary public
- * *.trycloudflare.com URL (Cloudflare quick tunnel) so the user can
- * try a web app the agent built in the sandbox.
- */
+
 import { Type, type Static } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
@@ -20,8 +16,8 @@ type Args = Static<typeof Parameters>;
 export function createExposePreviewTool(deps: ToolDeps) {
   const sandbox = deps.sandbox;
   if (!sandbox) return null;
-  // Same gating story as the sandbox tool: projectless runs get a
-  // stub that only explains itself.
+
+
   if ("blockedReason" in sandbox) {
     return tool({
       description:
@@ -45,10 +41,10 @@ export function createExposePreviewTool(deps: ToolDeps) {
       try {
         url = await sandbox.getPreviewUrl(port);
       } catch (e) {
-        // The quick tunnel's first-call cold start can outlast the
-        // bound. The setup keeps running in the background and the
-        // result is cached, so a retry usually returns the URL — steer
-        // the model to retry rather than treating this as fatal.
+
+
+
+
         const reason = e instanceof Error ? e.message : String(e);
         return toolErr(
           "tunnel_not_ready",

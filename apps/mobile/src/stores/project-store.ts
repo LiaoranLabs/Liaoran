@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { ProjectFilterSelection } from "../lib/task-filters";
 
-// Global project filter — shared across Tasks / Today / Calendar so
-// picking projects on one tab carries over to the others. The rest of
-// the task filters are shared in filter-store.ts.
+
+
+
 let current: ProjectFilterSelection = [];
 const listeners = new Set<() => void>();
 
@@ -25,12 +25,7 @@ export function setGlobalProjectIds(value: ProjectFilterSelection): void {
   listeners.forEach((fn) => fn());
 }
 
-/**
- * Subscribe to global project changes. Returns an unsubscribe.
- * filter-store.ts's `useFilters` calls this internally so any
- * subscriber to a tab's filters also re-renders when global project
- * selections change.
- */
+
 export function subscribeGlobalProject(fn: () => void): () => void {
   listeners.add(fn);
   return () => {

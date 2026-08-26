@@ -3,8 +3,8 @@ import { z } from "zod";
 export const BillingPlanSchema = z.enum(["free", "pro", "max"]);
 export type BillingPlan = z.infer<typeof BillingPlanSchema>;
 
-// The paid plans are "every plan except free" — derive it so adding a plan
-// to BillingPlanSchema can't leave this list out of sync.
+
+
 export const PaidBillingPlanSchema = BillingPlanSchema.exclude(["free"]);
 export type PaidBillingPlan = z.infer<typeof PaidBillingPlanSchema>;
 
@@ -23,8 +23,7 @@ export const BillingPlanQuotaSchema = z.object({
   aiCredits: BillingCreditAmountSchema,
   workspaceBytes: z.number().int().nonnegative(),
   maxFileBytes: z.number().int().nonnegative(),
-  /** Daily cap on runs agents start without a human in the loop
-   * (scheduled runs, task-created automations). null = unlimited. */
+
   agentAutoRunsPerDay: z.number().int().nonnegative().nullable(),
 });
 export type BillingPlanQuota = z.infer<typeof BillingPlanQuotaSchema>;
@@ -42,9 +41,9 @@ export type BillingSubscriptionSummary = z.infer<
   typeof BillingSubscriptionSummarySchema
 >;
 
-// Which plan-gated features the caller's current plan includes. Mirrors
-// the server's BillingPlanFeatures booleans so the UI can gate entry
-// points (e.g. "add agent") up front instead of only reacting to a 402.
+
+
+
 export const BillingFeatureFlagsSchema = z.object({
   skills: z.boolean(),
   mcpAccess: z.boolean(),

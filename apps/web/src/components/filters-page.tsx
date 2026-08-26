@@ -34,9 +34,9 @@ export function FiltersPage() {
   );
   const taskQuery = useTaskQuery(queryInput);
 
-  // Keep label/context chip options independent from the current
-  // label/context selection so slow task-result requests do not make
-  // the option rows disappear or refetch on every chip toggle.
+
+
+
   const facetQueryInput = useMemo(
     () => ({
       search: filters.user.search || undefined,

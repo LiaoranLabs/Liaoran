@@ -1,13 +1,4 @@
-/**
- * Task workflow service — agent-task queueing, status transitions, and
- * parent/child task synchronization.
- *
- * Cloud rebuild port of apps/server/src/services/task-workflow.ts.
- * Adapted for async drizzle proxy + UserData SQLite (no users table — bots
- * live in the dedicated `agents` table). Pure DB-side workflow service.
- * Run dispatch is the responsibility of the run-driver layer; this
- * module only manages agent_task rows + status transitions.
- */
+
 
 import {
   and,
@@ -25,11 +16,11 @@ import { updateTask } from "./task";
 
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
-// ── Inlined from apps/server/src/lib/task-rules.ts ────────
-// The old server's workflow-transition validation was never wired into
-// the local-first cloud (user edits sync as authoritative rows and
-// can't be rejected server-side); its dead port was removed rather
-// than left suggesting rules that nothing enforces.
+
+
+
+
+
 
 export type WorkflowAgentTaskStatus =
   | "pending"
@@ -54,7 +45,7 @@ function buildExecutionBlockedReason(taskName: string): string {
   return `${EXECUTION_BLOCKER_PREFIX} Blocked by execution task: ${taskName}`;
 }
 
-// ── Service ──────────────────────────────────────────────
+
 
 type ActiveAgentTaskRow = {
   id: string;
@@ -86,23 +77,13 @@ function fail(
 }
 
 
-// Direct chat sessions (kind="chat") are long-lived conversations
-// that cycle pending→running→completed across many turns. They must NOT
-// count as "the agent is busy" in workflow gates — otherwise an open
-// chat would block /ask-ai and other dispatches with 409s. Filter them
-// out at the source so every caller of these helpers sees the same
-// agent-busy semantics.
-/**
- * Superseding run lifecycle: starting a new run on a task closes every
- * PARKED run (discussion / awaiting_approval) that belongs to a
- * different (agent, kind) pair. Parked runs wait on the human; once the
- * human starts something new on the task, the newer run IS the
- * conversation — without this, parked rows accumulate forever (one per
- * agent × kind) and every surface shows a pile of stale "waiting on
- * you" states. The same-pair row is excluded because the queue recycles
- * it into the new run. pending/running rows are untouched — those are
- * genuine conflicts the queue declines on.
- */
+
+
+
+
+
+
+
 async function supersedeParkedRunsForTask(
   db: Db,
   params: { taskId: string; agentId: string; kind: string },
@@ -130,19 +111,7 @@ async function supersedeParkedRunsForTask(
     );
 }
 
-/**
- * Recurrence continuity for agent runs. Scheduled recurring briefs do
- * not ask the model to mutate their control task; after an execution
- * run completes, the scheduler rolls the recurrence server-side:
- * - only recurring tasks with a PAST due (the fired occurrence). A
- *   future due means the agent already rolled it (or the run was an
- *   early manual one — the scheduled occurrence should still fire).
- * - only workable statuses. blocked / waiting / someday / done /
- *   archived mean the agent (or user) deliberately parked or settled
- *   the task — respect that.
- * Returns the updated task row when it rolled (for broadcasting),
- * null otherwise.
- */
+
 export async function rollRecurrenceAfterExecutionRun(
   db: Db,
   params: { taskId: string },
@@ -163,10 +132,10 @@ export async function rollRecurrenceAfterExecutionRun(
   }
   if (!["inbox", "next", "in_progress"].includes(task.status)) return null;
 
-  // updateTask's recurring bump converts the bookkeeping done-mark into
-  // status="next" + advanced dueDate (phase-preserving), which re-arms
-  // the reminder → the next scheduled dispatch. Leave this bookkeeping
-  // write un-attributed: advancing the schedule is not review work itself.
+
+
+
+
   return updateTask(db, params.taskId, { status: "done" });
 }
 
@@ -210,7 +179,7 @@ export async function hasIncompleteSubTasks(
   );
 }
 
-/** `fail(...)` unless the agent exists and is a runnable bot. */
+
 async function requireRunnableAgent(
   db: Db,
   agentId: string,
@@ -225,7 +194,7 @@ async function requireRunnableAgent(
   return null;
 }
 
-/** `fail(...)` if the task already has a pending/running agent task. */
+
 async function failIfTaskHasActiveTask(
   db: Db,
   taskId: string,
@@ -243,9 +212,7 @@ async function failIfTaskHasActiveTask(
   );
 }
 
-/** The queue gates shared by queueAgentTaskForTask and its dry-run
- * explain variant. The caller resolves the task row (so a queue call
- * doesn't fetch it twice). */
+
 async function evaluateQueueGates(
   db: Db,
   params: {
@@ -263,15 +230,15 @@ async function evaluateQueueGates(
     );
   }
 
-  // No status gate. Earlier iterations rejected non-`next/waiting`
-  // tasks, then non-terminal-only — both forced friction (triage
-  // inbox first; re-open done first). The user-facing reality is
-  // "if I comment on this, the agent should look at it," so done
-  // and archived tasks dispatch too. The agent inspects the task
-  // via task_view (which surfaces status) and decides whether
-  // there's anything to do. We also drop the blockedBy-deps gate:
-  // an explicit dispatch on a task with open dependencies is the
-  // user's call (the deps are visible in the task detail).
+
+
+
+
+
+
+
+
+
 
   const activeFailure = await failIfTaskHasActiveTask(db, params.task.id);
   if (activeFailure) return activeFailure;
@@ -293,14 +260,14 @@ export async function queueAgentTaskForTask(
     agentId: string;
     triggerCommentId?: string | null;
     resumeFromTaskId?: string | null;
-    /** Exact discussion row to continue after its user replies. */
+
     resumeAgentTaskId?: string | null;
-    /** startedAt generation token for the selected discussion turn. */
+
     resumeAgentTaskStartedAt?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
   const kind = "task";
-  // The task row and the parked-row verification are independent reads.
+
   const [taskRows, parkedRows] = await Promise.all([
     db
       .select({ id: schema.tasks.id, assigneeId: schema.tasks.assigneeId })
@@ -346,10 +313,10 @@ export async function queueAgentTaskForTask(
     parkedContinuationId = parked.id;
   }
 
-  // Sweep stale pending agent-tasks for this task — any pending agent-task
-  // whose agent is no longer the task's assignee can never be claimed
-  // (claim requires agent_id = task.assignee_id), so it would
-  // otherwise block the queue forever.
+
+
+
+
   if (task.assigneeId) {
     await db
       .update(schema.agentTasks)
@@ -368,10 +335,10 @@ export async function queueAgentTaskForTask(
   }
 
   const now = new Date().toISOString();
-  // One reset shape for both "resume the parked row" and "recycle a
-  // terminal row" below. resumeFromTaskId was for cross-row transcript
-  // replay — same-row reuse makes it dead weight; clear it so a future
-  // run-driver doesn't double-replay.
+
+
+
+
   const pendingReset = {
     status: "pending",
     triggerCommentId: params.triggerCommentId ?? null,
@@ -382,10 +349,10 @@ export async function queueAgentTaskForTask(
   } as const;
 
   if (parkedContinuationId) {
-    // The resume path needs only the runnable-agent gate: the assignee
-    // and sub-task gates deliberately don't apply to a continuation,
-    // and the active-run check lives in the guarded UPDATE below —
-    // it's re-run only to classify a miss.
+
+
+
+
     const agentFailure = await requireRunnableAgent(db, params.agentId);
     if (agentFailure) return agentFailure;
 
@@ -438,15 +405,15 @@ export async function queueAgentTaskForTask(
     kind,
   });
 
-  // Reuse policy: if this (task, agent) pair has run before, recycle
-  // the existing agent_task row instead of inserting a fresh one. The
-  // per-agent_task DO (sqlite + R2 spill, keyed by row id) is preserved
-  // — the next turn picks up with the prior transcript already in
-  // memory, no `resumeFromTaskId` replay needed.
-  //
-  // Active rows can't reach here: `evaluateQueueGates` above would
-  // have failed with `task_has_active_task`. So any existing row
-  // is in a terminal state (completed / failed) and safe to reset.
+
+
+
+
+
+
+
+
+
   const [existing] = await db
     .select({ id: schema.agentTasks.id })
     .from(schema.agentTasks)
@@ -485,7 +452,7 @@ export async function queueAgentTaskForTask(
   if (!agentTask) {
     return fail("task_not_found", "Failed to create agent task.");
   }
-  // Dispatch is handled by the run-driver layer (rewriting).
+
   return { ok: true, taskId: agentTask.id };
 }
 
@@ -494,17 +461,16 @@ export async function abortActiveTasksForTask(
   params: {
     taskId: string;
     error: string;
-    /** "stopped" = deliberate user stop (neutral, no error text on the
-     * row); "failed" (default) = abnormal termination. */
+
     outcome?: "stopped" | "failed";
   },
 ): Promise<ActiveAgentTaskRow[]> {
   const activeTasks = await listActiveTasksForTask(db, params.taskId);
   if (activeTasks.length === 0) return [];
 
-  // Cloud runs agents inside sandbox Durable Objects; in-flight
-  // cancellation is handled at the route layer via the sandbox API.
-  // Pure DB-side abort here.
+
+
+
 
   const stopped = params.outcome === "stopped";
   await db

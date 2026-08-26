@@ -12,9 +12,9 @@ import {
   tabBarBottomInset,
 } from "./liquid-tab-bar";
 
-// Tabs that show the task-create FAB; all others default to hidden.
+
 const TABS_WITH_FAB = new Set(["tasks", "today", "inbox"]);
-// Gap between the FAB and the top edge of the tab bar.
+
 const FAB_GAP = 16;
 
 function endOfToday(): Date {
@@ -31,8 +31,8 @@ function fabRouteForTab(
   tab: string | undefined,
   currentProjectIds: ProjectFilterSelection,
 ): string {
-  // Today's FAB pre-fills dueDate=end-of-today so the new task lands in
-  // Today's filter without a trip to the detail view.
+
+
   return captureRoute({
     dueDate: tab === "today" ? endOfToday() : null,
     project: isProjectTaskTab(tab)
@@ -41,14 +41,7 @@ function fabRouteForTab(
   });
 }
 
-/**
- * The task-create FAB, rendered at the ROOT — outside the tab navigator's
- * subtree — so switching tabs never re-composites or remounts it (the
- * source of the flicker and position jump when it lived inside the (tabs)
- * layout). It owns its own `useSegments` subscription, so only this
- * overlay re-renders on navigation, and it stays hidden whenever a
- * non-tab route (a modal / sheet) is on top.
- */
+
 export function TabsFab() {
   const segments = useSegments();
   const currentProjectIds = useGlobalProjectIds();

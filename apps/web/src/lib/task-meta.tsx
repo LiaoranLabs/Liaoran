@@ -3,9 +3,9 @@ import { useI18n } from "./i18n";
 import { cn } from "./utils";
 import { ENERGY_DISPLAY, PRIORITY_DISPLAY } from "./task-meta-display";
 
-// Priority + energy chip rendering — shared between list view (TaskItem)
-// and board view (KanbanCard) so a task's metadata pills read the same
-// regardless of surface.
+
+
+
 
 export function PriorityChip({
   value,

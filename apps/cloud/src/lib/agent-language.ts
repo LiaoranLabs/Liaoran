@@ -4,8 +4,7 @@ export const RESPONSE_LANGUAGE_HEADER = LOCALE_HEADER;
 const RESPONSE_LANGUAGE_MARKER =
   /<!--\s*liaoran:response-language=([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\s*-->/i;
 
-/** Writer side of RESPONSE_LANGUAGE_MARKER — the one place the marker
- * grammar is emitted, so seeder and parser can't drift. */
+
 export function responseLanguageMarker(locale: string): string {
   return `<!-- liaoran:response-language=${locale} -->`;
 }
@@ -70,17 +69,17 @@ export function inferResponseLanguageFromText(
   const value = text?.trim() ?? "";
   if (!value) return "English";
 
-  // Scheduled runs have no live request header. Built-in recurring tasks
-  // persist the signup locale in an invisible BCP-47 marker so every future
-  // locale works without a language-name table or script guessing.
+
+
+
   const declaredLocale = RESPONSE_LANGUAGE_MARKER.exec(value)?.[1];
   if (declaredLocale) {
     try {
       const canonical = new Intl.Locale(declaredLocale).toString();
       return normalizeResponseLanguage(canonical) ?? canonical;
     } catch {
-      // Ignore a malformed edited marker and continue with best-effort text
-      // inference for ordinary user-authored scheduled tasks.
+
+
     }
   }
 
@@ -122,9 +121,7 @@ export function resolveResponseLanguage({
   );
 }
 
-/** Decide whether the durable account preference is newer/more authoritative
- * than a request-language snapshot stored on the run. Scheduled work has no
- * live request, so a valid account preference always wins there. */
+
 export function shouldUseStoredLanguagePreference({
   preferenceUpdatedAt,
   responseLanguage,

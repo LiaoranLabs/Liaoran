@@ -1,10 +1,4 @@
-/**
- * Section service — DB operations for project sections in UserData SQLite.
- *
- * Cloud rebuild port of apps/server/src/services/section.ts. Pure DB:
- * apps/server's workspace fs / broadcast / hook concerns are dropped here
- * (they belong to higher-level adapters when those phases land).
- */
+
 
 import { and, asc, eq, isNull } from "drizzle-orm";
 import * as schema from "../db/user/schema";
@@ -48,13 +42,13 @@ export async function createSection(db: Db, params: CreateSectionParams) {
   return row;
 }
 
-// Archive a section and every task inside it. Tasks keep their
-// sectionId so the relationship is preserved (an un-archive flow
-// can restore them later); they just drop out of the active board
-// via status="archived" + archivedAt. listSectionsForProject filters
-// archived sections out; the full sectionsCollection on the client
-// includes them so the kanban can render them when the user toggles
-// the Archived status filter.
+
+
+
+
+
+
+
 export async function archiveSection(
   db: Db,
   id: string,
@@ -82,11 +76,11 @@ export async function archiveSection(
   return row ?? null;
 }
 
-// Un-archive a section. Tasks inside it stay archived — we can't
-// reliably reconstruct their pre-archive status (the original status
-// is overwritten on archive), and some may have been archived
-// independently. The user un-archives individual tasks themselves
-// from the archived task view.
+
+
+
+
+
 export async function unarchiveSection(
   db: Db,
   id: string,

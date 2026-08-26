@@ -1,5 +1,5 @@
-// Mobile terminal renderer: consumes the shared RunView (buildRunView)
-// and renders each RunPart (message / reasoning / tool / error).
+
+
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import {
   type AgentStepLog,
@@ -159,19 +159,19 @@ const ToolResultBody = memo(function ToolResultBody({
   isError: boolean;
   toolName?: string;
 }) {
-  // The fallback body for non-carded tools: sandbox exec + file reads
-  // render as their readable text; everything else is already plain
-  // text. GTD results are handled by the structured cards upstream, not
-  // here. File reads gate on the tool name so another tool's payload
-  // can't be misparsed by shape.
+
+
+
+
+
   const displayText = useMemo(() => {
     if (toolName === "read") {
-      // read is enveloped ({ ok, data }) — unwrap before parsing.
+
       const src = parseToolEnvelope(resultText)?.data ?? resultText;
       const read = parseFileReadResult(src);
       if (read) return formatFileReadText(read);
     }
-    // sandbox is enveloped — unwrap before parsing the exec result.
+
     const exec = parseSandboxExecResult(
       parseToolEnvelope(resultText)?.data ?? resultText,
     );
@@ -193,9 +193,7 @@ const ToolResultBody = memo(function ToolResultBody({
   );
 });
 
-/** First line of a plan-gate blocked tool result (see the cloud's
- * plan-gated-tools.ts). Rendered as a readable card, mirroring the web
- * terminal feed. */
+
 const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
 
 type MessageKey = Parameters<TranslateFn>[0];
@@ -241,13 +239,13 @@ function PlanGateCard({ feature }: { feature: string }) {
   );
 }
 
-// ── Redesigned feed: renders the shared RunView typed parts ──────────
-// (message · reasoning · tool · error). Reuses the tool-detail /
-// message / plan-gate renderers above; adds the status state-machine.
+
+
+
 
 function RunStatusIcon({ status }: { status: ToolStatus }) {
   if (status === "running") return <ActivityIndicator size="small" />;
-  // Success is the norm — a subtle neutral dot, not a check on every row.
+
   if (status === "done")
     return <View className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />;
   if (status === "error")
@@ -257,10 +255,7 @@ function RunStatusIcon({ status }: { status: ToolStatus }) {
   );
 }
 
-/** Structured task_update card — the RN twin of the web terminal's
- * card. The tool row already names the task, so the card is just the
- * outcome: an optional note plus the changed fields as
- * `label · before → after` rows. */
+
 function RunTaskUpdateCard({
   payload,
 }: {
@@ -315,10 +310,7 @@ function RunTaskUpdateCard({
   );
 }
 
-/** Structured task_view card — compact state readout, the RN twin of
- * the web card: fields packed inline, then description / attachments /
- * comments as light sub-sections. Resolves project/assignee ids to
- * names via the same hooks the task list uses. */
+
 function RunTaskViewCard({
   payload,
 }: {
@@ -429,7 +421,7 @@ function RunTaskViewCard({
   );
 }
 
-/** tasks_list — compact rows: status · title · (project · due · prio). */
+
 function RunTasksListCard({
   payload,
 }: {
@@ -469,7 +461,7 @@ function RunTasksListCard({
   );
 }
 
-/** Shared row for the task-list-shaped cards (tasks_list, task_changes). */
+
 function RunTaskToolRow({
   status,
   title,
@@ -531,7 +523,7 @@ function runTaskToolRowMeta(
     .join(" · ");
 }
 
-/** task_changes — incremental feed rows: status/deleted · title · meta. */
+
 function RunTaskChangesCard({
   payload,
 }: {
@@ -583,7 +575,7 @@ function RunTaskChangesCard({
   );
 }
 
-/** projects_list — compact rows: name · dir. */
+
 function RunProjectsListCard({
   payload,
 }: {
@@ -630,7 +622,7 @@ function RunProjectsListCard({
   );
 }
 
-/** task_create — the resulting status (+ parent, for a subtask). */
+
 function RunTaskCreateCard({
   payload,
 }: {
@@ -661,7 +653,7 @@ function RunTaskCreateCard({
   );
 }
 
-/** task_assign — one line: assigned agent + run id. */
+
 function RunTaskAssignCard({
   payload,
 }: {
@@ -684,7 +676,7 @@ function RunTaskAssignCard({
   );
 }
 
-/** task_comment — the posted comment body. */
+
 function RunTaskCommentCard({
   payload,
 }: {
@@ -704,9 +696,7 @@ function RunTaskCommentCard({
   );
 }
 
-/** project_view — project pulse: dir + task counts, description, per-
- * status task previews, project-wide attachments. RN twin of the web
- * card. */
+
 function RunProjectViewCard({
   payload,
 }: {
@@ -798,7 +788,7 @@ function RunProjectViewCard({
   );
 }
 
-/** Structured tool error (envelope `ok:false`). */
+
 function RunToolErrorCard({ error }: { error: ToolError }) {
   return (
     <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
@@ -813,7 +803,7 @@ function RunToolErrorCard({ error }: { error: ToolError }) {
   );
 }
 
-/** Dispatch a parsed GTD result to its structured card. */
+
 function RunGtdCard({ result }: { result: GtdToolResult }) {
   switch (result.kind) {
     case "task_update":
@@ -839,7 +829,7 @@ function RunGtdCard({ result }: { result: GtdToolResult }) {
   }
 }
 
-/** list / find — path list. */
+
 function RunFileListCard({
   header,
   items,
@@ -875,7 +865,7 @@ function RunFileListCard({
   );
 }
 
-/** bash — terminal output + changed-file summary. */
+
 function RunBashCard({ data }: { data: Record<string, unknown> }) {
   const stdout = typeof data.stdout === "string" ? stripAnsi(data.stdout) : "";
   const stderr = typeof data.stderr === "string" ? stripAnsi(data.stderr) : "";
@@ -929,7 +919,7 @@ function RunBashCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-/** attach_to_task — the pinned attachment. */
+
 function RunAttachCard({ data }: { data: Record<string, unknown> }) {
   const attached = data.attached as
     | { path?: string; title?: string }
@@ -959,7 +949,7 @@ function RunAttachCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-/** grep — matches grouped by file. */
+
 function RunGrepCard({ data }: { data: Record<string, unknown> }) {
   const query = typeof data.query === "string" ? data.query : "";
   const total = typeof data.totalMatches === "number" ? data.totalMatches : 0;
@@ -1020,7 +1010,7 @@ function RunGrepCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-/** delete — the removed path. */
+
 function RunDeleteCard({ data }: { data: Record<string, unknown> }) {
   const deleted = typeof data.deleted === "string" ? data.deleted : "";
   if (!deleted) return null;
@@ -1034,7 +1024,7 @@ function RunDeleteCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-/** fetch_url — response meta + body / json / saved path. */
+
 function RunFetchCard({ data }: { data: Record<string, unknown> }) {
   const status = typeof data.status === "number" ? data.status : null;
   const finalUrl = typeof data.finalUrl === "string" ? data.finalUrl : "";
@@ -1089,8 +1079,7 @@ function RunFetchCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-/** Bespoke cards for enveloped workspace tools (by tool name); null →
- * caller falls back to the plain result body. */
+
 function renderWorkspaceCard(
   toolName: string | undefined,
   data: Record<string, unknown>,
@@ -1135,7 +1124,7 @@ function renderWorkspaceCard(
   }
 }
 
-/** write — the written file content (from the call args), numbered. */
+
 function RunFileContentCard({
   path,
   content,
@@ -1173,7 +1162,7 @@ function RunFileContentCard({
   );
 }
 
-/** edit — before/after of the replaced text (from the call args). */
+
 function RunDiffCard({
   path,
   oldText,
@@ -1220,9 +1209,7 @@ function RunDiffCard({
   );
 }
 
-/** write / edit render from the CALL ARGS (the content / the intended
- * replacement), matching the web renderers — the result envelope only
- * carries counts. */
+
 function renderArgsCard(
   toolName: string | undefined,
   args: unknown,
@@ -1264,9 +1251,9 @@ function RunToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
   const isError = part.status === "error";
   const [expanded, setExpanded] = useState(false);
   const line = part.status === "running" ? part.activeForm : part.label;
-  // Parse the tool envelope: `data` drives a structured card, `error`
-  // renders as a structured error; everything else falls back to the
-  // plain result body.
+
+
+
   const env = useMemo(
     () => (isError ? null : parseToolEnvelope(resultText)),
     [isError, resultText],
@@ -1410,8 +1397,7 @@ function RunReasoningRow({ text, ts }: { text: string; ts: string }) {
   );
 }
 
-/** Plan-checklist glyph — unlike tool rows, a done step keeps its check
- * (it's a to-do list; the check is the point). Mirrors web PlanGlyph. */
+
 function PlanStatusIcon({ status }: { status: PlanItem["status"] }) {
   if (status === "done")
     return <UiIcon as={Check} className="text-success-foreground" size={14} />;

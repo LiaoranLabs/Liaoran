@@ -13,27 +13,18 @@ interface SearchableSelectProps {
   value: string | undefined;
   onValueChange: (value: string) => void;
   options: SearchableSelectOption[];
-  /** Placeholder shown in the trigger when no value is selected. */
+
   placeholder?: string;
-  /** Placeholder for the search input inside the popup. */
+
   searchPlaceholder?: string;
-  /** Text shown when the filtered list is empty. */
+
   emptyMessage?: string;
   className?: string;
   disabled?: boolean;
   id?: string;
 }
 
-/**
- * Filterable picker for long option lists. Use this instead of `<Select>`
- * when N items can be tens or hundreds (model dropdowns, project pickers
- * with many projects, etc.); the plain Select forces the user to scroll
- * through everything.
- *
- * Backed by Base UI's Combobox — items with a `{ value, label }` shape
- * are filtered by `label` automatically, and the trigger renders the
- * matching label for the controlled string `value`.
- */
+
 export function SearchableSelect({
   value,
   onValueChange,
@@ -97,11 +88,7 @@ export function SearchableSelect({
                 className="flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
               />
             </div>
-            {/*
-             * Base UI keeps Empty mounted as an aria-live status region
-             * even when matches exist. Without `:empty:hidden` the
-             * padding leaves a ~3rem gap above every populated list.
-             */}
+            {null}
             <Combobox.Empty className="px-3 py-6 text-center text-sm text-muted-foreground [&:empty]:hidden">
               {emptyMessage ?? "No matches"}
             </Combobox.Empty>

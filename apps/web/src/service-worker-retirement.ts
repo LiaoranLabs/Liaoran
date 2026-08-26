@@ -1,5 +1,5 @@
-// One retired PWA install per browser is enough — remember a completed
-// sweep so this doesn't poll registrations + caches on every load forever.
+
+
 const RETIREMENT_DONE_KEY = "liaoran-sw-retired";
 
 function hasRetired(): boolean {
@@ -13,9 +13,7 @@ function hasRetired(): boolean {
 function markRetired(): void {
   try {
     localStorage.setItem(RETIREMENT_DONE_KEY, "1");
-  } catch {
-    /* storage unavailable — sweep again next load */
-  }
+  } catch {null}
 }
 
 export async function retireServiceWorkers(): Promise<void> {

@@ -1,9 +1,4 @@
-/**
- * task_changes — incremental feed of task changes since this agent's
- * last successfully COMPLETED run, read off the sync oplog cursor
- * (services/task-changes). Read-only from the model's point of view;
- * the cursor itself advances only when the run completes.
- */
+
 import { toolErr, toolOk } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";

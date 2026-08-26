@@ -10,8 +10,8 @@ export interface AttachmentPreviewCoordinates {
   uri?: string;
 }
 
-// `/workspace?path=…` deep links are the canonical attachment location;
-// legacy records may carry only a bare `path`.
+
+
 function canonicalWorkspacePath(uri: string | undefined): string | null {
   if (!uri?.startsWith("/workspace?")) return null;
 
@@ -29,11 +29,7 @@ function canonicalWorkspacePath(uri: string | undefined): string | null {
   }
 }
 
-/**
- * Prefer the canonical workspace deep link over legacy path metadata. Only
- * rooted paths are usable by the workspace viewer and bytes route, so a
- * non-rooted legacy `path` resolves to null on every platform.
- */
+
 export function resolveAttachmentWorkspacePath(
   attachment: AttachmentPreviewCoordinates,
 ): string | null {
@@ -42,11 +38,7 @@ export function resolveAttachmentWorkspacePath(
   return attachment.path?.startsWith("/") ? attachment.path : null;
 }
 
-/**
- * Only workspace-backed images can be rendered through the protected bytes
- * route. MIME handles extensionless uploads; the path keeps older agent
- * attachments, which often lack MIME metadata, previewable.
- */
+
 export function resolveAttachmentImagePreviewPath(
   attachment: AttachmentPreviewCoordinates,
   platform: FilePreviewPlatform,
@@ -61,11 +53,7 @@ export function resolveAttachmentImagePreviewPath(
     : null;
 }
 
-/**
- * URL for the protected workspace bytes route. Web callers stay same-origin
- * relative; native callers pass the cloud origin as `baseUrl`. `version`
- * busts client caches when the underlying file changes.
- */
+
 export function attachmentImageBytesUrl(
   workspacePath: string,
   options?: { version?: string; baseUrl?: string },

@@ -15,11 +15,11 @@ export class ApiError extends Error {
   }
 }
 
-// Servers return errors in a few different shapes — bare {error: "msg"},
-// {error: {message}}, or a Hono-zod-validator {success:false, error:
-// {issues, name:"ZodError"}}. Coerce all of them to one readable string;
-// otherwise the toast that does `e.message` ends up showing
-// "[object Object]" because new Error(<object>) stringifies via toString.
+
+
+
+
+
 export function extractErrorMessage(body: unknown, status: number): string {
   if (!body || typeof body !== "object") return `HTTP ${status}`;
   const record = body as Record<string, unknown>;

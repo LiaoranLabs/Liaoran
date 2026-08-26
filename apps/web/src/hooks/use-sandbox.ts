@@ -7,9 +7,7 @@ import {
 import { useMemo } from "react";
 import { api } from "@/api/client";
 
-/** A workbench is reachable from a task run (agentTaskId), the
- * management page (sandboxKey), or a project's sandbox entry
- * (projectId — provisions on first touch) — same operations. */
+
 export type SandboxTarget =
   | { agentTaskId: string }
   | { sandboxKey: string }
@@ -24,9 +22,7 @@ export function sandboxApiBase(target: SandboxTarget): string {
 
 export interface SandboxStatus {
   exists: boolean;
-  /** Probed container liveness — running means the container is
-   * actually up right now; stopped covers manual stop, auto-sleep,
-   * and GC alike (opening terminal/files revives either way). */
+
   status: "none" | "running" | "stopped";
   hasSnapshot: boolean;
   lastUsedAt: string | null;
@@ -49,7 +45,7 @@ export interface SandboxListEntry {
   lastUsedAt: string;
 }
 
-/** The one status→badge mapping, shared by every sandbox surface. */
+
 export function sandboxStatusChip(
   status: SandboxStatus["status"],
   t: (
@@ -69,7 +65,7 @@ export function sandboxStatusChip(
   }
 }
 
-/** Workbench display name: the bound project's name. */
+
 export function sandboxDisplayName(
   projectId: string,
   projects: ReadonlyArray<{ id: string; name: string }>,
@@ -77,13 +73,7 @@ export function sandboxDisplayName(
   return projects.find((p) => p.id === projectId)?.name ?? projectId;
 }
 
-/**
- * Lazy directory listings for a set of expanded container dirs.
- * `id` is the caller's node id (tree key); `base`/`path` address the
- * listing. The ["sandbox-files", base, path] key is the shared cache
- * contract — the explorer, the workspace disks, and the restart
- * invalidation all meet on it.
- */
+
 export function useSandboxDirEntries(
   dirs: ReadonlyArray<{ id: string; base: string; path: string }>,
 ) {
@@ -94,15 +84,15 @@ export function useSandboxDirEntries(
         api.get<SandboxFileMetadata[]>(
           `${base}/files?path=${encodeURIComponent(path)}`,
         ),
-      // Mutations invalidate explicitly; without a staleTime every
-      // explorer remount refetches every expanded dir (each of which
-      // is a workbench-readiness round trip server-side).
+
+
+
       staleTime: 15_000,
     })),
   });
-  // Key on dataUpdatedAt stamps — useQueries returns a fresh array
-  // every render; depending on it directly would rebuild the map
-  // (and the trees above it) on every render.
+
+
+
   const stamp = queries.map((q) => q.dataUpdatedAt).join("|");
   const entriesById = useMemo(() => {
     const map = new Map<string, SandboxFileMetadata[]>();
@@ -111,14 +101,11 @@ export function useSandboxDirEntries(
       if (data) map.set(d.id, data);
     });
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirs, stamp]);
   return { entriesById, firstLoading: queries[0]?.isLoading ?? false };
 }
 
-/** Text-content preview for FileViewer, with the synthesized stat the
- * sandbox file endpoint doesn't provide (kind detection falls back to
- * the extension). Distinct key from the listings on purpose. */
+
 export function useSandboxFilePreview(
   base: string | null,
   path: string | null,
@@ -204,24 +191,23 @@ export function useSandboxList(opts?: { poll?: boolean }) {
   return useQuery({
     queryKey: ["sandbox-list"],
     queryFn: () => api.get<SandboxListEntry[]>("/sandbox"),
-    // Liveness is real-time and probed server-side — it must NOT inherit
-    // the global 60s staleTime, or a sandbox that just started (e.g. via
-    // "Open sandbox", or an agent run) would keep showing "Not running"
-    // until a full page reload: refetchOnMount/onFocus skip a "fresh"
-    // query. Real running↔stopped transitions arrive as
-    // sandbox.status-changed broadcasts (use-ws.ts invalidates this key),
-    // so staleness only backstops a missed push — 15s keeps focus/blur
-    // storms from fanning out a per-row container probe on every
-    // alt-tab (GET /sandbox does one DO liveness RPC per sandbox).
-    // The management card additionally polls.
+
+
+
+
+
+
+
+
+
+
     staleTime: 15_000,
-    // Consumers that only need the rows pass poll: false.
+
     refetchInterval: opts?.poll === false ? undefined : 30_000,
   });
 }
 
-/** The project's workbench row, if the user ever created one. Drives
- * entry-point visibility (sidebar/title icons) and the settings card. */
+
 export function useProjectSandbox(projectId: string | null | undefined) {
   const list = useSandboxList({ poll: false });
   return {
@@ -232,8 +218,7 @@ export function useProjectSandbox(projectId: string | null | undefined) {
   };
 }
 
-/** Explicit workbench creation — project settings is the only UI that
- * calls this; every other surface requires the row to exist. */
+
 export function useSandboxCreate() {
   const qc = useQueryClient();
   return useMutation({

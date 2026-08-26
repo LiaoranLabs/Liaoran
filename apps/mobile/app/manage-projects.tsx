@@ -43,15 +43,15 @@ import { safeBack } from "../src/lib/navigation";
 
 const ROW_H = 56;
 
-// Project rows pick up faster than task rows (no swipe gestures to
-// disambiguate from); the list pan's activation gate stays slightly
-// above it, same contract as the task lists.
+
+
+
 const PROJECT_ROW_LONG_PRESS_MS = 200;
 const PROJECT_PAN_ACTIVATE_AFTER_MS = PROJECT_ROW_LONG_PRESS_MS + 50;
 
-// One project row. Long-press picks it up (drag), the trash button deletes.
-// The drag pickup (haptic + jiggle) and the reorder mechanics live in the
-// shared ReorderableRow / ReorderableList, same as the task lists.
+
+
+
 function ProjectRow({
   project,
   onLongPress,
@@ -90,27 +90,19 @@ function ProjectRow({
   );
 }
 
-/**
- * Reorder screen for projects. Long-press a row to pick it up, drag to a new
- * position, release to commit. The new orderNum is computed via
- * getPositionBetween of the neighbors at the drop slot and written through the
- * shared local-first project action so other clients receive the same sync op.
- *
- * Web has drag-to-reorder on /projects; mobile lives here under
- * Settings → Manage projects.
- */
+
 export default function ManageProjects() {
-  // Manage Projects shows archived projects too so the user can
-  // un-archive / delete from one place. Matches the inline query.
+
+
   const { data: liveProjects = [] } = useProjects(true);
   const sorted = useMemo(
     () => sortProjectsByOrder(liveProjects),
     [liveProjects],
   );
 
-  // Local preview so the visible order can lead the store during the brief
-  // window between drop and the live query reflecting the optimistic update.
-  // Cleared once `sorted` matches what we wrote.
+
+
+
   const [previewOrder, setPreviewOrder] = useState<Project[] | null>(null);
   const pendingRef = useRef<{ projectId: string; orderNum: number } | null>(
     null,
@@ -174,7 +166,7 @@ export default function ManageProjects() {
       const next = reorderItems(effective, from, to);
       const moved = next[to];
       if (!moved) return;
-      // Neighbors at the drop slot in the reordered list drive the new orderNum.
+
       const before = next[to - 1]?.orderNum ?? null;
       const after = next[to + 1]?.orderNum ?? null;
       const newOrderNum = getPositionBetween(before, after);
@@ -223,7 +215,7 @@ export default function ManageProjects() {
             <Pressable
               onPress={() => {
                 setAdding(true);
-                // Focus on next tick so the input has mounted.
+
                 setTimeout(() => draftRef.current?.focus(), 50);
               }}
               hitSlop={8}

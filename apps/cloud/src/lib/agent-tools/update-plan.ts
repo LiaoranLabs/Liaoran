@@ -1,11 +1,4 @@
-/**
- * update_plan — the agent maintains a short live checklist for the run.
- * The terminal renders the plan (pinned above the feed) straight from
- * this tool's ARGS via the shared run-view; there's no persisted state
- * and nothing to render inline, so the tool just confirms. Because the
- * calls live in the transcript, the model sees its own latest plan in
- * context on the next turn — no special re-injection needed.
- */
+
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText } from "@liaoran/shared/agent/tool-results";

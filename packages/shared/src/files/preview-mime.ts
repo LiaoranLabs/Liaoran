@@ -23,15 +23,7 @@ const WEAK_STORED_MIME_TYPES = new Set([
   "text/plain",
 ]);
 
-/**
- * Picks the HTTP Content-Type used by file preview byte routes. Writers often
- * persist text/plain (or no useful MIME at all), so known preview extensions
- * replace those weak hints. In particular, an SVG written as text still needs
- * image/svg+xml for browsers to load it through <img>.
- *
- * This is representation metadata, not content validation: extensions can be
- * spoofed and callers must continue to render user files in a safe context.
- */
+
 export function resolveFilePreviewMimeType(
   path: string,
   storedMimeType: string | null | undefined,

@@ -1,9 +1,4 @@
-/**
- * Web rendering of the shared agent-run indicator contract
- * (@liaoran/shared/agent/run-indicator): tone → chip classes and
- * icon token → lucide glyph. Every run pill/button on web reads these
- * so spinner/tone/label semantics can't drift per surface.
- */
+
 import type { AgentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import {
   Hourglass,

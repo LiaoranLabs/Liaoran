@@ -1,14 +1,4 @@
-/**
- * Sandbox Task Workbench registry — PER-USER (user-DB table; moved
- * out of control D1 2026-07-06). Rows are user state: writes shard
- * per user DO, ownership is implicit in the DB handle, and nothing
- * here syncs to clients (server-only table).
- *
- * GC is LAZY — `listExpiredSandboxes` feeds a sweep that runs when
- * the user lists their workbenches. The cost backstops don't depend
- * on it: containers self-sleep (no charge while stopped) and R2
- * snapshots die to the bucket's 31d lifecycle rule.
- */
+
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { sandboxes } from "../../db/user/schema";
 import type { UserDb } from "../../lib/user-db";
@@ -20,9 +10,7 @@ export interface SandboxRow {
   sandboxKey: string;
   projectId: string;
   backupJson: string | null;
-  /** ISO strings (user-DB timestamp convention). No status column:
-   * liveness is probed (auto-sleep/GC would make a stored flag lie),
-   * and provisioning failures surface as thrown errors, not rows. */
+
   createdAt: string;
   lastUsedAt: string;
 }
@@ -41,11 +29,7 @@ export async function touchSandbox(
     });
 }
 
-/** Throttle shield for the hot read paths (file browsing fires one
- * ensureWorkbenchReady per expanded dir): lastUsedAt feeds 24h/30d
- * TTLs, so one write per 30s per workbench is plenty. Per-isolate;
- * deleteSandboxRow clears the entry so purge→recreate within the
- * window still inserts. */
+
 const lastTouchAt = new Map<string, number>();
 const TOUCH_THROTTLE_MS = 30_000;
 
@@ -61,12 +45,7 @@ export async function touchSandboxThrottled(
   await touchSandbox(db, input);
 }
 
-/**
- * Delete a stored snapshot's R2 objects. Key layout mirrors the SDK's
- * `backups/<id>/{data.sqsh,meta.json}`; the handle's id field is
- * DirectoryBackup.`id` — NOT `backupId` (a past bug read the wrong
- * field and silently never deleted anything). Best-effort, idempotent.
- */
+
 export async function deleteBackupObjects(
   env: Pick<Env, "BACKUP_BUCKET">,
   backupJson: string | null,
@@ -85,7 +64,7 @@ export async function deleteBackupObjects(
   ]);
 }
 
-/** Stores/clears the serialized DirectoryBackup handle. */
+
 export async function setSandboxBackup(
   db: UserDb,
   sandboxKey: string,
@@ -97,13 +76,7 @@ export async function setSandboxBackup(
     .where(eq(sandboxes.sandboxKey, sandboxKey));
 }
 
-/**
- * Drop a workbench's snapshot entirely: handle AND R2 objects. The
- * invariant is that these travel together — a cleared handle with
- * live objects is an orphan only the 31d lifecycle rule reaps, and a
- * live handle with deleted objects is a dead restore. The one legal
- * split is tool-deps' dead-handle clear (objects already gone).
- */
+
 export async function dropBackup(
   env: Pick<Env, "BACKUP_BUCKET">,
   db: UserDb,
@@ -118,7 +91,7 @@ export async function dropBackup(
 }
 
 export async function listSandboxes(db: UserDb): Promise<SandboxRow[]> {
-  // Most-recently-used first — the one order every consumer wants.
+
   return (await db
     .select()
     .from(sandboxes)
@@ -149,16 +122,16 @@ export async function listExpiredSandboxes(
   db: UserDb,
   now: Date,
 ): Promise<Array<{ sandboxKey: string }>> {
-  // ISO-8601 strings compare lexicographically, so lt() on the text
-  // column is a correct time comparison.
+
+
   const idleBefore = new Date(now.getTime() - SANDBOX_IDLE_TTL_MS).toISOString();
   const abandonedBefore = new Date(
     now.getTime() - SANDBOX_MAX_IDLE_MS,
   ).toISOString();
-  // Idle rows WITHOUT a snapshot are pure debris after 24h (the disk
-  // died 10 minutes after last use). Rows holding a snapshot keep a
-  // 30-day INACTIVITY restore window. Both key off lastUsedAt — a
-  // createdAt hard age would reap a workbench in continuous use.
+
+
+
+
   return db
     .select({ sandboxKey: sandboxes.sandboxKey })
     .from(sandboxes)

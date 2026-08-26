@@ -9,9 +9,9 @@ export interface SyncStatusSnapshot {
   pendingCount: number;
   isSyncing: boolean;
   lastSyncedAt: number | null;
-  /** Server refused this client's schema version — the app must be updated before sync can resume. */
+
   upgradeRequired: boolean;
-  /** Mutations dropped before they could be applied or after terminal rejection. */
+
   failedOps: readonly FailedOp[];
 }
 
@@ -20,7 +20,7 @@ export interface SyncStatusStore {
   subscribe(listener: () => void): () => void;
   update(partial: Partial<Omit<SyncStatusSnapshot, "failedOps">>): void;
   recordFailedOp(op: unknown, message: string, failedAt: number): void;
-  /** Returns failures recorded since the last take for one-shot UI surfacing. */
+
   takeFailedOps(): readonly FailedOp[];
 }
 
@@ -40,7 +40,7 @@ export function createSyncStatusStore(): SyncStatusStore {
       try {
         listener();
       } catch {
-        // A broken subscriber must not break sync bookkeeping.
+
       }
     }
   };

@@ -19,8 +19,8 @@ config.resolver.nodeModulesPaths = [
 ];
 config.resolver.assetExts = [...config.resolver.assetExts, "wasm"];
 config.resolver.sourceExts = [...sourceExts, "svg"];
-// Respect package.json `exports` field — needed for the
-// `@liaoran/shared/http` subpath to resolve.
+
+
 config.resolver.unstable_enablePackageExports = true;
 
 module.exports = withNativeWind(config, { input: "./global.css" });

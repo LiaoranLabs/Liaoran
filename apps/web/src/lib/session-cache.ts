@@ -1,9 +1,4 @@
-/**
- * Last-known authenticated identity, cached so the app can (a) scope
- * the offline cache per user before the async auth bootstrap resolves
- * and (b) boot into the cached UI when the bootstrap endpoint is
- * unreachable offline.
- */
+
 
 const KEY = "liaoran:session-cache";
 
@@ -60,7 +55,7 @@ export function writeCachedSession(session: {
       } satisfies CachedSession),
     );
   } catch {
-    // Quota/privacy-mode failures just mean no offline boot.
+
   }
 }
 
@@ -68,6 +63,6 @@ export function clearCachedSession(): void {
   try {
     window.localStorage.removeItem(KEY);
   } catch {
-    // ignore
+
   }
 }

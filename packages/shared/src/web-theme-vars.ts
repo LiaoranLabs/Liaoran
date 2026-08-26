@@ -1,10 +1,4 @@
-/**
- * Web-authored theme variables shared by web and mobile.
- *
- * These values mirror packages/shared/src/styles/themes/*.css so the web app can
- * apply the same contract at runtime while mobile can derive native-safe
- * theme adapters from the same named theme registry.
- */
+
 export const WEB_THEME_VARS = {
   "daylight": {
     "--background": "#ffffff",

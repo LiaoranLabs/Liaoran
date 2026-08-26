@@ -1,18 +1,4 @@
-/**
- * Typed GTD tool results. `kind` is the wire discriminant: cloud tools
- * return these objects (the AI SDK stores them as the tool part's
- * output and the shared timeline JSON.stringifies them into
- * transcripts), clients parse + narrow on `kind`, and each tool's
- * `toModelOutput` renders the model-facing markdown via the format*
- * functions below — one source of truth, zero client-side regex.
- *
- * Error paths keep returning plain strings from the tools: strings
- * pass through toModelOutput untouched and fail `parseGtdToolResult`
- * client-side, landing in the plain-text fallback rendering.
- *
- * The format* functions reproduce the exact markdown the tools emitted
- * before this module existed — the model transcript is byte-identical.
- */
+
 import { formatByteSize } from "../billing/format.ts";
 
 export interface ProjectsListResult {
@@ -21,20 +7,20 @@ export interface ProjectsListResult {
   projects: Array<{
     id: string;
     name: string;
-    /** Default workspace directory; null when the project has none. */
+
     dir: string | null;
     archived: boolean;
     description: string | null;
   }>;
 }
 
-/** One task row as tool results carry it (tasks_list, task_changes). */
+
 export interface TaskListItem {
   id: string;
   title: string;
   status: string;
   priority: string | null;
-  /** Full ISO timestamp (or date) as stored; formatters slice the date. */
+
   dueDate: string | null;
   projectId: string | null;
   assigneeId: string | null;
@@ -51,41 +37,38 @@ export interface TasksListResult {
     projectId?: string;
     assigneeId?: string;
   };
-  /** Rows matching the filters before the limit was applied. */
+
   total: number;
   tasks: TaskListItem[];
 }
 
-/** One row of the incremental task_changes feed: the task's CURRENT
- * state (not a diff). A hard-purge tombstone carries only `id`, so
- * everything beyond the id is optional. */
+
 export type TaskChangeItem = Partial<TaskListItem> & {
   id: string;
-  /** Soft-deleted (deletedAt set) or hard-purged (tombstone). */
+
   deleted?: true;
   assigneeId?: string | null;
 };
 
 export interface TaskChangesResult {
   kind: "task_changes";
-  /** No usable cursor — first use, sync-history reset, or a cursor
-   * older than the tombstone-GC horizon. `changes` is empty then. */
+
   reset: boolean;
   resetReason: "first_use" | "history_reset" | null;
-  /** Committed cursor the window starts after; null on reset. */
+
   sinceSeq: number | null;
-  /** Current sync head. */
+
   head: number;
-  /** Task ops in the delivered window, before self-filtering. */
+
   totalChangedOps: number;
-  /** Ops skipped because an agent was the last writer. */
+
   agentTouchedSkipped: number;
   changes: TaskChangeItem[];
   truncated: boolean;
   note: string;
 }
 
-/** Header line the web/mobile task_changes cards share. */
+
 export function formatTaskChangesHeader(result: TaskChangesResult): string {
   const bits = [
     `${result.changes.length} changed task${result.changes.length === 1 ? "" : "s"}`,
@@ -97,9 +80,7 @@ export function formatTaskChangesHeader(result: TaskChangesResult): string {
   return bits.join(" · ");
 }
 
-/** Attachment shape stored on task rows. Single definition — the cloud
- * tools re-export this (apps/cloud .../attachments.ts) so the payload
- * type, the model-facing formatter, and project_view all share it. */
+
 export interface AttachmentLite {
   id?: string;
   title?: string;
@@ -128,12 +109,11 @@ export interface TaskViewResult {
     blockedBy: string | null;
     blocks: string | null;
     description: string | null;
-    /** Compact JSON of the recurrence rule, or null. Surfaced so the
-     * agent can see a task is recurring and never blindly clears it. */
+
     recurrence: string | null;
   };
   attachments: AttachmentLite[];
-  /** Total comment count on the task; `comments` holds the latest few. */
+
   commentsTotal: number;
   comments: Array<{ author: string; text: string; createdAt: string }>;
 }
@@ -143,15 +123,12 @@ export interface TaskUpdateResult {
   task: { id: string; title: string; status: string };
   changes: Array<{
     field: string;
-    /** Human label ("Blocker", "Due", …) resolved cloud-side. */
+
     label: string;
     before: string;
     after: string;
   }>;
-  /** Outcome the raw before/after can't convey — e.g. a done-mark that
-   * rolled a recurring task forward (status reads "next"→"next", which
-   * otherwise looks like a no-op and makes agents retry). Rendered
-   * prominently so the caller understands what happened. */
+
   note?: string;
 }
 
@@ -191,10 +168,10 @@ export interface ProjectViewResult {
     description: string | null;
     archived: boolean;
   };
-  /** Pinned workspace dir; null when the project has none. */
+
   dir: string | null;
   counts: { total: number; open: number; done: number; archived: number };
-  /** Per-status preview rows (already sliced to the tool's limit). */
+
   openPreview: Array<{ id: string; title: string; status: string }>;
   donePreview: Array<{ id: string; title: string; status: string }>;
   attachments: Array<{ label: string; taskId?: string }>;
@@ -223,14 +200,7 @@ const GTD_RESULT_KINDS = new Set<string>([
   "project_view",
 ]);
 
-/**
- * The uniform tool-return contract (2026-07 protocol change): tools
- * return JSON to the model — a structured envelope, not reconstructed
- * markdown. `data` is the canonical result the client card also reads;
- * `summary` is an optional one-line NL read-out; `error` is structured
- * so the model can branch on it (code / retryable). The model reads the
- * serialized envelope directly — there is no separate markdown channel.
- */
+
 export interface ToolError {
   code: string;
   message: string;
@@ -243,23 +213,20 @@ export interface ToolEnvelope<T = unknown> {
   error?: ToolError | null;
 }
 
-/** Display-oriented tools (search, memory recall, status confirmations)
- * wrap their human-readable text in this — the "JSON shell + markdown
- * field" pattern. The model reads `text`; the client shows it verbatim. */
+
 export interface TextResult {
   kind: "text";
   text: string;
 }
 
-/** Success envelope. `summary` only when it adds a read-out the raw data
- * doesn't already make obvious — never duplicate business values into it. */
+
 export function toolOk<T>(data: T, summary?: string): ToolEnvelope<T> {
   return summary
     ? { ok: true, data, summary, error: null }
     : { ok: true, data, error: null };
 }
 
-/** Success envelope carrying a plain-text/markdown body. */
+
 export function toolText(
   text: string,
   summary?: string,
@@ -267,7 +234,7 @@ export function toolText(
   return toolOk({ kind: "text", text }, summary);
 }
 
-/** Structured failure — replaces the old bare error strings. */
+
 export function toolErr(
   code: string,
   message: string,
@@ -276,10 +243,7 @@ export function toolErr(
   return { ok: false, data: null, error: { code, message, retryable } };
 }
 
-/**
- * Parse a transcript result string into a tool envelope, or null for
- * non-envelope output (plain strings / anything without `ok`).
- */
+
 export function parseToolEnvelope(raw: string): ToolEnvelope | null {
   if (!raw.startsWith("{")) return null;
   try {
@@ -296,7 +260,7 @@ export function parseToolEnvelope(raw: string): ToolEnvelope | null {
   }
 }
 
-/** The envelope data is a known GTD card payload. */
+
 export function isGtdResult(data: unknown): data is GtdToolResult {
   return (
     !!data &&
@@ -306,7 +270,7 @@ export function isGtdResult(data: unknown): data is GtdToolResult {
   );
 }
 
-/** The envelope data is a plain-text/markdown body. */
+
 export function isTextResult(data: unknown): data is TextResult {
   return (
     !!data &&
@@ -316,29 +280,27 @@ export function isTextResult(data: unknown): data is TextResult {
   );
 }
 
-/** Convenience: the GTD card payload alone (envelope unwrapped). */
+
 export function parseGtdToolResult(raw: string): GtdToolResult | null {
   const data = parseToolEnvelope(raw)?.data;
   return isGtdResult(data) ? data : null;
 }
 
-/** How many trailing comments a card shows inline; the rest stay in the
- * faithful "What the agent read" text. Long threads shouldn't blow up a card. */
+
 export const MAX_CARD_COMMENTS = 5;
 
-/** Drop values not worth a field slot — nullish, blank, or the strings
- * "null"/"undefined" that leak in from serialized payloads. */
+
 export function cleanFieldValue(v: string | null | undefined): string | null {
   if (v == null) return null;
   const s = String(v).trim();
   return s && s !== "null" && s !== "undefined" ? s : null;
 }
 
-// ── Sandbox exec (Task Workbench) ─────────────────────────
+
 export interface SandboxExecResult {
   kind: "sandbox";
   command: string;
-  /** null = the command never completed (provision failure, timeout kill). */
+
   exitCode: number | null;
   stdout: string;
   stderr: string;
@@ -347,10 +309,9 @@ export interface SandboxExecResult {
   error?: string;
 }
 
-// Strip ANSI escape sequences (terminal color / cursor / erase codes) —
-// display noise in a rendered exec or bash view (e.g. a test runner's
-// green ✓ come through as `\x1b[32m✓\x1b[39m`).
-// eslint-disable-next-line no-control-regex
+
+
+
 const ANSI_RE = /\x1b\[[0-9;?]*[A-Za-z]/g;
 export function stripAnsi(text: string): string {
   return text.replace(ANSI_RE, "");
@@ -369,8 +330,7 @@ export function formatSandboxExecText(r: SandboxExecResult): string {
   return lines.join("\n");
 }
 
-/** Coerce a raw tool result (a JSON string or an already-parsed object)
- * to a plain object, or null if it isn't parseable / isn't an object. */
+
 function asObject(raw: unknown): Record<string, unknown> | null {
   const v =
     typeof raw === "string"
@@ -389,8 +349,8 @@ export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
   const value = asObject(raw);
   if (
     value &&
-    // "exec" is the tool's pre-rename kind; persisted transcripts
-    // still carry it.
+
+
     (value.kind === "sandbox" || value.kind === "exec") &&
     typeof value.command === "string"
   ) {
@@ -399,18 +359,18 @@ export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
   return null;
 }
 
-// ── Workspace file read (Think `read` tool) ───────────────
-// The tool's execute returns an object ({ path, content, totalLines,
-// fromLine?, toLine? } for text; { kind, mediaType, sizeBytes } for
-// media; { error } on failure) which the step log stores JSON-encoded.
-// Rendering that JSON raw — escaped newlines and all — is what the
-// terminal used to show; these helpers turn it back into the numbered
-// text the model saw.
+
+
+
+
+
+
+
 
 export interface FileReadTextResult {
   kind: "text";
   path: string;
-  /** Line-numbered content, `N<TAB>line` per row. */
+
   content: string;
   totalLines: number;
   fromLine?: number;

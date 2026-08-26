@@ -1,6 +1,4 @@
-/** Raster image extensions with the canonical MIME type the preview
- * byte routes serve for them. Single source of truth shared with
- * preview-mime.ts so classification and Content-Type can't drift. */
+
 export const IMAGE_EXT_MIME: Readonly<Record<string, string>> = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -30,8 +28,7 @@ const TEXT_EXTS = new Set([
 
 const MARKDOWN_EXTS = new Set(["md", "markdown", "mdx"]);
 
-/** Video extensions the preview byte routes serve with a video/* MIME
- * (see preview-mime.ts) — browsers and native players stream these. */
+
 const VIDEO_EXTS = new Set(["mp4", "mov", "webm", "m4v"]);
 
 export type FilePreviewKind =
@@ -46,9 +43,9 @@ export type FilePreviewKind =
 
 export type FilePreviewPlatform = "mobile" | "web";
 
-// `platform` is required because SVG has no safe cross-platform
-// default: browsers render it through <img>, React Native needs the
-// XML-backed renderer.
+
+
+
 export interface FilePreviewOptions {
   platform: FilePreviewPlatform;
 }
@@ -77,8 +74,7 @@ export function isLikelyTextPreview(
   return ext.length > 0 && TEXT_EXTS.has(ext);
 }
 
-/** Media type without parameters, trimmed and lowercased:
- * "IMAGE/SVG+XML; charset=utf-8" → "image/svg+xml". */
+
 export function normalizeMediaType(
   mimeType: string | null | undefined,
 ): string {
@@ -92,8 +88,8 @@ export function classifyFilePreview(
 ): FilePreviewKind {
   const ext = filePreviewExt(path);
   const mediaType = normalizeMediaType(mimeType);
-  // Browsers decode SVG through the normal image pipeline. React Native's
-  // Image does not, so native viewers need the XML-backed SVG renderer.
+
+
   const svgKind: FilePreviewKind =
     options.platform === "web" ? "image" : "svg";
   if (mediaType === "image/svg+xml") return svgKind;
@@ -111,14 +107,10 @@ export function classifyFilePreview(
   return "unsupported";
 }
 
-/** Above this, viewers skip the text-content fetch entirely and offer
- * download only — no point buffering a huge artifact twice for a
- * preview pane. */
+
 export const FILE_PREVIEW_MAX_BYTES = 5 * 1024 * 1024;
 
-/** Whether previewing this path needs the text-content endpoint at
- * all. Image/PDF/video previews stream from the bytes route — fetching
- * the UTF-8-decoded content for them is pure waste. */
+
 export function previewNeedsTextContent(
   path: string,
   options: FilePreviewOptions,
@@ -127,12 +119,7 @@ export function previewNeedsTextContent(
   return kind !== "image" && kind !== "pdf" && kind !== "video";
 }
 
-/**
- * Content sniff for extensionless / unknown files. The /file routes
- * return UTF-8-decoded bytes: binary content arrives riddled with
- * U+FFFD replacement chars (and NULs), real text has neither. Only
- * the head is sampled so a huge log costs nothing extra.
- */
+
 export function looksLikeTextContent(content: string): boolean {
   if (content.length === 0) return true;
   const sample = content.slice(0, 4096);
@@ -142,7 +129,7 @@ export function looksLikeTextContent(content: string): boolean {
     if (code === 0xfffd || code === 0) return false;
     if (code < 32 && code !== 9 && code !== 10 && code !== 13) control++;
   }
-  // A stray escape sequence is fine; a stream of control bytes isn't.
+
   return control / sample.length < 0.01;
 }
 

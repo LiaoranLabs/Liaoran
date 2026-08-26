@@ -48,13 +48,7 @@ export function useAgents(options: UseAgentsOptions = {}) {
   });
 }
 
-/**
- * Bulk lookup for in-flight agent_tasks (pending / running / discussion)
- * keyed by task_id. Lets task list rows render a single "Running" pill
- * without each row firing its own /agents/tasks?taskId=… request.
- * Push-driven: any agent.* WS event invalidates the `agent-tasks`
- * prefix in use-ws.ts so the map stays fresh.
- */
+
 export function useActiveAgentTaskIds() {
   return useQuery({
     queryKey: ["agent-tasks", "active"],
@@ -87,8 +81,8 @@ export interface AgentTaskDetail extends AgentTaskRow {
   workspaceProjectName: string | null;
 }
 
-// The list endpoint filters by task_id, not agent_task_id, so the
-// terminal needs this single-row fetch.
+
+
 export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
   return useQuery({
     queryKey: ["agent-task", agentTaskId],
@@ -100,8 +94,8 @@ export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
-    // Body fields are the shared AgentRunRequestBody wire contract;
-    // undefined values drop out in JSON serialization.
+
+
     mutationFn: ({
       agentId,
       ...body

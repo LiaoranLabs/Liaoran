@@ -51,7 +51,7 @@ export interface FilteredTaskListBodyProps {
   isLoading?: boolean;
   groupBy?: GroupingKey;
   emptyMessage?: React.ReactNode;
-  /** Surface forwarded to each TaskItem so to-review can remap keys. */
+
   taskSurface?: TaskItemSurface;
   orderScope: string;
   sortKeys?: TaskSortKey[];
@@ -60,11 +60,11 @@ export interface FilteredTaskListBodyProps {
 function useTaskDragHandlers(initial: Task[], orderScope: string) {
   const updateTask = useUpdateTask();
   const [preview, setPreview] = useState<Task[] | null>(null);
-  // Pending optimistic write — we keep `preview` visible until the
-  // dragged task's scoped order in `initial` matches what we just wrote.
-  // This avoids the flicker where clearing the preview on drop renders
-  // the pre-mutation order for one frame before the optimistic state
-  // lands via the live query.
+
+
+
+
+
   const pendingRef = useRef<{ taskId: string; orderNum: number } | null>(null);
   const pending = pendingRef.current;
   const pendingSettled = pending
@@ -85,8 +85,8 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
       | { type?: string; task?: Task; group?: string }
       | undefined;
     if (sd?.type !== "task" || !sd.task) return;
-    // move() rewrites the array based on the current drag pointer; we
-    // mirror the order locally so unmoved siblings shift visually.
+
+
     const next = move(effective, event) as Task[];
     setPreview(next);
   }
@@ -100,15 +100,15 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
       setPreview(null);
       return;
     }
-    // `effective` is already the post-move order; land the task between its
-    // new neighbors' effective keys (shared with mobile drag-to-reorder).
+
+
     const write = reorderTaskOrderWrite(effective, source.id, orderScope);
     if (!write) {
       setPreview(null);
       return;
     }
-    // Keep the preview visible — the effect above clears it once the
-    // optimistic state lands in `initial`.
+
+
     pendingRef.current = { taskId: write.taskId, orderNum: write.orderNum };
     updateTask.mutate({ taskId: write.taskId, ...write.patch });
   }
@@ -116,15 +116,15 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
   return { effective, handleDragOver, handleDragEnd };
 }
 
-// The overdue/today groups share one DragDropProvider so a task can be dragged
-// across the boundary, which reschedules it — matching the mobile Today list.
+
+
 const OVERDUE_GROUP = "list-overdue";
 const TODAY_GROUP = "list-today";
 type TodayBucket = "overdue" | "today";
 
-// A group-level drop zone keyed by the sortable group id so an empty section
-// (e.g. Today with nothing due) still accepts a dropped task. Low priority so a
-// card-on-card drop resolves to the precise insertion index first.
+
+
+
 function TaskGroupDropZone({
   group,
   highlighted,
@@ -153,13 +153,13 @@ function TaskGroupDropZone({
   );
 }
 
-// Cross-section drag for the Today overdue/today buckets. Reorders within the
-// target bucket's manual scope and re-dates the task when it crosses buckets —
-// mirrors mobile Today's sectionReorderWrite + optimistic-preview settle.
+
+
+
 function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
   const updateTask = useUpdateTask();
   const [preview, setPreview] = useState<Record<string, Task[]> | null>(null);
-  // The group under the pointer, so its whole section highlights while dragging.
+
   const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
   const pendingRef = useRef<{
     taskId: string;
@@ -208,8 +208,8 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
         ? targetGroup
         : null,
     );
-    // Preview the full move — including across the boundary — so the target
-    // section opens a gap where the row will land.
+
+
     setPreview(move(base, event) as Record<string, Task[]>);
   }
 
@@ -221,17 +221,17 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
       setPreview(null);
       return;
     }
-    // Source bucket from the pre-move `base` (stable for the whole drag), not
-    // the row's live group — the preview re-renders the row into the other
-    // section, which would flip its group. Mirrors mobile's pre-move snapshot.
+
+
+
     const sourceBucket: TodayBucket = base[OVERDUE_GROUP].some(
       (t) => t.id === source.id,
     )
       ? "overdue"
       : "today";
-    // Target bucket from the drop event's target data (the group of the card or
-    // zone under the pointer) — the same reliable signal the calendar uses via
-    // resolveTargetIso.
+
+
+
     const targetData = event.operation.target?.data as
       | { group?: string }
       | undefined;
@@ -243,7 +243,7 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
           : sourceBucket;
     const targetGroup = targetBucket === "overdue" ? OVERDUE_GROUP : TODAY_GROUP;
     const rescheduled = sourceBucket !== targetBucket;
-    // move() from the live base gives the position within the target group.
+
     const moved = move(base, event) as Record<string, Task[]>;
     const scope = todayBucketOrderScope(targetBucket);
     const write = reorderTaskOrderWrite(moved[targetGroup], source.id, scope);
@@ -301,7 +301,7 @@ export function FilteredTaskListBody({
       overdue,
       todayBucketOrderScope("overdue"),
     );
-    // "today" shares the calendar's today-column order (todayBucketOrderScope).
+
     const orderedToday = sortTasksByManualOrder(
       today,
       todayBucketOrderScope("today"),
@@ -413,11 +413,7 @@ export function FilteredTaskListBody({
   );
 }
 
-/**
- * Controlled shell — the caller owns the filter controller (from
- * useTaskFilters). Use this when the page needs to drive state from
- * outside the toolbar (e.g. FiltersPage's chip rows in Task 11).
- */
+
 export function FilteredTaskListShell({
   title,
   backTo,
@@ -500,7 +496,7 @@ export function FilteredTaskListShell({
 }
 
 export interface FilteredTaskListViewProps {
-  /** Per-page filter-store key (pages filter independently). */
+
   pageKey: string;
   title: React.ReactNode;
   backTo?: string;
@@ -519,11 +515,7 @@ export interface FilteredTaskListViewProps {
   orderScope?: string;
 }
 
-/**
- * Convenience wrapper — owns the filter hook internally. Use this when
- * the page just needs the standard "filtered flat list" shape with a
- * locked scope and nothing more (Today, FilterDetail, LabelDetail).
- */
+
 export function FilteredTaskListView(props: FilteredTaskListViewProps) {
   const filters = useTaskFilters({
     pageKey: props.pageKey,

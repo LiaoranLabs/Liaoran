@@ -53,13 +53,7 @@ function basename(path: string): string {
   return idx >= 0 ? path.slice(idx + 1) : path;
 }
 
-/**
- * Download the bytes route into the cache directory, reporting progress
- * as a 0..1 fraction (null while the total is unknown). A cached copy
- * whose size matches the workspace stat is reused as-is — the video
- * player and the share sheet both funnel through here, so a played
- * video shares instantly and vice versa.
- */
+
 async function downloadToCache(opts: {
   accessToken: string;
   bytesUrl: string;
@@ -109,8 +103,8 @@ export default function WorkspaceFileView() {
   const { data, isLoading, error } = useWorkspaceFile(path);
   const del = useDeleteWorkspaceFile();
 
-  // Project workspace paths embed the projectId (/projects/<id>/…) —
-  // show the project's display name in the path line instead.
+
+
   const { data: projects = [] } = useProjects(true);
   const displayPath = useMemo(
     () => (path ? workspaceDisplayPath(path, projectNameById(projects)) : path),
@@ -414,8 +408,8 @@ export default function WorkspaceFileView() {
               <ActivityIndicator />
             </View>
           ) : (
-            // RNW: the web frame turns the authenticated bytes into a
-            // blob URL and the browser plays it natively in the iframe.
+
+
             <FilePreviewFrame
               title={basename(path)}
               source={{ uri: bytesUrl, headers: authHeaders }}
@@ -459,9 +453,9 @@ export default function WorkspaceFileView() {
           />
         )
       ) : kind === "html" && htmlMode === "preview" && data?.content != null ? (
-        // Inline HTML in a sandboxed preview frame (no baseUrl → about:blank
-        // context, no access to our session cookies). Anchor-patch
-        // matches the web's srcdoc fix.
+
+
+
         <FilePreviewFrame
           key={path}
           title={basename(path)}
@@ -469,9 +463,9 @@ export default function WorkspaceFileView() {
           style={{ flex: 1 }}
           javaScriptEnabled
           domStorageEnabled={false}
-          // External links open in the system browser instead of
-          // navigating away from the inline doc (which the native frame
-          // can't easily come back from).
+
+
+
           onOpenExternalUrl={(url) => {
             void import("expo-linking").then((m) => m.openURL(url));
           }}
@@ -535,15 +529,7 @@ type NativeVideoState =
   | { status: "ready"; uri: string }
   | { message: string; status: "error" };
 
-/**
- * There's no expo-video/expo-av in the dependency set, so native
- * playback goes through the OS web engine: download the bytes first
- * (the bytes route has no Range support, and a <video> inside a
- * WebView can't attach the Authorization header to its media
- * requests), then load the cached file directly — WKWebView and
- * Android's Chromium WebView both render main-frame video files with
- * their built-in player.
- */
+
 function NativeVideoPreview({
   accessToken,
   bytesUrl,
@@ -558,11 +544,11 @@ function NativeVideoPreview({
   });
   const [sharing, setSharing] = useState(false);
 
-  // The WebView gives no callback when the file demuxes but the codec
-  // can't be decoded (e.g. HEVC .mov on an older Android WebView) — it
-  // just renders a dead player. So the hand-off to the system player,
-  // which decodes more than the web engine does, stays visible under
-  // the player instead of appearing only on download errors.
+
+
+
+
+
   async function openWith(localUri: string) {
     if (!(await Sharing.isAvailableAsync())) {
       Alert.alert(

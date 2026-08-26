@@ -1,8 +1,4 @@
-/**
- * projects_list — list GTD projects with the directory each one lives
- * in (id, name, dir, description, archived flag). `dir` is the
- * absolute path the user and the agent both see in the shell.
- */
+
 import {
   toolOk,
   type ProjectsListResult,
@@ -40,8 +36,8 @@ export function createProjectsListTool(deps: ToolDeps) {
         archivedAt: string | null;
       }>;
 
-      // Bulk-load the default workspace `path` for every project in
-      // scope. One IN-query instead of N point lookups.
+
+
       let dirById = new Map<string, string>();
       if (projects.length > 0) {
         const rows = (await deps.db
@@ -61,22 +57,22 @@ export function createProjectsListTool(deps: ToolDeps) {
           path: string;
           isDefault: number;
         }>;
-        // Prefer isDefault=1; first-seen otherwise.
+
         for (const r of rows) {
           const cur = dirById.get(r.projectId);
           if (!cur || r.isDefault === 1) dirById.set(r.projectId, r.path);
         }
       }
 
-      // Structured result: model and UI both read this JSON directly.
+
       const payload: ProjectsListResult = {
         kind: "projects_list",
         includeArchived: args.includeArchived ?? false,
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
-          // Pinned: every project has a dir — legacy rows override the
-          // deterministic /projects/<id> (see resolveProjectDir).
+
+
           dir: dirById.get(p.id) ?? projectDirFor(p.id),
           archived: Boolean(p.archivedAt),
           description: p.description,

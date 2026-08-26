@@ -3,10 +3,10 @@ const MOBILE_ORIGIN = "https://m.liaoran.com";
 const MOBILE_USER_AGENT =
   /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
 
-// Each entry excludes the route itself, a trailing-slash variant, and
-// everything nested under it. "/" (sign-out landing) and the login/auth
-// routes stay on the apex on purpose; the rest are server routes the SPA
-// redirect must not hijack.
+
+
+
+
 const EXCLUDED_ROUTES = [
   "/agents",
   "/api",
@@ -36,7 +36,7 @@ function isHtmlDocumentRequest(request: Request): boolean {
 
 function isRedirectExcludedPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, "");
-  if (!normalized) return true; // "/"
+  if (!normalized) return true;
   if (STATIC_ASSET_PATH.test(normalized)) return true;
   return EXCLUDED_ROUTES.some(
     (route) => normalized === route || normalized.startsWith(`${route}/`),

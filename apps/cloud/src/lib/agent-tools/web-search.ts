@@ -1,12 +1,4 @@
-/**
- * web_search — public-web search via the Brave Search API. Returns
- * the top results formatted as markdown for the LLM to read inline.
- *
- * Backend: https://api.search.brave.com/res/v1/web/search
- * Auth: `BRAVE_SEARCH_API_KEY` server secret (X-Subscription-Token).
- * Without the secret the tool returns a "not configured" message
- * instead of throwing, so the rest of the agent run keeps moving.
- */
+
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";

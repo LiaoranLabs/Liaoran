@@ -186,16 +186,16 @@ function getCommentAuthorInitials(name: string): string {
 export function TaskDetailDialog() {
   const taskDetailId = useUiStore((s) => s.taskDetailId);
   const closeTaskDetail = useUiStore((s) => s.closeTaskDetail);
-  // Latch the task being closed so its body stays mounted through the
-  // close animation instead of vanishing the instant the store clears.
+
+
   const [retainedTaskDetailId, setRetainedTaskDetailId] = useState<
     string | null
   >(null);
   const renderedTaskDetailId = taskDetailId ?? retainedTaskDetailId;
 
-  // Only needed in the async onOpenChangeComplete below, which fires after
-  // the animation and must see the *latest* id (the user may have reopened
-  // a different task meanwhile) rather than a stale closure value.
+
+
+
   const taskDetailIdRef = useRef(taskDetailId);
   useEffect(() => {
     taskDetailIdRef.current = taskDetailId;
@@ -242,8 +242,8 @@ function TaskDetailBody({
   const uploadAttachments = useUploadTaskAttachments();
   const ackTaskId = task && isAwaitingReviewTask(task) ? task.id : null;
   useAutoAckTaskOnMount(ackTaskId);
-  // 定时执行 reuses the meta grid's own date field: the cluster bumps
-  // this signal and DateField opens itself — same mechanism as mobile.
+
+
   const [openDueSignal, setOpenDueSignal] = useState(0);
 
   if (isLoading || !task) {
@@ -255,9 +255,9 @@ function TaskDetailBody({
   }
 
   function patch(body: Partial<Task>) {
-    // Someday's recurrence/reviewAt clearing is enforced canonically by
-    // buildTaskUpdatePatch (via this mutation's optimistic write), so we
-    // don't re-apply it here.
+
+
+
     update.mutate({ taskId: task.id, ...body });
   }
 
@@ -472,8 +472,8 @@ function TaskDescriptionField({
   function save() {
     const trimmed = value.trim();
     const next = trimmed.length > 0 ? trimmed : null;
-    // Blur auto-saves, so an open-then-dismiss without edits must not
-    // push a no-op patch.
+
+
     if (next !== (task.description ?? null)) onSave(next);
     setEditing(false);
   }
@@ -498,15 +498,15 @@ function TaskDescriptionField({
         )}
       </SectionHeader>
       {editing ? (
-        // No Save/Cancel buttons: blur commits and exits, Escape
-        // discards and exits.
+
+
         <Textarea
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
-              // Scoped to the editor — must not also close the dialog.
+
               e.preventDefault();
               e.stopPropagation();
               setValue(task.description ?? "");
@@ -518,9 +518,9 @@ function TaskDescriptionField({
           autoFocus
         />
       ) : hasDescription ? (
-        // Read-only render: text is selectable, links are clickable, no
-        // accidental edit-mode flips. Use the pencil affordance above
-        // to edit.
+
+
+
         <div className="min-h-12 rounded-lg border border-border bg-background/70 p-4 text-sm leading-6">
           {descriptionLooksLikeMarkdown ? (
             <MarkdownViewer
@@ -542,8 +542,8 @@ function TaskDescriptionField({
           )}
         </div>
       ) : (
-        // Empty placeholder — single click is the only meaningful gesture
-        // here, so click-to-edit is fine.
+
+
         <button
           type="button"
           onClick={() => setEditing(true)}
@@ -594,8 +594,8 @@ function TaskMetaGrid({
 
   const isSomeday = task.status === "someday";
   const dateFieldValue = task.dueDate ?? null;
-  // Owner-based relabel: the same dueDateTime reads "next run" once
-  // Liaoran owns the task (its due-time wakes the agent, not the human).
+
+
   const liaoranOwnsDate = isLiaoranOwned(task.assigneeId, metaAgents);
 
   function patchDateField(date: Date | null) {
@@ -727,10 +727,10 @@ function TaskCommentsThread({ task }: { task: Task }) {
     sources: suggestionSources,
   });
 
-  // ONE wake decision for both platforms — see composer-wake.ts for
-  // the server contract (steer vs parked vs fresh dispatch). Includes
-  // the Liaoran-persona fallback on unassigned tasks, which web
-  // previously lacked.
+
+
+
+
   const {
     commentAgent,
     canTrigger,
@@ -755,8 +755,8 @@ function TaskCommentsThread({ task }: { task: Task }) {
     [comments, agentTasks, agents, t],
   );
 
-  // Long threads collapse to the recent tail — conversation stays
-  // anchored at the composer; one tap restores the full history.
+
+
   const [historyExpanded, setHistoryExpanded] = useState(false);
   useEffect(() => setHistoryExpanded(false), [taskId]);
   const visibleTimeline = historyExpanded
@@ -769,11 +769,11 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const commentAgentDisplayName = commentAgent
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
     : "";
-  // Live composer preview: what will happen when this text posts. A
-  // mention of another agent means a server-side hand-over (the DO
-  // mention scan reassigns + dispatches), so submit must not also
-  // dispatch the current assignee — that would occupy the task's
-  // single active-run slot and make the hand-over bounce.
+
+
+
+
+
   const liveMention = useMemo(
     () => findMentionedAgent(text, runnableAgents),
     [text, runnableAgents],
@@ -806,10 +806,10 @@ function TaskCommentsThread({ task }: { task: Task }) {
         onSuccess: (comment) => {
           setText("");
           if (handOverMention) return;
-          // A parked question resumes its exact conversation. An
-          // explicitly advertised fallback hand-over claims the selected
-          // agent server-side first. Agent-authored comments bypass this
-          // hook entirely.
+
+
+
+
           if (canTrigger && commentAgent) {
             runAgent.mutate(
               {
@@ -1028,11 +1028,11 @@ function basename(path: string): string {
   return idx >= 0 ? path.slice(idx + 1) : path;
 }
 
-// Tolerant attachments accessor. The server now parses the JSON-string
-// column into a real array via `toWireTask`, but defensive parse here
-// covers the older wire shape (string blob) so a stale tab / mid-deploy
-// race doesn't drop the section silently. Returns [] for any
-// unrecognized shape.
+
+
+
+
+
 function readAttachments(raw: Task["attachments"] | unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
   if (typeof raw === "string" && raw.length > 0) {
@@ -1096,9 +1096,9 @@ function TaskAttachmentsSection({
   uploadPending: boolean;
 }) {
   const { t, locale } = useI18n();
-  // Hooks must run unconditionally — the empty-state early return
-  // happens AFTER all hooks are read so React's hook order stays
-  // stable across renders.
+
+
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const deleteAttachment = useDeleteTaskAttachment();
@@ -1119,9 +1119,9 @@ function TaskAttachmentsSection({
     );
   }
 
-  // Newest first, but only if both sides actually have a timestamp —
-  // older attachments (pre-provenance) lack `createdAt` and should
-  // preserve insertion order.
+
+
+
   const sorted = [...items].sort((a, b) => {
     const ta = a.createdAt ?? "";
     const tb = b.createdAt ?? "";
@@ -1130,9 +1130,9 @@ function TaskAttachmentsSection({
     return 0;
   });
 
-  // preventDefault on dragOver is what enables a drop. dragLeave needs
-  // the relatedTarget check or it flickers off whenever the pointer
-  // crosses a child element (lucide icons, spans).
+
+
+
   const dragProps = {
     onDragOver: (e: React.DragEvent<HTMLElement>) => {
       if (!Array.from(e.dataTransfer.types).includes("Files")) return;
@@ -1170,7 +1170,7 @@ function TaskAttachmentsSection({
           aria-label={t("task.detail.attachments.upload")}
           onChange={(e) => {
             if (e.target.files) onUploadFiles(e.target.files);
-            // Reset so picking the same file twice still fires.
+
             e.target.value = "";
           }}
         />
@@ -1239,8 +1239,8 @@ function TaskAttachmentsSection({
                 <Link
                   to={att.uri}
                   title={t("task.detail.attachments.open")}
-                  // Close the task dialog before navigating so the
-                  // workspace file viewer isn't hidden behind the modal.
+
+
                   onClick={() => onClose()}
                   className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs"
                 >
@@ -1296,13 +1296,7 @@ function focusTaskComposer() {
   el.focus({ preventScroll: true });
 }
 
-/**
- * The single agent home in the task header: identity + live state in
- * one cluster. Identity opens the assignee picker; the trailing
- * segment is either the Run CTA (idle) or the run-state chip — a
- * "waiting on your reply" state jumps to the comment composer (that's
- * where the reply goes), other states open the terminal log.
- */
+
 function TaskAgentCluster({
   task,
   patch,
@@ -1310,7 +1304,7 @@ function TaskAgentCluster({
 }: {
   task: Task;
   patch: (body: Partial<Task>) => void;
-  /** 定时执行: after assigning, open the meta grid's own due picker. */
+
   onSchedule: () => void;
 }) {
   const { t } = useI18n();
@@ -1321,16 +1315,16 @@ function TaskAgentCluster({
   const [pickerOpen, setPickerOpen] = useState(false);
   const stop = useStopAgentTask();
 
-  // Binary owner model: a bot assignee means Liaoran owns the task
-  // (an automation); anything else — null or a legacy human row —
-  // reads as "me". The secretary is the one hand-off target.
+
+
+
   const assignee = agents.find((a) => a.id === task.assigneeId);
   const secretary = findSecretaryAgent(agents);
   const liaoranOwned = isLiaoranOwned(task.assigneeId, agents);
-  // "Active" = anything not in a terminal state. Discussion/approval
-  // wait on user input, which is still "the agent has this task open"
-  // from the human's perspective — and they hold the single active-run
-  // slot, so showing a dispatch CTA during them invites a bounce.
+
+
+
+
   const activeRun = findActiveAgentRun(agentTasks);
   const indicator = activeRun ? agentRunIndicator(activeRun.status) : null;
   const brandName = t("brand.agentName");
@@ -1354,10 +1348,7 @@ function TaskAgentCluster({
     if (assignee) dispatchRun(assignee.id);
   }
 
-  /** The one Liaoran entry point: run now, or schedule. Both assign;
-   * the local patch is the optimistic mirror — the route claims the
-   * assignee authoritatively (mode "handover") so the ownership gate
-   * never races the sync push. */
+
   function handOverNow() {
     if (!secretary) return;
     patch({ assigneeId: secretary.id });
@@ -1372,8 +1363,7 @@ function TaskAgentCluster({
     onSchedule();
   }
 
-  /** Take back a Liaoran-owned task. The one confirmed action in the
-   * owner UX: stopping a live run must be deliberate. */
+
   function takeBack() {
     if (activeRun) {
       if (!window.confirm(t("task.owner.takeBackConfirm"))) return;
@@ -1395,8 +1385,8 @@ function TaskAgentCluster({
               type="button"
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition",
-                // Owner state must read at a glance: primary fill when
-                // Liaoran is responsible, dashed grey when it's mine.
+
+
                 liaoranOwned
                   ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
                   : "border-dashed border-border bg-transparent text-muted-foreground hover:bg-accent/30",
@@ -1469,9 +1459,7 @@ function TaskAgentCluster({
   );
 }
 
-/** Automation summary under the task detail. The due field carries the
- * exact time and recurrence; this line adds a live relative countdown
- * plus the last-run outcome. */
+
 function TaskAutomationLine({
   task,
   liaoranOwned,
@@ -1491,9 +1479,9 @@ function TaskAutomationLine({
 
   if (!liaoranOwned) return null;
 
-  // A Liaoran-owned task must always show a definite scheduling state:
-  // either the next run, or an explicit "nothing scheduled" line —
-  // never an ambiguous blank (charter: no vague "keeping an eye on it").
+
+
+
   if (!task.dueDate) {
     return (
       <div className="mt-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">

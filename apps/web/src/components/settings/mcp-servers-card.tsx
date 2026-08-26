@@ -45,7 +45,7 @@ export function McpServersCard() {
   const [headers, setHeaders] = useState<HeaderRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
-  // MCP access is a paid feature — prompt to upgrade instead of adding.
+
   const mcpBlocked = billingUsage.data?.features.mcpAccess === false;
   const popupPollRef = useRef<number | null>(null);
 

@@ -1,11 +1,4 @@
-/**
- * task_create — create a new GTD task (defaults to a subtask of the
- * current task). Broadcasts `task.created` so the apps/web cache
- * picks up the new row — `task.updated` would silently no-op the
- * surgical client-side patch (the new row doesn't exist in any
- * cached list yet), and the prefix-invalidation fallback is
- * suppressed by that handler's `handled.add("tasks")`.
- */
+
 import type { TaskRecurrence } from "@liaoran/shared";
 import {
   toolOk,
@@ -115,8 +108,8 @@ export function createTaskCreateTool(deps: ToolDeps) {
           projectId,
           parentTaskId,
         },
-        // Agent-born rows start in the To-review queue, same as any
-        // other agent write to a task.
+
+
         { actor: "agent", agentTaskId: deps.agentTaskId },
       );
 

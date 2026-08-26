@@ -53,8 +53,8 @@ export default function AuthCallback() {
     try {
       const result = await startWebLoginFlow("apple");
       if (!result) {
-        // Dismissing the native auth session is silent. Keep the previous
-        // failure visible so the callback screen never falls into a spinner.
+
+
         return;
       }
       if (result.kind === "success") {

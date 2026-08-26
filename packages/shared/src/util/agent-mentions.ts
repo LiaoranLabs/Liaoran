@@ -1,11 +1,4 @@
-/**
- * `@AgentName` detection in human comment text. There is no mention
- * picker in the clients — users just type — so matching is plain text:
- * case-insensitive `@` + agent name (or the agent's id). When several
- * agents are mentioned, the earliest mention in the text wins; at the
- * same position the longest name wins so "@Anna" never resolves to a
- * shorter "@Ann".
- */
+
 export interface MentionableAgent {
   id: string;
   name: string;
@@ -18,9 +11,9 @@ function mentionIndex(haystack: string, token: string): number {
     const at = haystack.indexOf(needle, from);
     if (at === -1) return -1;
     const after = haystack[at + needle.length];
-    // Reject when the name continues as a word ("@ann" inside "@anna");
-    // anything non-alphanumeric (space, punctuation, CJK, end) is a
-    // valid mention boundary.
+
+
+
     if (after === undefined || !/[a-z0-9_]/.test(after)) return at;
     from = at + 1;
   }

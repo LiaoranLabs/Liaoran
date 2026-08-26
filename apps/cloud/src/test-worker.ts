@@ -1,27 +1,10 @@
-/**
- * Slim Worker entry used only by the vitest-pool-workers test runtime.
- *
- * The production entry (src/worker.ts) pulls every Hono route, including
- * `routes/auth.ts` → `better-auth`. Inside workerd, better-auth's dist
- * does a deep import (`@better-auth/core/utils/is-api-error`) that
- * workerd's stricter ESM resolution rejects, so the test isolate
- * crashes during module load before any test runs.
- *
- * On top of that, re-exporting the real `LiaoranTaskAgent`
- * pulls `@cloudflare/think`, whose compiled .js does a bare
- * `import "ai"` that workerd inside vitest-pool-workers can't
- * satisfy either. The agent-touching tests are skipped while that's
- * outstanding — see test/agent-gc.test.ts. Until the upstream
- * package fixes that import, the test worker stubs the agent class
- * so wrangler's DO bindings still resolve and the harness can boot
- * for unrelated tests (D1, R2, user provisioning, services).
- */
+
 
 import { DurableObject } from "cloudflare:workers";
 
 export { UserData } from "./user-data";
-// Real Sandbox DO — the wrangler binding needs this entry to export it
-// or sandbox liveness/destroy RPCs throw during tests.
+
+
 export { Sandbox } from "./agent/sandbox/do";
 
 export class LiaoranTaskAgent extends DurableObject<Env> {

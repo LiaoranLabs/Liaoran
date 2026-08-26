@@ -351,7 +351,7 @@ export function CommandPalette() {
     if (open) {
       setQuery("");
       setActiveIndex(0);
-      // focus the input after the dialog finishes opening
+
       const id = window.setTimeout(() => inputRef.current?.focus(), 50);
       return () => window.clearTimeout(id);
     }

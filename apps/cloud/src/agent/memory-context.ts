@@ -1,16 +1,4 @@
-/**
- * Store for the "memory" context block: one curated markdown digest per
- * project at /.liaoran/memory/projects/<name>/CONTEXT.md, living beside
- * the topic memory files on the UserWorkspace DO so it survives per-run
- * agent DOs and is shared across runs and agents.
- *
- * CONTEXT.md carries no frontmatter, so the topic-file machinery
- * (recall / index / retention in memory-reference) never picks it up.
- *
- * Bootstrap-on-read: until the model first writes the block, get()
- * falls back to a digest of the existing topic files, so pre-existing
- * memories stay visible with no data migration.
- */
+
 import {
   buildMemoryContext,
   memoryProjectDir,

@@ -223,11 +223,11 @@ export default function Settings() {
     queryFn: () => api.get<Me>("/users/me"),
     retry: false,
   });
-  // The access token's claims already carry name/email (what web's
-  // session bootstrap renders from) — show them instantly while
-  // /users/me revalidates over the network. queryClient.clear() on
-  // auth transitions drops this cache with everything else, so a
-  // switched account can't show the previous identity.
+
+
+
+
+
   const { data: tokenIdentity } = useQuery({
     queryKey: ["access-token-identity"],
     queryFn: readAccessTokenIdentity,
@@ -235,9 +235,9 @@ export default function Settings() {
   });
   const account = me ?? tokenIdentity ?? null;
 
-  // If /users/me 401s, the access token refresh failed.
-  // Bounce back to the login screen so the user can re-auth instead of
-  // staring at a Settings page that's permanently dashes.
+
+
+
   useEffect(() => {
     if (meError instanceof ApiError && meError.status === 401) {
       qc.clear();
@@ -261,8 +261,8 @@ export default function Settings() {
     setIsExporting(true);
     try {
       if (Platform.OS === "web") {
-        // No expo-sharing on web: download the serialized database through
-        // the browser instead.
+
+
         const result = await exportOfflineSqlite();
         const anchor = document.createElement("a");
         anchor.href = result.uri;

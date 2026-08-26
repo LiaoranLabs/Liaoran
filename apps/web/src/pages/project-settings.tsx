@@ -184,9 +184,9 @@ export default function ProjectSettingsPage() {
                   size="sm"
                   variant="ghost"
                   className="text-destructive"
-                  // A running container must be stopped first — deleting it
-                  // live could leave the container running against the
-                  // instance cap after its registry row is gone.
+
+
+
                   disabled={
                     purgeSandbox.isPending ||
                     sandbox.entry.status === "running"
@@ -222,9 +222,9 @@ export default function ProjectSettingsPage() {
                   setSandboxError(null);
                   createSandbox.mutate(projectId, {
                     onError: (e) => {
-                      // A billing-limit failure (e.g. sandbox not in the
-                      // current plan) opens the upgrade dialog instead of
-                      // showing a dead-end inline error.
+
+
+
                       const quotaError = getApiQuotaError(e);
                       if (quotaError) {
                         setUpgradePrompt(

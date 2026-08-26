@@ -23,22 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 
-/**
- * dnd-kit handlers for the project list — mirrors useTaskDragHandlers
- * in filtered-task-list-view.tsx.
- *
- *  - `onDragOver` calls `move()` to re-derive the visible array as the
- *    user drags; this makes the unmoved siblings visually shift, which
- *    is the affordance that drag-to-reorder is actually working.
- *  - `preview` holds that in-flight order; `effective = preview ?? initial`
- *    is what we render, so the dragged row doesn't snap back when
- *    released before the optimistic mutation lands in `initial`.
- *  - `pendingRef` keeps the preview alive across that one-frame gap.
- *    Once `initial` reflects the new orderNum we wrote, we clear it.
- *  - Neighbors are read from `effective` so the new orderNum lands the
- *    project where the user actually saw it, not where the un-moved
- *    server list says it is.
- */
+
 function useProjectDragHandlers(initial: Project[]) {
   const updateProject = useUpdateProject();
   const [preview, setPreview] = useState<Project[] | null>(null);
@@ -51,9 +36,9 @@ function useProjectDragHandlers(initial: Project[]) {
     const pending = pendingRef.current;
     if (!pending) return;
     const p = initial.find((x) => x.id === pending.projectId);
-    // Clear when the optimistic write landed OR when the row vanished
-    // from the live query (deleted/archived mid-drag) — without the
-    // latter, `preview` would freeze the stale order forever.
+
+
+
     if (!p || p.orderNum === pending.orderNum) {
       pendingRef.current = null;
       setPreview(null);
@@ -117,11 +102,11 @@ function ProjectRow({
     plugins: SORTABLE_PLUGINS,
   });
 
-  // Row shape mirrors SortableTaskItem / KanbanCard: a div with
-  // ref={ref} + role="button" + onClick that navigates programmatically.
-  // No <Link> — anchors capture pointer events for native drag-image
-  // before dnd-kit's PointerSensor can activate, which is why the
-  // earlier "wrap in <Link>" attempt couldn't drag at all.
+
+
+
+
+
   return (
     <div
       ref={ref}
@@ -141,7 +126,7 @@ function ProjectRow({
       <button
         type="button"
         aria-label="Drag to reorder"
-        // stopPropagation so clicking the handle doesn't navigate.
+
         onClick={(e) => e.stopPropagation()}
         className="absolute left-1 top-1/2 z-10 flex h-6 w-4 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 transition group-hover:opacity-100 focus:opacity-100"
       >

@@ -7,9 +7,9 @@ export type SqlTraceDatabase = {
   databaseName?: string;
   userId?: string;
   source?: string;
-  // Enforced at the sink: bound values are dropped before logging. Set for
-  // the control DB, whose params carry credentials (session tokens, OAuth
-  // secrets) rather than user task data.
+
+
+
   redactParams?: boolean;
 };
 
@@ -49,10 +49,10 @@ export function normalizeSql(sql: string): string {
     .trim();
 }
 
-// Substitute bound values into `?` placeholders (SQLite literal quoting;
-// quote- and comment-aware so `?` inside string literals or comments is
-// left alone) — log lines carry one runnable statement instead of
-// template + params.
+
+
+
+
 export function interpolateSqlForLog(
   sql: string,
   params: readonly unknown[],
@@ -117,7 +117,7 @@ export function interpolateSqlForLog(
   return out;
 }
 
-// Render one value as a SQLite literal for interpolated diagnostic SQL.
+
 export function sqlLiteral(value: unknown): string {
   if (value == null) return "NULL";
   if (typeof value === "number") {
@@ -146,10 +146,10 @@ export function hashSql(sql: string): string {
   return fnv1a32(sql).toString(16).padStart(8, "0");
 }
 
-// Swap the control D1 binding for a logging proxy, once per env. Every
-// query logs one "sql"/"query" line — there is no aggregation mode. The
-// swap is isolate-permanent, not request-scoped; the middleware call in
-// worker.ts is just the first convenient entry point.
+
+
+
+
 export function instrumentControlDbForSqlLog(env: D1TraceEnv): void {
   if (!isSqlLogEnabled(env)) return;
   if (!isObject(env) || instrumentedEnvs.has(env)) return;
@@ -231,9 +231,9 @@ export function instrumentUserDataManager<
   }) as T;
 }
 
-// Trace a synchronous DO SqlStorage execution (the sync engine runs SQL
-// inside the Durable Object, which neither the D1 nor the UserDataManager
-// instrumentation can see).
+
+
+
 export function traceSqlStorageExecution<T>(
   env: unknown,
   databaseInfo: SqlTraceDatabase,
@@ -348,9 +348,9 @@ async function tracedBatch(
   }
 }
 
-// Async twin of traceSqlStorageExecution for the D1/UserDataManager paths.
-// `paramCountOrParams`: D1 statements only know their bind count; user-db
-// callers pass the values themselves for interpolation.
+
+
+
 async function recordSqlExecution<T>(
   databaseInfo: SqlTraceDatabase,
   sql: string,
@@ -373,11 +373,11 @@ async function recordSqlExecution<T>(
   }
 }
 
-// Single sink for every trace line. Callers only exist when SQL_LOG is
-// enabled (installers and traceSqlStorageExecution gate), so no re-check
-// here. One runnable statement per line: raw SQL with bound values joined
-// in, unless the database is marked redactParams. The normalized shape
-// drives sqlHash so identical queries group in the dashboard.
+
+
+
+
+
 function emitSqlTrace(
   base: SqlTraceBase,
   startedAt: number,

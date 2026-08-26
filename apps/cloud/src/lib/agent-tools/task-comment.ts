@@ -1,7 +1,4 @@
-/**
- * task_comment — post a comment on a GTD task. Broadcasts comment.created
- * so apps/web's task view refreshes.
- */
+
 import {
   toolOk,
   toolErr,

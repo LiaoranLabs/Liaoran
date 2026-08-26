@@ -7,8 +7,8 @@ import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { FILTERS_BY_KEY, isKnownFilterKey } from "@/lib/task-filter-defs";
 
-// to-review shows every status by default (done/archived tasks Liaoran
-// touched must stay visible).
+
+
 const ALL_STATUS_DEFAULTS = { statuses: [] };
 
 export function FilterDetailPage() {
@@ -16,8 +16,8 @@ export function FilterDetailPage() {
   const { filterKey } = useParams<{ filterKey: string }>();
   const def =
     filterKey && isKnownFilterKey(filterKey) ? FILTERS_BY_KEY[filterKey] : null;
-  // to-review needs all statuses (so done/archived tasks Liaoran touched
-  // are visible). Other built-in filters use the default open-status set.
+
+
   const includeArchived = def?.key === "to-review";
   const { data: tasks = [], isLoading } = useTasks({ includeArchived });
 
@@ -43,12 +43,7 @@ export function FilterDetailPage() {
   );
 }
 
-/**
- * Calm empty state for the to-review filter. Shown when the user
- * has reviewed everything Liaoran touched. Per /plan-design-review:
- * a one-line acknowledgement plus a primary CTA back to inbox so the
- * surface never reads as a dead page.
- */
+
 export function AwaitingReviewEmptyState() {
   const { t } = useI18n();
   return (

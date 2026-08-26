@@ -4,13 +4,7 @@ import { Text, View } from "react-native";
 import { cn } from "../lib/utils";
 import { Icon as UiIcon } from "./ui/icon";
 
-/**
- * The one section header for task lists (Today, Calendar, …): flat —
- * muted title on an opaque background (headers are sticky, so
- * transparent would let rows show through), no border chrome. Overdue
- * keeps its semantic tint; `trailing` carries per-surface affordances
- * such as Calendar's add-task button.
- */
+
 export function TaskListSectionHeader({
   title,
   overdue = false,

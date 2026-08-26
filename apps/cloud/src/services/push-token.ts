@@ -92,7 +92,7 @@ export interface RejectedDevicePushToken {
   deviceId: string | null;
   platform: PushPlatform;
   reason: string;
-  /** Redacted — safe for logs and debug payloads. */
+
   token: string;
 }
 
@@ -105,9 +105,7 @@ export function redactPushToken(token: string): string {
   return `${token.slice(0, 12)}…`;
 }
 
-/** Ownership-filtered view of the cached tokens, with per-token reject
- * reasons. Read-only: used by delivery (which logs the rejects) and by
- * the DO debug/status endpoint (which embeds them). */
+
 export async function auditDevicePushTokens(
   controlDb: D1Database,
   userId: string,
@@ -123,8 +121,8 @@ export async function listActiveDevicePushTokens(
   db: Db,
 ): Promise<DevicePushTokenRow[]> {
   const audit = await auditDevicePushTokens(controlDb, userId, db);
-  // A rejected token means "this user silently gets no push" — keep the
-  // delivery path diagnosable from logs.
+
+
   for (const drop of audit.rejected) {
     log.warn("mobile-push", "push token dropped by ownership filter", {
       ...drop,
@@ -150,8 +148,8 @@ export async function revokeDevicePushToken(
   db: Db,
   claim: DevicePushTokenClaim,
 ): Promise<boolean> {
-  // The authority is revoked first. If the per-user cache write fails, the
-  // delivery filter still denies the token.
+
+
   const revoked = await revokeOwnedPushInstallation(controlDb, userId, {
     deviceId: claim.deviceId,
     currentToken: claim.token,
@@ -233,7 +231,7 @@ async function pruneInactiveDevicePushTokens(
   db: Db,
 ): Promise<void> {
   const cached = await listCachedActiveDevicePushTokens(db);
-  // Rejects are expected here (pruning is what removes them) — no logging.
+
   const { accepted: owned } = await filterOwnedDevicePushTokens(
     controlDb,
     userId,
@@ -245,8 +243,8 @@ async function pruneInactiveDevicePushTokens(
   const stale = cached.filter((row) => !keep.has(row.token));
   await Promise.all(
     stale.map(async (row) => {
-      // Conditional control-plane revocation is a no-op for installations
-      // already transferred to another user.
+
+
       if (row.deviceId !== null && row.claimId !== null) {
         await revokeOwnedPushInstallation(controlDb, userId, {
           deviceId: row.deviceId,
@@ -254,9 +252,9 @@ async function pruneInactiveDevicePushTokens(
           claimId: row.claimId,
         });
       }
-      // Internal pruning is allowed to clear the exact stale cache row even
-      // when ownership has moved. The claim predicate prevents ABA damage to
-      // a newer registration of the same token.
+
+
+
       await revokeCachedDevicePushToken(db, row);
     }),
   );

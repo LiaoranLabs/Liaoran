@@ -28,19 +28,14 @@ function toDateValue(value: Date | string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/**
- * Labeled select for a single optional value. The label is rendered
- * above the trigger in the small uppercase style used everywhere in
- * the task detail dialog so a screen made out of these reads as one
- * grid.
- */
+
 export interface MetaSelectOption {
   value: string;
   label?: string;
   labelKey?: TranslationKey;
-  /** Lucide icon rendered before the label, in trigger + dropdown. */
+
   icon?: LucideIcon;
-  /** Optional hex color applied to the icon (e.g. status tint). */
+
   iconColor?: string;
 }
 
@@ -68,9 +63,9 @@ export function MetaSelect({
   const noneLabel = t("task.detail.none");
   const labelOf = (opt: MetaSelectOption): string =>
     opt.labelKey ? t(opt.labelKey) : opt.label ?? String(opt.value);
-  // Base UI's <Select.Value> shows the raw value string by default
-  // (unlike Radix, which auto-resolves via Item children). Use the
-  // children render-prop to render icon + label.
+
+
+
   const renderTrigger = (v: unknown) => {
     const opt =
       v == null || v === NONE
@@ -142,15 +137,7 @@ export function MetaSelect({
   );
 }
 
-/**
- * Labeled date+recurrence picker. The trigger reads "Schedule for…"
- * when empty; once a date is set the formatted value renders on the
- * left and any active recurrence rule shows as a recurrence pill on the
- * right (matching the chip style in task-item / kanban-card).
- *
- * `recurrence` + `onRecurrenceChange` are optional — pass them only
- * when the caller wants the Repeat row inside InlineCalendar.
- */
+
 export function DateField({
   labelKey,
   value,
@@ -164,8 +151,7 @@ export function DateField({
   onChange: (date: Date | null) => void;
   recurrence?: TaskRecurrence | null;
   onRecurrenceChange?: (next: TaskRecurrence | null) => void;
-  /** Bump to open this picker from a sibling (定时执行 reuses the
-   * field's own popover instead of a second calendar). */
+
   openSignal?: number;
 }) {
   const { t, locale } = useI18n();
@@ -174,16 +160,16 @@ export function DateField({
     if (openSignal) setOpen(true);
   }, [openSignal]);
   const dateValue = toDateValue(value);
-  // Edits inside the popover accumulate as a draft and commit ONCE
-  // when the popover closes — adjusting a date/time/recurrence must
-  // not stream a sync push per interaction.
+
+
+
   const [draftDate, setDraftDate] = useState<Date | null>(dateValue);
   const [draftRecurrence, setDraftRecurrence] =
     useState<TaskRecurrence | null>(recurrence ?? null);
-  // Commit must see edits that land DURING the close render (the time
-  // fields flush their draft from an unmount cleanup) — state read in
-  // the close handler is a frame stale, so mirror drafts in refs and
-  // commit from an effect that runs after that render.
+
+
+
+
   const draftDateRef = useRef<Date | null>(dateValue);
   const draftRecurrenceRef = useRef<TaskRecurrence | null>(
     recurrence ?? null,
@@ -223,21 +209,20 @@ export function DateField({
     setOpen(nextOpen);
   }
 
-  // Runs after the close render, i.e. after the popover content's
-  // unmount cleanups (time-field flush) have updated the draft refs.
+
+
   useEffect(() => {
     if (open || !pendingCommitRef.current) return;
     pendingCommitRef.current = false;
     commitDraft();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   function handleDraftDateChange(next: Date | null) {
     draftDateRef.current = next;
     if (next === null) draftRecurrenceRef.current = null;
-    // The popup stays mounted through its ~100ms exit animation, so
-    // the time fields' unmount flush can arrive AFTER the close
-    // commit. A change landing while closed applies directly.
+
+
+
     if (!openRef.current) {
       const changed =
         (next?.getTime() ?? null) !== (dateValue?.getTime() ?? null);

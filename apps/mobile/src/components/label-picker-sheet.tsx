@@ -28,9 +28,9 @@ interface LabelPickerSheetProps {
   selectedNames: string[];
   onCommit: (names: string[]) => void;
   onClose: () => void;
-  /** Filter the picker to one kind. Defaults to "label". */
+
   kind?: LabelKind;
-  /** Filter pickers are selection-only; task editors can still manage labels. */
+
   allowManageLabels?: boolean;
   showSearch?: boolean;
 }
@@ -50,8 +50,8 @@ function displayName(name: string, kind: LabelKind): string {
   return kind === "context" ? normalizeName(name, kind) : name;
 }
 
-// Copy `names` without whichever entry matches `name`'s label key, and
-// report whether one was there — the shared base for select/toggle/remove.
+
+
 function removeName(
   names: Iterable<string>,
   name: string,
@@ -143,14 +143,14 @@ export function LabelPickerSheet({
   showSearch = true,
 }: LabelPickerSheetProps) {
   const { t } = useI18n();
-  // Labels are global; filter by kind for this picker.
+
   const { data: labelsData } = useLabels(kind);
   const labels = useMemo(() => labelsData ?? [], [labelsData]);
   const title =
     kind === "context" ? t("mobile.label.contexts") : t("mobile.label.labels");
 
-  // Local draft state so the user can toggle multiple labels before committing
-  // on Done. Creating from search commits immediately for task editors.
+
+
   const [draft, setDraft] = useState<Set<string>>(new Set(selectedNames));
   const [query, setQuery] = useState("");
   const [createColor, setCreateColor] = useState("gray");
@@ -162,8 +162,8 @@ export function LabelPickerSheet({
     }
   }, [open, selectedNames]);
 
-  // Task editors (allowManageLabels) commit live on every draft change;
-  // pure pickers batch into the Done button.
+
+
   function applyDraft(next: Set<string>) {
     setDraft(next);
     if (allowManageLabels) onCommit(Array.from(next));

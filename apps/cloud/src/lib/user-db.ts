@@ -10,13 +10,7 @@ import type { EntitySqlOperation } from "../sync/user-data";
 import type { UserDataManager } from "./user-data-manager";
 import { ensureUserDbInitialized } from "./user-init";
 
-/**
- * Drizzle client typed against the per-user schema. Every service /
- * lib helper that touches a user DB takes this as its first argument.
- * Inferred from the proxyDrizzle factory so binding it to a typed
- * schema means consumers get autocomplete + compile-time errors when
- * the schema changes — replaces the old `type Db = any` everywhere.
- */
+
 type BaseUserDb = ReturnType<typeof proxyDrizzle<typeof userSchema>>;
 type SqliteBatchItem = BatchItem<"sqlite">;
 
@@ -49,10 +43,7 @@ interface UserDbExecutor {
   entityBatch(
     operations: readonly EntitySqlOperation[],
   ): Promise<{ results: Array<{ rows: unknown[][] }> }>;
-  /** Agent sync-cursor ops (read/count/commit for the incremental
-   * change feed). Generic SQL cannot write sync metadata
-   * (PROTECTED_SYNC_TABLES), so this is the sanctioned channel into
-   * the UserData DO's sync module. */
+
   agentSyncCursor(op: AgentSyncCursorOp): Promise<AgentSyncCursorOpResult>;
 }
 
@@ -119,7 +110,7 @@ export function createUserDbProxy(executor: UserDbExecutor): UserDb {
   return db;
 }
 
-/** Run an agent sync-cursor op through the DO's sanctioned channel. */
+
 export function runAgentSyncCursorOp(
   db: UserDb,
   op: AgentSyncCursorOp,
@@ -142,17 +133,17 @@ export async function runEntityWrite<Q extends SqliteBatchItem>(
   return result;
 }
 
-// Module-level cache of user DBs known to be initialized within this worker
-// isolate. Survives across requests; cold-start cost is one init-marker check
-// per user per isolate.
-//
-// ISOLATE-WIDE INVARIANT: this Set holds idempotent process-wide
-// knowledge ("the schema for this UserData id is at the latest version")
-// — it MUST NOT be keyed by anything request-scoped (userId, request
-// id, session). The only key is `userDataId`; a second isolate hitting the
-// same DB simply confirms the durable init marker. Re-keying this off the
-// request would create the "Cannot perform I/O on behalf of a different
-// request" footgun the Workers runtime warns about.
+
+
+
+
+
+
+
+
+
+
+
 const initializedDbs = new Set<string>();
 const initializingDbs = new Map<string, Promise<void>>();
 
@@ -196,9 +187,9 @@ export async function getUserDbByUserDataId(
   return createUserDbForUserDataId(userData, userDataId);
 }
 
-// Routes a request to the authenticated user's UserData DO SQLite.
-// The storage key is the stable user id; access tokens and control-plane
-// metadata never choose a different user-data store.
+
+
+
 export async function getUserDb(
   userId: string,
   userData: UserDataManager,

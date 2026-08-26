@@ -5,10 +5,7 @@ interface AppConfig {
   isDev: boolean;
 }
 
-/** Deployment-level dev flag (wrangler IS_DEV), served by
- * /api/app-config — the one channel through which the static web
- * bundle learns deployment facts. Defaults to false until loaded, so
- * dev-only affordances appear late rather than flashing in prod. */
+
 export function useIsDevMode(): boolean {
   const { data } = useQuery({
     queryKey: ["app-config"],

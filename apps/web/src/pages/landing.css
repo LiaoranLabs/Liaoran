@@ -1,13 +1,4 @@
-/*
- * Landing-only typography and texture. The landing page is set like
- * print — a display serif carries the voice while the app itself stays
- * on Inter. Latin headlines use Fraunces (self-hosted variable face,
- * ~70KB; its optical-size axis switches to display forms at headline
- * sizes automatically); CJK glyphs fall back to the system Songti
- * family so 了然 reads as set type rather than UI chrome. Everything
- * derives from the theme tokens, so all four themes
- * (daylight/midnight/sepia/forest) keep their character.
- */
+
 
 @font-face {
   font-family: "Fraunces";
@@ -53,13 +44,13 @@
   font-optical-sizing: auto;
 }
 
-/* Brand name set vertically, like a book spine. */
+
 .landing-spine {
   writing-mode: vertical-rl;
   text-orientation: mixed;
 }
 
-/* One orchestrated page-load reveal; nothing animates after that. */
+
 @media (prefers-reduced-motion: no-preference) {
   .landing-reveal {
     opacity: 0;

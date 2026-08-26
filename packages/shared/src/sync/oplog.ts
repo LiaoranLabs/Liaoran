@@ -17,9 +17,9 @@ export type { SyncEntityName } from "./entity-schema.ts";
 
 const EntityKeyPartSchema = z.string().min(1).max(255);
 
-// A server generation identifies one lifetime of the sync_ops sequence. It is
-// intentionally independent of schemaVersion: restoring/resetting sync_ops is
-// a data-lineage change, not a protocol upgrade.
+
+
+
 export const SyncGenerationSchema = z
   .string()
   .regex(
@@ -28,8 +28,8 @@ export const SyncGenerationSchema = z
   );
 export type SyncGeneration = z.infer<typeof SyncGenerationSchema>;
 
-// Synchronized row types come directly from the canonical Drizzle schema.
-// The sync protocol never restates relational columns or soft-delete rules.
+
+
 export type ProjectSyncRow = SyncEntityRow<"projects">;
 export type SectionSyncRow = SyncEntityRow<"sections">;
 export type TaskSyncRow = SyncEntityRow<"tasks">;
@@ -129,8 +129,8 @@ export const EntityDeleteSchema = z
   })
   .transform((deleted): EntityDelete => deleted as EntityDelete);
 
-// There are exactly two downstream entity facts. Soft deletion is a Put
-// because the relational row still exists with its deletedAt/archivedAt state.
+
+
 export const CanonicalEntityChangeSchema = z.union([
   EntityPutSchema,
   EntityDeleteSchema,
@@ -236,18 +236,18 @@ export const EntityPullResponseSchema = z.discriminatedUnion("mode", [
 ]);
 export type EntityPullResponse = z.infer<typeof EntityPullResponseSchema>;
 
-// Sync keys are `${entity}/${...keyParts}` joined with this separator. The
-// entity prefix keeps the key globally unique on its own (entity names are
-// fixed identifiers without "/"), and every key part except the last must not
-// contain the separator, so composite keys split unambiguously from the left
-// while the unrestricted user-provided part (a label name) stays last. The
-// sync_ops `entity` column is a denormalized copy for per-entity listing,
-// not part of the row identity.
+
+
+
+
+
+
+
 export const SYNC_KEY_SEPARATOR = "/";
 
-// Key encoding runs on every hot sync path (push prefixing, pull application,
-// server publication), so it validates ref shape directly instead of paying a
-// full Zod row validation. Boundary schemas remain the structural gate.
+
+
+
 export function encodeEntitySyncKey(ref: {
   entity: SyncEntityName;
   key: readonly string[];

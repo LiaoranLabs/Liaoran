@@ -39,8 +39,8 @@ interface AgentTaskHistoryPage {
   total: number;
 }
 
-// Push-driven: use-ws invalidates ["agent-tasks"] / ["agent-task"] on every
-// agent.* event (queued/started/completed/failed).
+
+
 
 export function useAgentTasks(taskId: string | null | undefined) {
   return useQuery({
@@ -56,9 +56,9 @@ export interface ActiveAgentTaskRef {
   status: AgentTaskRow["status"];
 }
 
-// Map task_id → first matching agent_task. A single task can only
-// have one active agent_task at a time (per the queueAgentTaskForTask
-// guard), so first-match is sufficient.
+
+
+
 function selectActiveTaskMap(
   rows: AgentTaskRow[],
 ): Map<string, ActiveAgentTaskRef> {
@@ -71,9 +71,9 @@ function selectActiveTaskMap(
   return map;
 }
 
-// Agents with a run actually executing. Excludes "discussion": an
-// open chat session parks in that status indefinitely and shouldn't
-// light the sidebar up as busy.
+
+
+
 function selectWorkingAgentIds(rows: AgentTaskRow[]): Set<string> {
   const ids = new Set<string>();
   for (const r of rows) {
@@ -82,11 +82,11 @@ function selectWorkingAgentIds(rows: AgentTaskRow[]): Set<string> {
   return ids;
 }
 
-// One shared cache entry for in-flight agent_tasks (pending / running /
-// discussion) across every agent the user can see; consumers project it
-// through `select`. Push-driven: any agent.* WS event invalidates the
-// `agent-tasks` query prefix in `use-ws.ts`, so consumers react
-// immediately when a run flips state.
+
+
+
+
+
 function useActiveAgentTasks<T>(select: (rows: AgentTaskRow[]) => T) {
   return useQuery({
     queryKey: ["agent-tasks", "active"],
@@ -95,13 +95,13 @@ function useActiveAgentTasks<T>(select: (rows: AgentTaskRow[]) => T) {
   });
 }
 
-// Task list rows and kanban cards surface a "running" pill without
-// each row firing its own /agents/tasks?taskId=... fetch.
+
+
 export function useActiveAgentTaskIds() {
   return useActiveAgentTasks(selectActiveTaskMap);
 }
 
-/** Sidebar "working" indicator: ids of agents currently executing. */
+
 export function useWorkingAgentIds() {
   return useActiveAgentTasks(selectWorkingAgentIds);
 }
@@ -135,8 +135,8 @@ export function useInfiniteAgentTasksByAgent(
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
-    // Body fields are the shared AgentRunRequestBody wire contract;
-    // undefined values drop out in JSON serialization.
+
+
     mutationFn: ({
       agentId,
       ...body
@@ -150,10 +150,10 @@ export function useRunAgent() {
   });
 }
 
-// Open a fresh direct-chat session against a specific agent. Server
-// creates a taskless agent_task (kind="chat") and primes the
-// LiaoranTaskAgent DO; the client opens the terminal drawer against
-// the returned agentTaskId, where the user types the first message.
+
+
+
+
 export function useStartAgentChat() {
   const qc = useQueryClient();
   return useMutation({
@@ -163,17 +163,17 @@ export function useStartAgentChat() {
         {},
       ),
     onSuccess: () => {
-      // ["agent-tasks"] is a prefix of the by-agent query keys
-      // (["agent-tasks", { agentId }] / ["agent-tasks", "agent-history", …]),
-      // so this broad invalidate already refreshes them.
+
+
+
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
     },
   });
 }
 
-// User-triggered end of an agent-chat session. Marks the agent_task
-// completed so the next sidebar click starts a fresh chat row instead
-// of reopening this one.
+
+
+
 export function useEndAgentChat() {
   const qc = useQueryClient();
   return useMutation({
@@ -186,11 +186,11 @@ export function useEndAgentChat() {
   });
 }
 
-// Hard-delete a single agent_task. Server gates on terminal state
-// (completed / failed) and wipes the per-task DO before removing the
-// D1 row. Returns 409 with code:"run_active" if the user tries to
-// delete a live run — the UI hides the button in that state, but the
-// route guards as well so a stale tab can't slip through.
+
+
+
+
+
 export function useDeleteAgentTask() {
   const qc = useQueryClient();
   return useMutation({
@@ -218,24 +218,18 @@ export function useStopAgentTask() {
   });
 }
 
-// useChatAgainAgentTask was removed alongside the run-driver. The
-// terminal composer now sends new turns through chat.sendMessage on
-// useAgentTaskChat, which lands on the same LiaoranTaskAgent DO and
-// queues into the next inference step (no new agent_task row).
 
-// useAgentTaskTranscript was removed alongside the run-driver. Live
-// transcripts now stream from LiaoranTaskAgent's Think session via
-// useAgentTaskChat (see hooks/use-agent-task-chat.ts).
+
+
+
+
+
+
+
 
 export interface AgentTaskDetail extends AgentTaskRow {
   agentName: string | null;
-  /**
-   * Effective project binding for this run, computed by the server
-   * via beforeTurn's priority chain (set_workspace override →
-   * task.projectId → null). `null` = the run is using its per-task
-   * scratch workspace. Approximate when the agent flipped
-   * `set_workspace` mid-run; only the latest binding is reflected.
-   */
+
   workspaceProjectId: string | null;
   workspaceProjectName: string | null;
 }
@@ -264,7 +258,7 @@ export function useAgents(options: UseAgentsOptions = {}) {
   });
 }
 
-/** Single agent — seeded from the list cache so the detail page renders instantly. */
+
 export function useAgent(agentId: string | null | undefined) {
   const qc = useQueryClient();
   return useQuery({

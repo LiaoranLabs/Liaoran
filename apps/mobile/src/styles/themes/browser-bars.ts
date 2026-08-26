@@ -9,12 +9,12 @@ type BrowserBarTheme = Pick<Theme, "colors" | "statusBarStyle">;
 export function syncBrowserBarsToTheme(theme: BrowserBarTheme) {
   if (typeof document === "undefined") return;
 
-  // Home-screen installs must run chrome-less no matter which page the
-  // user saves from or which build path served the HTML. The dev server
-  // (web.output "single" ignores +html.tsx) serves a bare shell, so the
-  // capable metas AND the manifest/touch-icon links are upserted into
-  // the live DOM — Safari reads the current document when adding to
-  // the home screen.
+
+
+
+
+
+
   upsertMetaContent("mobile-web-app-capable", "yes");
   upsertMetaContent("apple-mobile-web-app-capable", "yes");
   upsertHeadLink("manifest", "/manifest.webmanifest");

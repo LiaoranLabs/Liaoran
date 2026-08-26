@@ -10,8 +10,8 @@ export type FilePreviewFrameSource =
   | { headers?: Record<string, string>; uri: string };
 
 interface FilePreviewFrameProps {
-  // file:// sources (e.g. a downloaded video played from cache) need
-  // explicit file access on Android; ignored by the web variant.
+
+
   allowFileAccess?: boolean;
   allowsInlineMediaPlayback?: boolean;
   domStorageEnabled?: boolean;

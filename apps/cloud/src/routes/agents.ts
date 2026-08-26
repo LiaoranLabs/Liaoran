@@ -34,9 +34,7 @@ import {
 
 export const agentsRouter = new Hono<{ Bindings: Env }>();
 
-/** The snapshot is derived synchronously; the DB mirror runs off the
- * response path — its outcome is arbitrated later via observedAt, so
- * dispatch never waits on the user-DO round trip. */
+
 function persistRequestLanguagePreference(
   db: UserDb,
   headers: Headers,
@@ -56,12 +54,12 @@ function persistRequestLanguagePreference(
   return { locale, observedAt: observedAt.getTime() };
 }
 
-// ── Agent task queries (under /agents/tasks) ──
 
-// Defined before /:id rules so they don't collide. apps/web hits:
-//   GET /agents/tasks?taskId=...
-//   GET /agents/tasks?agentId=...
-//   GET /agents/tasks/:agentTaskId
+
+
+
+
+
 agentsRouter.get("/tasks", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.query("taskId") ?? undefined;
@@ -102,10 +100,10 @@ agentsRouter.get("/tasks", (c) =>
       db,
       user.id,
     );
-    // Virtual status: "active" expands to ACTIVE_AGENT_TASK_STATUSES
-    // (pending / running / discussion). Lets the task list query
-    // just the currently-busy agent_tasks without surfacing every
-    // historical row.
+
+
+
+
     const statusFilter =
       status === "active"
         ? [...ACTIVE_AGENT_TASK_STATUSES]
@@ -126,9 +124,9 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
     if (!row) return c.json({ error: "Not found" }, 404);
     const agent = await agentService.getAgent(db, row.agentId);
 
-    // Workspace project for this run — derived from task.projectId.
-    // Bundled here so the transcript chip can label file-producing
-    // tool calls without a second fetch.
+
+
+
     let workspaceProjectId: string | null = null;
     if (row.taskId) {
       const task = await taskService.getTask(db, row.taskId);
@@ -149,7 +147,7 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
   }),
 );
 
-// ── Agent CRUD ──
+
 
 agentsRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
@@ -169,19 +167,19 @@ agentsRouter.get("/:id", (c) =>
   }),
 );
 
-// ── Run controls ─────────────────────────────────────────
-//
-// POST /:agentId/run starts an `execution` run of the agent on a
-// specific task. The task must already be assigned to this agent and
-// in any non-terminal status (anything but done/archived) — see
-// queueAgentTaskForTask for the full validation set.
-//
-// Workspace routing happens entirely inside LiaoranTaskAgent.beforeTurn,
-// which now binds to the user's UserWorkspace DO. No workspace routing
-// decisions happen here.
-//
-// Aborts (POST /tasks/:id/stop) and chat-again were rewritten through
-// other paths — see /tasks/:agentTaskId/stop and the chat resume flow.
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 agentsRouter.post("/:agentId/run", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -205,9 +203,9 @@ agentsRouter.post("/:agentId/run", (c) =>
     const triggerCommentId = str(body.triggerCommentId);
     const triggerCommentText = str(body.triggerCommentText)?.trim() ?? null;
 
-    // Local-first comments may not be stored here yet, so authenticated
-    // callers can carry the text with the command. Once a row exists it
-    // must belong to this task; otherwise do not mutate ownership or run.
+
+
+
     const [task, storedTriggerComment] = await Promise.all([
       taskService.getTask(db, taskId),
       triggerCommentId ? getComment(db, triggerCommentId) : null,
@@ -221,10 +219,10 @@ agentsRouter.post("/:agentId/run", (c) =>
       return c.json({ error: "Invalid triggering comment" }, 400);
     }
 
-    // Fresh hand-over: task edits are local-first, so the optimistic
-    // assignee can race this command. Claim authoritatively before the
-    // new run. A parked reply is different: it continues the exact
-    // existing conversation without changing the task's current owner.
+
+
+
+
     let taskForDispatch = task;
     if (body.mode === "handover" && !resumeAgentTaskId) {
       if (task.assigneeId !== agentId) {
@@ -238,15 +236,15 @@ agentsRouter.post("/:agentId/run", (c) =>
     const binding = requireDispatchBinding(c.env);
     if (!binding.ok) return c.json(binding.body, binding.status);
 
-    // Comment-triggered dispatches embed the reply in the brief. The
-    // client includes it because local-first sync can land after this
-    // command; prefer the stored row once it is already available.
+
+
+
     const brief = triggerCommentId
       ? commentTriggeredBrief({
           taskId,
           trigger: "comment",
-          // The validation above already 400'd any stored comment on a
-          // different task.
+
+
           text: storedTriggerComment?.text ?? triggerCommentText,
         })
       : `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria.${BRIEF_WORKSPACE_SUFFIX}`;
@@ -263,9 +261,9 @@ agentsRouter.post("/:agentId/run", (c) =>
         resumeAgentTaskStartedAt,
         responseLanguage: requestLocale?.locale,
         responseLanguageObservedAt: requestLocale?.observedAt,
-        // Run Now on the built-in coordinator keeps the same quiet
-        // lifecycle as its alarm. A real comment/reply is interactive
-        // and must remain visible, so it deliberately does not opt in.
+
+
+
         quietScheduledAutomation: await shouldUseQuietTaskAssistantLifecycle(
           taskForDispatch,
           { triggerCommentId, resumeAgentTaskId },
@@ -301,15 +299,15 @@ agentsRouter.post("/:agentId/run", (c) =>
   }),
 );
 
-// Open a direct-chat session with this agent. If the agent already has
-// an open agent-chat (anything except status="failed", which is what
-// /tasks/:agentTaskId/stop sets when the user explicitly ends the
-// chat), reuse it — sidebar clicks should resume the live conversation,
-// not pile up new rows. Otherwise create a fresh agent_task of kind
-// "chat" and prime the per-task LiaoranTaskAgent DO with the
-// server provider/model snapshot plus the agent's system prompt. The DO's
-// startChat skips auto-saveMessages, so turn 1 only fires once the user types
-// into the chat composer.
+
+
+
+
+
+
+
+
+
 agentsRouter.post("/:agentId/chats", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
@@ -353,10 +351,10 @@ agentsRouter.post("/:agentId/chats", (c) =>
       kind: "chat",
     });
     if (!row) return c.json({ error: "Failed to create chat" }, 500);
-    // Chats start in the between-turns state (no agent activity yet,
-    // waiting for the user's first message) rather than the default
-    // "pending" — pending implies queued for execution, which a chat
-    // isn't.
+
+
+
+
     await agentTaskService.markAgentTaskDiscussing(db, row.id);
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, row.id);
@@ -380,10 +378,10 @@ agentsRouter.post("/:agentId/chats", (c) =>
   }),
 );
 
-// User explicitly ends an agent-chat session. Marks the row completed
-// + completed_at=now() so findOpenChatForAgent stops returning it; the
-// next sidebar click will create a fresh chat row instead of reopening
-// this one. Limited to kind="chat" — non-chat runs use /stop.
+
+
+
+
 agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
@@ -411,39 +409,39 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
   }),
 );
 
-// Stop a running (or pending) agent task. Two steps:
-//   1. RPC into the LiaoranTaskAgent DO and abort the in-flight
-//      Think inference. Without this, the DB flip below is cosmetic
-//      — the model fetch keeps streaming and tool calls keep firing
-//      until the natural turn end.
-//   2. Flip the D1 status so the UI badge stops lying.
-//
-// agent-chat is the exception: "stop" on a chat means "interrupt
-// the agent's current reply" — it does NOT end the conversation.
-// Park the row back in `discussion` so the user can keep typing
-// follow-ups. The chat is closed only via /tasks/:id/end-chat
-// (the explicit "End chat" button), which sets status=completed +
-// completed_at=now.
+
+
+
+
+
+
+
+
+
+
+
+
+
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
 
-    // Abort first so a long tool chain doesn't keep firing while we
-    // race to flip D1. The DO's onChatResponse picks the abort up
-    // and schedules the GC alarm; we own the status flip below.
+
+
+
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     await stub.abort();
 
     if (agentTask.kind === "chat") {
       await agentTaskService.markAgentTaskDiscussing(db, agentTaskId);
     } else if (agentTask.status === "discussion") {
-      // Cancelling a parked "waiting for reply" run CONCLUDES it — the
-      // agent finished its part (asked the question); the user chose
-      // not to continue. Completed, not stopped/red. Also: a parked
-      // row isn't in ACTIVE_TASK_STATUSES, so the task-scoped sweep
-      // below would have left it in discussion forever.
+
+
+
+
+
       await agentTaskService.completeAgentTask(db, agentTaskId);
     } else if (agentTask.taskId) {
       await abortActiveTasksForTask(db, {
@@ -459,12 +457,12 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   }),
 );
 
-// Manual delete of a single agent_task. Hard-removes the D1 row and
-// wipes the per-task DO (sqlite + R2 spill). Restricted to terminal
-// states (completed / failed) to avoid yanking a DO out from under an
-// in-flight inference; for live runs the user must Stop or End chat
-// first. Soft references (comments.agent_task_id, clarify
-// notifications) are left in place — they snapshot history.
+
+
+
+
+
+
 agentsRouter.delete("/tasks/:agentTaskId", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
@@ -483,14 +481,14 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
       );
     }
 
-    // Condemn the DO (arms its self-destruct) before the D1 delete so
-    // its storage can't outlive the index entry. wipe() returns once the
-    // deferred destroy is armed — the SDK drops the storage in a
-    // follow-up alarm and resumes if interrupted. Best-effort: if the DO
-    // itself is broken (e.g. bricked storage — every request errors),
-    // still drop the row. A task the user asked to delete must never
-    // become undeletable; the logged failure is the trail for the leaked
-    // storage.
+
+
+
+
+
+
+
+
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     try {
       await stub.wipe();
@@ -515,7 +513,3 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
     return c.json({ ok: true });
   }),
 );
-
-// /tasks/:id/transcript was removed alongside the run-driver — Think
-// persists messages in the LiaoranTaskAgent DO sqlite and apps/web's
-// useAgentTaskChat reads them directly over the WebSocket.

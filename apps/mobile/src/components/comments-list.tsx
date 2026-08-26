@@ -63,7 +63,7 @@ const COMPOSER_INPUT_STYLE = singleLineInputStyle({
 
 interface CommentsListProps {
   task: Task;
-  /** Page-scroll jumps supplied by the owner of the ScrollView. */
+
   onJumpToLatest?: () => void;
   onJumpToTop?: () => void;
 }
@@ -101,8 +101,8 @@ export function CommentsList({
 }: CommentsListProps) {
   const taskId = task.id;
   const { t } = useI18n();
-  // useComments hydrates local comments on mount via the provider's
-  // loaders.loadCommentsForTask (idempotent) and filters by taskId.
+
+
   const { data: comments } = useComments(taskId);
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(taskId);
@@ -120,8 +120,8 @@ export function CommentsList({
     [comments, agentTasks, agents, t],
   );
 
-  // Long threads collapse to the recent tail — conversation stays
-  // anchored at the composer; one tap restores the full history.
+
+
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const visibleTimeline = historyExpanded
     ? timeline
@@ -259,12 +259,7 @@ export function CommentsList({
   );
 }
 
-/**
- * Single-line comment bar pinned to the bottom of the task screen —
- * comments are demoted to a chat-style input while description owns the
- * content area. Mentions/skills keep their suggestion popup (rendered
- * ABOVE the bar) and posting keeps the agent wake-up / hand-over rules.
- */
+
 export function CommentComposerBar({ task }: { task: Task }) {
   const taskId = task.id;
   const { t } = useI18n();
@@ -273,9 +268,9 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const create = useCreateComment();
   const runAgent = useRunAgent();
   const [draft, setDraft] = useState("");
-  // Cursor lives in a ref: RN fires onChangeText and onSelectionChange
-  // as separate events per keystroke; only the detected trigger is
-  // state, with a value-equality bail.
+
+
+
   const cursorRef = useRef(0);
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
   const { data: skills = [] } = useWorkspaceSkills();
@@ -331,8 +326,8 @@ export function CommentComposerBar({ task }: { task: Task }) {
     setTrigger(null);
   }
 
-  // ONE wake decision for both platforms — see composer-wake.ts for
-  // the server contract (steer vs parked vs fresh dispatch).
+
+
   const {
     commentAgent,
     canTrigger,
@@ -351,8 +346,8 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const submitDisabled =
     !draft.trim() || create.isPending || agentActionPending;
 
-  // Live composer preview: what will happen when this text posts. A
-  // mention of another agent means a server-side hand-over.
+
+
   const liveMention = findMentionedAgent(draft, runnableAgents);
   const mentionHandsOver =
     !!liveMention && liveMention.id !== commentAgent?.id;
@@ -482,7 +477,7 @@ export function CommentComposerBar({ task }: { task: Task }) {
           placeholder={removeDesktopShortcutHint(t("task.detail.addComment"))}
           className="min-w-0 flex-1 rounded-full border border-border bg-card px-3.5 text-foreground"
           multiline={false}
-          // The 3px lift is device-calibrated for this rounded field.
+
           style={COMPOSER_INPUT_STYLE}
         />
         <Pressable

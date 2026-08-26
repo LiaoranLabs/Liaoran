@@ -29,9 +29,9 @@ function isPopupAuthSessionWindow(): boolean {
   return !!window.opener || window.parent !== window;
 }
 
-// The mid-migration browser handoff landed on m.liaoran.com/auth/callback
-// with ?native=1; forward its success or error payload to the app scheme
-// instead of completing the flow in RNW.
+
+
+
 function buildNativeHandoffURL(href: string): string | null {
   try {
     if (new URL(href).searchParams.get("native") !== "1") return null;

@@ -24,8 +24,8 @@ export interface UserDataManager {
     op: AgentSyncCursorOp,
   ): Promise<AgentSyncCursorOpResult>;
 
-  // Hex id of this user's UserData DO (idFromName(userId)). Persisted on the
-  // control-DB user row so DO-id → user attribution stays an indexed lookup.
+
+
   doIdFor(userId: string): string;
 }
 
@@ -44,16 +44,16 @@ class UserDataSqlManager implements UserDataManager {
     operations: readonly EntitySqlOperation[],
   ) {
     const stub = this.ns.get(this.ns.idFromName(userId));
-    // userId rides along so the DO can attribute derived state (reminder
-    // push ownership) without a separate reconcile round trip.
+
+
     return stub.entityBatch(operations, userId);
   }
 
   async agentSyncCursor(userId: string, op: AgentSyncCursorOp) {
     const stub = this.ns.get(this.ns.idFromName(userId));
-    // The RPC stub's inferred return type widens the oplog key tuples
-    // to string[] (and intersects Disposable); the DO returns exactly
-    // this shape, so narrow it back.
+
+
+
     return (await stub.agentSyncCursor(op)) as AgentSyncCursorOpResult;
   }
 

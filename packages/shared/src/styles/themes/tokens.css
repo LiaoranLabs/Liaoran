@@ -1,8 +1,4 @@
-/*
- * Theme-agnostic token map. Tailwind v4 reads `--color-X` from `@theme inline`
- * to generate utilities like `bg-X`, `text-X`, `border-X`, and gradient stops.
- * App code should use semantic project tokens here, not fixed palette names.
- */
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -32,7 +28,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Liaoran brand surfaces */
+
   --color-liaoran: var(--liaoran-bg);
   --color-liaoran-hover: var(--liaoran-bg-hover);
   --color-liaoran-foreground: var(--liaoran-foreground);
@@ -40,7 +36,7 @@
   --color-liaoran-border-strong: var(--liaoran-border-strong);
   --color-liaoran-solid: var(--liaoran);
 
-  /* Work states */
+
   --color-status-inbox: var(--status-inbox-bg);
   --color-status-inbox-foreground: var(--status-inbox-foreground);
   --color-status-inbox-border: var(--status-inbox-border);
@@ -111,7 +107,7 @@
   --color-status-archived-header-from: var(--status-archived-header-from);
   --color-status-archived-header-via: var(--status-archived-header-via);
 
-  /* Task metadata */
+
   --color-priority-urgent: var(--priority-urgent);
   --color-priority-urgent-bg: var(--priority-urgent-bg);
   --color-priority-urgent-border: var(--priority-urgent-border);
@@ -143,7 +139,7 @@
   --color-complete-action-foreground: var(--complete-action-foreground);
   --color-complete-action-hover: var(--complete-action-hover);
 
-  /* General semantic tones */
+
   --color-success: var(--success-bg);
   --color-success-subtle: var(--success-bg-subtle);
   --color-success-hover: var(--success-bg-hover);
@@ -198,7 +194,7 @@
   --color-overlay: var(--overlay);
   --color-elevation-shadow: var(--elevation-shadow);
 
-  /* OAuth provider brand surfaces */
+
   --color-oauth-google: var(--oauth-google);
   --color-oauth-google-hover: var(--oauth-google-hover);
   --color-oauth-google-foreground: var(--oauth-google-foreground);
@@ -208,7 +204,7 @@
   --color-oauth-apple-foreground: var(--oauth-apple-foreground);
   --color-oauth-apple-border: var(--oauth-apple-border);
 
-  /* Parsed input and label chips */
+
   --color-token-date: var(--token-date-bg);
   --color-token-date-foreground: var(--token-date-foreground);
   --color-token-label: var(--token-label-bg);
@@ -253,7 +249,7 @@
   --color-due-today: var(--due-today-bg);
   --color-due-today-foreground: var(--due-today-foreground);
 
-  /* Agent/tool surfaces */
+
   --color-terminal-muted: var(--terminal-muted);
   --color-terminal-prompt: var(--terminal-prompt);
   --color-terminal-command: var(--terminal-command);

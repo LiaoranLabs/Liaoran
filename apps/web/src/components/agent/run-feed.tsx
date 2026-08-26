@@ -1,15 +1,4 @@
-/**
- * The redesigned terminal feed — renders the shared RunView (typed
- * parts) with the new grammar: reasoning ≠ tool ≠ message, a per-tool
- * status state-machine (spinner / check / ✗), a human one-liner that's
- * present-tense while running, and depth one click away (reusing the
- * per-tool cards in ./tools — the same ones that show the outcome note
- * and "what the agent read").
- *
- * Replaces the old activityEntries rendering in agent-task-log-feed.tsx.
- * The composer / scroll / message-source shell stays there; this owns
- * only the feed body.
- */
+
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Bot,
@@ -35,9 +24,7 @@ import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales";
 import { renderCustomResult } from "./tools";
 
-/** Plan-gated tools return `[plan-upgrade-required] feature=…` as their
- * result (see the cloud's plan-gated-tools.ts). Render a readable card
- * instead of the raw directive text. */
+
 const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
 const PLAN_GATE_MESSAGE_KEYS: Record<string, TranslationKey> = {
   webAccess: "agent.featureBlocked.message.webAccess",
@@ -80,8 +67,8 @@ function StatusGlyph({ status }: { status: ToolStatus }) {
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-priority-high" />
       );
     case "done":
-      // Success is the norm — a subtle neutral dot, not a green check on
-      // every row. Colour/icons are reserved for running and error.
+
+
       return <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tool-muted" />;
     case "error":
       return <X className="h-3.5 w-3.5 shrink-0 text-priority-urgent" />;
@@ -100,8 +87,7 @@ function Ts({ ts }: { ts: string }) {
   );
 }
 
-/** Reconstruct the AgentStepLog pair the per-tool card renderers expect
- * from a RunView tool part. */
+
 function toStepLogs(part: Extract<RunPart, { kind: "tool" }>): {
   call: AgentStepLog;
   result?: AgentStepLog;
@@ -129,9 +115,9 @@ function toStepLogs(part: Extract<RunPart, { kind: "tool" }>): {
 function ToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
   const planGate =
     typeof part.result === "string" ? parsePlanGateFeature(part.result) : null;
-  // Building the card tree (parse + render) is skipped while collapsed
-  // wouldn't help — the feed re-runs on every stream tick, so memoise it
-  // to the fields it actually depends on.
+
+
+
   const custom = useMemo(() => {
     if (planGate) return null;
     const { call, result } = toStepLogs(part);

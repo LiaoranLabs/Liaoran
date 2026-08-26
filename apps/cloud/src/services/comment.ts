@@ -1,12 +1,4 @@
-/**
- * Comment service — DB operations for comment CRUD in UserData SQLite.
- *
- * Cloud rebuild port of apps/server/src/services/comment.ts. The
- * per-scope agents table is the actor directory: human agents have
- * bot_config=NULL, runnable AI agents have bot_config JSON.
- * There is no comments.userId → agents.id FK; userId is plain text so
- * old comments can still render even if an actor profile is removed.
- */
+
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
@@ -21,8 +13,8 @@ export async function listComments(db: Db, taskId: string) {
     .from(schema.comments)
     .where(eq(schema.comments.taskId, taskId))
     .orderBy(asc(schema.comments.createdAt));
-  // author block is intentionally absent from the row. Callers join
-  // actor info from the agents directory when they need display data.
+
+
   return rows;
 }
 
@@ -56,8 +48,8 @@ export async function createComment(db: Db, params: CreateCommentParams) {
     return comment;
   } catch (err) {
     if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
-      // Idempotent retry: same client-provided UUID arrived twice
-      // (network retry, hot reload). Return the row already on disk.
+
+
       const existing = await getCommentByAuthor(db, id, params.userId);
       if (existing) return existing;
     }
@@ -73,7 +65,7 @@ export async function getComment(db: Db, commentId: string) {
   return comment ?? null;
 }
 
-/** Batched id lookup — one SELECT instead of a round trip per id. */
+
 export async function getCommentsByIds(
   db: Db,
   commentIds: readonly string[],
@@ -85,11 +77,11 @@ export async function getCommentsByIds(
     .where(inArray(schema.comments.id, [...commentIds]));
 }
 
-// Author-scoped lookup. Only used by createComment's idempotent-retry
-// path, where the userId in the request is the trusted author of the
-// original insert. Route handlers should use getComment — every row in
-// the per-user DB belongs to this user (themselves or one of their
-// agents), so an id-only lookup is sufficient for authorization.
+
+
+
+
+
 export async function getCommentByAuthor(
   db: Db,
   commentId: string,
@@ -107,11 +99,7 @@ export async function getCommentByAuthor(
   return comment ?? null;
 }
 
-/**
- * Apps/server returned `{ name, isBot }` from a single users row. In
- * cloud, the agents table is the actor directory; bot_config controls
- * whether the actor is runnable.
- */
+
 export async function getUserNameAndBotStatus(db: Db, userId: string) {
   const [agent] = await db
     .select({ name: schema.agents.name, botConfig: schema.agents.botConfig })

@@ -1,9 +1,9 @@
 import type { TaskRecurrence } from "@liaoran/shared";
 import { Type, type Static } from "@sinclair/typebox";
 
-// Floor for custom intervals: bounds the auto-run volume a single
-// recurring agent task can generate (96/day at 15min) and keeps a
-// mistyped "every 1 minute" from burning the daily dispatch cap.
+
+
+
 export const MIN_RECURRENCE_INTERVAL_MINUTES = 15;
 
 export const RecurrenceInput = Type.Object({

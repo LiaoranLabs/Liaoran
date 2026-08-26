@@ -33,8 +33,7 @@ interface SettleTaskRunQuestionInput {
   sourceTaskId: string;
   summary: string;
   postedComments: readonly PostedTaskComment[];
-  /** The run's persisted turnCount, from the row the caller already
-   * fetched to verify the run is still running. */
+
   turnCount: number;
   usage?: NormalizedAiUsage;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
@@ -45,9 +44,7 @@ export type TaskRunQuestionSettlement =
   | "parked"
   | "no-longer-running";
 
-/** The durability contract: a persisted row proves a recorded intent
- * only when author, run, task, and text all match. Shared by intent
- * resolution and the question-comment recovery path. */
+
 function matchesPostedComment(
   row: {
     taskId: string;
@@ -95,15 +92,7 @@ function normalizedQuestion(text: string): string | null {
   return trimmed.endsWith("?") || trimmed.endsWith("？") ? trimmed : null;
 }
 
-/**
- * Resolve the question that may park a task-bound run.
- *
- * A question already posted on the run's source task is canonical because it
- * is already visible where the user must reply. Otherwise a closing question
- * is copied there before the run parks. A question posted to another task must
- * not park this run: replying on that other thread cannot resume a run attached
- * to the source task.
- */
+
 function resolveTaskRunQuestion(input: {
   sourceTaskId: string;
   summary: string;
@@ -124,12 +113,7 @@ function resolveTaskRunQuestion(input: {
   return null;
 }
 
-/**
- * Persist a question on the task thread. The comment row is the durable
- * prerequisite for a task run entering `discussion`; broadcasts and
- * notifications may fail after the insert, so verify the row before treating
- * a thrown side effect as a persistence failure.
- */
+
 export async function ensureTaskQuestionComment(
   db: UserDb,
   input: EnsureTaskQuestionCommentInput,
@@ -160,12 +144,7 @@ export async function ensureTaskQuestionComment(
   }
 }
 
-/**
- * Park a task run only after its question is visible in the source task's
- * comments. Returns `none` when this turn did not ask the source task a
- * question, and `no-longer-running` when a concurrent transition won the
- * status CAS; callers must not complete over that newer state.
- */
+
 export async function settleTaskRunQuestion(
   db: UserDb,
   input: SettleTaskRunQuestionInput,

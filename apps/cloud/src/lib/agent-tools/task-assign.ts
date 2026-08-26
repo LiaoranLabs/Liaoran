@@ -1,8 +1,4 @@
-/**
- * task_assign — assign a task to the calling agent and queue it for
- * execution as its own run. Single-secretary era: there is no one else
- * to assign to, so the tool takes no agent id at all.
- */
+
 import {
   toolOk,
   toolErr,
@@ -46,7 +42,7 @@ export function createTaskAssignTool(deps: ToolDeps) {
         );
       }
 
-      // Always self: the calling agent is by definition runnable.
+
       const agentId = deps.agentId;
 
       if (task.assigneeId !== agentId) {

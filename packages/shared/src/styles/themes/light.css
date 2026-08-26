@@ -1,4 +1,4 @@
-/* Daylight — `:root` is the unconditional fallback before the theme runtime runs. */
+
 :root,
 [data-theme="daylight"],
 [data-theme="light"] {

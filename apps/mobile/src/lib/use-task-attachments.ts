@@ -11,17 +11,11 @@ import {
 } from "./task-attachment-upload";
 
 export interface AttachmentUploadResult {
-  /** Server returns the freshly updated Task row. */
+
   task: unknown;
 }
 
-/**
- * Minimal subset of `DocumentPicker.DocumentPickerAsset` /
- * `ImagePicker.ImagePickerAsset` — both pickers populate `uri`, plus
- * a fileName + mimeType under different field names. On web they also
- * expose the underlying `File`. Callers normalize their picker's shape
- * into this before handing it off.
- */
+
 export type UploadAsset = TaskAttachmentUploadAsset;
 
 interface UploadVars {
@@ -34,16 +28,7 @@ interface DeleteAttachmentVars {
   attachmentId: string;
 }
 
-/**
- * Mobile equivalent of `useUploadTaskAttachments` in apps/web. Posts a
- * multipart/form-data body to `/api/tasks/:id/attachments`. Access-token
- * auth, not cookies — the api client's `Origin: liaoran://` quirk
- * isn't needed because the worker's CSRF middleware only guards
- * Better-Auth endpoints.
- *
- * Native FormData accepts a `{ uri, name, type }` descriptor. Browser
- * FormData requires the actual File exposed by Expo's web pickers.
- */
+
 export function useUploadTaskAttachments() {
   const queryClient = useQueryClient();
   return useMutation<AttachmentUploadResult, Error, UploadVars>({
@@ -61,8 +46,8 @@ export function useUploadTaskAttachments() {
         headers: {
           Authorization: `Bearer ${accessToken}`,
           ...(Platform.OS === "web" ? {} : { Origin: "liaoran://" }),
-          // DO NOT set Content-Type — platform fetch fills in the
-          // multipart boundary when body is a FormData.
+
+
         },
         body: form,
       });

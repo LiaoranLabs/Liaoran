@@ -1,8 +1,4 @@
-/**
- * Passwordless email auth UI for the mobile login screen. `email`
- * collects the address, `verify` the code (which signs an existing
- * account in or creates a new one). Mirrors the web login flow.
- */
+
 import { router } from "expo-router";
 import {
   useEmailOtpLogin,
@@ -24,8 +20,8 @@ const emailOtpClient: EmailOtpClient = {
   verifyOtp: verifyLoginOtp,
 };
 
-// Vertical centering (height, font size, platform quirks) comes from
-// the shared metric helper; the className carries only chrome.
+
+
 const INPUT_CLASS =
   "bg-card border border-border rounded-xl px-4 text-foreground";
 const INPUT_METRICS = singleLineInputStyle({ height: 48, fontSize: 16 });
@@ -35,8 +31,7 @@ export function EmailAuthForm({
   onStepChange,
 }: {
   devVerificationCode?: string;
-  /** Lets the login screen mirror the web flow, which hides the social
-   * buttons while the verification-code step is showing. */
+
   onStepChange?: (step: EmailAuthStep) => void;
 }) {
   const { t } = useI18n();

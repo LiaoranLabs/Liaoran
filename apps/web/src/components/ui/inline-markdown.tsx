@@ -12,10 +12,10 @@ type InlineMarkdownProps = {
   className?: string;
 };
 
-// Single-line surfaces (task titles in lists, dialog headers) want
-// markdown links and inline emphasis but no block elements. We allowlist
-// inline tags, unwrap anything blocky into a span, and stop link clicks
-// from bubbling so the surrounding row/button doesn't also fire.
+
+
+
+
 const ALLOWED = ["a", "code", "strong", "em", "del", "span"];
 
 function preserveInlineBlockMarkers(content: string): string {

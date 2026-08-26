@@ -1,10 +1,4 @@
-/**
- * Task service — DB operations for tasks in UserData SQLite.
- *
- * Cloud rebuild port of apps/server/src/services/task.ts. Adapted for
- * async drizzle proxy + UserData SQLite (no users table). Pure DB; the
- * route layer takes care of broadcasts.
- */
+
 
 import { and, eq, isNull, notInArray } from "drizzle-orm";
 import {
@@ -43,11 +37,11 @@ export interface CreateTaskParams {
   assigneeId?: string | null;
 }
 
-// JSON-string columns are stored opaquely in SQLite but the wire schema
-// (TaskSchema) declares them as parsed shapes. Without this server-side
-// parse the client gets `recurrence: '{"rule":"daily",…}'` (a string)
-// and `task.recurrence?.rule` reads back as undefined — the UI picker
-// shows None, calendar projection no-ops. Apply on every read site.
+
+
+
+
+
 type WireTaskRow<R> = Omit<
   R,
   "recurrence" | "attachments" | "orderNums" | "isFocusedToday" | "trigger"
@@ -58,9 +52,9 @@ type WireTaskRow<R> = Omit<
   isFocusedToday: boolean | null;
   trigger: TaskTrigger | null;
 };
-// DB stores JSON.stringify(value); the wire schema declares the parsed
-// shape. Lenient: bad payloads round-trip as null instead of throwing
-// the whole read.
+
+
+
 function parseJsonColumn<T>(
   schema: { parse: (value: unknown) => T },
   raw: unknown,
@@ -80,10 +74,10 @@ function parseRecurrenceForWire(raw: unknown): TaskRecurrence | null {
 function parseTriggerForWire(raw: unknown): TaskTrigger | null {
   return parseJsonColumn(TaskTriggerSchema, raw);
 }
-// Attachments parse mirrors recurrence — DB stores JSON.stringify(array),
-// wire schema declares an array. Without this, clients receive a string
-// and `Array.isArray(task.attachments)` returns false. Lenient: bad
-// payloads round-trip as null instead of throwing the whole read.
+
+
+
+
 function parseAttachmentsForWire(raw: unknown): unknown[] | null {
   if (raw == null) return null;
   if (Array.isArray(raw)) return raw;
@@ -126,11 +120,11 @@ async function mergeStoredOrderNums(
     .limit(1);
   const stored = parseOrderNumsForWire(current?.orderNums) ?? {};
   const merged: Record<string, number> = { ...stored, ...patch };
-  // Merge preserves scopes the client didn't send, but drop stored keys the
-  // patch supersedes (stale calendar days, the other today bucket, an old
-  // status/section) so the map doesn't accumulate order for every context a
-  // task ever touched. Cleanup is lazy: it happens the next time the task is
-  // reordered in that family.
+
+
+
+
+
   for (const key of supersededOrderScopeKeys(
     Object.keys(stored),
     Object.keys(patch),
@@ -153,9 +147,9 @@ function toWireTask<
     trigger: parseTriggerForWire((row as { trigger?: unknown }).trigger),
     attachments: parseAttachmentsForWire(row.attachments),
     orderNums: parseOrderNumsForWire(row.orderNums),
-    // SQLite stores the flag as INTEGER 0/1 — clients validate the
-    // wire task with zod's z.boolean() (TaskSchema.parse in the
-    // attachment mutations), so a raw 0/1 fails invalid_type.
+
+
+
     isFocusedToday:
       (row as { isFocusedToday?: unknown }).isFocusedToday == null
         ? null
@@ -172,10 +166,10 @@ function normalizeContextsForStorage(
   contexts: string[] | string | null | undefined,
 ): string[] | null | undefined {
   if (contexts === undefined || contexts === null) return contexts;
-  // Some agent-tool runtimes (LLM JSON encoders) deliver arrays as
-  // JSON-stringified strings instead of real arrays. Parse defensively
-  // so a callable like `task_update({ contexts: '["@computer"]' })`
-  // doesn't blow up with "contexts.map is not a function".
+
+
+
+
   let asArray: string[];
   if (typeof contexts === "string") {
     try {
@@ -215,13 +209,9 @@ export function isUniqueConstraintError(error: unknown): boolean {
 }
 
 export interface CreateTaskOptions {
-  /** "agent" stamps `agentLastRunId` / `agentLastTouchedAt` (when
-   *  `agentTaskId` is provided) so the new row is born in the
-   *  To-review queue — the invariant is that ANY agent write to a
-   *  task (create / update / comment / attach / assign) flags it for
-   *  review. Default: "human" (no stamp). */
+
   actor?: "human" | "agent";
-  /** The agent_task UUID owning this write; required for the stamp. */
+
   agentTaskId?: string;
 }
 
@@ -268,8 +258,8 @@ export async function createTask(
     });
   } catch (err) {
     if (isUniqueConstraintError(err)) {
-      // Idempotent retry: same client-provided UUID arrived twice
-      // (network retry, hot reload). Return the row already on disk.
+
+
       const existing = await getTask(db, id);
       if (existing) return existing;
       throw new Error("UNIQUE constraint failed: tasks.id", {
@@ -278,20 +268,14 @@ export async function createTask(
     }
     throw err;
   }
-  // Re-read via getTask so the return shape (row + labels) matches the
-  // idempotent path above and what other reads return downstream.
+
+
   const created = await getTask(db, id);
   if (!created) throw new Error(`Task ${id} disappeared after insert`);
   return created;
 }
 
-/**
- * The column set that flags a task as awaiting review. The ONLY place
- * that knows which columns constitute the stamp — createTask,
- * updateTask, stampTaskForAgentReview, and agent-task's parent-task
- * stamp all build from it, so the "any agent write flags the task for
- * review" invariant has a single definition.
- */
+
 export function agentReviewStamp(
   agentTaskId: string,
   touchedAt: string = new Date().toISOString(),
@@ -299,14 +283,7 @@ export function agentReviewStamp(
   return { agentLastRunId: agentTaskId, agentLastTouchedAt: touchedAt };
 }
 
-/**
- * Flag a task as awaiting review after an agent write that doesn't
- * route through `updateTask` (e.g. posting a comment). Plain UPDATE on
- * the tasks row only — keeps the write portable to client-local SQLite
- * via the sync oplog (it must not reference server-only tables).
- * Returns the stamped values so callers can patch an already-fetched
- * row instead of re-reading it.
- */
+
 export async function stampTaskForAgentReview(
   db: Db,
   taskId: string,
@@ -341,12 +318,9 @@ export interface ListTasksParams {
   projectId?: string;
   assigneeId?: string;
   includeDeleted?: boolean;
-  /** Default false — archived tasks are hidden the same way deleted ones are.
-   *  Pass true when the caller actually wants archived rows (e.g. an explicit
-   *  status="archived" filter, or an "include archived" toggle). */
+
   includeArchived?: boolean;
-  /** Filter by `kind`. Default: only `user` tasks. Pass "all" to drop the
-   *  filter entirely. */
+
   kind?: "user" | "all";
 }
 
@@ -356,15 +330,15 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
   if (!params.includeArchived) conditions.push(isNull(schema.tasks.archivedAt));
   const kind = params.kind ?? "user";
   if (kind === "user") conditions.push(eq(schema.tasks.kind, "user"));
-  // kind === "all" → no filter
+
   if (params.status) conditions.push(eq(schema.tasks.status, params.status));
   if (params.projectId)
     conditions.push(eq(schema.tasks.projectId, params.projectId));
   if (params.assigneeId)
     conditions.push(eq(schema.tasks.assigneeId, params.assigneeId));
   const where = conditions.length > 1 ? and(...conditions) : conditions[0];
-  // Collection baseline only. Surface-specific task order is stored in
-  // tasks.order_nums and applied by each view's own comparator.
+
+
   const rows = await db
     .select()
     .from(schema.tasks)
@@ -409,15 +383,9 @@ export interface UpdateTaskParams {
 }
 
 export interface UpdateTaskOptions {
-  /** "agent" stamps `agentLastRunId` / `agentLastTouchedAt` (when
-   *  `agentTaskId` is provided) so the row lands in the To-review queue.
-   *  The default is an un-attributed user/application write with no stamp. */
+
   actor?: "human" | "agent";
-  /**
-   * The agent_task UUID owning this write. Required when actor="agent"
-   * for the row to surface in the To-review queue — without it, the
-   * write is treated as anonymous and no review state is stamped.
-   */
+
   agentTaskId?: string;
 }
 export async function updateTask(
@@ -458,8 +426,8 @@ export async function updateTask(
     updates.checklist = toJsonString(params.checklist);
   if (params.projectId !== undefined) updates.projectId = params.projectId;
 
-  // Someday keeps using dueDate as its parked/revisit date. Recurrence still
-  // belongs only to active scheduled work, so clear it when moving to someday.
+
+
   if (params.status === "someday") {
     updates.recurrence = null;
   }
@@ -480,9 +448,9 @@ export async function updateTask(
     if (params.status === "done" && params.completedAt === undefined) {
       updates.completedAt = new Date().toISOString();
     }
-    // Auto-set/clear archivedAt on status flip so the column stays in
-    // sync with the legacy "archived" status. Callers can still pass
-    // archivedAt explicitly to override.
+
+
+
     if (params.archivedAt === undefined) {
       if (params.status === "archived") {
         updates.archivedAt = new Date().toISOString();
@@ -492,13 +460,13 @@ export async function updateTask(
     }
   }
 
-  // Recurring-task bump. If the caller is marking a task done and the
-  // task carries a `recurrence` rule (and the caller isn't explicitly
-  // setting a new dueDate / recurrence), override the completion: keep
-  // the same row but reset status to "next", advance the due date, and
-  // clear completedAt. The done state would otherwise terminate the
-  // recurrence — users expect completion to advance from the scheduled
-  // due date, not from the time they clicked done.
+
+
+
+
+
+
+
   if (
     params.status === "done" &&
     params.dueDate === undefined &&
@@ -523,17 +491,17 @@ export async function updateTask(
           previousDue &&
           previousDue.getTime() > Date.now()
         ) {
-          // Idempotent for agents: the occurrence isn't due yet, so it was
-          // already rolled — an agent retrying a done-mark, not realizing
-          // the first one already rolled the task (the result read like a
-          // no-op: status "next"→"next"). Park it back on the scheduled
-          // next occurrence WITHOUT advancing (would skip occurrences) or
-          // terminating (would kill the schedule). A human early-completion
-          // still advances — that's the else branch below.
+
+
+
+
+
+
+
           updates.status = "next";
           updates.completedAt = null;
           updates.archivedAt = null;
-          // dueDate deliberately left untouched.
+
         } else {
           const nextDue = nextDueFromRecurrence(parsed, previousDue, new Date());
           if (nextDue) {
@@ -542,11 +510,11 @@ export async function updateTask(
             updates.completedAt = null;
             updates.archivedAt = null;
           }
-          // nextDue === null → `until` reached; fall through to normal done.
+
         }
       } catch {
-        // Recurrence row is corrupt — let the normal done write stand
-        // rather than fail the completion.
+
+
       }
     }
   }
@@ -555,10 +523,10 @@ export async function updateTask(
   if (params.archivedAt !== undefined)
     updates.archivedAt = toIsoOrNull(params.archivedAt);
 
-  // Agent writes stamp the row into the To-review queue so the user
-  // sees what changed. Stamping here covers every agent entry point
-  // (task_update, task_assign, and anything else that routes through
-  // this service with `actor: "agent"`).
+
+
+
+
   if (actor === "agent" && options.agentTaskId) {
     Object.assign(
       updates,

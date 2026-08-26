@@ -1,12 +1,4 @@
-/**
- * The single home of the "DO for metadata, blobs read directly" read
- * policy: an R2-backed file's bytes come straight from the bucket
- * binding (the single-threaded UserWorkspace DO serves only the
- * millisecond fileHandle call); inline (<1.5MB sqlite) and
- * symlink-reached content — and the edge case of an R2 row whose
- * object vanished — fall back to the DO stream, which is
- * small/correct for the former and cleanly nulls for the latter.
- */
+
 
 export interface WorkspaceFileHandle {
   size: number;
@@ -24,13 +16,7 @@ export interface WorkspaceByteRange {
   length: number;
 }
 
-/**
- * Parse a single-range `Range: bytes=…` header against the known file
- * size. Media elements need 206 answers to seek. Returns null for
- * absent/malformed/multi-range headers (serve the full 200 — always a
- * valid answer) and "unsatisfiable" when the range starts past the
- * end (416).
- */
+
 export function parseByteRange(
   header: string | null | undefined,
   size: number,
@@ -39,7 +25,7 @@ export function parseByteRange(
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!m || (m[1] === "" && m[2] === "")) return null;
   if (m[1] === "") {
-    // Suffix form: the final N bytes (how browsers probe mp4 moov atoms).
+
     const suffix = Number(m[2]);
     if (suffix === 0 || size === 0) return "unsatisfiable";
     const length = Math.min(suffix, size);
@@ -52,9 +38,7 @@ export function parseByteRange(
   return { length: end - start + 1, offset: start };
 }
 
-/** Byte-window a full stream: skip `offset`, pass `length`, then
- * terminate so the source stops being read. The R2 path never needs
- * this (ranged reads are native); this covers the DO fallback. */
+
 function sliceStream(
   stream: ReadableStream<Uint8Array>,
   offset: number,
@@ -86,9 +70,7 @@ function sliceStream(
   );
 }
 
-/** Bytes for a handle previously returned by `stub.fileHandle(path)` —
- *  split from the handle call so callers can short-circuit (ETag 304)
- *  before any bytes are opened. Null = gone. */
+
 export async function workspaceStreamForHandle(
   bucket: R2Bucket,
   stub: WorkspaceStreamStub,
