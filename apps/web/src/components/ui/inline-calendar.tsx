@@ -349,12 +349,17 @@ export function InlineCalendar({
   function toggleTime(next: boolean) {
     timeClearedRef.current = !next;
     setHasTime(next);
-    if (value) emit(value, next);
+    emit(value ?? new Date(), next);
   }
 
   function pickTime(hours: number, minutes: number) {
-    if (timeClearedRef.current || !value) return;
-    onChange(withTime(value, hours, minutes));
+    if (timeClearedRef.current) return;
+    onChange(withTime(value ?? new Date(), hours, minutes));
+  }
+
+  function setRecurrence(next: TaskRecurrence | null) {
+    if (!value) onChange(withEndOfDay(new Date()));
+    onRecurrenceChange?.(next);
   }
 
   function goPrev() {
@@ -432,7 +437,7 @@ export function InlineCalendar({
           );
         })}
       </div>
-      {value && (
+      {onRecurrenceChange && (
         <div className="mt-3 flex h-7 items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Clock className="size-3" />
@@ -468,7 +473,7 @@ export function InlineCalendar({
           </div>
         </div>
       )}
-      {value && onRecurrenceChange && (
+      {onRecurrenceChange && (
         <div className="mt-2 flex h-7 items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <RepeatIcon className="size-3" />
@@ -489,7 +494,7 @@ export function InlineCalendar({
                   }
                   onChange={(e) => {
                     const next = e.target.value;
-                    onRecurrenceChange(
+                    setRecurrence(
                       next === "hourly"
                         ? HOURLY_RECURRENCE
                         : next.startsWith("dev-minutes-")
@@ -525,7 +530,7 @@ export function InlineCalendar({
                 </select>
                 <button
                   type="button"
-                  onClick={() => onRecurrenceChange(null)}
+                  onClick={() => setRecurrence(null)}
                   className="rounded p-0.5 text-muted-foreground/70 hover:bg-accent/40 hover:text-foreground"
                   aria-label={t("task.detail.clearRecurrence")}
                 >
@@ -535,9 +540,9 @@ export function InlineCalendar({
             ) : (
               <button
                 type="button"
-                onClick={() =>
-                  onRecurrenceChange({ rule: "daily", strategy: "fluid" })
-                }
+                  onClick={() =>
+                    setRecurrence({ rule: "daily", strategy: "fluid" })
+                  }
                 className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground"
               >
                 {t("task.detail.none")}
