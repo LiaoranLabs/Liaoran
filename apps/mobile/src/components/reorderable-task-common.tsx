@@ -202,7 +202,7 @@ function ReorderableRowInner({
   }));
 
   const startDrag = useCallback(() => {
-    playImpact(); // buzz the phone as the row is picked up
+    playImpact();
     drag();
   }, [drag]);
 

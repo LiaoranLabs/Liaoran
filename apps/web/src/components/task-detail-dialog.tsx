@@ -1383,8 +1383,6 @@ function TaskAgentCluster({
     setPickerOpen(false);
   }
 
-  // dispatchUnbound carries no placeholders — the old interp() call
-  // was a leftover from the deleted "Send to {name}" tooltip.
   const blockedReason =
     liaoranOwned && !isBound ? t("task.detail.liaoran.dispatchUnbound") : null;
 

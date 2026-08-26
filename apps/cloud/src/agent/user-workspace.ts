@@ -200,9 +200,9 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   // ── Filesystem RPCs ───────────────────────────────────────
-  // Mirrors @cloudflare/shell's `WorkspaceFsLike`. Surface kept
-  // identical to @cloudflare/shell's WorkspaceFsLike so cross-DO proxies + the
-  // agent's SwitchableWorkspace forwarding work unchanged.
+  // Surface kept identical to @cloudflare/shell's WorkspaceFsLike so
+  // cross-DO proxies + the agent's SwitchableWorkspace forwarding work
+  // unchanged.
 
   async readFile(path: string): Promise<string | null> {
     return this.workspace.readFile(path);

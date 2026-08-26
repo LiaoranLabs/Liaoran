@@ -565,12 +565,9 @@ export async function buildSocialProviders(
 }
 
 // Wires Better-Auth against the control-plane D1 via the Drizzle
-// adapter. Schema reuses the canonical user/session/account/verification
-// tables we already shipped in step 1.
-//
-// Social OAuth providers are enabled when their credentials are present;
-// email+password is always on for spike testing without the OAuth
-// round-trip.
+// adapter, over the canonical user/session/account/verification
+// tables. Social OAuth providers are enabled when their credentials
+// are present.
 /** Cloudflare's request-scoped `waitUntil`, threaded so the OTP send
  * can run AFTER the auth response is returned without the runtime
  * cancelling the in-flight email send. Omitted (tests / non-request

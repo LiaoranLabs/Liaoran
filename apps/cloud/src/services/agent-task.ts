@@ -24,13 +24,6 @@ import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
 
-// ── Task lifecycle ───────────────────────────────────────
-
-// ── Context loading ──────────────────────────────────────
-
-// ── Task status transitions ──────────────────────────────
-
-
 // ackAgentReview lives on services/agent-review.ts — that's the version the
 // /api/tasks/:id/ack-review route calls. It returns the updated row so
 // the route can broadcast task.updated. Leaving the duplicate out of

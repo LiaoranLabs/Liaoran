@@ -556,10 +556,9 @@ export async function updateTask(
     updates.archivedAt = toIsoOrNull(params.archivedAt);
 
   // Agent writes stamp the row into the To-review queue so the user
-  // sees what changed. Previously only gtd-* runs did this from the
-  // task_update tool wrapper; consolidating here covers every agent
-  // entry point (task_update, task_assign, and anything else that
-  // routes through this service with `actor: "agent"`).
+  // sees what changed. Stamping here covers every agent entry point
+  // (task_update, task_assign, and anything else that routes through
+  // this service with `actor: "agent"`).
   if (actor === "agent" && options.agentTaskId) {
     Object.assign(
       updates,

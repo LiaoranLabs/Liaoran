@@ -204,7 +204,6 @@ export function LiquidTabBar({
               canPreventDefault: true,
             });
             if (focused || event.defaultPrevented) return;
-            // Soft tactile tick on the transition.
             playImpact(ImpactFeedbackStyle.Light);
             navigation.navigate(route.name, route.params);
           };

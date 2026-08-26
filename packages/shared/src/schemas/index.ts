@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// === Enums ===
-
 // === GTD core schemas ===
 
 export const ProjectStatus = z.enum([

@@ -502,10 +502,9 @@ export async function abortActiveTasksForTask(
   const activeTasks = await listActiveTasksForTask(db, params.taskId);
   if (activeTasks.length === 0) return [];
 
-  // Source called stopRunningTask from ../ai/agents/runner.js to stop
-  // the in-process Node agent runner. Cloud runs agents inside sandbox
-  // Durable Objects; in-flight cancellation is handled at the route
-  // layer via the sandbox API. Pure DB-side abort here.
+  // Cloud runs agents inside sandbox Durable Objects; in-flight
+  // cancellation is handled at the route layer via the sandbox API.
+  // Pure DB-side abort here.
 
   const stopped = params.outcome === "stopped";
   await db

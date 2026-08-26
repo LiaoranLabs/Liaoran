@@ -3,7 +3,6 @@
  *
  * /ws upgrades a WebSocket to the user's UserData (DO Hibernation API
  * keeps idle connections cheap).
- * open WebSockets.
  */
 import { Hono } from "hono";
 import { getAuthedUser } from "../lib/auth";

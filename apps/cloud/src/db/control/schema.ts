@@ -10,7 +10,6 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 // Better-Auth canonical tables (singular names per BA convention).
-// Step 5 wires Better-Auth's runtime against this schema unchanged.
 
 export const user = sqliteTable(
   "user",
