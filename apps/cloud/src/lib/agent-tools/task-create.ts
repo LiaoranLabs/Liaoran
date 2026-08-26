@@ -2,6 +2,7 @@
 import type { TaskRecurrence } from "@liaoran/shared";
 import {
   toolOk,
+  toolErr,
   type TaskCreateResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -16,6 +17,10 @@ import { assertCanCreateTask } from "../billing/plan-features";
 import { deriveStableEntityId } from "../stable-entity-id";
 import * as taskService from "../../services/task";
 import type { ToolDeps } from "./types";
+import {
+  isOutsideRecurringTaskScope,
+  RECURRING_TASK_SCOPE_ERROR,
+} from "./recurring-task-scope";
 
 const Parameters = Type.Object({
   title: Type.String({ description: "Short title (one line)." }),
@@ -79,6 +84,9 @@ export function createTaskCreateTool(deps: ToolDeps) {
       }
       let recurrence: TaskRecurrence | null = null;
       if (args.recurrence) {
+        if (deps.recurringTaskScopeId) {
+          return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
+        }
         const parsed = parseRecurrenceInput(args.recurrence);
         if (!parsed.ok) return parsed.error;
         recurrence = parsed.recurrence;
@@ -87,8 +95,17 @@ export function createTaskCreateTool(deps: ToolDeps) {
       const parent = parentTaskId
         ? ((await taskService
             .getTask(deps.db, parentTaskId)
-            .catch(() => null)) as { projectId?: string | null } | null)
+            .catch(() => null)) as {
+            projectId?: string | null;
+            recurrence?: unknown;
+          } | null)
         : null;
+      if (
+        parentTaskId &&
+        isOutsideRecurringTaskScope(deps, parentTaskId, parent?.recurrence)
+      ) {
+        return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
+      }
       const projectId = parent?.projectId ?? deps.projectId ?? null;
 
       const task = await taskService.createTask(

@@ -7,6 +7,10 @@ import * as projectWorkspaceService from "../../services/project-workspace";
 import * as taskService from "../../services/task";
 import { withTrailingSlash } from "../../agent/workspace-paths";
 import type { ToolDeps } from "./types";
+import {
+  isOutsideRecurringTaskScope,
+  RECURRING_TASK_SCOPE_ERROR,
+} from "./recurring-task-scope";
 
 const Parameters = Type.Object({
   path: Type.String({
@@ -93,11 +97,15 @@ export function createAttachToTaskTool(deps: ToolDeps) {
             id: string;
             title: string;
             projectId: string | null;
+            recurrence?: unknown;
             attachments?: unknown;
           }
         | null;
       if (!task) {
         return toolErr("not_found", `Task ${taskId} not found.`);
+      }
+      if (isOutsideRecurringTaskScope(deps, taskId, task.recurrence)) {
+        return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
 
       if (!task.projectId) {

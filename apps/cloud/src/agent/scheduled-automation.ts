@@ -48,6 +48,13 @@ export function quietScheduledAutomationForMessage(options: {
   return options.quietRun && options.quietMessage;
 }
 
+export function shouldStampTaskForReview(options: {
+  quietScheduledAutomation: boolean;
+  recurringTask: boolean;
+}): boolean {
+  return !options.quietScheduledAutomation && !options.recurringTask;
+}
+
 export interface TaskAutomationSettlementPolicy {
 
   questionSummary: string;

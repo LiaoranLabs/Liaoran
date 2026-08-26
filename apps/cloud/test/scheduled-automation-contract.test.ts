@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
+  shouldStampTaskForReview,
   taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
 } from "../src/agent/scheduled-automation";
@@ -105,6 +106,21 @@ describe("scheduled automation lifecycle contract", () => {
         quietMessage: true,
       }),
     ).toBe(false);
+  });
+
+  it("does not stamp a recurring task merely because its run completed", () => {
+    expect(
+      shouldStampTaskForReview({
+        quietScheduledAutomation: false,
+        recurringTask: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldStampTaskForReview({
+        quietScheduledAutomation: false,
+        recurringTask: false,
+      }),
+    ).toBe(true);
   });
 
   it("does not alter ordinary agent system prompts", () => {

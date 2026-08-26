@@ -87,6 +87,7 @@ import {
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
+  shouldStampTaskForReview,
   taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
 } from "./scheduled-automation";
@@ -359,6 +360,8 @@ export class LiaoranTaskAgent extends Think<Env> {
   private turnQuietScheduledAutomation = false;
 
   private turnScheduledAutomation = false;
+
+  private turnRecurringTask = false;
 
 
   private blockedCommentTaskIdFor(meta: TaskMeta): string | undefined {
@@ -713,6 +716,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       quietRun: meta.quietScheduledAutomation === true,
       quietMessage: dispatchTurn,
     });
+    this.turnRecurringTask = meta.kind === "task" && task?.recurrence != null;
 
 
 
@@ -742,6 +746,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       agentName: agent?.name ?? null,
       agentTaskId: meta.agentTaskId,
       taskId: meta.taskId ?? undefined,
+      recurringTaskScopeId:
+        this.turnRecurringTask
+          ? (meta.taskId ?? undefined)
+          : undefined,
       agentTaskKind: meta.kind,
       requireExplicitTaskId: meta.taskId == null,
       blockedCommentTaskId: this.blockedCommentTaskIdFor(meta),
@@ -949,7 +957,7 @@ export class LiaoranTaskAgent extends Think<Env> {
           )
         : undefined;
 
-    const baseSystem = withScheduledAutomationContract(
+    const scheduledSystem = withScheduledAutomationContract(
       meta.systemPrompt ??
         "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.",
       {
@@ -957,6 +965,9 @@ export class LiaoranTaskAgent extends Think<Env> {
         quietScheduledAutomation: this.turnQuietScheduledAutomation,
       },
     );
+    const baseSystem = deps.recurringTaskScopeId
+      ? `${scheduledSystem}\n\nRECURRING TASK SCOPE: This run is exclusively for task ${deps.recurringTaskScopeId}. Do not execute, update, complete, assign, comment on, attach files to, or otherwise act on any other recurring task.`
+      : scheduledSystem;
 
 
 
@@ -1080,6 +1091,7 @@ export class LiaoranTaskAgent extends Think<Env> {
             agentId: meta.agentId,
             parentAgentTaskId: meta.agentTaskId,
             taskId: meta.taskId,
+            recurringTaskScopeId: deps.recurringTaskScopeId,
             blockedCommentTaskId: this.blockedCommentTaskIdFor(meta),
             provider: meta.provider,
             model: meta.model,
@@ -1893,7 +1905,10 @@ export class LiaoranTaskAgent extends Think<Env> {
         usage: TURN_TICK,
       },
       {
-        stampParentForReview: !quietScheduledAutomation,
+        stampParentForReview: shouldStampTaskForReview({
+          quietScheduledAutomation,
+          recurringTask: this.turnRecurringTask,
+        }),
         expectedStatus: "running",
       },
     );

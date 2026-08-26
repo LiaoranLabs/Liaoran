@@ -14,6 +14,10 @@ import {
   parseDueDateInput,
 } from "./due-date-input";
 import { RecurrenceInput, parseRecurrenceInput } from "./recurrence-input";
+import {
+  isOutsideRecurringTaskScope,
+  RECURRING_TASK_SCOPE_ERROR,
+} from "./recurring-task-scope";
 import * as agentService from "../../services/agent";
 import * as notificationService from "../../services/notification";
 import * as taskService from "../../services/task";
@@ -195,6 +199,9 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         | null;
       if (!existing) {
         return toolErr("not_found", `Task ${taskId} not found.`);
+      }
+      if (isOutsideRecurringTaskScope(deps, taskId, existing.recurrence)) {
+        return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
 
       const patch: Parameters<typeof taskService.updateTask>[2] = {};

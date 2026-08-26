@@ -7,6 +7,10 @@ import {
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
+import {
+  isOutsideRecurringTaskScope,
+  RECURRING_TASK_SCOPE_ERROR,
+} from "./recurring-task-scope";
 import * as taskService from "../../services/task";
 import * as taskWorkflowService from "../../services/task-workflow";
 import type { ToolDeps } from "./types";
@@ -30,10 +34,19 @@ export function createTaskAssignTool(deps: ToolDeps) {
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const task = (await taskService.getTask(deps.db, args.taskId)) as
-        | { projectId?: string | null; assigneeId?: string | null }
+        | {
+            projectId?: string | null;
+            assigneeId?: string | null;
+            recurrence?: unknown;
+          }
         | null;
       if (!task) {
         return toolErr("not_found", `Task ${args.taskId} not found.`);
+      }
+      if (
+        isOutsideRecurringTaskScope(deps, args.taskId, task.recurrence)
+      ) {
+        return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
       if (!task.projectId) {
         return toolErr(
@@ -46,11 +59,9 @@ export function createTaskAssignTool(deps: ToolDeps) {
       const agentId = deps.agentId;
 
       if (task.assigneeId !== agentId) {
-        await taskService.updateTask(
-          deps.db,
-          args.taskId,
-          { assigneeId: agentId },
-          { actor: "agent", agentTaskId: deps.agentTaskId },
+        return toolErr(
+          "assignee_mismatch",
+          "An agent can only execute tasks assigned to itself.",
         );
       }
 
