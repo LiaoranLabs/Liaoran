@@ -60,6 +60,7 @@ import {
 } from "./sync/user-data";
 
 const REMINDER_USER_KEY = "reminders:userId";
+const REMINDER_INTEGRITY_REPAIR_AT_KEY = "reminders:integrityRepairAt";
 const REMINDER_SOURCES = ["dueDate"] as const;
 
 
@@ -84,6 +85,7 @@ const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 
 const ACTIVITY_TOUCH_THROTTLE_MS = 5 * 60 * 1000;
+const REMINDER_INTEGRITY_THROTTLE_MS = 60 * 60 * 1000;
 const SYNC_PUSH_BODY_BYTES = 1_000_000;
 
 
@@ -174,6 +176,31 @@ type ResolveRunnableAgent = (
   assigneeId: string,
 ) => Promise<Awaited<ReturnType<typeof getAgentUser>> | null>;
 
+
+const REMINDER_TASK_COLUMNS =
+  "id, title, status, description, due_date, assignee_id, recurrence";
+
+function rowToReminderTask(raw: unknown[]): ReminderTask {
+  const [id, title, status, description, dueDate, assigneeId, recurrence] =
+    raw as [
+      string,
+      string,
+      ReminderTask["status"],
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+    ];
+  return {
+    id,
+    title,
+    status,
+    description,
+    dueDate: dueDate == null ? null : new Date(dueDate),
+    assigneeId,
+    recurrence,
+  };
+}
 
 function nextStoredRecurrenceDue(
   recurrence: unknown,
@@ -288,6 +315,7 @@ export class UserData extends DurableObject<Env> {
   private dataSchemaReady = false;
 
   private lastActivityTouchMs = 0;
+  private lastReminderIntegrityRepairMs = 0;
   private readonly fetchRoutes: UserDataFetchRoute[] = [
     {
       method: "GET",
@@ -333,13 +361,19 @@ export class UserData extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-
-
-
-
-
-
-
+    ctx.blockConcurrencyWhile(async () => {
+      const [alarm, userId] = await Promise.all([
+        this.ctx.storage.getAlarm(),
+        this.ctx.storage.get<string>(REMINDER_USER_KEY),
+      ]);
+      if (
+        alarm == null &&
+        userId &&
+        (await this.scheduledAutomationUserIsActive(userId, new Date()))
+      ) {
+        await this.ctx.storage.setAlarm(Date.now() + ALARM_RETRY_FLOOR_MS);
+      }
+    });
   }
 
   async query(sql: string, params: unknown[] = []): Promise<{ rows: unknown[][] }> {
@@ -782,6 +816,16 @@ export class UserData extends DurableObject<Env> {
     await this.ctx.storage.put(REMINDER_USER_KEY, userId);
     const now = new Date();
     const tasksById = await this.readReminderTasks(taskIds);
+    await this.reconcileReminderTaskSet(userId, taskIds, tasksById, now);
+    await this.rearmAlarm();
+  }
+
+  private async reconcileReminderTaskSet(
+    userId: string,
+    taskIds: Iterable<string>,
+    tasksById: Map<string, ReminderTask>,
+    now: Date,
+  ): Promise<void> {
     const db = this.createInternalUserDb(userId);
     const resolveAgent = this.createRunnableAgentResolver(db);
     for (const taskId of taskIds) {
@@ -791,7 +835,6 @@ export class UserData extends DurableObject<Env> {
       }
       await this.writeTaskReminderState(taskId, task, now, resolveAgent);
     }
-    await this.rearmAlarm();
   }
 
 
@@ -850,39 +893,83 @@ export class UserData extends DurableObject<Env> {
       const chunk = taskIds.slice(start, start + CHUNK);
       const result = await executeUserSql({
         storage: this.ctx.storage,
-        statement: `SELECT id, title, status, description, due_date, assignee_id, recurrence FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
+        statement: `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map(() => "?").join(", ")})`,
         values: chunk,
       });
       for (const raw of result.rows) {
-        const [
-          id,
-          title,
-          status,
-          description,
-          dueDate,
-          assigneeId,
-          recurrence,
-        ] = raw as [
-          string,
-          string,
-          ReminderTask["status"],
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-        ];
-        tasks.set(id, {
-          id,
-          title,
-          status,
-          description,
-          dueDate: dueDate == null ? null : new Date(dueDate),
-          assigneeId,
-          recurrence,
-        });
+        const task = rowToReminderTask(raw);
+        tasks.set(task.id, task);
       }
     }
     return tasks;
+  }
+
+  private async readAllReminderTasks(): Promise<Map<string, ReminderTask>> {
+    const result = await executeUserSql({
+      storage: this.ctx.storage,
+      statement: `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND due_date IS NOT NULL`,
+      values: [],
+    });
+    const tasks = new Map<string, ReminderTask>();
+    for (const raw of result.rows) {
+      const task = rowToReminderTask(raw);
+      tasks.set(task.id, task);
+    }
+    return tasks;
+  }
+
+  private async reconcileReminderIntegrity(
+    userId: string,
+    now: Date,
+  ): Promise<void> {
+    const [tasks, reminders] = await Promise.all([
+      this.readAllReminderTasks(),
+      this.listReminders(),
+    ]);
+    const taskIds = new Set<string>(tasks.keys());
+    for (const reminder of reminders) taskIds.add(reminder.taskId);
+    await this.reconcileReminderTaskSet(userId, taskIds, tasks, now);
+  }
+
+  private async activeReminderUserId(now: Date): Promise<string | null> {
+    const userId = await this.ctx.storage.get<string>(REMINDER_USER_KEY);
+    if (!userId) return null;
+    return (await this.scheduledAutomationUserIsActive(userId, now))
+      ? userId
+      : null;
+  }
+
+  private async runReminderIntegrityRepairIfDue(now: Date): Promise<void> {
+    if (
+      Date.now() - this.lastReminderIntegrityRepairMs <
+      REMINDER_INTEGRITY_THROTTLE_MS
+    ) {
+      return;
+    }
+    const persistedAt =
+      (await this.ctx.storage.get<number>(
+        REMINDER_INTEGRITY_REPAIR_AT_KEY,
+      )) ?? 0;
+    if (Date.now() - persistedAt < REMINDER_INTEGRITY_THROTTLE_MS) {
+      this.lastReminderIntegrityRepairMs = persistedAt;
+      return;
+    }
+    this.lastReminderIntegrityRepairMs = Date.now();
+    const userId = await this.activeReminderUserId(now);
+    if (!userId) return;
+    try {
+      await this.reconcileReminderIntegrity(userId, now);
+      await this.ctx.storage.put(
+        REMINDER_INTEGRITY_REPAIR_AT_KEY,
+        Date.now(),
+      );
+      await this.rearmAlarm();
+    } catch (error) {
+      this.lastReminderIntegrityRepairMs = 0;
+      log.warn("user-data", "reminder integrity repair failed", {
+        error: errorMessage(error),
+      });
+    }
   }
 
   private async handleReminderTestList(): Promise<Response> {
@@ -903,7 +990,9 @@ export class UserData extends DurableObject<Env> {
 
     await this.ctx.storage.setAlarm(Date.now() + ALARM_WATCHDOG_MS);
     try {
-      await this.fireDueReminders(new Date());
+      const now = new Date();
+      await this.fireDueReminders(now);
+      await this.runReminderIntegrityRepairIfDue(now);
     } catch {
       await this.ctx.storage.setAlarm(Date.now() + 60_000);
     }
