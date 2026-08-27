@@ -4,7 +4,9 @@ import {
   Eye,
   File as FileIcon,
   Loader2,
+  Share2,
   Trash2,
+  Unlink,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +35,60 @@ interface FileResponse {
   stat: ProjectFileEntry;
 }
 
+function FileSharingActions({
+  onShare,
+  onStopSharing,
+  sharing,
+  stoppingSharing,
+}: {
+  onShare?: () => void;
+  onStopSharing?: () => void;
+  sharing?: boolean;
+  stoppingSharing?: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      {onShare && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={onShare}
+          disabled={sharing || stoppingSharing}
+          aria-label={
+            sharing ? t("workspace.sharePreparing") : t("workspace.share")
+          }
+          title={t("workspace.share")}
+        >
+          {sharing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Share2 className="h-3.5 w-3.5" />
+          )}
+        </Button>
+      )}
+      {onStopSharing && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={onStopSharing}
+          disabled={sharing || stoppingSharing}
+          aria-label={t("workspace.stopSharing")}
+          title={t("workspace.stopSharing")}
+        >
+          {stoppingSharing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Unlink className="h-3.5 w-3.5" />
+          )}
+        </Button>
+      )}
+    </>
+  );
+}
+
 
 
 
@@ -44,6 +100,10 @@ export function FileViewer({
   resolveMarkdownHref,
   onClose,
   onDelete,
+  onShare,
+  onStopSharing,
+  sharing,
+  stoppingSharing,
   oversize,
 }: {
   path: string;
@@ -59,6 +119,10 @@ export function FileViewer({
   onClose: () => void;
 
   onDelete?: () => void;
+  onShare?: () => void;
+  onStopSharing?: () => void;
+  sharing?: boolean;
+  stoppingSharing?: boolean;
 }) {
   const { t } = useI18n();
   const Icon = iconForFile(path.split("/").pop() ?? "");
@@ -153,6 +217,12 @@ export function FileViewer({
         <span className="shrink-0 text-muted-foreground">
           {formatSize(query.data?.stat.size ?? 0)}
         </span>
+        <FileSharingActions
+          onShare={onShare}
+          onStopSharing={onStopSharing}
+          sharing={sharing}
+          stoppingSharing={stoppingSharing}
+        />
         {onDelete && (
           <Button
             type="button"

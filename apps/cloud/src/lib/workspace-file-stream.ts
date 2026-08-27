@@ -85,8 +85,7 @@ export async function workspaceStreamForHandle(
         ? { range: { length: range.length, offset: range.offset } }
         : undefined,
     );
-    const body = object?.body ?? null;
-    if (body) return body;
+    return object?.body ?? null;
   }
   const stream = await stub.readFileStream(path);
   if (!stream || !range) return stream;

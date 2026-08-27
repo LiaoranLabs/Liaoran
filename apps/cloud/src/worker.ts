@@ -12,7 +12,6 @@ import { getUserDbByUserDataId } from "./lib/user-db";
 import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
-import { artifactsRouter } from "./routes/artifacts";
 import { authRouter } from "./routes/auth";
 import { backofficeRouter } from "./routes/backoffice";
 import { billingRouter } from "./routes/billing";
@@ -24,6 +23,7 @@ import { syncRouter } from "./routes/sync";
 import { tasksRouter } from "./routes/tasks";
 import { usersRouter } from "./routes/users";
 import { workspaceRouter } from "./routes/workspace";
+import { workspaceSharesRouter } from "./routes/workspace-shares";
 
 
 
@@ -134,7 +134,7 @@ app.get("/api/app-config", (c) =>
 
 app.route("/", authRouter);
 app.route("/", meRouter);
-app.route("/", artifactsRouter);
+app.route("/s", workspaceSharesRouter);
 
 
 app.route("/api/ai", aiRouter);

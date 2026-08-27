@@ -6,7 +6,16 @@ import {
   FILE_PREVIEW_MAX_BYTES,
   patchHtmlAnchors,
 } from "@liaoran/shared/files/file-preview";
-import { Code2, Eye, File, Share2, Trash2, X } from "lucide-react-native";
+import {
+  Code2,
+  ExternalLink,
+  Eye,
+  File,
+  Share2,
+  Trash2,
+  Unlink,
+  X,
+} from "lucide-react-native";
 import {
   useCallback,
   useEffect,
@@ -19,6 +28,7 @@ import {
   Alert,
   Platform,
   Pressable,
+  Share,
   ScrollView,
   Text,
   View,
@@ -38,9 +48,13 @@ import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { CLOUD_URL } from "../../src/lib/env";
 import {
   useDeleteWorkspaceFile,
+  revokeWorkspaceFileShare,
+  useShareWorkspaceFile,
+  useStopSharingWorkspaceFile,
   useWorkspaceFile,
 } from "../../src/lib/use-workspace-files";
 import { safeBack } from "../../src/lib/navigation";
+import { useI18n } from "../../src/lib/i18n";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -97,11 +111,14 @@ function parentDir(path: string): string {
 }
 
 export default function WorkspaceFileView() {
+  const { t } = useI18n();
   const params = useLocalSearchParams<{ path: string }>();
   const { path } = params;
 
   const { data, isLoading, error } = useWorkspaceFile(path);
   const del = useDeleteWorkspaceFile();
+  const share = useShareWorkspaceFile();
+  const stopSharing = useStopSharingWorkspaceFile();
 
 
 
@@ -193,6 +210,58 @@ export default function WorkspaceFileView() {
     ]);
   }
 
+  async function handleShare() {
+    if (!path || share.isPending) return;
+    let shareId: string | undefined;
+    try {
+      const result = await share.mutateAsync(path);
+      shareId = result.id;
+      if (Platform.OS === "web") {
+        const clipboard = globalThis.navigator?.clipboard;
+        if (!clipboard) throw new Error(t("workspace.shareFailed"));
+        await clipboard.writeText(result.url);
+        Alert.alert(t("workspace.shareCopied"));
+        return;
+      }
+      const outcome = await Share.share({
+        message: result.url,
+        title: basename(path),
+        url: result.url,
+      });
+      if (outcome.action === Share.dismissedAction) {
+        await revokeWorkspaceFileShare({ id: result.id });
+      }
+    } catch (error) {
+      if (shareId) {
+        await revokeWorkspaceFileShare({ id: shareId }).catch(() => undefined);
+      }
+      Alert.alert(
+        t("workspace.shareFailed"),
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
+  function handleStopSharing() {
+    if (!path || stopSharing.isPending) return;
+    Alert.alert(
+      t("workspace.stopSharing"),
+      t("workspace.stopSharingConfirm"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("workspace.stopSharing"),
+          style: "destructive",
+          onPress: () =>
+            stopSharing.mutate(path, {
+              onSuccess: () => Alert.alert(t("workspace.stoppedSharing")),
+              onError: () => Alert.alert(t("workspace.stopSharingFailed")),
+            }),
+        },
+      ],
+    );
+  }
+
   async function openExternally() {
     if (!accessToken) {
       Alert.alert("Not signed in", "Sign in again before opening this file.");
@@ -249,7 +318,7 @@ export default function WorkspaceFileView() {
           {downloading ? (
             <ActivityIndicator size="small" />
           ) : (
-            <UiIcon as={Share2} size={16} />
+            <UiIcon as={ExternalLink} size={16} />
           )}
           <Text className="text-foreground text-sm font-medium">
             {downloading
@@ -283,18 +352,52 @@ export default function WorkspaceFileView() {
         >
           {basename(path)}
         </Text>
-        <Pressable
-          onPress={handleDelete}
-          hitSlop={8}
-          disabled={del.isPending}
-        >
-          <UiIcon
-            as={Trash2}
-            className="text-destructive"
-            size={20}
-            style={{ opacity: del.isPending ? 0.5 : 1 }}
-          />
-        </Pressable>
+        <View className="flex-row items-center gap-4">
+          {data?.stat.type === "file" && (
+            <>
+              <Pressable
+                onPress={() => void handleShare()}
+                hitSlop={8}
+                disabled={share.isPending || stopSharing.isPending}
+                accessibilityLabel={
+                  share.isPending && share.variables === path
+                    ? t("workspace.sharePreparing")
+                    : t("workspace.share")
+                }
+              >
+                {share.isPending && share.variables === path ? (
+                  <ActivityIndicator size="small" />
+                ) : (
+                  <UiIcon as={Share2} className="text-foreground" size={20} />
+                )}
+              </Pressable>
+              <Pressable
+                onPress={handleStopSharing}
+                hitSlop={8}
+                disabled={share.isPending || stopSharing.isPending}
+                accessibilityLabel={t("workspace.stopSharing")}
+              >
+                {stopSharing.isPending && stopSharing.variables === path ? (
+                  <ActivityIndicator size="small" />
+                ) : (
+                  <UiIcon as={Unlink} className="text-foreground" size={20} />
+                )}
+              </Pressable>
+            </>
+          )}
+          <Pressable
+            onPress={handleDelete}
+            hitSlop={8}
+            disabled={del.isPending}
+          >
+            <UiIcon
+              as={Trash2}
+              className="text-destructive"
+              size={20}
+              style={{ opacity: del.isPending ? 0.5 : 1 }}
+            />
+          </Pressable>
+        </View>
       </View>
 
       <View className="flex-row items-center justify-between px-4 py-2 border-b border-border">

@@ -230,6 +230,20 @@ CREATE TABLE `user_preferences` (
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE `workspace_file_shares` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`path` text NOT NULL,
+	`file_size` integer NOT NULL,
+	`file_updated_at` integer NOT NULL,
+	`file_revision` text NOT NULL,
+	`token_hash` text NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`revoked_at` text
+);
+--> statement-breakpoint
+CREATE INDEX `workspace_file_shares_path_idx` ON `workspace_file_shares` (`path`,`revoked_at`);
+--> statement-breakpoint
 CREATE TABLE `sync_meta` (
 	`key` text PRIMARY KEY,
 	`value` text NOT NULL

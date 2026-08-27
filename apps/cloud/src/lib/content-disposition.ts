@@ -1,12 +1,23 @@
 
-export function inlineDispositionFor(filename: string): string {
+function dispositionFor(
+  type: "attachment" | "inline",
+  filename: string,
+): string {
   const asciiName = filename
     .replace(/[^\x20-\x7e]/g, "_")
     .replace(/["\\]/g, "_");
   return (
-    `inline; filename="${asciiName}"; ` +
+    `${type}; filename="${asciiName}"; ` +
     `filename*=UTF-8''${encodeURIComponent(filename)}`
   );
+}
+
+export function inlineDispositionFor(filename: string): string {
+  return dispositionFor("inline", filename);
+}
+
+export function attachmentDispositionFor(filename: string): string {
+  return dispositionFor("attachment", filename);
 }
 
 

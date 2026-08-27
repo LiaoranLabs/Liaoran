@@ -8,7 +8,27 @@ const USER_SCHEMA_INIT_ID = "0000_init";
 const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
   id: string;
   up: (sql: SqlStorage) => void;
-}> = [];
+}> = [
+  {
+    id: "0001_workspace_file_shares",
+    up: (sql) => {
+      sql.exec(`CREATE TABLE IF NOT EXISTS workspace_file_shares (
+        id TEXT PRIMARY KEY NOT NULL,
+        owner_user_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        file_size INTEGER NOT NULL,
+        file_updated_at INTEGER NOT NULL,
+        file_revision TEXT NOT NULL,
+        token_hash TEXT NOT NULL,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+        revoked_at TEXT
+      )`);
+      sql.exec(
+        "CREATE INDEX IF NOT EXISTS workspace_file_shares_path_idx ON workspace_file_shares (path, revoked_at)",
+      );
+    },
+  },
+];
 
 function hasTable(sql: SqlStorage, table: string): boolean {
   return (

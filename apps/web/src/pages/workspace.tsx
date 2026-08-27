@@ -70,6 +70,9 @@ import {
   useDeleteWorkspaceFile,
   useMkdirWorkspace,
   useMvWorkspace,
+  revokeWorkspaceFileShare,
+  useShareWorkspaceFile,
+  useStopSharingWorkspaceFile,
   useWorkspaceFile,
   useWorkspaceGlob,
 } from "@/hooks/use-workspace-files";
@@ -412,6 +415,8 @@ export default function WorkspacePage() {
   const billingUsage = useBillingUsage();
   const mkdir = useMkdirWorkspace();
   const mv = useMvWorkspace();
+  const share = useShareWorkspaceFile();
+  const stopSharing = useStopSharingWorkspaceFile();
   const sbxMkdir = useSandboxMkdir();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
@@ -720,6 +725,31 @@ export default function WorkspacePage() {
     });
   }
 
+  async function handleShare(path: string) {
+    let shareId: string | undefined;
+    try {
+      const result = await share.mutateAsync(path);
+      shareId = result.id;
+      if (!(await copyToClipboard(result.url))) {
+        throw new Error(t("workspace.shareFailed"));
+      }
+      toast.success(t("workspace.shareCopied"));
+    } catch {
+      if (shareId) {
+        await revokeWorkspaceFileShare({ id: shareId }).catch(() => undefined);
+      }
+      toast.error(t("workspace.shareFailed"));
+    }
+  }
+
+  function handleStopSharing(path: string) {
+    if (!window.confirm(t("workspace.stopSharingConfirm"))) return;
+    stopSharing.mutate(path, {
+      onSuccess: () => toast.success(t("workspace.stoppedSharing")),
+      onError: () => toast.error(t("workspace.stopSharingFailed")),
+    });
+  }
+
   const globQuery = useWorkspaceGlob(search, { enabled: searchActive });
 
 
@@ -743,14 +773,15 @@ export default function WorkspacePage() {
 
 
 
-  const selectedSize = (() => {
+  const selectedEntry = (() => {
     if (!selectedPath) return null;
     const siblings = sbxSelected
       ? sbxEntriesByDirId.get(dirOf(selectedPath))
       : entriesByDir.get(dirOf(selectedPath));
     const targetPath = sbxSelected ? sbxSelected.path : selectedPath;
-    return siblings?.find((e) => e.path === targetPath)?.size ?? null;
+    return siblings?.find((e) => e.path === targetPath) ?? null;
   })();
+  const selectedSize = selectedEntry?.size ?? null;
 
 
   const previewOversize =
@@ -1004,6 +1035,22 @@ export default function WorkspacePage() {
                 createWorkspaceMarkdownHrefResolver(currentPath)(href)
               }
               onClose={() => setSelectedPath(null)}
+              onShare={
+                selectedEntry?.type === "file"
+                  ? () => void handleShare(selectedPath)
+                  : undefined
+              }
+              onStopSharing={
+                selectedEntry?.type === "file"
+                  ? () => handleStopSharing(selectedPath)
+                  : undefined
+              }
+              sharing={
+                share.isPending && share.variables === selectedPath
+              }
+              stoppingSharing={
+                stopSharing.isPending && stopSharing.variables === selectedPath
+              }
               onDelete={() => {
                 if (del.isPending) return;
                 if (!window.confirm(t("workspace.deleteConfirm"))) return;

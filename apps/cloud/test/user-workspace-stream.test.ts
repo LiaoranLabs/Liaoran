@@ -39,8 +39,10 @@ function streamWriteSubject(
 
   Object.defineProperties(subject, {
     workspace: { value: { lstat } },
+    shareCriticalQueue: { value: Promise.resolve(), writable: true },
     assertWriteAllowed: { value: assertWriteAllowed },
     putFileStreamToR2: { value: putFileStreamToR2 },
+    revokeFileShares: { value: vi.fn(async () => {}) },
     refreshUsageSnapshotSoon: { value: vi.fn() },
   });
 

@@ -15,6 +15,7 @@ const EXCLUDED_ROUTES = [
   "/health",
   "/login",
   "/oauth",
+  "/s",
   "/signin",
 ];
 const STATIC_ASSET_PATH = /\.[a-z0-9]{2,8}$/i;

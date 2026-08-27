@@ -17,11 +17,9 @@ describe("UserData init", () => {
 
     await stub.query("SELECT 1");
 
-    // Post-squash baseline: 0000_init.sql alone is the complete schema;
-    // the incremental list is empty until the next real migration (0005+).
     expect(
       (await stub.query("SELECT id FROM _migrations ORDER BY id")).rows,
-    ).toEqual([["0000_init"]]);
+    ).toEqual([["0000_init"], ["0001_workspace_file_shares"]]);
 
     const tables = firstColumn(
       (
@@ -36,6 +34,7 @@ describe("UserData init", () => {
         "sync_meta",
         "sync_ops",
         "tasks",
+        "workspace_file_shares",
       ]),
     );
 
