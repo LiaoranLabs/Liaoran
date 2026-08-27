@@ -74,7 +74,7 @@ function firstWeekday(locale?: string): number {
     });
     const info = wi.getWeekInfo?.() ?? wi.weekInfo;
     if (info?.firstDay != null) return info.firstDay;
-  } catch {null}
+  } catch {}
   return 1;
 }
 

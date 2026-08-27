@@ -92,7 +92,6 @@ function TaskFilterChipRow({ row }: { row: TaskFilterChipRowConfig }) {
       ) : row.emptyMessage ? (
         <span className="text-xs text-muted-foreground">{row.emptyMessage}</span>
       ) : null}
-      {null}
       {row.emptyLabel && row.onEmptyClick && !row.emptyActive && (
         <button
           type="button"

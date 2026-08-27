@@ -170,7 +170,6 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                     name="tasks/[id]"
                     options={taskDetailScreenOptions}
                   />
-                  {null}
                   <Stack.Screen
                     name="capture"
                     options={{
@@ -188,7 +187,6 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
             </QueryClientProvider>
           </KeyboardProvider>
         </SafeAreaProvider>
-        {null}
         <TaskSwipeRevealOverlay />
       </View>
     </GestureHandlerRootView>

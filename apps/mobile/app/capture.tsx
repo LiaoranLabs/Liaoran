@@ -684,7 +684,6 @@ export default function CaptureRoute() {
             </View>
           )}
 
-          {null}
           <TaskMetaRows
             priority={priority}
             onPriorityChange={setPriority}
@@ -711,7 +710,6 @@ export default function CaptureRoute() {
             toolbarExtras={captureToolbarExtras}
           />
 
-          {null}
           {pendingAttachments.length > 0 && (
             <View className="border-t border-border">
               <View className="flex-row items-center justify-between px-4 py-2.5">

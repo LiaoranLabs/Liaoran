@@ -263,7 +263,6 @@ export function TaskItem({
         />
       </button>
       <div className="flex-1 min-w-0 text-left">
-        {null}
         <div className="min-w-0 break-words text-sm">
           <DropdownMenu>
             <DropdownMenuTrigger

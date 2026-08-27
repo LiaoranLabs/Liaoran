@@ -1073,7 +1073,7 @@ export class UserData extends DurableObject<Env> {
   }
 
 
-  webSocketMessage(_ws: WebSocket, _message: ArrayBuffer | string) {null}
+  webSocketMessage(_ws: WebSocket, _message: ArrayBuffer | string) {}
 
   webSocketClose(
     ws: WebSocket,

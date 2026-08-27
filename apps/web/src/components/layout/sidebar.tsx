@@ -627,7 +627,6 @@ export function Sidebar() {
             </div>
           </div>
 
-          {null}
           {secretary && (
             <div className="mb-3">
               <AgentRow

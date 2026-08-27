@@ -95,7 +95,7 @@ function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQ
     });
   }
   for (const sub of subscribers) {
-    try { sub(msg); } catch {null}
+    try { sub(msg); } catch {}
   }
   invalidateByType(msg.type, queryClient);
 }

@@ -282,7 +282,6 @@ export default function LoginPage() {
 
 
     <div className="relative flex min-h-svh justify-center bg-background px-4">
-      {null}
       <div className="w-full max-w-sm pb-8 pt-8 sm:self-center sm:pb-[10vh] sm:pt-0">
         <div className="mb-5 flex flex-col items-center sm:mb-8">
           <LogoMark label={t("login.logoAlt")} className="mb-3 size-14 sm:mb-4" />

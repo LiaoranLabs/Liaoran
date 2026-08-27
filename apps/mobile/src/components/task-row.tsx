@@ -273,7 +273,6 @@ export function TaskSwipeRevealOverlay() {
   const { rect, confirm, dismiss } = reveal;
   return (
     <View style={StyleSheet.absoluteFill}>
-      {null}
       <Pressable style={StyleSheet.absoluteFill} onPressIn={dismiss} />
       {rect && (
         <Pressable
@@ -1065,13 +1064,11 @@ export function TaskRow({
   const rowContent = useMemo(
     () => (
       <>
-        {null}
         <Text style={TITLE_LINE_STYLE}>
           <View
             className={cn("rounded px-2.5 py-1", statusClasses.bg)}
             style={INLINE_STATUS_PILL_STYLE}
           >
-            {null}
             <Text
               className={cn(
                 "text-sm font-medium leading-4",
@@ -1276,8 +1273,6 @@ export function TaskRow({
               swipeActionRevealWidth,
               renderSwipeLeft,
             )}
-          {null}
-          {null}
           <PanGestureHandler
             {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
             failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
@@ -1290,7 +1285,6 @@ export function TaskRow({
             onGestureEvent={handleSwipeGesture}
             onHandlerStateChange={handleSwipeStateChange}
           >
-            {null}
             <Animated.View
               className="bg-background"
               style={{

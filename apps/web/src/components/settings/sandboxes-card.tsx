@@ -114,7 +114,6 @@ export function SandboxesCard() {
           </p>
         ) : (
           <ul className="divide-y divide-border/60">
-            {null}
             {list.data.map((entry) => (
               <SandboxRow
                 key={entry.sandboxKey}

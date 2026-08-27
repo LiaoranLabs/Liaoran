@@ -444,7 +444,7 @@ export function getTrustedAuthOrigins(
   if (request) {
     try {
       origins.add(new URL(request.url).origin);
-    } catch {null}
+    } catch {}
     const requestOrigin = request.headers.get("Origin");
     if (requestOrigin && env.IS_DEV === "1") {
       origins.add(requestOrigin);

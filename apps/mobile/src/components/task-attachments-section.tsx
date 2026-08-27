@@ -139,7 +139,6 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
 
   return (
     <View>
-      {null}
       <View className="flex-row items-center justify-between px-4 pt-3.5 pb-2">
         <Text className="text-muted-foreground text-base">Attachments</Text>
         <TaskAttachmentPickerChip task={task} inlineLabel={t("common.add")} />

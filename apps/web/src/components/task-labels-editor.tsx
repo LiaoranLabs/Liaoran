@@ -284,7 +284,6 @@ export function TaskLabelsEditor({
               }
             >
               <Icon className="h-3 w-3 shrink-0" />
-              {null}
               <span>
                 {kind === "context"
                   ? label.name.trim().replace(/^@+/, "")

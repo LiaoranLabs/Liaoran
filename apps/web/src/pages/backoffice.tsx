@@ -421,7 +421,6 @@ export function DoStatusDetail({
         />
       </StatusSubsection>
 
-      {null}
       <details className="text-xs">
         <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
           Raw payload

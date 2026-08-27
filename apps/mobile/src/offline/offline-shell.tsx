@@ -21,7 +21,6 @@ export default function OfflineShell() {
       <RealtimeBridge />
       <TaskReminderBridge />
       <PushRegistrationBridge />
-      {null}
       <TabsFab />
     </OfflineBootLayer>
   );

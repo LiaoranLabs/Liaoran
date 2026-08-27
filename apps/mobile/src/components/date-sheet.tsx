@@ -684,7 +684,6 @@ function ThemedDateSheet({
         </Pressable>
       </View>
 
-      {null}
       <ScrollView
         style={{ flexShrink: 1 }}
         keyboardShouldPersistTaps="handled"

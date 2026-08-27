@@ -859,7 +859,6 @@ export default function WorkspacePage() {
                 <Button type="button" variant="outline" size="sm" />
               }
             >
-              {null}
               <UploadIcon className="mr-1.5 size-3.5" />
               {t("workspace.upload")}
               <ChevronDown className="ml-1 size-3" />
@@ -1246,7 +1245,6 @@ function WorkspaceRow({
             <Download className="h-3 w-3" />
           </RowButton>
         )}
-        {null}
         {!isSandbox && (
           <>
             <RowButton

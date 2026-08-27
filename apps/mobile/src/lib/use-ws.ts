@@ -148,7 +148,7 @@ function connect() {
       try {
         const msg = JSON.parse(evt.data as string) as WsServerMessage;
         handleMessage(msg);
-      } catch {null}
+      } catch {}
     };
     socket.onclose = () => {
       if (ws === socket) {

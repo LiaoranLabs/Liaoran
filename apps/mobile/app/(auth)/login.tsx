@@ -298,7 +298,6 @@ export default function Login() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      {null}
       <Pressable
         accessible={false}
         onPress={Keyboard.dismiss}

@@ -13,7 +13,7 @@ function hasRetired(): boolean {
 function markRetired(): void {
   try {
     localStorage.setItem(RETIREMENT_DONE_KEY, "1");
-  } catch {null}
+  } catch {}
 }
 
 export async function retireServiceWorkers(): Promise<void> {

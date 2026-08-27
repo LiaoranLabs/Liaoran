@@ -118,7 +118,6 @@ function ThemedBottomSheet({
     >
       <KeyboardAvoidingView behavior={keyboardBehavior} style={styles.root}>
         <View style={[styles.root, themeStyle]}>
-          {null}
           <Pressable
             onPress={onClose}
             className="absolute inset-0 bg-overlay"
@@ -127,7 +126,6 @@ function ThemedBottomSheet({
               theme ? { backgroundColor: theme.colors.overlay } : undefined,
             ]}
           />
-          {null}
           <Animated.View
             style={[
               styles.sheet,

@@ -137,7 +137,6 @@ export function LabelRenamePopover({
         {error && (
           <p className="mt-2 text-xs text-destructive">{error}</p>
         )}
-        {null}
         {!isContext && (
           <>
             <span className="mb-1.5 mt-3 block text-xs font-medium text-muted-foreground">

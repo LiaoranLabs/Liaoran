@@ -607,7 +607,6 @@ export default function TaskDetail() {
               <Text className="text-muted-foreground text-base">
                 {t("task.detail.description")}
               </Text>
-              {null}
               {!descriptionOpen && hasDescriptionText && (
                 <Pressable
                   onPress={openDescriptionEditor}
@@ -720,7 +719,6 @@ export default function TaskDetail() {
           <View className="h-12" />
         </KeyboardAwareScrollView>
 
-        {null}
         {!descriptionOpen && !titleFocused && (
           <KeyboardStickyView>
             <CommentComposerBar task={task} />

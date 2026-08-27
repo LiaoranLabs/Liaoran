@@ -88,7 +88,6 @@ export function SearchableSelect({
                 className="flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
               />
             </div>
-            {null}
             <Combobox.Empty className="px-3 py-6 text-center text-sm text-muted-foreground [&:empty]:hidden">
               {emptyMessage ?? "No matches"}
             </Combobox.Empty>
