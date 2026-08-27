@@ -17,6 +17,8 @@ const sqliteNow = () => new Date().toISOString();
 
 export type LabelKind = "label" | "context";
 
+const TASK_LABEL_QUERY_BATCH_SIZE = 50;
+
 const PALETTE = [
   "#ef4444", "#f97316", "#f59e0b", "#84cc16",
   "#10b981", "#06b6d4", "#3b82f6", "#8b5cf6",
@@ -53,38 +55,47 @@ export async function listLabelsForTasks(
 ): Promise<Map<string, Label[]>> {
   const result = new Map<string, Label[]>();
   if (taskIds.length === 0) return result;
-  const rows = await db
-    .select({
-      taskId: schema.taskLabels.taskId,
-      labelName: schema.taskLabels.labelName,
-      label: {
-        kind: schema.labels.kind,
-        name: schema.labels.name,
-        color: schema.labels.color,
-        orderNum: schema.labels.orderNum,
-        deletedAt: schema.labels.deletedAt,
-        createdAt: schema.labels.createdAt,
-        updatedAt: schema.labels.updatedAt,
-      },
-    })
-    .from(schema.taskLabels)
-    .leftJoin(
-      schema.labels,
-      eq(schema.taskLabels.labelName, schema.labels.name),
-    )
-    .where(inArray(schema.taskLabels.taskId, taskIds))
-    .orderBy(asc(schema.labels.orderNum), asc(schema.taskLabels.labelName));
 
-  for (const row of rows as Array<{
-    taskId: string;
-    labelName: string;
-    label: LinkedLabelRow | null;
-  }>) {
-    const label = linkedLabelForWire(row.labelName, row.label, kind);
-    if (!label) continue;
-    const list = result.get(row.taskId) ?? [];
-    list.push(label);
-    result.set(row.taskId, list);
+  const uniqueTaskIds = [...new Set(taskIds)];
+  for (
+    let start = 0;
+    start < uniqueTaskIds.length;
+    start += TASK_LABEL_QUERY_BATCH_SIZE
+  ) {
+    const batch = uniqueTaskIds.slice(start, start + TASK_LABEL_QUERY_BATCH_SIZE);
+    const rows = await db
+      .select({
+        taskId: schema.taskLabels.taskId,
+        labelName: schema.taskLabels.labelName,
+        label: {
+          kind: schema.labels.kind,
+          name: schema.labels.name,
+          color: schema.labels.color,
+          orderNum: schema.labels.orderNum,
+          deletedAt: schema.labels.deletedAt,
+          createdAt: schema.labels.createdAt,
+          updatedAt: schema.labels.updatedAt,
+        },
+      })
+      .from(schema.taskLabels)
+      .leftJoin(
+        schema.labels,
+        eq(schema.taskLabels.labelName, schema.labels.name),
+      )
+      .where(inArray(schema.taskLabels.taskId, batch))
+      .orderBy(asc(schema.labels.orderNum), asc(schema.taskLabels.labelName));
+
+    for (const row of rows as Array<{
+      taskId: string;
+      labelName: string;
+      label: LinkedLabelRow | null;
+    }>) {
+      const label = linkedLabelForWire(row.labelName, row.label, kind);
+      if (!label) continue;
+      const list = result.get(row.taskId) ?? [];
+      list.push(label);
+      result.set(row.taskId, list);
+    }
   }
   return result;
 }
