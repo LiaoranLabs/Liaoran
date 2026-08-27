@@ -59,6 +59,16 @@ import {
   readOrCreateSyncGeneration,
   type EntitySqlOperation,
 } from "./sync/user-data";
+import {
+  createWorkspaceFileShare,
+  resolveWorkspaceFileShare,
+  revokeWorkspaceFileShare,
+  revokeWorkspaceFileShares,
+  type CreateWorkspaceFileShareInput,
+  type CreatedWorkspaceFileShare,
+  type ResolveWorkspaceFileShareInput,
+  type ResolvedWorkspaceFileShare,
+} from "./services/workspace-file-share";
 
 export const SYNC_USER_ID_HEADER = "x-liaoran-user-id";
 
@@ -410,6 +420,57 @@ export class UserData extends DurableObject<Env> {
           OR user_preferences.value < excluded.value`,
       values: [USER_ACTIVITY_PREFERENCE_KEY, iso, iso],
     });
+  }
+
+  async createWorkspaceFileShare(
+    input: CreateWorkspaceFileShareInput,
+  ): Promise<CreatedWorkspaceFileShare> {
+    this.ensureDataSql();
+    if (!this.ctx.id.equals(this.env.UserData.idFromName(input.ownerUserId))) {
+      throw new Error("Invalid workspace file share owner");
+    }
+    return createWorkspaceFileShare(this.ctx.storage.sql, input);
+  }
+
+  async resolveWorkspaceFileShare(
+    input: ResolveWorkspaceFileShareInput,
+  ): Promise<ResolvedWorkspaceFileShare | null> {
+    this.ensureDataSql();
+    const share = await resolveWorkspaceFileShare(this.ctx.storage.sql, input);
+    if (
+      !share ||
+      !this.ctx.id.equals(this.env.UserData.idFromName(share.ownerUserId))
+    ) {
+      return null;
+    }
+    return share;
+  }
+
+  async revokeWorkspaceFileShare(input: {
+    ownerUserId: string;
+    id: string;
+  }): Promise<void> {
+    this.ensureDataSql();
+    if (!this.ctx.id.equals(this.env.UserData.idFromName(input.ownerUserId))) {
+      throw new Error("Invalid workspace file share owner");
+    }
+    revokeWorkspaceFileShare(
+      this.ctx.storage.sql,
+      input.ownerUserId,
+      input.id,
+    );
+  }
+
+  async revokeWorkspaceFileShares(input: {
+    path: string;
+    includeDescendants?: boolean;
+  }): Promise<void> {
+    this.ensureDataSql();
+    revokeWorkspaceFileShares(
+      this.ctx.storage.sql,
+      input.path,
+      input.includeDescendants,
+    );
   }
 
 

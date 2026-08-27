@@ -31,6 +31,13 @@ interface FileResponse {
   stat: WorkspaceFileEntry;
 }
 
+export interface WorkspaceFileShareResponse {
+  id: string;
+  path: string;
+  url: string;
+  createdAt: string;
+}
+
 export function useWorkspaceFiles(dir: string) {
   return useQuery({
     queryKey: ["workspace-files", dir],
@@ -71,6 +78,26 @@ export function useDeleteWorkspaceFile() {
       qc.invalidateQueries({ queryKey: ["workspace-files"] });
       qc.invalidateQueries({ queryKey: ["workspace-file"] });
     },
+  });
+}
+
+export function useShareWorkspaceFile() {
+  return useMutation({
+    mutationFn: (path: string) =>
+      api.post<WorkspaceFileShareResponse>("/workspace/file/share", { path }),
+  });
+}
+
+export function revokeWorkspaceFileShare(input: {
+  id?: string;
+  path?: string;
+}) {
+  return api.delete<{ ok: true }>("/workspace/file/share", input);
+}
+
+export function useStopSharingWorkspaceFile() {
+  return useMutation({
+    mutationFn: (path: string) => revokeWorkspaceFileShare({ path }),
   });
 }
 

@@ -28,6 +28,12 @@ interface GlobResponse {
   truncated: boolean;
 }
 
+export interface WorkspaceFileShareResponse {
+  id: string;
+  path: string;
+  url: string;
+  createdAt: string;
+}
 
 function invalidateForPath(qc: QueryClient, path: string): void {
   qc.invalidateQueries({ queryKey: ["workspace-files", dirOf(path)] });
@@ -64,8 +70,25 @@ export function useDeleteWorkspaceFile() {
   });
 }
 
+export function useShareWorkspaceFile() {
+  return useMutation({
+    mutationFn: (path: string) =>
+      api.post<WorkspaceFileShareResponse>("/workspace/file/share", { path }),
+  });
+}
 
+export function revokeWorkspaceFileShare(input: {
+  id?: string;
+  path?: string;
+}) {
+  return api.delete<{ ok: true }>("/workspace/file/share", input);
+}
 
+export function useStopSharingWorkspaceFile() {
+  return useMutation({
+    mutationFn: (path: string) => revokeWorkspaceFileShare({ path }),
+  });
+}
 
 export function useUploadWorkspaceFiles() {
   const qc = useQueryClient();
