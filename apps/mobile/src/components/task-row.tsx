@@ -1127,6 +1127,12 @@ export function TaskRow({
                 </Text>
               </View>
             )}
+            {projectScope && (
+              <TaskProjectScopeChip
+                projectName={projectScope.projectName}
+                sectionTitle={projectScope.sectionTitle}
+              />
+            )}
             {contexts.map((c) => (
               <View key={c} className="flex-row items-center gap-1">
                 <UiIcon
@@ -1183,12 +1189,6 @@ export function TaskRow({
                   {t(ENERGY_DISPLAY[energy].labelKey)}
                 </Text>
               </View>
-            )}
-            {projectScope && (
-              <TaskProjectScopeChip
-                projectName={projectScope.projectName}
-                sectionTitle={projectScope.sectionTitle}
-              />
             )}
             {assignee && (
               <View className="flex-row items-center gap-1">

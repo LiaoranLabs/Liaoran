@@ -581,6 +581,12 @@ export function TaskMetaRows({
 
     const setChipNodes: ChipNode[] = [
       ...(dueDate != null ? [{ key: "due", element: dueChipNode }] : []),
+      ...(projectId != null
+        ? [{ key: "project", element: projectChipNode }]
+        : []),
+      ...(projectId != null && sectionId != null
+        ? [{ key: "section", element: sectionChipNode }]
+        : []),
       ...selectedContextChipNodes,
       ...selectedLabelChipNodes,
       ...(priority != null
@@ -588,12 +594,6 @@ export function TaskMetaRows({
         : []),
       ...(energyLevel != null
         ? [{ key: "energy", element: energyChipNode }]
-        : []),
-      ...(projectId != null
-        ? [{ key: "project", element: projectChipNode }]
-        : []),
-      ...(projectId != null && sectionId != null
-        ? [{ key: "section", element: sectionChipNode }]
         : []),
       ...(showAssignee && assigneeId != null
         ? [{ key: "assignee", element: assigneeChipNode }]
