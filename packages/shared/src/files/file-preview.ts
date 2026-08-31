@@ -12,6 +12,15 @@ export const IMAGE_EXT_MIME: Readonly<Record<string, string>> = {
   heif: "image/heif",
 };
 
+export const INLINE_MEDIA_EXT_MIME: Readonly<Record<string, string>> = {
+  ...IMAGE_EXT_MIME,
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  m4v: "video/x-m4v",
+};
+
 const COMMON_IMAGE_EXTS = new Set(Object.keys(IMAGE_EXT_MIME));
 
 const TEXT_EXTS = new Set([

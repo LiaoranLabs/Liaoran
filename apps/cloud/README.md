@@ -6,7 +6,8 @@ Cloudflare Workers app — Hono routes + Better-Auth + Durable Objects. Hosts th
 
 ```bash
 cp apps/cloud/.dev.vars.example apps/cloud/.dev.vars
-# fill in BETTER_AUTH_SECRET (openssl rand -hex 32) and any GitHub OAuth ids
+# fill in BETTER_AUTH_SECRET and WORKSPACE_SHARE_SIGNING_KEY
+# (generate each independently with: openssl rand -hex 32)
 pnpm --dir apps/cloud db:migrate:control:local   # applies control migrations to an empty D1
 pnpm dev                                          # wrangler dev + vite
 ```
@@ -36,6 +37,7 @@ Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store
 | Var                    | Required          | Where it's set              | Notes                                                                                            |
 | ---------------------- | ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
 | `BETTER_AUTH_SECRET`   | yes               | secret                      | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies.                             |
+| `WORKSPACE_SHARE_SIGNING_KEY` | yes | secret | Dedicated random 32+ byte key (`openssl rand -hex 32`) used to derive stable workspace share URLs. Do not reuse `BETTER_AUTH_SECRET`. |
 | `BETTER_AUTH_URL`      | recommended       | secret                      | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees.       |
 | `BETTER_AUTH_COOKIE_DOMAIN` | optional     | secret / dashboard var      | Root cookie domain override for cross-subdomain sessions. `liaoran.com` is inferred in production. |
 | `BETTER_AUTH_TRUSTED_ORIGINS` | when extra static frontends use a different origin | secret / dashboard var | Comma-separated frontend origins trusted by Better-Auth and CORS. `https://m.liaoran.com` is built in. |
@@ -71,6 +73,17 @@ Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store
 | `REVENUECAT_API_BASE_URL` | optional RevenueCat test override | `.dev.vars` | Defaults to `https://api.revenuecat.com/v1`; tests use this to stub RevenueCat. |
 
 In dev, secrets and local-only overrides come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`), while non-secret defaults can stay in `wrangler.jsonc` `vars`. In prod, set secret rows via `wrangler secret put` and keep non-secret vars in `wrangler.jsonc` or the Cloudflare dashboard.
+
+Workspace share URLs use `WORKSPACE_SHARE_SIGNING_KEY` independently from
+authentication. Set it before deploying with
+`pnpm --dir apps/cloud exec wrangler secret put WORKSPACE_SHARE_SIGNING_KEY`.
+Rotating it deliberately invalidates existing workspace share URLs.
+
+Treat workspace share URLs as bearer credentials. The secret is part of the
+request path, and Cloudflare invocation logs include fetch request URLs. Limit
+log access and retention for this Worker; deployments that do not need request
+URL logs can set `observability.logs.invocation_logs` to `false` (or isolate the
+public share route in a Worker with that setting).
 
 ### `AI_PROVIDER` — server-enforced AI runtime
 
@@ -339,6 +352,7 @@ control-plane links are lost.
 ```bash
 # push every secret (one-time, then again whenever a value changes)
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_SECRET
+pnpm --dir apps/cloud exec wrangler secret put WORKSPACE_SHARE_SIGNING_KEY
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_URL
 # Optional: only needed when an extra deployed static frontend uses a different
 # origin from the API Worker. https://m.liaoran.com is already trusted.

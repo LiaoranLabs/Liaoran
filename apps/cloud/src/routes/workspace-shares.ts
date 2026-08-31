@@ -1,24 +1,35 @@
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
-import { attachmentDispositionFor } from "../lib/content-disposition";
 import {
   parseByteRange,
   workspaceStreamForHandle,
 } from "../lib/workspace-file-stream";
+import { hardenWorkspaceShareHtml } from "../lib/workspace-share-html";
+import { workspaceSharePreviewHeaders } from "../lib/workspace-share-preview";
 import { log } from "../lib/log";
-
-const LOCATOR_PATTERN = /^[0-9a-f]{64}$/i;
-const SHARE_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SHARE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+import {
+  requireWorkspaceFileShareSigningKey,
+  sameWorkspaceFileVersion,
+  verifyWorkspaceFileShareSecret,
+} from "../services/workspace-file-share";
 
 export const workspaceSharesRouter = new Hono<{ Bindings: Env }>();
 
-function sharedHeaders(): Record<string, string> {
+const PASSIVE_SHARE_CSP = "frame-ancestors 'none'";
+const HTML_PREVIEW_CSP =
+  "sandbox; default-src 'none'; script-src 'none'; object-src 'none'; " +
+  "frame-src 'none'; connect-src 'none'; " +
+  "style-src 'unsafe-inline'; img-src data:; font-src data:; " +
+  "media-src data:; base-uri 'none'; form-action 'none'; " +
+  "frame-ancestors 'none'";
+
+function sharedHeaders(htmlPreview = false): Record<string, string> {
   return {
     "Cache-Control": "private, no-store",
     "Cloudflare-CDN-Cache-Control": "no-store",
-    "Content-Security-Policy": "sandbox; default-src 'none'",
+    "Content-Security-Policy": htmlPreview
+      ? HTML_PREVIEW_CSP
+      : PASSIVE_SHARE_CSP,
     "Cross-Origin-Resource-Policy": "cross-origin",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
@@ -43,10 +54,13 @@ function sameFile(
     updatedAt: number;
   },
 ): boolean {
-  return (
-    handle.size === grant.fileSize &&
-    handle.updatedAt === grant.fileUpdatedAt &&
-    handle.revision === grant.fileRevision
+  return sameWorkspaceFileVersion(
+    {
+      size: grant.fileSize,
+      updatedAt: grant.fileUpdatedAt,
+      revision: grant.fileRevision,
+    },
+    handle,
   );
 }
 
@@ -57,15 +71,20 @@ workspaceSharesRouter.on(
     const locator = c.req.param("locator");
     const shareId = c.req.param("shareId");
     const secret = c.req.param("secret");
-    if (
-      !LOCATOR_PATTERN.test(locator) ||
-      !SHARE_ID_PATTERN.test(shareId) ||
-      !SHARE_SECRET_PATTERN.test(secret)
-    ) {
-      return notFound();
-    }
 
     try {
+      const signingKey = requireWorkspaceFileShareSigningKey(c.env);
+      if (
+        !(await verifyWorkspaceFileShareSecret(
+          signingKey,
+          locator,
+          shareId,
+          secret,
+        ))
+      ) {
+        return notFound();
+      }
+
       let id: DurableObjectId;
       try {
         id = c.env.UserData.idFromString(locator);
@@ -88,10 +107,14 @@ workspaceSharesRouter.on(
         .catch(() => null);
       if (!handle || !sameFile(grant, handle)) return notFound();
 
-      const etag = `"v1-${handle.revision}"`;
+      const etag = `"workspace-share-${handle.revision}"`;
+      const { headers: previewHeaders, html: htmlPreview } =
+        workspaceSharePreviewHeaders(grant.path, handle.mimeType, handle.size);
       const ifRange = c.req.header("If-Range");
       const range = parseByteRange(
-        ifRange && ifRange !== etag ? null : c.req.header("Range"),
+        htmlPreview || (ifRange && ifRange !== etag)
+          ? null
+          : c.req.header("Range"),
         handle.size,
       );
       if (range === "unsatisfiable") {
@@ -104,13 +127,15 @@ workspaceSharesRouter.on(
         });
       }
 
-      const filename = grant.path.split("/").pop() || "file";
       const headers = {
-        ...sharedHeaders(),
-        "Accept-Ranges": "bytes",
-        "Content-Disposition": attachmentDispositionFor(filename),
-        "Content-Length": String(range ? range.length : handle.size),
-        "Content-Type": "application/octet-stream",
+        ...sharedHeaders(htmlPreview),
+        "Accept-Ranges": htmlPreview ? "none" : "bytes",
+        ...(htmlPreview
+          ? {}
+          : {
+              "Content-Length": String(range ? range.length : handle.size),
+            }),
+        ...previewHeaders,
         ETag: etag,
         ...(range
           ? {
@@ -120,18 +145,19 @@ workspaceSharesRouter.on(
             }
           : {}),
       };
-      if (c.req.method === "HEAD") {
+      const stillValid = async (): Promise<boolean> => {
         const [currentGrant, currentHandle] = await Promise.all([
           userData.resolveWorkspaceFileShare({ id: shareId, secret }),
           workspace.shareableFileHandle(grant.path).catch(() => null),
         ]);
-        if (
-          !currentGrant ||
-          !currentHandle ||
-          !sameFile(currentGrant, currentHandle)
-        ) {
-          return notFound();
-        }
+        return Boolean(
+          currentGrant &&
+            currentHandle &&
+            sameFile(currentGrant, currentHandle),
+        );
+      };
+      if (c.req.method === "HEAD") {
+        if (!(await stillValid())) return notFound();
         return new Response(null, { status: range ? 206 : 200, headers });
       }
 
@@ -143,22 +169,15 @@ workspaceSharesRouter.on(
         range ?? undefined,
       );
       if (!stream) return notFound();
-      const [currentGrant, currentHandle] = await Promise.all([
-        userData.resolveWorkspaceFileShare({ id: shareId, secret }),
-        workspace.shareableFileHandle(grant.path).catch(() => null),
-      ]);
-      if (
-        !currentGrant ||
-        !currentHandle ||
-        !sameFile(currentGrant, currentHandle)
-      ) {
+      if (!(await stillValid())) {
         await stream.cancel().catch(() => undefined);
         return notFound();
       }
-      return new Response(stream, {
+      const response = new Response(stream, {
         status: range ? 206 : 200,
         headers,
       });
+      return htmlPreview ? hardenWorkspaceShareHtml(response) : response;
     } catch (error) {
       log.warn("workspace-share", "shared file request failed", {
         error: error instanceof Error ? error.message : String(error),

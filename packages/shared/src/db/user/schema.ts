@@ -348,6 +348,9 @@ export const workspaceFileShares = sqliteTable(
   },
   (table) => [
     index("workspace_file_shares_path_idx").on(table.path, table.revokedAt),
+    uniqueIndex("workspace_file_shares_one_active_path_idx")
+      .on(table.ownerUserId, table.path)
+      .where(sql`${table.revokedAt} IS NULL`),
   ],
 );
 

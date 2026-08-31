@@ -137,6 +137,78 @@ describe("UserData init", () => {
     ).toEqual([[JSON.stringify({ status: "complete" })]]);
   });
 
+  it("applies the complete workspace share schema in migration 0001", async () => {
+    const userId = crypto.randomUUID();
+    const stub = env.UserData.get(env.UserData.idFromName(userId));
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      const sql = state.storage.sql;
+      sql.exec(`
+        CREATE TABLE _migrations (
+          id TEXT PRIMARY KEY,
+          applied_at INTEGER NOT NULL
+        );
+        CREATE TABLE sync_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+      `);
+      sql.exec(
+        "INSERT INTO _migrations (id, applied_at) VALUES (?, ?)",
+        "0000_init",
+        Date.now(),
+      );
+
+      ensureUserSqlInitialized(sql);
+      ensureUserSqlInitialized(sql);
+
+      expect(
+        [
+          ...sql.exec<{ id: string }>(
+            "SELECT id FROM _migrations WHERE id = ?",
+            "0001_workspace_file_shares",
+          ),
+        ],
+      ).toHaveLength(1);
+      for (const index of [
+        "workspace_file_shares_path_idx",
+        "workspace_file_shares_one_active_path_idx",
+      ]) {
+        expect(
+          [
+            ...sql.exec<{ name: string }>(
+              `SELECT name FROM sqlite_master
+               WHERE type = 'index' AND name = ?`,
+              index,
+            ),
+          ],
+        ).toHaveLength(1);
+      }
+      const revision = crypto.randomUUID();
+      const insertShare = (id: string, revokedAt: string | null) =>
+        sql.exec(
+          `INSERT INTO workspace_file_shares
+            (id, owner_user_id, path, file_size, file_updated_at, file_revision,
+             token_hash, created_at, revoked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id,
+          userId,
+          "/duplicate.txt",
+          1,
+          1,
+          revision,
+          "signed-token-verifier",
+          new Date().toISOString(),
+          revokedAt,
+        );
+      insertShare(crypto.randomUUID(), null);
+      expect(() => insertShare(crypto.randomUUID(), null)).toThrow(/UNIQUE/i);
+      expect(() =>
+        insertShare(crypto.randomUUID(), new Date().toISOString()),
+      ).not.toThrow();
+    });
+  });
+
   it("rejects an existing pre-init schema instead of upgrading it", async () => {
     const userId = crypto.randomUUID();
     const stub = env.UserData.get(env.UserData.idFromName(userId));

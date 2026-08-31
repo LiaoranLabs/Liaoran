@@ -47,6 +47,7 @@ function loadUseWs({ gate, resolveWsAuthDecision }) {
   const sockets = [];
   const timers = [];
   const reconciles = [];
+  const invalidations = [];
   let cleanup = () => undefined;
 
   class FakeWebSocket {
@@ -100,10 +101,22 @@ function loadUseWs({ gate, resolveWsAuthDecision }) {
           };
         }
         if (request === "../query-client") {
-          return { queryClient: { invalidateQueries: () => undefined } };
+          return {
+            queryClient: {
+              invalidateQueries: ({ queryKey }) => {
+                invalidations.push(queryKey);
+              },
+            },
+          };
         }
         if (request === "./env") {
           return { CLOUD_URL: "https://liaoran.test" };
+        }
+        if (request === "./use-workspace-files") {
+          return {
+            workspaceFileShareKeyPrefix: ["workspace-file-share"],
+            workspaceFileShareKey: (path) => ["workspace-file-share", path],
+          };
         }
         if (request === "./ws-auth") return { resolveWsAuthDecision };
         return require(request);
@@ -112,8 +125,52 @@ function loadUseWs({ gate, resolveWsAuthDecision }) {
     { filename: "use-ws.ts" },
   );
 
-  return { ...mod.exports, cleanup: () => cleanup(), reconciles, sockets, timers };
+  return {
+    ...mod.exports,
+    cleanup: () => cleanup(),
+    invalidations,
+    reconciles,
+    sockets,
+    timers,
+  };
 }
+
+test("workspace events refresh mobile share status queries", async () => {
+  const gate = loadRequestGate();
+  const realtime = loadUseWs({
+    gate,
+    resolveWsAuthDecision: async () => ({ type: "connect", token: "token-A" }),
+  });
+  realtime.useWsConnection();
+  await flush();
+
+  const socket = realtime.sockets[0];
+  socket.onmessage({
+    data: JSON.stringify({
+      type: "workspace.files-changed",
+      path: "/report.txt",
+      changeType: "update",
+      entryType: "file",
+    }),
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(realtime.invalidations)), [
+    ["workspace-files"],
+    ["workspace-file"],
+    ["workspace-file-share", "/report.txt"],
+  ]);
+
+  realtime.invalidations.length = 0;
+  socket.onmessage({
+    data: JSON.stringify({
+      type: "workspace.file-share-changed",
+      path: "/report.txt",
+    }),
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(realtime.invalidations)), [
+    ["workspace-file-share", "/report.txt"],
+  ]);
+  realtime.cleanup();
+});
 
 test("auth pause closes A socket, ignores queued A events, and reconnects B only on resume", async () => {
   const gate = loadRequestGate();

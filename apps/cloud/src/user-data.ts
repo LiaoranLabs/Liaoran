@@ -61,11 +61,17 @@ import {
 } from "./sync/user-data";
 import {
   createWorkspaceFileShare,
+  getWorkspaceFileShare,
+  listWorkspaceFileShares,
+  requireWorkspaceFileShareSigningKey,
   resolveWorkspaceFileShare,
   revokeWorkspaceFileShare,
   revokeWorkspaceFileShares,
   type CreateWorkspaceFileShareInput,
+  type CreateWorkspaceFileShareResult,
   type CreatedWorkspaceFileShare,
+  type ListWorkspaceFileSharesInput,
+  type ListWorkspaceFileSharesResult,
   type ResolveWorkspaceFileShareInput,
   type ResolvedWorkspaceFileShare,
 } from "./services/workspace-file-share";
@@ -422,21 +428,61 @@ export class UserData extends DurableObject<Env> {
     });
   }
 
-  async createWorkspaceFileShare(
-    input: CreateWorkspaceFileShareInput,
-  ): Promise<CreatedWorkspaceFileShare> {
-    this.ensureDataSql();
-    if (!this.ctx.id.equals(this.env.UserData.idFromName(input.ownerUserId))) {
+  private assertWorkspaceFileShareOwner(ownerUserId: string): void {
+    if (!this.ctx.id.equals(this.env.UserData.idFromName(ownerUserId))) {
       throw new Error("Invalid workspace file share owner");
     }
-    return createWorkspaceFileShare(this.ctx.storage.sql, input);
+  }
+
+  async createWorkspaceFileShare(
+    input: CreateWorkspaceFileShareInput,
+  ): Promise<CreateWorkspaceFileShareResult> {
+    this.ensureDataSql();
+    this.assertWorkspaceFileShareOwner(input.ownerUserId);
+    return createWorkspaceFileShare(
+      this.ctx.storage.sql,
+      requireWorkspaceFileShareSigningKey(this.env),
+      this.ctx.id.toString(),
+      input,
+    );
+  }
+
+  async getWorkspaceFileShare(
+    input: CreateWorkspaceFileShareInput,
+  ): Promise<CreatedWorkspaceFileShare | null> {
+    this.ensureDataSql();
+    this.assertWorkspaceFileShareOwner(input.ownerUserId);
+    return getWorkspaceFileShare(
+      this.ctx.storage.sql,
+      requireWorkspaceFileShareSigningKey(this.env),
+      this.ctx.id.toString(),
+      input,
+    );
+  }
+
+  async listWorkspaceFileShares(
+    input: ListWorkspaceFileSharesInput,
+  ): Promise<ListWorkspaceFileSharesResult> {
+    this.ensureDataSql();
+    this.assertWorkspaceFileShareOwner(input.ownerUserId);
+    return listWorkspaceFileShares(
+      this.ctx.storage.sql,
+      requireWorkspaceFileShareSigningKey(this.env),
+      this.ctx.id.toString(),
+      input,
+    );
   }
 
   async resolveWorkspaceFileShare(
     input: ResolveWorkspaceFileShareInput,
   ): Promise<ResolvedWorkspaceFileShare | null> {
     this.ensureDataSql();
-    const share = await resolveWorkspaceFileShare(this.ctx.storage.sql, input);
+    const share = await resolveWorkspaceFileShare(
+      this.ctx.storage.sql,
+      requireWorkspaceFileShareSigningKey(this.env),
+      this.ctx.id.toString(),
+      input,
+    );
     if (
       !share ||
       !this.ctx.id.equals(this.env.UserData.idFromName(share.ownerUserId))
@@ -451,9 +497,7 @@ export class UserData extends DurableObject<Env> {
     id: string;
   }): Promise<void> {
     this.ensureDataSql();
-    if (!this.ctx.id.equals(this.env.UserData.idFromName(input.ownerUserId))) {
-      throw new Error("Invalid workspace file share owner");
-    }
+    this.assertWorkspaceFileShareOwner(input.ownerUserId);
     revokeWorkspaceFileShare(
       this.ctx.storage.sql,
       input.ownerUserId,

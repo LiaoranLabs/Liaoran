@@ -8,6 +8,10 @@ import {
 import { offlineRuntime } from "../offline/runtime";
 import { queryClient } from "../query-client";
 import { CLOUD_URL } from "./env";
+import {
+  workspaceFileShareKey,
+  workspaceFileShareKeyPrefix,
+} from "./use-workspace-files";
 import { resolveWsAuthDecision } from "./ws-auth";
 
 
@@ -43,6 +47,19 @@ function handleMessage(msg: WsServerMessage) {
   if (msg.type === "workspace.files-changed") {
     queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
     queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
+    queryClient.invalidateQueries({
+      queryKey:
+        msg.entryType === "directory"
+          ? workspaceFileShareKeyPrefix
+          : workspaceFileShareKey(msg.path),
+    });
+  }
+  if (msg.type === "workspace.file-share-changed") {
+    queryClient.invalidateQueries({
+      queryKey: msg.path
+        ? workspaceFileShareKey(msg.path)
+        : workspaceFileShareKeyPrefix,
+    });
   }
 }
 

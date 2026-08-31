@@ -11,6 +11,11 @@ IS_DEV=1
 # Random 32+ byte hex string. Generate with: openssl rand -hex 32
 BETTER_AUTH_SECRET=
 
+# Dedicated HMAC key for stable, recoverable workspace share links.
+# Do not reuse BETTER_AUTH_SECRET in production. Generate with:
+# openssl rand -hex 32
+WORKSPACE_SHARE_SIGNING_KEY=
+
 # Origin Better-Auth uses to mint cookies and OAuth callback URLs.
 # In dev, point at the wrangler dev port. In prod this comes from
 # the deployed worker URL (or omit and let Better-Auth derive it).

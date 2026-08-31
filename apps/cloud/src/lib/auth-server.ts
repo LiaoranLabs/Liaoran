@@ -1,3 +1,4 @@
+import { base64UrlEncodeBytes, base64UrlEncodeJson } from "./base64url";
 import { INTERNAL_AUTH_EMAIL_DOMAIN } from "@liaoran/shared";
 import { getPreferredLocale } from "@liaoran/shared/locales";
 import { betterAuth } from "better-auth";
@@ -245,19 +246,6 @@ export function isSocialAuthProviderConfigured(
   return provider.isConfigured?.(env) ?? hasStaticClientCredentials(env, provider);
 }
 
-function base64UrlEncodeBytes(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlEncodeJson(value: unknown): string {
-  return base64UrlEncodeBytes(
-    new TextEncoder().encode(JSON.stringify(value)),
-  );
-}
 
 function pemToPkcs8(pem: string): ArrayBuffer {
   const normalized = pem.trim().replace(/^"|"$/g, "").replace(/\\n/g, "\n");

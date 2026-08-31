@@ -1,3 +1,10 @@
+import {
+  base64UrlDecodeBytes,
+  base64UrlDecodeJson,
+  base64UrlEncodeBytes,
+  base64UrlEncodeJson,
+} from "./base64url";
+import { importHmacSha256Key } from "./hmac-key";
 import { generateCookie } from "hono/cookie";
 
 const ACCESS_TOKEN_ALG = "HS256";
@@ -11,7 +18,6 @@ export const ACCESS_TOKEN_TTL_SECONDS = 10 * 60;
 
 
 const utf8Encoder = new TextEncoder();
-const utf8Decoder = new TextDecoder();
 
 type AccessTokenEnv = Pick<Env, "BETTER_AUTH_SECRET">;
 type AccessTokenCookieEnv = { IS_DEV?: string };
@@ -113,56 +119,11 @@ export function createClearAccessTokenCookie(
   });
 }
 
-function base64UrlEncodeBytes(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlEncodeJson(value: unknown): string {
-  return base64UrlEncodeBytes(utf8Encoder.encode(JSON.stringify(value)));
-}
-
-function base64UrlDecodeBytes(value: string): Uint8Array {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized.padEnd(
-    normalized.length + ((4 - (normalized.length % 4)) % 4),
-    "=",
-  );
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function base64UrlDecodeJson(value: string): unknown {
-  const bytes = base64UrlDecodeBytes(value);
-  return JSON.parse(utf8Decoder.decode(bytes));
-}
 
 
-
-
-const signingKeyCache = new Map<string, Promise<CryptoKey>>();
 
 function getSigningKey(env: AccessTokenEnv): Promise<CryptoKey> {
-  const secret = env.BETTER_AUTH_SECRET;
-  let key = signingKeyCache.get(secret);
-  if (!key) {
-    key = crypto.subtle.importKey(
-      "raw",
-      utf8Encoder.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign", "verify"],
-    );
-    signingKeyCache.set(secret, key);
-  }
-  return key;
+  return importHmacSha256Key(env.BETTER_AUTH_SECRET);
 }
 
 async function signUnsignedToken(env: AccessTokenEnv, unsigned: string) {

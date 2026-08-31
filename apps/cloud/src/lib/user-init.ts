@@ -26,6 +26,11 @@ const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
       sql.exec(
         "CREATE INDEX IF NOT EXISTS workspace_file_shares_path_idx ON workspace_file_shares (path, revoked_at)",
       );
+      sql.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS workspace_file_shares_one_active_path_idx
+         ON workspace_file_shares (owner_user_id, path)
+         WHERE revoked_at IS NULL`,
+      );
     },
   },
 ];
@@ -47,7 +52,6 @@ function hasMigration(sql: SqlStorage, id: string): boolean {
       .length > 0
   );
 }
-
 
 export async function ensureUserDbInitialized(
   userData: UserDataManager,

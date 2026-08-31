@@ -21,8 +21,18 @@ import {
   parseByteRange,
   workspaceStreamForHandle,
 } from "../lib/workspace-file-stream";
-import { withAuthedUserDb } from "../lib/with-auth";
+import { broadcastToUser } from "../lib/broadcast";
+import { base64UrlDecodeJson, base64UrlEncodeJson } from "../lib/base64url";
+import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
+import {
+  DEFAULT_WORKSPACE_FILE_SHARE_LIST_LIMIT,
+  MAX_WORKSPACE_FILE_SHARE_LIST_LIMIT,
+  isWorkspaceFileShareListCursor,
+  sameWorkspaceFileVersion,
+  workspaceSharePath,
+  type WorkspaceFileShareListCursor,
+} from "../services/workspace-file-share";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
 
@@ -135,63 +145,200 @@ workspaceRouter.get("/file/bytes", (c) =>
   }),
 );
 
-workspaceRouter.post("/file/share", (c) =>
-  withAuthedUserDb(c, async (user) => {
-    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
-    if (typeof body.path !== "string" || !assertAbsolute(body.path)) {
-      return c.json({ error: "path must be an absolute path" }, 400);
-    }
-    if (body.path.includes("\0")) {
-      return c.json({ error: "invalid path" }, 400);
-    }
-    const path = normalizeWorkspacePath(body.path);
-    if (path === "/") return c.json({ error: "file required" }, 400);
+async function resolveShareTarget(
+  c: Context<{ Bindings: Env }>,
+  userId: string,
+  rawPath: unknown,
+) {
+  const fail = (error: Response) => ({ ok: false as const, error });
+  if (typeof rawPath !== "string" || !assertAbsolute(rawPath)) {
+    return fail(c.json({ error: "path must be an absolute path" }, 400));
+  }
+  if (rawPath.includes("\0")) {
+    return fail(c.json({ error: "invalid path" }, 400));
+  }
+  const path = normalizeWorkspacePath(rawPath);
+  if (path === "/") return fail(c.json({ error: "file required" }, 400));
 
-    const workspace = await getAgentByName(c.env.UserWorkspace, user.id);
-    const handle = await workspace.shareableFileHandle(path).catch(() => null);
-    if (!handle) return c.json({ error: "Not found" }, 404);
+  const workspace = await getAgentByName(c.env.UserWorkspace, userId);
+  const handle = await workspace.shareableFileHandle(path).catch(() => null);
+  if (!handle) return fail(c.json({ error: "Not found" }, 404));
 
-    const userDataId = c.env.UserData.idFromName(user.id);
-    const userData = c.env.UserData.get(userDataId);
-    const share = await userData.createWorkspaceFileShare({
-      ownerUserId: user.id,
+  const userDataId = c.env.UserData.idFromName(userId);
+  return {
+    ok: true as const,
+    path,
+    workspace,
+    handle,
+    userDataId,
+    userData: c.env.UserData.get(userDataId),
+    shareInput: {
+      ownerUserId: userId,
       path,
       fileSize: handle.size,
       fileUpdatedAt: handle.updatedAt,
       fileRevision: handle.revision,
-    });
+    },
+  };
+}
+
+function shareDto(
+  userDataId: DurableObjectId,
+  share: { id: string; secret: string; createdAt: string },
+  reqUrl: string,
+): { id: string; url: string; createdAt: string } {
+  return {
+    id: share.id,
+    url: new URL(
+      workspaceSharePath(userDataId.toString(), share.id, share.secret),
+      reqUrl,
+    ).toString(),
+    createdAt: share.createdAt,
+  };
+}
+
+function noStoreHeaders(c: Context<{ Bindings: Env }>): void {
+  c.header("Cache-Control", "private, no-store");
+  c.header("Cloudflare-CDN-Cache-Control", "no-store");
+}
+
+const SHARE_LIST_CURSOR_MAX_LENGTH = 256;
+
+function encodeShareListCursor(cursor: WorkspaceFileShareListCursor): string {
+  return base64UrlEncodeJson(cursor);
+}
+
+function decodeShareListCursor(
+  value: string,
+): WorkspaceFileShareListCursor | null {
+  if (value.length === 0 || value.length > SHARE_LIST_CURSOR_MAX_LENGTH) {
+    return null;
+  }
+  try {
+    const parsed = base64UrlDecodeJson(value);
+    return isWorkspaceFileShareListCursor(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseShareListLimit(value: string | undefined): number | null {
+  if (value === undefined) return DEFAULT_WORKSPACE_FILE_SHARE_LIST_LIMIT;
+  if (!/^\d+$/.test(value)) return null;
+  const limit = Number(value);
+  return Number.isSafeInteger(limit) &&
+    limit >= 1 &&
+    limit <= MAX_WORKSPACE_FILE_SHARE_LIST_LIMIT
+    ? limit
+    : null;
+}
+
+workspaceRouter.post("/file/share", (c) =>
+  withAuthedUser(c, async (user) => {
+    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
+    const target = await resolveShareTarget(c, user.id, body.path);
+    if (!target.ok) return target.error;
+    const { path, workspace, handle, userDataId, userData, shareInput } =
+      target;
+
+    let shareResult = await userData.createWorkspaceFileShare(shareInput);
+    if ("conflict" in shareResult) {
+      // Re-check before replacing: a stale request must not revoke a grant
+      // that a concurrent request just created for a newer file version.
+      const confirmedHandle = await workspace
+        .shareableFileHandle(path)
+        .catch(() => null);
+      if (
+        !confirmedHandle ||
+        !sameWorkspaceFileVersion(confirmedHandle, handle)
+      ) {
+        return c.json({ error: "File changed while sharing" }, 409);
+      }
+      shareResult = await userData.createWorkspaceFileShare({
+        ...shareInput,
+        replaceActiveShareId: shareResult.activeShareId,
+      });
+      if ("conflict" in shareResult) {
+        return c.json({ error: "Share state changed; retry" }, 409);
+      }
+    }
+    const share = shareResult;
     const currentHandle = await workspace
       .shareableFileHandle(path)
       .catch(() => null);
-    if (
-      !currentHandle ||
-      currentHandle.size !== handle.size ||
-      currentHandle.updatedAt !== handle.updatedAt ||
-      currentHandle.revision !== handle.revision
-    ) {
+    if (!currentHandle || !sameWorkspaceFileVersion(currentHandle, handle)) {
       await userData.revokeWorkspaceFileShare({
         ownerUserId: user.id,
         id: share.id,
       });
       return c.json({ error: "File changed while sharing" }, 409);
     }
-    const url = new URL(
-      `/s/${userDataId.toString()}/${share.id}/${share.secret}`,
-      c.req.url,
-    ).toString();
-    c.header("Cache-Control", "private, no-store");
-    c.header("Cloudflare-CDN-Cache-Control", "no-store");
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserData, user.id, {
+        type: "workspace.file-share-changed",
+        path,
+      }),
+    );
+    noStoreHeaders(c);
+    return c.json({ path, share: shareDto(userDataId, share, c.req.url) });
+  }),
+);
+
+workspaceRouter.get("/file/share", (c) =>
+  withAuthedUser(c, async (user) => {
+    const target = await resolveShareTarget(c, user.id, c.req.query("path"));
+    if (!target.ok) return target.error;
+    const { path, userDataId, userData, shareInput } = target;
+
+    const share = await userData.getWorkspaceFileShare(shareInput);
+    noStoreHeaders(c);
     return c.json({
-      id: share.id,
       path,
-      url,
-      createdAt: share.createdAt,
+      share: share ? shareDto(userDataId, share, c.req.url) : null,
+    });
+  }),
+);
+
+workspaceRouter.get("/file/shares", (c) =>
+  withAuthedUser(c, async (user) => {
+    const limit = parseShareListLimit(c.req.query("limit"));
+    if (limit === null) {
+      return c.json(
+        { error: "limit must be an integer between 1 and 100" },
+        400,
+      );
+    }
+    const rawCursor = c.req.query("cursor");
+    const cursor =
+      rawCursor === undefined ? undefined : decodeShareListCursor(rawCursor);
+    if (rawCursor !== undefined && !cursor) {
+      return c.json({ error: "invalid cursor" }, 400);
+    }
+
+    const userDataId = c.env.UserData.idFromName(user.id);
+    const userData = c.env.UserData.get(userDataId);
+    const page = await userData.listWorkspaceFileShares({
+      ownerUserId: user.id,
+      limit,
+      ...(cursor ? { cursor } : {}),
+    });
+    noStoreHeaders(c);
+    return c.json({
+      shares: page.shares.map((share) => ({
+        id: share.id,
+        path: share.path,
+        fileSize: share.fileSize,
+        createdAt: share.createdAt,
+      })),
+      nextCursor: page.nextCursor
+        ? encodeShareListCursor(page.nextCursor)
+        : null,
     });
   }),
 );
 
 workspaceRouter.delete("/file/share", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedUser(c, async (user) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       id?: unknown;
       path?: unknown;
@@ -202,6 +349,11 @@ workspaceRouter.delete("/file/share", (c) =>
         ownerUserId: user.id,
         id: body.id,
       });
+      c.executionCtx.waitUntil(
+        broadcastToUser(c.env.UserData, user.id, {
+          type: "workspace.file-share-changed",
+        }),
+      );
       return c.json({ ok: true });
     }
     if (typeof body.path !== "string" || !assertAbsolute(body.path)) {
@@ -209,6 +361,12 @@ workspaceRouter.delete("/file/share", (c) =>
     }
     const path = normalizeWorkspacePath(body.path);
     await userData.revokeWorkspaceFileShares({ path });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserData, user.id, {
+        type: "workspace.file-share-changed",
+        path,
+      }),
+    );
     return c.json({ ok: true });
   }),
 );

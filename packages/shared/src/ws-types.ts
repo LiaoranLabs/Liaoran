@@ -39,6 +39,7 @@ export type WsServerMessage =
       changeType: "create" | "update" | "delete";
       entryType: "file" | "directory" | "symlink";
     }
+  | { type: "workspace.file-share-changed"; path?: string }
   | { type: "comment.created"; comment: Comment | CommentWithAuthor }
   | { type: "comment.deleted"; taskId: string; commentId: string }
   | { type: "notification.changed" }

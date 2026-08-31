@@ -1,17 +1,12 @@
 import {
   filePreviewExt,
-  IMAGE_EXT_MIME,
+  INLINE_MEDIA_EXT_MIME,
   normalizeMediaType,
 } from "./file-preview.ts";
 
 const PREVIEW_MIME_BY_EXT: Readonly<Record<string, string>> = {
-  ...IMAGE_EXT_MIME,
+  ...INLINE_MEDIA_EXT_MIME,
   svg: "image/svg+xml",
-  pdf: "application/pdf",
-  mp4: "video/mp4",
-  mov: "video/quicktime",
-  webm: "video/webm",
-  m4v: "video/x-m4v",
   txt: "text/plain; charset=utf-8",
   md: "text/markdown; charset=utf-8",
   json: "application/json; charset=utf-8",

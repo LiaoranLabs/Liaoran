@@ -1,5 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { extractErrorMessage } from "@liaoran/shared";
 import {
   workspaceUploadWirePath,
@@ -31,12 +32,23 @@ interface FileResponse {
   stat: WorkspaceFileEntry;
 }
 
-export interface WorkspaceFileShareResponse {
+export interface WorkspaceFileShare {
   id: string;
-  path: string;
   url: string;
   createdAt: string;
 }
+
+export interface WorkspaceFileShareStatus {
+  path: string;
+  share: WorkspaceFileShare | null;
+}
+
+export const workspaceFileShareKeyPrefix = ["workspace-file-share"] as const;
+
+export const workspaceFileShareKey = (path: string) => [
+  ...workspaceFileShareKeyPrefix,
+  path,
+] as const;
 
 export function useWorkspaceFiles(dir: string) {
   return useQuery({
@@ -77,14 +89,38 @@ export function useDeleteWorkspaceFile() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["workspace-files"] });
       qc.invalidateQueries({ queryKey: ["workspace-file"] });
+      qc.invalidateQueries({ queryKey: workspaceFileShareKeyPrefix });
     },
   });
 }
 
 export function useShareWorkspaceFile() {
+  const qc = useQueryClient();
   return useMutation({
+    gcTime: 0,
     mutationFn: (path: string) =>
-      api.post<WorkspaceFileShareResponse>("/workspace/file/share", { path }),
+      api.post<WorkspaceFileShareStatus>("/workspace/file/share", { path }),
+    onSuccess: (data, path) => {
+      qc.setQueryData<WorkspaceFileShareStatus>(
+        workspaceFileShareKey(path),
+        {
+          path,
+          share: data.share,
+        },
+      );
+    },
+  });
+}
+
+export function useWorkspaceFileShareStatus(path: string | null) {
+  return useQuery({
+    queryKey: workspaceFileShareKey(path ?? ""),
+    queryFn: () =>
+      api.get<WorkspaceFileShareStatus>(
+        `/workspace/file/share?path=${encodeURIComponent(path ?? "")}`,
+      ),
+    enabled: !!path,
+    staleTime: 60_000,
   });
 }
 
@@ -96,8 +132,18 @@ export function revokeWorkspaceFileShare(input: {
 }
 
 export function useStopSharingWorkspaceFile() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (path: string) => revokeWorkspaceFileShare({ path }),
+    onSuccess: (_data, path) => {
+      qc.setQueryData<WorkspaceFileShareStatus>(
+        workspaceFileShareKey(path),
+        {
+          path,
+          share: null,
+        },
+      );
+    },
   });
 }
 
@@ -157,9 +203,12 @@ export function useUploadWorkspaceFiles() {
       }
       return { ok: true, written, skipped, conflict };
     },
-    onSuccess: (_data, vars) => {
+    onSuccess: (data, vars) => {
       qc.invalidateQueries({ queryKey: ["workspace-files", vars.dir] });
       qc.invalidateQueries({ queryKey: ["workspace-skills"] });
+      if (data.written.length > 0) {
+        qc.invalidateQueries({ queryKey: workspaceFileShareKeyPrefix });
+      }
     },
   });
 }

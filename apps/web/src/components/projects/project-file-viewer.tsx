@@ -1,9 +1,12 @@
 import {
+  Check,
   Code2,
+  Copy,
   ExternalLink,
   Eye,
   File as FileIcon,
   Loader2,
+  RefreshCw,
   Share2,
   Trash2,
   Unlink,
@@ -17,11 +20,16 @@ import {
   patchHtmlAnchors,
   type FilePreviewKind,
 } from "@liaoran/shared/files/file-preview";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import type { ProjectFileEntry } from "@/hooks/use-project-files";
+import type { WorkspaceFileShareResponse } from "@/hooks/use-workspace-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { copyToClipboard } from "@/lib/workspace-paths";
 import {
   formatSize,
   iconForFile,
@@ -35,57 +43,145 @@ interface FileResponse {
   stat: ProjectFileEntry;
 }
 
-function FileSharingActions({
+function FileSharingBar({
+  shareQuery,
   onShare,
   onStopSharing,
   sharing,
   stoppingSharing,
 }: {
+  shareQuery?: UseQueryResult<WorkspaceFileShareResponse, unknown>;
   onShare?: () => void;
   onStopSharing?: () => void;
   sharing?: boolean;
   stoppingSharing?: boolean;
 }) {
   const { t } = useI18n();
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
+  const share = shareQuery?.data?.share ?? null;
+  const copied = share !== null && copiedShareId === share.id;
+
+  useEffect(() => {
+    if (copiedShareId === null) return;
+    const timer = setTimeout(() => setCopiedShareId(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copiedShareId]);
+
+  async function handleCopy() {
+    if (!share || !(await copyToClipboard(share.url))) {
+      toast.error(t("workspace.shareFailed"));
+      return;
+    }
+    setCopiedShareId(share.id);
+    toast.success(t("workspace.shareCopied"));
+  }
+
+  if (!onShare) return null;
+
   return (
-    <>
-      {onShare && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={onShare}
-          disabled={sharing || stoppingSharing}
-          aria-label={
-            sharing ? t("workspace.sharePreparing") : t("workspace.share")
-          }
-          title={t("workspace.share")}
-        >
-          {sharing ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+    <div className="shrink-0 border-b border-border bg-muted/20 px-4 py-3">
+      {!share && (
+        <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <Share2 className="h-3.5 w-3.5 text-muted-foreground" />
+            <span>{t("workspace.shareAction")}</span>
+          </div>
+
+          {shareQuery?.isLoading ? (
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {t("common.loading")}
+            </div>
+          ) : shareQuery?.isError && shareQuery.data === undefined ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span>{t("workspace.shareStatus.unavailable")}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => void shareQuery.refetch()}
+                disabled={sharing || stoppingSharing}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t("workspace.shareStatus.retry")}
+              </Button>
+            </div>
           ) : (
-            <Share2 className="h-3.5 w-3.5" />
+            <>
+              <Badge variant="outline" className="text-muted-foreground">
+                {t("workspace.shareStatus.notShared")}
+              </Badge>
+              <Button
+                type="button"
+                size="xs"
+                onClick={onShare}
+                disabled={sharing || stoppingSharing}
+              >
+                {sharing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" />
+                )}
+                {sharing
+                  ? t("workspace.sharePreparing")
+                  : t("workspace.shareCreate")}
+              </Button>
+            </>
           )}
-        </Button>
+        </div>
       )}
-      {onStopSharing && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={onStopSharing}
-          disabled={sharing || stoppingSharing}
-          aria-label={t("workspace.stopSharing")}
-          title={t("workspace.stopSharing")}
-        >
-          {stoppingSharing ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Unlink className="h-3.5 w-3.5" />
-          )}
-        </Button>
+
+      {share && (
+        <>
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
+            <Input
+              aria-label={t("workspace.shareUrl")}
+              className="ph-no-capture h-7 flex-1 font-mono text-xs"
+              onFocus={(event) => event.currentTarget.select()}
+              readOnly
+              spellCheck={false}
+              title={share.url}
+              value={share.url}
+            />
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleCopy()}
+                disabled={stoppingSharing}
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {t("workspace.copyShareLink")}
+              </Button>
+              {onStopSharing && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={onStopSharing}
+                  disabled={sharing || stoppingSharing}
+                >
+                  {stoppingSharing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Unlink className="h-3.5 w-3.5" />
+                  )}
+                  {t("workspace.stopSharing")}
+                </Button>
+              )}
+            </div>
+          </div>
+          <p className="mt-1.5 text-[11px] text-muted-foreground">
+            {t("workspace.shareSecurityHint")}
+          </p>
+        </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -94,6 +190,7 @@ function FileSharingActions({
 
 
 export function FileViewer({
+  shareQuery,
   path,
   query,
   bytesSrc,
@@ -106,6 +203,7 @@ export function FileViewer({
   stoppingSharing,
   oversize,
 }: {
+  shareQuery?: UseQueryResult<WorkspaceFileShareResponse, unknown>;
   path: string;
   query: UseQueryResult<FileResponse, unknown>;
 
@@ -217,12 +315,6 @@ export function FileViewer({
         <span className="shrink-0 text-muted-foreground">
           {formatSize(query.data?.stat.size ?? 0)}
         </span>
-        <FileSharingActions
-          onShare={onShare}
-          onStopSharing={onStopSharing}
-          sharing={sharing}
-          stoppingSharing={stoppingSharing}
-        />
         {onDelete && (
           <Button
             type="button"
@@ -246,6 +338,13 @@ export function FileViewer({
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
+      <FileSharingBar
+        shareQuery={shareQuery}
+        onShare={onShare}
+        onStopSharing={onStopSharing}
+        sharing={sharing}
+        stoppingSharing={stoppingSharing}
+      />
       {query.isLoading ? (
         <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
           <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />

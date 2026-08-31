@@ -244,6 +244,8 @@ CREATE TABLE `workspace_file_shares` (
 --> statement-breakpoint
 CREATE INDEX `workspace_file_shares_path_idx` ON `workspace_file_shares` (`path`,`revoked_at`);
 --> statement-breakpoint
+CREATE UNIQUE INDEX `workspace_file_shares_one_active_path_idx` ON `workspace_file_shares` (`owner_user_id`,`path`) WHERE `revoked_at` IS NULL;
+--> statement-breakpoint
 CREATE TABLE `sync_meta` (
 	`key` text PRIMARY KEY,
 	`value` text NOT NULL

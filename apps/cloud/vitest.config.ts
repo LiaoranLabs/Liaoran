@@ -27,7 +27,12 @@ export default defineConfig({
       miniflare: {
 
 
-        bindings: { IS_DEV: "1", TEST_MIGRATIONS: controlMigrations },
+        bindings: {
+          IS_DEV: "1",
+          TEST_MIGRATIONS: controlMigrations,
+          WORKSPACE_SHARE_SIGNING_KEY:
+            "test-workspace-share-signing-key-at-least-32-chars",
+        },
       },
 
 

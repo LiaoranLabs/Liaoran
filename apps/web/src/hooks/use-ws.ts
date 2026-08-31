@@ -5,6 +5,12 @@ import { toast } from "sonner";
 import { clearAccessSession } from "@/lib/access-session";
 import { resolveWsAuthDecision } from "@/lib/ws-auth";
 import { offlineRuntime } from "@/offline/runtime";
+import {
+  removeWorkspaceFileSharesFromCache,
+  workspaceFileShareKey,
+  workspaceFileShareKeyPrefix,
+  workspaceFileSharesKey,
+} from "./use-workspace-files";
 
 let ws: WebSocket | null = null;
 
@@ -51,12 +57,34 @@ const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
 ];
 
 export function invalidateByType(
-  type: string,
+  msg: WsServerMessage,
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
+  const { type } = msg;
   if (type === "workspace.files-changed") {
     queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
     queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
+    queryClient.invalidateQueries({
+      queryKey:
+        msg.entryType === "directory"
+          ? workspaceFileShareKeyPrefix
+          : workspaceFileShareKey(msg.path),
+    });
+    removeWorkspaceFileSharesFromCache(queryClient, [
+      {
+        path: msg.path,
+        includeDescendants: msg.entryType === "directory",
+      },
+    ]);
+    return;
+  }
+  if (type === "workspace.file-share-changed") {
+    queryClient.invalidateQueries({
+      queryKey: msg.path
+        ? workspaceFileShareKey(msg.path)
+        : workspaceFileShareKeyPrefix,
+    });
+    queryClient.invalidateQueries({ queryKey: workspaceFileSharesKey });
     return;
   }
   if (type === "sandbox.status-changed") {
@@ -97,7 +125,7 @@ function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQ
   for (const sub of subscribers) {
     try { sub(msg); } catch {}
   }
-  invalidateByType(msg.type, queryClient);
+  invalidateByType(msg, queryClient);
 }
 
 export function useWsConnection() {
