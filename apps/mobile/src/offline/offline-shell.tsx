@@ -12,9 +12,6 @@ import { useAgents } from "../lib/use-agents";
 import { useWsConnection } from "../lib/use-ws";
 import { bootOffline, stopOffline } from "./runtime";
 
-
-
-
 export default function OfflineShell() {
   return (
     <OfflineBootLayer>
@@ -25,9 +22,6 @@ export default function OfflineShell() {
     </OfflineBootLayer>
   );
 }
-
-
-
 
 function OfflineBootLayer({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -49,21 +43,14 @@ function OfflineBootLayer({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-
 function RealtimeBridge() {
   useWsConnection();
   return null;
 }
 
 function TaskReminderBridge() {
-
-
-
   const { data: agents } = useAgents();
   useTaskReminderNotificationObserver();
-
-
-
 
   useLocalTaskReminderScheduling(agents);
   return null;
@@ -74,9 +61,6 @@ function PushRegistrationBridge() {
     void registerRemotePushToken()
       .catch(() => undefined)
       .finally(() => {
-
-
-
         void syncLocalTaskReminders().catch(() => undefined);
       });
   }, []);

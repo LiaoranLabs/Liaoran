@@ -20,8 +20,6 @@ interface CreateSectionData {
   orderNum?: number;
 }
 
-
-
 export const useCreateSection = () =>
   useLocalMutation<CreateSectionData, Section>({
     run: async (data) => {
@@ -64,10 +62,6 @@ interface UnarchiveSectionVars {
   sectionId: string;
   projectId: string;
 }
-
-
-
-
 
 export const useUnarchiveSection = () =>
   useLocalMutation<UnarchiveSectionVars>({

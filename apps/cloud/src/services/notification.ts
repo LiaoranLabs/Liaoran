@@ -1,16 +1,10 @@
-
-
 import { and, desc, eq, isNull } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
 
 export type NotificationKind =
-  | "agent_run"
-  | "agent_comment"
-  | "task_assigned"
-  | "mention"
-  | "task_reminder";
+  "agent_run" | "agent_comment" | "task_assigned" | "mention" | "task_reminder";
 
 export interface CreateNotificationParams {
   id?: string;
@@ -104,7 +98,6 @@ export interface CreateTaskReminderNotificationParams {
   triggerAt: string;
 }
 
-
 export async function createTaskReminderNotification(
   db: Db,
   params: CreateTaskReminderNotificationParams,
@@ -136,9 +129,6 @@ export async function createTaskReminderNotification(
     if (updated) return deserialize(updated);
   }
 
-
-
-
   const [created] = await db
     .insert(schema.notifications)
     .values({
@@ -168,7 +158,6 @@ export interface CoalesceAgentCommentNotificationParams {
   taskTitle: string;
   preview: string;
 }
-
 
 export async function coalesceAgentCommentNotification(
   db: Db,

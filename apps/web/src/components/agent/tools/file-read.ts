@@ -48,7 +48,11 @@ function renderLineText(text: string) {
     );
   }
 
-  return createElement("span", { className: "whitespace-pre-wrap break-all" }, text);
+  return createElement(
+    "span",
+    { className: "whitespace-pre-wrap break-all" },
+    text,
+  );
 }
 
 function renderRow(lineNumber: number | string, text: string, key: string) {
@@ -75,9 +79,10 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
   const isWaitingForOutput = content === undefined;
   const isEmptyRange = content === "(requested range is empty)";
   const lines = parseFileReadLines(content ?? "");
-  const rangeLabel = offset !== undefined || limit !== undefined
-    ? `Showing ${lines.length} line${lines.length !== 1 ? "s" : ""}${offset !== undefined ? ` from ${offset}` : ""}`
-    : `${lines.length} line${lines.length !== 1 ? "s" : ""} in file`;
+  const rangeLabel =
+    offset !== undefined || limit !== undefined
+      ? `Showing ${lines.length} line${lines.length !== 1 ? "s" : ""}${offset !== undefined ? ` from ${offset}` : ""}`
+      : `${lines.length} line${lines.length !== 1 ? "s" : ""} in file`;
 
   const header = createElement(
     "div",
@@ -87,7 +92,10 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
     },
     createElement(
       "span",
-      { className: "min-w-0 flex-1 truncate font-mono text-xs text-tool-foreground" },
+      {
+        className:
+          "min-w-0 flex-1 truncate font-mono text-xs text-tool-foreground",
+      },
       filePath,
     ),
     createElement(
@@ -111,16 +119,22 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
       "Requested line range is empty.",
     );
   } else {
-    const rows = lines.length > 0
-      ? lines.map((line, idx) => renderRow(line.lineNumber ?? "", line.text, `${idx}`))
-      : [renderRow(1, "␠ empty file", "empty-file")];
+    const rows =
+      lines.length > 0
+        ? lines.map((line, idx) =>
+            renderRow(line.lineNumber ?? "", line.text, `${idx}`),
+          )
+        : [renderRow(1, "␠ empty file", "empty-file")];
 
     body = createElement(
       "div",
       { className: "overflow-x-auto" },
       createElement(
         "table",
-        { className: "w-full min-w-[420px] border-separate border-spacing-0 font-mono text-xs leading-4" },
+        {
+          className:
+            "w-full min-w-[420px] border-separate border-spacing-0 font-mono text-xs leading-4",
+        },
         createElement("tbody", null, rows),
       ),
     );
@@ -128,7 +142,10 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
 
   return createElement(
     "div",
-    { className: "overflow-hidden rounded-md border border-tool-border bg-tool-surface text-xs" },
+    {
+      className:
+        "overflow-hidden rounded-md border border-tool-border bg-tool-surface text-xs",
+    },
     header,
     body,
   );
@@ -143,11 +160,6 @@ export const renderer: ToolRenderer = {
     if (typeof path !== "string") {
       return null;
     }
-
-
-
-
-
 
     const raw = getResultText(result);
     const env = raw === null ? null : parseToolEnvelope(raw);

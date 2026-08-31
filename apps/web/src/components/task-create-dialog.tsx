@@ -42,7 +42,10 @@ import { useUiStore } from "@/stores/ui";
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
 function lowerKey(names: readonly string[]): string {
-  return [...names].map((n) => n.toLowerCase()).sort().join("\n");
+  return [...names]
+    .map((n) => n.toLowerCase())
+    .sort()
+    .join("\n");
 }
 
 function AttachTaskChip({
@@ -97,7 +100,6 @@ function TaskAssigneeChip({
   );
 }
 
-
 export function TaskCreateDialog() {
   const { t } = useI18n();
   const open = useUiStore((s) => s.quickAddOpen);
@@ -107,8 +109,6 @@ export function TaskCreateDialog() {
 
   const create = useCreateTask();
   const uploadAttachments = useUploadTaskAttachments();
-
-
 
   const { data: parserProjects = [] } = useProjects(true);
   const projects = useMemo(
@@ -135,8 +135,6 @@ export function TaskCreateDialog() {
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
 
-
-
   const [placement, setPlacement] = useState<{
     projectId: string | null;
     sectionId: string | null;
@@ -145,11 +143,8 @@ export function TaskCreateDialog() {
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
 
-
   const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
-
-
 
   const [saving, setSaving] = useState(false);
   const [taskImport, setTaskImport] = useState<{
@@ -191,22 +186,12 @@ export function TaskCreateDialog() {
   const parsedLabelKey = lowerKey(parsed.labelNames);
   const parsedContextKey = lowerKey(parsed.contextNames);
 
-
-
-
-
-
-
   useEffect(() => {
     if (importedRef.current) return;
-    if (
-      parsedProjectKey === null &&
-      lastParsedProjectKeyRef.current === null
-    ) {
+    if (parsedProjectKey === null && lastParsedProjectKeyRef.current === null) {
       return;
     }
     lastParsedProjectKeyRef.current = parsedProjectKey;
-
 
     setPlacement((current) =>
       current.projectId === parsedProjectId
@@ -226,9 +211,7 @@ export function TaskCreateDialog() {
   useEffect(() => {
     if (importedRef.current) return;
     setRecurrence(
-      parsed.recurrence
-        ? { rule: parsed.recurrence, strategy: "fluid" }
-        : null,
+      parsed.recurrence ? { rule: parsed.recurrence, strategy: "fluid" } : null,
     );
   }, [parsed.recurrence]);
 
@@ -241,10 +224,6 @@ export function TaskCreateDialog() {
     if (importedRef.current) return;
     setContexts([...parsed.contextNames]);
   }, [parsedContextKey]);
-
-
-
-
 
   useEffect(() => {
     if (open) {
@@ -278,14 +257,15 @@ export function TaskCreateDialog() {
 
   const submitting = saving || importing;
   const savedTitle = imported ? title.trim() : parsed.title.trim();
-  const importWarnings = imported?.owner === "liaoran"
-    ? unresolvedImportWarnings(
-        imported.warnings,
-        imported.sourceHadSchedule,
-        dueDate,
-        recurrence,
-      )
-    : [];
+  const importWarnings =
+    imported?.owner === "liaoran"
+      ? unresolvedImportWarnings(
+          imported.warnings,
+          imported.sourceHadSchedule,
+          dueDate,
+          recurrence,
+        )
+      : [];
   const canSubmit =
     savedTitle.length > 0 && importWarnings.length === 0 && !submitting;
 
@@ -327,8 +307,6 @@ export function TaskCreateDialog() {
         ...(assigneeId ? { assigneeId } : {}),
       });
 
-
-
       if (attachments.length > 0 && task?.id) {
         try {
           await uploadAttachments.mutateAsync({
@@ -336,7 +314,6 @@ export function TaskCreateDialog() {
             files: attachments,
           });
         } catch (err) {
-
           console.warn("attachment upload failed", err);
           showQuotaAwareErrorToast(
             t,
@@ -524,10 +501,7 @@ export function TaskCreateDialog() {
                   <TaskAssigneeChip
                     assigned={assigneeId != null}
                     disabled={submitting}
-                    name={getAgentDisplayName(
-                      secretary,
-                      t("brand.agentName"),
-                    )}
+                    name={getAgentDisplayName(secretary, t("brand.agentName"))}
                     onToggle={() =>
                       setAssigneeId((current) =>
                         current == null ? secretary.id : null,

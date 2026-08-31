@@ -3,9 +3,21 @@ import { deriveStableEntityId } from "../src/lib/stable-entity-id";
 
 describe("deriveStableEntityId", () => {
   it("is stable for one workflow identity and separates different tool calls", async () => {
-    const first = await deriveStableEntityId("agent-task-create", "run-1", "call-1");
-    const retry = await deriveStableEntityId("agent-task-create", "run-1", "call-1");
-    const sibling = await deriveStableEntityId("agent-task-create", "run-1", "call-2");
+    const first = await deriveStableEntityId(
+      "agent-task-create",
+      "run-1",
+      "call-1",
+    );
+    const retry = await deriveStableEntityId(
+      "agent-task-create",
+      "run-1",
+      "call-1",
+    );
+    const sibling = await deriveStableEntityId(
+      "agent-task-create",
+      "run-1",
+      "call-2",
+    );
 
     expect(retry).toBe(first);
     expect(sibling).not.toBe(first);

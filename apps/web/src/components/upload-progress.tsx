@@ -1,4 +1,3 @@
-
 import { useSyncExternalStore } from "react";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 import {
@@ -35,7 +34,9 @@ export function UploadProgress() {
 
 function UploadRow({ job }: { job: UploadJob }) {
   const pct =
-    job.total > 0 ? Math.min(100, Math.round((job.loaded / job.total) * 100)) : 0;
+    job.total > 0
+      ? Math.min(100, Math.round((job.loaded / job.total) * 100))
+      : 0;
   return (
     <div className="text-xs">
       <div className="flex items-center gap-1.5">

@@ -448,7 +448,9 @@ describe("backoffice user list", () => {
   });
 
   it("lets backoffice set a user's baseline plan for testing", async () => {
-    const { userId } = await provision(`plan-${crypto.randomUUID()}@test.local`);
+    const { userId } = await provision(
+      `plan-${crypto.randomUUID()}@test.local`,
+    );
     const now = new Date("2026-06-28T00:00:00Z");
 
     const response = await setBackofficeUserPlanOverride({
@@ -664,5 +666,4 @@ describe("backoffice user list", () => {
       oldestId,
     );
   });
-
 });

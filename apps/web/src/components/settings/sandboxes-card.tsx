@@ -20,7 +20,6 @@ import {
 } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
 
-
 function SandboxRow({
   entry,
   projectName,
@@ -31,7 +30,6 @@ function SandboxRow({
   const { t } = useI18n();
   const purge = useSandboxPurge();
   const stop = useSandboxStop({ sandboxKey: entry.sandboxKey });
-
 
   const chip = sandboxStatusChip(entry.status, t);
   return (
@@ -73,7 +71,6 @@ function SandboxRow({
         size="sm"
         variant="ghost"
         className="text-destructive"
-
 
         disabled={purge.isPending || entry.status === "running"}
         title={

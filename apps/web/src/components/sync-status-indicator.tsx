@@ -10,7 +10,6 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { offlineRuntime } from "@/offline/runtime";
 
-
 export function SyncStatusIndicator() {
   const { t } = useI18n();
   const status = useSyncStatus(offlineRuntime.status);

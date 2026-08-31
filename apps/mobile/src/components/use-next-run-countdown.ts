@@ -25,7 +25,6 @@ function dueDateTone(due: Date): string {
   }
 }
 
-
 export function useNextRunCountdown(task: Task, enabled: boolean) {
   const { t, locale } = useI18n();
   const [tick, setTick] = useState(0);

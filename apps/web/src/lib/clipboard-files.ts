@@ -24,10 +24,7 @@ function isTextEditingPasteTarget(target: EventTarget | null): boolean {
     if (current.isContentEditable) return true;
 
     const contentEditable = current.getAttribute?.("contenteditable");
-    if (
-      contentEditable === "" ||
-      contentEditable?.toLowerCase() === "true"
-    ) {
+    if (contentEditable === "" || contentEditable?.toLowerCase() === "true") {
       return true;
     }
 

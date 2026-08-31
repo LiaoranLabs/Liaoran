@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ProjectFilterSelection } from "../lib/task-filters";
 
-
-
-
 let current: ProjectFilterSelection = [];
 const listeners = new Set<() => void>();
 
@@ -24,7 +21,6 @@ export function setGlobalProjectIds(value: ProjectFilterSelection): void {
   current = value;
   listeners.forEach((fn) => fn());
 }
-
 
 export function subscribeGlobalProject(fn: () => void): () => void {
   listeners.add(fn);

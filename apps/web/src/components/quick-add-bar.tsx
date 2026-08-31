@@ -1,7 +1,3 @@
-
-
-
-
 import { createLocalTask } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { useMemo, useState } from "react";
@@ -15,10 +11,6 @@ import { useProjects } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 import { randomUUID } from "@/lib/uuid";
 import { useUiStore } from "@/stores/ui";
-
-
-
-
 
 export function QuickAddBar() {
   const { t } = useI18n();
@@ -53,12 +45,6 @@ export function QuickAddBar() {
     const title = parsed.title.trim();
     if (!title) return;
 
-
-
-
-
-
-
     flushSync(() => {
       setValue("");
     });
@@ -89,12 +75,7 @@ export function QuickAddBar() {
           }),
         });
       } catch (err) {
-
-
-
-        toast.error(
-          err instanceof Error ? err.message : "Couldn't save task",
-        );
+        toast.error(err instanceof Error ? err.message : "Couldn't save task");
         return;
       }
     })();

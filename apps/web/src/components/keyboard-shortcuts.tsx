@@ -167,7 +167,10 @@ export function KeyboardShortcutsDialog() {
           </div>
         </DialogHeader>
         <div className="grid gap-5 p-5 sm:grid-cols-2">
-          <ShortcutGroup title={t("shortcuts.group.primary")} shortcuts={primary} />
+          <ShortcutGroup
+            title={t("shortcuts.group.primary")}
+            shortcuts={primary}
+          />
           <ShortcutGroup
             title={t("shortcuts.group.navigate")}
             shortcuts={navigate}

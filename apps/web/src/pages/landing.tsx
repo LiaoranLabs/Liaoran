@@ -7,7 +7,10 @@ import {
   type BillingPlanId,
   type PlanAction,
 } from "@/components/billing/plan-sections";
-import { DiscordBrandIcon, XBrandIcon } from "@/components/community-brand-icons";
+import {
+  DiscordBrandIcon,
+  XBrandIcon,
+} from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LogoMark } from "@/components/logo-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -59,8 +62,6 @@ function LandingActionLink({
 
 function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t } = useI18n();
-
-
 
   const scrollToTop = () => {
     document

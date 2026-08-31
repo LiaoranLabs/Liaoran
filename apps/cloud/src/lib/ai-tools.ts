@@ -1,4 +1,3 @@
-
 import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import { MCP_TOOL_TOGGLE } from "./agent-tools/mcp";
 import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "./agent-tools/preview-guidance";
@@ -6,14 +5,11 @@ import type { BillingFeature } from "./billing/plan-features";
 
 export type { ToolCategory, ToolInfo };
 
-
 export interface CloudToolInfo extends ToolInfo {
   planGate?: BillingFeature;
 }
 
-
 export const CLOUD_TOOL_INFO = {
-
   tasks_list: {
     description:
       "List GTD tasks across one or all projects, filtered by status / project / assignee.",
@@ -49,8 +45,7 @@ export const CLOUD_TOOL_INFO = {
     category: "gtd",
   },
   task_comment: {
-    description:
-      "Post a comment on a task — the agent's voice in the task UI.",
+    description: "Post a comment on a task — the agent's voice in the task UI.",
     isReadOnly: false,
     category: "gtd",
   },
@@ -98,8 +93,6 @@ export const CLOUD_TOOL_INFO = {
     category: "search",
   },
   fetch_url: {
-
-
     description:
       "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
     isReadOnly: true,
@@ -169,11 +162,7 @@ export const CLOUD_TOOL_INFO = {
 } satisfies Record<string, Omit<CloudToolInfo, "name">>;
 
 export type CloudToolName = keyof typeof CLOUD_TOOL_INFO;
-export const CLOUD_TOOL_NAMES = Object.keys(
-  CLOUD_TOOL_INFO,
-) as CloudToolName[];
-
-
+export const CLOUD_TOOL_NAMES = Object.keys(CLOUD_TOOL_INFO) as CloudToolName[];
 
 const WORKSPACE_TOOLS: CloudToolInfo[] = [
   {
@@ -219,11 +208,6 @@ const WORKSPACE_TOOLS: CloudToolInfo[] = [
     category: "files",
   },
   {
-
-
-
-
-
     name: "bash",
     description:
       "Run a sandboxed Bash script against WORKSPACE files (no network; changes write back to the workspace). For shell-style workflows over workspace files — use `sandbox` (the container) for installs, builds, and anything needing network.",
@@ -247,7 +231,6 @@ const TOOLS: CloudToolInfo[] = [
 export async function getAllToolDefs(): Promise<ToolInfo[]> {
   return TOOLS;
 }
-
 
 export function getAllToolNames(): string[] {
   return TOOLS.map((t) => t.name);

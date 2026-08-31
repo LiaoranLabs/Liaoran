@@ -9,10 +9,6 @@ import {
 import { localFirstClient } from "../lib/local-first";
 import { DEFAULT_OPEN_STATUSES, type TaskFilters } from "../lib/task-filters";
 
-
-
-
-
 export function filtersForDefaultCheck(
   filters: TaskFilters,
   showStatusFilter: boolean,
@@ -33,7 +29,6 @@ export function taskOrderScopeForList(
   filters: TaskFilters,
   showStatusFilter: boolean,
 ): string {
-
   if (!showStatusFilter) {
     const projectId = projectIdsToCreateProject(filters.projectIds);
     return projectId
@@ -41,12 +36,8 @@ export function taskOrderScopeForList(
       : taskOrderScope.status("inbox");
   }
 
-
   return taskOrderScopeForFilters(filters.projectIds, filters.sectionIds);
 }
-
-
-
 
 export function taskSwipeHandlers(
   item: Task,

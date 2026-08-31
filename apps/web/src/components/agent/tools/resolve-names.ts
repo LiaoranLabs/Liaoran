@@ -8,8 +8,6 @@ interface CurrentUser {
   name?: string | null;
 }
 
-
-
 export function getTaskTitle(id: string | null | undefined): string | null {
   if (!id) return null;
   return getLocalTask(localFirstClient, id)?.title ?? null;

@@ -1,5 +1,3 @@
-
-
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import * as schema from "../db/user/schema";
@@ -25,8 +23,6 @@ export function parseBotConfig(
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
-
-
 
     const {
       provider: _provider,
@@ -75,9 +71,6 @@ function rowToAgent(row: typeof schema.agents.$inferSelect) {
   };
 }
 
-
-
-
 export function agentIsRunnable(botConfig: unknown): boolean {
   return botConfig != null;
 }
@@ -88,9 +81,9 @@ export interface ListAgentsFilters {
 }
 
 export async function listAgents(db: Db, filters: ListAgentsFilters = {}) {
-  let rows = (await db
-    .select()
-    .from(schema.agents)) as Array<typeof schema.agents.$inferSelect>;
+  let rows = (await db.select().from(schema.agents)) as Array<
+    typeof schema.agents.$inferSelect
+  >;
   if (!filters.includeHumans) {
     rows = rows.filter((r) => agentIsRunnable(r.botConfig));
   }
@@ -143,7 +136,6 @@ export async function getAgent(db: Db, id: string) {
   return rowToAgent(row);
 }
 
-
 export async function getAgentUser(db: Db, agentId: string) {
   const [row] = (await db
     .select()
@@ -155,7 +147,6 @@ export async function getAgentUser(db: Db, agentId: string) {
 }
 
 export interface CreateAgentParams {
-
   id?: string;
   name: string;
   persona: string;
@@ -181,29 +172,21 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
     avatarUrl: null,
     botConfig,
   });
-  const [inserted] = (params.id
-    ? await insert
-        .onConflictDoNothing({ target: schema.agents.id })
-        .returning()
-    : await insert.returning()) as Array<typeof schema.agents.$inferSelect>;
-
-
-
+  const [inserted] = (
+    params.id
+      ? await insert
+          .onConflictDoNothing({ target: schema.agents.id })
+          .returning()
+      : await insert.returning()
+  ) as Array<typeof schema.agents.$inferSelect>;
 
   const agent = inserted ? rowToAgent(inserted) : await getAgent(db, id);
   if (!agent) {
     throw new Error(`Agent ${id} was not available after creation`);
   }
 
-
-
-
-
-
   return agent;
 }
-
-
 
 export async function listTasksForCard(
   db: Db,
@@ -267,9 +250,6 @@ export async function listTasksForAgent(
     .leftJoin(schema.tasks, eq(schema.agentTasks.taskId, schema.tasks.id))
     .where(and(...conditions))
     .orderBy(
-
-
-
       sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
       desc(
         sql`coalesce(${schema.agentTasks.completedAt}, ${schema.agentTasks.startedAt}, ${schema.agentTasks.createdAt})`,
@@ -315,7 +295,6 @@ export async function listTasksForAgentIds(
         : inArray(schema.agentTasks.agentId, agentIds),
     )
 
-
     .orderBy(
       sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
       desc(schema.agentTasks.createdAt),
@@ -326,9 +305,6 @@ export async function listAccessibleAgentIds(
   db: Db,
   _userId: string,
 ): Promise<string[]> {
-
-
-
   const rows = await db.select({ id: schema.agents.id }).from(schema.agents);
   return rows.map((r: { id: string }) => r.id);
 }

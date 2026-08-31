@@ -7,5 +7,4 @@ describe("AI provider schemas", () => {
   it("accepts the generic OpenAI-compatible provider", () => {
     assert.equal(ProviderSchema.safeParse("openai-compatible").success, true);
   });
-
 });

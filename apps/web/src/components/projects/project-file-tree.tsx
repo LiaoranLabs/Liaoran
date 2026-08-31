@@ -1,7 +1,4 @@
-import {
-  useQuery,
-  type QueryKey,
-} from "@tanstack/react-query";
+import { useQuery, type QueryKey } from "@tanstack/react-query";
 import {
   ChevronRight,
   Folder,
@@ -18,12 +15,6 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { formatSize, iconForFile } from "./project-file-tree.helpers";
 
-
-
-
-
-
-
 interface ListResponse {
   dir: string;
   entries: ProjectFileEntry[];
@@ -32,7 +23,6 @@ interface ListResponse {
 interface FileTreeProps {
   queryKey: (dir: string) => QueryKey;
   queryFn: (dir: string) => Promise<ListResponse>;
-
 
   onRefresh: () => void;
   selectedPath: string | null;
@@ -62,7 +52,9 @@ export function FileTree({
   rootDir = "/",
 }: FileTreeProps) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([rootDir]));
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set([rootDir]),
+  );
 
   function toggleExpanded(path: string) {
     setExpanded((prev) => {
@@ -166,7 +158,6 @@ function FileTreeChildren(props: ChildrenProps) {
     );
   }
 
-
   const sorted = [...entries].sort((a, b) => {
     if (a.type !== b.type) return a.type === "directory" ? -1 : 1;
     return a.name.localeCompare(b.name);
@@ -264,9 +255,6 @@ function FileTreeNode(props: NodeProps) {
         {onDelete && (
           <button
             type="button"
-
-
-
 
             onClick={() => onDelete(entry)}
             title={

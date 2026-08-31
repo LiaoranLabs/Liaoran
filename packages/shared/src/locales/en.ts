@@ -38,7 +38,8 @@ export const en: TranslationDictionary = {
   "sidebar.resize": "Resize sidebar",
 
   "backoffice.title": "Backoffice users",
-  "backoffice.description": "Find users, inspect subscription truth, and review usage.",
+  "backoffice.description":
+    "Find users, inspect subscription truth, and review usage.",
   "backoffice.searchPlaceholder": "Search email, name, or user ID",
   "backoffice.filter.all": "All",
   "backoffice.filter.plan": "Plan",
@@ -66,7 +67,8 @@ export const en: TranslationDictionary = {
 
   "projects.title": "Projects",
   "projects.add": "New project",
-  "projects.empty": "No projects yet. Create one for work that takes more than one step.",
+  "projects.empty":
+    "No projects yet. Create one for work that takes more than one step.",
   "project.create.title": "New project",
   "project.create.name": "Name",
   "project.create.namePlaceholder": "Outcome you want to land",
@@ -77,7 +79,8 @@ export const en: TranslationDictionary = {
   "projectSettings.subtitle": "General, workspaces, and archival.",
   "projectSettings.backToProject": "Back to project",
   "projectSettings.general": "General",
-  "projectSettings.generalDescription": "Name and description used across the app.",
+  "projectSettings.generalDescription":
+    "Name and description used across the app.",
   "projectSettings.projectName": "Name",
   "projectSettings.projectNamePlaceholder": "Outcome you want to land",
   "projectSettings.description": "Description",
@@ -87,15 +90,16 @@ export const en: TranslationDictionary = {
   "projectSettings.sandboxDescription":
     "A usage-billed container for this project. Creating it unlocks the agent's exec tool and the sandbox page; it sleeps after 10 idle minutes and is reclaimed after long inactivity (create again to reuse).",
   "projectSettings.sandboxCreate": "Create sandbox",
-  "projectSettings.sandboxCreateConfirm":
-    "Create a sandbox for this project?",
+  "projectSettings.sandboxCreateConfirm": "Create a sandbox for this project?",
   "projectSettings.sandboxCreateFailed": "Couldn't create the sandbox: {error}",
   "projectSettings.sandboxOpen": "Open sandbox",
   "projectSettings.dangerZone": "Danger zone",
   "projectSettings.deleteProject": "Delete project",
-  "projectSettings.deleteDescription": "Permanently remove this project, its tasks, agent runs, and workspace files. This can't be undone.",
+  "projectSettings.deleteDescription":
+    "Permanently remove this project, its tasks, agent runs, and workspace files. This can't be undone.",
   "projectSettings.deleteProjectAction": "Delete",
-  "projectSettings.deleteProjectConfirm": "Delete \"{name}\" and all its data? This can't be undone.",
+  "projectSettings.deleteProjectConfirm":
+    'Delete "{name}" and all its data? This can\'t be undone.',
 
   "kanban.unsorted": "Unsorted",
   "kanban.addSection": "Add section",
@@ -104,7 +108,8 @@ export const en: TranslationDictionary = {
   "kanban.newTaskPlaceholder": "What's the task?",
   "kanban.columnEmpty": "No tasks yet.",
   "kanban.archiveSection": "Archive section",
-  "kanban.archiveSectionConfirm": "Archive section \"{title}\"? Tasks in it will be archived too — find them in Filters → Archived.",
+  "kanban.archiveSectionConfirm":
+    'Archive section "{title}"? Tasks in it will be archived too — find them in Filters → Archived.',
   "kanban.unarchiveSection": "Un-archive section",
   "kanban.archivedBadge": "Archived",
   "kanban.dragSection": "Drag to reorder",
@@ -246,9 +251,11 @@ export const en: TranslationDictionary = {
   "calendar.empty.body":
     "Tasks with a due date show up here. Add a date to a task to put it on the calendar.",
   "calendar.section.overdue": "Overdue",
-  "calendar.section.overdue.body": "Past due. Drag forward to reschedule, or open and finish.",
+  "calendar.section.overdue.body":
+    "Past due. Drag forward to reschedule, or open and finish.",
   "calendar.section.someday": "Someday",
-  "calendar.section.someday.body": "Parked without a date. Open and pick a due date to commit.",
+  "calendar.section.someday.body":
+    "Parked without a date. Open and pick a due date to commit.",
   "calendar.dayCount.one": "1 task",
   "calendar.dayCount.many": "{count} tasks",
   "calendar.reschedule.toast": "Rescheduled to {date}",
@@ -284,12 +291,15 @@ export const en: TranslationDictionary = {
   "settings.billing.open": "Billing",
   "agent.featureBlocked.message.webAccess":
     "Web search & fetch is included in every plan, but it was unavailable for this run. Try again later.",
-  "agent.featureBlocked.message.codeExecution": "This run needs agent code execution (available on an upgraded plan). The agent paused and is asking how you'd like to proceed.",
-  "agent.featureBlocked.message.skills": "This run needs agent skills (available on an upgraded plan). The agent paused and is asking how you'd like to proceed.",
-  "agent.featureBlocked.message.generic": "This run needs a feature from an upgraded plan. The agent paused and is asking how you'd like to proceed.",
+  "agent.featureBlocked.message.codeExecution":
+    "This run needs agent code execution (available on an upgraded plan). The agent paused and is asking how you'd like to proceed.",
+  "agent.featureBlocked.message.skills":
+    "This run needs agent skills (available on an upgraded plan). The agent paused and is asking how you'd like to proceed.",
+  "agent.featureBlocked.message.generic":
+    "This run needs a feature from an upgraded plan. The agent paused and is asking how you'd like to proceed.",
   "agent.featureBlocked.action": "Upgrade",
   "agent.planGate.question":
-    'This step needs {label}, which isn\'t included in the current plan (upgrading unlocks it). Would you like me to (a) continue with an alternative approach — just reply with your preference — or (b) upgrade and reply "continue", and I\'ll pick up right here?',
+    "This step needs {label}, which isn't included in the current plan (upgrading unlocks it). Would you like me to (a) continue with an alternative approach — just reply with your preference — or (b) upgrade and reply \"continue\", and I'll pick up right here?",
   "sandbox.panel.statusNone": "Not started",
   "sandbox.panel.statusRunning": "Running",
   "sandbox.panel.statusStopped": "Not running",
@@ -321,9 +331,11 @@ export const en: TranslationDictionary = {
   "settings.mobile.version": "Version",
   "settings.mobile.cloud": "Cloud",
   "settings.mobile.chooseTheme": "Choose theme",
-  "settings.mobile.themeDescription": "Select a named palette for the mobile app.",
+  "settings.mobile.themeDescription":
+    "Select a named palette for the mobile app.",
   "settings.mobile.chooseLanguage": "Choose language",
-  "settings.mobile.languageDescription": "Select the language used by the mobile app.",
+  "settings.mobile.languageDescription":
+    "Select the language used by the mobile app.",
   "settings.community": "Community",
   "settings.communityDescription": "Updates and discussion.",
   "settings.community.x": "LiaoranLabs",
@@ -365,20 +377,26 @@ export const en: TranslationDictionary = {
   "mobile.filters.search": "Search",
   "mobile.filters.projectSearchPlaceholder": "Search projects...",
   "mobile.filters.sectionSearchPlaceholder": "Search sections...",
-  "mobile.filters.searchPlaceholder": "Search title, project, section, context, or label...",
+  "mobile.filters.searchPlaceholder":
+    "Search title, project, section, context, or label...",
   "mobile.filters.noMatches": "No matches",
   "mobile.filters.noTasks": "No tasks",
-  "mobile.filters.noMatchesDescription": "Tap Filter to widen the criteria or Clear to reset.",
-  "mobile.filters.noTasksDescription": "Capture something with the + button. New items land here for triage.",
+  "mobile.filters.noMatchesDescription":
+    "Tap Filter to widen the criteria or Clear to reset.",
+  "mobile.filters.noTasksDescription":
+    "Capture something with the + button. New items land here for triage.",
   "mobile.filters.noMatchesToday": "No matches today",
   "mobile.filters.nothingToday": "Nothing on Today",
-  "mobile.filters.noMatchesTodayDescription": "Tap Filter to widen the criteria or Clear to reset.",
-  "mobile.filters.nothingTodayDescription": "Tasks due today or earlier, plus Someday reviews due now, show up here.",
+  "mobile.filters.noMatchesTodayDescription":
+    "Tap Filter to widen the criteria or Clear to reset.",
+  "mobile.filters.nothingTodayDescription":
+    "Tasks due today or earlier, plus Someday reviews due now, show up here.",
   "mobile.filters.overdueCount": "Overdue · {count}",
   "mobile.undo.taskDeleted": "Task deleted",
   "mobile.capture.title": "New task",
   "mobile.capture.placeholder": "What needs doing?",
-  "mobile.capture.tip": "Tip: tomorrow · friday 3pm · #label · @context · +project · p1-p4 · every monday · 明天 · 每周一",
+  "mobile.capture.tip":
+    "Tip: tomorrow · friday 3pm · #label · @context · +project · p1-p4 · every monday · 明天 · 每周一",
   "mobile.capture.attachments": "Attachments",
   "mobile.capture.saveFailed": "Couldn't finish saving",
   "mobile.capture.discardTitle": "Discard?",
@@ -409,7 +427,8 @@ export const en: TranslationDictionary = {
   "mobile.label.labels": "Labels",
   "mobile.label.deleteLabelTitle": "Delete label permanently?",
   "mobile.label.deleteContextTitle": "Delete context permanently?",
-  "mobile.label.deleteMessage": "\"{name}\" will be removed from every task that uses it.",
+  "mobile.label.deleteMessage":
+    '"{name}" will be removed from every task that uses it.',
   "mobile.label.setColor": "Set label color to {color}",
   "mobile.fab.capture": "Capture",
   "agentTask.status.pending": "Queued",
@@ -421,10 +440,8 @@ export const en: TranslationDictionary = {
   "agentTask.status.stopped": "Stopped",
   "mobile.status.open": "Open",
 
-
   "profile.title": "Profile",
-  "profile.description":
-    "Account information for this Liaoran session.",
+  "profile.description": "Account information for this Liaoran session.",
   "profile.name": "Name",
   "profile.email": "Email",
   "profile.userId": "User ID",
@@ -518,7 +535,8 @@ export const en: TranslationDictionary = {
   "billing.nativeSubscription.maxMonthly": "Upgrade to Max monthly",
   "billing.nativeSubscription.maxYearly": "Upgrade to Max yearly",
   "billing.nativeSubscription.customerCenter": "Manage subscription",
-  "billing.nativeSubscription.purchaseFailed": "Could not complete the purchase.",
+  "billing.nativeSubscription.purchaseFailed":
+    "Could not complete the purchase.",
   "billing.nativeSubscription.productChangeUnavailable":
     "Could not identify the current app-store subscription. Open your app store subscription settings to change plans.",
   "billing.nativeSubscription.originalStoreNotice":
@@ -550,7 +568,8 @@ export const en: TranslationDictionary = {
   "toolSelect.clear": "Clear",
   "toolSelect.noToolsMatch": "No tools match your search.",
   "toolSelect.readOnly": "read-only",
-  "toolSelect.instructions": "Pick the tools this agent can call. You can change them later.",
+  "toolSelect.instructions":
+    "Pick the tools this agent can call. You can change them later.",
 
   "inbox.title": "Inbox",
   "inbox.empty": "Nothing in your inbox. Capture anything that's on your mind.",
@@ -568,8 +587,7 @@ export const en: TranslationDictionary = {
     "Open \u201c{dutyTitle}\u201d in Next to review its instructions and Hourly schedule \u2014 its first run is shown under Next run, and it stays quiet when there is nothing useful to do",
   "onboarding.task.guide.step3":
     "When Liaoran marks a task for review, open it to accept what fits or adjust what doesn't",
-  "onboarding.task.guide.step4":
-    "Done with all of it? Mark this task complete",
+  "onboarding.task.guide.step4": "Done with all of it? Mark this task complete",
   "onboarding.task.duty.title": "Keep my tasks organized and moving",
   "onboarding.task.duty.description":
     "This is Liaoran's recurring task assistant. While active, it wakes every hour to catch new work, keep time-sensitive tasks visible, and do useful legwork on one clear goal. Useful changes and deliverables are left on the task they belong to and marked for review. If nothing needs attention, the run ends quietly. Edit this description to change the behavior or edit the execution time and recurrence to change the frequency. Moving this task to Someday stops it and clears its recurrence; choose a new execution time and recurrence when you want to start again.\n\nOn every run, in order:\n\n1. **Catch up** \u2014 call task_changes first for recent signals, then call tasks_list({ view: \"available\", limit: 200 }) to cross-check the current working set. Read only relevant candidates with task_view.\n2. **Avoid duplicate automation** \u2014 do not organize or advance this recurring control task, the onboarding walkthrough, or another task assigned to an agent. Work only on human-owned tasks. Do not repeat the same action, comment, or deliverable; revisit a task only for a user change visible in task_changes, a new explicit time risk, or a clear unfinished next step from the previous run.\n3. **Triage new captures** \u2014 organize only what the user's words clearly support. Use task_update for an evident status, project, section, context, priority, or date; never invent intent, urgency, or a deadline. Leave an ambiguous capture in Inbox unchanged.\n4. **Protect the user's time** \u2014 notice what is overdue, due soon, blocked, or waiting past an explicit follow-up date or commitment. Surface a real risk early; do not manufacture urgency or produce a routine status dump.\n5. **Do useful work** \u2014 choose at most one high-value human-owned task whose intent is clear. Read its task, project, attachments, and constraints first. Then do the legwork the user should not have to do: search and read reliable sources with web_search and fetch_url, compare viable options, identify assumptions and trade-offs, recommend a concrete solution, draft the document, or turn a vague goal into an actionable plan. Prefer a complete, decision-ready result over a shallow summary. If the target task has a project, write the reusable deliverable in its workspace and attach_to_task; otherwise put a concise useful result on the target task.\n6. **Respect ownership and consequences** \u2014 do not complete, reassign, or change the deadline of a human-owned task without explicit evidence. Never send or publish externally, purchase, delete, make commitments, or change accounts and permissions without the user's explicit approval. The user keeps the final decision.\n7. **Report only value** \u2014 use task_comment on the relevant target task only when you produced something useful, found an urgent risk, or need one decision before useful work can continue. When a decision is essential, ask at most one focused question and complete this run without waiting; do not repeat an unanswered question on later runs. Otherwise finish silently. Use memory_save only for a preference the user stated explicitly or confirmed repeatedly; never infer a durable preference from one task.",
@@ -582,16 +600,19 @@ export const en: TranslationDictionary = {
   "labels.color.title": "Color",
   "labels.delete.action": "Delete",
   "labels.delete.confirm": "Confirm",
-  "labels.delete.permanentConfirm": "Delete \"{name}\" permanently? It will be removed from every task that uses it.",
+  "labels.delete.permanentConfirm":
+    'Delete "{name}" permanently? It will be removed from every task that uses it.',
 
   "today.title": "Today",
   "today.overdue": "Overdue",
   "today.today": "Today",
   "today.empty": "Nothing due today.",
   "agentDetail.back": "Back",
-  "agentDetail.unbound": "Server AI provider unavailable — contact the deployment administrator",
+  "agentDetail.unbound":
+    "Server AI provider unavailable — contact the deployment administrator",
   "agentDetail.recentRuns": "Recent runs",
-  "agentDetail.noRuns": "No runs yet. Assign this agent to a task to get started.",
+  "agentDetail.noRuns":
+    "No runs yet. Assign this agent to a task to get started.",
   "agentDetail.openTask": "Open task",
   "agentDetail.deleteRun": "Delete run",
   "agentDetail.deleteRunConfirm":
@@ -634,7 +655,8 @@ export const en: TranslationDictionary = {
   "filters.toReview.empty.cta": "Process inbox",
   "filters.toReview.kbdHint": "Enter accept · E edit",
   "sidebar.filters.reviewBadgeAria": "{count} tasks to review",
-  "filters.searchPlaceholder": "Search title, project, section, context, or label...",
+  "filters.searchPlaceholder":
+    "Search title, project, section, context, or label...",
   "filters.statusAll": "Any status",
   "filters.statusDefault": "Default",
   "filters.priorityAll": "Any priority",
@@ -726,12 +748,12 @@ export const en: TranslationDictionary = {
   "task.detail.project": "Project",
   "task.detail.noProject": "No project",
   "task.detail.projectPickerPlaceholder": "Change or add project…",
-  "task.detail.createProjectFromQuery": "Create project \"{name}\"",
+  "task.detail.createProjectFromQuery": 'Create project "{name}"',
   "task.detail.noProjectMatches": "No projects found",
   "task.detail.createProjectFailed": "Couldn't create project.",
   "task.detail.section": "Section",
   "task.detail.sectionPickerPlaceholder": "Change or add section…",
-  "task.detail.createSectionFromQuery": "Create section \"{name}\"",
+  "task.detail.createSectionFromQuery": 'Create section "{name}"',
   "task.detail.noSectionMatches": "No sections found",
   "task.detail.createSectionFailed": "Couldn't create section.",
   "task.detail.assignee": "Assignee",
@@ -764,7 +786,7 @@ export const en: TranslationDictionary = {
   "task.detail.contexts": "Contexts",
   "task.detail.addContextButton": "Add context",
   "task.detail.contextPickerPlaceholder": "Change or add contexts…",
-  "task.detail.createContextFromQuery": "Create \"{name}\"",
+  "task.detail.createContextFromQuery": 'Create "{name}"',
   "task.detail.noContextMatches": "No contexts found",
   "task.detail.comments": "Comments",
   "task.detail.noComments": "No comments yet.",
@@ -790,14 +812,15 @@ export const en: TranslationDictionary = {
   "task.detail.labels": "Labels",
   "task.detail.addLabel": "Add label",
   "task.detail.labelPickerPlaceholder": "Change or add labels…",
-  "task.detail.createLabelFromQuery": "Create \"{name}\"",
+  "task.detail.createLabelFromQuery": 'Create "{name}"',
   "task.detail.noLabelMatches": "No labels found",
   "task.detail.blockedBy": "Blocked by",
   "task.detail.blocks": "Blocks",
   "task.detail.liaoran.reviewReady": "Liaoran finished. Review the changes.",
   "task.list.staleCapture": ">7d",
   "task.list.overdue": "Overdue",
-  "task.list.overdueHint": "The due time passed without completion — if an agent is assigned, its loop is not running (blocked, or it was unassigned when the time hit).",
+  "task.list.overdueHint":
+    "The due time passed without completion — if an agent is assigned, its loop is not running (blocked, or it was unassigned when the time hit).",
   "task.detail.attachments.title": "Attachments",
   "task.detail.attachments.by": "by {name}",
   "task.detail.attachments.byUnknown": "by agent",
@@ -827,7 +850,8 @@ export const en: TranslationDictionary = {
 
   "project.view.kanban": "Board",
   "project.view.list": "List",
-  "projectFiles.empty": "No files yet. Agents working on this project will create them here.",
+  "projectFiles.empty":
+    "No files yet. Agents working on this project will create them here.",
   "projectFiles.emptyDir": "(empty)",
   "projectFiles.loadError": "Couldn't load this file.",
   "projectFiles.refresh": "Refresh",
@@ -846,7 +870,8 @@ export const en: TranslationDictionary = {
 
   "sidebar.workspace": "Files",
   "workspace.title": "Workspace",
-  "workspace.description": "Browse every file across all your projects and agent tasks.",
+  "workspace.description":
+    "Browse every file across all your projects and agent tasks.",
   "workspace.search.placeholder": "Search by name, or glob (e.g. **/*.md)…",
   "workspace.search.noResults": "No files match this search.",
   "workspace.search.truncated":
@@ -908,7 +933,7 @@ export const en: TranslationDictionary = {
   "workspace.deleteConfirm": "Delete this file? This can't be undone.",
   "workspace.deleteDir": "Delete folder",
   "workspace.deleteDirConfirm":
-    "Delete \"{name}\" and everything inside? This can't be undone.",
+    'Delete "{name}" and everything inside? This can\'t be undone.',
   "workspace.deleteFailed": "Delete failed: {error}",
   "workspace.newFolder": "New folder",
   "workspace.newFolder.prompt": "New folder name in {dir}:",

@@ -43,14 +43,8 @@ import { safeBack } from "../src/lib/navigation";
 
 const ROW_H = 56;
 
-
-
-
 const PROJECT_ROW_LONG_PRESS_MS = 200;
 const PROJECT_PAN_ACTIVATE_AFTER_MS = PROJECT_ROW_LONG_PRESS_MS + 50;
-
-
-
 
 function ProjectRow({
   project,
@@ -90,18 +84,12 @@ function ProjectRow({
   );
 }
 
-
 export default function ManageProjects() {
-
-
   const { data: liveProjects = [] } = useProjects(true);
   const sorted = useMemo(
     () => sortProjectsByOrder(liveProjects),
     [liveProjects],
   );
-
-
-
 
   const [previewOrder, setPreviewOrder] = useState<Project[] | null>(null);
   const pendingRef = useRef<{ projectId: string; orderNum: number } | null>(
@@ -184,7 +172,11 @@ export default function ManageProjects() {
     ({ item }: ReorderableListRenderItemInfo<Project>) => (
       <ReorderableRow>
         {(drag) => (
-          <ProjectRow project={item} onLongPress={drag} onDelete={handleDelete} />
+          <ProjectRow
+            project={item}
+            onLongPress={drag}
+            onDelete={handleDelete}
+          />
         )}
       </ReorderableRow>
     ),
@@ -288,8 +280,8 @@ export default function ManageProjects() {
       )}
 
       <Text className="text-muted-foreground text-xs px-4 pt-3 pb-1">
-        Long-press a project then drag to reorder. The order applies everywhere a
-        project list appears.
+        Long-press a project then drag to reorder. The order applies everywhere
+        a project list appears.
       </Text>
 
       <ReorderableList

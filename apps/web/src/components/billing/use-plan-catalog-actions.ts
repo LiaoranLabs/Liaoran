@@ -17,9 +17,6 @@ const PLAN_RANK: Record<BillingPlan, number> = {
   max: 2,
 };
 
-
-
-
 export function usePlanCatalogActions(
   usage: BillingUsageResponse,
 ): Record<BillingPlanId, PlanAction> {

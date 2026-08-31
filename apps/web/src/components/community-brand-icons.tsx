@@ -34,7 +34,5 @@ export function XBrandIcon(props: BrandIconProps) {
 }
 
 export function DiscordBrandIcon(props: BrandIconProps) {
-  return (
-    <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.discord} {...props} />
-  );
+  return <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.discord} {...props} />;
 }

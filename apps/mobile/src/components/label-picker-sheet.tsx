@@ -6,7 +6,15 @@ import {
 } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { resolveChipHex } from "@liaoran/shared/util/chip-color";
-import { AtSign, Check, Plus, Search, Tag, Trash2, X } from "lucide-react-native";
+import {
+  AtSign,
+  Check,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -49,8 +57,6 @@ function labelKey(name: string, kind: LabelKind): string {
 function displayName(name: string, kind: LabelKind): string {
   return kind === "context" ? normalizeName(name, kind) : name;
 }
-
-
 
 function removeName(
   names: Iterable<string>,
@@ -149,8 +155,6 @@ export function LabelPickerSheet({
   const title =
     kind === "context" ? t("mobile.label.contexts") : t("mobile.label.labels");
 
-
-
   const [draft, setDraft] = useState<Set<string>>(new Set(selectedNames));
   const [query, setQuery] = useState("");
   const [createColor, setCreateColor] = useState("gray");
@@ -161,8 +165,6 @@ export function LabelPickerSheet({
       setCreateColor("gray");
     }
   }, [open, selectedNames]);
-
-
 
   function applyDraft(next: Set<string>) {
     setDraft(next);
@@ -191,7 +193,8 @@ export function LabelPickerSheet({
   const normalizedQuery = normalizeName(query, kind);
   const exactQueryMatch = normalizedQuery
     ? labels.find(
-        (label) => labelKey(label.name, kind) === labelKey(normalizedQuery, kind),
+        (label) =>
+          labelKey(label.name, kind) === labelKey(normalizedQuery, kind),
       )
     : undefined;
   const canCreate =
@@ -255,7 +258,7 @@ export function LabelPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <UiIcon as={X} className="text-muted-foreground" size={22}  />
+          <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">{title}</Text>
         <Pressable
@@ -377,9 +380,10 @@ export function LabelPickerSheet({
           }
           const { label } = item;
           const isSelected = draftKeys.has(labelKey(label.name, kind));
-          const iconColor = resolveChipHex(
-            label.color ?? (kind === "context" ? "blue" : "gray"),
-          ) ?? "#64748b";
+          const iconColor =
+            resolveChipHex(
+              label.color ?? (kind === "context" ? "blue" : "gray"),
+            ) ?? "#64748b";
           const KindIcon = kind === "context" ? AtSign : Tag;
           return (
             <Pressable

@@ -1,10 +1,8 @@
 import type { Label, LabelKind } from "../schemas/index";
 
-
 export function labelKindOf(label: { kind?: LabelKind | null }): LabelKind {
   return label.kind ?? "label";
 }
-
 
 export function filterLabelsByKind(
   labels: readonly Label[] | null | undefined,

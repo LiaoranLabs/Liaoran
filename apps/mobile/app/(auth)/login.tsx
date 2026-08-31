@@ -1,4 +1,3 @@
-
 import { useQuery } from "@tanstack/react-query";
 import {
   AUTH_MODES_STALE_TIME_MS,
@@ -63,15 +62,10 @@ type SubmitFailure = {
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
 const LOGIN_LOGO_SIZE = 64;
 
-
 const SOCIAL_TOGGLE_MS = 220;
 const SOCIAL_LOGIN_BUTTON_FRAME_STYLE = {
   width: "100%",
 } as const;
-
-
-
-
 
 const loginStyles = StyleSheet.create({
   header: { paddingTop: 96 },
@@ -179,9 +173,7 @@ export default function Login() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (
-        !(state === "active" && authModesIsError && !authModesIsRefetching)
-      ) {
+      if (!(state === "active" && authModesIsError && !authModesIsRefetching)) {
         return;
       }
       const now = Date.now();
@@ -263,18 +255,11 @@ export default function Login() {
     setEmailAuthStep(step);
   }
 
-
-
-
   const socialProviders = getLoginSocialProviders({
     emailAuth: authModes?.emailAuth,
     nativeAppleAvailable,
     socialProviders: authModes?.socialProviders ?? [],
   });
-
-
-
-
 
   const showSocial = !submitting && emailAuthStep === "email";
 
@@ -433,7 +418,6 @@ export default function Login() {
                   />
                 );
               })}
-
             </Animated.View>
           ) : null}
         </View>

@@ -99,9 +99,7 @@ describe("workspace websocket query invalidation", () => {
       ["workspace-file"],
       ["workspace-file-share"],
     ]);
-    expect(cachedSharePaths(queryClient)).toEqual([
-      "/folder-other/child.txt",
-    ]);
+    expect(cachedSharePaths(queryClient)).toEqual(["/folder-other/child.txt"]);
   });
 
   it("refreshes only the affected share status when a path is available", () => {

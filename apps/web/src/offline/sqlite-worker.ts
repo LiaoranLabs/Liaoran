@@ -13,7 +13,12 @@ type WorkerRequest =
   | { id: number; type: "close" };
 
 type WorkerResponse =
-  | { id: number; ok: true; rows?: Record<string, unknown>[]; bytes?: Uint8Array }
+  | {
+      id: number;
+      ok: true;
+      rows?: Record<string, unknown>[];
+      bytes?: Uint8Array;
+    }
   | { id: number; ok: false; error: string };
 
 type SqliteDb = {
@@ -58,7 +63,10 @@ async function openDatabase(databaseName: string): Promise<void> {
   if (api.oo1.OpfsDb) {
     db = new api.oo1.OpfsDb(filename, SQLITE_OPEN_FLAGS);
     currentBackend = "opfs";
-    console.info("[liaoran] SQLite opened", { backend: currentBackend, filename });
+    console.info("[liaoran] SQLite opened", {
+      backend: currentBackend,
+      filename,
+    });
   } else {
     db = new api.oo1.DB(filename, SQLITE_OPEN_FLAGS);
     currentBackend = "transient";

@@ -1,4 +1,3 @@
-
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText } from "@liaoran/shared/agent/tool-results";
@@ -18,8 +17,7 @@ const Parameters = Type.Object({
   }),
   title: Type.Optional(
     Type.String({
-      description:
-        "Human-readable title for the memory file. Keep it short.",
+      description: "Human-readable title for the memory file. Keep it short.",
     }),
   ),
   topic: Type.Optional(
@@ -75,9 +73,7 @@ export function createMemorySaveTool(deps: ToolDeps) {
         result.archivedMemories.length > 0
           ? ` Archived ${result.archivedMemories.length} older memory file(s).`
           : "";
-      const scopeLabel = project
-        ? `project ${project.name}`
-        : "general memory";
+      const scopeLabel = project ? `project ${project.name}` : "general memory";
       return toolText(
         `${action} memory file ${result.memory.path} (${scopeLabel}).${archived}`,
       );

@@ -71,10 +71,7 @@ test("rows persisted before an additive migration read absent nullable columns a
   // migration have no `trigger` key at all; pulls must not reject them.
   const row = projectRow();
   const { description: _description, ...preMigration } = row;
-  assert.deepEqual(
-    SYNC_ENTITY_ROW_SCHEMAS.projects.parse(preMigration),
-    row,
-  );
+  assert.deepEqual(SYNC_ENTITY_ROW_SCHEMAS.projects.parse(preMigration), row);
 });
 
 test("canonical changes correlate entity names, rows, and delete keys", () => {

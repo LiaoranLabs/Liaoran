@@ -1,4 +1,3 @@
-
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText } from "@liaoran/shared/agent/tool-results";
@@ -49,14 +48,11 @@ export function createMemoryRecallTool(deps: ToolDeps) {
           ]
         : [memoryReferenceService.GENERAL_MEMORY_SCOPE];
 
-      const rows = await memoryReferenceService.recallMemories(
-        deps.workspace,
-        {
-          scopes,
-          query: args.query,
-          limit: args.limit,
-        },
-      );
+      const rows = await memoryReferenceService.recallMemories(deps.workspace, {
+        scopes,
+        query: args.query,
+        limit: args.limit,
+      });
       return toolText(memoryReferenceService.formatMemoryReferences(rows));
     },
   });

@@ -1,5 +1,3 @@
-
-
 import {
   CanonicalEntityChangeSchema,
   isAgentLastToucher,
@@ -98,7 +96,6 @@ export function parsePendingAgentSyncCursor(
 }
 
 interface TaskOpsScan {
-
   ops: CanonicalEntityChange[];
   humanCount: number;
   truncated: boolean;
@@ -109,7 +106,6 @@ interface TaskOpsScan {
 
   scannedTotal: number;
 }
-
 
 function scanTaskOps(
   sql: DurableSql,
@@ -141,7 +137,6 @@ function scanTaskOps(
       change = null;
     }
 
-
     if (
       change === null ||
       change.entity !== "tasks" ||
@@ -160,7 +155,6 @@ function scanTaskOps(
   }
   return scan;
 }
-
 
 export function applyAgentSyncCursorOp(
   sql: DurableSql,
@@ -210,10 +204,6 @@ function readChanges(
     );
 
   if (!cursor) {
-
-
-
-
     const hadCursor =
       parseAgentSyncCursor(
         readSyncMetaValue(sql, agentSyncCursorKey(op.agentId)),
@@ -232,7 +222,6 @@ function readChanges(
   }
 
   const scan = scanTaskOps(sql, { afterSeq: cursor.seq, limit: op.limit });
-
 
   writePending(scan.truncated ? scan.lastDeliveredSeq : head);
   return {
@@ -273,8 +262,6 @@ function commit(
   const pending = parsePendingAgentSyncCursor(
     readSyncMetaValue(sql, pendingKey),
   );
-
-
 
   if (!pending || pending.agentTaskId !== op.agentTaskId) {
     return { kind: "commit", committed: false };

@@ -1,7 +1,5 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
-
-
 export function RuntimeLoadingOverlay() {
   return (
     <View

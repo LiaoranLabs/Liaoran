@@ -1,6 +1,3 @@
-
-
-
 import { formatLocalDate, formatLocalDateTime } from "../util/date.ts";
 import { isUnlimitedBillingQuota } from "./usage.ts";
 
@@ -48,9 +45,6 @@ function scaleBytes(bytes: number): { value: number; unitIndex: number } {
   return { value, unitIndex };
 }
 
-
-
-
 export function formatByteSize(bytes: number): string {
   const { value, unitIndex } = scaleBytes(bytes);
   const rounded = unitIndex === 0 ? String(value) : value.toFixed(1);
@@ -65,8 +59,6 @@ export function formatBytes(
   return `${formatters.bytes(value, unitIndex)} ${BYTE_UNITS[unitIndex]}`;
 }
 
-
-
 export function formatQuotaBytes(
   bytes: number,
   formatters: Pick<BillingFormatters, "bytes">,
@@ -76,9 +68,6 @@ export function formatQuotaBytes(
     ? unlimitedLabel
     : formatBytes(bytes, formatters);
 }
-
-
-
 
 export function formatBillingPeriod(
   period: { currentPeriodStart: string; currentPeriodEnd: string },

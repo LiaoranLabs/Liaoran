@@ -70,7 +70,6 @@ function basename(path: string): string {
   return idx >= 0 ? path.slice(idx + 1) : path;
 }
 
-
 async function downloadToCache(opts: {
   accessToken: string;
   bytesUrl: string;
@@ -124,8 +123,6 @@ export default function WorkspaceFileView() {
   const stopSharing = useStopSharingWorkspaceFile();
   const shareStatus = useWorkspaceFileShareStatus(path);
 
-
-
   const { data: projects = [] } = useProjects(true);
   const displayPath = useMemo(
     () => (path ? workspaceDisplayPath(path, projectNameById(projects)) : path),
@@ -134,9 +131,7 @@ export default function WorkspaceFileView() {
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState<number | null>(
-    null,
-  );
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [imagePreviewState, setImagePreviewState] = useState<{
     message?: string;
     path: string;
@@ -146,8 +141,7 @@ export default function WorkspaceFileView() {
     mode: "preview" | "source";
     path: string | null;
   }>({ mode: "preview", path: null });
-  const htmlMode =
-    htmlModeState.path === path ? htmlModeState.mode : "preview";
+  const htmlMode = htmlModeState.path === path ? htmlModeState.mode : "preview";
   function setHtmlMode(mode: "preview" | "source") {
     setHtmlModeState({ mode, path });
   }
@@ -261,22 +255,18 @@ export default function WorkspaceFileView() {
 
   function handleStopSharing() {
     if (!path || stopSharing.isPending) return;
-    Alert.alert(
-      t("workspace.stopSharing"),
-      t("workspace.stopSharingConfirm"),
-      [
-        { text: t("common.cancel"), style: "cancel" },
-        {
-          text: t("workspace.stopSharing"),
-          style: "destructive",
-          onPress: () =>
-            stopSharing.mutate(path, {
-              onSuccess: () => Alert.alert(t("workspace.stoppedSharing")),
-              onError: () => Alert.alert(t("workspace.stopSharingFailed")),
-            }),
-        },
-      ],
-    );
+    Alert.alert(t("workspace.stopSharing"), t("workspace.stopSharingConfirm"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("workspace.stopSharing"),
+        style: "destructive",
+        onPress: () =>
+          stopSharing.mutate(path, {
+            onSuccess: () => Alert.alert(t("workspace.stoppedSharing")),
+            onError: () => Alert.alert(t("workspace.stopSharingFailed")),
+          }),
+      },
+    ]);
   }
 
   async function openExternally() {
@@ -306,10 +296,7 @@ export default function WorkspaceFileView() {
         dialogTitle: basename(path),
       });
     } catch (e) {
-      Alert.alert(
-        "Open failed",
-        e instanceof Error ? e.message : String(e),
-      );
+      Alert.alert("Open failed", e instanceof Error ? e.message : String(e));
     } finally {
       setDownloading(false);
       setDownloadProgress(null);
@@ -406,7 +393,11 @@ export default function WorkspaceFileView() {
             >
               <UiIcon
                 as={Eye}
-                className={htmlMode === "preview" ? "text-foreground" : "text-muted-foreground"}
+                className={
+                  htmlMode === "preview"
+                    ? "text-foreground"
+                    : "text-muted-foreground"
+                }
                 size={12}
               />
               <Text
@@ -422,7 +413,11 @@ export default function WorkspaceFileView() {
             >
               <UiIcon
                 as={Code2}
-                className={htmlMode === "source" ? "text-foreground" : "text-muted-foreground"}
+                className={
+                  htmlMode === "source"
+                    ? "text-foreground"
+                    : "text-muted-foreground"
+                }
                 size={12}
               />
               <Text
@@ -489,7 +484,11 @@ export default function WorkspaceFileView() {
                   {stopSharing.isPending && stopSharing.variables === path ? (
                     <ActivityIndicator size="small" />
                   ) : (
-                    <UiIcon as={Unlink} className="text-destructive" size={14} />
+                    <UiIcon
+                      as={Unlink}
+                      className="text-destructive"
+                      size={14}
+                    />
                   )}
                   <Text className="text-xs font-medium text-destructive">
                     {t("workspace.stopSharing")}
@@ -510,7 +509,11 @@ export default function WorkspaceFileView() {
                   accessibilityLabel={t("workspace.copyShareLink")}
                   accessibilityState={{ disabled: stopSharing.isPending }}
                 >
-                  <UiIcon as={Copy} className="text-primary-foreground" size={15} />
+                  <UiIcon
+                    as={Copy}
+                    className="text-primary-foreground"
+                    size={15}
+                  />
                   <Text className="text-sm font-medium text-primary-foreground">
                     {t("workspace.copyShareLink")}
                   </Text>
@@ -533,7 +536,11 @@ export default function WorkspaceFileView() {
           ) : shareStatus.data ? (
             <View className="flex-row items-center gap-3 rounded-lg border border-border bg-card px-3 py-3">
               <View className="flex-1 flex-row items-center gap-2">
-                <UiIcon as={Link2} className="text-muted-foreground" size={16} />
+                <UiIcon
+                  as={Link2}
+                  className="text-muted-foreground"
+                  size={16}
+                />
                 <Text className="text-sm text-muted-foreground">
                   {t("workspace.shareStatus.notShared")}
                 </Text>
@@ -555,7 +562,11 @@ export default function WorkspaceFileView() {
                 {share.isPending && share.variables === path ? (
                   <ActivityIndicator size="small" />
                 ) : (
-                  <UiIcon as={Link2} className="text-primary-foreground" size={15} />
+                  <UiIcon
+                    as={Link2}
+                    className="text-primary-foreground"
+                    size={15}
+                  />
                 )}
                 <Text className="text-sm font-medium text-primary-foreground">
                   {share.isPending
@@ -629,8 +640,6 @@ export default function WorkspaceFileView() {
               <ActivityIndicator />
             </View>
           ) : (
-
-
             <FilePreviewFrame
               title={basename(path)}
               source={{ uri: bytesUrl, headers: authHeaders }}
@@ -674,9 +683,6 @@ export default function WorkspaceFileView() {
           />
         )
       ) : kind === "html" && htmlMode === "preview" && data?.content != null ? (
-
-
-
         <FilePreviewFrame
           key={path}
           title={basename(path)}
@@ -684,8 +690,6 @@ export default function WorkspaceFileView() {
           style={{ flex: 1 }}
           javaScriptEnabled
           domStorageEnabled={false}
-
-
 
           onOpenExternalUrl={(url) => {
             void import("expo-linking").then((m) => m.openURL(url));
@@ -703,8 +707,8 @@ export default function WorkspaceFileView() {
             Couldn't load text
           </Text>
           <Text className="text-muted-foreground text-sm mt-1 text-center">
-            This file is too large or wasn't text. Use “Open with…”
-            from the web app to view it.
+            This file is too large or wasn't text. Use “Open with…” from the web
+            app to view it.
           </Text>
         </View>
       ) : kind === "markdown" ? (
@@ -732,7 +736,6 @@ export default function WorkspaceFileView() {
           </View>
         </ScrollView>
       )}
-
     </SafeAreaView>
   );
 }
@@ -751,7 +754,6 @@ type NativeVideoState =
   | { status: "ready"; uri: string }
   | { message: string; status: "error" };
 
-
 function NativeVideoPreview({
   accessToken,
   bytesUrl,
@@ -765,11 +767,6 @@ function NativeVideoPreview({
     status: "downloading",
   });
   const [sharing, setSharing] = useState(false);
-
-
-
-
-
 
   async function openWith(localUri: string) {
     if (!(await Sharing.isAvailableAsync())) {

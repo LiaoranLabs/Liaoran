@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
-
-
 interface MutationOptions<TResult> {
   onSuccess?: (result: TResult) => void;
   onError?: (err: unknown) => void;

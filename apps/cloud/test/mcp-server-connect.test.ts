@@ -25,7 +25,10 @@ describe("UserWorkspace MCP server connection options", () => {
   });
 
   it("uses those options when connecting through the Cloudflare Agents SDK", async () => {
-    const addMcpServer = vi.fn(async () => ({ id: "server-1", state: "ready" }));
+    const addMcpServer = vi.fn(async () => ({
+      id: "server-1",
+      state: "ready",
+    }));
 
     await UserWorkspace.prototype.connectMcpServer.call(
       { addMcpServer },

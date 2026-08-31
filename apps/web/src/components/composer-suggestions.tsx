@@ -1,4 +1,3 @@
-
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -53,9 +52,6 @@ export function useComposerSuggestions({
     if (!el) return;
     const next = detectComposerTrigger(el.value, el.selectionStart ?? 0);
     setTrigger((prev) => {
-
-
-
       if (
         prev?.start === next?.start &&
         prev?.kind === next?.kind &&
@@ -91,7 +87,6 @@ export function useComposerSuggestions({
     },
     [textareaRef, trigger, setText],
   );
-
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {

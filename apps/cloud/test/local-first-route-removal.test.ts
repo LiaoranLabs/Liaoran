@@ -32,7 +32,11 @@ describe("local-first route cutover", () => {
   });
 
   it("keeps the HTTP notifications API mounted (bell left entity sync)", async () => {
-    const res = await app.request("/api/notifications", { method: "GET" }, {} as Env);
+    const res = await app.request(
+      "/api/notifications",
+      { method: "GET" },
+      {} as Env,
+    );
     // Mounted and auth-gated — anything but "route absent".
     expect(res.status).not.toBe(404);
   });

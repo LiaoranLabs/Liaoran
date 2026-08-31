@@ -5,7 +5,6 @@ import {
   type SyncEntityName,
 } from "./entity-schema.ts";
 
-
 export type CanonicalSqlValue = string | number | null;
 
 export interface EntitySqlStatement {
@@ -21,15 +20,17 @@ const COLUMN_BY_PROPERTY: Record<
   SyncEntityName,
   ReadonlyMap<string, string>
 > = Object.fromEntries(
-  SYNC_ENTITY_NAMES.map((entity): [SyncEntityName, ReadonlyMap<string, string>] => [
-    entity,
-    new Map(
-      SYNC_ENTITY_COLUMNS[entity].map(({ property, column }) => [
-        property,
-        column,
-      ]),
-    ),
-  ]),
+  SYNC_ENTITY_NAMES.map(
+    (entity): [SyncEntityName, ReadonlyMap<string, string>] => [
+      entity,
+      new Map(
+        SYNC_ENTITY_COLUMNS[entity].map(({ property, column }) => [
+          property,
+          column,
+        ]),
+      ),
+    ],
+  ),
 ) as Record<SyncEntityName, ReadonlyMap<string, string>>;
 
 export function entityColumnForProperty(
@@ -41,19 +42,15 @@ export function entityColumnForProperty(
   return column;
 }
 
-
-export const CANONICAL_KEY_COLUMNS: Record<
-  SyncEntityName,
-  readonly string[]
-> = Object.fromEntries(
-  SYNC_ENTITY_NAMES.map((entity): [SyncEntityName, readonly string[]] => [
-    entity,
-    SYNC_PRIMARY_KEYS[entity].map((property) =>
-      entityColumnForProperty(entity, property),
-    ),
-  ]),
-) as Record<SyncEntityName, readonly string[]>;
-
+export const CANONICAL_KEY_COLUMNS: Record<SyncEntityName, readonly string[]> =
+  Object.fromEntries(
+    SYNC_ENTITY_NAMES.map((entity): [SyncEntityName, readonly string[]] => [
+      entity,
+      SYNC_PRIMARY_KEYS[entity].map((property) =>
+        entityColumnForProperty(entity, property),
+      ),
+    ]),
+  ) as Record<SyncEntityName, readonly string[]>;
 
 export const CANONICAL_SELECT_LISTS: Record<SyncEntityName, string> =
   Object.fromEntries(
@@ -69,7 +66,11 @@ export const CANONICAL_SELECT_LISTS: Record<SyncEntityName, string> =
   ) as Record<SyncEntityName, string>;
 
 export function canonicalSqlValue(value: unknown): CanonicalSqlValue {
-  if (value === null || typeof value === "string" || typeof value === "number") {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number"
+  ) {
     return value;
   }
   if (typeof value === "boolean") return value ? 1 : 0;
@@ -96,7 +97,9 @@ const ENTITY_PUT_SQL: Record<SyncEntityName, string> = Object.fromEntries(
       entity,
       `INSERT INTO ${quoteSqlIdentifier(entity)} (${columns
         .map(({ column }) => quoteSqlIdentifier(column))
-        .join(", ")}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT(${CANONICAL_KEY_COLUMNS[
+        .join(
+          ", ",
+        )}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT(${CANONICAL_KEY_COLUMNS[
         entity
       ]
         .map(quoteSqlIdentifier)

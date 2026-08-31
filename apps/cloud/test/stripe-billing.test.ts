@@ -4,10 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as control from "../src/db/control/schema";
-import {
-  billingRouter,
-  getStripeCheckoutEmail,
-} from "../src/routes/billing";
+import { billingRouter, getStripeCheckoutEmail } from "../src/routes/billing";
 import {
   authedGet,
   authedPost,
@@ -114,9 +111,7 @@ afterEach(() => {
 
 describe("Stripe billing", () => {
   it("never sends internal auth placeholder addresses to Stripe", () => {
-    expect(getStripeCheckoutEmail("user@example.com")).toBe(
-      "user@example.com",
-    );
+    expect(getStripeCheckoutEmail("user@example.com")).toBe("user@example.com");
     expect(
       getStripeCheckoutEmail("apple-hash@identity.invalid"),
     ).toBeUndefined();
@@ -177,7 +172,9 @@ describe("Stripe billing", () => {
             "lookup_keys[]=liaoran_max_yearly",
           );
           return jsonResponse({
-            data: [{ id: "price_max_yearly", lookup_key: "liaoran_max_yearly" }],
+            data: [
+              { id: "price_max_yearly", lookup_key: "liaoran_max_yearly" },
+            ],
           });
         }
         if (url === "https://stripe.test/v1/checkout/sessions") {
@@ -201,9 +198,9 @@ describe("Stripe billing", () => {
     expect(checkoutBody?.get("line_items[0][price]")).toBe("price_max_yearly");
     expect(checkoutBody?.get("metadata[plan]")).toBe("max");
     expect(checkoutBody?.get("metadata[interval]")).toBe("yearly");
-    expect(checkoutBody?.get("subscription_data[metadata][priceLookupKey]")).toBe(
-      "liaoran_max_yearly",
-    );
+    expect(
+      checkoutBody?.get("subscription_data[metadata][priceLookupKey]"),
+    ).toBe("liaoran_max_yearly");
   });
 
   it("rejects checkout when the user already has a paid entitlement", async () => {

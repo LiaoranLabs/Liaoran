@@ -31,12 +31,15 @@ describe("MCP AI tool proxying", () => {
     expect(toolName).toBe("tool_github123_search");
     expect(Object.keys(tools)).toEqual([toolName]);
 
-    const result = await tools[toolName]!.execute!({ query: "bug" }, {
-      toolCallId: "call-1",
-      messages: [],
-      abortSignal: undefined,
-      experimental_context: undefined,
-    });
+    const result = await tools[toolName]!.execute!(
+      { query: "bug" },
+      {
+        toolCallId: "call-1",
+        messages: [],
+        abortSignal: undefined,
+        experimental_context: undefined,
+      },
+    );
 
     expect(callMcpTool).toHaveBeenCalledWith({
       serverId: "github-123",

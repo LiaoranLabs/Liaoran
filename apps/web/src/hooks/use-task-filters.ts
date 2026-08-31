@@ -24,7 +24,6 @@ import {
 import { useAgents } from "@/hooks/use-agents";
 
 export interface UseTaskFiltersOptions {
-
   pageKey: string;
   tasks: Task[];
   lockedScope?: LockedScope;
@@ -63,8 +62,6 @@ export function useTaskFilters(
     [JSON.stringify(userDefaults)],
   );
 
-
-
   const scope = options.lockedScope;
   const lockedScope = useMemo<LockedScope>(
     () => scope ?? {},
@@ -93,7 +90,6 @@ export function useTaskFilters(
     [pageKey, defaults],
   );
 
-
   const projects = useLocalDbSelector((db) => db.listProjects());
   const projectsById = useMemo(() => {
     const m = new Map<string, { id: string; name: string }>();
@@ -107,9 +103,6 @@ export function useTaskFilters(
     return m;
   }, [sections]);
   const { data: ownerAgents } = useAgents();
-
-
-
 
   const overrides = useTaskOverridesStore((s) => s.overrides);
   const effectiveTasks = useMemo(

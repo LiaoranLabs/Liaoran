@@ -19,15 +19,17 @@ export function useLabel(labelName: string | null | undefined) {
         : undefined,
     [labelName],
   );
-  return { data: labelName ? data : undefined, isLoading: false, isError: false };
+  return {
+    data: labelName ? data : undefined,
+    isLoading: false,
+    isError: false,
+  };
 }
 
 export function useTaskLabels(
   taskId: string | null | undefined,
   kind: LabelKind = "label",
 ) {
-
-
   const { data: task, isLoading, isError } = useTask(taskId);
   const labels = useMemo<Label[] | undefined>(
     () =>
@@ -38,7 +40,6 @@ export function useTaskLabels(
   );
   return { data: labels, isLoading, isError };
 }
-
 
 export function useLabelTasks(labelName: string | null | undefined) {
   const tasks = useLocalDbSelector((db) => db.listTasks());
@@ -59,7 +60,6 @@ export function useLabelTasks(labelName: string | null | undefined) {
 }
 
 export type LabelWithCount = Label & { taskCount: number };
-
 
 export function useLabelsWithCounts(kind: LabelKind = "label") {
   const labels = useLabels(kind);

@@ -57,9 +57,7 @@ import {
 import { settleUnsettledCurrentPeriodAgentTasks } from "../lib/billing/ai-usage";
 import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
 
-type UsagePeriodRow = Awaited<
-  ReturnType<typeof getOrCreateCurrentUsagePeriod>
->;
+type UsagePeriodRow = Awaited<ReturnType<typeof getOrCreateCurrentUsagePeriod>>;
 
 export function getStripeCheckoutEmail(email: string): string | undefined {
   return email && !isInternalAuthEmail(email) ? email : undefined;
@@ -79,8 +77,7 @@ function toBillingUsageResponse(input: {
     entitlement: {
       userId: input.entitlement.userId,
       plan: input.entitlement.plan,
-      currentPeriodStart:
-        input.entitlement.currentPeriodStart.toISOString(),
+      currentPeriodStart: input.entitlement.currentPeriodStart.toISOString(),
       currentPeriodEnd: input.entitlement.currentPeriodEnd.toISOString(),
       quotaOverride: input.entitlement.quotaOverride,
     },
@@ -111,10 +108,6 @@ function toBillingUsageResponse(input: {
 
 export const billingRouter = new Hono<{ Bindings: Env }>();
 
-
-
-
-
 billingRouter.get("/plans", (c) => {
   let quotas: ReturnType<typeof readPlanQuotas>;
   try {
@@ -130,8 +123,6 @@ billingRouter.get("/plans", (c) => {
     maxFileBytes: quota.maxFileBytes,
     agentAutoRunsPerDay: quota.agentAutoRunsPerDay,
   });
-
-
 
   return c.json({
     free: limits(quotas.free),
@@ -176,10 +167,7 @@ billingRouter.get("/usage", (c) =>
         now,
       );
 
-      const usage = await getOrCreateCurrentUsagePeriod(
-        db,
-        entitlement.period,
-      );
+      const usage = await getOrCreateCurrentUsagePeriod(db, entitlement.period);
       await syncCurrentUsageSnapshotToControlBestEffort({
         env: c.env,
         db,
@@ -290,7 +278,10 @@ billingRouter.post("/portal", (c) =>
       provider: "stripe",
     });
     if (!stripeCustomerId) {
-      return c.json({ error: "No Stripe customer is linked to this user" }, 409);
+      return c.json(
+        { error: "No Stripe customer is linked to this user" },
+        409,
+      );
     }
 
     const url = await createStripePortalSession(config, stripeCustomerId);
@@ -362,7 +353,8 @@ billingRouter.post("/stripe/webhook", async (c) => {
   } catch (error) {
     return c.json(
       {
-        error: error instanceof Error ? error.message : "Invalid Stripe webhook",
+        error:
+          error instanceof Error ? error.message : "Invalid Stripe webhook",
       },
       400,
     );

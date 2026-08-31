@@ -12,7 +12,6 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 
-
 export function UpgradeDialog({
   open,
   onOpenChange,

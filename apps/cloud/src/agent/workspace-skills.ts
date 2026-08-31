@@ -1,4 +1,3 @@
-
 import { parseSkillFrontmatter } from "agents/skills";
 import type {
   SkillContent,
@@ -27,12 +26,10 @@ export type WorkspaceEntry = {
   type: "file" | "directory" | "symlink";
 };
 
-
 export interface SkillsWorkspaceLike {
   readFile(path: string): Promise<string | null>;
   readDir(path: string): Promise<WorkspaceEntry[]>;
 }
-
 
 export type SkillsWorkspaceResolver = () => Promise<SkillsWorkspaceLike | null>;
 
@@ -59,7 +56,6 @@ export class WorkspaceSkillSource implements SkillSource {
     return this.cachedDescriptors();
   }
 
-
   cachedDescriptors(): SkillDescriptor[] {
     return [...this.skills.values()].map((skill) => skill.descriptor);
   }
@@ -79,7 +75,10 @@ export class WorkspaceSkillSource implements SkillSource {
     };
   }
 
-  async readResource(name: string, path: string): Promise<SkillResource | null> {
+  async readResource(
+    name: string,
+    path: string,
+  ): Promise<SkillResource | null> {
     const skill = this.find(name);
     if (!skill || !skill.hasResourceDir) return null;
     if (!isSafeRelativePath(path)) return null;
@@ -169,7 +168,6 @@ export class WorkspaceSkillSource implements SkillSource {
   }
 }
 
-
 export function buildSkillsPrimer(
   descriptors: SkillDescriptor[],
   opts?: { limit?: number; budgetChars?: number },
@@ -215,8 +213,7 @@ function whenToUseOf(descriptor: SkillDescriptor): string | null {
 function parseSkill(content: string, path: string): ScannedSkill {
   const { data, body } = parseSkillFrontmatter(content);
   const name = stringOf(data.name) ?? skillFallbackNameFromPath(path);
-  const description =
-    stringOf(data.description) ?? firstBodyLine(body) ?? name;
+  const description = stringOf(data.description) ?? firstBodyLine(body) ?? name;
   const whenToUse = stringOf(data.whenToUse) ?? stringOf(data.when_to_use);
   return {
     descriptor: {
@@ -265,7 +262,9 @@ function isSafeRelativePath(path: string): boolean {
   return (
     !path.startsWith("/") &&
     !path.includes("\0") &&
-    path.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+    path
+      .split("/")
+      .every((part) => part !== "" && part !== "." && part !== "..")
   );
 }
 

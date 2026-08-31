@@ -17,9 +17,8 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("@/lib/local-first", async () => {
   const shared = await import("@liaoran/shared");
-  const { createNodeSqliteTestAdapter } = await import(
-    "@liaoran/shared/local-db/node-sqlite-test-adapter"
-  );
+  const { createNodeSqliteTestAdapter } =
+    await import("@liaoran/shared/local-db/node-sqlite-test-adapter");
   const db = shared.createLocalDb({
     adapter: createNodeSqliteTestAdapter(),
   });
@@ -50,7 +49,10 @@ vi.mock("@/lib/local-first", async () => {
 });
 
 import { localFirstClient } from "@/lib/local-first";
-import { DEFAULT_TASK_FILTER_STATE, applyTaskFilterState } from "@/lib/task-filters";
+import {
+  DEFAULT_TASK_FILTER_STATE,
+  applyTaskFilterState,
+} from "@/lib/task-filters";
 import {
   mergeTaskOverrides,
   useTaskOverridesStore,

@@ -10,9 +10,7 @@ function emptyStream(): ReadableStream<Uint8Array> {
   });
 }
 
-function streamWriteSubject(
-  links: Record<string, string> = {},
-): {
+function streamWriteSubject(links: Record<string, string> = {}): {
   subject: UserWorkspace;
   lstat: ReturnType<typeof vi.fn>;
   assertWriteAllowed: ReturnType<typeof vi.fn>;
@@ -66,10 +64,7 @@ describe("UserWorkspace.writeFileStream", () => {
 
     expect(lstat).toHaveBeenNthCalledWith(1, "/aliases/latest.bin");
     expect(lstat).toHaveBeenNthCalledWith(2, "/files/original.bin");
-    expect(assertWriteAllowed).toHaveBeenCalledWith(
-      "/files/original.bin",
-      4,
-    );
+    expect(assertWriteAllowed).toHaveBeenCalledWith("/files/original.bin", 4);
     expect(putFileStreamToR2).toHaveBeenCalledWith(
       "/files/original.bin",
       stream,

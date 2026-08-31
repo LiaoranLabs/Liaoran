@@ -1,8 +1,6 @@
-
 import type { WorkspaceFsLike } from "@cloudflare/shell";
 
 export type SwitchableWorkspace = WorkspaceFsLike & {
-
   switchTo(target: WorkspaceFsLike): void;
 };
 
@@ -19,20 +17,7 @@ export function createSwitchableWorkspace(
         };
       }
 
-
-
-
-
-
       if (prop === "then") return undefined;
-
-
-
-
-
-
-
-
 
       return (...args: unknown[]) => {
         const target = current as unknown as Record<
@@ -45,9 +30,9 @@ export function createSwitchableWorkspace(
             `SwitchableWorkspace: target has no callable '${String(prop)}'`,
           );
         }
-        return (
-          target[prop as PropertyKey] as (...a: unknown[]) => unknown
-        )(...args);
+        return (target[prop as PropertyKey] as (...a: unknown[]) => unknown)(
+          ...args,
+        );
       };
     },
   });

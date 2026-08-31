@@ -13,7 +13,6 @@ export type TaskStateValue =
 
 export type TaskPillVariant = TaskStateValue | "in_progress" | "blocked";
 
-
 export function getTaskStateValue(
   task: {
     status: TaskStatus;
@@ -37,7 +36,6 @@ export function getTaskStateValue(
   return "next";
 }
 
-
 export function getTaskPillVariant(
   task: {
     status: TaskStatus;
@@ -49,7 +47,6 @@ export function getTaskPillVariant(
   if (task.status === "blocked") return "blocked";
   return getTaskStateValue(task, options);
 }
-
 
 export function isOverdueTask(
   task: { status: TaskStatus; dueDate?: Date | string | null },
@@ -67,7 +64,6 @@ export function isOverdueTask(
     task.dueDate instanceof Date ? task.dueDate : new Date(task.dueDate);
   return due.getTime() < now.getTime();
 }
-
 
 export function buildMarkDonePatch(task: Task): Partial<Task> {
   if (task.recurrence) {

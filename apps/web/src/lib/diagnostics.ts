@@ -12,7 +12,6 @@ function toDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
-
 export function isStaleCapture(task: Task, now: Date): boolean {
   if (task.status !== "inbox") return false;
   const created = toDate(task.createdAt);

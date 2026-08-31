@@ -1,19 +1,5 @@
-
-
-
-
-
-
-
-
-
 const path = require("path");
 const fs = require("fs");
-
-
-
-
-
 
 const googleServicesFile =
   process.env.GOOGLE_SERVICES_JSON ??
@@ -26,8 +12,6 @@ module.exports = {
     name: "Liaoran",
     slug: "liaoran",
 
-
-
     version: require("../../package.json").version,
     orientation: "portrait",
     icon: path.join(__dirname, "assets/icon.png"),
@@ -36,7 +20,6 @@ module.exports = {
       bundleIdentifier: "com.liaoran.app",
       supportsTablet: false,
       usesAppleSignIn: true,
-
 
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
@@ -56,8 +39,6 @@ module.exports = {
         foregroundImage: path.join(__dirname, "assets/adaptive-icon.png"),
         backgroundColor: "#0f1011",
       },
-
-
     },
     web: {
       favicon: path.join(__dirname, "assets/favicon.png"),
@@ -70,10 +51,7 @@ module.exports = {
       [
         "expo-image-picker",
         {
-
-
-          photosPermission:
-            "Pick images from your library to attach to tasks.",
+          photosPermission: "Pick images from your library to attach to tasks.",
           cameraPermission:
             "Take photos to attach to tasks and conversations with your agents.",
           microphonePermission:
@@ -85,20 +63,11 @@ module.exports = {
     extra: {
       cloudUrl: process.env.LIAORAN_CLOUD_URL ?? "http://localhost:8787",
       eas: {
-
-
-
-
         projectId:
-          process.env.EAS_PROJECT_ID ??
-          "88314abc-bd9b-4af4-b3d1-56fadddcea49",
+          process.env.EAS_PROJECT_ID ?? "88314abc-bd9b-4af4-b3d1-56fadddcea49",
       },
     },
     runtimeVersion: { policy: "appVersion" },
-    updates: {
-
-
-
-    },
+    updates: {},
   },
 };

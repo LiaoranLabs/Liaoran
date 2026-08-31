@@ -3,7 +3,6 @@ import { deriveStableEntityId } from "./stable-entity-id";
 export const TASK_ASSISTANT_MODE_MARKER =
   "<!-- liaoran:automation-mode=task-assistant -->";
 
-
 const WORK_LOOP_TASK_SEED = "onboarding-work-loop";
 const workLoopTaskIds = new Map<string, Promise<string>>();
 export function workLoopTaskId(agentId: string): Promise<string> {
@@ -15,7 +14,6 @@ export function workLoopTaskId(agentId: string): Promise<string> {
   return id;
 }
 
-
 export function isQuietScheduledAutomation(task: {
   description?: string | null;
   recurrence?: unknown;
@@ -23,7 +21,6 @@ export function isQuietScheduledAutomation(task: {
   if (task.recurrence == null) return false;
   return task.description?.includes(TASK_ASSISTANT_MODE_MARKER) ?? false;
 }
-
 
 export async function isQuietTaskAssistant(task: {
   id?: string | null;
@@ -35,7 +32,6 @@ export async function isQuietTaskAssistant(task: {
   if (task.recurrence == null || !task.id || !task.assigneeId) return false;
   return task.id === (await workLoopTaskId(task.assigneeId));
 }
-
 
 export async function shouldUseQuietTaskAssistantLifecycle(
   task: Parameters<typeof isQuietTaskAssistant>[0],

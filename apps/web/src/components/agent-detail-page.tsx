@@ -7,7 +7,8 @@ import {
   LogOut,
   MessageCircle,
   Trash2,
-  XCircle,  ShieldAlert,
+  XCircle,
+  ShieldAlert,
 } from "lucide-react";
 import { agentTaskStatusLabelKey, formatLocalDateTime } from "@liaoran/shared";
 import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
@@ -33,18 +34,50 @@ function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   const key = agentTaskStatusLabelKey(status);
   const label = key ? t(key) : status;
   if (status === "running")
-    return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-label={label} />;
+    return (
+      <Loader2
+        className="h-3.5 w-3.5 animate-spin text-primary"
+        aria-label={label}
+      />
+    );
   if (status === "pending")
-    return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" aria-label={label} />;
+    return (
+      <Loader2
+        className="h-3.5 w-3.5 text-muted-foreground"
+        aria-label={label}
+      />
+    );
   if (status === "discussion")
-    return <MessageCircle className="h-3.5 w-3.5 text-discussion-foreground" aria-label={label} />;
+    return (
+      <MessageCircle
+        className="h-3.5 w-3.5 text-discussion-foreground"
+        aria-label={label}
+      />
+    );
   if (status === "awaiting_approval")
-    return <ShieldAlert className="h-3.5 w-3.5 text-info-foreground" aria-label={label} />;
+    return (
+      <ShieldAlert
+        className="h-3.5 w-3.5 text-info-foreground"
+        aria-label={label}
+      />
+    );
   if (status === "completed")
-    return <CheckCircle2 className="h-3.5 w-3.5 text-success-solid" aria-label={label} />;
+    return (
+      <CheckCircle2
+        className="h-3.5 w-3.5 text-success-solid"
+        aria-label={label}
+      />
+    );
   if (status === "stopped")
-    return <XCircle className="h-3.5 w-3.5 text-muted-foreground" aria-label={label} />;
-  return <XCircle className="h-3.5 w-3.5 text-destructive" aria-label={label} />;
+    return (
+      <XCircle
+        className="h-3.5 w-3.5 text-muted-foreground"
+        aria-label={label}
+      />
+    );
+  return (
+    <XCircle className="h-3.5 w-3.5 text-destructive" aria-label={label} />
+  );
 }
 
 function DeleteRunButton({
@@ -114,9 +147,6 @@ function RunPanel({ agentTaskId }: { agentTaskId: string }) {
 
   useAutoAckTaskOnMount(detail?.taskId);
 
-
-
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Suspense
@@ -169,7 +199,7 @@ export function AgentDetailPage() {
   const totalRuns = runPages?.pages[0]?.total ?? runs.length;
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const selectedRun = selectedRunId
-    ? runs.find((r) => r.id === selectedRunId) ?? null
+    ? (runs.find((r) => r.id === selectedRunId) ?? null)
     : null;
 
   useEffect(() => {
@@ -340,10 +370,9 @@ export function AgentDetailPage() {
                   )}
                 </span>
               )}
-              {selectedRun?.kind === "chat" &&
-                !selectedRun.completedAt && (
-                  <EndChatButton agentTaskId={selectedRun.id} />
-                )}
+              {selectedRun?.kind === "chat" && !selectedRun.completedAt && (
+                <EndChatButton agentTaskId={selectedRun.id} />
+              )}
               {selectedRun &&
                 (selectedRun.status === "completed" ||
                   selectedRun.status === "failed") && (
@@ -366,8 +395,6 @@ export function AgentDetailPage() {
               )}
             </div>
             {selectedRunId ? (
-
-
               <RunPanel key={selectedRunId} agentTaskId={selectedRunId} />
             ) : (
               <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">

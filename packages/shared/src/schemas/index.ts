@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-
-
 export const ProjectStatus = z.enum([
   "active",
   "someday",
   "waiting",
   "archived",
-
-
 
   "delete",
 ]);
@@ -26,7 +22,6 @@ export const TaskStatus = z.enum([
 ]);
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
-
 export const OPEN_TASK_STATUSES: TaskStatus[] = [
   "inbox",
   "next",
@@ -36,7 +31,6 @@ export const OPEN_TASK_STATUSES: TaskStatus[] = [
   "someday",
   "reference",
 ];
-
 
 export const TERMINAL_TASK_STATUSES: TaskStatus[] = ["done", "archived"];
 
@@ -66,23 +60,17 @@ export const TaskAttachmentSchema = z.object({
   mimeType: z.string().optional(),
   size: z.number().optional(),
 
-
-
   projectId: z.string().optional(),
   path: z.string().optional(),
-
-
 
   source: z.enum(["agent_write", "manual_upload"]).optional(),
   agentId: z.string().optional(),
   agentTaskId: z.string().optional(),
 
-
   agentName: z.string().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
 });
-
 
 export const TaskTriggerSchema = z
   .object({
@@ -93,8 +81,6 @@ export type TaskTrigger = z.infer<typeof TaskTriggerSchema>;
 
 export const TaskRecurrenceSchema = z.object({
   rule: z.enum(["daily", "weekly", "monthly", "yearly", "interval"]),
-
-
 
   intervalMinutes: z.number().int().positive().optional(),
   strategy: z.enum(["strict", "fluid"]).default("fluid"),
@@ -111,8 +97,6 @@ export const SectionSchema = z.object({
   description: z.string().nullable().optional(),
   orderNum: z.number().nullable().optional(),
   isCollapsed: z.boolean().nullable().optional(),
-
-
 
   archivedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
@@ -186,7 +170,6 @@ export const TaskQuerySort = z.enum([
   "updated-desc",
 ]);
 
-
 export const TaskOwnerFilter = z.enum(["all", "mine", "liaoran"]);
 export type TaskOwnerFilter = z.infer<typeof TaskOwnerFilter>;
 
@@ -208,9 +191,6 @@ export const TaskQueryInput = z.object({
 });
 export type TaskQueryInput = z.infer<typeof TaskQueryInput>;
 
-
-
-
 export const ProjectSchema = z.object({
   id: z.string(),
   name: z.string().min(1).max(255),
@@ -219,9 +199,6 @@ export const ProjectSchema = z.object({
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().nullable().optional(),
   isFocused: z.boolean().nullable().optional(),
-
-
-
 
   orderNum: z.number().nullable().optional(),
   archivedAt: z.coerce.date().nullable().optional(),
@@ -283,16 +260,6 @@ export const RevokePushTokenInput = z.object({
 });
 export type RevokePushTokenInput = z.infer<typeof RevokePushTokenInput>;
 
-
-
-
-
-
-
-
-
-
-
 export const NotificationSchema = z.object({
   id: z.string().uuid(),
   kind: z.string(),
@@ -306,12 +273,6 @@ export const NotificationSchema = z.object({
 });
 export type Notification = z.infer<typeof NotificationSchema>;
 
-
-
-
-
-
-
 export const PROVIDER_VALUES = [
   "ollama",
   "claude",
@@ -324,12 +285,15 @@ export const PROVIDER_VALUES = [
 ] as const;
 export const ProviderSchema = z.enum(PROVIDER_VALUES);
 
-export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "high"]);
+export const ThinkingLevelSchema = z.enum([
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+]);
 
 export const BotConfigSchema = z.object({
-
-
-
   provider: ProviderSchema.optional(),
   model: z.string().min(1).optional(),
   persona: z.string().min(1),

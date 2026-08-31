@@ -43,7 +43,6 @@ export function LabelRenamePopover({
   const del = useDeleteLabel();
   const setColor = useSetLabelColor();
 
-
   const { data: liveLabel } = useLabel(label.name);
   const color = liveLabel?.color ?? "gray";
 
@@ -134,9 +133,7 @@ export function LabelRenamePopover({
           placeholder={t("labels.rename.placeholder")}
           className="h-8 text-sm"
         />
-        {error && (
-          <p className="mt-2 text-xs text-destructive">{error}</p>
-        )}
+        {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
         {!isContext && (
           <>
             <span className="mb-1.5 mt-3 block text-xs font-medium text-muted-foreground">

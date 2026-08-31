@@ -32,8 +32,9 @@ export const ThemeConsumer = ThemeContext.Consumer;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemColorScheme = useColorScheme();
-  const [selectedTheme, setSelectedTheme] =
-    useState<AppThemeSelection>(DEFAULT_THEME_SELECTION);
+  const [selectedTheme, setSelectedTheme] = useState<AppThemeSelection>(
+    DEFAULT_THEME_SELECTION,
+  );
 
   useEffect(() => {
     let cancelled = false;

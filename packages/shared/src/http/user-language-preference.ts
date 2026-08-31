@@ -3,7 +3,6 @@ import type { HttpClient } from "./types.ts";
 let queue: Promise<unknown> = Promise.resolve();
 let lastSentLocale: string | null = null;
 
-
 export function persistUserLanguagePreference(
   api: Pick<HttpClient, "put">,
   locale: string,
@@ -15,7 +14,6 @@ export function persistUserLanguagePreference(
   const write = queue.then(send, send).then(
     () => undefined,
     (error) => {
-
       if (lastSentLocale === locale) lastSentLocale = null;
       throw error;
     },

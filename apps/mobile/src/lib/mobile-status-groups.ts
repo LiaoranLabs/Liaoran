@@ -2,11 +2,7 @@ import type { TaskStatus } from "@liaoran/shared";
 import type { TranslationKey } from "../locales";
 
 export type MobileStatusGroupId =
-  | "open"
-  | "blocked"
-  | "reference"
-  | "done"
-  | "archived";
+  "open" | "blocked" | "reference" | "done" | "archived";
 
 export interface MobileStatusGroup {
   id: MobileStatusGroupId;

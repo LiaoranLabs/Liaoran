@@ -10,7 +10,9 @@ describe("mobile push routes", () => {
   });
 
   it("worker mounts the mobile API router", () => {
-    expect(workerSource).toContain('import { mobileRouter } from "./routes/mobile"');
+    expect(workerSource).toContain(
+      'import { mobileRouter } from "./routes/mobile"',
+    );
     expect(workerSource).toContain('app.route("/api/mobile", mobileRouter)');
   });
 

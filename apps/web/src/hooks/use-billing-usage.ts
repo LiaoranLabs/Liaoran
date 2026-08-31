@@ -9,11 +9,6 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-
-
-
-
-
 export function usePlanQuotas() {
   return useQuery({
     queryKey: ["billing-plans"],
@@ -35,9 +30,10 @@ export function useBillingUsage() {
 
 export function useStartBillingCheckout() {
   return useMutation({
-    mutationFn: async (
-      { plan, interval }: BillingCheckoutRequest,
-    ): Promise<BillingRedirectResponse> => {
+    mutationFn: async ({
+      plan,
+      interval,
+    }: BillingCheckoutRequest): Promise<BillingRedirectResponse> => {
       const response = await api.post<BillingRedirectResponse>(
         "/billing/checkout",
         { plan, interval },

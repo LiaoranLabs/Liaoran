@@ -112,10 +112,7 @@ export function UserAccountMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<Link to="/settings/billing" />}>
           <CreditCard
-            className={cn(
-              "size-4",
-              plan === "free" && "text-primary",
-            )}
+            className={cn("size-4", plan === "free" && "text-primary")}
           />
           {plan === "free"
             ? t("billing.upgrade.title")

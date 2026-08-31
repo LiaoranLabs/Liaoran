@@ -42,7 +42,11 @@ describe("file preview classification", () => {
       "video",
     );
     assert.equal(
-      classifyFilePreview("/clips/recording", "VIDEO/QUICKTIME; foo=bar", mobile),
+      classifyFilePreview(
+        "/clips/recording",
+        "VIDEO/QUICKTIME; foo=bar",
+        mobile,
+      ),
       "video",
     );
   });
@@ -81,7 +85,6 @@ describe("file preview classification", () => {
       "image",
     );
   });
-
 });
 
 describe("patchHtmlAnchors", () => {

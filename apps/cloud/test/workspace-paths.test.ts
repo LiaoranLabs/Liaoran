@@ -26,9 +26,9 @@ describe("resolveProjectPath", () => {
   });
 
   it("preserves already-absolute paths under the workspace prefix", () => {
-    expect(resolveProjectPath("/projects/alpha", "/projects/alpha/foo.md")).toBe(
-      "/projects/alpha/foo.md",
-    );
+    expect(
+      resolveProjectPath("/projects/alpha", "/projects/alpha/foo.md"),
+    ).toBe("/projects/alpha/foo.md");
   });
 
   it("does not assume project directories live under /projects/<uuid>", () => {

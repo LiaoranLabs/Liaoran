@@ -14,9 +14,6 @@ type RevenueCatOfferings = {
   } | null;
 };
 
-
-
-
 export const REVENUECAT_PACKAGE_OPTIONS = [
   {
     identifier: "liaoran_pro_monthly",
@@ -54,12 +51,10 @@ export type RevenueCatPackageIdentifier =
 
 let modulePromise: Promise<RevenueCatModule> | null = null;
 let uiModulePromise: Promise<RevenueCatUIModule> | null = null;
-let configured:
-  | {
-      apiKey: string;
-      appUserId: string;
-    }
-  | null = null;
+let configured: {
+  apiKey: string;
+  appUserId: string;
+} | null = null;
 let logHandlerInstalled = false;
 
 export function isNativeRevenueCatPlatform(): boolean {

@@ -105,7 +105,6 @@ export function redactPushToken(token: string): string {
   return `${token.slice(0, 12)}…`;
 }
 
-
 export async function auditDevicePushTokens(
   controlDb: D1Database,
   userId: string,
@@ -121,7 +120,6 @@ export async function listActiveDevicePushTokens(
   db: Db,
 ): Promise<DevicePushTokenRow[]> {
   const audit = await auditDevicePushTokens(controlDb, userId, db);
-
 
   for (const drop of audit.rejected) {
     log.warn("mobile-push", "push token dropped by ownership filter", {
@@ -148,8 +146,6 @@ export async function revokeDevicePushToken(
   db: Db,
   claim: DevicePushTokenClaim,
 ): Promise<boolean> {
-
-
   const revoked = await revokeOwnedPushInstallation(controlDb, userId, {
     deviceId: claim.deviceId,
     currentToken: claim.token,
@@ -243,8 +239,6 @@ async function pruneInactiveDevicePushTokens(
   const stale = cached.filter((row) => !keep.has(row.token));
   await Promise.all(
     stale.map(async (row) => {
-
-
       if (row.deviceId !== null && row.claimId !== null) {
         await revokeOwnedPushInstallation(controlDb, userId, {
           deviceId: row.deviceId,
@@ -252,8 +246,6 @@ async function pruneInactiveDevicePushTokens(
           claimId: row.claimId,
         });
       }
-
-
 
       await revokeCachedDevicePushToken(db, row);
     }),

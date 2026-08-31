@@ -1,4 +1,3 @@
-
 import { DAY_MS } from "../constants.ts";
 import type { Locale } from "../locales/schema.ts";
 import {
@@ -8,11 +7,7 @@ import {
   isEndOfDay,
 } from "./date.ts";
 
-
-
-
 type DateDisplayLocale = Locale | string;
-
 
 export function formatTaskDatePickerChip(
   d: Date,
@@ -26,7 +21,6 @@ export function formatTaskDatePickerChip(
   return `${datePart} · ${formatLocalTime(d)}`;
 }
 
-
 export function formatTaskDatePickerDate(
   d: Date,
   locale: DateDisplayLocale,
@@ -35,7 +29,6 @@ export function formatTaskDatePickerDate(
   return formatLocalDate(d);
 }
 
-
 export function formatTaskDatePickerTime(
   d: Date,
   locale: DateDisplayLocale,
@@ -43,7 +36,6 @@ export function formatTaskDatePickerTime(
   void locale;
   return formatLocalTime(d);
 }
-
 
 export function formatDatePickerChip(
   d: Date,
@@ -54,7 +46,6 @@ export function formatDatePickerChip(
   void now;
   return isEndOfDay(d) ? formatLocalDate(d) : formatLocalDateTime(d);
 }
-
 
 export function formatDateFieldValue(
   d: Date,
@@ -70,7 +61,6 @@ const RELATIVE_FORMATTERS = new Map<string, Intl.RelativeTimeFormat | null>();
 const ABSOLUTE_FORMATTERS = new Map<string, Intl.DateTimeFormat | null>();
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
-
 
 function getCachedFormatter<T>(
   cache: Map<string, T | null>,
@@ -92,9 +82,6 @@ function getCachedFormatter<T>(
 function getRelativeTimeFormatter(
   locale: string,
 ): Intl.RelativeTimeFormat | undefined {
-
-
-
   if (typeof Intl.RelativeTimeFormat !== "function") return undefined;
   return getCachedFormatter(RELATIVE_FORMATTERS, locale, () =>
     Intl.RelativeTimeFormat.supportedLocalesOf(locale).length > 0
@@ -121,7 +108,6 @@ function formatAbsoluteTimeFallback(date: Date, locale: string): string {
   return formatter ? formatter.format(date) : formatLocalDateTime(date);
 }
 
-
 export function getRelativeTimeRefreshDelay(
   target: Date | string | number,
   now: Date | string | number = new Date(),
@@ -129,7 +115,6 @@ export function getRelativeTimeRefreshDelay(
   const diffMs = new Date(target).getTime() - new Date(now).getTime();
   return Math.abs(diffMs) < HOUR_MS ? MINUTE_MS : HOUR_MS;
 }
-
 
 export function formatRelativeTime(
   target: Date | string | number,

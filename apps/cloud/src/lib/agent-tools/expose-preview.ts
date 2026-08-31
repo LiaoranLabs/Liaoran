@@ -1,4 +1,3 @@
-
 import { Type, type Static } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
@@ -17,7 +16,6 @@ export function createExposePreviewTool(deps: ToolDeps) {
   const sandbox = deps.sandbox;
   if (!sandbox) return null;
 
-
   if ("blockedReason" in sandbox) {
     return tool({
       description:
@@ -35,16 +33,15 @@ export function createExposePreviewTool(deps: ToolDeps) {
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);
       if (port < 1 || port > 65535) {
-        return toolErr("invalid_port", `Invalid port ${args.port} — expected 1-65535.`);
+        return toolErr(
+          "invalid_port",
+          `Invalid port ${args.port} — expected 1-65535.`,
+        );
       }
       let url: string;
       try {
         url = await sandbox.getPreviewUrl(port);
       } catch (e) {
-
-
-
-
         const reason = e instanceof Error ? e.message : String(e);
         return toolErr(
           "tunnel_not_ready",

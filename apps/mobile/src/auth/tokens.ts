@@ -1,7 +1,5 @@
 import * as SecureStore from "../lib/secure-storage";
 
-
-
 const ACCESS_TOKEN_KEY = "accessToken";
 const SESSION_TOKEN_KEY = "sessionToken";
 
@@ -21,7 +19,9 @@ export const tokens = {
     return SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
   },
   async setSessionToken(token: string): Promise<void> {
-    await mutateTokens(() => SecureStore.setItemAsync(SESSION_TOKEN_KEY, token));
+    await mutateTokens(() =>
+      SecureStore.setItemAsync(SESSION_TOKEN_KEY, token),
+    );
   },
   async getSessionToken(): Promise<string | null> {
     return SecureStore.getItemAsync(SESSION_TOKEN_KEY);

@@ -14,8 +14,7 @@ describe("backoffice read-only contract", () => {
     assert.equal(
       BackofficeEntitlementSourceSchema.safeParse(
         ["backoffice", "override"].join("_"),
-      )
-        .success,
+      ).success,
       false,
     );
     assert.equal(
@@ -47,8 +46,14 @@ describe("backoffice read-only contract", () => {
   });
 
   it("supports created and updated time list ordering", () => {
-    assert.equal(BackofficeUserSortBySchema.safeParse("createdAt").success, true);
-    assert.equal(BackofficeUserSortBySchema.safeParse("updatedAt").success, true);
+    assert.equal(
+      BackofficeUserSortBySchema.safeParse("createdAt").success,
+      true,
+    );
+    assert.equal(
+      BackofficeUserSortBySchema.safeParse("updatedAt").success,
+      true,
+    );
     assert.equal(
       BackofficeUserSortBySchema.safeParse("lastLoginAt").success,
       false,

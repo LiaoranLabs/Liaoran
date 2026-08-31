@@ -7,11 +7,7 @@ import { useI18n } from "../lib/i18n";
 import { offlineRuntime } from "../offline/runtime";
 import { Icon as UiIcon } from "./ui/icon";
 
-
-
-
 const ONLINE_STUCK_DELAY_MS = 5000;
-
 
 export function SyncStatusBar() {
   const { t } = useI18n();

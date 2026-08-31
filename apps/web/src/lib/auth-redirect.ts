@@ -47,13 +47,6 @@ export function isMobileUserAgent(
   return !!userAgent && MOBILE_USER_AGENT.test(userAgent);
 }
 
-
-
-
-
-
-
-
 export function getSocialAuthCallbackURL(
   state: unknown,
   userAgent: string,
@@ -81,7 +74,6 @@ export function getMobileWebAuthCallbackFallbackURL({
   if (pathname !== "/auth/callback" && pathname !== "/auth/callback/") {
     return null;
   }
-
 
   return isMobileUserAgent(userAgent)
     ? `${MOBILE_WEB_CALLBACK_URL}${search}`

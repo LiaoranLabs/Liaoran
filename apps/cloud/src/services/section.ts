@@ -1,5 +1,3 @@
-
-
 import { and, asc, eq, isNull } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
@@ -42,13 +40,6 @@ export async function createSection(db: Db, params: CreateSectionParams) {
   return row;
 }
 
-
-
-
-
-
-
-
 export async function archiveSection(
   db: Db,
   id: string,
@@ -75,11 +66,6 @@ export async function archiveSection(
   const [row] = sectionRows;
   return row ?? null;
 }
-
-
-
-
-
 
 export async function unarchiveSection(
   db: Db,

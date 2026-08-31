@@ -152,8 +152,8 @@ workspaceSharesRouter.on(
         ]);
         return Boolean(
           currentGrant &&
-            currentHandle &&
-            sameFile(currentGrant, currentHandle),
+          currentHandle &&
+          sameFile(currentGrant, currentHandle),
         );
       };
       if (c.req.method === "HEAD") {

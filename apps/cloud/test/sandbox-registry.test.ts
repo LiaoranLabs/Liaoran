@@ -41,7 +41,10 @@ describe("sandbox registry (user-DB table)", () => {
 
   it("lists idle rows as expired — unless they hold a snapshot", async () => {
     await touchSandbox(db, { sandboxKey: key("idle"), projectId: "idle" });
-    await touchSandbox(db, { sandboxKey: key("snapped"), projectId: "snapped" });
+    await touchSandbox(db, {
+      sandboxKey: key("snapped"),
+      projectId: "snapped",
+    });
     await setSandboxBackup(db, key("snapped"), JSON.stringify({ id: "b1" }));
     const future = new Date(Date.now() + SANDBOX_IDLE_TTL_MS + 1000);
     const keys = (await listExpiredSandboxes(db, future)).map(

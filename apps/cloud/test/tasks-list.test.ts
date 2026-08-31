@@ -25,10 +25,9 @@ async function run(
   args: Record<string, unknown>,
 ): Promise<unknown> {
   const tasksList = createTasksListTool(makeDeps(db));
-  return (tasksList.execute as (
-    input: unknown,
-    options: unknown,
-  ) => Promise<unknown>)(args, {});
+  return (
+    tasksList.execute as (input: unknown, options: unknown) => Promise<unknown>
+  )(args, {});
 }
 
 describe("tasks_list", () => {

@@ -1,11 +1,9 @@
 import type { AgentStepLog } from "./timeline";
 
-
 export interface PureToolRenderer {
   formatCommand?: (args: Record<string, unknown>) => string;
   foldByDefault?: boolean;
 }
-
 
 export interface AgentResolvers {
   getTaskTitle: (id: string | null | undefined) => string | null;
@@ -246,8 +244,6 @@ const projectView: PureToolRenderer = {
 };
 
 const delegate: PureToolRenderer = {
-
-
   formatCommand: (args) => {
     const title = text(args.title);
     if (title) return `Delegate: ${title}`;

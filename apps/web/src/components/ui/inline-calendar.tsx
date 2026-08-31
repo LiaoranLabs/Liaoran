@@ -16,7 +16,13 @@ import {
   minuteIntervalRecurrence,
   type TaskRecurrence,
 } from "@liaoran/shared";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useIsDevMode } from "@/hooks/use-app-config";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -24,7 +30,6 @@ import { cn } from "@/lib/utils";
 export type RecurrenceRule = "daily" | "weekly" | "monthly" | "yearly";
 
 type InlineCalendarProps = {
-
   value: Date | null;
 
   onChange: (next: Date | null) => void;
@@ -63,7 +68,6 @@ function isoDay(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-
 function isEndOfDay(d: Date): boolean {
   return d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59;
 }
@@ -100,14 +104,10 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
   const hourInputRef = useRef<HTMLInputElement>(null);
   const minuteInputRef = useRef<HTMLInputElement>(null);
 
-
-
   const [draft, setDraft] = useState({ hours, minutes });
   useEffect(() => {
     setDraft({ hours, minutes });
   }, [hours, minutes]);
-
-
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -179,8 +179,6 @@ function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
     <div
       className="flex h-full items-center rounded-md border border-input bg-background/60 px-1 text-xs tabular-nums text-foreground"
       onBlur={(e) => {
-
-
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           commitDraft();
         }
@@ -279,8 +277,6 @@ export function InlineCalendar({
   const { locale: appLocale, t } = useI18n();
   const resolvedLocale = locale ?? appLocale;
 
-
-
   const devMinutePresets: readonly number[] = useIsDevMode()
     ? DEV_MINUTE_PRESET_MINUTES
     : [];
@@ -339,10 +335,6 @@ export function InlineCalendar({
   function pickDay(day: Date) {
     emit(day, hasTime);
   }
-
-
-
-
 
   const timeClearedRef = useRef(false);
 
@@ -509,7 +501,10 @@ export function InlineCalendar({
                 >
                   {devMinutePresets.map((minutes) => (
                     <option key={minutes} value={`dev-minutes-${minutes}`}>
-                      {formatRecurrenceLabel(minuteIntervalRecurrence(minutes), t)}
+                      {formatRecurrenceLabel(
+                        minuteIntervalRecurrence(minutes),
+                        t,
+                      )}
                     </option>
                   ))}
                   <option value="hourly">
@@ -540,9 +535,9 @@ export function InlineCalendar({
             ) : (
               <button
                 type="button"
-                  onClick={() =>
-                    setRecurrence({ rule: "daily", strategy: "fluid" })
-                  }
+                onClick={() =>
+                  setRecurrence({ rule: "daily", strategy: "fluid" })
+                }
                 className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground"
               >
                 {t("task.detail.none")}

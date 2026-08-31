@@ -12,13 +12,7 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Hourglass,
-  AtSign,
-  Bot,
-  Calendar,
-  RotateCw,
-  Tag,
-} from "lucide-react";
+import { Hourglass, AtSign, Bot, Calendar, RotateCw, Tag } from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
@@ -41,12 +35,6 @@ import { TaskStatusMenuItems } from "@/components/task/status-menu";
 import { SORTABLE_PLUGINS } from "./dnd";
 
 const KANBAN_CHIP_SIZE_CLASS = "rounded px-1.5 py-0.5 text-xs";
-
-
-
-
-
-
 
 const KANBAN_CARD_SENSORS = [
   PointerSensor.configure({
@@ -106,7 +94,6 @@ export function KanbanCard({
   const contexts = contextNamesFromLabels(task.labels);
   const due = task.dueDate ?? null;
 
-
   const isDone = task.status === "done";
   const isArchived = task.status === "archived";
   const closed = isDone || isArchived;
@@ -121,14 +108,11 @@ export function KanbanCard({
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
 
-
   const awaitingReview = isAwaitingReviewTask(task);
   const reviewBorderClass = awaitingReview ? "border-review" : "";
   const status = task.status as TaskStatus;
   const statusLabelKey = TASK_STATUS_LABEL_KEYS[status];
   const statusTone = TASK_STATUS_CHIP_TONE[status];
-
-
 
   const hasMetaLine =
     !!due ||

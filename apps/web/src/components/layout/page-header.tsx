@@ -18,7 +18,6 @@ interface BreadcrumbItemModel {
 }
 
 interface PageHeaderProps {
-
   breadcrumbs?: BreadcrumbItemModel[];
 
   title: string;
@@ -116,9 +115,7 @@ export function PageHeader({
       )}
 
       {actions && (
-        <div className="ml-auto flex items-center gap-2">
-          {actions}
-        </div>
+        <div className="ml-auto flex items-center gap-2">{actions}</div>
       )}
     </div>
   );

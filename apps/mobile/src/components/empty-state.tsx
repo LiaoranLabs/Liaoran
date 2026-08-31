@@ -12,8 +12,12 @@ interface EmptyStateProps {
 
 export const EMPTY_STATE_LIST_CONTAINER_CLASS = "px-4 pt-6";
 
-
-export function EmptyState({ icon, title, description, hint }: EmptyStateProps) {
+export function EmptyState({
+  icon,
+  title,
+  description,
+  hint,
+}: EmptyStateProps) {
   return (
     <View className="min-h-64 justify-center rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 items-center">
       <View className="size-11 rounded-full bg-primary/10 items-center justify-center">

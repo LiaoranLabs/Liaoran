@@ -8,7 +8,10 @@ const ts = require("typescript");
 const mobileRoot = resolve(__dirname, "../..");
 
 function loadFileList() {
-  const source = readFileSync(resolve(mobileRoot, "src/lib/file-list.ts"), "utf8");
+  const source = readFileSync(
+    resolve(mobileRoot, "src/lib/file-list.ts"),
+    "utf8",
+  );
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

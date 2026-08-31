@@ -6,14 +6,10 @@ import { Icon as UiIcon } from "./ui/icon";
 interface FabProps {
   onPress: () => void;
 
-
   bottomOffset?: number;
-
-
 
   hidden?: boolean;
 }
-
 
 export function Fab({ onPress, bottomOffset = 96, hidden = false }: FabProps) {
   const { t } = useI18n();
@@ -30,7 +26,7 @@ export function Fab({ onPress, bottomOffset = 96, hidden = false }: FabProps) {
         onPress={onPress}
         className="bg-primary rounded-full w-14 h-14 items-center justify-center shadow-lg active:opacity-80"
       >
-        <UiIcon as={Plus} className="text-primary-foreground" size={28}  />
+        <UiIcon as={Plus} className="text-primary-foreground" size={28} />
       </Pressable>
     </View>
   );

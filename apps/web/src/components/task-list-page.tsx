@@ -9,7 +9,6 @@ import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { QuickAddBar } from "./quick-add-bar";
 
-
 const STATUS_PAGE_DEFAULTS = { statuses: [] };
 
 interface TaskListPageProps {
@@ -43,8 +42,6 @@ export function TaskListPage({
 }: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
-
-
 
   const filters = useTaskFilters({
     pageKey: `status:${status}`,

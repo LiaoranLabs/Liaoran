@@ -21,19 +21,22 @@ test("hydrates local comments from known human and agent authors", () => {
   const humanComment = comment("user-1");
   const agentComment = comment("agent-1");
 
-  const hydrated = hydrateCommentAuthors([humanComment, agentComment], [
-    {
-      id: "user-1",
-      name: "Ada",
-      avatarUrl: "https://example.com/ada.png",
-      isBot: false,
-    },
-    {
-      id: "agent-1",
-      name: "Liaoran",
-      botConfig: { persona: "liaoran" },
-    },
-  ]);
+  const hydrated = hydrateCommentAuthors(
+    [humanComment, agentComment],
+    [
+      {
+        id: "user-1",
+        name: "Ada",
+        avatarUrl: "https://example.com/ada.png",
+        isBot: false,
+      },
+      {
+        id: "agent-1",
+        name: "Liaoran",
+        botConfig: { persona: "liaoran" },
+      },
+    ],
+  );
 
   assert.deepEqual(hydrated[0]?.author, {
     id: "user-1",
@@ -60,5 +63,8 @@ test("keeps an existing author snapshot when no known author matches", () => {
     },
   };
 
-  assert.equal(hydrateCommentAuthors([existing], [])[0]?.author, existing.author);
+  assert.equal(
+    hydrateCommentAuthors([existing], [])[0]?.author,
+    existing.author,
+  );
 });

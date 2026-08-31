@@ -36,7 +36,8 @@ export type PlanConfigMap = Record<
 >;
 
 const StrictBillingPlanQuotaSchema = BillingPlanQuotaSchema.strict();
-const BillingPlanQuotaOverrideSchema = BillingPlanQuotaSchema.partial().strict();
+const BillingPlanQuotaOverrideSchema =
+  BillingPlanQuotaSchema.partial().strict();
 const BillingPlanFeaturesSchema = z
   .object({
     maxTasks: z.number().int().nonnegative().nullable(),
@@ -59,9 +60,6 @@ const SIZE_UNIT_BYTES: Record<string, number> = {
 };
 const SIZE_STRING_RE = /^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb)$/i;
 
-
-
-
 const ByteSizeSchema = z.union([
   z.number().int().nonnegative(),
   z.string().transform((raw, ctx) => {
@@ -79,25 +77,16 @@ const ByteSizeSchema = z.union([
   }),
 ]);
 
-const BillingPlanConfigSchema = BillingPlanQuotaSchema
-  .omit({
-    workspaceBytes: true,
-    maxFileBytes: true,
-    agentAutoRunsPerDay: true,
-  })
+const BillingPlanConfigSchema = BillingPlanQuotaSchema.omit({
+  workspaceBytes: true,
+  maxFileBytes: true,
+  agentAutoRunsPerDay: true,
+})
   .extend({
     workspaceBytes: ByteSizeSchema,
     maxFileBytes: ByteSizeSchema,
 
-
-
-
-    agentAutoRunsPerDay: z
-      .number()
-      .int()
-      .nonnegative()
-      .nullable()
-      .default(150),
+    agentAutoRunsPerDay: z.number().int().nonnegative().nullable().default(150),
   })
   .merge(BillingPlanFeaturesSchema)
   .strict();
@@ -138,7 +127,6 @@ function quotaFromPlanConfig(
   };
 }
 
-
 export function priceAiUsageDelta(
   delta: {
     cost: number;
@@ -177,9 +165,6 @@ export function requireEnvString(env: unknown, name: string): string {
   return value;
 }
 
-
-
-
 export function envValue(env: unknown, name: string): unknown {
   return (env as Record<string, unknown>)[name];
 }
@@ -192,8 +177,6 @@ export function parseJsonConfig<T>(
   if (raw == null || (typeof raw === "string" && raw.trim().length === 0)) {
     throw new BillingConfigError(`${bindingName} is required`);
   }
-
-
 
   let parsed: unknown;
   if (typeof raw === "string") {
@@ -219,11 +202,7 @@ export function parseJsonConfig<T>(
 }
 
 export function parsePlanConfig(raw: unknown): PlanConfigMap {
-  return parseJsonConfig(
-    "BILLING_PLAN_QUOTAS_JSON",
-    raw,
-    PlanConfigMapSchema,
-  );
+  return parseJsonConfig("BILLING_PLAN_QUOTAS_JSON", raw, PlanConfigMapSchema);
 }
 
 export function readPlanConfig(
@@ -241,9 +220,6 @@ export function parsePlanQuotas(raw: unknown): PlanQuotaMap {
   };
 }
 
-
-
-
 let planQuotasCache: { source: unknown; value: PlanQuotaMap } | null = null;
 
 export function readPlanQuotas(
@@ -259,11 +235,7 @@ export function readPlanQuotas(
 }
 
 export function parseAiCreditRules(raw: unknown): AiCreditRules {
-  return parseJsonConfig(
-    "AI_CREDIT_RULES_JSON",
-    raw,
-    AiCreditRulesSchema,
-  );
+  return parseJsonConfig("AI_CREDIT_RULES_JSON", raw, AiCreditRulesSchema);
 }
 
 export function readAiCreditRules(
@@ -332,9 +304,7 @@ function roundUpToDecimalPlaces(value: number, decimalPlaces: number): number {
   const factor = 10 ** decimalPlaces;
   const scaled = value * factor;
   if (!Number.isFinite(scaled)) {
-    throw new BillingConfigError(
-      "Calculated AI credit dollars must be finite",
-    );
+    throw new BillingConfigError("Calculated AI credit dollars must be finite");
   }
 
   const rounded = Math.ceil(scaled) / factor;
@@ -363,8 +333,7 @@ export function calculateAiCredits(
   const raw =
     cost > 0
       ? cost
-      : (inputTokens + outputTokens + cacheReadTokens) /
-        1_000 *
+      : ((inputTokens + outputTokens + cacheReadTokens) / 1_000) *
         rules.fallbackUsdPer1KTokens;
   if (!Number.isFinite(raw) || raw < 0) {
     throw new BillingConfigError(
@@ -373,8 +342,5 @@ export function calculateAiCredits(
   }
 
   const withMinimum = raw > 0 ? Math.max(raw, rules.minimumUsdPerRun) : 0;
-  return roundUpToDecimalPlaces(
-    withMinimum,
-    rules.roundingDecimalPlaces,
-  );
+  return roundUpToDecimalPlaces(withMinimum, rules.roundingDecimalPlaces);
 }

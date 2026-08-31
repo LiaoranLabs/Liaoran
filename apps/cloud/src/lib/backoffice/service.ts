@@ -8,17 +8,7 @@ import {
   type BackofficeUserListResponse,
   type BackofficeUserSortBy,
 } from "@liaoran/shared";
-import {
-  and,
-  desc,
-  eq,
-  gte,
-  inArray,
-  like,
-  lt,
-  lte,
-  or,
-} from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lt, lte, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import * as control from "../../db/control/schema";
@@ -55,7 +45,10 @@ function sortedDate(user: UserRow, sortBy: UserTimestampSortBy): Date {
   return sortBy === "updatedAt" ? user.updatedAt : user.createdAt;
 }
 
-function encodeCursor(cursor: ListCursor, sortBy: BackofficeUserSortBy): string {
+function encodeCursor(
+  cursor: ListCursor,
+  sortBy: BackofficeUserSortBy,
+): string {
   return btoa(
     JSON.stringify({
       sortBy,
@@ -92,9 +85,7 @@ function decodeCursor(value: string | undefined): ListCursor | null {
         return { sortValue, id: parsed.id };
       }
     }
-  } catch {
-
-  }
+  } catch {}
   throw new BackofficeHttpError(422, "invalid cursor");
 }
 
@@ -262,7 +253,9 @@ async function fetchUsersByUserTimestamp(input: {
   batchSize: number;
 }): Promise<UserCandidate[]> {
   const sortColumn =
-    input.sortBy === "updatedAt" ? control.user.updatedAt : control.user.createdAt;
+    input.sortBy === "updatedAt"
+      ? control.user.updatedAt
+      : control.user.createdAt;
   const users = await input.db.query.user.findMany({
     where: and(
       input.scanCursor
@@ -278,8 +271,12 @@ async function fetchUsersByUserTimestamp(input: {
             ? lt(sortColumn, input.scanCursor.sortValue)
             : undefined
         : undefined,
-      input.createdFrom ? gte(control.user.createdAt, input.createdFrom) : undefined,
-      input.createdTo ? lte(control.user.createdAt, input.createdTo) : undefined,
+      input.createdFrom
+        ? gte(control.user.createdAt, input.createdFrom)
+        : undefined,
+      input.createdTo
+        ? lte(control.user.createdAt, input.createdTo)
+        : undefined,
       input.search
         ? or(
             like(control.user.email, `%${input.search}%`),
@@ -416,7 +413,6 @@ export async function setBackofficeUserPlanOverride(input: {
   const now = input.now ?? new Date();
   const db = drizzle(input.controlDb, { schema: control });
   await getExistingUser(db, input.userId);
-
 
   await setUserEntitlementPlanOverride(
     input.controlDb,

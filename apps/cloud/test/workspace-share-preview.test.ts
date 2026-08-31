@@ -10,15 +10,13 @@ describe("workspaceSharePreviewHeaders", () => {
         4,
       ).headers,
     ).toEqual({
-      "Content-Disposition":
-        `inline; filename="report.pdf"; filename*=UTF-8''report.pdf`,
+      "Content-Disposition": `inline; filename="report.pdf"; filename*=UTF-8''report.pdf`,
       "Content-Type": "application/pdf",
     });
     expect(
       workspaceSharePreviewHeaders("/photo.png", "text/html", 4).headers,
     ).toEqual({
-      "Content-Disposition":
-        `inline; filename="photo.png"; filename*=UTF-8''photo.png`,
+      "Content-Disposition": `inline; filename="photo.png"; filename*=UTF-8''photo.png`,
       "Content-Type": "image/png",
     });
   });
@@ -53,7 +51,9 @@ describe("workspaceSharePreviewHeaders", () => {
       ["/drawing.svg", "image/svg+xml"],
       ["/script.js", "application/javascript"],
     ] as const) {
-      expect(workspaceSharePreviewHeaders(path, mimeType, 4).headers).toMatchObject({
+      expect(
+        workspaceSharePreviewHeaders(path, mimeType, 4).headers,
+      ).toMatchObject({
         "Content-Disposition": expect.stringMatching(/^inline;/),
         "Content-Type": "text/plain; charset=utf-8",
       });
@@ -65,8 +65,7 @@ describe("workspaceSharePreviewHeaders", () => {
       expect(
         workspaceSharePreviewHeaders("/payload.bin", mimeType, 4).headers,
       ).toEqual({
-        "Content-Disposition":
-          `attachment; filename="payload.bin"; filename*=UTF-8''payload.bin`,
+        "Content-Disposition": `attachment; filename="payload.bin"; filename*=UTF-8''payload.bin`,
         "Content-Type": "application/octet-stream",
       });
     }

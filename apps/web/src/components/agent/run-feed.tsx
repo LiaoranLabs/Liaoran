@@ -1,4 +1,3 @@
-
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Bot,
@@ -23,7 +22,6 @@ import type { AgentStepLog } from "@liaoran/shared/agent/timeline";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales";
 import { renderCustomResult } from "./tools";
-
 
 const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
 const PLAN_GATE_MESSAGE_KEYS: Record<string, TranslationKey> = {
@@ -67,9 +65,9 @@ function StatusGlyph({ status }: { status: ToolStatus }) {
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-priority-high" />
       );
     case "done":
-
-
-      return <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tool-muted" />;
+      return (
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tool-muted" />
+      );
     case "error":
       return <X className="h-3.5 w-3.5 shrink-0 text-priority-urgent" />;
     default:
@@ -86,7 +84,6 @@ function Ts({ ts }: { ts: string }) {
     </span>
   );
 }
-
 
 function toStepLogs(part: Extract<RunPart, { kind: "tool" }>): {
   call: AgentStepLog;
@@ -116,8 +113,6 @@ function ToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
   const planGate =
     typeof part.result === "string" ? parsePlanGateFeature(part.result) : null;
 
-
-
   const custom = useMemo(() => {
     if (planGate) return null;
     const { call, result } = toStepLogs(part);
@@ -141,7 +136,9 @@ function ToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
         disabled={!hasDetail}
         onClick={() => hasDetail && setExpanded((v) => !v)}
         className={`flex w-full items-start gap-2 rounded px-1 py-0.5 text-left ${
-          hasDetail ? "cursor-pointer hover:bg-tool-surface-muted" : "cursor-default"
+          hasDetail
+            ? "cursor-pointer hover:bg-tool-surface-muted"
+            : "cursor-default"
         }`}
       >
         <span className="flex h-5 shrink-0 items-center">
@@ -274,7 +271,9 @@ function renderPart(part: RunPart): ReactNode {
     case "message":
       return <MessageBubble key={part.key} part={part} />;
     case "reasoning":
-      return <ReasoningRow key={part.key} text={part.text} ts={part.timestamp} />;
+      return (
+        <ReasoningRow key={part.key} text={part.text} ts={part.timestamp} />
+      );
     case "tool":
       return <ToolRow key={part.key} part={part} />;
     case "error":

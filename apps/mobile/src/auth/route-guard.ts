@@ -5,16 +5,13 @@ export type AuthRouteDecision = "allow" | "loading" | "redirect-login";
 const ROOT_LOGIN_ROUTE = "/(auth)/login";
 export type RootAuthDestination =
   | { type: "loading" }
-  | { type: "internal"; href: typeof POST_LOGIN_ROUTE | typeof ROOT_LOGIN_ROUTE }
+  | {
+      type: "internal";
+      href: typeof POST_LOGIN_ROUTE | typeof ROOT_LOGIN_ROUTE;
+    }
   | { type: "external"; href: string };
 
-
-
 export const POST_LOGIN_ROUTE = "/(tabs)/inbox";
-
-
-
-
 
 const APEX_WEB_HOME_URL = "https://liaoran.com/";
 
@@ -43,21 +40,11 @@ export function decideAuthRoute({
   if (isPublicAuthRoute(segments)) return "allow";
   if (status === "checking") return "loading";
 
-
-
-
-
-
   if (status === "signed-in") return "allow";
-
-
 
   const routeKey = getAuthRouteKey(segments);
   return checkedRouteKey === routeKey ? "redirect-login" : "loading";
 }
-
-
-
 
 export function getPostSignOutDestination(
   platform: string,

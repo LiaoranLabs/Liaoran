@@ -1,4 +1,3 @@
-
 import { Hono } from "hono";
 import { splitSetCookieHeader } from "better-auth/cookies";
 import {
@@ -23,10 +22,7 @@ import {
 import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
 import { getUserDataManager } from "../lib/user-data-manager";
 import { getUserDb } from "../lib/user-db";
-import {
-  getPreferredLocale,
-  type Locale,
-} from "@liaoran/shared/locales";
+import { getPreferredLocale, type Locale } from "@liaoran/shared/locales";
 import { ensureLoginProvisioned } from "../lib/provision";
 import { touchUserUpdatedAt } from "../lib/user-activity";
 import type { RouteEnv } from "../lib/with-auth";
@@ -57,11 +53,6 @@ function publicString(value: unknown): string | undefined {
 
 export function getAuthModes(env: Record<string, unknown>) {
   const googleClientId = publicString(env.GOOGLE_CLIENT_ID);
-
-
-
-
-
 
   const authEnv = env as AuthEnv;
   const devVerificationCode = emailUsesDevOtp(authEnv)
@@ -170,11 +161,9 @@ async function ensureAccessTokenUserProvisioned(
   };
 }
 
-
 export function getSelectedAppLocale(headers: Headers): Locale | null {
   return userLanguagePreferenceFromHeaders(headers);
 }
-
 
 export function getOnboardingLocale(headers: Headers) {
   const selected = getSelectedAppLocale(headers);
@@ -245,26 +234,16 @@ export function resolveOAuthErrorCallbackURL(
   }
 }
 
-
-
-
-
-
-
-
-
-
-
 authRouter.get("/api/auth-modes", (c) => {
-
-
-
   const env = c.env as unknown as Record<string, unknown>;
   return c.json(getAuthModes(env));
 });
 
 authRouter.post("/api/auth/access-token", async (c) => {
-  const auth = await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx));
+  const auth = await createAuth(
+    c.env,
+    c.executionCtx.waitUntil.bind(c.executionCtx),
+  );
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   const accessSession = readAccessTokenSession(session);
   if (!accessSession) {
@@ -280,23 +259,16 @@ authRouter.post("/api/auth/access-token", async (c) => {
     c.env.UserData.idFromName(accessSession.user.id),
   );
 
-
-
   c.executionCtx.waitUntil(
     getUserDb(accessSession.user.id, getUserDataManager(c.env))
       .then((db) =>
-
-
         setUserLanguagePreference(db, onboardingLocale, {
-
-
           ifMissing: selectedLocale == null,
           observedAt: now,
         }),
       )
       .catch(() => undefined),
   );
-
 
   await Promise.all([
     touchUserUpdatedAt(c.env.liaoran_control, accessSession.user.id, now),
@@ -325,9 +297,7 @@ authRouter.post("/api/auth/access-token", async (c) => {
 authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {
   const response = await (
     await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx))
-  ).handler(
-    normalizeAuthHandlerRequest(c.req.raw),
-  );
+  ).handler(normalizeAuthHandlerRequest(c.req.raw));
   const pathname = new URL(c.req.url).pathname;
   if (!shouldClearAccessTokenForAuthPath(pathname)) return response;
   return appendSetCookies(response, [createClearAccessTokenCookie(c.env)]);
@@ -337,7 +307,10 @@ authRouter.get("/oauth/finish", async (c) => {
   const callbackURL = c.req.query("callbackURL");
   if (!callbackURL) return c.text("callbackURL required", 400);
 
-  const auth = await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx));
+  const auth = await createAuth(
+    c.env,
+    c.executionCtx.waitUntil.bind(c.executionCtx),
+  );
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   const accessSession = readAccessTokenSession(session);
   if (!accessSession?.sessionToken) {
@@ -358,12 +331,6 @@ authRouter.get("/oauth/finish", async (c) => {
 });
 
 authRouter.get("/auth/callback", (c) => {
-
-
-
-
-
-
   const response = c.redirect(
     MOBILE_WEB_AUTH_CALLBACK_URL + new URL(c.req.url).search,
     302,
@@ -371,14 +338,6 @@ authRouter.get("/auth/callback", (c) => {
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 });
-
-
-
-
-
-
-
-
 
 authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   const provider = c.req.param("provider");
@@ -391,7 +350,10 @@ authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   );
   if (!errorCallbackURL) return c.text("invalid callbackURL", 400);
   const finishCallbackURL = buildOAuthFinishCallbackURL(c.req.url, callbackURL);
-  const auth = await createAuth(c.env, c.executionCtx.waitUntil.bind(c.executionCtx));
+  const auth = await createAuth(
+    c.env,
+    c.executionCtx.waitUntil.bind(c.executionCtx),
+  );
   const { response, headers } = await auth.api.signInSocial({
     body: {
       provider: provider as SocialAuthProvider,
@@ -405,10 +367,6 @@ authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   out.set("Location", response.url);
   return new Response(null, { status: 302, headers: out });
 });
-
-
-
-
 
 authRouter.get("/signin/:provider{[a-z]+}", (c) => {
   const provider = c.req.param("provider");

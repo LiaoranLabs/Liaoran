@@ -37,7 +37,10 @@ export interface BillingSubscriptionInput {
 export type BillingSubscriptionRow =
   typeof control.billingSubscriptions.$inferSelect;
 
-function subscriptionId(provider: BillingProvider, providerSubscriptionId: string) {
+function subscriptionId(
+  provider: BillingProvider,
+  providerSubscriptionId: string,
+) {
   return `${provider}:${providerSubscriptionId}`;
 }
 
@@ -53,9 +56,6 @@ function isActivePaidSubscription(row: BillingSubscriptionRow): boolean {
   );
 }
 
-
-
-
 export function isBetterPlanSnapshot(
   candidate: { plan: BillingPlan; currentPeriodEnd: Date },
   current: { plan: BillingPlan; currentPeriodEnd: Date },
@@ -63,7 +63,9 @@ export function isBetterPlanSnapshot(
   if (PLAN_RANK[candidate.plan] !== PLAN_RANK[current.plan]) {
     return PLAN_RANK[candidate.plan] > PLAN_RANK[current.plan];
   }
-  return candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime();
+  return (
+    candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime()
+  );
 }
 
 function chooseBetterSubscription(
@@ -72,8 +74,14 @@ function chooseBetterSubscription(
 ): BillingSubscriptionRow {
   if (!current) return candidate;
   return isBetterPlanSnapshot(
-    { plan: parsePlan(candidate.plan), currentPeriodEnd: candidate.currentPeriodEnd },
-    { plan: parsePlan(current.plan), currentPeriodEnd: current.currentPeriodEnd },
+    {
+      plan: parsePlan(candidate.plan),
+      currentPeriodEnd: candidate.currentPeriodEnd,
+    },
+    {
+      plan: parsePlan(current.plan),
+      currentPeriodEnd: current.currentPeriodEnd,
+    },
   )
     ? candidate
     : current;
@@ -89,7 +97,8 @@ function chooseLatestSubscription(
       ? candidate
       : current;
   }
-  return candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime()
+  return candidate.currentPeriodEnd.getTime() >
+    current.currentPeriodEnd.getTime()
     ? candidate
     : current;
 }
@@ -113,8 +122,10 @@ function cancelAtPeriodEnd(row: BillingSubscriptionRow): boolean {
               ? nestedSubscription.cancelAt
               : null;
     const endedAt =
-      parsed.ended_at ?? parsed.endedAt ??
-      nestedSubscription?.ended_at ?? nestedSubscription?.endedAt;
+      parsed.ended_at ??
+      parsed.endedAt ??
+      nestedSubscription?.ended_at ??
+      nestedSubscription?.endedAt;
     return (
       parsed.cancel_at_period_end === true ||
       parsed.cancelAtPeriodEnd === true ||
@@ -330,7 +341,8 @@ export async function upsertBillingSubscription(
     providerProductId: input.providerProductId,
     plan: input.plan,
     status: input.status,
-    currentPeriodStart: existing?.currentPeriodStart ?? input.currentPeriodStart,
+    currentPeriodStart:
+      existing?.currentPeriodStart ?? input.currentPeriodStart,
     currentPeriodEnd: existing?.currentPeriodEnd ?? input.currentPeriodEnd,
     environment: input.environment,
     rawStatusJson: input.rawStatusJson ?? null,
@@ -378,7 +390,9 @@ export async function recomputeUserEntitlementFromBillingSubscriptions(input: {
     .filter(isActivePaidSubscription)
     .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
   const currentPeriodStart =
-    selected?.currentPeriodStart ?? existingEntitlement?.currentPeriodStart ?? input.now;
+    selected?.currentPeriodStart ??
+    existingEntitlement?.currentPeriodStart ??
+    input.now;
   const currentPeriodEnd =
     selected?.currentPeriodEnd ??
     existingEntitlement?.currentPeriodEnd ??

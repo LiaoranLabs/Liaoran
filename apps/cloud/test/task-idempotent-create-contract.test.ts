@@ -30,7 +30,10 @@ describe("task idempotent create contract", () => {
     const db = await provisionedDb();
     const taskId = crypto.randomUUID();
 
-    const first = await createTask(db, { id: taskId, title: "Created offline" });
+    const first = await createTask(db, {
+      id: taskId,
+      title: "Created offline",
+    });
     const second = await createTask(db, {
       id: taskId,
       title: "Replayed by pending sync",

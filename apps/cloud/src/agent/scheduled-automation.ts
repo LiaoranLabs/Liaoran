@@ -22,7 +22,6 @@ const QUIET_TASK_ASSISTANT_CONTRACT = [
   "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise follow the empty-result output rule. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",
 ].join("\n");
 
-
 export function withScheduledAutomationContract(
   baseSystem: string,
   options: {
@@ -40,7 +39,6 @@ export function withScheduledAutomationContract(
   return `${baseSystem.trimEnd()}\n\n${contracts.join("\n\n")}`;
 }
 
-
 export function quietScheduledAutomationForMessage(options: {
   quietRun: boolean;
   quietMessage: boolean;
@@ -56,12 +54,10 @@ export function shouldStampTaskForReview(options: {
 }
 
 export interface TaskAutomationSettlementPolicy {
-
   questionSummary: string;
 
   postClosingSummary: boolean;
 }
-
 
 export function taskAutomationSettlementPolicy(options: {
   scheduledAutomation: boolean;
@@ -101,7 +97,6 @@ function scheduledPlanGateReason(
     "If the limitation itself is actionable for a different target task, you may leave at most one concise note there, then finish the run.",
   ].join("\n");
 }
-
 
 export function planGateRunPolicy(
   feature: BillingFeature,

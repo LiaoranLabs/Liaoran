@@ -72,9 +72,6 @@ const INITIAL_WINDOW = 30;
 const WINDOW_STEP = 30;
 const EMPTY_SECTIONS: Section[] = [];
 
-
-
-
 const OVERDUE_ISO = "__overdue__";
 
 function calendarTaskKey(item: Task): string {
@@ -133,10 +130,6 @@ export default function Calendar() {
   >(filters.search.length > 0);
   const { pendingId, queue, undo } = useUndoableDelete();
 
-
-
-
-
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: agents } = useAgents();
   const { data: projects = [] } = useProjects(true);
@@ -154,105 +147,101 @@ export default function Calendar() {
     [allSections],
   );
 
-  const buildSections = useCallback(
-    (): DaySection[] => {
-      if (!allTasks) return [];
-      const todayMs = today.getTime();
-      const windowEnd = addDays(today, windowDays).getTime();
-      const recurrenceRangeEnd = new Date(windowEnd - 1);
+  const buildSections = useCallback((): DaySection[] => {
+    if (!allTasks) return [];
+    const todayMs = today.getTime();
+    const windowEnd = addDays(today, windowDays).getTime();
+    const recurrenceRangeEnd = new Date(windowEnd - 1);
 
-      const overdue: Task[] = [];
-      const inRange: Task[] = [];
-      for (const t of allTasks) {
-        if (t.id === pendingId) continue;
-        if (
-          !matchesAllFilters(t, filters, {
-            agents,
-            projectsById,
-            sectionsById,
-          })
-        ) {
-          continue;
-        }
-        if (t.status === "someday") {
-          const dueDate = coerceTaskDate(t.dueDate);
-          if (!dueDate) continue;
-          const slotMs = dueDate.getTime();
-          const instance: Task = { ...t, dueDate };
-          if (slotMs < todayMs) {
-            if (isOverdueEligibleTask(instance)) overdue.push(instance);
-          } else if (slotMs < windowEnd) {
-            inRange.push(instance);
-          }
-          continue;
-        }
-
+    const overdue: Task[] = [];
+    const inRange: Task[] = [];
+    for (const t of allTasks) {
+      if (t.id === pendingId) continue;
+      if (
+        !matchesAllFilters(t, filters, {
+          agents,
+          projectsById,
+          sectionsById,
+        })
+      ) {
+        continue;
+      }
+      if (t.status === "someday") {
         const dueDate = coerceTaskDate(t.dueDate);
         if (!dueDate) continue;
-        const occurrences = t.recurrence
-          ? expandRecurrenceInRange(t.recurrence, dueDate, recurrenceRangeEnd)
-          : [dueDate];
-
-        for (const occurrence of occurrences) {
-          const slotMs = occurrence.getTime();
-          const isMaster = occurrence.getTime() === dueDate.getTime();
-          const instance: Task = isMaster
-            ? { ...t, dueDate }
-            : { ...t, dueDate: occurrence };
-          if (slotMs < todayMs) {
-            if (isMaster && isOverdueEligibleTask(instance)) {
-              overdue.push(instance);
-            }
-          } else if (slotMs < windowEnd) {
-            inRange.push(instance);
-          }
+        const slotMs = dueDate.getTime();
+        const instance: Task = { ...t, dueDate };
+        if (slotMs < todayMs) {
+          if (isOverdueEligibleTask(instance)) overdue.push(instance);
+        } else if (slotMs < windowEnd) {
+          inRange.push(instance);
         }
+        continue;
       }
 
-      const sortDayTasks = (tasks: readonly Task[], iso: string) =>
-        hasTaskSort(filters.sortKeys)
-          ? sortTasksByKeys(tasks, filters.sortKeys)
-          : sortTasksByManualOrder(tasks, taskOrderScope.calendarDay(iso));
-      const sortedOverdue = hasTaskSort(filters.sortKeys)
-        ? sortTasksByKeys(overdue, filters.sortKeys)
-        : [...overdue].sort(
-            (a, b) =>
-              (taskDateTime(a.dueDate) ?? 0) -
-              (taskDateTime(b.dueDate) ?? 0),
-          );
+      const dueDate = coerceTaskDate(t.dueDate);
+      if (!dueDate) continue;
+      const occurrences = t.recurrence
+        ? expandRecurrenceInRange(t.recurrence, dueDate, recurrenceRangeEnd)
+        : [dueDate];
 
-      const daySections = groupTasksByDay(inRange, {
-        from: today,
-        windowDays,
-      }).map((section) =>
-        section.data.length === 0
-          ? section
-          : { ...section, data: sortDayTasks(section.data, section.iso) },
-      );
-      if (sortedOverdue.length === 0) return daySections;
+      for (const occurrence of occurrences) {
+        const slotMs = occurrence.getTime();
+        const isMaster = occurrence.getTime() === dueDate.getTime();
+        const instance: Task = isMaster
+          ? { ...t, dueDate }
+          : { ...t, dueDate: occurrence };
+        if (slotMs < todayMs) {
+          if (isMaster && isOverdueEligibleTask(instance)) {
+            overdue.push(instance);
+          }
+        } else if (slotMs < windowEnd) {
+          inRange.push(instance);
+        }
+      }
+    }
 
-      const overdueSection: DaySection = {
-        iso: OVERDUE_ISO,
-        date: today,
-        title: formatCopy(t("mobile.filters.overdueCount"), {
-          count: sortedOverdue.length,
-        }),
-        data: sortedOverdue,
-      };
-      return [overdueSection, ...daySections];
-    },
-    [
-      allTasks,
-      agents,
-      today,
+    const sortDayTasks = (tasks: readonly Task[], iso: string) =>
+      hasTaskSort(filters.sortKeys)
+        ? sortTasksByKeys(tasks, filters.sortKeys)
+        : sortTasksByManualOrder(tasks, taskOrderScope.calendarDay(iso));
+    const sortedOverdue = hasTaskSort(filters.sortKeys)
+      ? sortTasksByKeys(overdue, filters.sortKeys)
+      : [...overdue].sort(
+          (a, b) =>
+            (taskDateTime(a.dueDate) ?? 0) - (taskDateTime(b.dueDate) ?? 0),
+        );
+
+    const daySections = groupTasksByDay(inRange, {
+      from: today,
       windowDays,
-      pendingId,
-      filters,
-      projectsById,
-      sectionsById,
-      t,
-    ],
-  );
+    }).map((section) =>
+      section.data.length === 0
+        ? section
+        : { ...section, data: sortDayTasks(section.data, section.iso) },
+    );
+    if (sortedOverdue.length === 0) return daySections;
+
+    const overdueSection: DaySection = {
+      iso: OVERDUE_ISO,
+      date: today,
+      title: formatCopy(t("mobile.filters.overdueCount"), {
+        count: sortedOverdue.length,
+      }),
+      data: sortedOverdue,
+    };
+    return [overdueSection, ...daySections];
+  }, [
+    allTasks,
+    agents,
+    today,
+    windowDays,
+    pendingId,
+    filters,
+    projectsById,
+    sectionsById,
+    t,
+  ]);
 
   const renderTaskRow = useCallback(
     (item: Task, onLongPress?: () => void) => (
@@ -292,10 +281,7 @@ export default function Calendar() {
   }, []);
   const sections = useMemo(() => buildSections(), [buildSections]);
 
-
-
-  const canReorder =
-    Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
+  const canReorder = Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 
   const flatItems = useMemo<FlatReorderItem[]>(() => {
     const items: FlatReorderItem[] = [];
@@ -327,9 +313,6 @@ export default function Calendar() {
     (context: FlatReorderContext): FlatReorderWrite | null => {
       const { movedTask, targetSectionKey, targetTasks } = context;
       if (targetSectionKey === OVERDUE_ISO) {
-
-
-
         return {
           update: {
             dueDate: overdueDropDueDate(targetTasks, movedTask.id, today),
@@ -381,7 +364,10 @@ export default function Calendar() {
           onReorderTask={onReorderTask}
           renderRow={renderTaskRow}
           header={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+            <FilterableListSearchRow
+              filters={filters}
+              onFiltersChange={setFilters}
+            />
           }
           refreshing={listRefresh.refreshing}
           onRefresh={listRefresh.onRefresh}
@@ -406,7 +392,10 @@ export default function Calendar() {
           refreshing={listRefresh.refreshing}
           onRefresh={listRefresh.onRefresh}
           ListHeaderComponent={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+            <FilterableListSearchRow
+              filters={filters}
+              onFiltersChange={setFilters}
+            />
           }
           renderSectionHeader={renderSectionHeader}
           renderItem={renderTaskItem}

@@ -20,7 +20,8 @@ describe("getConfiguredSocialProviders", () => {
         APPLE_CLIENT_ID: "com.liaoran.web",
         APPLE_TEAM_ID: "TEAM123456",
         APPLE_KEY_ID: "KEY1234567",
-        APPLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----",
+        APPLE_PRIVATE_KEY:
+          "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----",
       }),
     ).toEqual(["apple"]);
   });
@@ -53,7 +54,10 @@ describe("getAuthModes", () => {
   });
 
   it("enables email auth in prod when the mailer is configured (real codes, no dev code)", () => {
-    const modes = getAuthModes({ SEND_EMAIL: {}, EMAIL_FROM: "noreply@liaoran.com" });
+    const modes = getAuthModes({
+      SEND_EMAIL: {},
+      EMAIL_FROM: "noreply@liaoran.com",
+    });
     expect(modes.emailAuth).toBe(true);
     expect(modes).not.toHaveProperty("devVerificationCode");
   });

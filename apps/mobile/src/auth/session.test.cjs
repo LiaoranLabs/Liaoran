@@ -48,7 +48,10 @@ function loadSession({
   setOwnerError = null,
   clearTokenError = null,
 } = {}) {
-  const source = readFileSync(resolve(mobileRoot, "src/auth/session.ts"), "utf8");
+  const source = readFileSync(
+    resolve(mobileRoot, "src/auth/session.ts"),
+    "utf8",
+  );
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -61,7 +64,10 @@ function loadSession({
       : [
           [
             "liaoran-offline-last-user",
-            JSON.stringify({ userId: storedUserId, sessionId: storedSessionId }),
+            JSON.stringify({
+              userId: storedUserId,
+              sessionId: storedSessionId,
+            }),
           ],
         ],
   );
@@ -256,14 +262,28 @@ test("applySession suspends the old replica before installing either new auth to
   await applySession("better-session");
 
   assert.ok(calls.indexOf("query.clear") < calls.indexOf("offline.suspend"));
-  assert.ok(calls.indexOf("offline.suspend") < calls.indexOf("session.set:better-session"));
+  assert.ok(
+    calls.indexOf("offline.suspend") <
+      calls.indexOf("session.set:better-session"),
+  );
   assert.ok(calls.indexOf("offline.suspend") < calls.indexOf("tokens.clear"));
-  assert.ok(calls.indexOf("offline.suspend") < calls.indexOf("exchange:better-session"));
-  assert.ok(calls.indexOf("exchange:better-session") < calls.indexOf("push.revoke"));
+  assert.ok(
+    calls.indexOf("offline.suspend") < calls.indexOf("exchange:better-session"),
+  );
+  assert.ok(
+    calls.indexOf("exchange:better-session") < calls.indexOf("push.revoke"),
+  );
   assert.ok(calls.indexOf("push.revoke") < calls.indexOf("tokens.clear"));
-  assert.ok(calls.indexOf("tokens.clear") < calls.indexOf("session.set:better-session"));
-  assert.ok(calls.indexOf("exchange:better-session") < calls.indexOf("session.set:better-session"));
-  assert.ok(calls.indexOf("offline.suspend") < calls.indexOf(`access.set:${token}`));
+  assert.ok(
+    calls.indexOf("tokens.clear") < calls.indexOf("session.set:better-session"),
+  );
+  assert.ok(
+    calls.indexOf("exchange:better-session") <
+      calls.indexOf("session.set:better-session"),
+  );
+  assert.ok(
+    calls.indexOf("offline.suspend") < calls.indexOf(`access.set:${token}`),
+  );
 });
 
 test("verified runtime boot starts only after the auth request gate reopens", async () => {
@@ -277,7 +297,9 @@ test("verified runtime boot starts only after the auth request gate reopens", as
 
   await applyAccessToken(token);
 
-  const meIndex = calls.findIndex((call) => call.startsWith("api.get:/users/me:"));
+  const meIndex = calls.findIndex((call) =>
+    call.startsWith("api.get:/users/me:"),
+  );
   assert.ok(calls.indexOf("api.pause") < calls.indexOf("query.clear"));
   assert.ok(calls.indexOf("query.clear") < calls.indexOf("offline.suspend"));
   assert.ok(meIndex < calls.indexOf("push.claim"));
@@ -320,7 +342,10 @@ test("applySession binds a different account without clearing its preserved repl
   await applySession("session-B");
 
   assert.ok(calls.includes("offline.bind:user-B"));
-  assert.ok(!calls.includes("offline.clear"), "other account replica is preserved");
+  assert.ok(
+    !calls.includes("offline.clear"),
+    "other account replica is preserved",
+  );
   assert.ok(calls.includes("reminders.clearLocal"));
   assert.ok(
     calls.indexOf("reminders.clearLocal") <
@@ -409,27 +434,28 @@ test("a token from a new unverified access session cannot bind the previous repl
   await assert.rejects(applyAccessToken(tokenB), /offline/);
 
   assert.ok(!calls.some((call) => call.startsWith("offline.bind:")));
-  assert.ok(calls.indexOf("offline.suspend") < calls.indexOf(`access.set:${tokenB}`));
+  assert.ok(
+    calls.indexOf("offline.suspend") < calls.indexOf(`access.set:${tokenB}`),
+  );
 });
 
 test("applyAccessToken drops a session token that cannot refresh the installed owner", async () => {
   const calls = [];
   const tokenB = accessJwt("user-B", "session-B");
-  const {
-    applyAccessToken,
-    getCurrentAccessToken,
-    getCurrentSessionToken,
-  } = loadSession({
-    calls,
-    initialSessionToken: "session-A",
-    getMe: async () => ({ id: "user-B" }),
-  });
+  const { applyAccessToken, getCurrentAccessToken, getCurrentSessionToken } =
+    loadSession({
+      calls,
+      initialSessionToken: "session-A",
+      getMe: async () => ({ id: "user-B" }),
+    });
 
   await applyAccessToken(tokenB);
 
   assert.equal(getCurrentAccessToken(), tokenB);
   assert.equal(getCurrentSessionToken(), null);
-  assert.ok(calls.indexOf("session.clear") < calls.indexOf(`access.set:${tokenB}`));
+  assert.ok(
+    calls.indexOf("session.clear") < calls.indexOf(`access.set:${tokenB}`),
+  );
   assert.ok(calls.includes("offline.bind:user-B"));
 });
 
@@ -456,20 +482,17 @@ test("logout clears a verified account while its refreshed token is being verifi
   const first = accessJwt("user-A", "session-A", 1);
   const refreshed = accessJwt("user-A", "session-A", 2);
   let requestCount = 0;
-  const {
-    applyAccessToken,
-    clearLocalSessionData,
-    getClearedOfflineUsers,
-  } = loadSession({
-    calls,
-    getMe: async () => {
-      requestCount += 1;
-      if (requestCount === 1) return { id: "user-A" };
-      meStarted.resolve();
-      await releaseMe.promise;
-      return { id: "user-A" };
-    },
-  });
+  const { applyAccessToken, clearLocalSessionData, getClearedOfflineUsers } =
+    loadSession({
+      calls,
+      getMe: async () => {
+        requestCount += 1;
+        if (requestCount === 1) return { id: "user-A" };
+        meStarted.resolve();
+        await releaseMe.promise;
+        return { id: "user-A" };
+      },
+    });
 
   await applyAccessToken(first);
   const applyingRefresh = applyAccessToken(refreshed);
@@ -486,17 +509,14 @@ test("logout after an unverified account switch preserves the previous replica",
   const tokenA = accessJwt("user-A", "session-A");
   const tokenB = accessJwt("user-B", "session-B");
   let online = true;
-  const {
-    applyAccessToken,
-    clearLocalSessionData,
-    getClearedOfflineUsers,
-  } = loadSession({
-    calls,
-    getMe: async () => {
-      if (!online) throw new Error("verification failed");
-      return { id: "user-A" };
-    },
-  });
+  const { applyAccessToken, clearLocalSessionData, getClearedOfflineUsers } =
+    loadSession({
+      calls,
+      getMe: async () => {
+        if (!online) throw new Error("verification failed");
+        return { id: "user-A" };
+      },
+    });
 
   await applyAccessToken(tokenA);
   online = false;
@@ -559,10 +579,10 @@ test("a superseded users/me response cannot persist or rebind its account", asyn
   await applyingA;
 
   assert.equal(getCurrentAccessToken(), tokenB);
-  assert.deepEqual(
-    JSON.parse(secureStore.get("liaoran-offline-last-user")),
-    { userId: "user-B", sessionId: "session-B" },
-  );
+  assert.deepEqual(JSON.parse(secureStore.get("liaoran-offline-last-user")), {
+    userId: "user-B",
+    sessionId: "session-B",
+  });
   assert.ok(!calls.includes("offline.bind:user-A"));
   assert.equal(calls.at(-2), "offline.bind:user-B");
 });
@@ -597,7 +617,10 @@ test("owner persistence failure prevents binding an online account", async () =>
   const failure = new Error("secure storage unavailable");
   const { applyAccessToken } = loadSession({ calls, setOwnerError: failure });
 
-  await assert.rejects(applyAccessToken(accessJwt("user-1", "session-1")), failure);
+  await assert.rejects(
+    applyAccessToken(accessJwt("user-1", "session-1")),
+    failure,
+  );
 
   assert.ok(!calls.includes("offline.bind:user-1"));
 });

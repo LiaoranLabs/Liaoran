@@ -1,51 +1,51 @@
 {
-    "cli": {
-        "version": ">= 13.0.0",
-        "appVersionSource": "remote"
+  "cli": {
+    "version": ">= 13.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": { "simulator": false },
+      "env": {
+        "LIAORAN_CLOUD_URL": "https://local.liaoran.com"
+      }
     },
-    "build": {
-        "development": {
-            "developmentClient": true,
-            "distribution": "internal",
-            "ios": { "simulator": false },
-            "env": {
-                "LIAORAN_CLOUD_URL": "https://local.liaoran.com"
-            }
-        },
-        "preview": {
-            "distribution": "internal",
-            "channel": "preview",
-            "ios": { "simulator": false },
-            "android": { "buildType": "apk" },
-            "env": {
-                "LIAORAN_CLOUD_URL": "https://local.liaoran.com"
-            }
-        },
-        "production": {
-            "channel": "production",
-            "autoIncrement": true,
-            "android": {
-                "buildType": "app-bundle"
-            },
-            "ios": {
-                "distribution": "store"
-            },
-            "env": {
-                "LIAORAN_CLOUD_URL": "https://liaoran.com"
-            }
-        },
-        "production-apk": {
-            "extends": "production",
-            "distribution": "internal",
-            "android": {
-                "buildType": "apk"
-            },
-            "env": {
-                "LIAORAN_CLOUD_URL": "https://liaoran.com"
-            }
-        }
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "ios": { "simulator": false },
+      "android": { "buildType": "apk" },
+      "env": {
+        "LIAORAN_CLOUD_URL": "https://local.liaoran.com"
+      }
     },
-    "submit": {
-        "production": {}
+    "production": {
+      "channel": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "distribution": "store"
+      },
+      "env": {
+        "LIAORAN_CLOUD_URL": "https://liaoran.com"
+      }
+    },
+    "production-apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "LIAORAN_CLOUD_URL": "https://liaoran.com"
+      }
     }
+  },
+  "submit": {
+    "production": {}
+  }
 }

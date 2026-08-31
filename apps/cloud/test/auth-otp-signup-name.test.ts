@@ -27,7 +27,10 @@ describe("email OTP signup", () => {
       new Request(`${base}/email-otp/send-verification-otp`, {
         method: "POST",
         headers: jsonHeaders,
-        body: JSON.stringify({ email: "zhang.san@example.com", type: "sign-in" }),
+        body: JSON.stringify({
+          email: "zhang.san@example.com",
+          type: "sign-in",
+        }),
       }),
     );
     expect(send.status).toBe(200);

@@ -39,8 +39,7 @@ export const PLAN_RANK: Record<BillingPlan, number> = {
   max: 2,
 };
 
-export type UserEntitlementRow =
-  typeof control.userEntitlements.$inferSelect;
+export type UserEntitlementRow = typeof control.userEntitlements.$inferSelect;
 
 type EntitlementPeriodAdvanceStatus = "current" | "advanced" | "stale";
 
@@ -51,8 +50,7 @@ interface EntitlementPeriodAdvanceResult {
 
 export function addOneMonth(date: Date): Date {
   const targetMonth = date.getUTCMonth() + 1;
-  const targetYear =
-    date.getUTCFullYear() + Math.floor(targetMonth / 12);
+  const targetYear = date.getUTCFullYear() + Math.floor(targetMonth / 12);
   const normalizedTargetMonth = targetMonth % 12;
   const targetMonthLastDay = new Date(
     Date.UTC(targetYear, normalizedTargetMonth + 1, 0),
@@ -113,9 +111,6 @@ export interface EntitlementOverride {
   plan: BillingPlan | null;
   quota: Partial<BillingPlanQuota> | null;
 }
-
-
-
 
 export function parseEntitlementOverride(
   row: UserEntitlementRow,
@@ -179,8 +174,6 @@ function normalizeEntitlement(
   const currentPeriodStart = row.currentPeriodStart;
   const currentPeriodEnd = row.currentPeriodEnd;
   const override = parseEntitlementOverride(row);
-
-
 
   const basePlan = parseBillingPlan(row);
   const plan =
@@ -279,10 +272,6 @@ export async function createDefaultFreeEntitlement(
     })
     .onConflictDoNothing();
 }
-
-
-
-
 
 export async function setUserEntitlementPlanOverride(
   controlDb: D1Database,

@@ -57,8 +57,6 @@ interface StatusBadge {
   classes: TokenClassNames;
 }
 
-
-
 function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
   const indicator = agentRunIndicator(status);
   if (indicator) {
@@ -75,7 +73,6 @@ function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
   }
   return { Icon: XCircle, classes: TONE_CLASSES.neutral };
 }
-
 
 export function AgentActivityBanner({
   task,
@@ -104,7 +101,6 @@ export function AgentActivityBanner({
     const badge = runStatusBadge(active.status);
     const isDiscussion = active.status === "discussion";
 
-
     const isWaitingReply = agentRunAwaitsComment({
       status: active.status,
       kind: active.kind,
@@ -118,9 +114,7 @@ export function AgentActivityBanner({
       });
     return (
       <Pressable
-        onPress={
-          isDiscussion && onReplyPress ? onReplyPress : openTerminal
-        }
+        onPress={isDiscussion && onReplyPress ? onReplyPress : openTerminal}
         className={cn(
           "mx-4 mt-3 flex-row items-center rounded-md border px-3.5 py-3 active:opacity-80",
           isDiscussion
@@ -140,7 +134,8 @@ export function AgentActivityBanner({
           >
             {active.agentName
               ? localizeDefaultAgentName(active.agentName, t("brand.agentName"))
-              : "Agent"} · {t(AGENT_TASK_STATUS_LABEL_KEYS[active.status])}
+              : "Agent"}{" "}
+            · {t(AGENT_TASK_STATUS_LABEL_KEYS[active.status])}
           </Text>
           <Text className="text-muted-foreground text-sm">
             {formatRelativeTime(startedAt, locale)}
@@ -148,7 +143,6 @@ export function AgentActivityBanner({
         </View>
         <Pressable
           onPress={(e) => {
-
             e.stopPropagation();
             if (stop.isPending) return;
             stop.mutate({ agentTaskId: active.id, taskId: task.id });
@@ -159,7 +153,9 @@ export function AgentActivityBanner({
           style={{ opacity: stop.isPending ? 0.5 : 1 }}
         >
           <UiIcon as={Square} className="text-muted-foreground" size={14} />
-          <Text className="text-muted-foreground text-sm ml-1">{stopLabel}</Text>
+          <Text className="text-muted-foreground text-sm ml-1">
+            {stopLabel}
+          </Text>
         </Pressable>
       </Pressable>
     );
@@ -199,14 +195,10 @@ export function AgentActivityBanner({
   }
 
   if (assignee?.botConfig) {
-
     const agentBound = !!(
       assignee.botConfig.provider && assignee.botConfig.model
     );
-    const assigneeName = getAgentDisplayName(
-      assignee,
-      t("brand.agentName"),
-    );
+    const assigneeName = getAgentDisplayName(assignee, t("brand.agentName"));
     const handleRun = () => {
       if (!agentBound || run.isPending) return;
       run.mutate({ agentId: assignee.id, taskId: task.id });
@@ -256,7 +248,6 @@ function AgentActionRow({
     </Pressable>
   );
 }
-
 
 export function TaskAgentActionSheet({
   task,
@@ -331,8 +322,6 @@ export function TaskAgentActionSheet({
     onPatch({ assigneeId: secretary.id });
     pendingScheduleRef.current = true;
     onClose();
-
-
 
     if (Platform.OS !== "ios") setTimeout(flushSchedule, 0);
   }
@@ -416,7 +405,6 @@ export function TaskAgentActionSheet({
   );
 }
 
-
 export function TaskAutomationLine({
   task,
   liaoranOwned,
@@ -434,8 +422,6 @@ export function TaskAutomationLine({
     : "";
 
   if (!liaoranOwned) return null;
-
-
 
   if (!task.dueDate) {
     return (
@@ -488,8 +474,7 @@ export function TaskAutomationLine({
             className="min-w-0 flex-1 text-muted-foreground text-xs tabular-nums"
             numberOfLines={1}
           >
-            {t("task.detail.agent.lastRun")} ·{" "}
-            {lastRunRelativeTime}
+            {t("task.detail.agent.lastRun")} · {lastRunRelativeTime}
           </Text>
         </Pressable>
       )}

@@ -9,7 +9,9 @@ import {
 
 describe("auth redirect helpers", () => {
   it("preserves the full requested path for protected deep links", () => {
-    expect(getRequestedPath("/filters", "?view=today", "#saved")).toBe("/filters?view=today#saved");
+    expect(getRequestedPath("/filters", "?view=today", "#saved")).toBe(
+      "/filters?view=today#saved",
+    );
   });
 
   it("returns the preserved protected destination after auth", () => {
@@ -20,7 +22,9 @@ describe("auth redirect helpers", () => {
     expect(getPostAuthDestination(undefined)).toBe("/inbox");
     expect(getPostAuthDestination({})).toBe("/inbox");
     expect(getPostAuthDestination({ redirectTo: "filters" })).toBe("/inbox");
-    expect(getPostAuthDestination({ redirectTo: "//evil.example" })).toBe("/inbox");
+    expect(getPostAuthDestination({ redirectTo: "//evil.example" })).toBe(
+      "/inbox",
+    );
   });
 
   it("keeps mobile browser social auth callbacks on the apex auth host", () => {

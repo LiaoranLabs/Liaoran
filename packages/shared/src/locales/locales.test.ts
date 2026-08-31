@@ -47,7 +47,10 @@ test("shared locales expose the agent review copy for web and mobile", () => {
     translate("en", "settings.mobile.chooseLanguage"),
     "Choose language",
   );
-  assert.equal(translate("zh-CN", "settings.mobile.chooseLanguage"), "选择语言");
+  assert.equal(
+    translate("zh-CN", "settings.mobile.chooseLanguage"),
+    "选择语言",
+  );
   assert.equal(translate("en", "settings.mobile.version"), "Version");
   assert.equal(translate("zh-CN", "settings.mobile.version"), "版本");
 });

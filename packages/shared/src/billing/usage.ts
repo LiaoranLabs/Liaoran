@@ -3,8 +3,6 @@ import { z } from "zod";
 export const BillingPlanSchema = z.enum(["free", "pro", "max"]);
 export type BillingPlan = z.infer<typeof BillingPlanSchema>;
 
-
-
 export const PaidBillingPlanSchema = BillingPlanSchema.exclude(["free"]);
 export type PaidBillingPlan = z.infer<typeof PaidBillingPlanSchema>;
 
@@ -40,9 +38,6 @@ export const BillingSubscriptionSummarySchema = z.object({
 export type BillingSubscriptionSummary = z.infer<
   typeof BillingSubscriptionSummarySchema
 >;
-
-
-
 
 export const BillingFeatureFlagsSchema = z.object({
   skills: z.boolean(),

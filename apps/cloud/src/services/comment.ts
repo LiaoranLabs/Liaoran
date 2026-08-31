@@ -1,4 +1,3 @@
-
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
@@ -13,7 +12,6 @@ export async function listComments(db: Db, taskId: string) {
     .from(schema.comments)
     .where(eq(schema.comments.taskId, taskId))
     .orderBy(asc(schema.comments.createdAt));
-
 
   return rows;
 }
@@ -48,8 +46,6 @@ export async function createComment(db: Db, params: CreateCommentParams) {
     return comment;
   } catch (err) {
     if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
-
-
       const existing = await getCommentByAuthor(db, id, params.userId);
       if (existing) return existing;
     }
@@ -65,22 +61,13 @@ export async function getComment(db: Db, commentId: string) {
   return comment ?? null;
 }
 
-
-export async function getCommentsByIds(
-  db: Db,
-  commentIds: readonly string[],
-) {
+export async function getCommentsByIds(db: Db, commentIds: readonly string[]) {
   if (commentIds.length === 0) return [];
   return db
     .select()
     .from(schema.comments)
     .where(inArray(schema.comments.id, [...commentIds]));
 }
-
-
-
-
-
 
 export async function getCommentByAuthor(
   db: Db,
@@ -98,7 +85,6 @@ export async function getCommentByAuthor(
     );
   return comment ?? null;
 }
-
 
 export async function getUserNameAndBotStatus(db: Db, userId: string) {
   const [agent] = await db

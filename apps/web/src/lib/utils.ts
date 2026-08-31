@@ -5,7 +5,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-
 export function parseUTC(value: string | Date): Date {
   if (value instanceof Date) return value;
   if (!value.endsWith("Z") && !value.includes("+")) {

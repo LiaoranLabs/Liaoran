@@ -68,8 +68,9 @@ function TaskFilterChip({ item }: { item: TaskFilterChipItem }) {
           onClick={(event) => {
             event.stopPropagation();
 
-
-            item.onEdit?.(event.currentTarget.parentElement ?? event.currentTarget);
+            item.onEdit?.(
+              event.currentTarget.parentElement ?? event.currentTarget,
+            );
           }}
           aria-label={item.editLabel}
           className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground"
@@ -90,7 +91,9 @@ function TaskFilterChipRow({ row }: { row: TaskFilterChipRowConfig }) {
       {row.items.length > 0 ? (
         row.items.map((item) => <TaskFilterChip key={item.id} item={item} />)
       ) : row.emptyMessage ? (
-        <span className="text-xs text-muted-foreground">{row.emptyMessage}</span>
+        <span className="text-xs text-muted-foreground">
+          {row.emptyMessage}
+        </span>
       ) : null}
       {row.emptyLabel && row.onEmptyClick && !row.emptyActive && (
         <button
@@ -112,11 +115,16 @@ export interface TaskFilterPanelProps extends TaskFilterToolbarProps {
 
 export type { TaskFilterController } from "./task-filter-toolbar";
 
-export function TaskFilterPanel({ chipRows, ...toolbarProps }: TaskFilterPanelProps) {
+export function TaskFilterPanel({
+  chipRows,
+  ...toolbarProps
+}: TaskFilterPanelProps) {
   return (
     <div className="flex flex-col">
       <TaskFilterToolbar {...toolbarProps} />
-      {chipRows?.map((row) => <TaskFilterChipRow key={row.id} row={row} />)}
+      {chipRows?.map((row) => (
+        <TaskFilterChipRow key={row.id} row={row} />
+      ))}
     </div>
   );
 }

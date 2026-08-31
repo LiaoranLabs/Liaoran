@@ -1,5 +1,3 @@
-
-
 import {
   HOURLY_RECURRENCE,
   translate,
@@ -15,10 +13,7 @@ import {
 } from "../lib/task-automation-mode";
 import { listAgents } from "./agent";
 
-import {
-  runEntitySyncTransaction,
-  type UserDb as Db,
-} from "../lib/user-db";
+import { runEntitySyncTransaction, type UserDb as Db } from "../lib/user-db";
 
 const GUIDE_STEP_KEYS = [
   "onboarding.task.guide.step1",
@@ -28,7 +23,6 @@ const GUIDE_STEP_KEYS = [
 ] as const satisfies readonly TranslationKey[];
 
 const DEFAULT_WORK_LOOP_RECURRENCE = HOURLY_RECURRENCE;
-
 
 export async function seedOnboardingTasks(
   db: Db,
@@ -48,12 +42,8 @@ export async function seedOnboardingTasks(
     throw new Error("Cannot seed onboarding without the default Liaoran agent");
   }
 
-
-
-
   const [guideId, dutyId, ...checklistIds] = await Promise.all([
     deriveStableEntityId("onboarding-guide", defaultAgent.id),
-
 
     workLoopTaskId(defaultAgent.id),
     ...GUIDE_STEP_KEYS.map((_, index) =>
@@ -65,14 +55,11 @@ export async function seedOnboardingTasks(
     ),
   ]);
 
-
   const checklist = GUIDE_STEP_KEYS.map((key, index) => ({
     id: checklistIds[index]!,
     title: t(key).replaceAll("{dutyTitle}", dutyTitle),
     isCompleted: false,
   }));
-
-
 
   const baseMs = Date.now();
   const guideCreatedAt = new Date(baseMs).toISOString();

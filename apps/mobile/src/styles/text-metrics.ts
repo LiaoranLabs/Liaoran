@@ -1,11 +1,9 @@
-
 import {
   Platform,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from "react-native";
-
 
 export function singleLineInputStyle(options: {
   height: number;
@@ -16,19 +14,16 @@ export function singleLineInputStyle(options: {
     height: options.height,
     fontSize: options.fontSize,
     paddingTop: 0,
-    paddingBottom:
-      Platform.OS === "ios" ? (options.iosOpticalLift ?? 0) : 0,
+    paddingBottom: Platform.OS === "ios" ? (options.iosOpticalLift ?? 0) : 0,
     ...(Platform.OS === "android"
       ? { textAlignVertical: "center" as const, includeFontPadding: false }
       : null),
   };
 }
 
-
 export const MULTILINE_INPUT_ALIGN_TOP = {
   textAlignVertical: "top",
 } as const satisfies TextStyle;
-
 
 export function multilineInputStyle(options: {
   fontSize: number;
@@ -43,7 +38,6 @@ export function multilineInputStyle(options: {
   };
 }
 
-
 export function inlineTextBadgeStyle(
   baselineNudge: number,
 ): StyleProp<ViewStyle> {
@@ -55,7 +49,6 @@ export function inlineTextBadgeStyle(
   }
   return { transform: [{ translateY: baselineNudge }] };
 }
-
 
 export function inlineBadgeLineStyle(options: {
   iosPullUp: number;

@@ -113,9 +113,6 @@ function patchIndexHtml(outputDir) {
   if (!existsSync(indexPath)) return;
   let html = readFileSync(indexPath, "utf8");
 
-
-
-
   html = upsertHeadTag(
     html,
     'name="mobile-web-app-capable"',
@@ -139,7 +136,6 @@ function patchIndexHtml(outputDir) {
       `content="${appAppleStatusBarStyle}" />`,
     ].join(" "),
   );
-
 
   html = upsertHeadTag(
     html,
@@ -167,8 +163,6 @@ function writeWebAppAssets(outputDir) {
         name: "了然 Liaoran",
         short_name: "了然",
         start_url: "/",
-
-
 
         scope: "/",
         display: "standalone",

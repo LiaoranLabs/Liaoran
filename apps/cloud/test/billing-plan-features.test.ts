@@ -199,9 +199,7 @@ describe("billing plan features", () => {
     ] as const) {
       expect(() =>
         assertPlanFeature("free", getPlanFeatures(env, "free"), feature),
-      ).toThrow(
-        BillingLimitError,
-      );
+      ).toThrow(BillingLimitError);
     }
   });
 });

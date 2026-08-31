@@ -13,7 +13,6 @@ function endOfToday(): Date {
   return d;
 }
 
-
 export function useCaptureContext(): CaptureContext {
   const { pathname } = useLocation();
   const params = useParams<{ projectId?: string }>();

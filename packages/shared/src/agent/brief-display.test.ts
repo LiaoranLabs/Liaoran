@@ -17,7 +17,10 @@ describe("userBubbleDisplayText", () => {
   });
 
   it("passes ordinary messages through unchanged", () => {
-    assert.equal(userBubbleDisplayText("just a chat message"), "just a chat message");
+    assert.equal(
+      userBubbleDisplayText("just a chat message"),
+      "just a chat message",
+    );
   });
 
   it("falls back to the full text for an empty block", () => {

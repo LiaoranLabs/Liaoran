@@ -41,11 +41,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import {
-  useAgentTasks,
-  useAgents,
-  useRunAgent,
-} from "../lib/use-agents";
+import { useAgentTasks, useAgents, useRunAgent } from "../lib/use-agents";
 import { useComments, useCreateComment } from "../lib/use-comments";
 import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
@@ -100,7 +96,6 @@ export function CommentsList({
   const taskId = task.id;
   const { t } = useI18n();
 
-
   const { data: comments } = useComments(taskId);
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(taskId);
@@ -118,16 +113,12 @@ export function CommentsList({
     [comments, agentTasks, agents, t],
   );
 
-
-
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const visibleTimeline = historyExpanded
     ? timeline
     : timeline.slice(-TIMELINE_VISIBLE_TAIL);
   const hiddenCount = timeline.length - visibleTimeline.length;
   const isLongThread = timeline.length > TIMELINE_VISIBLE_TAIL;
-
-
 
   return (
     <View>
@@ -210,33 +201,42 @@ export function CommentsList({
           }
           const c = item.comment;
           return (
-          <View key={item.key} className="px-4 py-3.5 border-b border-hairline">
-            <View className="mb-1.5 flex-row items-center gap-2">
-              <Text className="text-foreground text-base font-medium">
-                {c.author?.isBot && c.author?.name
-                  ? localizeDefaultAgentName(c.author.name, t("brand.agentName"))
-                  : c.author?.name ?? t("task.detail.unknownAuthor")}
-              </Text>
-              {c.author?.isBot ? (
-                <Text className="rounded-full border border-info-border bg-info px-1.5 py-0.5 text-[10px] font-medium uppercase text-info-foreground">
-                  {t("task.detail.botAuthor")}
+            <View
+              key={item.key}
+              className="px-4 py-3.5 border-b border-hairline"
+            >
+              <View className="mb-1.5 flex-row items-center gap-2">
+                <Text className="text-foreground text-base font-medium">
+                  {c.author?.isBot && c.author?.name
+                    ? localizeDefaultAgentName(
+                        c.author.name,
+                        t("brand.agentName"),
+                      )
+                    : (c.author?.name ?? t("task.detail.unknownAuthor"))}
                 </Text>
-              ) : null}
-              <Text className="text-muted-foreground text-sm">
-                {timeAgo(new Date(c.createdAt))}
-              </Text>
+                {c.author?.isBot ? (
+                  <Text className="rounded-full border border-info-border bg-info px-1.5 py-0.5 text-[10px] font-medium uppercase text-info-foreground">
+                    {t("task.detail.botAuthor")}
+                  </Text>
+                ) : null}
+                <Text className="text-muted-foreground text-sm">
+                  {timeAgo(new Date(c.createdAt))}
+                </Text>
+              </View>
+              {looksLikeMarkdown(c.text) ? (
+                <MarkdownViewer
+                  text={c.text}
+                  textClassName="text-foreground text-base leading-6"
+                />
+              ) : (
+                <Text
+                  selectable
+                  className="text-foreground text-base leading-6"
+                >
+                  {c.text}
+                </Text>
+              )}
             </View>
-            {looksLikeMarkdown(c.text) ? (
-              <MarkdownViewer
-                text={c.text}
-                textClassName="text-foreground text-base leading-6"
-              />
-            ) : (
-              <Text selectable className="text-foreground text-base leading-6">
-                {c.text}
-              </Text>
-            )}
-          </View>
           );
         })
       )}
@@ -257,7 +257,6 @@ export function CommentsList({
   );
 }
 
-
 export function CommentComposerBar({ task }: { task: Task }) {
   const taskId = task.id;
   const { t } = useI18n();
@@ -266,8 +265,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const create = useCreateComment();
   const runAgent = useRunAgent();
   const [draft, setDraft] = useState("");
-
-
 
   const cursorRef = useRef(0);
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
@@ -324,8 +321,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
     setTrigger(null);
   }
 
-
-
   const {
     commentAgent,
     canTrigger,
@@ -342,8 +337,6 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const agentActionPending = runAgent.isPending;
   const submitDisabled =
     !draft.trim() || create.isPending || agentActionPending;
-
-
 
   const composerHint = canTrigger
     ? t("task.detail.commentWakesAgent").replace(

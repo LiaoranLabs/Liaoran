@@ -13,9 +13,6 @@ import { useI18n } from "../../src/lib/i18n";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
 
-
-
-
 export default function TabsLayout() {
   return (
     <ThemeConsumer>

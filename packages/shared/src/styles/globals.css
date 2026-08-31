@@ -2,7 +2,6 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-
 @import "./themes/light.css";
 @import "./themes/dark.css";
 @import "./themes/sepia.css";
@@ -27,7 +26,10 @@
 
 @theme {
   --radius: 0.375rem;
-  --font-sans: "Inter Variable", "Inter", "SF Pro Display", -apple-system, system-ui, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  --font-sans:
+    "Inter Variable", "Inter", "SF Pro Display", -apple-system, system-ui,
+    "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans",
+    "Helvetica Neue", sans-serif;
   --font-mono: "Berkeley Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
@@ -65,14 +67,17 @@ body {
   .theme-transitioning *::before,
   .theme-transitioning *::after {
     transition-duration: 180ms !important;
-    transition-property: background-color, border-color, box-shadow, color, fill, outline-color, stroke !important;
+    transition-property:
+      background-color, border-color, box-shadow, color, fill, outline-color,
+      stroke !important;
     transition-timing-function: ease !important;
   }
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--color-foreground) 20%, transparent) transparent;
+  scrollbar-color: color-mix(in oklab, var(--color-foreground) 20%, transparent)
+    transparent;
 }
 
 *::-webkit-scrollbar {
@@ -92,7 +97,11 @@ body {
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in oklab, var(--color-primary) 65%, var(--color-foreground) 18%);
+  background: color-mix(
+    in oklab,
+    var(--color-primary) 65%,
+    var(--color-foreground) 18%
+  );
   background-clip: padding-box;
 }
 

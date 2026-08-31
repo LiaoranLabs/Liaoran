@@ -25,13 +25,7 @@ import {
   Sunrise,
   X,
 } from "lucide-react-native";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Platform,
   Pressable,
@@ -130,7 +124,6 @@ function parseTimeInputValue(base: Date, raw: string): Date | null {
   out.setHours(hours, minutes, 0, 0);
   return out;
 }
-
 
 type DateSheetSection = "date" | "time" | "repeat";
 
@@ -278,7 +271,6 @@ interface DisclosureRowProps {
   className?: string;
 }
 
-
 function DisclosureRow({
   icon,
   label,
@@ -359,7 +351,11 @@ function WebDatePicker({
           className="h-9 w-9 items-center justify-center rounded-full active:bg-muted/20"
           hitSlop={6}
         >
-          <UiIcon as={ChevronLeft} className="text-muted-foreground" size={18} />
+          <UiIcon
+            as={ChevronLeft}
+            className="text-muted-foreground"
+            size={18}
+          />
         </Pressable>
         <Text className="text-foreground text-sm font-semibold">
           {monthLabel}
@@ -369,7 +365,11 @@ function WebDatePicker({
           className="h-9 w-9 items-center justify-center rounded-full active:bg-muted/20"
           hitSlop={6}
         >
-          <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
+          <UiIcon
+            as={ChevronRight}
+            className="text-muted-foreground"
+            size={18}
+          />
         </Pressable>
       </View>
 
@@ -386,10 +386,7 @@ function WebDatePicker({
       </View>
 
       {weeks.map((week) => (
-        <View
-          key={week[0]?.toISOString()}
-          className="flex-row"
-        >
+        <View key={week[0]?.toISOString()} className="flex-row">
           {week.map((day) => {
             const selected = isSameDay(day, value);
             const currentMonth = day.getMonth() === visibleMonth.getMonth();
@@ -448,8 +445,6 @@ function WebTimePicker({
         value={draft}
         onChangeText={setDraft}
 
-
-
         onBlur={() => {
           const selected = parseTimeInputValue(value, draft);
           if (selected) {
@@ -469,9 +464,7 @@ function WebTimePicker({
 export function DateSheet(props: DateSheetProps) {
   return (
     <ThemeConsumer>
-      {(context) => (
-        <ThemedDateSheet {...props} theme={context?.theme} />
-      )}
+      {(context) => <ThemedDateSheet {...props} theme={context?.theme} />}
     </ThemeConsumer>
   );
 }
@@ -489,10 +482,6 @@ function ThemedDateSheet({
 
   const [disclosureState, setDisclosureState] =
     useState<DateSheetDisclosureState>(() => ({ open, openSection: null }));
-
-
-
-
 
   const [draftState, setDraftState] = useState<{
     forOpen: boolean;
@@ -522,9 +511,6 @@ function ThemedDateSheet({
   }
   const draftValue = draftState.value;
 
-
-
-
   const draftRef = useRef(draftState);
   draftRef.current = draftState;
 
@@ -535,7 +521,6 @@ function ThemedDateSheet({
   function setDraftRecurrence(next: TaskRecurrence | null) {
     setDraftState((d) => ({ ...d, recurrence: next, recurrenceDirty: true }));
   }
-
 
   function commitAndClose(override?: { value?: Date | null }) {
     const d = draftRef.current;
@@ -557,13 +542,11 @@ function ThemedDateSheet({
 
   function setOpenSection(next: DateSheetSection | null) {
     setDisclosureState((current) =>
-      current.openSection === next ? current : { ...current, openSection: next },
+      current.openSection === next
+        ? current
+        : { ...current, openSection: next },
     );
   }
-
-
-
-
 
   useEffect(() => {
     if (open && Platform.OS !== "android" && draftValue == null) {
@@ -598,8 +581,6 @@ function ThemedDateSheet({
 
   function handleDateChange(event: unknown, selected?: Date) {
     if (Platform.OS === "android" && !isAndroidPickerSetEvent(event)) {
-
-
       setOpenSection(null);
       return;
     }
@@ -612,11 +593,8 @@ function ThemedDateSheet({
       next = new Date(selected);
       next.setHours(draftValue.getHours(), draftValue.getMinutes(), 0, 0);
     } else {
-
       next = endOfDay(selected);
     }
-
-
 
     setDraftDate(next);
     if (Platform.OS === "android") setOpenSection(null);
@@ -652,10 +630,10 @@ function ThemedDateSheet({
   }
 
   const activeQuickKey = useMemo(() => {
-    return QUICK_PICKS.find((p) => isQuickPickMatch(p, draftValue))?.key ?? null;
+    return (
+      QUICK_PICKS.find((p) => isQuickPickMatch(p, draftValue))?.key ?? null
+    );
   }, [draftValue]);
-
-
 
   const datePicker = (
     <ThemedDateTimePicker
@@ -669,7 +647,11 @@ function ThemedDateSheet({
   );
 
   return (
-    <BottomSheet open={open} onClose={() => commitAndClose()} maxHeightRatio={0.92}>
+    <BottomSheet
+      open={open}
+      onClose={() => commitAndClose()}
+      maxHeightRatio={0.92}
+    >
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => commitAndClose()} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22} />
@@ -708,7 +690,9 @@ function ThemedDateSheet({
               >
                 <UiIcon
                   as={p.icon}
-                  className={active ? tokenClasses.text : "text-muted-foreground"}
+                  className={
+                    active ? tokenClasses.text : "text-muted-foreground"
+                  }
                   size={14}
                 />
                 <Text
@@ -725,11 +709,6 @@ function ThemedDateSheet({
         </View>
 
         {Platform.OS === "android" ? (
-
-
-
-
-
           <View className="border-t border-border px-4 py-3">
             <DisclosureRow
               icon={Calendar}
@@ -803,7 +782,9 @@ function ThemedDateSheet({
               <View
                 className="mt-1"
                 style={
-                  theme ? { backgroundColor: theme.colors.background } : undefined
+                  theme
+                    ? { backgroundColor: theme.colors.background }
+                    : undefined
                 }
               >
                 <ThemedDateTimePicker
@@ -838,8 +819,6 @@ function ThemedDateSheet({
             {repeatOpen && (
               <View className="border-t border-border">
                 {recurrenceOptions.map((opt) => {
-
-
                   const selected =
                     opt.value === "hourly"
                       ? isHourlyRecurrence(draftState.recurrence)

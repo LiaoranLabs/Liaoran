@@ -1,10 +1,11 @@
 export interface HttpClientConfig {
-
   baseUrl: string;
 
   fetchImpl?: typeof fetch;
 
-  requestInterceptor?: (init: RequestInit) => RequestInit | Promise<RequestInit>;
+  requestInterceptor?: (
+    init: RequestInit,
+  ) => RequestInit | Promise<RequestInit>;
 
   on401?: () => boolean | void | Promise<boolean | void>;
 }

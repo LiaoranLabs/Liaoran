@@ -18,9 +18,6 @@ export function useBillingUsage() {
   });
 }
 
-
-
-
 export function goToUpgrade(options?: { replace?: boolean }): void {
   requestBillingPlans();
   if (options?.replace) router.replace("/settings/billing");

@@ -7,7 +7,8 @@ import { taskOrderScope } from "@/lib/task-order-scopes";
 export function LabelDetailPage() {
   const { labelName } = useParams<{ labelName: string }>();
   const { data: label, isError } = useLabel(labelName);
-  const { data: tasks = [], isLoading: tasksLoading } = useLabelTasks(labelName);
+  const { data: tasks = [], isLoading: tasksLoading } =
+    useLabelTasks(labelName);
 
   if (!labelName) return <Navigate to="/filters" replace />;
   if (isError) return <Navigate to="/filters" replace />;

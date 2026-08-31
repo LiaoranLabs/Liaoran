@@ -1,6 +1,3 @@
-
-
-
 import type { AgentStepLog } from "@/components/agent/agent-task-log-feed.helpers";
 import { getResultText, type ToolRenderer } from "./types";
 
@@ -60,8 +57,6 @@ export function renderCustomResult(
 ): React.ReactNode | null {
   const specific = get(call.toolName)?.renderResult?.(call, result);
   if (specific) return specific;
-
-
 
   const raw = getResultText(result);
   return raw ? renderEnvelopeDetail(raw) : null;

@@ -1,8 +1,5 @@
 import { Alert, Platform } from "react-native";
 
-
-
-
 export function showAlert(title: string, message?: string): void {
   if (Platform.OS === "web") {
     const alertFn = (globalThis as { alert?: (text: string) => void }).alert;

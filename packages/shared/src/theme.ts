@@ -1,8 +1,5 @@
 import { WEB_THEME_VARS } from "./web-theme-vars.ts";
 
-
-
-
 export const DEFAULT_THEME = "midnight";
 export const SYSTEM_THEME = "system";
 export const DEFAULT_THEME_SELECTION = SYSTEM_THEME;
@@ -37,7 +34,6 @@ export interface ThemeColors {
   htmlPreview: string;
   overlay: string;
 }
-
 
 export interface StatusColor {
   fg: string;
@@ -94,7 +90,6 @@ export const APP_THEMES = [
   { value: "sepia", label: "Sepia", colorScheme: "light" },
   { value: "forest", label: "Forest", colorScheme: "light" },
 ] as const satisfies readonly ThemeOption[];
-
 
 function halveAlpha(color: string): string {
   const m = color.match(
@@ -165,8 +160,6 @@ function buildNativeVars(
     "--destructive": colors.destructive,
     "--destructive-foreground": colors.primaryForeground,
     "--border": colors.border,
-
-
 
     "--hairline": halveAlpha(colors.border),
     "--input": colors.border,
@@ -273,42 +266,130 @@ function buildStatus(status: ThemeStatus) {
 
 const daylightStatus: ThemeStatus = {
   danger: tone("#b91c1c", "rgba(239, 68, 68, 0.10)", "rgba(239, 68, 68, 0.30)"),
-  warning: tone("#b45309", "rgba(245, 158, 11, 0.10)", "rgba(245, 158, 11, 0.30)"),
-  success: tone("#047857", "rgba(16, 185, 129, 0.10)", "rgba(16, 185, 129, 0.30)"),
+  warning: tone(
+    "#b45309",
+    "rgba(245, 158, 11, 0.10)",
+    "rgba(245, 158, 11, 0.30)",
+  ),
+  success: tone(
+    "#047857",
+    "rgba(16, 185, 129, 0.10)",
+    "rgba(16, 185, 129, 0.30)",
+  ),
   info: tone("#1d4ed8", "rgba(59, 130, 246, 0.10)", "rgba(59, 130, 246, 0.30)"),
-  discussion: tone("#0369a1", "rgba(14, 165, 233, 0.10)", "rgba(14, 165, 233, 0.30)"),
-  thinking: tone("#6d28d9", "rgba(139, 92, 246, 0.10)", "rgba(139, 92, 246, 0.30)"),
-  neutral: tone("#475569", "rgba(100, 116, 139, 0.10)", "rgba(100, 116, 139, 0.30)"),
+  discussion: tone(
+    "#0369a1",
+    "rgba(14, 165, 233, 0.10)",
+    "rgba(14, 165, 233, 0.30)",
+  ),
+  thinking: tone(
+    "#6d28d9",
+    "rgba(139, 92, 246, 0.10)",
+    "rgba(139, 92, 246, 0.30)",
+  ),
+  neutral: tone(
+    "#475569",
+    "rgba(100, 116, 139, 0.10)",
+    "rgba(100, 116, 139, 0.30)",
+  ),
 };
 
 const midnightStatus: ThemeStatus = {
-  danger: tone("#f87171", "rgba(248, 113, 113, 0.10)", "rgba(248, 113, 113, 0.30)"),
-  warning: tone("#fbbf24", "rgba(251, 191, 36, 0.10)", "rgba(251, 191, 36, 0.30)"),
-  success: tone("#34d399", "rgba(52, 211, 153, 0.10)", "rgba(52, 211, 153, 0.30)"),
-  info: tone("#93c5fd", "rgba(147, 197, 253, 0.10)", "rgba(147, 197, 253, 0.30)"),
-  discussion: tone("#38bdf8", "rgba(56, 189, 248, 0.10)", "rgba(56, 189, 248, 0.30)"),
-  thinking: tone("#a78bfa", "rgba(167, 139, 250, 0.10)", "rgba(167, 139, 250, 0.30)"),
-  neutral: tone("#94a3b8", "rgba(148, 163, 184, 0.10)", "rgba(148, 163, 184, 0.30)"),
+  danger: tone(
+    "#f87171",
+    "rgba(248, 113, 113, 0.10)",
+    "rgba(248, 113, 113, 0.30)",
+  ),
+  warning: tone(
+    "#fbbf24",
+    "rgba(251, 191, 36, 0.10)",
+    "rgba(251, 191, 36, 0.30)",
+  ),
+  success: tone(
+    "#34d399",
+    "rgba(52, 211, 153, 0.10)",
+    "rgba(52, 211, 153, 0.30)",
+  ),
+  info: tone(
+    "#93c5fd",
+    "rgba(147, 197, 253, 0.10)",
+    "rgba(147, 197, 253, 0.30)",
+  ),
+  discussion: tone(
+    "#38bdf8",
+    "rgba(56, 189, 248, 0.10)",
+    "rgba(56, 189, 248, 0.30)",
+  ),
+  thinking: tone(
+    "#a78bfa",
+    "rgba(167, 139, 250, 0.10)",
+    "rgba(167, 139, 250, 0.30)",
+  ),
+  neutral: tone(
+    "#94a3b8",
+    "rgba(148, 163, 184, 0.10)",
+    "rgba(148, 163, 184, 0.30)",
+  ),
 };
 
 const sepiaStatus: ThemeStatus = {
   danger: tone("#9a3412", "rgba(194, 65, 12, 0.10)", "rgba(194, 65, 12, 0.30)"),
-  warning: tone("#875016", "rgba(185, 112, 43, 0.10)", "rgba(185, 112, 43, 0.30)"),
-  success: tone("#47672b", "rgba(95, 127, 58, 0.10)", "rgba(95, 127, 58, 0.30)"),
+  warning: tone(
+    "#875016",
+    "rgba(185, 112, 43, 0.10)",
+    "rgba(185, 112, 43, 0.30)",
+  ),
+  success: tone(
+    "#47672b",
+    "rgba(95, 127, 58, 0.10)",
+    "rgba(95, 127, 58, 0.30)",
+  ),
   info: tone("#3e568a", "rgba(88, 111, 165, 0.10)", "rgba(88, 111, 165, 0.30)"),
-  discussion: tone("#2f626b", "rgba(63, 120, 131, 0.10)", "rgba(63, 120, 131, 0.30)"),
-  thinking: tone("#624674", "rgba(122, 90, 145, 0.10)", "rgba(122, 90, 145, 0.30)"),
-  neutral: tone("#4f3c2a", "rgba(128, 102, 77, 0.10)", "rgba(128, 102, 77, 0.30)"),
+  discussion: tone(
+    "#2f626b",
+    "rgba(63, 120, 131, 0.10)",
+    "rgba(63, 120, 131, 0.30)",
+  ),
+  thinking: tone(
+    "#624674",
+    "rgba(122, 90, 145, 0.10)",
+    "rgba(122, 90, 145, 0.30)",
+  ),
+  neutral: tone(
+    "#4f3c2a",
+    "rgba(128, 102, 77, 0.10)",
+    "rgba(128, 102, 77, 0.30)",
+  ),
 };
 
 const forestStatus: ThemeStatus = {
   danger: tone("#a02323", "rgba(199, 47, 47, 0.10)", "rgba(199, 47, 47, 0.30)"),
-  warning: tone("#7d4d0e", "rgba(165, 106, 24, 0.10)", "rgba(165, 106, 24, 0.30)"),
-  success: tone("#23633b", "rgba(47, 125, 76, 0.10)", "rgba(47, 125, 76, 0.30)"),
+  warning: tone(
+    "#7d4d0e",
+    "rgba(165, 106, 24, 0.10)",
+    "rgba(165, 106, 24, 0.30)",
+  ),
+  success: tone(
+    "#23633b",
+    "rgba(47, 125, 76, 0.10)",
+    "rgba(47, 125, 76, 0.30)",
+  ),
   info: tone("#2a5a82", "rgba(59, 111, 158, 0.10)", "rgba(59, 111, 158, 0.30)"),
-  discussion: tone("#1e646c", "rgba(41, 124, 133, 0.10)", "rgba(41, 124, 133, 0.30)"),
-  thinking: tone("#55437f", "rgba(105, 84, 154, 0.10)", "rgba(105, 84, 154, 0.30)"),
-  neutral: tone("#3c493f", "rgba(101, 118, 107, 0.10)", "rgba(101, 118, 107, 0.30)"),
+  discussion: tone(
+    "#1e646c",
+    "rgba(41, 124, 133, 0.10)",
+    "rgba(41, 124, 133, 0.30)",
+  ),
+  thinking: tone(
+    "#55437f",
+    "rgba(105, 84, 154, 0.10)",
+    "rgba(105, 84, 154, 0.30)",
+  ),
+  neutral: tone(
+    "#3c493f",
+    "rgba(101, 118, 107, 0.10)",
+    "rgba(101, 118, 107, 0.30)",
+  ),
 };
 
 const daylightDueOverdue = tone("#991b1b", "#fef2f2", "#fecaca");
@@ -544,8 +625,6 @@ export function isThemeSelection(
 ): value is AppThemeSelection {
   return value === SYSTEM_THEME || isThemeName(value);
 }
-
-
 
 export function resolveSystemThemeName(
   colorScheme: ThemeColorScheme | string | null | undefined,

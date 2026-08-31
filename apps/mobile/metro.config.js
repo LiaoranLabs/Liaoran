@@ -9,9 +9,8 @@ const config = getDefaultConfig(projectRoot);
 const { assetExts, sourceExts } = config.resolver;
 
 config.watchFolders = [workspaceRoot];
-config.transformer.babelTransformerPath = require.resolve(
-  "react-native-svg-transformer/expo",
-);
+config.transformer.babelTransformerPath =
+  require.resolve("react-native-svg-transformer/expo");
 config.resolver.assetExts = assetExts.filter((ext) => ext !== "svg");
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
@@ -19,7 +18,6 @@ config.resolver.nodeModulesPaths = [
 ];
 config.resolver.assetExts = [...config.resolver.assetExts, "wasm"];
 config.resolver.sourceExts = [...sourceExts, "svg"];
-
 
 config.resolver.unstable_enablePackageExports = true;
 

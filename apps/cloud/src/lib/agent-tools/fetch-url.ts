@@ -1,4 +1,3 @@
-
 import type { CreateFetchToolsOptions } from "@cloudflare/think";
 import { createFetchTools } from "@cloudflare/think/tools/fetch";
 import type { Tool } from "ai";
@@ -9,8 +8,6 @@ type ToModelOutput = NonNullable<Tool["toModelOutput"]>;
 
 export function createFetchUrlTool(deps: Pick<ToolDeps, "workspace">): Tool {
   const base = createFetchTools({
-
-
     allowlist: ["https://**", "http://**"],
     maxModelChars: 15_000,
     timeoutMs: 10_000,
@@ -23,11 +20,7 @@ export function createFetchUrlTool(deps: Pick<ToolDeps, "workspace">): Tool {
     );
   }
 
-
   const baseExecute = fetchUrl.execute;
-
-
-
 
   const toModelOutput: ToModelOutput = (args) =>
     typeof args.output === "string"
@@ -41,11 +34,12 @@ export function createFetchUrlTool(deps: Pick<ToolDeps, "workspace">): Tool {
           try {
             const out = await baseExecute(a, o);
 
-
-
-
             if (out && typeof out === "object" && "ok" in out) {
-              const r = out as { ok?: unknown; code?: unknown; message?: unknown };
+              const r = out as {
+                ok?: unknown;
+                code?: unknown;
+                message?: unknown;
+              };
               if (r.ok === false) {
                 return toolErr(
                   typeof r.code === "string" ? r.code : "fetch_failed",

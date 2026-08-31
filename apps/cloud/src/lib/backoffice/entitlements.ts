@@ -66,8 +66,6 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
   };
 }
 
-
-
 function planOverrideIsEffective(
   planOverride: BillingPlan | null,
   activeSubscriptions: BillingSubscriptionSummary[],

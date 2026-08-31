@@ -2,17 +2,13 @@ import type { TranslationKey } from "../locales/schema.ts";
 import { formatQuotaBytes, type BillingFormatters } from "./format.ts";
 import type { BillingPlan } from "./usage.ts";
 
-
 export interface PublicPlanLimits {
   workspaceBytes: number;
   maxFileBytes: number;
   agentAutoRunsPerDay: number | null;
 }
 
-
 export type PlanQuotasResponse = Record<BillingPlan, PublicPlanLimits>;
-
-
 
 const PLAN_CARD_QUOTA_FIELD: Partial<
   Record<TranslationKey, keyof PublicPlanLimits>
@@ -28,7 +24,6 @@ const PLAN_CARD_QUOTA_FIELD: Partial<
   "landing.plans.max.dailyAutoRuns": "agentAutoRunsPerDay",
 };
 
-
 export function formatPlanQuota(
   quotas: PlanQuotasResponse | undefined,
   plan: BillingPlan,
@@ -42,12 +37,14 @@ export function formatPlanQuota(
     const cap = limits.agentAutoRunsPerDay;
     return cap == null ? unlimitedLabel : formatters.integer(cap);
   }
-  if (field === "maxFileBytes" && limits.maxFileBytes >= limits.workspaceBytes) {
+  if (
+    field === "maxFileBytes" &&
+    limits.maxFileBytes >= limits.workspaceBytes
+  ) {
     return unlimitedLabel;
   }
   return formatQuotaBytes(limits[field], formatters, unlimitedLabel);
 }
-
 
 export function formatPlanCardFeature(
   featureKey: TranslationKey,
@@ -59,7 +56,13 @@ export function formatPlanCardFeature(
 ): string {
   const field = PLAN_CARD_QUOTA_FIELD[featureKey];
   if (!field) return translated;
-  const quota = formatPlanQuota(quotas, plan, field, formatters, unlimitedLabel);
+  const quota = formatPlanQuota(
+    quotas,
+    plan,
+    field,
+    formatters,
+    unlimitedLabel,
+  );
 
   return translated.replace("{size}", quota).replace("{count}", quota);
 }

@@ -88,7 +88,6 @@ export function ProjectPickerSheet({
   const [query, setQuery] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
 
-
   const { data: projects } = useProjects();
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects ?? []),
@@ -112,8 +111,7 @@ export function ProjectPickerSheet({
   );
   const canCreateProject = normalizedQuery.length > 0 && !exactQueryMatch;
   const projectOptions = useMemo(
-    () =>
-      [null, ...filteredProjects] as (Project | null)[],
+    () => [null, ...filteredProjects] as (Project | null)[],
     [filteredProjects],
   );
   const noProjectLabel = t("mobile.project.noProject");
@@ -152,7 +150,6 @@ export function ProjectPickerSheet({
     [commit, sortedProjects],
   );
 
-
   useEffect(() => {
     if (!stagedProject || stagedSections === undefined) return;
     if (stagedSections.length === 0) {
@@ -186,7 +183,9 @@ export function ProjectPickerSheet({
   const renderProjectItem = useCallback(
     ({ item }: { item: Project | null }) => {
       const selected =
-        item == null ? selectedProjectId == null : item.id === selectedProjectId;
+        item == null
+          ? selectedProjectId == null
+          : item.id === selectedProjectId;
       return (
         <ProjectPickerRow
           project={item}

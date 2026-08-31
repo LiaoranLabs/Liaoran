@@ -1,4 +1,3 @@
-
 import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -69,8 +68,6 @@ function handleEntryPress(entry: WorkspaceFileEntry) {
 
 export default function WorkspaceRoute() {
   const params = useLocalSearchParams<{ dir?: string }>();
-
-
 
   const dir = params.dir ?? "/";
 
@@ -155,7 +152,11 @@ export default function WorkspaceRoute() {
             {isFetching ? (
               <ActivityIndicator size="small" />
             ) : (
-              <UiIcon as={RefreshCw} className="text-muted-foreground" size={20} />
+              <UiIcon
+                as={RefreshCw}
+                className="text-muted-foreground"
+                size={20}
+              />
             )}
           </Pressable>
         </View>
@@ -229,7 +230,11 @@ export default function WorkspaceRoute() {
               className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
             >
               {entry.type === "directory" ? (
-                <UiIcon as={Folder} className="text-muted-foreground" size={18} />
+                <UiIcon
+                  as={Folder}
+                  className="text-muted-foreground"
+                  size={18}
+                />
               ) : (
                 <UiIcon as={File} className="text-muted-foreground" size={18} />
               )}

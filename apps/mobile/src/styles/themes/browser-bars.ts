@@ -9,12 +9,6 @@ type BrowserBarTheme = Pick<Theme, "colors" | "statusBarStyle">;
 export function syncBrowserBarsToTheme(theme: BrowserBarTheme) {
   if (typeof document === "undefined") return;
 
-
-
-
-
-
-
   upsertMetaContent("mobile-web-app-capable", "yes");
   upsertMetaContent("apple-mobile-web-app-capable", "yes");
   upsertHeadLink("manifest", "/manifest.webmanifest");

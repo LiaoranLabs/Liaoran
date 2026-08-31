@@ -185,11 +185,8 @@ export default function ProjectSettingsPage() {
                   variant="ghost"
                   className="text-destructive"
 
-
-
                   disabled={
-                    purgeSandbox.isPending ||
-                    sandbox.entry.status === "running"
+                    purgeSandbox.isPending || sandbox.entry.status === "running"
                   }
                   title={
                     sandbox.entry.status === "running"
@@ -216,15 +213,14 @@ export default function ProjectSettingsPage() {
                 size="sm"
                 disabled={createSandbox.isPending || sandbox.isLoading}
                 onClick={() => {
-                  if (!window.confirm(t("projectSettings.sandboxCreateConfirm"))) {
+                  if (
+                    !window.confirm(t("projectSettings.sandboxCreateConfirm"))
+                  ) {
                     return;
                   }
                   setSandboxError(null);
                   createSandbox.mutate(projectId, {
                     onError: (e) => {
-
-
-
                       const quotaError = getApiQuotaError(e);
                       if (quotaError) {
                         setUpgradePrompt(
@@ -248,7 +244,9 @@ export default function ProjectSettingsPage() {
                   : t("projectSettings.sandboxCreate")}
               </Button>
               {sandboxError && (
-                <p className="w-full text-xs text-destructive">{sandboxError}</p>
+                <p className="w-full text-xs text-destructive">
+                  {sandboxError}
+                </p>
               )}
             </div>
           )}

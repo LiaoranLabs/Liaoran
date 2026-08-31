@@ -1,20 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 type EventLike = Record<string, unknown>;
 
 function readField(src: EventLike | undefined, key: string): unknown {

@@ -185,10 +185,6 @@ function FileSharingBar({
   );
 }
 
-
-
-
-
 export function FileViewer({
   shareQuery,
   path,
@@ -230,12 +226,6 @@ export function FileViewer({
     platform: "web",
   });
 
-
-
-
-
-
-
   const streamsFromBytesRoute =
     declaredKind === "image" ||
     declaredKind === "pdf" ||
@@ -250,16 +240,13 @@ export function FileViewer({
         : declaredKind;
   const hasPreview = kind !== "unsupported";
 
-
-
-  const hasSourceMode =
-    kind !== "image" && kind !== "pdf" && kind !== "video";
-  const [mode, setMode] = useState<ViewerMode>(hasPreview ? "preview" : "source");
-
+  const hasSourceMode = kind !== "image" && kind !== "pdf" && kind !== "video";
+  const [mode, setMode] = useState<ViewerMode>(
+    hasPreview ? "preview" : "source",
+  );
 
   const [failedImagePath, setFailedImagePath] = useState<string | null>(null);
   const imagePreviewFailed = kind === "image" && failedImagePath === path;
-
 
   useEffect(() => {
     setMode(
@@ -355,16 +342,6 @@ export function FileViewer({
           {t("projectFiles.loadError")}
         </div>
       ) : showPreview && kind === "html" ? (
-
-
-
-
-
-
-
-
-
-
         <iframe
           key={path}
           title={path}
@@ -383,14 +360,7 @@ export function FileViewer({
             }
           />
         </div>
-      ) : showPreview &&
-        kind === "image" &&
-        bytesSrc &&
-        !imagePreviewFailed ? (
-
-
-
-
+      ) : showPreview && kind === "image" && bytesSrc && !imagePreviewFailed ? (
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-file-preview p-4">
           <img
             src={bytesSrc}
@@ -400,8 +370,6 @@ export function FileViewer({
           />
         </div>
       ) : showPreview && kind === "pdf" && bytesSrc ? (
-
-
         <iframe
           key={path}
           title={path}
@@ -409,8 +377,6 @@ export function FileViewer({
           className="min-h-0 flex-1 border-0 bg-file-preview"
         />
       ) : showPreview && kind === "video" && bytesSrc ? (
-
-
         <div className="flex min-h-0 flex-1 items-center justify-center bg-file-preview p-4">
           <video
             key={path}
@@ -422,17 +388,6 @@ export function FileViewer({
         </div>
       ) : kind === "unsupported" ||
         (showPreview && (kind === "image" || kind === "video")) ? (
-
-
-
-
-
-
-
-
-
-
-
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center">
           <FileIcon className="h-10 w-10 text-muted-foreground/60" />
           <div>
@@ -440,8 +395,8 @@ export function FileViewer({
               {imagePreviewFailed
                 ? t("projectFiles.loadError")
                 : oversize
-                ? t("projectFiles.tooLargeTitle")
-                : t("projectFiles.unsupportedTitle")}
+                  ? t("projectFiles.tooLargeTitle")
+                  : t("projectFiles.unsupportedTitle")}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               {oversize
@@ -468,12 +423,9 @@ export function FileViewer({
   );
 }
 
-
 function SourcePane({ content }: { content: string }) {
   const preRef = useRef<HTMLPreElement>(null);
   function handleKeyDown(e: React.KeyboardEvent<HTMLPreElement>) {
-
-
     const isSelectAll =
       (e.metaKey || e.ctrlKey) &&
       !e.shiftKey &&
@@ -493,9 +445,6 @@ function SourcePane({ content }: { content: string }) {
   return (
     <pre
       ref={preRef}
-
-
-
 
       tabIndex={-1}
       onKeyDown={handleKeyDown}

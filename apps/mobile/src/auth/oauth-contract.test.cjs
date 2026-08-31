@@ -160,10 +160,7 @@ test("native web login flow starts the selected provider directly", async () => 
 test("OAuth launcher builds a provider-aware RNW error callback", () => {
   const { buildOAuthLauncherURL } = loadOauth({ platform: "web" });
   const launcher = new URL(
-    buildOAuthLauncherURL(
-      "apple",
-      "https://m.liaoran.com/auth/callback",
-    ),
+    buildOAuthLauncherURL("apple", "https://m.liaoran.com/auth/callback"),
   );
 
   assert.equal(launcher.pathname, "/oauth/start/apple");

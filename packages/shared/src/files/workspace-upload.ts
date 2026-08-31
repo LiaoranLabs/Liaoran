@@ -1,16 +1,15 @@
-
 export const WORKSPACE_UPLOAD_CONFLICTS = [
   "overwrite",
   "rename",
   "skip",
 ] as const;
-export type WorkspaceUploadConflict = (typeof WORKSPACE_UPLOAD_CONFLICTS)[number];
+export type WorkspaceUploadConflict =
+  (typeof WORKSPACE_UPLOAD_CONFLICTS)[number];
 
 export interface WorkspaceUploadLimits {
   maxFileBytes: number;
   maxTotalBytes: number;
 }
-
 
 export function planUploadLimits(quota: {
   maxFileBytes: number;
@@ -22,22 +21,16 @@ export function planUploadLimits(quota: {
   };
 }
 
-
 export const UNBOUNDED_UPLOAD_LIMITS: WorkspaceUploadLimits = {
   maxFileBytes: Infinity,
   maxTotalBytes: Infinity,
 };
-
-
-
-
 
 export const WORKSPACE_UPLOAD_MAX_FILES = 2000;
 
 export const WORKSPACE_UPLOAD_EDGE_MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const WORKSPACE_UPLOAD_MAX_DEPTH = 32;
 export const WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS = 1024;
-
 
 export function workspaceUploadWirePath(
   path: string,
@@ -87,7 +80,6 @@ export interface WorkspaceUploadLimitOptions {
   maxTotalBytes?: number;
 }
 
-
 export function getWorkspacePathShapeViolation(
   path: string,
 ):
@@ -112,8 +104,6 @@ export function getWorkspaceUploadLimitViolation(
   files: WorkspaceUploadLimitCandidate[],
   options: WorkspaceUploadLimitOptions = {},
 ): WorkspaceUploadLimitViolation | null {
-
-
   const maxFileBytes = Math.min(
     options.maxFileBytes ?? Infinity,
     WORKSPACE_UPLOAD_EDGE_MAX_FILE_BYTES,

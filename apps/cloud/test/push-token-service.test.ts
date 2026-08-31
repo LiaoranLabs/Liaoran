@@ -38,11 +38,7 @@ function register(
 }
 
 function list(user: UserContext) {
-  return listActiveDevicePushTokens(
-    env.liaoran_control,
-    user.userId,
-    user.db,
-  );
+  return listActiveDevicePushTokens(env.liaoran_control, user.userId, user.db);
 }
 
 function claim(row: DevicePushTokenRow): DevicePushTokenClaim {

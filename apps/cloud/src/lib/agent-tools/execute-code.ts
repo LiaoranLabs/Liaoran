@@ -1,4 +1,3 @@
-
 import { createExecuteTool } from "@cloudflare/think/tools/execute";
 import type { Tool } from "ai";
 import { toolErr, toolOk } from "@liaoran/shared/agent/tool-results";
@@ -7,18 +6,10 @@ import type { ToolDeps } from "./types";
 export function createExecuteCodeTool(deps: ToolDeps): Tool | null {
   if (!deps.codemode) return null;
 
-
-
-
-
-
   const base = createExecuteTool(deps.codemode.host, {
     tools: deps.codemode.sandboxTools,
     name: "execute_code",
   }) as Tool;
-
-
-
 
   const baseExecute = base.execute;
   if (!baseExecute) return base;
@@ -27,7 +18,6 @@ export function createExecuteCodeTool(deps: ToolDeps): Tool | null {
     execute: (async (args, opts) => {
       try {
         const out = await baseExecute(args, opts);
-
 
         if (
           out &&

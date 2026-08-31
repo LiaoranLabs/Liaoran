@@ -72,11 +72,7 @@ describe("snapshotSandbox", () => {
     // clobber the good snapshot — the liveness guard must prevent it.
     let called = 0;
     await touchSandbox(db, { sandboxKey: key("cold"), projectId: "cold" });
-    await setSandboxBackup(
-      db,
-      key("cold"),
-      JSON.stringify({ id: "good" }),
-    );
+    await setSandboxBackup(db, key("cold"), JSON.stringify({ id: "good" }));
     await snapshotSandbox(
       envWith(
         async () => {

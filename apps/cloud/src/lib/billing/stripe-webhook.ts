@@ -107,7 +107,10 @@ export async function constructStripeWebhookEvent(input: {
   return event as StripeEvent;
 }
 
-function stringField(record: Record<string, unknown>, key: string): string | null {
+function stringField(
+  record: Record<string, unknown>,
+  key: string,
+): string | null {
   const value = record[key];
   return typeof value === "string" && value ? value : null;
 }
@@ -122,7 +125,10 @@ function hasOwnField(record: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key);
 }
 
-function numberField(record: Record<string, unknown>, key: string): number | null {
+function numberField(
+  record: Record<string, unknown>,
+  key: string,
+): number | null {
   const value = record[key];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -187,7 +193,8 @@ function activePlanForSubscription(
 ): BillingPlan {
   const plan =
     planForStripeLookupKey(config, subscription.priceLookupKey) ??
-    (subscription.metadata.plan === "pro" || subscription.metadata.plan === "max"
+    (subscription.metadata.plan === "pro" ||
+    subscription.metadata.plan === "max"
       ? subscription.metadata.plan
       : null);
   return plan ?? "free";
@@ -237,7 +244,10 @@ async function processCheckoutCompleted(input: {
   if (input.session.mode !== "subscription") return;
   const userId =
     stringField(input.session, "client_reference_id") ??
-    stringField((input.session.metadata as Record<string, unknown>) ?? {}, "userId");
+    stringField(
+      (input.session.metadata as Record<string, unknown>) ?? {},
+      "userId",
+    );
   const subscriptionId = stringField(input.session, "subscription");
   if (!userId || !subscriptionId) return;
 
@@ -262,7 +272,9 @@ async function processSubscriptionEvent(input: {
   previousAttributes?: unknown;
   now: Date;
 }): Promise<void> {
-  const subscription = normalizeStripeSubscriptionForWebhook(input.rawSubscription);
+  const subscription = normalizeStripeSubscriptionForWebhook(
+    input.rawSubscription,
+  );
   const userId =
     subscription.metadata.userId ??
     (await findBillingSubscriptionUserId({
@@ -319,9 +331,6 @@ export async function processStripeWebhookEvent(input: {
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
-
-
-
       await processSubscriptionEvent({
         controlDb: input.controlDb,
         config: input.config,

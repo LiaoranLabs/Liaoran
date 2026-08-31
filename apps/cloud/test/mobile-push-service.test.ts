@@ -35,23 +35,14 @@ function register(
   user: UserContext,
   params: Omit<RegisterParams, "deviceId"> & { deviceId?: string },
 ) {
-  return registerDevicePushToken(
-    env.liaoran_control,
-    user.userId,
-    user.db,
-    {
-      ...params,
-      deviceId: params.deviceId ?? `install:${params.token}`,
-    },
-  );
+  return registerDevicePushToken(env.liaoran_control, user.userId, user.db, {
+    ...params,
+    deviceId: params.deviceId ?? `install:${params.token}`,
+  });
 }
 
 function list(user: UserContext) {
-  return listActiveDevicePushTokens(
-    env.liaoran_control,
-    user.userId,
-    user.db,
-  );
+  return listActiveDevicePushTokens(env.liaoran_control, user.userId, user.db);
 }
 
 function ownership(user: UserContext) {
@@ -209,9 +200,9 @@ describe("mobile push service", () => {
       },
     });
 
-    expect(buildTaskReminderPushMessage("ExponentPushToken[token-a]", other)).toBe(
-      null,
-    );
+    expect(
+      buildTaskReminderPushMessage("ExponentPushToken[token-a]", other),
+    ).toBe(null);
     expect(
       buildTaskReminderPushMessage("ExponentPushToken[token-a]", missingTaskId),
     ).toBe(null);
@@ -290,9 +281,7 @@ describe("mobile push service", () => {
     ]);
     // Description is looked up from the task at send time and
     // flattened to one line for the push body.
-    expect(
-      body.map((message: { body?: string }) => message.body),
-    ).toEqual([
+    expect(body.map((message: { body?: string }) => message.body)).toEqual([
       "Transfer to landlord before noon",
       "Transfer to landlord before noon",
     ]);

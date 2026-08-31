@@ -6,7 +6,11 @@ import * as schema from "../../db/user/schema";
 import * as agentTaskService from "../../services/agent-task";
 import { errorMessage, log } from "../log";
 import type { UserDb } from "../user-db";
-import { calculateAiCredits, priceAiUsageDelta, readAiCreditRules } from "./config";
+import {
+  calculateAiCredits,
+  priceAiUsageDelta,
+  readAiCreditRules,
+} from "./config";
 import {
   resolvePlanQuota,
   resolveUserEntitlement,
@@ -212,15 +216,13 @@ function normalizeUsageFields(
     inputTokens: normalizeTokenCount(usage?.inputTokens),
     outputTokens: normalizeTokenCount(usage?.outputTokens),
     cacheReadTokens: normalizeTokenCount(
-      usage?.inputTokenDetails?.cacheReadTokens ??
-        usage?.cachedInputTokens,
+      usage?.inputTokenDetails?.cacheReadTokens ?? usage?.cachedInputTokens,
     ),
     cost: readActualAiCost(usage, providerMetadata),
     turnCount: 0,
     modelId: normalizeModelId(modelId),
   };
 }
-
 
 export async function persistStepUsage(
   db: UserDb,
@@ -249,8 +251,7 @@ export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {
       ?.cachedInputTokens;
   const anthropicCacheReadTokens = (
     ctx.providerMetadata?.anthropic as
-      | { cacheReadInputTokens?: unknown }
-      | undefined
+      { cacheReadInputTokens?: unknown } | undefined
   )?.cacheReadInputTokens;
   const usage = normalizeUsageFields(
     ctx.usage,
@@ -275,9 +276,7 @@ export function normalizeGenerateObjectUsage(
   if (!record) return undefined;
 
   const usage = (record.totalUsage ?? record.usage) as
-    | UsageLike
-    | null
-    | undefined;
+    UsageLike | null | undefined;
   if (!usage) return undefined;
 
   const response = asRecord(record.response);
@@ -295,9 +294,7 @@ export function normalizeGenerateTextUsage(
   if (!record) return undefined;
 
   const usage = (record.totalUsage ?? record.usage) as
-    | UsageLike
-    | null
-    | undefined;
+    UsageLike | null | undefined;
   if (!usage) return undefined;
 
   const response = asRecord(record.response);
@@ -336,7 +333,11 @@ export async function assertCanStartAi(
 ): Promise<AiStartContext> {
   let entitlement: ResolvedUserEntitlement;
   try {
-    entitlement = await resolveUserEntitlement(env.liaoran_control, userId, now);
+    entitlement = await resolveUserEntitlement(
+      env.liaoran_control,
+      userId,
+      now,
+    );
   } catch (error) {
     throw entitlementBillingError(userId, error);
   }
@@ -435,13 +436,7 @@ export async function settleAgentTaskUsage(
     0,
     usageNumber(row.totalCacheReadTokens) - row.settledCacheReadTokens,
   );
-  const costDelta = Math.max(
-    0,
-    usageNumber(row.totalCost) - row.settledCost,
-  );
-
-
-
+  const costDelta = Math.max(0, usageNumber(row.totalCost) - row.settledCost);
 
   const deltaPricedCredits = priceAiUsageDelta(
     {
@@ -453,11 +448,6 @@ export async function settleAgentTaskUsage(
     row.creditsCharged,
     rules,
   );
-
-
-
-
-
 
   const catchUpCredits = Math.max(
     0,
@@ -498,8 +488,7 @@ export async function settleAgentTaskUsage(
       creditsCharged: row.creditsCharged + creditsDelta,
       settledInputTokens: row.settledInputTokens + inputTokensDelta,
       settledOutputTokens: row.settledOutputTokens + outputTokensDelta,
-      settledCacheReadTokens:
-        row.settledCacheReadTokens + cacheReadTokensDelta,
+      settledCacheReadTokens: row.settledCacheReadTokens + cacheReadTokensDelta,
       settledCost: row.settledCost + costDelta,
       usageSettledAt: now.toISOString(),
     });

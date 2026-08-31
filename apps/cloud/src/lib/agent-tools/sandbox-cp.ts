@@ -1,4 +1,3 @@
-
 import { formatByteSize } from "@liaoran/shared";
 import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
@@ -17,14 +16,12 @@ const Parameters = Type.Object({
   }),
 });
 
-
 function parseUri(uri: string, scheme: "workspace" | "sandbox"): string | null {
   const prefix = `${scheme}://`;
   if (!uri.startsWith(prefix)) return null;
   const rest = uri.slice(prefix.length);
   return `/${rest.replace(/^\/+/, "")}`;
 }
-
 
 function resolveDest(rawDest: string, src: string): string {
   if (!rawDest.endsWith("/") || rawDest === "/") return rawDest;
@@ -70,9 +67,6 @@ export function createSandboxCpTool(deps: ToolDeps) {
       }
 
       try {
-
-
-
         if (wsSrc && sbxDest) {
           const { copied } = await execDeps.copyFromWorkspace({
             src: wsSrc.replace(/\/+$/, "") || "/",
@@ -83,9 +77,10 @@ export function createSandboxCpTool(deps: ToolDeps) {
             [
               `Copied ${copied.length} file${copied.length === 1 ? "" : "s"} (${formatByteSize(bytes)}) into the sandbox:`,
 
-
               ...copied.slice(0, 20).map((f) => `  ${f.dest}`),
-              ...(copied.length > 20 ? [`  … +${copied.length - 20} more`] : []),
+              ...(copied.length > 20
+                ? [`  … +${copied.length - 20} more`]
+                : []),
             ].join("\n"),
           );
         }

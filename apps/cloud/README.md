@@ -34,43 +34,43 @@ Per-user data lives in the `UserData` Durable Object SQLite store. A fresh store
 
 ## Environment variables
 
-| Var                    | Required          | Where it's set              | Notes                                                                                            |
-| ---------------------- | ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
-| `BETTER_AUTH_SECRET`   | yes               | secret                      | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies.                             |
-| `WORKSPACE_SHARE_SIGNING_KEY` | yes | secret | Dedicated random 32+ byte key (`openssl rand -hex 32`) used to derive stable workspace share URLs. Do not reuse `BETTER_AUTH_SECRET`. |
-| `BETTER_AUTH_URL`      | recommended       | secret                      | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees.       |
-| `BETTER_AUTH_COOKIE_DOMAIN` | optional     | secret / dashboard var      | Root cookie domain override for cross-subdomain sessions. `liaoran.com` is inferred in production. |
-| `BETTER_AUTH_TRUSTED_ORIGINS` | when extra static frontends use a different origin | secret / dashboard var | Comma-separated frontend origins trusted by Better-Auth and CORS. `https://m.liaoran.com` is built in. |
-| `GITHUB_CLIENT_ID`     | for GitHub signin | secret                      | OAuth app client id.                                                                             |
-| `GITHUB_CLIENT_SECRET` | for GitHub signin | secret                      | OAuth app client secret.                                                                         |
-| `GOOGLE_CLIENT_ID`     | for Google signin | secret                      | OAuth 2.0 client id from Google Cloud Console.                                                   |
-| `GOOGLE_CLIENT_SECRET` | for Google signin | secret                      | OAuth 2.0 client secret. Pair with `GOOGLE_CLIENT_ID`; either both or neither.                   |
-| `APPLE_CLIENT_ID`      | for Apple signin  | secret                      | Apple Service ID (not Team ID).                                                                  |
-| `APPLE_TEAM_ID`        | for Apple signin  | secret                      | Apple Developer Team ID used as the JWT issuer when dynamically signing Apple client secrets.      |
-| `APPLE_KEY_ID`         | for Apple signin  | secret                      | Key ID for the Sign in with Apple `.p8` private key.                                              |
-| `APPLE_PRIVATE_KEY`    | for Apple signin  | secret                      | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.      |
-| `APPLE_CLIENT_SECRET`  | optional Apple fallback | secret                 | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured. |
-| `APPLE_APP_BUNDLE_IDENTIFIER` | for native iOS Apple signin | secret / dashboard var | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple. |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare API and Sandbox backups | `wrangler.jsonc` `vars` | Account scope for the live Workers AI catalog, backoffice Durable Object operations, and R2 backup signing. |
-| `CF_API_TOKEN`         | Cloudflare API     | secret                     | Optional token for the live Workers AI model list and backoffice Durable Object operations. User data does not use the Cloudflare D1 REST API. |
-| `IS_DEV`               | dev only          | `.dev.vars`                 | Enables local-development behavior. User data still uses `UserData` Durable Object SQLite.       |
-| `BACKOFFICE_ADMIN_EMAILS` | backoffice admin access | secret / `.dev.vars` | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs. |
-| `AI_PROVIDER`          | required for AI runs | secret (prod) / `.dev.vars` | Server-enforced provider, model, and connection configuration. See below.                         |
-| `BRAVE_SEARCH_API_KEY` | optional          | secret (prod) / `.dev.vars` | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.               |
-| `STRIPE_SECRET_KEY`    | for paid billing  | secret                      | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.              |
-| `STRIPE_WEBHOOK_SECRET` | for paid billing | secret                      | Signing secret for `/api/billing/stripe/webhook`.                                                |
-| `STRIPE_PRICE_LOOKUP_KEYS_JSON` | for paid billing | `wrangler.jsonc` `vars` | JSON map from paid plan and billing interval to Stripe Price lookup key, e.g. `{"pro":{"monthly":"liaoran_pro_monthly","yearly":"liaoran_pro_yearly"},"max":{"monthly":"liaoran_max_monthly","yearly":"liaoran_max_yearly"}}`. |
-| `STRIPE_CHECKOUT_SUCCESS_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout success redirect.                                                                       |
-| `STRIPE_CHECKOUT_CANCEL_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout cancel redirect.                                                                        |
-| `STRIPE_PORTAL_RETURN_URL` | for paid billing | `wrangler.jsonc` `vars` | Billing Portal return URL.                                                                       |
-| `REVENUECAT_SECRET_API_KEY` | for mobile paid billing | secret | RevenueCat v1 secret API key used only by the Worker to fetch subscriber entitlement state. |
-| `REVENUECAT_WEBHOOK_AUTHORIZATION` | for mobile paid billing | secret | Exact Authorization header value configured in RevenueCat's webhook integration. |
-| `REVENUECAT_TEST_PUBLIC_API_KEY` | local RevenueCat Test Store | `.dev.vars` | Dev-only public SDK key used as the iOS/Android fallback when `IS_DEV=1`. Do not use it for release builds. |
-| `REVENUECAT_IOS_PUBLIC_API_KEY` | for iOS subscriptions | Cloudflare var / `.dev.vars` | RevenueCat public iOS SDK key returned to authenticated native clients. |
-| `REVENUECAT_ANDROID_PUBLIC_API_KEY` | for Android subscriptions | Cloudflare var / `.dev.vars` | RevenueCat public Android SDK key returned to authenticated native clients. |
-| `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON` | for mobile paid billing | Cloudflare var / `.dev.vars` | JSON map from RevenueCat entitlement id to Liaoran plan, e.g. `{"liaoran_pro":"pro","liaoran_max":"max"}`. |
-| `REVENUECAT_DEBUG` | optional RevenueCat diagnostics | `.dev.vars` / Cloudflare var | Set to `1` to log safe subscriber diagnostics: configured entitlement ids, RevenueCat entitlement keys, subscription product ids, selected plan, and selected product. Secrets and full subscriber payloads are not logged. |
-| `REVENUECAT_API_BASE_URL` | optional RevenueCat test override | `.dev.vars` | Defaults to `https://api.revenuecat.com/v1`; tests use this to stub RevenueCat. |
+| Var                                     | Required                                           | Where it's set               | Notes                                                                                                                                                                                                                          |
+| --------------------------------------- | -------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `BETTER_AUTH_SECRET`                    | yes                                                | secret                       | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies.                                                                                                                                                           |
+| `WORKSPACE_SHARE_SIGNING_KEY`           | yes                                                | secret                       | Dedicated random 32+ byte key (`openssl rand -hex 32`) used to derive stable workspace share URLs. Do not reuse `BETTER_AUTH_SECRET`.                                                                                          |
+| `BETTER_AUTH_URL`                       | recommended                                        | secret                       | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees.                                                                                                                                     |
+| `BETTER_AUTH_COOKIE_DOMAIN`             | optional                                           | secret / dashboard var       | Root cookie domain override for cross-subdomain sessions. `liaoran.com` is inferred in production.                                                                                                                             |
+| `BETTER_AUTH_TRUSTED_ORIGINS`           | when extra static frontends use a different origin | secret / dashboard var       | Comma-separated frontend origins trusted by Better-Auth and CORS. `https://m.liaoran.com` is built in.                                                                                                                         |
+| `GITHUB_CLIENT_ID`                      | for GitHub signin                                  | secret                       | OAuth app client id.                                                                                                                                                                                                           |
+| `GITHUB_CLIENT_SECRET`                  | for GitHub signin                                  | secret                       | OAuth app client secret.                                                                                                                                                                                                       |
+| `GOOGLE_CLIENT_ID`                      | for Google signin                                  | secret                       | OAuth 2.0 client id from Google Cloud Console.                                                                                                                                                                                 |
+| `GOOGLE_CLIENT_SECRET`                  | for Google signin                                  | secret                       | OAuth 2.0 client secret. Pair with `GOOGLE_CLIENT_ID`; either both or neither.                                                                                                                                                 |
+| `APPLE_CLIENT_ID`                       | for Apple signin                                   | secret                       | Apple Service ID (not Team ID).                                                                                                                                                                                                |
+| `APPLE_TEAM_ID`                         | for Apple signin                                   | secret                       | Apple Developer Team ID used as the JWT issuer when dynamically signing Apple client secrets.                                                                                                                                  |
+| `APPLE_KEY_ID`                          | for Apple signin                                   | secret                       | Key ID for the Sign in with Apple `.p8` private key.                                                                                                                                                                           |
+| `APPLE_PRIVATE_KEY`                     | for Apple signin                                   | secret                       | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.                                                                                                                                  |
+| `APPLE_CLIENT_SECRET`                   | optional Apple fallback                            | secret                       | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured.                                                                                                                        |
+| `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
+| `CLOUDFLARE_ACCOUNT_ID`                 | Cloudflare API and Sandbox backups                 | `wrangler.jsonc` `vars`      | Account scope for the live Workers AI catalog, backoffice Durable Object operations, and R2 backup signing.                                                                                                                    |
+| `CF_API_TOKEN`                          | Cloudflare API                                     | secret                       | Optional token for the live Workers AI model list and backoffice Durable Object operations. User data does not use the Cloudflare D1 REST API.                                                                                 |
+| `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. User data still uses `UserData` Durable Object SQLite.                                                                                                                                     |
+| `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
+| `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
+| `BRAVE_SEARCH_API_KEY`                  | optional                                           | secret (prod) / `.dev.vars`  | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.                                                                                                                                             |
+| `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.                                                                                                                                            |
+| `STRIPE_WEBHOOK_SECRET`                 | for paid billing                                   | secret                       | Signing secret for `/api/billing/stripe/webhook`.                                                                                                                                                                              |
+| `STRIPE_PRICE_LOOKUP_KEYS_JSON`         | for paid billing                                   | `wrangler.jsonc` `vars`      | JSON map from paid plan and billing interval to Stripe Price lookup key, e.g. `{"pro":{"monthly":"liaoran_pro_monthly","yearly":"liaoran_pro_yearly"},"max":{"monthly":"liaoran_max_monthly","yearly":"liaoran_max_yearly"}}`. |
+| `STRIPE_CHECKOUT_SUCCESS_URL`           | for paid billing                                   | `wrangler.jsonc` `vars`      | Checkout success redirect.                                                                                                                                                                                                     |
+| `STRIPE_CHECKOUT_CANCEL_URL`            | for paid billing                                   | `wrangler.jsonc` `vars`      | Checkout cancel redirect.                                                                                                                                                                                                      |
+| `STRIPE_PORTAL_RETURN_URL`              | for paid billing                                   | `wrangler.jsonc` `vars`      | Billing Portal return URL.                                                                                                                                                                                                     |
+| `REVENUECAT_SECRET_API_KEY`             | for mobile paid billing                            | secret                       | RevenueCat v1 secret API key used only by the Worker to fetch subscriber entitlement state.                                                                                                                                    |
+| `REVENUECAT_WEBHOOK_AUTHORIZATION`      | for mobile paid billing                            | secret                       | Exact Authorization header value configured in RevenueCat's webhook integration.                                                                                                                                               |
+| `REVENUECAT_TEST_PUBLIC_API_KEY`        | local RevenueCat Test Store                        | `.dev.vars`                  | Dev-only public SDK key used as the iOS/Android fallback when `IS_DEV=1`. Do not use it for release builds.                                                                                                                    |
+| `REVENUECAT_IOS_PUBLIC_API_KEY`         | for iOS subscriptions                              | Cloudflare var / `.dev.vars` | RevenueCat public iOS SDK key returned to authenticated native clients.                                                                                                                                                        |
+| `REVENUECAT_ANDROID_PUBLIC_API_KEY`     | for Android subscriptions                          | Cloudflare var / `.dev.vars` | RevenueCat public Android SDK key returned to authenticated native clients.                                                                                                                                                    |
+| `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON` | for mobile paid billing                            | Cloudflare var / `.dev.vars` | JSON map from RevenueCat entitlement id to Liaoran plan, e.g. `{"liaoran_pro":"pro","liaoran_max":"max"}`.                                                                                                                     |
+| `REVENUECAT_DEBUG`                      | optional RevenueCat diagnostics                    | `.dev.vars` / Cloudflare var | Set to `1` to log safe subscriber diagnostics: configured entitlement ids, RevenueCat entitlement keys, subscription product ids, selected plan, and selected product. Secrets and full subscriber payloads are not logged.    |
+| `REVENUECAT_API_BASE_URL`               | optional RevenueCat test override                  | `.dev.vars`                  | Defaults to `https://api.revenuecat.com/v1`; tests use this to stub RevenueCat.                                                                                                                                                |
 
 In dev, secrets and local-only overrides come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`), while non-secret defaults can stay in `wrangler.jsonc` `vars`. In prod, set secret rows via `wrangler secret put` and keep non-secret vars in `wrangler.jsonc` or the Cloudflare dashboard.
 
@@ -95,7 +95,12 @@ are ignored; the legacy provider-settings row is deleted lazily when its
 UserData database is next opened. Shape:
 
 ```json
-{ "provider": "claude", "model": "claude-3-5-sonnet-latest", "apiKey": "sk-ant-...", "baseUrl": "" }
+{
+  "provider": "claude",
+  "model": "claude-3-5-sonnet-latest",
+  "apiKey": "sk-ant-...",
+  "baseUrl": ""
+}
 ```
 
 - `provider` + `model` are required and are projected into agent API responses
@@ -169,12 +174,12 @@ Checkout and Portal remain unavailable in `/api/billing/usage` until all require
 
 In Stripe Dashboard, open **Developers → Webhooks → Add endpoint**, set the endpoint URL to `${BETTER_AUTH_URL}/api/billing/stripe/webhook`, then choose these events:
 
-| Event | Why Liaoran needs it |
-| --- | --- |
-| `checkout.session.completed` | Connects a completed Checkout Session back to the Liaoran `user_id` from `client_reference_id`, retrieves the created subscription, and makes the paid plan visible immediately. |
-| `customer.subscription.created` | Records subscriptions created by Checkout or Stripe-side admin actions into `billing_subscriptions`. |
-| `customer.subscription.updated` | Reconciles renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes. |
-| `customer.subscription.deleted` | Reconciles canceled or expired subscriptions so `user_entitlements` can fall back to the best remaining active subscription or Free. |
+| Event                           | Why Liaoran needs it                                                                                                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkout.session.completed`    | Connects a completed Checkout Session back to the Liaoran `user_id` from `client_reference_id`, retrieves the created subscription, and makes the paid plan visible immediately. |
+| `customer.subscription.created` | Records subscriptions created by Checkout or Stripe-side admin actions into `billing_subscriptions`.                                                                             |
+| `customer.subscription.updated` | Reconciles renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes.                                                   |
+| `customer.subscription.deleted` | Reconciles canceled or expired subscriptions so `user_entitlements` can fall back to the best remaining active subscription or Free.                                             |
 
 Do not add broad `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The current Worker ignores unknown event types after idempotency recording, so extra events only add noise and control-db writes without improving entitlement accuracy. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
 
@@ -256,6 +261,7 @@ Mobile billing uses RevenueCat for App Store and Play Billing purchases. Revenue
    - `liaoran_max_yearly`: iOS `liaoran_max_yearly`, Android `liaoran_max:yearly-auto`
 
    Liaoran renders its own Pro/Max monthly/yearly purchase buttons, so RevenueCat Paywalls are not required. Do not use the Google Play `product:base-plan` strings as package identifiers in code; they belong in the RevenueCat Offering's product mapping and in RevenueCat subscriber snapshots.
+
 6. Set the Worker vars:
    - `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}`
    - `REVENUECAT_IOS_PUBLIC_API_KEY=appl_...`
@@ -272,6 +278,7 @@ RevenueCat v2 API keys are useful for one-off project configuration audits, such
 Native purchases require an Expo development build or App Store / Play build. Expo Go can preview the screen, but it cannot complete real store purchases. RNW/web keeps using Stripe; RevenueCat Web Billing is intentionally not enabled here.
 
 The mobile screen uses these SDK entry points:
+
 - `Purchases.configure({ apiKey, appUserID })`, with `appUserID` set to the Liaoran user id returned by `/api/billing/revenuecat/config`.
 - `Purchases.getOfferings()` plus `Purchases.purchasePackage(...)` for the selected custom package; entitlement truth comes from the Worker via `/api/billing/revenuecat/sync`.
 - `Purchases.restorePurchases()` for restore.

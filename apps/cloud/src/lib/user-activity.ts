@@ -1,6 +1,5 @@
 import { DAY_MS } from "@liaoran/shared";
 
-
 export const SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS = 3 * DAY_MS;
 export const USER_ACTIVITY_PREFERENCE_KEY = "system:last-active-at";
 
@@ -18,7 +17,6 @@ export async function touchUserUpdatedAt(
   return result.meta.changes > 0 || result.meta.rows_written > 0;
 }
 
-
 export function isUserActivityRecent(
   value: unknown,
   now: Date = new Date(),
@@ -26,5 +24,7 @@ export function isUserActivityRecent(
   if (typeof value !== "string") return false;
   const lastActivityMs = new Date(value).getTime();
   if (!Number.isFinite(lastActivityMs)) return false;
-  return now.getTime() - lastActivityMs <= SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS;
+  return (
+    now.getTime() - lastActivityMs <= SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS
+  );
 }

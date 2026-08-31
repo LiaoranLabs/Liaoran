@@ -162,7 +162,10 @@ describe("sandbox routes", () => {
 
     const forbidden = await app.request(
       `/api/sandbox/by-key/${key}`,
-      { method: "DELETE", headers: { Authorization: `Bearer ${theirs.token}` } },
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${theirs.token}` },
+      },
       env,
       execCtx(),
     );

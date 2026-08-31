@@ -57,7 +57,9 @@ function enqueueAuthSideEffect<T>(run: () => Promise<T>): Promise<T> {
   return result;
 }
 
-function parseVerifiedOfflineOwner(value: string | null): VerifiedOfflineOwner | null {
+function parseVerifiedOfflineOwner(
+  value: string | null,
+): VerifiedOfflineOwner | null {
   if (!value) return null;
   try {
     const owner = JSON.parse(value) as Record<string, unknown>;
@@ -92,7 +94,6 @@ export interface AccessTokenIdentity {
   email: string | null;
 }
 
-
 export async function readAccessTokenIdentity(): Promise<AccessTokenIdentity | null> {
   const token = await tokens.getAccessToken().catch(() => null);
   if (!token) return null;
@@ -108,9 +109,6 @@ export async function readAccessTokenIdentity(): Promise<AccessTokenIdentity | n
     email: typeof payload.email === "string" ? payload.email : null,
   };
 }
-
-
-
 
 function accessSessionIdentity(token: string): AccessSessionIdentity | null {
   const parts = token.split(".");
@@ -131,7 +129,10 @@ function accessSessionIdentity(token: string): AccessSessionIdentity | null {
   return { userId: payload.sub, sessionId: payload.sid };
 }
 
-function belongsToTransition(initialToken: string, currentToken: string): boolean {
+function belongsToTransition(
+  initialToken: string,
+  currentToken: string,
+): boolean {
   if (currentToken === initialToken) return true;
   const initial = accessSessionIdentity(initialToken);
   const current = accessSessionIdentity(currentToken);
@@ -154,7 +155,10 @@ function ownerForVerifiedToken(
   return identity;
 }
 
-function ownerMatchesToken(owner: VerifiedOfflineOwner, token: string): boolean {
+function ownerMatchesToken(
+  owner: VerifiedOfflineOwner,
+  token: string,
+): boolean {
   const identity = accessSessionIdentity(token);
   return (
     identity !== null &&
@@ -163,11 +167,11 @@ function ownerMatchesToken(owner: VerifiedOfflineOwner, token: string): boolean 
   );
 }
 
-async function clearSessionUnlessOwnedByAccessToken(token: string): Promise<void> {
+async function clearSessionUnlessOwnedByAccessToken(
+  token: string,
+): Promise<void> {
   const storedSessionToken = await tokens.getSessionToken();
   if (!storedSessionToken) return;
-
-
 
   const identity = accessSessionIdentity(token);
   if (!identity || identity.sessionId !== storedSessionToken) {
@@ -248,9 +252,6 @@ async function activateOfflineOwner(params: {
     try {
       await bindOfflineUser(params.owner.userId);
     } catch {
-
-
-
       return isCurrentAuthTransition(params.generation);
     }
     if (!isCurrentAuthTransition(params.generation)) return false;
@@ -270,8 +271,6 @@ async function runAccessTokenTransition(
     const suspendedOwner = await suspendOfflineUser();
     if (!isCurrentAuthTransition(generation)) return false;
 
-
-
     await requestPause.waitForDrain();
     if (!isCurrentAuthTransition(generation)) return false;
     const nextOwner = accessSessionIdentity(token);
@@ -290,11 +289,6 @@ async function runAccessTokenTransition(
       previousOwnerId &&
       (!nextOwner || previousOwnerId !== nextOwner.userId)
     ) {
-
-
-
-
-
       await clearLocalTaskRemindersForAccountChange().catch(() => undefined);
       if (!isCurrentAuthTransition(generation)) return false;
     }
@@ -333,7 +327,6 @@ async function runAccessTokenTransition(
     });
     if (owner || !isCurrentAuthTransition(generation)) return owner;
 
-
     throw error;
   }
 
@@ -357,13 +350,9 @@ async function runAndActivateAccessTokenTransition(
     retainOnlyMatchingStoredSession,
   );
 
-
-
   requestPause.release();
   await waitForApiRequestsResumed();
   if (!owner || !isCurrentAuthTransition(generation)) return;
-
-
 
   await claimStoredPushRegistrationForCurrentAccount().catch(() => undefined);
   if (!isCurrentAuthTransition(generation)) return;
@@ -415,9 +404,6 @@ export async function applySession(sessionToken: string): Promise<void> {
   queryClient.clear();
 
   try {
-
-
-
     const prepared = await enqueueAuthSideEffect(async () => {
       if (!isCurrentAuthTransition(generation)) return false;
       await suspendOfflineUser();
@@ -517,12 +503,7 @@ export async function clearLocalSessionData(): Promise<void> {
 }
 
 export async function signOutAndClearLocalSession(): Promise<void> {
-
-
   await clearLocalTaskRemindersForAccountChange().catch(() => undefined);
-
-
-
 
   const lifecyclePause = pauseApiRequests();
   queryClient.clear();

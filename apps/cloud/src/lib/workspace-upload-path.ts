@@ -1,9 +1,7 @@
-
 export function parentDirForUploadPath(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx <= 0 ? "/" : path.slice(0, idx);
 }
-
 
 export function normalizeWorkspacePath(path: string): string {
   if (!path || path === "/") return "/";

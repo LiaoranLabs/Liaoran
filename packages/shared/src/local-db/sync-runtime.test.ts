@@ -68,8 +68,8 @@ function createApi(handlers: {
       }
       return value as T;
     }) as HttpClient["get"],
-    post: (async <T>(path: string, body?: unknown) =>
-      (await handlers.post?.(path, body)) as T),
+    post: async <T>(path: string, body?: unknown) =>
+      (await handlers.post?.(path, body)) as T,
     patch: unavailable("patch"),
     put: unavailable("put"),
     delete: unavailable("delete"),
@@ -158,8 +158,11 @@ test("Push drains before Pull-based bootstrap staging", async () => {
   assert.deepEqual(calls, ["push:55", "pull:0", "pull:55"]);
   assert.equal(pushed.length, 1);
   assert.equal(pushed[0]?.schemaVersion, LOCAL_DB_SCHEMA_VERSION);
-  assert.equal(pushed[0]?.changes.every((change) => change.op === "put"), true);
-  assert.equal(JSON.stringify(pushed).includes("name\":\"project.create"), false);
+  assert.equal(
+    pushed[0]?.changes.every((change) => change.op === "put"),
+    true,
+  );
+  assert.equal(JSON.stringify(pushed).includes('name":"project.create'), false);
   assert.equal(JSON.stringify(pushed).includes("opId"), false);
   assert.equal(JSON.stringify(pushed).includes("sql"), false);
   assert.equal(db.getPendingChanges().length, 0);
@@ -216,11 +219,7 @@ test("Pull-based bootstrap accepts sequence gaps and publishes only after an emp
 
   await runtime.start();
 
-  assert.deepEqual(paths, [
-    pullPath(0),
-    pullPath(3),
-    pullPath(10),
-  ]);
+  assert.deepEqual(paths, [pullPath(0), pullPath(3), pullPath(10)]);
   assert.equal(db.getWatermark(), 10);
   assert.equal(db.listProjects()[0]?.name, "Page two");
   runtime.stop();
@@ -260,10 +259,7 @@ test("Pull-based bootstrap resumes its persisted staging watermark after a netwo
 
   await firstRuntime.start();
 
-  assert.deepEqual(firstPaths, [
-    pullPath(0),
-    pullPath(4),
-  ]);
+  assert.deepEqual(firstPaths, [pullPath(0), pullPath(4)]);
   assert.equal(db.getBootstrapWatermark(), 4);
   assert.equal(db.getBootstrapGeneration(), GENERATION_A);
   assert.equal(db.getWatermark(), 0);
@@ -346,11 +342,7 @@ test("bootstrap_required during staging discards the old stage and restarts Pull
 
   await runtime.start();
 
-  assert.deepEqual(paths, [
-    pullPath(5),
-    pullPath(0),
-    pullPath(2),
-  ]);
+  assert.deepEqual(paths, [pullPath(5), pullPath(0), pullPath(2)]);
   assert.equal(db.getWatermark(), 2);
   assert.equal(db.getBootstrapWatermark(), null);
   assert.deepEqual(
@@ -394,10 +386,7 @@ test("ordinary Pull requests an empty confirmation after a non-empty page at hea
 
   await runtime.start();
 
-  assert.deepEqual(paths, [
-    pullPath(0),
-    pullPath(1),
-  ]);
+  assert.deepEqual(paths, [pullPath(0), pullPath(1)]);
   assert.equal(db.getWatermark(), 1);
   assert.equal(db.listProjects()[0]?.name, "Ordinary");
   runtime.stop();
@@ -526,11 +515,7 @@ test("a new generation above the old watermark rebuilds instead of applying its 
 
   await runtime.start();
 
-  assert.deepEqual(paths, [
-    pullPath(10),
-    pullPath(0),
-    pullPath(12),
-  ]);
+  assert.deepEqual(paths, [pullPath(10), pullPath(0), pullPath(12)]);
   assert.equal(db.getGeneration(), GENERATION_B);
   assert.equal(db.getWatermark(), 12);
   assert.deepEqual(
@@ -632,12 +617,7 @@ test("a new generation at the same remote head rebuilds after WebSocket reconcil
   await finished;
   unsubscribe();
 
-  assert.deepEqual(paths, [
-    pullPath(1),
-    pullPath(1),
-    pullPath(0),
-    pullPath(1),
-  ]);
+  assert.deepEqual(paths, [pullPath(1), pullPath(1), pullPath(0), pullPath(1)]);
   assert.equal(db.getGeneration(), GENERATION_B);
   assert.deepEqual(
     db.listProjects().map(({ id, name }) => ({ id, name })),
@@ -713,11 +693,7 @@ test("a generation change during staging discards the old stage and restarts at 
 
   await runtime.start();
 
-  assert.deepEqual(paths, [
-    pullPath(5),
-    pullPath(0),
-    pullPath(6),
-  ]);
+  assert.deepEqual(paths, [pullPath(5), pullPath(0), pullPath(6)]);
   assert.equal(db.getGeneration(), GENERATION_B);
   assert.equal(db.getBootstrapGeneration(), null);
   assert.deepEqual(

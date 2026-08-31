@@ -72,9 +72,9 @@ async function requestAccessSession(): Promise<AccessSessionResult> {
     throw new Error(`Access token request failed: ${response.status}`);
   }
 
-  const body = (await response.json().catch(() => null)) as
-    | AccessTokenResponse
-    | null;
+  const body = (await response
+    .json()
+    .catch(() => null)) as AccessTokenResponse | null;
   const token = typeof body?.token === "string" ? body.token : null;
   const session = token ? readAccessTokenSession(token) : null;
   const expiresAt =

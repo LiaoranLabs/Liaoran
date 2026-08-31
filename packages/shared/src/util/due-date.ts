@@ -19,7 +19,6 @@ function toDate(value: Date | string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-
 export function getDueDateTier(
   value: Date | string | null | undefined,
   now: Date = new Date(),
@@ -27,15 +26,12 @@ export function getDueDateTier(
   const d = toDate(value);
   if (!d) return null;
 
-
-
   const diffDays = daysBetween(now, d);
   if (diffDays < 0) return "overdue";
   if (diffDays < 1) return "today";
   if (diffDays < 7) return "this-week";
   return "later";
 }
-
 
 export function formatDueDate(
   value: Date | string | null | undefined,

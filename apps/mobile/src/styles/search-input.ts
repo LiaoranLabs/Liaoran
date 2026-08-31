@@ -1,8 +1,6 @@
 import { StyleSheet } from "react-native";
 import { singleLineInputStyle } from "./text-metrics";
 
-
-
 export const searchInputStyles = StyleSheet.create({
   standard: {
     ...singleLineInputStyle({ height: 40, fontSize: 16 }),

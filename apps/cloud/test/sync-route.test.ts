@@ -47,9 +47,7 @@ describe("syncRouter", () => {
 
     expect(res.status).toBe(200);
     expect(namespace.idFromName).toHaveBeenCalledWith("user-sync-route");
-    expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe(
-      "user-sync-route",
-    );
+    expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
     expect(new URL(calls[0]?.url ?? "").pathname).toBe("/sync/push");
   });
 
@@ -88,9 +86,7 @@ describe("syncRouter", () => {
     expect(url.pathname).toBe("/sync/pull");
     expect(url.searchParams.get("since")).toBe("7");
     expect(url.searchParams.get("schemaVersion")).toBe("6");
-    expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe(
-      "user-sync-route",
-    );
+    expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
   });
 
   it("does not expose the removed typed bootstrap route", async () => {

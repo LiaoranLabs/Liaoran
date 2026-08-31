@@ -98,13 +98,7 @@ export function useWorkspaceFile(path: string | null) {
 export function useDeleteWorkspaceFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      path,
-      recursive,
-    }: {
-      path: string;
-      recursive?: boolean;
-    }) =>
+    mutationFn: ({ path, recursive }: { path: string; recursive?: boolean }) =>
       api.delete<{ ok: true }>(
         `/workspace/file?path=${encodeURIComponent(path)}${
           recursive ? "&recursive=true" : ""
@@ -219,8 +213,7 @@ export function removeWorkspaceFileSharesFromCache(
 }
 
 export type StopSharingWorkspaceFileInput =
-  | string
-  | { id?: string; path: string };
+  string | { id?: string; path: string };
 
 export function useStopSharingWorkspaceFile() {
   const qc = useQueryClient();
@@ -263,22 +256,16 @@ export function useUploadWorkspaceFiles() {
       const written: Array<{ path: string; size: number }> = [];
       const skipped: Array<{ path: string; reason: "exists" }> = [];
 
-
-
-
       for (const file of files) {
         const target = joinPath(dir, getUploadRelativePath(file));
-        const res = await fetch(
-          workspaceUploadUrl(target, conflict),
-          {
-            method: "PUT",
-            credentials: "include",
-            headers: {
-              "Content-Type": file.type || "application/octet-stream",
-            },
-            body: file,
+        const res = await fetch(workspaceUploadUrl(target, conflict), {
+          method: "PUT",
+          credentials: "include",
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
           },
-        );
+          body: file,
+        });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           throw new ApiError(
@@ -320,13 +307,7 @@ export function useUploadWorkspaceFiles() {
 export function useMkdirWorkspace() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      path,
-      recursive,
-    }: {
-      path: string;
-      recursive?: boolean;
-    }) =>
+    mutationFn: ({ path, recursive }: { path: string; recursive?: boolean }) =>
       api.post<{ ok: true; path: string }>("/workspace/mkdir", {
         path,
         recursive,
@@ -356,7 +337,10 @@ export function useMvWorkspace() {
   });
 }
 
-export function useWorkspaceGlob(pattern: string, opts?: { enabled?: boolean }) {
+export function useWorkspaceGlob(
+  pattern: string,
+  opts?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: ["workspace-glob", pattern],
     queryFn: () =>

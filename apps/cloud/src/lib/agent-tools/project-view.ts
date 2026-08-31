@@ -1,4 +1,3 @@
-
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
@@ -15,7 +14,8 @@ import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
   projectId: Type.String({
-    description: "Project UUID. Look one up with `projects_list` if you only have a name.",
+    description:
+      "Project UUID. Look one up with `projects_list` if you only have a name.",
   }),
 
   taskPreviewLimit: Type.Optional(
@@ -47,14 +47,12 @@ export function createProjectViewTool(deps: ToolDeps) {
       const project = (await projectService.getProject(
         deps.db,
         args.projectId,
-      )) as
-        | {
-            id: string;
-            name: string;
-            description: string | null;
-            archivedAt: string | null;
-          }
-        | null;
+      )) as {
+        id: string;
+        name: string;
+        description: string | null;
+        archivedAt: string | null;
+      } | null;
       if (!project) {
         return toolErr("not_found", `Project ${args.projectId} not found.`);
       }
@@ -63,10 +61,6 @@ export function createProjectViewTool(deps: ToolDeps) {
         deps.db,
         args.projectId,
       );
-
-
-
-
 
       const tasks = (await taskService.listTasks(deps.db, {
         projectId: args.projectId,
@@ -84,8 +78,6 @@ export function createProjectViewTool(deps: ToolDeps) {
 
       const previewLimit = args.taskPreviewLimit ?? 5;
 
-
-
       const attachments: AttachmentLite[] = [];
       const taskContextById = new Map<string, string>();
       for (const t of tasks) {
@@ -95,8 +87,6 @@ export function createProjectViewTool(deps: ToolDeps) {
           if (a.id) taskContextById.set(a.id, t.id);
         }
       }
-
-
 
       const seenUri = new Set<string>();
       const unique = attachments.filter((a) => {

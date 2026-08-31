@@ -1,9 +1,5 @@
 import type { UserData } from "../user-data";
 
-
-
-
-
 export async function postToUserData(
   ns: DurableObjectNamespace<UserData>,
   userId: string,
@@ -19,14 +15,8 @@ export async function postToUserData(
         body: JSON.stringify(body),
       }),
     );
-  } catch {
-
-  }
+  } catch {}
 }
-
-
-
-
 
 export async function broadcastToUser(
   ns: DurableObjectNamespace<UserData>,

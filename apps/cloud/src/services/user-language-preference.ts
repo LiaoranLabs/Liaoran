@@ -4,7 +4,6 @@ import { eq, lte } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 import type { UserDb } from "../lib/user-db";
 
-
 export const USER_LANGUAGE_PREFERENCE_KEY = "user:locale";
 
 export type UserLanguagePreference = {
@@ -12,9 +11,7 @@ export type UserLanguagePreference = {
   updatedAt: string;
 };
 
-export function parseUserLanguagePreference(
-  value: unknown,
-): Locale | null {
+export function parseUserLanguagePreference(value: unknown): Locale | null {
   return typeof value === "string" && isLocale(value) ? value : null;
 }
 
@@ -36,9 +33,7 @@ export async function getUserLanguagePreference(
     .where(eq(schema.userPreferences.key, USER_LANGUAGE_PREFERENCE_KEY))
     .limit(1);
   const locale = parseUserLanguagePreference(row?.value);
-  return locale && row
-    ? { locale, updatedAt: row.updatedAt }
-    : null;
+  return locale && row ? { locale, updatedAt: row.updatedAt } : null;
 }
 
 export async function setUserLanguagePreference(
@@ -63,8 +58,6 @@ export async function setUserLanguagePreference(
   await insert.onConflictDoUpdate({
     target: schema.userPreferences.key,
     set: { value: locale, updatedAt },
-
-
 
     setWhere: lte(schema.userPreferences.updatedAt, updatedAt),
   });

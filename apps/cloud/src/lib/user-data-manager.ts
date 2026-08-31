@@ -6,7 +6,6 @@ import type {
 import type { EntitySqlOperation } from "../sync/user-data";
 import { instrumentUserDataManager } from "./sql-log";
 
-
 export interface UserDataManager {
   query(
     userId: string,
@@ -24,8 +23,6 @@ export interface UserDataManager {
     op: AgentSyncCursorOp,
   ): Promise<AgentSyncCursorOpResult>;
 
-
-
   doIdFor(userId: string): string;
 }
 
@@ -39,20 +36,14 @@ class UserDataSqlManager implements UserDataManager {
     return stub.query(sql, params);
   }
 
-  async entityBatch(
-    userId: string,
-    operations: readonly EntitySqlOperation[],
-  ) {
+  async entityBatch(userId: string, operations: readonly EntitySqlOperation[]) {
     const stub = this.ns.get(this.ns.idFromName(userId));
-
 
     return stub.entityBatch(operations, userId);
   }
 
   async agentSyncCursor(userId: string, op: AgentSyncCursorOp) {
     const stub = this.ns.get(this.ns.idFromName(userId));
-
-
 
     return (await stub.agentSyncCursor(op)) as AgentSyncCursorOpResult;
   }
@@ -63,8 +54,5 @@ class UserDataSqlManager implements UserDataManager {
 }
 
 export function getUserDataManager(env: UserDataManagerEnv): UserDataManager {
-  return instrumentUserDataManager(
-    new UserDataSqlManager(env.UserData),
-    env,
-  );
+  return instrumentUserDataManager(new UserDataSqlManager(env.UserData), env);
 }

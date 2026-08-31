@@ -14,7 +14,6 @@ export interface SortableTaskItemProps {
   dragDisabled?: boolean;
 }
 
-
 export function SortableTaskItem({
   task,
   index,

@@ -1,8 +1,4 @@
-
-
 import { type AttachmentLite } from "@liaoran/shared/agent/tool-results";
-
-
 
 export { type AttachmentLite };
 

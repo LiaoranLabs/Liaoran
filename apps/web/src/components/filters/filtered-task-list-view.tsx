@@ -40,7 +40,10 @@ import {
   sortTasksByKeys,
   type TaskSortKey,
 } from "@/lib/task-sort";
-import { TaskFilterPanel, type TaskFilterChipRowConfig } from "./task-filter-panel";
+import {
+  TaskFilterPanel,
+  type TaskFilterChipRowConfig,
+} from "./task-filter-panel";
 
 export type GroupingKey = "overdueVsToday";
 
@@ -61,10 +64,6 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
   const updateTask = useUpdateTask();
   const [preview, setPreview] = useState<Task[] | null>(null);
 
-
-
-
-
   const pendingRef = useRef<{ taskId: string; orderNum: number } | null>(null);
   const pending = pendingRef.current;
   const pendingSettled = pending
@@ -82,10 +81,8 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
 
   function handleDragOver(event: DragOverEvent) {
     const sd = event.operation.source?.data as
-      | { type?: string; task?: Task; group?: string }
-      | undefined;
+      { type?: string; task?: Task; group?: string } | undefined;
     if (sd?.type !== "task" || !sd.task) return;
-
 
     const next = move(effective, event) as Task[];
     setPreview(next);
@@ -93,21 +90,18 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
 
   function handleDragEnd(event: DragEndEvent) {
     const sd = event.operation.source?.data as
-      | { type?: string; task?: Task; group?: string }
-      | undefined;
+      { type?: string; task?: Task; group?: string } | undefined;
     const source = sd?.task;
     if (event.canceled || !source) {
       setPreview(null);
       return;
     }
 
-
     const write = reorderTaskOrderWrite(effective, source.id, orderScope);
     if (!write) {
       setPreview(null);
       return;
     }
-
 
     pendingRef.current = { taskId: write.taskId, orderNum: write.orderNum };
     updateTask.mutate({ taskId: write.taskId, ...write.patch });
@@ -116,14 +110,9 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
   return { effective, handleDragOver, handleDragEnd };
 }
 
-
-
 const OVERDUE_GROUP = "list-overdue";
 const TODAY_GROUP = "list-today";
 type TodayBucket = "overdue" | "today";
-
-
-
 
 function TaskGroupDropZone({
   group,
@@ -152,9 +141,6 @@ function TaskGroupDropZone({
     </div>
   );
 }
-
-
-
 
 function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
   const updateTask = useUpdateTask();
@@ -193,8 +179,7 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
 
   function sourceTaskData(event: DragOverEvent | DragEndEvent) {
     return event.operation.source?.data as
-      | { type?: string; task?: Task; group?: string }
-      | undefined;
+      { type?: string; task?: Task; group?: string } | undefined;
   }
 
   function handleDragOver(event: DragOverEvent) {
@@ -209,7 +194,6 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
         : null,
     );
 
-
     setPreview(move(base, event) as Record<string, Task[]>);
   }
 
@@ -222,26 +206,22 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
       return;
     }
 
-
-
     const sourceBucket: TodayBucket = base[OVERDUE_GROUP].some(
       (t) => t.id === source.id,
     )
       ? "overdue"
       : "today";
 
-
-
     const targetData = event.operation.target?.data as
-      | { group?: string }
-      | undefined;
+      { group?: string } | undefined;
     const targetBucket: TodayBucket =
       targetData?.group === OVERDUE_GROUP
         ? "overdue"
         : targetData?.group === TODAY_GROUP
           ? "today"
           : sourceBucket;
-    const targetGroup = targetBucket === "overdue" ? OVERDUE_GROUP : TODAY_GROUP;
+    const targetGroup =
+      targetBucket === "overdue" ? OVERDUE_GROUP : TODAY_GROUP;
     const rescheduled = sourceBucket !== targetBucket;
 
     const moved = move(base, event) as Record<string, Task[]>;
@@ -310,7 +290,9 @@ export function FilteredTaskListBody({
       overdue: sortActive
         ? sortTasksByKeys(orderedOverdue, sortKeys)
         : orderedOverdue,
-      today: sortActive ? sortTasksByKeys(orderedToday, sortKeys) : orderedToday,
+      today: sortActive
+        ? sortTasksByKeys(orderedToday, sortKeys)
+        : orderedToday,
     };
   }, [filtered, groupBy, sortActive, sortKeys]);
   const groupedDnd = useOverdueTodayDrag(
@@ -319,7 +301,9 @@ export function FilteredTaskListBody({
   );
 
   if (isLoading) {
-    return <div className="text-sm text-muted-foreground">{t("common.loading")}</div>;
+    return (
+      <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
+    );
   }
   if (filtered.length === 0) {
     return (
@@ -413,7 +397,6 @@ export function FilteredTaskListBody({
   );
 }
 
-
 export function FilteredTaskListShell({
   title,
   backTo,
@@ -461,7 +444,9 @@ export function FilteredTaskListShell({
               <ArrowLeft className="h-4 w-4" />
             </Link>
           )}
-          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
+            {title}
+          </h1>
           {headerExtras}
         </div>
         {taskSurface === "to-review" && (
@@ -496,7 +481,6 @@ export function FilteredTaskListShell({
 }
 
 export interface FilteredTaskListViewProps {
-
   pageKey: string;
   title: React.ReactNode;
   backTo?: string;
@@ -514,7 +498,6 @@ export interface FilteredTaskListViewProps {
   taskSurface?: TaskItemSurface;
   orderScope?: string;
 }
-
 
 export function FilteredTaskListView(props: FilteredTaskListViewProps) {
   const filters = useTaskFilters({

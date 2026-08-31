@@ -7,9 +7,6 @@ import {
 } from "@liaoran/shared";
 import { localFirstClient } from "./local-first";
 
-
-
-
 export async function syncTaskLabels(
   taskId: string,
   nextNames: string[],

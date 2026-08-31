@@ -3,7 +3,6 @@ import { useI18n } from "../lib/i18n";
 import { goToUpgrade } from "../lib/use-billing";
 import { BottomSheet } from "./bottom-sheet";
 
-
 export function UpgradeSheet({
   open,
   onClose,

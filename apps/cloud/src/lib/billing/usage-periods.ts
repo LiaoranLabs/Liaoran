@@ -5,10 +5,7 @@ import {
   getUserDataManager,
   type UserDataManagerEnv,
 } from "../user-data-manager";
-import {
-  getUserDb,
-  type UserDb,
-} from "../user-db";
+import { getUserDb, type UserDb } from "../user-db";
 import { log } from "../log";
 import { syncControlUsageSnapshot } from "./control-usage-snapshots";
 import {
@@ -41,8 +38,7 @@ export interface SyncCurrentUsageSnapshotToControlInput {
   minIntervalMs?: number;
 }
 
-export interface BestEffortSyncCurrentUsageSnapshotInput
-  extends SyncCurrentUsageSnapshotToControlInput {
+export interface BestEffortSyncCurrentUsageSnapshotInput extends SyncCurrentUsageSnapshotToControlInput {
   trigger: string;
 }
 
@@ -262,10 +258,7 @@ export async function refreshWorkspaceUsageSnapshot(
       updatedAt: timestamp,
     })
     .onConflictDoUpdate({
-      target: [
-        schema.usagePeriods.periodStart,
-        schema.usagePeriods.periodEnd,
-      ],
+      target: [schema.usagePeriods.periodStart, schema.usagePeriods.periodEnd],
       set: {
         workspaceBytesSnapshot: bytes,
         workspaceSnapshotAt: timestamp,

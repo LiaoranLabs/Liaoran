@@ -5,7 +5,6 @@ import type {
   TaskTrigger,
 } from "../schemas/index";
 
-
 export function buildOptimisticTask(
   id: string,
   overrides: {

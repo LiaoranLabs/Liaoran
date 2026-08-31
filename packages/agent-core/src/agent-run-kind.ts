@@ -1,6 +1,4 @@
-
 export interface AgentRunKindDef {
-
   taskless: boolean;
 
   resumeTasklessOnRestart: boolean;
@@ -42,9 +40,6 @@ export const KIND_REGISTRY = {
       ]),
   },
 
-
-
-
   chat: {
     taskless: true,
     resumeTasklessOnRestart: false,
@@ -64,13 +59,10 @@ export const KIND_REGISTRY = {
   },
 } as const satisfies Record<string, AgentRunKindDef>;
 
-
 export type AgentRunKind = keyof typeof KIND_REGISTRY;
 
 const FALLBACK = KIND_REGISTRY.task;
 
 export function kindDef(kind: string): AgentRunKindDef {
-  return (
-    (KIND_REGISTRY as Record<string, AgentRunKindDef>)[kind] ?? FALLBACK
-  );
+  return (KIND_REGISTRY as Record<string, AgentRunKindDef>)[kind] ?? FALLBACK;
 }

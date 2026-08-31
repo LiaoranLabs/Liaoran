@@ -34,7 +34,6 @@ import {
 
 export const agentsRouter = new Hono<{ Bindings: Env }>();
 
-
 function persistRequestLanguagePreference(
   db: UserDb,
   headers: Headers,
@@ -53,12 +52,6 @@ function persistRequestLanguagePreference(
   );
   return { locale, observedAt: observedAt.getTime() };
 }
-
-
-
-
-
-
 
 agentsRouter.get("/tasks", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -101,13 +94,8 @@ agentsRouter.get("/tasks", (c) =>
       user.id,
     );
 
-
-
-
     const statusFilter =
-      status === "active"
-        ? [...ACTIVE_AGENT_TASK_STATUSES]
-        : status;
+      status === "active" ? [...ACTIVE_AGENT_TASK_STATUSES] : status;
     const rows = await agentService.listTasksForAgentIds(
       db,
       accessibleIds,
@@ -123,9 +111,6 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
     const agent = await agentService.getAgent(db, row.agentId);
-
-
-
 
     let workspaceProjectId: string | null = null;
     if (row.taskId) {
@@ -147,15 +132,11 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
   }),
 );
 
-
-
 agentsRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const includeHumans = c.req.query("includeHumans") === "1";
     const rows = await agentService.listAgents(db, { includeHumans });
-    return c.json(
-      rows.map((row) => applyServerProviderProjection(c.env, row)),
-    );
+    return c.json(rows.map((row) => applyServerProviderProjection(c.env, row)));
   }),
 );
 
@@ -166,20 +147,6 @@ agentsRouter.get("/:id", (c) =>
     return c.json(applyServerProviderProjection(c.env, agent));
   }),
 );
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 agentsRouter.post("/:agentId/run", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -203,9 +170,6 @@ agentsRouter.post("/:agentId/run", (c) =>
     const triggerCommentId = str(body.triggerCommentId);
     const triggerCommentText = str(body.triggerCommentText)?.trim() ?? null;
 
-
-
-
     const [task, storedTriggerComment] = await Promise.all([
       taskService.getTask(db, taskId),
       triggerCommentId ? getComment(db, triggerCommentId) : null,
@@ -219,16 +183,8 @@ agentsRouter.post("/:agentId/run", (c) =>
       return c.json({ error: "Invalid triggering comment" }, 400);
     }
 
-
-
-
-
     let taskForDispatch = task;
-    if (
-      body.mode === "handover" &&
-      !triggerCommentId &&
-      !resumeAgentTaskId
-    ) {
+    if (body.mode === "handover" && !triggerCommentId && !resumeAgentTaskId) {
       if (task.assigneeId !== agentId) {
         const updated = await taskService.updateTask(db, taskId, {
           assigneeId: agentId,
@@ -240,14 +196,10 @@ agentsRouter.post("/:agentId/run", (c) =>
     const binding = requireDispatchBinding(c.env);
     if (!binding.ok) return c.json(binding.body, binding.status);
 
-
-
-
     const brief = triggerCommentId
       ? commentTriggeredBrief({
           taskId,
           trigger: "comment",
-
 
           text: storedTriggerComment?.text ?? triggerCommentText,
         })
@@ -265,8 +217,6 @@ agentsRouter.post("/:agentId/run", (c) =>
         resumeAgentTaskStartedAt,
         responseLanguage: requestLocale?.locale,
         responseLanguageObservedAt: requestLocale?.observedAt,
-
-
 
         quietScheduledAutomation: await shouldUseQuietTaskAssistantLifecycle(
           taskForDispatch,
@@ -302,15 +252,6 @@ agentsRouter.post("/:agentId/run", (c) =>
     return c.json({ id: result.agentTaskId }, 201);
   }),
 );
-
-
-
-
-
-
-
-
-
 
 agentsRouter.post("/:agentId/chats", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -356,9 +297,6 @@ agentsRouter.post("/:agentId/chats", (c) =>
     });
     if (!row) return c.json({ error: "Failed to create chat" }, 500);
 
-
-
-
     await agentTaskService.markAgentTaskDiscussing(db, row.id);
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, row.id);
@@ -381,10 +319,6 @@ agentsRouter.post("/:agentId/chats", (c) =>
     );
   }),
 );
-
-
-
-
 
 agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -413,27 +347,11 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
   }),
 );
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
-
-
-
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     await stub.abort();
@@ -441,11 +359,6 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
     if (agentTask.kind === "chat") {
       await agentTaskService.markAgentTaskDiscussing(db, agentTaskId);
     } else if (agentTask.status === "discussion") {
-
-
-
-
-
       await agentTaskService.completeAgentTask(db, agentTaskId);
     } else if (agentTask.taskId) {
       await abortActiveTasksForTask(db, {
@@ -460,12 +373,6 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
     return c.json({ ok: true });
   }),
 );
-
-
-
-
-
-
 
 agentsRouter.delete("/tasks/:agentTaskId", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -484,14 +391,6 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
         409,
       );
     }
-
-
-
-
-
-
-
-
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     try {

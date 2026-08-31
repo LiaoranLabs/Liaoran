@@ -4,9 +4,7 @@ import type { TranslationKey } from "../locales/schema";
 
 export type EmailOtpStep = "email" | "verify";
 
-
 export interface EmailOtpClient {
-
   sendOtp(email: string): Promise<void>;
   verifyOtp(email: string, code: string): Promise<void>;
 }
@@ -28,7 +26,6 @@ export interface EmailOtpLogin {
 
   clearMessages: () => void;
 }
-
 
 export function useEmailOtpLogin({
   client,
@@ -76,7 +73,6 @@ export function useEmailOtpLogin({
     void run(async () => {
       await client.sendOtp(email.trim());
       setNoticeKey(null);
-
 
       setCode(devVerificationCode ?? "");
       goToStep("verify");

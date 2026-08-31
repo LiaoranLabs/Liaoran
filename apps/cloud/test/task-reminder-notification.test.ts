@@ -51,9 +51,7 @@ describe("task reminder notifications", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.kind).toBe("task_reminder");
     expect(rows[0]?.taskId).toBe(task.id);
-    expect(rows[0]?.entityId).toBe(
-      `task_reminder:dueDate:${task.id}`,
-    );
+    expect(rows[0]?.entityId).toBe(`task_reminder:dueDate:${task.id}`);
     expect(rows[0]?.payload).toEqual({
       title: "Pay rent",
       source: "dueDate",
@@ -85,9 +83,7 @@ describe("task reminder notifications", () => {
       limit: 10,
     });
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.entityId).toBe(
-      `task_reminder:dueDate:${task.id}`,
-    );
+    expect(rows[0]?.entityId).toBe(`task_reminder:dueDate:${task.id}`);
   });
 
   it("revives the task's single row on the next occurrence instead of stacking", async () => {

@@ -39,9 +39,7 @@ export function createSyncStatusStore(): SyncStatusStore {
     for (const listener of listeners) {
       try {
         listener();
-      } catch {
-
-      }
+      } catch {}
     }
   };
 

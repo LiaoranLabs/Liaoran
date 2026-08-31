@@ -1,6 +1,5 @@
 import { DAY_MS } from "./constants.ts";
 
-
 export const REMINDER_DELIVERY_GRACE_MS = 60 * 60 * 1000;
 import type { Task, TaskStatus } from "./schemas/index";
 
@@ -8,10 +7,6 @@ export const TASK_REMINDER_CHANNEL_ID = "task-reminders";
 export const TASK_REMINDER_KIND = "task-due";
 
 const TERMINAL_STATUSES = new Set<TaskStatus>(["done", "archived"]);
-
-
-
-
 
 export const AUTOMATION_PAUSED_STATUSES = new Set<TaskStatus>([
   "blocked",
@@ -39,31 +34,24 @@ function coerceDate(value: Date | string | null | undefined): Date | null {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
-
-
-
-
-
 function isEndOfDaySentinel(date: Date): boolean {
   const ms = date.getMilliseconds();
   return date.getSeconds() === 59 && (ms === 999 || ms === 0);
 }
 
 function isDateOnlyValue(date: Date): boolean {
-
-
-
-
   return isEndOfDaySentinel(date);
 }
-
 
 function dateOnlyDayStart(date: Date): Date {
   const tickToNextMidnightMs = date.getMilliseconds() === 999 ? 1 : 1000;
   return new Date(date.getTime() + tickToNextMidnightMs - DAY_MS);
 }
 
-function sourceDate(task: ReminderTask, source: TaskReminderSource): Date | null {
+function sourceDate(
+  task: ReminderTask,
+  source: TaskReminderSource,
+): Date | null {
   void source;
   return coerceDate(task.dueDate);
 }
@@ -100,10 +88,6 @@ export function buildTaskReminderRequests({
   for (const source of sources) {
     let triggerAt = sourceDate(task, source);
     if (!triggerAt) continue;
-
-
-
-
 
     let dispatchOnly = false;
     if (isDateOnlyValue(triggerAt)) {

@@ -49,7 +49,9 @@ function stripMdExtension(value: string): string {
 
 function selectedParentDirectoryPrefix(paths: string[]): string | null {
   const segments = paths.map((path) => path.split(/[\\/]+/).filter(Boolean));
-  const firstSegments = new Set(segments.map((parts) => parts[0]).filter(Boolean));
+  const firstSegments = new Set(
+    segments.map((parts) => parts[0]).filter(Boolean),
+  );
   if (firstSegments.size !== 1) return null;
 
   const hasRootSkill = segments.some(
@@ -68,5 +70,9 @@ function selectedParentDirectoryPrefix(paths: string[]): string | null {
 }
 
 function stripFirstPathSegment(path: string): string {
-  return path.split(/[\\/]+/).filter(Boolean).slice(1).join("/");
+  return path
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .slice(1)
+    .join("/");
 }

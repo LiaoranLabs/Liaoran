@@ -1,4 +1,3 @@
-
 import {
   Children,
   createContext,
@@ -26,9 +25,6 @@ interface MarkdownViewerProps {
   onToggleCheckbox?: (sourceLine: number) => void;
 }
 
-
-
-
 const TaskItemLineContext = createContext<number | null>(null);
 
 function TaskCheckbox({
@@ -42,23 +38,12 @@ function TaskCheckbox({
 }) {
   const line = useContext(TaskItemLineContext);
 
-
-
-
-
-
-
   const [flippedFrom, setFlippedFrom] = useState<boolean | null>(null);
   if (!onToggle || line === null) {
     return <Text className={textClassName}>{checked ? "☑ " : "☐ "}</Text>;
   }
   const shown = flippedFrom === checked ? !checked : checked;
   return (
-
-
-
-
-
     <>
       <Text
         className={textClassName}
@@ -95,9 +80,7 @@ function createHeading(className: string): NonNullable<Components["h1"]> {
 }
 
 function isRenderableImageUri(value: unknown): value is string {
-  return (
-    typeof value === "string" && /^(https?:|data:image\/)/i.test(value)
-  );
+  return typeof value === "string" && /^(https?:|data:image\/)/i.test(value);
 }
 
 function MarkdownImage({
@@ -152,7 +135,11 @@ function MarkdownTextContainer({
   );
 }
 
-function listRows(children: ReactNode, ordered: boolean, textClassName: string) {
+function listRows(
+  children: ReactNode,
+  ordered: boolean,
+  textClassName: string,
+) {
   const seen = new Map<string, number>();
   let itemNumber = 0;
   return normalizeViewChildren(children, textClassName).map((child) => {
@@ -190,10 +177,7 @@ function createComponents(
     h5: createHeading("text-foreground text-sm font-medium leading-5"),
     h6: createHeading("text-foreground text-sm font-medium leading-5"),
     p: ({ children }) => (
-      <MarkdownTextContainer
-        className="gap-1.5"
-        textClassName={textClassName}
-      >
+      <MarkdownTextContainer className="gap-1.5" textClassName={textClassName}>
         {children}
       </MarkdownTextContainer>
     ),
@@ -235,16 +219,12 @@ function createComponents(
     li: ({ className, node, children }) => (
       <TaskItemLineContext.Provider
         value={
-          typeof className === "string" &&
-          className.includes("task-list-item")
+          typeof className === "string" && className.includes("task-list-item")
             ? (node?.position?.start.line ?? null)
             : null
         }
       >
-        <MarkdownTextContainer
-          className="gap-1"
-          textClassName={textClassName}
-        >
+        <MarkdownTextContainer className="gap-1" textClassName={textClassName}>
           {children}
         </MarkdownTextContainer>
       </TaskItemLineContext.Provider>
@@ -315,9 +295,6 @@ function createComponents(
       );
     },
 
-
-
-
     br: () => <Text>{"\n"}</Text>,
     img: ({ alt, src }) => (
       <MarkdownImage alt={alt} src={src} textClassName={textClassName} />
@@ -331,10 +308,6 @@ function createComponents(
     ),
   };
 }
-
-
-
-
 
 export const MarkdownViewer = memo(function MarkdownViewer({
   text,

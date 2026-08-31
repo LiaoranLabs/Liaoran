@@ -1,4 +1,3 @@
-
 import { Children, isValidElement, type ReactNode } from "react";
 import { Text } from "react-native";
 
@@ -57,7 +56,10 @@ export function markdownChildKey(
     return dedupeKey(`${prefix}-${String(child.key)}`, seen);
   }
   const text = flattenText(child);
-  return dedupeKey(`${prefix}-${hashString(text || String(typeof child))}`, seen);
+  return dedupeKey(
+    `${prefix}-${hashString(text || String(typeof child))}`,
+    seen,
+  );
 }
 
 function dedupeKey(base: string, seen: Map<string, number>): string {

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  getOnboardingLocale,
-  getSelectedAppLocale,
-} from "../src/routes/auth";
+import { getOnboardingLocale, getSelectedAppLocale } from "../src/routes/auth";
 
 describe("getOnboardingLocale", () => {
   it("prefers the selected app locale over Accept-Language", () => {

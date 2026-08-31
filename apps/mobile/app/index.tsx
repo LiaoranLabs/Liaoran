@@ -4,9 +4,6 @@ import { ActivityIndicator, Platform, View } from "react-native";
 import { resolveInitialAccessToken } from "../src/auth/bootstrap";
 import { decideRootAuthDestination } from "../src/auth/route-guard";
 
-
-
-
 export default function Index() {
   const [accessToken, setAccessToken] = useState<string | null | undefined>(
     undefined,

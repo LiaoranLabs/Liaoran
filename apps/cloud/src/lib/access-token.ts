@@ -15,8 +15,6 @@ const ACCESS_TOKEN_TYP = "liaoran-access+jwt";
 export const ACCESS_TOKEN_COOKIE_NAME = "liaoran_access";
 export const ACCESS_TOKEN_TTL_SECONDS = 10 * 60;
 
-
-
 const utf8Encoder = new TextEncoder();
 
 type AccessTokenEnv = Pick<Env, "BETTER_AUTH_SECRET">;
@@ -119,9 +117,6 @@ export function createClearAccessTokenCookie(
   });
 }
 
-
-
-
 function getSigningKey(env: AccessTokenEnv): Promise<CryptoKey> {
   return importHmacSha256Key(env.BETTER_AUTH_SECRET);
 }
@@ -169,7 +164,10 @@ function readString(
   return field;
 }
 
-function readOptionalString(value: Record<string, unknown>, key: string): string {
+function readOptionalString(
+  value: Record<string, unknown>,
+  key: string,
+): string {
   const field = value[key];
   return typeof field === "string" ? field : "";
 }
@@ -186,7 +184,10 @@ function readNumber(
   return field;
 }
 
-function readOptionalBoolean(value: Record<string, unknown>, key: string): boolean {
+function readOptionalBoolean(
+  value: Record<string, unknown>,
+  key: string,
+): boolean {
   return value[key] === true;
 }
 
@@ -231,10 +232,7 @@ export async function verifyAccessToken(
   }
 
   const header = readObject(base64UrlDecodeJson(encodedHeader), "header");
-  if (
-    header.alg !== ACCESS_TOKEN_ALG ||
-    header.typ !== ACCESS_TOKEN_TYP
-  ) {
+  if (header.alg !== ACCESS_TOKEN_ALG || header.typ !== ACCESS_TOKEN_TYP) {
     throw new Error("Invalid access token header");
   }
 
@@ -243,10 +241,7 @@ export async function verifyAccessToken(
   if (!validSignature) throw new Error("Invalid access token signature");
 
   const payload = readObject(base64UrlDecodeJson(encodedPayload), "payload");
-  if (
-    payload.iss !== ACCESS_TOKEN_ISS ||
-    payload.aud !== ACCESS_TOKEN_AUD
-  ) {
+  if (payload.iss !== ACCESS_TOKEN_ISS || payload.aud !== ACCESS_TOKEN_AUD) {
     throw new Error("Invalid access token claims");
   }
 

@@ -4,21 +4,10 @@ import { drizzle } from "drizzle-orm/d1";
 import * as control from "../../db/control/schema";
 import { errorMessage } from "../log";
 
-
-
-
-
-
-
-
-
 export interface BackfillDoIdResult {
   updated: number;
   remaining: number;
 }
-
-
-
 
 export async function backfillUserDoIds(input: {
   controlDb: D1Database;
@@ -47,14 +36,7 @@ export async function backfillUserDoIds(input: {
 }
 
 export type WipeUserDataObjectResult =
-  | { wiped: true }
-  | { wiped: false; reason: string };
-
-
-
-
-
-
+  { wiped: true } | { wiped: false; reason: string };
 
 export async function wipeUserDataObject(input: {
   controlDb: D1Database;
@@ -74,11 +56,8 @@ export async function wipeUserDataObject(input: {
   const wiped = await wipeAndAwaitFreshStore(input.userData, input.userId);
   if (!wiped.ok) return { wiped: false, reason: wiped.reason };
 
-
-
   return { wiped: true };
 }
-
 
 async function wipeAndAwaitFreshStore(
   userData: Env["UserData"],
@@ -105,8 +84,6 @@ function fetchDebugStatusById(
 ): Promise<unknown> {
   return fetchDebugStatus(userData, userData.idFromString(doIdHex));
 }
-
-
 
 export function getUserDataObjectStatus(
   userData: Env["UserData"],

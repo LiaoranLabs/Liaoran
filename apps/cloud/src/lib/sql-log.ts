@@ -8,8 +8,6 @@ export type SqlTraceDatabase = {
   userId?: string;
   source?: string;
 
-
-
   redactParams?: boolean;
 };
 
@@ -48,10 +46,6 @@ export function normalizeSql(sql: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
-
-
-
-
 
 export function interpolateSqlForLog(
   sql: string,
@@ -117,7 +111,6 @@ export function interpolateSqlForLog(
   return out;
 }
 
-
 export function sqlLiteral(value: unknown): string {
   if (value == null) return "NULL";
   if (typeof value === "number") {
@@ -145,10 +138,6 @@ function blobLiteral(bytes: Uint8Array): string {
 export function hashSql(sql: string): string {
   return fnv1a32(sql).toString(16).padStart(8, "0");
 }
-
-
-
-
 
 export function instrumentControlDbForSqlLog(env: D1TraceEnv): void {
   if (!isSqlLogEnabled(env)) return;
@@ -191,7 +180,9 @@ function instrumentD1Database(
           );
       }
       if (prop === "withSession") {
-        return (constraintOrBookmark?: D1SessionBookmark | D1SessionConstraint) =>
+        return (
+          constraintOrBookmark?: D1SessionBookmark | D1SessionConstraint,
+        ) =>
           instrumentD1Session(
             target.withSession(constraintOrBookmark),
             databaseInfo,
@@ -230,9 +221,6 @@ export function instrumentUserDataManager<
     },
   }) as T;
 }
-
-
-
 
 export function traceSqlStorageExecution<T>(
   env: unknown,
@@ -300,10 +288,12 @@ function instrumentStatement(
         return (...args: unknown[]) =>
           recordSqlExecution(databaseInfo, sql, String(prop), paramCount, () =>
             (
-              target[prop as keyof Pick<
-                D1PreparedStatement,
-                "run" | "all" | "raw" | "first"
-              >] as (...methodArgs: unknown[]) => Promise<unknown>
+              target[
+                prop as keyof Pick<
+                  D1PreparedStatement,
+                  "run" | "all" | "raw" | "first"
+                >
+              ] as (...methodArgs: unknown[]) => Promise<unknown>
             ).apply(target, args),
           );
       }
@@ -348,9 +338,6 @@ async function tracedBatch(
   }
 }
 
-
-
-
 async function recordSqlExecution<T>(
   databaseInfo: SqlTraceDatabase,
   sql: string,
@@ -372,11 +359,6 @@ async function recordSqlExecution<T>(
     throw error;
   }
 }
-
-
-
-
-
 
 function emitSqlTrace(
   base: SqlTraceBase,
@@ -438,7 +420,6 @@ function elapsedMs(startedAt: number): number {
 
 function isObject(value: unknown): value is object {
   return (
-    (typeof value === "object" || typeof value === "function") &&
-    value !== null
+    (typeof value === "object" || typeof value === "function") && value !== null
   );
 }

@@ -1,4 +1,3 @@
-
 import {
   toolOk,
   type ProjectsListResult,
@@ -36,8 +35,6 @@ export function createProjectsListTool(deps: ToolDeps) {
         archivedAt: string | null;
       }>;
 
-
-
       let dirById = new Map<string, string>();
       if (projects.length > 0) {
         const rows = (await deps.db
@@ -64,14 +61,12 @@ export function createProjectsListTool(deps: ToolDeps) {
         }
       }
 
-
       const payload: ProjectsListResult = {
         kind: "projects_list",
         includeArchived: args.includeArchived ?? false,
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
-
 
           dir: dirById.get(p.id) ?? projectDirFor(p.id),
           archived: Boolean(p.archivedAt),

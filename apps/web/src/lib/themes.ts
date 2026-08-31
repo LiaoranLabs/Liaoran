@@ -95,6 +95,8 @@ export function getThemeCssVariables(themeName: AppThemeName) {
 }
 
 export function isDarkPaletteTheme(themeName: string | undefined) {
-  const theme = isThemeName(themeName) ? THEME_BY_NAME.get(themeName) : undefined;
+  const theme = isThemeName(themeName)
+    ? THEME_BY_NAME.get(themeName)
+    : undefined;
   return theme?.colorScheme === "dark";
 }

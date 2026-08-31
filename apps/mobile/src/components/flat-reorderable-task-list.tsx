@@ -35,12 +35,6 @@ import {
   useReorderPanGesture,
 } from "./reorderable-task-common";
 
-
-
-
-
-
-
 export type FlatReorderItem =
   | { type: "header"; key: string; sectionKey: string; element: ReactElement }
   | { type: "task"; key: string; sectionKey: string; task: Task };
@@ -54,17 +48,18 @@ export interface FlatReorderContext {
 }
 
 export interface FlatReorderWrite {
-
   update: Partial<Pick<Task, "dueDate" | "orderNums">>;
 
   scope?: string;
 }
 
-
-
-
 export function sectionReorderWrite(
-  { movedTask, sourceSectionKey, targetSectionKey, targetTasks }: FlatReorderContext,
+  {
+    movedTask,
+    sourceSectionKey,
+    targetSectionKey,
+    targetTasks,
+  }: FlatReorderContext,
   scope: string,
   dueDateFor: () => Date,
 ): FlatReorderWrite | null {
@@ -80,13 +75,15 @@ export function sectionReorderWrite(
   };
 }
 
-
-
 function isWriteSettled(task: Task, write: FlatReorderWrite): boolean {
   if (write.update.dueDate != null) {
     const target = coerceTaskDate(write.update.dueDate);
     const due = coerceTaskDate(task.dueDate);
-    if (!target || !due || startOfDay(due).getTime() !== startOfDay(target).getTime()) {
+    if (
+      !target ||
+      !due ||
+      startOfDay(due).getTime() !== startOfDay(target).getTime()
+    ) {
       return false;
     }
   }
@@ -210,7 +207,10 @@ export function FlatReorderableTaskList({
       cellAnimations={REORDER_CELL_ANIMATIONS}
       ItemSeparatorComponent={RowSeparator}
       contentOffset={contentOffset}
-      contentContainerStyle={[REORDERABLE_LIST_CONTENT_STYLE, contentContainerStyle]}
+      contentContainerStyle={[
+        REORDERABLE_LIST_CONTENT_STYLE,
+        contentContainerStyle,
+      ]}
       onContentSizeChange={onContentSizeChange}
       onLayout={onListLayout}
       refreshControl={

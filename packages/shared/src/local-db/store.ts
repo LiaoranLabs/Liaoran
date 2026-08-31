@@ -69,10 +69,7 @@ const BOOTSTRAP_GENERATION_KEY = "bootstrap_staging_generation";
 
 const SYNC_TABLES: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
 const BOOTSTRAP_STAGE_TABLES = Object.fromEntries(
-  SYNC_ENTITY_NAMES.map((entity) => [
-    entity,
-    `sync_bootstrap_${entity}`,
-  ]),
+  SYNC_ENTITY_NAMES.map((entity) => [entity, `sync_bootstrap_${entity}`]),
 ) as Record<SyncEntityName, string>;
 type RawPendingRow = {
   seq: number;
@@ -207,22 +204,16 @@ const DROP_ALL_LOCAL_TABLES: LocalSqlStatement[] = [
   { sql: "DROP TABLE IF EXISTS local_pending_ops" },
   { sql: "DROP TABLE IF EXISTS local_sync_meta" },
 
-
-
   { sql: "DROP TABLE IF EXISTS notifications" },
 ];
 
-
-
-
 const PUT_PHASE: readonly SyncEntityName[] = SYNC_ENTITY_NAMES;
-const DELETE_PHASE: readonly SyncEntityName[] = [...SYNC_ENTITY_NAMES].reverse();
+const DELETE_PHASE: readonly SyncEntityName[] = [
+  ...SYNC_ENTITY_NAMES,
+].reverse();
 
 type AnySyncEntityRow = SyncEntityRow<SyncEntityName>;
-type EntityRowCache = Record<
-  SyncEntityName,
-  Map<string, AnySyncEntityRow>
->;
+type EntityRowCache = Record<SyncEntityName, Map<string, AnySyncEntityRow>>;
 
 function emptyEntityRows(): EntityRowCache {
   return Object.fromEntries(
@@ -328,7 +319,9 @@ interface TaskLabelLookup {
 
 function taskLabelLookup(cache: EntityRowCache): TaskLabelLookup {
   const allLabelRowsByName = new Map(
-    [...rowsFor(cache, "labels").values()].map((row) => [row.name, row] as const),
+    [...rowsFor(cache, "labels").values()].map(
+      (row) => [row.name, row] as const,
+    ),
   );
   const labelRowsByName = new Map(
     [...allLabelRowsByName.values()]
@@ -466,7 +459,9 @@ function buildBootstrapStagePutStatement(
   return {
     sql: `INSERT INTO ${quoteSqlIdentifier(BOOTSTRAP_STAGE_TABLES[entity])} (${columns
       .map(({ column }) => quoteSqlIdentifier(column))
-      .join(", ")}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT(${keyColumns
+      .join(
+        ", ",
+      )}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT(${keyColumns
       .map(quoteSqlIdentifier)
       .join(", ")}) ${conflictAction}`,
     params: columns.map(({ property }) => canonicalSqlValue(row[property])),
@@ -498,9 +493,7 @@ function bootstrapStageChangeStatements(
   for (const entity of DELETE_PHASE) {
     for (const change of changes) {
       if (change.op === "delete" && change.entity === entity) {
-        statements.push(
-          buildBootstrapStageDeleteStatement(entity, change.key),
-        );
+        statements.push(buildBootstrapStageDeleteStatement(entity, change.key));
       }
     }
   }
@@ -550,7 +543,10 @@ function changeStatements(
     for (const change of changes) {
       if (change.op === "put" && change.entity === entity) {
         statements.push(
-          buildEntityPutStatement(entity, change.row as Record<string, unknown>),
+          buildEntityPutStatement(
+            entity,
+            change.row as Record<string, unknown>,
+          ),
         );
       }
     }
@@ -599,7 +595,9 @@ function validatePullPage(input: PullPageApplyInput) {
   let previousSeq = expectedWatermark;
   for (const item of changes) {
     if (item.seq <= previousSeq || item.seq > nextSince) {
-      throw new Error("Pull changes must have increasing seq values within the page boundary");
+      throw new Error(
+        "Pull changes must have increasing seq values within the page boundary",
+      );
     }
     previousSeq = item.seq;
     const key = entitySyncKeyOfChange(item.change);
@@ -626,10 +624,6 @@ class SqliteLocalDb implements LocalDb {
   private entityRows = emptyEntityRows();
   private listeners = new Set<() => void>();
   private revision = 0;
-
-
-
-
 
   private listTasksCache: Task[] | null = null;
   private listProjectsCache: ProjectWithRole[] | null = null;
@@ -761,13 +755,6 @@ class SqliteLocalDb implements LocalDb {
           );
         }
 
-
-
-
-
-
-
-
         const rows = changes
           .map((change) => ({
             change,
@@ -850,9 +837,7 @@ class SqliteLocalDb implements LocalDb {
           const stored = StoredEntityStateSchema.parse(
             JSON.parse(capturedRow.payloadJson),
           );
-          if (
-            entitySyncKeyOfChange(stored.change) !== capturedRow.syncKey
-          ) {
+          if (entitySyncKeyOfChange(stored.change) !== capturedRow.syncKey) {
             return false;
           }
           const current = currentBySyncKey.get(capturedRow.syncKey);
@@ -873,7 +858,6 @@ class SqliteLocalDb implements LocalDb {
         return true;
       });
       if (!applied) return "stale";
-
 
       const settledKeys = new Set(captured.map((row) => row.syncKey));
       this.pendingChanges = this.pendingChanges.filter(
@@ -944,9 +928,7 @@ class SqliteLocalDb implements LocalDb {
             return "stale" as const;
           }
           const initialize =
-            storedWatermark === null
-              ? resetBootstrapStageStatements()
-              : [];
+            storedWatermark === null ? resetBootstrapStageStatements() : [];
           const confirmedEmpty =
             page.changes.length === 0 &&
             page.nextSince === page.expectedWatermark;
@@ -978,10 +960,7 @@ class SqliteLocalDb implements LocalDb {
             ...bootstrapStageChangeStatements(
               page.changes.map((item) => item.change),
             ),
-            this.metaStatement(
-              BOOTSTRAP_WATERMARK_KEY,
-              String(page.nextSince),
-            ),
+            this.metaStatement(BOOTSTRAP_WATERMARK_KEY, String(page.nextSince)),
             this.metaStatement(BOOTSTRAP_GENERATION_KEY, page.generation),
           ]);
           if (input.isCurrent && !input.isCurrent()) {
@@ -1033,7 +1012,7 @@ class SqliteLocalDb implements LocalDb {
             ? await this.readBootstrapWatermark()
             : null;
           const currentWatermark = bootstrapRequired
-            ? bootstrapWatermark ?? 0
+            ? (bootstrapWatermark ?? 0)
             : await this.readWatermark();
           const currentGeneration = bootstrapRequired
             ? bootstrapWatermark === null
@@ -1135,9 +1114,6 @@ class SqliteLocalDb implements LocalDb {
       try {
         if (this.opened) await this.adapter.close();
       } finally {
-
-
-
         this.opened = false;
         this.watermark = 0;
         this.generation = null;
@@ -1238,23 +1214,35 @@ class SqliteLocalDb implements LocalDb {
       notnull: number;
       pk: number;
     }>("PRAGMA table_info(sync_ops)");
-    const expected = ["seq", "entity", "sync_key", "payload_json", "recorded_at"];
+    const expected = [
+      "seq",
+      "entity",
+      "sync_key",
+      "payload_json",
+      "recorded_at",
+    ];
     if (
       columns.length !== expected.length ||
       expected.some((name, index) => columns[index]?.name !== name) ||
       columns[0]?.type.toUpperCase() !== "INTEGER" ||
       columns[0]?.pk !== 1 ||
-      columns.slice(1).some(
-        (column) =>
-          column.type.toUpperCase() !== "TEXT" || column.notnull !== 1,
-      )
+      columns
+        .slice(1)
+        .some(
+          (column) =>
+            column.type.toUpperCase() !== "TEXT" || column.notnull !== 1,
+        )
     ) {
       return true;
     }
     const syncOpsSql = await this.adapter.select<{ sql: string }>(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_ops' LIMIT 1",
     );
-    if (!/seq\s+INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT/i.test(syncOpsSql[0]?.sql ?? "")) {
+    if (
+      !/seq\s+INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT/i.test(
+        syncOpsSql[0]?.sql ?? "",
+      )
+    ) {
       return true;
     }
     const indexes = await this.adapter.select<{
@@ -1268,10 +1256,7 @@ class SqliteLocalDb implements LocalDb {
       const indexColumns = await this.adapter.select<{ name: string }>(
         `PRAGMA index_info(${JSON.stringify(index.name)})`,
       );
-      if (
-        indexColumns.length === 1 &&
-        indexColumns[0]?.name === "sync_key"
-      ) {
+      if (indexColumns.length === 1 && indexColumns[0]?.name === "sync_key") {
         hasSyncKeyUniqueIndex = true;
         break;
       }
@@ -1322,8 +1307,9 @@ class SqliteLocalDb implements LocalDb {
       ) {
         return false;
       }
-      const primaryKeyColumns = (SYNC_PRIMARY_KEYS[entity] as readonly string[])
-        .map((property) => entityColumnForProperty(entity, property));
+      const primaryKeyColumns = (
+        SYNC_PRIMARY_KEYS[entity] as readonly string[]
+      ).map((property) => entityColumnForProperty(entity, property));
       if (
         columns.some((column) => {
           const keyIndex = primaryKeyColumns.indexOf(column.name);
@@ -1361,7 +1347,8 @@ class SqliteLocalDb implements LocalDb {
       Number.isSafeInteger(watermark) && watermark > 0 ? watermark : 0;
     const generation = SyncGenerationSchema.safeParse(meta.get(GENERATION_KEY));
     this.generation = generation.success ? generation.data : null;
-    this.schemaVersion = meta.get(SCHEMA_VERSION_KEY) ?? LOCAL_DB_SCHEMA_VERSION;
+    this.schemaVersion =
+      meta.get(SCHEMA_VERSION_KEY) ?? LOCAL_DB_SCHEMA_VERSION;
     this.bootstrapRequired = meta.get(BOOTSTRAP_REQUIRED_KEY) !== "0";
     const bootstrapWatermark = Number.parseInt(
       meta.get(BOOTSTRAP_WATERMARK_KEY) ?? "",
@@ -1406,10 +1393,6 @@ class SqliteLocalDb implements LocalDb {
     }
     return rows;
   }
-
-
-
-
 
   private async reloadPendingChangesFor(
     syncKeys: readonly string[],

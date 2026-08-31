@@ -1,8 +1,11 @@
-
-
 type Fields = Record<string, unknown>;
 
-function stringify(level: string, tag: string, msg: string, fields?: Fields): string {
+function stringify(
+  level: string,
+  tag: string,
+  msg: string,
+  fields?: Fields,
+): string {
   return JSON.stringify({ level, tag, msg, ...fields });
 }
 

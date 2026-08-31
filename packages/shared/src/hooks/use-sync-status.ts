@@ -5,7 +5,6 @@ import type {
   SyncStatusStore,
 } from "../offline/sync-status";
 
-
 export function useSyncStatus(store: SyncStatusStore): SyncStatusSnapshot {
   return useSyncExternalStore(
     store.subscribe,

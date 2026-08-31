@@ -71,7 +71,9 @@ function awaitingReview(overrides: Partial<Task> = {}): Task {
   });
 }
 
-function filters(overrides: Partial<MobileTaskFilterState>): MobileTaskFilterState {
+function filters(
+  overrides: Partial<MobileTaskFilterState>,
+): MobileTaskFilterState {
   return {
     ...DEFAULT_MOBILE_TASK_FILTERS,
     ...overrides,
@@ -128,17 +130,13 @@ describe("matchesAllTaskFilters", () => {
 
   it("matches contexts from context labels", () => {
     assert.equal(
-      matchesTaskContexts(
-        task({ labels: [contextLabel("@home")] }),
-        ["home"],
-      ),
+      matchesTaskContexts(task({ labels: [contextLabel("@home")] }), ["home"]),
       true,
     );
     assert.equal(
-      matchesTaskContexts(
-        task({ labels: [contextLabel("@office")] }),
-        ["home"],
-      ),
+      matchesTaskContexts(task({ labels: [contextLabel("@office")] }), [
+        "home",
+      ]),
       false,
     );
   });
@@ -152,7 +150,10 @@ describe("task owner filter", () => {
   ];
 
   it("keeps both human and Liaoran tasks in the default all mode", () => {
-    assert.equal(matchesTaskOwner(task({ assigneeId: null }), "all", agents), true);
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: null }), "all", agents),
+      true,
+    );
     assert.equal(
       matchesTaskOwner(task({ assigneeId: "liaoran" }), "all", agents),
       true,
@@ -160,7 +161,10 @@ describe("task owner filter", () => {
   });
 
   it("classifies unassigned, human, and dangling assignees as mine", () => {
-    assert.equal(matchesTaskOwner(task({ assigneeId: null }), "mine", agents), true);
+    assert.equal(
+      matchesTaskOwner(task({ assigneeId: null }), "mine", agents),
+      true,
+    );
     assert.equal(
       matchesTaskOwner(task({ assigneeId: "human" }), "mine", agents),
       true,
@@ -198,14 +202,8 @@ describe("task owner filter", () => {
   });
 
   it("treats only all as the default owner mode", () => {
-    assert.equal(
-      isDefaultMobileTaskFilters(filters({ owner: "all" })),
-      true,
-    );
-    assert.equal(
-      isDefaultMobileTaskFilters(filters({ owner: "mine" })),
-      false,
-    );
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "all" })), true);
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "mine" })), false);
     assert.equal(
       isDefaultMobileTaskFilters(filters({ owner: "liaoran" })),
       false,
@@ -231,7 +229,10 @@ describe("Today filtering", () => {
       { ...DEFAULT_MOBILE_TASK_FILTERS, statuses: DEFAULT_OPEN_TASK_STATUSES },
       now,
     );
-    assert.deepEqual(defaultFiltered.map((row) => row.id), ["open"]);
+    assert.deepEqual(
+      defaultFiltered.map((row) => row.id),
+      ["open"],
+    );
 
     const doneFiltered = applyTaskFilterState(
       tasks,
@@ -239,14 +240,20 @@ describe("Today filtering", () => {
       { ...DEFAULT_MOBILE_TASK_FILTERS, statuses: ["done"] },
       now,
     );
-    assert.deepEqual(doneFiltered.map((row) => row.id), [
-      "done",
-      "doneOverdue",
-    ]);
+    assert.deepEqual(
+      doneFiltered.map((row) => row.id),
+      ["done", "doneOverdue"],
+    );
 
     const { overdue, today } = groupOverdueVsToday(doneFiltered, now);
-    assert.deepEqual(overdue.map((row) => row.id), []);
-    assert.deepEqual(today.map((row) => row.id), ["done"]);
+    assert.deepEqual(
+      overdue.map((row) => row.id),
+      [],
+    );
+    assert.deepEqual(
+      today.map((row) => row.id),
+      ["done"],
+    );
   });
 });
 
@@ -269,8 +276,14 @@ describe("rescheduleDateForTodayBucket", () => {
       ],
       now,
     );
-    assert.deepEqual(overdue.map((r) => r.id), ["o"]);
-    assert.deepEqual(today.map((r) => r.id), ["t"]);
+    assert.deepEqual(
+      overdue.map((r) => r.id),
+      ["o"],
+    );
+    assert.deepEqual(
+      today.map((r) => r.id),
+      ["t"],
+    );
   });
 });
 
@@ -290,7 +303,12 @@ describe("overdueDropDueDate", () => {
   });
 
   it("stays before today with no next neighbour or no neighbours", () => {
-    assert.ok(overdueDropDueDate([overdue("a", 3), overdue("m", 99)], "m", now) < new Date(2026, 4, 10));
-    assert.ok(overdueDropDueDate([overdue("m", 99)], "m", now) < new Date(2026, 4, 10));
+    assert.ok(
+      overdueDropDueDate([overdue("a", 3), overdue("m", 99)], "m", now) <
+        new Date(2026, 4, 10),
+    );
+    assert.ok(
+      overdueDropDueDate([overdue("m", 99)], "m", now) < new Date(2026, 4, 10),
+    );
   });
 });

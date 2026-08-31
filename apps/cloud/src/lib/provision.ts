@@ -20,10 +20,6 @@ export type ProvisionInput = {
   onboardingLocale?: Locale;
 };
 
-
-
-
-
 export async function provisionUser(
   controlDb: D1Database,
   userData: UserDataManager,
@@ -46,8 +42,6 @@ export async function provisionUser(
     })
     .onConflictDoNothing();
 
-
-
   await db
     .update(control.user)
     .set({ doId })
@@ -55,15 +49,7 @@ export async function provisionUser(
 
   await createDefaultFreeEntitlement(controlDb, input.userId, now);
 
-
   await ensureUserDbInitialized(userData, input.userId);
-
-
-
-
-
-
-
 
   try {
     const userDb = createUserDbProxy({
@@ -94,9 +80,6 @@ export async function provisionUser(
       });
     }
 
-
-
-
     if (input.onboardingLocale) {
       await seedOnboardingTasks(userDb, input.onboardingLocale);
     }
@@ -110,7 +93,6 @@ export async function provisionUser(
   return { userId: input.userId };
 }
 
-
 export async function ensureLoginProvisioned(
   controlDb: D1Database,
   userData: UserDataManager,
@@ -119,9 +101,6 @@ export async function ensureLoginProvisioned(
   try {
     const { rows } = await userData.query(
       input.userId,
-
-
-
 
       `SELECT
          (SELECT COUNT(*) FROM agents WHERE bot_config IS NOT NULL),
@@ -133,9 +112,6 @@ export async function ensureLoginProvisioned(
     if (hasRunnableAgent && onboardingComplete) return;
     await provisionUser(controlDb, userData, input);
   } catch (err) {
-
-
-
     log.warn("provisionUser", "login provisioning skipped", {
       userId: input.userId,
       error: err instanceof Error ? err.message : String(err),

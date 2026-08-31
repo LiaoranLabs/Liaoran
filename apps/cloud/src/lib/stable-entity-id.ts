@@ -2,8 +2,6 @@ import { formatUuidFromBytes } from "@liaoran/shared";
 
 const STABLE_ENTITY_NAMESPACE = "liaoran:entity-sync:stable-id:1";
 
-
-
 export async function deriveStableEntityId(
   kind: string,
   ...sourceParts: readonly string[]

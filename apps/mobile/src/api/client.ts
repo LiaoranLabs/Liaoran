@@ -10,10 +10,6 @@ import {
   type ApiRequestPauseLease,
 } from "./request-gate";
 
-
-
-
-
 function createRawApi(
   signal: AbortSignal,
   refreshOnUnauthorized: boolean,
@@ -29,15 +25,6 @@ function createRawApi(
       return {
         ...init,
         headers: {
-
-
-
-
-
-
-
-
-
           Origin: "liaoran://",
           ...init.headers,
           "x-liaoran-locale": locale,
@@ -45,9 +32,7 @@ function createRawApi(
         },
       };
     },
-    on401: refreshOnUnauthorized
-      ? () => refreshAccessToken(signal)
-      : undefined,
+    on401: refreshOnUnauthorized ? () => refreshAccessToken(signal) : undefined,
   });
 }
 
@@ -57,9 +42,7 @@ function wrapApi(
 ): HttpClient {
   return {
     get: <T>(path: string) =>
-      run((signal) =>
-        createRawApi(signal, refreshOnUnauthorized).get<T>(path),
-      ),
+      run((signal) => createRawApi(signal, refreshOnUnauthorized).get<T>(path)),
     getText: (path: string) => {
       return run((signal) => {
         const rawApi = createRawApi(signal, refreshOnUnauthorized);
@@ -89,8 +72,6 @@ function wrapApi(
 }
 
 export const api: HttpClient = wrapApi(runApiRequest, true);
-
-
 
 export const apiWithoutAuthRefresh: HttpClient = wrapApi(runApiRequest, false);
 

@@ -65,14 +65,32 @@ export function AppRoutes() {
             />
             <Route path="/settings/profile" element={<ProfilePage />} />
             <Route path="/projects" element={<ProjectsPage />} />
-            <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-            <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-            <Route path="/projects/:projectId/sandbox" element={<ProjectSandboxPage />} />
+            <Route
+              path="/projects/:projectId"
+              element={<ProjectDetailPage />}
+            />
+            <Route
+              path="/projects/:projectId/settings"
+              element={<ProjectSettingsPage />}
+            />
+            <Route
+              path="/projects/:projectId/sandbox"
+              element={<ProjectSandboxPage />}
+            />
             <Route path="/settings/billing" element={<BillingPage />} />
-            <Route path="/settings/billing/usage" element={<BillingUsagePage />} />
+            <Route
+              path="/settings/billing/usage"
+              element={<BillingUsagePage />}
+            />
             <Route path="/backoffice" element={<BackofficePage />} />
-            <Route path="/backoffice/users/:userId" element={<BackofficeUserPage />} />
-            <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
+            <Route
+              path="/backoffice/users/:userId"
+              element={<BackofficeUserPage />}
+            />
+            <Route
+              path="/settings"
+              element={<Navigate to="/settings/profile" replace />}
+            />
             <Route path="/workspace" element={<WorkspacePage />} />
           </Route>
         </Route>

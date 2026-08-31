@@ -24,7 +24,6 @@ export interface SvgPreviewValidationOptions {
 const EMBEDDED_RASTER_IMAGE =
   /^data:image\/(?:avif|bmp|gif|heic|heif|jpe?g|png|webp);base64,/i;
 
-
 export function validateNativeSvgPreviewAst(
   root: SvgPreviewAstNode,
   options: SvgPreviewValidationOptions = {},
@@ -52,8 +51,7 @@ export function validateNativeSvgPreviewAst(
       const href = current.node.props.href ?? current.node.props.xlinkHref;
       if (
         href != null &&
-        (typeof href !== "string" ||
-          !EMBEDDED_RASTER_IMAGE.test(href.trim()))
+        (typeof href !== "string" || !EMBEDDED_RASTER_IMAGE.test(href.trim()))
       ) {
         return { ok: false, reason: "external_image" };
       }

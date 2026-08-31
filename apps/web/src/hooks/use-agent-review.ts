@@ -14,10 +14,6 @@ import { api } from "@/api/client";
 import { localFirstClient } from "@/lib/local-first";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 
-
-
-
-
 export interface AckAgentReviewResult {
   ok: true;
   task?: unknown;
@@ -47,12 +43,8 @@ export function useAckAgentReview() {
     mutationFn: (taskId: string) =>
       api.post<AckAgentReviewResult>(`/tasks/${taskId}/ack-review`, {}),
     onSuccess: (result) => applyAckAgentReviewResult(result, queryClient),
-
-
-
   });
 }
-
 
 export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
   const ack = useAckAgentReview();

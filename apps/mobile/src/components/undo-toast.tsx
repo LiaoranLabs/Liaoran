@@ -7,8 +7,6 @@ interface UndoToastProps {
   onUndo: () => void;
 }
 
-
-
 export function UndoToast({ message, onUndo }: UndoToastProps) {
   const { t } = useI18n();
   return (

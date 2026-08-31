@@ -1,12 +1,15 @@
 import { en } from "./en.ts";
 import { zhCN } from "./zh-CN.ts";
 import { defaultLocale, localeLabels, supportedLocales } from "./schema.ts";
-import type { Locale, TranslationDictionary, TranslationKey } from "./schema.ts";
+import type {
+  Locale,
+  TranslationDictionary,
+  TranslationKey,
+} from "./schema.ts";
 
 export { defaultLocale, localeLabels, supportedLocales };
 export type { Locale, TranslationDictionary, TranslationKey };
 export { getPreferredLocale, isLocale, resolveLocale } from "./schema.ts";
-
 
 export const LOCALE_HEADER = "x-liaoran-locale";
 

@@ -51,20 +51,20 @@ function getMarkdownTheme(compact: boolean): MarkdownTheme {
   return {
     root: cn(
       "max-w-none text-sm leading-normal text-foreground [overflow-wrap:anywhere] [&_em]:italic [&_img]:rounded-md [&_img]:border [&_img]:border-border [&_strong]:font-medium",
-      compact && "leading-normal"
+      compact && "leading-normal",
     ),
     paragraph: cn(
       "text-sm leading-normal [&:not(:first-child)]:mt-1.5",
-      compact && "[&:not(:first-child)]:mt-1"
+      compact && "[&:not(:first-child)]:mt-1",
     ),
     list: cn(
       "my-1.5 ml-5 space-y-0.5 text-sm leading-normal marker:text-foreground/50",
-      compact && "my-1 ml-4 space-y-0"
+      compact && "my-1 ml-4 space-y-0",
     ),
     listItem: "pl-0.5",
     blockquote: cn(
       "my-1.5 border-l-2 border-border pl-3 text-sm leading-normal text-foreground/70",
-      compact && "my-1"
+      compact && "my-1",
     ),
     rule: "my-3 border-border",
     link: "text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary/60",
@@ -73,15 +73,16 @@ function getMarkdownTheme(compact: boolean): MarkdownTheme {
     thead: "bg-muted/30",
     th: cn(
       "border-b border-border px-3 py-1.5 text-xs font-medium text-foreground/70",
-      compact && "px-2 py-1"
+      compact && "px-2 py-1",
     ),
     td: cn(
       "border-t border-border/70 px-3 py-1.5 align-top text-sm",
-      compact && "px-2 py-1"
+      compact && "px-2 py-1",
     ),
     inlineCode:
       "rounded bg-muted/50 px-1 py-px font-mono text-xs text-foreground",
-    codeBlock: "my-2 overflow-hidden rounded-md border border-border bg-background",
+    codeBlock:
+      "my-2 overflow-hidden rounded-md border border-border bg-background",
     codeBlockLabel:
       "border-b border-border bg-card px-3 py-1 font-mono text-xs text-muted-foreground",
     codeBlockPre: "overflow-x-auto p-3 text-sm leading-normal text-foreground",
@@ -90,7 +91,7 @@ function getMarkdownTheme(compact: boolean): MarkdownTheme {
 
 function createHeading(
   tag: "h1" | "h2" | "h3" | "h4",
-  className: string
+  className: string,
 ): NonNullable<Components["h1"]> {
   const Heading = tag;
 
@@ -116,7 +117,6 @@ function createComponents(
           {...props}
           disabled={false}
 
-
           readOnly
           onClick={onCheckboxClick}
           className={cn("cursor-pointer accent-primary", className)}
@@ -127,31 +127,33 @@ function createComponents(
       "h1",
       cn(
         "mt-3 mb-1 font-semibold text-foreground first:mt-0",
-        compact ? "text-sm" : "text-base"
-      )
+        compact ? "text-sm" : "text-base",
+      ),
     ),
     h2: createHeading(
       "h2",
       cn(
         "mt-3 mb-1 font-semibold text-foreground first:mt-0",
-        compact ? "text-sm" : "text-sm"
-      )
+        compact ? "text-sm" : "text-sm",
+      ),
     ),
     h3: createHeading(
       "h3",
       cn(
         "mt-2.5 mb-0.5 font-medium text-foreground first:mt-0",
-        compact ? "text-sm" : "text-sm"
-      )
+        compact ? "text-sm" : "text-sm",
+      ),
     ),
     h4: createHeading(
       "h4",
       cn(
         "mt-2 mb-0.5 font-medium text-foreground first:mt-0",
-        compact ? "text-sm" : "text-sm"
-      )
+        compact ? "text-sm" : "text-sm",
+      ),
     ),
-    p: ({ className, ...props }) => <p className={cn(theme.paragraph, className)} {...props} />,
+    p: ({ className, ...props }) => (
+      <p className={cn(theme.paragraph, className)} {...props} />
+    ),
     ul: ({ className, ...props }) => (
       <ul className={cn(theme.list, "list-disc", className)} {...props} />
     ),
@@ -159,13 +161,10 @@ function createComponents(
       <ol className={cn(theme.list, "list-decimal", className)} {...props} />
     ),
 
-
-
     li: ({ className, node, ...props }) => (
       <li
         data-md-line={
-          typeof className === "string" &&
-          className.includes("task-list-item")
+          typeof className === "string" && className.includes("task-list-item")
             ? node?.position?.start.line
             : undefined
         }
@@ -176,12 +175,12 @@ function createComponents(
     blockquote: ({ className, ...props }) => (
       <blockquote className={cn(theme.blockquote, className)} {...props} />
     ),
-    hr: ({ className, ...props }) => <hr className={cn(theme.rule, className)} {...props} />,
+    hr: ({ className, ...props }) => (
+      <hr className={cn(theme.rule, className)} {...props} />
+    ),
     a: ({ className, onClick, href, children, ...props }) => {
       const resolvedHref = href ? (resolveHref?.(href) ?? href) : href;
       const linkClass = cn(theme.link, className);
-
-
 
       const stop = (e: React.MouseEvent<HTMLAnchorElement>) => {
         e.stopPropagation();
@@ -217,9 +216,15 @@ function createComponents(
         <table className={cn(theme.table, className)} {...props} />
       </div>
     ),
-    thead: ({ className, ...props }) => <thead className={cn(theme.thead, className)} {...props} />,
-    th: ({ className, ...props }) => <th className={cn(theme.th, className)} {...props} />,
-    td: ({ className, ...props }) => <td className={cn(theme.td, className)} {...props} />,
+    thead: ({ className, ...props }) => (
+      <thead className={cn(theme.thead, className)} {...props} />
+    ),
+    th: ({ className, ...props }) => (
+      <th className={cn(theme.th, className)} {...props} />
+    ),
+    td: ({ className, ...props }) => (
+      <td className={cn(theme.td, className)} {...props} />
+    ),
     code: ({ className, children, ...props }: CodeProps) => {
       const match = /language-([\w-]+)/.exec(className ?? "");
       const codeText = getCodeText(children).replace(/\n$/, "");
@@ -235,7 +240,9 @@ function createComponents(
 
       return (
         <div className={theme.codeBlock}>
-          {match?.[1] ? <div className={theme.codeBlockLabel}>{match[1]}</div> : null}
+          {match?.[1] ? (
+            <div className={theme.codeBlockLabel}>{match[1]}</div>
+          ) : null}
           <pre className={theme.codeBlockPre}>
             <code className={cn("font-mono", className)} {...props}>
               {codeText || children}

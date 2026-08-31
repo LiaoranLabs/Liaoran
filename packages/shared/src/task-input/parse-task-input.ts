@@ -1,16 +1,13 @@
 import * as chrono from "chrono-node";
 import type { LabelKind, TaskPriority } from "../schemas/index";
-import { endOfDay, formatLocalDate, formatLocalDateTime } from "../util/date.ts";
-
-
+import {
+  endOfDay,
+  formatLocalDate,
+  formatLocalDateTime,
+} from "../util/date.ts";
 
 export type ParsedTokenKind =
-  | "date"
-  | "label"
-  | "context"
-  | "project"
-  | "priority"
-  | "recurrence";
+  "date" | "label" | "context" | "project" | "priority" | "recurrence";
 
 export interface ParsedToken {
   kind: ParsedTokenKind;
@@ -69,14 +66,6 @@ const HAN_RE = /\p{Script=Han}/u;
 const EN_RECURRENCE_RE =
   /\bevery\s+(day|daily|weekday|week|weekly|month|monthly|year|yearly|annually|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
-
-
-
-
-
-
-
-
 const ZH_RECURRENCE_RE =
   /每\s*(工作日|[日天]|周[一二三四五六日天]?|星期[一二三四五六日天]?|礼拜[一二三四五六日天]?|月|年)/;
 
@@ -96,11 +85,11 @@ function classifyZhRecurrence(unit: string): RecurrenceRule {
 }
 
 function findRecurrence(input: string): Match | null {
-
   const en = EN_RECURRENCE_RE.exec(input);
   const zh = HAN_RE.test(input) ? ZH_RECURRENCE_RE.exec(input) : null;
   const candidates: { m: RegExpExecArray; rule: RecurrenceRule }[] = [];
-  if (en) candidates.push({ m: en, rule: classifyEnRecurrence(en[1].toLowerCase()) });
+  if (en)
+    candidates.push({ m: en, rule: classifyEnRecurrence(en[1].toLowerCase()) });
   if (zh) candidates.push({ m: zh, rule: classifyZhRecurrence(zh[1]) });
   if (candidates.length === 0) return null;
 
@@ -157,13 +146,10 @@ function recurrenceAnchorDate(match: Match, refDate: Date): Date {
     anchor.setDate(anchor.getDate() + ((targetDay - anchor.getDay() + 7) % 7));
   }
 
-
   return endOfDay(anchor);
 }
 
 function findPriority(input: string): Match | null {
-
-
   const re = /(^|[\s\p{Script=Han}])p([1-4])\b/iu;
   const m = re.exec(input);
   if (!m) return null;
@@ -187,10 +173,7 @@ function findPriority(input: string): Match | null {
   };
 }
 
-
-
 const NAME_CLASS = "[\\w\\p{Script=Han}-]+";
-
 
 const LABEL_RE = /(^|[^\w\p{Script=Han}-])#([\w\p{Script=Han}-]+)/gu;
 const CONTEXT_RE = /(^|[^\w\p{Script=Han}-])@([\w\p{Script=Han}-]+)/gu;
@@ -229,9 +212,6 @@ function findTagged(
   return matches;
 }
 
-
-
-
 const PROJECT_RE = new RegExp(
   `(^|[^\\w\\p{Script=Han}-])\\+(${NAME_CLASS})`,
   "gu",
@@ -257,7 +237,6 @@ function findProjects(input: string): Match[] {
   if (matches.length === 0) return [];
   const lastIdx = matches.length - 1;
   return matches.map((info, i) => ({
-
     start: info.plusIndex,
     end: info.plusIndex + 1,
     token: {
@@ -287,9 +266,6 @@ interface PreparedFuzzyName {
   re: RegExp | null;
 }
 
-
-
-
 const fuzzyCache = new WeakMap<readonly string[], PreparedFuzzyName[]>();
 
 function prepareFuzzyNames(knownNames: readonly string[]): PreparedFuzzyName[] {
@@ -314,7 +290,6 @@ function prepareFuzzyNames(knownNames: readonly string[]): PreparedFuzzyName[] {
   fuzzyCache.set(knownNames, prepared);
   return prepared;
 }
-
 
 function findProjectFuzzy(
   input: string,
@@ -356,15 +331,9 @@ function findProjectFuzzy(
   return null;
 }
 
-
-
 const DATE_LEAD_RE = /(\s+|^)(by|due|on|at)\s+$/i;
 
 function findDate(input: string, refDate: Date): Match | null {
-
-
-
-
   const hasHan = HAN_RE.test(input);
   const opts = { forwardDate: true };
   const primary = hasHan
@@ -380,18 +349,10 @@ function findDate(input: string, refDate: Date): Match | null {
   if (all.length === 0) return null;
   all.sort((a, b) => b.text.length - a.text.length);
 
-
-
-
-
-
   let picked: { r: (typeof all)[number]; date: Date; hasTime: boolean } | null =
     null;
   for (const candidate of all) {
     const candidateHasTime = candidate.start.isCertain("hour");
-
-
-
 
     const candidateDate = candidateHasTime
       ? candidate.start.date()
@@ -440,7 +401,6 @@ function stripSpans(
 }
 
 export interface ParseTaskInputOptions {
-
   refDate?: Date;
 
   knownProjects?: readonly string[];
@@ -474,14 +434,10 @@ export function parseTaskInput(
   matches.push(...findTagged(input, "#", "label", "labelNames"));
   matches.push(...findTagged(input, "@", "context", "contextNames"));
 
-
-
-
   if (projectMarkers.length === 0) {
     const fuzzy = findProjectFuzzy(input, knownProjects, matches);
     if (fuzzy) matches.push(fuzzy);
   }
-
 
   const inputForDate = recurrence
     ? `${input.slice(0, recurrence.start)}${" ".repeat(
@@ -496,10 +452,6 @@ export function parseTaskInput(
     m.apply(out);
     out.tokens.push(m.token);
   }
-
-
-
-
 
   if (out.recurrence && !out.dueDate && recurrence) {
     out.dueDate = recurrenceAnchorDate(recurrence, refDate);

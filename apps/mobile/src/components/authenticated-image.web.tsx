@@ -3,7 +3,6 @@ import { Image } from "react-native";
 import { useAuthenticatedObjectUrl } from "../lib/use-authenticated-object-url";
 import type { AuthenticatedImageProps } from "./authenticated-image";
 
-
 export function AuthenticatedImage({
   headers,
   onRequestError,
@@ -13,10 +12,6 @@ export function AuthenticatedImage({
   const { objectUrl, error } = useAuthenticatedObjectUrl(uri, headers, {
     enabled: Boolean(headers),
   });
-
-
-
-
 
   const onRequestErrorRef = useRef(onRequestError);
   onRequestErrorRef.current = onRequestError;

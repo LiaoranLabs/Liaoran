@@ -1,11 +1,16 @@
-
 import { router } from "expo-router";
 import {
   useEmailOtpLogin,
   type EmailOtpClient,
   type EmailOtpStep,
 } from "@liaoran/shared/hooks/use-email-otp-login";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useI18n } from "../lib/i18n";
 import { singleLineInputStyle } from "../styles/text-metrics";
 import { getMutedPlaceholderTextColor } from "../styles/themes/placeholders";
@@ -19,8 +24,6 @@ const emailOtpClient: EmailOtpClient = {
   sendOtp: sendLoginOtp,
   verifyOtp: verifyLoginOtp,
 };
-
-
 
 const INPUT_CLASS =
   "bg-card border border-border rounded-xl px-4 text-foreground";
@@ -58,8 +61,12 @@ export function EmailAuthForm({
   const notice = noticeKey ? t(noticeKey) : "";
 
   const submitLabel = (label: string) =>
-    busy ? <ActivityIndicator size="small" color="white" /> : (
-      <Text className="text-primary-foreground text-base font-medium">{label}</Text>
+    busy ? (
+      <ActivityIndicator size="small" color="white" />
+    ) : (
+      <Text className="text-primary-foreground text-base font-medium">
+        {label}
+      </Text>
     );
 
   return (
@@ -67,7 +74,9 @@ export function EmailAuthForm({
       {error ? (
         <Text className="text-destructive text-sm text-center">{error}</Text>
       ) : notice ? (
-        <Text className="text-muted-foreground text-sm text-center">{notice}</Text>
+        <Text className="text-muted-foreground text-sm text-center">
+          {notice}
+        </Text>
       ) : null}
 
       {step === "verify" ? (

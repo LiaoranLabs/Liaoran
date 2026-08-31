@@ -1,6 +1,3 @@
-
-
-
 import type { Task, TaskPriority, TaskRecurrence } from "@liaoran/shared";
 import { formatRecurrenceLabel, resolveChipHex } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
@@ -127,7 +124,6 @@ export interface TaskMetaRowsProps {
   dueSheetOpen?: boolean;
   onDueSheetOpenChange?: (open: boolean) => void;
 
-
   recurrence: TaskRecurrence | null;
   onRecurrenceChange: (next: TaskRecurrence | null) => void;
   supportsRecurrence?: boolean;
@@ -138,20 +134,16 @@ export interface TaskMetaRowsProps {
   labelNames: string[];
   onLabelNamesChange: (next: string[]) => void;
 
-
   assigneeId?: string | null;
   onAssigneeChange?: (next: string | null) => void;
 
   onAssigneePress?: () => void;
 
-
   extraChips?: ReactNode;
 
   toolbarExtras?: ReactNode;
 
-
   splitLabelContextRow?: boolean;
-
 
   chipLayout?: "flow" | "grid";
 }
@@ -171,7 +163,6 @@ interface MetaChipProps {
   onPress: () => void;
   onClear?: () => void;
 }
-
 
 export function MetaToolbarButton({
   icon,
@@ -211,11 +202,6 @@ function MetaChip({
   onPress,
   onClear,
 }: MetaChipProps) {
-
-
-
-
-
   const textClass =
     textClassName ??
     tokenClasses?.text ??
@@ -229,12 +215,7 @@ function MetaChip({
         placeholder ? "bg-transparent" : "bg-card",
       )}
     >
-      <UiIcon
-        as={icon}
-        className={textClass}
-        color={iconColor}
-        size={15}
-      />
+      <UiIcon as={icon} className={textClass} color={iconColor} size={15} />
       <Text
         className={cn("shrink text-sm", textClass)}
         numberOfLines={1}
@@ -304,9 +285,7 @@ export function TaskMetaRows({
   const assigneeName = useMemo(() => {
     if (!showAssignee || assigneeId == null) return null;
     const assignee = agents?.find((a) => a.id === assigneeId);
-    return assignee
-      ? getAgentDisplayName(assignee, t("brand.agentName"))
-      : "—";
+    return assignee ? getAgentDisplayName(assignee, t("brand.agentName")) : "—";
   }, [showAssignee, assigneeId, agents, t]);
 
   function handleAssigneePress() {
@@ -314,18 +293,8 @@ export function TaskMetaRows({
       onAssigneePress();
       return;
     }
-    onAssigneeChange?.(
-      assigneeId != null ? null : (secretary?.id ?? null),
-    );
+    onAssigneeChange?.(assigneeId != null ? null : (secretary?.id ?? null));
   }
-
-
-
-
-
-
-
-
 
   const { data: projects } = useProjects(true);
   const { data: allSections } = useSections(projectId, {
@@ -343,13 +312,13 @@ export function TaskMetaRows({
       ? chipLayout === "grid"
         ? t("mobile.sheet.project")
         : t("mobile.project.noProject")
-      : projects?.find((p) => p.id === projectId)?.name ?? "—";
+      : (projects?.find((p) => p.id === projectId)?.name ?? "—");
   const sectionTitle =
     sectionId == null
       ? null
-      : allSections?.find((s) => s.id === sectionId)?.title ?? "—";
+      : (allSections?.find((s) => s.id === sectionId)?.title ?? "—");
   const energyOpt = energyLevel
-    ? ENERGY_OPTIONS.find((o) => o.value === energyLevel) ?? null
+    ? (ENERGY_OPTIONS.find((o) => o.value === energyLevel) ?? null)
     : null;
 
   const dueChipLabel =
@@ -502,8 +471,6 @@ export function TaskMetaRows({
     />
   );
 
-
-
   const assigneeChipNode = (
     <MetaChip
       icon={Bot}
@@ -523,9 +490,7 @@ export function TaskMetaRows({
         value={dueDate}
         onCommitDate={onDueDateChange}
         recurrence={supportsRecurrence ? recurrence : null}
-        onCommitRecurrence={
-          supportsRecurrence ? onRecurrenceChange : undefined
-        }
+        onCommitRecurrence={supportsRecurrence ? onRecurrenceChange : undefined}
         onClose={() => setDateOpen(false)}
       />
       <PriorityPickerSheet
@@ -574,11 +539,6 @@ export function TaskMetaRows({
   );
 
   if (splitLabelContextRow && chipLayout === "grid") {
-
-
-
-
-
     const setChipNodes: ChipNode[] = [
       ...(dueDate != null ? [{ key: "due", element: dueChipNode }] : []),
       ...(projectId != null
@@ -729,7 +689,7 @@ function EnergyPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.5}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-hairline">
         <Pressable onPress={onClose} hitSlop={8}>
-          <UiIcon as={X} className="text-muted-foreground" size={22}  />
+          <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">
           {t("task.detail.energy")}
@@ -742,7 +702,8 @@ function EnergyPickerSheet({
         data={[null, ...ENERGY_OPTIONS] as (EnergyOption | null)[]}
         keyExtractor={(item) => item?.value ?? "__none__"}
         renderItem={({ item }) => {
-          const isSelected = item == null ? value == null : item.value === value;
+          const isSelected =
+            item == null ? value == null : item.value === value;
           return (
             <Pressable
               onPress={() => {
@@ -759,13 +720,13 @@ function EnergyPickerSheet({
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item ? t(item.labelKey) : t("mobile.energy.noPreference")}
               </Text>
-              {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
+              {isSelected && (
+                <UiIcon as={Check} className="text-primary" size={18} />
+              )}
             </Pressable>
           );
         }}
-        ItemSeparatorComponent={() => (
-          <View className="h-px bg-border mx-4" />
-        )}
+        ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
       />
     </BottomSheet>
   );

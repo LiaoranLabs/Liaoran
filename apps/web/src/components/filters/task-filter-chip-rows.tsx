@@ -26,9 +26,14 @@ function isOpenTask(task: Task): boolean {
 }
 
 function sortedOptions(
-  options: Map<string, { name: string; color?: string | null; taskCount: number }>,
+  options: Map<
+    string,
+    { name: string; color?: string | null; taskCount: number }
+  >,
 ): TaskFilterChipOption[] {
-  return Array.from(options.values()).sort((a, b) => a.name.localeCompare(b.name));
+  return Array.from(options.values()).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
 }
 
 export function deriveTaskFilterChipOptions(tasks: Task[]): {
@@ -77,7 +82,8 @@ export function deriveTaskFilterChipOptions(tasks: Task[]): {
 }
 
 export function taskFacetLabelsToChipOptions(
-  labels: Array<{ name: string; color?: string | null; count: number }> | undefined,
+  labels:
+    Array<{ name: string; color?: string | null; count: number }> | undefined,
 ): TaskFilterChipOption[] {
   return (labels ?? []).map((label) => ({
     name: label.name,
@@ -156,7 +162,8 @@ export function useTaskFilterChipRows({
             ),
           editLabel: onEdit ? t("labels.rename.action") : undefined,
           onEdit: onEdit
-            ? (anchor) => onEdit({ name: context.name, kind: "context", anchor })
+            ? (anchor) =>
+                onEdit({ name: context.name, kind: "context", anchor })
             : undefined,
         })),
       },

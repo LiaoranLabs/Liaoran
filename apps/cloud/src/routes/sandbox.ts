@@ -1,4 +1,3 @@
-
 import { Hono } from "hono";
 import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
@@ -6,7 +5,11 @@ import {
   BillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
-import { type RouteCtx, type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import {
+  type RouteCtx,
+  type RouteEnv,
+  withAuthedUserDb,
+} from "../lib/with-auth";
 import type { UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -76,7 +79,6 @@ async function assertSandboxPlanFeature(
   }
 }
 
-
 async function gateByRun(
   c: RouteCtx,
   user: { id: string },
@@ -91,7 +93,6 @@ async function gateByRun(
   if (!agentTask) {
     return { error: c.json({ error: "agent task not found" }, 404) };
   }
-
 
   const taskId = agentTask.taskId ?? null;
   const [blocked, agent, task] = await Promise.all([
@@ -113,7 +114,6 @@ async function gateByRun(
   }
   const projectId = task?.projectId ?? null;
 
-
   if (!projectId) {
     return {
       error: c.json(
@@ -126,8 +126,6 @@ async function gateByRun(
     };
   }
   const sandboxKey = await sandboxKeyForProject(user.id, projectId);
-
-
 
   if (revives && !(await getSandboxRow(db, sandboxKey))) {
     return {
@@ -143,7 +141,6 @@ async function gateByRun(
   return { sandboxKey, projectId };
 }
 
-
 async function gateByKey(
   c: RouteCtx,
   user: { id: string },
@@ -151,7 +148,8 @@ async function gateByKey(
   opts: { revives: boolean },
 ): Promise<GateResult> {
   const sandboxKey = c.req.param("sandboxKey");
-  if (!sandboxKey) return { error: c.json({ error: "sandbox not found" }, 404) };
+  if (!sandboxKey)
+    return { error: c.json({ error: "sandbox not found" }, 404) };
   const row = await getSandboxRow(db, sandboxKey);
   if (!row) {
     return { error: c.json({ error: "sandbox not found" }, 404) };
@@ -162,7 +160,6 @@ async function gateByKey(
   }
   return { sandboxKey, projectId: row.projectId, row };
 }
-
 
 async function gateByProject(
   c: RouteCtx,
@@ -182,7 +179,6 @@ async function gateByProject(
   }
   const sandboxKey = await sandboxKeyForProject(user.id, projectId);
 
-
   if (opts.revives && !opts.creates) {
     const row = await getSandboxRow(db, sandboxKey);
     if (!row) {
@@ -201,7 +197,6 @@ async function gateByProject(
   return { sandboxKey, projectId };
 }
 
-
 function depsInput(
   c: RouteCtx,
   userId: string,
@@ -217,15 +212,12 @@ function depsInput(
   };
 }
 
-
-
 async function opStatus(
   c: RouteCtx,
   db: UserDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const row = ref.row ?? (await getSandboxRow(db, ref.sandboxKey));
-
 
   const running = row ? await isSandboxRunning(c.env, ref.sandboxKey) : false;
   return c.json({
@@ -242,10 +234,6 @@ async function opStop(
   db: UserDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
-
-
-
-
   await snapshotSandbox(c.env, db, ref.sandboxKey);
   await destroySandbox(c.env, db, ref.sandboxKey, {
     keepRegistryRow: true,
@@ -266,8 +254,6 @@ async function opRestart(
   db: UserDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
-
-
   await dropBackup(c.env, db, ref.sandboxKey);
   await destroySandbox(c.env, db, ref.sandboxKey);
   await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
@@ -280,9 +266,6 @@ async function opTerminal(
   db: UserDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
-
-
-
   const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   const session = await sandbox
     .getSession("user")
@@ -299,7 +282,6 @@ async function opFiles(
   const path = c.req.query("path") ?? "/workspace";
   assertContainerBrowsePath(path);
   const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-
 
   const listing = await sandbox.listFiles(path, { includeHidden: true });
 
@@ -328,7 +310,6 @@ async function opFile(
   return c.json({ content });
 }
 
-
 async function opFileBytes(
   c: RouteCtx,
   user: { id: string },
@@ -339,13 +320,16 @@ async function opFileBytes(
   if (!path) return c.json({ error: "path is required" }, 400);
   containerExportGuard(path);
   const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-  let file: { content: ReadableStream<Uint8Array>; size: number; mimeType: string };
+  let file: {
+    content: ReadableStream<Uint8Array>;
+    size: number;
+    mimeType: string;
+  };
   try {
     file = await sandbox.readFile(path, { encoding: "none" });
   } catch {
     return c.json({ error: "Not found" }, 404);
   }
-
 
   return new Response(file.content, {
     headers: {
@@ -360,7 +344,6 @@ async function opFileBytes(
   });
 }
 
-
 async function opFileUpload(
   c: RouteCtx,
   user: { id: string },
@@ -374,19 +357,13 @@ async function opFileUpload(
   if (!body) return c.json({ error: "request body is required" }, 400);
   const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
 
-
   const parent = path.slice(0, path.lastIndexOf("/"));
   if (parent && parent !== "/workspace") {
     await sandbox.mkdir(parent, { recursive: true });
   }
   await sandbox.writeFile(path, body);
 
-
-
-
-  c.executionCtx.waitUntil(
-    snapshotSandboxCoalesced(c.env, db, ref.sandboxKey),
-  );
+  c.executionCtx.waitUntil(snapshotSandboxCoalesced(c.env, db, ref.sandboxKey));
   return c.json({ ok: true, path });
 }
 
@@ -401,12 +378,9 @@ async function opMkdir(
   containerExportGuard(path);
   const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   await sandbox.mkdir(path, { recursive: true });
-  c.executionCtx.waitUntil(
-    snapshotSandboxCoalesced(c.env, db, ref.sandboxKey),
-  );
+  c.executionCtx.waitUntil(snapshotSandboxCoalesced(c.env, db, ref.sandboxKey));
   return c.json({ ok: true, path });
 }
-
 
 async function opCreate(
   c: RouteCtx,
@@ -418,7 +392,6 @@ async function opCreate(
   return c.json({ ok: true });
 }
 
-
 async function opSnapshot(
   c: RouteCtx,
   db: UserDb,
@@ -428,16 +401,8 @@ async function opSnapshot(
   return c.json({ ok: true });
 }
 
-
-
-
-
 sandboxRouter.get("/", (c) =>
   withAuthedUserDb(c, async (user, db) => {
-
-
-
-
     c.executionCtx.waitUntil(sweepUserSandboxes(c.env, db, user.id));
     const rows = await listSandboxes(db);
 
@@ -456,11 +421,6 @@ sandboxRouter.get("/", (c) =>
     );
   }),
 );
-
-
-
-
-
 
 type OpHandler = (
   c: RouteCtx,
@@ -507,7 +467,6 @@ const OPS = {
 type OpName = keyof typeof OPS;
 const ALL_OPS = Object.keys(OPS) as OpName[];
 
-
 const EXISTING_ONLY_OPS = ALL_OPS.filter((n) => n !== "create");
 
 function registerOps(
@@ -534,27 +493,19 @@ function registerOps(
   }
 }
 
-
 registerOps("/by-key/:sandboxKey", EXISTING_ONLY_OPS, (c, user, db, op) =>
   gateByKey(c, user, db, { revives: op.revives }),
 );
 
-
 registerOps("/by-project/:projectId", ALL_OPS, (c, user, db, op) =>
   gateByProject(c, user, db, op),
 );
-
-
-
-
 
 registerOps(
   "/:agentTaskId",
   ["status", "stop", "restart", "terminal", "files", "file", "file/bytes"],
   (c, user, db, op) => gateByRun(c, user, db, op.revives),
 );
-
-
 
 sandboxRouter.delete("/by-key/:sandboxKey", (c) =>
   withAuthedUserDb(c, async (user, db) => {

@@ -18,31 +18,24 @@ import * as taskService from "../services/task";
 
 export const tasksRouter = new Hono<{ Bindings: Env }>();
 
-
-
-
-
-
 tasksRouter.post("/:taskId/attachments", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Not found" }, 404);
 
-
-
-
     const body = await c.req.parseBody({ all: true });
     const raw = body.files;
     const candidates = Array.isArray(raw) ? raw : raw ? [raw] : [];
     const files = candidates.filter((v): v is File => v instanceof File);
     if (files.length === 0) {
-      return c.json({ error: "No files in upload (expected field `files`)." }, 400);
+      return c.json(
+        { error: "No files in upload (expected field `files`)." },
+        400,
+      );
     }
 
     const projectId = task.projectId ?? null;
-
-
 
     const projectDir = projectId
       ? await projectWorkspaceService.resolveProjectDir(db, projectId)
@@ -62,10 +55,6 @@ tasksRouter.post("/:taskId/attachments", (c) =>
         projectWorkspacePath: projectDir,
       });
     }
-
-
-
-
 
     async function pickUploadTarget(
       safeName: string,
@@ -92,10 +81,6 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       const target = await pickUploadTarget(safeName);
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       try {
-
-
-
-
         await stub.writeFileStream(
           target.storagePath,
           file.stream(),
@@ -111,13 +96,14 @@ tasksRouter.post("/:taskId/attachments", (c) =>
         throw err;
       }
 
-      const dupIdx = existing.findIndex(
-        (a) => attachmentTargetMatches(a, target),
+      const dupIdx = existing.findIndex((a) =>
+        attachmentTargetMatches(a, target),
       );
       const next = {
-        id: (dupIdx >= 0 && typeof existing[dupIdx].id === "string"
-          ? (existing[dupIdx].id as string)
-          : crypto.randomUUID()),
+        id:
+          dupIdx >= 0 && typeof existing[dupIdx].id === "string"
+            ? (existing[dupIdx].id as string)
+            : crypto.randomUUID(),
         kind: "file" as const,
         title: displayTitle,
         uri: target.uri,
@@ -155,10 +141,6 @@ tasksRouter.post("/:taskId/attachments", (c) =>
   }),
 );
 
-
-
-
-
 tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
@@ -191,8 +173,6 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
     return c.json(updated);
   }),
 );
-
-
 
 tasksRouter.post("/:taskId/ack-review", (c) =>
   withAuthedUserDb(c, async (user, db) => {

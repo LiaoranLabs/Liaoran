@@ -6,7 +6,6 @@ import {
 } from "@liaoran/shared";
 import { localFirstClient } from "@/lib/local-first";
 
-
 export async function ensureLabel(
   name: string,
   kind: "label" | "context",

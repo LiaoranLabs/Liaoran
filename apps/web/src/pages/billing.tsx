@@ -64,7 +64,6 @@ export default function BillingPage() {
       ) : usage.data ? (
         <BillingContent usage={usage.data} locale={locale} />
       ) : null}
-
     </div>
   );
 }
@@ -78,12 +77,14 @@ function BillingContent({
 }) {
   const { t } = useI18n();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
-  const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
+  const subscriptionNotice = subscriptionStatusNotice(
+    usage,
+    formatters.date,
+    t,
+  );
   const cancellationPending =
     usage.billing.subscription?.cancelAtPeriodEnd === true;
   const [plansOpen, setPlansOpen] = useState(false);
-
-
 
   const billingPlansRequested = useUiStore((s) => s.billingPlansRequested);
   const consumeBillingPlans = useUiStore((s) => s.consumeBillingPlans);
@@ -148,10 +149,7 @@ function BillingContent({
             icon={<Sparkles className="size-4" />}
             title={t("billing.aiUsageAndCredits")}
             description={t("billing.aiUsageSummary")
-              .replace(
-                "{used}",
-                formatters.usd(usage.usage.aiCreditsUsed),
-              )
+              .replace("{used}", formatters.usd(usage.usage.aiCreditsUsed))
               .replace("{limit}", formatters.usd(usage.quotas.aiCredits))}
           />
         </div>
@@ -270,9 +268,7 @@ function BillingPlanRow({
                       className="mt-1 size-4 shrink-0 text-muted-foreground"
                       aria-hidden="true"
                     />
-                    <span className="text-pretty">
-                      {stat.label}
-                    </span>
+                    <span className="text-pretty">{stat.label}</span>
                   </div>
                 )}
               </div>
@@ -348,7 +344,10 @@ function subscriptionStatusNotice(
   if (subscription.provider !== "stripe") {
     return t("billing.mobileSubscriptionWebNotice");
   }
-  if (subscription.status === "canceled" || subscription.status === "cancelled") {
+  if (
+    subscription.status === "canceled" ||
+    subscription.status === "cancelled"
+  ) {
     return t("billing.subscriptionCanceled");
   }
   return usage.entitlement.plan !== "free"

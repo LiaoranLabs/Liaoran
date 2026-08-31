@@ -19,8 +19,6 @@ import {
 
 const REVENUECAT_LOG_TAG = "billing:revenuecat";
 
-
-
 const RevenueCatWebhookPayloadSchema = z.object({
   api_version: z.string().min(1),
   event: z.object({
@@ -157,16 +155,13 @@ function statusForInactiveSubscriber(
   if (subscriptions.some((subscription) => subscription.refunded_at)) {
     return "refunded";
   }
-  if (subscriptions.some((subscription) => subscription.unsubscribe_detected_at)) {
+  if (
+    subscriptions.some((subscription) => subscription.unsubscribe_detected_at)
+  ) {
     return "canceled";
   }
   return "expired";
 }
-
-
-
-
-
 
 function logSubscriberSyncDiagnostics(input: {
   config: RevenueCatServerBillingConfig;
@@ -224,18 +219,22 @@ function activeSnapshotForSubscriber(input: {
   const entries = Object.entries(input.subscriber?.entitlements ?? {});
   return entries.reduce<RevenueCatPlanSnapshot | null>(
     (selected, [entitlementId, entitlement]) => {
-      const plan = input.config.entitlementIds.pro === entitlementId
-        ? "pro"
-        : input.config.entitlementIds.max === entitlementId
-          ? "max"
-          : null;
+      const plan =
+        input.config.entitlementIds.pro === entitlementId
+          ? "pro"
+          : input.config.entitlementIds.max === entitlementId
+            ? "max"
+            : null;
       if (!plan) return selected;
 
       const expiresAt = parseDateOrNull(entitlement.expires_date);
-      const graceExpiresAt = parseDateOrNull(entitlement.grace_period_expires_date);
+      const graceExpiresAt = parseDateOrNull(
+        entitlement.grace_period_expires_date,
+      );
       const activeUntil = latestDate([expiresAt, graceExpiresAt]);
       const active =
-        !expiresAt || dateIsFuture(expiresAt, input.now) ||
+        !expiresAt ||
+        dateIsFuture(expiresAt, input.now) ||
         dateIsFuture(graceExpiresAt, input.now);
       if (!active) return selected;
 
@@ -338,7 +337,8 @@ export async function syncRevenueCatSubscriber(input: {
     appUserId: input.userId,
     fetcher: input.fetcher,
   });
-  const now = input.now ?? parseDateOrNull(customerInfo.request_date) ?? new Date();
+  const now =
+    input.now ?? parseDateOrNull(customerInfo.request_date) ?? new Date();
   const subscriber = customerInfo.subscriber;
   const selected = activeSnapshotForSubscriber({
     config: input.config,

@@ -100,8 +100,6 @@ export interface BackofficeUserDataObjectStatus {
   error?: string;
 }
 
-
-
 export function useBackofficeUserDataObjectStatus(
   doId: string | null,
   options: { refetchIntervalMs?: number } = {},
@@ -138,9 +136,6 @@ function invalidateBackofficeUser(queryClient: QueryClient, userId: string) {
   queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
 }
 
-
-
-
 export function useWipeBackofficeUserData() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -148,8 +143,7 @@ export function useWipeBackofficeUserData() {
       api.post<{ wiped: true }>(
         `/backoffice/users/${encodeURIComponent(userId)}/wipe-data`,
       ),
-    onSuccess: (_data, userId) =>
-      invalidateBackofficeUser(queryClient, userId),
+    onSuccess: (_data, userId) => invalidateBackofficeUser(queryClient, userId),
   });
 }
 

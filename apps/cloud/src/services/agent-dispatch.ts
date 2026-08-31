@@ -8,19 +8,17 @@ import { failAgentTaskIfPending } from "./agent-task";
 import { countHumanTaskChangesSinceCursor } from "./task-changes";
 import { queueAgentTaskForTask } from "./task-workflow";
 
-
 export const BRIEF_WORKSPACE_SUFFIX =
   " The project workspace (if any) is already mounted as your file workspace.";
 
 const SCHEDULED_OUTPUT_PROTOCOL =
-  "OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as \"nothing changed\", \"nothing to report\", \"no human-side changes\", \"no action needed\", \"无变化\", \"无用户侧变化\", \"无需处理\", or \"安静结束\", or any paraphrase or translation.";
+  'OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as "nothing changed", "nothing to report", "no human-side changes", "no action needed", "无变化", "无用户侧变化", "无需处理", or "安静结束", or any paraphrase or translation.';
 
 const BRIEF_COMMENT_MAX_CHARS = 2000;
 
 function clampChars(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
-
 
 export function commentTriggeredBrief(params: {
   taskId: string;
@@ -38,11 +36,8 @@ export function commentTriggeredBrief(params: {
   }
   const quoted = clampChars(text, BRIEF_COMMENT_MAX_CHARS);
 
-
-
   return `${lead}:\n\n<user_comment>\n${quoted}\n</user_comment>\n\nRespond via task_comment; earlier context is available through task_view.${BRIEF_WORKSPACE_SUFFIX}`;
 }
-
 
 export function scheduledTriggeredBrief(params: {
   taskId: string;
@@ -51,7 +46,6 @@ export function scheduledTriggeredBrief(params: {
   recurring: boolean;
   quietScheduledAutomation?: boolean;
 }): string {
-
   const timing = `task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()})`;
   if (params.recurring && params.quietScheduledAutomation) {
     return `Scheduled automation run: recurring ${timing}. Read it with task_view and follow its instructions. Do not update, complete, or comment on the recurring control task; the scheduler advances it after this run. Put only a genuinely useful result or focused clarification on the relevant target task with task_comment. Complete this run after such a comment rather than waiting for a reply, and emit no duplicate closing summary. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
@@ -65,7 +59,6 @@ export function scheduledTriggeredBrief(params: {
 export type AgentRunDispatchResult =
   | { ok: true; agentTaskId: string }
   | { ok: false; reason: string; message: string };
-
 
 export async function startAgentExecutionRun(
   env: Env,
@@ -88,10 +81,6 @@ export async function startAgentExecutionRun(
     quietScheduledAutomation?: boolean;
   },
 ): Promise<AgentRunDispatchResult> {
-
-
-
-
   const agent = await agentService.getAgent(db, params.agentId);
   if (!agent || !agentService.agentIsRunnable(agent.botConfig)) {
     return {
@@ -122,11 +111,6 @@ export async function startAgentExecutionRun(
   }
 
   const agentTaskId = result.taskId;
-
-
-
-
-
 
   const changed = await countHumanTaskChangesSinceCursor(
     db,
@@ -161,12 +145,6 @@ export async function startAgentExecutionRun(
       quietScheduledAutomation: params.quietScheduledAutomation,
     });
   } catch (error) {
-
-
-
-
-
-
     const message = error instanceof Error ? error.message : String(error);
     const reclaimed = await failAgentTaskIfPending(
       db,

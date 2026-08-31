@@ -42,8 +42,6 @@ import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-
-
 const SOCIAL_BUTTON_STYLES: Record<
   LoginSocialProvider,
   { className: string; logoClassName: string }
@@ -65,8 +63,6 @@ const SOCIAL_PROVIDER_BUTTONS = LOGIN_SOCIAL_PROVIDERS.map((provider) => ({
   labelKey: LOGIN_SOCIAL_LABEL_KEYS[provider] satisfies TranslationKey,
   ...SOCIAL_BUTTON_STYLES[provider],
 }));
-
-
 
 const webEmailOtpClient: EmailOtpClient = {
   async sendOtp(email) {
@@ -126,7 +122,12 @@ function AuthFailureAlert({
           </p>
           {isAppleEmailUnavailable ? (
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <Button type="button" size="sm" variant="outline" onClick={onRetryApple}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onRetryApple}
+              >
                 {t("login.error.appleEmailUnavailable.retry")}
               </Button>
               <a
@@ -152,10 +153,12 @@ export default function LoginPage() {
   const { t } = useI18n();
 
   const [socialPending, setSocialPending] = useState(false);
-  const [authFailure, setAuthFailure] = useState<SocialAuthFailure | null>(() => {
-    const failure = parseSocialAuthFailure(location.search);
-    return failure?.reason ? failure : null;
-  });
+  const [authFailure, setAuthFailure] = useState<SocialAuthFailure | null>(
+    () => {
+      const failure = parseSocialAuthFailure(location.search);
+      return failure?.reason ? failure : null;
+    },
+  );
 
   useEffect(() => {
     const failure = parseSocialAuthFailure(location.search);
@@ -172,7 +175,13 @@ export default function LoginPage() {
         state: restoreSocialAuthRedirectState(location.state, failure),
       },
     );
-  }, [location.hash, location.pathname, location.search, location.state, navigate]);
+  }, [
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   const { data: authModes } = useQuery({
     queryKey: ["auth-modes"],
@@ -247,12 +256,20 @@ export default function LoginPage() {
       location.search,
     );
     try {
-      const result = await signIn.social({ provider, callbackURL, errorCallbackURL });
+      const result = await signIn.social({
+        provider,
+        callbackURL,
+        errorCallbackURL,
+      });
       if (result.error) {
         const errorCode = readAuthErrorCode(result.error);
         const reason = normalizeAuthFailure(errorCode, provider);
         if (reason || !errorCode) {
-          setAuthFailure({ provider, reason: reason ?? "oauth_failed", redirectTo });
+          setAuthFailure({
+            provider,
+            reason: reason ?? "oauth_failed",
+            redirectTo,
+          });
         }
         setSocialPending(false);
       }
@@ -270,21 +287,13 @@ export default function LoginPage() {
   ) : null;
 
   return (
-
-
-
-
-
-
-
-
-
-
-
     <div className="relative flex min-h-svh justify-center bg-background px-4">
       <div className="w-full max-w-sm pb-8 pt-8 sm:self-center sm:pb-[10vh] sm:pt-0">
         <div className="mb-5 flex flex-col items-center sm:mb-8">
-          <LogoMark label={t("login.logoAlt")} className="mb-3 size-14 sm:mb-4" />
+          <LogoMark
+            label={t("login.logoAlt")}
+            className="mb-3 size-14 sm:mb-4"
+          />
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             {t("brand.displayName")}
           </h1>
@@ -369,10 +378,6 @@ export default function LoginPage() {
             </div>
           </form>
         ) : (
-
-
-
-
           <div className="flex flex-col gap-3">
             {modes.emailAuth ? (
               <form onSubmit={handleEmail} className="flex flex-col gap-3">
@@ -434,7 +439,6 @@ export default function LoginPage() {
                     </Button>
                   ),
                 )}
-
               </div>
             ) : null}
 

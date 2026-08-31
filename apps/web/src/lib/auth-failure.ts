@@ -3,7 +3,10 @@ import {
   normalizeAuthFailure,
   type AuthFailureReason,
 } from "@liaoran/shared";
-import { getPostAuthDestination, type AuthRedirectState } from "./auth-redirect";
+import {
+  getPostAuthDestination,
+  type AuthRedirectState,
+} from "./auth-redirect";
 
 export const SOCIAL_AUTH_PROVIDERS = LOGIN_SOCIAL_PROVIDERS;
 
@@ -22,12 +25,15 @@ const AUTH_CALLBACK_QUERY_KEYS = [
   "redirectTo",
 ] as const;
 
-function parseSocialAuthProvider(value: string | null): SocialAuthProvider | null {
+function parseSocialAuthProvider(
+  value: string | null,
+): SocialAuthProvider | null {
   return SOCIAL_AUTH_PROVIDERS.find((provider) => provider === value) ?? null;
 }
 
-
-export function parseSocialAuthFailure(search: string): SocialAuthFailure | null {
+export function parseSocialAuthFailure(
+  search: string,
+): SocialAuthFailure | null {
   const params = new URLSearchParams(search);
   const code = params.get("error");
   if (!code) return null;
@@ -42,7 +48,6 @@ export function parseSocialAuthFailure(search: string): SocialAuthFailure | null
   };
 }
 
-
 export function restoreSocialAuthRedirectState(
   state: unknown,
   failure: SocialAuthFailure,
@@ -51,7 +56,6 @@ export function restoreSocialAuthRedirectState(
     state && typeof state === "object" && !Array.isArray(state) ? state : {};
   return { ...existingState, redirectTo: failure.redirectTo };
 }
-
 
 export function removeSocialAuthFailureParams(search: string): string {
   const params = new URLSearchParams(search);

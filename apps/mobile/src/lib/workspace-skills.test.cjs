@@ -21,7 +21,9 @@ function transpile(file) {
 function loadSharedWorkspaceSkills() {
   const mod = { exports: {} };
   vm.runInNewContext(
-    transpile(resolve(repoRoot, "packages/shared/src/files/workspace-skills.ts")),
+    transpile(
+      resolve(repoRoot, "packages/shared/src/files/workspace-skills.ts"),
+    ),
     { module: mod, exports: mod.exports },
     { filename: "workspace-skills.ts" },
   );

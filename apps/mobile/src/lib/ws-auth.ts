@@ -3,9 +3,7 @@ import { runApiRequest } from "../api/request-gate";
 import { tokens } from "../auth/tokens";
 
 export type WsAuthDecision =
-  | { type: "connect"; token: string }
-  | { type: "retry" }
-  | { type: "stop" };
+  { type: "connect"; token: string } | { type: "retry" } | { type: "stop" };
 
 interface WsAuthDeps {
   getAccessToken: () => Promise<string | null>;
@@ -49,9 +47,6 @@ export async function resolveWsAuthDecision(
   const deps: WsAuthDeps = {
     getAccessToken: tokens.getAccessToken,
     getSessionToken: tokens.getSessionToken,
-
-
-
 
     refreshAccessToken: () =>
       runApiRequest((signal) => refreshAccessToken(signal)),

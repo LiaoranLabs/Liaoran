@@ -7,7 +7,6 @@ interface AuthenticatedObjectUrlState {
 
 const IDLE: AuthenticatedObjectUrlState = { objectUrl: null, error: null };
 
-
 export function useAuthenticatedObjectUrl(
   uri: string | null | undefined,
   headers: Record<string, string> | undefined,

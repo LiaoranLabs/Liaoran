@@ -75,16 +75,24 @@ const PILL_LABEL_KEYS: Record<TaskPillVariant, TranslationKey> = {
 };
 
 const PILL_TONE: Record<TaskPillVariant, string> = {
-  inbox: "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
+  inbox:
+    "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
   next: "border-status-next-border bg-status-next text-status-next-foreground",
-  scheduled: "border-status-scheduled-border bg-status-scheduled text-status-scheduled-foreground",
-  waiting: "border-status-waiting-border bg-status-waiting text-status-waiting-foreground",
-  in_progress: "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground",
-  blocked: "border-status-blocked-border bg-status-blocked text-status-blocked-foreground",
-  someday: "border-status-someday-border bg-status-someday text-status-someday-foreground",
-  reference: "border-status-reference-border bg-status-reference text-status-reference-foreground",
+  scheduled:
+    "border-status-scheduled-border bg-status-scheduled text-status-scheduled-foreground",
+  waiting:
+    "border-status-waiting-border bg-status-waiting text-status-waiting-foreground",
+  in_progress:
+    "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground",
+  blocked:
+    "border-status-blocked-border bg-status-blocked text-status-blocked-foreground",
+  someday:
+    "border-status-someday-border bg-status-someday text-status-someday-foreground",
+  reference:
+    "border-status-reference-border bg-status-reference text-status-reference-foreground",
   done: "border-status-done-border bg-status-done text-status-done-foreground",
-  archived: "border-status-archived-border bg-status-archived text-status-archived-foreground",
+  archived:
+    "border-status-archived-border bg-status-archived text-status-archived-foreground",
 };
 
 const PILL_ICON: Record<TaskPillVariant, typeof Circle> = {
@@ -117,7 +125,6 @@ export function TaskStateRow({
   task: Task;
   patch: (body: Partial<Task>) => void;
   onClose: () => void;
-
 }) {
   const { t, locale } = useI18n();
   const { data: stateAgents } = useAgents();
@@ -210,18 +217,14 @@ export function TaskStateRow({
     setWaitingOpen(false);
   }
 
-
-
-  const [scheduleDate, setScheduleDate] = useState<Date | null>(
-    () => toDateValue(task.dueDate),
+  const [scheduleDate, setScheduleDate] = useState<Date | null>(() =>
+    toDateValue(task.dueDate),
   );
   const [scheduleRecurrence, setScheduleRecurrence] =
     useState<TaskRecurrence | null>(task.recurrence ?? null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const scheduleDirtyRef = useRef(false);
-
-
 
   const scheduleDateRef = useRef<Date | null>(toDateValue(task.dueDate));
   const scheduleRecurrenceRef = useRef<TaskRecurrence | null>(
@@ -234,10 +237,7 @@ export function TaskStateRow({
     if (!scheduleOpen) {
       if (pendingScheduleCommitRef.current) {
         pendingScheduleCommitRef.current = false;
-        commitSchedule(
-          scheduleDateRef.current,
-          scheduleRecurrenceRef.current,
-        );
+        commitSchedule(scheduleDateRef.current, scheduleRecurrenceRef.current);
       }
       setScheduleDate(toDateValue(task.dueDate));
       setScheduleRecurrence(task.recurrence ?? null);
@@ -247,25 +247,17 @@ export function TaskStateRow({
     }
   }, [task.dueDate, task.recurrence, scheduleOpen]);
 
-
-
-
   function commitSchedule(
     date: Date | null,
     recurrence: TaskRecurrence | null,
   ) {
-
     if (!scheduleDirtyRef.current) return;
     scheduleDirtyRef.current = false;
     const patchBody: Partial<Task> = {
       dueDate: date,
       recurrence: date === null ? null : recurrence,
     };
-    if (
-      date !== null &&
-      task.status !== "done" &&
-      task.status !== "archived"
-    ) {
+    if (date !== null && task.status !== "done" && task.status !== "archived") {
       patchBody.status = "next";
       patchBody.reviewAt = null;
     }
@@ -278,8 +270,8 @@ export function TaskStateRow({
     setScheduleOpen(nextOpen);
   }
 
-  const [somedayDate, setSomedayDate] = useState<Date | null>(
-    () => toDateValue(task.dueDate),
+  const [somedayDate, setSomedayDate] = useState<Date | null>(() =>
+    toDateValue(task.dueDate),
   );
   const [somedayOpen, setSomedayOpen] = useState(false);
 
@@ -301,7 +293,6 @@ export function TaskStateRow({
   }, [task.dueDate, somedayOpen]);
 
   function commitSomeday(date: Date | null) {
-
     if (!somedayDirtyRef.current) return;
     somedayDirtyRef.current = false;
     patch({
@@ -329,8 +320,6 @@ export function TaskStateRow({
   );
 
   function setProject(id: string | null) {
-
-
     patch({ projectId: id, sectionId: null });
     setProjectOpen(false);
     setProjectFilter("");
@@ -349,7 +338,6 @@ export function TaskStateRow({
   function handleExportTask() {
     try {
       setCopied(false);
-
 
       setExportText(
         encodeTaskExport(
@@ -401,7 +389,9 @@ export function TaskStateRow({
             <button
               type="button"
               aria-label={
-                currentProject ? currentProject.name : t("task.detail.noProject")
+                currentProject
+                  ? currentProject.name
+                  : t("task.detail.noProject")
               }
               className={CHIP_BUTTON_CLASS}
             />
@@ -461,8 +451,6 @@ export function TaskStateRow({
             onChange={(next) => {
               scheduleDirtyRef.current = true;
               scheduleDateRef.current = next;
-
-
 
               if (!scheduleOpenRef.current) {
                 commitSchedule(next, scheduleRecurrenceRef.current);
@@ -557,7 +545,11 @@ export function TaskStateRow({
             className="h-8 text-sm"
           />
           <div className="mt-2 flex gap-2">
-            <Button size="xs" onClick={saveWaiting} disabled={!waitingFor.trim()}>
+            <Button
+              size="xs"
+              onClick={saveWaiting}
+              disabled={!waitingFor.trim()}
+            >
               {t("task.detail.waitingSave")}
             </Button>
             <Button size="xs" variant="ghost" onClick={clearWaiting}>
@@ -674,10 +666,6 @@ export function BlockerBanner({
   useEffect(() => {
     setValue(task.blockerReason ?? "");
   }, [task.blockerReason]);
-
-
-
-
 
   useLayoutEffect(() => {
     const el = textareaRef.current;

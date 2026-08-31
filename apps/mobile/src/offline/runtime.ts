@@ -1,7 +1,4 @@
-import {
-  createLocalDb,
-  createLocalFirstSyncRuntime,
-} from "@liaoran/shared";
+import { createLocalDb, createLocalFirstSyncRuntime } from "@liaoran/shared";
 import { File, Paths } from "expo-file-system";
 import { AppState, Platform } from "react-native";
 
@@ -19,15 +16,6 @@ function localDbName(userId: string): string {
   return `liaoran-local-db-${encodeURIComponent(userId)}-v1.sqlite3`;
 }
 
-
-
-
-
-
-
-
-
-
 const REPLICA_WEB_LOCK = "liaoran-offline-replica";
 
 interface LockManagerLike {
@@ -44,9 +32,6 @@ function webLocks(): LockManagerLike | null {
   ).navigator;
   return navigatorLike?.locks ?? null;
 }
-
-
-
 
 let replicaLeaseHeld = false;
 let replicaTakeoverQueued = false;
@@ -76,8 +61,6 @@ async function acquireReplicaLease(): Promise<boolean> {
   });
 }
 
-
-
 function scheduleReplicaTakeover(): void {
   const locks = webLocks();
   if (!locks || replicaTakeoverQueued || replicaLeaseHeld) return;
@@ -87,10 +70,8 @@ function scheduleReplicaTakeover(): void {
       replicaTakeoverQueued = false;
       if (!lock) return;
       if (!activeUserId) {
-
         return;
       }
-
 
       const hold = holdReplicaLeaseForever();
       void bootOffline().catch(() => undefined);
@@ -152,11 +133,9 @@ export function bootOffline(): Promise<void> {
     }
     if (session !== bootSession) return;
 
-
     await retainOnlyReplicaDatabase(bootDbName).catch(() => undefined);
     if (session !== bootSession) return;
     await offlineRuntime.start();
-
 
     if (session !== bootSession) return;
     appStateSubscription ??= AppState.addEventListener("change", (state) => {
@@ -169,8 +148,6 @@ export function bootOffline(): Promise<void> {
     });
   })();
   const tracked = boot.catch((error) => {
-
-
     if (bootPromise === tracked) bootPromise = null;
     throw error;
   });
@@ -197,10 +174,6 @@ export async function bindOfflineUser(userId: string): Promise<void> {
   await bootOffline();
 }
 
-
-
-
-
 export async function suspendOfflineUser(): Promise<{
   userId: string;
   wasActive: boolean;
@@ -222,18 +195,12 @@ export async function suspendOfflineUser(): Promise<{
 export async function clearOfflineState(options?: {
   clearSuspendedUserId?: string | null;
 }): Promise<void> {
-
-
-
   if (!(await acquireReplicaLease())) {
     await stopOffline();
     activeUserId = null;
     suspendedUserId = null;
     return;
   }
-
-
-
 
   if (!activeUserId) {
     const userId = suspendedUserId;
@@ -242,9 +209,6 @@ export async function clearOfflineState(options?: {
       await localDb.unload();
       return;
     }
-
-
-
 
     activeUserId = userId;
     let cleared = false;
@@ -282,8 +246,6 @@ export async function exportOfflineSqlite(): Promise<{
   const bytes = await sqliteAdapter.exportDatabase();
   const filename = localDbName(activeUserId);
   if (Platform.OS === "web") {
-
-
     const blob = new Blob([bytes as BlobPart], { type: SQLITE_MIME_TYPE });
     return {
       filename,

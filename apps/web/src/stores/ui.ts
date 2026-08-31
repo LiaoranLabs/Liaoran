@@ -8,8 +8,6 @@ type UiState = {
   sidebarOpen: boolean;
   toggleSidebar: () => void;
 
-
-
   projectViews: Record<string, ProjectView>;
   setProjectView: (projectId: string, view: ProjectView) => void;
   taskDetailId: string | null;
@@ -18,7 +16,6 @@ type UiState = {
   taskListFocusTaskId: string | null;
   requestTaskListFocus: (taskId: string) => void;
   consumeTaskListFocus: (taskId: string) => boolean;
-
 
   billingPlansRequested: boolean;
   requestBillingPlans: () => void;
@@ -60,8 +57,7 @@ export const useUiStore = create<UiState>()(
       openTaskDetail: (taskId) => set({ taskDetailId: taskId }),
       closeTaskDetail: () => set({ taskDetailId: null }),
       taskListFocusTaskId: null,
-      requestTaskListFocus: (taskId) =>
-        set({ taskListFocusTaskId: taskId }),
+      requestTaskListFocus: (taskId) => set({ taskListFocusTaskId: taskId }),
       consumeTaskListFocus: (taskId) => {
         if (get().taskListFocusTaskId !== taskId) return false;
         set({ taskListFocusTaskId: null });

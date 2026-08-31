@@ -1,4 +1,3 @@
-
 import { Hono, type Context } from "hono";
 import { getAgentByName } from "agents";
 import {
@@ -62,16 +61,11 @@ workspaceRouter.get("/file", (c) =>
     const stat = await stub.stat(path);
     if (!stat) return c.json({ error: "Not found" }, 404);
 
-
-
     const content =
       stat.size > FILE_PREVIEW_MAX_BYTES ? null : await stub.readFile(path);
     return c.json({ path, content, stat });
   }),
 );
-
-
-
 
 workspaceRouter.get("/file/bytes", (c) =>
   withAuthedUserDb(c, async (user) => {
@@ -81,22 +75,14 @@ workspaceRouter.get("/file/bytes", (c) =>
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
 
-
-
-
-
     const handle = await stub.fileHandle(path).catch(() => null);
     if (!handle) return c.json({ error: "Not found" }, 404);
 
     const etag = `"v1-${handle.updatedAt}"`;
 
-
     if (c.req.header("If-None-Match") === etag) {
       return new Response(null, { status: 304 });
     }
-
-
-
 
     const ifRange = c.req.header("If-Range");
     const range = parseByteRange(
@@ -371,13 +357,6 @@ workspaceRouter.delete("/file/share", (c) =>
   }),
 );
 
-
-
-
-
-
-
-
 workspaceRouter.put("/file/bytes", (c) =>
   withAuthedUserDb(c, async (user) => {
     const path = c.req.query("path");
@@ -387,15 +366,10 @@ workspaceRouter.put("/file/bytes", (c) =>
     const body = c.req.raw.body;
     if (!body) return c.json({ error: "request body is required" }, 400);
 
-
-
-
     const size = Number(c.req.header("content-length"));
     if (!Number.isFinite(size) || size < 0) {
       return c.json({ error: "Content-Length is required" }, 411);
     }
-
-
 
     const rawConflict = c.req.query("conflict");
     if (
@@ -409,9 +383,6 @@ workspaceRouter.put("/file/bytes", (c) =>
     }
     const conflict: WorkspaceUploadConflict =
       (rawConflict as WorkspaceUploadConflict) || "overwrite";
-
-
-
 
     const shape = getWorkspacePathShapeViolation(path);
     if (shape) {
@@ -429,7 +400,6 @@ workspaceRouter.put("/file/bytes", (c) =>
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
 
-
     let target: string | null;
     try {
       target = await resolveUploadConflictPath(stub, path, conflict);
@@ -439,9 +409,6 @@ workspaceRouter.put("/file/bytes", (c) =>
     if (!target) return c.json({ ok: true, skipped: true, path });
 
     try {
-
-
-
       await stub.writeFileStream(target, body, mimeType, size);
     } catch (err) {
       return uploadErrorResponse(c, err);
@@ -449,9 +416,6 @@ workspaceRouter.put("/file/bytes", (c) =>
     return c.json({ ok: true, path: target, size });
   }),
 );
-
-
-
 
 workspaceRouter.delete("/file", (c) =>
   withAuthedUserDb(c, async (user) => {
@@ -470,8 +434,6 @@ workspaceRouter.delete("/file", (c) =>
     return c.json({ ok: true });
   }),
 );
-
-
 
 workspaceRouter.post("/mkdir", (c) =>
   withAuthedUserDb(c, async (user) => {
@@ -495,9 +457,6 @@ workspaceRouter.post("/mkdir", (c) =>
   }),
 );
 
-
-
-
 workspaceRouter.post("/mv", (c) =>
   withAuthedUserDb(c, async (user) => {
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -516,12 +475,8 @@ workspaceRouter.post("/mv", (c) =>
       return c.json({ ok: true, src, dest, noop: true });
     }
 
-
     if (dest.startsWith(`${src}/`)) {
-      return c.json(
-        { error: "cannot move a directory under itself" },
-        400,
-      );
+      return c.json({ error: "cannot move a directory under itself" }, 400);
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
     try {
@@ -533,8 +488,6 @@ workspaceRouter.post("/mv", (c) =>
     return c.json({ ok: true, src, dest });
   }),
 );
-
-
 
 function uploadErrorResponse(c: Context<{ Bindings: Env }>, err: unknown) {
   const billingError = asBillingLimitError(err);
@@ -554,7 +507,6 @@ class WorkspaceUploadError extends Error {
     this.name = "WorkspaceUploadError";
   }
 }
-
 
 function buildConflictRenamePath(path: string, attempt: number): string {
   const slash = path.lastIndexOf("/");
@@ -599,11 +551,6 @@ async function workspacePathExists(
   }
 }
 
-
-
-
-
-
 const GLOB_LIMIT = 500;
 const GLOB_META = /[*?[\]]/;
 
@@ -626,9 +573,8 @@ workspaceRouter.get("/glob", (c) =>
     }
 
     const truncated = candidates.length > GLOB_LIMIT;
-    const matches = (truncated
-      ? candidates.slice(0, GLOB_LIMIT)
-      : candidates
+    const matches = (
+      truncated ? candidates.slice(0, GLOB_LIMIT) : candidates
     ).map((path) => ({ path }));
     return c.json({ pattern, matches, truncated });
   }),

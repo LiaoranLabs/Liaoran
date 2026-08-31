@@ -56,7 +56,10 @@ test("RNW appends Expo's browser File instead of stringifying a native descripto
     body: form,
   });
   const wireBody = await request.text();
-  assert.match(request.headers.get("content-type"), /^multipart\/form-data; boundary=/);
+  assert.match(
+    request.headers.get("content-type"),
+    /^multipart\/form-data; boundary=/,
+  );
   assert.match(wireBody, /name="files"; filename="photo.png"/);
   assert.match(wireBody, /Content-Type: image\/png/);
   assert.match(wireBody, /real image bytes/);

@@ -1,4 +1,3 @@
-
 import {
   defaultLocale,
   translate,
@@ -9,14 +8,12 @@ import { CLOUD_TOOL_INFO, type CloudToolInfo } from "../lib/ai-tools";
 import type { BillingPlanFeatures } from "../lib/billing/config";
 import type { BillingFeature } from "../lib/billing/plan-features";
 
-
 export const PLAN_GATED_TOOLS: Record<string, BillingFeature> =
   Object.fromEntries(
     Object.entries<Omit<CloudToolInfo, "name">>(CLOUD_TOOL_INFO).flatMap(
       ([name, info]) => (info.planGate ? [[name, info.planGate] as const] : []),
     ),
   );
-
 
 export function isPlanGateOpen(
   toolName: string,
@@ -27,10 +24,7 @@ export function isPlanGateOpen(
   return features?.[feature] ?? false;
 }
 
-
-
 export const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
-
 
 const FEATURE_LABEL_KEY: Record<BillingFeature, TranslationKey> = {
   webAccess: "landing.compare.row.webAccess",
@@ -41,14 +35,12 @@ const FEATURE_LABEL_KEY: Record<BillingFeature, TranslationKey> = {
   sandbox: "landing.compare.row.sandbox",
 };
 
-
 export function planGateLabel(
   feature: BillingFeature,
   locale: Locale = defaultLocale,
 ): string {
   return translate(locale, FEATURE_LABEL_KEY[feature]);
 }
-
 
 export function planGateReasonHeader(feature: BillingFeature): string[] {
   const label = planGateLabel(feature);
@@ -71,14 +63,12 @@ export function planGateBlockReason(feature: BillingFeature): string {
   ].join("\n");
 }
 
-
 export function planGateHardStopReason(feature: BillingFeature): string {
   return [
     `${PLAN_GATE_BLOCK_MARKER} feature=${feature}`,
     "Plan-gated tools remain unavailable and you were instructed to stop. This run has been paused for the user's decision (alternative approach vs upgrade). Do not take further actions.",
   ].join("\n");
 }
-
 
 export function planGateUserQuestion(
   feature: BillingFeature,

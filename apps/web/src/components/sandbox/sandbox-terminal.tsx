@@ -5,7 +5,6 @@ import { SandboxAddon } from "@cloudflare/sandbox/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { sandboxApiBase, type SandboxTarget } from "@/hooks/use-sandbox";
 
-
 export function SandboxTerminal({
   target,
   className = "h-72",
@@ -23,14 +22,11 @@ export function SandboxTerminal({
     const terminal = new Terminal({ cursorBlink: true, fontSize: 13 });
     const fit = new FitAddon();
     const addon = new SandboxAddon({
-
-
       getWebSocketUrl: ({ origin }) => `${origin}/api${base}/terminal`,
     });
     terminal.open(host);
     terminal.loadAddon(fit);
     terminal.loadAddon(addon);
-
 
     fit.fit();
     addon.connect({ sandboxId: base });

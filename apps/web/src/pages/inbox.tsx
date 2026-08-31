@@ -8,16 +8,12 @@ import { useI18n } from "@/lib/i18n";
 function StaleCapturesChip() {
   const { t } = useI18n();
 
-
-
   const { data: tasks = [] } = useTasks({ status: "inbox" });
   const now = useMemo(() => new Date(), []);
   const count = tasks.filter((t) => isStaleCapture(t, now)).length;
   if (count === 0) return null;
   return (
-    <span
-      className="inline-flex items-center rounded-full border border-warning-border bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground"
-    >
+    <span className="inline-flex items-center rounded-full border border-warning-border bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground">
       {t("inbox.attention.staleCaptures").replace("{count}", String(count))}
     </span>
   );

@@ -50,7 +50,10 @@ function fakeWebLocks(initiallyHeld) {
 }
 
 function loadRuntime(startAttempts, extraGlobals = {}) {
-  const source = readFileSync(resolve(mobileRoot, "src/offline/runtime.ts"), "utf8");
+  const source = readFileSync(
+    resolve(mobileRoot, "src/offline/runtime.ts"),
+    "utf8",
+  );
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -134,16 +137,25 @@ test("a stale boot completion cannot stop the remounted runtime", async () => {
   const stopping = runtime.stopOffline();
   const remounted = runtime.bootOffline();
   await flush();
-  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 2);
+  assert.equal(
+    runtime.calls.filter((call) => call === "runtime.start").length,
+    2,
+  );
 
   first.resolve();
   await binding;
   await stopping;
-  assert.equal(runtime.calls.filter((call) => call === "runtime.stop").length, 2);
+  assert.equal(
+    runtime.calls.filter((call) => call === "runtime.stop").length,
+    2,
+  );
 
   second.resolve();
   await remounted;
-  assert.equal(runtime.calls.filter((call) => call === "runtime.stop").length, 2);
+  assert.equal(
+    runtime.calls.filter((call) => call === "runtime.stop").length,
+    2,
+  );
 });
 
 test("a stale boot failure cannot clear the newer boot promise", async () => {
@@ -162,7 +174,10 @@ test("a stale boot failure cannot clear the newer boot promise", async () => {
   await assert.rejects(binding, /old restore failed/);
   await stopping;
   assert.equal(runtime.bootOffline(), remounted);
-  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 2);
+  assert.equal(
+    runtime.calls.filter((call) => call === "runtime.start").length,
+    2,
+  );
 
   second.resolve();
   await remounted;
@@ -175,7 +190,10 @@ test("boot acquires the web replica lock and starts normally", async () => {
 
   const binding = runtime.bindOfflineUser("user-A");
   await flush();
-  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 1);
+  assert.equal(
+    runtime.calls.filter((call) => call === "runtime.start").length,
+    1,
+  );
   attempt.resolve();
   await binding;
 });
@@ -188,7 +206,10 @@ test("a tab that does not own the replica lock stays online-only", async () => {
     runtime.bindOfflineUser("user-A"),
     /owned by another tab/,
   );
-  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 0);
+  assert.equal(
+    runtime.calls.filter((call) => call === "runtime.start").length,
+    0,
+  );
 });
 
 test("a queued tab boots its replica when the owner releases the lock", async () => {
@@ -203,7 +224,10 @@ test("a queued tab boots its replica when the owner releases the lock", async ()
 
   owner.release();
   await flush();
-  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 1);
+  assert.equal(
+    runtime.calls.filter((call) => call === "runtime.start").length,
+    1,
+  );
   attempt.resolve();
   await flush();
 });

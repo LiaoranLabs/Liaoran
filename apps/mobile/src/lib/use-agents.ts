@@ -48,14 +48,11 @@ export function useAgents(options: UseAgentsOptions = {}) {
   });
 }
 
-
 export function useActiveAgentTaskIds() {
   return useQuery({
     queryKey: ["agent-tasks", "active"],
     queryFn: async () => {
-      const rows = await api.get<AgentTaskRow[]>(
-        "/agents/tasks?status=active",
-      );
+      const rows = await api.get<AgentTaskRow[]>("/agents/tasks?status=active");
       const map = new Map<string, ActiveAgentTaskRef>();
       for (const r of rows) {
         if (r.taskId && !map.has(r.taskId)) {
@@ -81,8 +78,6 @@ export interface AgentTaskDetail extends AgentTaskRow {
   workspaceProjectName: string | null;
 }
 
-
-
 export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
   return useQuery({
     queryKey: ["agent-task", agentTaskId],
@@ -94,15 +89,15 @@ export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
-
-
     mutationFn: ({
       agentId,
       ...body
     }: AgentRunRequestBody & { agentId: string }) =>
       api.post<{ id: string }>(`/agents/${agentId}/run`, body),
     onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+      qc.invalidateQueries({
+        queryKey: ["agent-tasks", { taskId: vars.taskId }],
+      });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
     },

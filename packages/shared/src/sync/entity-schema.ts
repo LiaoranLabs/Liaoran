@@ -1,8 +1,5 @@
 import { getTableColumns } from "drizzle-orm";
-import {
-  getTableConfig,
-  type SQLiteTable,
-} from "drizzle-orm/sqlite-core";
+import { getTableConfig, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 import {
@@ -13,7 +10,6 @@ import {
   taskLabels,
   tasks,
 } from "../db/user/schema.ts";
-
 
 export const SYNC_ENTITY_TABLES = {
   projects,
@@ -33,13 +29,6 @@ export const SYNC_ENTITY_NAMES = Object.keys(SYNC_ENTITY_TABLES) as [
 ];
 
 const NullableFlagSchema = z.union([z.literal(0), z.literal(1)]).nullable();
-
-
-
-
-
-
-
 
 function fillAbsentNullableColumns<Schema extends z.ZodType>(
   table: SQLiteTable,
@@ -63,11 +52,6 @@ function fillAbsentNullableColumns<Schema extends z.ZodType>(
   }, schema);
 }
 
-
-
-
-
-
 export const SYNC_ENTITY_ROW_SCHEMAS = {
   projects: fillAbsentNullableColumns(
     projects,
@@ -88,7 +72,10 @@ export const SYNC_ENTITY_ROW_SCHEMAS = {
       isFocusedToday: NullableFlagSchema,
     }).strict(),
   ),
-  labels: fillAbsentNullableColumns(labels, createSelectSchema(labels).strict()),
+  labels: fillAbsentNullableColumns(
+    labels,
+    createSelectSchema(labels).strict(),
+  ),
   task_labels: fillAbsentNullableColumns(
     taskLabels,
     createSelectSchema(taskLabels).strict(),
@@ -126,7 +113,10 @@ function primaryKeyProperties(table: SQLiteTable): string[] {
   const config = getTableConfig(table);
   const columns = getTableColumns(table);
   const propertyByColumnName = new Map(
-    Object.entries(columns).map(([property, column]) => [column.name, property]),
+    Object.entries(columns).map(([property, column]) => [
+      column.name,
+      property,
+    ]),
   );
   const keyColumns =
     config.primaryKeys[0]?.columns ??
@@ -143,14 +133,12 @@ function primaryKeyProperties(table: SQLiteTable): string[] {
   });
 }
 
-
 export const SYNC_ENTITY_COLUMNS = Object.fromEntries(
   Object.entries(SYNC_ENTITY_TABLES).map(([entity, table]) => [
     entity,
     columnsFor(table),
   ]),
 ) as Record<SyncEntityName, readonly SyncEntityColumn[]>;
-
 
 export const SYNC_PRIMARY_KEYS = Object.fromEntries(
   Object.entries(SYNC_ENTITY_TABLES).map(([entity, table]) => [

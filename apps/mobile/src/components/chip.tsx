@@ -20,7 +20,6 @@ interface ChipProps {
   onPress: () => void;
 }
 
-
 export function Chip({
   label,
   icon: Icon,
@@ -49,9 +48,9 @@ export function Chip({
         padX,
         padY,
         active
-          ? (activeClasses
-              ? `${activeClasses.bg} ${activeClasses.border}`
-              : "border-primary/60 bg-primary/15")
+          ? activeClasses
+            ? `${activeClasses.bg} ${activeClasses.border}`
+            : "border-primary/60 bg-primary/15"
           : "border-border bg-transparent active:bg-muted/20",
       )}
     >

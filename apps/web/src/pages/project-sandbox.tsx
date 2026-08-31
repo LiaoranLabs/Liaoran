@@ -17,7 +17,6 @@ export default function ProjectSandboxPage() {
   const requestBillingPlans = useUiStore((s) => s.requestBillingPlans);
   if (!projectId) return null;
 
-
   if (billingUsage.data?.features.sandbox === false) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -36,7 +35,6 @@ export default function ProjectSandboxPage() {
       </div>
     );
   }
-
 
   if (!sandbox.isLoading && !sandbox.entry) {
     return (

@@ -1,8 +1,5 @@
 import * as WebBrowser from "expo-web-browser";
-import {
-  normalizeAuthFailure,
-  type AuthFailureReason,
-} from "@liaoran/shared";
+import { normalizeAuthFailure, type AuthFailureReason } from "@liaoran/shared";
 import {
   consumeRememberedOAuthCallback,
   fetchCookieAccessToken,
@@ -28,9 +25,6 @@ function isPopupAuthSessionWindow(): boolean {
   if (typeof window === "undefined") return true;
   return !!window.opener || window.parent !== window;
 }
-
-
-
 
 function buildNativeHandoffURL(href: string): string | null {
   try {

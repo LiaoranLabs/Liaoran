@@ -1,4 +1,3 @@
-
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolOk, toolErr } from "@liaoran/shared/agent/tool-results";
@@ -92,15 +91,13 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         );
       }
 
-      const task = (await taskService.getTask(deps.db, taskId)) as
-        | {
-            id: string;
-            title: string;
-            projectId: string | null;
-            recurrence?: unknown;
-            attachments?: unknown;
-          }
-        | null;
+      const task = (await taskService.getTask(deps.db, taskId)) as {
+        id: string;
+        title: string;
+        projectId: string | null;
+        recurrence?: unknown;
+        attachments?: unknown;
+      } | null;
       if (!task) {
         return toolErr("not_found", `Task ${taskId} not found.`);
       }
@@ -114,8 +111,6 @@ export function createAttachToTaskTool(deps: ToolDeps) {
           "Task has no project binding. Assign the task to a project before attaching files (call task_update with projectId, or have the user move it from Inbox).",
         );
       }
-
-
 
       const projectDir = await projectWorkspaceService.resolveProjectDir(
         deps.db,
@@ -131,9 +126,6 @@ export function createAttachToTaskTool(deps: ToolDeps) {
 
       const projectId = task.projectId;
 
-
-
-
       const exists = await deps.workspace.exists(args.path).catch(() => false);
       if (!exists) {
         return toolErr(
@@ -145,7 +137,6 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       const now = new Date().toISOString();
       const title =
         (args.title ?? basename(args.path)).trim() || basename(args.path);
-
 
       const uri = `/workspace?path=${encodeURIComponent(args.path)}`;
 
@@ -196,10 +187,6 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         { attachments: nextAttachments },
         { actor: "agent", agentTaskId: deps.agentTaskId },
       );
-
-
-
-
 
       if (updated) {
         await deps.broadcast({ type: "task.updated", task: updated });

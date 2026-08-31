@@ -82,7 +82,7 @@ export function CreatableMetaSelect({
   const fieldLabel = t(labelKey);
   const labelOf = useCallback(
     (opt: MetaSelectOption): string =>
-      opt.labelKey ? t(opt.labelKey) : opt.label ?? String(opt.value),
+      opt.labelKey ? t(opt.labelKey) : (opt.label ?? String(opt.value)),
     [t],
   );
   const normalizedQuery = query.trim();

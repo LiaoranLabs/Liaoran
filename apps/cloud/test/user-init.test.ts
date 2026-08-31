@@ -162,27 +162,23 @@ describe("UserData init", () => {
       ensureUserSqlInitialized(sql);
       ensureUserSqlInitialized(sql);
 
-      expect(
-        [
-          ...sql.exec<{ id: string }>(
-            "SELECT id FROM _migrations WHERE id = ?",
-            "0001_workspace_file_shares",
-          ),
-        ],
-      ).toHaveLength(1);
+      expect([
+        ...sql.exec<{ id: string }>(
+          "SELECT id FROM _migrations WHERE id = ?",
+          "0001_workspace_file_shares",
+        ),
+      ]).toHaveLength(1);
       for (const index of [
         "workspace_file_shares_path_idx",
         "workspace_file_shares_one_active_path_idx",
       ]) {
-        expect(
-          [
-            ...sql.exec<{ name: string }>(
-              `SELECT name FROM sqlite_master
+        expect([
+          ...sql.exec<{ name: string }>(
+            `SELECT name FROM sqlite_master
                WHERE type = 'index' AND name = ?`,
-              index,
-            ),
-          ],
-        ).toHaveLength(1);
+            index,
+          ),
+        ]).toHaveLength(1);
       }
       const revision = crypto.randomUUID();
       const insertShare = (id: string, revokedAt: string | null) =>
@@ -232,13 +228,11 @@ describe("UserData init", () => {
       await expect(instance.alarm()).rejects.toThrow(
         "UserData schema predates init.sql; wipe and reprovision this Durable Object",
       );
-      expect(
-        [
-          ...state.storage.sql.exec(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tasks'",
-          ),
-        ],
-      ).toHaveLength(0);
+      expect([
+        ...state.storage.sql.exec(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tasks'",
+        ),
+      ]).toHaveLength(0);
     });
   });
 });

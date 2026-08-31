@@ -4,7 +4,6 @@ import { Text, View } from "react-native";
 import { cn } from "../lib/utils";
 import { Icon as UiIcon } from "./ui/icon";
 
-
 export function TaskListSectionHeader({
   title,
   overdue = false,

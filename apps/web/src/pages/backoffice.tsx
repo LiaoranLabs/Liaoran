@@ -33,10 +33,7 @@ import { useI18n } from "@/lib/i18n";
 
 const ALL = "all";
 const PLANS: BillingPlan[] = ["free", "pro", "max"];
-const SORT_OPTIONS: BackofficeUserSortBy[] = [
-  "createdAt",
-  "updatedAt",
-];
+const SORT_OPTIONS: BackofficeUserSortBy[] = ["createdAt", "updatedAt"];
 export const SOURCES: Record<BackofficeEntitlementSource, TranslationKey> = {
   subscription: "backoffice.source.subscription",
   baseline_override: "backoffice.source.baselineOverride",
@@ -195,9 +192,6 @@ function DestructiveUserActionButton({
   );
 }
 
-
-
-
 export function WipeUserDataButton({
   userId,
   email,
@@ -321,7 +315,9 @@ export function DoStatusDetail({
                     <td className="whitespace-nowrap py-1 pr-3 text-muted-foreground">
                       {relativeToNow(entry.at)}
                     </td>
-                    <td className="whitespace-nowrap py-1 pr-3">{entry.what}</td>
+                    <td className="whitespace-nowrap py-1 pr-3">
+                      {entry.what}
+                    </td>
                     <td className="py-1">{entry.detail}</td>
                   </tr>
                 ))}
@@ -511,8 +507,8 @@ function FilterSelect({
           {(selected) =>
             selected === ALL
               ? label
-              : optionLabel?.(String(selected ?? "")) ??
-                String(selected ?? "").replace(/_/g, " ")
+              : (optionLabel?.(String(selected ?? "")) ??
+                String(selected ?? "").replace(/_/g, " "))
           }
         </SelectValue>
       </SelectTrigger>
@@ -616,7 +612,9 @@ function BackofficeTable({
                 className="flex w-full flex-col gap-2 p-3 text-left text-sm hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex min-w-0 items-center justify-between gap-2">
-                  <span className="truncate font-medium">{item.user.email}</span>
+                  <span className="truncate font-medium">
+                    {item.user.email}
+                  </span>
                   <Badge variant="outline">{item.effectivePlan}</Badge>
                 </div>
                 <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
@@ -624,10 +622,12 @@ function BackofficeTable({
                   <span>{formatUsd(item.usage?.aiCreditsUsed)}</span>
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {t("backoffice.column.created")}: {formatDate(item.user.createdAt)}
+                  {t("backoffice.column.created")}:{" "}
+                  {formatDate(item.user.createdAt)}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {t("backoffice.column.updated")}: {formatDate(item.user.updatedAt)}
+                  {t("backoffice.column.updated")}:{" "}
+                  {formatDate(item.user.updatedAt)}
                 </div>
               </button>
             ))}
@@ -765,7 +765,13 @@ export function DetailSection({
   );
 }
 
-export function KeyValue({ label, value }: { label: string; value: ReactNode }) {
+export function KeyValue({
+  label,
+  value,
+}: {
+  label: string;
+  value: ReactNode;
+}) {
   return (
     <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 text-sm">
       <div className="text-muted-foreground">{label}</div>

@@ -1,4 +1,3 @@
-
 import { defaultLocale, translate, type Locale } from "@liaoran/shared/locales";
 
 interface AuthEmail {

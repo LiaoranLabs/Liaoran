@@ -1,4 +1,3 @@
-
 import {
   toolOk,
   toolErr,
@@ -23,7 +22,8 @@ const Parameters = Type.Object({
     }),
   ),
   text: Type.String({
-    description: "Comment body (markdown). Be concise; the user will read this.",
+    description:
+      "Comment body (markdown). Be concise; the user will read this.",
   }),
 });
 

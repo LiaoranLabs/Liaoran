@@ -1,8 +1,3 @@
-
-
-
-
-
 const COLOR_KEYWORD_TO_HEX: Record<string, string> = {
   red: "#ef4444",
   orange: "#f97316",

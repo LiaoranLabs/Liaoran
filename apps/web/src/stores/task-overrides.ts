@@ -1,10 +1,7 @@
 import type { Task } from "@liaoran/shared";
 import { create } from "zustand";
 
-
-
 interface TaskOverride {
-
   patch?: Partial<Task>;
 
   deleted?: boolean;
@@ -40,7 +37,6 @@ export const useTaskOverridesStore = create<TaskOverridesState>((set) => ({
       return { overrides: next };
     }),
 }));
-
 
 export function mergeTaskOverrides(
   tasks: Task[],

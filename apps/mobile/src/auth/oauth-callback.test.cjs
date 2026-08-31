@@ -44,7 +44,9 @@ function loadOAuthCallback({
         return {
           normalizeAuthFailure: (code, provider) => {
             const normalized = String(code ?? "").toLowerCase();
-            if (["access_denied", "err_request_canceled"].includes(normalized)) {
+            if (
+              ["access_denied", "err_request_canceled"].includes(normalized)
+            ) {
               return null;
             }
             return provider === "apple" && normalized === "email_not_found"
@@ -90,7 +92,8 @@ function loadOAuthCallback({
       }
       if (request === "./session") {
         return {
-          applyAccessToken: async (token) => calls.push(`session.access:${token}`),
+          applyAccessToken: async (token) =>
+            calls.push(`session.access:${token}`),
           applySession: async (token) => calls.push(`session.session:${token}`),
         };
       }

@@ -24,15 +24,10 @@ const mobileWebAuthCallbackFallbackURL = getMobileWebAuthCallbackFallbackURL({
 });
 
 if (mobileWebAuthCallbackFallbackURL) {
-
   window.location.replace(mobileWebAuthCallbackFallbackURL);
 } else {
   void retireServiceWorkers().catch(() => undefined);
   initPostHog();
-
-
-
-
 
   window.addEventListener("vite:preloadError", () => {
     if (sessionStorage.getItem("vite-preload-reloaded")) return;
@@ -40,10 +35,9 @@ if (mobileWebAuthCallbackFallbackURL) {
     window.location.reload();
   });
 
-
-
-
-  bootOffline().catch(() => undefined).finally(renderApp);
+  bootOffline()
+    .catch(() => undefined)
+    .finally(renderApp);
 }
 
 function renderApp() {

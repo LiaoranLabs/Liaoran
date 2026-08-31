@@ -9,10 +9,6 @@ function intervalStepMs(recurrence: TaskRecurrence): number | null {
   return Math.round(minutes) * 60_000;
 }
 
-
-
-
-
 export const HOURLY_RECURRENCE: TaskRecurrence = {
   rule: "interval",
   intervalMinutes: 60,
@@ -22,13 +18,10 @@ export const HOURLY_RECURRENCE: TaskRecurrence = {
 export function isHourlyRecurrence(
   recurrence: TaskRecurrence | null | undefined,
 ): boolean {
-  return (
-    recurrence?.rule === "interval" && recurrence.intervalMinutes === 60
-  );
+  return recurrence?.rule === "interval" && recurrence.intervalMinutes === 60;
 }
 
 type RecurrenceIntervalUnit = "minute" | "hour" | "day";
-
 
 function describeRecurrenceInterval(intervalMinutes: number): {
   count: number;
@@ -51,9 +44,6 @@ const RECURRENCE_INTERVAL_UNIT_LABEL_KEYS: Record<
   hour: "task.detail.recurrence.everyHours",
   day: "task.detail.recurrence.everyDays",
 };
-
-
-
 
 export const DEV_MINUTE_PRESET_MINUTES = [1, 5] as const;
 
@@ -84,7 +74,6 @@ export function formatRecurrenceLabel(
     return translate("task.detail.recurrence.interval");
   }
 
-
   if (isHourlyRecurrence(recurrence as TaskRecurrence)) {
     return translate("task.detail.recurrence.hourly");
   }
@@ -94,7 +83,6 @@ export function formatRecurrenceLabel(
     String(count),
   );
 }
-
 
 export function nextDueFromRecurrence(
   recurrence: TaskRecurrence,
@@ -121,10 +109,6 @@ export function nextDueFromRecurrence(
       const stepMs = intervalStepMs(recurrence);
       if (stepMs === null) return null;
 
-
-
-
-
       const behindMs = now.getTime() - next.getTime();
       const steps = behindMs >= 0 ? Math.floor(behindMs / stepMs) + 1 : 1;
       next.setTime(next.getTime() + steps * stepMs);
@@ -142,7 +126,6 @@ export function nextDueFromRecurrence(
   return next;
 }
 
-
 export function nextRecurrenceOccurrenceAfter(
   recurrence: TaskRecurrence,
   anchor: Date,
@@ -157,7 +140,6 @@ export function nextRecurrenceOccurrenceAfter(
   }
   return null;
 }
-
 
 export function expandRecurrenceInRange(
   recurrence: TaskRecurrence,
@@ -175,10 +157,7 @@ export function expandRecurrenceInRange(
       })()
     : null;
 
-  while (
-    cursor.getTime() <= endMs &&
-    occurrences.length < maxOccurrences
-  ) {
+  while (cursor.getTime() <= endMs && occurrences.length < maxOccurrences) {
     if (untilMs !== null && cursor.getTime() > untilMs) break;
     occurrences.push(new Date(cursor));
     switch (recurrence.rule) {
@@ -201,8 +180,6 @@ export function expandRecurrenceInRange(
           cursor.setTime(cursor.getTime() + stepMs);
           break;
         }
-
-
 
         const nextDayStart = addDays(startOfDay(cursor), 1);
         const steps = Math.ceil(

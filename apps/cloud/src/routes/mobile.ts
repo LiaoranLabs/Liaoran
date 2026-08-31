@@ -1,8 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import {
-  RegisterPushTokenInput,
-  RevokePushTokenInput,
-} from "@liaoran/shared";
+import { RegisterPushTokenInput, RevokePushTokenInput } from "@liaoran/shared";
 import { Hono } from "hono";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {

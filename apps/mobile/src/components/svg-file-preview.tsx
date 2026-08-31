@@ -1,12 +1,7 @@
 import { validateNativeSvgPreviewAst } from "@liaoran/shared/files/svg-preview";
 import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
-import {
-  parse,
-  SvgAst,
-  type JsxAST,
-  type XmlAST,
-} from "react-native-svg";
+import { parse, SvgAst, type JsxAST, type XmlAST } from "react-native-svg";
 
 interface SvgFilePreviewProps {
   accessibilityLabel: string;

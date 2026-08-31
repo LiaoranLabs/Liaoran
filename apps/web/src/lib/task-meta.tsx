@@ -3,10 +3,6 @@ import { useI18n } from "./i18n";
 import { cn } from "./utils";
 import { ENERGY_DISPLAY, PRIORITY_DISPLAY } from "./task-meta-display";
 
-
-
-
-
 export function PriorityChip({
   value,
 }: {

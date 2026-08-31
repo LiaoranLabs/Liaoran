@@ -1,12 +1,8 @@
 import type { TranslationKey } from "../locales/schema.ts";
 import { AGENT_TASK_STATUS_LABEL_KEYS } from "../task-review.ts";
 
-
 export type AgentRunIndicatorStatus =
-  | "pending"
-  | "running"
-  | "discussion"
-  | "awaiting_approval";
+  "pending" | "running" | "discussion" | "awaiting_approval";
 
 export interface AgentRunIndicator {
   status: AgentRunIndicatorStatus;
@@ -47,11 +43,9 @@ const INDICATORS: Record<AgentRunIndicatorStatus, AgentRunIndicator> = {
   },
 };
 
-
 export function agentRunIndicator(status: string): AgentRunIndicator | null {
   return (INDICATORS as Record<string, AgentRunIndicator>)[status] ?? null;
 }
-
 
 export function listAgentRunPill(status: string): AgentRunIndicator | null {
   const indicator = agentRunIndicator(status);

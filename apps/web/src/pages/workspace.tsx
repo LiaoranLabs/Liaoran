@@ -18,10 +18,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import {
-  Tree,
-  type NodeRendererProps,
-} from "react-arborist";
+import { Tree, type NodeRendererProps } from "react-arborist";
 import {
   planUploadLimits,
   UNBOUNDED_UPLOAD_LIMITS,
@@ -39,9 +36,7 @@ import {
 } from "@liaoran/shared/files/workspace-display";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import {
-  FileViewer,
-} from "@/components/projects/project-file-viewer";
+import { FileViewer } from "@/components/projects/project-file-viewer";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import {
   sandboxApiBase,
@@ -102,10 +97,6 @@ import {
   stripTrailingSlash,
 } from "@/lib/workspace-paths";
 
-
-
-
-
 interface ArboristNode {
   id: string;
   name: string;
@@ -116,7 +107,6 @@ interface ArboristNode {
 
   mounted?: boolean;
 }
-
 
 const SBX = "sandbox://";
 
@@ -192,9 +182,6 @@ function preventUploadDragOver(e: React.DragEvent) {
 }
 
 function handleWorkspaceDownload(node: ArboristNode) {
-
-
-
   const a = document.createElement("a");
   a.href = node.id.startsWith(SBX)
     ? sandboxBytesUrlFor(node.id)
@@ -206,7 +193,6 @@ function handleWorkspaceDownload(node: ArboristNode) {
   a.click();
   a.remove();
 }
-
 
 function collectUploadDirs(baseDir: string, files: File[]): Set<string> {
   const dirs = new Set<string>([baseDir]);
@@ -247,8 +233,6 @@ function buildTree(
       ? buildTree(entry.path, entriesByDir, expanded, projectNames)
       : [];
 
-
-
     return {
       id: entry.path,
       name: workspaceEntryDisplayName(dir, entry, projectNames),
@@ -260,21 +244,16 @@ function buildTree(
   });
 }
 
-
-
 export default function WorkspacePage() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-
-
 
   const initialPath = (() => {
     const q = searchParams.get("path");
     return q && q.startsWith("/") ? q : null;
   })();
   const [selectedPath, setSelectedPath] = useState<string | null>(initialPath);
-
 
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     const s = new Set<string>([ROOT]);
@@ -288,9 +267,6 @@ export default function WorkspacePage() {
     }
     return s;
   });
-
-
-
 
   useEffect(() => {
     const q = searchParams.get("path");
@@ -363,10 +339,6 @@ export default function WorkspacePage() {
   const sharedFilterReady =
     sharedOnly && !sharedFilterLoading && !sharedFilterError;
 
-
-
-
-
   const [focusedDir, setFocusedDir] = useState<string | null>(null);
   const uploadDir = useMemo(() => {
     if (sharedOnly) return ROOT;
@@ -379,13 +351,13 @@ export default function WorkspacePage() {
     ? sandboxIdParts(uploadDir).path
     : uploadDir;
 
-
-
   const expandedList = useMemo(
     () =>
       sharedOnly
         ? []
-        : Array.from(expanded).filter((id) => !id.startsWith(SBX)).sort(),
+        : Array.from(expanded)
+            .filter((id) => !id.startsWith(SBX))
+            .sort(),
     [expanded, sharedOnly],
   );
   const sbxDirs = useMemo(
@@ -416,10 +388,6 @@ export default function WorkspacePage() {
   });
   const { entriesById: sbxEntriesByDirId } = useSandboxDirEntries(sbxDirs);
 
-
-
-
-
   const dirQueriesKey = dirQueries.map((q) => q.dataUpdatedAt).join("|");
   const entriesByDir = useMemo(() => {
     const map = new Map<string, WorkspaceFileEntry[]>();
@@ -430,12 +398,8 @@ export default function WorkspacePage() {
     return map;
   }, [expandedList, dirQueriesKey]);
 
-
   const sandboxList = useSandboxList({ poll: false });
   const { data: projects = [] } = useProjects(true);
-
-
-
 
   const projectNames = useMemo(() => projectNameById(projects), [projects]);
   const sharedTreeModel = useMemo(
@@ -448,9 +412,7 @@ export default function WorkspacePage() {
   );
   const selectedPathInView =
     sharedOnly &&
-    (!sharedFilterReady ||
-      !selectedPath ||
-      !sharedPathSet.has(selectedPath))
+    (!sharedFilterReady || !selectedPath || !sharedPathSet.has(selectedPath))
       ? null
       : selectedPath;
   const wsTree = useMemo(
@@ -467,7 +429,6 @@ export default function WorkspacePage() {
           type: "sandboxDisk",
           size: 0,
           mimeType: undefined,
-
 
           mounted: expanded.has(id) || sbxEntriesByDirId.has(id),
           children: expanded.has(id)
@@ -504,10 +465,7 @@ export default function WorkspacePage() {
       t("workspace.newFolder.prompt").replace("{dir}", uploadDirLabel),
     );
     if (!raw) return;
-    const name = raw
-      .trim()
-      .replace(/^\.+/, "")
-      .replace(/[/\\]/g, "_");
+    const name = raw.trim().replace(/^\.+/, "").replace(/[/\\]/g, "_");
     if (!name) return;
     if (uploadDir.startsWith(SBX)) {
       const { key, path: dir } = sandboxIdParts(uploadDir);
@@ -572,8 +530,6 @@ export default function WorkspacePage() {
   function handleUnmount(node: ArboristNode) {
     const { key } = sandboxIdParts(node.id);
 
-
-
     setExpanded((prev) => {
       const next = new Set(prev);
       for (const id of prev) {
@@ -582,8 +538,6 @@ export default function WorkspacePage() {
       return next;
     });
     if (selectedPath?.startsWith(node.id)) setSelectedPath(null);
-
-
 
     if (focusedDir?.startsWith(node.id)) setFocusedDir(null);
     const base = sandboxApiBase({ sandboxKey: key });
@@ -610,7 +564,6 @@ export default function WorkspacePage() {
         onSuccess: () => {
           if (selectedPath === node.id) setSelectedPath(null);
 
-
           if (isDir) {
             setExpanded((prev) => {
               if (!prev.has(node.id)) return prev;
@@ -636,9 +589,7 @@ export default function WorkspacePage() {
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
       uploadDir.startsWith(SBX)
-        ?
-
-          UNBOUNDED_UPLOAD_LIMITS
+        ? UNBOUNDED_UPLOAD_LIMITS
         : billingUsage.data
           ? planUploadLimits(billingUsage.data.quotas)
           : undefined,
@@ -647,14 +598,6 @@ export default function WorkspacePage() {
       toast.error(formatWorkspaceUploadLimitViolation(violation));
       return;
     }
-
-
-
-
-
-
-
-
 
     const notify = (
       kind: "success" | "error",
@@ -666,8 +609,6 @@ export default function WorkspacePage() {
         : showQuotaAwareErrorToast(t, errorBody, message);
     const dirLabel = uploadDirLabel;
     if (uploadDir.startsWith(SBX)) {
-
-
       const { key, path: dir } = sandboxIdParts(uploadDir);
       const base = sandboxApiBase({ sandboxKey: key });
       enqueueUploadBatch({
@@ -701,9 +642,6 @@ export default function WorkspacePage() {
           name: rel,
         };
       }),
-
-
-
 
       invalidateKeys: [
         ...[...collectUploadDirs(uploadDir, files)].map((dir) => [
@@ -835,7 +773,6 @@ export default function WorkspacePage() {
     [search, searchActive, sharedFileItems, sharedOnly],
   );
 
-
   useEffect(() => {
     if (search.length === 0) {
       setSearchActive(false);
@@ -846,15 +783,10 @@ export default function WorkspacePage() {
     return () => clearTimeout(handle);
   }, [search]);
 
-
-
   const sbxSelected =
     selectedPathInView && selectedPathInView.startsWith(SBX)
       ? sandboxIdParts(selectedPathInView)
       : null;
-
-
-
 
   const selectedEntry = (() => {
     if (!selectedPathInView) return null;
@@ -876,7 +808,6 @@ export default function WorkspacePage() {
   const fileShare = useWorkspaceFileShare(
     !sbxSelected && selectedIsFile ? selectedPathInView : null,
   );
-
 
   const previewOversize =
     selectedSize != null && selectedSize > FILE_PREVIEW_MAX_BYTES;
@@ -903,14 +834,9 @@ export default function WorkspacePage() {
     qc.invalidateQueries({ queryKey: workspaceFileSharesKey });
   }
 
-
-
-
   const initialOpenState = useMemo(() => {
     const m: Record<string, boolean> = {};
-    const directories = sharedOnly
-      ? sharedTreeModel.directoryPaths
-      : expanded;
+    const directories = sharedOnly ? sharedTreeModel.directoryPaths : expanded;
     for (const dir of directories) m[dir] = true;
     return m;
   }, [expanded, sharedOnly, sharedTreeModel.directoryPaths]);
@@ -1149,8 +1075,7 @@ export default function WorkspacePage() {
             />
           ) : !sharedOnly && rootLoading ? (
             <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
-              <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-              …
+              <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />…
             </div>
           ) : !sharedOnly && rootError ? (
             <div className="flex flex-1 items-center justify-center text-xs text-destructive">
@@ -1159,9 +1084,7 @@ export default function WorkspacePage() {
           ) : treeData.length === 0 ? (
             <div className="flex flex-1 items-center justify-center px-4 text-center text-xs italic text-muted-foreground/70">
               {t(
-                sharedOnly
-                  ? "workspace.shareFilter.empty"
-                  : "workspace.empty",
+                sharedOnly ? "workspace.shareFilter.empty" : "workspace.empty",
               )}
             </div>
           ) : (
@@ -1193,8 +1116,6 @@ export default function WorkspacePage() {
 
         <main className="min-w-0 flex-1">
           {selectedPathInView && sbxSelected ? (
-
-
             <FileViewer
               path={sbxSelected.path}
               query={sbxFileQuery}
@@ -1301,7 +1222,6 @@ function WorkspaceTree({
         openByDefault={sharedOnly}
         disableMultiSelection
 
-
         onToggle={(id) => {
           onToggleDir(id);
         }}
@@ -1311,7 +1231,6 @@ function WorkspaceTree({
           }
         }}
 
-
         disableDrag={(data) => sharedOnly || data.id.startsWith(SBX)}
         disableEdit={(data) => sharedOnly || data.id.startsWith(SBX)}
         onRename={({ id, name }) => {
@@ -1319,13 +1238,8 @@ function WorkspaceTree({
           if (dest !== id) onMove(id, dest);
         }}
 
-
-
         onMove={({ dragIds, parentId }) => {
           const parent = parentId == null ? "" : stripTrailingSlash(parentId);
-
-
-
 
           void Promise.all(
             dragIds.map((dragId) => {
@@ -1334,7 +1248,6 @@ function WorkspaceTree({
             }),
           );
         }}
-
 
         disableDrop={({ parentNode, dragNodes }) =>
           sharedOnly ||
@@ -1480,9 +1393,7 @@ function WorkspaceRow({
             </RowButton>
             {(!sharedOnly || !isDir) && (
               <RowButton
-                label={
-                  isDir ? t("workspace.deleteDir") : t("workspace.delete")
-                }
+                label={isDir ? t("workspace.deleteDir") : t("workspace.delete")}
                 destructive
                 onClick={() => onDelete(node.data)}
               >
@@ -1528,10 +1439,7 @@ function RowButton({
 function FolderIcon({ open }: { open: boolean }) {
   const Icon = open ? FolderOpen : Folder;
   return (
-    <Icon
-      className="h-3.5 w-3.5 shrink-0 text-folder"
-      aria-hidden="true"
-    />
+    <Icon className="h-3.5 w-3.5 shrink-0 text-folder" aria-hidden="true" />
   );
 }
 
@@ -1550,8 +1458,7 @@ function SearchResults({
   if (query?.isLoading) {
     return (
       <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
-        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-        …
+        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />…
       </div>
     );
   }

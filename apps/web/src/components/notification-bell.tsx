@@ -1,4 +1,12 @@
-import { AlertTriangle, Bell, Check, Loader2, MessageSquare, ShieldAlert, UserCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  Check,
+  Loader2,
+  MessageSquare,
+  ShieldAlert,
+  UserCheck,
+} from "lucide-react";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { useNavigate } from "react-router";
 import {
@@ -17,7 +25,9 @@ import { useUiStore } from "@/stores/ui";
 import { DAY_MS, type Notification } from "@liaoran/shared";
 import type { TranslationKey } from "@/locales/schema";
 
-function groupNotifications(rows: Notification[]): Record<"now" | "today" | "earlier", Notification[]> {
+function groupNotifications(
+  rows: Notification[],
+): Record<"now" | "today" | "earlier", Notification[]> {
   const now: Notification[] = [];
   const today: Notification[] = [];
   const earlier: Notification[] = [];
@@ -30,12 +40,9 @@ function groupNotifications(rows: Notification[]): Record<"now" | "today" | "ear
   return { now, today, earlier };
 }
 
-
 export function NotificationBell() {
   const { t } = useI18n();
   const { data: allRows = [] } = useNotifications();
-
-
 
   const rows = allRows.filter((n) => n.kind !== "agent_run");
   const dismissAll = useDismissAllNotifications();
@@ -73,7 +80,10 @@ export function NotificationBell() {
           />
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 max-h-[420px] overflow-auto p-0">
+      <DropdownMenuContent
+        align="end"
+        className="w-80 max-h-[420px] overflow-auto p-0"
+      >
         <div className="flex items-center justify-between border-b px-3 py-2 text-xs">
           <span className="font-semibold">{t("liaoran.bell.title")}</span>
           {rows.length > 0 && (
@@ -130,7 +140,6 @@ function NotificationRow({
   const iconClass = pickIconClass(notification, payload);
   const title = pickTitle(notification, payload, t);
 
-
   const preview =
     notification.kind === "agent_comment" || notification.kind === "mention"
       ? String(payload.preview ?? "")
@@ -160,9 +169,6 @@ function NotificationRow({
         aria-label="dismiss"
         className="text-muted-foreground hover:text-foreground"
 
-
-
-
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           e.stopPropagation();
@@ -181,7 +187,10 @@ function pickIcon(n: Notification, payload: Record<string, unknown>) {
   return Bell;
 }
 
-function pickIconClass(n: Notification, payload: Record<string, unknown>): string {
+function pickIconClass(
+  n: Notification,
+  payload: Record<string, unknown>,
+): string {
   return "text-muted-foreground";
 }
 

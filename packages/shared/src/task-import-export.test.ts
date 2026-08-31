@@ -21,8 +21,7 @@ function task(overrides: Partial<Task> = {}): Task {
     title: "Daily research",
     status: "next",
     kind: "user",
-    description:
-      "Find an answer.\n<!-- liaoran:automation-mode=private -->",
+    description: "Find an answer.\n<!-- liaoran:automation-mode=private -->",
     priority: "high",
     energyLevel: "medium",
     isFocusedToday: false,
@@ -237,8 +236,7 @@ describe("task import and export", () => {
         error instanceof TaskImportExportError && error.code === "invalid",
     );
     assert.throws(
-      () =>
-        decodeTaskExport("A".repeat(TASK_EXPORT_MAX_BASE64_CHARACTERS + 1)),
+      () => decodeTaskExport("A".repeat(TASK_EXPORT_MAX_BASE64_CHARACTERS + 1)),
       (error) =>
         error instanceof TaskImportExportError && error.code === "too_large",
     );

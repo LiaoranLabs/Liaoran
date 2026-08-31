@@ -24,9 +24,7 @@ import type { LocalDb } from "./types.ts";
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
 
-function createQueuedClient(
-  db: LocalDb,
-) {
+function createQueuedClient(db: LocalDb) {
   const canonicalBatches: CanonicalEntityChange[][] = [];
   const sync: LocalFirstSyncRuntime = {
     status: createSyncStatusStore(),
@@ -115,7 +113,10 @@ test("project status delete is a soft-delete Put that preserves dependents", asy
   assert.equal(row?.status, "delete");
   assert.notEqual(row?.deletedAt, null);
   assert.deepEqual(db.listProjects(), []);
-  assert.equal(db.getEntityRow("sections", [section.id])?.projectId, project.id);
+  assert.equal(
+    db.getEntityRow("sections", [section.id])?.projectId,
+    project.id,
+  );
   assert.equal(db.getEntityRow("tasks", [TASK_ID])?.projectId, project.id);
   assert.equal(canonicalBatches.length, 1);
   assert.deepEqual(
@@ -176,11 +177,17 @@ test("task creation derives complete Task, Label, and TaskLabel facts atomically
 
   const pending = db.getPendingChanges();
   assert.equal(pending.length, 5);
-  assert.deepEqual(
-    pending.map((row) => row.change.entity).sort(),
-    ["labels", "labels", "task_labels", "task_labels", "tasks"],
+  assert.deepEqual(pending.map((row) => row.change.entity).sort(), [
+    "labels",
+    "labels",
+    "task_labels",
+    "task_labels",
+    "tasks",
+  ]);
+  assert.equal(
+    pending.every((row) => row.change.op === "put"),
+    true,
   );
-  assert.equal(pending.every((row) => row.change.op === "put"), true);
   assert.deepEqual(
     task.labels
       ?.map((label) => ({ name: label.name, kind: label.kind }))
@@ -220,7 +227,10 @@ test("ensure label recreates a hidden canonical label as a visible Put", async (
 
   assert.equal(label.name, "hidden");
   assert.equal(db.getEntityRow("labels", ["hidden"])?.deletedAt, null);
-  assert.deepEqual(db.listLabels().map((row) => row.name), ["hidden"]);
+  assert.deepEqual(
+    db.listLabels().map((row) => row.name),
+    ["hidden"],
+  );
   assert.equal(canonicalBatches[0]?.[0]?.op, "put");
   await db.close();
 });
@@ -341,10 +351,7 @@ test("project changes preserve status unless the patch changes it explicitly", a
     status: "inbox",
   });
   assert.equal(explicitInbox.status, "inbox");
-  assert.equal(
-    explicitInbox.projectId,
-    "22222222-2222-4222-8222-222222222222",
-  );
+  assert.equal(explicitInbox.projectId, "22222222-2222-4222-8222-222222222222");
   assert.equal(explicitInbox.sectionId, null);
   await db.close();
 });
@@ -364,8 +371,9 @@ test("concurrent full-row task updates preserve unrelated fields", async () => {
   assert.equal(row?.title, "After");
   assert.equal(row?.description, "Kept");
   assert.equal(
-    db.getPendingChanges().filter((pending) => pending.change.entity === "tasks")
-      .length,
+    db
+      .getPendingChanges()
+      .filter((pending) => pending.change.entity === "tasks").length,
     1,
   );
   await db.close();
@@ -411,7 +419,10 @@ test("concurrent label attaches preserve both links", async () => {
   ]);
 
   assert.deepEqual(
-    db.listTasks()[0]?.labels?.map((label) => label.name).sort(),
+    db
+      .listTasks()[0]
+      ?.labels?.map((label) => label.name)
+      .sort(),
     ["alpha", "beta"],
   );
   await db.close();
@@ -437,7 +448,10 @@ test("soft deletion is a complete Put and blocks ordinary task mutations", async
   );
   await attachLocalLabelToTask(client, TASK_ID, "forbidden");
   assert.equal(db.getEntityRow("task_labels", [TASK_ID, "forbidden"]), null);
-  assert.equal(db.getEntityRow("tasks", [TASK_ID])?.deletedAt, deletedAt.toISOString());
+  assert.equal(
+    db.getEntityRow("tasks", [TASK_ID])?.deletedAt,
+    deletedAt.toISOString(),
+  );
   await db.close();
 });
 
@@ -466,11 +480,16 @@ test("project deletion emits the explicit dependent Delete footprint", async () 
   assert.deepEqual(db.listTasks(), []);
   assert.deepEqual(db.listCommentsForTask(TASK_ID), []);
   const footprint = canonicalBatches[0] ?? [];
-  assert.equal(footprint.every((change) => change.op === "delete"), true);
-  assert.deepEqual(
-    footprint.map((change) => change.entity).sort(),
-    ["comments", "projects", "task_labels", "tasks"],
+  assert.equal(
+    footprint.every((change) => change.op === "delete"),
+    true,
   );
+  assert.deepEqual(footprint.map((change) => change.entity).sort(), [
+    "comments",
+    "projects",
+    "task_labels",
+    "tasks",
+  ]);
   assert.equal(
     footprint.some(
       (change) =>
@@ -496,7 +515,10 @@ test("label rename emits old-key Deletes and new-key complete Puts", async () =>
 
   await renameLocalLabel(client, "old", "new");
 
-  assert.deepEqual(db.listLabels().map((label) => label.name), ["new"]);
+  assert.deepEqual(
+    db.listLabels().map((label) => label.name),
+    ["new"],
+  );
   assert.deepEqual(
     db.listTasks()[0]?.labels?.map((label) => label.name),
     ["new"],
@@ -545,7 +567,11 @@ test("one task update uses the exact cache row without scanning entity tables", 
   await updateLocalTask(client, TASK_ID, { title: "After" });
 
   assert.equal(
-    selectedSql.some((sql) => /\bFROM\s+"?(tasks|projects|sections|labels|task_labels|comments)"?\b/i.test(sql)),
+    selectedSql.some((sql) =>
+      /\bFROM\s+"?(tasks|projects|sections|labels|task_labels|comments)"?\b/i.test(
+        sql,
+      ),
+    ),
     false,
   );
   const change = canonicalBatches[0]?.[0];

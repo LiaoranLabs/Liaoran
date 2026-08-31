@@ -34,9 +34,6 @@ export function FiltersPage() {
   );
   const taskQuery = useTaskQuery(queryInput);
 
-
-
-
   const facetQueryInput = useMemo(
     () => ({
       search: filters.user.search || undefined,
@@ -126,7 +123,9 @@ export function FiltersPage() {
           }}
           onDeleted={(name) => {
             if (renameTarget.kind === "label") {
-              const nextLabels = filters.user.labels.filter((label) => label !== name);
+              const nextLabels = filters.user.labels.filter(
+                (label) => label !== name,
+              );
               if (nextLabels.length !== filters.user.labels.length) {
                 filters.setLabels(nextLabels);
               }

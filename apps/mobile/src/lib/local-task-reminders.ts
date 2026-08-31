@@ -1,4 +1,3 @@
-
 import { useEffect } from "react";
 import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import type { Task } from "@liaoran/shared";
@@ -18,8 +17,6 @@ import {
   isNativeNotificationsAvailable,
   loadNotifications,
 } from "./task-reminder-notifications";
-
-
 
 const MAX_SCHEDULED = 32;
 const RESYNC_DEBOUNCE_MS = 2_000;
@@ -49,19 +46,13 @@ export function desiredLocalReminders(
   for (const task of tasks) {
     const isAutomation = isLiaoranOwned(task.assigneeId, agents);
 
-
-
-
     if (task.recurrence != null && isAutomation) continue;
     for (const request of buildTaskReminderRequests({
       task,
       now,
       isAutomation,
     })) {
-
-
       if (request.dispatchOnly) continue;
-
 
       if (request.triggerAt.getTime() <= now.getTime()) continue;
       out.push({
@@ -90,15 +81,10 @@ async function runSync(
   const notifications = await loadNotifications();
   if (!notifications) return;
 
-
-
   if (await hasActivePushRegistration()) {
     await clearScheduledTaskReminders();
     return;
   }
-
-
-
 
   if (agents === undefined) return;
 
@@ -139,19 +125,11 @@ async function runSync(
     schedules.push(
       notifications.scheduleNotificationAsync({
         content: {
-
-
-
-
           title: entry.title,
           body: dueBody,
 
-
-
           sound: "default",
           data: {
-
-
             type: "task_reminder",
             kind: TASK_REMINDER_KIND,
             taskId: entry.taskId,
@@ -169,10 +147,7 @@ async function runSync(
   await Promise.all(schedules);
 }
 
-
-
 let syncQueue: Promise<void> = Promise.resolve();
-
 
 let latestAgentDirectory: readonly LocalReminderAgent[] | undefined;
 function enqueueReminderOperation(run: () => Promise<void>): Promise<void> {
@@ -185,12 +160,10 @@ export function syncLocalTaskReminders(): Promise<void> {
   return enqueueReminderOperation(() => runSync(latestAgentDirectory));
 }
 
-
 export function clearLocalTaskRemindersForAccountChange(): Promise<void> {
   latestAgentDirectory = undefined;
   return enqueueReminderOperation(clearScheduledTaskReminders);
 }
-
 
 export function useLocalTaskReminderScheduling(
   agents: readonly LocalReminderAgent[] | undefined,

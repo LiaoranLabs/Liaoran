@@ -1,5 +1,3 @@
-
-
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { LabelSchema, type Label } from "@liaoran/shared";
@@ -20,9 +18,16 @@ export type LabelKind = "label" | "context";
 const TASK_LABEL_QUERY_BATCH_SIZE = 50;
 
 const PALETTE = [
-  "#ef4444", "#f97316", "#f59e0b", "#84cc16",
-  "#10b981", "#06b6d4", "#3b82f6", "#8b5cf6",
-  "#ec4899", "#64748b",
+  "#ef4444",
+  "#f97316",
+  "#f59e0b",
+  "#84cc16",
+  "#10b981",
+  "#06b6d4",
+  "#3b82f6",
+  "#8b5cf6",
+  "#ec4899",
+  "#64748b",
 ];
 
 function pickColor(seed: string): string {
@@ -62,7 +67,10 @@ export async function listLabelsForTasks(
     start < uniqueTaskIds.length;
     start += TASK_LABEL_QUERY_BATCH_SIZE
   ) {
-    const batch = uniqueTaskIds.slice(start, start + TASK_LABEL_QUERY_BATCH_SIZE);
+    const batch = uniqueTaskIds.slice(
+      start,
+      start + TASK_LABEL_QUERY_BATCH_SIZE,
+    );
     const rows = await db
       .select({
         taskId: schema.taskLabels.taskId,

@@ -1,4 +1,3 @@
-
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -6,17 +5,10 @@ import type { LanguageModel } from "ai";
 import Cloudflare from "cloudflare";
 import { createWorkersAI } from "workers-ai-provider";
 
-type ProviderSettings = Record<
-  string,
-  { apiKey?: string; baseUrl?: string }
->;
+type ProviderSettings = Record<string, { apiKey?: string; baseUrl?: string }>;
 
 export type ProviderAuth =
-  | "api-key"
-  | "base-url"
-  | "api-key-base-url"
-  | "managed";
-
+  "api-key" | "base-url" | "api-key-base-url" | "managed";
 
 export type ProviderEnv = Pick<
   Env,
@@ -80,7 +72,6 @@ const fetchWithoutAuthorization: typeof fetch = (input, init) => {
   return fetch(input, { ...init, headers });
 };
 
-
 export function normalizeOpenAiCompatibleBaseUrl(value: string): string {
   const normalized = value.trim().replace(/\/+$/, "");
   let url: URL;
@@ -109,17 +100,10 @@ export function normalizeOpenAiCompatibleBaseUrl(value: string): string {
 function openAiCompatibleBaseUrl(settings: ProviderSettings): string {
   const value = settings[OPENAI_COMPATIBLE_PROVIDER]?.baseUrl;
   if (!value) {
-    throw new Error(
-      "openai-compatible requires a Base URL ending in /v1",
-    );
+    throw new Error("openai-compatible requires a Base URL ending in /v1");
   }
   return normalizeOpenAiCompatibleBaseUrl(value);
 }
-
-
-
-
-
 
 interface CfAiModel {
   name: string;
@@ -135,7 +119,6 @@ async function fetchAllWorkersAiModels(
   const cf = new Cloudflare({ apiToken });
   const collected: CfAiModel[] = [];
 
-
   for await (const item of cf.ai.models.list({
     account_id: accountId,
     per_page: 200,
@@ -148,9 +131,6 @@ async function fetchAllWorkersAiModels(
 function isChatCapableModel(m: CfAiModel): boolean {
   const taskName = m.task?.name?.toLowerCase() ?? "";
   if (taskName.includes("text generation")) return true;
-
-
-
 
   const lowerName = m.name.toLowerCase();
   const blocked =
@@ -165,9 +145,6 @@ function isChatCapableModel(m: CfAiModel): boolean {
   if (blocked) return false;
   return !taskName;
 }
-
-
-
 
 const WORKERS_AI_FALLBACK: ProviderModel[] = [
   {
@@ -217,9 +194,6 @@ const providers: ProviderDef[] = [
         "ollama",
         "http://localhost:11434",
       );
-
-
-
 
       return createOpenAI({
         baseURL: `${baseUrl}/v1`,
@@ -281,9 +255,6 @@ const providers: ProviderDef[] = [
         .map((m) => ({ id: m.id, name: m.id }));
     },
     resolveModel: (modelId, settings) => {
-
-
-
       return createOpenAI({ apiKey: storedApiKey(settings, "openai") }).chat(
         modelId,
       );
@@ -324,9 +295,6 @@ const providers: ProviderDef[] = [
     resolveModel: (modelId, settings) => {
       const apiKey = storedApiKey(settings, OPENAI_COMPATIBLE_PROVIDER);
 
-
-
-
       return createOpenAI({
         name: OPENAI_COMPATIBLE_PROVIDER,
         baseURL: openAiCompatibleBaseUrl(settings),
@@ -357,10 +325,6 @@ const providers: ProviderDef[] = [
     resolveModel: (modelId, settings) => {
       return createOpenRouter({
         apiKey: storedApiKey(settings, "openrouter"),
-
-
-
-
       })(modelId, { usage: { include: true } });
     },
   },
@@ -370,9 +334,6 @@ const providers: ProviderDef[] = [
     auth: "managed",
     requiredBindings: ["AI"],
     listModels: async (_settings, env) => {
-
-
-
       if (!env?.CLOUDFLARE_ACCOUNT_ID || !env?.CF_API_TOKEN) {
         return WORKERS_AI_FALLBACK;
       }
@@ -383,10 +344,6 @@ const providers: ProviderDef[] = [
         );
         const models = all.map((m) => ({
           id: m.name,
-
-
-
-
 
           name: m.name.replace(/^@(cf|hf)\//, ""),
         }));
@@ -399,7 +356,6 @@ const providers: ProviderDef[] = [
       if (!env?.AI) {
         throw new Error("workers-ai requires the AI binding");
       }
-
 
       return createWorkersAI({ binding: env.AI }).chat(modelId as any);
     },
@@ -444,17 +400,6 @@ function isConfigured(
   return false;
 }
 
-
-
-
-
-
-
-
-
-
-
-
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 const modelCache = new Map<
   string,
@@ -468,7 +413,6 @@ function modelCacheKey(
   const s = settings[providerName] ?? {};
   return `${providerName}|${s.apiKey ?? ""}|${s.baseUrl ?? ""}`;
 }
-
 
 export function invalidateModelCache(providerName: string): void {
   const prefix = `${providerName}|`;
@@ -494,17 +438,10 @@ export async function listModels(
 
   const raw = await provider.listModels(settings, env);
 
-
-
-
-
-  const models = Array.from(
-    new Map(raw.map((m) => [m.id, m])).values(),
-  );
+  const models = Array.from(new Map(raw.map((m) => [m.id, m])).values());
   modelCache.set(key, { models, expiresAt: now + MODEL_CACHE_TTL_MS });
   return models;
 }
-
 
 interface AiProviderEnvDefault {
   provider: string;
@@ -595,7 +532,6 @@ function requireServerProvider(env: unknown): {
   };
 }
 
-
 export function readAiProviderDefault(
   env: unknown,
 ): { provider: string; model: string } | null {
@@ -610,15 +546,17 @@ export function readAiProviderDefault(
   return { provider: parsed.provider, model: parsed.model };
 }
 
-
 export function applyServerProviderProjection<
-  T extends {
-    botConfig: {
-      provider?: string;
-      model?: string;
-      ollamaBaseUrl?: string;
-    } | null;
-  } | null | undefined,
+  T extends
+    | {
+        botConfig: {
+          provider?: string;
+          model?: string;
+          ollamaBaseUrl?: string;
+        } | null;
+      }
+    | null
+    | undefined,
 >(env: unknown, agent: T): T {
   if (!agent || !agent.botConfig) return agent;
   const cfg = agent.botConfig;
@@ -647,7 +585,6 @@ const PROVIDER_NOT_CONFIGURED_HTTP = {
   },
 } as const;
 
-
 export function requireDispatchBinding(env: unknown):
   | { ok: true; provider: string; model: string }
   | {
@@ -659,7 +596,6 @@ export function requireDispatchBinding(env: unknown):
   if (binding) return { ok: true, ...binding };
   return { ok: false, ...PROVIDER_NOT_CONFIGURED_HTTP };
 }
-
 
 export function serverConfiguredModel(env: Env): LanguageModel {
   const { binding, provider, settings } = requireServerProvider(env);

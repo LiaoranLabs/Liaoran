@@ -1,7 +1,4 @@
-import {
-  createLocalDb,
-  createLocalFirstSyncRuntime,
-} from "@liaoran/shared";
+import { createLocalDb, createLocalFirstSyncRuntime } from "@liaoran/shared";
 
 import { api } from "@/api/client";
 import { clearCachedSession, readCachedSession } from "@/lib/session-cache";
@@ -63,7 +60,9 @@ export async function clearOfflineState(): Promise<void> {
   activeUserId = "anonymous";
 }
 
-export async function resetOfflineCacheForReload(userId: string): Promise<void> {
+export async function resetOfflineCacheForReload(
+  userId: string,
+): Promise<void> {
   offlineRuntime.stop();
   if (activeUserId !== userId) {
     await switchAccountAfterUnload({

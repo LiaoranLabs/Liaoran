@@ -46,9 +46,7 @@ export function useComments(taskId: string | null | undefined) {
   const { data: agents = [] } = useAgents({ includeHumans: true });
   const data = useMemo(
     () =>
-      result.data
-        ? hydrateCommentAuthors(result.data, agents)
-        : result.data,
+      result.data ? hydrateCommentAuthors(result.data, agents) : result.data,
     [agents, result.data],
   );
   return { ...result, data };

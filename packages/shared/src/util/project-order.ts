@@ -1,6 +1,5 @@
 import type { Project } from "../schemas/index";
 
-
 export function compareProjectsByOrder(a: Project, b: Project): number {
   const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
   const bo = b.orderNum ?? Number.POSITIVE_INFINITY;

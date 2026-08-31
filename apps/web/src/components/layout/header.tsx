@@ -23,7 +23,10 @@ export function Header() {
       className="flex h-12 items-center justify-between border-b border-border bg-background px-4"
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
     >
-      <div className="flex items-center gap-3" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+      <div
+        className="flex items-center gap-3"
+        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      >
         <Tooltip>
           <TooltipTrigger
             render={
@@ -34,12 +37,20 @@ export function Header() {
           </TooltipTrigger>
           <TooltipContent>{t("header.toggleSidebar")}</TooltipContent>
         </Tooltip>
-        <Link to="/inbox" className="flex items-center gap-2 transition-opacity hover:opacity-80">
+        <Link
+          to="/inbox"
+          className="flex items-center gap-2 transition-opacity hover:opacity-80"
+        >
           <LogoMark label={t("login.logoAlt")} className="size-6" />
-          <span className="text-sm font-medium tracking-tight text-foreground">{t("brand.displayName")}</span>
+          <span className="text-sm font-medium tracking-tight text-foreground">
+            {t("brand.displayName")}
+          </span>
         </Link>
       </div>
-      <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+      <div
+        className="flex items-center gap-2"
+        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      >
         <SyncStatusIndicator />
         <div className="flex items-center gap-1">
           <LanguageToggle className="rounded-full" />

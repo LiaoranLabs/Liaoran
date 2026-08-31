@@ -15,7 +15,10 @@ import {
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { DiscordBrandIcon, XBrandIcon } from "@/components/community-brand-icons";
+import {
+  DiscordBrandIcon,
+  XBrandIcon,
+} from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -233,7 +236,9 @@ export default function ProfilePage() {
       <Card className="w-full">
         <CardHeader>
           <CardTitle>{t("settings.community")}</CardTitle>
-          <CardDescription>{t("settings.communityDescription")}</CardDescription>
+          <CardDescription>
+            {t("settings.communityDescription")}
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
           <CommunityLinkButton

@@ -29,7 +29,11 @@ function loadSqliteAdapter(database, options = {}) {
     outputText,
     {
       ...(options.globals ?? {}),
-      console: { info: () => undefined, warn: () => undefined, error: () => undefined },
+      console: {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+      },
       module: mod,
       exports: mod.exports,
       require: (request) => {

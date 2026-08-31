@@ -1,7 +1,6 @@
 import { LOCALE_HEADER } from "@liaoran/shared/locales";
 import { useUiStore } from "@/stores/ui";
 
-
 export function requestAccessToken(): Promise<Response> {
   return fetch("/api/auth/access-token", {
     method: "POST",

@@ -1,5 +1,3 @@
-
-
 const RETIREMENT_DONE_KEY = "liaoran-sw-retired";
 
 function hasRetired(): boolean {

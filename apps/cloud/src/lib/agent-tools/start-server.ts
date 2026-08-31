@@ -1,4 +1,3 @@
-
 import { Type, type Static } from "@sinclair/typebox";
 import { tool } from "ai";
 import { toolText, toolErr } from "@liaoran/shared/agent/tool-results";
@@ -19,7 +18,9 @@ const Parameters = Type.Object({
   }),
   cwd: Type.Optional(Type.String()),
   readyTimeoutSeconds: Type.Optional(
-    Type.Number({ description: "How long to wait for the port. Default 30, max 120." }),
+    Type.Number({
+      description: "How long to wait for the port. Default 30, max 120.",
+    }),
   ),
 });
 type Args = Static<typeof Parameters>;
@@ -43,11 +44,17 @@ export function createStartServerTool(deps: ToolDeps) {
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);
       if (port < 1 || port > 65535) {
-        return toolErr("invalid_port", `Invalid port ${args.port} — expected 1-65535.`);
+        return toolErr(
+          "invalid_port",
+          `Invalid port ${args.port} — expected 1-65535.`,
+        );
       }
       const readyTimeoutMs =
         Math.min(
-          Math.max(Math.trunc(args.readyTimeoutSeconds ?? DEFAULT_READY_TIMEOUT_S), 1),
+          Math.max(
+            Math.trunc(args.readyTimeoutSeconds ?? DEFAULT_READY_TIMEOUT_S),
+            1,
+          ),
           MAX_READY_TIMEOUT_S,
         ) * 1000;
 
@@ -58,7 +65,9 @@ export function createStartServerTool(deps: ToolDeps) {
         readyTimeoutMs,
       });
 
-      const logs = result.logsTail ? `\n\nRecent output:\n${result.logsTail}` : "";
+      const logs = result.logsTail
+        ? `\n\nRecent output:\n${result.logsTail}`
+        : "";
       if (result.ready) {
         return toolText(
           `Server started in the background (process ${result.processId}); ` +

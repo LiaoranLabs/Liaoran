@@ -7,10 +7,7 @@ const fake = {
   restoreError: null as Error | null,
   restoreCalls: 0,
   workspaceStats: {} as Record<string, { type: string; size?: number }>,
-  workspaceDirs: {} as Record<
-    string,
-    Array<{ type: string; path: string }>
-  >,
+  workspaceDirs: {} as Record<string, Array<{ type: string; path: string }>>,
   workspaceReadDirCalls: [] as Array<{
     dir: string;
     opts: { limit?: number; offset?: number } | undefined;

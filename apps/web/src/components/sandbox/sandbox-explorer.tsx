@@ -20,13 +20,6 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-
-
-
-
-
-
-
 const ROOT = "/workspace";
 
 interface ExplorerNode {
@@ -93,12 +86,15 @@ export function SandboxExplorer({ target }: { target: SandboxTarget }) {
     [entriesById, expanded],
   );
 
-
-
   const oversize = !!selected && selected.size > FILE_PREVIEW_MAX_BYTES;
   const wantsText =
-    !!selectedPath && !oversize && previewNeedsTextContent(selectedPath, { platform: "web" });
-  const fileQuery = useSandboxFilePreview(base, wantsText ? selectedPath : null);
+    !!selectedPath &&
+    !oversize &&
+    previewNeedsTextContent(selectedPath, { platform: "web" });
+  const fileQuery = useSandboxFilePreview(
+    base,
+    wantsText ? selectedPath : null,
+  );
 
   const initialOpenState = useMemo(() => {
     const m: Record<string, boolean> = {};

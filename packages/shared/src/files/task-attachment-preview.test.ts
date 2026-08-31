@@ -84,10 +84,16 @@ describe("task attachment image previews", () => {
       "/Uploads/fallback.png",
     );
     assert.equal(
-      resolveAttachmentImagePreviewPath({ path: "Uploads/relative.png" }, "web"),
+      resolveAttachmentImagePreviewPath(
+        { path: "Uploads/relative.png" },
+        "web",
+      ),
       null,
     );
-    assert.equal(resolveAttachmentWorkspacePath({ path: "relative.png" }), null);
+    assert.equal(
+      resolveAttachmentWorkspacePath({ path: "relative.png" }),
+      null,
+    );
   });
 
   it("encodes workspace paths for the protected bytes endpoint", () => {

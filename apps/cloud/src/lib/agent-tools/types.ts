@@ -4,7 +4,6 @@ import type { ToolSet } from "ai";
 import type { PostedTaskComment } from "../../services/agent-question-settlement";
 import type { UserDb } from "../user-db";
 
-
 export interface ToolDeps {
   db: UserDb;
   billingEnv: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
@@ -47,7 +46,6 @@ export interface ToolDeps {
 }
 
 export interface SandboxExecDeps {
-
   getExec: () => Promise<{
     execStream(
       cmd: string,
@@ -76,7 +74,6 @@ export interface SandboxExecDeps {
 }
 
 export interface StartServerResult {
-
   processId: string;
 
   status: string;

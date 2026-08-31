@@ -18,9 +18,6 @@ export type ResolvedAuth = {
   accessTokenClaims: AccessTokenClaims;
 };
 
-
-
-
 export async function resolveAuth(
   env: AuthEnv,
   headers: Headers,

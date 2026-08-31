@@ -12,7 +12,6 @@ export interface TestUser {
   db: UserDb;
 }
 
-
 export async function provisionTestUser(name = "Test User"): Promise<TestUser> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);

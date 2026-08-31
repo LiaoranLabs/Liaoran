@@ -3,18 +3,7 @@ import Markdown, { type Components } from "react-markdown";
 import { Linking, Text } from "react-native";
 import remarkGfm from "remark-gfm";
 
-
-
-
-
-
-
 const ALLOWED = ["a", "code", "strong", "em", "del", "span"];
-
-
-
-
-
 
 function inlineSource(content: string): string {
   return content
@@ -25,9 +14,7 @@ function inlineSource(content: string): string {
 
 const components: Components = {
   span: ({ children }) => <Text>{children}</Text>,
-  strong: ({ children }) => (
-    <Text className="font-semibold">{children}</Text>
-  ),
+  strong: ({ children }) => <Text className="font-semibold">{children}</Text>,
   em: ({ children }) => <Text className="italic">{children}</Text>,
   del: ({ children }) => (
     <Text className="line-through opacity-70">{children}</Text>
@@ -44,7 +31,6 @@ const components: Components = {
     <Text
       className="text-info-foreground underline"
       onPress={(event) => {
-
         event.stopPropagation?.();
         if (href && /^(https?:|mailto:)/.test(href)) {
           void Linking.openURL(href);
@@ -55,9 +41,6 @@ const components: Components = {
     </Text>
   ),
 };
-
-
-
 
 export const InlineMarkdown = memo(function InlineMarkdown({
   content,

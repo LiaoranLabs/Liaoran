@@ -4,7 +4,6 @@ import { WorkbenchPage } from "@/components/sandbox/workbench-page";
 import { sandboxDisplayName, useSandboxList } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
 
-
 export default function SandboxDetailPage() {
   const { sandboxKey } = useParams<{ sandboxKey: string }>();
   const { t } = useI18n();

@@ -43,7 +43,6 @@ export function SkillsCard() {
   const directoryInputRef = useRef<HTMLInputElement>(null);
   const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
 
-
   const skillsBlocked = billingUsage.data?.features.skills === false;
   const pickOrUpgrade = (open: () => void) => {
     if (skillsBlocked) {
@@ -140,7 +139,9 @@ export function SkillsCard() {
             <CardTitle className="flex items-center gap-2">
               <Sparkles className="size-5 text-primary" />
               {t("settings.skills")}
-              <Badge variant="secondary">{String(skills.data?.length ?? 0)}</Badge>
+              <Badge variant="secondary">
+                {String(skills.data?.length ?? 0)}
+              </Badge>
             </CardTitle>
             <CardDescription>{t("settings.skillsDescription")}</CardDescription>
           </div>
@@ -154,9 +155,7 @@ export function SkillsCard() {
               title={t("settings.skills.refresh")}
             >
               <RefreshCw
-                className={
-                  skills.isFetching ? "size-4 animate-spin" : "size-4"
-                }
+                className={skills.isFetching ? "size-4 animate-spin" : "size-4"}
               />
               {t("settings.skills.refresh")}
             </Button>
@@ -207,7 +206,9 @@ export function SkillsCard() {
                     {skill.description}
                   </div>
                 </div>
-                <Badge variant="outline">{t("settings.skills.installed")}</Badge>
+                <Badge variant="outline">
+                  {t("settings.skills.installed")}
+                </Badge>
               </div>
               <div className="mt-2 truncate font-mono text-[11px] text-muted-foreground">
                 {skill.path}

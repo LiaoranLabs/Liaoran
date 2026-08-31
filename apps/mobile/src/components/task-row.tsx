@@ -1,8 +1,4 @@
-import type {
-  Task,
-  TaskPriority,
-  TaskStatus,
-} from "@liaoran/shared";
+import type { Task, TaskPriority, TaskStatus } from "@liaoran/shared";
 import {
   formatDueDate,
   isOverdueTask,
@@ -19,8 +15,8 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
 import { router } from "expo-router";
 import {
-
-  Hourglass,  Archive,
+  Hourglass,
+  Archive,
   AtSign,
   Battery,
   BatteryMedium,
@@ -140,9 +136,6 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
-
-
-
 const INLINE_STATUS_PILL_STYLE = inlineTextBadgeStyle(5.5);
 const TITLE_LINE_STYLE = inlineBadgeLineStyle({
   iosPullUp: -8,
@@ -151,18 +144,16 @@ const TITLE_LINE_STYLE = inlineBadgeLineStyle({
 
 const ACTION_PANE_WIDTH = 96;
 
-
 const SWIPE_OPEN_TRAVEL = 1.7 * ACTION_PANE_WIDTH;
-
-
-
-
 
 const swipeGain = Easing.poly(4);
 const SWIPE_EASE_SAMPLES = [0, 0.25, 0.5, 0.75, 0.875, 1];
 
 const mirrorSwipeRange = (side: number[]) => [
-  ...side.slice(1).reverse().map((v) => -v),
+  ...side
+    .slice(1)
+    .reverse()
+    .map((v) => -v),
   ...side,
 ];
 const SWIPE_INPUT_RANGE = mirrorSwipeRange(
@@ -182,7 +173,6 @@ type SwipeActionSide = "left" | "right";
 type SwipeActionRevealMode = "clipped" | "native";
 const TASK_ROW_SWIPE_ACTION_REVEAL_MODE: SwipeActionRevealMode =
   Platform.OS === "web" ? "clipped" : "native";
-
 
 const TASK_ROW_SWIPE_PAN_GESTURE_PROPS = {
   activeOffsetX: TASK_ROW_SWIPE_ACTIVE_OFFSET_X,
@@ -211,9 +201,6 @@ function clearTaskRowSwipeArmedTaskId(taskId: string) {
   setTaskRowSwipeArmedTaskId(null);
 }
 
-
-
-
 function useTaskRowSwipeArmed(taskId: string) {
   return useSyncExternalStore(
     subscribeTaskRowSwipeArmedTask,
@@ -221,12 +208,6 @@ function useTaskRowSwipeArmed(taskId: string) {
     () => taskRowSwipeArmedTaskId === taskId,
   );
 }
-
-
-
-
-
-
 
 interface ActiveSwipeReveal {
   taskId: string;
@@ -265,8 +246,6 @@ function useActiveSwipeReveal() {
   );
 }
 
-
-
 export function TaskSwipeRevealOverlay() {
   const reveal = useActiveSwipeReveal();
   if (!reveal) return null;
@@ -291,10 +270,7 @@ export function TaskSwipeRevealOverlay() {
   );
 }
 
-function dueDateClassName(
-  d: Date | string,
-  closed: boolean,
-): string {
+function dueDateClassName(d: Date | string, closed: boolean): string {
   if (closed) return "text-muted-foreground";
   switch (getDueDateTier(d)) {
     case "overdue":
@@ -322,59 +298,35 @@ function ActionPane({
       pointerEvents="none"
       className={cn(
         "absolute inset-y-0 justify-center",
-        side === "left"
-          ? "left-0 items-start pl-6"
-          : "right-0 items-end pr-6",
+        side === "left" ? "left-0 items-start pl-6" : "right-0 items-end pr-6",
         toneClassName,
       )}
       style={{ width: ACTION_PANE_WIDTH }}
     >
-      <UiIcon
-        as={Icon}
-        className="text-complete-action-foreground"
-        size={22}
-      />
+      <UiIcon as={Icon} className="text-complete-action-foreground" size={22} />
     </View>
   );
 }
 
 function CompleteAction() {
   return (
-    <ActionPane
-      side="left"
-      toneClassName="bg-complete-action"
-      Icon={Check}
-    />
+    <ActionPane side="left" toneClassName="bg-complete-action" Icon={Check} />
   );
 }
 
 function UncompleteAction() {
-  return (
-    <ActionPane
-      side="left"
-      toneClassName="bg-info-solid"
-      Icon={Inbox}
-    />
-  );
+  return <ActionPane side="left" toneClassName="bg-info-solid" Icon={Inbox} />;
 }
 
 function ArchiveAction() {
   return (
-    <ActionPane
-      side="right"
-      toneClassName="bg-warning-solid"
-      Icon={Archive}
-    />
+    <ActionPane side="right" toneClassName="bg-warning-solid" Icon={Archive} />
   );
 }
 
 function DeleteAction() {
   return (
-    <ActionPane
-      side="right"
-      toneClassName="bg-destructive"
-      Icon={Trash2}
-    />
+    <ActionPane side="right" toneClassName="bg-destructive" Icon={Trash2} />
   );
 }
 
@@ -390,11 +342,7 @@ function TaskProjectScopeChip({
       className="max-w-[220px] shrink-0 flex-row items-center overflow-hidden"
       testID="task-row-project-scope-chip"
     >
-      <UiIcon
-        as={Folder}
-        className="mr-1 text-muted-foreground/70"
-        size={13}
-      />
+      <UiIcon as={Folder} className="mr-1 text-muted-foreground/70" size={13} />
       <Text
         className="min-w-0 shrink text-sm text-muted-foreground"
         numberOfLines={1}
@@ -477,8 +425,6 @@ function previewConfirmedSwipeActionReveal(
 ) {
   if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") return;
 
-
-
   const revealTranslation =
     side === "right" ? SWIPE_OPEN_TRAVEL : -SWIPE_OPEN_TRAVEL;
   setRevealTranslation(revealTranslation);
@@ -520,13 +466,9 @@ export function TaskRow({
 }: TaskRowProps) {
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
 
-
-
   const armPulseScale = useRef(new Animated.Value(1)).current;
   const rowExitContentProgress = useRef(new Animated.Value(1)).current;
   const rowExitProgress = useRef(new Animated.Value(1)).current;
-
-
 
   const swipeRevealedRef = useRef(false);
 
@@ -538,10 +480,10 @@ export function TaskRow({
   const swipeRevealSideRef = useRef<SwipeActionSide | null>(null);
   const swipeRevealWidthRef = useRef(0);
 
-
   const rowFrameRef = useRef<View>(null);
-  const [swipeVisualStatus, setSwipeVisualStatus] =
-    useState<TaskStatus | null>(null);
+  const [swipeVisualStatus, setSwipeVisualStatus] = useState<TaskStatus | null>(
+    null,
+  );
   const [confirmingSwipeSide, setConfirmingSwipeSide] =
     useState<SwipeActionSide | null>(null);
   const [swipeRevealSide, setSwipeRevealSide] =
@@ -550,20 +492,16 @@ export function TaskRow({
   const [rowMeasuredHeight, setRowMeasuredHeight] = useState(0);
   const [rowExiting, setRowExiting] = useState(false);
 
-
   const [pressed, setPressed] = useState(false);
   const rawStatus = task.status as TaskStatus;
   const status = swipeVisualStatus ?? rawStatus;
   const swipeArmed = useTaskRowSwipeArmed(task.id);
 
-
   const swipeLeftHandler = rawStatus === "archived" ? onDelete : onArchive;
   const renderSwipeLeft =
     rawStatus === "archived" ? DeleteAction : ArchiveAction;
 
-
-  const swipeRightHandler =
-    rawStatus === "done" ? onUncomplete : onComplete;
+  const swipeRightHandler = rawStatus === "done" ? onUncomplete : onComplete;
   const renderSwipeRight =
     rawStatus === "done" ? UncompleteAction : CompleteAction;
   const swipeActionVisibility = getSwipeActionVisibility({
@@ -630,8 +568,6 @@ export function TaskRow({
     ? listAgentRunPill(activeAgentTask.status)
     : null;
 
-
-
   const hasMeta =
     showDateRepeatChip ||
     contexts.length > 0 ||
@@ -641,7 +577,6 @@ export function TaskRow({
     !!projectScope?.projectScopeLabel ||
     !!assignee ||
     !!agentPill;
-
 
   const clampedSwipeTranslateX = useMemo(
     () =>
@@ -697,9 +632,6 @@ export function TaskRow({
     const wasArmed = swipeArmedRef.current;
     swipeArmedRef.current = next;
     if (next) {
-
-
-
       if (!wasArmed) playArmFeedback();
       setTaskRowSwipeArmedTaskId(task.id);
       return;
@@ -711,8 +643,6 @@ export function TaskRow({
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
 
-
-
     if (swipeRevealedRef.current) return;
     setSwipeArmedState(false);
     setConfirmingSwipeSide(null);
@@ -723,13 +653,14 @@ export function TaskRow({
     const nextSide =
       translationX > 0 ? "right" : translationX < 0 ? "left" : null;
 
-
     const nextWidth =
       nextSide === null
         ? 0
         : Math.round(
             ACTION_PANE_WIDTH *
-              swipeGain(Math.min(1, Math.abs(translationX) / SWIPE_OPEN_TRAVEL)),
+              swipeGain(
+                Math.min(1, Math.abs(translationX) / SWIPE_OPEN_TRAVEL),
+              ),
           );
     if (
       swipeRevealSideRef.current === nextSide &&
@@ -750,7 +681,6 @@ export function TaskRow({
   }
 
   function handleRowPress() {
-
     if (confirmingSwipeSide !== null) {
       closeSwipeReveal();
       return;
@@ -770,7 +700,6 @@ export function TaskRow({
   }
 
   function playArmFeedback() {
-
     playImpact();
     armPulseScale.stopAnimation();
     armPulseScale.setValue(1);
@@ -791,16 +720,11 @@ export function TaskRow({
   }
 
   function handleRowPressIn() {
-
-
-
-
     setPressed(true);
     swipePointerHeldRef.current = true;
   }
 
   function handleRowPressOut() {
-
     setPressed(false);
     if (swipePanTrackingRef.current) return;
     swipePointerHeldRef.current = false;
@@ -827,8 +751,6 @@ export function TaskRow({
     }
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-
-
 
     const side: SwipeActionSide | null =
       translationX >= SWIPE_ACTION_THRESHOLD
@@ -903,20 +825,12 @@ export function TaskRow({
     return side === "right" ? swipeRightHandler : swipeLeftHandler;
   }
 
-
-
-
   function clearSwipeRevealFlags() {
     swipeCommitStartedRef.current = false;
     swipeRevealedRef.current = false;
     setConfirmingSwipeSide(null);
     clearActiveSwipeReveal(task.id);
   }
-
-
-
-
-
 
   function revealSwipeAction(side: SwipeActionSide) {
     const handler = getSwipeHandler(side);
@@ -934,15 +848,10 @@ export function TaskRow({
     setConfirmingSwipeSide(side);
     previewConfirmedSwipeActionReveal(side, setSwipeActionRevealState);
     Animated.timing(swipeTranslateX, {
-
-
       toValue: side === "right" ? SWIPE_OPEN_TRAVEL : -SWIPE_OPEN_TRAVEL,
       duration: SWIPE_SETTLE_MS,
       useNativeDriver: true,
     }).start();
-
-
-
 
     const publishReveal = (rect: ActiveSwipeReveal["rect"]) =>
       setActiveSwipeReveal({
@@ -961,8 +870,6 @@ export function TaskRow({
       });
     });
   }
-
-
 
   function commitSwipeAction(side: SwipeActionSide) {
     const handler = getSwipeHandler(side);
@@ -986,13 +893,6 @@ export function TaskRow({
       completeSwipeAction.commit();
     });
   }
-
-
-
-
-
-
-
 
   function closeSwipeReveal() {
     clearSwipeRevealFlags();
@@ -1043,8 +943,6 @@ export function TaskRow({
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
 
-
-
     if (swipeRevealedRef.current) {
       closeSwipeReveal();
       return;
@@ -1055,11 +953,6 @@ export function TaskRow({
   useEffect(() => {
     disarmSwipeGestures();
   }, [task.id, task.status]);
-
-
-
-
-
 
   const rowContent = useMemo(
     () => (
@@ -1105,11 +998,7 @@ export function TaskRow({
             )}
             {rowDate && (
               <View className="flex-row items-center gap-1">
-                <UiIcon
-                  as={Calendar}
-                  className={rowDateClassName}
-                  size={14}
-                />
+                <UiIcon as={Calendar} className={rowDateClassName} size={14} />
                 <Text className={cn("text-sm", rowDateClassName)}>
                   {formatDueDate(rowDate, { locale })}
                 </Text>
@@ -1151,7 +1040,10 @@ export function TaskRow({
                 <View key={label.name} className="flex-row items-center gap-1">
                   <UiIcon
                     as={Tag}
-                    className={cn("opacity-70", !hex && "text-muted-foreground")}
+                    className={cn(
+                      "opacity-70",
+                      !hex && "text-muted-foreground",
+                    )}
                     color={hex}
                     size={13}
                   />
@@ -1277,10 +1169,6 @@ export function TaskRow({
             {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
             failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
 
-
-
-
-
             touchAction="pan-y"
             onGestureEvent={handleSwipeGesture}
             onHandlerStateChange={handleSwipeStateChange}
@@ -1303,10 +1191,6 @@ export function TaskRow({
                 delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
                 className={cn(
                   "px-4 py-4",
-
-
-
-
 
                   pressed || swipeArmed
                     ? "bg-muted"

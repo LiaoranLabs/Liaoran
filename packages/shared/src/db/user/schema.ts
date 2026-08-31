@@ -9,24 +9,11 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-
-
-
-
-
 const timestamp = (name: string) => text(name);
-
-
-
-
-
 
 const isoNow = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
-const uuid = (name: string) =>
-  text(name).$defaultFn(() => crypto.randomUUID());
-
-
+const uuid = (name: string) => text(name).$defaultFn(() => crypto.randomUUID());
 
 export const projects = sqliteTable("projects", {
   id: uuid("id").primaryKey(),
@@ -34,15 +21,12 @@ export const projects = sqliteTable("projects", {
   description: text("description"),
   backgroundUrl: text("background_url"),
 
-
   pmAgentId: text("pm_agent_id"),
   archivedAt: timestamp("archived_at"),
   status: text("status").notNull().default("active"),
   supportNotes: text("support_notes"),
   isSequential: integer("is_sequential").$type<0 | 1>(),
   isFocused: integer("is_focused").$type<0 | 1>(),
-
-
 
   orderNum: integer("order_num"),
   rev: integer("rev"),
@@ -57,8 +41,6 @@ export const projectWorkspaces = sqliteTable("project_workspaces", {
   id: uuid("id").primaryKey(),
   projectId: text("project_id").notNull(),
   name: text("name").notNull(),
-
-
 
   path: text("path").notNull(),
   isDefault: integer("is_default").notNull().default(0),
@@ -82,8 +64,6 @@ export const projectAgents = sqliteTable(
   ],
 );
 
-
-
 export const sections = sqliteTable("sections", {
   id: uuid("id").primaryKey(),
   projectId: text("project_id").notNull(),
@@ -104,7 +84,6 @@ export const tasks = sqliteTable("tasks", {
   title: text("title").notNull(),
   status: text("status").notNull().default("inbox"),
 
-
   kind: text("kind").notNull().default("user"),
   description: text("description"),
   priority: text("priority"),
@@ -116,7 +95,6 @@ export const tasks = sqliteTable("tasks", {
   reviewAt: timestamp("review_at"),
   completedAt: timestamp("completed_at"),
   recurrence: text("recurrence"),
-
 
   trigger: text("trigger_spec"),
   attachments: text("attachments"),
@@ -143,8 +121,6 @@ export const tasks = sqliteTable("tasks", {
   updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
-
-
 export const labels = sqliteTable("labels", {
   name: text("name").primaryKey(),
   kind: text("kind").notNull().default("label"),
@@ -167,9 +143,6 @@ export const taskLabels = sqliteTable(
   (t) => [primaryKey({ columns: [t.taskId, t.labelName] })],
 );
 
-
-
-
 export const taskMembers = sqliteTable(
   "task_members",
   {
@@ -178,8 +151,6 @@ export const taskMembers = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.taskId, t.userId] })],
 );
-
-
 
 export const comments = sqliteTable("comments", {
   id: uuid("id").primaryKey(),
@@ -191,16 +162,6 @@ export const comments = sqliteTable("comments", {
   createdAt: timestamp("created_at").notNull().default(isoNow),
   updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
-
-
-
-
-
-
-
-
-
-
 
 export const notifications = sqliteTable(
   "notifications",
@@ -244,8 +205,6 @@ export const devicePushTokens = sqliteTable(
   ],
 );
 
-
-
 export const usagePeriods = sqliteTable(
   "usage_periods",
   {
@@ -266,20 +225,14 @@ export const usagePeriods = sqliteTable(
     createdAt: timestamp("created_at").notNull().default(isoNow),
     updatedAt: timestamp("updated_at").notNull().default(isoNow),
   },
-  (t) => [uniqueIndex("usage_periods_period_idx").on(t.periodStart, t.periodEnd)],
+  (t) => [
+    uniqueIndex("usage_periods_period_idx").on(t.periodStart, t.periodEnd),
+  ],
 );
-
-
-
-
-
 
 export const sandboxes = sqliteTable("sandboxes", {
   sandboxKey: text("sandbox_key").primaryKey(),
   projectId: text("project_id").notNull(),
-
-
-
 
   backupJson: text("backup_json"),
   createdAt: timestamp("created_at").notNull(),
@@ -319,14 +272,6 @@ export const agentTasks = sqliteTable("agent_tasks", {
   createdAt: timestamp("created_at").notNull().default(isoNow),
 });
 
-
-
-
-
-
-
-
-
 export const userPreferences = sqliteTable("user_preferences", {
   key: text("key").primaryKey(),
   value: text("value"),
@@ -353,16 +298,6 @@ export const workspaceFileShares = sqliteTable(
       .where(sql`${table.revokedAt} IS NULL`),
   ],
 );
-
-
-
-
-
-
-
-
-
-
 
 export const agents = sqliteTable("agents", {
   id: uuid("id").primaryKey(),

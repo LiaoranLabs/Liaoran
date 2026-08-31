@@ -8,7 +8,10 @@ export function sortFileEntries<T extends SortableFileEntry>(
   return [...entries].sort(compareFileEntries);
 }
 
-function compareFileEntries(a: SortableFileEntry, b: SortableFileEntry): number {
+function compareFileEntries(
+  a: SortableFileEntry,
+  b: SortableFileEntry,
+): number {
   if (a.type === "directory" && b.type !== "directory") return -1;
   if (a.type !== "directory" && b.type === "directory") return 1;
   return a.name.localeCompare(b.name);

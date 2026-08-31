@@ -35,9 +35,7 @@ function emitGateSnapshot(): void {
   for (const listener of gateListeners) {
     try {
       listener(snapshot);
-    } catch {
-
-    }
+    } catch {}
   }
 }
 
@@ -105,9 +103,6 @@ export function pauseApiRequests(): ApiRequestPauseLease {
   return {
     waitForDrain: drainActiveRequests,
     run<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
-
-
-
       if (released || nextPauseId !== id || !pauseLeases.has(id)) {
         return Promise.reject(new ApiRequestsPausedError());
       }

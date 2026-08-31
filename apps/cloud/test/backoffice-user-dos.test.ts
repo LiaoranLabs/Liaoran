@@ -29,7 +29,9 @@ describe("user DO debug tool", () => {
       state.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS debug_probe (id TEXT PRIMARY KEY)",
       );
-      state.storage.sql.exec("INSERT INTO debug_probe (id) VALUES ('a'), ('b')");
+      state.storage.sql.exec(
+        "INSERT INTO debug_probe (id) VALUES ('a'), ('b')",
+      );
     });
 
     const res = await stub.fetch("http://user-data/debug/status");
@@ -75,5 +77,4 @@ describe("user DO debug tool", () => {
       .where(eq(control.user.id, userId));
     expect(refilled?.doId).toBe(expectedDoId);
   });
-
 });

@@ -1,15 +1,10 @@
-
-
-
 export const PROVISION_MARKER = "/workspace/.liaoran-hydrated";
-
 
 export interface SandboxFiles {
   readFile(path: string): Promise<{ content: string }>;
   writeFile(path: string, content: string): Promise<void>;
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>;
 }
-
 
 export function containerExportGuard(containerPath: string): void {
   if (
@@ -22,12 +17,10 @@ export function containerExportGuard(containerPath: string): void {
   }
 }
 
-
 export function assertContainerBrowsePath(path: string): void {
   if (path === "/workspace") return;
   containerExportGuard(path);
 }
-
 
 export async function ensureProvisioned(
   sandbox: SandboxFiles,

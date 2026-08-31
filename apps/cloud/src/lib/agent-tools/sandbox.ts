@@ -1,4 +1,3 @@
-
 import { parseSSEStream, type ExecEvent } from "@cloudflare/sandbox";
 import {
   stripAnsi,
@@ -32,8 +31,6 @@ export function createSandboxTool(deps: ToolDeps) {
   const sandbox = deps.sandbox;
   if (!sandbox) return null;
 
-
-
   if ("blockedReason" in sandbox) {
     return tool({
       description:
@@ -44,10 +41,6 @@ export function createSandboxTool(deps: ToolDeps) {
   }
   const execDeps = sandbox;
 
-
-
-
-
   let execChain: Promise<unknown> = Promise.resolve();
   return tool({
     description:
@@ -57,18 +50,12 @@ export function createSandboxTool(deps: ToolDeps) {
       const run = execChain.then(() => runExec(args));
       execChain = run.catch(() => {});
 
-
       return run.then((r) => toolOk(r));
     },
 
-
-
     toModelOutput: ({ output }: { output: unknown }) => ({
       type: "text" as const,
-      value:
-        typeof output === "string"
-          ? output
-          : JSON.stringify(output),
+      value: typeof output === "string" ? output : JSON.stringify(output),
     }),
   });
 
@@ -94,7 +81,6 @@ export function createSandboxTool(deps: ToolDeps) {
       if (data && now - lastFlush >= BROADCAST_INTERVAL_MS) {
         lastFlush = now;
 
-
         void deps
           .broadcast({
             type: "sandbox.exec.chunk",
@@ -111,9 +97,6 @@ export function createSandboxTool(deps: ToolDeps) {
       MAX_TIMEOUT_MS,
     );
 
-
-
-
     const abort = new AbortController();
     const abortTimer = setTimeout(
       () => abort.abort(),
@@ -125,9 +108,13 @@ export function createSandboxTool(deps: ToolDeps) {
         cwd: args.cwd ?? "/workspace/project",
         timeout: timeoutMs,
       });
-      for await (const event of parseSSEStream<ExecEvent>(stream, abort.signal)) {
+      for await (const event of parseSSEStream<ExecEvent>(
+        stream,
+        abort.signal,
+      )) {
         if (event.type === "stdout") await push("stdout", event.data ?? "");
-        else if (event.type === "stderr") await push("stderr", event.data ?? "");
+        else if (event.type === "stderr")
+          await push("stderr", event.data ?? "");
         else if (event.type === "complete") exitCode = event.exitCode ?? null;
         else if (event.type === "error") error = event.error ?? "unknown error";
       }

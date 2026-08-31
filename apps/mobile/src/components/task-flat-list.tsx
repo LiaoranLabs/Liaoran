@@ -13,10 +13,7 @@ import { FlatList, Platform, View, type ListRenderItem } from "react-native";
 import { isDefaultFilters, matchesAllFilters } from "../lib/task-filters";
 import { useFilters } from "../stores/filter-store";
 import { DraggableTaskList } from "./draggable-task-list";
-import {
-  EMPTY_STATE_LIST_CONTAINER_CLASS,
-  EmptyState,
-} from "./empty-state";
+import { EMPTY_STATE_LIST_CONTAINER_CLASS, EmptyState } from "./empty-state";
 import {
   FilterableListHeader,
   FilterableListSearchRow,
@@ -53,9 +50,6 @@ interface TaskFlatListProps {
 
 const includeEveryTask: IncludeTask = () => true;
 const EMPTY_SECTIONS: never[] = [];
-
-
-
 
 export function TaskFlatList({
   filterKey,
@@ -151,8 +145,6 @@ export function TaskFlatList({
     [agents, includeTask, matchFilters, projectsById, sectionsById],
   );
 
-
-
   const renderTaskRow = useCallback(
     (item: Task, onLongPress?: () => void) => (
       <TaskRow
@@ -172,11 +164,7 @@ export function TaskFlatList({
     [renderTaskRow],
   );
 
-
-
-
-  const canReorder =
-    Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
+  const canReorder = Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 
   if (isLoading) {
     return (
@@ -222,7 +210,10 @@ export function TaskFlatList({
           orderScope={taskOrderScopeForList(filters, showStatusFilter)}
           renderRow={renderTaskRow}
           header={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+            <FilterableListSearchRow
+              filters={filters}
+              onFiltersChange={setFilters}
+            />
           }
           empty={emptyComponent}
           refreshing={listRefresh.refreshing}
@@ -242,7 +233,10 @@ export function TaskFlatList({
           refreshing={listRefresh.refreshing}
           onRefresh={listRefresh.onRefresh}
           ListHeaderComponent={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+            <FilterableListSearchRow
+              filters={filters}
+              onFiltersChange={setFilters}
+            />
           }
           ListEmptyComponent={emptyComponent}
           renderItem={renderTaskItem}

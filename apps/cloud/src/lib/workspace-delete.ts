@@ -5,7 +5,10 @@ type WorkspaceDeleteEntry = {
 
 export interface WorkspaceDeleteTarget {
   readDir(path: string): Promise<WorkspaceDeleteEntry[]>;
-  rm(path: string, opts?: { recursive?: boolean; force?: boolean }): Promise<void>;
+  rm(
+    path: string,
+    opts?: { recursive?: boolean; force?: boolean },
+  ): Promise<void>;
 }
 
 function isSqlitePatternComplexityError(err: unknown): boolean {

@@ -1,4 +1,3 @@
-
 import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import {
   Think,
@@ -31,7 +30,6 @@ import {
 } from "./plan-gated-tools";
 
 export interface SubTaskInput {
-
   brief: string;
   title?: string;
 
@@ -53,29 +51,19 @@ export interface SubTaskInput {
 const SUB_META_KEY = "sub-meta";
 
 export class LiaoranSubAgent extends Think<Env> {
-
-
-
   override workspace = createSwitchableWorkspace(
-
-
     {} as unknown as WorkspaceFsLike,
   ) as unknown as Workspace;
 
-
   override maxSteps = 15;
-
 
   override chatRecovery = false;
 
   private subMeta: SubTaskInput | null = null;
 
-
   private subDb: UserDb | null = null;
 
-
   private turnPlanFeatures: BillingPlanFeatures | null = null;
-
 
   protected override formatAgentToolInput(input: unknown): UIMessage {
     const envelope = input as SubTaskInput;
@@ -87,7 +75,6 @@ export class LiaoranSubAgent extends Think<Env> {
       parts: [{ type: "text", text: envelope.brief }],
     };
   }
-
 
   override getModel(): LanguageModel {
     return serverConfiguredModel(this.env);
@@ -105,46 +92,29 @@ export class LiaoranSubAgent extends Think<Env> {
 
     const userData = getUserDataManager(this.env);
 
-
-
-
-    const [[db, model, parentRow], userStub, planFeatures] = await Promise.all(
-      [
-        getUserDb(meta.userId, userData).then(async (userDb) => {
-
-
-
-          const row = await agentTaskService.getAgentTask(
-            userDb,
-            meta.parentAgentTaskId,
-          );
-          return [userDb, serverConfiguredModel(this.env), row] as const;
-        }),
-        getAgentByName(this.env.UserWorkspace, meta.userId),
-        resolvePlanFeaturesOrNull(
-          this.env.liaoran_control,
-          this.env,
-          meta.userId,
-        ),
-      ],
-    );
+    const [[db, model, parentRow], userStub, planFeatures] = await Promise.all([
+      getUserDb(meta.userId, userData).then(async (userDb) => {
+        const row = await agentTaskService.getAgentTask(
+          userDb,
+          meta.parentAgentTaskId,
+        );
+        return [userDb, serverConfiguredModel(this.env), row] as const;
+      }),
+      getAgentByName(this.env.UserWorkspace, meta.userId),
+      resolvePlanFeaturesOrNull(
+        this.env.liaoran_control,
+        this.env,
+        meta.userId,
+      ),
+    ]);
     this.turnPlanFeatures = planFeatures;
     this.subDb = db;
-
-
-
-
-
 
     if (!parentRow) {
       throw new Error(
         "Sub-agent envelope rejected: parentAgentTaskId not found in the user's DB",
       );
     }
-
-
-
-
 
     await assertCanStartAi(this.env, meta.userId, db);
     const allowedTools = meta.allowedTools.filter((name) =>
@@ -170,20 +140,21 @@ export class LiaoranSubAgent extends Think<Env> {
       requireExplicitTaskId: meta.taskId == null,
       blockedCommentTaskId: meta.blockedCommentTaskId,
 
-
       linkCommentsToRun: false,
       broadcast: (event) =>
         broadcastToUser(this.env.UserData, meta.userId, event),
       braveSearchApiKey:
-        (this.env as { BRAVE_SEARCH_API_KEY?: string })
-          .BRAVE_SEARCH_API_KEY ?? null,
+        (this.env as { BRAVE_SEARCH_API_KEY?: string }).BRAVE_SEARCH_API_KEY ??
+        null,
     };
 
     const system = [
       "You are a sub-agent executing ONE focused subtask delegated by a coordinating agent.",
       "Do exactly what the brief asks using the available tools — no scope beyond it, no questions back (there is no user in this conversation; make reasonable calls and note them).",
       ...(meta.recurringTaskScopeId
-        ? [`Do not act on any recurring task other than ${meta.recurringTaskScopeId}.`]
+        ? [
+            `Do not act on any recurring task other than ${meta.recurringTaskScopeId}.`,
+          ]
         : []),
       "Finish with a concise result the coordinating agent can use verbatim: what you did, ids you touched, anything it must know.",
       ...(meta.responseLanguage
@@ -198,7 +169,6 @@ export class LiaoranSubAgent extends Think<Env> {
     };
   }
 
-
   override beforeToolCall(ctx: ToolCallContext): ToolCallDecision | void {
     const feature = PLAN_GATED_TOOLS[ctx.toolName];
     if (!feature || this.turnPlanFeatures?.[feature]) return;
@@ -208,13 +178,13 @@ export class LiaoranSubAgent extends Think<Env> {
     };
   }
 
-
   override async onStepFinish(ctx: StepContext): Promise<void> {
     const meta =
       this.subMeta ?? (await this.ctx.storage.get<SubTaskInput>(SUB_META_KEY));
     if (!meta) return;
     const db =
-      this.subDb ?? (await getUserDb(meta.userId, getUserDataManager(this.env)));
+      this.subDb ??
+      (await getUserDb(meta.userId, getUserDataManager(this.env)));
     await persistStepUsage(db, meta.parentAgentTaskId, ctx, "LiaoranSubAgent");
   }
 }

@@ -3,20 +3,13 @@ import { UnauthenticatedError, resolveAuth } from "./auth";
 import type { AuthedUser } from "./auth-server";
 import { BackofficeHttpError } from "./backoffice/admin";
 import { getUserDataManager } from "./user-data-manager";
-import {
-  type UserDb,
-  getUserDbByUserDataId,
-} from "./user-db";
-
-
+import { type UserDb, getUserDbByUserDataId } from "./user-db";
 
 export type RouteEnv = Env;
 
 export type RouteCtx<E extends RouteEnv = RouteEnv> = Context<{
   Bindings: E;
 }>;
-
-
 
 async function withResolvedAuth<E extends RouteEnv>(
   c: RouteCtx<E>,
@@ -36,8 +29,6 @@ async function withResolvedAuth<E extends RouteEnv>(
   }
 }
 
-
-
 export async function withAuthedUser<E extends RouteEnv>(
   c: RouteCtx<E>,
   fn: (user: AuthedUser) => Promise<Response>,
@@ -45,16 +36,9 @@ export async function withAuthedUser<E extends RouteEnv>(
   return withResolvedAuth(c, (auth) => fn(auth.user));
 }
 
-
-
-
-
 export async function withAuthedUserDb<E extends RouteEnv>(
   c: RouteCtx<E>,
-  fn: (
-    user: AuthedUser,
-    db: UserDb,
-  ) => Promise<Response>,
+  fn: (user: AuthedUser, db: UserDb) => Promise<Response>,
 ): Promise<Response> {
   return withResolvedAuth(c, async (auth) => {
     const userData = getUserDataManager(c.env);

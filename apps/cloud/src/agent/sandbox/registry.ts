@@ -1,4 +1,3 @@
-
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { sandboxes } from "../../db/user/schema";
 import type { UserDb } from "../../lib/user-db";
@@ -29,7 +28,6 @@ export async function touchSandbox(
     });
 }
 
-
 const lastTouchAt = new Map<string, number>();
 const TOUCH_THROTTLE_MS = 30_000;
 
@@ -44,7 +42,6 @@ export async function touchSandboxThrottled(
   lastTouchAt.set(input.sandboxKey, now);
   await touchSandbox(db, input);
 }
-
 
 export async function deleteBackupObjects(
   env: Pick<Env, "BACKUP_BUCKET">,
@@ -64,7 +61,6 @@ export async function deleteBackupObjects(
   ]);
 }
 
-
 export async function setSandboxBackup(
   db: UserDb,
   sandboxKey: string,
@@ -75,7 +71,6 @@ export async function setSandboxBackup(
     .set({ backupJson })
     .where(eq(sandboxes.sandboxKey, sandboxKey));
 }
-
 
 export async function dropBackup(
   env: Pick<Env, "BACKUP_BUCKET">,
@@ -91,7 +86,6 @@ export async function dropBackup(
 }
 
 export async function listSandboxes(db: UserDb): Promise<SandboxRow[]> {
-
   return (await db
     .select()
     .from(sandboxes)
@@ -122,25 +116,19 @@ export async function listExpiredSandboxes(
   db: UserDb,
   now: Date,
 ): Promise<Array<{ sandboxKey: string }>> {
-
-
-  const idleBefore = new Date(now.getTime() - SANDBOX_IDLE_TTL_MS).toISOString();
+  const idleBefore = new Date(
+    now.getTime() - SANDBOX_IDLE_TTL_MS,
+  ).toISOString();
   const abandonedBefore = new Date(
     now.getTime() - SANDBOX_MAX_IDLE_MS,
   ).toISOString();
-
-
-
 
   return db
     .select({ sandboxKey: sandboxes.sandboxKey })
     .from(sandboxes)
     .where(
       or(
-        and(
-          lt(sandboxes.lastUsedAt, idleBefore),
-          isNull(sandboxes.backupJson),
-        ),
+        and(lt(sandboxes.lastUsedAt, idleBefore), isNull(sandboxes.backupJson)),
         lt(sandboxes.lastUsedAt, abandonedBefore),
       ),
     );

@@ -44,10 +44,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
-import {
-  taskOrderPatch,
-  taskOrderValue,
-} from "@/lib/task-order";
+import { taskOrderPatch, taskOrderValue } from "@/lib/task-order";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
@@ -63,15 +60,12 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-
-
-
 function firstWeekday(locale?: string): number {
   try {
-    const wi = (new Intl.Locale(locale ?? "en") as unknown as {
+    const wi = new Intl.Locale(locale ?? "en") as unknown as {
       weekInfo?: { firstDay?: number };
       getWeekInfo?: () => { firstDay: number };
-    });
+    };
     const info = wi.getWeekInfo?.() ?? wi.weekInfo;
     if (info?.firstDay != null) return info.firstDay;
   } catch {}
@@ -103,7 +97,10 @@ function dayGroupId(iso: string): string {
   return `calendar:day:${iso}`;
 }
 
-function interp(template: string, vars: Record<string, string | number>): string {
+function interp(
+  template: string,
+  vars: Record<string, string | number>,
+): string {
   return template.replace(/\{(\w+)\}/g, (_, k) =>
     k in vars ? String(vars[k]) : `{${k}}`,
   );
@@ -137,9 +134,6 @@ const priorityRank = (p: Task["priority"]): number => {
   }
 };
 
-
-
-
 function baselineSortDayTasks(tasks: Task[]): Task[] {
   return tasks.slice().sort((a, b) => {
     const dp = priorityRank(a.priority) - priorityRank(b.priority);
@@ -156,8 +150,6 @@ function sortDayTasksByManualOrder(tasks: Task[], scope: string): Task[] {
   }));
   return keyed.sort((a, b) => a.key - b.key).map((k) => k.task);
 }
-
-
 
 function keyDayTasks(tasks: Task[], scope: string): Map<string, number> {
   const baseline = baselineSortDayTasks(tasks);
@@ -179,8 +171,8 @@ function orderNumBetweenVisibleNeighbors(
   const before = tasks[index - 1];
   const after = tasks[index + 1];
   return getPositionBetween(
-    before ? keyById.get(before.id) ?? null : null,
-    after ? keyById.get(after.id) ?? null : null,
+    before ? (keyById.get(before.id) ?? null) : null,
+    after ? (keyById.get(after.id) ?? null) : null,
   );
 }
 
@@ -205,8 +197,6 @@ function orderNumForInsertedTaskPosition(
 ): number {
   const taskIndex = tasks.findIndex((item) => item.id === taskId);
   const resolvedIndex = taskIndex === -1 ? tasks.length : taskIndex;
-
-
 
   const tasksWithoutDragged = tasks.filter((item) => item.id !== taskId);
   return orderNumBetweenVisibleNeighbors(
@@ -268,11 +258,7 @@ function buildCrossDayReschedulePatch({
   };
 }
 
-function pushTaskIntoDay(
-  byIso: Map<string, Task[]>,
-  date: Date,
-  task: Task,
-) {
+function pushTaskIntoDay(byIso: Map<string, Task[]>, date: Date, task: Task) {
   const iso = isoForDate(date);
   const bucket = byIso.get(iso);
   if (bucket) bucket.push(task);
@@ -286,7 +272,11 @@ interface AgendaModel {
   someday: Task[];
 }
 
-function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel {
+function buildAgenda(
+  tasks: Task[],
+  now: Date,
+  windowDays: number,
+): AgendaModel {
   const today = startOfDay(now);
   const todayMs = today.getTime();
   const horizonMs = todayMs + windowDays * DAY_MS;
@@ -322,31 +312,20 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
     const due = asDate(task.dueDate);
     if (!due) continue;
 
-
-
-
-
-
-
-
     const occurrences = isTerminalStatus(task.status)
       ? [due]
       : task.recurrence
-      ? expandRecurrenceInRange(
-          task.recurrence,
-          due,
-          horizon,
+        ? expandRecurrenceInRange(
+            task.recurrence,
+            due,
+            horizon,
 
-
-
-
-
-          Math.max(
-            90,
-            Math.ceil((horizonMs - startOfDay(due).getTime()) / DAY_MS) + 2,
-          ),
-        )
-      : [due];
+            Math.max(
+              90,
+              Math.ceil((horizonMs - startOfDay(due).getTime()) / DAY_MS) + 2,
+            ),
+          )
+        : [due];
 
     for (const occurrence of occurrences) {
       const dueDay = startOfDay(occurrence).getTime();
@@ -360,25 +339,14 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
       }
       if (dueDay > horizonMs) continue;
       const iso = isoForDate(occurrence);
-      const instance: Task = isMaster
-        ? task
-        : { ...task, dueDate: occurrence };
+      const instance: Task = isMaster ? task : { ...task, dueDate: occurrence };
       const bucket = byIso.get(iso);
       if (bucket) bucket.push(instance);
       else byIso.set(iso, [instance]);
     }
-
-
-
   }
 
-
-  overdue.sort(
-    (a, b) => +new Date(a.dueDate ?? 0) - +new Date(b.dueDate ?? 0),
-  );
-
-
-
+  overdue.sort((a, b) => +new Date(a.dueDate ?? 0) - +new Date(b.dueDate ?? 0));
 
   const days: DayBucket[] = [];
   const pastIsos = Array.from(byIso.keys())
@@ -408,9 +376,6 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
       ),
     });
   }
-
-
-
 
   someday.sort(
     (a, b) => +new Date(b.createdAt ?? 0) - +new Date(a.createdAt ?? 0),
@@ -461,7 +426,6 @@ function DayDropZone({
 }: DayDropZoneProps) {
   const { t } = useI18n();
 
-
   const { ref: dropRef, isDropTarget } = useDroppable({
     id: group,
     type: "day",
@@ -487,9 +451,6 @@ function DayDropZone({
   const highlighted = (isDropTarget || isHovered) && !dropDisabled;
   const hasTasks = count > 0;
 
-
-
-
   return (
     <section
       ref={captureRefs}
@@ -506,8 +467,8 @@ function DayDropZone({
               isToday
                 ? "text-foreground"
                 : dropDisabled
-                ? "text-warning-foreground"
-                : "text-muted-foreground",
+                  ? "text-warning-foreground"
+                  : "text-muted-foreground",
             )}
           >
             {heading}
@@ -527,7 +488,6 @@ function DayDropZone({
       <div
         className={cn(
           "px-1",
-
 
           !dropDisabled && !hasTasks && "min-h-10",
         )}
@@ -583,8 +543,8 @@ function WeekStrip({
               isSelected
                 ? "bg-accent/60 text-foreground"
                 : isToday
-                ? "text-foreground hover:bg-accent/40"
-                : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+                  ? "text-foreground hover:bg-accent/40"
+                  : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
             )}
           >
             <span className="text-[10px] uppercase tracking-wide">
@@ -621,8 +581,6 @@ function QuickAddRow({
     if (!title) return;
     const task = await createTask.mutateAsync({
       title,
-
-
 
       dueDate: new Date(
         ...(iso.split("-").map((p, i) => (i === 1 ? +p - 1 : +p)) as [
@@ -703,8 +661,6 @@ export default function CalendarPage() {
 
   const [now, setNow] = useState(() => new Date());
 
-
-
   useEffect(() => {
     const id = window.setInterval(() => {
       setNow((prev) =>
@@ -716,17 +672,11 @@ export default function CalendarPage() {
     return () => window.clearInterval(id);
   }, []);
 
-
-
-
-
-
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW_DAYS);
   const agenda = useMemo(
     () => buildAgenda(filters.filtered, now, windowDays),
     [filters.filtered, now, windowDays],
   );
-
 
   const dragGroups = useMemo(() => buildCalendarDragGroups(agenda), [agenda]);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -734,9 +684,6 @@ export default function CalendarPage() {
   const today = startOfDay(now);
   const todayIso = isoForDate(today);
   const tomorrowIso = isoForDate(new Date(today.getTime() + DAY_MS));
-
-
-
 
   const dayRefs = useRef<Map<string, HTMLElement>>(new Map());
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -752,7 +699,6 @@ export default function CalendarPage() {
       dayRefs.current.delete(iso);
     }
   }, []);
-
 
   const scrollToDay = useCallback(
     (iso: string) => {
@@ -771,14 +717,10 @@ export default function CalendarPage() {
     },
     [agenda.days],
   );
-  const scrollToToday = useCallback(() => scrollToDay(todayIso), [
-    scrollToDay,
-    todayIso,
-  ]);
-
-
-
-
+  const scrollToToday = useCallback(
+    () => scrollToDay(todayIso),
+    [scrollToDay, todayIso],
+  );
 
   const localeFirstDay = useMemo(() => firstWeekday(locale), [locale]);
   const [selectedIso, setSelectedIso] = useState(todayIso);
@@ -796,12 +738,7 @@ export default function CalendarPage() {
     (iso: string) => {
       setSelectedIso(iso);
 
-
-
-
-      const [y, m, d] = iso
-        .split("-")
-        .map((p) => Number.parseInt(p, 10));
+      const [y, m, d] = iso.split("-").map((p) => Number.parseInt(p, 10));
       const picked = new Date(y, m - 1, d);
       setWeekStart((prev) => {
         const next = startOfWeek(picked, localeFirstDay);
@@ -813,10 +750,6 @@ export default function CalendarPage() {
   );
 
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
-
-
-
-
 
   useEffect(() => {
     const root = scrollContainerRef.current;
@@ -851,8 +784,6 @@ export default function CalendarPage() {
       {
         root,
 
-
-
         rootMargin: "0px 0px -70% 0px",
         threshold: 0,
       },
@@ -865,10 +796,6 @@ export default function CalendarPage() {
     };
   }, [localeFirstDay]);
 
-
-
-
-
   useEffect(() => {
     const root = scrollContainerRef.current;
     const sentinel = loadMoreRef.current;
@@ -876,10 +803,6 @@ export default function CalendarPage() {
     const io = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
-
-
-
-
 
         io.disconnect();
         setWindowDays((n) => n + WINDOW_STEP_DAYS);
@@ -890,14 +813,7 @@ export default function CalendarPage() {
     return () => io.disconnect();
   }, [windowDays]);
 
-
-
-
-
-
   const [hoveredIso, setHoveredIso] = useState<string | null>(null);
-
-
 
   const [dayPreview, setDayPreview] = useState<DayPreview | null>(null);
   const pendingReorderRef = useRef<{
@@ -913,7 +829,6 @@ export default function CalendarPage() {
         | undefined;
       if (!targetData) return null;
       if (targetData.type === "day" && targetData.iso) return targetData.iso;
-
 
       if (targetData.group === OVERDUE_GROUP) return "overdue";
       if (targetData.type === "task" && targetData.task?.dueDate) {
@@ -934,16 +849,13 @@ export default function CalendarPage() {
       setHoveredIso(iso);
 
       const sd = event.operation.source?.data as
-        | { type?: string; task?: Task }
-        | undefined;
+        { type?: string; task?: Task } | undefined;
       const source = sd?.task;
       if (!source || !iso) {
         setDayPreview(null);
         return;
       }
       if (iso === "overdue") {
-
-
         const moved = move(dragGroups, event) as Record<string, Task[]>;
         setDayPreview({ iso: "overdue", tasks: moved[OVERDUE_GROUP] ?? [] });
         return;
@@ -951,7 +863,6 @@ export default function CalendarPage() {
       const sourceIso = source.dueDate
         ? isoForDate(asDate(source.dueDate)!)
         : null;
-
 
       if (sourceIso !== iso) {
         setDayPreview(null);
@@ -962,8 +873,7 @@ export default function CalendarPage() {
         setDayPreview(null);
         return;
       }
-      const base =
-        dayPreview?.iso === iso ? dayPreview.tasks : bucket.tasks;
+      const base = dayPreview?.iso === iso ? dayPreview.tasks : bucket.tasks;
       const next = move(base, event) as Task[];
       setDayPreview({ iso, tasks: next });
     },
@@ -978,8 +888,7 @@ export default function CalendarPage() {
         return;
       }
       const sourceData = event.operation.source?.data as
-        | { type: string; task?: Task; group?: string }
-        | undefined;
+        { type: string; task?: Task; group?: string } | undefined;
       if (sourceData?.type !== "task" || !sourceData.task) {
         setDayPreview(null);
         return;
@@ -993,8 +902,6 @@ export default function CalendarPage() {
 
       const task = sourceData.task;
       if (targetIso === "overdue") {
-
-
         setDayPreview(null);
         const moved = move(dragGroups, event) as Record<string, Task[]>;
         const dueDate = overdueDropDueDate(moved[OVERDUE_GROUP] ?? [], task.id);
@@ -1018,10 +925,9 @@ export default function CalendarPage() {
         );
         return;
       }
-      const currentIso = task.dueDate ? isoForDate(asDate(task.dueDate)!) : null;
-
-
-
+      const currentIso = task.dueDate
+        ? isoForDate(asDate(task.dueDate)!)
+        : null;
 
       if (currentIso === targetIso) {
         const preview =
@@ -1045,8 +951,6 @@ export default function CalendarPage() {
           return;
         }
 
-
-
         pendingReorderRef.current = {
           taskId: task.id,
           orderScope,
@@ -1059,8 +963,6 @@ export default function CalendarPage() {
         return;
       }
 
-
-
       setDayPreview(null);
       const patch = buildCrossDayReschedulePatch({
         agenda,
@@ -1072,19 +974,22 @@ export default function CalendarPage() {
       });
       const { dueDate } = patch;
       setTaskOverride(task.id, patch);
-      updateTask.mutate({ taskId: task.id, ...patch }, {
-        onSuccess: () => {
-          clearTaskOverride(task.id);
-          const niceDate = formatLocalDate(dueDate);
-          toast.success(
-            interp(t("calendar.reschedule.toast"), { date: niceDate }),
-          );
+      updateTask.mutate(
+        { taskId: task.id, ...patch },
+        {
+          onSuccess: () => {
+            clearTaskOverride(task.id);
+            const niceDate = formatLocalDate(dueDate);
+            toast.success(
+              interp(t("calendar.reschedule.toast"), { date: niceDate }),
+            );
+          },
+          onError: () => {
+            clearTaskOverride(task.id);
+            toast.error(t("calendar.reschedule.error"));
+          },
         },
-        onError: () => {
-          clearTaskOverride(task.id);
-          toast.error(t("calendar.reschedule.error"));
-        },
-      });
+      );
     },
     [
       agenda,
@@ -1098,9 +1003,6 @@ export default function CalendarPage() {
     ],
   );
 
-
-
-
   useEffect(() => {
     const pending = pendingReorderRef.current;
     if (!pending) return;
@@ -1111,14 +1013,10 @@ export default function CalendarPage() {
     }
   }, [tasks]);
 
-
-
   const hasAnything =
     agenda.overdue.length > 0 ||
     agenda.days.some((d) => d.tasks.length > 0) ||
     agenda.someday.length > 0;
-
-
 
   const monthLabel = useMemo(
     () => formatLocalDate(weekStart).slice(0, 7),
@@ -1209,9 +1107,14 @@ export default function CalendarPage() {
         />
       </div>
 
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-6 py-4">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto px-6 py-4"
+      >
         {isLoading ? (
-          <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
+          <div className="text-sm text-muted-foreground">
+            {t("common.loading")}
+          </div>
         ) : !hasAnything ? (
           <div className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 text-center">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -1286,15 +1189,13 @@ export default function CalendarPage() {
                 const isToday = bucket.iso === todayIso;
                 const group = dayGroupId(bucket.iso);
 
-
-
                 const distance = dayDiff(bucket.date, today);
                 const subHeading =
                   isToday || bucket.iso === tomorrowIso
                     ? formatLocalDate(bucket.date)
                     : distance > 0
-                    ? `+${distance}d`
-                    : undefined;
+                      ? `+${distance}d`
+                      : undefined;
                 const dayTasks =
                   dayPreview?.iso === bucket.iso
                     ? dayPreview.tasks

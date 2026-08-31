@@ -1,5 +1,3 @@
-
-
 import { and, eq, isNull, notInArray } from "drizzle-orm";
 import {
   nextDueFromRecurrence,
@@ -37,11 +35,6 @@ export interface CreateTaskParams {
   assigneeId?: string | null;
 }
 
-
-
-
-
-
 type WireTaskRow<R> = Omit<
   R,
   "recurrence" | "attachments" | "orderNums" | "isFocusedToday" | "trigger"
@@ -52,8 +45,6 @@ type WireTaskRow<R> = Omit<
   isFocusedToday: boolean | null;
   trigger: TaskTrigger | null;
 };
-
-
 
 function parseJsonColumn<T>(
   schema: { parse: (value: unknown) => T },
@@ -74,9 +65,6 @@ function parseRecurrenceForWire(raw: unknown): TaskRecurrence | null {
 function parseTriggerForWire(raw: unknown): TaskTrigger | null {
   return parseJsonColumn(TaskTriggerSchema, raw);
 }
-
-
-
 
 function parseAttachmentsForWire(raw: unknown): unknown[] | null {
   if (raw == null) return null;
@@ -99,7 +87,8 @@ function parseOrderNumsForWire(raw: unknown): Record<string, number> | null {
       return null;
     }
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return null;
   const entries = Object.entries(parsed).filter(
     (entry): entry is [string, number] =>
       typeof entry[1] === "number" && Number.isFinite(entry[1]),
@@ -120,10 +109,6 @@ async function mergeStoredOrderNums(
     .limit(1);
   const stored = parseOrderNumsForWire(current?.orderNums) ?? {};
   const merged: Record<string, number> = { ...stored, ...patch };
-
-
-
-
 
   for (const key of supersededOrderScopeKeys(
     Object.keys(stored),
@@ -148,8 +133,6 @@ function toWireTask<
     attachments: parseAttachmentsForWire(row.attachments),
     orderNums: parseOrderNumsForWire(row.orderNums),
 
-
-
     isFocusedToday:
       (row as { isFocusedToday?: unknown }).isFocusedToday == null
         ? null
@@ -166,9 +149,6 @@ function normalizeContextsForStorage(
   contexts: string[] | string | null | undefined,
 ): string[] | null | undefined {
   if (contexts === undefined || contexts === null) return contexts;
-
-
-
 
   let asArray: string[];
   if (typeof contexts === "string") {
@@ -209,7 +189,6 @@ export function isUniqueConstraintError(error: unknown): boolean {
 }
 
 export interface CreateTaskOptions {
-
   actor?: "human" | "agent";
 
   agentTaskId?: string;
@@ -258,8 +237,6 @@ export async function createTask(
     });
   } catch (err) {
     if (isUniqueConstraintError(err)) {
-
-
       const existing = await getTask(db, id);
       if (existing) return existing;
       throw new Error("UNIQUE constraint failed: tasks.id", {
@@ -269,12 +246,10 @@ export async function createTask(
     throw err;
   }
 
-
   const created = await getTask(db, id);
   if (!created) throw new Error(`Task ${id} disappeared after insert`);
   return created;
 }
-
 
 export function agentReviewStamp(
   agentTaskId: string,
@@ -283,14 +258,20 @@ export function agentReviewStamp(
   return { agentLastRunId: agentTaskId, agentLastTouchedAt: touchedAt };
 }
 
-
 export async function stampTaskForAgentReview(
   db: Db,
   taskId: string,
   agentTaskId: string,
   touchedAt: string = new Date().toISOString(),
-): Promise<{ agentLastRunId: string; agentLastTouchedAt: string; updatedAt: string }> {
-  const stamp = { ...agentReviewStamp(agentTaskId, touchedAt), updatedAt: touchedAt };
+): Promise<{
+  agentLastRunId: string;
+  agentLastTouchedAt: string;
+  updatedAt: string;
+}> {
+  const stamp = {
+    ...agentReviewStamp(agentTaskId, touchedAt),
+    updatedAt: touchedAt,
+  };
   await runEntityWrite(db, {
     entity: "tasks",
     statement: db
@@ -338,7 +319,6 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
     conditions.push(eq(schema.tasks.assigneeId, params.assigneeId));
   const where = conditions.length > 1 ? and(...conditions) : conditions[0];
 
-
   const rows = await db
     .select()
     .from(schema.tasks)
@@ -383,7 +363,6 @@ export interface UpdateTaskParams {
 }
 
 export interface UpdateTaskOptions {
-
   actor?: "human" | "agent";
 
   agentTaskId?: string;
@@ -409,12 +388,15 @@ export async function updateTask(
     updatedAt: new Date().toISOString(),
   };
   if (params.title !== undefined) updates.title = params.title;
-  if (params.description !== undefined) updates.description = params.description;
+  if (params.description !== undefined)
+    updates.description = params.description;
   if (params.priority !== undefined) updates.priority = params.priority;
-  if (params.energyLevel !== undefined) updates.energyLevel = params.energyLevel;
+  if (params.energyLevel !== undefined)
+    updates.energyLevel = params.energyLevel;
   if (params.isFocusedToday !== undefined)
     updates.isFocusedToday = params.isFocusedToday ? 1 : 0;
-  if (params.dueDate !== undefined) updates.dueDate = toIsoOrNull(params.dueDate);
+  if (params.dueDate !== undefined)
+    updates.dueDate = toIsoOrNull(params.dueDate);
   if (params.startDate !== undefined)
     updates.startDate = toIsoOrNull(params.startDate);
   if (params.recurrence !== undefined)
@@ -425,8 +407,6 @@ export async function updateTask(
   if (params.checklist !== undefined)
     updates.checklist = toJsonString(params.checklist);
   if (params.projectId !== undefined) updates.projectId = params.projectId;
-
-
 
   if (params.status === "someday") {
     updates.recurrence = null;
@@ -449,8 +429,6 @@ export async function updateTask(
       updates.completedAt = new Date().toISOString();
     }
 
-
-
     if (params.archivedAt === undefined) {
       if (params.status === "archived") {
         updates.archivedAt = new Date().toISOString();
@@ -459,13 +437,6 @@ export async function updateTask(
       }
     }
   }
-
-
-
-
-
-
-
 
   if (
     params.status === "done" &&
@@ -482,50 +453,38 @@ export async function updateTask(
       .limit(1);
     if (current?.recurrence) {
       try {
-        const parsed = TaskRecurrenceSchema.parse(JSON.parse(current.recurrence));
-        const previousDue = current.dueDate
-          ? new Date(current.dueDate)
-          : null;
+        const parsed = TaskRecurrenceSchema.parse(
+          JSON.parse(current.recurrence),
+        );
+        const previousDue = current.dueDate ? new Date(current.dueDate) : null;
         if (
           actor === "agent" &&
           previousDue &&
           previousDue.getTime() > Date.now()
         ) {
-
-
-
-
-
-
-
           updates.status = "next";
           updates.completedAt = null;
           updates.archivedAt = null;
-
         } else {
-          const nextDue = nextDueFromRecurrence(parsed, previousDue, new Date());
+          const nextDue = nextDueFromRecurrence(
+            parsed,
+            previousDue,
+            new Date(),
+          );
           if (nextDue) {
             updates.status = "next";
             updates.dueDate = nextDue.toISOString();
             updates.completedAt = null;
             updates.archivedAt = null;
           }
-
         }
-      } catch {
-
-
-      }
+      } catch {}
     }
   }
   if (params.completedAt !== undefined)
     updates.completedAt = toIsoOrNull(params.completedAt);
   if (params.archivedAt !== undefined)
     updates.archivedAt = toIsoOrNull(params.archivedAt);
-
-
-
-
 
   if (actor === "agent" && options.agentTaskId) {
     Object.assign(
@@ -577,9 +536,7 @@ export async function deleteTask(db: Db, id: string) {
         .where(eq(schema.tasks.id, id))
         .returning(),
     });
-    return row
-      ? { action: "archived" as const, task: toWireTask(row) }
-      : null;
+    return row ? { action: "archived" as const, task: toWireTask(row) } : null;
   }
 
   const [row] = await runEntityWrite(db, {
@@ -590,7 +547,5 @@ export async function deleteTask(db: Db, id: string) {
       .where(eq(schema.tasks.id, id))
       .returning(),
   });
-  return row
-    ? { action: "deleted" as const, task: toWireTask(row) }
-    : null;
+  return row ? { action: "deleted" as const, task: toWireTask(row) } : null;
 }

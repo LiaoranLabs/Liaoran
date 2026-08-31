@@ -13,10 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  formatRecurrenceLabel,
-  type TaskRecurrence,
-} from "@liaoran/shared";
+import { formatRecurrenceLabel, type TaskRecurrence } from "@liaoran/shared";
 import { formatDateFieldValue } from "@liaoran/shared/util/date-display";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
@@ -27,7 +24,6 @@ function toDateValue(value: Date | string | null | undefined): Date | null {
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
-
 
 export interface MetaSelectOption {
   value: string;
@@ -62,15 +58,11 @@ export function MetaSelect({
   const selected = value ?? NONE;
   const noneLabel = t("task.detail.none");
   const labelOf = (opt: MetaSelectOption): string =>
-    opt.labelKey ? t(opt.labelKey) : opt.label ?? String(opt.value);
-
-
+    opt.labelKey ? t(opt.labelKey) : (opt.label ?? String(opt.value));
 
   const renderTrigger = (v: unknown) => {
     const opt =
-      v == null || v === NONE
-        ? undefined
-        : options.find((o) => o.value === v);
+      v == null || v === NONE ? undefined : options.find((o) => o.value === v);
     if (!opt) {
       return (
         <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -123,7 +115,9 @@ export function MetaSelect({
                   {Icon && (
                     <Icon
                       className="size-3.5"
-                      style={opt.iconColor ? { color: opt.iconColor } : undefined}
+                      style={
+                        opt.iconColor ? { color: opt.iconColor } : undefined
+                      }
                     />
                   )}
                   {labelOf(opt)}
@@ -136,7 +130,6 @@ export function MetaSelect({
     </div>
   );
 }
-
 
 export function DateField({
   labelKey,
@@ -161,19 +154,13 @@ export function DateField({
   }, [openSignal]);
   const dateValue = toDateValue(value);
 
-
-
   const [draftDate, setDraftDate] = useState<Date | null>(dateValue);
-  const [draftRecurrence, setDraftRecurrence] =
-    useState<TaskRecurrence | null>(recurrence ?? null);
-
-
-
-
-  const draftDateRef = useRef<Date | null>(dateValue);
-  const draftRecurrenceRef = useRef<TaskRecurrence | null>(
+  const [draftRecurrence, setDraftRecurrence] = useState<TaskRecurrence | null>(
     recurrence ?? null,
   );
+
+  const draftDateRef = useRef<Date | null>(dateValue);
+  const draftRecurrenceRef = useRef<TaskRecurrence | null>(recurrence ?? null);
   const pendingCommitRef = useRef(false);
   const openRef = useRef(false);
   const display = dateValue ? formatDateFieldValue(dateValue, locale) : null;
@@ -209,8 +196,6 @@ export function DateField({
     setOpen(nextOpen);
   }
 
-
-
   useEffect(() => {
     if (open || !pendingCommitRef.current) return;
     pendingCommitRef.current = false;
@@ -220,8 +205,6 @@ export function DateField({
   function handleDraftDateChange(next: Date | null) {
     draftDateRef.current = next;
     if (next === null) draftRecurrenceRef.current = null;
-
-
 
     if (!openRef.current) {
       const changed =

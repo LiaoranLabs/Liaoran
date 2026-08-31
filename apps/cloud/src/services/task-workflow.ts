@@ -1,26 +1,9 @@
-
-
-import {
-  and,
-  desc,
-  eq,
-  inArray,
-  lt,
-  ne,
-  notExists,
-  or,
-} from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, notExists, or } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
 import { updateTask } from "./task";
 
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
-
-
-
-
-
-
 
 export type WorkflowAgentTaskStatus =
   | "pending"
@@ -44,8 +27,6 @@ function isExecutionDerivedBlockerReason(
 function buildExecutionBlockedReason(taskName: string): string {
   return `${EXECUTION_BLOCKER_PREFIX} Blocked by execution task: ${taskName}`;
 }
-
-
 
 type ActiveAgentTaskRow = {
   id: string;
@@ -76,14 +57,6 @@ function fail(
   return { ok: false, reason, message };
 }
 
-
-
-
-
-
-
-
-
 async function supersedeParkedRunsForTask(
   db: Db,
   params: { taskId: string; agentId: string; kind: string },
@@ -98,10 +71,7 @@ async function supersedeParkedRunsForTask(
     .where(
       and(
         eq(schema.agentTasks.taskId, params.taskId),
-        inArray(schema.agentTasks.status, [
-          "discussion",
-          "awaiting_approval",
-        ]),
+        inArray(schema.agentTasks.status, ["discussion", "awaiting_approval"]),
         ne(schema.agentTasks.kind, "chat"),
         or(
           ne(schema.agentTasks.agentId, params.agentId),
@@ -110,7 +80,6 @@ async function supersedeParkedRunsForTask(
       ),
     );
 }
-
 
 export async function rollRecurrenceAfterExecutionRun(
   db: Db,
@@ -131,10 +100,6 @@ export async function rollRecurrenceAfterExecutionRun(
     return null;
   }
   if (!["inbox", "next", "in_progress"].includes(task.status)) return null;
-
-
-
-
 
   return updateTask(db, params.taskId, { status: "done" });
 }
@@ -179,7 +144,6 @@ export async function hasIncompleteSubTasks(
   );
 }
 
-
 async function requireRunnableAgent(
   db: Db,
   agentId: string,
@@ -211,7 +175,6 @@ async function failIfTaskHasActiveTask(
   );
 }
 
-
 async function evaluateQueueGates(
   db: Db,
   params: {
@@ -223,25 +186,12 @@ async function evaluateQueueGates(
   const agentFailure = await requireRunnableAgent(db, params.agentId);
   if (agentFailure) return agentFailure;
 
-  if (
-    params.task.assigneeId !== params.agentId &&
-    !params.triggerCommentId
-  ) {
+  if (params.task.assigneeId !== params.agentId && !params.triggerCommentId) {
     return fail(
       "assignee_mismatch",
       "Task can only queue an agent task for its assigned agent.",
     );
   }
-
-
-
-
-
-
-
-
-
-
 
   const activeFailure = await failIfTaskHasActiveTask(db, params.task.id);
   if (activeFailure) return activeFailure;
@@ -316,10 +266,6 @@ export async function queueAgentTaskForTask(
     parkedContinuationId = parked.id;
   }
 
-
-
-
-
   if (task.assigneeId) {
     await db
       .update(schema.agentTasks)
@@ -339,9 +285,6 @@ export async function queueAgentTaskForTask(
 
   const now = new Date().toISOString();
 
-
-
-
   const pendingReset = {
     status: "pending",
     triggerCommentId: params.triggerCommentId ?? null,
@@ -352,10 +295,6 @@ export async function queueAgentTaskForTask(
   } as const;
 
   if (parkedContinuationId) {
-
-
-
-
     const agentFailure = await requireRunnableAgent(db, params.agentId);
     if (agentFailure) return agentFailure;
 
@@ -408,15 +347,6 @@ export async function queueAgentTaskForTask(
     agentId: params.agentId,
     kind,
   });
-
-
-
-
-
-
-
-
-
 
   const [existing] = await db
     .select({ id: schema.agentTasks.id })
@@ -471,10 +401,6 @@ export async function abortActiveTasksForTask(
 ): Promise<ActiveAgentTaskRow[]> {
   const activeTasks = await listActiveTasksForTask(db, params.taskId);
   if (activeTasks.length === 0) return [];
-
-
-
-
 
   const stopped = params.outcome === "stopped";
   await db

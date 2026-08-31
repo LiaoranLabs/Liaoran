@@ -1,9 +1,6 @@
 import { LIAORAN_PERSONA } from "../agent/display-name.ts";
 import { agentRunAwaitsComment, findActiveAgentRun } from "../task-review.ts";
 
-
-
-
 export interface ComposerWakeAgent {
   id: string;
   botConfig?: {
@@ -22,7 +19,6 @@ export interface ComposerWakeRun {
 }
 
 export interface CommentComposerWake<A extends ComposerWakeAgent> {
-
   commentAgent: A | undefined;
 
   resumeAgentTaskId: string | null;
@@ -31,7 +27,6 @@ export interface CommentComposerWake<A extends ComposerWakeAgent> {
 
   canTrigger: boolean;
 }
-
 
 export function composerWakeRunOptions(
   wake: Pick<
@@ -52,7 +47,9 @@ export function composerWakeRunOptions(
   return {};
 }
 
-export function resolveCommentComposerWake<A extends ComposerWakeAgent>(options: {
+export function resolveCommentComposerWake<
+  A extends ComposerWakeAgent,
+>(options: {
   agents: readonly A[];
   assigneeId: string | null | undefined;
   agentTasks: readonly ComposerWakeRun[];
@@ -68,7 +65,6 @@ export function resolveCommentComposerWake<A extends ComposerWakeAgent>(options:
       options.agents.find(
         (agent) => agent.botConfig?.persona === LIAORAN_PERSONA,
       ));
-
 
   const bound = !!(
     commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model

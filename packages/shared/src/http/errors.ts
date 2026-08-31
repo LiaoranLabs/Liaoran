@@ -15,11 +15,6 @@ export class ApiError extends Error {
   }
 }
 
-
-
-
-
-
 export function extractErrorMessage(body: unknown, status: number): string {
   if (!body || typeof body !== "object") return `HTTP ${status}`;
   const record = body as Record<string, unknown>;
@@ -34,7 +29,7 @@ export function extractErrorMessage(body: unknown, status: number): string {
           const path = Array.isArray(issue.path) ? issue.path.join(".") : "";
           return path
             ? `${path}: ${issue.message ?? ""}`
-            : issue.message ?? "";
+            : (issue.message ?? "");
         })
         .filter(Boolean)
         .join("; ");

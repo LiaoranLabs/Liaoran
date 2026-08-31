@@ -39,8 +39,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
-
-
     void getStoredLocalePreference().then((resolved) => {
       if (cancelled) return;
       setLocaleState(resolved);

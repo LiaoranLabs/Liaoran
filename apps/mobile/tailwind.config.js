@@ -1,4 +1,3 @@
-
 module.exports = {
   content: ["./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   darkMode: "class",
@@ -6,8 +5,6 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-
-
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: {

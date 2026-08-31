@@ -1,10 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Sharing from "expo-sharing";
 import { router } from "expo-router";
-import {
-  isInternalAuthEmail,
-  LIAORAN_COMMUNITY_LINKS,
-} from "@liaoran/shared";
+import { isInternalAuthEmail, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
 import {
   ChevronRight,
@@ -45,7 +42,10 @@ import {
   exportOfflineSqlite,
   resyncOfflineData,
 } from "../../src/offline/runtime";
-import { DiscordBrandIcon, XBrandIcon } from "../../src/components/community-brand-icons";
+import {
+  DiscordBrandIcon,
+  XBrandIcon,
+} from "../../src/components/community-brand-icons";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
@@ -66,7 +66,7 @@ function Row({
 }) {
   return (
     <View className="flex-row items-center px-4 py-3 border-b border-border">
-      <UiIcon as={Icon} className="text-muted-foreground" size={18}  />
+      <UiIcon as={Icon} className="text-muted-foreground" size={18} />
       <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
       <Text className="text-foreground text-base flex-1" numberOfLines={1}>
         {value}
@@ -161,12 +161,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const THEME_LABEL_BY_NAME = new Map(
-  [
-    [SYSTEM_THEME, "System"],
-    ...APP_THEMES.map((theme) => [theme.value, theme.label] as const),
-  ],
-);
+const THEME_LABEL_BY_NAME = new Map([
+  [SYSTEM_THEME, "System"],
+  ...APP_THEMES.map((theme) => [theme.value, theme.label] as const),
+]);
 
 function ThemeSummaryRow() {
   const { t } = useI18n();
@@ -176,7 +174,8 @@ function ThemeSummaryRow() {
         if (!context) return null;
 
         const selectedLabel =
-          THEME_LABEL_BY_NAME.get(context.selectedTheme) ?? context.selectedTheme;
+          THEME_LABEL_BY_NAME.get(context.selectedTheme) ??
+          context.selectedTheme;
 
         return (
           <NavRow
@@ -224,19 +223,12 @@ export default function Settings() {
     retry: false,
   });
 
-
-
-
-
   const { data: tokenIdentity } = useQuery({
     queryKey: ["access-token-identity"],
     queryFn: readAccessTokenIdentity,
     staleTime: Infinity,
   });
   const account = me ?? tokenIdentity ?? null;
-
-
-
 
   useEffect(() => {
     if (meError instanceof ApiError && meError.status === 401) {
@@ -261,8 +253,6 @@ export default function Settings() {
     setIsExporting(true);
     try {
       if (Platform.OS === "web") {
-
-
         const result = await exportOfflineSqlite();
         const anchor = document.createElement("a");
         anchor.href = result.uri;

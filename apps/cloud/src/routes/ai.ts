@@ -1,4 +1,3 @@
-
 import { generateText } from "ai";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
@@ -29,8 +28,6 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
   code: "provider_config_managed",
 } as const;
 
-
-
 aiRouter.get("/providers/:provider/models", (c) =>
   withAuthedUserDb(c, async (_user, _db) => {
     const provider = c.req.param("provider");
@@ -48,9 +45,6 @@ aiRouter.get("/providers/:provider/models", (c) =>
     }
   }),
 );
-
-
-
 
 aiRouter.post("/test-model", (c) =>
   withAuthedUserDb(c, async (user, db) => {
@@ -133,15 +127,15 @@ aiRouter.post("/test-model", (c) =>
       }
       const msg = err instanceof Error ? err.message : String(err);
       if (agentTaskId) {
-        await agentTaskService.failAgentTask(db, agentTaskId, msg).catch(
-          (failErr) => {
+        await agentTaskService
+          .failAgentTask(db, agentTaskId, msg)
+          .catch((failErr) => {
             log.warn("ai", "model test ledger fail mark failed", {
               agentTaskId,
               error:
                 failErr instanceof Error ? failErr.message : String(failErr),
             });
-          },
-        );
+          });
       }
       log.warn("ai", "model test failed", {
         provider: selected.provider,
@@ -152,8 +146,6 @@ aiRouter.post("/test-model", (c) =>
     }
   }),
 );
-
-
 
 aiRouter.get("/mcp-servers", (c) =>
   withAuthedUserDb(c, async (user, _db) => {
@@ -239,8 +231,6 @@ aiRouter.delete("/mcp-servers/:id", (c) =>
     return c.json(await stub.removeUserMcpServer(c.req.param("id")));
   }),
 );
-
-
 
 aiRouter.get("/provider-settings", (c) =>
   withAuthedUserDb(c, async (_user, _db) => {

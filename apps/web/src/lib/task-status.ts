@@ -25,10 +25,9 @@ export const TASK_STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
-
-
 export const TASK_STATUS_CHIP_TONE: Record<TaskStatus, string> = {
-  inbox: "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
+  inbox:
+    "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
   next: "border-status-next-border bg-status-next text-status-next-foreground",
   in_progress:
     "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground",

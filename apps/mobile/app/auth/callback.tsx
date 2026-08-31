@@ -1,16 +1,10 @@
-import {
-  normalizeAuthFailure,
-  type AuthFailureReason,
-} from "@liaoran/shared";
+import { normalizeAuthFailure, type AuthFailureReason } from "@liaoran/shared";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { AuthErrorAlert } from "../../src/auth/auth-error-alert";
 import { completeOAuthCallback } from "../../src/auth/oauth-callback";
-import {
-  buildOAuthLauncherURL,
-  startWebLoginFlow,
-} from "../../src/auth/oauth";
+import { buildOAuthLauncherURL, startWebLoginFlow } from "../../src/auth/oauth";
 import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
 import { APEX_LOGIN_URL } from "../../src/auth/web-login";
 
@@ -53,8 +47,6 @@ export default function AuthCallback() {
     try {
       const result = await startWebLoginFlow("apple");
       if (!result) {
-
-
         return;
       }
       if (result.kind === "success") {

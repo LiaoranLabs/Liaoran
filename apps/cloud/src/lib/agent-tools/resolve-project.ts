@@ -2,7 +2,6 @@ import * as projectService from "../../services/project";
 import * as taskService from "../../services/task";
 import type { ToolDeps } from "./types";
 
-
 export async function resolveToolProjectId(
   deps: ToolDeps,
   args: { projectId?: string; sourceTaskId?: string },

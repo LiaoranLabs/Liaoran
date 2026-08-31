@@ -1,4 +1,3 @@
-
 import { extractErrorMessage } from "@liaoran/shared";
 import { queryClient } from "@/query-client";
 
@@ -62,7 +61,6 @@ let jobs: UploadJob[] = [];
 const queue: QueueEntry[] = [];
 let active = 0;
 
-
 let workspaceUploadActive = false;
 let nextId = 1;
 const listeners = new Set<() => void>();
@@ -82,7 +80,6 @@ function removeJobLater(id: string, ms: number): void {
     emit();
   }, ms);
 }
-
 
 export function subscribeUploads(fn: () => void): () => void {
   listeners.add(fn);
@@ -158,7 +155,10 @@ function settleBatchMember(batch: Batch): void {
       batch.firstErrorBody,
     );
   } else {
-    input.notify("success", input.messages.success(batch.written, batch.skipped));
+    input.notify(
+      "success",
+      input.messages.success(batch.written, batch.skipped),
+    );
   }
 }
 
@@ -187,7 +187,6 @@ function markSettled(job: UploadJob, batch: Batch, skipped: boolean): void {
   removeJobLater(job.id, CLEAR_DONE_MS);
 }
 
-
 function xhrSend(
   job: UploadJob,
   input: {
@@ -204,8 +203,6 @@ function xhrSend(
     xhr.withCredentials = input.withCredentials;
     xhr.setRequestHeader("Content-Type", input.contentType);
 
-
-
     let lastLoaded = 0;
     xhr.upload.onprogress = (e) => {
       if (!e.lengthComputable) return;
@@ -219,9 +216,7 @@ function xhrSend(
       let body: UploadResponse | null = null;
       try {
         body = JSON.parse(xhr.responseText) as UploadResponse;
-      } catch {
-
-      }
+      } catch {}
       resolve({ status: xhr.status, body });
     };
     xhr.send(input.file);
@@ -251,8 +246,6 @@ async function runUpload({ job, item, batch }: QueueEntry): Promise<void> {
   }
   markSettled(job, batch, res.body?.skipped === true);
 }
-
-
 
 window.addEventListener("beforeunload", (e) => {
   if (!hasActiveUploads()) return;

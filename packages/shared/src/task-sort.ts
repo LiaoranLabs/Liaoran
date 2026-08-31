@@ -1,13 +1,7 @@
 import type { TranslationKey } from "./locales/index";
 
 export type TaskSortKey =
-  | "priority"
-  | "due"
-  | "status"
-  | "energy"
-  | "updated"
-  | "created"
-  | "title";
+  "priority" | "due" | "status" | "energy" | "updated" | "created" | "title";
 
 export const TASK_SORT_OPTIONS: Array<{
   key: TaskSortKey;
@@ -21,10 +15,6 @@ export const TASK_SORT_OPTIONS: Array<{
   { key: "created", labelKey: "task.sort.created" },
   { key: "title", labelKey: "task.sort.title" },
 ];
-
-
-
-
 
 type TaskSortFields = {
   id: string;
@@ -81,7 +71,9 @@ function compareRank(
 function compareDue(a: TaskSortFields, b: TaskSortFields): number {
   const aDue = timeValue(a.dueDate);
   const bDue = timeValue(b.dueDate);
-  return (aDue ?? Number.POSITIVE_INFINITY) - (bDue ?? Number.POSITIVE_INFINITY);
+  return (
+    (aDue ?? Number.POSITIVE_INFINITY) - (bDue ?? Number.POSITIVE_INFINITY)
+  );
 }
 
 function compareDescTime(

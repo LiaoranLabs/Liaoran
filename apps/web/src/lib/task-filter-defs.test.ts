@@ -44,28 +44,52 @@ describe("built-in task filter definitions", () => {
     expect(highPriority.match(makeTask({ priority: "urgent" }))).toBe(true);
     expect(highPriority.match(makeTask({ priority: "high" }))).toBe(true);
     expect(highPriority.match(makeTask({ priority: "medium" }))).toBe(false);
-    expect(highPriority.match(makeTask({ priority: "high", status: "done" }))).toBe(false);
-    expect(highPriority.match(makeTask({ priority: "high", status: "archived" }))).toBe(false);
+    expect(
+      highPriority.match(makeTask({ priority: "high", status: "done" })),
+    ).toBe(false);
+    expect(
+      highPriority.match(makeTask({ priority: "high", status: "archived" })),
+    ).toBe(false);
   });
 
   it("matches state-specific filters exactly", () => {
-    expect(FILTERS_BY_KEY["in-progress"].match(makeTask({ status: "in_progress" }))).toBe(true);
-    expect(FILTERS_BY_KEY["in-progress"].match(makeTask({ status: "next" }))).toBe(false);
-    expect(FILTERS_BY_KEY.blocked.match(makeTask({ status: "blocked" }))).toBe(true);
-    expect(FILTERS_BY_KEY.blocked.match(makeTask({ status: "waiting" }))).toBe(false);
+    expect(
+      FILTERS_BY_KEY["in-progress"].match(makeTask({ status: "in_progress" })),
+    ).toBe(true);
+    expect(
+      FILTERS_BY_KEY["in-progress"].match(makeTask({ status: "next" })),
+    ).toBe(false);
+    expect(FILTERS_BY_KEY.blocked.match(makeTask({ status: "blocked" }))).toBe(
+      true,
+    );
+    expect(FILTERS_BY_KEY.blocked.match(makeTask({ status: "waiting" }))).toBe(
+      false,
+    );
   });
 
   it("matches no-date only for open tasks without a due date", () => {
     const noDate = FILTERS_BY_KEY["no-date"];
     expect(noDate.match(makeTask({ dueDate: null }))).toBe(true);
-    expect(noDate.match(makeTask({ dueDate: new Date("2026-05-10T00:00:00Z") }))).toBe(false);
-    expect(noDate.match(makeTask({ status: "done", dueDate: null }))).toBe(false);
-    expect(noDate.match(makeTask({ status: "archived", dueDate: null }))).toBe(false);
+    expect(
+      noDate.match(makeTask({ dueDate: new Date("2026-05-10T00:00:00Z") })),
+    ).toBe(false);
+    expect(noDate.match(makeTask({ status: "done", dueDate: null }))).toBe(
+      false,
+    );
+    expect(noDate.match(makeTask({ status: "archived", dueDate: null }))).toBe(
+      false,
+    );
   });
 
   it("matches to-review only when a Liaoran change is still unreviewed", () => {
-    expect(isAwaitingReviewTask(makeTask({ agentLastRunId: null }))).toBe(false);
-    expect(isAwaitingReviewTask(makeTask({ agentLastRunId: "run-1", agentReviewedAt: null }))).toBe(true);
+    expect(isAwaitingReviewTask(makeTask({ agentLastRunId: null }))).toBe(
+      false,
+    );
+    expect(
+      isAwaitingReviewTask(
+        makeTask({ agentLastRunId: "run-1", agentReviewedAt: null }),
+      ),
+    ).toBe(true);
     expect(
       isAwaitingReviewTask(
         makeTask({

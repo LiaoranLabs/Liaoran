@@ -4,7 +4,6 @@ export const RESPONSE_LANGUAGE_HEADER = LOCALE_HEADER;
 const RESPONSE_LANGUAGE_MARKER =
   /<!--\s*liaoran:response-language=([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\s*-->/i;
 
-
 export function responseLanguageMarker(locale: string): string {
   return `<!-- liaoran:response-language=${locale} -->`;
 }
@@ -57,7 +56,9 @@ export function latestUserTextFromMessages(
     if (!message || typeof message !== "object") continue;
     const obj = message as Record<string, unknown>;
     if (obj.role !== "user") continue;
-    const text = collectText(obj.parts ?? obj.content).join("\n").trim();
+    const text = collectText(obj.parts ?? obj.content)
+      .join("\n")
+      .trim();
     if (text) return text;
   }
   return null;
@@ -69,18 +70,12 @@ export function inferResponseLanguageFromText(
   const value = text?.trim() ?? "";
   if (!value) return "English";
 
-
-
-
   const declaredLocale = RESPONSE_LANGUAGE_MARKER.exec(value)?.[1];
   if (declaredLocale) {
     try {
       const canonical = new Intl.Locale(declaredLocale).toString();
       return normalizeResponseLanguage(canonical) ?? canonical;
-    } catch {
-
-
-    }
+    } catch {}
   }
 
   if (/(?:用|使用|请用|以)(?:简体中文|中文|汉语)/.test(value)) {
@@ -120,7 +115,6 @@ export function resolveResponseLanguage({
     latestUserTextFromMessages(messages) ?? fallbackText,
   );
 }
-
 
 export function shouldUseStoredLanguagePreference({
   preferenceUpdatedAt,

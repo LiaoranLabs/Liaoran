@@ -22,7 +22,7 @@ export function hydrateCommentAuthors<
       id: source.id,
       name,
       avatarUrl: source.avatarUrl ?? null,
-      isBot: source.isBot ?? (source.botConfig != null),
+      isBot: source.isBot ?? source.botConfig != null,
     });
   }
 

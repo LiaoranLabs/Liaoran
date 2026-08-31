@@ -101,11 +101,9 @@ describe("social auth failure helpers", () => {
 
     expect(failure?.redirectTo).toBe("/inbox");
     expect(
-      getSocialAuthErrorCallbackURL(
-        "https://liaoran.com",
-        "apple",
-        { redirectTo: "//evil.example" },
-      ),
+      getSocialAuthErrorCallbackURL("https://liaoran.com", "apple", {
+        redirectTo: "//evil.example",
+      }),
     ).toBe("https://liaoran.com/login?provider=apple&redirectTo=%2Finbox");
   });
 });

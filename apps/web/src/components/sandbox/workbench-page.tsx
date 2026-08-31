@@ -26,7 +26,6 @@ function snapshotSandbox(base: string) {
   }).catch(() => {});
 }
 
-
 export function WorkbenchPage({
   target,
   title,
@@ -44,12 +43,6 @@ export function WorkbenchPage({
   const status = useSandboxStatus(target);
   const stop = useSandboxStop(target);
   const restart = useSandboxRestart(target);
-
-
-
-
-
-
 
   const base = sandboxApiBase(target);
   useEffect(() => {
@@ -115,8 +108,6 @@ export function WorkbenchPage({
             size="sm"
             variant="outline"
             disabled={!s?.exists || stop.isPending}
-
-
 
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })

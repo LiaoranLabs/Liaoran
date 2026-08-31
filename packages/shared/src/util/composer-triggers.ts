@@ -1,4 +1,3 @@
-
 export type ComposerTriggerKind = "mention" | "skill";
 
 export interface ComposerTrigger {
@@ -14,8 +13,6 @@ const TRIGGER_KINDS: Record<string, ComposerTriggerKind> = {
   "/": "skill",
 };
 
-
-
 const MAX_QUERY_LENGTH = 30;
 
 export function detectComposerTrigger(
@@ -28,14 +25,12 @@ export function detectComposerTrigger(
     const kind = TRIGGER_KINDS[char];
     if (!kind) continue;
 
-
     const before = i === 0 ? undefined : text[i - 1];
     if (before !== undefined && !/\s/.test(before)) return null;
     return { kind, start: i, query: text.slice(i + 1, cursor) };
   }
   return null;
 }
-
 
 export function applyComposerTrigger(
   text: string,
@@ -49,7 +44,6 @@ export function applyComposerTrigger(
     cursor: trigger.start + inserted.length,
   };
 }
-
 
 export function filterComposerCandidates<T>(
   candidates: readonly T[],

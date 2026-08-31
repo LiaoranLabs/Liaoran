@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { dueDateTone } from "@/lib/task-due";
 
-
 export function useNextRunCountdown(task: Task, enabled: boolean) {
   const { t, locale } = useI18n();
   const [tick, setTick] = useState(0);

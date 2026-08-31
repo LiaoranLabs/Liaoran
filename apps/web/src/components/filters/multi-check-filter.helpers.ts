@@ -4,7 +4,10 @@ export function toggleSelected<T extends string>(values: T[], value: T): T[] {
     : [...values, value];
 }
 
-export function summarizeSelection(emptyLabel: string, labels: string[]): string {
+export function summarizeSelection(
+  emptyLabel: string,
+  labels: string[],
+): string {
   if (labels.length === 0) return emptyLabel;
   if (labels.length <= 2) return labels.join(", ");
   return `${labels.slice(0, 2).join(", ")} +${labels.length - 2}`;

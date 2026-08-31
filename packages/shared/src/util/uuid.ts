@@ -1,4 +1,3 @@
-
 type GlobalCrypto = typeof globalThis & {
   crypto: {
     randomUUID: () => string;
@@ -13,13 +12,14 @@ export function randomUUID(): string {
   return impl();
 }
 
-
 export function setRandomUUIDImpl(fn: () => string): void {
   impl = fn;
 }
 
-
-export function formatUuidFromBytes(bytes: Uint8Array, version: number): string {
+export function formatUuidFromBytes(
+  bytes: Uint8Array,
+  version: number,
+): string {
   bytes[6] = (bytes[6]! & 0x0f) | (version << 4);
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;
   const hex = Array.from(bytes, (byte) =>

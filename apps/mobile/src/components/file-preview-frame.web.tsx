@@ -50,7 +50,8 @@ export function FilePreviewFrame({
   return (
     <View style={style}>
       {createElement("iframe", {
-        sandbox: html == null ? undefined : (sandbox ?? "allow-scripts allow-popups"),
+        sandbox:
+          html == null ? undefined : (sandbox ?? "allow-scripts allow-popups"),
         src: html == null ? objectUrl : undefined,
         srcDoc: html ?? undefined,
         style: iframeStyle,

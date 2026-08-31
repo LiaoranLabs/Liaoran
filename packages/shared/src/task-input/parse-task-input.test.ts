@@ -90,13 +90,17 @@ describe("parseTaskInput — priority", () => {
   }
 
   it("ignores p5+ and embedded p-digits", () => {
-    expect(parseTaskInput("Foo p9 not-a-priority", { refDate: REF }).priority).toBeNull();
+    expect(
+      parseTaskInput("Foo p9 not-a-priority", { refDate: REF }).priority,
+    ).toBeNull();
     expect(parseTaskInput("pong", { refDate: REF }).priority).toBeNull();
     expect(parseTaskInput("step1 stuff", { refDate: REF }).priority).toBeNull();
   });
 
   it("works at start of input", () => {
-    expect(parseTaskInput("p3 do laundry", { refDate: REF }).priority).toBe("medium");
+    expect(parseTaskInput("p3 do laundry", { refDate: REF }).priority).toBe(
+      "medium",
+    );
   });
 });
 
@@ -116,7 +120,13 @@ describe("parseTaskInput — English dates", () => {
   it("zeros the time when no time was given", () => {
     const out = summary("Plan trip in 3 weeks");
     expect(out.title).toBe("Plan trip in 3 weeks");
-    expectLocalDate(out.due, { year: 2026, month: 6, day: 9, hour: 23, minute: 59 });
+    expectLocalDate(out.due, {
+      year: 2026,
+      month: 6,
+      day: 9,
+      hour: 23,
+      minute: 59,
+    });
   });
 
   it("keeps leading date prepositions in the title", () => {
@@ -208,7 +218,13 @@ describe("parseTaskInput — Chinese", () => {
     expect(out.labelNames).toEqual(["购物"]);
     expect(out.contextNames).toEqual(["超市"]);
     expect(out.priority).toBe("urgent");
-    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 23, minute: 59 });
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 20,
+      hour: 23,
+      minute: 59,
+    });
   });
 
   it("supports Chinese label/context names alongside hash/at", () => {
@@ -289,7 +305,13 @@ describe("parseTaskInput — +project", () => {
     expect(out.projectName).toBe("Work");
     // The project name stays in the title — only the marker is stripped.
     expect(out.title).toBe("Work meeting tomorrow");
-    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 23, minute: 59 });
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 20,
+      hour: 23,
+      minute: 59,
+    });
   });
 
   it("emits a project token whose display is the bare name", () => {
@@ -402,7 +424,13 @@ describe("parseTaskInput — fuzzy project match", () => {
     expect(out.projectName).toBe("Work");
     expect(out.priority).toBe("urgent");
     expect(out.labelNames).toEqual(["release"]);
-    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 23, minute: 59 });
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 20,
+      hour: 23,
+      minute: 59,
+    });
     expect(out.title).toBe("ship the Work doc tomorrow");
   });
 });

@@ -18,7 +18,10 @@ export function normalizeTaskSearchQuery(query: string): string {
   return query.trim().toLowerCase();
 }
 
-function includesQuery(value: string | null | undefined, query: string): boolean {
+function includesQuery(
+  value: string | null | undefined,
+  query: string,
+): boolean {
   return value?.toLowerCase().includes(query) ?? false;
 }
 
@@ -42,9 +45,11 @@ export function taskMatchesSearch(
     : null;
   if (includesQuery(sectionTitle, normalizedQuery)) return true;
 
-  if (contextNamesFromLabels(task.labels).some((context) =>
-    includesQuery(context, normalizedQuery),
-  )) {
+  if (
+    contextNamesFromLabels(task.labels).some((context) =>
+      includesQuery(context, normalizedQuery),
+    )
+  ) {
     return true;
   }
 

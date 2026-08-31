@@ -1,5 +1,3 @@
-
-
 const KEY = "liaoran:session-cache";
 
 export interface CachedSession {
@@ -54,15 +52,11 @@ export function writeCachedSession(session: {
         cachedAt: Date.now(),
       } satisfies CachedSession),
     );
-  } catch {
-
-  }
+  } catch {}
 }
 
 export function clearCachedSession(): void {
   try {
     window.localStorage.removeItem(KEY);
-  } catch {
-
-  }
+  } catch {}
 }

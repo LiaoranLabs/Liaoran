@@ -1,10 +1,5 @@
 import { PlugZap, Plus, RefreshCw, Trash2 } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,10 +21,7 @@ import {
   type McpStateView,
 } from "@/hooks/use-mcp-servers";
 import { useI18n } from "@/lib/i18n";
-import {
-  isMcpOAuthCompleteMessage,
-  openMcpOAuthPopup,
-} from "@/lib/mcp-oauth";
+import { isMcpOAuthCompleteMessage, openMcpOAuthPopup } from "@/lib/mcp-oauth";
 
 type HeaderRow = { id: string; name: string; value: string };
 
@@ -49,10 +41,7 @@ export function McpServersCard() {
   const mcpBlocked = billingUsage.data?.features.mcpAccess === false;
   const popupPollRef = useRef<number | null>(null);
 
-  const toolCounts = useMemo(
-    () => countToolsByServer(mcp.data),
-    [mcp.data],
-  );
+  const toolCounts = useMemo(() => countToolsByServer(mcp.data), [mcp.data]);
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
@@ -99,9 +88,10 @@ export function McpServersCard() {
   }
 
   function startMcpOAuthPopup(authUrl: string, existingPopup?: Window | null) {
-    const popup = existingPopup && !existingPopup.closed
-      ? existingPopup
-      : openMcpOAuthPopup(authUrl);
+    const popup =
+      existingPopup && !existingPopup.closed
+        ? existingPopup
+        : openMcpOAuthPopup(authUrl);
     if (!popup) {
       setError(t("settings.mcp.popupBlocked"));
       return;
@@ -257,7 +247,11 @@ export function McpServersCard() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{server.name}</span>
-                    <Badge variant={server.state === "ready" ? "secondary" : "outline"}>
+                    <Badge
+                      variant={
+                        server.state === "ready" ? "secondary" : "outline"
+                      }
+                    >
                       {server.state}
                     </Badge>
                     <Badge variant="outline">

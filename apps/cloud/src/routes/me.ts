@@ -1,4 +1,3 @@
-
 import { Hono } from "hono";
 import { getAuthedUser } from "../lib/auth";
 import type { RouteEnv } from "../lib/with-auth";
@@ -10,9 +9,6 @@ meRouter.get("/ws", async (c) => {
   if (c.req.header("upgrade") !== "websocket") {
     return c.text("Expected WebSocket upgrade", 426);
   }
-
-
-
 
   let headers = c.req.raw.headers;
   if (!headers.get("authorization")) {

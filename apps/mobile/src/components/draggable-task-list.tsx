@@ -20,13 +20,6 @@ import {
   useTaskReorder,
 } from "./reorderable-task-common";
 
-
-
-
-
-
-
-
 interface HiddenSearchRow {
   ref: Ref<FlatList<Task>>;
   contentOffset: { x: number; y: number } | undefined;

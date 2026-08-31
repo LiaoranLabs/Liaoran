@@ -4,7 +4,6 @@ import type { UserDataManager } from "./user-data-manager";
 
 const USER_SCHEMA_INIT_ID = "0000_init";
 
-
 const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
   id: string;
   up: (sql: SqlStorage) => void;
@@ -48,8 +47,8 @@ function hasTable(sql: SqlStorage, table: string): boolean {
 
 function hasMigration(sql: SqlStorage, id: string): boolean {
   return (
-    [...sql.exec("SELECT 1 FROM _migrations WHERE id = ? LIMIT 1", id)]
-      .length > 0
+    [...sql.exec("SELECT 1 FROM _migrations WHERE id = ? LIMIT 1", id)].length >
+    0
   );
 }
 
@@ -57,10 +56,8 @@ export async function ensureUserDbInitialized(
   userData: UserDataManager,
   userDataId: string,
 ): Promise<void> {
-
   await userData.query(userDataId, "SELECT 1");
 }
-
 
 export function ensureUserSqlInitialized(sql: SqlStorage): void {
   if (!hasTable(sql, "_migrations")) {
@@ -79,8 +76,6 @@ export function ensureUserSqlInitialized(sql: SqlStorage): void {
       Date.now(),
     );
   }
-
-
 
   sql.exec(
     "INSERT INTO sync_meta (key, value) VALUES ('schema_version', ?) " +

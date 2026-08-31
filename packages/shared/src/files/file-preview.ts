@@ -1,4 +1,3 @@
-
 export const IMAGE_EXT_MIME: Readonly<Record<string, string>> = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -24,19 +23,65 @@ export const INLINE_MEDIA_EXT_MIME: Readonly<Record<string, string>> = {
 const COMMON_IMAGE_EXTS = new Set(Object.keys(IMAGE_EXT_MIME));
 
 const TEXT_EXTS = new Set([
-  "txt", "log", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
-  "csv", "tsv", "xml", "rst",
-  "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "go", "rs", "java",
-  "c", "cpp", "h", "hpp", "cs", "swift", "kt",
-  "sh", "bash", "zsh", "fish", "ps1", "bat",
-  "css", "scss", "sass", "less",
-  "sql", "graphql", "proto", "lua", "vim", "el",
-  "dockerfile", "makefile", "gitignore", "env",
-  "beancount", "ledger", "diff", "patch",
+  "txt",
+  "log",
+  "json",
+  "jsonc",
+  "json5",
+  "yaml",
+  "yml",
+  "toml",
+  "ini",
+  "conf",
+  "csv",
+  "tsv",
+  "xml",
+  "rst",
+  "js",
+  "jsx",
+  "ts",
+  "tsx",
+  "mjs",
+  "cjs",
+  "py",
+  "rb",
+  "go",
+  "rs",
+  "java",
+  "c",
+  "cpp",
+  "h",
+  "hpp",
+  "cs",
+  "swift",
+  "kt",
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "ps1",
+  "bat",
+  "css",
+  "scss",
+  "sass",
+  "less",
+  "sql",
+  "graphql",
+  "proto",
+  "lua",
+  "vim",
+  "el",
+  "dockerfile",
+  "makefile",
+  "gitignore",
+  "env",
+  "beancount",
+  "ledger",
+  "diff",
+  "patch",
 ]);
 
 const MARKDOWN_EXTS = new Set(["md", "markdown", "mdx"]);
-
 
 const VIDEO_EXTS = new Set(["mp4", "mov", "webm", "m4v"]);
 
@@ -51,9 +96,6 @@ export type FilePreviewKind =
   | "unsupported";
 
 export type FilePreviewPlatform = "mobile" | "web";
-
-
-
 
 export interface FilePreviewOptions {
   platform: FilePreviewPlatform;
@@ -83,7 +125,6 @@ export function isLikelyTextPreview(
   return ext.length > 0 && TEXT_EXTS.has(ext);
 }
 
-
 export function normalizeMediaType(
   mimeType: string | null | undefined,
 ): string {
@@ -98,9 +139,7 @@ export function classifyFilePreview(
   const ext = filePreviewExt(path);
   const mediaType = normalizeMediaType(mimeType);
 
-
-  const svgKind: FilePreviewKind =
-    options.platform === "web" ? "image" : "svg";
+  const svgKind: FilePreviewKind = options.platform === "web" ? "image" : "svg";
   if (mediaType === "image/svg+xml") return svgKind;
   if (mediaType.startsWith("image/")) return "image";
   if (mediaType.startsWith("video/")) return "video";
@@ -116,9 +155,7 @@ export function classifyFilePreview(
   return "unsupported";
 }
 
-
 export const FILE_PREVIEW_MAX_BYTES = 5 * 1024 * 1024;
-
 
 export function previewNeedsTextContent(
   path: string,
@@ -127,7 +164,6 @@ export function previewNeedsTextContent(
   const kind = classifyFilePreview(path, undefined, options);
   return kind !== "image" && kind !== "pdf" && kind !== "video";
 }
-
 
 export function looksLikeTextContent(content: string): boolean {
   if (content.length === 0) return true;

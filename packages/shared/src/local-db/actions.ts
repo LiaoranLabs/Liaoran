@@ -23,14 +23,8 @@ import {
   type TaskLabelSyncRow,
   type TaskSyncRow,
 } from "../sync/oplog.ts";
-import type {
-  SyncEntityName,
-  SyncEntityRow,
-} from "../sync/entity-schema.ts";
-import {
-  normalizeContextName,
-  orphanLinkedLabel,
-} from "../util/label-kind.ts";
+import type { SyncEntityName, SyncEntityRow } from "../sync/entity-schema.ts";
+import { normalizeContextName, orphanLinkedLabel } from "../util/label-kind.ts";
 import { newTaskFirstOrderNums } from "../task-order.ts";
 import { buildOptimisticTask } from "../util/build-optimistic-task.ts";
 import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
@@ -66,8 +60,8 @@ async function serializeMutation<T>(
   client: LocalFirstClient,
   run: () => Promise<T>,
 ): Promise<T> {
-  const previous = mutationTails.get(client)?.catch(() => undefined) ??
-    Promise.resolve();
+  const previous =
+    mutationTails.get(client)?.catch(() => undefined) ?? Promise.resolve();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -111,9 +105,7 @@ async function enqueue(
   if (changes.length === 0) return;
   await client.sync.enqueueChanges(
     [...changes].sort((left, right) =>
-      entitySyncKeyOfChange(left).localeCompare(
-        entitySyncKeyOfChange(right),
-      ),
+      entitySyncKeyOfChange(left).localeCompare(entitySyncKeyOfChange(right)),
     ),
   );
 }
@@ -331,21 +323,26 @@ function mergeProjectRow(
     patch.archived !== undefined &&
     (patch.status !== undefined || patch.archivedAt !== undefined)
   ) {
-    throw new Error("Project archived cannot be combined with status or archivedAt");
+    throw new Error(
+      "Project archived cannot be combined with status or archivedAt",
+    );
   }
   const next = { ...current, updatedAt: now };
   if (patch.name !== undefined) next.name = patch.name;
-  if (patch.description !== undefined) next.description = patch.description ?? null;
+  if (patch.description !== undefined)
+    next.description = patch.description ?? null;
   if (patch.backgroundUrl !== undefined) {
     next.backgroundUrl = patch.backgroundUrl ?? null;
   }
   if (patch.pmAgentId !== undefined) next.pmAgentId = patch.pmAgentId ?? null;
   if (patch.status !== undefined) next.status = patch.status;
-  if (patch.supportNotes !== undefined) next.supportNotes = patch.supportNotes ?? null;
+  if (patch.supportNotes !== undefined)
+    next.supportNotes = patch.supportNotes ?? null;
   if (patch.isSequential !== undefined) {
     next.isSequential = flagValue(patch.isSequential);
   }
-  if (patch.isFocused !== undefined) next.isFocused = flagValue(patch.isFocused);
+  if (patch.isFocused !== undefined)
+    next.isFocused = flagValue(patch.isFocused);
   if (patch.orderNum !== undefined) next.orderNum = patch.orderNum ?? null;
   if (patch.archivedAt !== undefined) {
     next.archivedAt = dateValue(patch.archivedAt);
@@ -397,7 +394,8 @@ function mergeSectionRow(
   const next = { ...current, updatedAt: now };
   if (patch.projectId !== undefined) next.projectId = patch.projectId;
   if (patch.title !== undefined) next.title = patch.title;
-  if (patch.description !== undefined) next.description = patch.description ?? null;
+  if (patch.description !== undefined)
+    next.description = patch.description ?? null;
   if (patch.orderNum !== undefined) next.orderNum = patch.orderNum ?? null;
   if (patch.isCollapsed !== undefined) {
     next.isCollapsed = flagValue(patch.isCollapsed);
@@ -465,14 +463,16 @@ function mergeTaskRow(
   if (effective.description !== undefined) {
     next.description = effective.description ?? null;
   }
-  if (effective.priority !== undefined) next.priority = effective.priority ?? null;
+  if (effective.priority !== undefined)
+    next.priority = effective.priority ?? null;
   if (effective.energyLevel !== undefined) {
     next.energyLevel = effective.energyLevel ?? null;
   }
   if (effective.isFocusedToday !== undefined) {
     next.isFocusedToday = flagValue(effective.isFocusedToday);
   }
-  if (effective.dueDate !== undefined) next.dueDate = dateValue(effective.dueDate);
+  if (effective.dueDate !== undefined)
+    next.dueDate = dateValue(effective.dueDate);
   if (effective.startDate !== undefined) {
     next.startDate = dateValue(effective.startDate);
   }
@@ -494,8 +494,10 @@ function mergeTaskRow(
   if (effective.checklist !== undefined) {
     next.checklist = jsonValue(effective.checklist);
   }
-  if (effective.projectId !== undefined) next.projectId = effective.projectId ?? null;
-  if (effective.sectionId !== undefined) next.sectionId = effective.sectionId ?? null;
+  if (effective.projectId !== undefined)
+    next.projectId = effective.projectId ?? null;
+  if (effective.sectionId !== undefined)
+    next.sectionId = effective.sectionId ?? null;
   if (effective.parentTaskId !== undefined) {
     next.parentTaskId = effective.parentTaskId ?? null;
   }
@@ -514,16 +516,19 @@ function mergeTaskRow(
   if (effective.blockerReason !== undefined) {
     next.blockerReason = effective.blockerReason ?? null;
   }
-  if (effective.blockedBy !== undefined) next.blockedBy = jsonValue(effective.blockedBy);
+  if (effective.blockedBy !== undefined)
+    next.blockedBy = jsonValue(effective.blockedBy);
   if (effective.blocks !== undefined) next.blocks = jsonValue(effective.blocks);
-  if (effective.orderNums !== undefined) next.orderNums = jsonValue(effective.orderNums);
+  if (effective.orderNums !== undefined)
+    next.orderNums = jsonValue(effective.orderNums);
   if (effective.archivedAt !== undefined) {
     next.archivedAt = dateValue(effective.archivedAt);
   }
   if (effective.deletedAt !== undefined) {
     next.deletedAt = dateValue(effective.deletedAt);
   }
-  if (effective.purgedAt !== undefined) next.purgedAt = dateValue(effective.purgedAt);
+  if (effective.purgedAt !== undefined)
+    next.purgedAt = dateValue(effective.purgedAt);
   return next;
 }
 
@@ -558,7 +563,8 @@ function relatedTaskDeletes(
     }
   }
   for (const comment of client.db.listEntityRows("comments")) {
-    if (taskIds.has(comment.taskId)) changes.push(remove("comments", [comment.id]));
+    if (taskIds.has(comment.taskId))
+      changes.push(remove("comments", [comment.id]));
   }
   for (const taskId of taskIds) changes.push(remove("tasks", [taskId]));
   return changes;
@@ -761,7 +767,6 @@ async function createLocalTaskUnlocked(
   const { id = randomUUID(), labelNames = [], ...overrides } = input;
   const task = buildOptimisticTask(id, overrides);
 
-
   if (!overrides.orderNums) {
     task.orderNums = newTaskFirstOrderNums(client.db.listTasks(), task);
   }
@@ -775,7 +780,9 @@ async function createLocalTaskUnlocked(
   const changes: CanonicalEntityChange[] = [put("tasks", taskRow)];
   for (const [name, kind] of desired) {
     if (!getLabel(client, name)) {
-      changes.push(put("labels", newLabelRow(name, kind, null, taskRow.createdAt)));
+      changes.push(
+        put("labels", newLabelRow(name, kind, null, taskRow.createdAt)),
+      );
     }
     changes.push(put("task_labels", { taskId: id, labelName: name }));
   }
@@ -790,7 +797,8 @@ async function updateLocalTaskUnlocked(
 ): Promise<Task> {
   return serializeMutation(client, async () => {
     const current = client.db.getEntityRow("tasks", [taskId]);
-    if (!current || current.deletedAt !== null) throw new Error("Task not found");
+    if (!current || current.deletedAt !== null)
+      throw new Error("Task not found");
     const row = mergeTaskRow(current, patch, new Date().toISOString());
     await enqueue(client, [put("tasks", row)]);
     return taskFromRow(row, labelsForTask(client, taskId));
@@ -878,7 +886,9 @@ async function ensureLocalLabelUnlocked(
   name: string,
   kind: "label" | "context",
 ): Promise<Label> {
-  return getLabel(client, name) ?? createLocalLabelUnlocked(client, { name, kind });
+  return (
+    getLabel(client, name) ?? createLocalLabelUnlocked(client, { name, kind })
+  );
 }
 
 async function deleteLocalLabelUnlocked(
@@ -1072,23 +1082,34 @@ async function syncLocalTaskLabelsUnlocked(
   await enqueue(client, changes);
 }
 
-export const createLocalProject = serializedMutation(createLocalProjectUnlocked);
-
+export const createLocalProject = serializedMutation(
+  createLocalProjectUnlocked,
+);
 
 export const updateLocalProject = updateLocalProjectUnlocked;
-export const deleteLocalProject = serializedMutation(deleteLocalProjectUnlocked);
-export const createLocalSection = serializedMutation(createLocalSectionUnlocked);
+export const deleteLocalProject = serializedMutation(
+  deleteLocalProjectUnlocked,
+);
+export const createLocalSection = serializedMutation(
+  createLocalSectionUnlocked,
+);
 export const updateLocalSection = updateLocalSectionUnlocked;
-export const archiveLocalSection = serializedMutation(archiveLocalSectionUnlocked);
+export const archiveLocalSection = serializedMutation(
+  archiveLocalSectionUnlocked,
+);
 export const unarchiveLocalSection = serializedMutation(
   unarchiveLocalSectionUnlocked,
 );
 export const createLocalTask = serializedMutation(createLocalTaskUnlocked);
 export const updateLocalTask = updateLocalTaskUnlocked;
 export const deleteLocalTask = serializedMutation(deleteLocalTaskUnlocked);
-export const createLocalComment = serializedMutation(createLocalCommentUnlocked);
+export const createLocalComment = serializedMutation(
+  createLocalCommentUnlocked,
+);
 export const updateLocalComment = updateLocalCommentUnlocked;
-export const deleteLocalComment = serializedMutation(deleteLocalCommentUnlocked);
+export const deleteLocalComment = serializedMutation(
+  deleteLocalCommentUnlocked,
+);
 export const createLocalLabel = serializedMutation(createLocalLabelUnlocked);
 export const ensureLocalLabel = serializedMutation(ensureLocalLabelUnlocked);
 export const deleteLocalLabel = serializedMutation(deleteLocalLabelUnlocked);

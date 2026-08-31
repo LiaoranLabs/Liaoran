@@ -18,14 +18,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Theme } from "../styles/themes/colors";
 
-
-
-
 export const TAB_BAR_CONTENT_HEIGHT = 56;
-
-
-
-
 
 const WEB_APP_BOTTOM_INSET = 20;
 const isStandaloneWebApp =
@@ -34,31 +27,23 @@ const isStandaloneWebApp =
   (window.matchMedia?.("(display-mode: standalone)").matches === true ||
     (window.navigator as { standalone?: boolean }).standalone === true);
 
-
 export function tabBarBottomInset(safeAreaBottom: number): number {
-  return Math.max(safeAreaBottom, isStandaloneWebApp ? WEB_APP_BOTTOM_INSET : 0);
+  return Math.max(
+    safeAreaBottom,
+    isStandaloneWebApp ? WEB_APP_BOTTOM_INSET : 0,
+  );
 }
-
-
 
 const SOLID_OPACITY = 0.16;
 
-
-
 const MAX_STRETCH_X = 0.25;
 const MAX_STRETCH_Y = 0.16;
-
-
 
 const FLOW_SPRING = {
   damping: 16,
   stiffness: 170,
   mass: 0.9,
 } as const;
-
-
-
-
 
 type TabRoute = { key: string; name: string; params?: object };
 
@@ -93,9 +78,6 @@ type LiquidTabBarProps = {
   theme: Theme;
 };
 
-
-
-
 const GlassLayer = memo(function GlassLayer({ theme }: { theme: Theme }) {
   return (
     <>
@@ -124,11 +106,7 @@ export function LiquidTabBar({
   const { width: windowWidth } = useWindowDimensions();
   const routeCount = state.routes.length;
 
-
-
   const tabWidth = (windowWidth - insets.left - insets.right) / routeCount;
-
-
 
   const position = useSharedValue(state.index);
   const target = useSharedValue(state.index);
@@ -137,8 +115,6 @@ export function LiquidTabBar({
     target.value = state.index;
     position.value = withSpring(state.index, FLOW_SPRING);
   }, [state.index, position, target]);
-
-
 
   const motion = useDerivedValue(() =>
     Math.min(Math.abs(position.value - target.value), 1),
@@ -151,8 +127,6 @@ export function LiquidTabBar({
       { scaleY: 1 + motion.value * MAX_STRETCH_Y },
     ],
   }));
-
-
 
   const glassStyle = useAnimatedStyle(() => ({ opacity: motion.value }));
   const solidStyle = useAnimatedStyle(() => ({

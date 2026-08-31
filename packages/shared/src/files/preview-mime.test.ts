@@ -9,10 +9,7 @@ describe("resolveFilePreviewMimeType", () => {
       "image/svg+xml",
     );
     assert.equal(
-      resolveFilePreviewMimeType(
-        "/icons/logo.SVG",
-        "application/octet-stream",
-      ),
+      resolveFilePreviewMimeType("/icons/logo.SVG", "application/octet-stream"),
       "image/svg+xml",
     );
     assert.equal(
@@ -24,7 +21,10 @@ describe("resolveFilePreviewMimeType", () => {
   it("uses known extensions when MIME metadata is absent or generic", () => {
     assert.equal(resolveFilePreviewMimeType("/a/photo.png", null), "image/png");
     assert.equal(
-      resolveFilePreviewMimeType("/a/document.pdf", "text/plain; charset=utf-8"),
+      resolveFilePreviewMimeType(
+        "/a/document.pdf",
+        "text/plain; charset=utf-8",
+      ),
       "application/pdf",
     );
   });

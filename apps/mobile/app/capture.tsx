@@ -91,7 +91,10 @@ const captureStyles = StyleSheet.create({
 });
 
 function lowerKey(names: readonly string[]): string {
-  return [...names].map((n) => n.toLowerCase()).sort().join("\n");
+  return [...names]
+    .map((n) => n.toLowerCase())
+    .sort()
+    .join("\n");
 }
 
 interface ChipDisplay {
@@ -194,7 +197,9 @@ function ParsedChip({
 }) {
   const { t } = useI18n();
   const d = chipFor(token, t);
-  const textClassName = isUnresolved ? TONE_CLASSES.danger.text : d.textClassName;
+  const textClassName = isUnresolved
+    ? TONE_CLASSES.danger.text
+    : d.textClassName;
   return (
     <View
       className={cn(
@@ -205,9 +210,7 @@ function ParsedChip({
       )}
     >
       <UiIcon as={d.icon} className={textClassName} size={14} />
-      <Text className={cn("text-sm", textClassName)}>
-        {d.label}
-      </Text>
+      <Text className={cn("text-sm", textClassName)}>{d.label}</Text>
     </View>
   );
 }
@@ -225,7 +228,10 @@ function parseProjectId(value: string | string[] | undefined): string | null {
 
 export default function CaptureRoute() {
   const { t } = useI18n();
-  const params = useLocalSearchParams<{ dueDate?: string; projectId?: string }>();
+  const params = useLocalSearchParams<{
+    dueDate?: string;
+    projectId?: string;
+  }>();
   const seedDue = parseDueDate(params.dueDate);
   const seedProjectId = parseProjectId(params.projectId);
   const fallbackRoute = seedDue ? "/(tabs)/today" : "/(tabs)/tasks";
@@ -239,14 +245,7 @@ export default function CaptureRoute() {
   const importingRef = useRef(false);
   const importedRef = useRef(false);
 
-
-
-
   const submittingRef = useRef(false);
-
-
-
-
 
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [projectId, setProjectId] = useState<string | null>(seedProjectId);
@@ -256,7 +255,6 @@ export default function CaptureRoute() {
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
-
 
   const [pendingAttachments, setPendingAttachments] = useState<UploadAsset[]>(
     [],
@@ -288,10 +286,6 @@ export default function CaptureRoute() {
     };
   }, []);
 
-
-
-
-
   const { data: allProjects } = useProjects(true);
   const projectByName = useMemo(() => {
     const map = new Map<string, string>();
@@ -315,11 +309,6 @@ export default function CaptureRoute() {
     />
   );
 
-
-
-
-
-
   const parsed = useMemo(
     () => parseTaskInput(text, { knownProjects: knownProjectNames }),
     [text, knownProjectNames],
@@ -335,10 +324,7 @@ export default function CaptureRoute() {
 
   useEffect(() => {
     if (importedRef.current) return;
-    if (
-      parsedProjectKey === null &&
-      lastParsedProjectKeyRef.current === null
-    ) {
+    if (parsedProjectKey === null && lastParsedProjectKeyRef.current === null) {
       return;
     }
     lastParsedProjectKeyRef.current = parsedProjectKey;
@@ -356,9 +342,7 @@ export default function CaptureRoute() {
   useEffect(() => {
     if (importedRef.current) return;
     setRecurrence(
-      parsed.recurrence
-        ? { rule: parsed.recurrence, strategy: "fluid" }
-        : null,
+      parsed.recurrence ? { rule: parsed.recurrence, strategy: "fluid" } : null,
     );
   }, [parsed.recurrence]);
 
@@ -377,8 +361,6 @@ export default function CaptureRoute() {
     generation: number,
   ) {
     try {
-
-
       let importSecretary = secretary;
       if (
         payload.owner === "liaoran" &&
@@ -448,8 +430,6 @@ export default function CaptureRoute() {
     try {
       payload = decodeTaskExport(nextText);
     } catch {
-
-
       importingRef.current = false;
       setTaskImport((current) =>
         current.importing ? { ...current, importing: false } : current,
@@ -458,26 +438,23 @@ export default function CaptureRoute() {
       return;
     }
 
-
-
     importingRef.current = true;
     setTaskImport((current) => ({ ...current, importing: true }));
     void importTaskFromTitle(payload, generation);
   }
 
-  const importWarnings = imported?.owner === "liaoran"
-    ? unresolvedImportWarnings(
-        imported.warnings,
-        imported.sourceHadSchedule,
-        dueDate,
-        recurrence,
-      )
-    : [];
+  const importWarnings =
+    imported?.owner === "liaoran"
+      ? unresolvedImportWarnings(
+          imported.warnings,
+          imported.sourceHadSchedule,
+          dueDate,
+          recurrence,
+        )
+      : [];
   const savedTitle = imported ? text.trim() : parsed.title.trim();
   const canSave =
-    savedTitle.length > 0 &&
-    !importing &&
-    importWarnings.length === 0;
+    savedTitle.length > 0 && !importing && importWarnings.length === 0;
 
   function handleSave() {
     if (submittingRef.current || importingRef.current) return;
@@ -513,7 +490,6 @@ export default function CaptureRoute() {
           id,
           title,
 
-
           status: imported?.status ?? "inbox",
           description: description.trim() ? description.trim() : null,
           ...(dueDate && { dueDate }),
@@ -530,9 +506,6 @@ export default function CaptureRoute() {
             recurrence,
           }),
         });
-
-
-
 
         if (capturedAttachments.length > 0) {
           await uploadAttachments.mutateAsync({
@@ -551,14 +524,18 @@ export default function CaptureRoute() {
 
   function handleCancel() {
     if (text.trim().length > 0) {
-      Alert.alert(t("mobile.capture.discardTitle"), t("mobile.capture.discardMessage"), [
-        { text: t("mobile.capture.keepEditing"), style: "cancel" },
-        {
-          text: t("mobile.common.discard"),
-          style: "destructive",
-          onPress: () => safeBack(fallbackRoute),
-        },
-      ]);
+      Alert.alert(
+        t("mobile.capture.discardTitle"),
+        t("mobile.capture.discardMessage"),
+        [
+          { text: t("mobile.capture.keepEditing"), style: "cancel" },
+          {
+            text: t("mobile.common.discard"),
+            style: "destructive",
+            onPress: () => safeBack(fallbackRoute),
+          },
+        ],
+      );
       return;
     }
     safeBack(fallbackRoute);
@@ -566,206 +543,189 @@ export default function CaptureRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-        <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
-          <Pressable onPress={handleCancel} hitSlop={8} className="w-16">
-            <Text className="text-muted-foreground text-base">
-              {t("common.cancel")}
+      <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
+        <Pressable onPress={handleCancel} hitSlop={8} className="w-16">
+          <Text className="text-muted-foreground text-base">
+            {t("common.cancel")}
+          </Text>
+        </Pressable>
+        <View className="flex-1 items-center px-2">
+          <Text
+            className="text-foreground text-base font-semibold"
+            numberOfLines={1}
+          >
+            {t("mobile.capture.title")}
+          </Text>
+        </View>
+        <View className="flex-row items-center justify-end gap-2">
+          <Pressable onPress={handleSave} disabled={!canSave} hitSlop={8}>
+            <Text
+              className={
+                canSave
+                  ? "text-primary text-base font-medium"
+                  : "text-muted text-base"
+              }
+            >
+              {t("common.save")}
             </Text>
           </Pressable>
-          <View className="flex-1 items-center px-2">
-            <Text
-              className="text-foreground text-base font-semibold"
-              numberOfLines={1}
-            >
-              {t("mobile.capture.title")}
+        </View>
+      </View>
+
+      <KeyboardAwareScrollView
+        bottomOffset={24}
+        style={captureStyles.fill}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        onScrollBeginDrag={Keyboard.dismiss}
+        contentContainerStyle={captureStyles.scrollContent}
+      >
+        <View
+          className="w-full min-w-0 px-4 py-3"
+          style={captureStyles.stretchWidth}
+        >
+          <ThemeConsumer>
+            {(themeContext) => (
+              <TextInput
+                ref={inputRef}
+                value={text}
+                onChangeText={handleTitleChange}
+                multiline
+                placeholder={t("mobile.capture.placeholder")}
+                placeholderTextColor={getMutedPlaceholderTextColor(
+                  themeContext?.theme.colors.mutedForeground,
+                )}
+                autoCorrect
+                returnKeyType="done"
+                submitBehavior="blurAndSubmit"
+                onSubmitEditing={Keyboard.dismiss}
+                className="w-full min-w-0 text-foreground text-xl leading-7"
+                scrollEnabled={false}
+                lineBreakStrategyIOS="standard"
+                lineBreakModeIOS="char"
+                textBreakStrategy="highQuality"
+                style={captureStyles.titleInput}
+              />
+            )}
+          </ThemeConsumer>
+          {!imported && parsed.tokens.length > 0 && (
+            <View className="flex-row flex-wrap gap-2 mt-3.5">
+              {parsed.tokens.map((token) => {
+                const lower = token.display.toLowerCase();
+
+                const isUnresolved =
+                  token.kind === "project" && !projectByName.has(lower);
+                return (
+                  <ParsedChip
+                    key={`${token.kind}:${token.start}`}
+                    token={token}
+                    isUnresolved={isUnresolved}
+                  />
+                );
+              })}
+            </View>
+          )}
+          {!imported && parsed.tokens.length === 0 && text.length > 0 && (
+            <Text className="text-muted-foreground/60 text-sm mt-3">
+              {t("mobile.capture.tip")}
             </Text>
-          </View>
-          <View className="flex-row items-center justify-end gap-2">
-            <Pressable
-              onPress={handleSave}
-              disabled={!canSave}
-              hitSlop={8}
-            >
-              <Text
-                className={
-                  canSave
-                    ? "text-primary text-base font-medium"
-                    : "text-muted text-base"
-                }
-              >
-                {t("common.save")}
-              </Text>
-            </Pressable>
-          </View>
+          )}
         </View>
 
-        <KeyboardAwareScrollView
-          bottomOffset={24}
-          style={captureStyles.fill}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          onScrollBeginDrag={Keyboard.dismiss}
-          contentContainerStyle={captureStyles.scrollContent}
-        >
-          <View
-            className="w-full min-w-0 px-4 py-3"
-            style={captureStyles.stretchWidth}
-          >
-            <ThemeConsumer>
-              {(themeContext) => (
-                <TextInput
-                  ref={inputRef}
-                  value={text}
-                  onChangeText={handleTitleChange}
-                  multiline
-                  placeholder={t("mobile.capture.placeholder")}
-                  placeholderTextColor={getMutedPlaceholderTextColor(
-                    themeContext?.theme.colors.mutedForeground,
-                  )}
-                  autoCorrect
-                  returnKeyType="done"
-                  submitBehavior="blurAndSubmit"
-                  onSubmitEditing={Keyboard.dismiss}
-                  className="w-full min-w-0 text-foreground text-xl leading-7"
-                  scrollEnabled={false}
-                  lineBreakStrategyIOS="standard"
-                  lineBreakModeIOS="char"
-                  textBreakStrategy="highQuality"
-                  style={captureStyles.titleInput}
-                />
-              )}
-            </ThemeConsumer>
-            {!imported && parsed.tokens.length > 0 && (
-              <View className="flex-row flex-wrap gap-2 mt-3.5">
-                {parsed.tokens.map((token) => {
-                  const lower = token.display.toLowerCase();
-
-
-
-                  const isUnresolved =
-                    token.kind === "project" && !projectByName.has(lower);
-                  return (
-                    <ParsedChip
-                      key={`${token.kind}:${token.start}`}
-                      token={token}
-                      isUnresolved={isUnresolved}
-                    />
-                  );
-                })}
-              </View>
-            )}
-            {!imported && parsed.tokens.length === 0 && text.length > 0 && (
-              <Text className="text-muted-foreground/60 text-sm mt-3">
-                {t("mobile.capture.tip")}
+        {imported?.owner === "liaoran" && (
+          <View className="mx-4 mb-2 rounded-md border border-info-border bg-info px-3 py-2.5">
+            <View className="flex-row items-center gap-2">
+              <UiIcon as={Bot} className="text-info-foreground" size={16} />
+              <Text className="text-sm font-medium text-info-foreground">
+                {t("task.automation.assignedToLiaoran")}
               </Text>
-            )}
+            </View>
+            {importWarnings.map((warning) => (
+              <Text key={warning} className="mt-1 text-xs text-info-foreground">
+                {t(TASK_IMPORT_WARNING_KEYS[warning])}
+              </Text>
+            ))}
           </View>
+        )}
 
-          {imported?.owner === "liaoran" && (
-            <View className="mx-4 mb-2 rounded-md border border-info-border bg-info px-3 py-2.5">
-              <View className="flex-row items-center gap-2">
+        <TaskMetaRows
+          priority={priority}
+          onPriorityChange={setPriority}
+          projectId={projectId}
+          onProjectChange={setProjectId}
+          sectionId={sectionId}
+          onSectionChange={setSectionId}
+          energyLevel={energyLevel}
+          onEnergyChange={setEnergyLevel}
+          dueDate={dueDate}
+          onDueDateChange={setDueDate}
+          recurrence={recurrence}
+          onRecurrenceChange={setRecurrence}
+          contexts={contexts}
+          onContextsChange={setContexts}
+          labelNames={labelNames}
+          onLabelNamesChange={setLabelNames}
+          assigneeId={assigneeId}
+          onAssigneeChange={
+            imported?.owner === "liaoran" ? undefined : setAssigneeId
+          }
+          splitLabelContextRow
+          chipLayout="grid"
+          toolbarExtras={captureToolbarExtras}
+        />
+
+        {pendingAttachments.length > 0 && (
+          <View className="border-t border-border">
+            <View className="flex-row items-center justify-between px-4 py-2.5">
+              <Text className="text-muted-foreground text-base">
+                {t("mobile.capture.attachments")}
+              </Text>
+            </View>
+            {pendingAttachments.map((a, i) => (
+              <View
+                key={`${a.uri}:${i}`}
+                className="flex-row items-center px-4 py-3 border-t border-border/60"
+              >
                 <UiIcon
-                  as={Bot}
-                  className="text-info-foreground"
+                  as={FileText}
+                  className="text-muted-foreground"
                   size={16}
                 />
-                <Text className="text-sm font-medium text-info-foreground">
-                  {t("task.automation.assignedToLiaoran")}
-                </Text>
-              </View>
-              {importWarnings.map((warning) => (
                 <Text
-                  key={warning}
-                  className="mt-1 text-xs text-info-foreground"
+                  className="text-foreground text-base flex-1 ml-3"
+                  numberOfLines={1}
                 >
-                  {t(TASK_IMPORT_WARNING_KEYS[warning])}
+                  {a.name}
                 </Text>
-              ))}
-            </View>
-          )}
-
-          <TaskMetaRows
-            priority={priority}
-            onPriorityChange={setPriority}
-            projectId={projectId}
-            onProjectChange={setProjectId}
-            sectionId={sectionId}
-            onSectionChange={setSectionId}
-            energyLevel={energyLevel}
-            onEnergyChange={setEnergyLevel}
-            dueDate={dueDate}
-            onDueDateChange={setDueDate}
-            recurrence={recurrence}
-            onRecurrenceChange={setRecurrence}
-            contexts={contexts}
-            onContextsChange={setContexts}
-            labelNames={labelNames}
-            onLabelNamesChange={setLabelNames}
-            assigneeId={assigneeId}
-            onAssigneeChange={
-              imported?.owner === "liaoran" ? undefined : setAssigneeId
-            }
-            splitLabelContextRow
-            chipLayout="grid"
-            toolbarExtras={captureToolbarExtras}
-          />
-
-          {pendingAttachments.length > 0 && (
-            <View className="border-t border-border">
-              <View className="flex-row items-center justify-between px-4 py-2.5">
-                <Text className="text-muted-foreground text-base">
-                  {t("mobile.capture.attachments")}
-                </Text>
+                <Pressable
+                  onPress={() =>
+                    setPendingAttachments((prev) =>
+                      prev.filter((_, idx) => idx !== i),
+                    )
+                  }
+                  hitSlop={8}
+                >
+                  <UiIcon as={X} className="text-muted-foreground" size={16} />
+                </Pressable>
               </View>
-              {pendingAttachments.map((a, i) => (
-                <View
-                  key={`${a.uri}:${i}`}
-                  className="flex-row items-center px-4 py-3 border-t border-border/60"
-                >
-                  <UiIcon
-                    as={FileText}
-                    className="text-muted-foreground"
-                    size={16}
-                  />
-                  <Text
-                    className="text-foreground text-base flex-1 ml-3"
-                    numberOfLines={1}
-                  >
-                    {a.name}
-                  </Text>
-                  <Pressable
-                    onPress={() =>
-                      setPendingAttachments((prev) =>
-                        prev.filter((_, idx) => idx !== i),
-                      )
-                    }
-                    hitSlop={8}
-                  >
-                    <UiIcon
-                      as={X}
-                      className="text-muted-foreground"
-                      size={16}
-                    />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          )}
-
-          <View className="px-4 py-3.5 border-t border-border">
-            <Text className="text-muted-foreground text-base mb-2">
-              {t("task.detail.description")}
-            </Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder={t("quickAdd.descriptionPlaceholder")}
-              className="text-foreground text-lg leading-6"
-              multiline
-              style={{ minHeight: 80, ...MULTILINE_INPUT_ALIGN_TOP }}
-            />
+            ))}
           </View>
-        </KeyboardAwareScrollView>
+        )}
+
+        <View className="px-4 py-3.5 border-t border-border">
+          <Text className="text-muted-foreground text-base mb-2">
+            {t("task.detail.description")}
+          </Text>
+          <TextInput
+            value={description}
+            onChangeText={setDescription}
+            placeholder={t("quickAdd.descriptionPlaceholder")}
+            className="text-foreground text-lg leading-6"
+            multiline
+            style={{ minHeight: 80, ...MULTILINE_INPUT_ALIGN_TOP }}
+          />
+        </View>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

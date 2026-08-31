@@ -11,7 +11,6 @@ const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const RECEIPT_CHECK_DELAY_MS = 15 * 60 * 1000;
 
-
 const PUSH_TITLE_MAX_CODE_POINTS = 80;
 const PUSH_BODY_MAX_CODE_POINTS = 160;
 
@@ -37,7 +36,6 @@ function truncateCodePoints(value: string, max: number): string {
   if (codePoints.length <= max) return codePoints.join("");
   return `${codePoints.slice(0, max).join("")}…`;
 }
-
 
 function pushBody(description: string | null | undefined): string | null {
   if (!description) return null;
@@ -150,8 +148,6 @@ export async function sendTaskReminderPushNotifications(
     db,
   );
 
-
-
   const task = notification.taskId
     ? await getTask(db, notification.taskId).catch(() => null)
     : null;
@@ -180,9 +176,13 @@ export async function sendTaskReminderPushNotifications(
       body: JSON.stringify(messages),
     });
     if (!response.ok) {
-      logger.warn("mobile-push", "Expo push provider returned an error response", {
-        status: response.status,
-      });
+      logger.warn(
+        "mobile-push",
+        "Expo push provider returned an error response",
+        {
+          status: response.status,
+        },
+      );
       return [];
     }
 
@@ -195,7 +195,8 @@ export async function sendTaskReminderPushNotifications(
         ? [payload.data]
         : [];
     const receiptCheckAfter =
-      options.receiptCheckAfter ?? new Date(Date.now() + RECEIPT_CHECK_DELAY_MS);
+      options.receiptCheckAfter ??
+      new Date(Date.now() + RECEIPT_CHECK_DELAY_MS);
     const receipts: PendingTaskReminderPushReceipt[] = [];
     await Promise.all(
       tickets.map(async (ticket, index) => {
@@ -203,16 +204,11 @@ export async function sendTaskReminderPushNotifications(
         if (!delivery) return;
         const token = delivery.message.to;
         if (ticket.details?.error === "DeviceNotRegistered") {
-          await revokeDevicePushToken(
-            options.controlDb,
-            options.userId,
-            db,
-            {
-              token,
-              deviceId: delivery.deviceId,
-              claimId: delivery.claimId,
-            },
-          );
+          await revokeDevicePushToken(options.controlDb, options.userId, db, {
+            token,
+            deviceId: delivery.deviceId,
+            claimId: delivery.claimId,
+          });
           return;
         }
         if (ticket.status === "ok" && typeof ticket.id === "string") {
@@ -249,7 +245,9 @@ export async function checkTaskReminderPushReceipts(
 
   const logger = options.logger ?? log;
   const fetchImpl = options.fetch ?? fetch;
-  const receiptById = new Map(receipts.map((receipt) => [receipt.receiptId, receipt]));
+  const receiptById = new Map(
+    receipts.map((receipt) => [receipt.receiptId, receipt]),
+  );
 
   try {
     const response = await fetchImpl(EXPO_PUSH_RECEIPTS_URL, {
@@ -258,12 +256,18 @@ export async function checkTaskReminderPushReceipts(
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ ids: receipts.map((receipt) => receipt.receiptId) }),
+      body: JSON.stringify({
+        ids: receipts.map((receipt) => receipt.receiptId),
+      }),
     });
     if (!response.ok) {
-      logger.warn("mobile-push", "Expo push receipts returned an error response", {
-        status: response.status,
-      });
+      logger.warn(
+        "mobile-push",
+        "Expo push receipts returned an error response",
+        {
+          status: response.status,
+        },
+      );
       return [];
     }
 

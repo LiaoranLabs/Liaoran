@@ -110,7 +110,9 @@ test("native Apple sign-in is available only on iOS when Apple reports support",
     true,
   );
   assert.equal(
-    await loadAppleNative({ platform: "android" }).isNativeAppleSignInAvailable(),
+    await loadAppleNative({
+      platform: "android",
+    }).isNativeAppleSignInAvailable(),
     false,
   );
   assert.equal(

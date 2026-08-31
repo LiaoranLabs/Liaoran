@@ -1,4 +1,3 @@
-
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { router } from "expo-router";
@@ -180,7 +179,11 @@ export default function SkillsSettingsScreen() {
           {skills.isFetching ? (
             <ActivityIndicator size="small" />
           ) : (
-            <UiIcon as={RefreshCw} className="text-muted-foreground" size={20} />
+            <UiIcon
+              as={RefreshCw}
+              className="text-muted-foreground"
+              size={20}
+            />
           )}
         </Pressable>
       </View>

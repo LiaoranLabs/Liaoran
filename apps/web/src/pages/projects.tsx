@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 
-
 function useProjectDragHandlers(initial: Project[]) {
   const updateProject = useUpdateProject();
   const [preview, setPreview] = useState<Project[] | null>(null);
@@ -37,8 +36,6 @@ function useProjectDragHandlers(initial: Project[]) {
     if (!pending) return;
     const p = initial.find((x) => x.id === pending.projectId);
 
-
-
     if (!p || p.orderNum === pending.orderNum) {
       pendingRef.current = null;
       setPreview(null);
@@ -47,8 +44,7 @@ function useProjectDragHandlers(initial: Project[]) {
 
   function handleDragOver(event: DragOverEvent) {
     const sd = event.operation.source?.data as
-      | { type?: string; project?: Project }
-      | undefined;
+      { type?: string; project?: Project } | undefined;
     if (sd?.type !== "project" || !sd.project) return;
     const next = move(effective, event) as Project[];
     setPreview(next);
@@ -56,8 +52,7 @@ function useProjectDragHandlers(initial: Project[]) {
 
   function handleDragEnd(event: DragEndEvent) {
     const sd = event.operation.source?.data as
-      | { type?: string; project?: Project }
-      | undefined;
+      { type?: string; project?: Project } | undefined;
     const source = sd?.project;
     if (event.canceled || !source) {
       setPreview(null);
@@ -84,13 +79,7 @@ function useProjectDragHandlers(initial: Project[]) {
   return { effective, handleDragOver, handleDragEnd };
 }
 
-function ProjectRow({
-  project,
-  index,
-}: {
-  project: Project;
-  index: number;
-}) {
+function ProjectRow({ project, index }: { project: Project; index: number }) {
   const navigate = useNavigate();
   const { ref, isDragging } = useSortable({
     id: project.id,
@@ -101,11 +90,6 @@ function ProjectRow({
     data: { type: "project", project },
     plugins: SORTABLE_PLUGINS,
   });
-
-
-
-
-
 
   return (
     <div
@@ -155,7 +139,10 @@ export default function ProjectsPage() {
   const { data: projects = [], isLoading } = useProjects();
   const [createOpen, setCreateOpen] = useState(false);
 
-  const sortedProjects = useMemo(() => sortProjectsByOrder(projects), [projects]);
+  const sortedProjects = useMemo(
+    () => sortProjectsByOrder(projects),
+    [projects],
+  );
 
   const dnd = useProjectDragHandlers(sortedProjects);
 
@@ -185,11 +172,7 @@ export default function ProjectsPage() {
           >
             <div className="flex flex-col gap-2">
               {dnd.effective.map((project, index) => (
-                <ProjectRow
-                  key={project.id}
-                  project={project}
-                  index={index}
-                />
+                <ProjectRow key={project.id} project={project} index={index} />
               ))}
             </div>
           </DragDropProvider>

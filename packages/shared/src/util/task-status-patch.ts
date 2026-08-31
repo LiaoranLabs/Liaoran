@@ -70,8 +70,6 @@ export function buildTaskStatusPatch(
         archivedAt: null,
       };
     case "archived":
-
-
       return { status: "archived", archivedAt: new Date() };
   }
 }

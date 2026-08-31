@@ -1,10 +1,8 @@
-
 import { createWorkspaceTools } from "@cloudflare/think/tools/workspace";
 import type { Tool, ToolSet } from "ai";
 import { stripAnsi } from "@liaoran/shared/agent/tool-results";
 import { wrapToolEnvelope } from "./envelope-wrap";
 import type { ToolDeps } from "./types";
-
 
 function stripExecAnsi(out: unknown): unknown {
   if (!out || typeof out !== "object") return out;

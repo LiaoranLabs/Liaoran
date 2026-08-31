@@ -44,10 +44,7 @@ import {
 
 import type { TranslationKey } from "@/locales/schema";
 import { cn } from "@/lib/utils";
-import {
-  MultiCheckFilter,
-  type MultiCheckOption,
-} from "./multi-check-filter";
+import { MultiCheckFilter, type MultiCheckOption } from "./multi-check-filter";
 import {
   hasSameItems,
   summarizeSelection,
@@ -125,8 +122,7 @@ function TaskOwnerSelect({
         aria-label={t("filters.owner.title")}
         className={cn(
           "h-8 max-w-48 rounded-md px-2.5 text-xs",
-          value !== "all" &&
-            "border-primary/40 bg-primary/10 text-foreground",
+          value !== "all" && "border-primary/40 bg-primary/10 text-foreground",
         )}
       >
         <SelectValue>
@@ -150,7 +146,6 @@ function TaskOwnerSelect({
     </Select>
   );
 }
-
 
 export interface TaskFilterController {
   user: TaskFilterState;
@@ -234,7 +229,7 @@ export function TaskFilterToolbar({
         user.projectIds.map((id) =>
           id === FILTER_NONE_ID
             ? t("filters.projectNone")
-            : projectsById.get(id)?.name ?? id,
+            : (projectsById.get(id)?.name ?? id),
         ),
       ),
     [user.projectIds, projectsById, t],
@@ -317,8 +312,7 @@ export function TaskFilterToolbar({
   );
 
   const showLabels = !hidden.has("label") && labelMultiOptions.length > 0;
-  const showContexts =
-    !hidden.has("context") && contextMultiOptions.length > 0;
+  const showContexts = !hidden.has("context") && contextMultiOptions.length > 0;
   return (
     <div
       className={cn(
@@ -354,8 +348,6 @@ export function TaskFilterToolbar({
           title={t("task.detail.status")}
           summary={statusSummary}
           actions={
-
-
             defaultStatuses.length > 0
               ? [
                   {
@@ -413,15 +405,14 @@ export function TaskFilterToolbar({
           emptyLabel={t("filters.energyAll")}
           options={energyOptions}
           selected={user.energyLevels}
-          onToggle={(v) => setEnergyLevels(toggleSelected(user.energyLevels, v))}
+          onToggle={(v) =>
+            setEnergyLevels(toggleSelected(user.energyLevels, v))
+          }
           onClear={() => setEnergyLevels([])}
         />
       )}
       {!hidden.has("owner") && (
-        <TaskOwnerSelect
-          value={user.owner}
-          onChange={setOwner}
-        />
+        <TaskOwnerSelect value={user.owner} onChange={setOwner} />
       )}
       {isFiltered && (
         <button

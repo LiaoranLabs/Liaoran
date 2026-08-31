@@ -1,7 +1,5 @@
 import { formatLocalTime } from "../util/date.ts";
 
-
-
 export interface AgentStepLog {
   step: number;
   type: "text" | "tool_call" | "tool_result" | "error";
@@ -11,7 +9,6 @@ export interface AgentStepLog {
   text?: string;
   timestamp: string;
 }
-
 
 export interface WorkspaceBinding {
   projectId: string | null;

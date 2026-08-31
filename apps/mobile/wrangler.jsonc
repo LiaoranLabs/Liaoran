@@ -2,5 +2,5 @@
   "$schema": "https://json.schemastore.org/wrangler.json",
   "name": "liaoran-mobile",
   "compatibility_date": "2026-05-01",
-  "pages_build_output_dir": "./dist"
+  "pages_build_output_dir": "./dist",
 }

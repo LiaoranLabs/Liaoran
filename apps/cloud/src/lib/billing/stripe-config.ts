@@ -50,7 +50,8 @@ export function readStripeBillingConfig(env: unknown): StripeBillingConfig {
     checkoutSuccessUrl: requireEnvString(env, "STRIPE_CHECKOUT_SUCCESS_URL"),
     checkoutCancelUrl: requireEnvString(env, "STRIPE_CHECKOUT_CANCEL_URL"),
     portalReturnUrl: requireEnvString(env, "STRIPE_PORTAL_RETURN_URL"),
-    apiBaseUrl: envString(env, "STRIPE_API_BASE_URL") ?? "https://api.stripe.com",
+    apiBaseUrl:
+      envString(env, "STRIPE_API_BASE_URL") ?? "https://api.stripe.com",
   };
 }
 

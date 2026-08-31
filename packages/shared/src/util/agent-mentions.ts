@@ -1,4 +1,3 @@
-
 export interface MentionableAgent {
   id: string;
   name: string;
@@ -11,8 +10,6 @@ function mentionIndex(haystack: string, token: string): number {
     const at = haystack.indexOf(needle, from);
     if (at === -1) return -1;
     const after = haystack[at + needle.length];
-
-
 
     if (after === undefined || !/[a-z0-9_]/.test(after)) return at;
     from = at + 1;

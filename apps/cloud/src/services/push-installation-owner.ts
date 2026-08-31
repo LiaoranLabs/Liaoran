@@ -18,7 +18,6 @@ export interface ClaimPushInstallationParams {
   currentToken: string;
 }
 
-
 export async function claimPushInstallation(
   controlDb: D1Database,
   params: ClaimPushInstallationParams,
@@ -27,9 +26,6 @@ export async function claimPushInstallation(
   const now = new Date();
   const claimId = crypto.randomUUID();
   const [, claimedRows] = await db.batch([
-
-
-
     db
       .update(control.pushInstallationOwners)
       .set({ revokedAt: now, updatedAt: now })
@@ -81,11 +77,13 @@ export async function listPushInstallationOwners(
     .where(inArray(control.pushInstallationOwners.deviceId, uniqueIds));
 }
 
-
 export async function revokeOwnedPushInstallation(
   controlDb: D1Database,
   ownerUserId: string,
-  claim: Pick<PushInstallationOwnerRow, "deviceId" | "currentToken" | "claimId">,
+  claim: Pick<
+    PushInstallationOwnerRow,
+    "deviceId" | "currentToken" | "claimId"
+  >,
 ): Promise<boolean> {
   const db = drizzle(controlDb, { schema: control });
   const now = new Date();

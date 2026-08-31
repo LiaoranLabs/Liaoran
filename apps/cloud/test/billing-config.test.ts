@@ -114,8 +114,10 @@ describe("billing config", () => {
   it("defaults agentAutoRunsPerDay for configs predating the field", () => {
     // Regression: a running deployment/dev server with the old var
     // shape must keep serving billing reads, not 500 on every request.
-    const strip = ({ agentAutoRunsPerDay: _drop, ...rest }: typeof FREE_CONFIG) =>
-      rest;
+    const strip = ({
+      agentAutoRunsPerDay: _drop,
+      ...rest
+    }: typeof FREE_CONFIG) => rest;
     const legacy = {
       free: strip(FREE_CONFIG),
       pro: strip(PRO_CONFIG),
@@ -161,9 +163,7 @@ describe("billing config", () => {
       max: MAX_CONFIG,
     });
 
-    expect(() => parsePlanQuotas(invalidFeature)).toThrow(
-      BillingConfigError,
-    );
+    expect(() => parsePlanQuotas(invalidFeature)).toThrow(BillingConfigError);
     expect(() => parsePlanQuotas(invalidFeature)).toThrow(/free\.skills/);
 
     const invalidRules = JSON.stringify({
@@ -172,9 +172,7 @@ describe("billing config", () => {
       fallbackUsdPer1KTokens: 0.001,
     });
 
-    expect(() => parseAiCreditRules(invalidRules)).toThrow(
-      BillingConfigError,
-    );
+    expect(() => parseAiCreditRules(invalidRules)).toThrow(BillingConfigError);
     expect(() => parseAiCreditRules(invalidRules)).toThrow(/minimumUsdPerRun/);
   });
 
@@ -273,12 +271,12 @@ describe("billing config", () => {
       fallbackUsdPer1KTokens: 0.001,
     };
 
-    expect(() =>
-      calculateAiCredits({ totalCost: -0.001 }, rules),
-    ).toThrow(BillingConfigError);
-    expect(() =>
-      calculateAiCredits({ totalCost: Number.NaN }, rules),
-    ).toThrow(BillingConfigError);
+    expect(() => calculateAiCredits({ totalCost: -0.001 }, rules)).toThrow(
+      BillingConfigError,
+    );
+    expect(() => calculateAiCredits({ totalCost: Number.NaN }, rules)).toThrow(
+      BillingConfigError,
+    );
     expect(() =>
       calculateAiCredits({ totalCost: Number.POSITIVE_INFINITY }, rules),
     ).toThrow(BillingConfigError);
@@ -291,9 +289,9 @@ describe("billing config", () => {
       expect(() => calculateAiCredits({ [field]: -1 }, rules)).toThrow(
         BillingConfigError,
       );
-      expect(() =>
-        calculateAiCredits({ [field]: Number.NaN }, rules),
-      ).toThrow(BillingConfigError);
+      expect(() => calculateAiCredits({ [field]: Number.NaN }, rules)).toThrow(
+        BillingConfigError,
+      );
       expect(() =>
         calculateAiCredits({ [field]: Number.POSITIVE_INFINITY }, rules),
       ).toThrow(BillingConfigError);

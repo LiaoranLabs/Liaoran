@@ -4,10 +4,7 @@ import { and, count, eq, isNull } from "drizzle-orm";
 import * as schema from "../../db/user/schema";
 import { errorMessage, log } from "../log";
 import type { UserDb } from "../user-db";
-import {
-  readPlanConfig,
-  type BillingPlanFeatures,
-} from "./config";
+import { readPlanConfig, type BillingPlanFeatures } from "./config";
 import {
   resolveUserEntitlement,
   type ResolvedUserEntitlement,
@@ -42,7 +39,6 @@ export function getPlanFeatures(
     sandbox: config.sandbox,
   };
 }
-
 
 export async function resolvePlanFeaturesOrNull(
   controlDb: D1Database,

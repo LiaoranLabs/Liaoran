@@ -4,21 +4,24 @@ import {
   LogOut,
   MessageCircle,
   Terminal,
-  XCircle,  ShieldAlert,
+  XCircle,
+  ShieldAlert,
 } from "lucide-react";
 import { agentTaskStatusLabelKey } from "@liaoran/shared";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useAgentTaskDetail, useEndAgentChat } from "@/hooks/use-agents";
 import { useAutoAckTaskOnMount } from "@/hooks/use-agent-review";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { AgentTaskLogFeed } from "./agent-task-log-feed";
-
-
-
 
 function TerminalLoading() {
   return (
@@ -96,9 +99,6 @@ export function AgentTerminal() {
         aria-describedby={undefined}
       >
         {taskId ? (
-
-
-
           <TerminalBody key={taskId} agentTaskId={taskId} />
         ) : (
           <SheetHeader className="sr-only">
@@ -115,11 +115,7 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   const { data: detail } = useAgentTaskDetail(agentTaskId);
   const endChat = useEndAgentChat();
   const close = useUiStore((s) => s.closeAgentTerminal);
-  const isOpenChat =
-    detail?.kind === "chat" && !detail?.completedAt;
-
-
-
+  const isOpenChat = detail?.kind === "chat" && !detail?.completedAt;
 
   useAutoAckTaskOnMount(detail?.taskId);
 
@@ -127,9 +123,6 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
     if (!window.confirm(t("terminal.endChatConfirm"))) return;
     endChat.mutate(agentTaskId, { onSuccess: () => close() });
   }
-
-
-
 
   const agentDisplayName = localizeDefaultAgentName(
     detail?.agentName,

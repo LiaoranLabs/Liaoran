@@ -1,13 +1,15 @@
 import type { TranslationKey } from "@/locales/schema";
 
-export type ShortcutCombo = {
-  kind: "chord";
-  modifier: "mod";
-  key: string;
-} | {
-  kind: "key";
-  key: string;
-};
+export type ShortcutCombo =
+  | {
+      kind: "chord";
+      modifier: "mod";
+      key: string;
+    }
+  | {
+      kind: "key";
+      key: string;
+    };
 
 export type ShortcutAction =
   | { type: "navigate"; to: string }

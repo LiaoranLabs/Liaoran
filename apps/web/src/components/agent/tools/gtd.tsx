@@ -19,11 +19,7 @@ import {
   type TaskViewResult,
 } from "@liaoran/shared/agent/tool-results";
 import { getResultText, type ToolRenderer } from "./types";
-import {
-  getAgentName,
-  getProjectName,
-  getTaskTitle,
-} from "./resolve-names";
+import { getAgentName, getProjectName, getTaskTitle } from "./resolve-names";
 import { GtdPanel } from "./gtd-view-components";
 import { shortId } from "./gtd-view-model";
 
@@ -32,15 +28,23 @@ function text(value: unknown): string {
 }
 
 function renderNotice(raw: string, fallbackTitle: string) {
-  const danger = /^(Refusing|Failed|Task .* not found|Project .* not found|No projectId)/.test(raw);
+  const danger =
+    /^(Refusing|Failed|Task .* not found|Project .* not found|No projectId)/.test(
+      raw,
+    );
   const title = danger ? "Needs attention" : fallbackTitle;
   return (
-    <GtdPanel eyebrow="GTD update" title={title} tone={danger ? "danger" : "success"}>
-      <p className="whitespace-pre-wrap text-sm leading-6 text-tool-foreground">{raw}</p>
+    <GtdPanel
+      eyebrow="GTD update"
+      title={title}
+      tone={danger ? "danger" : "success"}
+    >
+      <p className="whitespace-pre-wrap text-sm leading-6 text-tool-foreground">
+        {raw}
+      </p>
     </GtdPanel>
   );
 }
-
 
 function renderTypedResult(payload: GtdToolResult): ReactNode | null {
   switch (payload.kind) {
@@ -66,7 +70,6 @@ function renderTypedResult(payload: GtdToolResult): ReactNode | null {
       return null;
   }
 }
-
 
 function TaskToolRow({
   status,
@@ -226,7 +229,6 @@ function renderProjectViewPayload(p: ProjectViewResult): ReactNode {
   );
 }
 
-
 function InlineFields({
   fields,
 }: {
@@ -248,11 +250,6 @@ function InlineFields({
 }
 
 function renderTaskViewPayload(p: TaskViewResult): ReactNode {
-
-
-
-
-
   const t = p.task;
   const fields: Array<{ label: string; value: string }> = [];
   const push = (label: string, v: string | null | undefined) => {
@@ -337,10 +334,6 @@ function renderTaskViewPayload(p: TaskViewResult): ReactNode {
 }
 
 function renderTaskUpdatePayload(p: TaskUpdateResult): ReactNode {
-
-
-
-
   return (
     <div className="overflow-hidden rounded-md border border-tool-border bg-tool-surface">
       {p.note && (
@@ -384,8 +377,6 @@ function renderTaskUpdatePayload(p: TaskUpdateResult): ReactNode {
 }
 
 function renderTaskCreatePayload(p: TaskCreateResult): ReactNode {
-
-
   const fields: Array<{ label: string; value: string }> = [];
   const status = cleanFieldValue(p.task.status);
   if (status) fields.push({ label: "Status", value: status });
@@ -497,7 +488,6 @@ function renderTasksListPayload(payload: TasksListResult): ReactNode {
   );
 }
 
-
 function ModelFacingOutput({ raw }: { raw: string }) {
   const pretty = useMemo(() => {
     try {
@@ -535,7 +525,6 @@ function ToolErrorCard({ error }: { error: ToolError }) {
   );
 }
 
-
 function TextBody({ text }: { text: string }) {
   if (!text.trim()) return null;
   return (
@@ -545,12 +534,10 @@ function TextBody({ text }: { text: string }) {
   );
 }
 
-
 export function renderEnvelopeDetail(raw: string): ReactNode | null {
   const env = parseToolEnvelope(raw);
   if (!env) return null;
   const data = env.data;
-
 
   if (isGtdResult(data)) {
     return (
@@ -561,7 +548,6 @@ export function renderEnvelopeDetail(raw: string): ReactNode | null {
       </div>
     );
   }
-
 
   const text = isTextResult(data)
     ? data.text
@@ -589,29 +575,29 @@ function renderGtdResult(fallbackTitle: string) {
 }
 
 export const taskView: ToolRenderer = {
-    renderResult: renderGtdResult("Task lookup"),
+  renderResult: renderGtdResult("Task lookup"),
 };
 
 export const taskUpdate: ToolRenderer = {
-    renderResult: renderGtdResult("Task updated"),
+  renderResult: renderGtdResult("Task updated"),
 };
 
 export const taskComment: ToolRenderer = {
-    renderResult: renderGtdResult("Comment posted"),
+  renderResult: renderGtdResult("Comment posted"),
 };
 
 export const taskCreate: ToolRenderer = {
-    renderResult: renderGtdResult("Task created"),
+  renderResult: renderGtdResult("Task created"),
 };
 
 export const taskAssign: ToolRenderer = {
-    renderResult: renderGtdResult("Task assigned"),
+  renderResult: renderGtdResult("Task assigned"),
 };
 
 export const tasksList: ToolRenderer = {
-    renderResult: renderGtdResult("Tasks"),
+  renderResult: renderGtdResult("Tasks"),
 };
 
 export const projectsList: ToolRenderer = {
-    renderResult: renderGtdResult("Projects"),
+  renderResult: renderGtdResult("Projects"),
 };

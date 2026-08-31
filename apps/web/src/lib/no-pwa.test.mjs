@@ -39,9 +39,7 @@ describe("web PWA removal contract", () => {
     expect(readWeb("src/main.tsx")).not.toMatch(
       /registerServiceWorker|serviceWorker\.register|\/sw\.js/,
     );
-    expect(readRepo("pnpm-lock.yaml")).not.toMatch(
-      /vite-plugin-pwa|workbox-/,
-    );
+    expect(readRepo("pnpm-lock.yaml")).not.toMatch(/vite-plugin-pwa|workbox-/);
 
     expect(existsWeb("src/pwa.ts")).toBe(false);
     expect(existsWeb("src/sw.ts")).toBe(false);

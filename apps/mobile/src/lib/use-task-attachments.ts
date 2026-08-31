@@ -11,10 +11,8 @@ import {
 } from "./task-attachment-upload";
 
 export interface AttachmentUploadResult {
-
   task: unknown;
 }
-
 
 export type UploadAsset = TaskAttachmentUploadAsset;
 
@@ -27,7 +25,6 @@ interface DeleteAttachmentVars {
   taskId: string;
   attachmentId: string;
 }
-
 
 export function useUploadTaskAttachments() {
   const queryClient = useQueryClient();
@@ -46,8 +43,6 @@ export function useUploadTaskAttachments() {
         headers: {
           Authorization: `Bearer ${accessToken}`,
           ...(Platform.OS === "web" ? {} : { Origin: "liaoran://" }),
-
-
         },
         body: form,
       });

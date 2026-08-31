@@ -26,12 +26,7 @@ import {
   findSecretaryAgent,
   getAgentDisplayName,
 } from "@liaoran/shared/agent/display-name";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useParams,
-} from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import { TaskCreateDialog } from "@/components/task-create-dialog";
 import { ShortcutHint } from "@/components/keyboard-shortcuts";
@@ -149,20 +144,10 @@ function ProjectItem({
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
 
-
-
-
-
-
-  const hasSandbox =
-    useProjectSandbox(project.id).entry?.status === "running";
-
-
-
+  const hasSandbox = useProjectSandbox(project.id).entry?.status === "running";
 
   const view = useUiStore((s) => s.projectViews[project.id] ?? "kanban");
   const setProjectView = useUiStore((s) => s.setProjectView);
-
 
   const projectHref = `/projects/${project.id}`;
   const targetView: ProjectView = view === "list" ? "kanban" : "list";
@@ -190,8 +175,6 @@ function ProjectItem({
         </button>
         <Link
           to={projectHref}
-
-
 
           onClick={() => {
             if (!isExpanded) onToggle();
@@ -358,15 +341,12 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const { projectId } = useParams<{ projectId?: string }>();
 
-
-
   const { t } = useI18n();
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const openShortcuts = useUiStore((s) => s.openShortcuts);
   const { data: projects = [] } = useProjects();
-
 
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects),
@@ -383,15 +363,16 @@ export function Sidebar() {
   const secretary = findSecretaryAgent(agents);
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
-  const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
+  const resizeState = useRef<{ startX: number; startWidth: number } | null>(
+    null,
+  );
 
   function persistSidebarWidth(width: number) {
     const clamped = clampSidebarWidth(width);
     setSidebarWidth(clamped);
     try {
       window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(clamped));
-    } catch {
-    }
+    } catch {}
   }
 
   useEffect(() => {
@@ -516,7 +497,10 @@ export function Sidebar() {
             setIsResizing(true);
           }}
         >
-          <span aria-hidden="true" className="h-10 w-px rounded-full bg-border/60" />
+          <span
+            aria-hidden="true"
+            className="h-10 w-px rounded-full bg-border/60"
+          />
         </button>
       )}
 
@@ -586,10 +570,10 @@ export function Sidebar() {
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
-                >
-                  <Folder className="mr-1 inline h-3 w-3 align-[-2px]" />
-                  {t("sidebar.projects")}
-                </Link>
+              >
+                <Folder className="mr-1 inline h-3 w-3 align-[-2px]" />
+                {t("sidebar.projects")}
+              </Link>
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -636,7 +620,6 @@ export function Sidebar() {
               />
             </div>
           )}
-
         </div>
       </ScrollArea>
 

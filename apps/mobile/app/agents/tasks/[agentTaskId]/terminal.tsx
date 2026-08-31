@@ -43,7 +43,10 @@ import { safeBack } from "../../../../src/lib/navigation";
 import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
 import { useAutoAckTaskOnMount } from "../../../../src/lib/use-agent-review";
 import { cn } from "../../../../src/lib/utils";
-import { TONE_CLASSES, type TokenClassNames } from "../../../../src/styles/themes/classes";
+import {
+  TONE_CLASSES,
+  type TokenClassNames,
+} from "../../../../src/styles/themes/classes";
 import {
   useAgentTaskDetail,
   useStopAgentTask,
@@ -57,8 +60,18 @@ interface StatusBadge {
 }
 
 const STATUS_BADGES: Record<string, StatusBadge> = {
-  pending: { Icon: Loader2, classes: TONE_CLASSES.warning, label: "Queued", animate: true },
-  running: { Icon: Loader2, classes: TONE_CLASSES.warning, label: "Running", animate: true },
+  pending: {
+    Icon: Loader2,
+    classes: TONE_CLASSES.warning,
+    label: "Queued",
+    animate: true,
+  },
+  running: {
+    Icon: Loader2,
+    classes: TONE_CLASSES.warning,
+    label: "Running",
+    animate: true,
+  },
   discussion: {
     Icon: MessageCircle,
     classes: TONE_CLASSES.info,
@@ -71,7 +84,12 @@ const STATUS_BADGES: Record<string, StatusBadge> = {
     label: "Done",
     animate: false,
   },
-  failed: { Icon: XCircle, classes: TONE_CLASSES.danger, label: "Failed", animate: false },
+  failed: {
+    Icon: XCircle,
+    classes: TONE_CLASSES.danger,
+    label: "Failed",
+    animate: false,
+  },
 
   stopped: {
     Icon: XCircle,
@@ -80,8 +98,6 @@ const STATUS_BADGES: Record<string, StatusBadge> = {
     animate: false,
   },
 };
-
-
 
 const WS_LABELS: Record<number, { classes: TokenClassNames; text: string }> = {
   0: { classes: TONE_CLASSES.warning, text: "connecting…" },
@@ -139,7 +155,6 @@ function AgentTerminal({
   const wsLabel = chat.readyState === 1 ? null : WS_LABELS[chat.readyState];
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
-
 
   useEffect(() => {
     stampCacheRef.current = new Map();
@@ -200,9 +215,6 @@ function AgentTerminal({
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 32);
     return () => clearTimeout(t);
-
-
-
   }, [parts, isStreaming]);
 
   function handleSend() {
@@ -225,7 +237,6 @@ function AgentTerminal({
 
   const badge = row?.status ? STATUS_BADGES[row.status] : undefined;
 
-
   const canStop =
     row?.status === "running" || row?.status === "pending" || isWaitingReply;
 
@@ -237,7 +248,11 @@ function AgentTerminal({
             <UiIcon as={X} className="text-muted-foreground" size={22} />
           </Pressable>
           <View className="flex-1 mx-3 flex-row items-center gap-2 min-w-0">
-            <UiIcon as={TerminalIcon} className="text-success-foreground" size={16} />
+            <UiIcon
+              as={TerminalIcon}
+              className="text-success-foreground"
+              size={16}
+            />
             <Text
               className="text-foreground text-base font-mono"
               numberOfLines={1}
@@ -248,7 +263,11 @@ function AgentTerminal({
               (badge.animate ? (
                 <ActivityIndicator size="small" />
               ) : (
-                <UiIcon as={badge.Icon} className={badge.classes.text} size={14} />
+                <UiIcon
+                  as={badge.Icon}
+                  className={badge.classes.text}
+                  size={14}
+                />
               ))}
             {badge && (
               <Text
@@ -314,9 +333,7 @@ function AgentTerminal({
           )}
         </ScrollView>
 
-        <KeyboardStickyView
-          offset={{ closed: 0, opened: insets.bottom }}
-        >
+        <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
           <View
             className="flex-row items-end gap-2 border-t border-border bg-background px-3 pt-2"
             style={{ paddingBottom: Math.max(8, insets.bottom + 8) }}

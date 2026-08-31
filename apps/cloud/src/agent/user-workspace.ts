@@ -1,4 +1,3 @@
-
 import {
   Agent,
   type AddMcpServerOptions,
@@ -28,7 +27,6 @@ import type {
 
 const TEXT_ENCODER = new TextEncoder();
 const MAX_SYMLINK_DEPTH = 40;
-
 
 function userR2Prefix(userId: string): string {
   return `liaoran-users/${userId}`;
@@ -68,7 +66,11 @@ export interface UserMcpStateView {
   tools: Array<McpToolDescriptor & { title?: string }>;
   prompts: Array<{ serverId: string; name: string; description?: string }>;
   resources: Array<{ serverId: string; uri: string; name?: string }>;
-  resourceTemplates: Array<{ serverId: string; uriTemplate: string; name?: string }>;
+  resourceTemplates: Array<{
+    serverId: string;
+    uriTemplate: string;
+    name?: string;
+  }>;
 }
 
 const HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
@@ -81,7 +83,9 @@ function parseMcpUrl(rawUrl: string): string {
   return parsed.toString();
 }
 
-function toHeaderRecord(entries: UserMcpHeaderInput[] | undefined): HeadersInit {
+function toHeaderRecord(
+  entries: UserMcpHeaderInput[] | undefined,
+): HeadersInit {
   const out: Record<string, string> = {};
   for (const entry of entries ?? []) {
     const name = entry.name.trim();
@@ -111,10 +115,6 @@ export function buildMcpAddServerOptions(
 }
 
 export class UserWorkspace extends Agent<Env> {
-
-
-
-
   private _workspace: Workspace | null = null;
   private shareCriticalQueue: Promise<void> = Promise.resolve();
 
@@ -125,9 +125,6 @@ export class UserWorkspace extends Agent<Env> {
         r2: this.env.liaoran_artifacts,
         r2Prefix: userR2Prefix(this.name),
         name: () => `user:${this.name}`,
-
-
-
 
         onChange: (event) => {
           this.ctx.waitUntil(this.broadcastChange(event));
@@ -176,11 +173,6 @@ export class UserWorkspace extends Agent<Env> {
     });
   }
 
-
-
-
-
-
   async readFile(path: string): Promise<string | null> {
     return this.workspace.readFile(path);
   }
@@ -189,13 +181,11 @@ export class UserWorkspace extends Agent<Env> {
     return this.workspace.readFileBytes(path);
   }
 
-
   async readFileStream(
     path: string,
   ): Promise<ReadableStream<Uint8Array> | null> {
     return this.workspace.readFileStream(path);
   }
-
 
   async fileHandle(path: string): Promise<{
     size: number;
@@ -203,8 +193,6 @@ export class UserWorkspace extends Agent<Env> {
     updatedAt: number;
     r2Key: string | null;
   } | null> {
-
-
     const stat = await this.workspace.stat(path).catch(() => null);
     if (!stat || stat.type !== "file") return null;
     const row = this.readShellRow(normalizeWorkspacePath(path));
@@ -281,12 +269,6 @@ export class UserWorkspace extends Agent<Env> {
     this.refreshUsageSnapshotSoon();
   }
 
-
-
-
-
-
-
   async writeFileStream(
     path: string,
     stream: ReadableStream<Uint8Array>,
@@ -294,9 +276,6 @@ export class UserWorkspace extends Agent<Env> {
     declaredBytes?: number,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFileStream");
-
-
-
 
     if (typeof declaredBytes !== "number") {
       throw new Error("writeFileStream requires a byte length.");
@@ -312,11 +291,7 @@ export class UserWorkspace extends Agent<Env> {
     this.refreshUsageSnapshotSoon();
   }
 
-
   private async resolveUploadTarget(path: string): Promise<string> {
-
-
-
     let target = normalizeWorkspacePath(path);
     if (target === "/") {
       throw new Error("EISDIR: cannot write to root directory");
@@ -327,7 +302,6 @@ export class UserWorkspace extends Agent<Env> {
     }
     return target;
   }
-
 
   private async resolveStreamWriteTarget(
     path: string,
@@ -347,7 +321,6 @@ export class UserWorkspace extends Agent<Env> {
     return this.resolveStreamWriteTarget(target, depth + 1);
   }
 
-
   private async putFileStreamToR2(
     path: string,
     stream: ReadableStream<Uint8Array>,
@@ -362,13 +335,9 @@ export class UserWorkspace extends Agent<Env> {
 
     const key = `${userR2Prefix(this.name)}/default${path}`;
 
-
-
     const existing = this.readShellRow(path);
     const fixed = new FixedLengthStream(size);
     const pumped = stream.pipeTo(fixed.writable);
-
-
 
     pumped.catch(() => {});
     await this.env.liaoran_artifacts.put(key, fixed.readable, {
@@ -391,7 +360,6 @@ export class UserWorkspace extends Agent<Env> {
       )
       .toArray()[0];
   }
-
 
   private async upsertShellR2Row(input: {
     path: string;
@@ -426,10 +394,6 @@ export class UserWorkspace extends Agent<Env> {
         now,
       );
     } catch (err) {
-
-
-
-
       if (!(existing?.storage_backend === "r2" && existing.r2_key === key)) {
         await this.env.liaoran_artifacts.delete(key).catch(() => {});
       }
@@ -448,9 +412,7 @@ export class UserWorkspace extends Agent<Env> {
     assertAbsolutePath(path, "appendFile");
     const stat = await this.workspace.stat(path);
     const oldBytes =
-      stat?.type === "file" && Number.isSafeInteger(stat.size)
-        ? stat.size
-        : 0;
+      stat?.type === "file" && Number.isSafeInteger(stat.size) ? stat.size : 0;
     await this.assertWriteAllowed(
       path,
       oldBytes + TEXT_ENCODER.encode(content).byteLength,
@@ -485,10 +447,7 @@ export class UserWorkspace extends Agent<Env> {
     await this.workspace.mkdir(path, opts);
   }
 
-  async readDir(
-    dir?: string,
-    opts?: { limit?: number; offset?: number },
-  ) {
+  async readDir(dir?: string, opts?: { limit?: number; offset?: number }) {
     return this.workspace.readDir(dir, opts);
   }
 
@@ -591,11 +550,6 @@ export class UserWorkspace extends Agent<Env> {
     return this.workspace.getWorkspaceInfo();
   }
 
-
-
-
-
-
   async connectMcpServer(input: UserMcpServerInput) {
     const name = input.name.trim();
     if (!name) throw new Error("MCP server name is required.");
@@ -614,7 +568,9 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   async refreshMcpServer(id: string): Promise<{ ok: boolean; error?: string }> {
-    const result = await this.mcp.discoverIfConnected(id, { timeoutMs: 10_000 });
+    const result = await this.mcp.discoverIfConnected(id, {
+      timeoutMs: 10_000,
+    });
     if (!result) return { ok: false, error: "MCP server not found." };
     return result.success
       ? { ok: true }
@@ -658,9 +614,6 @@ export class UserWorkspace extends Agent<Env> {
       };
     }
   }
-
-
-
 
   async wipe(): Promise<{ wiped: true }> {
     return this.runShareCritical(async () => {
@@ -752,7 +705,8 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   private ensureShareRevisionTable(): void {
-    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS workspace_file_share_revisions (
+    this.ctx.storage.sql
+      .exec(`CREATE TABLE IF NOT EXISTS workspace_file_share_revisions (
       path TEXT PRIMARY KEY NOT NULL,
       revision TEXT NOT NULL
     )`);
@@ -797,9 +751,6 @@ export class UserWorkspace extends Agent<Env> {
       prefix,
     );
   }
-
-
-
 
   private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
     await broadcastToUser(this.env.UserData, this.name, {

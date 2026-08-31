@@ -242,7 +242,10 @@ function fakeD1(): D1Database {
   } as D1Database;
 }
 
-function fakeStatement(query: string, values: unknown[] = []): D1PreparedStatement {
+function fakeStatement(
+  query: string,
+  values: unknown[] = [],
+): D1PreparedStatement {
   return {
     bind(...nextValues: unknown[]) {
       return fakeStatement(query, nextValues);

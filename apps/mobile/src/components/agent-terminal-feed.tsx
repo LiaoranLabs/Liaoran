@@ -1,5 +1,3 @@
-
-
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import {
   type AgentStepLog,
@@ -49,13 +47,7 @@ function compactTimestamp(ts: string): string {
   return ts.length >= 5 ? ts.slice(0, 5) : ts;
 }
 
-function Timestamp({
-  ts,
-  className = "",
-}: {
-  ts: string;
-  className?: string;
-}) {
+function Timestamp({ ts, className = "" }: { ts: string; className?: string }) {
   return (
     <Text className={`text-terminal-muted text-[10px] font-mono ${className}`}>
       {compactTimestamp(ts)}
@@ -94,10 +86,14 @@ const KV_KEY_PATTERN =
 
 function colorizeResultLine(line: string): ReactNode {
   if (/^[─═]{2,}/.test(line)) {
-    return <Text className="text-thinking-foreground font-semibold">{line}</Text>;
+    return (
+      <Text className="text-thinking-foreground font-semibold">{line}</Text>
+    );
   }
   if (/^#{1,3}\s+/.test(line)) {
-    return <Text className="text-discussion-foreground font-semibold">{line}</Text>;
+    return (
+      <Text className="text-discussion-foreground font-semibold">{line}</Text>
+    );
   }
   if (line.startsWith("✔")) {
     return <Text className="text-success-foreground">{line}</Text>;
@@ -109,10 +105,13 @@ function colorizeResultLine(line: string): ReactNode {
     /^(Updated|Created|Assigned|Posted|No matching|No projectId|Task .* not found|Project .* not found|Refusing|Failed)/,
   );
   if (headlineMatch) {
-    const isError =
-      line.startsWith("Refusing") || line.startsWith("Failed");
+    const isError = line.startsWith("Refusing") || line.startsWith("Failed");
     return (
-      <Text className={isError ? "text-danger-foreground" : "text-success-foreground"}>
+      <Text
+        className={
+          isError ? "text-danger-foreground" : "text-success-foreground"
+        }
+      >
         {line}
       </Text>
     );
@@ -159,14 +158,8 @@ const ToolResultBody = memo(function ToolResultBody({
   isError: boolean;
   toolName?: string;
 }) {
-
-
-
-
-
   const displayText = useMemo(() => {
     if (toolName === "read") {
-
       const src = parseToolEnvelope(resultText)?.data ?? resultText;
       const read = parseFileReadResult(src);
       if (read) return formatFileReadText(read);
@@ -192,7 +185,6 @@ const ToolResultBody = memo(function ToolResultBody({
     </View>
   );
 });
-
 
 const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
 
@@ -239,10 +231,6 @@ function PlanGateCard({ feature }: { feature: string }) {
   );
 }
 
-
-
-
-
 function RunStatusIcon({ status }: { status: ToolStatus }) {
   if (status === "running") return <ActivityIndicator size="small" />;
 
@@ -254,7 +242,6 @@ function RunStatusIcon({ status }: { status: ToolStatus }) {
     <UiIcon as={CircleDashed} className="text-muted-foreground" size={14} />
   );
 }
-
 
 function RunTaskUpdateCard({
   payload,
@@ -289,10 +276,7 @@ function RunTaskUpdateCard({
                   <Text className="text-foreground">{c.after}</Text>
                 </Text>
               ) : (
-                <Text
-                  className="text-xs leading-5 text-foreground"
-                  selectable
-                >
+                <Text className="text-xs leading-5 text-foreground" selectable>
                   {c.after}
                 </Text>
               )}
@@ -309,7 +293,6 @@ function RunTaskUpdateCard({
     </View>
   );
 }
-
 
 function RunTaskViewCard({
   payload,
@@ -406,10 +389,7 @@ function RunTaskViewCard({
                 <Text className="text-xs text-muted-foreground">
                   {c.author} · {c.createdAt.replace("T", " ").slice(0, 16)}
                 </Text>
-                <Text
-                  className="text-xs leading-5 text-foreground"
-                  selectable
-                >
+                <Text className="text-xs leading-5 text-foreground" selectable>
                   {c.text}
                 </Text>
               </View>
@@ -420,7 +400,6 @@ function RunTaskViewCard({
     </View>
   );
 }
-
 
 function RunTasksListCard({
   payload,
@@ -460,7 +439,6 @@ function RunTasksListCard({
     </View>
   );
 }
-
 
 function RunTaskToolRow({
   status,
@@ -523,7 +501,6 @@ function runTaskToolRowMeta(
     .join(" · ");
 }
 
-
 function RunTaskChangesCard({
   payload,
 }: {
@@ -575,7 +552,6 @@ function RunTaskChangesCard({
   );
 }
 
-
 function RunProjectsListCard({
   payload,
 }: {
@@ -622,7 +598,6 @@ function RunProjectsListCard({
   );
 }
 
-
 function RunTaskCreateCard({
   payload,
 }: {
@@ -653,7 +628,6 @@ function RunTaskCreateCard({
   );
 }
 
-
 function RunTaskAssignCard({
   payload,
 }: {
@@ -676,7 +650,6 @@ function RunTaskAssignCard({
   );
 }
 
-
 function RunTaskCommentCard({
   payload,
 }: {
@@ -695,7 +668,6 @@ function RunTaskCommentCard({
     </View>
   );
 }
-
 
 function RunProjectViewCard({
   payload,
@@ -723,10 +695,7 @@ function RunProjectViewCard({
             : ` (${total})`}
         </Text>
         {shown.map((t) => (
-          <View
-            key={t.id}
-            className="flex-row items-center gap-2 px-3 py-1"
-          >
+          <View key={t.id} className="flex-row items-center gap-2 px-3 py-1">
             <Text
               className="w-14 shrink-0 text-[10px] font-medium uppercase text-muted-foreground"
               numberOfLines={1}
@@ -788,7 +757,6 @@ function RunProjectViewCard({
   );
 }
 
-
 function RunToolErrorCard({ error }: { error: ToolError }) {
   return (
     <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
@@ -802,7 +770,6 @@ function RunToolErrorCard({ error }: { error: ToolError }) {
     </View>
   );
 }
-
 
 function RunGtdCard({ result }: { result: GtdToolResult }) {
   switch (result.kind) {
@@ -828,7 +795,6 @@ function RunGtdCard({ result }: { result: GtdToolResult }) {
       return null;
   }
 }
-
 
 function RunFileListCard({
   header,
@@ -865,14 +831,12 @@ function RunFileListCard({
   );
 }
 
-
 function RunBashCard({ data }: { data: Record<string, unknown> }) {
   const stdout = typeof data.stdout === "string" ? stripAnsi(data.stdout) : "";
   const stderr = typeof data.stderr === "string" ? stripAnsi(data.stderr) : "";
   const exitCode = typeof data.exitCode === "number" ? data.exitCode : null;
   const changed = data.changedFiles as
-    | { created?: string[]; updated?: string[]; deleted?: string[] }
-    | undefined;
+    { created?: string[]; updated?: string[]; deleted?: string[] } | undefined;
   const changeSummary = changed
     ? [
         changed.created?.length ? `${changed.created.length} created` : null,
@@ -898,7 +862,10 @@ function RunBashCard({ data }: { data: Record<string, unknown> }) {
         ) : null}
       </View>
       {stdout ? (
-        <Text className="px-3 py-2 text-xs leading-5 text-foreground" selectable>
+        <Text
+          className="px-3 py-2 text-xs leading-5 text-foreground"
+          selectable
+        >
           {stdout}
         </Text>
       ) : null}
@@ -919,11 +886,9 @@ function RunBashCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-
 function RunAttachCard({ data }: { data: Record<string, unknown> }) {
   const attached = data.attached as
-    | { path?: string; title?: string }
-    | undefined;
+    { path?: string; title?: string } | undefined;
   if (!attached) return null;
   const action = typeof data.action === "string" ? data.action : "attached";
   const title = attached.title || attached.path || "(untitled)";
@@ -948,7 +913,6 @@ function RunAttachCard({ data }: { data: Record<string, unknown> }) {
     </View>
   );
 }
-
 
 function RunGrepCard({ data }: { data: Record<string, unknown> }) {
   const query = typeof data.query === "string" ? data.query : "";
@@ -1010,7 +974,6 @@ function RunGrepCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-
 function RunDeleteCard({ data }: { data: Record<string, unknown> }) {
   const deleted = typeof data.deleted === "string" ? data.deleted : "";
   if (!deleted) return null;
@@ -1023,7 +986,6 @@ function RunDeleteCard({ data }: { data: Record<string, unknown> }) {
     </View>
   );
 }
-
 
 function RunFetchCard({ data }: { data: Record<string, unknown> }) {
   const status = typeof data.status === "number" ? data.status : null;
@@ -1058,11 +1020,17 @@ function RunFetchCard({ data }: { data: Record<string, unknown> }) {
           </Text>
         </View>
       ) : response === "json" ? (
-        <Text className="px-3 py-2 text-xs leading-5 text-foreground" selectable>
+        <Text
+          className="px-3 py-2 text-xs leading-5 text-foreground"
+          selectable
+        >
           {JSON.stringify(data.json, null, 2)}
         </Text>
       ) : body ? (
-        <Text className="px-3 py-2 text-xs leading-5 text-foreground" selectable>
+        <Text
+          className="px-3 py-2 text-xs leading-5 text-foreground"
+          selectable
+        >
           {body}
         </Text>
       ) : (
@@ -1079,7 +1047,6 @@ function RunFetchCard({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-
 function renderWorkspaceCard(
   toolName: string | undefined,
   data: Record<string, unknown>,
@@ -1095,7 +1062,8 @@ function renderWorkspaceCard(
       const entries = Array.isArray(data.entries)
         ? (data.entries as string[])
         : [];
-      const count = typeof data.count === "number" ? data.count : entries.length;
+      const count =
+        typeof data.count === "number" ? data.count : entries.length;
       const path = typeof data.path === "string" ? data.path : "";
       return (
         <RunFileListCard
@@ -1123,7 +1091,6 @@ function renderWorkspaceCard(
       return null;
   }
 }
-
 
 function RunFileContentCard({
   path,
@@ -1161,7 +1128,6 @@ function RunFileContentCard({
     </View>
   );
 }
-
 
 function RunDiffCard({
   path,
@@ -1209,7 +1175,6 @@ function RunDiffCard({
   );
 }
 
-
 function renderArgsCard(
   toolName: string | undefined,
   args: unknown,
@@ -1230,7 +1195,11 @@ function renderArgsCard(
     typeof a.new_string === "string"
   ) {
     return (
-      <RunDiffCard path={a.path} oldText={a.old_string} newText={a.new_string} />
+      <RunDiffCard
+        path={a.path}
+        oldText={a.old_string}
+        newText={a.new_string}
+      />
     );
   }
   return null;
@@ -1251,8 +1220,6 @@ function RunToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
   const isError = part.status === "error";
   const [expanded, setExpanded] = useState(false);
   const line = part.status === "running" ? part.activeForm : part.label;
-
-
 
   const env = useMemo(
     () => (isError ? null : parseToolEnvelope(resultText)),
@@ -1397,7 +1364,6 @@ function RunReasoningRow({ text, ts }: { text: string; ts: string }) {
   );
 }
 
-
 function PlanStatusIcon({ status }: { status: PlanItem["status"] }) {
   if (status === "done")
     return <UiIcon as={Check} className="text-success-foreground" size={14} />;
@@ -1413,7 +1379,9 @@ export function LivePlan({ items }: { items: PlanItem[] }) {
   return (
     <View className="mb-3 rounded-md border border-border overflow-hidden">
       <View className="flex-row items-center justify-between px-3 py-1.5 border-b border-border">
-        <Text className="text-muted-foreground text-[11px] font-mono">Plan</Text>
+        <Text className="text-muted-foreground text-[11px] font-mono">
+          Plan
+        </Text>
         <Text className="text-muted-foreground text-[11px] font-mono">
           {done}/{items.length}
         </Text>

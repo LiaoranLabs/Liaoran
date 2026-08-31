@@ -1,4 +1,3 @@
-
 import { api } from "../api/client";
 import { applySession } from "./session";
 
@@ -6,14 +5,12 @@ interface SessionResponse {
   token?: string | null;
 }
 
-
 export async function sendLoginOtp(email: string): Promise<void> {
   await api.post("/auth/email-otp/send-verification-otp", {
     email,
     type: "sign-in",
   });
 }
-
 
 export async function verifyLoginOtp(
   email: string,

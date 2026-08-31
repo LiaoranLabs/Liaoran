@@ -1,5 +1,3 @@
-
-
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { kindDef } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
@@ -12,17 +10,6 @@ import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
-
-
-
-
-
-
-
-
-
-
-
 
 export interface CreateAgentTaskParams {
   agentId: string;
@@ -108,25 +95,14 @@ export async function markAgentTaskUsageSettled(
   return updated.length === 1;
 }
 
-
-export async function setSummaryIfNull(
-  db: Db,
-  id: string,
-  summary: string,
-) {
+export async function setSummaryIfNull(db: Db, id: string, summary: string) {
   const [updated] = await db
     .update(schema.agentTasks)
     .set({ summary })
-    .where(
-      and(
-        eq(schema.agentTasks.id, id),
-        isNull(schema.agentTasks.summary),
-      ),
-    )
+    .where(and(eq(schema.agentTasks.id, id), isNull(schema.agentTasks.summary)))
     .returning();
   return updated ?? null;
 }
-
 
 export async function markAgentTaskDiscussing(
   db: Db,
@@ -151,7 +127,6 @@ export async function markAgentTaskDiscussing(
   return updated ?? null;
 }
 
-
 function whereAgentTask(id: string, expectedStatus?: "pending" | "running") {
   return expectedStatus
     ? and(
@@ -160,7 +135,6 @@ function whereAgentTask(id: string, expectedStatus?: "pending" | "running") {
       )
     : eq(schema.agentTasks.id, id);
 }
-
 
 export async function markAgentTaskRunning(db: Db, id: string) {
   const [row] = await db
@@ -187,11 +161,8 @@ export async function markAgentTaskRunning(db: Db, id: string) {
     .returning();
   if (!updated) return null;
 
-
-
   return { ...updated, previousStatus: row.status };
 }
-
 
 export async function findOpenChatForAgent(db: Db, agentId: string) {
   const [row] = await db
@@ -214,7 +185,6 @@ export interface CompleteAgentTaskResult {
   logs?: unknown;
   usage?: NormalizedAiUsage;
 }
-
 
 function usageFromCompleteResult(
   result: CompleteAgentTaskResult | undefined,
@@ -306,7 +276,6 @@ export async function addAgentTaskUsage(
   return updated ?? null;
 }
 
-
 export async function deleteAgentTask(db: Db, id: string): Promise<boolean> {
   const result = await db
     .delete(schema.agentTasks)
@@ -314,7 +283,6 @@ export async function deleteAgentTask(db: Db, id: string): Promise<boolean> {
     .returning({ id: schema.agentTasks.id });
   return result.length > 0;
 }
-
 
 export async function stopAgentTask(db: Db, id: string) {
   const completedAt = sqliteNow();
@@ -328,7 +296,6 @@ export async function stopAgentTask(db: Db, id: string) {
   });
 }
 
-
 export function failAgentTaskIfPending(
   db: Db,
   id: string,
@@ -336,7 +303,6 @@ export function failAgentTaskIfPending(
 ): Promise<boolean> {
   return failAgentTaskIfStatus(db, id, error, "pending");
 }
-
 
 export function failAgentTaskIfRunning(
   db: Db,
@@ -403,14 +369,6 @@ async function updateAgentTaskTerminalSideEffects(
     .where(eq(schema.agentTasks.id, agentTaskId))
     .limit(1);
 
-
-
-
-
-
-
-
-
   if (run?.taskId && payload.stampParentForReview !== false) {
     try {
       await taskService.stampTaskForAgentReview(
@@ -428,14 +386,10 @@ async function updateAgentTaskTerminalSideEffects(
     }
   }
 
-
-
-
   if (payload.status === "completed") {
     await commitAgentSyncCursor(db, { agentTaskId, agentId: run?.agentId });
   }
 }
-
 
 export async function settleAgentTaskTurn(
   db: Db,
@@ -454,9 +408,6 @@ export async function settleAgentTaskTurn(
   });
   return updated;
 }
-
-
-
 
 const DISCUSSION_FIRST_ORDER = [
   sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,

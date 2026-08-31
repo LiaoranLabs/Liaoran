@@ -1,4 +1,3 @@
-
 import {
   BillingRedirectResponseSchema,
   BillingUsageResponseSchema,
@@ -71,7 +70,10 @@ const REVENUECAT_NATIVE_STORE_PLATFORM = {
   play_store: "android",
 } as const;
 
-function actionLabelFor(currentPlan: BillingPlan, targetPlan: BillingPlan): TranslationKey {
+function actionLabelFor(
+  currentPlan: BillingPlan,
+  targetPlan: BillingPlan,
+): TranslationKey {
   if (targetPlan === "free" && currentPlan !== "free") {
     return "billing.cancelSubscription";
   }
@@ -197,11 +199,7 @@ export default function BillingSettingsScreen() {
   );
 }
 
-function BillingContent({
-  usage,
-}: {
-  usage: BillingUsageResponse;
-}) {
+function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const checkout = useStartBillingCheckout();
@@ -211,7 +209,6 @@ function BillingContent({
   const [nativeActionPending, setNativeActionPending] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
   const [showYearly, setShowYearly] = useState(true);
-
 
   useEffect(() => {
     if (consumeBillingPlans()) setPlansOpen(true);
@@ -287,9 +284,6 @@ function BillingContent({
     await revenueCatSync.mutateAsync();
     await queryClient.invalidateQueries({ queryKey: ["billing-usage"] });
   }
-
-
-
 
   async function runNativeAction(input: {
     failedTitle: string;
@@ -385,11 +379,12 @@ function BillingContent({
           : undefined
         : stripeManagedOnNative
           ? showStripeManagedOnWebNotice
-        : revenueCatManagedOnOtherStore
-          ? showRevenueCatOtherStoreNotice
-        : supportsNativeSubscription && revenueCatConfiguredForCurrentPlatform
-          ? () => void openNativeCustomerCenter()
-          : undefined;
+          : revenueCatManagedOnOtherStore
+            ? showRevenueCatOtherStoreNotice
+            : supportsNativeSubscription &&
+                revenueCatConfiguredForCurrentPlatform
+              ? () => void openNativeCustomerCenter()
+              : undefined;
 
   return (
     <ScrollView className="flex-1">
@@ -415,16 +410,18 @@ function BillingContent({
                   supportsNativeSubscription &&
                   revenueCatConfiguredForCurrentPlatform
             }
-            checkoutPending={checkout.isPending || portal.isPending || nativeBusy}
+            checkoutPending={
+              checkout.isPending || portal.isPending || nativeBusy
+            }
             managePending={portal.isPending || nativeBusy}
             manageLabelKey={
               supportsStripeRedirect
                 ? "billing.manageBilling"
                 : stripeManagedOnNative
                   ? "billing.manageInWeb"
-                : revenueCatManagedOnOtherStore
-                  ? "billing.manageInOriginalStore"
-                : "billing.nativeSubscription.customerCenter"
+                  : revenueCatManagedOnOtherStore
+                    ? "billing.manageInOriginalStore"
+                    : "billing.nativeSubscription.customerCenter"
             }
             showYearly={showYearly}
             onToggleYearly={() => setShowYearly((value) => !value)}
@@ -622,7 +619,9 @@ function PlanCatalogCard({
   const priceKey =
     showYearly && plan.priceYearlyKey ? plan.priceYearlyKey : plan.priceKey;
   const billingKey =
-    showYearly && plan.billingYearlyKey ? plan.billingYearlyKey : plan.billingKey;
+    showYearly && plan.billingYearlyKey
+      ? plan.billingYearlyKey
+      : plan.billingKey;
   const canSubscribe = currentPlan === "free" && plan.id !== "free";
   const canManageCurrentPaidPlan = current && plan.id !== "free";
   const canSwitchPaidPlan =
@@ -675,8 +674,7 @@ function PlanCatalogCard({
             {t(priceKey)}
             {plan.id !== "free" ? (
               <Text className="text-muted-foreground text-sm font-normal">
-                {t("landing.plans.perMonthSuffix")}{" "}
-                {t(billingKey)}
+                {t("landing.plans.perMonthSuffix")} {t(billingKey)}
               </Text>
             ) : null}
           </Text>
@@ -728,7 +726,9 @@ function PlanCatalogCard({
                     ? t("billing.redirecting")
                     : t(managedExternally ? manageLabelKey : actionLabelKey)
                 }
-                disabled={checkoutPending || (!checkoutAvailable && !onManagePlan)}
+                disabled={
+                  checkoutPending || (!checkoutAvailable && !onManagePlan)
+                }
                 onPress={() => {
                   if (plan.id === "free") return;
                   if (checkoutAvailable) {
@@ -748,9 +748,7 @@ function PlanCatalogCard({
             <View className="mt-5">
               <ActionButton
                 label={
-                  checkoutPending
-                    ? t("billing.redirecting")
-                    : t(actionLabelKey)
+                  checkoutPending ? t("billing.redirecting") : t(actionLabelKey)
                 }
                 disabled={!checkoutAvailable || checkoutPending}
                 onPress={() => {
@@ -865,7 +863,9 @@ function StateCard({
       <View className="flex-row items-start gap-3">
         <UiIcon as={icon} className="text-destructive" size={20} />
         <View className="flex-1">
-          <Text className="text-foreground text-base font-semibold">{title}</Text>
+          <Text className="text-foreground text-base font-semibold">
+            {title}
+          </Text>
           <Text className="text-muted-foreground text-sm mt-1">
             {description}
           </Text>
@@ -921,8 +921,6 @@ function useBillingUsage() {
     staleTime: 30_000,
   });
 }
-
-
 
 function usePlanQuotas() {
   return useQuery({

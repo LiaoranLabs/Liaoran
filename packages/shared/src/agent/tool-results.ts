@@ -1,4 +1,3 @@
-
 import { formatByteSize } from "../billing/format.ts";
 
 export interface ProjectsListResult {
@@ -13,7 +12,6 @@ export interface ProjectsListResult {
     description: string | null;
   }>;
 }
-
 
 export interface TaskListItem {
   id: string;
@@ -42,7 +40,6 @@ export interface TasksListResult {
   tasks: TaskListItem[];
 }
 
-
 export type TaskChangeItem = Partial<TaskListItem> & {
   id: string;
 
@@ -68,7 +65,6 @@ export interface TaskChangesResult {
   note: string;
 }
 
-
 export function formatTaskChangesHeader(result: TaskChangesResult): string {
   const bits = [
     `${result.changes.length} changed task${result.changes.length === 1 ? "" : "s"}`,
@@ -79,7 +75,6 @@ export function formatTaskChangesHeader(result: TaskChangesResult): string {
   }
   return bits.join(" · ");
 }
-
 
 export interface AttachmentLite {
   id?: string;
@@ -200,7 +195,6 @@ const GTD_RESULT_KINDS = new Set<string>([
   "project_view",
 ]);
 
-
 export interface ToolError {
   code: string;
   message: string;
@@ -213,19 +207,16 @@ export interface ToolEnvelope<T = unknown> {
   error?: ToolError | null;
 }
 
-
 export interface TextResult {
   kind: "text";
   text: string;
 }
-
 
 export function toolOk<T>(data: T, summary?: string): ToolEnvelope<T> {
   return summary
     ? { ok: true, data, summary, error: null }
     : { ok: true, data, error: null };
 }
-
 
 export function toolText(
   text: string,
@@ -234,7 +225,6 @@ export function toolText(
   return toolOk({ kind: "text", text }, summary);
 }
 
-
 export function toolErr(
   code: string,
   message: string,
@@ -242,7 +232,6 @@ export function toolErr(
 ): ToolEnvelope<never> {
   return { ok: false, data: null, error: { code, message, retryable } };
 }
-
 
 export function parseToolEnvelope(raw: string): ToolEnvelope | null {
   if (!raw.startsWith("{")) return null;
@@ -260,7 +249,6 @@ export function parseToolEnvelope(raw: string): ToolEnvelope | null {
   }
 }
 
-
 export function isGtdResult(data: unknown): data is GtdToolResult {
   return (
     !!data &&
@@ -269,7 +257,6 @@ export function isGtdResult(data: unknown): data is GtdToolResult {
     GTD_RESULT_KINDS.has((data as { kind: string }).kind)
   );
 }
-
 
 export function isTextResult(data: unknown): data is TextResult {
   return (
@@ -280,22 +267,18 @@ export function isTextResult(data: unknown): data is TextResult {
   );
 }
 
-
 export function parseGtdToolResult(raw: string): GtdToolResult | null {
   const data = parseToolEnvelope(raw)?.data;
   return isGtdResult(data) ? data : null;
 }
 
-
 export const MAX_CARD_COMMENTS = 5;
-
 
 export function cleanFieldValue(v: string | null | undefined): string | null {
   if (v == null) return null;
   const s = String(v).trim();
   return s && s !== "null" && s !== "undefined" ? s : null;
 }
-
 
 export interface SandboxExecResult {
   kind: "sandbox";
@@ -308,9 +291,6 @@ export interface SandboxExecResult {
   durationMs: number;
   error?: string;
 }
-
-
-
 
 const ANSI_RE = /\x1b\[[0-9;?]*[A-Za-z]/g;
 export function stripAnsi(text: string): string {
@@ -330,7 +310,6 @@ export function formatSandboxExecText(r: SandboxExecResult): string {
   return lines.join("\n");
 }
 
-
 function asObject(raw: unknown): Record<string, unknown> | null {
   const v =
     typeof raw === "string"
@@ -349,8 +328,6 @@ export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
   const value = asObject(raw);
   if (
     value &&
-
-
     (value.kind === "sandbox" || value.kind === "exec") &&
     typeof value.command === "string"
   ) {
@@ -358,14 +335,6 @@ export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
   }
   return null;
 }
-
-
-
-
-
-
-
-
 
 export interface FileReadTextResult {
   kind: "text";
@@ -390,9 +359,7 @@ export interface FileReadErrorResult {
 }
 
 export type FileReadResult =
-  | FileReadTextResult
-  | FileReadMediaResult
-  | FileReadErrorResult;
+  FileReadTextResult | FileReadMediaResult | FileReadErrorResult;
 
 export function parseFileReadResult(raw: unknown): FileReadResult | null {
   const record = asObject(raw);

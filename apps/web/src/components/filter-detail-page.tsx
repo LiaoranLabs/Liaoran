@@ -7,8 +7,6 @@ import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { FILTERS_BY_KEY, isKnownFilterKey } from "@/lib/task-filter-defs";
 
-
-
 const ALL_STATUS_DEFAULTS = { statuses: [] };
 
 export function FilterDetailPage() {
@@ -16,7 +14,6 @@ export function FilterDetailPage() {
   const { filterKey } = useParams<{ filterKey: string }>();
   const def =
     filterKey && isKnownFilterKey(filterKey) ? FILTERS_BY_KEY[filterKey] : null;
-
 
   const includeArchived = def?.key === "to-review";
   const { data: tasks = [], isLoading } = useTasks({ includeArchived });
@@ -42,7 +39,6 @@ export function FilterDetailPage() {
     />
   );
 }
-
 
 export function AwaitingReviewEmptyState() {
   const { t } = useI18n();

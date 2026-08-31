@@ -1,6 +1,5 @@
 import type { TranslationKey } from "./locales/schema";
 
-
 export function isAwaitingReviewTask(task: {
   agentLastRunId?: string | null;
   agentLastTouchedAt?: Date | string | null;
@@ -14,7 +13,6 @@ export function isAwaitingReviewTask(task: {
     new Date(task.agentReviewedAt).getTime()
   );
 }
-
 
 export function isAgentLastToucher(task: {
   agentLastRunId?: string | null;
@@ -30,14 +28,12 @@ export function isAgentLastToucher(task: {
   );
 }
 
-
 export const ACTIVE_AGENT_TASK_STATUSES = [
   "pending",
   "running",
   "discussion",
   "awaiting_approval",
 ] as const;
-
 
 export type AgentTaskStatus = (typeof AGENT_TASK_STATUSES)[number];
 export const AGENT_TASK_STATUSES = [
@@ -49,7 +45,6 @@ export const AGENT_TASK_STATUSES = [
   "failed",
   "stopped",
 ] as const;
-
 
 export const AGENT_TASK_STATUS_LABEL_KEYS: Record<
   AgentTaskStatus,
@@ -64,14 +59,12 @@ export const AGENT_TASK_STATUS_LABEL_KEYS: Record<
   stopped: "agentTask.status.stopped",
 };
 
-export function agentTaskStatusLabelKey(
-  status: string,
-): TranslationKey | null {
-  return (AGENT_TASK_STATUS_LABEL_KEYS as Record<string, TranslationKey>)[
-    status
-  ] ?? null;
+export function agentTaskStatusLabelKey(status: string): TranslationKey | null {
+  return (
+    (AGENT_TASK_STATUS_LABEL_KEYS as Record<string, TranslationKey>)[status] ??
+    null
+  );
 }
-
 
 export function agentRunAwaitsComment(run: {
   status: string;
@@ -83,7 +76,6 @@ export function agentRunAwaitsComment(run: {
 export function isActiveAgentTaskStatus(status: string): boolean {
   return (ACTIVE_AGENT_TASK_STATUSES as readonly string[]).includes(status);
 }
-
 
 export function findActiveAgentRun<R extends { status: string }>(
   rows: readonly R[],

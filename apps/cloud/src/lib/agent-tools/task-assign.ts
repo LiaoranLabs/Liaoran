@@ -1,4 +1,3 @@
-
 import {
   toolOk,
   toolErr,
@@ -33,19 +32,15 @@ export function createTaskAssignTool(deps: ToolDeps) {
       "Assign a task to yourself and queue it for execution as its own run. Use it to spin off a (sub)task you want executed separately from this run.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
-      const task = (await taskService.getTask(deps.db, args.taskId)) as
-        | {
-            projectId?: string | null;
-            assigneeId?: string | null;
-            recurrence?: unknown;
-          }
-        | null;
+      const task = (await taskService.getTask(deps.db, args.taskId)) as {
+        projectId?: string | null;
+        assigneeId?: string | null;
+        recurrence?: unknown;
+      } | null;
       if (!task) {
         return toolErr("not_found", `Task ${args.taskId} not found.`);
       }
-      if (
-        isOutsideRecurringTaskScope(deps, args.taskId, task.recurrence)
-      ) {
+      if (isOutsideRecurringTaskScope(deps, args.taskId, task.recurrence)) {
         return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
       if (!task.projectId) {
@@ -54,7 +49,6 @@ export function createTaskAssignTool(deps: ToolDeps) {
           `Refusing to dispatch: task ${args.taskId} is not attached to a project. Move it into a project first via task_update(projectId).`,
         );
       }
-
 
       const agentId = deps.agentId;
 

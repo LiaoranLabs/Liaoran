@@ -124,10 +124,14 @@ function nextMessage(ws: WebSocket): Promise<unknown> {
       () => reject(new Error("Timed out waiting for WebSocket message")),
       1000,
     );
-    ws.addEventListener("message", (event) => {
-      clearTimeout(timeout);
-      resolve(JSON.parse(event.data as string));
-    }, { once: true });
+    ws.addEventListener(
+      "message",
+      (event) => {
+        clearTimeout(timeout);
+        resolve(JSON.parse(event.data as string));
+      },
+      { once: true },
+    );
   });
 }
 
@@ -147,9 +151,7 @@ describe("UserData task reminders", () => {
 
     const tasks = await (
       stub as unknown as {
-        readReminderTasks(
-          taskIds: readonly string[],
-        ): Promise<
+        readReminderTasks(taskIds: readonly string[]): Promise<
           Map<
             string,
             {
@@ -211,10 +213,10 @@ describe("UserData task reminders", () => {
   });
 
   it("persists Expo receipt checks and rearms the shared alarm", async () => {
+    expect(userOpLogSource).toContain("checkTaskReminderPushReceipts");
     expect(userOpLogSource).toContain(
-      'checkTaskReminderPushReceipts',
+      'const PUSH_RECEIPT_PREFIX = "pushReceipt:"',
     );
-    expect(userOpLogSource).toContain('const PUSH_RECEIPT_PREFIX = "pushReceipt:"');
     expect(userOpLogSource).toContain("storePushReceiptChecks(receipts)");
     expect(userOpLogSource).toContain(
       "schedulePushReceiptProcessing(db, userId, receipts)",
@@ -230,7 +232,10 @@ describe("UserData task reminders", () => {
       "storePushReceiptChecks(receipts)",
       sendIndex,
     );
-    const rearmIndex = userOpLogSource.indexOf("await this.rearmAlarm()", storeIndex);
+    const rearmIndex = userOpLogSource.indexOf(
+      "await this.rearmAlarm()",
+      storeIndex,
+    );
     const receiptCheckIndex = userOpLogSource.indexOf(
       "checkTaskReminderPushReceipts(db, receipts,",
     );
@@ -369,7 +374,9 @@ describe("UserData task reminders", () => {
         USER_ACTIVITY_PREFERENCE_KEY,
       ])
     ).rows as [[string]];
-    expect(new Date(activityAt).getTime()).toBeGreaterThanOrEqual(activityFloor);
+    expect(new Date(activityAt).getTime()).toBeGreaterThanOrEqual(
+      activityFloor,
+    );
     expect(new Date(activityAt).getTime()).toBeLessThanOrEqual(Date.now());
 
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
@@ -450,9 +457,7 @@ describe("UserData task reminders", () => {
     expect(notifications).toHaveLength(1);
     expect(notifications[0]?.kind).toBe("task_reminder");
     expect(notifications[0]?.taskId).toBe(task.id);
-    expect(notifications[0]?.entityId).toBe(
-      `task_reminder:dueDate:${task.id}`,
-    );
+    expect(notifications[0]?.entityId).toBe(`task_reminder:dueDate:${task.id}`);
   });
 
   it("broadcasts notification.changed when a due reminder writes a notification", async () => {
@@ -828,9 +833,7 @@ describe("UserData task reminders", () => {
     const due = new Date(updated!.dueDate as unknown as string);
     // Advanced to a FUTURE occurrence, phase-preserved on the minute grid.
     expect(due.getTime()).toBeGreaterThan(Date.now());
-    expect(
-      (due.getTime() - originalDue.getTime()) % (60 * 60 * 1000),
-    ).toBe(0);
+    expect((due.getTime() - originalDue.getTime()) % (60 * 60 * 1000)).toBe(0);
 
     const state = (await getJson(stub, "/reminders/_test-list")) as {
       reminders: { taskId: string; triggerAt: string }[];
@@ -918,9 +921,9 @@ describe("UserData task reminders", () => {
     expect(new Date(advanced!.dueDate as unknown as string).toISOString()).toBe(
       "2035-06-02T10:00:00.000Z",
     );
-    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
-      0,
-    );
+    await expect(
+      agentService.listTasksForCard(db, task.id),
+    ).resolves.toHaveLength(0);
     await expect(listComments(db, task.id)).resolves.toHaveLength(0);
     await expect(
       listNotifications(db, { kind: "task_reminder", limit: 10 }),
@@ -1015,9 +1018,9 @@ describe("UserData task reminders", () => {
       recurrence: null,
       blockerReason: null,
     });
-    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
-      0,
-    );
+    await expect(
+      agentService.listTasksForCard(db, task.id),
+    ).resolves.toHaveLength(0);
     await expect(listComments(db, task.id)).resolves.toHaveLength(0);
     const notifications = await listNotifications(db, {
       kind: "task_reminder",
@@ -1178,10 +1181,10 @@ describe("UserData task reminders", () => {
     // Simulate the account becoming inactive while this one-shot is parked.
     // A direct user-db write is intentional here: the public activity RPC is
     // monotonic and correctly refuses to move a real user's clock backwards.
-    await stub.query(
-      "UPDATE user_preferences SET value = ? WHERE key = ?",
-      ["2035-05-29T00:00:00.000Z", USER_ACTIVITY_PREFERENCE_KEY],
-    );
+    await stub.query("UPDATE user_preferences SET value = ? WHERE key = ?", [
+      "2035-05-29T00:00:00.000Z",
+      USER_ACTIVITY_PREFERENCE_KEY,
+    ]);
 
     await expect(
       postJson(stub, "/reminders/_test-fire", {
@@ -1189,9 +1192,9 @@ describe("UserData task reminders", () => {
       }),
     ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
 
-    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
-      0,
-    );
+    await expect(
+      agentService.listTasksForCard(db, task.id),
+    ).resolves.toHaveLength(0);
     const notifications = await listNotifications(db, {
       kind: "task_reminder",
       limit: 10,
@@ -1238,9 +1241,9 @@ describe("UserData task reminders", () => {
       alarm: "2035-06-04T09:00:00.000Z",
     });
 
-    await expect(agentService.listTasksForCard(db, task.id)).resolves.toHaveLength(
-      0,
-    );
+    await expect(
+      agentService.listTasksForCard(db, task.id),
+    ).resolves.toHaveLength(0);
     await expect(
       listNotifications(db, { kind: "task_reminder", limit: 10 }),
     ).resolves.toHaveLength(0);

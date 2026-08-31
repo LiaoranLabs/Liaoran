@@ -75,13 +75,7 @@ import { Icon as UiIcon } from "./ui/icon";
 
 type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
 type SheetKind =
-  | "project"
-  | "section"
-  | "status"
-  | "priority"
-  | "energy"
-  | "owner"
-  | "sort";
+  "project" | "section" | "status" | "priority" | "energy" | "owner" | "sort";
 type SelectActionRow = {
   key: string;
   label: string;
@@ -333,10 +327,7 @@ function sectionLabel(
   return summarizeNames(labels, t("mobile.filters.section")).label;
 }
 
-function statusLabel(
-  filters: TaskFilters,
-  t: ReturnType<typeof useI18n>["t"],
-) {
+function statusLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
   if (sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)) {
     return t("mobile.filters.status");
   }
@@ -357,10 +348,7 @@ function priorityLabel(
   return summarizeNames(labels, t("mobile.filters.priority")).label;
 }
 
-function energyLabel(
-  filters: TaskFilters,
-  t: ReturnType<typeof useI18n>["t"],
-) {
+function energyLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
   const labels = filters.energyLevels.map((energy) =>
     t(`task.energy.${energy}` as TranslationKey),
   );
@@ -437,7 +425,9 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   const { t } = useI18n();
   const [sheet, setSheet] = useState<SheetKind | null>(null);
   const [sheetQuery, setSheetQuery] = useState("");
-  const [labelSheet, setLabelSheet] = useState<"context" | "label" | null>(null);
+  const [labelSheet, setLabelSheet] = useState<"context" | "label" | null>(
+    null,
+  );
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects ?? []),
     [projects],
@@ -454,7 +444,10 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     return map;
   }, [sortedSections]);
   const showSectionFilter = shouldShowSectionFilter(filters.projectIds);
-  const contexts = summarizeNames(filters.contexts, t("mobile.filters.context"));
+  const contexts = summarizeNames(
+    filters.contexts,
+    t("mobile.filters.context"),
+  );
   const labels = summarizeNames(filters.labels, t("mobile.filters.label"));
 
   function patchFilters(patch: Partial<TaskFilters>) {
@@ -613,8 +606,6 @@ export const FilterableListHeader = memo(function FilterableListHeader({
         sortKeys: toggleSelected(filters.sortKeys, option.key),
       }),
   }));
-
-
 
   const sheetConfigs: Record<
     SheetKind,

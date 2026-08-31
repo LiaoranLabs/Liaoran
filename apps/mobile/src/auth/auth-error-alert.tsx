@@ -2,8 +2,7 @@ import type { AuthFailureReason } from "@liaoran/shared";
 import { Linking, Pressable, Text, View } from "react-native";
 import { useI18n } from "../lib/i18n";
 
-export const APPLE_SIGN_IN_HELP_URL =
-  "https://support.apple.com/en-us/102571";
+export const APPLE_SIGN_IN_HELP_URL = "https://support.apple.com/en-us/102571";
 
 type AuthErrorAlertProps = {
   failure: AuthFailureReason;
@@ -46,9 +45,7 @@ export function AuthErrorAlert({
           {onRetryApple ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t(
-                "login.error.appleEmailUnavailable.retry",
-              )}
+              accessibilityLabel={t("login.error.appleEmailUnavailable.retry")}
               disabled={retrying}
               onPress={onRetryApple}
               className={`rounded-md bg-primary px-3 py-2 ${

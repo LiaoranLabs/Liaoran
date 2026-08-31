@@ -19,7 +19,10 @@ interface ChipMeta {
   labelKey: TranslationKey;
 }
 
-export const PRIORITY_DISPLAY: Record<NonNullable<Task["priority"]>, ChipMeta> = {
+export const PRIORITY_DISPLAY: Record<
+  NonNullable<Task["priority"]>,
+  ChipMeta
+> = {
   urgent: {
     Icon: ChevronsUp,
     color: "var(--priority-urgent)",

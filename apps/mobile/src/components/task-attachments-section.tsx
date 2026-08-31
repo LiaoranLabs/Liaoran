@@ -74,7 +74,6 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
   return [];
 }
 
-
 export function taskHasAttachments(task: Task): boolean {
   return readAttachments(task.attachments).length > 0;
 }
@@ -160,7 +159,6 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
             : att.agentName
               ? `by @${localizeDefaultAgentName(att.agentName, t("brand.agentName"))}`
               : "added by agent";
-
 
         const handlePress = () => {
           if (workspacePath) {
@@ -284,7 +282,6 @@ export function TaskAttachmentPickerChip({
 }
 
 async function handleOpen(uri: string): Promise<void> {
-
   const url = uri.startsWith("http") ? uri : `${CLOUD_URL}${uri}`;
   await WebBrowser.openBrowserAsync(url);
 }

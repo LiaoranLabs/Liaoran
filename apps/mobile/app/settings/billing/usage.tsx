@@ -110,10 +110,7 @@ function BillingUsageContent({
           icon={Sparkles}
           title={t("billing.aiUsageAndCredits")}
           description={t("billing.aiUsageSummary")
-            .replace(
-              "{used}",
-              formatters.usd(usage.usage.aiCreditsUsed),
-            )
+            .replace("{used}", formatters.usd(usage.usage.aiCreditsUsed))
             .replace("{limit}", formatters.usd(usage.quotas.aiCredits))}
           used={formatters.usd(usage.usage.aiCreditsUsed)}
           limit={formatters.usd(usage.quotas.aiCredits)}
@@ -255,7 +252,9 @@ function UsageCard({
           />
         </View>
         <View className="flex-1">
-          <Text className="text-foreground text-base font-semibold">{title}</Text>
+          <Text className="text-foreground text-base font-semibold">
+            {title}
+          </Text>
           <Text className="text-muted-foreground text-sm mt-1">
             {description}
           </Text>
@@ -407,7 +406,9 @@ function StateCard({
       <View className="flex-row items-start gap-3">
         <UiIcon as={icon} className="text-destructive" size={20} />
         <View className="flex-1">
-          <Text className="text-foreground text-base font-semibold">{title}</Text>
+          <Text className="text-foreground text-base font-semibold">
+            {title}
+          </Text>
           <Text className="text-muted-foreground text-sm mt-1">
             {description}
           </Text>

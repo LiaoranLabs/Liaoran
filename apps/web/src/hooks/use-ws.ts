@@ -14,28 +14,17 @@ import {
 
 let ws: WebSocket | null = null;
 
-
-
-
-
-
-
-
-
 type WsSubscriber = (msg: WsServerMessage) => void;
 const subscribers = new Set<WsSubscriber>();
 
 export function useWsSubscription(callback: WsSubscriber) {
   useEffect(() => {
     subscribers.add(callback);
-    return () => { subscribers.delete(callback); };
+    return () => {
+      subscribers.delete(callback);
+    };
   }, [callback]);
 }
-
-
-
-
-
 
 const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
   ["task.", ["tasks", "tasks-query"]],
@@ -88,8 +77,6 @@ export function invalidateByType(
     return;
   }
   if (type === "sandbox.status-changed") {
-
-
     queryClient.invalidateQueries({ queryKey: ["sandbox-list"] });
     queryClient.invalidateQueries({ queryKey: ["sandbox-status"] });
     return;
@@ -108,13 +95,15 @@ export function invalidateByType(
 function maybeToastAgentFailure(msg: WsServerMessage) {
   if (msg.type !== "agent.failed") return;
 
-
   toast.error(msg.error, {
     duration: 10000,
   });
 }
 
-function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
+function handleMessage(
+  msg: WsServerMessage,
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
   maybeToastAgentFailure(msg);
   if (msg.type === "sync.changed") {
     offlineRuntime.reconcile({
@@ -123,14 +112,18 @@ function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQ
     });
   }
   for (const sub of subscribers) {
-    try { sub(msg); } catch {}
+    try {
+      sub(msg);
+    } catch {}
   }
   invalidateByType(msg, queryClient);
 }
 
 export function useWsConnection() {
   const queryClient = useQueryClient();
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const connecting = useRef(false);
   const active = useRef(false);
 
@@ -159,8 +152,6 @@ export function useWsConnection() {
         ws = socket;
 
         socket.onopen = () => {
-
-
           offlineRuntime.notifyWsConnected();
         };
 
@@ -168,9 +159,7 @@ export function useWsConnection() {
           try {
             const msg = JSON.parse(evt.data) as WsServerMessage;
             handleMessage(msg, queryClient);
-          } catch {
-
-          }
+          } catch {}
         };
 
         socket.onclose = () => {
@@ -195,10 +184,6 @@ export function useWsConnection() {
       active.current = false;
       clearTimeout(reconnectTimer.current);
       if (ws) {
-
-
-
-
         ws.onclose = null;
         ws.close();
         ws = null;

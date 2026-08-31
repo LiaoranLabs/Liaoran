@@ -19,9 +19,7 @@ function uniqueProviders(providers: readonly string[]): string[] {
 
 export function getVisibleSocialProviders(
   providers: string[],
-  {
-    platform = Platform.OS,
-  }: SocialProviderVisibilityOptions,
+  { platform = Platform.OS }: SocialProviderVisibilityOptions,
 ): string[] {
   return providers.filter((provider) => {
     if (platform === "web") return true;

@@ -1,6 +1,18 @@
-import { createContext, createElement, useContext, useEffect, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  createElement,
+  useContext,
+  useEffect,
+  useMemo,
+  type ReactNode,
+} from "react";
 import { translate as translateMessage } from "@/locales";
-import { localeLabels, supportedLocales, type Locale, type TranslationKey } from "@/locales";
+import {
+  localeLabels,
+  supportedLocales,
+  type Locale,
+  type TranslationKey,
+} from "@/locales";
 import { useUiStore } from "@/stores/ui";
 import { persistUserLanguagePreference } from "@/lib/user-language-preference";
 
@@ -26,17 +38,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = locale;
     document.title = translate(locale, "brand.documentTitle");
 
-
     void persistUserLanguagePreference(locale).catch(() => undefined);
   }, [locale]);
 
-  const value = useMemo<I18nContextValue>(() => ({
-    locale,
-    locales: supportedLocales,
-    localeLabels,
-    setLocale,
-    t: (key) => translate(locale, key),
-  }), [locale, setLocale]);
+  const value = useMemo<I18nContextValue>(
+    () => ({
+      locale,
+      locales: supportedLocales,
+      localeLabels,
+      setLocale,
+      t: (key) => translate(locale, key),
+    }),
+    [locale, setLocale],
+  );
 
   return createElement(I18nContext.Provider, { value }, children);
 }

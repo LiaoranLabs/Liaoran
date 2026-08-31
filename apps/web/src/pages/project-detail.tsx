@@ -1,12 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  ArrowLeft,
-  Box,
-  KanbanSquare,
-  List,
-  Settings,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Box, KanbanSquare, List, Settings, X } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,10 +28,7 @@ import type { FilterAxis } from "@/lib/task-filters";
 
 type ProjectView = "kanban" | "list";
 
-
-
 const HIDDEN_FILTER_AXES: FilterAxis[] = ["project", "label", "context"];
-
 
 function resolveProjectView(
   searchParams: URLSearchParams,
@@ -55,7 +45,7 @@ export default function ProjectDetailPage() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const storedView = useUiStore((s) =>
-    projectId ? s.projectViews[projectId] ?? "kanban" : "kanban",
+    projectId ? (s.projectViews[projectId] ?? "kanban") : "kanban",
   );
   const view = resolveProjectView(searchParams, storedView);
   const [taskSortKeys, setTaskSortKeys] = useState<TaskSortKey[]>([]);
@@ -70,11 +60,7 @@ export default function ProjectDetailPage() {
     includeArchived: true,
   });
 
-
-
   const sectionFilter = searchParams.get("section");
-
-
 
   const { data: sectionDefs = [] } = useSections(projectId ?? null, {
     includeArchived: true,
@@ -82,16 +68,12 @@ export default function ProjectDetailPage() {
   const sectionTitle =
     sectionFilter === "unsorted"
       ? t("kanban.unsorted")
-      : sectionDefs.find((s) => s.id === sectionFilter)?.title ?? null;
+      : (sectionDefs.find((s) => s.id === sectionFilter)?.title ?? null);
   function clearSectionFilter() {
     const next = new URLSearchParams(searchParams);
     next.delete("section");
     setSearchParams(next, { replace: true });
   }
-
-
-
-
 
   const kanbanDefaults = useMemo(
     () => ({ statuses: [...OPEN_TASK_STATUSES, "done" as const] }),
@@ -105,9 +87,6 @@ export default function ProjectDetailPage() {
     lockedScope: projectId ? { projectId } : undefined,
     defaults: filterDefaults,
   });
-
-
-
 
   const facetQueryInput = useMemo(
     () => ({
@@ -141,7 +120,6 @@ export default function ProjectDetailPage() {
     [facetQuery.data?.facets?.contexts],
   );
 
-
   const sectionFilteredTasks = useMemo(() => {
     if (!sectionFilter) return filters.filtered;
     if (sectionFilter === "unsorted") {
@@ -164,9 +142,6 @@ export default function ProjectDetailPage() {
     return null;
   }
 
-
-
-
   const listOrderScope = taskOrderScopeForFilters(
     [projectId],
     sectionFilter
@@ -175,8 +150,6 @@ export default function ProjectDetailPage() {
   );
 
   function setView(next: ProjectView) {
-
-
     const merged = new URLSearchParams(searchParams);
     merged.set("view", next);
     setSearchParams(merged, { replace: true });
@@ -195,7 +168,7 @@ export default function ProjectDetailPage() {
         </Link>
         <span className="text-muted-foreground">/</span>
         <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
-          {isLoading ? t("common.loading") : project?.name ?? "—"}
+          {isLoading ? t("common.loading") : (project?.name ?? "—")}
         </h1>
         <div className="inline-flex rounded-md border border-border bg-background">
           <button
@@ -257,7 +230,9 @@ export default function ProjectDetailPage() {
       />
       {sectionFilter && (
         <div className="flex items-center gap-2 border-b border-border bg-muted/20 px-6 py-2 text-xs">
-          <span className="text-muted-foreground">{t("sidebar.sections")}:</span>
+          <span className="text-muted-foreground">
+            {t("sidebar.sections")}:
+          </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 font-medium text-accent-foreground">
             {sectionTitle ?? sectionFilter}
             <button
@@ -320,7 +295,9 @@ export default function ProjectDetailPage() {
           }}
           onDeleted={(name) => {
             if (renameTarget.kind === "label") {
-              const nextLabels = filters.user.labels.filter((label) => label !== name);
+              const nextLabels = filters.user.labels.filter(
+                (label) => label !== name,
+              );
               if (nextLabels.length !== filters.user.labels.length) {
                 filters.setLabels(nextLabels);
               }

@@ -1,6 +1,4 @@
-
 import { getSandbox, type Sandbox } from "@cloudflare/sandbox";
-
 
 import type { Sandbox as WorkbenchDO } from "./do";
 import type { UserDb } from "../../lib/user-db";
@@ -11,7 +9,6 @@ import {
 } from "./registry";
 
 const SANDBOX_SLEEP_AFTER = "10m";
-
 
 export async function sandboxKeyForProject(
   userId: string,
@@ -36,7 +33,6 @@ export function getProjectSandbox(
   });
 }
 
-
 export async function destroySandbox(
   env: Pick<Env, "Sandbox">,
   db: UserDb,
@@ -45,33 +41,27 @@ export async function destroySandbox(
 ): Promise<void> {
   try {
     await getProjectSandbox(env, sandboxKey).destroy();
-  } catch {
-
-
-  }
+  } catch {}
   if (!opts?.keepRegistryRow) {
     await deleteSandboxRow(db, sandboxKey).catch(() => {});
   }
 }
-
 
 export async function isSandboxRunning(
   env: Pick<Env, "Sandbox">,
   sandboxKey: string,
 ): Promise<boolean> {
   try {
-
-
-
     const stub = env.Sandbox.getByName(sandboxKey) as unknown as {
-      [K in keyof Pick<WorkbenchDO, "isContainerRunning">]: () => Promise<boolean>;
+      [
+        K in keyof Pick<WorkbenchDO, "isContainerRunning">
+      ]: () => Promise<boolean>;
     };
     return await stub.isContainerRunning();
   } catch {
     return false;
   }
 }
-
 
 export async function purgeSandbox(
   env: Pick<Env, "Sandbox" | "BACKUP_BUCKET">,

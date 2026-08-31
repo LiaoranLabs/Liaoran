@@ -114,7 +114,6 @@ async function isCurrentAccessSession(
   );
 }
 
-
 export async function hasActivePushRegistration(): Promise<boolean> {
   return (await readStoredPushRegistration()) !== null;
 }
@@ -219,8 +218,6 @@ async function persistPushTokenClaim(params: {
     JSON.stringify(registration),
   );
 
-
-
   if (!(await isCurrentAccessSession(params.owner))) {
     await deleteStoredPushRegistrationIfCurrent(registration);
     return false;
@@ -235,10 +232,6 @@ async function transferStoredPushRegistration(
     if (!(await isCurrentAccessSession(owner))) return false;
     const stored = await readStoredPushRegistration();
     if (!stored || stored.userId === owner.userId) return true;
-
-
-
-
 
     const claim = await requestPushTokenClaim({
       token: stored.token,
@@ -262,15 +255,11 @@ async function claimStoredPushRegistrationForOwner(
     if (transferred) clearPushRegistrationRetry();
     else schedulePushRegistrationRetry();
   } catch {
-
-
     schedulePushRegistrationRetry();
   }
 }
 
-export async function claimStoredPushRegistrationForCurrentAccount(): Promise<
-  void
-> {
+export async function claimStoredPushRegistrationForCurrentAccount(): Promise<void> {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return;
   const accessToken = await tokens.getAccessToken();
   if (!accessToken) return;
@@ -280,9 +269,6 @@ export async function claimStoredPushRegistrationForCurrentAccount(): Promise<
   }
   await claimStoredPushRegistrationForOwner(owner);
 }
-
-
-
 
 function logPushRegistrationAbort(reason: string, detail?: unknown): void {
   console.warn(
@@ -315,10 +301,6 @@ async function prepareRemotePushTokenRegistration(
     return null;
   }
 
-
-
-
-
   let token: string;
   try {
     token = (await notifications.getExpoPushTokenAsync({ projectId })).data;
@@ -339,9 +321,6 @@ async function commitRemotePushTokenRegistration(
   const { owner, token, appVersion } = prepared;
   if (!(await isCurrentAccessSession(owner))) return false;
   const deviceId = await getInstallationId();
-
-
-
 
   if (!(await isCurrentAccessSession(owner))) return false;
   const claim = await requestPushTokenClaim({ token, deviceId, appVersion });
@@ -365,8 +344,6 @@ export async function registerRemotePushToken(): Promise<void> {
 
   await claimStoredPushRegistrationForOwner(owner);
 
-
-
   const prepared = await prepareRemotePushTokenRegistration(owner);
   if (!prepared) return;
   try {
@@ -376,7 +353,6 @@ export async function registerRemotePushToken(): Promise<void> {
     if (committed) clearPushRegistrationRetry();
     else schedulePushRegistrationRetry();
   } catch (error) {
-
     logPushRegistrationAbort("registering token with cloud failed", error);
     schedulePushRegistrationRetry();
     throw error;
@@ -403,8 +379,6 @@ async function revokeRemotePushTokenNow(client: HttpClient): Promise<void> {
     },
   );
 
-
-
   await deleteStoredPushRegistrationIfCurrent(registration);
 }
 
@@ -427,12 +401,7 @@ export async function revokePushTokenBeforeAccountSwitch(
       const nextUserId = accessSessionIdentity(nextAccessToken)?.userId ?? null;
       if (!nextUserId || nextUserId === registration.userId) return;
 
-
-
-
       await revokeRemotePushTokenNow(client);
-    } catch {
-
-    }
+    } catch {}
   });
 }

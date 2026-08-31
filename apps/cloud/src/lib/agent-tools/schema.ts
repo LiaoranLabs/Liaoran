@@ -1,9 +1,7 @@
-
 import { type Static, type TSchema } from "@sinclair/typebox";
 import { Errors } from "@sinclair/typebox/errors";
 import { Check } from "@sinclair/typebox/value";
 import { jsonSchema, type JSONSchema7, type Schema } from "ai";
-
 
 function repairModelInput(schema: TSchema, value: unknown): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -17,21 +15,14 @@ function repairModelInput(schema: TSchema, value: unknown): unknown {
     if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) continue;
     try {
       candidate[key] = JSON.parse(trimmed);
-    } catch {
-
-    }
+    } catch {}
   }
   return Check(schema, candidate) ? candidate : undefined;
 }
 
-export function typeboxSchema<T extends TSchema>(
-  schema: T,
-): Schema<Static<T>> {
+export function typeboxSchema<T extends TSchema>(schema: T): Schema<Static<T>> {
   return jsonSchema<Static<T>>(schema as unknown as JSONSchema7, {
     validate: (raw) => {
-
-
-
       const value = raw ?? {};
       if (Check(schema, value)) {
         return { success: true, value: value as Static<T> };

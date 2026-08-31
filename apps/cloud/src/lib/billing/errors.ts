@@ -1,7 +1,4 @@
-import {
-  BillingLimitCodeSchema,
-  type BillingLimitCode,
-} from "@liaoran/shared";
+import { BillingLimitCodeSchema, type BillingLimitCode } from "@liaoran/shared";
 import { BillingConfigError } from "./config";
 
 export interface BillingLimitHttpResponse {
@@ -29,7 +26,6 @@ export class BillingLimitError extends Error {
   }
 }
 
-
 export function errorDetails(error: unknown): Record<string, unknown> {
   if (error instanceof Error) {
     return { errorName: error.name, message: error.message };
@@ -38,9 +34,6 @@ export function errorDetails(error: unknown): Record<string, unknown> {
 }
 
 function entitlementFailureCode(error: unknown): BillingLimitCode {
-
-
-
   if (
     error instanceof BillingConfigError &&
     !/unavailable/i.test(error.message)
@@ -49,9 +42,6 @@ function entitlementFailureCode(error: unknown): BillingLimitCode {
   }
   return "billing_entitlement_unavailable";
 }
-
-
-
 
 export function entitlementBillingError(
   userId: string,
@@ -67,9 +57,7 @@ export function entitlementBillingError(
   );
 }
 
-export function asBillingLimitError(
-  error: unknown,
-): BillingLimitError | null {
+export function asBillingLimitError(error: unknown): BillingLimitError | null {
   if (error instanceof BillingLimitError) return error;
   if (typeof error !== "object" || error === null) return null;
 
@@ -99,8 +87,6 @@ export function billingLimitErrorToHttpResponse(
   error: BillingLimitError,
 ): BillingLimitHttpResponse {
   const billingUrl = "/settings/billing" as const;
-
-
 
   switch (error.code) {
     case "ai_credits_exhausted":
@@ -159,8 +145,6 @@ export function billingLimitErrorToHttpResponse(
       };
     case "billing_config_invalid":
     case "billing_entitlement_unavailable":
-
-
       return {
         status: 500,
         body: {

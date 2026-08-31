@@ -82,13 +82,11 @@ type TaskLabelsEditorProps = {
   kind?: LabelKind;
 } & (
   | {
-
       taskId: string;
       selectedNames?: never;
       onChange?: never;
     }
   | {
-
       taskId?: undefined;
       selectedNames: string[];
       onChange: (next: string[]) => void;
@@ -116,10 +114,6 @@ export function TaskLabelsEditor({
   const [query, setQuery] = useState("");
   const [createColor, setCreateColor] = useState("gray");
   const [deletedKeys, setDeletedKeys] = useState<Set<string>>(new Set());
-
-
-
-
 
   const taskLabels: Label[] =
     taskId === undefined
@@ -179,7 +173,9 @@ export function TaskLabelsEditor({
   );
   const normalizedQuery = normalizeTagName(query, kind);
   const exactQueryMatch = normalizedQuery
-    ? pickerLabels.find((label) => tagKey(label.name, kind) === tagKey(normalizedQuery, kind))
+    ? pickerLabels.find(
+        (label) => tagKey(label.name, kind) === tagKey(normalizedQuery, kind),
+      )
     : undefined;
   const canCreate = normalizedQuery.length > 0 && !exactQueryMatch;
 

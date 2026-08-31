@@ -1,4 +1,3 @@
-
 function dispositionFor(
   type: "attachment" | "inline",
   filename: string,
@@ -19,7 +18,6 @@ export function inlineDispositionFor(filename: string): string {
 export function attachmentDispositionFor(filename: string): string {
   return dispositionFor("attachment", filename);
 }
-
 
 export const EMBEDDABLE_ISOLATION_HEADERS = {
   "Cross-Origin-Embedder-Policy": "require-corp",

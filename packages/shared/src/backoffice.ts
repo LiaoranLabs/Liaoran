@@ -13,10 +13,7 @@ export type BackofficeEntitlementSource = z.infer<
   typeof BackofficeEntitlementSourceSchema
 >;
 
-export const BackofficeUserSortBySchema = z.enum([
-  "createdAt",
-  "updatedAt",
-]);
+export const BackofficeUserSortBySchema = z.enum(["createdAt", "updatedAt"]);
 export type BackofficeUserSortBy = z.infer<typeof BackofficeUserSortBySchema>;
 const BackofficeUserSortByQuerySchema = z.preprocess(
   (value) => (value === "all" || value === "" ? undefined : value),
@@ -45,7 +42,6 @@ export const BackofficeUserSummarySchema = z
     email: z.string(),
     name: z.string(),
     image: z.string().nullable(),
-
 
     doId: z.string().nullable().optional(),
     createdAt: z.string(),

@@ -53,13 +53,14 @@ function mockSharedFile(
   };
   const workspace = {
     shareableFileHandle: vi.fn(async () => handle),
-    readFileStream: vi.fn(async () =>
-      new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(input.bytes);
-          controller.close();
-        },
-      }),
+    readFileStream: vi.fn(
+      async () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(input.bytes);
+            controller.close();
+          },
+        }),
     ),
   };
   vi.mocked(getAgentByName).mockResolvedValue(workspace as never);

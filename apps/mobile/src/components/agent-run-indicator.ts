@@ -1,4 +1,3 @@
-
 import type { AgentRunIndicator } from "@liaoran/shared/agent/run-indicator";
 import {
   Hourglass,
@@ -7,7 +6,6 @@ import {
   ShieldAlert,
   type LucideIcon,
 } from "lucide-react-native";
-
 
 export const RUN_INDICATOR_ICONS: Record<
   AgentRunIndicator["icon"],

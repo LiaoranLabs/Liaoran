@@ -4,13 +4,9 @@ import { useMemo } from "react";
 
 const INERT_AGENT_NAME = "__inert__";
 
-
-
-
 const noopIdentityChange = () => {};
 
 export interface AgentTaskChatAuth {
-
   token: string;
 
   host: string;
@@ -24,15 +20,13 @@ export interface UseAgentTaskChatOptions {
   auth?: AgentTaskChatAuth;
 }
 
-
 export function useAgentTaskChat({
   agentTaskId,
   auth,
 }: UseAgentTaskChatOptions) {
   const protocol =
     auth?.protocol ??
-    (typeof window !== "undefined" &&
-    window.location?.protocol === "https:"
+    (typeof window !== "undefined" && window.location?.protocol === "https:"
       ? "wss"
       : "ws");
 
@@ -55,10 +49,8 @@ export function useAgentTaskChat({
     agent,
     headers,
 
-
     experimental_throttle: 100,
   });
-
 
   const readyState: number = agent?.readyState ?? -1;
 

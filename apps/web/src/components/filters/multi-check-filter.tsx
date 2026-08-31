@@ -33,8 +33,16 @@ export function MultiCheckFilter<T extends string>(props: {
   onToggle: (value: T) => void;
   onClear?: () => void;
 }) {
-  const { title, summary, emptyLabel, actions, options, selected, onToggle, onClear } =
-    props;
+  const {
+    title,
+    summary,
+    emptyLabel,
+    actions,
+    options,
+    selected,
+    onToggle,
+    onClear,
+  } = props;
   const headerActions =
     actions ??
     (selected.length > 0 && emptyLabel && onClear
@@ -51,7 +59,8 @@ export function MultiCheckFilter<T extends string>(props: {
             size="sm"
             className={cn(
               "h-8 max-w-56 justify-between gap-2 px-2.5 text-xs",
-              selected.length > 0 && "border-primary/40 bg-primary/10 text-foreground",
+              selected.length > 0 &&
+                "border-primary/40 bg-primary/10 text-foreground",
             )}
           />
         }
@@ -61,7 +70,9 @@ export function MultiCheckFilter<T extends string>(props: {
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-2">
         <div className="mb-1 flex items-center justify-between gap-2 px-1">
-          <div className="text-xs font-medium text-muted-foreground">{title}</div>
+          <div className="text-xs font-medium text-muted-foreground">
+            {title}
+          </div>
           {headerActions.length > 0 ? (
             <div className="flex items-center gap-2">
               {headerActions.map((action) => (

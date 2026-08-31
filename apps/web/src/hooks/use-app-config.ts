@@ -5,7 +5,6 @@ interface AppConfig {
   isDev: boolean;
 }
 
-
 export function useIsDevMode(): boolean {
   const { data } = useQuery({
     queryKey: ["app-config"],

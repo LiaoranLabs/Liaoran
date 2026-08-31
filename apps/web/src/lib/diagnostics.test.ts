@@ -48,7 +48,9 @@ describe("isStaleCapture", () => {
   it("accepts string createdAt (local rows may not be coerced yet)", () => {
     const task = makeTask({
       status: "inbox",
-      createdAt: new Date(now.getTime() - (STALE_INBOX_DAYS + 1) * DAY).toISOString(),
+      createdAt: new Date(
+        now.getTime() - (STALE_INBOX_DAYS + 1) * DAY,
+      ).toISOString(),
     });
     expect(isStaleCapture(task, now)).toBe(true);
   });

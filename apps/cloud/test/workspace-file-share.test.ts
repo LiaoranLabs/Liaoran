@@ -170,7 +170,9 @@ describe("workspace file shares", () => {
     const revokedShares: Array<{ id: string; secret: string }> = [];
 
     for (let cycle = 0; cycle < 4; cycle += 1) {
-      const result = expectShare(await userData.createWorkspaceFileShare(input));
+      const result = expectShare(
+        await userData.createWorkspaceFileShare(input),
+      );
       revokedShares.push({ id: result.id, secret: result.secret });
 
       await userData.revokeWorkspaceFileShare({
@@ -210,9 +212,9 @@ describe("workspace file shares", () => {
         )
       ).rows,
     ).toEqual([[1, 1]]);
-    expect(
-      revokedShares.some((share) => share.id === activeResult.id),
-    ).toBe(false);
+    expect(revokedShares.some((share) => share.id === activeResult.id)).toBe(
+      false,
+    );
     for (const share of revokedShares) {
       await expect(
         userData.resolveWorkspaceFileShare(share),

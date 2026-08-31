@@ -1,22 +1,10 @@
-
-
-import {
-  getAllToolNames,
-} from "./ai-tools";
+import { getAllToolNames } from "./ai-tools";
 
 export interface Persona {
   persona: string;
   systemPrompt: string;
   tools: string[];
 }
-
-
-
-
-
-
-
-
 
 export const DEFAULT_PERSONAS = {
   liaoran: {

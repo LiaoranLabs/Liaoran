@@ -131,7 +131,11 @@ function normalizeSubscription(raw: unknown): StripeSubscription {
   const status = readString(record.status);
 
   if (!id || !customerId || !status) {
-    throw new StripeApiError("Stripe subscription payload is incomplete", 502, raw);
+    throw new StripeApiError(
+      "Stripe subscription payload is incomplete",
+      502,
+      raw,
+    );
   }
 
   return {
@@ -164,7 +168,11 @@ async function findStripePriceIdByLookupKey(
   const key = readString(price?.lookup_key);
 
   if (!id || key !== lookupKey) {
-    throw new StripeApiError(`Stripe price not found for ${lookupKey}`, 404, response);
+    throw new StripeApiError(
+      `Stripe price not found for ${lookupKey}`,
+      404,
+      response,
+    );
   }
 
   return id;
@@ -176,7 +184,11 @@ export async function createStripeCheckoutSession(
   fetcher: FetchLike = fetch,
 ): Promise<string> {
   const lookupKey = config.priceLookupKeys[input.plan][input.interval];
-  const priceId = await findStripePriceIdByLookupKey(config, lookupKey, fetcher);
+  const priceId = await findStripePriceIdByLookupKey(
+    config,
+    lookupKey,
+    fetcher,
+  );
   const form = new URLSearchParams();
   appendForm(form, "mode", "subscription");
   appendForm(form, "client_reference_id", input.userId);

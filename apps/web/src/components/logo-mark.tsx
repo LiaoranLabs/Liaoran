@@ -32,7 +32,10 @@ export function LogoMark({ className, label, tone = "full" }: LogoMarkProps) {
   return (
     <span
       {...accessibilityProps}
-      className={cn("inline-flex shrink-0 [&_svg]:block [&_svg]:size-full", className)}
+      className={cn(
+        "inline-flex shrink-0 [&_svg]:block [&_svg]:size-full",
+        className,
+      )}
     >
       <LogoSvg aria-hidden="true" />
     </span>

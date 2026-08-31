@@ -82,7 +82,6 @@ function sortTodayTasks(
     : sortTasksByManualOrder(tasks, todayBucketOrderScope(bucket));
 }
 
-
 export default function Today() {
   const { t } = useI18n();
   const [filters, setFilters] = useFilters(FILTER_KEY);
@@ -90,9 +89,6 @@ export default function Today() {
   const hiddenSearchRowList = useHiddenSearchRowList<
     SectionList<Task, TodaySection> | FlatList<FlatReorderItem>
   >(filters.search.length > 0);
-
-
-
 
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: agents } = useAgents();
@@ -115,8 +111,6 @@ export default function Today() {
 
   const contentFiltered = !isDefaultFilters({ ...filters, sortKeys: [] });
   const isLoading = allTasks === undefined;
-
-
 
   const renderTaskRow = useCallback(
     (item: Task, onLongPress?: () => void) => (
@@ -161,7 +155,10 @@ export default function Today() {
       candidates.push(task);
     }
 
-    const { overdue, today: dueToday } = groupOverdueVsToday(candidates, new Date());
+    const { overdue, today: dueToday } = groupOverdueVsToday(
+      candidates,
+      new Date(),
+    );
     const next: TodaySection[] = [];
     const sortedOverdue = sortTodayTasks(overdue, "overdue", filters.sortKeys);
     const sortedDueToday = sortTodayTasks(dueToday, "today", filters.sortKeys);
@@ -176,8 +173,6 @@ export default function Today() {
       });
     }
 
-
-
     if (sortedDueToday.length > 0 || sortedOverdue.length > 0) {
       next.push({
         iso: TODAY_ISO,
@@ -189,10 +184,7 @@ export default function Today() {
     return next;
   }, [agents, allTasks, pendingId, filters, projectsById, sectionsById, t]);
 
-
-
-  const canReorder =
-    Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
+  const canReorder = Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 
   const flatItems = useMemo<FlatReorderItem[]>(() => {
     const items: FlatReorderItem[] = [];
@@ -225,12 +217,8 @@ export default function Today() {
       const bucket: TodayBucket =
         context.targetSectionKey === OVERDUE_ISO ? "overdue" : "today";
 
-
-
-      return sectionReorderWrite(
-        context,
-        todayBucketOrderScope(bucket),
-        () => rescheduleDateForTodayBucket(bucket),
+      return sectionReorderWrite(context, todayBucketOrderScope(bucket), () =>
+        rescheduleDateForTodayBucket(bucket),
       );
     },
     [],
@@ -285,7 +273,10 @@ export default function Today() {
           onReorderTask={onReorderTask}
           renderRow={renderTaskRow}
           header={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+            <FilterableListSearchRow
+              filters={filters}
+              onFiltersChange={setFilters}
+            />
           }
           empty={emptyComponent}
           refreshing={listRefresh.refreshing}
@@ -310,7 +301,10 @@ export default function Today() {
           refreshing={listRefresh.refreshing}
           onRefresh={listRefresh.onRefresh}
           ListHeaderComponent={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+            <FilterableListSearchRow
+              filters={filters}
+              onFiltersChange={setFilters}
+            />
           }
           ListEmptyComponent={emptyComponent}
           renderSectionHeader={({ section }) => (

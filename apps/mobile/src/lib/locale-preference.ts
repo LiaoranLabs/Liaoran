@@ -18,7 +18,6 @@ export function getDeviceLocale(): Locale {
   }
 }
 
-
 export async function getStoredLocalePreference(): Promise<Locale> {
   if (localeSnapshot) return localeSnapshot;
   await localeStorageWriteQueue;
@@ -26,7 +25,6 @@ export async function getStoredLocalePreference(): Promise<Locale> {
   const stored = await SecureStore.getItemAsync(LOCALE_STORAGE_KEY).catch(
     () => null,
   );
-
 
   if (localeSnapshot) return localeSnapshot;
   localeSnapshot = stored && isLocale(stored) ? stored : getDeviceLocale();

@@ -26,15 +26,14 @@ describe("i18n", () => {
     }
   });
 
-
   it("translates the label and context picker copy", () => {
     for (const locale of ["en", "zh-CN"] as const) {
       expect(translate(locale, "task.detail.labelPickerPlaceholder")).not.toBe(
         "task.detail.labelPickerPlaceholder",
       );
-      expect(translate(locale, "task.detail.contextPickerPlaceholder")).not.toBe(
-        "task.detail.contextPickerPlaceholder",
-      );
+      expect(
+        translate(locale, "task.detail.contextPickerPlaceholder"),
+      ).not.toBe("task.detail.contextPickerPlaceholder");
     }
     expect(translate("en", "labels.delete.permanentConfirm")).not.toBe(
       "labels.delete.permanentConfirm",

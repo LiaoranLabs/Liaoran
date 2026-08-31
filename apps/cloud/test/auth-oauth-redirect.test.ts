@@ -32,17 +32,16 @@ describe("resolveOAuthSignOutCallbackURL", () => {
     expect(
       resolveOAuthSignOutCallbackURL("https://evil.example/auth/callback"),
     ).toBeUndefined();
-    expect(resolveOAuthSignOutCallbackURL("liaoran://settings")).toBeUndefined();
+    expect(
+      resolveOAuthSignOutCallbackURL("liaoran://settings"),
+    ).toBeUndefined();
   });
 });
 
 describe("resolveOAuthErrorCallbackURL", () => {
   it("builds provider-aware native and mobile-web error callbacks", () => {
     expect(
-      resolveOAuthErrorCallbackURL(
-        "liaoran://auth/callback",
-        "apple",
-      ),
+      resolveOAuthErrorCallbackURL("liaoran://auth/callback", "apple"),
     ).toBe("liaoran://auth/callback?provider=apple");
     expect(
       resolveOAuthErrorCallbackURL(
@@ -119,12 +118,12 @@ describe("normalizeAuthHandlerRequest", () => {
       new Request("https://liaoran.com/api/auth/sign-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: "{\"keep\":true}",
+        body: '{"keep":true}',
       }),
     );
 
     expect(request.headers.get("Content-Type")).toBe("application/json");
-    expect(await request.text()).toBe("{\"keep\":true}");
+    expect(await request.text()).toBe('{"keep":true}');
   });
 });
 

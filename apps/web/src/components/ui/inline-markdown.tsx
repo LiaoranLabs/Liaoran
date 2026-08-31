@@ -12,10 +12,6 @@ type InlineMarkdownProps = {
   className?: string;
 };
 
-
-
-
-
 const ALLOWED = ["a", "code", "strong", "em", "del", "span"];
 
 function preserveInlineBlockMarkers(content: string): string {

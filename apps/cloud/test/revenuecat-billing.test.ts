@@ -169,15 +169,17 @@ describe("RevenueCat billing", () => {
 
   it("syncs a RevenueCat webhook into billing subscriptions and entitlements", async () => {
     const { userId } = await createRevenueCatBillingFixture();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe(
-        `https://revenuecat.test/v1/subscribers/${encodeURIComponent(userId)}`,
-      );
-      expect(init?.headers).toEqual({
-        Authorization: "Bearer sk_rc_liaoran",
-      });
-      return jsonResponse(revenueCatSubscriber({ userId }));
-    });
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        expect(String(input)).toBe(
+          `https://revenuecat.test/v1/subscribers/${encodeURIComponent(userId)}`,
+        );
+        expect(init?.headers).toEqual({
+          Authorization: "Bearer sk_rc_liaoran",
+        });
+        return jsonResponse(revenueCatSubscriber({ userId }));
+      },
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const event = revenueCatEvent(userId);

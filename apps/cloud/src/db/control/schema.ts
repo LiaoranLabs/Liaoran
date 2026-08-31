@@ -9,8 +9,6 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-
-
 export const user = sqliteTable(
   "user",
   {
@@ -22,17 +20,12 @@ export const user = sqliteTable(
     name: text("name").notNull(),
     image: text("image"),
 
-
-
     doId: text("do_id"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
 );
-
-
-
 
 export const pushInstallationOwners = sqliteTable(
   "push_installation_owners",
@@ -111,10 +104,6 @@ export const userEntitlements = sqliteTable("user_entitlements", {
     mode: "timestamp_ms",
   }).notNull(),
 
-
-
-
-
   overrideJson: text("override_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
@@ -150,10 +139,7 @@ export const billingSubscriptions = sqliteTable(
       t.providerSubscriptionId,
     ),
     index("billing_subscriptions_user_idx").on(t.userId),
-    index("billing_subscriptions_provider_status_idx").on(
-      t.provider,
-      t.status,
-    ),
+    index("billing_subscriptions_provider_status_idx").on(t.provider, t.status),
     index("billing_subscriptions_period_end_idx").on(t.currentPeriodEnd),
   ],
 );

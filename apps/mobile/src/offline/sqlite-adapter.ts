@@ -16,13 +16,6 @@ function resolveName(name: DatabaseName): string {
   return typeof name === "function" ? name() : name;
 }
 
-
-
-
-
-
-
-
 const WEB_POOL_PRAGMAS =
   "PRAGMA journal_mode = MEMORY; PRAGMA temp_store = MEMORY;";
 
@@ -41,11 +34,6 @@ export function createExpoSqliteAdapter(params: {
     try {
       next = await SQLite.openDatabaseAsync(nextName);
     } catch (error) {
-
-
-
-
-
       if (Platform.OS !== "web") throw error;
       console.warn(
         "[liaoran-sync] persistent OPFS database unavailable; using a non-persistent in-memory replica for this session",
@@ -116,7 +104,6 @@ function replicaRegistryStorage(): Storage | null {
   return (globalThis as { localStorage?: Storage }).localStorage ?? null;
 }
 
-
 export async function retainOnlyReplicaDatabase(
   currentName: string,
 ): Promise<void> {
@@ -138,8 +125,5 @@ export async function retainOnlyReplicaDatabase(
   }
   try {
     storage.setItem(REPLICA_REGISTRY_KEY, JSON.stringify([currentName]));
-  } catch {
-
-
-  }
+  } catch {}
 }

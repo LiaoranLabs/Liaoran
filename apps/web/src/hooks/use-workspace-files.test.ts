@@ -68,10 +68,7 @@ describe("workspace file share list cache", () => {
       },
     ]);
 
-    expect(next?.pages).toEqual([
-      page([alpha], "cursor-2"),
-      page([], null),
-    ]);
+    expect(next?.pages).toEqual([page([alpha], "cursor-2"), page([], null)]);
     expect(next?.pageParams).toEqual(data.pageParams);
   });
 

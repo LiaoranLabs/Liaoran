@@ -1,4 +1,3 @@
-
 import {
   toolOk,
   toolErr,
@@ -58,9 +57,10 @@ export function createTaskViewTool(deps: ToolDeps) {
         );
       }
 
-      const task = (await taskService.getTask(deps.db, taskId)) as
-        | TaskRow
-        | null;
+      const task = (await taskService.getTask(
+        deps.db,
+        taskId,
+      )) as TaskRow | null;
       if (!task) return toolErr("not_found", `Task ${taskId} not found.`);
 
       const comments = (await commentService.listComments(
@@ -77,9 +77,6 @@ export function createTaskViewTool(deps: ToolDeps) {
         const who = await commentService
           .getUserNameAndBotStatus(deps.db, c.userId)
           .catch(() => null);
-
-
-
 
         const author =
           who?.name ??

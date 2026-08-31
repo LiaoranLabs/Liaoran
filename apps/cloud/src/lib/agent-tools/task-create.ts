@@ -1,4 +1,3 @@
-
 import type { TaskRecurrence } from "@liaoran/shared";
 import {
   toolOk,
@@ -125,7 +124,6 @@ export function createTaskCreateTool(deps: ToolDeps) {
           projectId,
           parentTaskId,
         },
-
 
         { actor: "agent", agentTaskId: deps.agentTaskId },
       );

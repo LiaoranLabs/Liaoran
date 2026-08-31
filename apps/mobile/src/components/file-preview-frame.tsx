@@ -6,12 +6,9 @@ import {
 } from "react-native-webview";
 
 export type FilePreviewFrameSource =
-  | { html: string }
-  | { headers?: Record<string, string>; uri: string };
+  { html: string } | { headers?: Record<string, string>; uri: string };
 
 interface FilePreviewFrameProps {
-
-
   allowFileAccess?: boolean;
   allowsInlineMediaPlayback?: boolean;
   domStorageEnabled?: boolean;

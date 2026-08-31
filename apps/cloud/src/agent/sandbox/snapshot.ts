@@ -7,12 +7,7 @@ import {
   setSandboxBackup,
 } from "./registry";
 
-
-
-
-
 const SANDBOX_BACKUP_TTL_S = 30 * 24 * 3600;
-
 
 const inflightSnapshots = new Map<
   string,
@@ -44,7 +39,6 @@ export function snapshotSandboxCoalesced(
   return entry.run;
 }
 
-
 export async function snapshotSandbox(
   env: Pick<Env, "Sandbox" | "BACKUP_BUCKET" | "IS_DEV">,
   db: UserDb,
@@ -52,8 +46,6 @@ export async function snapshotSandbox(
 ): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);
   if (!row) return;
-
-
 
   if (!(await isSandboxRunning(env, sandboxKey))) return;
   try {
@@ -63,7 +55,6 @@ export async function snapshotSandbox(
       ...(env.IS_DEV === "1" ? { localBucket: true } : {}),
     });
     await setSandboxBackup(db, sandboxKey, JSON.stringify(backup));
-
 
     await deleteBackupObjects(env, row.backupJson);
   } catch (error) {

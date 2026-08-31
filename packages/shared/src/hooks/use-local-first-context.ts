@@ -18,11 +18,7 @@ export function LocalFirstProvider({
   value: LocalFirstContextValue;
   children: React.ReactNode;
 }) {
-  return React.createElement(
-    LocalFirstContext.Provider,
-    { value },
-    children,
-  );
+  return React.createElement(LocalFirstContext.Provider, { value }, children);
 }
 
 export function useLocalFirst(): LocalFirstContextValue {
@@ -46,14 +42,5 @@ export function useLocalDbSelector<T>(
     React.useCallback(() => db.getRevision(), [db]),
   );
 
-
-
-
-
-
-
-  return React.useMemo(
-    () => selector(db),
-    [db, revision, ...deps],
-  );
+  return React.useMemo(() => selector(db), [db, revision, ...deps]);
 }

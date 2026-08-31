@@ -20,5 +20,9 @@ export function useProject(projectId: string | null | undefined) {
         : undefined,
     [projectId],
   );
-  return { data: projectId ? data : undefined, isLoading: false, isError: false };
+  return {
+    data: projectId ? data : undefined,
+    isLoading: false,
+    isError: false,
+  };
 }

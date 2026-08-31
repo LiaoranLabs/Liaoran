@@ -1,4 +1,3 @@
-
 export function stripNullFields<T extends object>(
   obj: T,
   keys: readonly (keyof T)[],

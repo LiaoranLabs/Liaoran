@@ -37,7 +37,9 @@ function sessionFromCache(session: CachedSession): ProtectedSession {
 function ProtectedRoute() {
   const { session, isPending, error } = useAccessSession();
   const location = useLocation();
-  const [offlineBoundUserId, setOfflineBoundUserId] = useState<string | null>(null);
+  const [offlineBoundUserId, setOfflineBoundUserId] = useState<string | null>(
+    null,
+  );
   const sessionUserId = session?.user?.id ?? null;
   const sessionUserName = session?.user?.name ?? null;
   const sessionUserEmail = session?.user?.email ?? null;
@@ -49,8 +51,6 @@ function ProtectedRoute() {
     if (sessionUserId) {
       let cancelled = false;
       void (async () => {
-
-
         writeCachedSession({
           userId: sessionUserId,
           name: sessionUserName,
@@ -85,11 +85,6 @@ function ProtectedRoute() {
 
   if (isPending) return <LoadingScreen />;
   if (!session) {
-
-
-
-
-
     const cachedSession = readCachedSession();
     const offlineFallback =
       (hasSessionError || !navigator.onLine) && cachedSession !== null;
@@ -104,7 +99,13 @@ function ProtectedRoute() {
       <Navigate
         to="/login"
         replace
-        state={{ redirectTo: getRequestedPath(location.pathname, location.search, location.hash) }}
+        state={{
+          redirectTo: getRequestedPath(
+            location.pathname,
+            location.search,
+            location.hash,
+          ),
+        }}
       />
     );
   }
@@ -123,7 +124,8 @@ function GuestRoute() {
   const location = useLocation();
 
   if (isPending) return <LoadingScreen />;
-  if (session) return <Navigate to={getPostAuthDestination(location.state)} replace />;
+  if (session)
+    return <Navigate to={getPostAuthDestination(location.state)} replace />;
 
   return <Outlet />;
 }

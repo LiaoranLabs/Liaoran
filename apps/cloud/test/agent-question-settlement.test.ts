@@ -50,11 +50,7 @@ async function createRunningTaskRun(): Promise<Fixture> {
   };
 }
 
-async function postTurnComment(
-  fixture: Fixture,
-  taskId: string,
-  text: string,
-) {
+async function postTurnComment(fixture: Fixture, taskId: string, text: string) {
   const result = await postAgentComment(
     fixture.db,
     {
@@ -256,10 +252,7 @@ describe("task-run question settlement", () => {
       summary: "Which option should I use?",
       broadcast: async (event) => {
         if (event.type === "comment.created") {
-          await agentTaskService.stopAgentTask(
-            fixture.db,
-            fixture.agentTaskId,
-          );
+          await agentTaskService.stopAgentTask(fixture.db, fixture.agentTaskId);
         }
       },
     });

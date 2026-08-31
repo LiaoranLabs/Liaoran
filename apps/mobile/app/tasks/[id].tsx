@@ -70,9 +70,6 @@ type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
 const DESCRIPTION_INPUT_MIN_HEIGHT = 72;
 
-
-
-
 const CHECKBOX_FLUSH_DELAY_MS = 2000;
 
 const taskDetailStyles = StyleSheet.create({
@@ -178,11 +175,9 @@ export default function TaskDetail() {
   const [dueSheetOpen, setDueSheetOpen] = useState(false);
   const { data: ownerAgents = [] } = useAgents();
 
-
   const liaoranOwned = isLiaoranOwned(task?.assigneeId, ownerAgents);
 
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
-
 
   const [titleFocused, setTitleFocused] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
@@ -191,17 +186,13 @@ export default function TaskDetail() {
     DESCRIPTION_INPUT_MIN_HEIGHT,
   );
 
-
   const [activityToggled, setActivityToggled] = useState<boolean | null>(null);
   const { data: taskComments } = useComments(taskId ?? "");
   const descriptionRef = useRef<TextInput>(null);
-  const scrollRef = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
+  const scrollRef =
+    useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const { t, locale } = useI18n();
-
-
-
-
 
   const [descriptionSelection, setDescriptionSelection] = useState<
     { start: number; end: number } | undefined
@@ -211,11 +202,6 @@ export default function TaskDetail() {
     const timer = setTimeout(() => descriptionRef.current?.focus(), 50);
     return () => clearTimeout(timer);
   }, [descriptionOpen]);
-
-
-
-
-
 
   const endDescriptionEditRef = useRef(() => {});
   useEffect(() => {
@@ -232,29 +218,12 @@ export default function TaskDetail() {
     };
   });
 
-
-
-
-
-
-
-
-
-
-
   const pendingDescriptionRef = useRef<string | null>(null);
   const pendingFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
 
-
-
-
-
-
   const frozenViewerTextRef = useRef<string | null>(null);
-
-
 
   const taskDescriptionRef = useRef(task?.description ?? null);
   useEffect(() => {
@@ -264,10 +233,6 @@ export default function TaskDetail() {
       frozenViewerTextRef.current = null;
     }
   }, [task?.description]);
-
-
-
-
 
   const lastFlushedDescriptionRef = useRef<string | null>(null);
   const flushPendingDescription = useCallback(() => {
@@ -286,11 +251,7 @@ export default function TaskDetail() {
     }
   }, [id]);
 
-
-  useEffect(
-    () => () => flushPendingDescription(),
-    [flushPendingDescription],
-  );
+  useEffect(() => () => flushPendingDescription(), [flushPendingDescription]);
 
   const toggleDescriptionCheckbox = useCallback(
     (sourceLine: number) => {
@@ -298,7 +259,6 @@ export default function TaskDetail() {
         pendingDescriptionRef.current ?? taskDescriptionRef.current ?? "";
       const next = toggleMarkdownTaskCheckboxAtLine(base, sourceLine);
       if (next === null) return;
-
 
       frozenViewerTextRef.current ??= taskDescriptionRef.current ?? "";
       pendingDescriptionRef.current = next;
@@ -314,9 +274,6 @@ export default function TaskDetail() {
   );
 
   function openDescriptionEditor() {
-
-
-
     const pending = pendingDescriptionRef.current;
     if (pending !== null) {
       if (pendingFlushTimerRef.current) {
@@ -333,8 +290,6 @@ export default function TaskDetail() {
   }
 
   const displayDescription = descriptionDraft ?? task?.description ?? "";
-
-
 
   const readViewText = frozenViewerTextRef.current ?? task?.description ?? "";
   const hasDescriptionText = displayDescription.trim().length > 0;
@@ -398,9 +353,6 @@ export default function TaskDetail() {
     setDescriptionDraft(null);
   }
 
-
-
-
   function handleSave() {
     Keyboard.dismiss();
     flushPendingDescription();
@@ -417,7 +369,6 @@ export default function TaskDetail() {
   const activityDefaultOpen = commentCount > 0;
   const activityOpen = activityToggled ?? activityDefaultOpen;
   const displayTitle = titleDraft ?? task.title;
-
 
   const taskMetaToolbarExtras = taskHasAttachments(task) ? null : (
     <TaskAttachmentPickerChip key="attach" task={task} iconOnly />
@@ -436,302 +387,287 @@ export default function TaskDetail() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-row items-center justify-end px-4 py-3.5 border-b border-hairline">
-          <Pressable
-            onPress={handleSave}
-            hitSlop={8}
-            accessibilityRole="button"
-          >
-            <Text className="text-primary text-base font-medium">
-              {t("common.save")}
-            </Text>
-          </Pressable>
+      <View className="flex-row items-center justify-end px-4 py-3.5 border-b border-hairline">
+        <Pressable onPress={handleSave} hitSlop={8} accessibilityRole="button">
+          <Text className="text-primary text-base font-medium">
+            {t("common.save")}
+          </Text>
+        </Pressable>
+      </View>
+
+      <KeyboardAwareScrollView
+        ref={scrollRef}
+        bottomOffset={76}
+        style={taskDetailStyles.fill}
+        contentContainerStyle={taskDetailStyles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+
+        keyboardDismissMode="interactive"
+      >
+        <View
+          className="w-full min-w-0 p-4"
+          style={taskDetailStyles.stretchWidth}
+        >
+          <ThemeConsumer>
+            {(themeContext) => (
+              <AutoGrowingTitleInput
+                value={displayTitle}
+                onChangeText={setTitleDraft}
+                onFocus={() => setTitleFocused(true)}
+                onBlur={() => {
+                  setTitleFocused(false);
+                  commitTitleDraft();
+                }}
+                placeholder={t("task.detail.titlePlaceholder")}
+                placeholderTextColor={getMutedPlaceholderTextColor(
+                  themeContext?.theme.colors.mutedForeground,
+                )}
+              />
+            )}
+          </ThemeConsumer>
         </View>
 
-        <KeyboardAwareScrollView
-          ref={scrollRef}
-          bottomOffset={76}
-          style={taskDetailStyles.fill}
-          contentContainerStyle={taskDetailStyles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-
-
-
-
-
-          keyboardDismissMode="interactive"
+        <Pressable
+          onPress={() => setStatusSheetOpen(true)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: statusSheetOpen }}
+          className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted/20"
         >
-          <View
-            className="w-full min-w-0 p-4"
-            style={taskDetailStyles.stretchWidth}
-          >
-            <ThemeConsumer>
-              {(themeContext) => (
-                <AutoGrowingTitleInput
-                  value={displayTitle}
-                  onChangeText={setTitleDraft}
-                  onFocus={() => setTitleFocused(true)}
-                  onBlur={() => {
-                    setTitleFocused(false);
-                    commitTitleDraft();
-                  }}
-                  placeholder={t("task.detail.titlePlaceholder")}
-                  placeholderTextColor={getMutedPlaceholderTextColor(
-                    themeContext?.theme.colors.mutedForeground,
-                  )}
-                />
-              )}
-            </ThemeConsumer>
-          </View>
-
-          <Pressable
-            onPress={() => setStatusSheetOpen(true)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: statusSheetOpen }}
-            className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted/20"
-          >
-            <UiIcon
-              as={VariantIcon}
-              className={variantDisplay.textClassName}
-              size={20}
-            />
-            <View className="ml-2 min-w-0 flex-1 flex-row items-center">
+          <UiIcon
+            as={VariantIcon}
+            className={variantDisplay.textClassName}
+            size={20}
+          />
+          <View className="ml-2 min-w-0 flex-1 flex-row items-center">
+            <Text
+              className={`${variantDisplay.textClassName} min-w-0 shrink text-base font-semibold`}
+              numberOfLines={1}
+            >
+              {t(variantDisplay.labelKey)}
+            </Text>
+            {suffix ? (
               <Text
-                className={`${variantDisplay.textClassName} min-w-0 shrink text-base font-semibold`}
+                className="min-w-0 shrink text-muted-foreground text-base"
                 numberOfLines={1}
               >
-                {t(variantDisplay.labelKey)}
+                {suffix}
               </Text>
-              {suffix ? (
-                <Text
-                  className="min-w-0 shrink text-muted-foreground text-base"
-                  numberOfLines={1}
-                >
-                  {suffix}
-                </Text>
-              ) : null}
-            </View>
-            <UiIcon
-              as={ChevronDown}
-              className="ml-3 text-muted-foreground"
-              size={18}
-            />
-          </Pressable>
-
-          {task.status === "blocked" && (
-            <BlockerReasonBanner
-              key={`${task.id}:${task.blockerReason ?? ""}`}
-              value={task.blockerReason}
-              onChange={(reason) =>
-                patch({ blockerReason: reason.length > 0 ? reason : null })
-              }
-            />
-          )}
-
-          <AgentActivityBanner
-            task={task}
-            onReplyPress={() => {
-              setActivityToggled(true);
-              requestAnimationFrame(() =>
-                scrollRef.current?.scrollToEnd({ animated: true }),
-              );
-            }}
-          />
-          <TaskAutomationLine task={task} liaoranOwned={liaoranOwned} />
-          <TaskAgentActionSheet
-            task={task}
-            open={agentActionOpen}
-            onClose={() => setAgentActionOpen(false)}
-            onPatch={patch}
-            onSchedule={() => setDueSheetOpen(true)}
-          />
-
-          <TaskMetaRows
-            priority={task.priority ?? null}
-            onPriorityChange={(next: TaskPriority | null) =>
-              patch({ priority: next })
-            }
-            projectId={task.projectId ?? null}
-            onProjectChange={(next) => patch({ projectId: next, sectionId: null })}
-            sectionId={task.sectionId ?? null}
-            onSectionChange={(next) => patch({ sectionId: next })}
-            energyLevel={task.energyLevel ?? null}
-            onEnergyChange={(next: EnergyLevel | null) =>
-              patch({ energyLevel: next })
-            }
-            duePlaceholder={
-              liaoranOwned
-                ? t("task.detail.nextRunAt")
-                : task.status === "someday"
-                  ? t("task.detail.reviewLater")
-                  : t("mobile.meta.addDue")
-            }
-            dueDate={task.dueDate ?? null}
-            dueSheetOpen={dueSheetOpen}
-            onDueSheetOpenChange={setDueSheetOpen}
-            onDueDateChange={(next) => {
-              const body: Partial<Task> = { dueDate: next };
-              if (task.status === "someday") {
-                body.recurrence = null;
-                body.reviewAt = null;
-              }
-
-
-
-              if (next != null && task.status === "inbox") {
-                body.status = "next";
-                body.reviewAt = null;
-              }
-              patch(body);
-            }}
-            recurrence={supportsDueRecurrence ? (task.recurrence ?? null) : null}
-            onRecurrenceChange={(next) => patch({ recurrence: next })}
-            supportsRecurrence={supportsDueRecurrence}
-            contexts={taskContexts}
-            onContextsChange={(names) => {
-              void syncTaskLabels(task!.id, names, "context");
-            }}
-            labelNames={taskLabelNames}
-            onLabelNamesChange={(names) => {
-              void syncTaskLabels(task!.id, names, "label");
-            }}
-            assigneeId={task.assigneeId ?? null}
-            onAssigneeChange={(next) => patch({ assigneeId: next })}
-            onAssigneePress={() => setAgentActionOpen(true)}
-            toolbarExtras={taskMetaToolbarExtras}
-            splitLabelContextRow
-            chipLayout="grid"
-          />
-          <View className="px-4 py-3.5">
-            <View className="mb-2 flex-row items-center justify-between">
-              <Text className="text-muted-foreground text-base">
-                {t("task.detail.description")}
-              </Text>
-              {!descriptionOpen && hasDescriptionText && (
-                <Pressable
-                  onPress={openDescriptionEditor}
-                  hitSlop={8}
-                  accessibilityLabel={t("common.edit")}
-                  className="flex-row items-center gap-1 active:opacity-70"
-                >
-                  <UiIcon
-                    as={Pencil}
-                    className="text-muted-foreground"
-                    size={14}
-                  />
-                  <Text className="text-muted-foreground text-sm">
-                    {t("common.edit")}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-            {descriptionOpen || !hasDescriptionText ? (
-              <TextInput
-                ref={descriptionRef}
-                value={displayDescription}
-                selection={descriptionSelection}
-                onSelectionChange={(event) =>
-                  setDescriptionSelection(event.nativeEvent.selection)
-                }
-                onFocus={() => setDescriptionOpen(true)}
-                onChangeText={setDescriptionDraft}
-
-
-
-                onBlur={() => endDescriptionEditRef.current()}
-
-
-
-                onContentSizeChange={(event) => {
-                  const nextHeight = Math.max(
-                    DESCRIPTION_INPUT_MIN_HEIGHT,
-                    event.nativeEvent.contentSize.height,
-                  );
-                  setDescriptionHeight((current) =>
-                    current === nextHeight ? current : nextHeight,
-                  );
-                }}
-                className="rounded-lg border border-border bg-card px-3.5 py-3 text-foreground text-base leading-6"
-                multiline
-                scrollEnabled={false}
-                style={{
-                  minHeight: descriptionHeight,
-                  ...MULTILINE_INPUT_ALIGN_TOP,
-                }}
-              />
-            ) : (
-
-
-              <View className="rounded-lg border border-border bg-card px-3.5 py-3">
-                {looksLikeMarkdown(readViewText) ? (
-                  <MarkdownViewer
-                    text={readViewText}
-                    textClassName="text-foreground text-base leading-6"
-                    onToggleCheckbox={toggleDescriptionCheckbox}
-                  />
-                ) : (
-                  <Text
-                    selectable
-                    className="text-foreground text-base leading-6"
-                  >
-                    {readViewText}
-                  </Text>
-                )}
-              </View>
-            )}
+            ) : null}
           </View>
+          <UiIcon
+            as={ChevronDown}
+            className="ml-3 text-muted-foreground"
+            size={18}
+          />
+        </Pressable>
 
-          <TaskAttachmentsSection task={task} />
-
-          <Pressable
-            onPress={() =>
-              setActivityToggled((open) => !(open ?? activityDefaultOpen))
+        {task.status === "blocked" && (
+          <BlockerReasonBanner
+            key={`${task.id}:${task.blockerReason ?? ""}`}
+            value={task.blockerReason}
+            onChange={(reason) =>
+              patch({ blockerReason: reason.length > 0 ? reason : null })
             }
-            accessibilityRole="button"
-            accessibilityState={{ expanded: activityOpen }}
-            className="flex-row items-center justify-between px-4 py-2.5 active:bg-muted/20"
-          >
-            <Text className="text-muted-foreground text-base">
-              {t("task.detail.activity")}
-              {commentCount > 0 ? ` (${commentCount})` : ""}
-            </Text>
-            <UiIcon
-              as={ChevronDown}
-              className="text-muted-foreground"
-              size={16}
-              style={{
-                transform: [{ rotate: activityOpen ? "180deg" : "0deg" }],
-              }}
-            />
-          </Pressable>
-          {activityOpen && (
-            <CommentsList
-              task={task}
-              onJumpToLatest={() =>
-                scrollRef.current?.scrollToEnd({ animated: true })
-              }
-              onJumpToTop={() =>
-                scrollRef.current?.scrollTo({ y: 0, animated: true })
-              }
-            />
-          )}
-
-          <View className="h-12" />
-        </KeyboardAwareScrollView>
-
-        {!descriptionOpen && !titleFocused && (
-          <KeyboardStickyView>
-            <CommentComposerBar task={task} />
-          </KeyboardStickyView>
+          />
         )}
 
-
-        <StatusPickerSheet
-          open={statusSheetOpen}
-          value={task.status}
-          onSelect={handleStatusSelect}
-          onClose={() => setStatusSheetOpen(false)}
+        <AgentActivityBanner
+          task={task}
+          onReplyPress={() => {
+            setActivityToggled(true);
+            requestAnimationFrame(() =>
+              scrollRef.current?.scrollToEnd({ animated: true }),
+            );
+          }}
         />
+        <TaskAutomationLine task={task} liaoranOwned={liaoranOwned} />
+        <TaskAgentActionSheet
+          task={task}
+          open={agentActionOpen}
+          onClose={() => setAgentActionOpen(false)}
+          onPatch={patch}
+          onSchedule={() => setDueSheetOpen(true)}
+        />
+
+        <TaskMetaRows
+          priority={task.priority ?? null}
+          onPriorityChange={(next: TaskPriority | null) =>
+            patch({ priority: next })
+          }
+          projectId={task.projectId ?? null}
+          onProjectChange={(next) =>
+            patch({ projectId: next, sectionId: null })
+          }
+          sectionId={task.sectionId ?? null}
+          onSectionChange={(next) => patch({ sectionId: next })}
+          energyLevel={task.energyLevel ?? null}
+          onEnergyChange={(next: EnergyLevel | null) =>
+            patch({ energyLevel: next })
+          }
+          duePlaceholder={
+            liaoranOwned
+              ? t("task.detail.nextRunAt")
+              : task.status === "someday"
+                ? t("task.detail.reviewLater")
+                : t("mobile.meta.addDue")
+          }
+          dueDate={task.dueDate ?? null}
+          dueSheetOpen={dueSheetOpen}
+          onDueSheetOpenChange={setDueSheetOpen}
+          onDueDateChange={(next) => {
+            const body: Partial<Task> = { dueDate: next };
+            if (task.status === "someday") {
+              body.recurrence = null;
+              body.reviewAt = null;
+            }
+
+            if (next != null && task.status === "inbox") {
+              body.status = "next";
+              body.reviewAt = null;
+            }
+            patch(body);
+          }}
+          recurrence={supportsDueRecurrence ? (task.recurrence ?? null) : null}
+          onRecurrenceChange={(next) => patch({ recurrence: next })}
+          supportsRecurrence={supportsDueRecurrence}
+          contexts={taskContexts}
+          onContextsChange={(names) => {
+            void syncTaskLabels(task!.id, names, "context");
+          }}
+          labelNames={taskLabelNames}
+          onLabelNamesChange={(names) => {
+            void syncTaskLabels(task!.id, names, "label");
+          }}
+          assigneeId={task.assigneeId ?? null}
+          onAssigneeChange={(next) => patch({ assigneeId: next })}
+          onAssigneePress={() => setAgentActionOpen(true)}
+          toolbarExtras={taskMetaToolbarExtras}
+          splitLabelContextRow
+          chipLayout="grid"
+        />
+        <View className="px-4 py-3.5">
+          <View className="mb-2 flex-row items-center justify-between">
+            <Text className="text-muted-foreground text-base">
+              {t("task.detail.description")}
+            </Text>
+            {!descriptionOpen && hasDescriptionText && (
+              <Pressable
+                onPress={openDescriptionEditor}
+                hitSlop={8}
+                accessibilityLabel={t("common.edit")}
+                className="flex-row items-center gap-1 active:opacity-70"
+              >
+                <UiIcon
+                  as={Pencil}
+                  className="text-muted-foreground"
+                  size={14}
+                />
+                <Text className="text-muted-foreground text-sm">
+                  {t("common.edit")}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          {descriptionOpen || !hasDescriptionText ? (
+            <TextInput
+              ref={descriptionRef}
+              value={displayDescription}
+              selection={descriptionSelection}
+              onSelectionChange={(event) =>
+                setDescriptionSelection(event.nativeEvent.selection)
+              }
+              onFocus={() => setDescriptionOpen(true)}
+              onChangeText={setDescriptionDraft}
+
+              onBlur={() => endDescriptionEditRef.current()}
+
+              onContentSizeChange={(event) => {
+                const nextHeight = Math.max(
+                  DESCRIPTION_INPUT_MIN_HEIGHT,
+                  event.nativeEvent.contentSize.height,
+                );
+                setDescriptionHeight((current) =>
+                  current === nextHeight ? current : nextHeight,
+                );
+              }}
+              className="rounded-lg border border-border bg-card px-3.5 py-3 text-foreground text-base leading-6"
+              multiline
+              scrollEnabled={false}
+              style={{
+                minHeight: descriptionHeight,
+                ...MULTILINE_INPUT_ALIGN_TOP,
+              }}
+            />
+          ) : (
+            <View className="rounded-lg border border-border bg-card px-3.5 py-3">
+              {looksLikeMarkdown(readViewText) ? (
+                <MarkdownViewer
+                  text={readViewText}
+                  textClassName="text-foreground text-base leading-6"
+                  onToggleCheckbox={toggleDescriptionCheckbox}
+                />
+              ) : (
+                <Text
+                  selectable
+                  className="text-foreground text-base leading-6"
+                >
+                  {readViewText}
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
+
+        <TaskAttachmentsSection task={task} />
+
+        <Pressable
+          onPress={() =>
+            setActivityToggled((open) => !(open ?? activityDefaultOpen))
+          }
+          accessibilityRole="button"
+          accessibilityState={{ expanded: activityOpen }}
+          className="flex-row items-center justify-between px-4 py-2.5 active:bg-muted/20"
+        >
+          <Text className="text-muted-foreground text-base">
+            {t("task.detail.activity")}
+            {commentCount > 0 ? ` (${commentCount})` : ""}
+          </Text>
+          <UiIcon
+            as={ChevronDown}
+            className="text-muted-foreground"
+            size={16}
+            style={{
+              transform: [{ rotate: activityOpen ? "180deg" : "0deg" }],
+            }}
+          />
+        </Pressable>
+        {activityOpen && (
+          <CommentsList
+            task={task}
+            onJumpToLatest={() =>
+              scrollRef.current?.scrollToEnd({ animated: true })
+            }
+            onJumpToTop={() =>
+              scrollRef.current?.scrollTo({ y: 0, animated: true })
+            }
+          />
+        )}
+
+        <View className="h-12" />
+      </KeyboardAwareScrollView>
+
+      {!descriptionOpen && !titleFocused && (
+        <KeyboardStickyView>
+          <CommentComposerBar task={task} />
+        </KeyboardStickyView>
+      )}
+
+      <StatusPickerSheet
+        open={statusSheetOpen}
+        value={task.status}
+        onSelect={handleStatusSelect}
+        onClose={() => setStatusSheetOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -741,14 +677,10 @@ interface BlockerReasonBannerProps {
   onChange: (next: string) => void;
 }
 
-
 const BLOCKER_INPUT_MIN_HEIGHT = 22;
 
 function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
   const [draft, setDraft] = useState(value ?? "");
-
-
-
 
   const [height, setHeight] = useState(BLOCKER_INPUT_MIN_HEIGHT);
 
@@ -765,7 +697,9 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
             BLOCKER_INPUT_MIN_HEIGHT,
             event.nativeEvent.contentSize.height,
           );
-          setHeight((current) => (current === nextHeight ? current : nextHeight));
+          setHeight((current) =>
+            current === nextHeight ? current : nextHeight,
+          );
         }}
         onBlur={() => {
           if (draft !== (value ?? "")) onChange(draft.trim());

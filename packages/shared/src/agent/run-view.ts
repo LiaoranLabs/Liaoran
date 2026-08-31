@@ -1,4 +1,3 @@
-
 import type { UIMessage } from "ai";
 import { userBubbleDisplayText } from "./brief-display.ts";
 import { formatLocalTime } from "../util/date.ts";
@@ -7,9 +6,7 @@ import type { AgentStepLog, WorkspaceBinding } from "./timeline.ts";
 
 export type { WorkspaceBinding } from "./timeline.ts";
 
-
 export type ToolStatus = "pending" | "running" | "done" | "error";
-
 
 export type PlanItemStatus = "pending" | "in_progress" | "done";
 export interface PlanItem {
@@ -88,9 +85,7 @@ export interface BuildRunViewOpts {
   initialWorkspaceBinding: WorkspaceBinding;
 }
 
-
 export type StampFn = (key: string) => string;
-
 
 interface RawPart {
   type: string;
@@ -161,7 +156,6 @@ function parseSetWorkspaceResult(resultText: string): WorkspaceBinding | null {
   return null;
 }
 
-
 const ACTIVE_VERB: Record<string, string> = {
   Update: "Updating",
   Create: "Creating",
@@ -178,7 +172,6 @@ const ACTIVE_VERB: Record<string, string> = {
   grep: "Searching",
   rm: "Deleting",
 };
-
 
 function toActiveForm(label: string): string {
   const match = label.match(/^([A-Za-z]+)(.*)$/);
@@ -249,10 +242,6 @@ export function buildRunView(
       }
 
       if (rawPart.type === "text") {
-
-
-
-
         continue;
       }
 
@@ -279,7 +268,6 @@ export function buildRunView(
       }
 
       if (toolName === "update_plan") {
-
         const next = coercePlan(args.plan);
         if (next) plan = next;
         continue;
@@ -319,8 +307,6 @@ export function buildRunView(
         timestamp: messageTs ?? stamp(`${baseKey}:call`),
       });
 
-
-
       if (toolName === "set_workspace" && result) {
         const next = parseSetWorkspaceResult(result);
         if (next) currentBinding = next;
@@ -331,14 +317,9 @@ export function buildRunView(
   return { parts, plan };
 }
 
-
 export function formatRunTimestamp(timestamp: string): string {
   return formatLocalTime(new Date(timestamp), { seconds: true });
 }
-
-
-
-
 
 const RUN_KIND_LABELS: Record<string, string> = {
   task: "Task run",
@@ -362,7 +343,6 @@ function formatDuration(ms: number): string {
   const hrs = Math.floor(mins / 60);
   return `${hrs}h ${mins % 60}m`;
 }
-
 
 export function runHeaderSegments(input: RunHeaderInput): string[] {
   const segments: string[] = [];

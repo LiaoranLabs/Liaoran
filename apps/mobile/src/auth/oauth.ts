@@ -4,8 +4,6 @@ import { CLOUD_URL } from "../lib/env";
 import { getStoredLocalePreference } from "../lib/locale-preference";
 import { applySession } from "./session";
 
-
-
 export const NATIVE_REDIRECT = "liaoran://auth/callback";
 const WEB_CALLBACK_PATH = "/auth/callback";
 const WEB_CALLBACK_STORAGE_KEY = "liaoran.oauth.callback";
@@ -89,12 +87,9 @@ export function consumeRememberedOAuthCallback(): CallbackData | null {
       return {
         kind: "error",
         code: parsed.code,
-        provider:
-          typeof parsed.provider === "string" ? parsed.provider : null,
+        provider: typeof parsed.provider === "string" ? parsed.provider : null,
       };
     }
-
-
 
     if (typeof parsed.token !== "string" || !parsed.token) return null;
     return {
@@ -139,9 +134,6 @@ export async function fetchCookieAccessToken(): Promise<string | null> {
     ? parsed.token
     : null;
 }
-
-
-
 
 export async function startWebLoginFlow(
   provider: string,

@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  installCryptoPolyfill,
-} from "./crypto-polyfill.ts";
+import { installCryptoPolyfill } from "./crypto-polyfill.ts";
 
 const originalCryptoDescriptor = Object.getOwnPropertyDescriptor(
   globalThis,
@@ -16,7 +14,6 @@ function restoreCrypto() {
   }
   delete (globalThis as { crypto?: unknown }).crypto;
 }
-
 
 test("installCryptoPolyfill patches randomUUID and SHA-256 digest fallbacks", async () => {
   const bytes = new TextEncoder().encode("polyfill");

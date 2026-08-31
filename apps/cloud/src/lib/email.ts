@@ -1,4 +1,3 @@
-
 import { log } from "./log";
 
 export interface EmailEnv {
@@ -19,7 +18,6 @@ export function isEmailConfigured(env: EmailEnv): boolean {
     env.EMAIL_FROM.length > 0
   );
 }
-
 
 function parseFrom(from: string): EmailAddress {
   const match = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);

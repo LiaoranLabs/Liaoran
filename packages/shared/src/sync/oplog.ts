@@ -17,9 +17,6 @@ export type { SyncEntityName } from "./entity-schema.ts";
 
 const EntityKeyPartSchema = z.string().min(1).max(255);
 
-
-
-
 export const SyncGenerationSchema = z
   .string()
   .regex(
@@ -27,8 +24,6 @@ export const SyncGenerationSchema = z
     "Sync generation must be 32 lowercase hex characters",
   );
 export type SyncGeneration = z.infer<typeof SyncGenerationSchema>;
-
-
 
 export type ProjectSyncRow = SyncEntityRow<"projects">;
 export type SectionSyncRow = SyncEntityRow<"sections">;
@@ -129,8 +124,6 @@ export const EntityDeleteSchema = z
   })
   .transform((deleted): EntityDelete => deleted as EntityDelete);
 
-
-
 export const CanonicalEntityChangeSchema = z.union([
   EntityPutSchema,
   EntityDeleteSchema,
@@ -142,12 +135,13 @@ export const SequencedEntityChangeSchema = z
     change: CanonicalEntityChangeSchema,
   })
   .strict();
-export type SequencedEntityChange = z.infer<
-  typeof SequencedEntityChangeSchema
->;
+export type SequencedEntityChange = z.infer<typeof SequencedEntityChangeSchema>;
 
 export const StoredEntityStateSchema = z
-  .object({ kind: z.literal("entity_state"), change: CanonicalEntityChangeSchema })
+  .object({
+    kind: z.literal("entity_state"),
+    change: CanonicalEntityChangeSchema,
+  })
   .strict();
 
 export const EntityPushRequestSchema = z
@@ -199,7 +193,8 @@ export const EntityPullDiffResponseSchema = z
         context.addIssue({
           code: "custom",
           path: ["changes", index, "seq"],
-          message: "Change sequences must be strictly increasing and at most head",
+          message:
+            "Change sequences must be strictly increasing and at most head",
         });
       }
       previousSeq = item.seq;
@@ -213,8 +208,7 @@ export const EntityPullDiffResponseSchema = z
       }
       entityKeys.add(key);
     }
-    const expectedNextSince =
-      response.changes.at(-1)?.seq ?? response.head;
+    const expectedNextSince = response.changes.at(-1)?.seq ?? response.head;
     if (response.nextSince !== expectedNextSince) {
       context.addIssue({
         code: "custom",
@@ -236,30 +230,23 @@ export const EntityPullResponseSchema = z.discriminatedUnion("mode", [
 ]);
 export type EntityPullResponse = z.infer<typeof EntityPullResponseSchema>;
 
-
-
-
-
-
-
-
 export const SYNC_KEY_SEPARATOR = "/";
-
-
-
 
 export function encodeEntitySyncKey(ref: {
   entity: SyncEntityName;
   key: readonly string[];
 }): string {
-  const expected = SYNC_PRIMARY_KEYS[ref.entity] as readonly string[] | undefined;
+  const expected = SYNC_PRIMARY_KEYS[ref.entity] as
+    readonly string[] | undefined;
   if (!expected) throw new Error(`Unknown sync entity ${String(ref.entity)}`);
   if (ref.key.length !== expected.length) {
     throw new Error(`${ref.entity} requires ${expected.length} key part(s)`);
   }
   for (const [index, part] of ref.key.entries()) {
     if (typeof part !== "string" || part.length === 0 || part.length > 255) {
-      throw new Error(`${ref.entity} sync key parts must be 1-255 character strings`);
+      throw new Error(
+        `${ref.entity} sync key parts must be 1-255 character strings`,
+      );
     }
     if (index < ref.key.length - 1 && part.includes(SYNC_KEY_SEPARATOR)) {
       throw new Error(
@@ -287,9 +274,7 @@ export function entityRefFromCanonicalChange(
   return { entity: change.entity, key } as SyncEntityRef;
 }
 
-export function entitySyncKeyOfChange(
-  change: CanonicalEntityChange,
-): string {
+export function entitySyncKeyOfChange(change: CanonicalEntityChange): string {
   return encodeEntitySyncKey(entityRefFromCanonicalChange(change));
 }
 

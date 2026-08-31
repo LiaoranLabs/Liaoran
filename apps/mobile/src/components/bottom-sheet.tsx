@@ -27,7 +27,6 @@ interface BottomSheetProps {
 const DISMISS_DISTANCE = 100;
 const DISMISS_VELOCITY = 0.6;
 
-
 export function BottomSheet({
   open,
   onClose,

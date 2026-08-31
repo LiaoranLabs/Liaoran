@@ -18,7 +18,6 @@ const WEAK_STORED_MIME_TYPES = new Set([
   "text/plain",
 ]);
 
-
 export function resolveFilePreviewMimeType(
   path: string,
   storedMimeType: string | null | undefined,

@@ -148,7 +148,10 @@ class FakeWorkspace {
     throw new Error("not implemented");
   }
   async appendFile(path: string, content: string): Promise<void> {
-    await this.writeFile(path, `${(await this.readFile(path)) ?? ""}${content}`);
+    await this.writeFile(
+      path,
+      `${(await this.readFile(path)) ?? ""}${content}`,
+    );
   }
   async lstat(path: string): Promise<FileInfo | null> {
     return this.stat(path);

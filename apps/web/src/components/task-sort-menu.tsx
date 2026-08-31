@@ -18,10 +18,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useI18n } from "@/lib/i18n";
-import {
-  TASK_SORT_OPTIONS,
-  type TaskSortKey,
-} from "@/lib/task-sort";
+import { TASK_SORT_OPTIONS, type TaskSortKey } from "@/lib/task-sort";
 import { cn } from "@/lib/utils";
 
 const SORT_ICON: Record<TaskSortKey, LucideIcon> = {

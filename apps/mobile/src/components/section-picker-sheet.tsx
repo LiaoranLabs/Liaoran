@@ -45,7 +45,6 @@ export function SectionPickerSheet({
   const [query, setQuery] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
 
-
   const { data: sectionsData } = useSections(projectId);
   const sections = sectionsData ?? EMPTY_SECTIONS;
   const filteredSections = useMemo(
@@ -58,7 +57,8 @@ export function SectionPickerSheet({
       normalizedQuery
         ? sections.find(
             (section) =>
-              sectionTitleKey(section.title) === sectionTitleKey(normalizedQuery),
+              sectionTitleKey(section.title) ===
+              sectionTitleKey(normalizedQuery),
           )
         : undefined,
     [normalizedQuery, sections],
@@ -97,8 +97,10 @@ export function SectionPickerSheet({
       return;
     }
     const orderNum =
-      sections.reduce((max, section) => Math.max(max, section.orderNum ?? 0), 0) +
-      65536;
+      sections.reduce(
+        (max, section) => Math.max(max, section.orderNum ?? 0),
+        0,
+      ) + 65536;
     setCreateError(null);
     try {
       const created = await createSection.mutateAsync({
@@ -126,7 +128,9 @@ export function SectionPickerSheet({
   const renderSectionItem = useCallback(
     ({ item }: { item: Section | null }) => {
       const isSelected =
-        item == null ? selectedSectionId == null : item.id === selectedSectionId;
+        item == null
+          ? selectedSectionId == null
+          : item.id === selectedSectionId;
       return (
         <Pressable
           onPress={() => handleSelectSection(item?.id ?? null)}

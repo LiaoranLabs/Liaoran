@@ -1,4 +1,3 @@
-
 import type { Tool } from "ai";
 import { wrapToolEnvelope } from "./envelope-wrap";
 import type { ToolDeps } from "./types";

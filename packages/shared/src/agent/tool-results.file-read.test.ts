@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  formatFileReadText,
-  parseFileReadResult,
-} from "./tool-results.ts";
+import { formatFileReadText, parseFileReadResult } from "./tool-results.ts";
 
 test("parses and formats a line-numbered text read", () => {
   const raw = JSON.stringify({

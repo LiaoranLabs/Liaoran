@@ -16,7 +16,10 @@ function deferred() {
 }
 
 function loadTokens(secureStore) {
-  const source = readFileSync(resolve(mobileRoot, "src/auth/tokens.ts"), "utf8");
+  const source = readFileSync(
+    resolve(mobileRoot, "src/auth/tokens.ts"),
+    "utf8",
+  );
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

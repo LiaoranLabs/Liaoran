@@ -47,13 +47,15 @@ const PERIOD_END = new Date("2026-07-01T00:00:00.000Z");
 const NOW = new Date("2026-06-06T12:00:00.000Z");
 const LATER = new Date("2026-06-06T12:00:01.000Z");
 
-async function createBillingFixture(options: {
-  quotaOverride?: Partial<{
-    aiCredits: number;
-    workspaceBytes: number;
-    maxFileBytes: number;
-  }> | null;
-} = {}): Promise<{ userId: string; db: UserDb }> {
+async function createBillingFixture(
+  options: {
+    quotaOverride?: Partial<{
+      aiCredits: number;
+      workspaceBytes: number;
+      maxFileBytes: number;
+    }> | null;
+  } = {},
+): Promise<{ userId: string; db: UserDb }> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
 
@@ -84,9 +86,9 @@ async function createBillingFixture(options: {
   };
 }
 
-async function createAuthedRouteFixture(options: Parameters<
-  typeof createBillingFixture
->[0] = {}) {
+async function createAuthedRouteFixture(
+  options: Parameters<typeof createBillingFixture>[0] = {},
+) {
   const fixture = await createBillingFixture(options);
   const token = await signAccessToken(env, {
     userId: fixture.userId,
@@ -986,9 +988,10 @@ describe("billing AI usage", () => {
   it("leaves the agent task intact when the settlement CAS guard fails", async () => {
     const { userId, db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db);
-    vi.spyOn(agentTaskService, "markAgentTaskUsageSettled").mockResolvedValueOnce(
-      false,
-    );
+    vi.spyOn(
+      agentTaskService,
+      "markAgentTaskUsageSettled",
+    ).mockResolvedValueOnce(false);
 
     const result = await settleAgentTaskUsage({
       env,
@@ -1053,9 +1056,7 @@ describe("billing AI usage", () => {
       });
       expect(params.settledCost).toBeCloseTo(0.001);
 
-      const [staleUsage] = await markDb
-        .select()
-        .from(userSchema.usagePeriods);
+      const [staleUsage] = await markDb.select().from(userSchema.usagePeriods);
       expect(staleUsage).toMatchObject({
         aiCreditsUsed: 0.001,
         aiInputTokens: 600,

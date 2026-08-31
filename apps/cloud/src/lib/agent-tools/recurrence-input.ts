@@ -1,9 +1,6 @@
 import type { TaskRecurrence } from "@liaoran/shared";
 import { Type, type Static } from "@sinclair/typebox";
 
-
-
-
 export const MIN_RECURRENCE_INTERVAL_MINUTES = 15;
 
 export const RecurrenceInput = Type.Object({
@@ -62,7 +59,8 @@ export function parseRecurrenceInput(
   if (raw.intervalMinutes !== undefined) {
     return {
       ok: false,
-      error: "Invalid recurrence: intervalMinutes only applies to rule='interval'.",
+      error:
+        "Invalid recurrence: intervalMinutes only applies to rule='interval'.",
     };
   }
   return {

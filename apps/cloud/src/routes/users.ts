@@ -33,10 +33,6 @@ usersRouter.put("/me/preferences/language", (c) =>
   }),
 );
 
-
-
-
-
 usersRouter.get("/", (c) =>
   withAuthedUserDb(c, async (user) => {
     const ctrl = drizzle(c.env.liaoran_control, { schema: control });

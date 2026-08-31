@@ -1,4 +1,3 @@
-
 export function dirOf(path: string): string {
   if (path === "/") return "/";
   const idx = path.lastIndexOf("/");
@@ -10,20 +9,16 @@ export function stripTrailingSlash(path: string): string {
   return path.endsWith("/") && path.length > 1 ? path.slice(0, -1) : path;
 }
 
-
 export function joinPath(dir: string, name: string): string {
   return `${stripTrailingSlash(dir)}/${name}`;
 }
-
 
 export async function copyToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
-    } catch {
-
-    }
+    } catch {}
   }
   if (typeof document === "undefined") return false;
   try {

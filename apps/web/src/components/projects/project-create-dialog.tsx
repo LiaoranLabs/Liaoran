@@ -52,7 +52,8 @@ export function ProjectCreateDialog({
           onOpenChange(false);
           onCreated?.(proj.id);
         },
-        onError: (err) => setError(err instanceof Error ? err.message : String(err)),
+        onError: (err) =>
+          setError(err instanceof Error ? err.message : String(err)),
       },
     );
   }
@@ -77,7 +78,9 @@ export function ProjectCreateDialog({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="project-description">{t("project.create.description")}</Label>
+            <Label htmlFor="project-description">
+              {t("project.create.description")}
+            </Label>
             <Textarea
               id="project-description"
               value={description}
@@ -102,7 +105,9 @@ export function ProjectCreateDialog({
               size="sm"
               disabled={!name.trim() || create.isPending}
             >
-              {create.isPending ? t("common.saving") : t("project.create.submit")}
+              {create.isPending
+                ? t("common.saving")
+                : t("project.create.submit")}
             </Button>
           </DialogFooter>
         </form>

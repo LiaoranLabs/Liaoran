@@ -4,7 +4,12 @@ import {
   formatPlanCardFeature,
   type PublicPlanLimits,
 } from "@liaoran/shared";
-import { Check, CircleCheck, Infinity as InfinityIcon, Minus } from "lucide-react";
+import {
+  Check,
+  CircleCheck,
+  Infinity as InfinityIcon,
+  Minus,
+} from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Label } from "@/components/ui/label";
@@ -101,14 +106,11 @@ export const planColumns: Array<{
 type PlanComparisonRow = {
   labelKey: TranslationKey;
 
-
   quotaField?: keyof PublicPlanLimits;
   freeKey?: TranslationKey;
   proKey?: TranslationKey;
   maxKey?: TranslationKey;
 };
-
-
 
 function rowSupportCount(row: PlanComparisonRow): number {
   if (row.quotaField) return 3;
@@ -179,9 +181,6 @@ const baseComparisonRows: PlanComparisonRow[] = [
     maxKey: "landing.compare.value.support",
   },
 ];
-
-
-
 
 export const planComparisonRows: PlanComparisonRow[] = [
   ...baseComparisonRows,
@@ -428,36 +427,38 @@ export function PlanFeatureComparison({
             {planComparisonRows.map((row) => {
               const quotaField = row.quotaField;
               return (
-              <tr key={row.labelKey}>
-                <td className="bg-background px-4 py-4 text-left font-medium leading-6 text-foreground">
-                  {t(row.labelKey)}
-                </td>
-                {quotaField
-                  ? planColumns.map((plan) => (
-                      <td
-                        key={`${row.labelKey}-${plan.id}`}
-                        className="px-4 py-4 text-center leading-6 text-muted-foreground tabular-nums"
-                      >
-                        {formatPlanQuota(
-                          quotas,
-                          plan.id,
-                          quotaField,
-                          formatters,
-                          t("billing.unlimited"),
-                        )}
-                      </td>
-                    ))
-                  : [row.freeKey, row.proKey, row.maxKey].map(
-                      (valueKey, index) => (
+                <tr key={row.labelKey}>
+                  <td className="bg-background px-4 py-4 text-left font-medium leading-6 text-foreground">
+                    {t(row.labelKey)}
+                  </td>
+                  {quotaField
+                    ? planColumns.map((plan) => (
                         <td
-                          key={`${row.labelKey}-${valueKey}-${index}`}
+                          key={`${row.labelKey}-${plan.id}`}
                           className="px-4 py-4 text-center leading-6 text-muted-foreground tabular-nums"
                         >
-                          {valueKey ? <CompareValue valueKey={valueKey} /> : null}
+                          {formatPlanQuota(
+                            quotas,
+                            plan.id,
+                            quotaField,
+                            formatters,
+                            t("billing.unlimited"),
+                          )}
                         </td>
-                      ),
-                    )}
-              </tr>
+                      ))
+                    : [row.freeKey, row.proKey, row.maxKey].map(
+                        (valueKey, index) => (
+                          <td
+                            key={`${row.labelKey}-${valueKey}-${index}`}
+                            className="px-4 py-4 text-center leading-6 text-muted-foreground tabular-nums"
+                          >
+                            {valueKey ? (
+                              <CompareValue valueKey={valueKey} />
+                            ) : null}
+                          </td>
+                        ),
+                      )}
+                </tr>
               );
             })}
           </tbody>

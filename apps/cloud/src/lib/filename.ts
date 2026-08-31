@@ -1,4 +1,3 @@
-
 export function sanitizeUploadFilename(name: string): string {
   const base = name.replace(/^.*[\\/]/, "");
   const stripped = base.replace(/^\.+/, "");

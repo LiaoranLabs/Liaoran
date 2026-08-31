@@ -73,8 +73,9 @@ describe("access token JWT", () => {
       { now: 100 },
     );
 
-    await expect(verifyAccessToken(env, token, { now: 100 + 10 * 60 + 1 }))
-      .rejects.toThrow(/expired/i);
+    await expect(
+      verifyAccessToken(env, token, { now: 100 + 10 * 60 + 1 }),
+    ).rejects.toThrow(/expired/i);
   });
 
   it("rejects tampered payloads", async () => {
@@ -89,8 +90,8 @@ describe("access token JWT", () => {
     const [header, payload, signature] = token.split(".");
     const tampered = `${header}.${payload}a.${signature}`;
 
-    await expect(verifyAccessToken(env, tampered, { now: 110 })).rejects.toThrow(
-      /signature/i,
-    );
+    await expect(
+      verifyAccessToken(env, tampered, { now: 110 }),
+    ).rejects.toThrow(/signature/i);
   });
 });

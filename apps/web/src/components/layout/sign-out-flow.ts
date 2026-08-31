@@ -14,12 +14,13 @@ export async function runSignOutFlow({
   redirect,
 }: SignOutFlowDeps): Promise<void> {
   clearAccessSession();
-  const localCleanup = Promise.allSettled([resetPostHog(), clearOfflineState()]);
+  const localCleanup = Promise.allSettled([
+    resetPostHog(),
+    clearOfflineState(),
+  ]);
   try {
     await signOut();
   } catch {
-
-
   } finally {
     await localCleanup;
     redirect();

@@ -1,6 +1,5 @@
-
 export const WEB_THEME_VARS = {
-  "daylight": {
+  daylight: {
     "--background": "#ffffff",
     "--foreground": "#0f1011",
     "--card": "#fafafa",
@@ -23,24 +22,31 @@ export const WEB_THEME_VARS = {
     "--success": "oklch(59.6% 0.145 163.225)",
     "--success-foreground": "oklch(43.2% 0.095 166.913)",
     "--success-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--success-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
-    "--success-bg-hover": "color-mix(in oklab, var(--success) 16%, transparent)",
+    "--success-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--success-bg-hover":
+      "color-mix(in oklab, var(--success) 16%, transparent)",
     "--success-border": "color-mix(in oklab, var(--success) 30%, transparent)",
-    "--success-border-strong": "color-mix(in oklab, var(--success) 50%, transparent)",
+    "--success-border-strong":
+      "color-mix(in oklab, var(--success) 50%, transparent)",
     "--warning": "oklch(66.6% 0.179 58.318)",
     "--warning-foreground": "oklch(47.3% 0.137 46.201)",
     "--warning-bg": "color-mix(in oklab, var(--warning) 10%, transparent)",
-    "--warning-bg-subtle": "color-mix(in oklab, var(--warning) 5%, transparent)",
-    "--warning-bg-hover": "color-mix(in oklab, var(--warning) 16%, transparent)",
+    "--warning-bg-subtle":
+      "color-mix(in oklab, var(--warning) 5%, transparent)",
+    "--warning-bg-hover":
+      "color-mix(in oklab, var(--warning) 16%, transparent)",
     "--warning-border": "color-mix(in oklab, var(--warning) 30%, transparent)",
-    "--warning-border-strong": "color-mix(in oklab, var(--warning) 50%, transparent)",
+    "--warning-border-strong":
+      "color-mix(in oklab, var(--warning) 50%, transparent)",
     "--danger": "oklch(57.7% 0.245 27.325)",
     "--danger-foreground": "oklch(50.5% 0.213 27.518)",
     "--danger-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
     "--danger-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--danger-bg-hover": "color-mix(in oklab, var(--danger) 16%, transparent)",
     "--danger-border": "color-mix(in oklab, var(--danger) 30%, transparent)",
-    "--danger-border-strong": "color-mix(in oklab, var(--danger) 50%, transparent)",
+    "--danger-border-strong":
+      "color-mix(in oklab, var(--danger) 50%, transparent)",
     "--info": "oklch(48.8% 0.243 264.376)",
     "--info-foreground": "oklch(42% 0.19 264)",
     "--info-bg": "color-mix(in oklab, var(--info) 10%, transparent)",
@@ -50,24 +56,31 @@ export const WEB_THEME_VARS = {
     "--info-border-strong": "color-mix(in oklab, var(--info) 50%, transparent)",
     "--discussion": "oklch(50% 0.134 242.749)",
     "--discussion-foreground": "oklch(43% 0.12 242)",
-    "--discussion-bg": "color-mix(in oklab, var(--discussion) 10%, transparent)",
-    "--discussion-border": "color-mix(in oklab, var(--discussion) 30%, transparent)",
+    "--discussion-bg":
+      "color-mix(in oklab, var(--discussion) 10%, transparent)",
+    "--discussion-border":
+      "color-mix(in oklab, var(--discussion) 30%, transparent)",
     "--thinking": "oklch(49.6% 0.265 301.924)",
     "--thinking-foreground": "oklch(46% 0.22 302)",
-    "--thinking-muted": "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
+    "--thinking-muted":
+      "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
     "--thinking-bg": "color-mix(in oklab, var(--thinking) 10%, transparent)",
-    "--thinking-border": "color-mix(in oklab, var(--thinking) 30%, transparent)",
+    "--thinking-border":
+      "color-mix(in oklab, var(--thinking) 30%, transparent)",
     "--neutral": "oklch(55.4% 0.046 257.417)",
     "--neutral-foreground": "oklch(37.2% 0.044 257.287)",
     "--neutral-muted": "oklch(70.4% 0.04 256.788)",
     "--neutral-bg": "color-mix(in oklab, var(--neutral) 10%, transparent)",
-    "--neutral-bg-strong": "color-mix(in oklab, var(--neutral) 18%, transparent)",
+    "--neutral-bg-strong":
+      "color-mix(in oklab, var(--neutral) 18%, transparent)",
     "--neutral-border": "color-mix(in oklab, var(--neutral) 30%, transparent)",
-    "--neutral-border-strong": "color-mix(in oklab, var(--neutral) 42%, transparent)",
+    "--neutral-border-strong":
+      "color-mix(in oklab, var(--neutral) 42%, transparent)",
     "--surface-inverse": "#0f1011",
     "--surface-inverse-foreground": "#f7f8f8",
     "--overlay": "color-mix(in oklab, var(--foreground) 10%, transparent)",
-    "--elevation-shadow": "color-mix(in oklab, var(--foreground) 40%, transparent)",
+    "--elevation-shadow":
+      "color-mix(in oklab, var(--foreground) 40%, transparent)",
     "--oauth-google": "#ffffff",
     "--oauth-google-hover": "#f8fafd",
     "--oauth-google-foreground": "#1F1F1F",
@@ -80,62 +93,82 @@ export const WEB_THEME_VARS = {
     "--status-inbox-foreground": "var(--neutral-foreground)",
     "--status-inbox-bg": "var(--neutral-bg)",
     "--status-inbox-border": "var(--neutral-border)",
-    "--status-inbox-header-from": "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
-    "--status-inbox-header-via": "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
+    "--status-inbox-header-from":
+      "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
+    "--status-inbox-header-via":
+      "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
     "--status-next": "var(--info)",
     "--status-next-foreground": "var(--info-foreground)",
     "--status-next-bg": "var(--info-bg)",
     "--status-next-border": "var(--info-border)",
-    "--status-next-header-from": "color-mix(in oklab, var(--status-next) 20%, transparent)",
-    "--status-next-header-via": "color-mix(in oklab, var(--status-next) 10%, transparent)",
+    "--status-next-header-from":
+      "color-mix(in oklab, var(--status-next) 20%, transparent)",
+    "--status-next-header-via":
+      "color-mix(in oklab, var(--status-next) 10%, transparent)",
     "--status-scheduled": "var(--discussion)",
     "--status-scheduled-foreground": "var(--discussion-foreground)",
     "--status-scheduled-bg": "var(--discussion-bg)",
     "--status-scheduled-border": "var(--discussion-border)",
-    "--status-scheduled-header-from": "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
-    "--status-scheduled-header-via": "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
+    "--status-scheduled-header-from":
+      "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
+    "--status-scheduled-header-via":
+      "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
     "--status-waiting": "var(--thinking)",
     "--status-waiting-foreground": "var(--thinking-foreground)",
     "--status-waiting-bg": "var(--thinking-bg)",
     "--status-waiting-border": "var(--thinking-border)",
-    "--status-waiting-header-from": "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
-    "--status-waiting-header-via": "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
+    "--status-waiting-header-from":
+      "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
+    "--status-waiting-header-via":
+      "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
     "--status-in-progress": "var(--warning)",
     "--status-in-progress-foreground": "var(--warning-foreground)",
     "--status-in-progress-bg": "var(--warning-bg)",
     "--status-in-progress-border": "var(--warning-border)",
-    "--status-in-progress-header-from": "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
-    "--status-in-progress-header-via": "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
+    "--status-in-progress-header-from":
+      "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
+    "--status-in-progress-header-via":
+      "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
     "--status-blocked": "var(--danger)",
     "--status-blocked-foreground": "var(--danger-foreground)",
     "--status-blocked-bg": "var(--danger-bg)",
     "--status-blocked-border": "var(--danger-border)",
-    "--status-blocked-header-from": "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
-    "--status-blocked-header-via": "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
+    "--status-blocked-header-from":
+      "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
+    "--status-blocked-header-via":
+      "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
     "--status-someday": "var(--neutral-muted)",
     "--status-someday-foreground": "var(--neutral-foreground)",
     "--status-someday-bg": "var(--neutral-bg)",
     "--status-someday-border": "var(--neutral-border)",
-    "--status-someday-header-from": "color-mix(in oklab, var(--status-someday) 20%, transparent)",
-    "--status-someday-header-via": "color-mix(in oklab, var(--status-someday) 10%, transparent)",
+    "--status-someday-header-from":
+      "color-mix(in oklab, var(--status-someday) 20%, transparent)",
+    "--status-someday-header-via":
+      "color-mix(in oklab, var(--status-someday) 10%, transparent)",
     "--status-reference": "var(--neutral)",
     "--status-reference-foreground": "var(--neutral-foreground)",
     "--status-reference-bg": "var(--neutral-bg)",
     "--status-reference-border": "var(--neutral-border)",
-    "--status-reference-header-from": "color-mix(in oklab, var(--status-reference) 20%, transparent)",
-    "--status-reference-header-via": "color-mix(in oklab, var(--status-reference) 10%, transparent)",
+    "--status-reference-header-from":
+      "color-mix(in oklab, var(--status-reference) 20%, transparent)",
+    "--status-reference-header-via":
+      "color-mix(in oklab, var(--status-reference) 10%, transparent)",
     "--status-done": "var(--success)",
     "--status-done-foreground": "var(--success-foreground)",
     "--status-done-bg": "var(--success-bg)",
     "--status-done-border": "var(--success-border)",
-    "--status-done-header-from": "color-mix(in oklab, var(--status-done) 20%, transparent)",
-    "--status-done-header-via": "color-mix(in oklab, var(--status-done) 10%, transparent)",
+    "--status-done-header-from":
+      "color-mix(in oklab, var(--status-done) 20%, transparent)",
+    "--status-done-header-via":
+      "color-mix(in oklab, var(--status-done) 10%, transparent)",
     "--status-archived": "var(--neutral-foreground)",
     "--status-archived-foreground": "var(--neutral-foreground)",
     "--status-archived-bg": "var(--neutral-bg-strong)",
     "--status-archived-border": "var(--neutral-border-strong)",
-    "--status-archived-header-from": "color-mix(in oklab, var(--status-archived) 26%, transparent)",
-    "--status-archived-header-via": "color-mix(in oklab, var(--status-archived) 14%, transparent)",
+    "--status-archived-header-from":
+      "color-mix(in oklab, var(--status-archived) 26%, transparent)",
+    "--status-archived-header-via":
+      "color-mix(in oklab, var(--status-archived) 14%, transparent)",
     "--priority-urgent": "var(--danger-foreground)",
     "--priority-urgent-bg": "var(--danger-bg)",
     "--priority-urgent-border": "var(--danger-border)",
@@ -170,22 +203,27 @@ export const WEB_THEME_VARS = {
     "--token-label-foreground": "var(--thinking-foreground)",
     "--token-context-bg": "var(--info-bg)",
     "--token-context-foreground": "var(--info-foreground)",
-    "--token-project-bg": "color-mix(in oklab, oklch(55.3% 0.195 38.402) 10%, transparent)",
+    "--token-project-bg":
+      "color-mix(in oklab, oklch(55.3% 0.195 38.402) 10%, transparent)",
     "--token-project-foreground": "oklch(47% 0.16 38)",
     "--token-recurrence-bg": "var(--success-bg)",
     "--token-recurrence-foreground": "var(--success-foreground)",
     "--label-red-bg": "var(--danger-bg-hover)",
     "--label-red-foreground": "var(--danger-foreground)",
     "--label-red-border": "var(--danger-border)",
-    "--label-orange-bg": "color-mix(in oklab, oklch(55.3% 0.195 38.402) 15%, transparent)",
+    "--label-orange-bg":
+      "color-mix(in oklab, oklch(55.3% 0.195 38.402) 15%, transparent)",
     "--label-orange-foreground": "oklch(47% 0.16 38)",
-    "--label-orange-border": "color-mix(in oklab, oklch(55.3% 0.195 38.402) 30%, transparent)",
+    "--label-orange-border":
+      "color-mix(in oklab, oklch(55.3% 0.195 38.402) 30%, transparent)",
     "--label-amber-bg": "var(--warning-bg-hover)",
     "--label-amber-foreground": "var(--warning-foreground)",
     "--label-amber-border": "var(--warning-border)",
-    "--label-yellow-bg": "color-mix(in oklab, oklch(55.4% 0.135 66.442) 15%, transparent)",
+    "--label-yellow-bg":
+      "color-mix(in oklab, oklch(55.4% 0.135 66.442) 15%, transparent)",
     "--label-yellow-foreground": "oklch(45% 0.11 66)",
-    "--label-yellow-border": "color-mix(in oklab, oklch(55.4% 0.135 66.442) 30%, transparent)",
+    "--label-yellow-border":
+      "color-mix(in oklab, oklch(55.4% 0.135 66.442) 30%, transparent)",
     "--label-green-bg": "var(--success-bg-hover)",
     "--label-green-foreground": "var(--success-foreground)",
     "--label-green-border": "var(--success-border)",
@@ -195,9 +233,11 @@ export const WEB_THEME_VARS = {
     "--label-violet-bg": "var(--thinking-bg)",
     "--label-violet-foreground": "var(--thinking-foreground)",
     "--label-violet-border": "var(--thinking-border)",
-    "--label-pink-bg": "color-mix(in oklab, oklch(65.6% 0.241 354.308) 15%, transparent)",
+    "--label-pink-bg":
+      "color-mix(in oklab, oklch(65.6% 0.241 354.308) 15%, transparent)",
     "--label-pink-foreground": "oklch(50% 0.2 354)",
-    "--label-pink-border": "color-mix(in oklab, oklch(65.6% 0.241 354.308) 30%, transparent)",
+    "--label-pink-border":
+      "color-mix(in oklab, oklch(65.6% 0.241 354.308) 30%, transparent)",
     "--label-gray-bg": "var(--neutral-bg-strong)",
     "--label-gray-foreground": "var(--neutral-foreground)",
     "--label-gray-border": "var(--neutral-border)",
@@ -212,33 +252,46 @@ export const WEB_THEME_VARS = {
     "--terminal-error": "var(--danger-foreground)",
     "--terminal-warning": "var(--warning-foreground)",
     "--terminal-thinking": "var(--thinking-foreground)",
-    "--terminal-thinking-muted": "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
-    "--terminal-accent": "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
-    "--terminal-floating": "color-mix(in oklab, var(--surface-inverse) 95%, transparent)",
-    "--terminal-floating-hover": "color-mix(in oklab, var(--surface-inverse) 90%, transparent)",
+    "--terminal-thinking-muted":
+      "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
+    "--terminal-accent":
+      "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
+    "--terminal-floating":
+      "color-mix(in oklab, var(--surface-inverse) 95%, transparent)",
+    "--terminal-floating-hover":
+      "color-mix(in oklab, var(--surface-inverse) 90%, transparent)",
     "--terminal-floating-foreground": "var(--surface-inverse-foreground)",
-    "--terminal-floating-border": "color-mix(in oklab, var(--surface-inverse-foreground) 20%, transparent)",
+    "--terminal-floating-border":
+      "color-mix(in oklab, var(--surface-inverse-foreground) 20%, transparent)",
     "--tool-surface": "color-mix(in oklab, var(--foreground) 4%, transparent)",
-    "--tool-surface-strong": "color-mix(in oklab, var(--foreground) 8%, transparent)",
-    "--tool-surface-muted": "color-mix(in oklab, var(--foreground) 3%, transparent)",
+    "--tool-surface-strong":
+      "color-mix(in oklab, var(--foreground) 8%, transparent)",
+    "--tool-surface-muted":
+      "color-mix(in oklab, var(--foreground) 3%, transparent)",
     "--tool-foreground": "var(--foreground)",
     "--tool-muted": "var(--muted-foreground)",
     "--tool-border": "color-mix(in oklab, var(--foreground) 12%, transparent)",
-    "--tool-border-strong": "color-mix(in oklab, var(--foreground) 18%, transparent)",
+    "--tool-border-strong":
+      "color-mix(in oklab, var(--foreground) 18%, transparent)",
     "--tool-chip-bg": "color-mix(in oklab, var(--foreground) 5%, transparent)",
     "--tool-chip-foreground": "var(--foreground)",
-    "--tool-chip-border": "color-mix(in oklab, var(--foreground) 14%, transparent)",
+    "--tool-chip-border":
+      "color-mix(in oklab, var(--foreground) 14%, transparent)",
     "--folder": "oklch(54% 0.14 62)",
     "--diff-added-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--diff-added-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--diff-added-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
     "--diff-added-foreground": "var(--success-foreground)",
     "--diff-added-border": "var(--success-border)",
-    "--diff-added-marker": "color-mix(in oklab, var(--success) 70%, transparent)",
+    "--diff-added-marker":
+      "color-mix(in oklab, var(--success) 70%, transparent)",
     "--diff-removed-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
-    "--diff-removed-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
+    "--diff-removed-bg-subtle":
+      "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--diff-removed-foreground": "var(--danger-foreground)",
     "--diff-removed-border": "var(--danger-border)",
-    "--diff-removed-marker": "color-mix(in oklab, var(--danger) 70%, transparent)",
+    "--diff-removed-marker":
+      "color-mix(in oklab, var(--danger) 70%, transparent)",
     "--file-read-bg": "var(--info-bg)",
     "--file-read-bg-subtle": "var(--info-bg-subtle)",
     "--file-read-foreground": "var(--info-foreground)",
@@ -246,9 +299,9 @@ export const WEB_THEME_VARS = {
     "--file-read-marker": "color-mix(in oklab, var(--info) 60%, transparent)",
     "--file-preview": "#18181b",
     "--file-preview-foreground": "#f4f4f5",
-    "--html-preview": "#ffffff"
+    "--html-preview": "#ffffff",
   },
-  "midnight": {
+  midnight: {
     "--background": "#0f1011",
     "--foreground": "#f7f8f8",
     "--card": "#191a1b",
@@ -271,24 +324,31 @@ export const WEB_THEME_VARS = {
     "--success": "oklch(76.5% 0.177 163.223)",
     "--success-foreground": "oklch(84.5% 0.143 164.978)",
     "--success-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--success-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
-    "--success-bg-hover": "color-mix(in oklab, var(--success) 16%, transparent)",
+    "--success-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--success-bg-hover":
+      "color-mix(in oklab, var(--success) 16%, transparent)",
     "--success-border": "color-mix(in oklab, var(--success) 30%, transparent)",
-    "--success-border-strong": "color-mix(in oklab, var(--success) 50%, transparent)",
+    "--success-border-strong":
+      "color-mix(in oklab, var(--success) 50%, transparent)",
     "--warning": "oklch(82.8% 0.189 84.429)",
     "--warning-foreground": "oklch(87.9% 0.169 91.605)",
     "--warning-bg": "color-mix(in oklab, var(--warning) 10%, transparent)",
-    "--warning-bg-subtle": "color-mix(in oklab, var(--warning) 5%, transparent)",
-    "--warning-bg-hover": "color-mix(in oklab, var(--warning) 16%, transparent)",
+    "--warning-bg-subtle":
+      "color-mix(in oklab, var(--warning) 5%, transparent)",
+    "--warning-bg-hover":
+      "color-mix(in oklab, var(--warning) 16%, transparent)",
     "--warning-border": "color-mix(in oklab, var(--warning) 30%, transparent)",
-    "--warning-border-strong": "color-mix(in oklab, var(--warning) 50%, transparent)",
+    "--warning-border-strong":
+      "color-mix(in oklab, var(--warning) 50%, transparent)",
     "--danger": "oklch(70.4% 0.191 22.216)",
     "--danger-foreground": "oklch(80.8% 0.114 19.571)",
     "--danger-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
     "--danger-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--danger-bg-hover": "color-mix(in oklab, var(--danger) 16%, transparent)",
     "--danger-border": "color-mix(in oklab, var(--danger) 30%, transparent)",
-    "--danger-border-strong": "color-mix(in oklab, var(--danger) 50%, transparent)",
+    "--danger-border-strong":
+      "color-mix(in oklab, var(--danger) 50%, transparent)",
     "--info": "oklch(70.7% 0.165 254.624)",
     "--info-foreground": "oklch(80.9% 0.105 251.813)",
     "--info-bg": "color-mix(in oklab, var(--info) 10%, transparent)",
@@ -298,20 +358,26 @@ export const WEB_THEME_VARS = {
     "--info-border-strong": "color-mix(in oklab, var(--info) 50%, transparent)",
     "--discussion": "oklch(74.6% 0.16 232.661)",
     "--discussion-foreground": "oklch(82.8% 0.111 230.318)",
-    "--discussion-bg": "color-mix(in oklab, var(--discussion) 10%, transparent)",
-    "--discussion-border": "color-mix(in oklab, var(--discussion) 30%, transparent)",
+    "--discussion-bg":
+      "color-mix(in oklab, var(--discussion) 10%, transparent)",
+    "--discussion-border":
+      "color-mix(in oklab, var(--discussion) 30%, transparent)",
     "--thinking": "oklch(70.2% 0.183 293.541)",
     "--thinking-foreground": "oklch(81.1% 0.111 293.571)",
-    "--thinking-muted": "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
+    "--thinking-muted":
+      "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
     "--thinking-bg": "color-mix(in oklab, var(--thinking) 10%, transparent)",
-    "--thinking-border": "color-mix(in oklab, var(--thinking) 30%, transparent)",
+    "--thinking-border":
+      "color-mix(in oklab, var(--thinking) 30%, transparent)",
     "--neutral": "oklch(70.4% 0.04 256.788)",
     "--neutral-foreground": "oklch(86.9% 0.022 252.894)",
     "--neutral-muted": "oklch(55.4% 0.046 257.417)",
     "--neutral-bg": "color-mix(in oklab, var(--neutral) 10%, transparent)",
-    "--neutral-bg-strong": "color-mix(in oklab, var(--neutral) 18%, transparent)",
+    "--neutral-bg-strong":
+      "color-mix(in oklab, var(--neutral) 18%, transparent)",
     "--neutral-border": "color-mix(in oklab, var(--neutral) 30%, transparent)",
-    "--neutral-border-strong": "color-mix(in oklab, var(--neutral) 42%, transparent)",
+    "--neutral-border-strong":
+      "color-mix(in oklab, var(--neutral) 42%, transparent)",
     "--surface-inverse": "#f7f8f8",
     "--surface-inverse-foreground": "#0f1011",
     "--overlay": "color-mix(in oklab, #000000 30%, transparent)",
@@ -328,62 +394,84 @@ export const WEB_THEME_VARS = {
     "--status-inbox-foreground": "var(--neutral-foreground)",
     "--status-inbox-bg": "var(--neutral-bg)",
     "--status-inbox-border": "var(--neutral-border)",
-    "--status-inbox-header-from": "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
-    "--status-inbox-header-via": "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
+    "--status-inbox-header-from":
+      "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
+    "--status-inbox-header-via":
+      "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
     "--status-next": "var(--info)",
     "--status-next-foreground": "var(--info-foreground)",
     "--status-next-bg": "var(--info-bg)",
     "--status-next-border": "var(--info-border)",
-    "--status-next-header-from": "color-mix(in oklab, var(--status-next) 20%, transparent)",
-    "--status-next-header-via": "color-mix(in oklab, var(--status-next) 10%, transparent)",
+    "--status-next-header-from":
+      "color-mix(in oklab, var(--status-next) 20%, transparent)",
+    "--status-next-header-via":
+      "color-mix(in oklab, var(--status-next) 10%, transparent)",
     "--status-scheduled": "var(--discussion)",
     "--status-scheduled-foreground": "var(--discussion-foreground)",
     "--status-scheduled-bg": "var(--discussion-bg)",
     "--status-scheduled-border": "var(--discussion-border)",
-    "--status-scheduled-header-from": "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
-    "--status-scheduled-header-via": "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
+    "--status-scheduled-header-from":
+      "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
+    "--status-scheduled-header-via":
+      "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
     "--status-waiting": "var(--thinking)",
     "--status-waiting-foreground": "var(--thinking-foreground)",
     "--status-waiting-bg": "var(--thinking-bg)",
     "--status-waiting-border": "var(--thinking-border)",
-    "--status-waiting-header-from": "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
-    "--status-waiting-header-via": "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
+    "--status-waiting-header-from":
+      "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
+    "--status-waiting-header-via":
+      "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
     "--status-in-progress": "var(--warning)",
     "--status-in-progress-foreground": "var(--warning-foreground)",
     "--status-in-progress-bg": "var(--warning-bg)",
     "--status-in-progress-border": "var(--warning-border)",
-    "--status-in-progress-header-from": "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
-    "--status-in-progress-header-via": "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
+    "--status-in-progress-header-from":
+      "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
+    "--status-in-progress-header-via":
+      "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
     "--status-blocked": "var(--danger)",
     "--status-blocked-foreground": "var(--danger-foreground)",
     "--status-blocked-bg": "var(--danger-bg)",
     "--status-blocked-border": "var(--danger-border)",
-    "--status-blocked-header-from": "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
-    "--status-blocked-header-via": "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
+    "--status-blocked-header-from":
+      "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
+    "--status-blocked-header-via":
+      "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
     "--status-someday": "var(--neutral-muted)",
     "--status-someday-foreground": "var(--neutral-foreground)",
     "--status-someday-bg": "var(--neutral-bg)",
     "--status-someday-border": "var(--neutral-border)",
-    "--status-someday-header-from": "color-mix(in oklab, var(--status-someday) 20%, transparent)",
-    "--status-someday-header-via": "color-mix(in oklab, var(--status-someday) 10%, transparent)",
+    "--status-someday-header-from":
+      "color-mix(in oklab, var(--status-someday) 20%, transparent)",
+    "--status-someday-header-via":
+      "color-mix(in oklab, var(--status-someday) 10%, transparent)",
     "--status-reference": "var(--neutral)",
     "--status-reference-foreground": "var(--neutral-foreground)",
     "--status-reference-bg": "var(--neutral-bg)",
     "--status-reference-border": "var(--neutral-border)",
-    "--status-reference-header-from": "color-mix(in oklab, var(--status-reference) 20%, transparent)",
-    "--status-reference-header-via": "color-mix(in oklab, var(--status-reference) 10%, transparent)",
+    "--status-reference-header-from":
+      "color-mix(in oklab, var(--status-reference) 20%, transparent)",
+    "--status-reference-header-via":
+      "color-mix(in oklab, var(--status-reference) 10%, transparent)",
     "--status-done": "var(--success)",
     "--status-done-foreground": "var(--success-foreground)",
     "--status-done-bg": "var(--success-bg)",
     "--status-done-border": "var(--success-border)",
-    "--status-done-header-from": "color-mix(in oklab, var(--status-done) 20%, transparent)",
-    "--status-done-header-via": "color-mix(in oklab, var(--status-done) 10%, transparent)",
+    "--status-done-header-from":
+      "color-mix(in oklab, var(--status-done) 20%, transparent)",
+    "--status-done-header-via":
+      "color-mix(in oklab, var(--status-done) 10%, transparent)",
     "--status-archived": "var(--neutral-muted)",
     "--status-archived-foreground": "var(--neutral)",
-    "--status-archived-bg": "color-mix(in oklab, var(--neutral-muted) 16%, transparent)",
-    "--status-archived-border": "color-mix(in oklab, var(--neutral-muted) 40%, transparent)",
-    "--status-archived-header-from": "color-mix(in oklab, var(--status-archived) 30%, transparent)",
-    "--status-archived-header-via": "color-mix(in oklab, var(--status-archived) 16%, transparent)",
+    "--status-archived-bg":
+      "color-mix(in oklab, var(--neutral-muted) 16%, transparent)",
+    "--status-archived-border":
+      "color-mix(in oklab, var(--neutral-muted) 40%, transparent)",
+    "--status-archived-header-from":
+      "color-mix(in oklab, var(--status-archived) 30%, transparent)",
+    "--status-archived-header-via":
+      "color-mix(in oklab, var(--status-archived) 16%, transparent)",
     "--priority-urgent": "var(--danger-foreground)",
     "--priority-urgent-bg": "var(--danger-bg)",
     "--priority-urgent-border": "var(--danger-border)",
@@ -418,22 +506,27 @@ export const WEB_THEME_VARS = {
     "--token-label-foreground": "var(--thinking-foreground)",
     "--token-context-bg": "var(--info-bg)",
     "--token-context-foreground": "var(--info-foreground)",
-    "--token-project-bg": "color-mix(in oklab, oklch(75% 0.183 55.934) 10%, transparent)",
+    "--token-project-bg":
+      "color-mix(in oklab, oklch(75% 0.183 55.934) 10%, transparent)",
     "--token-project-foreground": "oklch(83.7% 0.128 66.29)",
     "--token-recurrence-bg": "var(--success-bg)",
     "--token-recurrence-foreground": "var(--success-foreground)",
     "--label-red-bg": "var(--danger-bg-hover)",
     "--label-red-foreground": "var(--danger-foreground)",
     "--label-red-border": "var(--danger-border)",
-    "--label-orange-bg": "color-mix(in oklab, oklch(75% 0.183 55.934) 15%, transparent)",
+    "--label-orange-bg":
+      "color-mix(in oklab, oklch(75% 0.183 55.934) 15%, transparent)",
     "--label-orange-foreground": "oklch(83.7% 0.128 66.29)",
-    "--label-orange-border": "color-mix(in oklab, oklch(75% 0.183 55.934) 30%, transparent)",
+    "--label-orange-border":
+      "color-mix(in oklab, oklch(75% 0.183 55.934) 30%, transparent)",
     "--label-amber-bg": "var(--warning-bg-hover)",
     "--label-amber-foreground": "var(--warning-foreground)",
     "--label-amber-border": "var(--warning-border)",
-    "--label-yellow-bg": "color-mix(in oklab, oklch(85.2% 0.199 91.936) 15%, transparent)",
+    "--label-yellow-bg":
+      "color-mix(in oklab, oklch(85.2% 0.199 91.936) 15%, transparent)",
     "--label-yellow-foreground": "oklch(90.5% 0.182 98.111)",
-    "--label-yellow-border": "color-mix(in oklab, oklch(85.2% 0.199 91.936) 30%, transparent)",
+    "--label-yellow-border":
+      "color-mix(in oklab, oklch(85.2% 0.199 91.936) 30%, transparent)",
     "--label-green-bg": "var(--success-bg-hover)",
     "--label-green-foreground": "var(--success-foreground)",
     "--label-green-border": "var(--success-border)",
@@ -443,9 +536,11 @@ export const WEB_THEME_VARS = {
     "--label-violet-bg": "var(--thinking-bg)",
     "--label-violet-foreground": "var(--thinking-foreground)",
     "--label-violet-border": "var(--thinking-border)",
-    "--label-pink-bg": "color-mix(in oklab, oklch(71.8% 0.202 349.761) 15%, transparent)",
+    "--label-pink-bg":
+      "color-mix(in oklab, oklch(71.8% 0.202 349.761) 15%, transparent)",
     "--label-pink-foreground": "oklch(82% 0.12 350)",
-    "--label-pink-border": "color-mix(in oklab, oklch(71.8% 0.202 349.761) 30%, transparent)",
+    "--label-pink-border":
+      "color-mix(in oklab, oklch(71.8% 0.202 349.761) 30%, transparent)",
     "--label-gray-bg": "var(--neutral-bg-strong)",
     "--label-gray-foreground": "var(--neutral-foreground)",
     "--label-gray-border": "var(--neutral-border)",
@@ -453,40 +548,53 @@ export const WEB_THEME_VARS = {
     "--due-overdue-foreground": "var(--danger-foreground)",
     "--due-today-bg": "var(--warning-bg)",
     "--due-today-foreground": "var(--warning-foreground)",
-    "--terminal-muted": "color-mix(in oklab, var(--muted-foreground) 85%, transparent)",
+    "--terminal-muted":
+      "color-mix(in oklab, var(--muted-foreground) 85%, transparent)",
     "--terminal-prompt": "oklch(62.7% 0.194 149.214)",
     "--terminal-command": "var(--info-foreground)",
     "--terminal-output": "oklch(87.1% 0.15 154.449)",
     "--terminal-error": "var(--danger-foreground)",
     "--terminal-warning": "var(--warning-foreground)",
     "--terminal-thinking": "var(--thinking-foreground)",
-    "--terminal-thinking-muted": "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
-    "--terminal-accent": "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
+    "--terminal-thinking-muted":
+      "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
+    "--terminal-accent":
+      "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
     "--terminal-floating": "color-mix(in oklab, #09090b 95%, transparent)",
-    "--terminal-floating-hover": "color-mix(in oklab, #18181b 95%, transparent)",
+    "--terminal-floating-hover":
+      "color-mix(in oklab, #18181b 95%, transparent)",
     "--terminal-floating-foreground": "#f4f4f5",
-    "--terminal-floating-border": "color-mix(in oklab, #f4f4f5 18%, transparent)",
+    "--terminal-floating-border":
+      "color-mix(in oklab, #f4f4f5 18%, transparent)",
     "--tool-surface": "color-mix(in oklab, var(--foreground) 4%, transparent)",
-    "--tool-surface-strong": "color-mix(in oklab, var(--foreground) 8%, transparent)",
-    "--tool-surface-muted": "color-mix(in oklab, var(--foreground) 3%, transparent)",
+    "--tool-surface-strong":
+      "color-mix(in oklab, var(--foreground) 8%, transparent)",
+    "--tool-surface-muted":
+      "color-mix(in oklab, var(--foreground) 3%, transparent)",
     "--tool-foreground": "var(--foreground)",
     "--tool-muted": "var(--muted-foreground)",
     "--tool-border": "color-mix(in oklab, var(--foreground) 12%, transparent)",
-    "--tool-border-strong": "color-mix(in oklab, var(--foreground) 18%, transparent)",
+    "--tool-border-strong":
+      "color-mix(in oklab, var(--foreground) 18%, transparent)",
     "--tool-chip-bg": "color-mix(in oklab, var(--foreground) 5%, transparent)",
     "--tool-chip-foreground": "var(--foreground)",
-    "--tool-chip-border": "color-mix(in oklab, var(--foreground) 14%, transparent)",
+    "--tool-chip-border":
+      "color-mix(in oklab, var(--foreground) 14%, transparent)",
     "--folder": "oklch(82.8% 0.189 84.429)",
     "--diff-added-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--diff-added-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--diff-added-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
     "--diff-added-foreground": "var(--success-foreground)",
     "--diff-added-border": "var(--success-border)",
-    "--diff-added-marker": "color-mix(in oklab, var(--success) 70%, transparent)",
+    "--diff-added-marker":
+      "color-mix(in oklab, var(--success) 70%, transparent)",
     "--diff-removed-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
-    "--diff-removed-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
+    "--diff-removed-bg-subtle":
+      "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--diff-removed-foreground": "var(--danger-foreground)",
     "--diff-removed-border": "var(--danger-border)",
-    "--diff-removed-marker": "color-mix(in oklab, var(--danger) 70%, transparent)",
+    "--diff-removed-marker":
+      "color-mix(in oklab, var(--danger) 70%, transparent)",
     "--file-read-bg": "var(--info-bg)",
     "--file-read-bg-subtle": "var(--info-bg-subtle)",
     "--file-read-foreground": "var(--info-foreground)",
@@ -494,9 +602,9 @@ export const WEB_THEME_VARS = {
     "--file-read-marker": "color-mix(in oklab, var(--info) 60%, transparent)",
     "--file-preview": "#09090b",
     "--file-preview-foreground": "#f4f4f5",
-    "--html-preview": "#ffffff"
+    "--html-preview": "#ffffff",
   },
-  "sepia": {
+  sepia: {
     "--background": "#fbf6ec",
     "--foreground": "#2a2118",
     "--card": "#fffaf2",
@@ -519,24 +627,31 @@ export const WEB_THEME_VARS = {
     "--success": "#5f7f3a",
     "--success-foreground": "#47672b",
     "--success-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--success-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
-    "--success-bg-hover": "color-mix(in oklab, var(--success) 16%, transparent)",
+    "--success-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--success-bg-hover":
+      "color-mix(in oklab, var(--success) 16%, transparent)",
     "--success-border": "color-mix(in oklab, var(--success) 30%, transparent)",
-    "--success-border-strong": "color-mix(in oklab, var(--success) 50%, transparent)",
+    "--success-border-strong":
+      "color-mix(in oklab, var(--success) 50%, transparent)",
     "--warning": "#b9702b",
     "--warning-foreground": "#875016",
     "--warning-bg": "color-mix(in oklab, var(--warning) 10%, transparent)",
-    "--warning-bg-subtle": "color-mix(in oklab, var(--warning) 5%, transparent)",
-    "--warning-bg-hover": "color-mix(in oklab, var(--warning) 16%, transparent)",
+    "--warning-bg-subtle":
+      "color-mix(in oklab, var(--warning) 5%, transparent)",
+    "--warning-bg-hover":
+      "color-mix(in oklab, var(--warning) 16%, transparent)",
     "--warning-border": "color-mix(in oklab, var(--warning) 30%, transparent)",
-    "--warning-border-strong": "color-mix(in oklab, var(--warning) 50%, transparent)",
+    "--warning-border-strong":
+      "color-mix(in oklab, var(--warning) 50%, transparent)",
     "--danger": "#c2410c",
     "--danger-foreground": "#9a3412",
     "--danger-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
     "--danger-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--danger-bg-hover": "color-mix(in oklab, var(--danger) 16%, transparent)",
     "--danger-border": "color-mix(in oklab, var(--danger) 30%, transparent)",
-    "--danger-border-strong": "color-mix(in oklab, var(--danger) 50%, transparent)",
+    "--danger-border-strong":
+      "color-mix(in oklab, var(--danger) 50%, transparent)",
     "--info": "#586fa5",
     "--info-foreground": "#3e568a",
     "--info-bg": "color-mix(in oklab, var(--info) 10%, transparent)",
@@ -546,24 +661,31 @@ export const WEB_THEME_VARS = {
     "--info-border-strong": "color-mix(in oklab, var(--info) 50%, transparent)",
     "--discussion": "#3f7883",
     "--discussion-foreground": "#2f626b",
-    "--discussion-bg": "color-mix(in oklab, var(--discussion) 10%, transparent)",
-    "--discussion-border": "color-mix(in oklab, var(--discussion) 30%, transparent)",
+    "--discussion-bg":
+      "color-mix(in oklab, var(--discussion) 10%, transparent)",
+    "--discussion-border":
+      "color-mix(in oklab, var(--discussion) 30%, transparent)",
     "--thinking": "#7a5a91",
     "--thinking-foreground": "#624674",
-    "--thinking-muted": "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
+    "--thinking-muted":
+      "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
     "--thinking-bg": "color-mix(in oklab, var(--thinking) 10%, transparent)",
-    "--thinking-border": "color-mix(in oklab, var(--thinking) 30%, transparent)",
+    "--thinking-border":
+      "color-mix(in oklab, var(--thinking) 30%, transparent)",
     "--neutral": "#80664d",
     "--neutral-foreground": "#4f3c2a",
     "--neutral-muted": "#aa9176",
     "--neutral-bg": "color-mix(in oklab, var(--neutral) 10%, transparent)",
-    "--neutral-bg-strong": "color-mix(in oklab, var(--neutral) 18%, transparent)",
+    "--neutral-bg-strong":
+      "color-mix(in oklab, var(--neutral) 18%, transparent)",
     "--neutral-border": "color-mix(in oklab, var(--neutral) 30%, transparent)",
-    "--neutral-border-strong": "color-mix(in oklab, var(--neutral) 42%, transparent)",
+    "--neutral-border-strong":
+      "color-mix(in oklab, var(--neutral) 42%, transparent)",
     "--surface-inverse": "#241a12",
     "--surface-inverse-foreground": "#fff8ed",
     "--overlay": "color-mix(in oklab, var(--foreground) 10%, transparent)",
-    "--elevation-shadow": "color-mix(in oklab, var(--foreground) 35%, transparent)",
+    "--elevation-shadow":
+      "color-mix(in oklab, var(--foreground) 35%, transparent)",
     "--oauth-google": "#ffffff",
     "--oauth-google-hover": "#f8fafd",
     "--oauth-google-foreground": "#1F1F1F",
@@ -576,62 +698,82 @@ export const WEB_THEME_VARS = {
     "--status-inbox-foreground": "var(--neutral-foreground)",
     "--status-inbox-bg": "var(--neutral-bg)",
     "--status-inbox-border": "var(--neutral-border)",
-    "--status-inbox-header-from": "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
-    "--status-inbox-header-via": "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
+    "--status-inbox-header-from":
+      "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
+    "--status-inbox-header-via":
+      "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
     "--status-next": "var(--info)",
     "--status-next-foreground": "var(--info-foreground)",
     "--status-next-bg": "var(--info-bg)",
     "--status-next-border": "var(--info-border)",
-    "--status-next-header-from": "color-mix(in oklab, var(--status-next) 20%, transparent)",
-    "--status-next-header-via": "color-mix(in oklab, var(--status-next) 10%, transparent)",
+    "--status-next-header-from":
+      "color-mix(in oklab, var(--status-next) 20%, transparent)",
+    "--status-next-header-via":
+      "color-mix(in oklab, var(--status-next) 10%, transparent)",
     "--status-scheduled": "var(--discussion)",
     "--status-scheduled-foreground": "var(--discussion-foreground)",
     "--status-scheduled-bg": "var(--discussion-bg)",
     "--status-scheduled-border": "var(--discussion-border)",
-    "--status-scheduled-header-from": "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
-    "--status-scheduled-header-via": "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
+    "--status-scheduled-header-from":
+      "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
+    "--status-scheduled-header-via":
+      "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
     "--status-waiting": "var(--thinking)",
     "--status-waiting-foreground": "var(--thinking-foreground)",
     "--status-waiting-bg": "var(--thinking-bg)",
     "--status-waiting-border": "var(--thinking-border)",
-    "--status-waiting-header-from": "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
-    "--status-waiting-header-via": "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
+    "--status-waiting-header-from":
+      "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
+    "--status-waiting-header-via":
+      "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
     "--status-in-progress": "var(--warning)",
     "--status-in-progress-foreground": "var(--warning-foreground)",
     "--status-in-progress-bg": "var(--warning-bg)",
     "--status-in-progress-border": "var(--warning-border)",
-    "--status-in-progress-header-from": "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
-    "--status-in-progress-header-via": "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
+    "--status-in-progress-header-from":
+      "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
+    "--status-in-progress-header-via":
+      "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
     "--status-blocked": "var(--danger)",
     "--status-blocked-foreground": "var(--danger-foreground)",
     "--status-blocked-bg": "var(--danger-bg)",
     "--status-blocked-border": "var(--danger-border)",
-    "--status-blocked-header-from": "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
-    "--status-blocked-header-via": "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
+    "--status-blocked-header-from":
+      "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
+    "--status-blocked-header-via":
+      "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
     "--status-someday": "var(--neutral-muted)",
     "--status-someday-foreground": "var(--neutral-foreground)",
     "--status-someday-bg": "var(--neutral-bg)",
     "--status-someday-border": "var(--neutral-border)",
-    "--status-someday-header-from": "color-mix(in oklab, var(--status-someday) 20%, transparent)",
-    "--status-someday-header-via": "color-mix(in oklab, var(--status-someday) 10%, transparent)",
+    "--status-someday-header-from":
+      "color-mix(in oklab, var(--status-someday) 20%, transparent)",
+    "--status-someday-header-via":
+      "color-mix(in oklab, var(--status-someday) 10%, transparent)",
     "--status-reference": "var(--neutral)",
     "--status-reference-foreground": "var(--neutral-foreground)",
     "--status-reference-bg": "var(--neutral-bg)",
     "--status-reference-border": "var(--neutral-border)",
-    "--status-reference-header-from": "color-mix(in oklab, var(--status-reference) 20%, transparent)",
-    "--status-reference-header-via": "color-mix(in oklab, var(--status-reference) 10%, transparent)",
+    "--status-reference-header-from":
+      "color-mix(in oklab, var(--status-reference) 20%, transparent)",
+    "--status-reference-header-via":
+      "color-mix(in oklab, var(--status-reference) 10%, transparent)",
     "--status-done": "var(--success)",
     "--status-done-foreground": "var(--success-foreground)",
     "--status-done-bg": "var(--success-bg)",
     "--status-done-border": "var(--success-border)",
-    "--status-done-header-from": "color-mix(in oklab, var(--status-done) 20%, transparent)",
-    "--status-done-header-via": "color-mix(in oklab, var(--status-done) 10%, transparent)",
+    "--status-done-header-from":
+      "color-mix(in oklab, var(--status-done) 20%, transparent)",
+    "--status-done-header-via":
+      "color-mix(in oklab, var(--status-done) 10%, transparent)",
     "--status-archived": "var(--neutral-foreground)",
     "--status-archived-foreground": "var(--neutral-foreground)",
     "--status-archived-bg": "var(--neutral-bg-strong)",
     "--status-archived-border": "var(--neutral-border-strong)",
-    "--status-archived-header-from": "color-mix(in oklab, var(--status-archived) 26%, transparent)",
-    "--status-archived-header-via": "color-mix(in oklab, var(--status-archived) 14%, transparent)",
+    "--status-archived-header-from":
+      "color-mix(in oklab, var(--status-archived) 26%, transparent)",
+    "--status-archived-header-via":
+      "color-mix(in oklab, var(--status-archived) 14%, transparent)",
     "--priority-urgent": "var(--danger-foreground)",
     "--priority-urgent-bg": "var(--danger-bg)",
     "--priority-urgent-border": "var(--danger-border)",
@@ -708,33 +850,46 @@ export const WEB_THEME_VARS = {
     "--terminal-error": "var(--danger-foreground)",
     "--terminal-warning": "var(--warning-foreground)",
     "--terminal-thinking": "var(--thinking-foreground)",
-    "--terminal-thinking-muted": "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
-    "--terminal-accent": "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
-    "--terminal-floating": "color-mix(in oklab, var(--surface-inverse) 95%, transparent)",
-    "--terminal-floating-hover": "color-mix(in oklab, var(--surface-inverse) 88%, transparent)",
+    "--terminal-thinking-muted":
+      "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
+    "--terminal-accent":
+      "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
+    "--terminal-floating":
+      "color-mix(in oklab, var(--surface-inverse) 95%, transparent)",
+    "--terminal-floating-hover":
+      "color-mix(in oklab, var(--surface-inverse) 88%, transparent)",
     "--terminal-floating-foreground": "var(--surface-inverse-foreground)",
-    "--terminal-floating-border": "color-mix(in oklab, var(--surface-inverse-foreground) 22%, transparent)",
+    "--terminal-floating-border":
+      "color-mix(in oklab, var(--surface-inverse-foreground) 22%, transparent)",
     "--tool-surface": "color-mix(in oklab, var(--foreground) 4%, transparent)",
-    "--tool-surface-strong": "color-mix(in oklab, var(--foreground) 8%, transparent)",
-    "--tool-surface-muted": "color-mix(in oklab, var(--foreground) 3%, transparent)",
+    "--tool-surface-strong":
+      "color-mix(in oklab, var(--foreground) 8%, transparent)",
+    "--tool-surface-muted":
+      "color-mix(in oklab, var(--foreground) 3%, transparent)",
     "--tool-foreground": "var(--foreground)",
     "--tool-muted": "var(--muted-foreground)",
     "--tool-border": "color-mix(in oklab, var(--foreground) 12%, transparent)",
-    "--tool-border-strong": "color-mix(in oklab, var(--foreground) 18%, transparent)",
+    "--tool-border-strong":
+      "color-mix(in oklab, var(--foreground) 18%, transparent)",
     "--tool-chip-bg": "color-mix(in oklab, var(--foreground) 5%, transparent)",
     "--tool-chip-foreground": "var(--foreground)",
-    "--tool-chip-border": "color-mix(in oklab, var(--foreground) 14%, transparent)",
+    "--tool-chip-border":
+      "color-mix(in oklab, var(--foreground) 14%, transparent)",
     "--folder": "var(--warning-foreground)",
     "--diff-added-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--diff-added-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--diff-added-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
     "--diff-added-foreground": "var(--success-foreground)",
     "--diff-added-border": "var(--success-border)",
-    "--diff-added-marker": "color-mix(in oklab, var(--success) 70%, transparent)",
+    "--diff-added-marker":
+      "color-mix(in oklab, var(--success) 70%, transparent)",
     "--diff-removed-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
-    "--diff-removed-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
+    "--diff-removed-bg-subtle":
+      "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--diff-removed-foreground": "var(--danger-foreground)",
     "--diff-removed-border": "var(--danger-border)",
-    "--diff-removed-marker": "color-mix(in oklab, var(--danger) 70%, transparent)",
+    "--diff-removed-marker":
+      "color-mix(in oklab, var(--danger) 70%, transparent)",
     "--file-read-bg": "var(--info-bg)",
     "--file-read-bg-subtle": "var(--info-bg-subtle)",
     "--file-read-foreground": "var(--info-foreground)",
@@ -742,9 +897,9 @@ export const WEB_THEME_VARS = {
     "--file-read-marker": "color-mix(in oklab, var(--info) 60%, transparent)",
     "--file-preview": "#241a12",
     "--file-preview-foreground": "#fff8ed",
-    "--html-preview": "#fffaf2"
+    "--html-preview": "#fffaf2",
   },
-  "forest": {
+  forest: {
     "--background": "#f3f8f2",
     "--foreground": "#162219",
     "--card": "#fbfdf8",
@@ -767,24 +922,31 @@ export const WEB_THEME_VARS = {
     "--success": "#2f7d4c",
     "--success-foreground": "#23633b",
     "--success-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--success-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
-    "--success-bg-hover": "color-mix(in oklab, var(--success) 16%, transparent)",
+    "--success-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--success-bg-hover":
+      "color-mix(in oklab, var(--success) 16%, transparent)",
     "--success-border": "color-mix(in oklab, var(--success) 30%, transparent)",
-    "--success-border-strong": "color-mix(in oklab, var(--success) 50%, transparent)",
+    "--success-border-strong":
+      "color-mix(in oklab, var(--success) 50%, transparent)",
     "--warning": "#a56a18",
     "--warning-foreground": "#7d4d0e",
     "--warning-bg": "color-mix(in oklab, var(--warning) 10%, transparent)",
-    "--warning-bg-subtle": "color-mix(in oklab, var(--warning) 5%, transparent)",
-    "--warning-bg-hover": "color-mix(in oklab, var(--warning) 16%, transparent)",
+    "--warning-bg-subtle":
+      "color-mix(in oklab, var(--warning) 5%, transparent)",
+    "--warning-bg-hover":
+      "color-mix(in oklab, var(--warning) 16%, transparent)",
     "--warning-border": "color-mix(in oklab, var(--warning) 30%, transparent)",
-    "--warning-border-strong": "color-mix(in oklab, var(--warning) 50%, transparent)",
+    "--warning-border-strong":
+      "color-mix(in oklab, var(--warning) 50%, transparent)",
     "--danger": "#c72f2f",
     "--danger-foreground": "#a02323",
     "--danger-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
     "--danger-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--danger-bg-hover": "color-mix(in oklab, var(--danger) 16%, transparent)",
     "--danger-border": "color-mix(in oklab, var(--danger) 30%, transparent)",
-    "--danger-border-strong": "color-mix(in oklab, var(--danger) 50%, transparent)",
+    "--danger-border-strong":
+      "color-mix(in oklab, var(--danger) 50%, transparent)",
     "--info": "#3b6f9e",
     "--info-foreground": "#2a5a82",
     "--info-bg": "color-mix(in oklab, var(--info) 10%, transparent)",
@@ -794,24 +956,31 @@ export const WEB_THEME_VARS = {
     "--info-border-strong": "color-mix(in oklab, var(--info) 50%, transparent)",
     "--discussion": "#297c85",
     "--discussion-foreground": "#1e646c",
-    "--discussion-bg": "color-mix(in oklab, var(--discussion) 10%, transparent)",
-    "--discussion-border": "color-mix(in oklab, var(--discussion) 30%, transparent)",
+    "--discussion-bg":
+      "color-mix(in oklab, var(--discussion) 10%, transparent)",
+    "--discussion-border":
+      "color-mix(in oklab, var(--discussion) 30%, transparent)",
     "--thinking": "#69549a",
     "--thinking-foreground": "#55437f",
-    "--thinking-muted": "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
+    "--thinking-muted":
+      "color-mix(in oklab, var(--thinking) 70%, var(--muted-foreground))",
     "--thinking-bg": "color-mix(in oklab, var(--thinking) 10%, transparent)",
-    "--thinking-border": "color-mix(in oklab, var(--thinking) 30%, transparent)",
+    "--thinking-border":
+      "color-mix(in oklab, var(--thinking) 30%, transparent)",
     "--neutral": "#65766b",
     "--neutral-foreground": "#3c493f",
     "--neutral-muted": "#90a395",
     "--neutral-bg": "color-mix(in oklab, var(--neutral) 10%, transparent)",
-    "--neutral-bg-strong": "color-mix(in oklab, var(--neutral) 18%, transparent)",
+    "--neutral-bg-strong":
+      "color-mix(in oklab, var(--neutral) 18%, transparent)",
     "--neutral-border": "color-mix(in oklab, var(--neutral) 30%, transparent)",
-    "--neutral-border-strong": "color-mix(in oklab, var(--neutral) 42%, transparent)",
+    "--neutral-border-strong":
+      "color-mix(in oklab, var(--neutral) 42%, transparent)",
     "--surface-inverse": "#19231c",
     "--surface-inverse-foreground": "#f5fff8",
     "--overlay": "color-mix(in oklab, var(--foreground) 10%, transparent)",
-    "--elevation-shadow": "color-mix(in oklab, var(--foreground) 35%, transparent)",
+    "--elevation-shadow":
+      "color-mix(in oklab, var(--foreground) 35%, transparent)",
     "--oauth-google": "#ffffff",
     "--oauth-google-hover": "#f8fafd",
     "--oauth-google-foreground": "#1F1F1F",
@@ -824,62 +993,82 @@ export const WEB_THEME_VARS = {
     "--status-inbox-foreground": "var(--neutral-foreground)",
     "--status-inbox-bg": "var(--neutral-bg)",
     "--status-inbox-border": "var(--neutral-border)",
-    "--status-inbox-header-from": "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
-    "--status-inbox-header-via": "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
+    "--status-inbox-header-from":
+      "color-mix(in oklab, var(--status-inbox) 20%, transparent)",
+    "--status-inbox-header-via":
+      "color-mix(in oklab, var(--status-inbox) 10%, transparent)",
     "--status-next": "var(--info)",
     "--status-next-foreground": "var(--info-foreground)",
     "--status-next-bg": "var(--info-bg)",
     "--status-next-border": "var(--info-border)",
-    "--status-next-header-from": "color-mix(in oklab, var(--status-next) 20%, transparent)",
-    "--status-next-header-via": "color-mix(in oklab, var(--status-next) 10%, transparent)",
+    "--status-next-header-from":
+      "color-mix(in oklab, var(--status-next) 20%, transparent)",
+    "--status-next-header-via":
+      "color-mix(in oklab, var(--status-next) 10%, transparent)",
     "--status-scheduled": "var(--discussion)",
     "--status-scheduled-foreground": "var(--discussion-foreground)",
     "--status-scheduled-bg": "var(--discussion-bg)",
     "--status-scheduled-border": "var(--discussion-border)",
-    "--status-scheduled-header-from": "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
-    "--status-scheduled-header-via": "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
+    "--status-scheduled-header-from":
+      "color-mix(in oklab, var(--status-scheduled) 20%, transparent)",
+    "--status-scheduled-header-via":
+      "color-mix(in oklab, var(--status-scheduled) 10%, transparent)",
     "--status-waiting": "var(--thinking)",
     "--status-waiting-foreground": "var(--thinking-foreground)",
     "--status-waiting-bg": "var(--thinking-bg)",
     "--status-waiting-border": "var(--thinking-border)",
-    "--status-waiting-header-from": "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
-    "--status-waiting-header-via": "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
+    "--status-waiting-header-from":
+      "color-mix(in oklab, var(--status-waiting) 20%, transparent)",
+    "--status-waiting-header-via":
+      "color-mix(in oklab, var(--status-waiting) 10%, transparent)",
     "--status-in-progress": "var(--warning)",
     "--status-in-progress-foreground": "var(--warning-foreground)",
     "--status-in-progress-bg": "var(--warning-bg)",
     "--status-in-progress-border": "var(--warning-border)",
-    "--status-in-progress-header-from": "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
-    "--status-in-progress-header-via": "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
+    "--status-in-progress-header-from":
+      "color-mix(in oklab, var(--status-in-progress) 20%, transparent)",
+    "--status-in-progress-header-via":
+      "color-mix(in oklab, var(--status-in-progress) 10%, transparent)",
     "--status-blocked": "var(--danger)",
     "--status-blocked-foreground": "var(--danger-foreground)",
     "--status-blocked-bg": "var(--danger-bg)",
     "--status-blocked-border": "var(--danger-border)",
-    "--status-blocked-header-from": "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
-    "--status-blocked-header-via": "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
+    "--status-blocked-header-from":
+      "color-mix(in oklab, var(--status-blocked) 20%, transparent)",
+    "--status-blocked-header-via":
+      "color-mix(in oklab, var(--status-blocked) 10%, transparent)",
     "--status-someday": "var(--neutral-muted)",
     "--status-someday-foreground": "var(--neutral-foreground)",
     "--status-someday-bg": "var(--neutral-bg)",
     "--status-someday-border": "var(--neutral-border)",
-    "--status-someday-header-from": "color-mix(in oklab, var(--status-someday) 20%, transparent)",
-    "--status-someday-header-via": "color-mix(in oklab, var(--status-someday) 10%, transparent)",
+    "--status-someday-header-from":
+      "color-mix(in oklab, var(--status-someday) 20%, transparent)",
+    "--status-someday-header-via":
+      "color-mix(in oklab, var(--status-someday) 10%, transparent)",
     "--status-reference": "var(--neutral)",
     "--status-reference-foreground": "var(--neutral-foreground)",
     "--status-reference-bg": "var(--neutral-bg)",
     "--status-reference-border": "var(--neutral-border)",
-    "--status-reference-header-from": "color-mix(in oklab, var(--status-reference) 20%, transparent)",
-    "--status-reference-header-via": "color-mix(in oklab, var(--status-reference) 10%, transparent)",
+    "--status-reference-header-from":
+      "color-mix(in oklab, var(--status-reference) 20%, transparent)",
+    "--status-reference-header-via":
+      "color-mix(in oklab, var(--status-reference) 10%, transparent)",
     "--status-done": "var(--success)",
     "--status-done-foreground": "var(--success-foreground)",
     "--status-done-bg": "var(--success-bg)",
     "--status-done-border": "var(--success-border)",
-    "--status-done-header-from": "color-mix(in oklab, var(--status-done) 20%, transparent)",
-    "--status-done-header-via": "color-mix(in oklab, var(--status-done) 10%, transparent)",
+    "--status-done-header-from":
+      "color-mix(in oklab, var(--status-done) 20%, transparent)",
+    "--status-done-header-via":
+      "color-mix(in oklab, var(--status-done) 10%, transparent)",
     "--status-archived": "var(--neutral-foreground)",
     "--status-archived-foreground": "var(--neutral-foreground)",
     "--status-archived-bg": "var(--neutral-bg-strong)",
     "--status-archived-border": "var(--neutral-border-strong)",
-    "--status-archived-header-from": "color-mix(in oklab, var(--status-archived) 26%, transparent)",
-    "--status-archived-header-via": "color-mix(in oklab, var(--status-archived) 14%, transparent)",
+    "--status-archived-header-from":
+      "color-mix(in oklab, var(--status-archived) 26%, transparent)",
+    "--status-archived-header-via":
+      "color-mix(in oklab, var(--status-archived) 14%, transparent)",
     "--priority-urgent": "var(--danger-foreground)",
     "--priority-urgent-bg": "var(--danger-bg)",
     "--priority-urgent-border": "var(--danger-border)",
@@ -956,33 +1145,46 @@ export const WEB_THEME_VARS = {
     "--terminal-error": "var(--danger-foreground)",
     "--terminal-warning": "var(--warning-foreground)",
     "--terminal-thinking": "var(--thinking-foreground)",
-    "--terminal-thinking-muted": "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
-    "--terminal-accent": "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
-    "--terminal-floating": "color-mix(in oklab, var(--surface-inverse) 95%, transparent)",
-    "--terminal-floating-hover": "color-mix(in oklab, var(--surface-inverse) 88%, transparent)",
+    "--terminal-thinking-muted":
+      "color-mix(in oklab, var(--thinking-foreground) 70%, transparent)",
+    "--terminal-accent":
+      "color-mix(in oklab, var(--discussion) 85%, var(--foreground))",
+    "--terminal-floating":
+      "color-mix(in oklab, var(--surface-inverse) 95%, transparent)",
+    "--terminal-floating-hover":
+      "color-mix(in oklab, var(--surface-inverse) 88%, transparent)",
     "--terminal-floating-foreground": "var(--surface-inverse-foreground)",
-    "--terminal-floating-border": "color-mix(in oklab, var(--surface-inverse-foreground) 22%, transparent)",
+    "--terminal-floating-border":
+      "color-mix(in oklab, var(--surface-inverse-foreground) 22%, transparent)",
     "--tool-surface": "color-mix(in oklab, var(--foreground) 4%, transparent)",
-    "--tool-surface-strong": "color-mix(in oklab, var(--foreground) 8%, transparent)",
-    "--tool-surface-muted": "color-mix(in oklab, var(--foreground) 3%, transparent)",
+    "--tool-surface-strong":
+      "color-mix(in oklab, var(--foreground) 8%, transparent)",
+    "--tool-surface-muted":
+      "color-mix(in oklab, var(--foreground) 3%, transparent)",
     "--tool-foreground": "var(--foreground)",
     "--tool-muted": "var(--muted-foreground)",
     "--tool-border": "color-mix(in oklab, var(--foreground) 12%, transparent)",
-    "--tool-border-strong": "color-mix(in oklab, var(--foreground) 18%, transparent)",
+    "--tool-border-strong":
+      "color-mix(in oklab, var(--foreground) 18%, transparent)",
     "--tool-chip-bg": "color-mix(in oklab, var(--foreground) 5%, transparent)",
     "--tool-chip-foreground": "var(--foreground)",
-    "--tool-chip-border": "color-mix(in oklab, var(--foreground) 14%, transparent)",
+    "--tool-chip-border":
+      "color-mix(in oklab, var(--foreground) 14%, transparent)",
     "--folder": "var(--warning-foreground)",
     "--diff-added-bg": "color-mix(in oklab, var(--success) 10%, transparent)",
-    "--diff-added-bg-subtle": "color-mix(in oklab, var(--success) 5%, transparent)",
+    "--diff-added-bg-subtle":
+      "color-mix(in oklab, var(--success) 5%, transparent)",
     "--diff-added-foreground": "var(--success-foreground)",
     "--diff-added-border": "var(--success-border)",
-    "--diff-added-marker": "color-mix(in oklab, var(--success) 70%, transparent)",
+    "--diff-added-marker":
+      "color-mix(in oklab, var(--success) 70%, transparent)",
     "--diff-removed-bg": "color-mix(in oklab, var(--danger) 10%, transparent)",
-    "--diff-removed-bg-subtle": "color-mix(in oklab, var(--danger) 5%, transparent)",
+    "--diff-removed-bg-subtle":
+      "color-mix(in oklab, var(--danger) 5%, transparent)",
     "--diff-removed-foreground": "var(--danger-foreground)",
     "--diff-removed-border": "var(--danger-border)",
-    "--diff-removed-marker": "color-mix(in oklab, var(--danger) 70%, transparent)",
+    "--diff-removed-marker":
+      "color-mix(in oklab, var(--danger) 70%, transparent)",
     "--file-read-bg": "var(--info-bg)",
     "--file-read-bg-subtle": "var(--info-bg-subtle)",
     "--file-read-foreground": "var(--info-foreground)",
@@ -990,8 +1192,8 @@ export const WEB_THEME_VARS = {
     "--file-read-marker": "color-mix(in oklab, var(--info) 60%, transparent)",
     "--file-preview": "#19231c",
     "--file-preview-foreground": "#f5fff8",
-    "--html-preview": "#fbfdf8"
-  }
+    "--html-preview": "#fbfdf8",
+  },
 } as const satisfies Record<
   "daylight" | "midnight" | "sepia" | "forest",
   Record<string, string>

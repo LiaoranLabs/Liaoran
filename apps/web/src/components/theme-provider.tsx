@@ -44,8 +44,9 @@ export function AppThemeProvider({ children }: AppThemeProviderProps) {
   const [selectedTheme, setSelectedThemeState] = useState<AppThemeSelection>(
     readStoredThemeSelection,
   );
-  const [systemColorScheme, setSystemColorScheme] =
-    useState<ThemeColorScheme>(readSystemColorScheme);
+  const [systemColorScheme, setSystemColorScheme] = useState<ThemeColorScheme>(
+    readSystemColorScheme,
+  );
   const previousTheme = useRef<AppThemeName | null>(null);
 
   const activeTheme = resolveThemeSelection(selectedTheme, systemColorScheme);
@@ -150,8 +151,7 @@ function writeStoredThemeSelection(theme: AppThemeSelection) {
 
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-  }
+  } catch {}
 }
 
 function readSystemColorScheme(): ThemeColorScheme {

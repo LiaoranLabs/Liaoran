@@ -3,9 +3,12 @@ import { getTrustedAuthOrigins } from "../src/lib/auth-server";
 
 describe("getTrustedAuthOrigins", () => {
   it("allows arbitrary RNW preview origins only in dev", () => {
-    const request = new Request("http://192.168.1.100:8787/api/auth/access-token", {
-      headers: { Origin: "http://host.docker.internal:8081" },
-    });
+    const request = new Request(
+      "http://192.168.1.100:8787/api/auth/access-token",
+      {
+        headers: { Origin: "http://host.docker.internal:8081" },
+      },
+    );
 
     expect(
       getTrustedAuthOrigins(request, {
@@ -22,9 +25,12 @@ describe("getTrustedAuthOrigins", () => {
   });
 
   it("includes explicitly trusted deployed frontend origins", () => {
-    const request = new Request("https://api.liaoran.com/api/auth/access-token", {
-      headers: { Origin: "https://liaoran-mobile.pages.dev" },
-    });
+    const request = new Request(
+      "https://api.liaoran.com/api/auth/access-token",
+      {
+        headers: { Origin: "https://liaoran-mobile.pages.dev" },
+      },
+    );
     const origins = getTrustedAuthOrigins(request, {
       BETTER_AUTH_URL: "https://api.liaoran.com",
       BETTER_AUTH_TRUSTED_ORIGINS:

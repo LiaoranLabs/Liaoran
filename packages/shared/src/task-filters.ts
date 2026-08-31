@@ -19,10 +19,7 @@ import {
   matchesSectionFilter,
   shouldShowSectionFilter,
 } from "./task-filter-predicates.ts";
-import {
-  taskMatchesSearch,
-  type TaskSearchOptions,
-} from "./task-search.ts";
+import { taskMatchesSearch, type TaskSearchOptions } from "./task-search.ts";
 import type { TaskSortKey } from "./task-sort";
 import {
   contextNamesFromLabels,
@@ -62,7 +59,6 @@ export interface LockedTaskFilterScope {
   dueDateBefore?: Date | "endOfToday";
 }
 
-
 export interface MobileTaskFilterState {
   statuses: TaskStatus[];
   projectIds: ProjectFilterSelection;
@@ -82,7 +78,6 @@ export interface TaskFilterOwnerAgent {
 }
 
 export interface ApplyTaskFiltersOptions extends TaskSearchOptions {
-
   agents?: readonly TaskFilterOwnerAgent[];
 }
 
@@ -134,10 +129,9 @@ export const TASK_FILTERS: readonly TaskFilterDef[] = [
 ];
 
 export const TASK_FILTERS_BY_KEY: Record<TaskFilterKey, TaskFilterDef> =
-  Object.fromEntries(TASK_FILTERS.map((filter) => [filter.key, filter])) as Record<
-    TaskFilterKey,
-    TaskFilterDef
-  >;
+  Object.fromEntries(
+    TASK_FILTERS.map((filter) => [filter.key, filter]),
+  ) as Record<TaskFilterKey, TaskFilterDef>;
 
 export function isKnownTaskFilterKey(key: string): key is TaskFilterKey {
   return BuiltInTaskFilterKeySchema.safeParse(key).success;
@@ -172,7 +166,6 @@ export function matchesTaskProjects(
   if (!task.projectId) return projectIds.includes(FILTER_NONE_ID);
   return projectIds.includes(task.projectId);
 }
-
 
 export function matchesTaskOwner(
   task: Task,
@@ -211,15 +204,23 @@ export function matchesTaskEnergy(
   return task.energyLevel != null && energyLevels.includes(task.energyLevel);
 }
 
-export function matchesTaskContexts(task: Task, contexts: readonly string[]): boolean {
+export function matchesTaskContexts(
+  task: Task,
+  contexts: readonly string[],
+): boolean {
   if (contexts.length === 0) return true;
   const taskContexts = new Set(
     contextNamesFromLabels(task.labels).map((name) => name.toLowerCase()),
   );
-  return contexts.some((name) => taskContexts.has(normalizeFilterContext(name)));
+  return contexts.some((name) =>
+    taskContexts.has(normalizeFilterContext(name)),
+  );
 }
 
-export function matchesTaskLabels(task: Task, labels: readonly string[]): boolean {
+export function matchesTaskLabels(
+  task: Task,
+  labels: readonly string[],
+): boolean {
   if (labels.length === 0) return true;
   const taskLabels = new Set(
     filterLabelsByKind(task.labels, "label").map((label) =>
@@ -263,7 +264,9 @@ export function matchesAllTaskFilters(
   );
 }
 
-export function isDefaultMobileTaskFilters(filters: MobileTaskFilterState): boolean {
+export function isDefaultMobileTaskFilters(
+  filters: MobileTaskFilterState,
+): boolean {
   return (
     sameTaskStatuses(filters.statuses, DEFAULT_OPEN_TASK_STATUSES) &&
     filters.projectIds.length === 0 &&
@@ -300,9 +303,7 @@ function resolveDueDateBefore(
   return before;
 }
 
-function taskDateForTodayScope(
-  task: Pick<Task, "dueDate">,
-): Date | null {
+function taskDateForTodayScope(task: Pick<Task, "dueDate">): Date | null {
   const value = task.dueDate;
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
@@ -343,7 +344,6 @@ function matchesLockedScope(
 }
 
 export const DEFAULT_TASK_FILTER_STATE = DEFAULT_MOBILE_TASK_FILTERS;
-
 
 export function applyTaskFilterState(
   tasks: Task[],
@@ -388,7 +388,6 @@ export type TodayBucket = "overdue" | "today";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-
 export function rescheduleDateForTodayBucket(
   bucket: TodayBucket,
   now: Date = new Date(),
@@ -398,7 +397,6 @@ export function rescheduleDateForTodayBucket(
   date.setHours(12, 0, 0, 0);
   return date;
 }
-
 
 export function overdueDropDueDate(
   ordered: Task[],
@@ -415,7 +413,8 @@ export function overdueDropDueDate(
   const nextMs = next?.getTime() ?? null;
   const todayMs = startOfDay(now).getTime();
   let dueMs: number;
-  if (prevMs != null && nextMs != null) dueMs = Math.floor((prevMs + nextMs) / 2);
+  if (prevMs != null && nextMs != null)
+    dueMs = Math.floor((prevMs + nextMs) / 2);
   else if (prevMs != null) dueMs = Math.floor((prevMs + todayMs) / 2);
   else if (nextMs != null) dueMs = nextMs - DAY_MS;
   else dueMs = todayMs - DAY_MS;

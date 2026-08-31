@@ -1,7 +1,3 @@
-
-
-
-
 import type { ParsedToken } from "@liaoran/shared/task-input/parse-task-input";
 import {
   AtSign,
@@ -29,14 +25,23 @@ const KIND_DISPLAY: Record<
   date: { icon: Calendar, className: "text-warning-foreground bg-warning" },
   label: { icon: Tag, className: "text-token-label-foreground bg-token-label" },
   context: { icon: AtSign, className: "text-info-foreground bg-info" },
-  project: { icon: Folder, className: "text-token-project-foreground bg-token-project" },
-  recurrence: { icon: RotateCw, className: "text-success-foreground bg-success" },
+  project: {
+    icon: Folder,
+    className: "text-token-project-foreground bg-token-project",
+  },
+  recurrence: {
+    icon: RotateCw,
+    className: "text-success-foreground bg-success",
+  },
 };
 
 const PRIORITY_DISPLAY: Record<string, Omit<ChipDisplay, "label">> = {
   Urgent: { icon: ChevronsUp, className: "text-danger-foreground bg-danger" },
   High: { icon: ChevronUp, className: "text-warning-foreground bg-warning" },
-  Medium: { icon: Minus, className: "text-priority-medium bg-priority-medium-bg" },
+  Medium: {
+    icon: Minus,
+    className: "text-priority-medium bg-priority-medium-bg",
+  },
   Low: { icon: ChevronDown, className: "text-priority-low bg-priority-low-bg" },
 };
 

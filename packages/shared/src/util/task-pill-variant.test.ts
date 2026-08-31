@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {
-  getTaskPillVariant,
-  getTaskStateValue,
-} from "./task-pill-variant.ts";
+import { getTaskPillVariant, getTaskStateValue } from "./task-pill-variant.ts";
 
 describe("task pill variant", () => {
   it("derives scheduled only from agent-owned next tasks with a due date", () => {

@@ -8,7 +8,10 @@ const ts = require("typescript");
 const mobileRoot = resolve(__dirname, "../..");
 
 function loadNativeIntent() {
-  const source = readFileSync(resolve(mobileRoot, "app/+native-intent.ts"), "utf8");
+  const source = readFileSync(
+    resolve(mobileRoot, "app/+native-intent.ts"),
+    "utf8",
+  );
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -27,10 +30,7 @@ function loadNativeIntent() {
 test("native intent rewrites installed app scheme root to the app root route", () => {
   const { redirectSystemPath } = loadNativeIntent();
 
-  assert.equal(
-    redirectSystemPath({ path: "liaoran:///", initial: true }),
-    "/",
-  );
+  assert.equal(redirectSystemPath({ path: "liaoran:///", initial: true }), "/");
 });
 
 test("native intent preserves task detail paths from both scheme URL forms", () => {

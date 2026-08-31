@@ -93,7 +93,9 @@ describe("tool catalog categories", () => {
     ).toContain(VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE);
 
     const runtimeTool = createExposePreviewTool({
-      sandbox: { getPreviewUrl: async () => "https://example.trycloudflare.com" },
+      sandbox: {
+        getPreviewUrl: async () => "https://example.trycloudflare.com",
+      },
     } as never);
     expect(runtimeTool?.description).toContain(
       VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE,

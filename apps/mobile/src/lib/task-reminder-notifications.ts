@@ -7,10 +7,12 @@ import {
 } from "@liaoran/shared/task-reminders";
 
 type NotificationsModule = typeof import("expo-notifications");
-type NotificationRequest =
-  Awaited<ReturnType<NotificationsModule["getAllScheduledNotificationsAsync"]>>[number];
+type NotificationRequest = Awaited<
+  ReturnType<NotificationsModule["getAllScheduledNotificationsAsync"]>
+>[number];
 
-let notificationModulePromise: Promise<NotificationsModule | null> | null = null;
+let notificationModulePromise: Promise<NotificationsModule | null> | null =
+  null;
 let notificationHandlerConfigured = false;
 let notificationChannelConfigured = false;
 
@@ -46,9 +48,6 @@ export async function configureNotificationRuntime(
       importance: notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
 
-
-
-
       sound: "default",
     });
     notificationChannelConfigured = true;
@@ -70,7 +69,6 @@ const REMINDER_INBOX_URL = "/(tabs)/inbox";
 function getReminderUrl(request: NotificationRequest): string | null {
   const data = request.content.data;
   if (!data || data.type !== "task_reminder") return null;
-
 
   if (typeof data.taskId === "string" && data.taskId) {
     return `/tasks/${data.taskId}`;

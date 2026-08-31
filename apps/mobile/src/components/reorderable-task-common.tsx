@@ -32,36 +32,15 @@ import { playImpact } from "../lib/haptics";
 import { localFirstClient } from "../lib/local-first";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
 
-
-
-
-
 export const REORDERABLE_LIST_CONTENT_STYLE = {
   paddingBottom: 32,
   flexGrow: 1,
 } as const;
 
-
-
-
 export const REORDER_CELL_ANIMATIONS = { opacity: 1 } as const;
-
-
-
-
-
-
-
 
 export const REORDER_PICKUP_LONG_PRESS_MS = 450;
 export const REORDER_PAN_ACTIVATE_AFTER_MS = REORDER_PICKUP_LONG_PRESS_MS + 50;
-
-
-
-
-
-
-
 
 const REORDER_SHADOW_BASE_STYLE = {
   shadowColor: "#000",
@@ -72,12 +51,6 @@ const REORDER_SHADOW_OPACITY = 0.3;
 const REORDER_SHADOW_ELEVATION = 12;
 const REORDER_SHADOW_IN_MS = 150;
 const REORDER_SHADOW_OUT_MS = 200;
-
-
-
-
-
-
 
 const REORDER_PAN_OFFSET: [number, number] = [-16, 16];
 
@@ -92,11 +65,8 @@ export function useReorderPanGesture() {
 }
 
 export function RowSeparator() {
-
-
   return <View className="mx-4 h-px bg-hairline" />;
 }
-
 
 export function useTaskReorder(tasks: Task[], orderScope: string) {
   const [previewOrder, setPreviewOrder] = useState<Task[] | null>(null);
@@ -130,17 +100,9 @@ export function useTaskReorder(tasks: Task[], orderScope: string) {
   return { effective, onReorder };
 }
 
-
-
-
 const REORDER_JIGGLE_DEGREES = 1.6;
 const REORDER_JIGGLE_MS = 90;
 const REORDER_JIGGLE_SETTLE_MS = 120;
-
-
-
-
-
 
 export function ReorderableRow({
   children,
@@ -167,8 +129,6 @@ function ReorderableRowInner({
 }) {
   const drag = useReorderableDrag();
   const rotate = useSharedValue(0);
-
-
 
   const lift = useSharedValue(0);
 

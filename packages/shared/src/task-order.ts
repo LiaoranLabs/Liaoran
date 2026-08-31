@@ -33,15 +33,10 @@ export const taskOrderScope = {
   },
 };
 
-
-
-
-
 function localDateIso(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
-
 
 export function todayBucketOrderScope(
   bucket: "overdue" | "today",
@@ -50,7 +45,6 @@ export function todayBucketOrderScope(
   if (bucket === "overdue") return `${taskOrderScope.today()}:overdue`;
   return taskOrderScope.calendarDay(localDateIso(now ?? new Date()));
 }
-
 
 export function taskOrderScopeForFilters(
   projectIds: readonly string[],
@@ -68,7 +62,6 @@ export function taskOrderScopeForFilters(
   return taskOrderScope.projectList(projectId);
 }
 
-
 export function newTaskFirstOrderNums(
   existingTasks: readonly Pick<Task, "orderNums">[],
   fields: Pick<Task, "status" | "dueDate" | "projectId" | "sectionId">,
@@ -78,7 +71,9 @@ export function newTaskFirstOrderNums(
     taskOrderScope.filterState(),
   ]);
   if (fields.dueDate) {
-    scopes.add(taskOrderScope.calendarDay(localDateIso(new Date(fields.dueDate))));
+    scopes.add(
+      taskOrderScope.calendarDay(localDateIso(new Date(fields.dueDate))),
+    );
   }
   if (fields.projectId) {
     scopes.add(taskOrderScope.projectList(fields.projectId));
@@ -107,17 +102,7 @@ export function taskOrderValue(
   return null;
 }
 
-
-
-
-
-
 function orderScopeFamily(scope: string): string | null {
-
-
-
-
-
   if (scope === "today:today" || scope.startsWith("calendar:day:")) {
     return "calendar-day";
   }
@@ -126,7 +111,6 @@ function orderScopeFamily(scope: string): string | null {
   if (/^project:[^:]+:list$/.test(scope)) return "project-list";
   return null;
 }
-
 
 export function supersededOrderScopeKeys(
   presentKeys: Iterable<string>,
@@ -161,13 +145,11 @@ export function taskOrderPatch(
   }
   orderNums[scope] = orderNum;
 
-
   for (const key of supersededOrderScopeKeys(Object.keys(orderNums), [scope])) {
     delete orderNums[key];
   }
   return { orderNums };
 }
-
 
 export function sortTasksByManualOrder<T extends ManualOrderFields>(
   tasks: readonly T[],
@@ -181,7 +163,6 @@ export interface KeyedTask<T extends ManualOrderFields> {
 
   key: number;
 }
-
 
 export function keyedTasksByManualOrder<T extends ManualOrderFields>(
   tasks: readonly T[],
@@ -209,7 +190,6 @@ export interface TaskManualReorder {
   patch: Pick<Task, "orderNums">;
 }
 
-
 export function reorderTaskOrderWrite<T extends ManualOrderFields>(
   ordered: readonly T[],
   movedId: string,
@@ -230,7 +210,6 @@ export function reorderTaskOrderWrite<T extends ManualOrderFields>(
   const beforeKey = before ? (keyById.get(before.id) ?? null) : null;
   const afterKey = after ? (keyById.get(after.id) ?? null) : null;
 
-
   const current = taskOrderValue(moved, scope);
   if (
     current !== null &&
@@ -242,7 +221,11 @@ export function reorderTaskOrderWrite<T extends ManualOrderFields>(
   const orderNum = getPositionBetween(beforeKey, afterKey);
   if (orderNum === current) return null;
 
-  return { taskId: moved.id, orderNum, patch: taskOrderPatch(moved, scope, orderNum) };
+  return {
+    taskId: moved.id,
+    orderNum,
+    patch: taskOrderPatch(moved, scope, orderNum),
+  };
 }
 
 function timeValue(value: Date | string | null | undefined): number | null {
@@ -264,7 +247,8 @@ export function sortTasksByDueOrCreatedDesc<T extends TaskOrderFields>(
       if (dueDiff !== 0) return dueDiff;
     }
 
-    const createdDiff = (timeValue(b.createdAt) ?? -Infinity) -
+    const createdDiff =
+      (timeValue(b.createdAt) ?? -Infinity) -
       (timeValue(a.createdAt) ?? -Infinity);
     if (createdDiff !== 0) return createdDiff;
 

@@ -191,11 +191,26 @@ function BillingUsageContent({
             detail={formatPercent(workspacePercent)}
           />
           <InfoGrid className="border-t border-border">
-            <CompactMetric label={t("billing.aiRuns")} value={formatters.integer(usage.usage.aiRunCount)} />
-            <CompactMetric label={t("billing.aiCost")} value={formatters.usd(usage.usage.aiCost)} />
-            <CompactMetric label={t("billing.aiInputTokens")} value={formatters.integer(usage.usage.aiInputTokens)} />
-            <CompactMetric label={t("billing.aiOutputTokens")} value={formatters.integer(usage.usage.aiOutputTokens)} />
-            <CompactMetric label={t("billing.aiCacheReadTokens")} value={formatters.integer(usage.usage.aiCacheReadTokens)} />
+            <CompactMetric
+              label={t("billing.aiRuns")}
+              value={formatters.integer(usage.usage.aiRunCount)}
+            />
+            <CompactMetric
+              label={t("billing.aiCost")}
+              value={formatters.usd(usage.usage.aiCost)}
+            />
+            <CompactMetric
+              label={t("billing.aiInputTokens")}
+              value={formatters.integer(usage.usage.aiInputTokens)}
+            />
+            <CompactMetric
+              label={t("billing.aiOutputTokens")}
+              value={formatters.integer(usage.usage.aiOutputTokens)}
+            />
+            <CompactMetric
+              label={t("billing.aiCacheReadTokens")}
+              value={formatters.integer(usage.usage.aiCacheReadTokens)}
+            />
             <CompactMetric
               label={t("billing.workspaceSnapshot")}
               value={
@@ -251,7 +266,9 @@ function ListRow({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center justify-between gap-4 p-4", className)}>
+    <div
+      className={cn("flex items-center justify-between gap-4 p-4", className)}
+    >
       <div className="min-w-0">
         <h3 className="text-sm font-medium text-foreground">{title}</h3>
         {description ? (
@@ -260,7 +277,9 @@ function ListRow({
           </p>
         ) : null}
       </div>
-      <div className="shrink-0 text-sm font-medium text-foreground">{value}</div>
+      <div className="shrink-0 text-sm font-medium text-foreground">
+        {value}
+      </div>
     </div>
   );
 }
@@ -300,7 +319,9 @@ function UsageListRow({
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-medium text-foreground">{title}</h3>
             {overLimit ? (
-              <Badge variant="destructive">{t("billing.overLimit.badge")}</Badge>
+              <Badge variant="destructive">
+                {t("billing.overLimit.badge")}
+              </Badge>
             ) : null}
           </div>
           <p className="mt-1 text-pretty text-sm leading-6 text-muted-foreground">

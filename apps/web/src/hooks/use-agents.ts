@@ -39,9 +39,6 @@ interface AgentTaskHistoryPage {
   total: number;
 }
 
-
-
-
 export function useAgentTasks(taskId: string | null | undefined) {
   return useQuery({
     queryKey: ["agent-tasks", { taskId }],
@@ -56,9 +53,6 @@ export interface ActiveAgentTaskRef {
   status: AgentTaskRow["status"];
 }
 
-
-
-
 function selectActiveTaskMap(
   rows: AgentTaskRow[],
 ): Map<string, ActiveAgentTaskRef> {
@@ -71,9 +65,6 @@ function selectActiveTaskMap(
   return map;
 }
 
-
-
-
 function selectWorkingAgentIds(rows: AgentTaskRow[]): Set<string> {
   const ids = new Set<string>();
   for (const r of rows) {
@@ -81,11 +72,6 @@ function selectWorkingAgentIds(rows: AgentTaskRow[]): Set<string> {
   }
   return ids;
 }
-
-
-
-
-
 
 function useActiveAgentTasks<T>(select: (rows: AgentTaskRow[]) => T) {
   return useQuery({
@@ -95,12 +81,9 @@ function useActiveAgentTasks<T>(select: (rows: AgentTaskRow[]) => T) {
   });
 }
 
-
-
 export function useActiveAgentTaskIds() {
   return useActiveAgentTasks(selectActiveTaskMap);
 }
-
 
 export function useWorkingAgentIds() {
   return useActiveAgentTasks(selectWorkingAgentIds);
@@ -135,24 +118,20 @@ export function useInfiniteAgentTasksByAgent(
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
-
-
     mutationFn: ({
       agentId,
       ...body
     }: AgentRunRequestBody & { agentId: string }) =>
       api.post<{ id: string }>(`/agents/${agentId}/run`, body),
     onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+      qc.invalidateQueries({
+        queryKey: ["agent-tasks", { taskId: vars.taskId }],
+      });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
 }
-
-
-
-
 
 export function useStartAgentChat() {
   const qc = useQueryClient();
@@ -163,16 +142,10 @@ export function useStartAgentChat() {
         {},
       ),
     onSuccess: () => {
-
-
-
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
     },
   });
 }
-
-
-
 
 export function useEndAgentChat() {
   const qc = useQueryClient();
@@ -185,11 +158,6 @@ export function useEndAgentChat() {
     },
   });
 }
-
-
-
-
-
 
 export function useDeleteAgentTask() {
   const qc = useQueryClient();
@@ -206,26 +174,23 @@ export function useDeleteAgentTask() {
 export function useStopAgentTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ agentTaskId }: { agentTaskId: string; taskId?: string | null }) =>
-      api.post<{ ok: boolean }>(`/agents/tasks/${agentTaskId}/stop`, {}),
+    mutationFn: ({
+      agentTaskId,
+    }: {
+      agentTaskId: string;
+      taskId?: string | null;
+    }) => api.post<{ ok: boolean }>(`/agents/tasks/${agentTaskId}/stop`, {}),
     onSuccess: (_data, vars) => {
       if (vars.taskId) {
-        qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+        qc.invalidateQueries({
+          queryKey: ["agent-tasks", { taskId: vars.taskId }],
+        });
       }
       qc.invalidateQueries({ queryKey: ["agent-task", vars.agentTaskId] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
     },
   });
 }
-
-
-
-
-
-
-
-
-
 
 export interface AgentTaskDetail extends AgentTaskRow {
   agentName: string | null;
@@ -257,7 +222,6 @@ export function useAgents(options: UseAgentsOptions = {}) {
     staleTime: 5 * 60_000,
   });
 }
-
 
 export function useAgent(agentId: string | null | undefined) {
   const qc = useQueryClient();

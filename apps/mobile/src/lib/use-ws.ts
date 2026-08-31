@@ -14,8 +14,6 @@ import {
 } from "./use-workspace-files";
 import { resolveWsAuthDecision } from "./ws-auth";
 
-
-
 let ws: WebSocket | null = null;
 let wsSubscriberCount = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -30,12 +28,6 @@ function handleMessage(msg: WsServerMessage) {
       generation: msg.generation,
     });
   }
-
-
-
-
-
-
 
   if (msg.type.startsWith("agent.")) {
     queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
@@ -64,8 +56,6 @@ function handleMessage(msg: WsServerMessage) {
 }
 
 function buildWsUrl(token: string): string {
-
-
   const http = new URL(CLOUD_URL);
   const scheme = http.protocol === "https:" ? "wss:" : "ws:";
   return `${scheme}//${http.host}/ws?token=${encodeURIComponent(token)}`;
@@ -73,8 +63,7 @@ function buildWsUrl(token: string): string {
 
 function hasLiveSocket() {
   return (
-    ws?.readyState === WebSocket.OPEN ||
-    ws?.readyState === WebSocket.CONNECTING
+    ws?.readyState === WebSocket.OPEN || ws?.readyState === WebSocket.CONNECTING
   );
 }
 
@@ -99,8 +88,6 @@ function closeSocket() {
     return;
   }
 
-
-
   ws.onopen = null;
   ws.onmessage = null;
   ws.onclose = null;
@@ -119,7 +106,7 @@ function connect() {
   }
 
   const epoch = requestGateSnapshot.epoch;
-  const connecting = (async () => {
+  const connecting = async () => {
     const auth = await resolveWsAuthDecision({
       forceRefresh: forceRefreshNextConnect,
     });
@@ -151,7 +138,6 @@ function connect() {
         return;
       }
 
-
       offlineRuntime.notifyWsConnected();
     };
     socket.onmessage = (evt) => {
@@ -171,20 +157,16 @@ function connect() {
       if (ws === socket) {
         ws = null;
       }
-      if (
-        requestGateSnapshot.paused ||
-        requestGateSnapshot.epoch !== epoch
-      ) {
+      if (requestGateSnapshot.paused || requestGateSnapshot.epoch !== epoch) {
         return;
       }
       forceRefreshNextConnect = true;
       scheduleReconnect(2000);
     };
-  });
+  };
 
   const tracked = connecting().finally(() => {
     if (connectPromise === tracked) connectPromise = null;
-
 
     if (
       wsSubscriberCount > 0 &&
@@ -210,7 +192,6 @@ subscribeApiRequestGate((snapshot: ApiRequestGateSnapshot) => {
   }
   if (wasPaused && wsSubscriberCount > 0) void connect();
 });
-
 
 export function useWsConnection() {
   useEffect(() => {

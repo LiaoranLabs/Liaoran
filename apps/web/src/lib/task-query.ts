@@ -17,8 +17,12 @@ export function filterTaskQueryTasks(
   input: TaskQueryInput,
   { projects, sections, agents }: TaskQueryContext,
 ): Task[] {
-  const projectsById = new Map(projects.map((project) => [project.id, project]));
-  const sectionsById = new Map(sections.map((section) => [section.id, section]));
+  const projectsById = new Map(
+    projects.map((project) => [project.id, project]),
+  );
+  const sectionsById = new Map(
+    sections.map((section) => [section.id, section]),
+  );
   const filtered = applyTaskFilterState(
     tasks,
     {},

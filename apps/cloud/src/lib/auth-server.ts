@@ -15,24 +15,11 @@ import { isEmailConfigured, sendEmail } from "./email";
 import { log } from "./log";
 import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
-
-
-
-
 export const DEV_VERIFICATION_OTP = "000000";
-
-
-
-
-
-
 
 export type AuthEnv = Pick<
   Env,
-  | "liaoran_control"
-  | "BETTER_AUTH_SECRET"
-  | "BETTER_AUTH_URL"
-  | "IS_DEV"
+  "liaoran_control" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "IS_DEV"
 > & {
   BETTER_AUTH_COOKIE_DOMAIN?: string;
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
@@ -117,9 +104,7 @@ type BetterAuthSocialProviderConfig = {
   clientSecret: string;
   appBundleIdentifier?: string;
   audience?: string | string[];
-  mapProfileToUser?: (
-    profile: unknown,
-  ) => Promise<BetterAuthMappedUser>;
+  mapProfileToUser?: (profile: unknown) => Promise<BetterAuthMappedUser>;
 };
 
 type AppleOAuthProfile = {
@@ -243,9 +228,10 @@ export function isSocialAuthProviderConfigured(
   env: Record<string, unknown>,
   provider: SocialAuthProviderConfig,
 ): boolean {
-  return provider.isConfigured?.(env) ?? hasStaticClientCredentials(env, provider);
+  return (
+    provider.isConfigured?.(env) ?? hasStaticClientCredentials(env, provider)
+  );
 }
-
 
 function pemToPkcs8(pem: string): ArrayBuffer {
   const normalized = pem.trim().replace(/^"|"$/g, "").replace(/\\n/g, "\n");
@@ -380,9 +366,6 @@ function buildAppleExtraConfig(
   };
 }
 
-
-
-
 export const SOCIAL_AUTH_PROVIDERS: readonly SocialAuthProviderConfig[] = [
   {
     id: "google",
@@ -449,15 +432,14 @@ export function isNativeOAuthCallback(url: URL): boolean {
   return route === "auth/callback";
 }
 
-function isTrustedWebOAuthCallback(
-  url: URL,
-  env: TrustedOriginsEnv,
-): boolean {
+function isTrustedWebOAuthCallback(url: URL, env: TrustedOriginsEnv): boolean {
   if (url.pathname !== "/auth/callback") return false;
   if (url.origin === APEX_WEB_ORIGIN || url.origin === MOBILE_WEB_ORIGIN) {
     return true;
   }
-  if (trustedFrontendOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS).includes(url.origin)) {
+  if (
+    trustedFrontendOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS).includes(url.origin)
+  ) {
     return true;
   }
   return env.IS_DEV === "1" && isDevHttpOrigin(url.origin);
@@ -483,7 +465,9 @@ export function appendSessionToOAuthRedirect(
   return url.toString();
 }
 
-function normalizeRootCookieDomain(value: string | undefined): string | undefined {
+function normalizeRootCookieDomain(
+  value: string | undefined,
+): string | undefined {
   const domain = value?.trim().replace(/^\.+/, "").toLowerCase();
   if (!domain || domain === "localhost" || !domain.includes(".")) {
     return undefined;
@@ -491,7 +475,9 @@ function normalizeRootCookieDomain(value: string | undefined): string | undefine
   return domain;
 }
 
-function inferLiaoranCookieDomain(authUrl: string | undefined): string | undefined {
+function inferLiaoranCookieDomain(
+  authUrl: string | undefined,
+): string | undefined {
   if (!authUrl) return undefined;
   try {
     const hostname = new URL(authUrl).hostname.toLowerCase();
@@ -525,8 +511,6 @@ export function getUseSecureCookies(
   return undefined;
 }
 
-
-
 export async function buildSocialProviders(
   env: SocialProviderEnv,
 ): Promise<BetterAuthSocialProviders> {
@@ -550,11 +534,6 @@ export async function buildSocialProviders(
   return providers;
 }
 
-
-
-
-
-
 type BackgroundTask = (promise: Promise<unknown>) => void;
 
 export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
@@ -573,10 +552,6 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
     secret: env.BETTER_AUTH_SECRET,
     baseURL: getAuthBaseURL(env),
 
-
-
-
-
     databaseHooks: {
       user: {
         create: {
@@ -590,39 +565,26 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
       },
     },
 
-
-
-
-
     plugins: [
       bearer(),
       emailOTP({
         otpLength: 6,
         expiresIn: 600,
 
-
-
-
         ...(emailUsesDevOtp(env)
           ? { generateOTP: () => DEV_VERIFICATION_OTP }
           : {}),
         sendVerificationOTP: async ({ email, otp }, ctx) => {
-
-
           if (emailUsesDevOtp(env) || !isEmailConfigured(env)) {
             log.info("auth", "verification OTP not sent", { email, otp });
             return;
           }
-
-
 
           const locale = getPreferredLocale(
             ctx?.headers?.get(RESPONSE_LANGUAGE_HEADER) ??
               ctx?.headers?.get("accept-language"),
           );
           const { subject, html } = verificationOtpEmail(otp, locale);
-
-
 
           const send = sendEmail(env, { to: email, subject, html });
           if (waitUntil) waitUntil(send);
@@ -631,17 +593,7 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
       }),
     ],
 
-
-
-
-
-
-
-
-
     trustedOrigins: (request) => getTrustedAuthOrigins(request, env),
-
-
 
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
@@ -669,8 +621,6 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
       useSecureCookies: getUseSecureCookies(env),
       ...(crossSubDomainCookies ? { crossSubDomainCookies } : {}),
 
-
-
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
       },
@@ -680,11 +630,9 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
   });
 }
 
-
 export function isEmailAuthEnabled(env: AuthEnv): boolean {
   return env.IS_DEV === "1" || isEmailConfigured(env);
 }
-
 
 export function emailUsesDevOtp(env: AuthEnv): boolean {
   return env.IS_DEV === "1";

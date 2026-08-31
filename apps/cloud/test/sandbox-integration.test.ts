@@ -11,7 +11,11 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import { getSandbox, parseSSEStream, type ExecEvent } from "@cloudflare/sandbox";
+import {
+  getSandbox,
+  parseSSEStream,
+  type ExecEvent,
+} from "@cloudflare/sandbox";
 
 const enabled = !!process.env.RUN_SANDBOX_IT;
 

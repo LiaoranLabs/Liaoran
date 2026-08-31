@@ -1,4 +1,3 @@
-
 import { formatByteSize } from "@liaoran/shared";
 import {
   parseToolEnvelope,
@@ -67,7 +66,9 @@ export const listView: ToolRenderer = {
     const { data, error } = unwrap(result);
     if (error) return <ErrorLine error={error} />;
     if (!data) return null;
-    const entries = Array.isArray(data.entries) ? (data.entries as string[]) : [];
+    const entries = Array.isArray(data.entries)
+      ? (data.entries as string[])
+      : [];
     const count = typeof data.count === "number" ? data.count : entries.length;
     const path = typeof data.path === "string" ? data.path : "";
     return (
@@ -101,8 +102,7 @@ function BashResultView({ data }: { data: Data }) {
   const stderr = typeof data.stderr === "string" ? stripAnsi(data.stderr) : "";
   const exitCode = typeof data.exitCode === "number" ? data.exitCode : null;
   const changed = data.changedFiles as
-    | { created?: string[]; updated?: string[]; deleted?: string[] }
-    | undefined;
+    { created?: string[]; updated?: string[]; deleted?: string[] } | undefined;
   const changeSummary = changed
     ? [
         changed.created?.length ? `${changed.created.length} created` : null,
@@ -165,7 +165,9 @@ function GrepView({ data }: { data: Data }) {
       </div>
       <div className="max-h-72 overflow-y-auto py-1">
         {matches.length === 0 ? (
-          <div className="px-3 py-1.5 text-xs text-tool-muted">(no matches)</div>
+          <div className="px-3 py-1.5 text-xs text-tool-muted">
+            (no matches)
+          </div>
         ) : (
           matches.map((m, i) => {
             if (typeof m === "string") {
@@ -293,8 +295,7 @@ export const attachView: ToolRenderer = {
     const { data, error } = unwrap(result);
     if (error) return <ErrorLine error={error} />;
     const attached = data?.attached as
-      | { path?: string; title?: string }
-      | undefined;
+      { path?: string; title?: string } | undefined;
     if (!attached) return null;
     const action = typeof data?.action === "string" ? data.action : "attached";
     const title = attached.title || attached.path || "(untitled)";

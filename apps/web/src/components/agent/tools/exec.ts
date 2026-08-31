@@ -11,7 +11,6 @@ export const exec: ToolRenderer = {
     const raw = getResultText(result);
     if (!raw) return null;
 
-
     const env = parseToolEnvelope(raw);
     if (env?.error) {
       return createElement(
@@ -28,7 +27,9 @@ export const exec: ToolRenderer = {
 
     return createElement(
       "p",
-      { className: "whitespace-pre-wrap text-sm leading-6 text-tool-foreground" },
+      {
+        className: "whitespace-pre-wrap text-sm leading-6 text-tool-foreground",
+      },
       raw,
     );
   },

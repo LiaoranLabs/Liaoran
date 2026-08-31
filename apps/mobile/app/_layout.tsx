@@ -1,4 +1,3 @@
-
 import "../src/lib/crypto-polyfill";
 import "partysocket/event-target-polyfill";
 import "../src/lib/web-event-polyfills";
@@ -30,7 +29,10 @@ import { TaskSwipeRevealOverlay } from "../src/components/task-row";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
 import { localDb, offlineRuntime } from "../src/offline/runtime";
-import { ThemeConsumer, ThemeProvider } from "../src/styles/themes/theme-provider";
+import {
+  ThemeConsumer,
+  ThemeProvider,
+} from "../src/styles/themes/theme-provider";
 import type { Theme } from "../src/styles/themes/colors";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -123,18 +125,11 @@ export default function RootLayout() {
 const SHEET_CORNER_RADIUS = 24;
 
 function ThemedRootLayout({ theme }: { theme: Theme }) {
-
-
-
-
   const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
   const taskDetailScreenOptions =
     Platform.OS === "android"
       ? {
-
-
-
           presentation: "formSheet" as const,
           sheetAllowedDetents: [1.0],
           sheetInitialDetentIndex: "last" as const,
@@ -142,15 +137,16 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
           contentStyle: { backgroundColor: bg },
         }
       : {
-
-
           presentation: "modal" as const,
           animation: "slide_from_bottom" as const,
         };
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <View
-        style={[{ flex: 1, backgroundColor: bg, position: "relative" }, themeStyle]}
+        style={[
+          { flex: 1, backgroundColor: bg, position: "relative" },
+          themeStyle,
+        ]}
       >
         <StatusBar style={theme.statusBarStyle} />
         <SafeAreaProvider>
@@ -161,7 +157,6 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                 <Stack
                   screenOptions={{
                     headerShown: false,
-
 
                     contentStyle: { backgroundColor: bg },
                   }}
@@ -192,9 +187,6 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
     </GestureHandlerRootView>
   );
 }
-
-
-
 
 function ProtectedRuntimeMount() {
   const segments = useSegments();

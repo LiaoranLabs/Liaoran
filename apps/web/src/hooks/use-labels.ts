@@ -11,10 +11,6 @@ import {
 import { localFirstClient } from "@/lib/local-first";
 import { useLocalMutation } from "@/lib/local-mutation";
 
-
-
-
-
 export {
   useLabels,
   useLabel,
@@ -118,12 +114,15 @@ export const useRemoveTaskLabel = () =>
 
 const LABEL_COLOR_CLASSES: Record<string, string> = {
   red: "bg-label-red text-label-red-foreground border-label-red-border",
-  orange: "bg-label-orange text-label-orange-foreground border-label-orange-border",
+  orange:
+    "bg-label-orange text-label-orange-foreground border-label-orange-border",
   amber: "bg-label-amber text-label-amber-foreground border-label-amber-border",
-  yellow: "bg-label-yellow text-label-yellow-foreground border-label-yellow-border",
+  yellow:
+    "bg-label-yellow text-label-yellow-foreground border-label-yellow-border",
   green: "bg-label-green text-label-green-foreground border-label-green-border",
   blue: "bg-label-blue text-label-blue-foreground border-label-blue-border",
-  violet: "bg-label-violet text-label-violet-foreground border-label-violet-border",
+  violet:
+    "bg-label-violet text-label-violet-foreground border-label-violet-border",
   pink: "bg-label-pink text-label-pink-foreground border-label-pink-border",
   gray: "bg-label-gray text-label-gray-foreground border-label-gray-border",
 };

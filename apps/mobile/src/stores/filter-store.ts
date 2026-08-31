@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
-import {
-  DEFAULT_TASK_FILTERS,
-  type TaskFilters,
-} from "../lib/task-filters";
+import { DEFAULT_TASK_FILTERS, type TaskFilters } from "../lib/task-filters";
 import {
   getGlobalProjectIds,
   setGlobalProjectIds,
   subscribeGlobalProject,
 } from "./project-store";
-
-
-
 
 type SharedFilters = Omit<TaskFilters, "projectIds">;
 
@@ -33,9 +27,6 @@ function notify() {
   listeners.forEach((fn) => fn());
 }
 
-
-
-
 export function getFilters(_key: string): TaskFilters {
   return {
     ...DEFAULT_SHARED_FILTERS,
@@ -52,11 +43,9 @@ export function setFilters(key: string, next: FiltersUpdater): void {
   const { projectIds, ...sharedPart } = resolved;
   state = { ...DEFAULT_SHARED_FILTERS, ...sharedPart };
 
-
   setGlobalProjectIds(projectIds);
   notify();
 }
-
 
 export function useFilters(
   key: string,

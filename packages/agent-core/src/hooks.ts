@@ -1,5 +1,3 @@
-
-
 type HookPayload = Record<string, unknown>;
 type HookHandler = (payload: HookPayload) => Promise<void> | void;
 
@@ -28,7 +26,7 @@ async function emit(event: string, payload: HookPayload): Promise<void> {
       } catch (err) {
         return Promise.reject(err);
       }
-    })
+    }),
   );
 
   for (const result of results) {
@@ -37,6 +35,5 @@ async function emit(event: string, payload: HookPayload): Promise<void> {
     }
   }
 }
-
 
 export const hooks = { on, off, emit };

@@ -45,8 +45,7 @@ function loadReminderModule({
         isLiaoranOwned: (assigneeId, agents) =>
           Boolean(
             assigneeId &&
-              agents.find((agent) => agent.id === assigneeId)?.botConfig !=
-                null,
+            agents.find((agent) => agent.id === assigneeId)?.botConfig != null,
           ),
       };
     }
@@ -89,18 +88,22 @@ function loadReminderModule({
       };
     }
     if (specifier === "./push-token-registration") {
-      return pushRegistration ?? {
-        hasActivePushRegistration: async () => false,
-      };
+      return (
+        pushRegistration ?? {
+          hasActivePushRegistration: async () => false,
+        }
+      );
     }
     if (specifier === "./task-reminder-notifications") {
-      return taskReminderNotifications ?? {
-        clearScheduledTaskReminders: async () => undefined,
-        configureNotificationRuntime: async () => undefined,
-        ensureNotificationPermission: async () => false,
-        isNativeNotificationsAvailable: () => false,
-        loadNotifications: async () => null,
-      };
+      return (
+        taskReminderNotifications ?? {
+          clearScheduledTaskReminders: async () => undefined,
+          configureNotificationRuntime: async () => undefined,
+          ensureNotificationPermission: async () => false,
+          isNativeNotificationsAvailable: () => false,
+          loadNotifications: async () => null,
+        }
+      );
     }
     return nativeRequire(specifier);
   };
@@ -139,12 +142,9 @@ test("local reminders resolve automation through the agent directory", () => {
     [
       task("bot-recurring", "next", "liaoran", { frequency: "daily" }),
       task("human-recurring", "next", "human", { frequency: "daily" }),
-      task(
-        "directory-human-recurring",
-        "next",
-        "human-in-directory",
-        { frequency: "daily" },
-      ),
+      task("directory-human-recurring", "next", "human-in-directory", {
+        frequency: "daily",
+      }),
     ],
     agents,
     now,
@@ -186,7 +186,10 @@ test("Someday and blocked pause only automation reminders", () => {
 });
 
 test("offline shell supplies the bot-only agent directory", () => {
-  const source = readFileSync(resolve(__dirname, "../offline/offline-shell.tsx"), "utf8");
+  const source = readFileSync(
+    resolve(__dirname, "../offline/offline-shell.tsx"),
+    "utf8",
+  );
 
   assert.match(source, /const \{ data: agents \} = useAgents\(\)/);
   assert.match(source, /useLocalTaskReminderScheduling\(agents\)/);

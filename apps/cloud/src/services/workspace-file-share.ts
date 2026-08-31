@@ -23,7 +23,9 @@ export function sameWorkspaceFileVersion(
   b: WorkspaceFileVersion,
 ): boolean {
   return (
-    a.size === b.size && a.updatedAt === b.updatedAt && a.revision === b.revision
+    a.size === b.size &&
+    a.updatedAt === b.updatedAt &&
+    a.revision === b.revision
   );
 }
 
@@ -79,8 +81,7 @@ export interface WorkspaceFileShareConflict {
 }
 
 export type CreateWorkspaceFileShareResult =
-  | CreatedWorkspaceFileShare
-  | WorkspaceFileShareConflict;
+  CreatedWorkspaceFileShare | WorkspaceFileShareConflict;
 
 export interface ResolveWorkspaceFileShareInput {
   id: string;
@@ -177,7 +178,9 @@ export async function deriveWorkspaceFileShareSecret(
   locator: string,
   id: string,
 ): Promise<string> {
-  return base64UrlEncodeBytes(await shareMac(signingKey, "secret", locator, id));
+  return base64UrlEncodeBytes(
+    await shareMac(signingKey, "secret", locator, id),
+  );
 }
 
 async function deriveWorkspaceFileShareMaterial(

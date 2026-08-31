@@ -2,9 +2,6 @@ import { useLocalDbSelector } from "./use-local-first-context";
 import type { Section } from "../schemas/index";
 
 export interface UseSectionsOptions {
-
-
-
   includeArchived?: boolean;
 }
 
@@ -16,7 +13,10 @@ function sectionOrder(a: Section, b: Section): number {
   );
 }
 
-function visibleSections(sections: Section[], includeArchived: boolean): Section[] {
+function visibleSections(
+  sections: Section[],
+  includeArchived: boolean,
+): Section[] {
   return sections
     .filter((section) => includeArchived || !section.archivedAt)
     .sort(sectionOrder);

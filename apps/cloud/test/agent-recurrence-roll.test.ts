@@ -99,14 +99,24 @@ describe("recurrence continuity after execution runs", () => {
     });
 
     // First done: due was in the past → rolls forward to a future due.
-    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "agent" });
+    await taskService.updateTask(
+      db,
+      task.id,
+      { status: "done" },
+      { actor: "agent" },
+    );
     const due1 = new Date(
       ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
     ).getTime();
     expect(due1).toBeGreaterThan(Date.now());
 
     // Agent retries the done-mark — must NOT advance the schedule again.
-    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "agent" });
+    await taskService.updateTask(
+      db,
+      task.id,
+      { status: "done" },
+      { actor: "agent" },
+    );
     const due2 = new Date(
       ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
     ).getTime();
@@ -122,13 +132,23 @@ describe("recurrence continuity after execution runs", () => {
       recurrence: { rule: "interval", intervalMinutes: 60, strategy: "fluid" },
     });
 
-    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "human" });
+    await taskService.updateTask(
+      db,
+      task.id,
+      { status: "done" },
+      { actor: "human" },
+    );
     const due1 = new Date(
       ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
     ).getTime();
 
     // Human completing an already-rolled (future-due) occurrence still advances.
-    await taskService.updateTask(db, task.id, { status: "done" }, { actor: "human" });
+    await taskService.updateTask(
+      db,
+      task.id,
+      { status: "done" },
+      { actor: "human" },
+    );
     const due2 = new Date(
       ((await taskService.getTask(db, task.id)) as { dueDate: string }).dueDate,
     ).getTime();

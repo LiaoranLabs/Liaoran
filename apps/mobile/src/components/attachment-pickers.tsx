@@ -1,8 +1,3 @@
-
-
-
-
-
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -28,10 +23,11 @@ import { Icon as UiIcon } from "./ui/icon";
 function defaultPhotoName(asset: ImagePicker.ImagePickerAsset): string {
   if (asset.fileName) return asset.fileName;
 
-
   const ext = asset.uri.split(".").pop()?.toLowerCase() ?? "jpg";
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return asset.type === "video" ? `clip-${stamp}.${ext}` : `photo-${stamp}.${ext}`;
+  return asset.type === "video"
+    ? `clip-${stamp}.${ext}`
+    : `photo-${stamp}.${ext}`;
 }
 
 function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadAsset {
@@ -40,10 +36,8 @@ function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadAsset {
     name: defaultPhotoName(asset),
     file: asset.file,
 
-
     mimeType:
-      asset.mimeType ??
-      (asset.type === "video" ? "video/mp4" : "image/jpeg"),
+      asset.mimeType ?? (asset.type === "video" ? "video/mp4" : "image/jpeg"),
   };
 }
 
@@ -118,9 +112,6 @@ export function AttachmentPickerButton({
 }: AttachmentPickerButtonProps) {
   const [open, setOpen] = useState(false);
 
-
-
-
   const pendingRef = useRef<(() => Promise<UploadAsset[]>) | null>(null);
 
   async function runPending() {
@@ -134,9 +125,6 @@ export function AttachmentPickerButton({
   function handle(fn: () => Promise<UploadAsset[]>) {
     pendingRef.current = fn;
     setOpen(false);
-
-
-
 
     if (Platform.OS !== "ios") {
       setTimeout(runPending, 0);

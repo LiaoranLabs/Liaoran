@@ -1,6 +1,3 @@
-
-
-
 const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
 export const APEX_LOGIN_URL = "https://liaoran.com/login";
 

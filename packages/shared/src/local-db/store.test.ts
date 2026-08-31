@@ -17,10 +17,7 @@ const TASK_1 = "44444444-4444-4444-8444-444444444444";
 const GENERATION_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const GENERATION_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-function projectRow(
-  id: string,
-  name = id,
-): ProjectSyncRow {
+function projectRow(id: string, name = id): ProjectSyncRow {
   return {
     id,
     name,
@@ -183,9 +180,7 @@ test("destructively resets an outdated projection schema", async () => {
   const initial = createSqliteLocalDb({ adapter });
   await initial.restore();
   await publishBootstrap(initial, 7);
-  await adapter.execRaw(
-    "ALTER TABLE tasks ADD COLUMN intermediate_only TEXT",
-  );
+  await adapter.execRaw("ALTER TABLE tasks ADD COLUMN intermediate_only TEXT");
 
   const reopened = createSqliteLocalDb({ adapter });
   await reopened.restore();
@@ -208,7 +203,13 @@ test("unload clears in-memory account data without deleting its SQLite replica",
   const db = createSqliteLocalDb({ adapter });
   await db.restore();
   await db.enqueueLocalChanges(
-    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Persisted") }],
+    [
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(PROJECT_1, "Persisted"),
+      },
+    ],
     NOW,
   );
   const revision = db.getRevision();
@@ -232,7 +233,13 @@ test("a failed adapter close still makes the unloaded account invisible", async 
   const db = createSqliteLocalDb({ adapter });
   await db.restore();
   await db.enqueueLocalChanges(
-    [{ op: "put", entity: "projects", row: projectRow(PROJECT_1, "Account A") }],
+    [
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(PROJECT_1, "Account A"),
+      },
+    ],
     NOW,
   );
   const revision = db.getRevision();
@@ -431,19 +438,11 @@ test("settles only an exact immutable Push capture", async () => {
   );
   assert.ok(pending);
 
-  assert.equal(
-    await db.settlePushAttempt(
-      [first],
-    ),
-    "stale",
-  );
+  assert.equal(await db.settlePushAttempt([first]), "stale");
   assert.equal(db.getPendingChanges().length, 1);
   assert.equal(db.isBootstrapRequired(), false);
 
-  assert.equal(
-    await db.settlePushAttempt([pending]),
-    "applied",
-  );
+  assert.equal(await db.settlePushAttempt([pending]), "applied");
   assert.deepEqual(db.getPendingChanges(), []);
   assert.equal(db.isBootstrapRequired(), false);
   assert.equal(db.listProjects()[0]?.name, "Latest");
@@ -559,7 +558,11 @@ test("ordinary Pull updates exact cache entries without reloading entity tables"
 
   assert.equal(db.getEntityRow("projects", [PROJECT_1])?.name, "Pulled");
   assert.equal(
-    selectedSql.some((sql) => /\bFROM\s+"?(projects|sections|tasks|labels|task_labels|comments)"?\b/i.test(sql)),
+    selectedSql.some((sql) =>
+      /\bFROM\s+"?(projects|sections|tasks|labels|task_labels|comments)"?\b/i.test(
+        sql,
+      ),
+    ),
     false,
   );
   await db.close();
@@ -606,11 +609,14 @@ test("a full-row soft-delete Put clears nullable state without deleting the row"
   }>("SELECT id, description, deleted_at FROM projects WHERE id = ?", [
     PROJECT_1,
   ]);
-  assert.deepEqual({ ...stored[0] }, {
-    id: PROJECT_1,
-    description: null,
-    deleted_at: NOW,
-  });
+  assert.deepEqual(
+    { ...stored[0] },
+    {
+      id: PROJECT_1,
+      description: null,
+      deleted_at: NOW,
+    },
+  );
   await db.close();
 });
 

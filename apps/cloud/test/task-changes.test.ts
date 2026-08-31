@@ -10,7 +10,9 @@ import { projectTaskChange } from "../src/services/task-changes";
 describe("agent sync cursor parsing", () => {
   it("round-trips a valid cursor", () => {
     expect(
-      parseAgentSyncCursor(JSON.stringify({ generation: "a".repeat(32), seq: 42 })),
+      parseAgentSyncCursor(
+        JSON.stringify({ generation: "a".repeat(32), seq: 42 }),
+      ),
     ).toEqual({ generation: "a".repeat(32), seq: 42 });
   });
 
@@ -18,9 +20,15 @@ describe("agent sync cursor parsing", () => {
     expect(parseAgentSyncCursor(null)).toBeNull();
     expect(parseAgentSyncCursor("not json")).toBeNull();
     expect(parseAgentSyncCursor("[1,2]")).toBeNull();
-    expect(parseAgentSyncCursor(JSON.stringify({ generation: "", seq: 1 }))).toBeNull();
-    expect(parseAgentSyncCursor(JSON.stringify({ generation: "g", seq: -1 }))).toBeNull();
-    expect(parseAgentSyncCursor(JSON.stringify({ generation: "g", seq: "1" }))).toBeNull();
+    expect(
+      parseAgentSyncCursor(JSON.stringify({ generation: "", seq: 1 })),
+    ).toBeNull();
+    expect(
+      parseAgentSyncCursor(JSON.stringify({ generation: "g", seq: -1 })),
+    ).toBeNull();
+    expect(
+      parseAgentSyncCursor(JSON.stringify({ generation: "g", seq: "1" })),
+    ).toBeNull();
   });
 
   it("pending cursor additionally requires the reading run's id", () => {
@@ -47,12 +55,12 @@ describe("isAgentLastToucher", () => {
       isAgentLastToucher({ ...stamped, updatedAt: "2026-08-17T03:00:00.000Z" }),
     ).toBe(false);
     // Never agent-touched.
-    expect(
-      isAgentLastToucher({ ...stamped, agentLastRunId: null }),
-    ).toBe(false);
-    expect(
-      isAgentLastToucher({ ...stamped, agentLastTouchedAt: null }),
-    ).toBe(false);
+    expect(isAgentLastToucher({ ...stamped, agentLastRunId: null })).toBe(
+      false,
+    );
+    expect(isAgentLastToucher({ ...stamped, agentLastTouchedAt: null })).toBe(
+      false,
+    );
     // Missing updatedAt counts as human — the safe failure direction.
     expect(isAgentLastToucher({ ...stamped, updatedAt: null })).toBe(false);
   });

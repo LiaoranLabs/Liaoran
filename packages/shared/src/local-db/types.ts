@@ -11,10 +11,7 @@ import type {
   SyncEntityTypes,
   SyncGeneration,
 } from "../sync/oplog.ts";
-import type {
-  SyncEntityName,
-  SyncEntityRow,
-} from "../sync/entity-schema.ts";
+import type { SyncEntityName, SyncEntityRow } from "../sync/entity-schema.ts";
 
 export type LocalSqlParam = string | number | boolean | null;
 
@@ -69,10 +66,7 @@ export interface BootstrapPullPageApplyInput {
   isCurrent?: () => boolean;
 }
 
-export type BootstrapPullPageApplyResult =
-  | "staged"
-  | "published"
-  | "stale";
+export type BootstrapPullPageApplyResult = "staged" | "published" | "stale";
 
 export interface BootstrapRestartInput {
   expectedWatermark: number;

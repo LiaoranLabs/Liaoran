@@ -10,18 +10,16 @@ import type { EntitySqlOperation } from "../sync/user-data";
 import type { UserDataManager } from "./user-data-manager";
 import { ensureUserDbInitialized } from "./user-init";
 
-
 type BaseUserDb = ReturnType<typeof proxyDrizzle<typeof userSchema>>;
 type SqliteBatchItem = BatchItem<"sqlite">;
 
-export interface EntitySyncStatement<Q extends SqliteBatchItem = SqliteBatchItem> {
+export interface EntitySyncStatement<
+  Q extends SqliteBatchItem = SqliteBatchItem,
+> {
   entity: SyncEntityName;
   statement: Q;
   previousKeys?: readonly (readonly string[])[];
-  previousKeyFromReturned?: readonly (
-    | { column: string }
-    | { value: string }
-  )[];
+  previousKeyFromReturned?: readonly ({ column: string } | { value: string })[];
 }
 
 type EntitySyncStatements = readonly [
@@ -36,10 +34,7 @@ type EntitySyncResults<Entries extends EntitySyncStatements> = {
 };
 
 interface UserDbExecutor {
-  query(
-    sql: string,
-    params: unknown[],
-  ): Promise<{ rows: unknown[][] }>;
+  query(sql: string, params: unknown[]): Promise<{ rows: unknown[][] }>;
   entityBatch(
     operations: readonly EntitySqlOperation[],
   ): Promise<{ results: Array<{ rows: unknown[][] }> }>;
@@ -110,7 +105,6 @@ export function createUserDbProxy(executor: UserDbExecutor): UserDb {
   return db;
 }
 
-
 export function runAgentSyncCursorOp(
   db: UserDb,
   op: AgentSyncCursorOp,
@@ -132,17 +126,6 @@ export async function runEntityWrite<Q extends SqliteBatchItem>(
   const [result] = await runEntitySyncTransaction(db, [entry] as const);
   return result;
 }
-
-
-
-
-
-
-
-
-
-
-
 
 const initializedDbs = new Set<string>();
 const initializingDbs = new Map<string, Promise<void>>();
@@ -187,12 +170,6 @@ export async function getUserDbByUserDataId(
   return createUserDbForUserDataId(userData, userDataId);
 }
 
-
-
-
-export async function getUserDb(
-  userId: string,
-  userData: UserDataManager,
-) {
+export async function getUserDb(userId: string, userData: UserDataManager) {
   return getUserDbByUserDataId(userData, userId);
 }

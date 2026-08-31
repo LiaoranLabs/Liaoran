@@ -2,7 +2,6 @@ import { formatDueDate, getDueDateTier, type Task } from "@liaoran/shared";
 
 export { formatDueDate };
 
-
 export function dueDateTone(value: Task["dueDate"]): string {
   switch (getDueDateTier(value)) {
     case "overdue":
@@ -17,7 +16,6 @@ export function dueDateTone(value: Task["dueDate"]): string {
       return "";
   }
 }
-
 
 export function dueDateChipClasses(value: Task["dueDate"]): string {
   switch (getDueDateTier(value)) {

@@ -1,4 +1,3 @@
-
 import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import {
   Session,
@@ -38,10 +37,7 @@ import {
 } from "./sandbox/tool-deps";
 import { sandboxKeyForProject } from "./sandbox/provision";
 import { snapshotSandbox } from "./sandbox/snapshot";
-import {
-  buildToolSet,
-  type ToolDeps,
-} from "../lib/agent-tools";
+import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
 import {
   buildMcpToolSet,
   MCP_TOOL_TOGGLE,
@@ -124,10 +120,6 @@ import {
 import { drizzle } from "drizzle-orm/d1";
 import * as control from "../db/control/schema";
 
-
-
-
-
 export interface TaskMeta {
   userId: string;
   agentId: string;
@@ -163,43 +155,13 @@ interface TurnPostedCommentsState {
   comments: PostedTaskComment[];
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const GC_HEARTBEAT_SECONDS = 7 * 24 * 60 * 60;
 const GC_ORPHAN_GRACE_SECONDS = 7 * 24 * 60 * 60;
 const GC_STALE_LIMIT_MS = 730 * DAY_MS;
 
-
-
-
-
-
-
 const STUCK_PENDING_DIAGNOSTIC_SECONDS = 120;
 
-
-
-
-
 const COMPACT_AFTER_TOKENS = 100_000;
-
 
 const TURN_TICK: NormalizedAiUsage = {
   inputTokens: 0,
@@ -209,17 +171,11 @@ const TURN_TICK: NormalizedAiUsage = {
   turnCount: 0,
 };
 
-
-
-
-
-
 const LIVE_SUB_AGENT_STATUSES: readonly AgentToolRunStatus[] = [
   "starting",
   "running",
 ];
 type SubAgentReapScope = "live" | "terminal" | "all";
-
 
 function errorCauseDetail(err: unknown): string | undefined {
   const cause = err instanceof Error ? err.cause : undefined;
@@ -233,7 +189,6 @@ function errorCauseDetail(err: unknown): string | undefined {
     return String(cause).slice(0, 4000);
   }
 }
-
 
 function isRunLive(status: string | null | undefined): boolean {
   return status === "pending" || status === "running";
@@ -258,33 +213,7 @@ function latestUserMessageId(
 }
 
 export class LiaoranTaskAgent extends Think<Env> {
-
-
-
-
-
-
-  private static UNBOUND_PLACEHOLDER = {
-
-
-
-
-
-  } as unknown as WorkspaceFsLike;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  private static UNBOUND_PLACEHOLDER = {} as unknown as WorkspaceFsLike;
 
   override workspace = createSwitchableWorkspace(
     LiaoranTaskAgent.UNBOUND_PLACEHOLDER,
@@ -292,23 +221,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   override maxSteps = 50;
 
-
-
-
-
-
-
   maxConcurrentAgentTools = 4;
-
-
-
-
-
-
-
-
-
-
 
   override chatRecovery: ChatRecoveryConfig = {
     maxAttempts: 3,
@@ -328,21 +241,14 @@ export class LiaoranTaskAgent extends Think<Env> {
     },
   };
 
-
-
-
   override contextOverflow: ContextOverflowConfig = {
     reactive: true,
     maxRetries: 1,
   };
 
-
-
-
   override classifyChatError(error: unknown): ChatErrorClassification | void {
     return defaultContextOverflowClassifier(error);
   }
-
 
   private turnPostedTaskComments: PostedTaskComment[] = [];
   private turnOrdinal = 0;
@@ -351,9 +257,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   private ensuredProjectDirs = new Set<string>();
 
-
   private turnPlanFeatures: BillingPlanFeatures | null = null;
-
 
   private turnMeta: TaskMeta | null = null;
 
@@ -363,13 +267,11 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   private turnRecurringTask = false;
 
-
   private blockedCommentTaskIdFor(meta: TaskMeta): string | undefined {
     return this.turnQuietScheduledAutomation
       ? (meta.taskId ?? undefined)
       : undefined;
   }
-
 
   private clearTurnAutomationMarkers(): void {
     if (!this.turnUserMessageId) return;
@@ -380,17 +282,13 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
   }
 
-
   private turnDb: UserDb | null = null;
 
-
   private turnPlanGateWarned = false;
-
 
   private turnPlanGateParked = false;
 
   private workspaceSkills: WorkspaceSkillSource | null = null;
-
 
   override getSkills(): SkillSource[] {
     this.workspaceSkills ??= new WorkspaceSkillSource(async () => {
@@ -414,7 +312,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     return [this.workspaceSkills];
   }
 
-
   override configureSession(session: Session): Session {
     const originalAppend = session.appendMessage.bind(session);
     session.appendMessage = (message, parentId) => {
@@ -430,12 +327,6 @@ export class LiaoranTaskAgent extends Think<Env> {
               ...message,
               metadata: { ...existing, createdAt: new Date().toISOString() },
             };
-
-
-
-
-
-
 
       if (stamped.role === "user") {
         this.ctx.waitUntil(
@@ -485,11 +376,11 @@ export class LiaoranTaskAgent extends Think<Env> {
       .compactAfter(COMPACT_AFTER_TOKENS);
   }
 
-
-  private async resolveMemoryTarget(): Promise<
-    | { workspace: MemoryWorkspace; projectId: string; projectName: string }
-    | null
-  > {
+  private async resolveMemoryTarget(): Promise<{
+    workspace: MemoryWorkspace;
+    projectId: string;
+    projectName: string;
+  } | null> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta?.taskId) return null;
     const userData = getUserDataManager(this.env);
@@ -507,7 +398,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       projectName: project.name,
     };
   }
-
 
   private async captureChatTitle(message: {
     parts: ReadonlyArray<{ type: string; text?: string }>;
@@ -531,20 +421,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     await agentTaskService.setSummaryIfNull(db, meta.agentTaskId, title);
   }
 
-
   override getModel(): LanguageModel {
     return serverConfiguredModel(this.env);
   }
 
   override getTools(): ToolSet {
-
-
-
-
-
-
-
-
     return {
       fetch_url: createFetchUrlTool({ workspace: this.workspace }),
       ...createEnvelopedWorkspaceTools({ workspace: this.workspace }),
@@ -584,20 +465,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       throw error;
     }
 
-
-
-
-
-
-
-
     const running = await agentTaskService.markAgentTaskRunning(
       db,
       meta.agentTaskId,
     );
-
-
-
 
     if (running?.previousStatus === "pending") {
       log.info("LiaoranTaskAgent", "run started", {
@@ -606,10 +477,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         pendingMs: Date.now() - new Date(running.createdAt).getTime(),
       });
     }
-
-
-
-
 
     await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
     this.ctx.waitUntil(
@@ -621,11 +488,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-
-
     const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
-
-
 
     const model = serverConfiguredModel(this.env);
     const [userRow, agent, task, planFeatures, languagePreference] =
@@ -649,35 +512,13 @@ export class LiaoranTaskAgent extends Think<Env> {
         }),
       ]);
 
-
-
-
-
     const projectDir = task?.projectId
       ? await projectWorkspaceService.resolveProjectDir(db, task.projectId)
       : null;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     const userStub = await getAgentByName(this.env.UserWorkspace, meta.userId);
     const switchable = this.workspace as unknown as SwitchableWorkspace;
     switchable.switchTo(userStub as unknown as Workspace);
-
-
-
-
-
 
     if (projectDir && !this.ensuredProjectDirs.has(projectDir)) {
       await userStub
@@ -699,11 +540,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
     this.turnUserMessageId = userMessageId;
 
-
-
-
-
-
     const dispatchTurn =
       (meta.scheduledAutomation === true ||
         meta.quietScheduledAutomation === true) &&
@@ -717,8 +553,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       quietMessage: dispatchTurn,
     });
     this.turnRecurringTask = meta.kind === "task" && task?.recurrence != null;
-
-
 
     const storedTurnComments =
       await this.ctx.storage.get<TurnPostedCommentsState>(
@@ -746,26 +580,19 @@ export class LiaoranTaskAgent extends Think<Env> {
       agentName: agent?.name ?? null,
       agentTaskId: meta.agentTaskId,
       taskId: meta.taskId ?? undefined,
-      recurringTaskScopeId:
-        this.turnRecurringTask
-          ? (meta.taskId ?? undefined)
-          : undefined,
+      recurringTaskScopeId: this.turnRecurringTask
+        ? (meta.taskId ?? undefined)
+        : undefined,
       agentTaskKind: meta.kind,
       requireExplicitTaskId: meta.taskId == null,
       blockedCommentTaskId: this.blockedCommentTaskIdFor(meta),
-      broadcast: (event) => broadcastToUser(this.env.UserData, meta.userId, event),
-
-
+      broadcast: (event) =>
+        broadcastToUser(this.env.UserData, meta.userId, event),
 
       braveSearchApiKey:
-        (this.env as { BRAVE_SEARCH_API_KEY?: string })
-          .BRAVE_SEARCH_API_KEY ?? null,
+        (this.env as { BRAVE_SEARCH_API_KEY?: string }).BRAVE_SEARCH_API_KEY ??
+        null,
     };
-
-
-
-
-
 
     const configuredTools = agent?.botConfig?.tools ?? [];
     const configuredToolSet =
@@ -777,36 +604,19 @@ export class LiaoranTaskAgent extends Think<Env> {
       ? configuredTools.filter((name) => name !== MCP_TOOL_TOGGLE)
       : undefined;
 
-
-
-
-
-
-
     const mcpAllowed = planFeatures?.mcpAccess ?? false;
-
 
     const codeExecutionAllowed =
       Boolean(this.env.LOADER) && (planFeatures?.codeExecution ?? false);
-
-
-
-
-
-
-
 
     const sandboxAllowed =
       Boolean(this.env.Sandbox) && agentSandboxEnabled(configuredTools);
     const sandboxProject =
       sandboxAllowed && task?.projectId ? task.projectId : null;
 
-
-
     const sandboxKey = sandboxProject
       ? await sandboxKeyForProject(meta.userId, sandboxProject)
       : null;
-
 
     const sandboxBlockedReason =
       "Sandbox tools (build/run/test) are only available for tasks that belong to a PROJECT — this task has none, and there is no general-purpose sandbox. Ask the user to move this task into a project (or do it via task_update with a projectId), then retry — the sandbox itself starts automatically on first use.";
@@ -815,11 +625,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     this.turnMeta = meta;
     this.turnPlanGateWarned = false;
     this.turnPlanGateParked = false;
-
-
-
-
-
 
     if (!ctx.continuation) {
       this.ctx.waitUntil(this.releaseSubAgents("live"));
@@ -837,15 +642,12 @@ export class LiaoranTaskAgent extends Think<Env> {
         ? `For this task: the project's directory is ${projectDir}.`
         : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
 
-
       ...(codeExecutionAllowed
         ? [
             "",
             "Batch operations: when a task needs many tool calls (e.g. triaging dozens of tasks), prefer the execute_code tool — write one TypeScript program that calls tools.* / state.* instead of issuing tool calls one by one.",
           ]
         : []),
-
-
 
       ...(sandboxKey
         ? [
@@ -863,22 +665,10 @@ export class LiaoranTaskAgent extends Think<Env> {
           ? [
               "",
 
-
-
               `Sandbox: BLOCKED for this run. ${sandboxBlockedReason} If the task involves building, running, or testing code, tell the user this FIRST before planning around it.`,
             ]
           : []),
     ].join("\n");
-
-
-
-
-
-
-
-
-
-
 
     const memoryText =
       this.session.getContextBlock("memory")?.content.trim() ?? "";
@@ -890,14 +680,6 @@ export class LiaoranTaskAgent extends Think<Env> {
           memoryText || "(empty — nothing recorded for this project yet)",
         ].join("\n")
       : "";
-
-
-
-
-
-
-
-
 
     const skillsContext = buildSkillsPrimer(
       this.workspaceSkills?.cachedDescriptors() ?? [],
@@ -922,9 +704,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
     const mcpToolNames = Object.keys(mcpToolSet);
 
-
-
-
     const allowedCloudTools = baseAllowedTools ?? [...CLOUD_TOOL_NAMES];
     const scheduledOutputTools = this.turnScheduledAutomation
       ? ["task_comment"]
@@ -935,21 +714,13 @@ export class LiaoranTaskAgent extends Think<Env> {
             new Set([
               ...allowedCloudTools,
 
-
-
-
               ...(skillsContext ? SKILL_TOOL_NAMES : []),
 
-
-
               ...(memoryContext ? ["set_context"] : []),
-
-
 
               ...(this.env.LOADER ? ["execute_code"] : []),
 
               "delegate",
-
 
               ...scheduledOutputTools,
               ...mcpToolNames,
@@ -968,9 +739,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     const baseSystem = deps.recurringTaskScopeId
       ? `${scheduledSystem}\n\nRECURRING TASK SCOPE: This run is exclusively for task ${deps.recurringTaskScopeId}. Do not execute, update, complete, assign, comment on, attach files to, or otherwise act on any other recurring task.`
       : scheduledSystem;
-
-
-
 
     const responseLanguageObservedAt =
       meta.responseLanguageObservedAt ?? meta.startedAt;
@@ -992,17 +760,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         .join("\n"),
     });
 
-
     this.turnMeta = { ...meta, responseLanguage };
-
-
-
-
-
-
-
-
-
 
     const subordinateToolNames = allowedCloudTools.filter(
       (name) =>
@@ -1012,19 +770,12 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
     const sandboxCloudTools = buildToolSet(deps, subordinateToolNames);
 
-
-
-
-
     const cloudTools = buildToolSet(
       {
         ...deps,
         ...(this.env.LOADER
           ? { codemode: { host: this, sandboxTools: sandboxCloudTools } }
           : {}),
-
-
-
 
         ...(sandboxKey && sandboxProject
           ? {
@@ -1045,11 +796,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         skillTools: ctx.tools,
       },
 
-
-
-
-
-
       Array.from(
         new Set([
           ...allowedCloudTools,
@@ -1059,13 +805,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         ]),
       ),
     );
-
-
-
-
-
-
-
 
     const delegateTools: ToolSet = {
       delegate: tool({
@@ -1102,13 +841,8 @@ export class LiaoranTaskAgent extends Think<Env> {
             input,
             inputPreview: title ?? brief.slice(0, 80),
 
-
-
-
             runId: options.toolCallId,
             parentToolCallId: options.toolCallId,
-
-
 
             signal: options.abortSignal,
           });
@@ -1137,7 +871,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     };
   }
 
-
   override async beforeToolCall(
     ctx: ToolCallContext,
   ): Promise<ToolCallDecision | void> {
@@ -1148,8 +881,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     this.turnPlanGateWarned = true;
     const policy = planGateRunPolicy(feature, {
       alreadyWarned,
-      quietScheduledAutomation:
-        this.turnQuietScheduledAutomation,
+      quietScheduledAutomation: this.turnQuietScheduledAutomation,
     });
 
     if (policy.parkForUserDecision) {
@@ -1162,9 +894,6 @@ export class LiaoranTaskAgent extends Think<Env> {
           );
           if (shouldCancel) this.cancelAllChats();
         } catch (err) {
-
-
-
           this.turnPlanGateParked = false;
           log.warn("LiaoranTaskAgent", "plan-gate park failed", {
             agentTaskId: this.turnMeta?.agentTaskId,
@@ -1176,14 +905,14 @@ export class LiaoranTaskAgent extends Think<Env> {
     return { action: "block", reason: policy.reason };
   }
 
-
   private async failQuestionParking(
     meta: TaskMeta,
     db: UserDb,
     error: unknown,
     phase: string,
   ): Promise<void> {
-    const failure = "Unable to post the clarification question to task comments.";
+    const failure =
+      "Unable to post the clarification question to task comments.";
     log.warn("LiaoranTaskAgent", "question comment persistence failed", {
       agentTaskId: meta.agentTaskId,
       phase,
@@ -1220,8 +949,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       this.turnPostedTaskComments.push(comment);
     }
 
-
-
     await this.ctx.storage.put<TurnPostedCommentsState>(
       TURN_POSTED_COMMENTS_KEY,
       {
@@ -1233,7 +960,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
   }
 
-
   private async parkPlanGatedRun(
     feature: BillingFeature,
     toolCallId: string,
@@ -1242,8 +968,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (!meta) return false;
     const userData = getUserDataManager(this.env);
     const db = await getUserDb(meta.userId, userData);
-
-
 
     const preferChinese =
       normalizeResponseLanguage(meta.responseLanguage) ===
@@ -1299,12 +1023,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     return true;
   }
 
-
   async abort(): Promise<{ aborted: true }> {
     this.cancelAllChats();
-
-
-
 
     try {
       const queued = await this.listSubmissions({
@@ -1322,13 +1042,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       });
     }
 
-
-
     await this.releaseSubAgents("live");
     log.info("LiaoranTaskAgent", "abort", { agentTaskId: this.name });
     return { aborted: true };
   }
-
 
   protected override async onChatRecovery(
     ctx: ChatRecoveryContext,
@@ -1349,7 +1066,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     return { persist: true, continue: false };
   }
 
-
   protected override async onSubmissionStatus(
     submission: ThinkSubmissionInspection,
   ): Promise<void> {
@@ -1362,10 +1078,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
   }
 
-
   async startTask(
     input: Omit<TaskMeta, "startedAt"> & {
-
       dispatchId?: string;
     },
   ): Promise<{
@@ -1375,24 +1089,13 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta: TaskMeta = { ...rest, startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
 
-
     log.info("LiaoranTaskAgent", "startTask", {
       agentTaskId: meta.agentTaskId,
       kind: meta.kind,
       taskId: meta.taskId,
     });
 
-
-
-
-
-
-
-
-
-
     const messageId = crypto.randomUUID();
-
 
     if (
       meta.scheduledAutomation === true ||
@@ -1413,13 +1116,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       },
     );
 
-
-
-
-
-
-
-
     await this.schedule(
       STUCK_PENDING_DIAGNOSTIC_SECONDS,
       "diagnoseStuckPending",
@@ -1429,7 +1125,6 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     return { accepted: true };
   }
-
 
   async diagnoseStuckPending(): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
@@ -1466,7 +1161,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     });
   }
 
-
   async debugAlarmState(): Promise<{
     alarm: string | null;
     schedules: Array<{
@@ -1491,7 +1185,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         callback: schedule.callback ?? null,
         type: schedule.type,
 
-
         nextAt:
           schedule.time == null
             ? null
@@ -1501,15 +1194,12 @@ export class LiaoranTaskAgent extends Think<Env> {
         intervalSeconds:
           schedule.type === "interval" ? schedule.intervalSeconds : null,
       }));
-    } catch {
-
-    }
+    } catch {}
     return {
       alarm: alarm == null ? null : new Date(alarm).toISOString(),
       schedules,
     };
   }
-
 
   async steerUserComment(input: {
     commentId: string;
@@ -1543,14 +1233,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     return { accepted: true };
   }
 
-
   async startChat(
     input: Omit<TaskMeta, "startedAt" | "brief">,
   ): Promise<{ accepted: true }> {
     const meta: TaskMeta = { ...input, brief: "", startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
-
-
 
     await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
     log.info("LiaoranTaskAgent", "startChat", {
@@ -1560,8 +1247,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     });
     return { accepted: true };
   }
-
-
 
   private async snapshotWorkbench(
     db: UserDb,
@@ -1579,9 +1264,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         db,
         await sandboxKeyForProject(meta.userId, projectId),
       );
-    } catch {
-
-    }
+    } catch {}
   }
 
   private async releaseSubAgents(scope: SubAgentReapScope): Promise<void> {
@@ -1595,9 +1278,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         const isLive = LIVE_SUB_AGENT_STATUSES.includes(row.status);
         return scope === "live" ? isLive : !isLive;
       });
-
-
-
 
       const results = await Promise.allSettled(
         targets.map(async (row) => {
@@ -1621,7 +1301,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
   }
 
-
   private subAgentRowCounts(): Record<string, number> {
     try {
       const rows = this.sql`
@@ -1634,23 +1313,19 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
   }
 
-
   async wipe(): Promise<{ wiped: true }> {
     log.info("LiaoranTaskAgent", "wipe", {
       agentTaskId: this.name,
     });
     await this.releaseSubAgents("all");
 
-
     await this.schedule(0, "gcDestroy", undefined, { idempotent: true });
     return { wiped: true };
   }
 
-
   async gcDestroy(): Promise<void> {
     await this.destroy();
   }
-
 
   async _testHasMeta(): Promise<boolean> {
     return (await this.ctx.storage.get<TaskMeta>(META_KEY)) != null;
@@ -1664,11 +1339,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
 
-
-
-
-
-
     const residue = this.subAgentRowCounts();
     if (Object.keys(residue).length > 0) {
       log.warn("LiaoranTaskAgent", "sub-agent residue at gc heartbeat", {
@@ -1680,22 +1350,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
 
     if (!row) {
-
-
-
-
-      await this.schedule(
-        GC_ORPHAN_GRACE_SECONDS,
-        "gcOrphanWipe",
-        undefined,
-        { idempotent: true },
-      );
+      await this.schedule(GC_ORPHAN_GRACE_SECONDS, "gcOrphanWipe", undefined, {
+        idempotent: true,
+      });
       return;
     }
-
-
-
-
 
     const lastTouched = row.completedAt ?? row.startedAt ?? row.createdAt;
     const lastTouchedMs = lastTouched ? new Date(lastTouched).getTime() : 0;
@@ -1717,9 +1376,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (row) {
-
-
-
       return;
     }
     log.info("LiaoranTaskAgent", "gc: orphan wipe firing", {
@@ -1728,12 +1384,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     await this.wipe();
   }
 
-
   override onChatError(error: unknown, ctx?: ChatErrorContext): unknown {
-
-
-
-
     if (ctx?.stage === "recovery") return error;
     this.ctx.waitUntil(
       (async () => {
@@ -1764,8 +1415,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     await this.settlePersistedAgentTaskUsage(meta, db, "start-task-error");
     const error = err instanceof Error ? err.message : String(err);
 
-
-
     log.warn("LiaoranTaskAgent", "run failed", {
       agentTaskId: meta.agentTaskId,
       error,
@@ -1783,33 +1432,18 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
   }
 
-
   private async settleTurn(
     meta: TaskMeta,
     db: UserDb,
     summary: string,
   ): Promise<void> {
-
-
-
-
-
-
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "running") return;
-    const quietScheduledAutomation =
-      this.turnQuietScheduledAutomation;
-
-
+    const quietScheduledAutomation = this.turnQuietScheduledAutomation;
 
     this.ctx.waitUntil(this.releaseSubAgents("terminal"));
 
-
-
     this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
-
-
-
 
     const needsPostedComments =
       !quietScheduledAutomation &&
@@ -1831,11 +1465,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       summary,
       turnCommentPosted,
     });
-
-
-
-
-
 
     let questionSettlement: TaskRunQuestionSettlement = "none";
     if (
@@ -1861,7 +1490,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         return;
       }
 
-
       if (questionSettlement === "no-longer-running") return;
     }
 
@@ -1869,11 +1497,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       if (questionSettlement === "parked") {
         this.clearTurnAutomationMarkers();
       }
-
-
-
-
-
 
       if (meta.kind === "chat") {
         const settled = await agentTaskService.settleAgentTaskTurn(
@@ -1913,14 +1536,9 @@ export class LiaoranTaskAgent extends Think<Env> {
       },
     );
 
-
-
     if (!completed) return;
     this.clearTurnAutomationMarkers();
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
-
-
-
 
     if (meta.kind === "task" && meta.taskId) {
       const taskId = meta.taskId;
@@ -1952,14 +1570,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-
-
-
     if (outputPolicy.postClosingSummary) {
       this.ctx.waitUntil(this.postSummaryCommentOnce(meta, db, summary));
     }
   }
-
 
   private async postSummaryCommentOnce(
     meta: TaskMeta,
@@ -2013,17 +1627,16 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
   }
 
-
   override async onStepFinish(ctx: StepContext): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
     const db =
-      this.turnDb ?? (await getUserDb(meta.userId, getUserDataManager(this.env)));
+      this.turnDb ??
+      (await getUserDb(meta.userId, getUserDataManager(this.env)));
     await persistStepUsage(db, meta.agentTaskId, ctx, "LiaoranTaskAgent");
     if (ctx.finishReason === "tool-calls") return;
     await this.settleTurn(meta, db, ctx.text);
   }
-
 
   override async onChatResponse(result: {
     message: UIMessage;
@@ -2038,27 +1651,15 @@ export class LiaoranTaskAgent extends Think<Env> {
     const userData = getUserDataManager(this.env);
     const db = await getUserDb(meta.userId, userData);
 
-
-
-
-
     if (result.status === "aborted") {
-
-
-
-
-
       await this.releaseSubAgents("live");
       await this.settlePersistedAgentTaskUsage(meta, db, "aborted-turn");
-
 
       this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
       return;
     }
 
     if (result.status === "error") {
-
-
       await this.releaseSubAgents("live");
       await this.settlePersistedAgentTaskUsage(meta, db, "errored-turn");
       this.ctx.waitUntil(this.snapshotWorkbench(db, meta));

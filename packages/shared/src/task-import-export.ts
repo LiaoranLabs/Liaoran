@@ -32,11 +32,7 @@ const ExportedDateSchema = z.union([IsoDateSchema, IsoDateTimeSchema]);
 const ExportedRecurrenceSchema = z
   .strictObject({
     rule: z.enum(["daily", "weekly", "monthly", "yearly", "interval"]),
-    intervalMinutes: z
-      .number()
-      .int()
-      .positive()
-      .optional(),
+    intervalMinutes: z.number().int().positive().optional(),
     strategy: z.enum(["strict", "fluid"]),
     until: ExportedDateSchema.optional(),
   })
@@ -84,22 +80,16 @@ export const TaskExportPayloadSchema = z
 export type TaskExportPayload = z.infer<typeof TaskExportPayloadSchema>;
 export type TaskExportOwner = TaskExportPayload["owner"];
 export interface EncodeTaskExportOptions {
-
   owner?: TaskExportOwner;
 }
 export type TaskImportWarning = "past_one_shot" | "expired_recurrence";
 export type TaskImportExportErrorCode =
-  | "invalid"
-  | "unsupported_version"
-  | "too_large"
-  | "agent_required";
-
+  "invalid" | "unsupported_version" | "too_large" | "agent_required";
 
 export const TASK_IMPORT_WARNING_KEYS = {
   past_one_shot: "task.automation.pastOneShot",
   expired_recurrence: "task.automation.expiredRecurrence",
 } as const satisfies Record<TaskImportWarning, TranslationKey>;
-
 
 export const TASK_IMPORT_ERROR_KEYS = {
   invalid: "task.automation.invalid",
@@ -166,9 +156,7 @@ function importedRecurrence(
   recurrence: TaskExportPayload["task"]["recurrence"],
 ): TaskRecurrence | null {
   if (!recurrence) return null;
-  const localUntil = recurrence.until
-    ? localEndOfDay(recurrence.until)
-    : null;
+  const localUntil = recurrence.until ? localEndOfDay(recurrence.until) : null;
   return localUntil
     ? { ...recurrence, until: localUntil.toISOString() }
     : recurrence;
@@ -196,21 +184,16 @@ function portableRecurrence(
   return result.data;
 }
 
-
 function toBinaryString(bytes: Uint8Array): string {
   const CHUNK = 0x8000;
   const parts: string[] = [];
   for (let index = 0; index < bytes.length; index += CHUNK) {
-    parts.push(
-      String.fromCharCode(...bytes.subarray(index, index + CHUNK)),
-    );
+    parts.push(String.fromCharCode(...bytes.subarray(index, index + CHUNK)));
   }
   return parts.join("");
 }
 
 function decodeUtf8(bytes: Uint8Array): string {
-
-
   if (typeof TextDecoder === "function") {
     return new TextDecoder().decode(bytes);
   }
@@ -224,10 +207,7 @@ function decodeUtf8(bytes: Uint8Array): string {
 function encodeBase64Utf8(value: string): string {
   const bytes = new TextEncoder().encode(value);
   if (bytes.byteLength > TASK_EXPORT_MAX_DECODED_BYTES) {
-    throw new TaskImportExportError(
-      "too_large",
-      "Task export exceeds 1 MiB",
-    );
+    throw new TaskImportExportError("too_large", "Task export exceeds 1 MiB");
   }
   return globalThis.btoa(toBinaryString(bytes));
 }
@@ -247,9 +227,7 @@ function decodeBase64Utf8(value: string): string {
 
   const padded = compact.padEnd(Math.ceil(compact.length / 4) * 4, "=");
   const binary = globalThis.atob(padded);
-  const bytes = Uint8Array.from(binary, (character) =>
-    character.charCodeAt(0),
-  );
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
   if (bytes.byteLength > TASK_EXPORT_MAX_DECODED_BYTES) {
     throw new TaskImportExportError(
       "too_large",
@@ -288,21 +266,14 @@ function taskExportPayload(
 ): TaskExportPayload {
   const dueDate = task.dueDate ? new Date(task.dueDate) : null;
   if (dueDate && !Number.isFinite(dueDate.getTime())) {
-    throw new TaskImportExportError(
-      "invalid",
-      "Task has an invalid due date",
-    );
+    throw new TaskImportExportError("invalid", "Task has an invalid due date");
   }
   if (!dueDate && task.recurrence) {
-
-
     throw new TaskImportExportError(
       "invalid",
       "Recurring tasks require a due date",
     );
   }
-
-
 
   return {
     kind: TASK_EXPORT_KIND,
@@ -319,14 +290,12 @@ function taskExportPayload(
   } satisfies TaskExportPayload;
 }
 
-
 export function encodeTaskExport(
   task: Task,
   options: EncodeTaskExportOptions = {},
 ): string {
   return encodeBase64Utf8(JSON.stringify(taskExportPayload(task, options)));
 }
-
 
 export function decodeTaskExport(value: string): TaskExportPayload {
   try {
@@ -368,8 +337,6 @@ export function prepareTaskImport(
 
   sourceHadSchedule: boolean;
 } {
-
-
   const parsed = payload;
   const now = options.now ? new Date(options.now) : new Date();
   if (!Number.isFinite(now.getTime())) {
@@ -435,7 +402,6 @@ export function prepareTaskImport(
     sourceHadSchedule: parsed.task.dueDate !== null,
   };
 }
-
 
 export function unresolvedImportWarnings(
   warnings: readonly TaskImportWarning[],

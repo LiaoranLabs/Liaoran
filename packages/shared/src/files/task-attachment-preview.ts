@@ -10,8 +10,6 @@ export interface AttachmentPreviewCoordinates {
   uri?: string;
 }
 
-
-
 function canonicalWorkspacePath(uri: string | undefined): string | null {
   if (!uri?.startsWith("/workspace?")) return null;
 
@@ -29,7 +27,6 @@ function canonicalWorkspacePath(uri: string | undefined): string | null {
   }
 }
 
-
 export function resolveAttachmentWorkspacePath(
   attachment: AttachmentPreviewCoordinates,
 ): string | null {
@@ -37,7 +34,6 @@ export function resolveAttachmentWorkspacePath(
   if (canonicalPath) return canonicalPath;
   return attachment.path?.startsWith("/") ? attachment.path : null;
 }
-
 
 export function resolveAttachmentImagePreviewPath(
   attachment: AttachmentPreviewCoordinates,
@@ -52,7 +48,6 @@ export function resolveAttachmentImagePreviewPath(
     ? workspacePath
     : null;
 }
-
 
 export function attachmentImageBytesUrl(
   workspacePath: string,

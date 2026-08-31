@@ -1,4 +1,3 @@
-
 import type { Sandbox } from "@cloudflare/sandbox";
 import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
 import { getAgentByName } from "agents";
@@ -20,12 +19,13 @@ import {
   type SandboxFiles,
 } from "./staging";
 
-
 export { agentSandboxEnabled };
 
 export interface SandboxToolDepsInput {
-
-  env: Pick<Env, "Sandbox" | "UserData" | "UserWorkspace" | "liaoran_artifacts">;
+  env: Pick<
+    Env,
+    "Sandbox" | "UserData" | "UserWorkspace" | "liaoran_artifacts"
+  >;
 
   db: UserDb;
   userId: string;
@@ -33,7 +33,6 @@ export interface SandboxToolDepsInput {
   sandboxKey: string;
   projectId: string;
 }
-
 
 function stagingFiles(sandbox: Sandbox): SandboxFiles {
   return {
@@ -44,7 +43,6 @@ function stagingFiles(sandbox: Sandbox): SandboxFiles {
     },
   };
 }
-
 
 export async function ensureWorkbenchReady(
   input: SandboxToolDepsInput,
@@ -63,17 +61,12 @@ export async function ensureWorkbenchReady(
     try {
       await sandbox.restoreBackup(JSON.parse(row.backupJson));
     } catch (e) {
-
-
       const msg = e instanceof Error ? `${e.name} ${e.message}` : String(e);
-      if (/BACKUP_EXPIRED|BACKUP_NOT_FOUND|BackupExpired|BackupNotFound/.test(msg)) {
+      if (
+        /BACKUP_EXPIRED|BACKUP_NOT_FOUND|BackupExpired|BackupNotFound/.test(msg)
+      ) {
         await setSandboxBackup(input.db, sandboxKey, null).catch(() => {});
       } else {
-
-
-
-
-
         throw new Error(
           `workbench restore failed, will retry on next access: ${msg}`,
         );
@@ -81,18 +74,9 @@ export async function ensureWorkbenchReady(
     }
   }
 
-
-
-
   if (cold) {
     await ensureProvisioned(stagingFiles(sandbox));
   }
-
-
-
-
-
-
 
   await Promise.all([
     touchSandboxThrottled(input.db, {
@@ -111,7 +95,6 @@ export async function ensureWorkbenchReady(
   return sandbox;
 }
 
-
 function describeProvisionFailure(e: unknown): Error {
   const message = e instanceof Error ? e.message : String(e);
   return new Error(
@@ -125,9 +108,6 @@ export function createSandboxToolDeps(
 
   agentTaskId: string,
 ): SandboxExecDeps {
-
-
-
   let readyPromise: Promise<Sandbox> | null = null;
   const ready = () => {
     readyPromise ??= ensureWorkbenchReady(input).catch((e) => {
@@ -140,12 +120,6 @@ export function createSandboxToolDeps(
   return {
     getExec: async () => {
       const sandbox = await ready();
-
-
-
-
-
-
 
       const sessionId = `agent-${agentTaskId}`;
       try {
@@ -160,10 +134,6 @@ export function createSandboxToolDeps(
     getPreviewUrl: async (port) => {
       const sandbox = await ready();
 
-
-
-
-
       const info = await withTimeout(
         sandbox.tunnels.get(port),
         PREVIEW_URL_TIMEOUT_MS,
@@ -174,25 +144,14 @@ export function createSandboxToolDeps(
     startServer: async ({ command, cwd, port, readyTimeoutMs }) => {
       const sandbox = await ready();
 
-
-
-
-
-
       const proc = await sandbox.startProcess(command, {
         cwd: cwd ?? "/workspace/project",
       });
       let portReady = false;
       try {
-
-
         await proc.waitForPort(port, { mode: "tcp", timeout: readyTimeoutMs });
         portReady = true;
-      } catch {
-
-
-
-      }
+      } catch {}
       const status = await proc.getStatus().catch(() => "unknown");
       const logs = await proc
         .getLogs()
@@ -212,8 +171,6 @@ export function createSandboxToolDeps(
         input.userId,
       );
 
-
-
       const srcHandle = await workspace.fileHandle(src).catch(() => null);
       let pairs: Array<{ from: string; to: string }>;
       if (srcHandle) {
@@ -224,8 +181,6 @@ export function createSandboxToolDeps(
         if (stat.type !== "directory") {
           throw new Error(`workspace path is not a regular file: ${src}`);
         }
-
-
 
         const files = await listWorkspaceFiles(
           workspace,
@@ -249,7 +204,6 @@ export function createSandboxToolDeps(
 
       const copied: Array<{ dest: string; size: number }> = [];
 
-
       const madeDirs = new Set<string>();
       for (const { from, to } of pairs) {
         const handle =
@@ -257,8 +211,6 @@ export function createSandboxToolDeps(
             ? srcHandle
             : await workspace.fileHandle(from).catch(() => null);
         if (!handle) continue;
-
-
 
         const stream = await workspaceStreamForHandle(
           input.env.liaoran_artifacts,
@@ -272,8 +224,6 @@ export function createSandboxToolDeps(
           await sandbox.mkdir(parent, { recursive: true });
           madeDirs.add(parent);
         }
-
-
 
         await sandbox.writeFile(to, stream);
         copied.push({ dest: to, size: handle.size });
@@ -289,8 +239,6 @@ export function createSandboxToolDeps(
         mimeType: string;
       };
       try {
-
-
         file = await sandbox.readFile(src, { encoding: "none" });
       } catch {
         throw new Error(
@@ -312,7 +260,6 @@ export function createSandboxToolDeps(
     },
   };
 }
-
 
 const SANDBOX_CP_MAX_FILES = 200;
 
@@ -349,12 +296,6 @@ async function listWorkspaceFiles(
   }
   return files;
 }
-
-
-
-
-
-
 
 const PREVIEW_URL_TIMEOUT_MS = 60_000;
 const LOG_TAIL_BYTES = 2_000;

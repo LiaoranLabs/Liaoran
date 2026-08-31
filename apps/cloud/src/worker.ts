@@ -25,21 +25,13 @@ import { usersRouter } from "./routes/users";
 import { workspaceRouter } from "./routes/workspace";
 import { workspaceSharesRouter } from "./routes/workspace-shares";
 
-
-
 export { UserData } from "./user-data";
 export { LiaoranTaskAgent } from "./agent/liaoran-task-agent";
 export { UserWorkspace } from "./agent/user-workspace";
 
-
-
 export { CodemodeRuntime } from "@cloudflare/think/server-entry";
 
-
 export { LiaoranSubAgent } from "./agent/liaoran-sub-agent";
-
-
-
 
 export { Sandbox } from "./agent/sandbox/do";
 
@@ -55,12 +47,6 @@ function routeSegments(pathname: string, resource: string) {
   if (!pathname.startsWith(`${prefix}/`)) return null;
   return pathname.slice(prefix.length + 1).split("/");
 }
-
-
-
-
-
-
 
 function blockLocalFirstEntityRoutes(
   resource: string,
@@ -78,10 +64,6 @@ function blockLocalFirstEntityRoutes(
   };
 }
 
-
-
-
-
 app.onError((err, c) => {
   const url = new URL(c.req.url);
   log.error("worker", "unhandled error", err, {
@@ -90,10 +72,6 @@ app.onError((err, c) => {
   });
   return c.json({ error: "Internal server error" }, 500);
 });
-
-
-
-
 
 app.use("*", corsMiddleware);
 
@@ -111,31 +89,15 @@ app.use("*", async (c, next) => {
   return response;
 });
 
-
 app.get("/health", (c) =>
   c.json({ ok: true, source: "worker", ts: Date.now() }),
 );
 
-
-
-
-
-app.get("/api/app-config", (c) =>
-  c.json({ isDev: c.env.IS_DEV === "1" }),
-);
-
-
-
-
-
-
-
-
+app.get("/api/app-config", (c) => c.json({ isDev: c.env.IS_DEV === "1" }));
 
 app.route("/", authRouter);
 app.route("/", meRouter);
 app.route("/s", workspaceSharesRouter);
-
 
 app.route("/api/ai", aiRouter);
 app.route("/api/backoffice", backofficeRouter);
@@ -157,17 +119,6 @@ app.route("/api/tasks", tasksRouter);
 
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
-
-
-
-
-
-
-
-
-
-
-
 const TASK_AGENT_PATH = /^\/agents\/liaoran-task-agent\/([^/]+)/;
 const USER_WORKSPACE_PATH = /^\/agents\/user-workspace\/([^/]+)(?:\/([^/]+))?/;
 app.all("/agents/*", async (c) => {
@@ -182,11 +133,6 @@ app.all("/agents/*", async (c) => {
   const match = TASK_AGENT_PATH.exec(pathname);
   if (match) {
     const agentTaskId = match[1];
-
-
-
-
-
 
     const queryToken = new URL(c.req.url).searchParams.get("token");
     let authHeaders = c.req.raw.headers;
@@ -231,9 +177,6 @@ app.all("/agents/*", async (c) => {
   return res ?? c.text("Not found", 404);
 });
 
-
-
-
 app.all("*", (c) => fetchIsolatedAsset(c.env, c.req.raw));
 
 function fetchSpaIndex(c: { req: { url: string; raw: Request }; env: Env }) {
@@ -243,7 +186,10 @@ function fetchSpaIndex(c: { req: { url: string; raw: Request }; env: Env }) {
   return fetchIsolatedAsset(c.env, new Request(url, c.req.raw));
 }
 
-async function fetchIsolatedAsset(env: Env, request: Request): Promise<Response> {
+async function fetchIsolatedAsset(
+  env: Env,
+  request: Request,
+): Promise<Response> {
   return withCrossOriginIsolationHeaders(await env.ASSETS.fetch(request));
 }
 
@@ -254,8 +200,6 @@ export function withCrossOriginIsolationHeaders(response: Response): Response {
   }
   return next;
 }
-
-
 
 export { app };
 export default app;

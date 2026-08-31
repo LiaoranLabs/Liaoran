@@ -66,7 +66,8 @@ export const zhCN: TranslationDictionary = {
 
   "projects.title": "项目",
   "projects.add": "新增项目",
-  "projects.empty": "还没有项目。需要多个步骤才能完成的事，可以建一个项目来管理。",
+  "projects.empty":
+    "还没有项目。需要多个步骤才能完成的事，可以建一个项目来管理。",
   "project.create.title": "新增项目",
   "project.create.name": "名称",
   "project.create.namePlaceholder": "你想完成的目标",
@@ -84,16 +85,19 @@ export const zhCN: TranslationDictionary = {
   "projectSettings.descriptionPlaceholder": "项目说明",
   "projectSettings.saveChanges": "保存修改",
   "projectSettings.sandbox": "沙箱",
-  "projectSettings.sandboxDescription": "沙箱是本项目专属、按用量计费的容器。创建后智能体的 exec 工具和沙箱页面才可使用；闲置 10 分钟自动休眠，长期不用会被回收（需重新创建）。",
+  "projectSettings.sandboxDescription":
+    "沙箱是本项目专属、按用量计费的容器。创建后智能体的 exec 工具和沙箱页面才可使用；闲置 10 分钟自动休眠，长期不用会被回收（需重新创建）。",
   "projectSettings.sandboxCreate": "创建沙箱",
   "projectSettings.sandboxCreateConfirm": "确定为该项目创建沙箱？",
   "projectSettings.sandboxCreateFailed": "沙箱创建失败：{error}",
   "projectSettings.sandboxOpen": "打开沙箱",
   "projectSettings.dangerZone": "危险操作",
   "projectSettings.deleteProject": "删除项目",
-  "projectSettings.deleteDescription": "永久删除该项目及其任务、智能体运行记录和工作区文件，不可撤销。",
+  "projectSettings.deleteDescription":
+    "永久删除该项目及其任务、智能体运行记录和工作区文件，不可撤销。",
   "projectSettings.deleteProjectAction": "删除",
-  "projectSettings.deleteProjectConfirm": "确定删除「{name}」及其所有数据？此操作不可撤销。",
+  "projectSettings.deleteProjectConfirm":
+    "确定删除「{name}」及其所有数据？此操作不可撤销。",
 
   "kanban.unsorted": "未分组",
   "kanban.addSection": "新增分组",
@@ -102,7 +106,8 @@ export const zhCN: TranslationDictionary = {
   "kanban.newTaskPlaceholder": "要做什么？",
   "kanban.columnEmpty": "暂无任务。",
   "kanban.archiveSection": "归档分组",
-  "kanban.archiveSectionConfirm": "确定归档分组「{title}」？组内任务也会被一并归档，可在「筛选 → 已归档」中找到。",
+  "kanban.archiveSectionConfirm":
+    "确定归档分组「{title}」？组内任务也会被一并归档，可在「筛选 → 已归档」中找到。",
   "kanban.unarchiveSection": "恢复分组",
   "kanban.archivedBadge": "已归档",
   "kanban.dragSection": "拖动调整顺序",
@@ -157,8 +162,10 @@ export const zhCN: TranslationDictionary = {
   "login.error.invalidCode": "验证码无效或已过期。",
   "email.verify.subject": "{code} 是你的 Liaoran 验证码",
   "email.verify.heading": "验证你的邮箱",
-  "email.verify.body": "在 Liaoran 中输入下面的验证码完成邮箱验证，验证后即可登录。",
-  "email.verify.expiry": "验证码 10 分钟内有效。如果不是你本人操作，忽略这封邮件即可。",
+  "email.verify.body":
+    "在 Liaoran 中输入下面的验证码完成邮箱验证，验证后即可登录。",
+  "email.verify.expiry":
+    "验证码 10 分钟内有效。如果不是你本人操作，忽略这封邮件即可。",
   "landing.nav.plans": "套餐",
   "landing.nav.compare": "对比",
   "landing.cta.signedOut": "开始",
@@ -217,8 +224,7 @@ export const zhCN: TranslationDictionary = {
   "landing.plans.max.sandbox": "Sandbox",
   "landing.compare.title": "功能",
   "landing.compare.tableFeature": "功能",
-  "landing.compare.tableNote":
-    "实际价格和可购买项以结算页为准。",
+  "landing.compare.tableNote": "实际价格和可购买项以结算页为准。",
   "landing.compare.value.tasksFree": "300",
   "landing.compare.value.projectsFree": "5",
   "landing.compare.value.unlimited": "不限",
@@ -239,11 +245,13 @@ export const zhCN: TranslationDictionary = {
   "calendar.title": "日历",
   "calendar.todayButton": "今天",
   "calendar.empty.title": "没有已安排的事项",
-  "calendar.empty.body": "有到期日的任务会出现在这里。给任务设个日期就能在日历上看到它。",
+  "calendar.empty.body":
+    "有到期日的任务会出现在这里。给任务设个日期就能在日历上看到它。",
   "calendar.section.overdue": "已逾期",
   "calendar.section.overdue.body": "已经过期。向前拖动改期，或者打开并完成。",
   "calendar.section.someday": "以后",
-  "calendar.section.someday.body": "暂未安排日期。打开任务设定截止日即可提交计划。",
+  "calendar.section.someday.body":
+    "暂未安排日期。打开任务设定截止日即可提交计划。",
   "calendar.dayCount.one": "1 项",
   "calendar.dayCount.many": "{count} 项",
   "calendar.reschedule.toast": "已改期至 {date}",
@@ -261,7 +269,8 @@ export const zhCN: TranslationDictionary = {
   "settings.theme": "主题",
   "settings.language": "语言",
   "settings.sync.title": "同步",
-  "settings.sync.description": "修复或导出此设备的本地任务缓存，不会修改云端数据。",
+  "settings.sync.description":
+    "修复或导出此设备的本地任务缓存，不会修改云端数据。",
   "settings.sync.localData": "本地数据",
   "settings.sync.localSqlite": "SQLite",
   "settings.sync.export": "导出",
@@ -277,9 +286,12 @@ export const zhCN: TranslationDictionary = {
   "settings.billing.open": "用量套餐",
   "agent.featureBlocked.message.webAccess":
     "所有套餐都支持联网搜索与抓取，但本次运行暂时无法使用。请稍后重试。",
-  "agent.featureBlocked.message.codeExecution": "该任务需要代码执行能力（升级套餐可解锁）。Agent 已暂停并向你提问，等你决定怎么继续。",
-  "agent.featureBlocked.message.skills": "该任务需要技能能力（升级套餐可解锁）。Agent 已暂停并向你提问，等你决定怎么继续。",
-  "agent.featureBlocked.message.generic": "该任务需要更高套餐的能力。Agent 已暂停并向你提问，等你决定怎么继续。",
+  "agent.featureBlocked.message.codeExecution":
+    "该任务需要代码执行能力（升级套餐可解锁）。Agent 已暂停并向你提问，等你决定怎么继续。",
+  "agent.featureBlocked.message.skills":
+    "该任务需要技能能力（升级套餐可解锁）。Agent 已暂停并向你提问，等你决定怎么继续。",
+  "agent.featureBlocked.message.generic":
+    "该任务需要更高套餐的能力。Agent 已暂停并向你提问，等你决定怎么继续。",
   "agent.featureBlocked.action": "升级套餐",
   "agent.planGate.question":
     "这一步需要「{label}」能力，当前套餐未包含（升级后可用）。你想让我：(a) 改用其他方案继续 —— 直接回复告诉我你的偏好；还是 (b) 升级套餐后回复「继续」，我会从这里接着做？",
@@ -294,7 +306,8 @@ export const zhCN: TranslationDictionary = {
   "sandbox.files.unmount": "卸载(停止)",
   "sandbox.project.open": "沙箱",
   "sandbox.project.notCreatedTitle": "沙箱未创建",
-  "sandbox.project.notCreatedHint": "在项目设置中创建后，这里才能使用终端和容器文件。",
+  "sandbox.project.notCreatedHint":
+    "在项目设置中创建后，这里才能使用终端和容器文件。",
   "sandbox.files.empty": "暂无文件",
   "settings.sandboxes": "沙箱",
   "sandbox.settings.title": "沙箱",
@@ -303,7 +316,8 @@ export const zhCN: TranslationDictionary = {
   "sandbox.settings.empty": "还没有沙箱",
   "sandbox.settings.lastUsed": "最后使用",
   "sandbox.settings.snapshotSaved": "已存快照",
-  "sandbox.settings.snapshotHint": "停止后下次打开自动从快照恢复;闲置 30 天后过期",
+  "sandbox.settings.snapshotHint":
+    "停止后下次打开自动从快照恢复;闲置 30 天后过期",
   "sandbox.settings.purge": "删除",
   "sandbox.settings.stopBeforeDelete": "删除前请先停止 sandbox。",
   "sandbox.settings.purgeConfirm":
@@ -320,7 +334,8 @@ export const zhCN: TranslationDictionary = {
   "settings.community.x": "LiaoranLabs",
   "settings.community.discord": "Discord",
   "settings.skills": "技能",
-  "settings.skillsDescription": "管理存放在 /.liaoran/skills 的本地智能体技能。",
+  "settings.skillsDescription":
+    "管理存放在 /.liaoran/skills 的本地智能体技能。",
   "settings.skills.none": "尚未安装任何技能。",
   "settings.skills.uploadFile": "上传 SKILL.md",
   "settings.skills.uploadDirectory": "上传目录",
@@ -329,7 +344,8 @@ export const zhCN: TranslationDictionary = {
   "settings.skills.uploadSuccess": "已上传 {count} 个文件。",
   "settings.skills.uploadFailed": "技能上传失败：{error}",
   "settings.mcp": "MCP",
-  "settings.mcpDescription": "连接远程 MCP 服务器，并让智能体使用它们提供的工具。",
+  "settings.mcpDescription":
+    "连接远程 MCP 服务器，并让智能体使用它们提供的工具。",
   "settings.mcp.none": "尚未连接任何 MCP 服务器。",
   "settings.mcp.name": "名称",
   "settings.mcp.url": "服务器 URL",
@@ -357,16 +373,20 @@ export const zhCN: TranslationDictionary = {
   "mobile.filters.noMatches": "没有匹配结果",
   "mobile.filters.noTasks": "暂无任务",
   "mobile.filters.noMatchesDescription": "点「筛选」放宽条件，或清除以重置。",
-  "mobile.filters.noTasksDescription": "点击 + 捕获一条内容。新任务会先进入这里等待整理。",
+  "mobile.filters.noTasksDescription":
+    "点击 + 捕获一条内容。新任务会先进入这里等待整理。",
   "mobile.filters.noMatchesToday": "今天没有匹配结果",
   "mobile.filters.nothingToday": "今天没有安排",
-  "mobile.filters.noMatchesTodayDescription": "点「筛选」放宽条件，或清除以重置。",
-  "mobile.filters.nothingTodayDescription": "今天或更早到期的任务，以及到期复核的「将来/也许」任务，会显示在这里。",
+  "mobile.filters.noMatchesTodayDescription":
+    "点「筛选」放宽条件，或清除以重置。",
+  "mobile.filters.nothingTodayDescription":
+    "今天或更早到期的任务，以及到期复核的「将来/也许」任务，会显示在这里。",
   "mobile.filters.overdueCount": "已逾期 · {count}",
   "mobile.undo.taskDeleted": "任务已删除",
   "mobile.capture.title": "新建任务",
   "mobile.capture.placeholder": "需要做什么？",
-  "mobile.capture.tip": "提示：明天 · friday 3pm · #标签 · @情境 · +项目 · p1-p4 · every monday · 每周一",
+  "mobile.capture.tip":
+    "提示：明天 · friday 3pm · #标签 · @情境 · +项目 · p1-p4 · every monday · 每周一",
   "mobile.capture.attachments": "附件",
   "mobile.capture.saveFailed": "未能完成保存",
   "mobile.capture.discardTitle": "丢弃？",
@@ -408,7 +428,6 @@ export const zhCN: TranslationDictionary = {
   "agentTask.status.failed": "失败",
   "agentTask.status.stopped": "已停止",
   "mobile.status.open": "开放",
-
 
   "profile.title": "用户资料",
   "profile.description": "当前了然会话的账户信息。",
@@ -471,7 +490,8 @@ export const zhCN: TranslationDictionary = {
   "billing.aiCacheReadTokens": "缓存读取 tokens",
   "billing.usedOfLimit": "上限 {limit}",
   "billing.overLimit.title": "已有用量限制阻止新的操作",
-  "billing.overLimit.body": "升级套餐或等待下个周期后，才能继续执行被限制的操作。",
+  "billing.overLimit.body":
+    "升级套餐或等待下个周期后，才能继续执行被限制的操作。",
   "billing.overLimit.badge": "已超限",
   "billing.upgrade.title": "用量与套餐",
   "billing.manageBilling": "管理账单",
@@ -489,8 +509,7 @@ export const zhCN: TranslationDictionary = {
   "billing.cancellationScheduled": "已安排取消",
   "billing.subscriptionActive":
     "当前会员已生效。请通过账单管理页面调整该订阅。",
-  "billing.subscriptionCancelsAt":
-    "订阅已取消，将在 {date} 前保持会员权益。",
+  "billing.subscriptionCancelsAt": "订阅已取消，将在 {date} 前保持会员权益。",
   "billing.subscriptionCanceled": "订阅已结束，当前已回到免费套餐。",
   "billing.redirecting": "正在跳转…",
   "billing.checkoutFailed": "无法启动 Stripe Checkout。",
@@ -509,11 +528,16 @@ export const zhCN: TranslationDictionary = {
   "billing.nativeSubscription.customerCenterFailed": "无法打开订阅管理。",
   "billing.nativeSubscription.unavailable": "当前构建未配置原生订阅。",
   "billing.limit.aiCredits": "本周期 AI 预算已用尽。打开用量页面查看额度。",
-  "billing.limit.featureNotInPlan": "当前套餐不包含该功能。打开计费页面升级套餐。",
-  "billing.limit.taskCount": "当前套餐的任务数量已达上限。打开计费页面升级套餐。",
-  "billing.limit.projectCount": "当前套餐的项目数量已达上限。打开计费页面升级套餐。",
-  "billing.limit.fileTooLarge": "该文件超过当前套餐允许的单文件大小。打开用量页面查看限制。",
-  "billing.limit.workspaceCapacity": "工作区存储已达到当前套餐上限。打开用量页面查看存储额度。",
+  "billing.limit.featureNotInPlan":
+    "当前套餐不包含该功能。打开计费页面升级套餐。",
+  "billing.limit.taskCount":
+    "当前套餐的任务数量已达上限。打开计费页面升级套餐。",
+  "billing.limit.projectCount":
+    "当前套餐的项目数量已达上限。打开计费页面升级套餐。",
+  "billing.limit.fileTooLarge":
+    "该文件超过当前套餐允许的单文件大小。打开用量页面查看限制。",
+  "billing.limit.workspaceCapacity":
+    "工作区存储已达到当前套餐上限。打开用量页面查看存储额度。",
   "billing.limit.open": "用量",
   "billing.limit.upgradeTitle": "升级套餐",
 
@@ -543,11 +567,10 @@ export const zhCN: TranslationDictionary = {
     "在「下一步」中打开「{dutyTitle}」，确认它的说明和「每小时」周期——首次执行时间会显示在「下次处理」，无事可做时保持安静",
   "onboarding.task.guide.step3":
     "了然把任务标记为待复核后，打开任务验收：合适的接受，不合适的改掉",
-  "onboarding.task.guide.step4":
-    "都做完了，把这条任务标记完成",
+  "onboarding.task.guide.step4": "都做完了，把这条任务标记完成",
   "onboarding.task.duty.title": "帮我打理任务，推进重要事项",
   "onboarding.task.duty.description":
-    "这是了然的循环任务助手。启用后，它每小时醒来一次，接住新事项，留意有时效的任务，并替你深入推进一个意图清晰的目标。有用的改动和产出会留在对应任务下，并标记为待复核；没有需要处理的事就安静结束。修改本说明可以调整做法，修改执行时间和周期可以调整频率。移到「将来/也许」会停止任务并清除周期；想重新开始时，请重新设置执行时间和周期。请始终用中文与用户交流。\n\n每轮按顺序执行：\n\n1. **对齐变化** ——先调用 task_changes 获取最近变化，再调用 tasks_list({ view: \"available\", limit: 200 }) 核对当前工作集。只对相关候选使用 task_view。\n2. **避免重复自动化** ——不要整理或推进当前这条循环控制任务、入门引导任务，以及其他已经指派给智能体的任务。只处理由用户负责的任务。不要重复相同的操作、留言或产出；只有 task_changes 中出现用户改动、出现新的明确时间风险，或上轮留下了清晰的未完成步骤时，才再次处理。\n3. **整理新捕获** ——只整理用户原话能明确支持的信息。可以用 task_update 设置有明确依据的状态、项目、分组、情境、优先级或日期；不要猜测意图、紧迫性或截止日期。意图不清的任务原样留在收件箱。\n4. **守住时间** ——留意逾期、即将到期、受阻，或超过明确跟进日期或承诺时间的事项。真实风险要及时提醒；不制造紧迫感，也不产出例行的状态流水账。\n5. **实际代劳** ——每轮最多选一个意图清晰、价值较高且由用户负责的任务。先读完它的任务、项目、附件和约束，再替用户做不必亲自耗时处理的工作：用 web_search 和 fetch_url 搜索并阅读可靠资料，对比可行方案，说清假设与取舍，推荐具体解法，起草文档，或把模糊目标拆成可执行的计划。要给出能用来决策的完整结果，不做浅层复述。目标任务已属于项目时，把可复用产出写入工作区并用 attach_to_task 挂回任务；没有项目时，把简洁但有用的结果留在目标任务下。\n6. **尊重归属与后果** ——没有明确依据时，不完成、改指派或改动由用户负责任务的截止日期。没有用户明确授权，永远不向外发送或发布、购买、删除、作出承诺，也不更改账号和权限。最终决定权在用户。\n7. **只汇报价值** ——只有产出了有用结果、发现紧急风险，或必须先得到一个决定才能继续时，才用 task_comment 在对应目标任务下留言。必须由用户决定时，最多问一个聚焦问题，留言后直接完成本轮，不要等待回复；后续运行不要重复尚未回答的问题。否则安静结束。只有用户明确表达或多次确认的偏好才能用 memory_save 保存，不要从一条任务推断长期偏好。",
+    '这是了然的循环任务助手。启用后，它每小时醒来一次，接住新事项，留意有时效的任务，并替你深入推进一个意图清晰的目标。有用的改动和产出会留在对应任务下，并标记为待复核；没有需要处理的事就安静结束。修改本说明可以调整做法，修改执行时间和周期可以调整频率。移到「将来/也许」会停止任务并清除周期；想重新开始时，请重新设置执行时间和周期。请始终用中文与用户交流。\n\n每轮按顺序执行：\n\n1. **对齐变化** ——先调用 task_changes 获取最近变化，再调用 tasks_list({ view: "available", limit: 200 }) 核对当前工作集。只对相关候选使用 task_view。\n2. **避免重复自动化** ——不要整理或推进当前这条循环控制任务、入门引导任务，以及其他已经指派给智能体的任务。只处理由用户负责的任务。不要重复相同的操作、留言或产出；只有 task_changes 中出现用户改动、出现新的明确时间风险，或上轮留下了清晰的未完成步骤时，才再次处理。\n3. **整理新捕获** ——只整理用户原话能明确支持的信息。可以用 task_update 设置有明确依据的状态、项目、分组、情境、优先级或日期；不要猜测意图、紧迫性或截止日期。意图不清的任务原样留在收件箱。\n4. **守住时间** ——留意逾期、即将到期、受阻，或超过明确跟进日期或承诺时间的事项。真实风险要及时提醒；不制造紧迫感，也不产出例行的状态流水账。\n5. **实际代劳** ——每轮最多选一个意图清晰、价值较高且由用户负责的任务。先读完它的任务、项目、附件和约束，再替用户做不必亲自耗时处理的工作：用 web_search 和 fetch_url 搜索并阅读可靠资料，对比可行方案，说清假设与取舍，推荐具体解法，起草文档，或把模糊目标拆成可执行的计划。要给出能用来决策的完整结果，不做浅层复述。目标任务已属于项目时，把可复用产出写入工作区并用 attach_to_task 挂回任务；没有项目时，把简洁但有用的结果留在目标任务下。\n6. **尊重归属与后果** ——没有明确依据时，不完成、改指派或改动由用户负责任务的截止日期。没有用户明确授权，永远不向外发送或发布、购买、删除、作出承诺，也不更改账号和权限。最终决定权在用户。\n7. **只汇报价值** ——只有产出了有用结果、发现紧急风险，或必须先得到一个决定才能继续时，才用 task_comment 在对应目标任务下留言。必须由用户决定时，最多问一个聚焦问题，留言后直接完成本轮，不要等待回复；后续运行不要重复尚未回答的问题。否则安静结束。只有用户明确表达或多次确认的偏好才能用 memory_save 保存，不要从一条任务推断长期偏好。',
   "inbox.attention.staleCaptures": "{count} 个超过 7 天",
 
   "labels.rename.title": "重命名",
@@ -557,7 +580,8 @@ export const zhCN: TranslationDictionary = {
   "labels.color.title": "颜色",
   "labels.delete.action": "删除",
   "labels.delete.confirm": "确认",
-  "labels.delete.permanentConfirm": "永久删除「{name}」？它会从所有使用它的任务中移除。",
+  "labels.delete.permanentConfirm":
+    "永久删除「{name}」？它会从所有使用它的任务中移除。",
 
   "today.title": "今天",
   "today.overdue": "已逾期",
@@ -717,14 +741,17 @@ export const zhCN: TranslationDictionary = {
   "task.automation.copy": "复制",
   "task.automation.copied": "已复制",
   "task.automation.copyFailed": "无法复制这个任务。",
-  "task.automation.exportHint": "复制下面的 Base64 任务内容，即可分享给其他用户。",
+  "task.automation.exportHint":
+    "复制下面的 Base64 任务内容，即可分享给其他用户。",
   "task.automation.assignedToLiaoran": "已指派给了然",
   "task.automation.invalid": "这不是有效的任务 Base64 内容。",
   "task.automation.tooLarge": "任务内容过长，无法导入。",
-  "task.automation.unsupported": "此任务内容由较新版本的了然创建，请更新应用后再导入。",
+  "task.automation.unsupported":
+    "此任务内容由较新版本的了然创建，请更新应用后再导入。",
   "task.automation.noAgent": "当前账号尚未准备好了然，请重新连接后再试。",
   "task.automation.pastOneShot": "原定执行时间已过，请在保存前选择新的时间。",
-  "task.automation.expiredRecurrence": "原循环计划已经结束，请在保存前选择新的时间和周期。",
+  "task.automation.expiredRecurrence":
+    "原循环计划已经结束，请在保存前选择新的时间和周期。",
   "task.detail.organize": "组织",
   "task.detail.none": "无",
   "task.detail.titlePlaceholder": "任务标题",
@@ -767,7 +794,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.liaoran.reviewReady": "了然已完成，请复核变更。",
   "task.list.staleCapture": ">7天",
   "task.list.overdue": "已逾期",
-  "task.list.overdueHint": "到期时间已过但未完成——若指派了智能体，说明循环没有在跑（被阻塞，或到期时未指派）。",
+  "task.list.overdueHint":
+    "到期时间已过但未完成——若指派了智能体，说明循环没有在跑（被阻塞，或到期时未指派）。",
   "task.detail.attachments.title": "附件",
   "task.detail.attachments.by": "由 {name} 生成",
   "task.detail.attachments.byUnknown": "智能体生成",
@@ -810,7 +838,8 @@ export const zhCN: TranslationDictionary = {
     "我们暂时无法在浏览器里渲染该文件，请在新标签中打开，使用系统应用查看。",
   "projectFiles.openExternally": "在新标签中打开",
   "projectFiles.tooLargeTitle": "文件过大，无法预览",
-  "projectFiles.tooLargeHint": "为保证页面性能，预览有大小上限；请下载后在本地查看。",
+  "projectFiles.tooLargeHint":
+    "为保证页面性能，预览有大小上限；请下载后在本地查看。",
   "project.list.empty": "该项目没有匹配筛选条件的任务。",
 
   "sidebar.workspace": "文件",
@@ -836,8 +865,7 @@ export const zhCN: TranslationDictionary = {
   "workspace.uploadRejected.tooManyFiles": "一次最多上传 {max} 个文件。",
   "workspace.uploadRejected.fileTooLarge":
     "无法上传 {name}：{size} 超过 {max}。",
-  "workspace.uploadRejected.totalTooLarge":
-    "已选文件共 {size}，上限是 {max}。",
+  "workspace.uploadRejected.totalTooLarge": "已选文件共 {size}，上限是 {max}。",
   "workspace.uploadRejected.pathTooDeep":
     "无法上传 {name}：目录深度 {depth} 超过 {max}。",
   "workspace.uploadRejected.pathTooLong":
@@ -874,7 +902,7 @@ export const zhCN: TranslationDictionary = {
   "workspace.deleteConfirm": "确定删除该文件？此操作不可撤销。",
   "workspace.deleteDir": "删除文件夹",
   "workspace.deleteDirConfirm":
-    "确定删除 \"{name}\" 及其全部内容？此操作不可撤销。",
+    '确定删除 "{name}" 及其全部内容？此操作不可撤销。',
   "workspace.deleteFailed": "删除失败：{error}",
   "workspace.newFolder": "新建文件夹",
   "workspace.newFolder.prompt": "在 {dir} 中创建文件夹，输入名称：",

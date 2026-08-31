@@ -4,9 +4,6 @@ import {
   type AgentDisplayCandidate,
 } from "./display-name.ts";
 
-
-
-
 export const TIMELINE_VISIBLE_TAIL = 10;
 
 export type ActivityTimelineEventKind = "started" | "completed" | "failed";
@@ -96,7 +93,6 @@ export function buildActivityTimeline<
   }
   return items.sort((a, b) => a.ts - b.ts);
 }
-
 
 export function lastFinishedRun<R extends ActivityRunRow>(
   runs: readonly R[],

@@ -1,4 +1,3 @@
-
 export function toIsoOrNull(
   value: Date | string | null | undefined,
 ): string | null {

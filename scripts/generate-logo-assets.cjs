@@ -14,9 +14,7 @@ const { spawnSync } = require("node:child_process");
 const rootDir = resolve(__dirname, "..");
 const sourceLogo = resolve(rootDir, "logo.svg");
 
-const svgCopies = [
-  resolve(rootDir, "apps/web/public/logo.svg"),
-];
+const svgCopies = [resolve(rootDir, "apps/web/public/logo.svg")];
 
 const CANVAS_SIZE = 1024;
 const ADAPTIVE_ICON_SCALE = 0.625;
@@ -154,7 +152,13 @@ async function generatePngAssets() {
     if (sharp) {
       await renderWithSharp(sharp, target, scale, background, size);
     } else {
-      const result = renderWithCommand(command, target, scale, background, size);
+      const result = renderWithCommand(
+        command,
+        target,
+        scale,
+        background,
+        size,
+      );
       if (result.status !== 0) {
         const stderr = result.stderr?.toString().trim();
         throw new Error(

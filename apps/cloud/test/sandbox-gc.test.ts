@@ -66,10 +66,17 @@ describe("sweepUserSandboxes (lazy GC)", () => {
     // The sweep throttles per user (10 min) — a second same-user call
     // would no-op, so use a fresh user for the second scenario.
     const other = await provisionTestUser("Sandbox GC 2");
-    await touchSandbox(other.db, { sandboxKey: key("broken"), projectId: "broken" });
+    await touchSandbox(other.db, {
+      sandboxKey: key("broken"),
+      projectId: "broken",
+    });
     await other.db
       .update(sandboxes)
-      .set({ lastUsedAt: new Date(Date.now() - SANDBOX_IDLE_TTL_MS - 60_000).toISOString() })
+      .set({
+        lastUsedAt: new Date(
+          Date.now() - SANDBOX_IDLE_TTL_MS - 60_000,
+        ).toISOString(),
+      })
       .where(eq(sandboxes.sandboxKey, key("broken")));
     await sweepUserSandboxes(gcEnv(), other.db, other.userId);
     // destroySandbox is best-effort by contract — a dead container

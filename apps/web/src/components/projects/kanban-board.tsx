@@ -12,13 +12,7 @@ import {
 } from "@dnd-kit/react";
 import { arrayMove, move } from "@dnd-kit/helpers";
 import { Plus } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DND_PROVIDER_PLUGINS } from "./dnd";
@@ -27,10 +21,7 @@ import { useUpdateTask } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
-import {
-  taskOrderPatch,
-  taskOrderValue,
-} from "@/lib/task-order";
+import { taskOrderPatch, taskOrderValue } from "@/lib/task-order";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import {
   hasTaskSort,
@@ -49,10 +40,7 @@ function columnIdForSection(sectionId: string | null): string {
   return sectionId ? `col:${sectionId}` : UNSORTED_COLUMN_ID;
 }
 
-type KanbanTaskOrderFields = Pick<
-  Task,
-  "id" | "createdAt" | "orderNums"
->;
+type KanbanTaskOrderFields = Pick<Task, "id" | "createdAt" | "orderNums">;
 
 function timeValue(value: Date | string | null | undefined): number {
   if (!value) return Number.NEGATIVE_INFINITY;
@@ -69,9 +57,6 @@ function sortKanbanTasksByBaseline<T extends KanbanTaskOrderFields>(
       a.id.localeCompare(b.id),
   );
 }
-
-
-
 
 function scopedOrderKeyById<T extends KanbanTaskOrderFields>(
   tasks: readonly T[],
@@ -137,9 +122,6 @@ export interface KanbanBoardProps {
   projectId: string;
   tasks: Task[];
 
-
-
-
   includeArchivedSections?: boolean;
   sortKeys?: TaskSortKey[];
 }
@@ -162,15 +144,12 @@ export function KanbanBoard({
   const unsortedExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  const unsortedExitStartTimerRef = useRef<
-    ReturnType<typeof setTimeout> | null
-  >(null);
+  const unsortedExitStartTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const previousRawUnsortedColumnVisibleRef = useRef(false);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
-
-
-
 
   const [taskPreview, setTaskPreview] = useState<Task[] | null>(null);
   const [sectionPreview, setSectionPreview] = useState<Section[] | null>(null);
@@ -188,8 +167,7 @@ export function KanbanBoard({
     dragOriginRef.current.sectionId === null;
   const rawShouldShowUnsortedColumn =
     hasUnsortedTasks || keepUnsortedColumnDuringDrag;
-  const [retainedUnsortedColumn, setRetainedUnsortedColumn] =
-    useState(false);
+  const [retainedUnsortedColumn, setRetainedUnsortedColumn] = useState(false);
   const [exitingUnsortedColumn, setExitingUnsortedColumn] = useState(false);
 
   const clearUnsortedExitTimer = useCallback(() => {
@@ -221,8 +199,7 @@ export function KanbanBoard({
 
   useEffect(() => {
     const wasVisible = previousRawUnsortedColumnVisibleRef.current;
-    previousRawUnsortedColumnVisibleRef.current =
-      rawShouldShowUnsortedColumn;
+    previousRawUnsortedColumnVisibleRef.current = rawShouldShowUnsortedColumn;
 
     if (rawShouldShowUnsortedColumn) {
       clearUnsortedExitTimer();
@@ -232,15 +209,9 @@ export function KanbanBoard({
     }
 
     if (wasVisible) startUnsortedExit();
-  }, [
-    clearUnsortedExitTimer,
-    rawShouldShowUnsortedColumn,
-    startUnsortedExit,
-  ]);
+  }, [clearUnsortedExitTimer, rawShouldShowUnsortedColumn, startUnsortedExit]);
 
   const columns = useMemo<KanbanColumnData[]>(() => {
-
-
     const sortedSections = effectiveSections;
     const sortSettledTasks = taskPreview === null;
     const tasksBySection = new Map<string | null, Task[]>();
@@ -266,14 +237,12 @@ export function KanbanBoard({
             title: t("kanban.unsorted"),
             section: null,
             tasks: visibleUnsortedTasks,
-            isExiting:
-              exitingUnsortedColumn && !rawShouldShowUnsortedColumn,
+            isExiting: exitingUnsortedColumn && !rawShouldShowUnsortedColumn,
             taskOrderScope: unsortedOrderScope,
-            createTaskOrderNum:
-              orderNumAfterLastKanbanTask(
-                orderedUnsortedTasks,
-                unsortedOrderScope,
-              ),
+            createTaskOrderNum: orderNumAfterLastKanbanTask(
+              orderedUnsortedTasks,
+              unsortedOrderScope,
+            ),
           },
         ]
       : [];
@@ -297,8 +266,10 @@ export function KanbanBoard({
           section,
           tasks: visibleTasks,
           taskOrderScope: sectionOrderScope,
-          createTaskOrderNum:
-            orderNumAfterLastKanbanTask(orderedTasks, sectionOrderScope),
+          createTaskOrderNum: orderNumAfterLastKanbanTask(
+            orderedTasks,
+            sectionOrderScope,
+          ),
         };
       }),
     ];
@@ -350,14 +321,9 @@ export function KanbanBoard({
     const { source, target } = event.operation;
     if (!source || !target) return;
     const sd = source.data as
-      | { type: string; task?: Task; section?: Section | null }
-      | undefined;
+      { type: string; task?: Task; section?: Section | null } | undefined;
     const td = target.data as
-      | { type: string; section?: Section | null }
-      | undefined;
-
-
-
+      { type: string; section?: Section | null } | undefined;
 
     if (sd?.type === "section" && sd.section) {
       if (td?.type !== "section" || !td.section) return;
@@ -369,9 +335,6 @@ export function KanbanBoard({
       setSectionPreview(arrayMove(base, sourceIdx, targetIdx));
       return;
     }
-
-
-
 
     if (sd?.type !== "task" || !sd.task) return;
     const sourceTaskId = sd.task.id;
@@ -416,7 +379,6 @@ export function KanbanBoard({
     setHoveredColumnId(null);
 
     if (event.canceled || !origin) {
-
       setTaskPreview(null);
       setSectionPreview(null);
       return;
@@ -442,17 +404,12 @@ export function KanbanBoard({
         setTaskPreview(null);
         return;
       }
-      const keyById = scopedOrderKeyById(
-        colTasks,
-        orderScope,
-        origin.taskId,
-      );
+      const keyById = scopedOrderKeyById(colTasks, orderScope, origin.taskId);
       const beforeTask = colTasks[newIndex - 1];
       const afterTask = colTasks[newIndex + 1];
-      const before = beforeTask ? keyById.get(beforeTask.id) ?? null : null;
-      const after = afterTask ? keyById.get(afterTask.id) ?? null : null;
+      const before = beforeTask ? (keyById.get(beforeTask.id) ?? null) : null;
+      const after = afterTask ? (keyById.get(afterTask.id) ?? null) : null;
       const newOrderNum = getPositionBetween(before, after);
-
 
       const settle = () => setTaskPreview(null);
       updateTask.mutate(

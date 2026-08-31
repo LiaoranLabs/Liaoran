@@ -5,7 +5,9 @@ import type {
   LocalSqliteAdapter,
 } from "./types.ts";
 
-function sqliteParams(params: LocalSqlParam[] = []): (string | number | null)[] {
+function sqliteParams(
+  params: LocalSqlParam[] = [],
+): (string | number | null)[] {
   return params.map((param) =>
     typeof param === "boolean" ? (param ? 1 : 0) : param,
   );
@@ -42,10 +44,6 @@ export function createNodeSqliteTestAdapter(): LocalSqliteAdapter {
         throw error;
       }
     },
-    async close() {
-
-
-
-    },
+    async close() {},
   };
 }

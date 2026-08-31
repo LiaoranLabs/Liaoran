@@ -57,9 +57,7 @@ describe("Apple profile email recovery", () => {
     const second = await createApplePlaceholderEmail("new-apple-subject");
 
     expect(first).toEqual({ email: second, emailVerified: false });
-    expect(first.email).toMatch(
-      /^apple-[A-Za-z0-9_-]{43}@identity\.invalid$/,
-    );
+    expect(first.email).toMatch(/^apple-[A-Za-z0-9_-]{43}@identity\.invalid$/);
     expect(first.email).not.toContain("new-apple-subject");
     const line = String(logSpy.mock.calls.at(-1)?.[0]);
     expect(JSON.parse(line)).toMatchObject({

@@ -3,10 +3,6 @@ const MOBILE_ORIGIN = "https://m.liaoran.com";
 const MOBILE_USER_AGENT =
   /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
 
-
-
-
-
 const EXCLUDED_ROUTES = [
   "/agents",
   "/api",

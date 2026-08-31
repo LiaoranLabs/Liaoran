@@ -41,10 +41,13 @@ import {
 import { cn } from "@/lib/utils";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 import { useUiStore } from "@/stores/ui";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { InlineMarkdown } from "./ui/inline-markdown";
 import { TaskStatusMenuItems } from "./task/status-menu";
-
 
 export type TaskItemSurface = "default" | "to-review";
 
@@ -91,19 +94,14 @@ export function TaskItem({
   const update = useUpdateTask();
   const del = useDeleteTask();
 
-
-
   const setPatch = useTaskOverridesStore((s) => s.setPatch);
   const setDeleted = useTaskOverridesStore((s) => s.setDeleted);
   const clearOverride = useTaskOverridesStore((s) => s.clear);
-
 
   const ownOverride = useTaskOverridesStore((s) => s.overrides.get(task.id));
   const effectiveTask = ownOverride?.patch
     ? ({ ...task, ...ownOverride.patch } as Task)
     : task;
-
-
 
   const optimisticPatch = (patch: Partial<Task>) => {
     setPatch(task.id, patch);
@@ -113,7 +111,6 @@ export function TaskItem({
       { onSuccess: settle, onError: settle },
     );
   };
-
 
   task = effectiveTask;
   const rowRef = useRef<HTMLDivElement>(null);
@@ -140,10 +137,9 @@ export function TaskItem({
   const activeAgentRun = activeAgentTaskIds?.get(task.id) ?? null;
   const activeAgentTaskId = activeAgentRun?.id ?? null;
 
-
-
-
-  const agentPill = activeAgentRun ? listAgentRunPill(activeAgentRun.status) : null;
+  const agentPill = activeAgentRun
+    ? listAgentRunPill(activeAgentRun.status)
+    : null;
   const project = task.projectId
     ? projects.find((p) => p.id === task.projectId)
     : null;
@@ -159,15 +155,12 @@ export function TaskItem({
   const displayDate = task.dueDate ?? null;
   const dueLabel = formatDueDate(displayDate, { locale });
 
-
   const dueTone =
     isDone || isArchived ? "text-muted-foreground" : dueDateTone(displayDate);
   const recurrence = task.recurrence;
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
-
-
 
   const hasMetadataLine =
     !!dueLabel ||
@@ -202,9 +195,6 @@ export function TaskItem({
       tabIndex={0}
       onClick={() => openTaskDetail(task.id)}
       onKeyDown={(e) => {
-
-
-
         if (
           surface === "to-review" &&
           task.agentLastRunId &&
@@ -214,10 +204,7 @@ export function TaskItem({
           ackLiaoran.mutate(task.id);
           return;
         }
-        if (
-          surface === "to-review" &&
-          (e.key === "e" || e.key === "E")
-        ) {
+        if (surface === "to-review" && (e.key === "e" || e.key === "E")) {
           e.preventDefault();
           openTaskDetail(task.id);
           return;
@@ -284,7 +271,9 @@ export function TaskItem({
             <DropdownMenuContent align="start" className="w-44" onClick={stop}>
               <TaskStatusMenuItems
                 status={status}
-                onSelect={(nextStatus) => optimisticPatch({ status: nextStatus })}
+                onSelect={(nextStatus) =>
+                  optimisticPatch({ status: nextStatus })
+                }
               />
             </DropdownMenuContent>
           </DropdownMenu>
@@ -347,7 +336,9 @@ export function TaskItem({
             })}
             {priority && <PriorityChip value={priority} />}
             {energy && <EnergyChip value={energy} />}
-            {projectScopeLabel && <ProjectScopeChip label={projectScopeLabel} />}
+            {projectScopeLabel && (
+              <ProjectScopeChip label={projectScopeLabel} />
+            )}
             {assignee && (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <Bot className="size-3" />
@@ -411,7 +402,6 @@ export function TaskItem({
         onClick={(e) => {
           stop(e);
           if (isArchived) {
-
             setDeleted(task.id);
             const settle = () => clearOverride(task.id);
             del.mutate(task.id, { onSuccess: settle, onError: settle });

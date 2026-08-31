@@ -45,18 +45,14 @@ export interface WorkspaceFileShareStatus {
 
 export const workspaceFileShareKeyPrefix = ["workspace-file-share"] as const;
 
-export const workspaceFileShareKey = (path: string) => [
-  ...workspaceFileShareKeyPrefix,
-  path,
-] as const;
+export const workspaceFileShareKey = (path: string) =>
+  [...workspaceFileShareKeyPrefix, path] as const;
 
 export function useWorkspaceFiles(dir: string) {
   return useQuery({
     queryKey: ["workspace-files", dir],
     queryFn: () =>
-      api.get<ListResponse>(
-        `/workspace/files?dir=${encodeURIComponent(dir)}`,
-      ),
+      api.get<ListResponse>(`/workspace/files?dir=${encodeURIComponent(dir)}`),
   });
 }
 
@@ -74,13 +70,7 @@ export function useWorkspaceFile(path: string | null) {
 export function useDeleteWorkspaceFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      path,
-      recursive,
-    }: {
-      path: string;
-      recursive?: boolean;
-    }) =>
+    mutationFn: ({ path, recursive }: { path: string; recursive?: boolean }) =>
       api.delete<{ ok: true }>(
         `/workspace/file?path=${encodeURIComponent(path)}${
           recursive ? "&recursive=true" : ""
@@ -101,13 +91,10 @@ export function useShareWorkspaceFile() {
     mutationFn: (path: string) =>
       api.post<WorkspaceFileShareStatus>("/workspace/file/share", { path }),
     onSuccess: (data, path) => {
-      qc.setQueryData<WorkspaceFileShareStatus>(
-        workspaceFileShareKey(path),
-        {
-          path,
-          share: data.share,
-        },
-      );
+      qc.setQueryData<WorkspaceFileShareStatus>(workspaceFileShareKey(path), {
+        path,
+        share: data.share,
+      });
     },
   });
 }
@@ -136,13 +123,10 @@ export function useStopSharingWorkspaceFile() {
   return useMutation({
     mutationFn: (path: string) => revokeWorkspaceFileShare({ path }),
     onSuccess: (_data, path) => {
-      qc.setQueryData<WorkspaceFileShareStatus>(
-        workspaceFileShareKey(path),
-        {
-          path,
-          share: null,
-        },
-      );
+      qc.setQueryData<WorkspaceFileShareStatus>(workspaceFileShareKey(path), {
+        path,
+        share: null,
+      });
     },
   });
 }
@@ -170,8 +154,6 @@ export function useUploadWorkspaceFiles() {
       const written: Array<{ path: string; size: number }> = [];
       const skipped: Array<{ path: string; reason: "exists" }> = [];
       const base = dir.replace(/\/+$/, "");
-
-
 
       for (const file of files) {
         const target = `${base}/${file.relativePath.replace(/^\/+/, "")}`;

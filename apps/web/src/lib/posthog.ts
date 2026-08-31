@@ -3,10 +3,6 @@ import type { PostHog } from "posthog-js";
 const POSTHOG_KEY = "REDACTED_POSTHOG_PROJECT_TOKEN";
 const POSTHOG_HOST = "https://phevent.liaoran.com";
 
-
-
-
-
 function isPostHogDisabled() {
   if (typeof window === "undefined") return true;
   if (window.localStorage?.getItem("liaoran:posthog") === "1") return false;
@@ -16,7 +12,6 @@ function isPostHogDisabled() {
     host === "127.0.0.1" ||
     host === "::1" ||
     host.endsWith(".localhost") ||
-
     host === "host.docker.internal"
   );
 }
@@ -56,7 +51,10 @@ export function initPostHog() {
   window.setTimeout(start, 0);
 }
 
-export async function identifyPostHogUser(userId: string, properties: { name?: string | null }) {
+export async function identifyPostHogUser(
+  userId: string,
+  properties: { name?: string | null },
+) {
   const posthog = await loadPostHog();
   posthog?.identify(userId, properties);
 }

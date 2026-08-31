@@ -9,24 +9,14 @@ const aiEntry = fileURLToPath(
   new URL("./node_modules/ai/dist/index.mjs", import.meta.url),
 );
 
-
-
-
-
 const controlMigrations = await readD1Migrations("./migrations/control");
 
 export default defineConfig({
   plugins: [
     cloudflareTest({
-
-
-
-
       main: "./src/test-worker.ts",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-
-
         bindings: {
           IS_DEV: "1",
           TEST_MIGRATIONS: controlMigrations,
@@ -35,13 +25,7 @@ export default defineConfig({
         },
       },
 
-
       isolatedStorage: true,
-
-
-
-
-
 
       remoteBindings: false,
     }),
@@ -51,10 +35,6 @@ export default defineConfig({
     setupFiles: ["test/setup.ts"],
   },
   resolve: {
-
-
-
-
     alias: { ai: aiEntry },
   },
 });

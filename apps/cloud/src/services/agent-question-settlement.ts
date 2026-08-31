@@ -39,11 +39,7 @@ interface SettleTaskRunQuestionInput {
   broadcast: (event: Record<string, unknown>) => Promise<void>;
 }
 
-export type TaskRunQuestionSettlement =
-  | "none"
-  | "parked"
-  | "no-longer-running";
-
+export type TaskRunQuestionSettlement = "none" | "parked" | "no-longer-running";
 
 function matchesPostedComment(
   row: {
@@ -83,7 +79,11 @@ export async function resolvePersistedTaskComments(
   );
   const rowsById = new Map(rows.map((row) => [row.id, row]));
   return uniqueComments.filter((comment) =>
-    matchesPostedComment(rowsById.get(comment.commentId) ?? null, comment, input),
+    matchesPostedComment(
+      rowsById.get(comment.commentId) ?? null,
+      comment,
+      input,
+    ),
   );
 }
 
@@ -91,7 +91,6 @@ function normalizedQuestion(text: string): string | null {
   const trimmed = text.trim();
   return trimmed.endsWith("?") || trimmed.endsWith("？") ? trimmed : null;
 }
-
 
 function resolveTaskRunQuestion(input: {
   sourceTaskId: string;
@@ -112,7 +111,6 @@ function resolveTaskRunQuestion(input: {
 
   return null;
 }
-
 
 export async function ensureTaskQuestionComment(
   db: UserDb,
@@ -143,7 +141,6 @@ export async function ensureTaskQuestionComment(
     throw error;
   }
 }
-
 
 export async function settleTaskRunQuestion(
   db: UserDb,

@@ -1,7 +1,3 @@
-
-
-
-
 import type { Project, Section, Task, TaskPriority } from "@liaoran/shared";
 import {
   Calendar,
@@ -71,7 +67,6 @@ function pillStyle(tone: string | undefined, bg: string | undefined) {
   return undefined;
 }
 
-
 export function MetaChip({
   icon: Icon,
   label,
@@ -81,10 +76,7 @@ export function MetaChip({
   onClear,
 }: ChipVisualProps & { onClear?: () => void }) {
   return (
-    <span
-      className={pillClassName(placeholder)}
-      style={pillStyle(tone, bg)}
-    >
+    <span className={pillClassName(placeholder)} style={pillStyle(tone, bg)}>
       <Icon className="size-4" style={tone ? { color: tone } : undefined} />
       <span>{label}</span>
       {onClear && (
@@ -102,14 +94,12 @@ export function MetaChip({
 }
 
 interface ChipPopoverProps extends ChipVisualProps {
-
   onClear?: () => void;
 
   content: React.ReactNode | ((close: () => void) => React.ReactNode);
 
   contentClassName?: string;
 }
-
 
 function ChipPopover({
   icon: Icon,
@@ -135,10 +125,7 @@ function ChipPopover({
             />
           }
         >
-          <Icon
-            className="size-4"
-            style={tone ? { color: tone } : undefined}
-          />
+          <Icon className="size-4" style={tone ? { color: tone } : undefined} />
           <span>{label}</span>
         </PopoverTrigger>
         {onClear && (
@@ -159,7 +146,9 @@ function ChipPopover({
         align="start"
         className={cn("w-64 p-2", contentClassName)}
       >
-        {typeof content === "function" ? content(() => setOpen(false)) : content}
+        {typeof content === "function"
+          ? content(() => setOpen(false))
+          : content}
       </PopoverContent>
     </Popover>
   );
@@ -216,8 +205,6 @@ export function MetaChipStrip({
   extraChips,
 }: MetaChipStripProps) {
   const { t, locale } = useI18n();
-
-
 
   const { data: projectSections = [] } = useSections(projectId);
   const sortedProjects = useMemo(
@@ -340,9 +327,7 @@ export function MetaChipStrip({
         <ChipPopover
           icon={priorityChip?.Icon ?? Flag}
           label={
-            priorityChip
-              ? t(priorityChip.labelKey)
-              : t("task.detail.priority")
+            priorityChip ? t(priorityChip.labelKey) : t("task.detail.priority")
           }
           tone={priorityChip?.color}
           placeholder={priority == null}
@@ -368,9 +353,7 @@ export function MetaChipStrip({
 
         <ChipPopover
           icon={energyChip?.Icon ?? Zap}
-          label={
-            energyChip ? t(energyChip.labelKey) : t("task.detail.energy")
-          }
+          label={energyChip ? t(energyChip.labelKey) : t("task.detail.energy")}
           tone={energyChip?.color}
           placeholder={energyLevel == null}
           onClear={energyLevel ? () => onEnergyChange(null) : undefined}
@@ -414,7 +397,6 @@ export function MetaChipStrip({
     </div>
   );
 }
-
 
 function PickerRowButton({
   icon: Icon,
@@ -477,7 +459,6 @@ function ProjectPickerList({
   onSelect: (projectId: string | null, sectionId: string | null) => void;
 }) {
   const { t } = useI18n();
-
 
   const { data: sections = [] } = useAllSections();
   const [query, setQuery] = useState("");

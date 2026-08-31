@@ -31,8 +31,6 @@ let refreshAccessTokenPromise: Promise<boolean> | null = null;
 let authWriteGeneration = 0;
 let refreshBlockedBySignOut = false;
 
-
-
 export function invalidateAccessTokenRefresh(): void {
   authWriteGeneration += 1;
   refreshAccessTokenPromise = null;
@@ -108,8 +106,6 @@ export function refreshAccessToken(signal?: AbortSignal): Promise<boolean> {
 export async function signOutSession(): Promise<void> {
   const requestPause = pauseApiRequests();
 
-
-
   cancelAuthTransitions();
   refreshBlockedBySignOut = true;
   try {
@@ -120,7 +116,6 @@ export async function signOutSession(): Promise<void> {
     }
     const sessionToken = await tokens.getSessionToken();
     await clearStoredAuthTokens();
-
 
     const requests = [
       requestPause

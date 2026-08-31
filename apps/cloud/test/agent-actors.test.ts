@@ -5,9 +5,7 @@ import { getUserDataManager } from "../src/lib/user-data-manager";
 import { getUserDb } from "../src/lib/user-db";
 import { provisionUser } from "../src/lib/provision";
 import { getAgent, listAgents } from "../src/services/agent";
-import {
-  getUserNameAndBotStatus,
-} from "../src/services/comment";
+import { getUserNameAndBotStatus } from "../src/services/comment";
 
 async function createProvisionedUserDb() {
   const userId = crypto.randomUUID();

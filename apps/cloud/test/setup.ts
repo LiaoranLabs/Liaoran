@@ -8,7 +8,5 @@ declare module "cloudflare:test" {
 }
 
 beforeAll(async () => {
-
-
   await applyD1Migrations(env.liaoran_control, env.TEST_MIGRATIONS);
 });

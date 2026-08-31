@@ -1,10 +1,6 @@
-
-
-
 export function projectDirFor(projectId: string): string {
   return `/projects/${projectId}`;
 }
-
 
 export function assertAbsolutePath(path: string, op: string): void {
   if (!path.startsWith("/")) {
@@ -14,11 +10,9 @@ export function assertAbsolutePath(path: string, op: string): void {
   }
 }
 
-
 export function withTrailingSlash(path: string): string {
   return path.endsWith("/") ? path : `${path}/`;
 }
-
 
 export function resolveProjectPath(
   projectWorkspacePath: string,

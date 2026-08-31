@@ -40,11 +40,9 @@ type DataTransferItemWithEntry = DataTransferItem & {
 
 type DropLike = {
   items?:
-    | Iterable<DataTransferItemWithEntry>
-    | ArrayLike<DataTransferItemWithEntry>;
+    Iterable<DataTransferItemWithEntry> | ArrayLike<DataTransferItemWithEntry>;
   files?: Iterable<File> | ArrayLike<File>;
 };
-
 
 export { workspaceUploadWirePath as workspaceUploadUrl } from "@liaoran/shared/files/workspace-upload";
 
@@ -133,9 +131,11 @@ async function readDirectoryEntries(
   const batches: FileSystemEntryLike[] = [];
 
   while (true) {
-    const batch = await new Promise<FileSystemEntryLike[]>((resolve, reject) => {
-      reader.readEntries(resolve, reject);
-    });
+    const batch = await new Promise<FileSystemEntryLike[]>(
+      (resolve, reject) => {
+        reader.readEntries(resolve, reject);
+      },
+    );
     if (batch.length === 0) break;
     batches.push(...batch);
   }

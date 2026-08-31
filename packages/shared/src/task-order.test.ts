@@ -36,13 +36,10 @@ describe("sortTasksByDueOrCreatedDesc", () => {
       task("same-due-newer", "2026-05-02T12:00:00Z", "2026-05-03T00:00:00Z"),
     ];
 
-    assert.deepEqual(sortTasksByDueOrCreatedDesc(rows).map((row) => row.id), [
-      "later-due",
-      "same-due-newer",
-      "soon-due",
-      "newer-no-due",
-      "old-no-due",
-    ]);
+    assert.deepEqual(
+      sortTasksByDueOrCreatedDesc(rows).map((row) => row.id),
+      ["later-due", "same-due-newer", "soon-due", "newer-no-due", "old-no-due"],
+    );
   });
 
   it("does not mutate the input array", () => {
@@ -53,7 +50,10 @@ describe("sortTasksByDueOrCreatedDesc", () => {
 
     sortTasksByDueOrCreatedDesc(rows);
 
-    assert.deepEqual(rows.map((row) => row.id), ["a", "b"]);
+    assert.deepEqual(
+      rows.map((row) => row.id),
+      ["a", "b"],
+    );
   });
 });
 
@@ -183,7 +183,10 @@ describe("sortTasksByManualOrder", () => {
 describe("todayBucketOrderScope", () => {
   it("reuses the calendar today-column scope for the today bucket", () => {
     const now = new Date(2026, 6, 6, 9, 0); // 2026-07-06 local
-    assert.equal(todayBucketOrderScope("today", now), "calendar:day:2026-07-06");
+    assert.equal(
+      todayBucketOrderScope("today", now),
+      "calendar:day:2026-07-06",
+    );
     assert.equal(
       todayBucketOrderScope("today", now),
       taskOrderScope.calendarDay("2026-07-06"),
@@ -206,7 +209,10 @@ describe("supersededOrderScopeKeys", () => {
 
   it("ignores multi-membership scopes and empty writes", () => {
     assert.deepEqual(
-      supersededOrderScopeKeys(["filters", "project:p1:list", "today"], ["filters"]),
+      supersededOrderScopeKeys(
+        ["filters", "project:p1:list", "today"],
+        ["filters"],
+      ),
       [],
     );
     assert.deepEqual(supersededOrderScopeKeys(["status:inbox"], []), []);
@@ -227,7 +233,10 @@ describe("supersededOrderScopeKeys", () => {
       taskOrderScope.projectKanban("p", "s2"),
       taskOrderScope.projectList("p2"),
     ];
-    assert.deepEqual(supersededOrderScopeKeys(present, written).sort(), [...present].sort());
+    assert.deepEqual(
+      supersededOrderScopeKeys(present, written).sort(),
+      [...present].sort(),
+    );
   });
 });
 
@@ -265,7 +274,10 @@ describe("taskOrderScope", () => {
 
   it("ignores the section axis without a single project", () => {
     assert.equal(taskOrderScopeForFilters([], ["s1"]), "filters");
-    assert.equal(taskOrderScopeForFilters(["p1"], ["s1", "s2"]), "project:p1:list");
+    assert.equal(
+      taskOrderScopeForFilters(["p1"], ["s1", "s2"]),
+      "project:p1:list",
+    );
   });
 });
 

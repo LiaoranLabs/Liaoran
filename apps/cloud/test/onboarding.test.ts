@@ -63,77 +63,77 @@ describe("onboarding task seeder", () => {
   it.each([
     { locale: "en" as const, reviewCopy: /review/i },
     { locale: "zh-CN" as const, reviewCopy: /复核/ },
-  ])("seeds a fresh $locale store with localized real tasks", async ({
-    locale,
-    reviewCopy,
-  }) => {
-    const db = await createFreshUserDb();
-    const startedAt = Date.now();
+  ])(
+    "seeds a fresh $locale store with localized real tasks",
+    async ({ locale, reviewCopy }) => {
+      const db = await createFreshUserDb();
+      const startedAt = Date.now();
 
-    await expect(seedOnboardingTasks(db, locale)).resolves.toEqual({
-      created: true,
-    });
+      await expect(seedOnboardingTasks(db, locale)).resolves.toEqual({
+        created: true,
+      });
 
-    const finishedAt = Date.now();
-    const tasks = await db.select().from(schema.tasks);
-    const [liaoran] = await listAgents(db, { persona: "liaoran" });
+      const finishedAt = Date.now();
+      const tasks = await db.select().from(schema.tasks);
+      const [liaoran] = await listAgents(db, { persona: "liaoran" });
 
-    expect(liaoran).toBeDefined();
-    expect(tasks).toHaveLength(2);
+      expect(liaoran).toBeDefined();
+      expect(tasks).toHaveLength(2);
 
-    const duty = tasks.find((task) => task.assigneeId === liaoran?.id);
-    const guide = tasks.find((task) => task.id !== duty?.id);
+      const duty = tasks.find((task) => task.assigneeId === liaoran?.id);
+      const guide = tasks.find((task) => task.id !== duty?.id);
 
-    expect(duty).toBeDefined();
-    expect(guide).toBeDefined();
-    expect(guide).toMatchObject({
-      status: "inbox",
-      kind: "user",
-      assigneeId: null,
-      dueDate: null,
-      recurrence: null,
-    });
-    expect(guide?.title.trim()).not.toBe("");
-    expect(guide?.description).toMatch(reviewCopy);
+      expect(duty).toBeDefined();
+      expect(guide).toBeDefined();
+      expect(guide).toMatchObject({
+        status: "inbox",
+        kind: "user",
+        assigneeId: null,
+        dueDate: null,
+        recurrence: null,
+      });
+      expect(guide?.title.trim()).not.toBe("");
+      expect(guide?.description).toMatch(reviewCopy);
 
-    const checklist = parseChecklist(guide?.checklist ?? null);
-    expect(checklist).toHaveLength(4);
-    expect(checklist).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          title: expect.stringContaining(duty?.title ?? "__missing__"),
-          isCompleted: false,
-        }),
-      ]),
-    );
-    expect(checklist.every((item) => item.id && item.title)).toBe(true);
-    expect(checklist.map((item) => item.title).join(" ")).not.toContain(
-      "{dutyTitle}",
-    );
+      const checklist = parseChecklist(guide?.checklist ?? null);
+      expect(checklist).toHaveLength(4);
+      expect(checklist).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            title: expect.stringContaining(duty?.title ?? "__missing__"),
+            isCompleted: false,
+          }),
+        ]),
+      );
+      expect(checklist.every((item) => item.id && item.title)).toBe(true);
+      expect(checklist.map((item) => item.title).join(" ")).not.toContain(
+        "{dutyTitle}",
+      );
 
-    expect(duty).toMatchObject({
-      status: "next",
-      kind: "user",
-      assigneeId: liaoran?.id,
-    });
-    expect(duty?.title.trim()).not.toBe("");
-    expect(duty?.description).toContain("task_changes");
-    expect(duty?.description).toContain(
-      `<!-- liaoran:response-language=${locale} -->`,
-    );
-    expect(duty?.description).toContain(
-      "<!-- liaoran:automation-mode=task-assistant -->",
-    );
-    expect(JSON.parse(duty?.recurrence ?? "null")).toEqual({
-      rule: "interval",
-      intervalMinutes: 60,
-      strategy: "fluid",
-    });
+      expect(duty).toMatchObject({
+        status: "next",
+        kind: "user",
+        assigneeId: liaoran?.id,
+      });
+      expect(duty?.title.trim()).not.toBe("");
+      expect(duty?.description).toContain("task_changes");
+      expect(duty?.description).toContain(
+        `<!-- liaoran:response-language=${locale} -->`,
+      );
+      expect(duty?.description).toContain(
+        "<!-- liaoran:automation-mode=task-assistant -->",
+      );
+      expect(JSON.parse(duty?.recurrence ?? "null")).toEqual({
+        rule: "interval",
+        intervalMinutes: 60,
+        strategy: "fluid",
+      });
 
-    const dueAt = new Date(duty?.dueDate ?? "invalid").getTime();
-    expect(dueAt).toBeGreaterThan(startedAt);
-    expect(dueAt).toBeLessThanOrEqual(finishedAt + 15 * 60 * 1000);
-  });
+      const dueAt = new Date(duty?.dueDate ?? "invalid").getTime();
+      expect(dueAt).toBeGreaterThan(startedAt);
+      expect(dueAt).toBeLessThanOrEqual(finishedAt + 15 * 60 * 1000);
+    },
+  );
 
   it("is idempotent and does not localize an already-seeded store again", async () => {
     const db = await createFreshUserDb();

@@ -70,7 +70,9 @@ describe("exec tool", () => {
       },
     });
     expect(
-      broadcasts.some((b) => (b as { type: string }).type === "sandbox.exec.done"),
+      broadcasts.some(
+        (b) => (b as { type: string }).type === "sandbox.exec.done",
+      ),
     ).toBe(true);
   });
 
@@ -122,9 +124,9 @@ describe("exec tool", () => {
         ok: true,
         data: { kind: "sandbox", exitCode: null, stdout: "started\n" },
       });
-      expect(
-        (result as { data?: { error?: string } }).data?.error,
-      ).toMatch(/timed out after 1s/);
+      expect((result as { data?: { error?: string } }).data?.error).toMatch(
+        /timed out after 1s/,
+      );
     } finally {
       vi.useRealTimers();
     }

@@ -1,5 +1,3 @@
-
-
 import { eq } from "drizzle-orm";
 import type { CanonicalEntityChange } from "@liaoran/shared";
 import type {
@@ -12,7 +10,6 @@ import { runAgentSyncCursorOp, type UserDb } from "../lib/user-db";
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
-
 
 export function projectTaskChange(
   change: CanonicalEntityChange,
@@ -88,7 +85,6 @@ export async function readTaskChangesForAgent(
   };
 }
 
-
 export async function countHumanTaskChangesSinceCursor(
   db: UserDb,
   agentId: string,
@@ -99,7 +95,6 @@ export async function countHumanTaskChangesSinceCursor(
   });
   return result.kind === "count" ? result.count : null;
 }
-
 
 export async function commitAgentSyncCursor(
   db: UserDb,

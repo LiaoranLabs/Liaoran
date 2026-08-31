@@ -8,7 +8,9 @@ import {
 } from "./task-filters";
 
 // Full canonical state with no axis active (statuses: [] = all).
-function filterState(overrides: Partial<TaskFilterState> = {}): TaskFilterState {
+function filterState(
+  overrides: Partial<TaskFilterState> = {},
+): TaskFilterState {
   return { ...DEFAULT_TASK_FILTER_STATE, statuses: [], ...overrides };
 }
 
@@ -173,16 +175,15 @@ describe("applyFilters", () => {
     ];
     // No user status filter → both included.
     expect(
-      applyFilters(tasks, { projectId: "p1" }, {}, now).map((t) => t.id).sort(),
+      applyFilters(tasks, { projectId: "p1" }, {}, now)
+        .map((t) => t.id)
+        .sort(),
     ).toEqual(["a", "b"]);
     // User excludes done.
     expect(
-      applyFilters(
-        tasks,
-        { projectId: "p1" },
-        { statuses: ["next"] },
-        now,
-      ).map((t) => t.id),
+      applyFilters(tasks, { projectId: "p1" }, { statuses: ["next"] }, now).map(
+        (t) => t.id,
+      ),
     ).toEqual(["b"]);
   });
 
@@ -206,13 +207,25 @@ describe("applyFilters", () => {
       makeTask({
         id: "a",
         labels: [
-          { name: "work", kind: "label", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+          {
+            name: "work",
+            kind: "label",
+            color: null,
+            createdAt: labelEpoch,
+            updatedAt: labelEpoch,
+          },
         ],
       }),
       makeTask({
         id: "b",
         labels: [
-          { name: "home", kind: "label", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+          {
+            name: "home",
+            kind: "label",
+            color: null,
+            createdAt: labelEpoch,
+            updatedAt: labelEpoch,
+          },
         ],
       }),
     ];
@@ -226,13 +239,25 @@ describe("applyFilters", () => {
       makeTask({
         id: "a",
         labels: [
-          { name: "@home", kind: "context", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+          {
+            name: "@home",
+            kind: "context",
+            color: null,
+            createdAt: labelEpoch,
+            updatedAt: labelEpoch,
+          },
         ],
       }),
       makeTask({
         id: "b",
         labels: [
-          { name: "@office", kind: "context", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+          {
+            name: "@office",
+            kind: "context",
+            color: null,
+            createdAt: labelEpoch,
+            updatedAt: labelEpoch,
+          },
         ],
       }),
     ];
@@ -247,28 +272,41 @@ describe("applyFilters", () => {
       makeTask({
         id: "label",
         labels: [
-          { name: "foobar", kind: "label", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+          {
+            name: "foobar",
+            kind: "label",
+            color: null,
+            createdAt: labelEpoch,
+            updatedAt: labelEpoch,
+          },
         ],
       }),
       makeTask({
         id: "ctx",
         labels: [
-          { name: "@foobar", kind: "context", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+          {
+            name: "@foobar",
+            kind: "context",
+            color: null,
+            createdAt: labelEpoch,
+            updatedAt: labelEpoch,
+          },
         ],
       }),
       makeTask({ id: "proj", projectId: "p1", title: "unrelated" }),
       makeTask({ id: "section", sectionId: "s1", title: "unrelated" }),
       makeTask({ id: "none", title: "unrelated" }),
     ];
-    const projectsById = new Map([["p1", { id: "p1", name: "FooBar Project" }]]);
-    const sectionsById = new Map([["s1", { id: "s1", title: "FooBar Section" }]]);
-    const out = applyFilters(
-      tasks,
-      {},
-      { search: "foo" },
-      now,
-      { projectsById, sectionsById },
-    );
+    const projectsById = new Map([
+      ["p1", { id: "p1", name: "FooBar Project" }],
+    ]);
+    const sectionsById = new Map([
+      ["s1", { id: "s1", title: "FooBar Section" }],
+    ]);
+    const out = applyFilters(tasks, {}, { search: "foo" }, now, {
+      projectsById,
+      sectionsById,
+    });
     expect(out.map((t) => t.id).sort()).toEqual([
       "ctx",
       "label",
@@ -338,9 +376,21 @@ describe("groupOverdueVsToday", () => {
 
   it("buckets terminal tasks due today but keeps terminal overdue tasks out of overdue", () => {
     const tasks = [
-      makeTask({ id: "doneOverdue", status: "done", dueDate: new Date(2026, 4, 2, 10) }),
-      makeTask({ id: "doneToday", status: "done", dueDate: new Date(2026, 4, 3, 10) }),
-      makeTask({ id: "archived", status: "archived", dueDate: new Date(2026, 4, 3, 10) }),
+      makeTask({
+        id: "doneOverdue",
+        status: "done",
+        dueDate: new Date(2026, 4, 2, 10),
+      }),
+      makeTask({
+        id: "doneToday",
+        status: "done",
+        dueDate: new Date(2026, 4, 3, 10),
+      }),
+      makeTask({
+        id: "archived",
+        status: "archived",
+        dueDate: new Date(2026, 4, 3, 10),
+      }),
     ];
     const { overdue, today } = groupOverdueVsToday(tasks, now);
     expect(overdue).toHaveLength(0);

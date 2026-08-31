@@ -1,5 +1,3 @@
-
-
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
@@ -9,13 +7,6 @@ export async function ackAgentReview(
   db: Db,
   taskId: string,
 ): Promise<typeof schema.tasks.$inferSelect | null> {
-
-
-
-
-
-
-
   const [existing] = await db
     .select()
     .from(schema.tasks)

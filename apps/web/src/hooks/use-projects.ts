@@ -9,7 +9,6 @@ import {
 import { localFirstClient } from "@/lib/local-first";
 import { useLocalMutation } from "@/lib/local-mutation";
 
-
 export { useProjects, useProject } from "@liaoran/shared/hooks/use-projects";
 
 interface CreateProjectData {
@@ -19,8 +18,6 @@ interface CreateProjectData {
 }
 
 type CreatedProject = Project & { pmAgentId: string | null };
-
-
 
 export const useCreateProject = () =>
   useLocalMutation<CreateProjectData, CreatedProject>({

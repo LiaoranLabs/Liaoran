@@ -2,7 +2,6 @@ export const MEMORY_ROOT = "/.liaoran/memory";
 export const MEMORY_INDEX_FILENAME = "MEMORY.md";
 export const DEFAULT_MAX_ACTIVE_MEMORY_REFERENCES = 80;
 
-
 export const GENERAL_MEMORY_SCOPE = {
   projectId: "__general__",
   projectName: "general",
@@ -12,8 +11,6 @@ const DEFAULT_MEMORY_KIND = "fact";
 const MAX_MEMORY_BODY_CHARS = 8000;
 const MAX_MEMORY_REFERENCE_CAP = 500;
 const MARKDOWN_MIME = "text/markdown; charset=utf-8";
-
-
 
 export const MEMORY_KINDS = [
   "preference",
@@ -121,7 +118,10 @@ export function memoryProjectDir(projectName: string): string {
   return `${MEMORY_ROOT}/projects/${sanitizePathSegment(projectName)}`;
 }
 
-export function memoryReferencePath(projectName: string, topic: string): string {
+export function memoryReferencePath(
+  projectName: string,
+  topic: string,
+): string {
   return `${memoryProjectDir(projectName)}/${memoryFilename(topic)}`;
 }
 
@@ -411,12 +411,11 @@ async function writeProjectMemoryIndex(
   params: { projectId: string; projectName: string },
 ): Promise<void> {
   await ensureMemoryDirectory(workspace, params.projectName);
-  const memories = (await listProjectMemoryFiles(workspace, params))
-    .sort(
-      (a, b) =>
-        timeValue(b.updatedAt) - timeValue(a.updatedAt) ||
-        a.title.localeCompare(b.title),
-    );
+  const memories = (await listProjectMemoryFiles(workspace, params)).sort(
+    (a, b) =>
+      timeValue(b.updatedAt) - timeValue(a.updatedAt) ||
+      a.title.localeCompare(b.title),
+  );
   const lines = ["# Memory References", ""];
   if (memories.length === 0) {
     lines.push("(no active memory references)");
@@ -459,10 +458,7 @@ export async function saveMemoryReference(
   const existing = await readMemoryFile(workspace, path);
   const title = params.title?.trim() || existing?.title || topic;
   const createdAt = existing?.createdAt ?? nowIso;
-  const body = buildMemoryBody(
-    { ...params, content, now },
-    existing?.content,
-  );
+  const body = buildMemoryBody({ ...params, content, now }, existing?.content);
   const markdown = buildMemoryMarkdown({
     ...params,
     content,
@@ -503,7 +499,6 @@ export async function saveMemoryReference(
 
 const CJK_RE = /[぀-ヿ㐀-鿿豈-﫿]/;
 
-
 function queryTerms(query: string): string[] {
   const terms = new Set<string>();
   for (const raw of query.toLowerCase().split(/\s+/)) {
@@ -538,7 +533,6 @@ function scoreMemory(memory: MemoryFile, terms: string[]): number {
   }
   return score;
 }
-
 
 export async function recallMemories(
   workspace: MemoryWorkspace,
@@ -618,7 +612,6 @@ export async function buildMemoryContext(
 
   const budget = params.budgetChars ?? 3500;
   const lines = ["## Project Memory", ""];
-
 
   let used = lines.join("\n").length;
   for (const memory of memories) {

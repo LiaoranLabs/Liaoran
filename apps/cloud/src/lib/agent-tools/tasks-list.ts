@@ -1,4 +1,3 @@
-
 import { sortTasksByKeys } from "@liaoran/shared";
 import {
   toolOk,
@@ -13,11 +12,7 @@ import type { ToolDeps } from "./types";
 const Parameters = Type.Object({
   view: Type.Optional(
     Type.Union(
-      [
-        Type.Literal("available"),
-        Type.Literal("all"),
-        Type.Literal("inbox"),
-      ],
+      [Type.Literal("available"), Type.Literal("all"), Type.Literal("inbox")],
       {
         description:
           "Broad list preset when status is omitted. 'available' lists every non-done, non-archived task; 'all' includes done and archived; 'inbox' is sugar for status='inbox' (the triage queue). Default: 'available'.",
@@ -75,8 +70,6 @@ export function createTasksListTool(deps: ToolDeps) {
     execute: async (args) => {
       const limit = Math.min(args.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
 
-
-
       const effectiveStatus =
         args.status ?? (args.view === "inbox" ? "inbox" : undefined);
       const view = effectiveStatus
@@ -96,9 +89,6 @@ export function createTasksListTool(deps: ToolDeps) {
                 task.status !== "done" && task.status !== "archived",
             )
           : rows;
-
-
-
 
       const shown = sortTasksByKeys(visibleRows, ["updated", "created"]).slice(
         0,

@@ -6,8 +6,6 @@ import {
 } from "@liaoran/shared";
 import { coerceTaskDate } from "./task-dates";
 
-
-
 export { addDays, startOfDay };
 
 export interface DaySection {

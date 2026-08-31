@@ -30,7 +30,6 @@ import { useAgents } from "@/hooks/use-agents";
 
 export { useTasks, useTask };
 
-
 function refreshTaskCaches(qc: QueryClient, ...extras: QueryKey[]) {
   void refreshLocalData(localFirstClient);
   qc.invalidateQueries({ queryKey: ["tasks-query"] });
@@ -69,7 +68,9 @@ export interface TaskQueryResult {
   };
 }
 
-function facet(values: Array<string | null | undefined>): TaskQueryFacetValue[] {
+function facet(
+  values: Array<string | null | undefined>,
+): TaskQueryFacetValue[] {
   const counts = new Map<string, number>();
   for (const value of values) {
     if (!value) continue;
@@ -80,13 +81,19 @@ function facet(values: Array<string | null | undefined>): TaskQueryFacetValue[] 
     .map(([value, count]) => ({ value, count }));
 }
 
-function buildTaskFacets(tasks: Task[]): NonNullable<TaskQueryResult["facets"]> {
+function buildTaskFacets(
+  tasks: Task[],
+): NonNullable<TaskQueryResult["facets"]> {
   return {
     statuses: facet(tasks.map((task) => task.status)),
     priorities: facet(tasks.map((task) => task.priority)),
     projects: [],
     labels: facet(
-      tasks.flatMap((task) => (task.labels ?? []).filter((label) => label.kind === "label").map((label) => label.name)),
+      tasks.flatMap((task) =>
+        (task.labels ?? [])
+          .filter((label) => label.kind === "label")
+          .map((label) => label.name),
+      ),
     ).map(({ value, count }) => ({ name: value, color: null, count })),
     contexts: facet(
       tasks.flatMap((task) => contextNamesFromLabels(task.labels)),
@@ -95,9 +102,16 @@ function buildTaskFacets(tasks: Task[]): NonNullable<TaskQueryResult["facets"]> 
   };
 }
 
-export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolean }) {
+export function useTaskQuery(
+  input: TaskQueryInput,
+  options?: { enabled?: boolean },
+) {
   const enabled = options?.enabled ?? true;
-  const { data: tasks = [], isLoading, isError } = useTasks({
+  const {
+    data: tasks = [],
+    isLoading,
+    isError,
+  } = useTasks({
     kind: input.kind ?? "user",
     includeArchived: input.includeArchived,
   });
@@ -141,7 +155,6 @@ export const useCaptureTask = () =>
     errorToast: "Couldn't capture task.",
   });
 
-
 export interface CreateTaskBody {
   title: string;
   status?: TaskStatus;
@@ -183,7 +196,6 @@ export const useCreateTask = () =>
     errorToast: "Couldn't create task.",
   });
 
-
 export const useUpdateTask = () =>
   useLocalMutation<{ taskId: string } & Partial<Task>, Task>({
     run: async ({ taskId, ...patch }) => {
@@ -197,10 +209,6 @@ export interface DeleteTaskResult {
   action: "archived" | "deleted";
   task?: Task;
 }
-
-
-
-
 
 export function useUploadTaskAttachments() {
   const qc = useQueryClient();

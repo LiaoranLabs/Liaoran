@@ -149,7 +149,9 @@ describe("latest-state entity sync", () => {
       },
     ]);
     expect(created.status).toBe(200);
-    expect(EntityPushResponseSchema.parse(await created.json()).head).toBeGreaterThan(0);
+    expect(
+      EntityPushResponseSchema.parse(await created.json()).head,
+    ).toBeGreaterThan(0);
 
     const firstPull = await fetch(
       `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
@@ -217,7 +219,9 @@ describe("latest-state entity sync", () => {
     const projectId = crypto.randomUUID();
     const baseline = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(baseline).toMatchObject({ mode: "diff", head: 0, changes: [] });
@@ -277,7 +281,9 @@ describe("latest-state entity sync", () => {
 
     const pulled = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(pulled.mode).toBe("diff");
@@ -328,7 +334,9 @@ describe("latest-state entity sync", () => {
 
     const pulled = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(pulled.mode).toBe("diff");
@@ -351,7 +359,9 @@ describe("latest-state entity sync", () => {
 
     const pulled = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(pulled.mode).toBe("diff");
@@ -387,7 +397,9 @@ describe("latest-state entity sync", () => {
 
     const future = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=1&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=1&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(future).toEqual({
@@ -408,7 +420,9 @@ describe("latest-state entity sync", () => {
 
     const recovered = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(recovered.mode).toBe("diff");
@@ -434,7 +448,9 @@ describe("latest-state entity sync", () => {
 
     const oldPage = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(oldPage.mode).toBe("diff");
@@ -461,7 +477,9 @@ describe("latest-state entity sync", () => {
     // head the old replica persisted.
     const replacementPage = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(replacementPage.mode).toBe("diff");
@@ -632,9 +650,7 @@ describe("latest-state entity sync", () => {
           pullEntityChanges({ storage: state.storage, since: 0 }),
         ).rejects.toMatchObject({
           name: "EntityStateTooLargeError",
-          message: expect.stringMatching(
-            /projects.*maximum is 1500000 bytes/,
-          ),
+          message: expect.stringMatching(/projects.*maximum is 1500000 bytes/),
         });
       }
     });
@@ -667,7 +683,9 @@ describe("latest-state entity sync", () => {
 
     const firstPage = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(firstPage.mode).toBe("diff");
@@ -746,7 +764,9 @@ describe("latest-state entity sync", () => {
 
     const page = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(page.mode).toBe("diff");
@@ -806,7 +826,9 @@ describe("latest-state entity sync", () => {
 
     const firstPage = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(firstPage.mode).toBe("diff");
@@ -878,27 +900,25 @@ describe("latest-state entity sync", () => {
         entity: "tasks",
         row: taskRow(taskId, { title: "One atomic footprint" }),
       },
-      ...labelNames.map(
-        (name): CanonicalEntityChange => ({
-          op: "put",
-          entity: "labels",
-          row: labelRow(name),
-        }),
-      ),
-      ...labelNames.map(
-        (name): CanonicalEntityChange => ({
-          op: "put",
-          entity: "task_labels",
-          row: taskLabelRow(taskId, name),
-        }),
-      ),
+      ...labelNames.map((name): CanonicalEntityChange => ({
+        op: "put",
+        entity: "labels",
+        row: labelRow(name),
+      })),
+      ...labelNames.map((name): CanonicalEntityChange => ({
+        op: "put",
+        entity: "task_labels",
+        row: taskLabelRow(taskId, name),
+      })),
     ];
     const response = await push(changes);
     expect(response.status).toBe(200);
 
     const pulled = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(pulled.mode).toBe("diff");
@@ -915,7 +935,9 @@ describe("latest-state entity sync", () => {
     const taskId = crypto.randomUUID();
     const initial = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(initial).toMatchObject({ mode: "diff", head: 0, changes: [] });
@@ -935,12 +957,15 @@ describe("latest-state entity sync", () => {
       },
     ]);
     expect(
-      (await stub.query("SELECT COUNT(DISTINCT recorded_at) FROM sync_ops")).rows,
+      (await stub.query("SELECT COUNT(DISTINCT recorded_at) FROM sync_ops"))
+        .rows,
     ).toEqual([[1]]);
 
     const firstPage = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(firstPage.mode).toBe("diff");
@@ -965,10 +990,7 @@ describe("latest-state entity sync", () => {
         op: "put",
         entity: "task_labels",
       });
-      if (
-        item.change.op !== "put" ||
-        item.change.entity !== "task_labels"
-      ) {
+      if (item.change.op !== "put" || item.change.entity !== "task_labels") {
         throw new Error("expected task_labels Put");
       }
       return [item.change.row.taskId, item.change.row.labelName];
@@ -996,7 +1018,9 @@ describe("latest-state entity sync", () => {
 
     const pulled = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(pulled.mode).toBe("diff");
@@ -1043,15 +1067,16 @@ describe("latest-state entity sync", () => {
     await entityBatch([
       {
         entity: "projects",
-        statement:
-          "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id",
+        statement: "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id",
         values: [projectId, "Server writer"],
       },
     ]);
 
     const first = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(first.mode).toBe("diff");
@@ -1073,7 +1098,9 @@ describe("latest-state entity sync", () => {
     ]);
     const second = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(second.mode).toBe("diff");
@@ -1097,7 +1124,9 @@ describe("latest-state entity sync", () => {
     ]);
     const softDeleted = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(softDeleted.mode).toBe("diff");
@@ -1146,11 +1175,8 @@ describe("latest-state entity sync", () => {
       ).rows,
     ).toEqual([[null]]);
     expect(
-      (
-        await stub.query(
-          "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops",
-        )
-      ).rows,
+      (await stub.query("SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops"))
+        .rows,
     ).toEqual([[1, created.head]]);
   });
 
@@ -1161,7 +1187,9 @@ describe("latest-state entity sync", () => {
     const description = "\\".repeat(750_000);
     const initial = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(initial).toMatchObject({ mode: "diff", head: 0, changes: [] });
@@ -1187,18 +1215,15 @@ describe("latest-state entity sync", () => {
 
     expect(
       (
-        await stub.query(
-          "SELECT COUNT(*) FROM projects WHERE id IN (?, ?)",
-          [smallProjectId, oversizedProjectId],
-        )
+        await stub.query("SELECT COUNT(*) FROM projects WHERE id IN (?, ?)", [
+          smallProjectId,
+          oversizedProjectId,
+        ])
       ).rows,
     ).toEqual([[0]]);
     expect(
-      (
-        await stub.query(
-          "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops",
-        )
-      ).rows,
+      (await stub.query("SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops"))
+        .rows,
     ).toEqual([[0, 0]]);
   });
 
@@ -1207,7 +1232,9 @@ describe("latest-state entity sync", () => {
     const projectId = crypto.randomUUID();
     const initial = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(initial).toMatchObject({ mode: "diff", head: 0, changes: [] });
@@ -1257,7 +1284,9 @@ describe("latest-state entity sync", () => {
 
     const pulled = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(pulled.mode).toBe("diff");
@@ -1279,7 +1308,9 @@ describe("latest-state entity sync", () => {
     ]);
     const baseline = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(baseline.mode).toBe("diff");
@@ -1316,7 +1347,9 @@ describe("latest-state entity sync", () => {
     ]);
     const baseline = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
 
@@ -1326,10 +1359,7 @@ describe("latest-state entity sync", () => {
         statement:
           "UPDATE task_labels SET label_name = ? WHERE task_id = ? AND label_name = ? RETURNING task_id, label_name",
         values: ["after", taskId, "before"],
-        previousKeyFromReturned: [
-          { column: "task_id" },
-          { value: "before" },
-        ],
+        previousKeyFromReturned: [{ column: "task_id" }, { value: "before" }],
       },
     ]);
     const pulled = EntityPullResponseSchema.parse(
@@ -1415,7 +1445,9 @@ describe("latest-state entity sync", () => {
     expect(selected.rows).toEqual([[0]]);
     const pulled = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     expect(pulled).toMatchObject({ mode: "diff", head: 0, changes: [] });
@@ -1439,8 +1471,7 @@ describe("latest-state entity sync", () => {
         instance.entityBatch([
           {
             entity: "projects",
-            statement:
-              'UPDATE "projects" SET name = "returning" WHERE id = ?',
+            statement: 'UPDATE "projects" SET name = "returning" WHERE id = ?',
             values: [projectId],
           },
         ]),
@@ -1466,7 +1497,9 @@ describe("latest-state entity sync", () => {
     );
     const baseline = EntityPullResponseSchema.parse(
       await (
-        await fetch(`/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`)
+        await fetch(
+          `/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        )
       ).json(),
     );
     const batchIds = ids.slice(0, 3);
@@ -1509,12 +1542,18 @@ describe("tombstone GC", () => {
     const keepId = crypto.randomUUID();
     const goneId = crypto.randomUUID();
     await fixture.push([
-      { op: "put", entity: "projects", row: projectRow(keepId, { name: "Keep" }) },
-      { op: "put", entity: "projects", row: projectRow(goneId, { name: "Gone" }) },
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(keepId, { name: "Keep" }),
+      },
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(goneId, { name: "Gone" }),
+      },
     ]);
-    await fixture.push([
-      { op: "delete", entity: "projects", key: [goneId] },
-    ]);
+    await fixture.push([{ op: "delete", entity: "projects", key: [goneId] }]);
     return { keepId, goneId };
   }
 
@@ -1531,17 +1570,27 @@ describe("tombstone GC", () => {
       },
     ]);
 
-    const result = await runInDurableObject(fixture.stub, async (_instance, state) => {
-      const before = { head: 0, pruned: null as null | ReturnType<typeof pruneEntityTombstones> };
-      before.pruned = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
-      return {
-        pruned: before.pruned,
-        prunedThrough: readTombstonesPrunedThrough(state.storage.sql),
-        keys: [...state.storage.sql.exec<{ sync_key: string }>(
-          "SELECT sync_key FROM sync_ops ORDER BY seq",
-        )].map((row) => row.sync_key),
-      };
-    });
+    const result = await runInDurableObject(
+      fixture.stub,
+      async (_instance, state) => {
+        const before = {
+          head: 0,
+          pruned: null as null | ReturnType<typeof pruneEntityTombstones>,
+        };
+        before.pruned = pruneEntityTombstones(state.storage.sql, {
+          now: FUTURE,
+        });
+        return {
+          pruned: before.pruned,
+          prunedThrough: readTombstonesPrunedThrough(state.storage.sql),
+          keys: [
+            ...state.storage.sql.exec<{ sync_key: string }>(
+              "SELECT sync_key FROM sync_ops ORDER BY seq",
+            ),
+          ].map((row) => row.sync_key),
+        };
+      },
+    );
 
     // The delete tombstone is gone; the live put row survives untouched.
     expect(result.pruned.pruned).toBe(1);
@@ -1567,20 +1616,29 @@ describe("tombstone GC", () => {
     const fixture = userDataFixture();
     await seedPutAndDelete(fixture);
 
-    const result = await runInDurableObject(fixture.stub, async (_instance, state) => {
-      // Within the horizon: nothing is old enough.
-      const fresh = pruneEntityTombstones(state.storage.sql, { now: new Date(NOW) });
-      // Head-row guard: even far in the future, a tombstone sitting at
-      // MAX(seq) stays so the head never regresses.
-      const headRow = [...state.storage.sql.exec<{ seq: number; payload_json: string }>(
-        "SELECT seq, payload_json FROM sync_ops ORDER BY seq DESC LIMIT 1",
-      )][0];
-      const later = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
-      const headAfter = [...state.storage.sql.exec<{ seq: number }>(
-        "SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_ops",
-      )][0];
-      return { fresh, headRow, later, headAfter };
-    });
+    const result = await runInDurableObject(
+      fixture.stub,
+      async (_instance, state) => {
+        // Within the horizon: nothing is old enough.
+        const fresh = pruneEntityTombstones(state.storage.sql, {
+          now: new Date(NOW),
+        });
+        // Head-row guard: even far in the future, a tombstone sitting at
+        // MAX(seq) stays so the head never regresses.
+        const headRow = [
+          ...state.storage.sql.exec<{ seq: number; payload_json: string }>(
+            "SELECT seq, payload_json FROM sync_ops ORDER BY seq DESC LIMIT 1",
+          ),
+        ][0];
+        const later = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
+        const headAfter = [
+          ...state.storage.sql.exec<{ seq: number }>(
+            "SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_ops",
+          ),
+        ][0];
+        return { fresh, headRow, later, headAfter };
+      },
+    );
 
     expect(result.fresh.pruned).toBe(0);
     // The delete op IS the newest row here — the guard must keep it.
@@ -1596,16 +1654,24 @@ describe("tombstone GC", () => {
     // never touches the head row.
     const afterId = crypto.randomUUID();
     await fixture.push([
-      { op: "put", entity: "projects", row: projectRow(afterId, { name: "After" }) },
+      {
+        op: "put",
+        entity: "projects",
+        row: projectRow(afterId, { name: "After" }),
+      },
     ]);
 
     const { prunedThrough, head } = await runInDurableObject(
       fixture.stub,
       async (_instance, state) => {
-        const pruned = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
-        const headRow = [...state.storage.sql.exec<{ head: number }>(
-          "SELECT COALESCE(MAX(seq), 0) AS head FROM sync_ops",
-        )][0];
+        const pruned = pruneEntityTombstones(state.storage.sql, {
+          now: FUTURE,
+        });
+        const headRow = [
+          ...state.storage.sql.exec<{ head: number }>(
+            "SELECT COALESCE(MAX(seq), 0) AS head FROM sync_ops",
+          ),
+        ][0];
         return { prunedThrough: pruned.prunedThrough, head: headRow.head };
       },
     );

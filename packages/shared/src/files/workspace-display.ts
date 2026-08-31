@@ -1,5 +1,3 @@
-
-
 export const WORKSPACE_PROJECTS_DIR = "/projects";
 
 export function projectNameById(
@@ -7,7 +5,6 @@ export function projectNameById(
 ): Map<string, string> {
   return new Map(projects.map((p) => [p.id, p.name]));
 }
-
 
 export function workspaceEntryDisplayName(
   dir: string,
@@ -20,7 +17,6 @@ export function workspaceEntryDisplayName(
   return entry.name;
 }
 
-
 export function workspaceSegmentLabel(
   segments: readonly string[],
   idx: number,
@@ -32,7 +28,6 @@ export function workspaceSegmentLabel(
   }
   return seg;
 }
-
 
 export function workspaceDisplayPath(
   path: string,

@@ -1,4 +1,3 @@
-
 export async function purgeR2Prefix(
   bucket: R2Bucket,
   prefix: string,

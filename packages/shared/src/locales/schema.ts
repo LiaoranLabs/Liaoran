@@ -415,7 +415,6 @@ export const messageKeys = [
   "agentTask.status.stopped",
   "mobile.status.open",
 
-
   "profile.title",
   "profile.description",
   "profile.name",
@@ -638,7 +637,6 @@ export const messageKeys = [
   "workspace.newFolder.prompt",
   "workspace.mkdirFailed",
   "workspace.moveFailed",
-
 
   "command.placeholder",
   "command.empty",

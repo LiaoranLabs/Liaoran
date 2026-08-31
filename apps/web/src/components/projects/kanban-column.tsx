@@ -3,7 +3,13 @@ import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Archive, ArchiveRestore, GripVertical, Pencil, Plus } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  GripVertical,
+  Pencil,
+  Plus,
+} from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -20,9 +26,6 @@ import { syncTaskLabels } from "@/lib/task-labels";
 import { cn } from "@/lib/utils";
 import { KanbanCard } from "./kanban-card";
 import { DROP_TARGET_HIGHLIGHT, SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
-
-
-
 
 export const KANBAN_COLUMN_TRANSITION_MS = 360;
 
@@ -60,8 +63,6 @@ export function KanbanColumn({
   const [titleDraft, setTitleDraft] = useState(column.title);
   const [renameError, setRenameError] = useState<string | null>(null);
 
-
-
   const { ref: setSortableRef, isDragging } = useSortable({
     id: `section-sortable:${column.id}`,
     index,
@@ -73,8 +74,6 @@ export function KanbanColumn({
     disabled: !column.section || renaming,
     plugins: SORTABLE_PLUGINS,
   });
-
-
 
   const { ref: setDroppableRef, isDropTarget } = useDroppable({
     id: column.id,
@@ -99,12 +98,6 @@ export function KanbanColumn({
       setAdding(false);
       return;
     }
-
-
-
-
-
-
 
     flushSync(() => {
       setDraft("");
@@ -141,9 +134,7 @@ export function KanbanColumn({
             : Promise.resolve(),
         ]);
       }
-    } catch {
-
-    }
+    } catch {}
   }
 
   function beginRename() {
@@ -170,7 +161,9 @@ export function KanbanColumn({
       setRenaming(false);
       setRenameError(null);
     } catch (err) {
-      setRenameError(err instanceof Error ? err.message : t("kanban.renameSectionFailed"));
+      setRenameError(
+        err instanceof Error ? err.message : t("kanban.renameSectionFailed"),
+      );
     }
   }
 
@@ -182,7 +175,12 @@ export function KanbanColumn({
 
   function handleArchiveSection() {
     if (!column.section) return;
-    if (!window.confirm(t("kanban.archiveSectionConfirm").replace("{title}", column.title))) return;
+    if (
+      !window.confirm(
+        t("kanban.archiveSectionConfirm").replace("{title}", column.title),
+      )
+    )
+      return;
     archiveSection.mutate({ sectionId: column.section.id, projectId });
   }
 
@@ -202,7 +200,9 @@ export function KanbanColumn({
           ? "pointer-events-none w-0 scale-x-[0.02] opacity-70 motion-reduce:w-72 motion-reduce:scale-x-100"
           : "w-72 scale-x-100 opacity-100",
         isDragging && !column.isExiting && "shadow-lg",
-        (isDropTarget || highlighted) && !column.isExiting && DROP_TARGET_HIGHLIGHT,
+        (isDropTarget || highlighted) &&
+          !column.isExiting &&
+          DROP_TARGET_HIGHLIGHT,
       )}
     >
       <div className="group border-b border-border px-3 py-2">
@@ -229,7 +229,9 @@ export function KanbanColumn({
             />
             <div className="flex items-center justify-between gap-2">
               {renameError ? (
-                <p className="min-w-0 flex-1 truncate text-xs text-destructive">{renameError}</p>
+                <p className="min-w-0 flex-1 truncate text-xs text-destructive">
+                  {renameError}
+                </p>
               ) : (
                 <span className="flex-1" />
               )}
@@ -247,7 +249,9 @@ export function KanbanColumn({
                   size="sm"
                   disabled={!titleDraft.trim() || updateSection.isPending}
                 >
-                  {updateSection.isPending ? t("common.saving") : t("common.save")}
+                  {updateSection.isPending
+                    ? t("common.saving")
+                    : t("common.save")}
                 </Button>
               </div>
             </div>

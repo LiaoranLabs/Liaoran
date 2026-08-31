@@ -599,9 +599,7 @@ describe("billing usage periods", () => {
     const snapshot = await readControlUsageSnapshot(fixture.userId);
     expect(snapshot).toMatchObject({
       user_id: fixture.userId,
-      period_start: new Date(
-        body.entitlement.currentPeriodStart,
-      ).getTime(),
+      period_start: new Date(body.entitlement.currentPeriodStart).getTime(),
       period_end: new Date(body.entitlement.currentPeriodEnd).getTime(),
       plan: "free",
       ai_credits_used: 0.00152,

@@ -67,7 +67,7 @@ export function PriorityPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.5}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <UiIcon as={X} className="text-muted-foreground" size={22}  />
+          <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">
           {t("task.detail.priority")}
@@ -97,13 +97,13 @@ export function PriorityPickerSheet({
               <Text className="text-foreground text-base ml-3 flex-1">
                 {t(item.labelKey)}
               </Text>
-              {selected && <UiIcon as={Check} className="text-primary" size={18}  />}
+              {selected && (
+                <UiIcon as={Check} className="text-primary" size={18} />
+              )}
             </Pressable>
           );
         }}
-        ItemSeparatorComponent={() => (
-          <View className="h-px bg-border mx-4" />
-        )}
+        ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
       />
     </BottomSheet>
   );

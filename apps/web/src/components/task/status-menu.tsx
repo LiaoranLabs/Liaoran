@@ -20,13 +20,11 @@ const TASK_STATUS_MENU_OPTIONS: TaskStatus[] = [
   "archived",
 ];
 
-
-
-
-const TASK_STATUS_MENU_LABEL_KEYS: Partial<Record<TaskStatus, TranslationKey>> = {
-  done: "task.statusMenu.done",
-  archived: "task.statusMenu.archived",
-};
+const TASK_STATUS_MENU_LABEL_KEYS: Partial<Record<TaskStatus, TranslationKey>> =
+  {
+    done: "task.statusMenu.done",
+    archived: "task.statusMenu.archived",
+  };
 
 function StatusOptionIcon({ status }: { status: TaskStatus }) {
   const Icon = TASK_STATUS_ICON[status];

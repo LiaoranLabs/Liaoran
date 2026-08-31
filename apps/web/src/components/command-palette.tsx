@@ -109,14 +109,20 @@ function findTaskMatches(
   tasks: Task[],
   projectsById: Map<string, Project>,
 ): TaskItem[] {
-  return rankMatches(tasks, query, TASK_LIMIT, (task) => task.title, (task) => ({
-    type: "task",
-    id: task.id,
-    title: task.title,
-    projectName: task.projectId
-      ? projectsById.get(task.projectId)?.name
-      : undefined,
-  }));
+  return rankMatches(
+    tasks,
+    query,
+    TASK_LIMIT,
+    (task) => task.title,
+    (task) => ({
+      type: "task",
+      id: task.id,
+      title: task.title,
+      projectName: task.projectId
+        ? projectsById.get(task.projectId)?.name
+        : undefined,
+    }),
+  );
 }
 
 function findProjectMatches(query: string, projects: Project[]): ProjectItem[] {
@@ -250,7 +256,8 @@ function buildSections(
   ];
   const gotoFiltered = trimmedQuery
     ? gotoBase.filter(
-        (g) => score(g.label, trimmedQuery) >= 0 || score(g.to, trimmedQuery) >= 0,
+        (g) =>
+          score(g.label, trimmedQuery) >= 0 || score(g.to, trimmedQuery) >= 0,
       )
     : gotoBase;
   if (gotoFiltered.length > 0) {
@@ -307,7 +314,9 @@ function Row({
       onClick={onActivate}
       className={cn(
         "flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm",
-        active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/40",
+        active
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:bg-accent/40",
       )}
     >
       {icon}
@@ -390,7 +399,10 @@ export function CommandPalette() {
   let cursor = 0;
 
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? openCommand() : closeCommand())}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => (o ? openCommand() : closeCommand())}
+    >
       <DialogContent
         className="top-[20%] flex max-h-[60vh] w-full translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
         showCloseButton={false}

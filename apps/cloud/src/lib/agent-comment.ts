@@ -1,12 +1,8 @@
-
 import * as commentService from "../services/comment";
 import * as notificationService from "../services/notification";
 import * as taskService from "../services/task";
 import type { UserDb } from "./user-db";
 import { deriveStableEntityId } from "./stable-entity-id";
-
-
-
 
 function mentionsOwner(text: string, ownerUserId: string): boolean {
   if (!ownerUserId) return false;
@@ -58,10 +54,6 @@ export async function postAgentComment(
     | { id: string; createdAt: string | Date; updatedAt?: string | Date }
     | undefined;
   if (!comment?.id) return { ok: false, reason: "task-not-found" };
-
-
-
-
 
   if (params.agentTaskId) {
     const stamp = await taskService.stampTaskForAgentReview(
@@ -121,8 +113,6 @@ export async function postAgentComment(
       },
     });
   }
-
-
 
   await broadcast({ type: "notification.changed" });
 

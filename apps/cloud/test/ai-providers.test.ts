@@ -65,17 +65,18 @@ describe("server-enforced AI providers", () => {
       baseUrl: "https://server-provider.example/v1/",
       apiKey: "server-key",
     });
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          data: [
-            { id: "deepseek-chat" },
-            { id: "vendor/model-with-slash", name: "Vendor model" },
-            { id: "llama-3.3-local" },
-          ],
-        }),
-        { headers: { "content-type": "application/json" } },
-      ),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            data: [
+              { id: "deepseek-chat" },
+              { id: "vendor/model-with-slash", name: "Vendor model" },
+              { id: "llama-3.3-local" },
+            ],
+          }),
+          { headers: { "content-type": "application/json" } },
+        ),
     );
     vi.stubGlobal("fetch", fetchMock);
 

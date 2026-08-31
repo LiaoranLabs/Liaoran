@@ -37,9 +37,6 @@ async function readPushBody(request: Request): Promise<Uint8Array> {
   return body;
 }
 
-
-
-
 async function proxyToUserData(
   c: Context<{ Bindings: RouteEnv }>,
   build: (userId: string) => Request | Promise<Request>,
@@ -55,13 +52,14 @@ async function proxyToUserData(
     return stub.fetch(await build(user.id));
   } catch (error) {
     if (error instanceof SyncPushTooLargeError) {
-      return c.json({ error: "sync push body exceeds the encoded size limit" }, 413);
+      return c.json(
+        { error: "sync push body exceeds the encoded size limit" },
+        413,
+      );
     }
     throw error;
   }
 }
-
-
 
 function forwardParam(c: Context, target: URL, name: string): URL {
   const value = new URL(c.req.url).searchParams.get(name);
@@ -84,7 +82,11 @@ syncRouter.post("/push", (c) =>
 
 syncRouter.get("/pull", (c) =>
   proxyToUserData(c, (userId) => {
-    const target = forwardParam(c, new URL("http://user-data/sync/pull"), "since");
+    const target = forwardParam(
+      c,
+      new URL("http://user-data/sync/pull"),
+      "since",
+    );
     forwardParam(c, target, "schemaVersion");
     return new Request(target, {
       method: "GET",

@@ -128,17 +128,6 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     hideSearchRow();
   }, [hideSearchRow]);
 
-
-
-
-
-
-
-
-
-
-
-
   const lastContentHeightRef = useRef(0);
   const handleContentSizeChange = useCallback(
     (_width: number, height: number) => {
@@ -152,15 +141,6 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     },
     [forceHide, hideSearchRow],
   );
-
-
-
-
-
-
-
-
-
 
   useFocusEffect(
     useCallback(() => {
@@ -182,21 +162,6 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     (event: LayoutChangeEvent) => {
       const nextHeight = event.nativeEvent.layout.height;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       if (nextHeight > maxViewportHeightRef.current) {
         maxViewportHeightRef.current = nextHeight;
         setViewportHeight(nextHeight);
@@ -211,9 +176,6 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
       searchActive || viewportHeight <= 0
         ? undefined
         : {
-
-
-
             minHeight: viewportHeight + FILTERABLE_LIST_SEARCH_ROW_HEIGHT,
           },
     [searchActive, viewportHeight],

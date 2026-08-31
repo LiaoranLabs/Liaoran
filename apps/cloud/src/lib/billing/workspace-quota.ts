@@ -1,7 +1,4 @@
-import type {
-  BillingLimitCode,
-  BillingPlanQuota,
-} from "@liaoran/shared";
+import type { BillingLimitCode, BillingPlanQuota } from "@liaoran/shared";
 
 import { BillingConfigError } from "./config";
 import {
@@ -97,10 +94,7 @@ function normalizeQuotaInput(
       "incomingBytes",
     ),
     oldBytes: assertNonNegativeSafeInteger(input.oldBytes, "oldBytes"),
-    totalBytes: assertNonNegativeSafeInteger(
-      input.totalBytes,
-      "totalBytes",
-    ),
+    totalBytes: assertNonNegativeSafeInteger(input.totalBytes, "totalBytes"),
     workspaceBytesLimit: assertNonNegativeSafeInteger(
       input.workspaceBytesLimit,
       "workspaceBytesLimit",
@@ -206,10 +200,7 @@ export async function assertCanWriteWorkspaceFile(
       input.oldBytesOverride == null
         ? readExistingFileBytes(input.workspace, input.path)
         : Promise.resolve(
-            assertNonNegativeSafeInteger(
-              input.oldBytesOverride,
-              "oldBytes",
-            ),
+            assertNonNegativeSafeInteger(input.oldBytesOverride, "oldBytes"),
           );
     [oldBytes, totalBytes] = await Promise.all([
       oldBytesPromise,
@@ -386,20 +377,14 @@ export async function measureWorkspaceCopyQuota(
   let overwrittenBytes = 0;
 
   if (sourceStat.type === "file") {
-    sourceBytes = assertNonNegativeSafeInteger(
-      sourceStat.size,
-      "sourceBytes",
-    );
+    sourceBytes = assertNonNegativeSafeInteger(sourceStat.size, "sourceBytes");
     maxIncomingFileBytes = sourceBytes;
     overwrittenBytes = await overwrittenFileBytes(
       input.workspace,
       destinationPath,
     );
   } else if (sourceStat.type === "directory") {
-    const source = await measureDirectoryFileBytes(
-      input.workspace,
-      sourcePath,
-    );
+    const source = await measureDirectoryFileBytes(input.workspace, sourcePath);
     sourceBytes = source.totalBytes;
     maxIncomingFileBytes = source.maxFileBytes;
     const sourceFiles = await collectDirectoryFilePaths(

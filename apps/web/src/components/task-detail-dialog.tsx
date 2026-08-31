@@ -66,11 +66,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
   RUN_INDICATOR_TONE_CLASSES,
@@ -82,11 +78,7 @@ import {
 } from "@/components/composer-suggestions";
 import { useWorkspaceSkills } from "@/hooks/use-workspace-skills";
 import { Button } from "@/components/ui/button";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   useAgentTasks,
   useAgents,
@@ -111,16 +103,10 @@ import {
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { CreatableMetaSelect } from "@/components/task/creatable-meta-select";
-import {
-  DateField,
-  MetaSelect,
-} from "@/components/task/meta-field";
+import { DateField, MetaSelect } from "@/components/task/meta-field";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
-import {
-  formatApiError,
-  showQuotaAwareErrorToast,
-} from "@/lib/billing-errors";
+import { formatApiError, showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { isImeComposing } from "@/lib/keyboard";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
@@ -151,8 +137,7 @@ function formatCommentTimestamp(value: string): string {
 const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
   inbox:
     "border-status-inbox-border bg-gradient-to-r from-status-inbox-header-from via-status-inbox-header-via to-background",
-  next:
-    "border-status-next-border bg-gradient-to-r from-status-next-header-from via-status-next-header-via to-background",
+  next: "border-status-next-border bg-gradient-to-r from-status-next-header-from via-status-next-header-via to-background",
   in_progress:
     "border-status-in-progress-border bg-gradient-to-r from-status-in-progress-header-from via-status-in-progress-header-via to-background",
   waiting:
@@ -163,8 +148,7 @@ const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
     "border-status-someday-border bg-gradient-to-r from-status-someday-header-from via-status-someday-header-via to-background",
   reference:
     "border-status-inbox-border bg-gradient-to-r from-status-inbox-header-from via-status-inbox-header-via to-background",
-  done:
-    "border-status-done-border bg-gradient-to-r from-status-done-header-from via-status-done-header-via to-background",
+  done: "border-status-done-border bg-gradient-to-r from-status-done-header-from via-status-done-header-via to-background",
   archived:
     "border-status-archived-border bg-gradient-to-r from-status-archived-header-from via-status-archived-header-via to-background",
 };
@@ -185,14 +169,10 @@ export function TaskDetailDialog() {
   const taskDetailId = useUiStore((s) => s.taskDetailId);
   const closeTaskDetail = useUiStore((s) => s.closeTaskDetail);
 
-
   const [retainedTaskDetailId, setRetainedTaskDetailId] = useState<
     string | null
   >(null);
   const renderedTaskDetailId = taskDetailId ?? retainedTaskDetailId;
-
-
-
 
   const taskDetailIdRef = useRef(taskDetailId);
   useEffect(() => {
@@ -241,7 +221,6 @@ function TaskDetailBody({
   const ackTaskId = task && isAwaitingReviewTask(task) ? task.id : null;
   useAutoAckTaskOnMount(ackTaskId);
 
-
   const [openDueSignal, setOpenDueSignal] = useState(0);
 
   if (isLoading || !task) {
@@ -253,9 +232,6 @@ function TaskDetailBody({
   }
 
   function patch(body: Partial<Task>) {
-
-
-
     update.mutate({ taskId: task.id, ...body });
   }
 
@@ -331,7 +307,11 @@ function TaskDetailBody({
         <aside className="min-h-0 overflow-y-auto border-t border-border bg-background/50 px-5 py-5 lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0 xl:w-96">
           <div className="flex flex-col gap-5">
             <SidebarSection title={t("task.detail.organize")}>
-              <TaskMetaGrid task={task} patch={patch} openDueSignal={openDueSignal} />
+              <TaskMetaGrid
+                task={task}
+                patch={patch}
+                openDueSignal={openDueSignal}
+              />
             </SidebarSection>
             <SidebarSection title={t("task.detail.contexts")}>
               <TaskLabelsEditor
@@ -471,7 +451,6 @@ function TaskDescriptionField({
     const trimmed = value.trim();
     const next = trimmed.length > 0 ? trimmed : null;
 
-
     if (next !== (task.description ?? null)) onSave(next);
     setEditing(false);
   }
@@ -496,15 +475,12 @@ function TaskDescriptionField({
         )}
       </SectionHeader>
       {editing ? (
-
-
         <Textarea
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
-
               e.preventDefault();
               e.stopPropagation();
               setValue(task.description ?? "");
@@ -516,9 +492,6 @@ function TaskDescriptionField({
           autoFocus
         />
       ) : hasDescription ? (
-
-
-
         <div className="min-h-12 rounded-lg border border-border bg-background/70 p-4 text-sm leading-6">
           {descriptionLooksLikeMarkdown ? (
             <MarkdownViewer
@@ -540,8 +513,6 @@ function TaskDescriptionField({
           )}
         </div>
       ) : (
-
-
         <button
           type="button"
           onClick={() => setEditing(true)}
@@ -579,8 +550,10 @@ function TaskMetaGrid({
   async function createSectionFromQuery(title: string) {
     if (!task.projectId) return null;
     const orderNum =
-      sections.reduce((max, section) => Math.max(max, section.orderNum ?? 0), 0) +
-      65536;
+      sections.reduce(
+        (max, section) => Math.max(max, section.orderNum ?? 0),
+        0,
+      ) + 65536;
     const section = await createSection.mutateAsync({
       projectId: task.projectId,
       title,
@@ -592,7 +565,6 @@ function TaskMetaGrid({
 
   const isSomeday = task.status === "someday";
   const dateFieldValue = task.dueDate ?? null;
-
 
   const liaoranOwnsDate = isLiaoranOwned(task.assigneeId, metaAgents);
 
@@ -725,10 +697,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
     sources: suggestionSources,
   });
 
-
-
-
-
   const {
     commentAgent,
     canTrigger,
@@ -752,8 +720,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
     [comments, agentTasks, agents, t],
   );
 
-
-
   const [historyExpanded, setHistoryExpanded] = useState(false);
   useEffect(() => setHistoryExpanded(false), [taskId]);
   const visibleTimeline = historyExpanded
@@ -766,10 +732,6 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const commentAgentDisplayName = commentAgent
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
     : "";
-
-
-
-
 
   const composerHint = canTrigger
     ? interp(t("task.detail.commentWakesAgent"), {
@@ -1003,11 +965,6 @@ function basename(path: string): string {
   return idx >= 0 ? path.slice(idx + 1) : path;
 }
 
-
-
-
-
-
 function readAttachments(raw: Task["attachments"] | unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
   if (typeof raw === "string" && raw.length > 0) {
@@ -1072,8 +1029,6 @@ function TaskAttachmentsSection({
 }) {
   const { t, locale } = useI18n();
 
-
-
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const deleteAttachment = useDeleteTaskAttachment();
@@ -1094,9 +1049,6 @@ function TaskAttachmentsSection({
     );
   }
 
-
-
-
   const sorted = [...items].sort((a, b) => {
     const ta = a.createdAt ?? "";
     const tb = b.createdAt ?? "";
@@ -1104,9 +1056,6 @@ function TaskAttachmentsSection({
     if (ta > tb) return -1;
     return 0;
   });
-
-
-
 
   const dragProps = {
     onDragOver: (e: React.DragEvent<HTMLElement>) => {
@@ -1183,8 +1132,9 @@ function TaskAttachmentsSection({
         <ul className="flex flex-col gap-1">
           {sorted.map((att) => {
             if (!att.uri) return null;
-            const fallbackTitle =
-              att.path ? basename(att.path) : att.title || att.uri;
+            const fallbackTitle = att.path
+              ? basename(att.path)
+              : att.title || att.uri;
             const displayTitle = att.title || fallbackTitle;
             const imagePath = resolveAttachmentImagePreviewPath(att, "web");
             const imageSrc = imagePath
@@ -1214,7 +1164,6 @@ function TaskAttachmentsSection({
                 <Link
                   to={att.uri}
                   title={t("task.detail.attachments.open")}
-
 
                   onClick={() => onClose()}
                   className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs"
@@ -1271,7 +1220,6 @@ function focusTaskComposer() {
   el.focus({ preventScroll: true });
 }
 
-
 function TaskAgentCluster({
   task,
   patch,
@@ -1290,15 +1238,9 @@ function TaskAgentCluster({
   const [pickerOpen, setPickerOpen] = useState(false);
   const stop = useStopAgentTask();
 
-
-
-
   const assignee = agents.find((a) => a.id === task.assigneeId);
   const secretary = findSecretaryAgent(agents);
   const liaoranOwned = isLiaoranOwned(task.assigneeId, agents);
-
-
-
 
   const activeRun = findActiveAgentRun(agentTasks);
   const indicator = activeRun ? agentRunIndicator(activeRun.status) : null;
@@ -1314,7 +1256,8 @@ function TaskAgentCluster({
         onSuccess: (res) => {
           if (res?.id) openAgentTerminal(res.id);
         },
-        onError: (err) => showQuotaAwareErrorToast(t, err, t("terminal.failed")),
+        onError: (err) =>
+          showQuotaAwareErrorToast(t, err, t("terminal.failed")),
       },
     );
   }
@@ -1322,7 +1265,6 @@ function TaskAgentCluster({
   function handleRun() {
     if (assignee) dispatchRun(assignee.id);
   }
-
 
   function handOverNow() {
     if (!secretary) return;
@@ -1337,7 +1279,6 @@ function TaskAgentCluster({
     setPickerOpen(false);
     onSchedule();
   }
-
 
   function takeBack() {
     if (activeRun) {
@@ -1360,7 +1301,6 @@ function TaskAgentCluster({
               type="button"
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition",
-
 
                 liaoranOwned
                   ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
@@ -1434,7 +1374,6 @@ function TaskAgentCluster({
   );
 }
 
-
 function TaskAutomationLine({
   task,
   liaoranOwned,
@@ -1453,9 +1392,6 @@ function TaskAutomationLine({
     : "";
 
   if (!liaoranOwned) return null;
-
-
-
 
   if (!task.dueDate) {
     return (

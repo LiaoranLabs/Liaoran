@@ -1,18 +1,11 @@
 import type { TaskFilterState } from "@liaoran/shared";
 
-
-
-
-
-
-
 const states = new Map<string, TaskFilterState>();
 const listeners = new Map<string, Set<() => void>>();
 
 function notify(key: string): void {
   listeners.get(key)?.forEach((fn) => fn());
 }
-
 
 export function getFilters(
   key: string,
@@ -22,8 +15,7 @@ export function getFilters(
 }
 
 type FiltersUpdater =
-  | TaskFilterState
-  | ((prev: TaskFilterState) => TaskFilterState);
+  TaskFilterState | ((prev: TaskFilterState) => TaskFilterState);
 
 export function setFilters(
   key: string,

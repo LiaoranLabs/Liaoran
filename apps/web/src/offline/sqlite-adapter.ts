@@ -13,7 +13,12 @@ type WorkerRequest =
   | { id: number; type: "close" };
 
 type WorkerResponse =
-  | { id: number; ok: true; rows?: Record<string, unknown>[]; bytes?: Uint8Array }
+  | {
+      id: number;
+      ok: true;
+      rows?: Record<string, unknown>[];
+      bytes?: Uint8Array;
+    }
   | { id: number; ok: false; error: string };
 
 type DatabaseName = string | (() => string);
@@ -88,8 +93,10 @@ export function createWebSqliteAdapter(params: {
         await request<void>({ type: "exec", statements: [{ sql: "COMMIT" }] });
         return result;
       } catch (error) {
-        await request<void>({ type: "exec", statements: [{ sql: "ROLLBACK" }] })
-          .catch(() => undefined);
+        await request<void>({
+          type: "exec",
+          statements: [{ sql: "ROLLBACK" }],
+        }).catch(() => undefined);
         throw error;
       }
     },

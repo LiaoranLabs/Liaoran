@@ -41,7 +41,10 @@ function loadRequestGate() {
 
 function createTestHttpClient(config) {
   const get = async (path) => {
-    const initial = { method: "GET", headers: { "Content-Type": "application/json" } };
+    const initial = {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    };
     const init = config.requestInterceptor
       ? await config.requestInterceptor(initial)
       : initial;

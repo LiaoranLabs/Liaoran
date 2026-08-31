@@ -24,7 +24,6 @@ interface SearchableSelectProps {
   id?: string;
 }
 
-
 export function SearchableSelect({
   value,
   onValueChange,

@@ -19,8 +19,6 @@ async function browserFileForAsset(
 ): Promise<File> {
   if (asset.file) return asset.file;
 
-
-
   const response = await fetchImpl(asset.uri);
   if (!response.ok) {
     throw new Error(
@@ -32,7 +30,6 @@ async function browserFileForAsset(
     type: asset.mimeType || blob.type || "application/octet-stream",
   });
 }
-
 
 export async function appendTaskAttachmentFile(
   form: FormData,
@@ -82,8 +79,6 @@ export async function createTaskAttachmentFormData(
   platform: TaskAttachmentUploadPlatform,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FormData> {
-
-
   const parts = await Promise.all(
     assets.map((asset) =>
       prepareTaskAttachmentPart(asset, platform, fetchImpl),

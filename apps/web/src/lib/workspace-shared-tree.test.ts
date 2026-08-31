@@ -86,9 +86,7 @@ describe("filterWorkspaceSharedFiles", () => {
 
   it("uses a case-insensitive path substring when there is no glob meta", () => {
     expect(
-      filterWorkspaceSharedFiles(shares, "alpha/DOCS").map(
-        (item) => item.path,
-      ),
+      filterWorkspaceSharedFiles(shares, "alpha/DOCS").map((item) => item.path),
     ).toEqual(["/projects/Alpha/docs/guide.md"]);
   });
 
@@ -103,8 +101,6 @@ describe("filterWorkspaceSharedFiles", () => {
       share(String(index), `/archive/file-${index}.md`, index),
     );
 
-    expect(filterWorkspaceSharedFiles(manyShares, "**/*.md")).toHaveLength(
-      501,
-    );
+    expect(filterWorkspaceSharedFiles(manyShares, "**/*.md")).toHaveLength(501);
   });
 });

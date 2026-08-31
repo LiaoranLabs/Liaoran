@@ -105,12 +105,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -162,10 +158,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "billing_provider_events_provider_event_id_pk": {
-          "columns": [
-            "provider",
-            "event_id"
-          ],
+          "columns": ["provider", "event_id"],
           "name": "billing_provider_events_provider_event_id_pk"
         }
       },
@@ -277,32 +270,22 @@
       "indexes": {
         "billing_subscriptions_provider_subscription_idx": {
           "name": "billing_subscriptions_provider_subscription_idx",
-          "columns": [
-            "provider",
-            "provider_subscription_id"
-          ],
+          "columns": ["provider", "provider_subscription_id"],
           "isUnique": true
         },
         "billing_subscriptions_user_idx": {
           "name": "billing_subscriptions_user_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         },
         "billing_subscriptions_provider_status_idx": {
           "name": "billing_subscriptions_provider_status_idx",
-          "columns": [
-            "provider",
-            "status"
-          ],
+          "columns": ["provider", "status"],
           "isUnique": false
         },
         "billing_subscriptions_period_end_idx": {
           "name": "billing_subscriptions_period_end_idx",
-          "columns": [
-            "current_period_end"
-          ],
+          "columns": ["current_period_end"],
           "isUnique": false
         }
       },
@@ -311,12 +294,8 @@
           "name": "billing_subscriptions_user_id_user_id_fk",
           "tableFrom": "billing_subscriptions",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -381,16 +360,12 @@
       "indexes": {
         "push_installation_owners_user_idx": {
           "name": "push_installation_owners_user_idx",
-          "columns": [
-            "owner_user_id"
-          ],
+          "columns": ["owner_user_id"],
           "isUnique": false
         },
         "push_installation_owners_active_token_idx": {
           "name": "push_installation_owners_active_token_idx",
-          "columns": [
-            "current_token"
-          ],
+          "columns": ["current_token"],
           "isUnique": true,
           "where": "\"push_installation_owners\".\"revoked_at\" IS NULL"
         }
@@ -400,12 +375,8 @@
           "name": "push_installation_owners_owner_user_id_user_id_fk",
           "tableFrom": "push_installation_owners",
           "tableTo": "user",
-          "columnsFrom": [
-            "owner_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["owner_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -477,9 +448,7 @@
       "indexes": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "columns": [
-            "token"
-          ],
+          "columns": ["token"],
           "isUnique": true
         }
       },
@@ -488,12 +457,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -566,16 +531,12 @@
       "indexes": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         },
         "user_do_id_idx": {
           "name": "user_do_id_idx",
-          "columns": [
-            "do_id"
-          ],
+          "columns": ["do_id"],
           "isUnique": true
         }
       },
@@ -644,12 +605,8 @@
           "name": "user_entitlements_user_id_user_id_fk",
           "tableFrom": "user_entitlements",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -777,17 +734,12 @@
       "indexes": {
         "user_usage_snapshots_period_idx": {
           "name": "user_usage_snapshots_period_idx",
-          "columns": [
-            "period_start",
-            "period_end"
-          ],
+          "columns": ["period_start", "period_end"],
           "isUnique": false
         },
         "user_usage_snapshots_plan_idx": {
           "name": "user_usage_snapshots_plan_idx",
-          "columns": [
-            "plan"
-          ],
+          "columns": ["plan"],
           "isUnique": false
         }
       },
@@ -796,23 +748,15 @@
           "name": "user_usage_snapshots_user_id_user_id_fk",
           "tableFrom": "user_usage_snapshots",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "user_usage_snapshots_user_id_period_start_period_end_pk": {
-          "columns": [
-            "user_id",
-            "period_start",
-            "period_end"
-          ],
+          "columns": ["user_id", "period_start", "period_end"],
           "name": "user_usage_snapshots_user_id_period_start_period_end_pk"
         }
       },

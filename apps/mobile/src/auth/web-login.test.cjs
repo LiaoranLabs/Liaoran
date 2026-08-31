@@ -38,7 +38,10 @@ test("production mobile web login redirects to the apex login page", () => {
 test("dev and unknown origins keep the RNW login screen", () => {
   const { getWebLoginRedirectUrl } = loadWebLogin();
   assert.equal(getWebLoginRedirectUrl("http://localhost:8081"), null);
-  assert.equal(getWebLoginRedirectUrl("https://liaoran-mobile.pages.dev"), null);
+  assert.equal(
+    getWebLoginRedirectUrl("https://liaoran-mobile.pages.dev"),
+    null,
+  );
   assert.equal(getWebLoginRedirectUrl("https://liaoran.com"), null);
   assert.equal(getWebLoginRedirectUrl(null), null);
   assert.equal(getWebLoginRedirectUrl(undefined), null);

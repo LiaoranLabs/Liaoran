@@ -2,7 +2,6 @@ import type { BotConfig } from "../schemas/index.ts";
 
 export const DEFAULT_LIAORAN_AGENT_NAME = "Liaoran";
 
-
 export const LIAORAN_PERSONA = "liaoran";
 
 export interface AgentDisplayCandidate {
@@ -32,9 +31,6 @@ export function getAgentDisplayName(
   return name || fallback;
 }
 
-
-
-
 export function getAgentRunDisplayName(
   run: { agentName?: string | null },
   agent: AgentDisplayCandidate | null | undefined,
@@ -50,7 +46,6 @@ export function getAgentRunDisplayName(
   return fallback;
 }
 
-
 export function findSecretaryAgent<
   A extends { botConfig?: { persona?: string } | null },
 >(agents: readonly A[]): A | undefined {
@@ -59,7 +54,6 @@ export function findSecretaryAgent<
     agents.find((agent) => agent.botConfig != null)
   );
 }
-
 
 export function isLiaoranOwned<
   A extends { id: string; botConfig?: object | null },

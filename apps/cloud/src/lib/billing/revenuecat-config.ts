@@ -20,8 +20,7 @@ export interface RevenueCatPublicBillingConfig {
   entitlementIds: Partial<Record<PaidBillingPlan, string>>;
 }
 
-export interface RevenueCatServerBillingConfig
-  extends RevenueCatPublicBillingConfig {
+export interface RevenueCatServerBillingConfig extends RevenueCatPublicBillingConfig {
   secretApiKey: string;
   webhookAuthorization: string;
   apiBaseUrl: string;
@@ -85,9 +84,6 @@ export function readRevenueCatServerBillingConfig(
   };
 }
 
-
-
-
 export function resolveRevenueCatBillingConfigResponse(
   env: unknown,
   appUserId: string,
@@ -97,7 +93,7 @@ export function resolveRevenueCatBillingConfigResponse(
     return {
       available: Boolean(
         config.entitlementIds.pro &&
-          (config.iosPublicApiKey || config.androidPublicApiKey),
+        (config.iosPublicApiKey || config.androidPublicApiKey),
       ),
       appUserId,
       platformApiKeys: {

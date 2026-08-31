@@ -6,7 +6,6 @@ import { taskOrderScope } from "@/lib/task-order-scopes";
 export function TodayPage() {
   const { t } = useI18n();
 
-
   const { data: tasks = [], isLoading } = useTasks({ includeArchived: true });
 
   return (

@@ -1,5 +1,3 @@
-
-
 import { eq } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/d1";
 import * as control from "../db/control/schema";
@@ -11,7 +9,6 @@ const NULL_GTD_FIELDS = {
   isAdmin: false,
   isBot: false,
 } as const;
-
 
 export async function getCurrentUser(db: ControlDb, userId: string) {
   const [row] = await db

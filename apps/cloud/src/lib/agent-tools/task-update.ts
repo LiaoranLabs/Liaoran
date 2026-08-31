@@ -1,4 +1,3 @@
-
 import { Type } from "@sinclair/typebox";
 import type { Label } from "@liaoran/shared";
 import {
@@ -130,18 +129,15 @@ function formatStoredDate(value: unknown): string {
   return new Date(String(value)).toISOString().slice(0, 10);
 }
 
-function formatTaskField(
-  task: Record<string, unknown>,
-  field: string,
-): string {
+function formatTaskField(task: Record<string, unknown>, field: string): string {
   if (field === "dueDate") return formatStoredDate(task[field]);
   if (field === "contexts") {
-    return formatNullable(contextNamesFromLabels(task.labels as Label[] | undefined));
+    return formatNullable(
+      contextNamesFromLabels(task.labels as Label[] | undefined),
+    );
   }
   if (field === "isFocusedToday") return task.isFocusedToday ? "yes" : "no";
   if (field === "recurrence") {
-
-
     const value = task[field];
     return value == null ? "(none)" : JSON.stringify(value);
   }
@@ -226,23 +222,12 @@ export function createTaskUpdateTool(deps: ToolDeps) {
           if (!parsed.ok) return toolErr("invalid_recurrence", parsed.error);
           patch.recurrence = parsed.recurrence;
         } else if (args.status === "done") {
-
-
-
-
-
-
-
         } else if (existing.recurrence != null) {
-
-
-
           return toolErr(
             "recurrence_locked",
             "Can't clear this task's recurrence — agents aren't allowed to remove a repeat schedule. If the user wants it stopped, ask them to do it in the app (or set a different recurrence rule instead).",
           );
         }
-
       }
       if (args.assigneeId !== undefined) patch.assigneeId = args.assigneeId;
       if (args.projectId !== undefined) patch.projectId = args.projectId;
@@ -271,10 +256,6 @@ export function createTaskUpdateTool(deps: ToolDeps) {
 
       await deps.broadcast({ type: "task.updated", task: updated });
 
-
-
-
-
       const previousAssigneeId =
         typeof existing.assigneeId === "string" ? existing.assigneeId : null;
       if (
@@ -300,15 +281,11 @@ export function createTaskUpdateTool(deps: ToolDeps) {
             },
           });
 
-
           await deps.broadcast({ type: "notification.changed" });
         }
       }
 
       const updatedStatus = (updated as { status?: string }).status ?? "";
-
-
-
 
       let note: string | undefined;
       if (args.status === "done" && updatedStatus === "next") {

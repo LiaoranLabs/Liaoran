@@ -44,9 +44,7 @@ function splitFrontmatter(markdown: string): {
   frontmatter: SkillFrontmatter;
   body: string;
 } {
-  const match = markdown.match(
-    /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/,
-  );
+  const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) return { frontmatter: {}, body: markdown };
 
   const values: Record<string, string> = {};

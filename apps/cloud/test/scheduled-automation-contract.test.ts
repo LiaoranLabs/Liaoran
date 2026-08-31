@@ -40,10 +40,7 @@ describe("scheduled automation lifecycle contract", () => {
 
   it("keeps the built-in coordinator quiet after its editable marker is removed", async () => {
     const agentId = crypto.randomUUID();
-    const taskId = await deriveStableEntityId(
-      "onboarding-work-loop",
-      agentId,
-    );
+    const taskId = await deriveStableEntityId("onboarding-work-loop", agentId);
 
     await expect(
       isQuietTaskAssistant({
@@ -72,9 +69,9 @@ describe("scheduled automation lifecycle contract", () => {
       recurrence: { rule: "daily" },
     };
 
-    await expect(
-      shouldUseQuietTaskAssistantLifecycle(task),
-    ).resolves.toBe(true);
+    await expect(shouldUseQuietTaskAssistantLifecycle(task)).resolves.toBe(
+      true,
+    );
     await expect(
       shouldUseQuietTaskAssistantLifecycle(task, {
         triggerCommentId: crypto.randomUUID(),
@@ -229,7 +226,9 @@ describe("scheduled automation lifecycle contract", () => {
     expect(first.reason).toContain("end this scheduled run");
     expect(repeated.parkForUserDecision).toBe(false);
     expect(repeated.reason).toContain("Stop calling tools");
-    expect(repeated.reason).toContain("Do not pause, wait, or enter discussion");
+    expect(repeated.reason).toContain(
+      "Do not pause, wait, or enter discussion",
+    );
   });
 
   it("keeps the existing question-parking policy for ordinary runs", () => {

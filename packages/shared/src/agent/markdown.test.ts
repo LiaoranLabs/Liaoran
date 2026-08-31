@@ -5,12 +5,12 @@ import { looksLikeMarkdown } from "./markdown.ts";
 describe("looksLikeMarkdown", () => {
   it("detects common markdown block syntax", () => {
     assert.equal(looksLikeMarkdown("# Plan\n\nShip it."), true);
-    assert.equal(looksLikeMarkdown("- Check mobile terminal\n- Verify output"), true);
-    assert.equal(looksLikeMarkdown("> Keep this note visible"), true);
     assert.equal(
-      looksLikeMarkdown("```ts\nconst done = true;\n```"),
+      looksLikeMarkdown("- Check mobile terminal\n- Verify output"),
       true,
     );
+    assert.equal(looksLikeMarkdown("> Keep this note visible"), true);
+    assert.equal(looksLikeMarkdown("```ts\nconst done = true;\n```"), true);
   });
 
   it("detects common inline markdown syntax", () => {

@@ -7,11 +7,7 @@ import {
 } from "../lib/task-filters";
 import { useGlobalProjectIds } from "../stores/project-store";
 import { Fab } from "./fab";
-import {
-  TAB_BAR_CONTENT_HEIGHT,
-  tabBarBottomInset,
-} from "./liquid-tab-bar";
-
+import { TAB_BAR_CONTENT_HEIGHT, tabBarBottomInset } from "./liquid-tab-bar";
 
 const TABS_WITH_FAB = new Set(["tasks", "today", "inbox"]);
 
@@ -31,8 +27,6 @@ function fabRouteForTab(
   tab: string | undefined,
   currentProjectIds: ProjectFilterSelection,
 ): string {
-
-
   return captureRoute({
     dueDate: tab === "today" ? endOfToday() : null,
     project: isProjectTaskTab(tab)
@@ -40,7 +34,6 @@ function fabRouteForTab(
       : undefined,
   });
 }
-
 
 export function TabsFab() {
   const segments = useSegments();
@@ -54,7 +47,9 @@ export function TabsFab() {
   return (
     <Fab
       hidden={!visible}
-      bottomOffset={tabBarBottomInset(insets.bottom) + TAB_BAR_CONTENT_HEIGHT + FAB_GAP}
+      bottomOffset={
+        tabBarBottomInset(insets.bottom) + TAB_BAR_CONTENT_HEIGHT + FAB_GAP
+      }
       onPress={() => router.push(fabRouteForTab(activeTab, currentProjectIds))}
     />
   );

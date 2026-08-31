@@ -21,9 +21,6 @@ import {
   WipeUserDataButton,
 } from "./backoffice";
 
-
-
-
 const DO_STATUS_REFRESH_MS = 10_000;
 
 export default function BackofficeUserPage() {
@@ -72,9 +69,7 @@ export default function BackofficeUserPage() {
 function UserDetailBody({
   data,
 }: {
-  data: NonNullable<
-    ReturnType<typeof useBackofficeUserDetail>["data"]
-  >;
+  data: NonNullable<ReturnType<typeof useBackofficeUserDetail>["data"]>;
 }) {
   const { t } = useI18n();
   return (
@@ -127,9 +122,7 @@ function UserDetailBody({
             />
             <KeyValue
               label="Auto runs/day"
-              value={formatNumber(
-                data.entitlement.quotas.agentAutoRunsPerDay,
-              )}
+              value={formatNumber(data.entitlement.quotas.agentAutoRunsPerDay)}
             />
             <KeyValue
               label="Workspace"
@@ -208,7 +201,6 @@ function UserDetailBody({
         <div className="rounded-lg border p-3 lg:col-span-2 xl:col-span-3">
           <DoStatusCard doId={data.user.doId ?? null} />
         </div>
-
       </div>
 
       <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 px-3 py-2">

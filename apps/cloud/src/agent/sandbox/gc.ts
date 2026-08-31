@@ -1,10 +1,7 @@
-
 import { log } from "../../lib/log";
 import type { UserDb } from "../../lib/user-db";
 import { destroySandbox } from "./provision";
 import { listExpiredSandboxes } from "./registry";
-
-
 
 const lastSweepAt = new Map<string, number>();
 const SWEEP_THROTTLE_MS = 10 * 60_000;

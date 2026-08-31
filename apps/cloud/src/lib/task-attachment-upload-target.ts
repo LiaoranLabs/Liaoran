@@ -25,7 +25,9 @@ export function buildTaskAttachmentUploadTarget({
 }: TaskAttachmentUploadTargetInput): TaskAttachmentUploadTarget {
   if (projectId) {
     if (!projectWorkspacePath) {
-      throw new Error("Project workspace path is required for project uploads.");
+      throw new Error(
+        "Project workspace path is required for project uploads.",
+      );
     }
 
     const path = `/uploads/${safeName}`;
@@ -37,7 +39,6 @@ export function buildTaskAttachmentUploadTarget({
       projectId,
       path,
       storagePath,
-
 
       uri: `/workspace?path=${encodeURIComponent(storagePath)}`,
     };

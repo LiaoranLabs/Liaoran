@@ -36,10 +36,7 @@ function hardenElement(element: Element): void {
   }
   if (tagName === "meta") {
     const name = element.getAttribute("name")?.trim().toLowerCase();
-    const httpEquiv = element
-      .getAttribute("http-equiv")
-      ?.trim()
-      .toLowerCase();
+    const httpEquiv = element.getAttribute("http-equiv")?.trim().toLowerCase();
     if (name === "referrer" || httpEquiv === "refresh") {
       element.remove();
       return;

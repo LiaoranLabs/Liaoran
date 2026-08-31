@@ -28,7 +28,11 @@ export interface McpStateView {
   tools: McpToolView[];
   prompts: Array<{ serverId: string; name: string; description?: string }>;
   resources: Array<{ serverId: string; uri: string; name?: string }>;
-  resourceTemplates: Array<{ serverId: string; uriTemplate: string; name?: string }>;
+  resourceTemplates: Array<{
+    serverId: string;
+    uriTemplate: string;
+    name?: string;
+  }>;
 }
 
 export interface AddMcpServerInput {

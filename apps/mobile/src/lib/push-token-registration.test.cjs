@@ -99,10 +99,7 @@ function loadPushRegistration({
 
 test("mobile push registration gets an Expo token with projectId", () => {
   assert.match(source, /getExpoPushTokenAsync\(\{\s*projectId\s*\}\)/s);
-  assert.match(
-    source,
-    /Constants\?\.expoConfig\?\.extra\?\.eas\?\.projectId/,
-  );
+  assert.match(source, /Constants\?\.expoConfig\?\.extra\?\.eas\?\.projectId/);
   assert.match(source, /Constants\?\.easConfig\?\.projectId/);
 });
 
@@ -173,9 +170,7 @@ test("serialized registration cannot let a completed A request overwrite B's mar
           firstPostStarted.resolve();
           await finishFirstPost.promise;
         }
-        return pushClaim(
-          postOwners.length === 1 ? CLAIM_ID_A : CLAIM_ID_B,
-        );
+        return pushClaim(postOwners.length === 1 ? CLAIM_ID_A : CLAIM_ID_B);
       },
     },
     constants: {
@@ -198,15 +193,12 @@ test("serialized registration cannot let a completed A request overwrite B's mar
   await Promise.all([registeringA, registeringB]);
 
   assert.deepEqual(postOwners, [accessJwt("user-A"), accessJwt("user-B")]);
-  assert.deepEqual(
-    JSON.parse(stored.get("liaoran-mobile-last-push-token")),
-    {
-      token: "expo-token",
-      userId: "user-B",
-      deviceId: "installation-id",
-      claimId: CLAIM_ID_B,
-    },
-  );
+  assert.deepEqual(JSON.parse(stored.get("liaoran-mobile-last-push-token")), {
+    token: "expo-token",
+    userId: "user-B",
+    deviceId: "installation-id",
+    claimId: CLAIM_ID_B,
+  });
 });
 
 test("a verified B claims A's persisted installation before permission lookup", async () => {
@@ -257,15 +249,12 @@ test("a verified B claims A's persisted installation before permission lookup", 
     deviceId: "installation-id",
     appVersion: "1",
   });
-  assert.deepEqual(
-    JSON.parse(stored.get("liaoran-mobile-last-push-token")),
-    {
-      token: "expo-token-A",
-      userId: "user-B",
-      deviceId: "installation-id",
-      claimId: CLAIM_ID_B,
-    },
-  );
+  assert.deepEqual(JSON.parse(stored.get("liaoran-mobile-last-push-token")), {
+    token: "expo-token-A",
+    userId: "user-B",
+    deviceId: "installation-id",
+    claimId: CLAIM_ID_B,
+  });
   finishPermission.resolve();
   await registeringB;
 });
@@ -322,24 +311,18 @@ test("a failed persisted-installation transfer retries until ownership moves", a
   scheduled[0]();
   await markerWritten.promise;
   assert.equal(postCount, 2);
-  assert.deepEqual(
-    JSON.parse(stored.get("liaoran-mobile-last-push-token")),
-    {
-      token: "expo-token-A",
-      userId: "user-B",
-      deviceId: "installation-id",
-      claimId: CLAIM_ID_B,
-    },
-  );
+  assert.deepEqual(JSON.parse(stored.get("liaoran-mobile-last-push-token")), {
+    token: "expo-token-A",
+    userId: "user-B",
+    deviceId: "installation-id",
+    claimId: CLAIM_ID_B,
+  });
 });
 
 test("mobile push registration can revoke the last registered token", () => {
   assert.match(source, /export async function revokeRemotePushToken/);
   assert.match(source, /SecureStore\.getItemAsync\(LAST_PUSH_TOKEN_KEY\)/);
-  assert.match(
-    source,
-    /encodeURIComponent\(registration\.token\)/,
-  );
+  assert.match(source, /encodeURIComponent\(registration\.token\)/);
   assert.match(source, /SecureStore\.deleteItemAsync\(LAST_PUSH_TOKEN_KEY\)/);
 });
 
@@ -368,15 +351,12 @@ test("failed push revocation retains the local marker for retry", async () => {
     }),
     /network failed/,
   );
-  assert.deepEqual(
-    JSON.parse(stored.get("liaoran-mobile-last-push-token")),
-    {
-      token: "expo-token-A",
-      userId: "user-A",
-      deviceId: "installation-A",
-      claimId: CLAIM_ID_A,
-    },
-  );
+  assert.deepEqual(JSON.parse(stored.get("liaoran-mobile-last-push-token")), {
+    token: "expo-token-A",
+    userId: "user-A",
+    deviceId: "installation-A",
+    claimId: CLAIM_ID_A,
+  });
 });
 
 test("a delayed A revocation cannot delete B's newer claim marker", async () => {
@@ -478,15 +458,12 @@ test("registration waits for an in-flight account revocation", async () => {
   await tokenPrepared.promise;
   await Promise.all([revokingA, registeringB]);
   assert.equal(posts.length, 1);
-  assert.deepEqual(
-    JSON.parse(stored.get("liaoran-mobile-last-push-token")),
-    {
-      token: "expo-token-B",
-      userId: "user-B",
-      deviceId: "installation-id",
-      claimId: CLAIM_ID_B,
-    },
-  );
+  assert.deepEqual(JSON.parse(stored.get("liaoran-mobile-last-push-token")), {
+    token: "expo-token-B",
+    userId: "user-B",
+    deviceId: "installation-id",
+    claimId: CLAIM_ID_B,
+  });
 });
 
 test("a persisted A registration must be revoked before a cold B switch", async () => {

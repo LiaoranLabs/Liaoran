@@ -49,11 +49,6 @@ const MAX_PUSH_CHANGES = 10_000;
 const MAX_PUSH_BODY_BYTES = 1_000_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 
-
-
-
-
-
 const LOCAL_PUSH_DELAY_MS = 1_500;
 const INITIAL_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
@@ -70,14 +65,11 @@ function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
 
 function isUpgradeRequiredError(error: unknown): boolean {
   return (
-    error instanceof ApiError &&
-    error.status === SYNC_UPGRADE_REQUIRED_STATUS
+    error instanceof ApiError && error.status === SYNC_UPGRADE_REQUIRED_STATUS
   );
 }
 
-function capturePending(
-  row: PendingEntityChange,
-): PendingEntityChangeCapture {
+function capturePending(row: PendingEntityChange): PendingEntityChangeCapture {
   return {
     seq: row.seq,
     syncKey: row.syncKey,
@@ -114,7 +106,6 @@ export function createLocalFirstSyncRuntime({
     if (localPushTimer) clearTimeout(localPushTimer);
     localPushTimer = null;
   };
-
 
   const scheduleLocalPush = (): void => {
     if (!started || status.getSnapshot().upgradeRequired) return;
@@ -183,7 +174,9 @@ export function createLocalFirstSyncRuntime({
     }
   };
 
-  const network = async <T>(run: () => Promise<T>): Promise<{
+  const network = async <T>(
+    run: () => Promise<T>,
+  ): Promise<{
     value: T;
     isCurrent: () => boolean;
   }> => {
@@ -203,8 +196,6 @@ export function createLocalFirstSyncRuntime({
         }),
       ]);
     } catch (error) {
-
-
       assertCurrentResponse(epoch, token);
       throw error;
     } finally {
@@ -263,15 +254,10 @@ export function createLocalFirstSyncRuntime({
       response.isCurrent,
     );
 
-
-
-
     if (settled === "stale") {
       const currentByKey = new Map(
         db.getPendingChanges().map((row) => [row.syncKey, row]),
       );
-
-
 
       const capturedStateChanged = pending.some((captured) => {
         const current = currentByKey.get(captured.syncKey);
@@ -292,8 +278,6 @@ export function createLocalFirstSyncRuntime({
   const oldestPushPrefix = (): PendingEntityChange[] => {
     const candidates = db.getPendingChanges();
     const prefix: PendingEntityChange[] = [];
-
-
 
     const envelopeBytes = textEncoder.encode(
       JSON.stringify({ schemaVersion: db.getSchemaVersion(), changes: [] }),
@@ -352,8 +336,6 @@ export function createLocalFirstSyncRuntime({
       const since = db.getBootstrapWatermark() ?? 0;
       const stagedGeneration = db.getBootstrapGeneration();
 
-
-
       if (since > 0 && stagedGeneration === null) {
         const restarted = await db.restartBootstrap({
           expectedWatermark: since,
@@ -367,10 +349,7 @@ export function createLocalFirstSyncRuntime({
       }
       const response = await network(() => api.get(pullPath(since)));
       const body = EntityPullResponseSchema.parse(response.value);
-      if (
-        stagedGeneration !== null &&
-        body.generation !== stagedGeneration
-      ) {
+      if (stagedGeneration !== null && body.generation !== stagedGeneration) {
         const restarted = await db.restartBootstrap({
           expectedWatermark: since,
           expectedGeneration: stagedGeneration,
@@ -392,8 +371,6 @@ export function createLocalFirstSyncRuntime({
           rerunRequested ||= await reloadStaleLocalState();
           return;
         }
-
-
 
         if (since === 0) {
           throw new Error("Pull requested bootstrap restart at zero");
@@ -463,18 +440,13 @@ export function createLocalFirstSyncRuntime({
         isCurrent: response.isCurrent,
       });
 
-
-
       if (applied === "stale") {
         rerunRequested ||= await reloadStaleLocalState();
         return;
       }
 
-
       if (applied === "unchanged") return;
       emitRefetch();
-
-
 
       if (body.nextSince === since) {
         throw new Error("Pull page did not advance toward head");
@@ -522,7 +494,11 @@ export function createLocalFirstSyncRuntime({
     if (!reconcilePromise) {
       reconcilePromise = runReconciliation().finally(() => {
         reconcilePromise = null;
-        if (rerunRequested && started && !status.getSnapshot().upgradeRequired) {
+        if (
+          rerunRequested &&
+          started &&
+          !status.getSnapshot().upgradeRequired
+        ) {
           void requestReconciliation();
         }
       });
@@ -552,7 +528,6 @@ export function createLocalFirstSyncRuntime({
         throw error;
       }
 
-
       if (pending.length > 0) {
         updateStatus({ pendingCount: db.getPendingChanges().length });
         emitRefetch();
@@ -561,16 +536,11 @@ export function createLocalFirstSyncRuntime({
       return pending.map((row) => row.change);
     },
     requestDrain() {
-
       clearLocalPushTimer();
       void requestReconciliation();
     },
     drain: requestReconciliation,
     reconcile(options) {
-
-
-
-
       if (
         options?.remoteHead !== undefined &&
         options.generation !== undefined &&
@@ -593,9 +563,6 @@ export function createLocalFirstSyncRuntime({
       try {
         await db.restore();
       } catch (error) {
-
-
-
         started = false;
         throw error;
       }

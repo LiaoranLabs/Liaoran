@@ -1,5 +1,3 @@
-
-
 export interface WorkspaceFileHandle {
   size: number;
   mimeType: string | null;
@@ -16,7 +14,6 @@ export interface WorkspaceByteRange {
   length: number;
 }
 
-
 export function parseByteRange(
   header: string | null | undefined,
   size: number,
@@ -25,7 +22,6 @@ export function parseByteRange(
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!m || (m[1] === "" && m[2] === "")) return null;
   if (m[1] === "") {
-
     const suffix = Number(m[2]);
     if (suffix === 0 || size === 0) return "unsatisfiable";
     const length = Math.min(suffix, size);
@@ -37,7 +33,6 @@ export function parseByteRange(
   if (end < start) return null;
   return { length: end - start + 1, offset: start };
 }
-
 
 function sliceStream(
   stream: ReadableStream<Uint8Array>,
@@ -69,7 +64,6 @@ function sliceStream(
     }),
   );
 }
-
 
 export async function workspaceStreamForHandle(
   bucket: R2Bucket,

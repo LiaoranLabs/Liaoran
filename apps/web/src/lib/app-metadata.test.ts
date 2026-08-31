@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  APP_VERSION,
-  formatAppVersion,
-  formatCloudHost,
-} from "./app-metadata";
+import { APP_VERSION, formatAppVersion, formatCloudHost } from "./app-metadata";
 
 describe("app metadata", () => {
   it("formats app versions for display", () => {

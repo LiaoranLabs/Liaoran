@@ -1,7 +1,3 @@
-
-
-
-
 let plansRequested = false;
 
 export function requestBillingPlans(): void {

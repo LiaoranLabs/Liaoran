@@ -38,7 +38,10 @@ describe("section filter project selection", () => {
       ),
       ["s3"],
     );
-    assert.deepEqual(filterSectionsForProjectFilter(sections, ["p1", "p2"]), []);
+    assert.deepEqual(
+      filterSectionsForProjectFilter(sections, ["p1", "p2"]),
+      [],
+    );
     assert.deepEqual(filterSectionsForProjectFilter(sections, ["none"]), []);
   });
 

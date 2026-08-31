@@ -1,4 +1,3 @@
-
 import type { ToolSet } from "ai";
 import { createAttachToTaskTool } from "./attach-to-task";
 import { createSandboxTool } from "./sandbox";
@@ -25,8 +24,6 @@ import {
   createReadSkillResourceTool,
   createRunSkillScriptTool,
 } from "./skill-tools";
-
-
 
 import type { CloudToolName } from "../ai-tools";
 import type { ToolDeps } from "./types";
@@ -57,12 +54,7 @@ const ALL_BUILDERS = {
   activate_skill: createActivateSkillTool,
   read_skill_resource: createReadSkillResourceTool,
   run_skill_script: createRunSkillScriptTool,
-
-
-
-
 } as const satisfies Record<CloudToolName, (deps: ToolDeps) => unknown>;
-
 
 export function buildToolSet(deps: ToolDeps, allowed?: string[]): ToolSet {
   const filter = allowed ? new Set(allowed) : null;

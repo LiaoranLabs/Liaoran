@@ -80,10 +80,7 @@ async function insertAgentTaskRow(
   });
 }
 
-async function bootDoMeta(
-  agentTaskId: string,
-  meta: TaskMetaInput,
-) {
+async function bootDoMeta(agentTaskId: string, meta: TaskMetaInput) {
   const stub = await getAgentByName(env.LiaoranTaskAgent, agentTaskId);
   // startChat sets META_KEY without firing a turn — keeps the test off
   // the LLM path so no AI_PROVIDER binding is required.

@@ -1,8 +1,6 @@
 export const INTERNAL_AUTH_EMAIL_DOMAIN = "identity.invalid";
 
-export type AuthFailureReason =
-  | "apple_email_unavailable"
-  | "oauth_failed";
+export type AuthFailureReason = "apple_email_unavailable" | "oauth_failed";
 
 const CANCELLED_AUTH_CODES = new Set([
   "access_denied",
@@ -60,15 +58,15 @@ export function readAuthErrorCode(error: unknown): string | null {
   return readCodeFromRecord((error as { body?: unknown }).body);
 }
 
-
-export function classifyAuthEmailError(error: unknown): AuthEmailErrorKey | null {
+export function classifyAuthEmailError(
+  error: unknown,
+): AuthEmailErrorKey | null {
   const code = (readAuthErrorCode(error) ?? "").toUpperCase();
   if (code.includes("OTP") || code.includes("VERIFICATION")) {
     return "login.error.invalidCode";
   }
   return null;
 }
-
 
 export type AuthEmailErrorKey = "login.error.invalidCode";
 
@@ -79,7 +77,6 @@ export function isInternalAuthEmail(value: unknown): value is string {
   return value.slice(at + 1).toLowerCase() === INTERNAL_AUTH_EMAIL_DOMAIN;
 }
 
-
 export interface AuthModes {
   emailAuth: boolean;
   socialProviders: string[];
@@ -88,7 +85,6 @@ export interface AuthModes {
 }
 
 export const AUTH_MODES_STALE_TIME_MS = 5 * 60 * 1000;
-
 
 export const LOGIN_SOCIAL_PROVIDERS = ["google", "apple"] as const;
 

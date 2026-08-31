@@ -10,8 +10,6 @@ import {
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 
-
-
 export async function createBillingFixture(sessionId: string): Promise<{
   userId: string;
   token: string;
@@ -29,7 +27,6 @@ export async function createBillingFixture(sessionId: string): Promise<{
   });
   return { userId, token };
 }
-
 
 export async function setQuotaOverride(
   userId: string,

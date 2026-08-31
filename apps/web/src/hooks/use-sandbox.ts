@@ -7,11 +7,8 @@ import {
 import { useMemo } from "react";
 import { api } from "@/api/client";
 
-
 export type SandboxTarget =
-  | { agentTaskId: string }
-  | { sandboxKey: string }
-  | { projectId: string };
+  { agentTaskId: string } | { sandboxKey: string } | { projectId: string };
 
 export function sandboxApiBase(target: SandboxTarget): string {
   if ("agentTaskId" in target) return `/sandbox/${target.agentTaskId}`;
@@ -45,7 +42,6 @@ export interface SandboxListEntry {
   lastUsedAt: string;
 }
 
-
 export function sandboxStatusChip(
   status: SandboxStatus["status"],
   t: (
@@ -65,14 +61,12 @@ export function sandboxStatusChip(
   }
 }
 
-
 export function sandboxDisplayName(
   projectId: string,
   projects: ReadonlyArray<{ id: string; name: string }>,
 ): string {
   return projects.find((p) => p.id === projectId)?.name ?? projectId;
 }
-
 
 export function useSandboxDirEntries(
   dirs: ReadonlyArray<{ id: string; base: string; path: string }>,
@@ -85,13 +79,9 @@ export function useSandboxDirEntries(
           `${base}/files?path=${encodeURIComponent(path)}`,
         ),
 
-
-
       staleTime: 15_000,
     })),
   });
-
-
 
   const stamp = queries.map((q) => q.dataUpdatedAt).join("|");
   const entriesById = useMemo(() => {
@@ -104,7 +94,6 @@ export function useSandboxDirEntries(
   }, [dirs, stamp]);
   return { entriesById, firstLoading: queries[0]?.isLoading ?? false };
 }
-
 
 export function useSandboxFilePreview(
   base: string | null,
@@ -145,7 +134,11 @@ export function useSandboxMkdir() {
       base: string;
       dir: string;
       name: string;
-    }) => api.post(`${base}/mkdir?path=${encodeURIComponent(`${dir}/${name}`)}`, {}),
+    }) =>
+      api.post(
+        `${base}/mkdir?path=${encodeURIComponent(`${dir}/${name}`)}`,
+        {},
+      ),
     onSuccess: (_data, { base, dir }) => {
       qc.invalidateQueries({ queryKey: ["sandbox-files", base, dir] });
     },
@@ -192,21 +185,11 @@ export function useSandboxList(opts?: { poll?: boolean }) {
     queryKey: ["sandbox-list"],
     queryFn: () => api.get<SandboxListEntry[]>("/sandbox"),
 
-
-
-
-
-
-
-
-
-
     staleTime: 15_000,
 
     refetchInterval: opts?.poll === false ? undefined : 30_000,
   });
 }
-
 
 export function useProjectSandbox(projectId: string | null | undefined) {
   const list = useSandboxList({ poll: false });
@@ -217,7 +200,6 @@ export function useProjectSandbox(projectId: string | null | undefined) {
     isLoading: list.isLoading,
   };
 }
-
 
 export function useSandboxCreate() {
   const qc = useQueryClient();

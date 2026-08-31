@@ -10,17 +10,13 @@ import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { agentRunAwaitsComment } from "@liaoran/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  useAgentTaskDetail,
-  useStopAgentTask,
-} from "@/hooks/use-agents";
+import { useAgentTaskDetail, useStopAgentTask } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import { isNearBottom } from "./agent-task-log-feed.helpers";
 import { buildRunView } from "@liaoran/shared/agent/run-view";
 import { LivePlan, RunFeed, RunHeader } from "./run-feed";
-
 
 interface AgentTaskLogFeedProps {
   agentTaskId: string;
@@ -42,18 +38,18 @@ export function AgentTaskLogFeed({
   showJumpToEnd = false,
 }: AgentTaskLogFeedProps) {
   const { t } = useI18n();
-  const { messages, isStreaming, sendMessage, stop: stopChat } =
-    useAgentTaskChat(agentTaskId);
+  const {
+    messages,
+    isStreaming,
+    sendMessage,
+    stop: stopChat,
+  } = useAgentTaskChat(agentTaskId);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputAgentTaskIdRef = useRef(agentTaskId);
   const [inputValue, setInputValue] = useState("");
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
-
-
-
-
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
   const stamp = useCallback((key: string) => {
@@ -72,18 +68,12 @@ export function AgentTaskLogFeed({
   const stop = useStopAgentTask();
   const dbActive = status === "running" || status === "pending";
 
-
-
   const isActive = dbActive || isStreaming;
-
-
-
 
   const isWaitingReply = agentRunAwaitsComment({
     status: status ?? "",
     kind: detail?.kind ?? "",
   });
-
 
   const stopLabel = isWaitingReply ? t("common.cancel") : t("terminal.stop");
 
@@ -92,13 +82,6 @@ export function AgentTaskLogFeed({
     setInputValue("");
   }
 
-
-
-
-
-
-
-
   const canSend = (showInput || allowChatAgain) && !!agentTaskId;
   const showComposer = canSend;
   const localizedAgentName = t("brand.agentName");
@@ -106,13 +89,6 @@ export function AgentTaskLogFeed({
     detail?.agentName,
     localizedAgentName,
   );
-
-
-
-
-
-
-
 
   const runView = useMemo(
     () =>
@@ -148,7 +124,6 @@ export function AgentTaskLogFeed({
     setIsAwayFromBottom(!isNearBottom(el));
   }, []);
 
-
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -179,7 +154,9 @@ export function AgentTaskLogFeed({
   }
 
   return (
-    <div className={`relative flex min-h-0 flex-col overflow-hidden ${className}`.trim()}>
+    <div
+      className={`relative flex min-h-0 flex-col overflow-hidden ${className}`.trim()}
+    >
       <div
         ref={scrollRef}
         onScroll={handleScroll}
@@ -247,18 +224,10 @@ export function AgentTaskLogFeed({
                 </Badge>
               )}
               <Button
-
-
-
                 variant={isWaitingReply ? "outline" : "destructive"}
                 size="sm"
                 className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
                 onClick={() => {
-
-
-
-
-
                   stopChat();
                   stop.mutate({ agentTaskId, taskId: taskId ?? null });
                 }}

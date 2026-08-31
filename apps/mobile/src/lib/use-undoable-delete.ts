@@ -7,10 +7,6 @@ interface Pending {
 
 const DEFAULT_UNDO_MS = 5000;
 
-
-
-
-
 export function useUndoableDelete(undoMs = DEFAULT_UNDO_MS) {
   const [pending, setPending] = useState<Pending | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -21,7 +17,6 @@ export function useUndoableDelete(undoMs = DEFAULT_UNDO_MS) {
       timeoutRef.current = null;
     }
   }, []);
-
 
   useEffect(() => {
     return () => {

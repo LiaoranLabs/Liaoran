@@ -4,7 +4,6 @@ import { defineConfig } from "vite";
 import svgr from "vite-plugin-svgr";
 import tsconfigPaths from "vite-tsconfig-paths";
 
-
 import rootPackage from "../../package.json";
 
 const crossOriginIsolationHeaders = {
@@ -16,21 +15,10 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(rootPackage.version),
   },
-  plugins: [
-    react(),
-
-
-    tsconfigPaths(),
-
-    svgr(),
-    tailwindcss(),
-  ],
+  plugins: [react(), tsconfigPaths(), svgr(), tailwindcss()],
   build: {
     rollupOptions: {
       output: {
-
-
-
         inlineDynamicImports: true,
       },
     },
@@ -41,13 +29,6 @@ export default defineConfig({
     headers: crossOriginIsolationHeaders,
     port: 5173,
     proxy: {
-
-
-
-
-
-
-
       "/api": {
         target: "http://localhost:8787",
         changeOrigin: true,
