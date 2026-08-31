@@ -1102,7 +1102,7 @@ test("a failed restore rolls the runtime back so pokes cannot pull", async () =>
 
 test("local edits coalesce into one push inside the delay window", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.open();
+  await db.restore();
   await markBootstrapped(db);
 
   const pushed: Array<{ changes: Array<{ row: { name?: string } }> }> = [];
@@ -1146,7 +1146,7 @@ test("local edits coalesce into one push inside the delay window", async () => {
 
 test("requestDrain flushes the coalescing window immediately", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.open();
+  await db.restore();
   await markBootstrapped(db);
 
   const pushed: unknown[] = [];
