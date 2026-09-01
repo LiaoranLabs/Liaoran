@@ -874,8 +874,6 @@ export const zhCN: TranslationDictionary = {
   "workspace.empty": "此目录为空。",
   "workspace.loadError": "加载该目录失败。",
   "workspace.refresh": "刷新",
-  "workspace.copyPath": "复制路径",
-  "workspace.copyPath.done": "已复制路径",
   "workspace.download": "下载",
   "workspace.share": "分享链接",
   "workspace.shareCreate": "创建分享链接",

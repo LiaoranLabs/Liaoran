@@ -605,8 +605,6 @@ export const messageKeys = [
   "workspace.empty",
   "workspace.loadError",
   "workspace.refresh",
-  "workspace.copyPath",
-  "workspace.copyPath.done",
   "workspace.download",
   "workspace.share",
   "workspace.shareCreate",

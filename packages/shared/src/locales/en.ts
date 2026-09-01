@@ -904,8 +904,6 @@ export const en: TranslationDictionary = {
   "workspace.empty": "This directory is empty.",
   "workspace.loadError": "Couldn't load this directory.",
   "workspace.refresh": "Refresh",
-  "workspace.copyPath": "Copy path",
-  "workspace.copyPath.done": "Path copied",
   "workspace.download": "Download",
   "workspace.share": "Share link",
   "workspace.shareCreate": "Create share link",

@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  FileCode,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -91,12 +90,7 @@ import {
   filterWorkspaceSharedFiles,
 } from "@/lib/workspace-shared-tree";
 import { openWorkspaceTreeDirectories } from "@/lib/workspace-tree-open";
-import {
-  copyToClipboard,
-  dirOf,
-  joinPath,
-  stripTrailingSlash,
-} from "@/lib/workspace-paths";
+import { dirOf, joinPath, stripTrailingSlash } from "@/lib/workspace-paths";
 
 interface ArboristNode {
   id: string;
@@ -704,12 +698,6 @@ export default function WorkspacePage() {
     }
   }
 
-  function handleCopyPath(node: ArboristNode) {
-    void copyToClipboard(node.id).then((ok) => {
-      if (ok) toast.success(t("workspace.copyPath.done"));
-    });
-  }
-
   function handleShare(path: string) {
     if (share.isPending || stopSharing.isPending) return;
     share.mutate(path, {
@@ -1077,7 +1065,6 @@ export default function WorkspacePage() {
               onSelectFile={setSelectedPath}
               onMove={handleMove}
               onDelete={handleDelete}
-              onCopyPath={handleCopyPath}
               onDownload={handleWorkspaceDownload}
               onUnmount={handleUnmount}
             />
@@ -1147,7 +1134,6 @@ interface WorkspaceTreeProps {
 
   onMove: (src: string, dest: string) => Promise<void> | void;
   onDelete: (node: ArboristNode) => void;
-  onCopyPath: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
   onUnmount: (node: ArboristNode) => void;
 }
@@ -1162,7 +1148,6 @@ function WorkspaceTree({
   onSelectFile,
   onMove,
   onDelete,
-  onCopyPath,
   onDownload,
   onUnmount,
 }: WorkspaceTreeProps) {
@@ -1252,7 +1237,6 @@ function WorkspaceTree({
             selectedPath={selectedPath}
             focusedDir={focusedDir}
             onDelete={onDelete}
-            onCopyPath={onCopyPath}
             onDownload={onDownload}
             onUnmount={onUnmount}
           />
@@ -1270,7 +1254,6 @@ function WorkspaceRow({
   selectedPath,
   focusedDir,
   onDelete,
-  onCopyPath,
   onDownload,
   onUnmount,
 }: NodeRendererProps<ArboristNode> & {
@@ -1278,7 +1261,6 @@ function WorkspaceRow({
   selectedPath: string | null;
   focusedDir: string | null;
   onDelete: (node: ArboristNode) => void;
-  onCopyPath: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
   onUnmount: (node: ArboristNode) => void;
 }) {
@@ -1369,24 +1351,14 @@ function WorkspaceRow({
             <Download className="h-3 w-3" />
           </RowButton>
         )}
-        {!isSandbox && (
-          <>
-            <RowButton
-              label={t("workspace.copyPath")}
-              onClick={() => onCopyPath(node.data)}
-            >
-              <FileCode className="h-3 w-3" />
-            </RowButton>
-            {(!sharedOnly || !isDir) && (
-              <RowButton
-                label={isDir ? t("workspace.deleteDir") : t("workspace.delete")}
-                destructive
-                onClick={() => onDelete(node.data)}
-              >
-                <Trash2 className="h-3 w-3" />
-              </RowButton>
-            )}
-          </>
+        {!isSandbox && (!sharedOnly || !isDir) && (
+          <RowButton
+            label={isDir ? t("workspace.deleteDir") : t("workspace.delete")}
+            destructive
+            onClick={() => onDelete(node.data)}
+          >
+            <Trash2 className="h-3 w-3" />
+          </RowButton>
         )}
       </div>
     </div>
