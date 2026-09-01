@@ -1,10 +1,5 @@
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, extractErrorMessage } from "@liaoran/shared";
 import { api } from "@/api/client";
 import {
@@ -64,12 +59,6 @@ export const workspaceFileShareKeyPrefix = ["workspace-file-share"] as const;
 export const workspaceFileShareKey = (path: string) =>
   [...workspaceFileShareKeyPrefix, path] as const;
 
-export interface WorkspaceFileShareCacheRemoval {
-  id?: string;
-  path: string;
-  includeDescendants?: boolean;
-}
-
 function invalidateWorkspacePath(
   qc: QueryClient,
   path: string,
@@ -106,12 +95,7 @@ export function useDeleteWorkspaceFile() {
       ),
     onSuccess: (_data, vars) => {
       invalidateWorkspacePath(qc, vars.path, vars.recursive === true);
-      removeWorkspaceFileSharesFromCache(qc, [
-        {
-          path: vars.path,
-          includeDescendants: vars.recursive === true,
-        },
-      ]);
+      qc.invalidateQueries({ queryKey: workspaceFileSharesKey });
     },
   });
 }
@@ -152,15 +136,34 @@ export function workspaceFileSharesPageUrl(cursor = ""): string {
   return `/workspace/file/shares?${params.toString()}`;
 }
 
+export async function fetchAllWorkspaceFileShares(
+  fetchPage: (url: string) => Promise<WorkspaceFileSharePage> = (url) =>
+    api.get<WorkspaceFileSharePage>(url),
+): Promise<WorkspaceFileShareListItem[]> {
+  const shares: WorkspaceFileShareListItem[] = [];
+  const seenCursors = new Set<string>();
+  let cursor = "";
+
+  while (true) {
+    if (seenCursors.has(cursor)) {
+      throw new Error("Workspace file share pagination cursor repeated");
+    }
+    seenCursors.add(cursor);
+
+    const page = await fetchPage(workspaceFileSharesPageUrl(cursor));
+    shares.push(...page.shares);
+    if (!page.nextCursor) return shares;
+    cursor = page.nextCursor;
+  }
+}
+
 export function useWorkspaceFileShares(options: { enabled?: boolean } = {}) {
-  return useInfiniteQuery({
+  return useQuery({
     queryKey: workspaceFileSharesKey,
-    initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      api.get<WorkspaceFileSharePage>(workspaceFileSharesPageUrl(pageParam)),
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    queryFn: () => fetchAllWorkspaceFileShares(),
     enabled: options.enabled ?? true,
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
@@ -169,47 +172,6 @@ export function revokeWorkspaceFileShare(input: {
   path?: string;
 }) {
   return api.delete<{ ok: true }>("/workspace/file/share", input);
-}
-
-function shareMatchesRemoval(
-  share: WorkspaceFileShareListItem,
-  removal: WorkspaceFileShareCacheRemoval,
-): boolean {
-  if (removal.id) return share.id === removal.id;
-  if (share.path === removal.path) return true;
-  if (!removal.includeDescendants) return false;
-  const prefix = removal.path === "/" ? "/" : `${removal.path}/`;
-  return share.path.startsWith(prefix);
-}
-
-export function removeWorkspaceFileSharesFromPages(
-  data: InfiniteData<WorkspaceFileSharePage> | undefined,
-  removals: readonly WorkspaceFileShareCacheRemoval[],
-): InfiniteData<WorkspaceFileSharePage> | undefined {
-  if (!data) return data;
-  if (removals.length === 0) return data;
-  let changed = false;
-  const pages = data.pages.map((page) => {
-    const shares = page.shares.filter((share) => {
-      const remove = removals.some((removal) =>
-        shareMatchesRemoval(share, removal),
-      );
-      if (remove) changed = true;
-      return !remove;
-    });
-    return shares.length === page.shares.length ? page : { ...page, shares };
-  });
-  return changed ? { ...data, pages } : data;
-}
-
-export function removeWorkspaceFileSharesFromCache(
-  qc: QueryClient,
-  removals: readonly WorkspaceFileShareCacheRemoval[],
-): void {
-  qc.setQueryData<InfiniteData<WorkspaceFileSharePage>>(
-    workspaceFileSharesKey,
-    (data) => removeWorkspaceFileSharesFromPages(data, removals),
-  );
 }
 
 export type StopSharingWorkspaceFileInput =
@@ -231,7 +193,7 @@ export function useStopSharingWorkspaceFile() {
           share: null,
         },
       );
-      removeWorkspaceFileSharesFromCache(qc, [target]);
+      qc.invalidateQueries({ queryKey: workspaceFileSharesKey });
     },
   });
 }
@@ -295,10 +257,7 @@ export function useUploadWorkspaceFiles() {
             queryKey: workspaceFileShareKey(written.path),
           });
         }
-        removeWorkspaceFileSharesFromCache(
-          qc,
-          data.written.map(({ path }) => ({ path })),
-        );
+        qc.invalidateQueries({ queryKey: workspaceFileSharesKey });
       }
     },
   });
@@ -329,10 +288,7 @@ export function useMvWorkspace() {
     onSuccess: (_data, vars) => {
       invalidateWorkspacePath(qc, vars.src, true);
       invalidateWorkspacePath(qc, vars.dest, true);
-      removeWorkspaceFileSharesFromCache(qc, [
-        { path: vars.src, includeDescendants: true },
-        { path: vars.dest, includeDescendants: true },
-      ]);
+      qc.invalidateQueries({ queryKey: workspaceFileSharesKey });
     },
   });
 }

@@ -745,9 +745,9 @@ export class UserWorkspace extends Agent<Env> {
     const prefix = path === "/" ? "/" : `${path}/`;
     this.ctx.storage.sql.exec(
       `DELETE FROM workspace_file_share_revisions
-       WHERE path = ? OR substr(path, 1, ?) = ?`,
+       WHERE path = ? OR substr(path, 1, length(?)) = ?`,
       path,
-      prefix.length,
+      prefix,
       prefix,
     );
   }

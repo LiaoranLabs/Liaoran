@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Tree, type NodeRendererProps } from "react-arborist";
+import { Tree, type NodeRendererProps, type TreeApi } from "react-arborist";
 import {
   planUploadLimits,
   UNBOUNDED_UPLOAD_LIMITS,
@@ -90,6 +90,7 @@ import {
   buildWorkspaceSharedTree,
   filterWorkspaceSharedFiles,
 } from "@/lib/workspace-shared-tree";
+import { openWorkspaceTreeDirectories } from "@/lib/workspace-tree-open";
 import {
   copyToClipboard,
   dirOf,
@@ -295,47 +296,15 @@ export default function WorkspacePage() {
   const [sharedOnly, setSharedOnly] = useState(false);
   const sharedFilesQuery = useWorkspaceFileShares({ enabled: sharedOnly });
   const {
-    data: sharedFilePages,
-    fetchNextPage: fetchNextSharedFiles,
-    hasNextPage: hasMoreSharedFiles,
+    data: sharedFileItems = [],
     isError: sharedFilesError,
-    isFetchNextPageError: sharedFilesNextPageError,
     isFetching: sharedFilesFetching,
-    isFetchingNextPage: sharedFilesFetchingNextPage,
-    isLoading: sharedFilesLoading,
     refetch: refetchSharedFiles,
   } = sharedFilesQuery;
-  const sharedFileItems = useMemo(
-    () => sharedFilePages?.pages.flatMap((page) => page.shares) ?? [],
-    [sharedFilePages],
-  );
 
-  useEffect(() => {
-    if (
-      !sharedOnly ||
-      !hasMoreSharedFiles ||
-      sharedFilesFetching ||
-      sharedFilesNextPageError
-    ) {
-      return;
-    }
-    void fetchNextSharedFiles();
-  }, [
-    fetchNextSharedFiles,
-    hasMoreSharedFiles,
-    sharedFilesFetching,
-    sharedFilesNextPageError,
-    sharedOnly,
-  ]);
-
-  const sharedFilterError =
-    sharedOnly && (sharedFilesError || sharedFilesNextPageError);
+  const sharedFilterError = sharedOnly && sharedFilesError;
   const sharedFilterLoading =
-    sharedOnly &&
-    !sharedFilterError &&
-    (sharedFilesLoading ||
-      sharedFilesFetchingNextPage ||
-      hasMoreSharedFiles === true);
+    sharedOnly && !sharedFilterError && sharedFilesFetching;
   const sharedFilterReady =
     sharedOnly && !sharedFilterLoading && !sharedFilterError;
 
@@ -649,6 +618,7 @@ export default function WorkspacePage() {
           dir,
         ]),
         ["billing-usage"],
+        [...workspaceFileSharesKey],
       ],
       messages: {
         success: (written, skipped) =>
@@ -843,6 +813,10 @@ export default function WorkspacePage() {
   function handleSharedOnlyToggle() {
     const next = !sharedOnly;
     if (next) {
+      void qc.resetQueries({
+        queryKey: workspaceFileSharesKey,
+        exact: true,
+      });
       setFocusedDir(null);
       setDragDepth(0);
     } else if (selectedPath && sharedPathSet.has(selectedPath)) {
@@ -1043,11 +1017,7 @@ export default function WorkspacePage() {
                 type="button"
                 variant="outline"
                 size="xs"
-                onClick={() =>
-                  void (sharedFilesNextPageError
-                    ? fetchNextSharedFiles()
-                    : refetchSharedFiles())
-                }
+                onClick={() => void refetchSharedFiles()}
               >
                 <RefreshCw className="size-3" />
                 {t("workspace.shareStatus.retry")}
@@ -1197,6 +1167,8 @@ function WorkspaceTree({
   onUnmount,
 }: WorkspaceTreeProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<TreeApi<ArboristNode> | undefined>(undefined);
+  const syncingOpenStateRef = useRef(false);
   const [size, setSize] = useState({ width: 320, height: 400 });
   useEffect(() => {
     const el = containerRef.current;
@@ -1209,9 +1181,22 @@ function WorkspaceTree({
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => {
+    const tree = treeRef.current;
+    if (!tree) return;
+
+    syncingOpenStateRef.current = true;
+    try {
+      openWorkspaceTreeDirectories(tree, initialOpenState);
+    } finally {
+      syncingOpenStateRef.current = false;
+    }
+  }, [initialOpenState]);
+
   return (
     <div ref={containerRef} className="min-h-0 flex-1">
       <Tree<ArboristNode>
+        ref={treeRef}
         key={sharedOnly ? "shared" : "all"}
         data={data}
         initialOpenState={initialOpenState}
@@ -1223,6 +1208,7 @@ function WorkspaceTree({
         disableMultiSelection
 
         onToggle={(id) => {
+          if (syncingOpenStateRef.current) return;
           onToggleDir(id);
         }}
         onActivate={(node) => {

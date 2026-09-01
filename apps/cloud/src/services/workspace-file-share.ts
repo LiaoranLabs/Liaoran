@@ -553,10 +553,10 @@ export function revokeWorkspaceFileShares(
     `UPDATE workspace_file_shares
      SET revoked_at = ?
      WHERE revoked_at IS NULL
-       AND (path = ? OR substr(path, 1, ?) = ?)`,
+       AND (path = ? OR substr(path, 1, length(?)) = ?)`,
     revokedAt,
     path,
-    prefix.length,
+    prefix,
     prefix,
   );
 }

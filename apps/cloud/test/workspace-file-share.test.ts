@@ -157,6 +157,52 @@ describe("workspace file shares", () => {
     ).resolves.toBeNull();
   });
 
+  it("revokes descendants of an emoji directory without touching a similar sibling", async () => {
+    const ownerUserId = crypto.randomUUID();
+    const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
+    const descendant = expectShare(
+      await userData.createWorkspaceFileShare({
+        ownerUserId,
+        path: "/📁/nested/report.pdf",
+        fileSize: 10,
+        fileUpdatedAt: 1,
+        fileRevision: crypto.randomUUID(),
+      }),
+    );
+    const sibling = expectShare(
+      await userData.createWorkspaceFileShare({
+        ownerUserId,
+        path: "/📁-archive/report.pdf",
+        fileSize: 20,
+        fileUpdatedAt: 2,
+        fileRevision: crypto.randomUUID(),
+      }),
+    );
+
+    await userData.revokeWorkspaceFileShares({
+      path: "/📁",
+      includeDescendants: true,
+    });
+
+    await expect(
+      userData.resolveWorkspaceFileShare({
+        id: descendant.id,
+        secret: descendant.secret,
+      }),
+    ).resolves.toBeNull();
+    await expect(
+      userData.resolveWorkspaceFileShare({
+        id: sibling.id,
+        secret: sibling.secret,
+      }),
+    ).resolves.toMatchObject({ path: "/📁-archive/report.pdf" });
+    await expect(
+      userData.listWorkspaceFileShares({ ownerUserId, limit: 100 }),
+    ).resolves.toMatchObject({
+      shares: [{ id: sibling.id, path: "/📁-archive/report.pdf" }],
+    });
+  });
+
   it("bounds revoked history across repeated stop and reshare cycles", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));

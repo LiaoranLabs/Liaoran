@@ -6,10 +6,8 @@ import { clearAccessSession } from "@/lib/access-session";
 import { resolveWsAuthDecision } from "@/lib/ws-auth";
 import { offlineRuntime } from "@/offline/runtime";
 import {
-  removeWorkspaceFileSharesFromCache,
   workspaceFileShareKey,
   workspaceFileShareKeyPrefix,
-  workspaceFileSharesKey,
 } from "./use-workspace-files";
 
 let ws: WebSocket | null = null;
@@ -59,12 +57,6 @@ export function invalidateByType(
           ? workspaceFileShareKeyPrefix
           : workspaceFileShareKey(msg.path),
     });
-    removeWorkspaceFileSharesFromCache(queryClient, [
-      {
-        path: msg.path,
-        includeDescendants: msg.entryType === "directory",
-      },
-    ]);
     return;
   }
   if (type === "workspace.file-share-changed") {
@@ -73,7 +65,8 @@ export function invalidateByType(
         ? workspaceFileShareKey(msg.path)
         : workspaceFileShareKeyPrefix,
     });
-    queryClient.invalidateQueries({ queryKey: workspaceFileSharesKey });
+    // The management list is a server API snapshot. Do not reconstruct or
+    // refresh it from WebSocket events.
     return;
   }
   if (type === "sandbox.status-changed") {

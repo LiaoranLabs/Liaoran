@@ -1,4 +1,4 @@
-import { QueryClient, type InfiniteData } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -12,52 +12,23 @@ vi.mock("@/offline/runtime", () => ({
 }));
 
 import { invalidateByType } from "./use-ws";
-import {
-  type WorkspaceFileShareListItem,
-  type WorkspaceFileSharePage,
-  workspaceFileSharesKey,
-} from "./use-workspace-files";
+import { workspaceFileSharesKey } from "./use-workspace-files";
 
-function share(id: string, path: string): WorkspaceFileShareListItem {
-  return {
-    id,
-    path,
-    fileSize: 1,
-    createdAt: "2026-08-31T08:00:00.000Z",
-  };
-}
-
-function setupQueryClient(shares: WorkspaceFileShareListItem[] = []) {
+function setupQueryClient() {
   const queryClient = new QueryClient();
-  queryClient.setQueryData<InfiniteData<WorkspaceFileSharePage>>(
-    workspaceFileSharesKey,
-    {
-      pages: [{ shares, nextCursor: null }],
-      pageParams: [""],
-    },
-  );
+  queryClient.setQueryData(workspaceFileSharesKey, [
+    { id: "cached", path: "/cached.txt" },
+  ]);
   const invalidate = vi
     .spyOn(queryClient, "invalidateQueries")
     .mockResolvedValue(undefined);
   return { invalidate, queryClient };
 }
 
-function cachedSharePaths(queryClient: QueryClient): string[] {
-  return (
-    queryClient
-      .getQueryData<InfiniteData<WorkspaceFileSharePage>>(
-        workspaceFileSharesKey,
-      )
-      ?.pages.flatMap((page) => page.shares.map((item) => item.path)) ?? []
-  );
-}
-
 describe("workspace websocket query invalidation", () => {
-  it("removes only the changed file without refetching the share list", () => {
-    const { invalidate, queryClient } = setupQueryClient([
-      share("changed", "/report.txt"),
-      share("kept", "/folder/kept.txt"),
-    ]);
+  it("does not synchronize the server-backed share list for file changes", () => {
+    const { invalidate, queryClient } = setupQueryClient();
+    const cachedShares = queryClient.getQueryData(workspaceFileSharesKey);
 
     invalidateByType(
       {
@@ -74,15 +45,11 @@ describe("workspace websocket query invalidation", () => {
       ["workspace-file"],
       ["workspace-file-share", "/report.txt"],
     ]);
-    expect(cachedSharePaths(queryClient)).toEqual(["/folder/kept.txt"]);
+    expect(queryClient.getQueryData(workspaceFileSharesKey)).toBe(cachedShares);
   });
 
-  it("removes directory descendants without refetching the share list", () => {
-    const { invalidate, queryClient } = setupQueryClient([
-      share("child", "/folder/child.txt"),
-      share("nested", "/folder/nested/child.txt"),
-      share("sibling", "/folder-other/child.txt"),
-    ]);
+  it("only refreshes file-level share status for directory changes", () => {
+    const { invalidate, queryClient } = setupQueryClient();
 
     invalidateByType(
       {
@@ -99,10 +66,9 @@ describe("workspace websocket query invalidation", () => {
       ["workspace-file"],
       ["workspace-file-share"],
     ]);
-    expect(cachedSharePaths(queryClient)).toEqual(["/folder-other/child.txt"]);
   });
 
-  it("refreshes only the affected share status when a path is available", () => {
+  it("does not refresh the server-backed list for share events", () => {
     const { invalidate, queryClient } = setupQueryClient();
 
     invalidateByType(
@@ -112,7 +78,6 @@ describe("workspace websocket query invalidation", () => {
 
     expect(invalidate.mock.calls.map(([filters]) => filters.queryKey)).toEqual([
       ["workspace-file-share", "/report.txt"],
-      ["workspace-file-shares"],
     ]);
   });
 
@@ -123,7 +88,6 @@ describe("workspace websocket query invalidation", () => {
 
     expect(invalidate.mock.calls.map(([filters]) => filters.queryKey)).toEqual([
       ["workspace-file-share"],
-      ["workspace-file-shares"],
     ]);
   });
 });
