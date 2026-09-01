@@ -84,16 +84,35 @@ describe("workspace share public route", () => {
   it("rejects an invalid MAC before touching a Durable Object", async () => {
     const app = createApp();
     const { env, namespace } = createEnv();
+    const invalidSecret = "A".repeat(43);
     const response = await app.request(
-      `/s/${LOCATOR}/${SHARE_ID}/${"A".repeat(43)}`,
+      `/s/${LOCATOR}/${SHARE_ID}/${invalidSecret}`,
       {},
       env,
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get("Content-Security-Policy")).not.toContain(
-      "unsafe-inline",
+    expect(response.headers.get("Content-Type")).toBe(
+      "text/html; charset=utf-8",
     );
+    expect(response.headers.get("Content-Language")).toBe("en");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
+    const csp = response.headers.get("Content-Security-Policy");
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'none'");
+    expect(csp).toContain("style-src 'unsafe-inline'");
+    expect(csp).toContain("img-src 'self'");
+    const html = await response.text();
+    expect(html).toContain("This shared file is unavailable");
+    expect(html).toContain(
+      '<link rel="icon" type="image/svg+xml" href="/logo.svg">',
+    );
+    expect(html).toContain('<img class="mark" src="/logo.svg" alt="">');
+    expect(html).not.toContain(LOCATOR);
+    expect(html).not.toContain(SHARE_ID);
+    expect(html).not.toContain(invalidSecret);
     expect(namespace.idFromString).not.toHaveBeenCalled();
     expect(namespace.get).not.toHaveBeenCalled();
   });
@@ -115,6 +134,90 @@ describe("workspace share public route", () => {
       id: SHARE_ID,
       secret,
     });
+    expect(await response.text()).toContain(
+      "This shared file is unavailable",
+    );
+  });
+
+  it("uses the not-found page when the shared file no longer exists", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare } = createEnv();
+    const secret = await signedSecret();
+    const missingPath = "/Reports/deleted.pdf";
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: missingPath,
+      fileSize: 42,
+      fileUpdatedAt: 1,
+      fileRevision: "87654321-4321-4321-8321-cba987654321",
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      shareableFileHandle: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    const html = await response.text();
+    expect(html).toContain("This shared file is unavailable");
+    expect(html).not.toContain(missingPath);
+  });
+
+  it("localizes the not-found page without exposing share details", async () => {
+    const app = createApp();
+    const { env } = createEnv();
+    const invalidSecret = "A".repeat(43);
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${invalidSecret}`,
+      { headers: { "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8" } },
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("Content-Language")).toBe("zh-CN");
+    expect(response.headers.get("Vary")).toBe("Accept-Language");
+    const html = await response.text();
+    expect(html).toContain("分享内容不可用");
+    expect(html).toContain("分享者已停止分享此文件");
+    expect(html).not.toContain(LOCATOR);
+    expect(html).not.toContain(SHARE_ID);
+    expect(html).not.toContain(invalidSecret);
+  });
+
+  it("returns the not-found page headers without a body for HEAD", async () => {
+    const app = createApp();
+    const { env, namespace } = createEnv();
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${"A".repeat(43)}`,
+      { method: "HEAD" },
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("Content-Type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(Number(response.headers.get("Content-Length"))).toBeGreaterThan(0);
+    expect((await response.arrayBuffer()).byteLength).toBe(0);
+    expect(namespace.idFromString).not.toHaveBeenCalled();
+  });
+
+  it("uses the same page for malformed share paths", async () => {
+    const app = createApp();
+    const { env } = createEnv();
+    const response = await app.request("/s/not-a-share-link", {}, env);
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("Content-Type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(await response.text()).toContain(
+      "This shared file is unavailable",
+    );
   });
 
   it("renders shared HTML inline under a restrictive CSP", async () => {
