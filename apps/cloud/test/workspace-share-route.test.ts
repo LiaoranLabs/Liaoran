@@ -21,7 +21,8 @@ function createEnv() {
   const resolveWorkspaceFileShare = vi.fn(
     async (): Promise<ResolvedWorkspaceFileShare | null> => null,
   );
-  const userData = { resolveWorkspaceFileShare };
+  const revokeWorkspaceFileShare = vi.fn(async () => true);
+  const userData = { resolveWorkspaceFileShare, revokeWorkspaceFileShare };
   const namespace = {
     idFromString: vi.fn(() => ({}) as DurableObjectId),
     get: vi.fn(() => userData),
@@ -34,6 +35,7 @@ function createEnv() {
     } as unknown as Env,
     namespace,
     resolveWorkspaceFileShare,
+    revokeWorkspaceFileShare,
   };
 }
 
@@ -43,16 +45,15 @@ function mockSharedFile(
   >["resolveWorkspaceFileShare"],
   input: { bytes: Uint8Array; mimeType: string; path: string },
 ) {
-  const revision = "87654321-4321-4321-8321-cba987654321";
   const handle = {
     size: input.bytes.byteLength,
     mimeType: input.mimeType,
     updatedAt: 1,
     r2Key: null,
-    revision,
   };
   const workspace = {
-    shareableFileHandle: vi.fn(async () => handle),
+    lstat: vi.fn(async () => ({ ...handle, type: "file" as const })),
+    fileHandle: vi.fn(async () => handle),
     readFileStream: vi.fn(
       async () =>
         new ReadableStream<Uint8Array>({
@@ -67,9 +68,6 @@ function mockSharedFile(
   resolveWorkspaceFileShare.mockResolvedValue({
     ownerUserId: "user-1",
     path: input.path,
-    fileSize: handle.size,
-    fileUpdatedAt: handle.updatedAt,
-    fileRevision: revision,
   });
   return workspace;
 }
@@ -141,18 +139,16 @@ describe("workspace share public route", () => {
 
   it("uses the not-found page when the shared file no longer exists", async () => {
     const app = createApp();
-    const { env, resolveWorkspaceFileShare } = createEnv();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
     const secret = await signedSecret();
     const missingPath = "/Reports/deleted.pdf";
     resolveWorkspaceFileShare.mockResolvedValue({
       ownerUserId: "user-1",
       path: missingPath,
-      fileSize: 42,
-      fileUpdatedAt: 1,
-      fileRevision: "87654321-4321-4321-8321-cba987654321",
     });
     vi.mocked(getAgentByName).mockResolvedValue({
-      shareableFileHandle: vi.fn(async () => null),
+      lstat: vi.fn(async () => null),
     } as never);
 
     const response = await app.request(
@@ -165,6 +161,401 @@ describe("workspace share public route", () => {
     const html = await response.text();
     expect(html).toContain("This shared file is unavailable");
     expect(html).not.toContain(missingPath);
+    expect(revokeWorkspaceFileShare).toHaveBeenCalledWith({
+      ownerUserId: "user-1",
+      id: SHARE_ID,
+    });
+  });
+
+  it("revokes the exact grant when the shared path becomes a symlink", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/shortcut.txt",
+    });
+    const fileHandle = vi.fn();
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi.fn(async () => ({ type: "symlink" })),
+      fileHandle,
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(fileHandle).not.toHaveBeenCalled();
+    expect(revokeWorkspaceFileShare).toHaveBeenCalledWith({
+      ownerUserId: "user-1",
+      id: SHARE_ID,
+    });
+  });
+
+  it("keeps the grant when lstat fails transiently", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi.fn(async () => {
+        throw new Error("workspace unavailable");
+      }),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(500);
+    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
+  });
+
+  it("keeps the grant when fileHandle transiently returns null", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    const stat = {
+      type: "file",
+      size: 42,
+      updatedAt: 1,
+      mimeType: "text/plain",
+    };
+    const lstat = vi.fn(async () => stat);
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat,
+      fileHandle: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(500);
+    expect(lstat).toHaveBeenCalledTimes(2);
+    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
+  });
+
+  it("keeps the grant when fileHandle null cannot be re-checked", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce({
+          type: "file",
+          size: 42,
+          updatedAt: 1,
+          mimeType: "text/plain",
+        })
+        .mockRejectedValueOnce(new Error("workspace unavailable")),
+      fileHandle: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(500);
+    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
+  });
+
+  it("revokes the grant when fileHandle null is confirmed as a symlink", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce({
+          type: "file",
+          size: 42,
+          updatedAt: 1,
+          mimeType: "text/plain",
+        })
+        .mockResolvedValueOnce({ type: "symlink" }),
+      fileHandle: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(revokeWorkspaceFileShare).toHaveBeenCalledWith({
+      ownerUserId: "user-1",
+      id: SHARE_ID,
+    });
+  });
+
+  it("keeps the grant when the file stream transiently returns null", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    const handle = {
+      size: 42,
+      updatedAt: 1,
+      mimeType: "text/plain",
+      r2Key: null,
+    };
+    const lstat = vi.fn(async () => ({ ...handle, type: "file" }));
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat,
+      fileHandle: vi.fn(async () => handle),
+      readFileStream: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(500);
+    expect(lstat).toHaveBeenCalledTimes(2);
+    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
+  });
+
+  it("keeps the grant when a null stream cannot be re-checked", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    const handle = {
+      size: 42,
+      updatedAt: 1,
+      mimeType: "text/plain",
+      r2Key: null,
+    };
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce({ ...handle, type: "file" })
+        .mockRejectedValueOnce(new Error("workspace unavailable")),
+      fileHandle: vi.fn(async () => handle),
+      readFileStream: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(500);
+    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
+  });
+
+  it("revokes the grant when a null stream is confirmed as missing", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    const handle = {
+      size: 42,
+      updatedAt: 1,
+      mimeType: "text/plain",
+      r2Key: null,
+    };
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce({ ...handle, type: "file" })
+        .mockResolvedValueOnce(null),
+      fileHandle: vi.fn(async () => handle),
+      readFileStream: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(revokeWorkspaceFileShare).toHaveBeenCalledWith({
+      ownerUserId: "user-1",
+      id: SHARE_ID,
+    });
+  });
+
+  it("still returns the branded 404 when stale-grant cleanup fails", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/missing.txt",
+    });
+    revokeWorkspaceFileShare.mockRejectedValue(new Error("cleanup unavailable"));
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi.fn(async () => null),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain(
+      "This shared file is unavailable",
+    );
+    expect(revokeWorkspaceFileShare).toHaveBeenCalledOnce();
+  });
+
+  it("re-checks that the grant is active before returning a response", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare } = createEnv();
+    const secret = await signedSecret();
+    const grant = { ownerUserId: "user-1", path: "/report.pdf" };
+    mockSharedFile(resolveWorkspaceFileShare, {
+      bytes: new TextEncoder().encode("%PDF"),
+      mimeType: "application/pdf",
+      path: grant.path,
+    });
+    resolveWorkspaceFileShare
+      .mockReset()
+      .mockResolvedValueOnce(grant)
+      .mockResolvedValueOnce(null);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      { method: "HEAD" },
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(resolveWorkspaceFileShare).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels the stream and revokes the grant if the path becomes a symlink", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    const handle = {
+      size: 4,
+      mimeType: "text/plain",
+      updatedAt: 1,
+      r2Key: null,
+    };
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({ cancel });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce({ ...handle, type: "file" })
+        .mockResolvedValueOnce({ type: "symlink" }),
+      fileHandle: vi.fn(async () => handle),
+      readFileStream: vi.fn(async () => stream),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(404);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(revokeWorkspaceFileShare).toHaveBeenCalledWith({
+      ownerUserId: "user-1",
+      id: SHARE_ID,
+    });
+  });
+
+  it("returns a conflict without revoking when the file changes mid-request", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
+      createEnv();
+    const secret = await signedSecret();
+    const handle = {
+      size: 4,
+      mimeType: "text/plain",
+      updatedAt: 1,
+      r2Key: null,
+    };
+    resolveWorkspaceFileShare.mockResolvedValue({
+      ownerUserId: "user-1",
+      path: "/report.txt",
+    });
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({ cancel });
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce({ ...handle, type: "file" })
+        .mockResolvedValueOnce({
+          ...handle,
+          type: "file",
+          size: handle.size + 1,
+          updatedAt: handle.updatedAt + 1,
+        }),
+      fileHandle: vi.fn(async () => handle),
+      readFileStream: vi.fn(async () => stream),
+    } as never);
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(409);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
   });
 
   it("localizes the not-found page without exposing share details", async () => {
@@ -299,5 +690,57 @@ describe("workspace share public route", () => {
     expect(csp).not.toContain("unsafe-inline");
     expect(workspace.readFileStream).not.toHaveBeenCalled();
     expect((await response.arrayBuffer()).byteLength).toBe(0);
+  });
+
+  it("does not emit an ETag and ignores Range when If-Range is present", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare } = createEnv();
+    const secret = await signedSecret();
+    const bytes = new TextEncoder().encode("0123456789");
+    mockSharedFile(resolveWorkspaceFileShare, {
+      bytes,
+      mimeType: "text/plain",
+      path: "/report.txt",
+    });
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      {
+        headers: {
+          Range: "bytes=0-1",
+          "If-Range": '"obsolete-validator"',
+        },
+      },
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("ETag")).toBeNull();
+    expect(response.headers.get("Content-Range")).toBeNull();
+    expect(response.headers.get("Content-Length")).toBe(String(bytes.length));
+    expect(await response.text()).toBe("0123456789");
+  });
+
+  it("still supports ordinary byte ranges without an ETag", async () => {
+    const app = createApp();
+    const { env, resolveWorkspaceFileShare } = createEnv();
+    const secret = await signedSecret();
+    mockSharedFile(resolveWorkspaceFileShare, {
+      bytes: new TextEncoder().encode("0123456789"),
+      mimeType: "text/plain",
+      path: "/report.txt",
+    });
+
+    const response = await app.request(
+      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
+      { headers: { Range: "bytes=2-4" } },
+      env,
+    );
+
+    expect(response.status).toBe(206);
+    expect(response.headers.get("ETag")).toBeNull();
+    expect(response.headers.get("Content-Range")).toBe("bytes 2-4/10");
+    expect(response.headers.get("Content-Length")).toBe("3");
+    expect(await response.text()).toBe("234");
   });
 });

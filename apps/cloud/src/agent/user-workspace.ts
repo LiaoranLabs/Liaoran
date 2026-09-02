@@ -116,7 +116,7 @@ export function buildMcpAddServerOptions(
 
 export class UserWorkspace extends Agent<Env> {
   private _workspace: Workspace | null = null;
-  private shareCriticalQueue: Promise<void> = Promise.resolve();
+  private workspaceMutationQueue: Promise<void> = Promise.resolve();
 
   private get workspace(): Workspace {
     if (!this._workspace) {
@@ -208,44 +208,18 @@ export class UserWorkspace extends Agent<Env> {
     };
   }
 
-  async shareableFileHandle(path: string): Promise<{
-    size: number;
-    mimeType: string | null;
-    updatedAt: number;
-    r2Key: string | null;
-    revision: string;
-  } | null> {
-    return this.runShareCritical(async () => {
-      const normalizedPath = normalizeWorkspacePath(path);
-      const stat = await this.workspace.lstat(normalizedPath).catch(() => null);
-      if (!stat || stat.type !== "file") return null;
-      const handle = await this.fileHandle(normalizedPath);
-      if (!handle) return null;
-      return {
-        ...handle,
-        revision: this.getOrCreateShareRevision(normalizedPath),
-      };
-    });
-  }
-
   async writeFile(
     path: string,
     content: string,
     mimeType?: string,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFile");
-    await this.assertWriteAllowed(
-      path,
-      TEXT_ENCODER.encode(content).byteLength,
-    );
-    await this.runShareCritical(async () => {
-      const target = await this.resolveStreamWriteTarget(
-        normalizeWorkspacePath(path),
+    await this.runWorkspaceMutation(async () => {
+      await this.assertWriteAllowed(
+        path,
+        TEXT_ENCODER.encode(content).byteLength,
       );
-      await this.withShareRevocation(
-        () => this.revokeFileShares(target),
-        () => this.workspace.writeFile(path, content, mimeType),
-      );
+      await this.workspace.writeFile(path, content, mimeType);
     });
     this.refreshUsageSnapshotSoon();
   }
@@ -256,15 +230,9 @@ export class UserWorkspace extends Agent<Env> {
     mimeType?: string,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFileBytes");
-    await this.assertWriteAllowed(path, data.byteLength);
-    await this.runShareCritical(async () => {
-      const target = await this.resolveStreamWriteTarget(
-        normalizeWorkspacePath(path),
-      );
-      await this.withShareRevocation(
-        () => this.revokeFileShares(target),
-        () => this.workspace.writeFileBytes(path, data, mimeType),
-      );
+    await this.runWorkspaceMutation(async () => {
+      await this.assertWriteAllowed(path, data.byteLength);
+      await this.workspace.writeFileBytes(path, data, mimeType);
     });
     this.refreshUsageSnapshotSoon();
   }
@@ -280,13 +248,10 @@ export class UserWorkspace extends Agent<Env> {
     if (typeof declaredBytes !== "number") {
       throw new Error("writeFileStream requires a byte length.");
     }
-    await this.runShareCritical(async () => {
+    await this.runWorkspaceMutation(async () => {
       const target = await this.resolveUploadTarget(path);
       await this.assertWriteAllowed(target, declaredBytes);
-      await this.withShareRevocation(
-        () => this.revokeFileShares(target),
-        () => this.putFileStreamToR2(target, stream, mimeType, declaredBytes),
-      );
+      await this.putFileStreamToR2(target, stream, mimeType, declaredBytes);
     });
     this.refreshUsageSnapshotSoon();
   }
@@ -410,22 +375,18 @@ export class UserWorkspace extends Agent<Env> {
     mimeType?: string,
   ): Promise<void> {
     assertAbsolutePath(path, "appendFile");
-    const stat = await this.workspace.stat(path);
-    const oldBytes =
-      stat?.type === "file" && Number.isSafeInteger(stat.size) ? stat.size : 0;
-    await this.assertWriteAllowed(
-      path,
-      oldBytes + TEXT_ENCODER.encode(content).byteLength,
-      oldBytes,
-    );
-    await this.runShareCritical(async () => {
-      const target = await this.resolveStreamWriteTarget(
-        normalizeWorkspacePath(path),
+    await this.runWorkspaceMutation(async () => {
+      const stat = await this.workspace.stat(path);
+      const oldBytes =
+        stat?.type === "file" && Number.isSafeInteger(stat.size)
+          ? stat.size
+          : 0;
+      await this.assertWriteAllowed(
+        path,
+        oldBytes + TEXT_ENCODER.encode(content).byteLength,
+        oldBytes,
       );
-      await this.withShareRevocation(
-        () => this.revokeFileShares(target),
-        () => this.workspace.appendFile(path, content, mimeType),
-      );
+      await this.workspace.appendFile(path, content, mimeType);
     });
     this.refreshUsageSnapshotSoon();
   }
@@ -444,7 +405,7 @@ export class UserWorkspace extends Agent<Env> {
 
   async mkdir(path: string, opts?: { recursive?: boolean }): Promise<void> {
     assertAbsolutePath(path, "mkdir");
-    await this.workspace.mkdir(path, opts);
+    await this.runWorkspaceMutation(() => this.workspace.mkdir(path, opts));
   }
 
   async readDir(dir?: string, opts?: { limit?: number; offset?: number }) {
@@ -456,12 +417,7 @@ export class UserWorkspace extends Agent<Env> {
     opts?: { recursive?: boolean; force?: boolean },
   ): Promise<void> {
     assertAbsolutePath(path, "rm");
-    await this.runShareCritical(() =>
-      this.withShareRevocation(
-        () => this.revokeFileShares(path, true),
-        () => this.workspace.rm(path, opts),
-      ),
-    );
+    await this.runWorkspaceMutation(() => this.workspace.rm(path, opts));
     this.refreshUsageSnapshotSoon();
   }
 
@@ -472,13 +428,12 @@ export class UserWorkspace extends Agent<Env> {
   ): Promise<void> {
     assertAbsolutePath(src, "cp");
     assertAbsolutePath(dest, "cp");
-    await this.runShareCritical(async () => {
+    await this.runWorkspaceMutation(async () => {
       const sourceStat = await this.workspace.lstat(src);
       if (sourceStat?.type === "directory" && !opts?.recursive) {
         await this.workspace.cp(src, dest, opts);
         return;
       }
-      const symlinkTargets = await this.copySymlinkTargets(src, dest);
       const sizing = await measureWorkspaceCopyQuota({
         workspace: this.workspace,
         sourcePath: src,
@@ -490,10 +445,7 @@ export class UserWorkspace extends Agent<Env> {
         sizing.oldBytes,
         sizing.maxIncomingFileBytes,
       );
-      await this.withShareRevocation(
-        () => this.revokeCopyDestinations(dest, symlinkTargets),
-        () => this.workspace.cp(src, dest, opts),
-      );
+      await this.workspace.cp(src, dest, opts);
     });
     this.refreshUsageSnapshotSoon();
   }
@@ -505,26 +457,7 @@ export class UserWorkspace extends Agent<Env> {
   ): Promise<void> {
     assertAbsolutePath(src, "mv");
     assertAbsolutePath(dest, "mv");
-    await this.runShareCritical(async () => {
-      const sourceStat = await this.workspace.lstat(src);
-      if (sourceStat?.type === "directory" && opts?.recursive === false) {
-        await this.workspace.mv(src, dest, opts);
-        return;
-      }
-      const symlinkTargets =
-        sourceStat?.type === "directory"
-          ? await this.copySymlinkTargets(src, dest)
-          : [];
-      const revoke = async () => {
-        await Promise.all([
-          this.revokeFileShares(src, true),
-          this.revokeCopyDestinations(dest, symlinkTargets),
-        ]);
-      };
-      await this.withShareRevocation(revoke, () =>
-        this.workspace.mv(src, dest, opts),
-      );
-    });
+    await this.runWorkspaceMutation(() => this.workspace.mv(src, dest, opts));
     this.refreshUsageSnapshotSoon();
   }
 
@@ -534,11 +467,8 @@ export class UserWorkspace extends Agent<Env> {
 
   async symlink(target: string, linkPath: string): Promise<void> {
     assertAbsolutePath(linkPath, "symlink");
-    await this.runShareCritical(() =>
-      this.withShareRevocation(
-        () => this.revokeFileShares(linkPath, true),
-        () => this.workspace.symlink(target, linkPath),
-      ),
+    await this.runWorkspaceMutation(() =>
+      this.workspace.symlink(target, linkPath),
     );
   }
 
@@ -616,9 +546,8 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   async wipe(): Promise<{ wiped: true }> {
-    return this.runShareCritical(async () => {
+    return this.runWorkspaceMutation(async () => {
       log.info("UserWorkspace", "wipe", { userId: this.name });
-      await this.revokeFileShares("/", true);
       try {
         await purgeR2Prefix(
           this.env.liaoran_artifacts,
@@ -636,120 +565,13 @@ export class UserWorkspace extends Agent<Env> {
     });
   }
 
-  private async revokeFileShares(
-    path: string,
-    includeDescendants = false,
-  ): Promise<void> {
-    const normalizedPath = normalizeWorkspacePath(path);
-    this.invalidateShareRevisions(normalizedPath, includeDescendants);
-    const userData = this.env.UserData.get(
-      this.env.UserData.idFromName(this.name),
-    );
-    await userData.revokeWorkspaceFileShares({
-      path: normalizedPath,
-      includeDescendants,
-    });
-  }
-
-  private async withShareRevocation(
-    revoke: () => Promise<void>,
-    mutate: () => Promise<void>,
-  ): Promise<void> {
-    await revoke();
-    try {
-      await mutate();
-    } finally {
-      await revoke();
-    }
-  }
-
-  private runShareCritical<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.shareCriticalQueue.then(operation, operation);
-    this.shareCriticalQueue = result.then(
+  private runWorkspaceMutation<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.workspaceMutationQueue.then(operation, operation);
+    this.workspaceMutationQueue = result.then(
       () => undefined,
       () => undefined,
     );
     return result;
-  }
-
-  private async revokeCopyDestinations(
-    dest: string,
-    symlinkTargets: string[],
-  ): Promise<void> {
-    await this.revokeFileShares(dest, true);
-    await Promise.all(
-      symlinkTargets.map((path) => this.revokeFileShares(path)),
-    );
-  }
-
-  private async copySymlinkTargets(
-    src: string,
-    dest: string,
-  ): Promise<string[]> {
-    const source = await this.workspace.lstat(src);
-    if (!source) return [];
-    if (source.type === "file") {
-      const target = await this.workspace.lstat(dest);
-      if (target?.type !== "symlink") return [];
-      return [
-        await this.resolveStreamWriteTarget(normalizeWorkspacePath(dest)),
-      ];
-    }
-    if (source.type !== "directory") return [];
-    const targets = await Promise.all(
-      (await this.workspace.readDir(src)).map((entry) =>
-        this.copySymlinkTargets(entry.path, `${dest}/${entry.name}`),
-      ),
-    );
-    return [...new Set(targets.flat())];
-  }
-
-  private ensureShareRevisionTable(): void {
-    this.ctx.storage.sql
-      .exec(`CREATE TABLE IF NOT EXISTS workspace_file_share_revisions (
-      path TEXT PRIMARY KEY NOT NULL,
-      revision TEXT NOT NULL
-    )`);
-  }
-
-  private getOrCreateShareRevision(path: string): string {
-    this.ensureShareRevisionTable();
-    const existing = this.ctx.storage.sql
-      .exec<{ revision: string }>(
-        "SELECT revision FROM workspace_file_share_revisions WHERE path = ?",
-        path,
-      )
-      .toArray()[0]?.revision;
-    if (existing) return existing;
-    const revision = crypto.randomUUID();
-    this.ctx.storage.sql.exec(
-      "INSERT INTO workspace_file_share_revisions (path, revision) VALUES (?, ?)",
-      path,
-      revision,
-    );
-    return revision;
-  }
-
-  private invalidateShareRevisions(
-    path: string,
-    includeDescendants: boolean,
-  ): void {
-    this.ensureShareRevisionTable();
-    if (!includeDescendants) {
-      this.ctx.storage.sql.exec(
-        "DELETE FROM workspace_file_share_revisions WHERE path = ?",
-        path,
-      );
-      return;
-    }
-    const prefix = path === "/" ? "/" : `${path}/`;
-    this.ctx.storage.sql.exec(
-      `DELETE FROM workspace_file_share_revisions
-       WHERE path = ? OR substr(path, 1, length(?)) = ?`,
-      path,
-      prefix,
-      prefix,
-    );
   }
 
   private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {

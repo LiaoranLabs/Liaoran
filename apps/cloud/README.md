@@ -85,6 +85,14 @@ log access and retention for this Worker; deployments that do not need request
 URL logs can set `observability.logs.invocation_logs` to `false` (or isolate the
 public share route in a Worker with that setting).
 
+Workspace shares are live path grants stored in `UserData`; `UserWorkspace`
+contains no share state. Replacing a file at the same path keeps its existing
+share active. A missing or non-file path has its share row physically deleted
+when its public URL, single-file share status, or share-management list is
+checked. If a path is deleted and recreated before one of those checks, the
+existing link applies to the recreated file. Stop sharing before reusing a
+shared path for unrelated or sensitive content.
+
 ### `AI_PROVIDER` — server-enforced AI runtime
 
 A JSON string that is the sole authority for the provider, model, and

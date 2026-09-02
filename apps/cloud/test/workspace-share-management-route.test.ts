@@ -33,7 +33,6 @@ const SHARE = {
 const LISTED_SHARE = {
   id: SHARE.id,
   path: "/report.txt",
-  fileSize: 42,
   createdAt: SHARE.createdAt,
 };
 const NEXT_CURSOR = {
@@ -41,9 +40,9 @@ const NEXT_CURSOR = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 };
 const HANDLE = {
+  type: "file" as const,
   size: 42,
   updatedAt: 123,
-  revision: "87654321-4321-4321-8321-cba987654321",
   mimeType: "text/plain",
   r2Key: null,
 };
@@ -64,10 +63,11 @@ function createRouteEnv() {
     getWorkspaceFileShare: vi.fn(async () => SHARE),
     listWorkspaceFileShares: vi.fn(async () => ({
       shares: [LISTED_SHARE],
-      nextCursor: NEXT_CURSOR,
+      nextCursor: null,
     })),
     revokeWorkspaceFileShare: vi.fn(async () => undefined),
     revokeWorkspaceFileShares: vi.fn(async () => undefined),
+    revokeWorkspaceFileSharesById: vi.fn(async () => ({ revokedIds: [] })),
   };
   const userDataId = { toString: () => LOCATOR } as DurableObjectId;
   const namespace = {
@@ -88,7 +88,7 @@ describe("workspace share management route", () => {
     vi.mocked(getAgentByName).mockReset();
     vi.mocked(broadcastToUser).mockClear();
     vi.mocked(getAgentByName).mockResolvedValue({
-      shareableFileHandle: vi.fn(async () => HANDLE),
+      lstat: vi.fn(async () => HANDLE),
     } as never);
   });
 
@@ -113,18 +113,21 @@ describe("workspace share management route", () => {
     expect(userData.getWorkspaceFileShare).toHaveBeenCalledWith({
       ownerUserId: "share-route-user",
       path: "/report.txt",
-      fileSize: HANDLE.size,
-      fileUpdatedAt: HANDLE.updatedAt,
-      fileRevision: HANDLE.revision,
     });
+    expect(userData.getWorkspaceFileShare).toHaveBeenCalledTimes(2);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("lists active share metadata with an opaque keyset cursor", async () => {
     const app = createApp();
     const { env, userData } = createRouteEnv();
+    userData.listWorkspaceFileShares.mockImplementation(async (input) =>
+      input.cursor
+        ? { shares: [], nextCursor: null }
+        : { shares: [LISTED_SHARE], nextCursor: NEXT_CURSOR },
+    );
     const response = await app.request(
-      "https://api.example.com/api/workspace/file/shares",
+      "https://api.example.com/api/workspace/file/shares?limit=1",
       {},
       env,
     );
@@ -144,7 +147,7 @@ describe("workspace share management route", () => {
         {
           id: SHARE.id,
           path: LISTED_SHARE.path,
-          fileSize: LISTED_SHARE.fileSize,
+          fileSize: HANDLE.size,
           createdAt: SHARE.createdAt,
         },
       ],
@@ -154,7 +157,7 @@ describe("workspace share management route", () => {
     expect(body.shares[0]).not.toHaveProperty("url");
     expect(userData.listWorkspaceFileShares).toHaveBeenNthCalledWith(1, {
       ownerUserId: "share-route-user",
-      limit: 50,
+      limit: 1,
     });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("cloudflare-cdn-cache-control")).toBe(
@@ -162,15 +165,64 @@ describe("workspace share management route", () => {
     );
 
     const nextResponse = await app.request(
-      `https://api.example.com/api/workspace/file/shares?limit=25&cursor=${body.nextCursor}`,
+      `https://api.example.com/api/workspace/file/shares?limit=1&cursor=${body.nextCursor}`,
       {},
       env,
     );
     expect(nextResponse.status).toBe(200);
     expect(userData.listWorkspaceFileShares).toHaveBeenNthCalledWith(2, {
       ownerUserId: "share-route-user",
-      limit: 25,
+      limit: 1,
       cursor: NEXT_CURSOR,
+    });
+  });
+
+  it("filters missing and symlink entries, then revokes their exact ids", async () => {
+    const app = createApp();
+    const { env, userData } = createRouteEnv();
+    const missing = {
+      id: "22222222-2222-4222-8222-222222222222",
+      path: "/missing.txt",
+      createdAt: "2026-08-30T11:00:00.000Z",
+    };
+    const symlink = {
+      id: "33333333-3333-4333-8333-333333333333",
+      path: "/shortcut.txt",
+      createdAt: "2026-08-30T10:00:00.000Z",
+    };
+    userData.listWorkspaceFileShares.mockResolvedValue({
+      shares: [missing, symlink, LISTED_SHARE],
+      nextCursor: NEXT_CURSOR,
+    });
+    const lstat = vi.fn(async (path: string) => {
+      if (path === missing.path) return null;
+      if (path === symlink.path) return { type: "symlink" };
+      return { ...HANDLE, size: 77 };
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({ lstat } as never);
+
+    const response = await app.request(
+      "https://api.example.com/api/workspace/file/shares?limit=3",
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      shares: [
+        {
+          id: LISTED_SHARE.id,
+          path: LISTED_SHARE.path,
+          fileSize: 77,
+          createdAt: LISTED_SHARE.createdAt,
+        },
+      ],
+      nextCursor: expect.stringMatching(/^[A-Za-z0-9_-]+$/),
+    });
+    expect(userData.listWorkspaceFileShares).toHaveBeenCalledOnce();
+    expect(userData.revokeWorkspaceFileSharesById).toHaveBeenCalledWith({
+      ownerUserId: "share-route-user",
+      ids: [missing.id, symlink.id],
     });
   });
 
@@ -194,7 +246,7 @@ describe("workspace share management route", () => {
 
   it("returns the same nested DTO and URL from POST", async () => {
     const app = createApp();
-    const { env } = createRouteEnv();
+    const { env, userData } = createRouteEnv();
     const executionCtx = createExecutionCtx();
     const response = await app.request(
       "https://api.example.com/api/workspace/file/share",
@@ -216,6 +268,11 @@ describe("workspace share management route", () => {
         createdAt: SHARE.createdAt,
       },
     });
+    expect(userData.createWorkspaceFileShare).toHaveBeenCalledWith({
+      ownerUserId: "share-route-user",
+      path: "/report.txt",
+    });
+    expect(userData.getWorkspaceFileShare).toHaveBeenCalledOnce();
     expect(broadcastToUser).toHaveBeenCalledWith(
       env.UserData,
       "share-route-user",
@@ -227,56 +284,111 @@ describe("workspace share management route", () => {
     expect(executionCtx.waitUntil).toHaveBeenCalledOnce();
   });
 
-  it("replaces only the conflicting row after confirming the file revision", async () => {
+  it.each(["GET", "POST"])(
+    "revokes a stale path grant when %s finds a symlink",
+    async (method) => {
+      const app = createApp();
+      const { env, userData } = createRouteEnv();
+      const lstat = vi.fn(async () => ({ type: "symlink" }));
+      vi.mocked(getAgentByName).mockResolvedValue({
+        lstat,
+      } as never);
+
+      const response = await app.request(
+        method === "GET"
+          ? "https://api.example.com/api/workspace/file/share?path=%2Freport.txt"
+          : "https://api.example.com/api/workspace/file/share",
+        method === "GET"
+          ? {}
+          : {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ path: "/report.txt" }),
+            },
+        env,
+      );
+
+      expect(response.status).toBe(404);
+      expect(userData.getWorkspaceFileShare).toHaveBeenCalledWith({
+        ownerUserId: "share-route-user",
+        path: "/report.txt",
+      });
+      expect(userData.revokeWorkspaceFileShare).toHaveBeenCalledWith({
+        ownerUserId: "share-route-user",
+        id: SHARE.id,
+      });
+      expect(userData.revokeWorkspaceFileShares).not.toHaveBeenCalled();
+      expect(userData.createWorkspaceFileShare).not.toHaveBeenCalled();
+      expect(broadcastToUser).not.toHaveBeenCalled();
+      expect(
+        userData.getWorkspaceFileShare.mock.invocationCallOrder[0],
+      ).toBeLessThan(lstat.mock.invocationCallOrder[0]!);
+    },
+  );
+
+  it("does not revoke a concurrent replacement when a missing path is detected", async () => {
     const app = createApp();
     const { env, userData } = createRouteEnv();
-    const executionCtx = createExecutionCtx();
-    userData.createWorkspaceFileShare
-      .mockResolvedValueOnce({
-        conflict: true,
-        activeShareId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      })
-      .mockResolvedValueOnce(SHARE);
+    const observedShare = {
+      ...SHARE,
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    };
+    const replacementId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    let activeShareId = observedShare.id;
+    userData.getWorkspaceFileShare.mockResolvedValue(observedShare);
+    userData.revokeWorkspaceFileShare.mockImplementation(async ({ id }) => {
+      if (id === activeShareId) activeShareId = "";
+    });
+    const lstat = vi.fn(async () => {
+      activeShareId = replacementId;
+      return null;
+    });
+    vi.mocked(getAgentByName).mockResolvedValue({ lstat } as never);
 
     const response = await app.request(
-      "https://api.example.com/api/workspace/file/share",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: "/report.txt" }),
-      },
+      "https://api.example.com/api/workspace/file/share?path=%2Freport.txt",
+      {},
       env,
-      executionCtx as unknown as ExecutionContext,
     );
 
-    expect(response.status).toBe(200);
-    expect(userData.createWorkspaceFileShare).toHaveBeenNthCalledWith(2, {
+    expect(response.status).toBe(404);
+    expect(userData.getWorkspaceFileShare).toHaveBeenCalledOnce();
+    expect(userData.revokeWorkspaceFileShare).toHaveBeenCalledWith({
       ownerUserId: "share-route-user",
-      path: "/report.txt",
-      fileSize: HANDLE.size,
-      fileUpdatedAt: HANDLE.updatedAt,
-      fileRevision: HANDLE.revision,
-      replaceActiveShareId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      id: observedShare.id,
     });
+    expect(userData.revokeWorkspaceFileShares).not.toHaveBeenCalled();
+    expect(activeShareId).toBe(replacementId);
   });
 
-  it("does not replace a newer grant when the request handle is stale", async () => {
+  it("does not revoke a grant when lstat fails", async () => {
     const app = createApp();
     const { env, userData } = createRouteEnv();
-    userData.createWorkspaceFileShare.mockResolvedValueOnce({
-      conflict: true,
-      activeShareId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    });
-    const changedHandle = {
-      ...HANDLE,
-      updatedAt: HANDLE.updatedAt + 1,
-      revision: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-    };
     vi.mocked(getAgentByName).mockResolvedValue({
-      shareableFileHandle: vi
+      lstat: vi.fn(async () => {
+        throw new Error("workspace unavailable");
+      }),
+    } as never);
+
+    const response = await app.request(
+      "https://api.example.com/api/workspace/file/share?path=%2Freport.txt",
+      {},
+      env,
+    );
+
+    expect(response.status).toBe(500);
+    expect(userData.revokeWorkspaceFileShares).not.toHaveBeenCalled();
+    expect(userData.revokeWorkspaceFileShare).not.toHaveBeenCalled();
+  });
+
+  it("revokes the newly created id when the path becomes a symlink", async () => {
+    const app = createApp();
+    const { env, userData } = createRouteEnv();
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
         .fn()
         .mockResolvedValueOnce(HANDLE)
-        .mockResolvedValueOnce(changedHandle),
+        .mockResolvedValueOnce({ type: "symlink" }),
     } as never);
 
     const response = await app.request(
@@ -290,7 +402,111 @@ describe("workspace share management route", () => {
     );
 
     expect(response.status).toBe(409);
+    expect(userData.revokeWorkspaceFileShare).toHaveBeenCalledWith({
+      ownerUserId: "share-route-user",
+      id: SHARE.id,
+    });
+    expect(broadcastToUser).not.toHaveBeenCalled();
+  });
+
+  it("still returns 409 when cleanup of a new stale grant fails", async () => {
+    const app = createApp();
+    const { env, userData } = createRouteEnv();
+    userData.revokeWorkspaceFileShare.mockRejectedValue(
+      new Error("cleanup unavailable"),
+    );
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi.fn().mockResolvedValueOnce(HANDLE).mockResolvedValueOnce(null),
+    } as never);
+
+    const response = await app.request(
+      "https://api.example.com/api/workspace/file/share",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: "/report.txt" }),
+      },
+      env,
+    );
+
+    expect(response.status).toBe(409);
+    expect(userData.revokeWorkspaceFileShare).toHaveBeenCalledOnce();
+    expect(broadcastToUser).not.toHaveBeenCalled();
+  });
+
+  it("does not revoke when the post-create lstat fails", async () => {
+    const app = createApp();
+    const { env, userData } = createRouteEnv();
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce(HANDLE)
+        .mockRejectedValueOnce(new Error("workspace unavailable")),
+    } as never);
+
+    const response = await app.request(
+      "https://api.example.com/api/workspace/file/share",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: "/report.txt" }),
+      },
+      env,
+    );
+
+    expect(response.status).toBe(500);
     expect(userData.createWorkspaceFileShare).toHaveBeenCalledOnce();
+    expect(userData.revokeWorkspaceFileShare).not.toHaveBeenCalled();
+    expect(broadcastToUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps the path grant when the regular file changes after creation", async () => {
+    const app = createApp();
+    const { env, userData } = createRouteEnv();
+    const executionCtx = createExecutionCtx();
+    vi.mocked(getAgentByName).mockResolvedValue({
+      lstat: vi
+        .fn()
+        .mockResolvedValueOnce(HANDLE)
+        .mockResolvedValueOnce({
+          ...HANDLE,
+          size: HANDLE.size + 1,
+          updatedAt: HANDLE.updatedAt + 1,
+        }),
+    } as never);
+
+    const response = await app.request(
+      "https://api.example.com/api/workspace/file/share",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: "/report.txt" }),
+      },
+      env,
+      executionCtx as unknown as ExecutionContext,
+    );
+
+    expect(response.status).toBe(200);
+    expect(userData.revokeWorkspaceFileShare).not.toHaveBeenCalled();
+    expect(broadcastToUser).toHaveBeenCalledOnce();
+  });
+
+  it("rejects NUL in a path revoke before calling UserData", async () => {
+    const app = createApp();
+    const { env, userData } = createRouteEnv();
+
+    const response = await app.request(
+      "https://api.example.com/api/workspace/file/share",
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: "/report\u0000.txt" }),
+      },
+      env,
+    );
+
+    expect(response.status).toBe(400);
+    expect(userData.revokeWorkspaceFileShares).not.toHaveBeenCalled();
     expect(userData.revokeWorkspaceFileShare).not.toHaveBeenCalled();
     expect(broadcastToUser).not.toHaveBeenCalled();
   });
@@ -313,6 +529,7 @@ describe("workspace share management route", () => {
 
     expect(response.status).toBe(200);
     expect(userData.revokeWorkspaceFileShares).toHaveBeenCalledWith({
+      ownerUserId: "share-route-user",
       path: "/report.txt",
     });
     expect(broadcastToUser).toHaveBeenCalledWith(

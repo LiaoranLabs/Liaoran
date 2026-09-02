@@ -10,7 +10,6 @@ import { workspaceSharePreviewHeaders } from "../lib/workspace-share-preview";
 import { log } from "../lib/log";
 import {
   requireWorkspaceFileShareSigningKey,
-  sameWorkspaceFileVersion,
   verifyWorkspaceFileShareSecret,
 } from "../services/workspace-file-share";
 
@@ -113,28 +112,6 @@ function notFound(request: Request): Response {
   });
 }
 
-function sameFile(
-  grant: {
-    fileRevision: string;
-    fileSize: number;
-    fileUpdatedAt: number;
-  },
-  handle: {
-    revision: string;
-    size: number;
-    updatedAt: number;
-  },
-): boolean {
-  return sameWorkspaceFileVersion(
-    {
-      size: grant.fileSize,
-      updatedAt: grant.fileUpdatedAt,
-      revision: grant.fileRevision,
-    },
-    handle,
-  );
-}
-
 workspaceSharesRouter.on(
   ["GET", "HEAD"],
   "/:locator/:shareId/:secret",
@@ -173,22 +150,72 @@ workspaceSharesRouter.on(
         c.env.UserWorkspace,
         grant.ownerUserId,
       );
-      const handle = await workspace
-        .shareableFileHandle(grant.path)
-        .catch(() => null);
-      if (!handle || !sameFile(grant, handle)) return notFound(c.req.raw);
+      const revokeMissingShare = async (): Promise<void> => {
+        try {
+          await userData.revokeWorkspaceFileShare({
+            ownerUserId: grant.ownerUserId,
+            id: shareId,
+          });
+        } catch (error) {
+          log.warn("workspace-share", "stale grant cleanup failed", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      };
+      const stat = await workspace.lstat(grant.path);
+      if (!stat || stat.type !== "file") {
+        await revokeMissingShare();
+        return notFound(c.req.raw);
+      }
+      const handle = await workspace.fileHandle(grant.path);
+      if (!handle) {
+        const currentStat = await workspace.lstat(grant.path);
+        if (!currentStat || currentStat.type !== "file") {
+          await revokeMissingShare();
+          return notFound(c.req.raw);
+        }
+        throw new Error("Workspace file handle unavailable");
+      }
 
-      const etag = `"workspace-share-${handle.revision}"`;
       const { headers: previewHeaders, html: htmlPreview } =
         workspaceSharePreviewHeaders(grant.path, handle.mimeType, handle.size);
-      const ifRange = c.req.header("If-Range");
       const range = parseByteRange(
-        htmlPreview || (ifRange && ifRange !== etag)
+        htmlPreview || c.req.header("If-Range")
           ? null
           : c.req.header("Range"),
         handle.size,
       );
+      const grantStillActive = async (): Promise<boolean> => {
+        const currentGrant = await userData.resolveWorkspaceFileShare({
+          id: shareId,
+          secret,
+        });
+        return Boolean(
+          currentGrant &&
+          currentGrant.ownerUserId === grant.ownerUserId &&
+          currentGrant.path === grant.path,
+        );
+      };
+      const currentPathState = async (): Promise<
+        "current" | "missing" | "changed"
+      > => {
+        const currentStat = await workspace.lstat(grant.path);
+        if (!currentStat || currentStat.type !== "file") return "missing";
+        return (currentStat.size ?? 0) === handle.size &&
+          currentStat.updatedAt === handle.updatedAt
+          ? "current"
+          : "changed";
+      };
+      const changedDuringRequest = (): Response =>
+        new Response(null, { status: 409, headers: sharedHeaders() });
       if (range === "unsatisfiable") {
+        const pathState = await currentPathState();
+        if (pathState === "missing") {
+          await revokeMissingShare();
+          return notFound(c.req.raw);
+        }
+        if (pathState === "changed") return changedDuringRequest();
+        if (!(await grantStillActive())) return notFound(c.req.raw);
         return new Response(null, {
           status: 416,
           headers: {
@@ -207,7 +234,6 @@ workspaceSharesRouter.on(
               "Content-Length": String(range ? range.length : handle.size),
             }),
         ...previewHeaders,
-        ETag: etag,
         ...(range
           ? {
               "Content-Range": `bytes ${range.offset}-${
@@ -216,19 +242,14 @@ workspaceSharesRouter.on(
             }
           : {}),
       };
-      const stillValid = async (): Promise<boolean> => {
-        const [currentGrant, currentHandle] = await Promise.all([
-          userData.resolveWorkspaceFileShare({ id: shareId, secret }),
-          workspace.shareableFileHandle(grant.path).catch(() => null),
-        ]);
-        return Boolean(
-          currentGrant &&
-          currentHandle &&
-          sameFile(currentGrant, currentHandle),
-        );
-      };
       if (c.req.method === "HEAD") {
-        if (!(await stillValid())) return notFound(c.req.raw);
+        const pathState = await currentPathState();
+        if (pathState === "missing") {
+          await revokeMissingShare();
+          return notFound(c.req.raw);
+        }
+        if (pathState === "changed") return changedDuringRequest();
+        if (!(await grantStillActive())) return notFound(c.req.raw);
         return new Response(null, { status: range ? 206 : 200, headers });
       }
 
@@ -239,8 +260,38 @@ workspaceSharesRouter.on(
         handle,
         range ?? undefined,
       );
-      if (!stream) return notFound(c.req.raw);
-      if (!(await stillValid())) {
+      if (!stream) {
+        const currentStat = await workspace.lstat(grant.path);
+        if (!currentStat || currentStat.type !== "file") {
+          await revokeMissingShare();
+          return notFound(c.req.raw);
+        }
+        throw new Error("Workspace file stream unavailable");
+      }
+      let pathState: Awaited<ReturnType<typeof currentPathState>>;
+      try {
+        pathState = await currentPathState();
+      } catch (error) {
+        await stream.cancel().catch(() => undefined);
+        throw error;
+      }
+      if (pathState === "missing") {
+        await stream.cancel().catch(() => undefined);
+        await revokeMissingShare();
+        return notFound(c.req.raw);
+      }
+      if (pathState === "changed") {
+        await stream.cancel().catch(() => undefined);
+        return changedDuringRequest();
+      }
+      let activeBeforeResponse: boolean;
+      try {
+        activeBeforeResponse = await grantStillActive();
+      } catch (error) {
+        await stream.cancel().catch(() => undefined);
+        throw error;
+      }
+      if (!activeBeforeResponse) {
         await stream.cancel().catch(() => undefined);
         return notFound(c.req.raw);
       }

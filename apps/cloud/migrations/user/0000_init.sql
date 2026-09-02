@@ -234,17 +234,11 @@ CREATE TABLE `workspace_file_shares` (
 	`id` text PRIMARY KEY NOT NULL,
 	`owner_user_id` text NOT NULL,
 	`path` text NOT NULL,
-	`file_size` integer NOT NULL,
-	`file_updated_at` integer NOT NULL,
-	`file_revision` text NOT NULL,
-	`token_hash` text NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`revoked_at` text
+	`secret_verifier` text NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
 --> statement-breakpoint
-CREATE INDEX `workspace_file_shares_path_idx` ON `workspace_file_shares` (`path`,`revoked_at`);
---> statement-breakpoint
-CREATE UNIQUE INDEX `workspace_file_shares_one_active_path_idx` ON `workspace_file_shares` (`owner_user_id`,`path`) WHERE `revoked_at` IS NULL;
+CREATE UNIQUE INDEX `workspace_file_shares_owner_path_idx` ON `workspace_file_shares` (`owner_user_id`,`path`);
 --> statement-breakpoint
 CREATE TABLE `sync_meta` (
 	`key` text PRIMARY KEY,

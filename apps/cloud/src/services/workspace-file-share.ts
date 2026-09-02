@@ -8,26 +8,13 @@ export const SHARE_ID_PATTERN =
 export const SHARE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const DEFAULT_WORKSPACE_FILE_SHARE_LIST_LIMIT = 50;
 export const MAX_WORKSPACE_FILE_SHARE_LIST_LIMIT = 100;
+export const MAX_WORKSPACE_FILE_SHARE_REVOKE_BATCH = 100;
+// Durable Object SQLite accepts at most 100 bound parameters per statement;
+// owner_user_id consumes the remaining binding.
+const MAX_WORKSPACE_FILE_SHARE_IDS_PER_DELETE = 99;
 const MIN_SIGNING_KEY_LENGTH = 32;
 const MAX_CREATE_ATTEMPTS = 5;
 const encoder = new TextEncoder();
-
-export interface WorkspaceFileVersion {
-  size: number;
-  updatedAt: number;
-  revision: string;
-}
-
-export function sameWorkspaceFileVersion(
-  a: WorkspaceFileVersion,
-  b: WorkspaceFileVersion,
-): boolean {
-  return (
-    a.size === b.size &&
-    a.updatedAt === b.updatedAt &&
-    a.revision === b.revision
-  );
-}
 
 export function workspaceSharePath(
   locator: string,
@@ -40,10 +27,6 @@ export function workspaceSharePath(
 export interface CreateWorkspaceFileShareInput {
   ownerUserId: string;
   path: string;
-  fileSize: number;
-  fileUpdatedAt: number;
-  fileRevision: string;
-  replaceActiveShareId?: string;
 }
 
 export interface CreatedWorkspaceFileShare {
@@ -55,7 +38,6 @@ export interface CreatedWorkspaceFileShare {
 export interface ListedWorkspaceFileShare {
   id: string;
   path: string;
-  fileSize: number;
   createdAt: string;
 }
 
@@ -75,14 +57,6 @@ export interface ListWorkspaceFileSharesResult {
   nextCursor: WorkspaceFileShareListCursor | null;
 }
 
-export interface WorkspaceFileShareConflict {
-  conflict: true;
-  activeShareId: string;
-}
-
-export type CreateWorkspaceFileShareResult =
-  CreatedWorkspaceFileShare | WorkspaceFileShareConflict;
-
 export interface ResolveWorkspaceFileShareInput {
   id: string;
   secret: string;
@@ -91,25 +65,37 @@ export interface ResolveWorkspaceFileShareInput {
 export interface ResolvedWorkspaceFileShare {
   ownerUserId: string;
   path: string;
-  fileSize: number;
-  fileUpdatedAt: number;
-  fileRevision: string;
+}
+
+export interface RevokeWorkspaceFileShareInput {
+  ownerUserId: string;
+  id: string;
+}
+
+export interface RevokeWorkspaceFileSharesInput {
+  ownerUserId: string;
+  path: string;
+}
+
+export interface RevokeWorkspaceFileSharesByIdInput {
+  ownerUserId: string;
+  ids: string[];
+}
+
+export interface RevokeWorkspaceFileSharesByIdResult {
+  revokedIds: string[];
 }
 
 interface WorkspaceFileShareRow extends Record<string, SqlStorageValue> {
   id: string;
   owner_user_id: string;
   path: string;
-  file_size: number;
-  file_updated_at: number;
-  file_revision: string;
-  token_hash: string;
+  secret_verifier: string;
   created_at: string;
 }
 
-// The verifier is stored in token_hash at create time and recomputed on
-// read; a mismatch means the row was signed under a different key generation
-// (legacy scheme or a rotated key) and must be treated as replaceable.
+// The verifier is recomputed on read. A mismatch means the row was signed
+// under a different key generation (or was corrupted) and is unusable.
 interface WorkspaceFileShareMaterial {
   secret: string;
   verifier: string;
@@ -234,22 +220,32 @@ export async function verifyWorkspaceFileShareSecret(
   return constantTimeEqual(expected, secret);
 }
 
-function validateShareInput(input: CreateWorkspaceFileShareInput): void {
-  if (!input.ownerUserId || !input.path.startsWith("/")) {
-    throw new Error("Invalid workspace file share");
-  }
-  if (!Number.isSafeInteger(input.fileSize) || input.fileSize < 0) {
-    throw new Error("Invalid workspace file size");
-  }
-  if (!Number.isSafeInteger(input.fileUpdatedAt) || input.fileUpdatedAt < 0) {
-    throw new Error("Invalid workspace file version");
-  }
-  if (!SHARE_ID_PATTERN.test(input.fileRevision)) {
-    throw new Error("Invalid workspace file revision");
+function validateOwnerUserId(ownerUserId: string): void {
+  if (
+    typeof ownerUserId !== "string" ||
+    ownerUserId.length === 0 ||
+    ownerUserId.includes("\0")
+  ) {
+    throw new Error("Invalid workspace file share owner");
   }
 }
 
-function activeShareForPath(
+function validateWorkspaceFileSharePath(path: string): void {
+  if (
+    typeof path !== "string" ||
+    !path.startsWith("/") ||
+    path.includes("\0")
+  ) {
+    throw new Error("Invalid workspace file share");
+  }
+}
+
+function validateShareInput(input: CreateWorkspaceFileShareInput): void {
+  validateOwnerUserId(input.ownerUserId);
+  validateWorkspaceFileSharePath(input.path);
+}
+
+function shareForPath(
   sql: SqlStorage,
   ownerUserId: string,
   path: string,
@@ -257,10 +253,9 @@ function activeShareForPath(
   return (
     [
       ...sql.exec<WorkspaceFileShareRow>(
-        `SELECT id, owner_user_id, path, file_size, file_updated_at,
-                file_revision, token_hash, created_at
+        `SELECT id, owner_user_id, path, secret_verifier, created_at
          FROM workspace_file_shares
-         WHERE owner_user_id = ? AND path = ? AND revoked_at IS NULL
+         WHERE owner_user_id = ? AND path = ?
          LIMIT 1`,
         ownerUserId,
         path,
@@ -269,17 +264,16 @@ function activeShareForPath(
   );
 }
 
-function activeShareById(
+function shareById(
   sql: SqlStorage,
   id: string,
 ): WorkspaceFileShareRow | null {
   return (
     [
       ...sql.exec<WorkspaceFileShareRow>(
-        `SELECT id, owner_user_id, path, file_size, file_updated_at,
-                file_revision, token_hash, created_at
+        `SELECT id, owner_user_id, path, secret_verifier, created_at
          FROM workspace_file_shares
-         WHERE id = ? AND revoked_at IS NULL
+         WHERE id = ?
          LIMIT 1`,
         id,
       ),
@@ -287,40 +281,18 @@ function activeShareById(
   );
 }
 
-function sameFile(
-  row: WorkspaceFileShareRow,
-  input: CreateWorkspaceFileShareInput,
-): boolean {
-  return (
-    row.owner_user_id === input.ownerUserId &&
-    row.path === input.path &&
-    sameWorkspaceFileVersion(
-      {
-        size: row.file_size,
-        updatedAt: row.file_updated_at,
-        revision: row.file_revision,
-      },
-      {
-        size: input.fileSize,
-        updatedAt: input.fileUpdatedAt,
-        revision: input.fileRevision,
-      },
-    )
-  );
-}
-
-function revokeShareRow(
+function deleteShareRow(
   sql: SqlStorage,
   ownerUserId: string,
   id: string,
-): void {
-  sql.exec(
-    `UPDATE workspace_file_shares
-     SET revoked_at = ?
-     WHERE id = ? AND owner_user_id = ? AND revoked_at IS NULL`,
-    new Date().toISOString(),
-    id,
-    ownerUserId,
+): boolean {
+  return (
+    sql.exec(
+      `DELETE FROM workspace_file_shares
+       WHERE id = ? AND owner_user_id = ?`,
+      id,
+      ownerUserId,
+    ).rowsWritten > 0
   );
 }
 
@@ -329,37 +301,30 @@ export async function createWorkspaceFileShare(
   signingKey: string,
   locator: string,
   input: CreateWorkspaceFileShareInput,
-): Promise<CreateWorkspaceFileShareResult> {
+): Promise<CreatedWorkspaceFileShare> {
   validateShareInput(input);
-  let replaceActiveShareId = input.replaceActiveShareId;
 
   for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt += 1) {
-    const existing = activeShareForPath(sql, input.ownerUserId, input.path);
+    const existing = shareForPath(sql, input.ownerUserId, input.path);
     if (existing) {
-      if (sameFile(existing, input)) {
-        const material = await deriveWorkspaceFileShareMaterial(
-          signingKey,
-          locator,
-          existing.id,
-        );
-        if (constantTimeEqual(existing.token_hash, material.verifier)) {
-          return {
-            id: existing.id,
-            secret: material.secret,
-            createdAt: existing.created_at,
-          };
-        }
+      const material = await deriveWorkspaceFileShareMaterial(
+        signingKey,
+        locator,
+        existing.id,
+      );
+      // HMAC derivation yields to the runtime. Only act on the exact row we
+      // observed; another request may have revoked and replaced it meanwhile.
+      const current = shareForPath(sql, input.ownerUserId, input.path);
+      if (!current || current.id !== existing.id) continue;
+      if (constantTimeEqual(current.secret_verifier, material.verifier)) {
+        return {
+          id: current.id,
+          secret: material.secret,
+          createdAt: current.created_at,
+        };
       }
-      if (
-        replaceActiveShareId &&
-        SHARE_ID_PATTERN.test(replaceActiveShareId) &&
-        existing.id === replaceActiveShareId
-      ) {
-        revokeShareRow(sql, input.ownerUserId, existing.id);
-        replaceActiveShareId = undefined;
-        continue;
-      }
-      return { conflict: true, activeShareId: existing.id };
+      deleteShareRow(sql, input.ownerUserId, current.id);
+      continue;
     }
 
     const id = crypto.randomUUID();
@@ -371,27 +336,18 @@ export async function createWorkspaceFileShare(
     // The derive awaits can interleave with another request in this DO;
     // re-check so a concurrent create surfaces as the existing-share path
     // instead of a unique-index violation.
-    if (activeShareForPath(sql, input.ownerUserId, input.path)) continue;
+    if (shareForPath(sql, input.ownerUserId, input.path)) continue;
 
     const createdAt = new Date().toISOString();
     sql.exec(
       `INSERT INTO workspace_file_shares
-        (id, owner_user_id, path, file_size, file_updated_at, file_revision, token_hash, created_at, revoked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        (id, owner_user_id, path, secret_verifier, created_at)
+        VALUES (?, ?, ?, ?, ?)`,
       id,
       input.ownerUserId,
       input.path,
-      input.fileSize,
-      input.fileUpdatedAt,
-      input.fileRevision,
       material.verifier,
       createdAt,
-    );
-    sql.exec(
-      `DELETE FROM workspace_file_shares
-       WHERE owner_user_id = ? AND path = ? AND revoked_at IS NOT NULL`,
-      input.ownerUserId,
-      input.path,
     );
     return { id, secret: material.secret, createdAt };
   }
@@ -407,18 +363,25 @@ export async function getWorkspaceFileShare(
 ): Promise<CreatedWorkspaceFileShare | null> {
   validateShareInput(input);
 
-  const existing = activeShareForPath(sql, input.ownerUserId, input.path);
-  if (!existing || !sameFile(existing, input)) return null;
+  const existing = shareForPath(sql, input.ownerUserId, input.path);
+  if (!existing) return null;
   const material = await deriveWorkspaceFileShareMaterial(
     signingKey,
     locator,
     existing.id,
   );
-  if (!constantTimeEqual(existing.token_hash, material.verifier)) return null;
+  const current = shareForPath(sql, input.ownerUserId, input.path);
+  if (
+    !current ||
+    current.id !== existing.id ||
+    !constantTimeEqual(current.secret_verifier, material.verifier)
+  ) {
+    return null;
+  }
   return {
-    id: existing.id,
+    id: current.id,
     secret: material.secret,
-    createdAt: existing.created_at,
+    createdAt: current.created_at,
   };
 }
 
@@ -428,9 +391,7 @@ export async function listWorkspaceFileShares(
   locator: string,
   input: ListWorkspaceFileSharesInput,
 ): Promise<ListWorkspaceFileSharesResult> {
-  if (!input.ownerUserId) {
-    throw new Error("Invalid workspace file share owner");
-  }
+  validateOwnerUserId(input.ownerUserId);
   if (
     !Number.isSafeInteger(input.limit) ||
     input.limit < 1 ||
@@ -450,10 +411,9 @@ export async function listWorkspaceFileShares(
     : [];
   const rows = [
     ...sql.exec<WorkspaceFileShareRow>(
-      `SELECT id, owner_user_id, path, file_size, file_updated_at,
-              file_revision, token_hash, created_at
+      `SELECT id, owner_user_id, path, secret_verifier, created_at
        FROM workspace_file_shares
-       WHERE owner_user_id = ? AND revoked_at IS NULL
+       WHERE owner_user_id = ?
          ${cursorPredicate}
        ORDER BY created_at DESC, id DESC
        LIMIT ?`,
@@ -471,18 +431,19 @@ export async function listWorkspaceFileShares(
   );
   const cursorRow = hasMore ? pageRows.at(-1) : null;
   return {
-    shares: pageRows.flatMap((row, index) =>
-      constantTimeEqual(row.token_hash, verifiers[index]!)
+    shares: pageRows.flatMap((row, index) => {
+      const current = shareById(sql, row.id);
+      return current?.owner_user_id === input.ownerUserId &&
+        constantTimeEqual(current.secret_verifier, verifiers[index]!)
         ? [
             {
-              id: row.id,
-              path: row.path,
-              fileSize: row.file_size,
-              createdAt: row.created_at,
+              id: current.id,
+              path: current.path,
+              createdAt: current.created_at,
             },
           ]
-        : [],
-    ),
+        : [];
+    }),
     nextCursor: cursorRow
       ? { createdAt: cursorRow.created_at, id: cursorRow.id }
       : null,
@@ -501,25 +462,23 @@ export async function resolveWorkspaceFileShare(
   ) {
     return null;
   }
-  const current = activeShareById(sql, input.id);
-  if (!current) return null;
+  if (!shareById(sql, input.id)) return null;
   const material = await deriveWorkspaceFileShareMaterial(
     signingKey,
     locator,
     input.id,
   );
+  const current = shareById(sql, input.id);
+  if (!current) return null;
   if (
     !constantTimeEqual(input.secret, material.secret) ||
-    !constantTimeEqual(current.token_hash, material.verifier)
+    !constantTimeEqual(current.secret_verifier, material.verifier)
   ) {
     return null;
   }
   return {
     ownerUserId: current.owner_user_id,
     path: current.path,
-    fileSize: current.file_size,
-    fileUpdatedAt: current.file_updated_at,
-    fileRevision: current.file_revision,
   };
 }
 
@@ -527,36 +486,64 @@ export function revokeWorkspaceFileShare(
   sql: SqlStorage,
   ownerUserId: string,
   id: string,
-): void {
-  if (!SHARE_ID_PATTERN.test(id)) return;
-  revokeShareRow(sql, ownerUserId, id);
+): boolean {
+  validateOwnerUserId(ownerUserId);
+  if (!SHARE_ID_PATTERN.test(id)) return false;
+  return deleteShareRow(sql, ownerUserId, id);
 }
 
 export function revokeWorkspaceFileShares(
   sql: SqlStorage,
+  ownerUserId: string,
   path: string,
-  includeDescendants = false,
-): void {
-  const revokedAt = new Date().toISOString();
-  if (!includeDescendants) {
+): boolean {
+  validateOwnerUserId(ownerUserId);
+  validateWorkspaceFileSharePath(path);
+  return (
     sql.exec(
-      `UPDATE workspace_file_shares
-       SET revoked_at = ?
-       WHERE path = ? AND revoked_at IS NULL`,
-      revokedAt,
+      `DELETE FROM workspace_file_shares
+       WHERE owner_user_id = ? AND path = ?`,
+      ownerUserId,
       path,
-    );
-    return;
-  }
-  const prefix = path === "/" ? "/" : `${path}/`;
-  sql.exec(
-    `UPDATE workspace_file_shares
-     SET revoked_at = ?
-     WHERE revoked_at IS NULL
-       AND (path = ? OR substr(path, 1, length(?)) = ?)`,
-    revokedAt,
-    path,
-    prefix,
-    prefix,
+    ).rowsWritten > 0
   );
+}
+
+export function revokeWorkspaceFileSharesById(
+  sql: SqlStorage,
+  ownerUserId: string,
+  ids: string[],
+): RevokeWorkspaceFileSharesByIdResult {
+  validateOwnerUserId(ownerUserId);
+  if (!Array.isArray(ids) || ids.length > MAX_WORKSPACE_FILE_SHARE_REVOKE_BATCH) {
+    throw new Error("Invalid workspace file share revoke batch");
+  }
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.every((id) => SHARE_ID_PATTERN.test(id))) {
+    throw new Error("Invalid workspace file share id");
+  }
+  if (uniqueIds.length === 0) return { revokedIds: [] };
+
+  const revoked = new Set<string>();
+  for (
+    let offset = 0;
+    offset < uniqueIds.length;
+    offset += MAX_WORKSPACE_FILE_SHARE_IDS_PER_DELETE
+  ) {
+    const chunk = uniqueIds.slice(
+      offset,
+      offset + MAX_WORKSPACE_FILE_SHARE_IDS_PER_DELETE,
+    );
+    const placeholders = chunk.map(() => "?").join(", ");
+    for (const row of sql.exec<{ id: string }>(
+      `DELETE FROM workspace_file_shares
+       WHERE owner_user_id = ? AND id IN (${placeholders})
+       RETURNING id`,
+      ownerUserId,
+      ...chunk,
+    )) {
+      revoked.add(row.id);
+    }
+  }
+  return { revokedIds: uniqueIds.filter((id) => revoked.has(id)) };
 }

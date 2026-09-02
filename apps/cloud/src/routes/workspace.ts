@@ -22,13 +22,13 @@ import {
 } from "../lib/workspace-file-stream";
 import { broadcastToUser } from "../lib/broadcast";
 import { base64UrlDecodeJson, base64UrlEncodeJson } from "../lib/base64url";
+import { log } from "../lib/log";
 import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import {
   DEFAULT_WORKSPACE_FILE_SHARE_LIST_LIMIT,
   MAX_WORKSPACE_FILE_SHARE_LIST_LIMIT,
   isWorkspaceFileShareListCursor,
-  sameWorkspaceFileVersion,
   workspaceSharePath,
   type WorkspaceFileShareListCursor,
 } from "../services/workspace-file-share";
@@ -146,25 +146,38 @@ async function resolveShareTarget(
   const path = normalizeWorkspacePath(rawPath);
   if (path === "/") return fail(c.json({ error: "file required" }, 400));
 
-  const workspace = await getAgentByName(c.env.UserWorkspace, userId);
-  const handle = await workspace.shareableFileHandle(path).catch(() => null);
-  if (!handle) return fail(c.json({ error: "Not found" }, 404));
-
   const userDataId = c.env.UserData.idFromName(userId);
+  const userData = c.env.UserData.get(userDataId);
+  const shareInput = {
+    ownerUserId: userId,
+    path,
+  };
+  const observedShare = await userData.getWorkspaceFileShare(shareInput);
+  const workspace = await getAgentByName(c.env.UserWorkspace, userId);
+  const stat = await workspace.lstat(path);
+  if (!stat || stat.type !== "file") {
+    if (observedShare) {
+      try {
+        await userData.revokeWorkspaceFileShare({
+          ownerUserId: userId,
+          id: observedShare.id,
+        });
+      } catch (error) {
+        log.warn("workspace-share", "stale path grant cleanup failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return fail(c.json({ error: "Not found" }, 404));
+  }
+
   return {
     ok: true as const,
     path,
     workspace,
-    handle,
     userDataId,
-    userData: c.env.UserData.get(userDataId),
-    shareInput: {
-      ownerUserId: userId,
-      path,
-      fileSize: handle.size,
-      fileUpdatedAt: handle.updatedAt,
-      fileRevision: handle.revision,
-    },
+    userData,
+    shareInput,
   };
 }
 
@@ -224,39 +237,20 @@ workspaceRouter.post("/file/share", (c) =>
     const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
     const target = await resolveShareTarget(c, user.id, body.path);
     if (!target.ok) return target.error;
-    const { path, workspace, handle, userDataId, userData, shareInput } =
-      target;
-
-    let shareResult = await userData.createWorkspaceFileShare(shareInput);
-    if ("conflict" in shareResult) {
-      // Re-check before replacing: a stale request must not revoke a grant
-      // that a concurrent request just created for a newer file version.
-      const confirmedHandle = await workspace
-        .shareableFileHandle(path)
-        .catch(() => null);
-      if (
-        !confirmedHandle ||
-        !sameWorkspaceFileVersion(confirmedHandle, handle)
-      ) {
-        return c.json({ error: "File changed while sharing" }, 409);
+    const { path, workspace, userDataId, userData, shareInput } = target;
+    const share = await userData.createWorkspaceFileShare(shareInput);
+    const currentStat = await workspace.lstat(path);
+    if (!currentStat || currentStat.type !== "file") {
+      try {
+        await userData.revokeWorkspaceFileShare({
+          ownerUserId: user.id,
+          id: share.id,
+        });
+      } catch (error) {
+        log.warn("workspace-share", "new grant cleanup failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
-      shareResult = await userData.createWorkspaceFileShare({
-        ...shareInput,
-        replaceActiveShareId: shareResult.activeShareId,
-      });
-      if ("conflict" in shareResult) {
-        return c.json({ error: "Share state changed; retry" }, 409);
-      }
-    }
-    const share = shareResult;
-    const currentHandle = await workspace
-      .shareableFileHandle(path)
-      .catch(() => null);
-    if (!currentHandle || !sameWorkspaceFileVersion(currentHandle, handle)) {
-      await userData.revokeWorkspaceFileShare({
-        ownerUserId: user.id,
-        id: share.id,
-      });
       return c.json({ error: "File changed while sharing" }, 409);
     }
     c.executionCtx.waitUntil(
@@ -303,19 +297,53 @@ workspaceRouter.get("/file/shares", (c) =>
 
     const userDataId = c.env.UserData.idFromName(user.id);
     const userData = c.env.UserData.get(userDataId);
+    const workspace = await getAgentByName(c.env.UserWorkspace, user.id);
+    const shares: Array<{
+      id: string;
+      path: string;
+      fileSize: number;
+      createdAt: string;
+    }> = [];
+    const missingShareIds: string[] = [];
     const page = await userData.listWorkspaceFileShares({
       ownerUserId: user.id,
       limit,
       ...(cursor ? { cursor } : {}),
     });
-    noStoreHeaders(c);
-    return c.json({
-      shares: page.shares.map((share) => ({
+    const checked = await Promise.all(
+      page.shares.map(async (share) => ({
+        share,
+        stat: await workspace.lstat(share.path),
+      })),
+    );
+    for (const { share, stat } of checked) {
+      if (!stat || stat.type !== "file") {
+        missingShareIds.push(share.id);
+        continue;
+      }
+      shares.push({
         id: share.id,
         path: share.path,
-        fileSize: share.fileSize,
+        fileSize: stat.size ?? 0,
         createdAt: share.createdAt,
-      })),
+      });
+    }
+
+    if (missingShareIds.length > 0) {
+      try {
+        await userData.revokeWorkspaceFileSharesById({
+          ownerUserId: user.id,
+          ids: [...new Set(missingShareIds)],
+        });
+      } catch (error) {
+        log.warn("workspace-share", "stale list cleanup failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    noStoreHeaders(c);
+    return c.json({
+      shares,
       nextCursor: page.nextCursor
         ? encodeShareListCursor(page.nextCursor)
         : null,
@@ -345,8 +373,14 @@ workspaceRouter.delete("/file/share", (c) =>
     if (typeof body.path !== "string" || !assertAbsolute(body.path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
     }
+    if (body.path.includes("\0")) {
+      return c.json({ error: "invalid path" }, 400);
+    }
     const path = normalizeWorkspacePath(body.path);
-    await userData.revokeWorkspaceFileShares({ path });
+    await userData.revokeWorkspaceFileShares({
+      ownerUserId: user.id,
+      path,
+    });
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserData, user.id, {
         type: "workspace.file-share-changed",

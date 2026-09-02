@@ -1,33 +1,18 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type {
-  CreatedWorkspaceFileShare,
-  CreateWorkspaceFileShareResult,
-} from "../src/services/workspace-file-share";
-
-function expectShare(
-  result: CreateWorkspaceFileShareResult,
-): CreatedWorkspaceFileShare {
-  if ("conflict" in result) throw new Error("unexpected share conflict");
-  return result;
-}
+import type { CreatedWorkspaceFileShare } from "../src/services/workspace-file-share";
 
 describe("workspace file shares", () => {
-  it("keeps one stable active link per file and rebuilds it after revocation", async () => {
+  it("keeps one stable link per path and rebuilds it after revocation", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
-    const input = {
-      ownerUserId,
-      path: "/project/report.pdf",
-      fileSize: 1_024,
-      fileUpdatedAt: 123,
-      fileRevision: crypto.randomUUID(),
-    };
+    const input = { ownerUserId, path: "/project/report.pdf" };
 
-    const results = await Promise.all(
-      Array.from({ length: 4 }, () => userData.createWorkspaceFileShare(input)),
+    const shares = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        userData.createWorkspaceFileShare(input),
+      ),
     );
-    const shares = results.map(expectShare);
     expect(new Set(shares.map((share) => share.id)).size).toBe(1);
     expect(new Set(shares.map((share) => share.secret)).size).toBe(1);
     expect(shares[0]?.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -36,7 +21,7 @@ describe("workspace file shares", () => {
         await userData.query(
           `SELECT COUNT(*)
            FROM workspace_file_shares
-           WHERE owner_user_id = ? AND path = ? AND revoked_at IS NULL`,
+           WHERE owner_user_id = ? AND path = ?`,
           [ownerUserId, input.path],
         )
       ).rows,
@@ -50,13 +35,7 @@ describe("workspace file shares", () => {
         id: shares[0]!.id,
         secret: shares[0]!.secret,
       }),
-    ).resolves.toMatchObject({
-      ownerUserId,
-      path: input.path,
-      fileSize: input.fileSize,
-      fileUpdatedAt: input.fileUpdatedAt,
-      fileRevision: input.fileRevision,
-    });
+    ).resolves.toEqual({ ownerUserId, path: input.path });
     await expect(
       userData.resolveWorkspaceFileShare({
         id: shares[0]!.id,
@@ -64,211 +43,289 @@ describe("workspace file shares", () => {
       }),
     ).resolves.toBeNull();
 
-    await userData.revokeWorkspaceFileShare({
-      ownerUserId,
-      id: shares[0]!.id,
-    });
-    await expect(userData.getWorkspaceFileShare(input)).resolves.toBeNull();
     await expect(
-      userData.resolveWorkspaceFileShare({
+      userData.revokeWorkspaceFileShare({
+        ownerUserId,
         id: shares[0]!.id,
-        secret: shares[0]!.secret,
       }),
-    ).resolves.toBeNull();
+    ).resolves.toBe(true);
+    await expect(
+      userData.revokeWorkspaceFileShare({
+        ownerUserId,
+        id: shares[0]!.id,
+      }),
+    ).resolves.toBe(false);
+    await expect(userData.getWorkspaceFileShare(input)).resolves.toBeNull();
+    expect(
+      (
+        await userData.query(
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = ?",
+          [shares[0]!.id],
+        )
+      ).rows,
+    ).toEqual([[0]]);
 
-    const replacement = expectShare(
-      await userData.createWorkspaceFileShare(input),
-    );
+    const replacement = await userData.createWorkspaceFileShare(input);
     expect(replacement.id).not.toBe(shares[0]!.id);
     expect(replacement.secret).not.toBe(shares[0]!.secret);
-    await expect(userData.getWorkspaceFileShare(input)).resolves.toEqual(
-      replacement,
-    );
-
-    await userData.revokeWorkspaceFileShares({ path: input.path });
+    await expect(
+      userData.revokeWorkspaceFileShares({ ownerUserId, path: input.path }),
+    ).resolves.toBe(true);
+    await expect(
+      userData.revokeWorkspaceFileShares({ ownerUserId, path: input.path }),
+    ).resolves.toBe(false);
     await expect(
       userData.resolveWorkspaceFileShare({
         id: replacement.id,
         secret: replacement.secret,
       }),
     ).resolves.toBeNull();
+    expect(
+      (
+        await userData.query(
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = ?",
+          [replacement.id],
+        )
+      ).rows,
+    ).toEqual([[0]]);
   });
 
-  it("requires a matching CAS before replacing a different file revision", async () => {
+  it("replaces an unusable verifier without changing path semantics", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
-    const original = {
-      ownerUserId,
-      path: "/report.pdf",
-      fileSize: 10,
-      fileUpdatedAt: 1,
-      fileRevision: crypto.randomUUID(),
-    };
-    const first = expectShare(
-      await userData.createWorkspaceFileShare(original),
-    );
-    const changed = {
-      ...original,
-      fileSize: 11,
-      fileUpdatedAt: 2,
-      fileRevision: crypto.randomUUID(),
-    };
+    const input = { ownerUserId, path: "/report.pdf" };
+    const first = await userData.createWorkspaceFileShare(input);
 
-    await expect(userData.getWorkspaceFileShare(changed)).resolves.toBeNull();
-    await expect(
-      userData.resolveWorkspaceFileShare({
-        id: first.id,
-        secret: first.secret,
-      }),
-    ).resolves.toMatchObject({ fileRevision: original.fileRevision });
+    const stored = (
+      await userData.query(
+        `SELECT secret_verifier
+         FROM workspace_file_shares
+         WHERE id = ?`,
+        [first.id],
+      )
+    ).rows[0]?.[0];
+    expect(stored).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored).not.toBe(first.secret);
 
-    await expect(userData.createWorkspaceFileShare(changed)).resolves.toEqual({
-      conflict: true,
-      activeShareId: first.id,
-    });
-    await expect(
-      userData.createWorkspaceFileShare({
-        ...changed,
-        replaceActiveShareId: crypto.randomUUID(),
-      }),
-    ).resolves.toEqual({
-      conflict: true,
-      activeShareId: first.id,
-    });
-    await expect(
-      userData.resolveWorkspaceFileShare({
-        id: first.id,
-        secret: first.secret,
-      }),
-    ).resolves.toMatchObject({ fileRevision: original.fileRevision });
-    const second = expectShare(
-      await userData.createWorkspaceFileShare({
-        ...changed,
-        replaceActiveShareId: first.id,
-      }),
+    await userData.query(
+      "UPDATE workspace_file_shares SET secret_verifier = ? WHERE id = ?",
+      ["stale-signing-verifier", first.id],
     );
+    await expect(userData.getWorkspaceFileShare(input)).resolves.toBeNull();
+
+    const second = await userData.createWorkspaceFileShare(input);
     expect(second.id).not.toBe(first.id);
     expect(second.secret).not.toBe(first.secret);
+    expect(
+      (
+        await userData.query(
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = ?",
+          [first.id],
+        )
+      ).rows,
+    ).toEqual([[0]]);
     await expect(
       userData.resolveWorkspaceFileShare({
         id: first.id,
         secret: first.secret,
       }),
     ).resolves.toBeNull();
+    await expect(
+      userData.resolveWorkspaceFileShare({
+        id: second.id,
+        secret: second.secret,
+      }),
+    ).resolves.toEqual({ ownerUserId, path: input.path });
+    expect(
+      (
+        await userData.query(
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE path = ?",
+          [input.path],
+        )
+      ).rows,
+    ).toEqual([[1]]);
   });
 
-  it("revokes descendants of an emoji directory without touching a similar sibling", async () => {
+  it("revokes an exact path without revoking descendants or similar siblings", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
-    const descendant = expectShare(
-      await userData.createWorkspaceFileShare({
-        ownerUserId,
-        path: "/📁/nested/report.pdf",
-        fileSize: 10,
-        fileUpdatedAt: 1,
-        fileRevision: crypto.randomUUID(),
-      }),
-    );
-    const sibling = expectShare(
-      await userData.createWorkspaceFileShare({
-        ownerUserId,
-        path: "/📁-archive/report.pdf",
-        fileSize: 20,
-        fileUpdatedAt: 2,
-        fileRevision: crypto.randomUUID(),
-      }),
-    );
-
-    await userData.revokeWorkspaceFileShares({
+    const exact = await userData.createWorkspaceFileShare({
+      ownerUserId,
       path: "/📁",
-      includeDescendants: true,
+    });
+    const descendant = await userData.createWorkspaceFileShare({
+      ownerUserId,
+      path: "/📁/nested/report.pdf",
+    });
+    const sibling = await userData.createWorkspaceFileShare({
+      ownerUserId,
+      path: "/📁-archive/report.pdf",
     });
 
+    await expect(
+      userData.revokeWorkspaceFileShares({ ownerUserId, path: "/📁" }),
+    ).resolves.toBe(true);
+    await expect(
+      userData.resolveWorkspaceFileShare({
+        id: exact.id,
+        secret: exact.secret,
+      }),
+    ).resolves.toBeNull();
     await expect(
       userData.resolveWorkspaceFileShare({
         id: descendant.id,
         secret: descendant.secret,
       }),
-    ).resolves.toBeNull();
+    ).resolves.toEqual({
+      ownerUserId,
+      path: "/📁/nested/report.pdf",
+    });
     await expect(
       userData.resolveWorkspaceFileShare({
         id: sibling.id,
         secret: sibling.secret,
       }),
-    ).resolves.toMatchObject({ path: "/📁-archive/report.pdf" });
-    await expect(
-      userData.listWorkspaceFileShares({ ownerUserId, limit: 100 }),
-    ).resolves.toMatchObject({
-      shares: [{ id: sibling.id, path: "/📁-archive/report.pdf" }],
+    ).resolves.toEqual({
+      ownerUserId,
+      path: "/📁-archive/report.pdf",
     });
   });
 
-  it("bounds revoked history across repeated stop and reshare cycles", async () => {
+  it("batch-revokes exact ids without touching a replacement at the same path", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
-    const input = {
+    const old = await userData.createWorkspaceFileShare({
       ownerUserId,
-      path: "/archive/report.pdf",
-      fileSize: 100,
-      fileUpdatedAt: 10,
-      fileRevision: crypto.randomUUID(),
-    };
-    const revokedShares: Array<{ id: string; secret: string }> = [];
+      path: "/replaced.txt",
+    });
+    await userData.revokeWorkspaceFileShare({ ownerUserId, id: old.id });
+    const replacement = await userData.createWorkspaceFileShare({
+      ownerUserId,
+      path: "/replaced.txt",
+    });
+
+    await expect(
+      userData.revokeWorkspaceFileSharesById({
+        ownerUserId,
+        ids: [old.id],
+      }),
+    ).resolves.toEqual({ revokedIds: [] });
+    await expect(
+      userData.resolveWorkspaceFileShare({
+        id: replacement.id,
+        secret: replacement.secret,
+      }),
+    ).resolves.toEqual({ ownerUserId, path: "/replaced.txt" });
+
+    const first = await userData.createWorkspaceFileShare({
+      ownerUserId,
+      path: "/first.txt",
+    });
+    const second = await userData.createWorkspaceFileShare({
+      ownerUserId,
+      path: "/second.txt",
+    });
+    await expect(
+      userData.revokeWorkspaceFileSharesById({
+        ownerUserId,
+        ids: [first.id, first.id, crypto.randomUUID(), second.id],
+      }),
+    ).resolves.toEqual({ revokedIds: [first.id, second.id] });
+    await expect(
+      userData.revokeWorkspaceFileSharesById({
+        ownerUserId,
+        ids: [first.id, second.id],
+      }),
+    ).resolves.toEqual({ revokedIds: [] });
+    expect(
+      (
+        await userData.query(
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id IN (?, ?)",
+          [first.id, second.id],
+        )
+      ).rows,
+    ).toEqual([[0]]);
+  });
+
+  it("batch-revokes 100 unique ids without exceeding SQLite bind limits", async () => {
+    const ownerUserId = crypto.randomUUID();
+    const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
+    const ids = Array.from({ length: 100 }, () => crypto.randomUUID());
+    const inputIds = [...ids].reverse();
+
+    await runInDurableObject(userData, async (instance, state) => {
+      await instance.query("SELECT 1");
+      for (const [index, id] of ids.entries()) {
+        state.storage.sql.exec(
+          `INSERT INTO workspace_file_shares
+            (id, owner_user_id, path, secret_verifier, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+          id,
+          ownerUserId,
+          `/batch/${index}.txt`,
+          "test-verifier",
+          "2026-08-01T00:00:00.000Z",
+        );
+      }
+
+      await expect(
+        instance.revokeWorkspaceFileSharesById({
+          ownerUserId,
+          ids: inputIds,
+        }),
+      ).resolves.toEqual({ revokedIds: inputIds });
+      expect(
+        [
+          ...state.storage.sql.exec<{ count: number }>(
+            `SELECT COUNT(*) AS count
+             FROM workspace_file_shares`,
+          ),
+        ][0]?.count,
+      ).toBe(0);
+    });
+  });
+
+  it("physically deletes rows across repeated stop and reshare cycles", async () => {
+    const ownerUserId = crypto.randomUUID();
+    const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
+    const input = { ownerUserId, path: "/archive/report.pdf" };
+    const revokedShares: Array<Pick<CreatedWorkspaceFileShare, "id" | "secret">> =
+      [];
 
     for (let cycle = 0; cycle < 4; cycle += 1) {
-      const result = expectShare(
-        await userData.createWorkspaceFileShare(input),
-      );
-      revokedShares.push({ id: result.id, secret: result.secret });
-
-      await userData.revokeWorkspaceFileShare({
-        ownerUserId,
-        id: result.id,
-      });
-      await expect(
-        userData.resolveWorkspaceFileShare({
-          id: result.id,
-          secret: result.secret,
-        }),
-      ).resolves.toBeNull();
+      const share = await userData.createWorkspaceFileShare(input);
+      revokedShares.push({ id: share.id, secret: share.secret });
+      await userData.revokeWorkspaceFileShare({ ownerUserId, id: share.id });
       expect(
         (
           await userData.query(
-            `SELECT COUNT(*),
-                    SUM(CASE WHEN revoked_at IS NOT NULL THEN 1 ELSE 0 END)
+            `SELECT COUNT(*)
              FROM workspace_file_shares
              WHERE owner_user_id = ? AND path = ?`,
             [ownerUserId, input.path],
           )
         ).rows,
-      ).toEqual([[1, 1]]);
+      ).toEqual([[0]]);
     }
 
-    const activeResult = expectShare(
-      await userData.createWorkspaceFileShare(input),
-    );
+    const active = await userData.createWorkspaceFileShare(input);
     expect(
       (
         await userData.query(
-          `SELECT COUNT(*),
-                  SUM(CASE WHEN revoked_at IS NULL THEN 1 ELSE 0 END)
+          `SELECT COUNT(*)
            FROM workspace_file_shares
            WHERE owner_user_id = ? AND path = ?`,
           [ownerUserId, input.path],
         )
       ).rows,
-    ).toEqual([[1, 1]]);
-    expect(revokedShares.some((share) => share.id === activeResult.id)).toBe(
-      false,
-    );
+    ).toEqual([[1]]);
+    expect(revokedShares.some((share) => share.id === active.id)).toBe(false);
     for (const share of revokedShares) {
-      await expect(
-        userData.resolveWorkspaceFileShare(share),
-      ).resolves.toBeNull();
+      await expect(userData.resolveWorkspaceFileShare(share)).resolves.toBeNull();
     }
   });
 
-  it("lists active shares in stable keyset pages", async () => {
+  it("lists shares in stable keyset pages without exposing secrets", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
     const fixtures = [
@@ -279,16 +336,11 @@ describe("workspace file shares", () => {
     ];
     const created = new Map<string, CreatedWorkspaceFileShare>();
 
-    for (const [index, fixture] of fixtures.entries()) {
-      const share = expectShare(
-        await userData.createWorkspaceFileShare({
-          ownerUserId,
-          path: fixture.path,
-          fileSize: index + 1,
-          fileUpdatedAt: index + 1,
-          fileRevision: crypto.randomUUID(),
-        }),
-      );
+    for (const fixture of fixtures) {
+      const share = await userData.createWorkspaceFileShare({
+        ownerUserId,
+        path: fixture.path,
+      });
       created.set(fixture.path, share);
       await userData.query(
         "UPDATE workspace_file_shares SET created_at = ? WHERE id = ?",
@@ -308,8 +360,8 @@ describe("workspace file shares", () => {
       created.get("/newest.txt")?.id,
       created.get("/newer.txt")?.id,
     ]);
-    expect(firstPage.shares.map((share) => share.fileSize)).toEqual([4, 3]);
     expect(firstPage.shares.every((share) => !("secret" in share))).toBe(true);
+    expect(firstPage.shares.every((share) => !("fileSize" in share))).toBe(true);
     expect(firstPage.nextCursor).toEqual({
       createdAt: "2026-08-03T00:00:00.000Z",
       id: created.get("/newer.txt")?.id,
@@ -325,73 +377,111 @@ describe("workspace file shares", () => {
       "/oldest.txt",
     ]);
     expect(secondPage.nextCursor).toBeNull();
-
-    await userData.revokeWorkspaceFileShare({
-      ownerUserId,
-      id: created.get("/newest.txt")!.id,
-    });
-    const afterRevoke = await userData.listWorkspaceFileShares({
-      ownerUserId,
-      limit: 100,
-    });
-    expect(afterRevoke.shares.map((share) => share.path)).not.toContain(
-      "/newest.txt",
-    );
   });
 
-  it("does not list a grant whose signing verifier is stale", async () => {
+  it("advances the scan cursor past a stale signing verifier", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
-    const share = expectShare(
-      await userData.createWorkspaceFileShare({
-        ownerUserId,
-        path: "/stale.txt",
-        fileSize: 1,
-        fileUpdatedAt: 1,
-        fileRevision: crypto.randomUUID(),
-      }),
+    const older = await userData.createWorkspaceFileShare({
+      ownerUserId,
+      path: "/older.txt",
+    });
+    const newer = await userData.createWorkspaceFileShare({
+      ownerUserId,
+      path: "/newer.txt",
+    });
+    await userData.query(
+      "UPDATE workspace_file_shares SET created_at = ? WHERE id = ?",
+      ["2026-08-01T00:00:00.000Z", older.id],
     );
     await userData.query(
-      "UPDATE workspace_file_shares SET token_hash = ? WHERE id = ?",
-      ["stale-signing-verifier", share.id],
+      `UPDATE workspace_file_shares
+       SET created_at = ?, secret_verifier = ?
+       WHERE id = ?`,
+      ["2026-08-02T00:00:00.000Z", "stale", newer.id],
     );
 
+    const firstPage = await userData.listWorkspaceFileShares({
+      ownerUserId,
+      limit: 1,
+    });
+    expect(firstPage.shares).toEqual([]);
+    expect(firstPage.nextCursor).toEqual({
+      createdAt: "2026-08-02T00:00:00.000Z",
+      id: newer.id,
+    });
     await expect(
-      userData.listWorkspaceFileShares({ ownerUserId, limit: 50 }),
-    ).resolves.toEqual({ shares: [], nextCursor: null });
+      userData.listWorkspaceFileShares({
+        ownerUserId,
+        limit: 1,
+        cursor: firstPage.nextCursor!,
+      }),
+    ).resolves.toEqual({
+      shares: [
+        {
+          id: older.id,
+          path: "/older.txt",
+          createdAt: "2026-08-01T00:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
   });
 
-  it("rejects grants whose owner does not match the UserData object", async () => {
+  it("rejects mismatched owners and malformed management inputs", async () => {
     const ownerUserId = crypto.randomUUID();
     const otherUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
-    const input = {
-      ownerUserId: otherUserId,
-      path: "/report.pdf",
-      fileSize: 1,
-      fileUpdatedAt: 1,
-      fileRevision: crypto.randomUUID(),
-    };
 
     await runInDurableObject(userData, async (instance) => {
-      await expect(instance.createWorkspaceFileShare(input)).rejects.toThrow(
-        "Invalid workspace file share owner",
-      );
-      await expect(instance.getWorkspaceFileShare(input)).rejects.toThrow(
-        "Invalid workspace file share owner",
-      );
       await expect(
-        instance.listWorkspaceFileShares({
+        instance.createWorkspaceFileShare({
           ownerUserId: otherUserId,
-          limit: 50,
+          path: "/report.pdf",
         }),
       ).rejects.toThrow("Invalid workspace file share owner");
       await expect(
-        instance.listWorkspaceFileShares({
-          ownerUserId,
-          limit: 101,
+        instance.getWorkspaceFileShare({
+          ownerUserId: otherUserId,
+          path: "/report.pdf",
         }),
+      ).rejects.toThrow("Invalid workspace file share owner");
+      await expect(
+        instance.revokeWorkspaceFileShares({
+          ownerUserId: otherUserId,
+          path: "/report.pdf",
+        }),
+      ).rejects.toThrow("Invalid workspace file share owner");
+      await expect(
+        instance.revokeWorkspaceFileSharesById({
+          ownerUserId: otherUserId,
+          ids: [],
+        }),
+      ).rejects.toThrow("Invalid workspace file share owner");
+      await expect(
+        instance.createWorkspaceFileShare({ ownerUserId, path: "relative" }),
+      ).rejects.toThrow("Invalid workspace file share");
+      await expect(
+        instance.listWorkspaceFileShares({ ownerUserId, limit: 101 }),
       ).rejects.toThrow("Invalid workspace file share list limit");
+      await expect(
+        instance.revokeWorkspaceFileSharesById({
+          ownerUserId,
+          ids: ["not-a-share-id"],
+        }),
+      ).rejects.toThrow("Invalid workspace file share id");
+      await expect(
+        instance.revokeWorkspaceFileSharesById({
+          ownerUserId,
+          ids: Array.from({ length: 101 }, () => crypto.randomUUID()),
+        }),
+      ).rejects.toThrow("Invalid workspace file share revoke batch");
+      await expect(
+        instance.resolveWorkspaceFileShare({
+          id: "not-a-share-id",
+          secret: "not-a-secret",
+        }),
+      ).resolves.toBeNull();
     });
   });
 });

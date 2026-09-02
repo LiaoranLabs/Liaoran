@@ -284,18 +284,14 @@ export const workspaceFileShares = sqliteTable(
     id: uuid("id").primaryKey(),
     ownerUserId: text("owner_user_id").notNull(),
     path: text("path").notNull(),
-    fileSize: integer("file_size").notNull(),
-    fileUpdatedAt: integer("file_updated_at").notNull(),
-    fileRevision: text("file_revision").notNull(),
-    tokenHash: text("token_hash").notNull(),
+    secretVerifier: text("secret_verifier").notNull(),
     createdAt: timestamp("created_at").notNull().default(isoNow),
-    revokedAt: timestamp("revoked_at"),
   },
   (table) => [
-    index("workspace_file_shares_path_idx").on(table.path, table.revokedAt),
-    uniqueIndex("workspace_file_shares_one_active_path_idx")
-      .on(table.ownerUserId, table.path)
-      .where(sql`${table.revokedAt} IS NULL`),
+    uniqueIndex("workspace_file_shares_owner_path_idx").on(
+      table.ownerUserId,
+      table.path,
+    ),
   ],
 );
 

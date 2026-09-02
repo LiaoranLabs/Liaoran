@@ -67,13 +67,17 @@ import {
   resolveWorkspaceFileShare,
   revokeWorkspaceFileShare,
   revokeWorkspaceFileShares,
+  revokeWorkspaceFileSharesById,
   type CreateWorkspaceFileShareInput,
-  type CreateWorkspaceFileShareResult,
   type CreatedWorkspaceFileShare,
   type ListWorkspaceFileSharesInput,
   type ListWorkspaceFileSharesResult,
   type ResolveWorkspaceFileShareInput,
   type ResolvedWorkspaceFileShare,
+  type RevokeWorkspaceFileShareInput,
+  type RevokeWorkspaceFileSharesByIdInput,
+  type RevokeWorkspaceFileSharesByIdResult,
+  type RevokeWorkspaceFileSharesInput,
 } from "./services/workspace-file-share";
 
 export const SYNC_USER_ID_HEADER = "x-liaoran-user-id";
@@ -408,14 +412,18 @@ export class UserData extends DurableObject<Env> {
   }
 
   private assertWorkspaceFileShareOwner(ownerUserId: string): void {
-    if (!this.ctx.id.equals(this.env.UserData.idFromName(ownerUserId))) {
+    if (
+      typeof ownerUserId !== "string" ||
+      ownerUserId.length === 0 ||
+      !this.ctx.id.equals(this.env.UserData.idFromName(ownerUserId))
+    ) {
       throw new Error("Invalid workspace file share owner");
     }
   }
 
   async createWorkspaceFileShare(
     input: CreateWorkspaceFileShareInput,
-  ): Promise<CreateWorkspaceFileShareResult> {
+  ): Promise<CreatedWorkspaceFileShare> {
     this.ensureDataSql();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
     return createWorkspaceFileShare(
@@ -471,24 +479,39 @@ export class UserData extends DurableObject<Env> {
     return share;
   }
 
-  async revokeWorkspaceFileShare(input: {
-    ownerUserId: string;
-    id: string;
-  }): Promise<void> {
+  async revokeWorkspaceFileShare(
+    input: RevokeWorkspaceFileShareInput,
+  ): Promise<boolean> {
     this.ensureDataSql();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
-    revokeWorkspaceFileShare(this.ctx.storage.sql, input.ownerUserId, input.id);
+    return revokeWorkspaceFileShare(
+      this.ctx.storage.sql,
+      input.ownerUserId,
+      input.id,
+    );
   }
 
-  async revokeWorkspaceFileShares(input: {
-    path: string;
-    includeDescendants?: boolean;
-  }): Promise<void> {
+  async revokeWorkspaceFileShares(
+    input: RevokeWorkspaceFileSharesInput,
+  ): Promise<boolean> {
     this.ensureDataSql();
-    revokeWorkspaceFileShares(
+    this.assertWorkspaceFileShareOwner(input.ownerUserId);
+    return revokeWorkspaceFileShares(
       this.ctx.storage.sql,
+      input.ownerUserId,
       input.path,
-      input.includeDescendants,
+    );
+  }
+
+  async revokeWorkspaceFileSharesById(
+    input: RevokeWorkspaceFileSharesByIdInput,
+  ): Promise<RevokeWorkspaceFileSharesByIdResult> {
+    this.ensureDataSql();
+    this.assertWorkspaceFileShareOwner(input.ownerUserId);
+    return revokeWorkspaceFileSharesById(
+      this.ctx.storage.sql,
+      input.ownerUserId,
+      input.ids,
     );
   }
 

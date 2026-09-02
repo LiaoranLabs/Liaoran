@@ -38,6 +38,22 @@ describe("UserData init", () => {
       ]),
     );
 
+    expect(
+      firstColumn(
+        (
+          await stub.query(
+            "SELECT name FROM pragma_table_info('workspace_file_shares') ORDER BY cid",
+          )
+        ).rows,
+      ),
+    ).toEqual([
+      "id",
+      "owner_user_id",
+      "path",
+      "secret_verifier",
+      "created_at",
+    ]);
+
     const taskColumns = firstColumn(
       (
         await stub.query(
@@ -168,40 +184,45 @@ describe("UserData init", () => {
           "0001_workspace_file_shares",
         ),
       ]).toHaveLength(1);
-      for (const index of [
-        "workspace_file_shares_path_idx",
-        "workspace_file_shares_one_active_path_idx",
-      ]) {
-        expect([
-          ...sql.exec<{ name: string }>(
-            `SELECT name FROM sqlite_master
-               WHERE type = 'index' AND name = ?`,
-            index,
-          ),
-        ]).toHaveLength(1);
-      }
-      const revision = crypto.randomUUID();
-      const insertShare = (id: string, revokedAt: string | null) =>
+      const shareIndex = [
+        ...sql.exec<{ name: string; sql: string }>(
+          `SELECT name, sql FROM sqlite_master
+           WHERE type = 'index'
+             AND tbl_name = 'workspace_file_shares'
+             AND sql IS NOT NULL
+           ORDER BY name`,
+        ),
+      ];
+      expect(shareIndex.map((index) => index.name)).toEqual([
+        "workspace_file_shares_owner_path_idx",
+      ]);
+      expect(shareIndex[0]?.sql).not.toMatch(/\bWHERE\b/i);
+      const insertShare = (id: string) =>
         sql.exec(
           `INSERT INTO workspace_file_shares
-            (id, owner_user_id, path, file_size, file_updated_at, file_revision,
-             token_hash, created_at, revoked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (id, owner_user_id, path, secret_verifier, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
           id,
           userId,
           "/duplicate.txt",
-          1,
-          1,
-          revision,
           "signed-token-verifier",
           new Date().toISOString(),
-          revokedAt,
         );
-      insertShare(crypto.randomUUID(), null);
-      expect(() => insertShare(crypto.randomUUID(), null)).toThrow(/UNIQUE/i);
-      expect(() =>
-        insertShare(crypto.randomUUID(), new Date().toISOString()),
-      ).not.toThrow();
+      expect(
+        [
+          ...sql.exec<{ name: string }>(
+            "SELECT name FROM pragma_table_info('workspace_file_shares') ORDER BY cid",
+          ),
+        ].map((column) => column.name),
+      ).toEqual([
+        "id",
+        "owner_user_id",
+        "path",
+        "secret_verifier",
+        "created_at",
+      ]);
+      insertShare(crypto.randomUUID());
+      expect(() => insertShare(crypto.randomUUID())).toThrow(/UNIQUE/i);
     });
   });
 

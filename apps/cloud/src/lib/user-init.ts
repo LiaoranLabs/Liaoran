@@ -15,20 +15,12 @@ const USER_SCHEMA_MIGRATIONS: ReadonlyArray<{
         id TEXT PRIMARY KEY NOT NULL,
         owner_user_id TEXT NOT NULL,
         path TEXT NOT NULL,
-        file_size INTEGER NOT NULL,
-        file_updated_at INTEGER NOT NULL,
-        file_revision TEXT NOT NULL,
-        token_hash TEXT NOT NULL,
-        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-        revoked_at TEXT
+        secret_verifier TEXT NOT NULL,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
       )`);
       sql.exec(
-        "CREATE INDEX IF NOT EXISTS workspace_file_shares_path_idx ON workspace_file_shares (path, revoked_at)",
-      );
-      sql.exec(
-        `CREATE UNIQUE INDEX IF NOT EXISTS workspace_file_shares_one_active_path_idx
-         ON workspace_file_shares (owner_user_id, path)
-         WHERE revoked_at IS NULL`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS workspace_file_shares_owner_path_idx
+         ON workspace_file_shares (owner_user_id, path)`,
       );
     },
   },

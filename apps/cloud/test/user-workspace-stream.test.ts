@@ -10,6 +10,14 @@ function emptyStream(): ReadableStream<Uint8Array> {
   });
 }
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function streamWriteSubject(links: Record<string, string> = {}): {
   subject: UserWorkspace;
   lstat: ReturnType<typeof vi.fn>;
@@ -37,10 +45,9 @@ function streamWriteSubject(links: Record<string, string> = {}): {
 
   Object.defineProperties(subject, {
     workspace: { value: { lstat } },
-    shareCriticalQueue: { value: Promise.resolve(), writable: true },
+    workspaceMutationQueue: { value: Promise.resolve(), writable: true },
     assertWriteAllowed: { value: assertWriteAllowed },
     putFileStreamToR2: { value: putFileStreamToR2 },
-    revokeFileShares: { value: vi.fn(async () => {}) },
     refreshUsageSnapshotSoon: { value: vi.fn() },
   });
 
@@ -84,5 +91,152 @@ describe("UserWorkspace.writeFileStream", () => {
     expect(lstat).not.toHaveBeenCalled();
     expect(assertWriteAllowed).not.toHaveBeenCalled();
     expect(putFileStreamToR2).not.toHaveBeenCalled();
+  });
+
+  it("keeps quota and R2 work ahead of a concurrent wipe", async () => {
+    const quotaStarted = deferred();
+    const quotaGate = deferred();
+    const r2Started = deferred();
+    const r2Gate = deferred();
+    const events: string[] = [];
+    const list = vi.fn(async () => {
+      events.push("wipe:list");
+      return { objects: [], truncated: false };
+    });
+    const deleteAll = vi.fn(async () => {
+      events.push("wipe:delete-all");
+    });
+    const subject = Object.create(UserWorkspace.prototype) as UserWorkspace;
+
+    Object.defineProperties(subject, {
+      workspace: { value: { lstat: vi.fn(async () => null) } },
+      workspaceMutationQueue: { value: Promise.resolve(), writable: true },
+      assertWriteAllowed: {
+        value: vi.fn(async () => {
+          events.push("quota:start");
+          quotaStarted.resolve();
+          await quotaGate.promise;
+          events.push("quota:end");
+        }),
+      },
+      putFileStreamToR2: {
+        value: vi.fn(async () => {
+          events.push("r2:start");
+          r2Started.resolve();
+          await r2Gate.promise;
+          events.push("r2:end");
+        }),
+      },
+      refreshUsageSnapshotSoon: { value: vi.fn() },
+      env: {
+        value: {
+          liaoran_artifacts: { list, delete: vi.fn(async () => {}) },
+        },
+      },
+      ctx: { value: { storage: { deleteAll } } },
+      name: { value: "user-1" },
+    });
+
+    const upload = subject.writeFileStream(
+      "/report.bin",
+      emptyStream(),
+      "application/octet-stream",
+      4,
+    );
+    await quotaStarted.promise;
+    const wipe = subject.wipe();
+
+    await Promise.resolve();
+    expect(events).toEqual(["quota:start"]);
+    expect(list).not.toHaveBeenCalled();
+
+    quotaGate.resolve();
+    await r2Started.promise;
+    expect(events).toEqual(["quota:start", "quota:end", "r2:start"]);
+    expect(list).not.toHaveBeenCalled();
+
+    r2Gate.resolve();
+    await Promise.all([upload, wipe]);
+    expect(events).toEqual([
+      "quota:start",
+      "quota:end",
+      "r2:start",
+      "r2:end",
+      "wipe:list",
+      "wipe:delete-all",
+    ]);
+  });
+
+  it("continues with the next mutation after a queued operation fails", async () => {
+    const error = new Error("quota unavailable");
+    const { subject, assertWriteAllowed, putFileStreamToR2 } =
+      streamWriteSubject();
+    assertWriteAllowed.mockRejectedValueOnce(error).mockResolvedValueOnce();
+
+    await expect(
+      subject.writeFileStream("/first.bin", emptyStream(), undefined, 1),
+    ).rejects.toBe(error);
+    await subject.writeFileStream("/second.bin", emptyStream(), undefined, 2);
+
+    expect(assertWriteAllowed).toHaveBeenCalledTimes(2);
+    expect(putFileStreamToR2).toHaveBeenCalledOnce();
+    expect(putFileStreamToR2).toHaveBeenCalledWith(
+      "/second.bin",
+      expect.any(ReadableStream),
+      undefined,
+      2,
+    );
+  });
+});
+
+describe("UserWorkspace mutation queue", () => {
+  it("finishes a queued mkdir before a concurrent wipe", async () => {
+    const mkdirStarted = deferred();
+    const mkdirGate = deferred();
+    const events: string[] = [];
+    const mkdir = vi.fn(async () => {
+      events.push("mkdir:start");
+      mkdirStarted.resolve();
+      await mkdirGate.promise;
+      events.push("mkdir:end");
+    });
+    const list = vi.fn(async () => {
+      events.push("wipe:list");
+      return { objects: [], truncated: false };
+    });
+    const deleteAll = vi.fn(async () => {
+      events.push("wipe:delete-all");
+    });
+    const subject = Object.create(UserWorkspace.prototype) as UserWorkspace;
+
+    Object.defineProperties(subject, {
+      workspace: { value: { mkdir } },
+      workspaceMutationQueue: { value: Promise.resolve(), writable: true },
+      env: {
+        value: {
+          liaoran_artifacts: { list, delete: vi.fn(async () => {}) },
+        },
+      },
+      ctx: { value: { storage: { deleteAll } } },
+      name: { value: "user-1" },
+    });
+
+    const creating = subject.mkdir("/reports", { recursive: true });
+    await mkdirStarted.promise;
+    const wipe = subject.wipe();
+
+    await Promise.resolve();
+    expect(events).toEqual(["mkdir:start"]);
+    expect(list).not.toHaveBeenCalled();
+
+    mkdirGate.resolve();
+    await Promise.all([creating, wipe]);
+    expect(events).toEqual([
+      "mkdir:start",
+      "mkdir:end",
+      "wipe:list",
+      "wipe:delete-all",
+    ]);
+    expect(mkdir).toHaveBeenCalledWith("/reports", { recursive: true });
   });
 });
