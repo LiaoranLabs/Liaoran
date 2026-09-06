@@ -50,13 +50,13 @@ export async function setUserLanguagePreference(
 
   if (options.ifMissing) {
     await insert.onConflictDoNothing({
-      target: schema.userPreferences.key,
+      target: [schema.userPreferences.tenantKey, schema.userPreferences.key],
     });
     return;
   }
 
   await insert.onConflictDoUpdate({
-    target: schema.userPreferences.key,
+    target: [schema.userPreferences.tenantKey, schema.userPreferences.key],
     set: { value: locale, updatedAt },
 
     setWhere: lte(schema.userPreferences.updatedAt, updatedAt),

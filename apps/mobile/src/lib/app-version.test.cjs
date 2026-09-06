@@ -18,7 +18,9 @@ function loadAppVersion(constants = {}) {
     module: mod,
     exports: mod.exports,
     require: (request) => {
-      if (request === "expo-constants") return { default: constants };
+      if (request === "expo-constants") {
+        return { __esModule: true, default: constants };
+      }
       return require(request);
     },
   };

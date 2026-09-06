@@ -23,7 +23,7 @@ export async function touchSandbox(
     .insert(sandboxes)
     .values({ ...input, createdAt: now, lastUsedAt: now })
     .onConflictDoUpdate({
-      target: sandboxes.sandboxKey,
+      target: [sandboxes.tenantKey, sandboxes.sandboxKey],
       set: { lastUsedAt: now },
     });
 }

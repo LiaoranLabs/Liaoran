@@ -44,7 +44,7 @@ export type WorkspaceWriteQuotaResult =
   | { ok: false; code: WorkspaceQuotaLimitCode };
 
 export interface AssertCanWriteWorkspaceFileInput {
-  env: Pick<Env, "liaoran_control" | "BILLING_PLAN_QUOTAS_JSON">;
+  env: Pick<Env, "HYPERDRIVE" | "BILLING_PLAN_QUOTAS_JSON">;
   userId: string;
   workspace: Pick<WorkspaceQuotaTarget, "stat" | "getWorkspaceInfo">;
   path: string;
@@ -170,7 +170,7 @@ export async function assertCanWriteWorkspaceFile(
   let entitlement: ResolvedUserEntitlement;
   try {
     entitlement = await resolveUserEntitlement(
-      input.env.liaoran_control,
+      input.env.HYPERDRIVE,
       input.userId,
       input.now,
     );

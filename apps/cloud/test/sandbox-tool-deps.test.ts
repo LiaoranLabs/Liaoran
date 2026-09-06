@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the SDK at the import boundary BEFORE tool-deps loads:
 // getProjectSandbox resolves through @cloudflare/sandbox.getSandbox.
@@ -97,7 +97,7 @@ describe("sandbox enablement", () => {
 
 describe("ensureWorkbenchReady restore branches", () => {
   let db: UserDb;
-  beforeAll(async () => {
+  beforeEach(async () => {
     ({ db } = await provisionTestUser("Workbench Ready"));
   });
 

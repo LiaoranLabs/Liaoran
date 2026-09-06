@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { drizzle } from "drizzle-orm/d1";
+import type { drizzle } from "../lib/control-db";
 import * as control from "../db/control/schema";
 
 export type ControlDb = ReturnType<typeof drizzle<typeof control>>;

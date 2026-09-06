@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
 
 import * as control from "../src/db/control/schema";
@@ -136,13 +136,13 @@ async function createBillingUser(options: {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
 
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const db = drizzle(env.liaoran_control, { schema: control });
+  const db = drizzle(env.HYPERDRIVE, { schema: control });
   await db
     .update(control.userEntitlements)
     .set({

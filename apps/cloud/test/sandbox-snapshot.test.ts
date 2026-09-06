@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as provision from "../src/agent/sandbox/provision";
 import {
@@ -13,7 +13,7 @@ import { provisionTestUser } from "./user-fixture";
 const key = (p: string) => `wb-snap-${p}`;
 let db: UserDb;
 
-beforeAll(async () => {
+beforeEach(async () => {
   ({ db } = await provisionTestUser("Sandbox Snapshot"));
 });
 

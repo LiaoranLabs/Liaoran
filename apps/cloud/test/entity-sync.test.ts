@@ -1,3 +1,4 @@
+import { userStore, withTestAdmin } from "./postgres-helpers";
 import { env, runInDurableObject } from "cloudflare:test";
 import {
   EntityPullResponseSchema,
@@ -201,12 +202,12 @@ describe("latest-state entity sync", () => {
       query(sql: string, params?: unknown[]): Promise<{ rows: unknown[][] }>;
     };
     const count = await query.query(
-      "SELECT COUNT(*) AS count FROM sync_ops WHERE sync_key = ?",
+      "SELECT COUNT(*) AS count FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
     expect(count.rows).toEqual([[1]]);
     const payload = await query.query(
-      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
     expect(JSON.parse(payload.rows[0]?.[0] as string)).toEqual(
@@ -237,8 +238,10 @@ describe("latest-state entity sync", () => {
     // bypass proves Pull consumes the immutable published payload instead of
     // issuing an N+1 lookup against the mutable relational projection.
     await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec(
-        "UPDATE projects SET name = ? WHERE id = ?",
+      const store = userStore(stub);
+
+      await store.sql.exec(
+        "UPDATE projects SET name = $1 WHERE id = $2",
         "Unpublished relational state",
         projectId,
       );
@@ -296,12 +299,12 @@ describe("latest-state entity sync", () => {
     });
 
     const stored = await stub.query(
-      "SELECT COUNT(*) FROM projects WHERE id = ?",
+      "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
     expect(stored.rows).toEqual([[0]]);
     const payload = await stub.query(
-      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
     expect(JSON.parse(payload.rows[0]?.[0] as string)).toEqual({
@@ -388,8 +391,10 @@ describe("latest-state entity sync", () => {
     const projectId = "preserved-project";
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec(
-        "INSERT INTO projects (id, name) VALUES (?, ?)",
+      const store = userStore(stub);
+
+      await store.sql.exec(
+        "INSERT INTO projects (id, name) VALUES ($1, $2)",
         projectId,
         "Preserved before entity sync",
       );
@@ -439,8 +444,10 @@ describe("latest-state entity sync", () => {
     const { fetch, stub } = userDataFixture();
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec(
-        "INSERT INTO projects (id, name) VALUES (?, ?)",
+      const store = userStore(stub);
+
+      await store.sql.exec(
+        "INSERT INTO projects (id, name) VALUES ($1, $2)",
         "old-project",
         "Old project",
       );
@@ -458,16 +465,18 @@ describe("latest-state entity sync", () => {
     expect(oldPage.head).toBe(1);
 
     await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec("DELETE FROM sync_ops");
-      state.storage.sql.exec(
-        "DELETE FROM sqlite_sequence WHERE name = 'sync_ops'",
+      const store = userStore(stub);
+
+      await store.sql.exec("DELETE FROM sync_ops");
+      await withTestAdmin((client) =>
+        client.query("SELECT setval('sync_ops_seq_seq', 1, false)"),
       );
-      state.storage.sql.exec(
+      await store.sql.exec(
         "DELETE FROM sync_meta WHERE key IN ('sync_generation', 'entity_baseline_state')",
       );
-      state.storage.sql.exec("DELETE FROM projects");
-      state.storage.sql.exec(
-        "INSERT INTO projects (id, name) VALUES (?, ?)",
+      await store.sql.exec("DELETE FROM projects");
+      await store.sql.exec(
+        "INSERT INTO projects (id, name) VALUES ($1, $2)",
         "replacement-project",
         "Replacement project",
       );
@@ -516,8 +525,10 @@ describe("latest-state entity sync", () => {
     const description = "x".repeat(1_050_000);
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec(
-        "INSERT INTO projects (id, name, description) VALUES (?, ?, ?)",
+      const store = userStore(stub);
+
+      await store.sql.exec(
+        "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3)",
         projectId,
         "Oversized historical project",
         description,
@@ -541,7 +552,7 @@ describe("latest-state entity sync", () => {
     expect(change.row.description).toBe(description);
 
     const stored = await stub.query(
-      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
     const payloadJson = stored.rows[0]?.[0];
@@ -573,9 +584,11 @@ describe("latest-state entity sync", () => {
     const description = "x".repeat(600_000);
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
+      const store = userStore(stub);
+
       for (const id of ids) {
-        state.storage.sql.exec(
-          "INSERT INTO projects (id, name, description) VALUES (?, ?, ?)",
+        await store.sql.exec(
+          "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3)",
           id,
           `Byte page ${id}`,
           description,
@@ -638,8 +651,10 @@ describe("latest-state entity sync", () => {
     const description = "\\".repeat(750_000);
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec(
-        "INSERT INTO projects (id, name, description) VALUES (?, ?, ?)",
+      const store = userStore(stub);
+
+      await store.sql.exec(
+        "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3)",
         projectId,
         "Too large after JSON encoding",
         description,
@@ -647,7 +662,7 @@ describe("latest-state entity sync", () => {
 
       for (let attempt = 0; attempt < 2; attempt += 1) {
         await expect(
-          pullEntityChanges({ storage: state.storage, since: 0 }),
+          pullEntityChanges({ storage: store, since: 0 }),
         ).rejects.toMatchObject({
           name: "EntityStateTooLargeError",
           message: expect.stringMatching(/projects.*maximum is 1500000 bytes/),
@@ -671,10 +686,12 @@ describe("latest-state entity sync", () => {
     const { fetch, stub } = userDataFixture();
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
+      const store = userStore(stub);
+
       for (let index = 0; index < 501; index += 1) {
         const id = `preserved-${String(index).padStart(4, "0")}`;
-        state.storage.sql.exec(
-          "INSERT INTO projects (id, name) VALUES (?, ?)",
+        await store.sql.exec(
+          "INSERT INTO projects (id, name) VALUES ($1, $2)",
           id,
           `Preserved ${index}`,
         );
@@ -754,9 +771,11 @@ describe("latest-state entity sync", () => {
     const { fetch, stub } = userDataFixture();
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
+      const store = userStore(stub);
+
       for (let index = 0; index < 500; index += 1) {
-        state.storage.sql.exec(
-          "INSERT INTO labels (name) VALUES (?)",
+        await store.sql.exec(
+          "INSERT INTO labels (name) VALUES ($1)",
           `exact-${String(index).padStart(4, "0")}`,
         );
       }
@@ -815,9 +834,11 @@ describe("latest-state entity sync", () => {
     const { fetch, stub } = userDataFixture();
     await stub.query("SELECT 1");
     await runInDurableObject(stub, async (_instance, state) => {
+      const store = userStore(stub);
+
       for (let index = 0; index < 501; index += 1) {
-        state.storage.sql.exec(
-          "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+        await store.sql.exec(
+          "INSERT INTO task_labels (task_id, label_name) VALUES ($1, $2)",
           "preserved-task",
           `label-${String(index).padStart(4, "0")}`,
         );
@@ -900,16 +921,20 @@ describe("latest-state entity sync", () => {
         entity: "tasks",
         row: taskRow(taskId, { title: "One atomic footprint" }),
       },
-      ...labelNames.map((name): CanonicalEntityChange => ({
-        op: "put",
-        entity: "labels",
-        row: labelRow(name),
-      })),
-      ...labelNames.map((name): CanonicalEntityChange => ({
-        op: "put",
-        entity: "task_labels",
-        row: taskLabelRow(taskId, name),
-      })),
+      ...labelNames.map(
+        (name): CanonicalEntityChange => ({
+          op: "put",
+          entity: "labels",
+          row: labelRow(name),
+        }),
+      ),
+      ...labelNames.map(
+        (name): CanonicalEntityChange => ({
+          op: "put",
+          entity: "task_labels",
+          row: taskLabelRow(taskId, name),
+        }),
+      ),
     ];
     const response = await push(changes);
     expect(response.status).toBe(200);
@@ -951,7 +976,7 @@ describe("latest-state entity sync", () => {
                       SELECT value + 1 FROM numbers WHERE value < 2000
                     )
                     INSERT INTO task_labels (task_id, label_name)
-                    SELECT ?, printf('hard-boundary-%04d', value) FROM numbers
+                    SELECT $1, 'hard-boundary-' || lpad(value::text, 4, '0') FROM numbers
                     RETURNING task_id, label_name`,
         values: [taskId],
       },
@@ -1055,7 +1080,7 @@ describe("latest-state entity sync", () => {
       query(sql: string, params?: unknown[]): Promise<{ rows: unknown[][] }>;
     };
     const count = await query.query(
-      "SELECT COUNT(*) AS count FROM task_labels WHERE task_id = ?",
+      "SELECT COUNT(*) AS count FROM task_labels WHERE task_id = $1",
       [taskId],
     );
     expect(count.rows).toEqual([[0]]);
@@ -1067,7 +1092,8 @@ describe("latest-state entity sync", () => {
     await entityBatch([
       {
         entity: "projects",
-        statement: "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id",
+        statement:
+          "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
         values: [projectId, "Server writer"],
       },
     ]);
@@ -1092,7 +1118,7 @@ describe("latest-state entity sync", () => {
       {
         entity: "projects",
         statement:
-          "UPDATE /* guard comment */ projects SET name = ? WHERE id = ? RETURNING id",
+          "UPDATE /* guard comment */ projects SET name = $1 WHERE id = $2 RETURNING id",
         values: ["Server writer updated", projectId],
       },
     ]);
@@ -1118,7 +1144,7 @@ describe("latest-state entity sync", () => {
       {
         entity: "projects",
         statement:
-          "UPDATE projects SET deleted_at = ? WHERE id = ? RETURNING id",
+          "UPDATE projects SET deleted_at = $1 WHERE id = $2 RETURNING id",
         values: [deletedAt, projectId],
       },
     ]);
@@ -1160,7 +1186,7 @@ describe("latest-state entity sync", () => {
           {
             entity: "projects",
             statement:
-              "UPDATE projects SET is_focused = 2 WHERE id = ? RETURNING id",
+              "UPDATE projects SET is_focused = 2 WHERE id = $1 RETURNING id",
             values: [projectId],
           },
         ]),
@@ -1169,7 +1195,7 @@ describe("latest-state entity sync", () => {
 
     expect(
       (
-        await stub.query("SELECT is_focused FROM projects WHERE id = ?", [
+        await stub.query("SELECT is_focused FROM projects WHERE id = $1", [
           projectId,
         ])
       ).rows,
@@ -1200,13 +1226,13 @@ describe("latest-state entity sync", () => {
           {
             entity: "projects",
             statement:
-              "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id",
+              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
             values: [smallProjectId, "Written before oversized state"],
           },
           {
             entity: "projects",
             statement:
-              "INSERT INTO projects (id, name, description) VALUES (?, ?, ?) RETURNING id",
+              "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3) RETURNING id",
             values: [oversizedProjectId, "Must roll back", description],
           },
         ]),
@@ -1215,7 +1241,7 @@ describe("latest-state entity sync", () => {
 
     expect(
       (
-        await stub.query("SELECT COUNT(*) FROM projects WHERE id IN (?, ?)", [
+        await stub.query("SELECT COUNT(*) FROM projects WHERE id IN ($1, $2)", [
           smallProjectId,
           oversizedProjectId,
         ])
@@ -1277,7 +1303,7 @@ describe("latest-state entity sync", () => {
     );
     expect(recreatedResponse.head).toBeGreaterThan(replayedDelete.head);
     const stored = await stub.query(
-      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
     expect(JSON.parse(stored.rows[0]?.[0] as string)).toEqual(recreated);
@@ -1318,7 +1344,7 @@ describe("latest-state entity sync", () => {
     await entityBatch([
       {
         entity: "projects",
-        statement: "UPDATE projects SET name = ? WHERE id = ? RETURNING id",
+        statement: "UPDATE projects SET name = $1 WHERE id = $2 RETURNING id",
         values: ["missing", crypto.randomUUID()],
       },
     ]);
@@ -1357,7 +1383,7 @@ describe("latest-state entity sync", () => {
       {
         entity: "task_labels",
         statement:
-          "UPDATE task_labels SET label_name = ? WHERE task_id = ? AND label_name = ? RETURNING task_id, label_name",
+          "UPDATE task_labels SET label_name = $1 WHERE task_id = $2 AND label_name = $3 RETURNING task_id, label_name",
         values: ["after", taskId, "before"],
         previousKeyFromReturned: [{ column: "task_id" }, { value: "before" }],
       },
@@ -1390,8 +1416,10 @@ describe("latest-state entity sync", () => {
       query(sql: string, params?: unknown[]): Promise<{ rows: unknown[][] }>;
     };
     const schemaObjects = await query.query(
-      `SELECT type, name FROM sqlite_master
-       WHERE type = 'trigger' OR name = 'sync_touched_entities'
+      `SELECT 'trigger' AS type, trigger_name AS name
+       FROM information_schema.triggers WHERE trigger_schema = 'public'
+       UNION ALL SELECT 'table', table_name FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'sync_touched_entities'
        ORDER BY type, name`,
     );
     expect(schemaObjects.rows).toEqual([]);
@@ -1402,7 +1430,7 @@ describe("latest-state entity sync", () => {
     const projectId = crypto.randomUUID();
     await runInDurableObject(stub, async (instance) => {
       await expect(
-        instance.query("INSERT INTO projects (id, name) VALUES (?, ?)", [
+        instance.query("INSERT INTO projects (id, name) VALUES ($1, $2)", [
           projectId,
           "must fail",
         ]),
@@ -1410,7 +1438,7 @@ describe("latest-state entity sync", () => {
     });
 
     const selected = await stub.query(
-      "SELECT COUNT(*) FROM projects WHERE id = ?",
+      "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
     expect(selected.rows).toEqual([[0]]);
@@ -1425,13 +1453,13 @@ describe("latest-state entity sync", () => {
           {
             entity: "projects",
             statement:
-              "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id",
+              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
             values: [projectId, "must roll back"],
           },
           {
             entity: "projects",
             statement:
-              "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id",
+              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
             values: [projectId, "duplicate key"],
           },
         ]),
@@ -1439,7 +1467,7 @@ describe("latest-state entity sync", () => {
     });
 
     const selected = await stub.query(
-      "SELECT COUNT(*) FROM projects WHERE id = ?",
+      "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
     expect(selected.rows).toEqual([[0]]);
@@ -1462,16 +1490,16 @@ describe("latest-state entity sync", () => {
           {
             entity: "projects",
             statement:
-              "INSERT INTO projects (id, name) VALUES (?, ?) RETURNING id; UPDATE projects SET name = ? WHERE id = ? RETURNING id",
+              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id; UPDATE projects SET name = $3 WHERE id = $4 RETURNING id",
             values: [projectId, "first", "second", projectId],
           },
         ]),
-      ).rejects.toThrow(/one SQL statement/);
+      ).rejects.toThrow(/single data statement/);
       await expect(
         instance.entityBatch([
           {
             entity: "projects",
-            statement: 'UPDATE "projects" SET name = "returning" WHERE id = ?',
+            statement: 'UPDATE "projects" SET name = "returning" WHERE id = $1',
             values: [projectId],
           },
         ]),
@@ -1479,7 +1507,7 @@ describe("latest-state entity sync", () => {
     });
 
     const selected = await stub.query(
-      "SELECT COUNT(*) FROM projects WHERE id = ?",
+      "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
     expect(selected.rows).toEqual([[0]]);
@@ -1507,7 +1535,7 @@ describe("latest-state entity sync", () => {
       {
         entity: "projects",
         statement: `UPDATE projects SET support_notes = 'batch'
-                    WHERE id IN (?, ?, ?)
+                    WHERE id IN ($1, $2, $3)
                     RETURNING id`,
         values: batchIds,
       },
@@ -1573,20 +1601,24 @@ describe("tombstone GC", () => {
     const result = await runInDurableObject(
       fixture.stub,
       async (_instance, state) => {
+        const store = userStore(fixture.stub);
+
         const before = {
           head: 0,
-          pruned: null as null | ReturnType<typeof pruneEntityTombstones>,
+          pruned: null as null | Awaited<
+            ReturnType<typeof pruneEntityTombstones>
+          >,
         };
-        before.pruned = pruneEntityTombstones(state.storage.sql, {
+        before.pruned = await pruneEntityTombstones(store.sql, {
           now: FUTURE,
         });
         return {
           pruned: before.pruned,
-          prunedThrough: readTombstonesPrunedThrough(state.storage.sql),
+          prunedThrough: await readTombstonesPrunedThrough(store.sql),
           keys: [
-            ...state.storage.sql.exec<{ sync_key: string }>(
+            ...(await store.sql.exec<{ sync_key: string }>(
               "SELECT sync_key FROM sync_ops ORDER BY seq",
-            ),
+            )),
           ].map((row) => row.sync_key),
         };
       },
@@ -1619,22 +1651,24 @@ describe("tombstone GC", () => {
     const result = await runInDurableObject(
       fixture.stub,
       async (_instance, state) => {
+        const store = userStore(fixture.stub);
+
         // Within the horizon: nothing is old enough.
-        const fresh = pruneEntityTombstones(state.storage.sql, {
+        const fresh = await pruneEntityTombstones(store.sql, {
           now: new Date(NOW),
         });
         // Head-row guard: even far in the future, a tombstone sitting at
         // MAX(seq) stays so the head never regresses.
         const headRow = [
-          ...state.storage.sql.exec<{ seq: number; payload_json: string }>(
+          ...(await store.sql.exec<{ seq: number; payload_json: string }>(
             "SELECT seq, payload_json FROM sync_ops ORDER BY seq DESC LIMIT 1",
-          ),
+          )),
         ][0];
-        const later = pruneEntityTombstones(state.storage.sql, { now: FUTURE });
+        const later = await pruneEntityTombstones(store.sql, { now: FUTURE });
         const headAfter = [
-          ...state.storage.sql.exec<{ seq: number }>(
+          ...(await store.sql.exec<{ seq: number }>(
             "SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_ops",
-          ),
+          )),
         ][0];
         return { fresh, headRow, later, headAfter };
       },
@@ -1664,13 +1698,15 @@ describe("tombstone GC", () => {
     const { prunedThrough, head } = await runInDurableObject(
       fixture.stub,
       async (_instance, state) => {
-        const pruned = pruneEntityTombstones(state.storage.sql, {
+        const store = userStore(fixture.stub);
+
+        const pruned = await pruneEntityTombstones(store.sql, {
           now: FUTURE,
         });
         const headRow = [
-          ...state.storage.sql.exec<{ head: number }>(
+          ...(await store.sql.exec<{ head: number }>(
             "SELECT COALESCE(MAX(seq), 0) AS head FROM sync_ops",
-          ),
+          )),
         ][0];
         return { prunedThrough: pruned.prunedThrough, head: headRow.head };
       },

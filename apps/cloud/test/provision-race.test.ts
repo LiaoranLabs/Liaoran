@@ -21,7 +21,7 @@ describe("default agent provisioning", () => {
 
     await Promise.all(
       Array.from({ length: 8 }, () =>
-        provisionUser(env.liaoran_control, userData, input),
+        provisionUser(env.HYPERDRIVE, userData, input),
       ),
     );
 

@@ -1,11 +1,12 @@
+import type { ControlDatabase } from "../control-db";
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../control-db";
 
 import * as control from "../../db/control/schema";
 import type { ResolvedUserEntitlement } from "./entitlements";
 
 export interface ControlUsageSnapshotInput {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   entitlement: ResolvedUserEntitlement;
   usage: {
     aiCreditsUsed: number;

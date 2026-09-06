@@ -22,7 +22,7 @@ runs all support that loop.
 ```text
 apps/
   web/        React + Vite web app
-  cloud/      Cloudflare Worker API, web asset host, Durable Objects, D1, R2,
+  cloud/      Cloudflare Worker API, web asset host, Durable Objects, PostgreSQL, R2,
               billing, auth, and agent runtime
   mobile/     Expo + React Native app, including React Native Web export
 packages/
@@ -36,8 +36,8 @@ packages/
 - Workspace: pnpm 10 + Turborepo
 - Web: React 19, Vite, React Router, TanStack Query, Tailwind CSS, shadcn-style
   primitives
-- Cloud: Cloudflare Workers, Hono, Better Auth, Drizzle ORM, D1 control DB,
-  Durable Object SQLite for user data, R2, Dynamic Workers, and the
+- Cloud: Cloudflare Workers, Hono, Better Auth, Drizzle ORM, PostgreSQL via Hyperdrive,
+  R2, Dynamic Workers, and the
   Cloudflare/AI SDK agent runtime
 - Mobile: Expo, React Native, NativeWind, RevenueCat purchases, React Native Web
 - Tests: Vitest, Node test runner, TypeScript `tsc --noEmit`
@@ -57,17 +57,18 @@ BETTER_AUTH_URL=http://localhost:8787
 IS_DEV=1
 ```
 
-Then create the local control database and start the workspace:
+Then initialize a fresh local PostgreSQL database and start the workspace:
 
 ```bash
-pnpm --dir apps/cloud db:migrate:control:local
+pnpm --dir apps/cloud db:init:local
 pnpm dev
 ```
 
-The control command applies the single
-`apps/cloud/migrations/control/init.sql` schema to an empty local D1. It is an
-initializer, not an in-place upgrade path. If the control schema changes, stop
-the Worker and remove `apps/cloud/.wrangler/state` before applying it again.
+The initializer applies `apps/cloud/migrations/postgres/0000_init.sql` atomically.
+Local PostgreSQL defaults to `host.docker.internal:5432/liaoran`; the database
+must already exist. Override the local URL with
+`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` when needed.
+No old SQLite data is imported and no request performs schema migrations.
 
 `pnpm dev` runs every workspace with a `dev` script through Turbo. The default
 local entry points are:
@@ -99,13 +100,13 @@ Cloud database and deploy commands are package-scoped to avoid ambiguous root
 aggregates:
 
 ```bash
-pnpm --dir apps/cloud db:migrate:control:local
-pnpm --dir apps/cloud db:migrate:control
+pnpm --dir apps/cloud db:init:local
+pnpm --dir apps/cloud db:init
 pnpm --dir apps/cloud run deploy
 ```
 
 See `apps/cloud/README.md` for Cloudflare resources, secrets, OAuth, billing,
-D1, Durable Objects, and deployment details.
+PostgreSQL, Durable Objects, and deployment details.
 
 ## Package Commands
 
@@ -143,23 +144,16 @@ Pages or custom domain origins to the Worker `BETTER_AUTH_TRUSTED_ORIGINS`.
 
 ## Data Model Notes
 
-- `liaoran-control` D1 stores auth, sessions, billing subscriptions,
-  entitlements, usage snapshots, and provisioning metadata. A fresh database
-  is initialized from `apps/cloud/migrations/control/init.sql`; an existing
-  control database is never upgraded in place.
-- User-owned product data lives in each user's `UserData` Durable Object SQLite
-  store. Fresh stores are initialized once from
-  `apps/cloud/migrations/user/init.sql`; existing stores are never upgraded in
-  place.
-- Project workspace files live in R2-backed user workspaces and are exposed to
-  agents through the Cloud runtime.
+- PostgreSQL stores accounts, sessions, billing, entitlements, usage, tasks,
+  projects, labels, comments, notifications, shares and synchronization state.
+- User tables use tenant-scoped composite keys and forced row-level security.
+  The tenant context is set only inside a transaction under a restricted role.
+- `UserData` remains the WebSocket/alarm coordinator, with business SQL in PostgreSQL.
+- Agent/UserWorkspace-managed DO storage, R2 workspace files, and client offline
+  SQLite remain unchanged.
+- Hyperdrive query caching must be disabled for this transactional database.
 
-Control-schema changes require a maintenance cutover: block traffic, wipe or
-recreate the control D1, apply `init.sql`, deploy the matching Worker, and then
-restore traffic. This deliberately deletes users, accounts, sessions,
-entitlements, billing state and webhook history, usage snapshots, push-device
-ownership, and provisioning metadata. Recreating the D1 also requires updating
-its `database_id` in `apps/cloud/wrangler.jsonc`.
+See `apps/cloud/README.md` for PostgreSQL initialization and runtime role grants.
 
 ## Development Conventions
 

@@ -1,7 +1,7 @@
+import type { PostgresSql } from "../lib/postgres";
 import { base64UrlEncodeBytes } from "../lib/base64url";
 import { importHmacSha256Key } from "../lib/hmac-key";
 import { timingSafeEqual } from "../lib/timing-safe-equal";
-
 export const SHARE_LOCATOR_PATTERN = /^[0-9a-f]{64}$/i;
 export const SHARE_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -9,13 +9,8 @@ export const SHARE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const DEFAULT_WORKSPACE_FILE_SHARE_LIST_LIMIT = 50;
 export const MAX_WORKSPACE_FILE_SHARE_LIST_LIMIT = 100;
 export const MAX_WORKSPACE_FILE_SHARE_REVOKE_BATCH = 100;
-// Durable Object SQLite accepts at most 100 bound parameters per statement;
-// owner_user_id consumes the remaining binding.
-const MAX_WORKSPACE_FILE_SHARE_IDS_PER_DELETE = 99;
 const MIN_SIGNING_KEY_LENGTH = 32;
-const MAX_CREATE_ATTEMPTS = 5;
 const encoder = new TextEncoder();
-
 export function workspaceSharePath(
   locator: string,
   id: string,
@@ -23,100 +18,82 @@ export function workspaceSharePath(
 ): string {
   return `/s/${locator}/${id}/${secret}`;
 }
-
 export interface CreateWorkspaceFileShareInput {
   ownerUserId: string;
   path: string;
 }
-
 export interface CreatedWorkspaceFileShare {
   id: string;
   secret: string;
   createdAt: string;
 }
-
 export interface ListedWorkspaceFileShare {
   id: string;
   path: string;
   createdAt: string;
 }
-
 export interface WorkspaceFileShareListCursor {
   createdAt: string;
   id: string;
 }
-
 export interface ListWorkspaceFileSharesInput {
   ownerUserId: string;
   limit: number;
   cursor?: WorkspaceFileShareListCursor;
 }
-
 export interface ListWorkspaceFileSharesResult {
   shares: ListedWorkspaceFileShare[];
   nextCursor: WorkspaceFileShareListCursor | null;
 }
-
 export interface ResolveWorkspaceFileShareInput {
   id: string;
   secret: string;
 }
-
 export interface ResolvedWorkspaceFileShare {
   ownerUserId: string;
   path: string;
 }
-
 export interface RevokeWorkspaceFileShareInput {
   ownerUserId: string;
   id: string;
 }
-
 export interface RevokeWorkspaceFileSharesInput {
   ownerUserId: string;
   path: string;
 }
-
 export interface RevokeWorkspaceFileSharesByIdInput {
   ownerUserId: string;
   ids: string[];
 }
-
 export interface RevokeWorkspaceFileSharesByIdResult {
   revokedIds: string[];
 }
-
-interface WorkspaceFileShareRow extends Record<string, SqlStorageValue> {
+interface WorkspaceFileShareRow extends Record<string, unknown> {
   id: string;
   owner_user_id: string;
   path: string;
   secret_verifier: string;
   created_at: string;
 }
-
 // The verifier is recomputed on read. A mismatch means the row was signed
 // under a different key generation (or was corrupted) and is unusable.
 interface WorkspaceFileShareMaterial {
   secret: string;
   verifier: string;
 }
-
 interface WorkspaceFileShareSigningEnv {
   WORKSPACE_SHARE_SIGNING_KEY?: string;
   IS_DEV?: string;
   BETTER_AUTH_SECRET?: string;
 }
-
 function hexEncode(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
     "",
   );
 }
-
 function constantTimeEqual(left: string, right: string): boolean {
   return timingSafeEqual(encoder.encode(left), encoder.encode(right));
 }
-
 export function isWorkspaceFileShareListCursor(
   value: unknown,
 ): value is WorkspaceFileShareListCursor {
@@ -135,7 +112,6 @@ export function isWorkspaceFileShareListCursor(
     createdAt.toISOString() === cursor.createdAt
   );
 }
-
 async function shareMac(
   signingKey: string,
   purpose: "secret" | "verifier",
@@ -150,7 +126,6 @@ async function shareMac(
   );
   return new Uint8Array(mac);
 }
-
 async function deriveWorkspaceFileShareVerifier(
   signingKey: string,
   locator: string,
@@ -158,7 +133,6 @@ async function deriveWorkspaceFileShareVerifier(
 ): Promise<string> {
   return hexEncode(await shareMac(signingKey, "verifier", locator, id));
 }
-
 export async function deriveWorkspaceFileShareSecret(
   signingKey: string,
   locator: string,
@@ -168,7 +142,6 @@ export async function deriveWorkspaceFileShareSecret(
     await shareMac(signingKey, "secret", locator, id),
   );
 }
-
 async function deriveWorkspaceFileShareMaterial(
   signingKey: string,
   locator: string,
@@ -180,7 +153,6 @@ async function deriveWorkspaceFileShareMaterial(
   ]);
   return { secret, verifier };
 }
-
 export function requireWorkspaceFileShareSigningKey(
   env: WorkspaceFileShareSigningEnv,
 ): string {
@@ -198,7 +170,6 @@ export function requireWorkspaceFileShareSigningKey(
   }
   return value;
 }
-
 export async function verifyWorkspaceFileShareSecret(
   signingKey: string,
   locator: string,
@@ -219,7 +190,6 @@ export async function verifyWorkspaceFileShareSecret(
   );
   return constantTimeEqual(expected, secret);
 }
-
 function validateOwnerUserId(ownerUserId: string): void {
   if (
     typeof ownerUserId !== "string" ||
@@ -229,7 +199,6 @@ function validateOwnerUserId(ownerUserId: string): void {
     throw new Error("Invalid workspace file share owner");
   }
 }
-
 function validateWorkspaceFileSharePath(path: string): void {
   if (
     typeof path !== "string" ||
@@ -239,154 +208,129 @@ function validateWorkspaceFileSharePath(path: string): void {
     throw new Error("Invalid workspace file share");
   }
 }
-
 function validateShareInput(input: CreateWorkspaceFileShareInput): void {
   validateOwnerUserId(input.ownerUserId);
   validateWorkspaceFileSharePath(input.path);
 }
-
-function shareForPath(
-  sql: SqlStorage,
+async function shareForPath(
+  sql: PostgresSql,
   ownerUserId: string,
   path: string,
-): WorkspaceFileShareRow | null {
+): Promise<WorkspaceFileShareRow | null> {
   return (
     [
-      ...sql.exec<WorkspaceFileShareRow>(
+      ...(await sql.exec<WorkspaceFileShareRow>(
         `SELECT id, owner_user_id, path, secret_verifier, created_at
          FROM workspace_file_shares
-         WHERE owner_user_id = ? AND path = ?
+         WHERE owner_user_id = $1 AND path = $2
          LIMIT 1`,
         ownerUserId,
         path,
-      ),
+      )),
     ][0] ?? null
   );
 }
-
-function shareById(
-  sql: SqlStorage,
+async function shareById(
+  sql: PostgresSql,
   id: string,
-): WorkspaceFileShareRow | null {
+): Promise<WorkspaceFileShareRow | null> {
   return (
     [
-      ...sql.exec<WorkspaceFileShareRow>(
+      ...(await sql.exec<WorkspaceFileShareRow>(
         `SELECT id, owner_user_id, path, secret_verifier, created_at
          FROM workspace_file_shares
-         WHERE id = ?
+         WHERE id = $1
          LIMIT 1`,
         id,
-      ),
+      )),
     ][0] ?? null
   );
 }
-
-function deleteShareRow(
-  sql: SqlStorage,
+async function deleteShareRow(
+  sql: PostgresSql,
   ownerUserId: string,
   id: string,
-): boolean {
+): Promise<boolean> {
   return (
-    sql.exec(
-      `DELETE FROM workspace_file_shares
-       WHERE id = ? AND owner_user_id = ?`,
-      id,
-      ownerUserId,
+    (
+      await sql.exec(
+        `DELETE FROM workspace_file_shares
+       WHERE id = $1 AND owner_user_id = $2`,
+        id,
+        ownerUserId,
+      )
     ).rowsWritten > 0
   );
 }
-
 export async function createWorkspaceFileShare(
-  sql: SqlStorage,
+  sql: PostgresSql,
   signingKey: string,
   locator: string,
   input: CreateWorkspaceFileShareInput,
 ): Promise<CreatedWorkspaceFileShare> {
   validateShareInput(input);
-
-  for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt += 1) {
-    const existing = shareForPath(sql, input.ownerUserId, input.path);
-    if (existing) {
-      const material = await deriveWorkspaceFileShareMaterial(
-        signingKey,
-        locator,
-        existing.id,
-      );
-      // HMAC derivation yields to the runtime. Only act on the exact row we
-      // observed; another request may have revoked and replaced it meanwhile.
-      const current = shareForPath(sql, input.ownerUserId, input.path);
-      if (!current || current.id !== existing.id) continue;
-      if (constantTimeEqual(current.secret_verifier, material.verifier)) {
-        return {
-          id: current.id,
-          secret: material.secret,
-          createdAt: current.created_at,
-        };
-      }
-      deleteShareRow(sql, input.ownerUserId, current.id);
-      continue;
-    }
-
-    const id = crypto.randomUUID();
+  // UserData holds the PostgreSQL tenant lock for this entire operation,
+  // including HMAC awaits, so concurrent creation/revocation cannot interleave.
+  const existing = await shareForPath(sql, input.ownerUserId, input.path);
+  if (existing) {
     const material = await deriveWorkspaceFileShareMaterial(
       signingKey,
       locator,
-      id,
+      existing.id,
     );
-    // The derive awaits can interleave with another request in this DO;
-    // re-check so a concurrent create surfaces as the existing-share path
-    // instead of a unique-index violation.
-    if (shareForPath(sql, input.ownerUserId, input.path)) continue;
-
-    const createdAt = new Date().toISOString();
-    sql.exec(
-      `INSERT INTO workspace_file_shares
-        (id, owner_user_id, path, secret_verifier, created_at)
-        VALUES (?, ?, ?, ?, ?)`,
-      id,
-      input.ownerUserId,
-      input.path,
-      material.verifier,
-      createdAt,
-    );
-    return { id, secret: material.secret, createdAt };
+    if (constantTimeEqual(existing.secret_verifier, material.verifier)) {
+      return {
+        id: existing.id,
+        secret: material.secret,
+        createdAt: existing.created_at,
+      };
+    }
+    await deleteShareRow(sql, input.ownerUserId, existing.id);
   }
-
-  throw new Error("Could not create a stable workspace file share");
+  const id = crypto.randomUUID();
+  const material = await deriveWorkspaceFileShareMaterial(
+    signingKey,
+    locator,
+    id,
+  );
+  const createdAt = new Date().toISOString();
+  await sql.exec(
+    `INSERT INTO workspace_file_shares
+        (id, owner_user_id, path, secret_verifier, created_at)
+        VALUES ($1, $2, $3, $4, $5)`,
+    id,
+    input.ownerUserId,
+    input.path,
+    material.verifier,
+    createdAt,
+  );
+  return { id, secret: material.secret, createdAt };
 }
-
 export async function getWorkspaceFileShare(
-  sql: SqlStorage,
+  sql: PostgresSql,
   signingKey: string,
   locator: string,
   input: CreateWorkspaceFileShareInput,
 ): Promise<CreatedWorkspaceFileShare | null> {
   validateShareInput(input);
-
-  const existing = shareForPath(sql, input.ownerUserId, input.path);
+  const existing = await shareForPath(sql, input.ownerUserId, input.path);
   if (!existing) return null;
   const material = await deriveWorkspaceFileShareMaterial(
     signingKey,
     locator,
     existing.id,
   );
-  const current = shareForPath(sql, input.ownerUserId, input.path);
-  if (
-    !current ||
-    current.id !== existing.id ||
-    !constantTimeEqual(current.secret_verifier, material.verifier)
-  ) {
+  if (!constantTimeEqual(existing.secret_verifier, material.verifier)) {
     return null;
   }
   return {
-    id: current.id,
+    id: existing.id,
     secret: material.secret,
-    createdAt: current.created_at,
+    createdAt: existing.created_at,
   };
 }
-
 export async function listWorkspaceFileShares(
-  sql: SqlStorage,
+  sql: PostgresSql,
   signingKey: string,
   locator: string,
   input: ListWorkspaceFileSharesInput,
@@ -402,25 +346,24 @@ export async function listWorkspaceFileShares(
   if (input.cursor && !isWorkspaceFileShareListCursor(input.cursor)) {
     throw new Error("Invalid workspace file share list cursor");
   }
-
   const cursorPredicate = input.cursor
-    ? "AND (created_at < ? OR (created_at = ? AND id < ?))"
+    ? "AND (created_at < $2 OR (created_at = $3 AND id < $4))"
     : "";
   const cursorBindings = input.cursor
     ? [input.cursor.createdAt, input.cursor.createdAt, input.cursor.id]
     : [];
   const rows = [
-    ...sql.exec<WorkspaceFileShareRow>(
+    ...(await sql.exec<WorkspaceFileShareRow>(
       `SELECT id, owner_user_id, path, secret_verifier, created_at
        FROM workspace_file_shares
-       WHERE owner_user_id = ?
+       WHERE owner_user_id = $1
          ${cursorPredicate}
        ORDER BY created_at DESC, id DESC
-       LIMIT ?`,
+       LIMIT $${cursorBindings.length + 2}`,
       input.ownerUserId,
       ...cursorBindings,
       input.limit + 1,
-    ),
+    )),
   ];
   const hasMore = rows.length > input.limit;
   const pageRows = rows.slice(0, input.limit);
@@ -431,27 +374,18 @@ export async function listWorkspaceFileShares(
   );
   const cursorRow = hasMore ? pageRows.at(-1) : null;
   return {
-    shares: pageRows.flatMap((row, index) => {
-      const current = shareById(sql, row.id);
-      return current?.owner_user_id === input.ownerUserId &&
-        constantTimeEqual(current.secret_verifier, verifiers[index]!)
-        ? [
-            {
-              id: current.id,
-              path: current.path,
-              createdAt: current.created_at,
-            },
-          ]
-        : [];
-    }),
+    shares: pageRows.flatMap((row, index) =>
+      constantTimeEqual(row.secret_verifier, verifiers[index]!)
+        ? [{ id: row.id, path: row.path, createdAt: row.created_at }]
+        : [],
+    ),
     nextCursor: cursorRow
       ? { createdAt: cursorRow.created_at, id: cursorRow.id }
       : null,
   };
 }
-
 export async function resolveWorkspaceFileShare(
-  sql: SqlStorage,
+  sql: PostgresSql,
   signingKey: string,
   locator: string,
   input: ResolveWorkspaceFileShareInput,
@@ -462,14 +396,13 @@ export async function resolveWorkspaceFileShare(
   ) {
     return null;
   }
-  if (!shareById(sql, input.id)) return null;
+  const current = await shareById(sql, input.id);
+  if (!current) return null;
   const material = await deriveWorkspaceFileShareMaterial(
     signingKey,
     locator,
     input.id,
   );
-  const current = shareById(sql, input.id);
-  if (!current) return null;
   if (
     !constantTimeEqual(input.secret, material.secret) ||
     !constantTimeEqual(current.secret_verifier, material.verifier)
@@ -481,41 +414,43 @@ export async function resolveWorkspaceFileShare(
     path: current.path,
   };
 }
-
-export function revokeWorkspaceFileShare(
-  sql: SqlStorage,
+export async function revokeWorkspaceFileShare(
+  sql: PostgresSql,
   ownerUserId: string,
   id: string,
-): boolean {
+): Promise<boolean> {
   validateOwnerUserId(ownerUserId);
   if (!SHARE_ID_PATTERN.test(id)) return false;
-  return deleteShareRow(sql, ownerUserId, id);
+  return await deleteShareRow(sql, ownerUserId, id);
 }
-
-export function revokeWorkspaceFileShares(
-  sql: SqlStorage,
+export async function revokeWorkspaceFileShares(
+  sql: PostgresSql,
   ownerUserId: string,
   path: string,
-): boolean {
+): Promise<boolean> {
   validateOwnerUserId(ownerUserId);
   validateWorkspaceFileSharePath(path);
   return (
-    sql.exec(
-      `DELETE FROM workspace_file_shares
-       WHERE owner_user_id = ? AND path = ?`,
-      ownerUserId,
-      path,
+    (
+      await sql.exec(
+        `DELETE FROM workspace_file_shares
+       WHERE owner_user_id = $1 AND path = $2`,
+        ownerUserId,
+        path,
+      )
     ).rowsWritten > 0
   );
 }
-
-export function revokeWorkspaceFileSharesById(
-  sql: SqlStorage,
+export async function revokeWorkspaceFileSharesById(
+  sql: PostgresSql,
   ownerUserId: string,
   ids: string[],
-): RevokeWorkspaceFileSharesByIdResult {
+): Promise<RevokeWorkspaceFileSharesByIdResult> {
   validateOwnerUserId(ownerUserId);
-  if (!Array.isArray(ids) || ids.length > MAX_WORKSPACE_FILE_SHARE_REVOKE_BATCH) {
+  if (
+    !Array.isArray(ids) ||
+    ids.length > MAX_WORKSPACE_FILE_SHARE_REVOKE_BATCH
+  ) {
     throw new Error("Invalid workspace file share revoke batch");
   }
   const uniqueIds = [...new Set(ids)];
@@ -523,27 +458,13 @@ export function revokeWorkspaceFileSharesById(
     throw new Error("Invalid workspace file share id");
   }
   if (uniqueIds.length === 0) return { revokedIds: [] };
-
-  const revoked = new Set<string>();
-  for (
-    let offset = 0;
-    offset < uniqueIds.length;
-    offset += MAX_WORKSPACE_FILE_SHARE_IDS_PER_DELETE
-  ) {
-    const chunk = uniqueIds.slice(
-      offset,
-      offset + MAX_WORKSPACE_FILE_SHARE_IDS_PER_DELETE,
-    );
-    const placeholders = chunk.map(() => "?").join(", ");
-    for (const row of sql.exec<{ id: string }>(
-      `DELETE FROM workspace_file_shares
-       WHERE owner_user_id = ? AND id IN (${placeholders})
-       RETURNING id`,
-      ownerUserId,
-      ...chunk,
-    )) {
-      revoked.add(row.id);
-    }
-  }
+  const rows = await sql.exec<{ id: string }>(
+    `DELETE FROM workspace_file_shares
+     WHERE owner_user_id = $1 AND id = ANY($2::text[])
+     RETURNING id`,
+    ownerUserId,
+    uniqueIds,
+  );
+  const revoked = new Set(rows.map((row) => row.id));
   return { revokedIds: uniqueIds.filter((id) => revoked.has(id)) };
 }

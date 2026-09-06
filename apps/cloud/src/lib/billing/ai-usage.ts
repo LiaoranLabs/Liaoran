@@ -251,7 +251,8 @@ export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {
       ?.cachedInputTokens;
   const anthropicCacheReadTokens = (
     ctx.providerMetadata?.anthropic as
-      { cacheReadInputTokens?: unknown } | undefined
+      | { cacheReadInputTokens?: unknown }
+      | undefined
   )?.cacheReadInputTokens;
   const usage = normalizeUsageFields(
     ctx.usage,
@@ -276,7 +277,9 @@ export function normalizeGenerateObjectUsage(
   if (!record) return undefined;
 
   const usage = (record.totalUsage ?? record.usage) as
-    UsageLike | null | undefined;
+    | UsageLike
+    | null
+    | undefined;
   if (!usage) return undefined;
 
   const response = asRecord(record.response);
@@ -294,7 +297,9 @@ export function normalizeGenerateTextUsage(
   if (!record) return undefined;
 
   const usage = (record.totalUsage ?? record.usage) as
-    UsageLike | null | undefined;
+    | UsageLike
+    | null
+    | undefined;
   if (!usage) return undefined;
 
   const response = asRecord(record.response);
@@ -325,7 +330,7 @@ export function addNormalizedAiUsage(
 export async function assertCanStartAi(
   env: Pick<
     Env,
-    "liaoran_control" | "BILLING_PLAN_QUOTAS_JSON" | "AI_CREDIT_RULES_JSON"
+    "HYPERDRIVE" | "BILLING_PLAN_QUOTAS_JSON" | "AI_CREDIT_RULES_JSON"
   >,
   userId: string,
   db: UserDb,
@@ -333,11 +338,7 @@ export async function assertCanStartAi(
 ): Promise<AiStartContext> {
   let entitlement: ResolvedUserEntitlement;
   try {
-    entitlement = await resolveUserEntitlement(
-      env.liaoran_control,
-      userId,
-      now,
-    );
+    entitlement = await resolveUserEntitlement(env.HYPERDRIVE, userId, now);
   } catch (error) {
     throw entitlementBillingError(userId, error);
   }
@@ -419,7 +420,7 @@ export async function settleAgentTaskUsage(
 
   const now = input.now ?? new Date();
   const entitlement = await resolveUserEntitlement(
-    input.env.liaoran_control,
+    input.env.HYPERDRIVE,
     input.userId,
     now,
   );

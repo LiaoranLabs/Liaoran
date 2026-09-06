@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "../lib/control-db";
 import {
   BackofficeSetPlanRequestSchema,
   BackofficeUserListQuerySchema,
@@ -67,8 +68,8 @@ function withBackofficeAdmin(
   };
 }
 
-function controlDb(c: BackofficeContext): D1Database {
-  return c.env.liaoran_control;
+function controlDb(c: BackofficeContext): ControlDatabase {
+  return c.env.HYPERDRIVE;
 }
 
 function requiredParam(c: BackofficeContext, name: string): string {

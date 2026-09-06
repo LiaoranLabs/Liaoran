@@ -130,12 +130,12 @@
       "new_sqlite_classes": ["Sandbox"],
     },
   ],
-  "d1_databases": [
+  "hyperdrive": [
     {
-      "binding": "liaoran_control",
-      "database_name": "liaoran-control",
-      "database_id": "e15b28a8-5862-45ee-a822-020198543c6e",
-      "migrations_dir": "./migrations/control",
+      "binding": "HYPERDRIVE",
+      "id": "765513cc4246496a8067157521f807ef",
+      // Local development only; override for other environments (see README).
+      "localConnectionString": "postgres://liaoran:liaoran@host.docker.internal:5432/liaoran",
     },
   ],
   "r2_buckets": [

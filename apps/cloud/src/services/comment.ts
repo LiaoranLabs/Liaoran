@@ -4,7 +4,7 @@ import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
-const sqliteNow = () => new Date().toISOString();
+const isoNow = () => new Date().toISOString();
 
 export async function listComments(db: Db, taskId: string) {
   const rows = await db
@@ -26,7 +26,7 @@ export interface CreateCommentParams {
 
 export async function createComment(db: Db, params: CreateCommentParams) {
   const id = params.id ?? crypto.randomUUID();
-  const now = sqliteNow();
+  const now = isoNow();
   try {
     const [comment] = await runEntityWrite(db, {
       entity: "comments",

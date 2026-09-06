@@ -67,7 +67,8 @@ module.exports = {
           process.env.EAS_PROJECT_ID ?? "88314abc-bd9b-4af4-b3d1-56fadddcea49",
       },
     },
-    runtimeVersion: { policy: "appVersion" },
+    // Native dependency changes (including SDK upgrades) require a new runtime.
+    runtimeVersion: { policy: "fingerprint" },
     updates: {},
   },
 };

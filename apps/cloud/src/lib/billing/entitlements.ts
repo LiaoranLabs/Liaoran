@@ -1,10 +1,11 @@
+import type { ControlDatabase } from "../control-db";
 import {
   BillingPlanSchema,
   type BillingPlan,
   type BillingPlanQuota,
 } from "@liaoran/shared";
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../control-db";
 
 import * as control from "../../db/control/schema";
 import {
@@ -196,7 +197,7 @@ function normalizeEntitlement(
 }
 
 async function readEntitlementRow(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
 ): Promise<UserEntitlementRow | undefined> {
   const db = drizzle(controlDb, { schema: control });
@@ -206,7 +207,7 @@ async function readEntitlementRow(
 }
 
 async function advanceExpiredEntitlementPeriod(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   row: UserEntitlementRow,
   now: Date,
 ): Promise<EntitlementPeriodAdvanceResult> {
@@ -244,7 +245,7 @@ async function advanceExpiredEntitlementPeriod(
 }
 
 export async function advanceExpiredEntitlementPeriodForTest(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   row: UserEntitlementRow,
   now: Date,
 ): Promise<EntitlementPeriodAdvanceStatus> {
@@ -252,7 +253,7 @@ export async function advanceExpiredEntitlementPeriodForTest(
 }
 
 export async function createDefaultFreeEntitlement(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   now = new Date(),
 ): Promise<void> {
@@ -274,7 +275,7 @@ export async function createDefaultFreeEntitlement(
 }
 
 export async function setUserEntitlementPlanOverride(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   planOverride: BillingPlan | null,
   now = new Date(),
@@ -308,7 +309,7 @@ export async function setUserEntitlementPlanOverride(
 }
 
 export async function resolveUserEntitlement(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   now = new Date(),
 ): Promise<ResolvedUserEntitlement> {

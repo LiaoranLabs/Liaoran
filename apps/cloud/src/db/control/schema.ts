@@ -3,31 +3,38 @@ import {
   index,
   integer,
   primaryKey,
-  real,
-  sqliteTable,
+  doublePrecision as real,
+  bigint,
+  timestamp,
+  boolean,
+  pgTable,
   text,
   uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+} from "drizzle-orm/pg-core";
 
-export const user = sqliteTable(
+export const user = pgTable(
   "user",
   {
     id: text("id").primaryKey(),
     email: text("email").notNull().unique(),
-    emailVerified: integer("email_verified", { mode: "boolean" })
-      .notNull()
-      .default(false),
+    emailVerified: boolean("email_verified").notNull().default(false),
     name: text("name").notNull(),
     image: text("image"),
 
     doId: text("do_id"),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
   },
   (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
 );
 
-export const pushInstallationOwners = sqliteTable(
+export const pushInstallationOwners = pgTable(
   "push_installation_owners",
   {
     deviceId: text("device_id").primaryKey(),
@@ -36,9 +43,15 @@ export const pushInstallationOwners = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     currentToken: text("current_token").notNull(),
     claimId: text("claim_id").notNull(),
-    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
   },
   (t) => [
     index("push_installation_owners_user_idx").on(t.ownerUserId),
@@ -48,20 +61,29 @@ export const pushInstallationOwners = sqliteTable(
   ],
 );
 
-export const session = sqliteTable("session", {
+export const session = pgTable("session", {
   id: text("id").primaryKey(),
   userId: text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   token: text("token").notNull().unique(),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: timestamp("expires_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: timestamp("created_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+  updatedAt: timestamp("updated_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
 });
 
-export const account = sqliteTable("account", {
+export const account = pgTable("account", {
   id: text("id").primaryKey(),
   userId: text("user_id")
     .notNull()
@@ -71,45 +93,70 @@ export const account = sqliteTable("account", {
   accessToken: text("access_token"),
   refreshToken: text("refresh_token"),
   idToken: text("id_token"),
-  accessTokenExpiresAt: integer("access_token_expires_at", {
-    mode: "timestamp_ms",
+  accessTokenExpiresAt: timestamp("access_token_expires_at", {
+    withTimezone: true,
+    mode: "date",
   }),
-  refreshTokenExpiresAt: integer("refresh_token_expires_at", {
-    mode: "timestamp_ms",
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", {
+    withTimezone: true,
+    mode: "date",
   }),
   scope: text("scope"),
   password: text("password"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: timestamp("created_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+  updatedAt: timestamp("updated_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
 });
 
-export const verification = sqliteTable("verification", {
+export const verification = pgTable("verification", {
   id: text("id").primaryKey(),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: timestamp("expires_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+  createdAt: timestamp("created_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+  updatedAt: timestamp("updated_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
 });
 
-export const userEntitlements = sqliteTable("user_entitlements", {
+export const userEntitlements = pgTable("user_entitlements", {
   userId: text("user_id")
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
   plan: text("plan").notNull().default("free"),
-  currentPeriodStart: integer("current_period_start", {
-    mode: "timestamp_ms",
+  currentPeriodStart: timestamp("current_period_start", {
+    withTimezone: true,
+    mode: "date",
   }).notNull(),
-  currentPeriodEnd: integer("current_period_end", {
-    mode: "timestamp_ms",
+  currentPeriodEnd: timestamp("current_period_end", {
+    withTimezone: true,
+    mode: "date",
   }).notNull(),
 
   overrideJson: text("override_json"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: timestamp("created_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+  updatedAt: timestamp("updated_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
 });
 
-export const billingSubscriptions = sqliteTable(
+export const billingSubscriptions = pgTable(
   "billing_subscriptions",
   {
     id: text("id").primaryKey(),
@@ -122,16 +169,24 @@ export const billingSubscriptions = sqliteTable(
     providerProductId: text("provider_product_id"),
     plan: text("plan").notNull(),
     status: text("status").notNull(),
-    currentPeriodStart: integer("current_period_start", {
-      mode: "timestamp_ms",
+    currentPeriodStart: timestamp("current_period_start", {
+      withTimezone: true,
+      mode: "date",
     }).notNull(),
-    currentPeriodEnd: integer("current_period_end", {
-      mode: "timestamp_ms",
+    currentPeriodEnd: timestamp("current_period_end", {
+      withTimezone: true,
+      mode: "date",
     }).notNull(),
     environment: text("environment").notNull(),
     rawStatusJson: text("raw_status_json"),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
   },
   (t) => [
     uniqueIndex("billing_subscriptions_provider_subscription_idx").on(
@@ -144,14 +199,20 @@ export const billingSubscriptions = sqliteTable(
   ],
 );
 
-export const billingProviderEvents = sqliteTable(
+export const billingProviderEvents = pgTable(
   "billing_provider_events",
   {
     provider: text("provider").notNull(),
     eventId: text("event_id").notNull(),
     eventType: text("event_type").notNull(),
-    processedAt: integer("processed_at", { mode: "timestamp_ms" }).notNull(),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    processedAt: timestamp("processed_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
   },
   (t) => [
     primaryKey({
@@ -160,34 +221,54 @@ export const billingProviderEvents = sqliteTable(
   ],
 );
 
-export const userUsageSnapshots = sqliteTable(
+export const userUsageSnapshots = pgTable(
   "user_usage_snapshots",
   {
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    periodStart: integer("period_start", {
-      mode: "timestamp_ms",
+    periodStart: timestamp("period_start", {
+      withTimezone: true,
+      mode: "date",
     }).notNull(),
-    periodEnd: integer("period_end", {
-      mode: "timestamp_ms",
+    periodEnd: timestamp("period_end", {
+      withTimezone: true,
+      mode: "date",
     }).notNull(),
     plan: text("plan").notNull(),
     aiCreditsUsed: real("ai_credits_used").notNull().default(0),
-    aiInputTokens: integer("ai_input_tokens").notNull().default(0),
-    aiOutputTokens: integer("ai_output_tokens").notNull().default(0),
-    aiCacheReadTokens: integer("ai_cache_read_tokens").notNull().default(0),
-    aiCost: real("ai_cost").notNull().default(0),
-    aiRunCount: integer("ai_run_count").notNull().default(0),
-    workspaceBytesSnapshot: integer("workspace_bytes_snapshot")
+    aiInputTokens: bigint("ai_input_tokens", { mode: "number" })
       .notNull()
       .default(0),
-    workspaceSnapshotAt: integer("workspace_snapshot_at", {
-      mode: "timestamp_ms",
+    aiOutputTokens: bigint("ai_output_tokens", { mode: "number" })
+      .notNull()
+      .default(0),
+    aiCacheReadTokens: bigint("ai_cache_read_tokens", { mode: "number" })
+      .notNull()
+      .default(0),
+    aiCost: real("ai_cost").notNull().default(0),
+    aiRunCount: integer("ai_run_count").notNull().default(0),
+    workspaceBytesSnapshot: bigint("workspace_bytes_snapshot", {
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    workspaceSnapshotAt: timestamp("workspace_snapshot_at", {
+      withTimezone: true,
+      mode: "date",
     }),
-    syncedAt: integer("synced_at", { mode: "timestamp_ms" }).notNull(),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    syncedAt: timestamp("synced_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
   },
   (t) => [
     primaryKey({

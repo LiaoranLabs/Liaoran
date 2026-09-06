@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "../control-db";
 import type { BillingPlan } from "@liaoran/shared";
 import { timingSafeEqual } from "../timing-safe-equal";
 import { addOneMonth } from "./entitlements";
@@ -201,7 +202,7 @@ function activePlanForSubscription(
 }
 
 async function upsertStripeSubscription(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   config: StripeBillingConfig;
   userId: string;
   subscription: StripeSubscription;
@@ -236,7 +237,7 @@ async function upsertStripeSubscription(input: {
 }
 
 async function processCheckoutCompleted(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   config: StripeBillingConfig;
   session: Record<string, unknown>;
   now: Date;
@@ -265,7 +266,7 @@ async function processCheckoutCompleted(input: {
 }
 
 async function processSubscriptionEvent(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   config: StripeBillingConfig;
   eventType: string;
   rawSubscription: unknown;
@@ -303,7 +304,7 @@ async function processSubscriptionEvent(input: {
 }
 
 export async function processStripeWebhookEvent(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   config: StripeBillingConfig;
   event: StripeEvent;
   now?: Date;

@@ -1,6 +1,7 @@
+import { controlStore } from "./postgres-helpers";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as control from "../src/db/control/schema";
@@ -81,26 +82,26 @@ async function stripeSignature(payload: string, timestamp: number) {
 }
 
 async function readEntitlement(userId: string) {
-  const db = drizzle(env.liaoran_control, { schema: control });
+  const db = drizzle(env.HYPERDRIVE, { schema: control });
   return db.query.userEntitlements.findFirst({
     where: eq(control.userEntitlements.userId, userId),
   });
 }
 
 async function readBillingSubscription(userId: string) {
-  const db = drizzle(env.liaoran_control, { schema: control });
+  const db = drizzle(env.HYPERDRIVE, { schema: control });
   return db.query.billingSubscriptions.findFirst({
     where: eq(control.billingSubscriptions.userId, userId),
   });
 }
 
 async function countControlUsageSnapshots(userId: string) {
-  const row = await env.liaoran_control
-    .prepare(
-      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = ?",
+  const row = (
+    await controlStore().sql.exec<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = $1",
+      userId,
     )
-    .bind(userId)
-    .first<{ count: number }>();
+  )[0];
   return row?.count ?? 0;
 }
 
@@ -205,7 +206,7 @@ describe("Stripe billing", () => {
 
   it("rejects checkout when the user already has a paid entitlement", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const now = new Date();
     await db
       .update(control.userEntitlements)
@@ -235,7 +236,7 @@ describe("Stripe billing", () => {
 
   it("returns subscription cancellation state from billing usage", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const now = new Date();
     const currentPeriodEnd = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
     await db
@@ -298,7 +299,7 @@ describe("Stripe billing", () => {
 
   it("treats Stripe cancel_at as a scheduled cancellation", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const now = new Date("2026-06-16T11:49:54.000Z");
     const currentPeriodStart = new Date("2026-06-16T09:44:59.000Z");
     const currentPeriodEnd = new Date("2026-07-16T09:44:59.000Z");
@@ -356,7 +357,7 @@ describe("Stripe billing", () => {
 
   it("creates a billing portal session for an existing Stripe customer", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const now = new Date();
     await db.insert(control.billingSubscriptions).values({
       id: `stripe:sub_existing_${userId}`,
@@ -489,7 +490,7 @@ describe("Stripe billing", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
     const shiftedPeriodStart = new Date("2026-06-08T00:00:00.000Z");
@@ -659,7 +660,7 @@ describe("Stripe billing", () => {
 
   it("updates the usage period when a subscription enters a new cycle", async () => {
     const { userId } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const now = new Date("2026-06-08T00:00:00.000Z");
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
@@ -761,7 +762,7 @@ describe("Stripe billing", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
     await db
@@ -857,7 +858,7 @@ describe("Stripe billing", () => {
 
   it("skips a webhook event that was already processed", async () => {
     const { userId } = await createStripeBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const eventId = `evt_${crypto.randomUUID()}`;
     const now = new Date();
     await db.insert(control.billingProviderEvents).values({

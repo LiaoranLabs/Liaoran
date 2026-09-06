@@ -13,7 +13,7 @@ describe("backoffice wipe → factory reset on next sign-in", () => {
     const userId = crypto.randomUUID();
     const email = `${userId}@test.local`;
     const userData = getUserDataManager(env);
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId,
       email,
       name: "Reset User",
@@ -22,14 +22,14 @@ describe("backoffice wipe → factory reset on next sign-in", () => {
     await taskService.createTask(db, { title: "Doomed task" });
 
     const wiped = await wipeUserDataObject({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       userData: env.UserData,
       userId,
     });
     expect(wiped).toEqual({ wiped: true });
 
     // Next sign-in: the empty store is the signal; factory seeds return.
-    await ensureLoginProvisioned(env.liaoran_control, userData, {
+    await ensureLoginProvisioned(env.HYPERDRIVE, userData, {
       userId,
       email,
       name: "Reset User",
@@ -46,7 +46,7 @@ describe("backoffice wipe → factory reset on next sign-in", () => {
     const userId = crypto.randomUUID();
     const email = `${userId}@test.local`;
     const userData = getUserDataManager(env);
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId,
       email,
       name: "Steady User",
@@ -54,7 +54,7 @@ describe("backoffice wipe → factory reset on next sign-in", () => {
     const db = await getUserDb(userId, userData);
     const task = await taskService.createTask(db, { title: "Keep me" });
 
-    await ensureLoginProvisioned(env.liaoran_control, userData, {
+    await ensureLoginProvisioned(env.HYPERDRIVE, userData, {
       userId,
       email,
       name: "Steady User",
@@ -65,7 +65,7 @@ describe("backoffice wipe → factory reset on next sign-in", () => {
 
   it("refuses to wipe unknown users", async () => {
     const wiped = await wipeUserDataObject({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       userData: env.UserData,
       userId: crypto.randomUUID(),
     });

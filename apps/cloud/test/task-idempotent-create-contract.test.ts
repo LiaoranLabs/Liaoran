@@ -11,7 +11,7 @@ import { createTask, deleteTask, updateTask } from "../src/services/task";
 async function provisionedDb() {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -85,7 +85,7 @@ describe("task idempotent create contract", () => {
   it("publishes a task and its context labels as one transaction footprint", async () => {
     const userId = crypto.randomUUID();
     const userData = getUserDataManager(env);
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
@@ -111,7 +111,7 @@ describe("task idempotent create contract", () => {
     });
     const updated = await stub.query(
       `SELECT COUNT(*), COUNT(DISTINCT recorded_at)
-       FROM sync_ops WHERE seq > ?`,
+       FROM sync_ops WHERE seq > $1`,
       [baseline],
     );
     // Task, @phone label, @phone link, @home link tombstone. The kept

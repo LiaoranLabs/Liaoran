@@ -194,7 +194,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
                     accessibilityLabel={displayTitle}
                     headers={imageHeaders}
                     resizeMode="cover"
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                     uri={attachmentImageBytesUrl(imagePath, {
                       baseUrl: CLOUD_URL,
                       version: att.updatedAt ?? att.createdAt,

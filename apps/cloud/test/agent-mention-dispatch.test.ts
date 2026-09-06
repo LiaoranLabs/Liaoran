@@ -16,7 +16,7 @@ import {
 async function createUser() {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Mention User",
@@ -113,7 +113,7 @@ describe("comment mention dispatch", () => {
     expect(waitUntilIndex).toBeGreaterThan(reconcileIndex);
     // Dedupe anchor: a comment that already produced a run never fires again.
     expect(userDataSource).toContain(
-      "SELECT id FROM agent_tasks WHERE trigger_comment_id = ?",
+      "SELECT id FROM agent_tasks WHERE trigger_comment_id = $1",
     );
   });
 });

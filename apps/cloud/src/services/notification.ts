@@ -4,7 +4,11 @@ import * as schema from "../db/user/schema";
 import type { UserDb as Db } from "../lib/user-db";
 
 export type NotificationKind =
-  "agent_run" | "agent_comment" | "task_assigned" | "mention" | "task_reminder";
+  | "agent_run"
+  | "agent_comment"
+  | "task_assigned"
+  | "mention"
+  | "task_reminder";
 
 export interface CreateNotificationParams {
   id?: string;
@@ -27,7 +31,7 @@ export interface NotificationRow {
   createdAt: string;
 }
 
-const sqliteNow = () => new Date().toISOString();
+const isoNow = () => new Date().toISOString();
 
 function safeParse(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null;
@@ -120,7 +124,7 @@ export async function createTaskReminderNotification(
       .update(schema.notifications)
       .set({
         payload,
-        createdAt: sqliteNow(),
+        createdAt: isoNow(),
         readAt: null,
         dismissedAt: null,
       })
@@ -192,7 +196,7 @@ export async function coalesceAgentCommentNotification(
           commentId: params.commentId,
           count,
         }),
-        createdAt: sqliteNow(),
+        createdAt: isoNow(),
         readAt: null,
       })
       .where(eq(schema.notifications.id, existing.id))
@@ -241,13 +245,13 @@ export async function listNotifications(
 export async function dismiss(db: Db, id: string): Promise<void> {
   await db
     .update(schema.notifications)
-    .set({ dismissedAt: sqliteNow() })
+    .set({ dismissedAt: isoNow() })
     .where(eq(schema.notifications.id, id));
 }
 
 export async function dismissAll(db: Db): Promise<void> {
   await db
     .update(schema.notifications)
-    .set({ dismissedAt: sqliteNow() })
+    .set({ dismissedAt: isoNow() })
     .where(isNull(schema.notifications.dismissedAt));
 }

@@ -11,7 +11,7 @@ async function provisionedDbWithProject() {
   const userId = crypto.randomUUID();
   const projectId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,

@@ -65,7 +65,7 @@ async function assertSandboxPlanFeature(
   try {
     await assertCanUseBillingFeature({
       env: c.env,
-      controlDb: c.env.liaoran_control,
+      controlDb: c.env.HYPERDRIVE,
       userId,
       feature: "sandbox",
     });

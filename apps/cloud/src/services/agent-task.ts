@@ -9,7 +9,7 @@ import { commitAgentSyncCursor } from "./task-changes";
 import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
 import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
-const sqliteNow = () => new Date().toISOString();
+const isoNow = () => new Date().toISOString();
 
 export interface CreateAgentTaskParams {
   agentId: string;
@@ -148,7 +148,7 @@ export async function markAgentTaskRunning(db: Db, id: string) {
     .limit(1);
   if (!row) return null;
 
-  const now = sqliteNow();
+  const now = isoNow();
   const [updated] = await db
     .update(schema.agentTasks)
     .set({
@@ -226,7 +226,7 @@ function usageIncrementSet(
     totalOutputTokens: sql`coalesce(${schema.agentTasks.totalOutputTokens}, 0) + ${nonNegativeSafeInteger(usage.outputTokens)}`,
     totalCacheReadTokens: sql`coalesce(${schema.agentTasks.totalCacheReadTokens}, 0) + ${nonNegativeSafeInteger(usage.cacheReadTokens)}`,
     totalCost: sql`coalesce(${schema.agentTasks.totalCost}, 0) + ${nonNegativeFinite(usage.cost)}`,
-    usageUpdatedAt: sqliteNow(),
+    usageUpdatedAt: isoNow(),
     turnCount: sql`coalesce(${schema.agentTasks.turnCount}, 0) + ${nonNegativeSafeInteger(turnCountIncrement)}`,
     ...(modelId ? { modelId } : {}),
   };
@@ -241,7 +241,7 @@ export async function completeAgentTask(
     expectedStatus?: "running";
   } = {},
 ): Promise<boolean> {
-  const completedAt = sqliteNow();
+  const completedAt = isoNow();
   const usage = usageFromCompleteResult(result);
   const updated = await db
     .update(schema.agentTasks)
@@ -285,7 +285,7 @@ export async function deleteAgentTask(db: Db, id: string): Promise<boolean> {
 }
 
 export async function stopAgentTask(db: Db, id: string) {
-  const completedAt = sqliteNow();
+  const completedAt = isoNow();
   await db
     .update(schema.agentTasks)
     .set({ status: "stopped", error: null, completedAt })
@@ -318,7 +318,7 @@ async function failAgentTaskIfStatus(
   error: string,
   expectedStatus: "pending" | "running",
 ): Promise<boolean> {
-  const completedAt = sqliteNow();
+  const completedAt = isoNow();
   const updated = await db
     .update(schema.agentTasks)
     .set({ status: "failed", error, completedAt })
@@ -334,7 +334,7 @@ async function failAgentTaskIfStatus(
 }
 
 export async function failAgentTask(db: Db, id: string, error: string) {
-  const completedAt = sqliteNow();
+  const completedAt = isoNow();
   await db
     .update(schema.agentTasks)
     .set({

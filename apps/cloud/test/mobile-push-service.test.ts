@@ -19,7 +19,7 @@ import * as taskService from "../src/services/task";
 async function createUserDb() {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Mobile Push User",
@@ -35,18 +35,18 @@ function register(
   user: UserContext,
   params: Omit<RegisterParams, "deviceId"> & { deviceId?: string },
 ) {
-  return registerDevicePushToken(env.liaoran_control, user.userId, user.db, {
+  return registerDevicePushToken(env.HYPERDRIVE, user.userId, user.db, {
     ...params,
     deviceId: params.deviceId ?? `install:${params.token}`,
   });
 }
 
 function list(user: UserContext) {
-  return listActiveDevicePushTokens(env.liaoran_control, user.userId, user.db);
+  return listActiveDevicePushTokens(env.HYPERDRIVE, user.userId, user.db);
 }
 
 function ownership(user: UserContext) {
-  return { controlDb: env.liaoran_control, userId: user.userId };
+  return { controlDb: env.HYPERDRIVE, userId: user.userId };
 }
 
 describe("mobile push service", () => {

@@ -1,5 +1,6 @@
+import type { ControlDatabase } from "../control-db";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../control-db";
 
 import * as control from "../../db/control/schema";
 import { resolveAuth, UnauthenticatedError } from "../auth";
@@ -32,7 +33,7 @@ export function parseAdminEmailAllowlist(env: unknown): Set<string> {
 }
 
 export async function getCanonicalUserEmail(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
 ): Promise<string | null> {
   const db = drizzle(controlDb, { schema: control });
@@ -59,7 +60,7 @@ export async function requireBackofficeAdmin(
 
   const canonicalEmail =
     auth.user.email ||
-    (await getCanonicalUserEmail(env.liaoran_control, auth.user.id));
+    (await getCanonicalUserEmail(env.HYPERDRIVE, auth.user.id));
   const allowlist = parseAdminEmailAllowlist(env);
   if (!canonicalEmail || !allowlist.has(canonicalEmail.trim().toLowerCase())) {
     throw new BackofficeHttpError(403, "backoffice access denied");
@@ -73,6 +74,6 @@ export async function requireBackofficeAdmin(
 }
 
 export async function assertBetterAuthNewSessionIsEnabled(
-  _controlDb: D1Database,
+  _controlDb: ControlDatabase,
   _userId: string,
 ): Promise<void> {}

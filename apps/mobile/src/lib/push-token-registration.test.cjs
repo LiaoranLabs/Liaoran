@@ -70,7 +70,9 @@ function loadPushRegistration({
         if (request === "@liaoran/shared") {
           return { RegisterPushTokenOutput: { parse: (value) => value } };
         }
-        if (request === "expo-constants") return { default: constants };
+        if (request === "expo-constants") {
+          return { __esModule: true, default: constants };
+        }
         if (request === "react-native") return { Platform: { OS: "ios" } };
         if (request === "../api/client") {
           return { api, apiWithoutAuthRefresh: api };

@@ -10,7 +10,7 @@ import { rollRecurrenceAfterExecutionRun } from "../src/services/task-workflow";
 async function createUserDb(): Promise<UserDb> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,

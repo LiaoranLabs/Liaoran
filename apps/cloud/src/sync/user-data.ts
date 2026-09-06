@@ -1,3 +1,4 @@
+import type { PostgresSql, PostgresStore, SqlValue } from "../lib/postgres";
 import {
   CanonicalEntityChangeSchema,
   EntityPullResponseSchema,
@@ -6,9 +7,6 @@ import {
   SYNC_PRIMARY_KEYS,
   SyncGenerationSchema,
   SyncEntityRefSchema,
-  buildEntityDeleteStatement,
-  buildEntityPutStatement,
-  buildEntitySelectByKeyStatement,
   encodeEntitySyncKey,
   entitySyncKeyOfChange,
   entityColumnForProperty,
@@ -20,55 +18,56 @@ import {
   type SyncEntityName,
   type SyncEntityRef,
 } from "@liaoran/shared";
-
-type DurableSql = SqlStorage;
-type SqlValue = string | number | boolean | null;
+import {
+  buildEntityDeleteStatement,
+  buildEntityPutStatement,
+  buildEntitySelectByKeyStatement,
+} from "./entity-sql";
+type DurableSql = PostgresSql;
 
 const NORMAL_PAGE_ROWS = 500;
-const NORMAL_PAGE_BYTES = 1_000_000;
-const HARD_PAGE_ROWS = 2_000;
-const HARD_PAGE_BYTES = 4_000_000;
+const NORMAL_PAGE_BYTES = 1000000;
+const HARD_PAGE_ROWS = 2000;
+const HARD_PAGE_BYTES = 4000000;
 const BASELINE_BACKFILL_ROWS = 500;
-const BASELINE_BACKFILL_BYTES = 1_000_000;
-
-const MAX_SERVER_CANONICAL_PAYLOAD_BYTES = 1_500_000;
+const BASELINE_BACKFILL_BYTES = 1000000;
+const MAX_SERVER_CANONICAL_PAYLOAD_BYTES = 1500000;
 const SERVER_BASELINE_STATE_KEY = "entity_baseline_state";
 const SERVER_GENERATION_KEY = "sync_generation";
-
 const TOMBSTONES_PRUNED_THROUGH_KEY = "sync_tombstones_pruned_through";
 const TOMBSTONES_PRUNED_AT_KEY = "sync_tombstones_pruned_at";
-
 const TOMBSTONE_HORIZON_MS = 45 * 24 * 60 * 60 * 1000;
 const TOMBSTONE_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const TOMBSTONE_PRUNE_BATCH = 500;
-
 interface SyncOpRow {
-  [key: string]: SqlStorageValue;
+  [key: string]: unknown;
   seq: number;
   entity: string;
   sync_key: string;
   payload_json: string;
   recorded_at: string;
 }
-
 interface EncodedEntityState {
   entity: SyncEntityName;
   syncKey: string;
   payloadJson: string;
   payloadBytes: number;
 }
-
 type ServerBaselineState =
-  | { status: "backfill"; entity: SyncEntityName; after: string[] | null }
-  | { status: "complete" };
-
+  | {
+      status: "backfill";
+      entity: SyncEntityName;
+      after: string[] | null;
+    }
+  | {
+      status: "complete";
+    };
 export interface EntityPushExecution {
   response: EntityPushResponse;
   head: number;
   published: number;
   changed: SyncEntityRef[];
 }
-
 export interface EntitySyncRecorder {
   record(ref: SyncEntityRef): void;
   recordMany(refs: Iterable<SyncEntityRef>): void;
@@ -77,177 +76,194 @@ export interface EntitySyncRecorder {
     rows: Iterable<Record<string, unknown>>,
   ): void;
 }
-
 interface EntitySyncTransactionContext extends EntitySyncRecorder {
   sql: DurableSql;
 }
-
 export interface EntitySyncExecution<T> {
   value: T;
   published: number;
   head: number;
-
   changed: SyncEntityRef[];
 }
-
 export interface EntitySqlOperation {
   entity: SyncEntityName;
   statement: string;
   values?: readonly SqlValue[];
   previousKeys?: readonly (readonly string[])[];
-  previousKeyFromReturned?: readonly ({ column: string } | { value: string })[];
+  previousKeyFromReturned?: readonly (
+    | {
+        column: string;
+      }
+    | {
+        value: string;
+      }
+  )[];
 }
-
 export interface EntitySqlBatchExecution {
-  results: Array<{ rows: unknown[][] }>;
+  results: Array<{
+    rows: unknown[][];
+  }>;
   published: number;
   head: number;
   changed: SyncEntityRef[];
 }
-
 export class EntityStateTooLargeError extends Error {
   override readonly name = "EntityStateTooLargeError";
 }
-
 const textEncoder = new TextEncoder();
-
 function utf8Bytes(value: string): number {
   return textEncoder.encode(value).byteLength;
 }
-
 function nowIso(): string {
   return new Date().toISOString();
 }
-
-function rows<Row extends Record<string, SqlStorageValue>>(
+async function rows<Row extends Record<string, unknown>>(
   sql: DurableSql,
   statement: string,
   ...params: SqlValue[]
-): Row[] {
-  return [...sql.exec<Row>(statement, ...params)];
+): Promise<Row[]> {
+  return [...(await sql.exec<Row>(statement, ...params))];
 }
-
-function first<Row extends Record<string, SqlStorageValue>>(
+async function first<Row extends Record<string, unknown>>(
   sql: DurableSql,
   statement: string,
   ...params: SqlValue[]
-): Row | null {
-  return rows<Row>(sql, statement, ...params)[0] ?? null;
+): Promise<Row | null> {
+  return (await rows<Row>(sql, statement, ...params))[0] ?? null;
 }
-
-export function getEntitySyncHead(sql: DurableSql): number {
+export async function getEntitySyncHead(sql: DurableSql): Promise<number> {
   return (
-    first<{ head: number }>(
-      sql,
-      "SELECT COALESCE(MAX(seq), 0) AS head FROM sync_ops",
+    (
+      await first<{
+        head: number;
+      }>(sql, "SELECT COALESCE(MAX(seq), 0) AS head FROM sync_ops")
     )?.head ?? 0
   );
 }
-
 function createSyncGeneration(): string {
   return crypto.randomUUID().replaceAll("-", "").toLowerCase();
 }
-
-export function readOrCreateSyncGeneration(sql: DurableSql): string {
-  const stored = first<{ value: string }>(
+export async function readOrCreateSyncGeneration(
+  sql: DurableSql,
+): Promise<string> {
+  const stored = await first<{
+    value: string;
+  }>(
     sql,
-    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    "SELECT value FROM sync_meta WHERE key = $1 LIMIT 1",
     SERVER_GENERATION_KEY,
   );
   if (stored) return SyncGenerationSchema.parse(stored.value);
-
   const generation = SyncGenerationSchema.parse(createSyncGeneration());
-  sql.exec(
-    "INSERT INTO sync_meta (key, value) VALUES (?, ?)",
+  await sql.exec(
+    "INSERT INTO sync_meta (key, value) VALUES ($1, $2)",
     SERVER_GENERATION_KEY,
     generation,
   );
   return generation;
 }
-
-export function writeSyncMetaValue(
+export async function writeSyncMetaValue(
   sql: DurableSql,
   key: string,
   value: string,
-): void {
-  sql.exec(
-    `INSERT INTO sync_meta (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+): Promise<void> {
+  await sql.exec(
+    `INSERT INTO sync_meta (key, value) VALUES ($1, $2)
+     ON CONFLICT(tenant_key, key) DO UPDATE SET value = excluded.value`,
     key,
     value,
   );
 }
-
-export function readSyncMetaValue(sql: DurableSql, key: string): string | null {
+export async function readSyncMetaValue(
+  sql: DurableSql,
+  key: string,
+): Promise<string | null> {
   return (
-    first<{ value: string }>(
-      sql,
-      "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
-      key,
+    (
+      await first<{
+        value: string;
+      }>(sql, "SELECT value FROM sync_meta WHERE key = $1 LIMIT 1", key)
     )?.value ?? null
   );
 }
-
-export function deleteSyncMetaValue(sql: DurableSql, key: string): void {
-  sql.exec("DELETE FROM sync_meta WHERE key = ?", key);
+export async function deleteSyncMetaValue(
+  sql: DurableSql,
+  key: string,
+): Promise<void> {
+  await sql.exec("DELETE FROM sync_meta WHERE key = $1", key);
 }
-
-export function readTombstonesPrunedThrough(sql: DurableSql): number {
-  const stored = first<{ value: string }>(
+export async function readTombstonesPrunedThrough(
+  sql: DurableSql,
+): Promise<number> {
+  const stored = await first<{
+    value: string;
+  }>(
     sql,
-    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    "SELECT value FROM sync_meta WHERE key = $1 LIMIT 1",
     TOMBSTONES_PRUNED_THROUGH_KEY,
   );
   const parsed = Number.parseInt(stored?.value ?? "0", 10);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
 }
-
-export function pruneEntityTombstones(
+export async function pruneEntityTombstones(
   sql: DurableSql,
-  options: { now?: Date; horizonMs?: number; limit?: number } = {},
-): { pruned: number; prunedThrough: number } {
+  options: {
+    now?: Date;
+    horizonMs?: number;
+    limit?: number;
+  } = {},
+): Promise<{
+  pruned: number;
+  prunedThrough: number;
+}> {
   const now = options.now ?? new Date();
   const horizonMs = options.horizonMs ?? TOMBSTONE_HORIZON_MS;
   const limit = options.limit ?? TOMBSTONE_PRUNE_BATCH;
   const cutoff = new Date(now.getTime() - horizonMs).toISOString();
-  const head = getEntitySyncHead(sql);
-  const prunedThroughBefore = readTombstonesPrunedThrough(sql);
-
-  const seqs = rows<{ seq: number }>(
-    sql,
-    `SELECT seq FROM sync_ops
-     WHERE recorded_at < ?
-       AND seq < ?
-       AND json_extract(payload_json, '$.op') = 'delete'
+  const head = await getEntitySyncHead(sql);
+  const prunedThroughBefore = await readTombstonesPrunedThrough(sql);
+  const seqs = (
+    await rows<{
+      seq: number;
+    }>(
+      sql,
+      `SELECT seq FROM sync_ops
+     WHERE recorded_at < $1
+       AND seq < $2
+       AND payload_json::jsonb ->> 'op' = 'delete'
      ORDER BY seq ASC
-     LIMIT ?`,
-    cutoff,
-    head,
-    limit,
+     LIMIT $3`,
+      cutoff,
+      head,
+      limit,
+    )
   ).map((row) => row.seq);
   if (seqs.length === 0) {
     return { pruned: 0, prunedThrough: prunedThroughBefore };
   }
-
   const CHUNK = 100;
   for (let index = 0; index < seqs.length; index += CHUNK) {
     const chunk = seqs.slice(index, index + CHUNK);
-    sql.exec(
-      `DELETE FROM sync_ops WHERE seq IN (${chunk.map(() => "?").join(", ")})`,
+    await sql.exec(
+      `DELETE FROM sync_ops WHERE seq IN (${chunk.map((_, i) => `$${i + 1}`).join(", ")})`,
       ...chunk,
     );
   }
-
   const prunedThrough = Math.max(prunedThroughBefore, seqs[seqs.length - 1]);
-  writeSyncMetaValue(sql, TOMBSTONES_PRUNED_THROUGH_KEY, String(prunedThrough));
+  await writeSyncMetaValue(
+    sql,
+    TOMBSTONES_PRUNED_THROUGH_KEY,
+    String(prunedThrough),
+  );
   return { pruned: seqs.length, prunedThrough };
 }
-
-function maybePruneEntityTombstones(sql: DurableSql): void {
+async function maybePruneEntityTombstones(sql: DurableSql): Promise<void> {
   const now = new Date();
-  const stored = first<{ value: string }>(
+  const stored = await first<{
+    value: string;
+  }>(
     sql,
-    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    "SELECT value FROM sync_meta WHERE key = $1 LIMIT 1",
     TOMBSTONES_PRUNED_AT_KEY,
   );
   const lastMs = stored ? Date.parse(stored.value) : Number.NaN;
@@ -257,10 +273,9 @@ function maybePruneEntityTombstones(sql: DurableSql): void {
   ) {
     return;
   }
-  writeSyncMetaValue(sql, TOMBSTONES_PRUNED_AT_KEY, now.toISOString());
-  pruneEntityTombstones(sql, { now });
+  await writeSyncMetaValue(sql, TOMBSTONES_PRUNED_AT_KEY, now.toISOString());
+  await pruneEntityTombstones(sql, { now });
 }
-
 function initialServerBaselineState(): ServerBaselineState {
   return {
     status: "backfill",
@@ -268,16 +283,17 @@ function initialServerBaselineState(): ServerBaselineState {
     after: null,
   };
 }
-
-function readServerBaselineState(sql: DurableSql): ServerBaselineState {
-  const stored = first<{ value: string }>(
+async function readServerBaselineState(
+  sql: DurableSql,
+): Promise<ServerBaselineState> {
+  const stored = await first<{
+    value: string;
+  }>(
     sql,
-    "SELECT value FROM sync_meta WHERE key = ? LIMIT 1",
+    "SELECT value FROM sync_meta WHERE key = $1 LIMIT 1",
     SERVER_BASELINE_STATE_KEY,
   );
-
   if (!stored) return initialServerBaselineState();
-
   let value: unknown;
   try {
     value = JSON.parse(stored.value);
@@ -289,7 +305,6 @@ function readServerBaselineState(sql: DurableSql): ServerBaselineState {
   }
   const candidate = value as Record<string, unknown>;
   if (candidate.status === "complete") return { status: "complete" };
-
   if (
     typeof candidate.entity === "string" &&
     !SYNC_ENTITY_NAMES.includes(candidate.entity as SyncEntityName)
@@ -314,25 +329,23 @@ function readServerBaselineState(sql: DurableSql): ServerBaselineState {
   }
   return { status: "backfill", entity, after: null };
 }
-
-function writeServerBaselineState(
+async function writeServerBaselineState(
   sql: DurableSql,
   state: ServerBaselineState,
-): void {
-  sql.exec(
-    `INSERT INTO sync_meta (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+): Promise<void> {
+  await sql.exec(
+    `INSERT INTO sync_meta (key, value) VALUES ($1, $2)
+     ON CONFLICT(tenant_key, key) DO UPDATE SET value = excluded.value`,
     SERVER_BASELINE_STATE_KEY,
     JSON.stringify(state),
   );
 }
-
-function listBaselineEntityRefs(
+async function listBaselineEntityRefs(
   sql: DurableSql,
   entity: SyncEntityName,
   after: readonly string[] | null,
   limit: number,
-): SyncEntityRef[] {
+): Promise<SyncEntityRef[]> {
   const keyColumns = (SYNC_PRIMARY_KEYS[entity] as readonly string[]).map(
     (property) => entityColumnForProperty(entity, property),
   );
@@ -346,22 +359,22 @@ function listBaselineEntityRefs(
     const clauses = quotedColumns.map((column, index) => {
       const terms: string[] = [];
       for (let prefix = 0; prefix < index; prefix += 1) {
-        terms.push(`${quotedColumns[prefix]} = ?`);
+        terms.push(`${quotedColumns[prefix]} = $${params.length + 1}`);
         params.push(after[prefix]!);
       }
-      terms.push(`${column} > ?`);
+      terms.push(`${column} > $${params.length + 1}`);
       params.push(after[index]!);
       return `(${terms.join(" AND ")})`;
     });
     where = `WHERE ${clauses.join(" OR ")}`;
   }
-  const selected = rows<Record<string, SqlStorageValue>>(
+  const selected = await rows<Record<string, unknown>>(
     sql,
     `SELECT ${quotedColumns.join(", ")}
      FROM ${quoteSqlIdentifier(entity)}
      ${where}
      ORDER BY ${quotedColumns.join(", ")} ASC
-     LIMIT ?`,
+     LIMIT $${params.length + 1}`,
     ...params,
     limit,
   );
@@ -378,23 +391,20 @@ function listBaselineEntityRefs(
     return SyncEntityRefSchema.parse({ entity, key });
   });
 }
-
-function backfillServerEntityBaseline(sql: DurableSql): number {
-  const state = readServerBaselineState(sql);
+async function backfillServerEntityBaseline(sql: DurableSql): Promise<number> {
+  const state = await readServerBaselineState(sql);
   if (state.status === "complete") return 0;
-
   const refs: SyncEntityRef[] = [];
   let entityIndex = SYNC_ENTITY_NAMES.indexOf(state.entity);
   let after = state.after;
   let nextState: ServerBaselineState = state;
-
   while (
     refs.length < BASELINE_BACKFILL_ROWS &&
     entityIndex < SYNC_ENTITY_NAMES.length
   ) {
     const entity = SYNC_ENTITY_NAMES[entityIndex]!;
     const remaining = BASELINE_BACKFILL_ROWS - refs.length;
-    const page = listBaselineEntityRefs(sql, entity, after, remaining);
+    const page = await listBaselineEntityRefs(sql, entity, after, remaining);
     refs.push(...page);
     if (page.length === remaining) {
       nextState = {
@@ -415,11 +425,10 @@ function backfillServerEntityBaseline(sql: DurableSql): number {
           }
         : { status: "complete" };
   }
-
   const entries: EncodedEntityState[] = [];
   let payloadBytes = 0;
   for (const ref of refs) {
-    const entry = encodeEntityChange(readEntityChange(sql, ref));
+    const entry = encodeEntityChange(await readEntityChange(sql, ref));
     if (
       entries.length > 0 &&
       payloadBytes + entry.payloadBytes > BASELINE_BACKFILL_BYTES
@@ -437,36 +446,33 @@ function backfillServerEntityBaseline(sql: DurableSql): number {
       after: [...lastPublishedRef.key],
     };
   }
-  const published = writeEntityStates(sql, entries);
-  writeServerBaselineState(sql, nextState);
+  const published = await writeEntityStates(sql, entries);
+  await writeServerBaselineState(sql, nextState);
   return published;
 }
-
-function readEntityChange(
+async function readEntityChange(
   sql: DurableSql,
   entityRef: SyncEntityRef,
-): CanonicalEntityChange {
-  const row = readCanonicalRow(sql, entityRef.entity, entityRef.key);
+): Promise<CanonicalEntityChange> {
+  const row = await readCanonicalRow(sql, entityRef.entity, entityRef.key);
   return CanonicalEntityChangeSchema.parse(
     row
       ? { op: "put", entity: entityRef.entity, row }
       : { op: "delete", entity: entityRef.entity, key: entityRef.key },
   );
 }
-
-function readCanonicalRow(
+async function readCanonicalRow(
   sql: DurableSql,
   entity: SyncEntityName,
   key: readonly string[],
-): Record<string, SqlStorageValue> | null {
+): Promise<Record<string, unknown> | null> {
   const statement = buildEntitySelectByKeyStatement(entity, key);
-  return first(sql, statement.sql, ...statement.params);
+  return await first(sql, statement.sql, ...statement.params);
 }
-
-function applyEntityChange(
+async function applyEntityChange(
   sql: DurableSql,
   change: CanonicalEntityChange,
-): SyncEntityRef {
+): Promise<SyncEntityRef> {
   const entityRef = entityRefFromCanonicalChange(change);
   const statement =
     change.op === "delete"
@@ -475,10 +481,9 @@ function applyEntityChange(
           change.entity,
           change.row as Record<string, unknown>,
         );
-  sql.exec(statement.sql, ...statement.params);
+  await sql.exec(statement.sql, ...statement.params);
   return entityRef;
 }
-
 function entityRefFromRow(
   entity: SyncEntityName,
   row: Record<string, unknown>,
@@ -493,7 +498,6 @@ function entityRefFromRow(
   });
   return SyncEntityRefSchema.parse({ entity, key });
 }
-
 function encodeEntityChange(change: CanonicalEntityChange): EncodedEntityState {
   const canonical = CanonicalEntityChangeSchema.parse(change);
   const syncKey = entitySyncKeyOfChange(canonical);
@@ -508,16 +512,15 @@ function encodeEntityChange(change: CanonicalEntityChange): EncodedEntityState {
   }
   return { entity: canonical.entity, syncKey, payloadJson, payloadBytes };
 }
-
 export async function executeEntityPush(params: {
-  storage: DurableObjectStorage;
+  storage: PostgresStore;
   changes: readonly CanonicalEntityChange[];
 }): Promise<EntityPushExecution> {
   const execution = await withEntitySyncTransaction({
     storage: params.storage,
-    run({ sql, record }) {
+    async run({ sql, record }) {
       for (const change of params.changes) {
-        record(applyEntityChange(sql, change));
+        record(await applyEntityChange(sql, change));
       }
     },
   });
@@ -528,17 +531,15 @@ export async function executeEntityPush(params: {
     changed: execution.changed,
   };
 }
-
 export async function pullEntityChanges(params: {
-  storage: DurableObjectStorage;
+  storage: PostgresStore;
   since: number;
 }): Promise<EntityPullResponse> {
   return params.storage.transaction(async () => {
     const sql = params.storage.sql;
-    const generation = readOrCreateSyncGeneration(sql);
-    maybePruneEntityTombstones(sql);
-
-    const headBeforeBackfill = getEntitySyncHead(sql);
+    const generation = await readOrCreateSyncGeneration(sql);
+    await maybePruneEntityTombstones(sql);
+    const headBeforeBackfill = await getEntitySyncHead(sql);
     if (params.since > headBeforeBackfill) {
       return EntityPullResponseSchema.parse({
         mode: "bootstrap_required",
@@ -546,31 +547,35 @@ export async function pullEntityChanges(params: {
         head: headBeforeBackfill,
       });
     }
-
-    if (params.since > 0 && params.since < readTombstonesPrunedThrough(sql)) {
+    if (
+      params.since > 0 &&
+      params.since < (await readTombstonesPrunedThrough(sql))
+    ) {
       return EntityPullResponseSchema.parse({
         mode: "bootstrap_required",
         generation,
         head: headBeforeBackfill,
       });
     }
-
-    backfillServerEntityBaseline(sql);
-    const head = getEntitySyncHead(sql);
-
-    const changes: Array<{ seq: number; change: CanonicalEntityChange }> = [];
+    await backfillServerEntityBaseline(sql);
+    const head = await getEntitySyncHead(sql);
+    const changes: Array<{
+      seq: number;
+      change: CanonicalEntityChange;
+    }> = [];
     const seenKeys = new Set<string>();
     let bytes = 0;
     let boundaryRecordedAt: string | null = null;
     let lastRecordedAt: string | null = null;
     let hasMore = false;
-    const cursor = sql.exec<SyncOpRow>(
+    const cursor = await sql.exec<SyncOpRow>(
       `SELECT seq, entity, sync_key, payload_json, recorded_at
        FROM sync_ops
-       WHERE seq > ? AND seq <= ?
-       ORDER BY seq ASC`,
+       WHERE seq > $1 AND seq <= $2
+       ORDER BY seq ASC LIMIT $3`,
       params.since,
       head,
+      HARD_PAGE_ROWS + 1,
     );
     for (const row of cursor) {
       if (changes.length >= HARD_PAGE_ROWS) {
@@ -621,49 +626,47 @@ export async function pullEntityChanges(params: {
     });
   });
 }
-
-function publishEntityStates(
+async function publishEntityStates(
   sql: DurableSql,
   entityRefs: readonly SyncEntityRef[],
-): number {
+): Promise<number> {
   const recordedAt = nowIso();
   let published = 0;
   for (const entityRef of entityRefs) {
-    const entry = encodeEntityChange(readEntityChange(sql, entityRef));
-
-    const existing = first<{ payload_json: string }>(
+    const entry = encodeEntityChange(await readEntityChange(sql, entityRef));
+    const existing = await first<{
+      payload_json: string;
+    }>(
       sql,
-      "SELECT payload_json FROM sync_ops WHERE sync_key = ?",
+      "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       entry.syncKey,
     );
     if (existing?.payload_json === entry.payloadJson) continue;
-    writeEntityState(sql, entry, recordedAt);
+    await writeEntityState(sql, entry, recordedAt);
     published += 1;
   }
   return published;
 }
-
-function writeEntityStates(
+async function writeEntityStates(
   sql: DurableSql,
   entries: readonly EncodedEntityState[],
-): number {
+): Promise<number> {
   const recordedAt = nowIso();
   for (const entry of entries) {
-    writeEntityState(sql, entry, recordedAt);
+    await writeEntityState(sql, entry, recordedAt);
   }
   return entries.length;
 }
-
-function writeEntityState(
+async function writeEntityState(
   sql: DurableSql,
   entry: EncodedEntityState,
   recordedAt: string,
-): void {
-  sql.exec(
+): Promise<void> {
+  await sql.exec(
     `INSERT INTO sync_ops (entity, sync_key, payload_json, recorded_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(sync_key) DO UPDATE SET
-       seq = excluded.seq,
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT(tenant_key, sync_key) DO UPDATE SET
+       seq = DEFAULT,
        payload_json = excluded.payload_json,
        recorded_at = excluded.recorded_at`,
     entry.entity,
@@ -672,9 +675,8 @@ function writeEntityState(
     recordedAt,
   );
 }
-
 export async function withEntitySyncTransaction<T>(params: {
-  storage: DurableObjectStorage;
+  storage: PostgresStore;
   run: (context: EntitySyncTransactionContext) => T | Promise<T>;
 }): Promise<EntitySyncExecution<T>> {
   return params.storage.transaction(async () => {
@@ -696,28 +698,23 @@ export async function withEntitySyncTransaction<T>(params: {
     const entityRefs = [...affected.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([, ref]) => ref);
-
-    const published = publishEntityStates(params.storage.sql, entityRefs);
+    const published = await publishEntityStates(params.storage.sql, entityRefs);
     return {
       value,
       published,
-      head: getEntitySyncHead(params.storage.sql),
+      head: await getEntitySyncHead(params.storage.sql),
       changed: entityRefs,
     };
   });
 }
-
 const PROTECTED_ENTITY_TABLES = new Set<string>(SYNC_ENTITY_NAMES);
 const PROTECTED_SYNC_TABLES = new Set<string>(["sync_ops", "sync_meta"]);
-
 const QUOTED_IDENTIFIER_PREFIX = "quoted:";
-
 function sqlIdentifier(token: string): string {
   return token.startsWith(QUOTED_IDENTIFIER_PREFIX)
     ? token.slice(QUOTED_IDENTIFIER_PREFIX.length)
     : token;
 }
-
 function sqlGuardTokens(statement: string): string[] {
   const tokens: string[] = [];
   let index = 0;
@@ -785,7 +782,6 @@ function sqlGuardTokens(statement: string): string[] {
   }
   return tokens;
 }
-
 function writtenTables(tokens: readonly string[]): Set<string> {
   const tables = new Set<string>();
   const addCandidate = (start: number) => {
@@ -820,15 +816,24 @@ function writtenTables(tokens: readonly string[]): Set<string> {
   }
   return tables;
 }
-
 interface SqlWriteInspection {
   tokens: string[];
   writes: Set<string>;
   entityWrites: SyncEntityName[];
 }
-
 function inspectSqlWrite(statement: string): SqlWriteInspection {
   const tokens = sqlGuardTokens(statement);
+  if (
+    !["select", "insert", "update", "delete", "with"].includes(
+      tokens[0] ?? "",
+    ) ||
+    tokens.includes(";") ||
+    tokens.some((token) => sqlIdentifier(token) === "set_config")
+  ) {
+    throw new Error(
+      "User SQL must be a single data statement without session changes",
+    );
+  }
   const writes = writtenTables(tokens);
   if ([...writes].some((table) => PROTECTED_SYNC_TABLES.has(table))) {
     throw new Error("Direct sync metadata writes are forbidden");
@@ -841,24 +846,12 @@ function inspectSqlWrite(statement: string): SqlWriteInspection {
     );
   });
   const schemaMutation = tokens.some((token) =>
-    [
-      "alter",
-      "attach",
-      "create",
-      "detach",
-      "drop",
-      "reindex",
-      "vacuum",
-    ].includes(token),
+    ["alter", "create", "drop", "reindex", "truncate", "vacuum"].includes(
+      token,
+    ),
   );
   if (mentionsProtected && schemaMutation) {
     throw new Error("Protected table schema writes are forbidden");
-  }
-  if (
-    tokens.includes("pragma") &&
-    tokens.some((token) => sqlIdentifier(token) === "writable_schema")
-  ) {
-    throw new Error("Writable SQLite schema access is forbidden");
   }
   return {
     tokens,
@@ -868,16 +861,14 @@ function inspectSqlWrite(statement: string): SqlWriteInspection {
     ),
   };
 }
-
 export interface UserSqlResult {
   rows: unknown[][];
   head: number;
 }
-
 export async function executeUserSql(params: {
-  storage: DurableObjectStorage;
+  storage: PostgresStore;
   statement: string;
-  values?: readonly SqlValue[];
+  values?: readonly unknown[];
 }): Promise<UserSqlResult> {
   const inspection = inspectSqlWrite(params.statement);
   if (inspection.entityWrites.length > 0) {
@@ -887,24 +878,20 @@ export async function executeUserSql(params: {
   }
   return params.storage.transaction(async () => {
     const sql = params.storage.sql;
-    const cursor = sql.exec<Record<string, SqlStorageValue>>(
-      params.statement,
-      ...(params.values ?? []),
-    );
-    const resultRows: unknown[][] = [];
-    for (const row of cursor) resultRows.push(Object.values(row));
-    return { rows: resultRows, head: getEntitySyncHead(sql) };
+    const resultRows = await sql.raw(params.statement, params.values);
+    return { rows: resultRows, head: await getEntitySyncHead(sql) };
   });
 }
-
 export async function executeEntitySqlBatch(params: {
-  storage: DurableObjectStorage;
+  storage: PostgresStore;
   operations: readonly EntitySqlOperation[];
 }): Promise<EntitySqlBatchExecution> {
   const execution = await withEntitySyncTransaction({
     storage: params.storage,
-    run({ sql, record, recordRows }) {
-      const results: Array<{ rows: unknown[][] }> = [];
+    async run({ sql, record, recordRows }) {
+      const results: Array<{
+        rows: unknown[][];
+      }> = [];
       for (const operation of params.operations) {
         const inspection = inspectSqlWrite(operation.statement);
         if (inspection.tokens.includes(";")) {
@@ -933,15 +920,13 @@ export async function executeEntitySqlBatch(params: {
             `Entity writer for ${operation.entity} must use RETURNING primary keys`,
           );
         }
-
         const returnedRows = [
-          ...sql.exec<Record<string, SqlStorageValue>>(
+          ...(await sql.exec<Record<string, unknown>>(
             operation.statement,
             ...(operation.values ?? []),
-          ),
+          )),
         ];
         recordRows(operation.entity, returnedRows);
-
         if (returnedRows.length > 0) {
           for (const key of operation.previousKeys ?? []) {
             record(

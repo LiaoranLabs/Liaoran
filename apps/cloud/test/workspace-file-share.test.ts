@@ -1,3 +1,4 @@
+import { userStore } from "./postgres-helpers";
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { CreatedWorkspaceFileShare } from "../src/services/workspace-file-share";
@@ -9,9 +10,7 @@ describe("workspace file shares", () => {
     const input = { ownerUserId, path: "/project/report.pdf" };
 
     const shares = await Promise.all(
-      Array.from({ length: 4 }, () =>
-        userData.createWorkspaceFileShare(input),
-      ),
+      Array.from({ length: 4 }, () => userData.createWorkspaceFileShare(input)),
     );
     expect(new Set(shares.map((share) => share.id)).size).toBe(1);
     expect(new Set(shares.map((share) => share.secret)).size).toBe(1);
@@ -21,7 +20,7 @@ describe("workspace file shares", () => {
         await userData.query(
           `SELECT COUNT(*)
            FROM workspace_file_shares
-           WHERE owner_user_id = ? AND path = ?`,
+           WHERE owner_user_id = $1 AND path = $2`,
           [ownerUserId, input.path],
         )
       ).rows,
@@ -59,7 +58,7 @@ describe("workspace file shares", () => {
     expect(
       (
         await userData.query(
-          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = ?",
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = $1",
           [shares[0]!.id],
         )
       ).rows,
@@ -83,7 +82,7 @@ describe("workspace file shares", () => {
     expect(
       (
         await userData.query(
-          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = ?",
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = $1",
           [replacement.id],
         )
       ).rows,
@@ -100,7 +99,7 @@ describe("workspace file shares", () => {
       await userData.query(
         `SELECT secret_verifier
          FROM workspace_file_shares
-         WHERE id = ?`,
+         WHERE id = $1`,
         [first.id],
       )
     ).rows[0]?.[0];
@@ -108,7 +107,7 @@ describe("workspace file shares", () => {
     expect(stored).not.toBe(first.secret);
 
     await userData.query(
-      "UPDATE workspace_file_shares SET secret_verifier = ? WHERE id = ?",
+      "UPDATE workspace_file_shares SET secret_verifier = $1 WHERE id = $2",
       ["stale-signing-verifier", first.id],
     );
     await expect(userData.getWorkspaceFileShare(input)).resolves.toBeNull();
@@ -119,7 +118,7 @@ describe("workspace file shares", () => {
     expect(
       (
         await userData.query(
-          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = ?",
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id = $1",
           [first.id],
         )
       ).rows,
@@ -139,7 +138,7 @@ describe("workspace file shares", () => {
     expect(
       (
         await userData.query(
-          "SELECT COUNT(*) FROM workspace_file_shares WHERE path = ?",
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE path = $1",
           [input.path],
         )
       ).rows,
@@ -240,26 +239,28 @@ describe("workspace file shares", () => {
     expect(
       (
         await userData.query(
-          "SELECT COUNT(*) FROM workspace_file_shares WHERE id IN (?, ?)",
+          "SELECT COUNT(*) FROM workspace_file_shares WHERE id IN ($1, $2)",
           [first.id, second.id],
         )
       ).rows,
     ).toEqual([[0]]);
   });
 
-  it("batch-revokes 100 unique ids without exceeding SQLite bind limits", async () => {
+  it("batch-revokes 100 unique ids on PostgreSQL", async () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
     const ids = Array.from({ length: 100 }, () => crypto.randomUUID());
     const inputIds = [...ids].reverse();
 
     await runInDurableObject(userData, async (instance, state) => {
+      const store = userStore(userData);
+
       await instance.query("SELECT 1");
       for (const [index, id] of ids.entries()) {
-        state.storage.sql.exec(
+        await store.sql.exec(
           `INSERT INTO workspace_file_shares
             (id, owner_user_id, path, secret_verifier, created_at)
-           VALUES (?, ?, ?, ?, ?)`,
+           VALUES ($1, $2, $3, $4, $5)`,
           id,
           ownerUserId,
           `/batch/${index}.txt`,
@@ -276,10 +277,10 @@ describe("workspace file shares", () => {
       ).resolves.toEqual({ revokedIds: inputIds });
       expect(
         [
-          ...state.storage.sql.exec<{ count: number }>(
+          ...(await store.sql.exec<{ count: number }>(
             `SELECT COUNT(*) AS count
              FROM workspace_file_shares`,
-          ),
+          )),
         ][0]?.count,
       ).toBe(0);
     });
@@ -289,8 +290,9 @@ describe("workspace file shares", () => {
     const ownerUserId = crypto.randomUUID();
     const userData = env.UserData.get(env.UserData.idFromName(ownerUserId));
     const input = { ownerUserId, path: "/archive/report.pdf" };
-    const revokedShares: Array<Pick<CreatedWorkspaceFileShare, "id" | "secret">> =
-      [];
+    const revokedShares: Array<
+      Pick<CreatedWorkspaceFileShare, "id" | "secret">
+    > = [];
 
     for (let cycle = 0; cycle < 4; cycle += 1) {
       const share = await userData.createWorkspaceFileShare(input);
@@ -301,7 +303,7 @@ describe("workspace file shares", () => {
           await userData.query(
             `SELECT COUNT(*)
              FROM workspace_file_shares
-             WHERE owner_user_id = ? AND path = ?`,
+             WHERE owner_user_id = $1 AND path = $2`,
             [ownerUserId, input.path],
           )
         ).rows,
@@ -314,14 +316,16 @@ describe("workspace file shares", () => {
         await userData.query(
           `SELECT COUNT(*)
            FROM workspace_file_shares
-           WHERE owner_user_id = ? AND path = ?`,
+           WHERE owner_user_id = $1 AND path = $2`,
           [ownerUserId, input.path],
         )
       ).rows,
     ).toEqual([[1]]);
     expect(revokedShares.some((share) => share.id === active.id)).toBe(false);
     for (const share of revokedShares) {
-      await expect(userData.resolveWorkspaceFileShare(share)).resolves.toBeNull();
+      await expect(
+        userData.resolveWorkspaceFileShare(share),
+      ).resolves.toBeNull();
     }
   });
 
@@ -343,7 +347,7 @@ describe("workspace file shares", () => {
       });
       created.set(fixture.path, share);
       await userData.query(
-        "UPDATE workspace_file_shares SET created_at = ? WHERE id = ?",
+        "UPDATE workspace_file_shares SET created_at = $1 WHERE id = $2",
         [fixture.createdAt, share.id],
       );
     }
@@ -361,7 +365,9 @@ describe("workspace file shares", () => {
       created.get("/newer.txt")?.id,
     ]);
     expect(firstPage.shares.every((share) => !("secret" in share))).toBe(true);
-    expect(firstPage.shares.every((share) => !("fileSize" in share))).toBe(true);
+    expect(firstPage.shares.every((share) => !("fileSize" in share))).toBe(
+      true,
+    );
     expect(firstPage.nextCursor).toEqual({
       createdAt: "2026-08-03T00:00:00.000Z",
       id: created.get("/newer.txt")?.id,
@@ -391,13 +397,13 @@ describe("workspace file shares", () => {
       path: "/newer.txt",
     });
     await userData.query(
-      "UPDATE workspace_file_shares SET created_at = ? WHERE id = ?",
+      "UPDATE workspace_file_shares SET created_at = $1 WHERE id = $2",
       ["2026-08-01T00:00:00.000Z", older.id],
     );
     await userData.query(
       `UPDATE workspace_file_shares
-       SET created_at = ?, secret_verifier = ?
-       WHERE id = ?`,
+       SET created_at = $1, secret_verifier = $2
+       WHERE id = $3`,
       ["2026-08-02T00:00:00.000Z", "stale", newer.id],
     );
 

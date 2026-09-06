@@ -138,7 +138,7 @@ billingRouter.get("/usage", (c) =>
       let entitlement: ResolvedUserEntitlement;
       try {
         entitlement = await resolveUserEntitlement(
-          c.env.liaoran_control,
+          c.env.HYPERDRIVE,
           user.id,
           now,
         );
@@ -182,13 +182,13 @@ billingRouter.get("/usage", (c) =>
       const [stripeCustomerId, subscription] = await Promise.all([
         stripeBillingConfigured
           ? findBillingProviderCustomerId({
-              controlDb: c.env.liaoran_control,
+              controlDb: c.env.HYPERDRIVE,
               userId: user.id,
               provider: "stripe",
             })
           : Promise.resolve(null),
         resolveBillingSubscriptionSummary({
-          controlDb: c.env.liaoran_control,
+          controlDb: c.env.HYPERDRIVE,
           userId: user.id,
         }),
       ]);
@@ -243,7 +243,7 @@ billingRouter.post("/checkout", (c) =>
 
     const now = new Date();
     const entitlement = await resolveUserEntitlement(
-      c.env.liaoran_control,
+      c.env.HYPERDRIVE,
       user.id,
       now,
     );
@@ -253,7 +253,7 @@ billingRouter.post("/checkout", (c) =>
 
     const config = readStripeBillingConfig(c.env);
     const stripeCustomerId = await findBillingProviderCustomerId({
-      controlDb: c.env.liaoran_control,
+      controlDb: c.env.HYPERDRIVE,
       userId: user.id,
       provider: "stripe",
     });
@@ -273,7 +273,7 @@ billingRouter.post("/portal", (c) =>
   withAuthedUserDb(c, async (user) => {
     const config = readStripeBillingConfig(c.env);
     const stripeCustomerId = await findBillingProviderCustomerId({
-      controlDb: c.env.liaoran_control,
+      controlDb: c.env.HYPERDRIVE,
       userId: user.id,
       provider: "stripe",
     });
@@ -299,7 +299,7 @@ billingRouter.post("/revenuecat/sync", (c) =>
   withAuthedUser(c, async (user) => {
     const config = readRevenueCatServerBillingConfig(c.env);
     await syncRevenueCatSubscriber({
-      controlDb: c.env.liaoran_control,
+      controlDb: c.env.HYPERDRIVE,
       config,
       userId: user.id,
     });
@@ -332,7 +332,7 @@ billingRouter.post("/revenuecat/webhook", async (c) => {
   }
 
   const result = await processRevenueCatWebhookEvent({
-    controlDb: c.env.liaoran_control,
+    controlDb: c.env.HYPERDRIVE,
     config,
     payload,
   });
@@ -361,7 +361,7 @@ billingRouter.post("/stripe/webhook", async (c) => {
   }
 
   const result = await processStripeWebhookEvent({
-    controlDb: c.env.liaoran_control,
+    controlDb: c.env.HYPERDRIVE,
     config,
     event,
   });

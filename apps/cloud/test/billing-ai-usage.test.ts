@@ -1,3 +1,4 @@
+import { controlStore } from "./postgres-helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("ai", async (importOriginal) => {
@@ -12,7 +13,7 @@ import type { StepContext } from "@cloudflare/think";
 import { generateText } from "ai";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 
 import * as control from "../src/db/control/schema";
 import * as userSchema from "../src/db/user/schema";
@@ -59,13 +60,13 @@ async function createBillingFixture(
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
 
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const controlDb = drizzle(env.liaoran_control, { schema: control });
+  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
   await controlDb
     .update(control.userEntitlements)
     .set({
@@ -150,8 +151,20 @@ async function readOnlyUsagePeriod(db: UserDb) {
 }
 
 async function readControlUsageSnapshot(userId: string) {
-  return env.liaoran_control
-    .prepare(
+  const row = (
+    await controlStore().sql.exec<{
+      user_id: string;
+      period_start: string;
+      period_end: string;
+      plan: string;
+      ai_credits_used: number;
+      ai_input_tokens: number;
+      ai_output_tokens: number;
+      ai_cache_read_tokens: number;
+      ai_cost: number;
+      ai_run_count: number;
+      workspace_bytes_snapshot: number;
+    }>(
       `
       SELECT
         user_id,
@@ -166,23 +179,18 @@ async function readControlUsageSnapshot(userId: string) {
         ai_run_count,
         workspace_bytes_snapshot
       FROM user_usage_snapshots
-      WHERE user_id = ?
+      WHERE user_id = $1
       `,
+      userId,
     )
-    .bind(userId)
-    .first<{
-      user_id: string;
-      period_start: number;
-      period_end: number;
-      plan: string;
-      ai_credits_used: number;
-      ai_input_tokens: number;
-      ai_output_tokens: number;
-      ai_cache_read_tokens: number;
-      ai_cost: number;
-      ai_run_count: number;
-      workspace_bytes_snapshot: number;
-    }>();
+  )[0];
+  return (
+    row && {
+      ...row,
+      period_start: new Date(row.period_start).getTime(),
+      period_end: new Date(row.period_end).getTime(),
+    }
+  );
 }
 
 afterEach(() => {

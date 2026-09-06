@@ -14,7 +14,7 @@ describe("withAuthedUserDb access token routing", () => {
   it("opens UserData by token subject", async () => {
     const userData = getUserDataManager(env);
     const otherUserId = crypto.randomUUID();
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId: otherUserId,
       email: "owner@test.local",
       name: "Owner",

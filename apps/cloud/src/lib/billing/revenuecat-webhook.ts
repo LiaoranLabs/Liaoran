@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "../control-db";
 import {
   parseDateOrNull,
   type BillingPlan,
@@ -325,7 +326,7 @@ export async function fetchRevenueCatSubscriber(input: {
 }
 
 export async function syncRevenueCatSubscriber(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   config: RevenueCatServerBillingConfig;
   userId: string;
   eventEnvironment?: string | null;
@@ -393,7 +394,7 @@ export async function syncRevenueCatSubscriber(input: {
 }
 
 export async function processRevenueCatWebhookEvent(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   config: RevenueCatServerBillingConfig;
   payload: RevenueCatWebhookPayload;
   now?: Date;

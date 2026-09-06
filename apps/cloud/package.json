@@ -11,8 +11,9 @@
     "build:web": "LIAORAN_SKIP_OBFUSCATION=1 pnpm --filter @liaoran/web build",
     "deploy": "pnpm run build:web && wrangler deploy",
     "lint": "tsc --noEmit",
-    "db:migrate:control": "wrangler d1 migrations apply liaoran-control --remote",
-    "db:migrate:control:local": "wrangler d1 migrations apply liaoran-control --local",
+    "db:generate": "drizzle-kit generate",
+    "db:init": "node scripts/init-postgres.mjs",
+    "db:init:local": "node scripts/init-postgres.mjs --local",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -35,6 +36,7 @@
     "cloudflare": "^6.2.0",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.18",
+    "pg": "^8.23.0",
     "vite": "^8.0.13",
     "workers-ai-provider": "^3.3.0",
     "workers-types@^4.20260515.1": "link:cloudflare/workers-types@^4.20260515.1",
@@ -42,6 +44,8 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.16.6",
+    "@types/node": "^25.8.0",
+    "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.10",
     "typescript": "^5.9.3",
     "vitest": "^4.1.0",

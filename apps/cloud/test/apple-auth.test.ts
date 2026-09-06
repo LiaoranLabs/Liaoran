@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as control from "../src/db/control/schema";
@@ -70,7 +70,7 @@ describe("Apple profile email recovery", () => {
   });
 
   it("looks up stored email by both Apple provider and subject", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const suffix = crypto.randomUUID();
     const userId = `apple-user-${suffix}`;
     const now = new Date();
@@ -102,10 +102,10 @@ describe("Apple profile email recovery", () => {
     ]);
 
     await expect(
-      findStoredAppleEmail(env.liaoran_control, `subject-${suffix}`),
+      findStoredAppleEmail(env.HYPERDRIVE, `subject-${suffix}`),
     ).resolves.toBe(`${suffix}@example.com`);
     await expect(
-      findStoredAppleEmail(env.liaoran_control, `other-${suffix}`),
+      findStoredAppleEmail(env.HYPERDRIVE, `other-${suffix}`),
     ).resolves.toBeUndefined();
   });
 });

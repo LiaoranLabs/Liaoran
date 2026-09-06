@@ -13,7 +13,7 @@ describe("task recurrence contract", () => {
     const userId = crypto.randomUUID();
     const taskId = crypto.randomUUID();
     const userData = getUserDataManager(env);
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
@@ -47,7 +47,7 @@ describe("task recurrence contract", () => {
     const userId = crypto.randomUUID();
     const taskId = crypto.randomUUID();
     const userData = getUserDataManager(env);
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,

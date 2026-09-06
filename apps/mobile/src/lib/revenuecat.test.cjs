@@ -29,8 +29,14 @@ function loadRevenueCat({
     __DEV__: true,
     require: (request) => {
       if (request === "react-native") return { Platform: { OS: platform } };
-      if (request === "react-native-purchases") return purchasesModule;
-      if (request === "react-native-purchases-ui") return purchasesUiModule;
+      // Match the SDKs' transpiled ES-module exports. TypeScript 6 enables
+      // interop by default; an unmarked mock would be wrapped in default again.
+      if (request === "react-native-purchases") {
+        return { ...purchasesModule, __esModule: true };
+      }
+      if (request === "react-native-purchases-ui") {
+        return { ...purchasesUiModule, __esModule: true };
+      }
       return require(request);
     },
   };

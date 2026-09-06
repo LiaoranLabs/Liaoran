@@ -149,7 +149,7 @@ async function ensureAccessTokenUserProvisioned(
   request: Request,
 ) {
   const onboardingLocale = getOnboardingLocale(request.headers);
-  await ensureLoginProvisioned(env.liaoran_control, getUserDataManager(env), {
+  await ensureLoginProvisioned(env.HYPERDRIVE, getUserDataManager(env), {
     userId: session.user.id,
     email: session.user.email,
     name: session.user.name,
@@ -271,7 +271,7 @@ authRouter.post("/api/auth/access-token", async (c) => {
   );
 
   await Promise.all([
-    touchUserUpdatedAt(c.env.liaoran_control, accessSession.user.id, now),
+    touchUserUpdatedAt(c.env.HYPERDRIVE, accessSession.user.id, now),
     userData.touchUserActivity(now.toISOString()),
   ]);
   const issuedAt = Math.floor(now.getTime() / 1000);

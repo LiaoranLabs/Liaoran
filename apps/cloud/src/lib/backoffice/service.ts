@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "../control-db";
 import {
   type BillingSubscriptionSummary,
   type BillingPlan,
@@ -8,8 +9,8 @@ import {
   type BackofficeUserListResponse,
   type BackofficeUserSortBy,
 } from "@liaoran/shared";
-import { and, desc, eq, gte, inArray, like, lt, lte, or } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { and, desc, eq, gte, inArray, ilike, lt, lte, or } from "drizzle-orm";
+import { drizzle } from "../control-db";
 
 import * as control from "../../db/control/schema";
 import { setUserEntitlementPlanOverride } from "../billing/entitlements";
@@ -202,7 +203,7 @@ async function subscriptionPreloadsByUser(
 }
 
 async function buildListItem(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   user: UserRow;
   usage: UsageRow | null;
@@ -279,9 +280,9 @@ async function fetchUsersByUserTimestamp(input: {
         : undefined,
       input.search
         ? or(
-            like(control.user.email, `%${input.search}%`),
-            like(control.user.name, `%${input.search}%`),
-            like(control.user.id, `%${input.search}%`),
+            ilike(control.user.email, `%${input.search}%`),
+            ilike(control.user.name, `%${input.search}%`),
+            ilike(control.user.id, `%${input.search}%`),
           )
         : undefined,
     ),
@@ -295,7 +296,7 @@ async function fetchUsersByUserTimestamp(input: {
 }
 
 export async function listBackofficeUsers(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   query: BackofficeUserListQuery;
   now?: Date;
@@ -378,7 +379,7 @@ export async function listBackofficeUsers(input: {
 }
 
 export async function getBackofficeUserDetail(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   userId: string;
   now?: Date;
@@ -404,7 +405,7 @@ export async function getBackofficeUserDetail(input: {
 }
 
 export async function setBackofficeUserPlanOverride(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   userId: string;
   plan: BillingPlan;

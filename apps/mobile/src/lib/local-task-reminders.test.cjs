@@ -195,52 +195,62 @@ test("offline shell supplies the bot-only agent directory", () => {
   assert.match(source, /useLocalTaskReminderScheduling\(agents\)/);
 });
 
-test("account handoff clear waits for an in-flight reminder reconcile", async () => {
-  const events = [];
-  let releaseSchedule;
-  let markScheduleStarted;
-  const scheduleStarted = new Promise((resolve) => {
-    markScheduleStarted = resolve;
-  });
-  const scheduleReleased = new Promise((resolve) => {
-    releaseSchedule = resolve;
-  });
-  const notifications = {
-    SchedulableTriggerInputTypes: { DATE: "date" },
-    getAllScheduledNotificationsAsync: async () => [],
-    cancelScheduledNotificationAsync: async () => undefined,
-    scheduleNotificationAsync: async () => {
-      events.push("schedule.started");
-      markScheduleStarted();
-      await scheduleReleased;
-      events.push("schedule.finished");
-      return "scheduled-id";
-    },
-  };
-  const reminderModule = loadReminderModule({
-    runEffects: true,
-    localDb: {
-      listTasks: () => [task("old-account-task", "next", null)],
-      subscribe: () => () => undefined,
-    },
-    taskReminderNotifications: {
-      clearScheduledTaskReminders: async () => events.push("clear"),
-      configureNotificationRuntime: async () => undefined,
-      ensureNotificationPermission: async () => true,
-      isNativeNotificationsAvailable: () => true,
-      loadNotifications: async () => notifications,
-    },
-  });
+test(
+  "account handoff clear waits for an in-flight reminder reconcile",
+  { timeout: 5_000 },
+  async (t) => {
+    // Keep the fixture's due date in the future regardless of the real date.
+    t.mock.timers.enable({ apis: ["Date"], now });
+    const events = [];
+    let releaseSchedule;
+    let markScheduleStarted;
+    const scheduleStarted = new Promise((resolve) => {
+      markScheduleStarted = resolve;
+    });
+    const scheduleReleased = new Promise((resolve) => {
+      releaseSchedule = resolve;
+    });
+    const notifications = {
+      SchedulableTriggerInputTypes: { DATE: "date" },
+      getAllScheduledNotificationsAsync: async () => [],
+      cancelScheduledNotificationAsync: async () => undefined,
+      scheduleNotificationAsync: async () => {
+        events.push("schedule.started");
+        markScheduleStarted();
+        await scheduleReleased;
+        events.push("schedule.finished");
+        return "scheduled-id";
+      },
+    };
+    const reminderModule = loadReminderModule({
+      runEffects: true,
+      localDb: {
+        listTasks: () => [task("old-account-task", "next", null)],
+        subscribe: () => () => undefined,
+      },
+      taskReminderNotifications: {
+        clearScheduledTaskReminders: async () => events.push("clear"),
+        configureNotificationRuntime: async () => undefined,
+        ensureNotificationPermission: async () => true,
+        isNativeNotificationsAvailable: () => true,
+        loadNotifications: async () => notifications,
+      },
+    });
+    t.after(() => reminderModule.cleanupEffects());
 
-  reminderModule.useLocalTaskReminderScheduling(agents);
-  const syncing = reminderModule.syncLocalTaskReminders();
-  await scheduleStarted;
-  const clearing = reminderModule.clearLocalTaskRemindersForAccountChange();
+    reminderModule.useLocalTaskReminderScheduling(agents);
+    const syncing = reminderModule.syncLocalTaskReminders();
+    await scheduleStarted;
+    const clearing = reminderModule.clearLocalTaskRemindersForAccountChange();
 
-  assert.deepEqual(events, ["schedule.started"]);
-  releaseSchedule();
-  await Promise.all([syncing, clearing]);
-  reminderModule.cleanupEffects();
+    assert.deepEqual(events, ["schedule.started"]);
+    releaseSchedule();
+    await Promise.all([syncing, clearing]);
 
-  assert.deepEqual(events, ["schedule.started", "schedule.finished", "clear"]);
-});
+    assert.deepEqual(events, [
+      "schedule.started",
+      "schedule.finished",
+      "clear",
+    ]);
+  },
+);

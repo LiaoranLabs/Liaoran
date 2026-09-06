@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
+import type { PgBatchItem } from "../lib/pg-batch";
 import { LabelSchema, type Label } from "@liaoran/shared";
 import { orphanLinkedLabel } from "@liaoran/shared/util/label-kind";
 import * as schema from "../db/user/schema";
@@ -11,11 +11,9 @@ import {
   type UserDb as Db,
 } from "../lib/user-db";
 
-const sqliteNow = () => new Date().toISOString();
+const isoNow = () => new Date().toISOString();
 
 export type LabelKind = "label" | "context";
-
-const TASK_LABEL_QUERY_BATCH_SIZE = 50;
 
 const PALETTE = [
   "#ef4444",
@@ -61,49 +59,43 @@ export async function listLabelsForTasks(
   const result = new Map<string, Label[]>();
   if (taskIds.length === 0) return result;
 
-  const uniqueTaskIds = [...new Set(taskIds)];
-  for (
-    let start = 0;
-    start < uniqueTaskIds.length;
-    start += TASK_LABEL_QUERY_BATCH_SIZE
-  ) {
-    const batch = uniqueTaskIds.slice(
-      start,
-      start + TASK_LABEL_QUERY_BATCH_SIZE,
+  const rows = await db
+    .select({
+      taskId: schema.taskLabels.taskId,
+      labelName: schema.taskLabels.labelName,
+      label: {
+        kind: schema.labels.kind,
+        name: schema.labels.name,
+        color: schema.labels.color,
+        orderNum: schema.labels.orderNum,
+        deletedAt: schema.labels.deletedAt,
+        createdAt: schema.labels.createdAt,
+        updatedAt: schema.labels.updatedAt,
+      },
+    })
+    .from(schema.taskLabels)
+    .leftJoin(
+      schema.labels,
+      eq(schema.taskLabels.labelName, schema.labels.name),
+    )
+    .where(
+      sql`${schema.taskLabels.taskId} = ANY(${sql.param([...new Set(taskIds)])}::text[])`,
+    )
+    .orderBy(
+      sql`${schema.labels.orderNum} ASC NULLS FIRST`,
+      asc(schema.taskLabels.labelName),
     );
-    const rows = await db
-      .select({
-        taskId: schema.taskLabels.taskId,
-        labelName: schema.taskLabels.labelName,
-        label: {
-          kind: schema.labels.kind,
-          name: schema.labels.name,
-          color: schema.labels.color,
-          orderNum: schema.labels.orderNum,
-          deletedAt: schema.labels.deletedAt,
-          createdAt: schema.labels.createdAt,
-          updatedAt: schema.labels.updatedAt,
-        },
-      })
-      .from(schema.taskLabels)
-      .leftJoin(
-        schema.labels,
-        eq(schema.taskLabels.labelName, schema.labels.name),
-      )
-      .where(inArray(schema.taskLabels.taskId, batch))
-      .orderBy(asc(schema.labels.orderNum), asc(schema.taskLabels.labelName));
 
-    for (const row of rows as Array<{
-      taskId: string;
-      labelName: string;
-      label: LinkedLabelRow | null;
-    }>) {
-      const label = linkedLabelForWire(row.labelName, row.label, kind);
-      if (!label) continue;
-      const list = result.get(row.taskId) ?? [];
-      list.push(label);
-      result.set(row.taskId, list);
-    }
+  for (const row of rows as Array<{
+    taskId: string;
+    labelName: string;
+    label: LinkedLabelRow | null;
+  }>) {
+    const label = linkedLabelForWire(row.labelName, row.label, kind);
+    if (!label) continue;
+    const list = result.get(row.taskId) ?? [];
+    list.push(label);
+    result.set(row.taskId, list);
   }
   return result;
 }
@@ -139,7 +131,7 @@ function linkedLabelForWire(
   return label;
 }
 
-export async function writeTaskWithContextLabels<Q extends BatchItem<"sqlite">>(
+export async function writeTaskWithContextLabels<Q extends PgBatchItem>(
   db: Db,
   taskId: string,
   contexts: string[] | null | undefined,
@@ -188,7 +180,7 @@ export async function writeTaskWithContextLabels<Q extends BatchItem<"sqlite">>(
   ];
 
   if (names.length > 0) {
-    const now = sqliteNow();
+    const now = isoNow();
     entries.push(
       {
         entity: "labels",
@@ -202,7 +194,7 @@ export async function writeTaskWithContextLabels<Q extends BatchItem<"sqlite">>(
             })),
           )
           .onConflictDoUpdate({
-            target: schema.labels.name,
+            target: [schema.labels.tenantKey, schema.labels.name],
             set: {
               kind: "context",
               color: sql`coalesce(${schema.labels.color}, 'blue')`,

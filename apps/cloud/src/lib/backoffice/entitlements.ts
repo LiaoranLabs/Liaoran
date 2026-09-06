@@ -1,10 +1,11 @@
+import type { ControlDatabase } from "../control-db";
 import {
   type BackofficeEffectiveEntitlement,
   type BillingPlan,
   type BillingSubscriptionSummary,
 } from "@liaoran/shared";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../control-db";
 
 import * as control from "../../db/control/schema";
 import {
@@ -15,7 +16,7 @@ import {
 import { selectActivePaidSubscriptionSummaries } from "../billing/subscriptions";
 
 async function readActiveSubscriptions(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userId: string;
 }): Promise<BillingSubscriptionSummary[]> {
   const db = drizzle(input.controlDb, { schema: control });
@@ -26,7 +27,7 @@ async function readActiveSubscriptions(input: {
 }
 
 export async function resolveBackofficeEffectiveEntitlement(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   userId: string;
   now?: Date;

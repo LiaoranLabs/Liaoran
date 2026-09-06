@@ -48,7 +48,7 @@ async function setupUser(): Promise<FixtureBase & { db: UserDb }> {
   const agentId = crypto.randomUUID();
   const agentTaskId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,

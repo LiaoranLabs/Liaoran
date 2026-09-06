@@ -14,7 +14,7 @@ import {
 async function createUserDb() {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Push Token User",
@@ -29,16 +29,11 @@ function register(
   user: UserContext,
   params: Parameters<typeof registerDevicePushToken>[3],
 ) {
-  return registerDevicePushToken(
-    env.liaoran_control,
-    user.userId,
-    user.db,
-    params,
-  );
+  return registerDevicePushToken(env.HYPERDRIVE, user.userId, user.db, params);
 }
 
 function list(user: UserContext) {
-  return listActiveDevicePushTokens(env.liaoran_control, user.userId, user.db);
+  return listActiveDevicePushTokens(env.HYPERDRIVE, user.userId, user.db);
 }
 
 function claim(row: DevicePushTokenRow): DevicePushTokenClaim {
@@ -50,7 +45,7 @@ function claim(row: DevicePushTokenRow): DevicePushTokenClaim {
 
 function revoke(user: UserContext, registration: DevicePushTokenRow) {
   return revokeDevicePushToken(
-    env.liaoran_control,
+    env.HYPERDRIVE,
     user.userId,
     user.db,
     claim(registration),

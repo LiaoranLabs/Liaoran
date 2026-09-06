@@ -101,11 +101,7 @@ export class LiaoranSubAgent extends Think<Env> {
         return [userDb, serverConfiguredModel(this.env), row] as const;
       }),
       getAgentByName(this.env.UserWorkspace, meta.userId),
-      resolvePlanFeaturesOrNull(
-        this.env.liaoran_control,
-        this.env,
-        meta.userId,
-      ),
+      resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
     ]);
     this.turnPlanFeatures = planFeatures;
     this.subDb = db;
@@ -127,7 +123,7 @@ export class LiaoranSubAgent extends Think<Env> {
     const deps: ToolDeps = {
       db,
       billingEnv: this.env,
-      controlDb: this.env.liaoran_control,
+      controlDb: this.env.HYPERDRIVE,
       workspace: this.workspace,
       userId: meta.userId,
       userName: null,

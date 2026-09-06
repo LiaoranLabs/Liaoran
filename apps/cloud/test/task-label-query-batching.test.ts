@@ -4,7 +4,7 @@ import { createTask, listTasks } from "../src/services/task";
 import { provisionTestUser } from "./user-fixture";
 
 describe("task label query batching", () => {
-  it("lists labels when the task count exceeds the D1 bind parameter limit", async () => {
+  it("lists labels for more than 100 tasks on PostgreSQL", async () => {
     const { db } = await provisionTestUser();
 
     for (let index = 0; index < 101; index += 1) {

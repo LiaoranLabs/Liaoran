@@ -84,12 +84,6 @@ function loadClient({
       if (request === "@liaoran/shared/http") {
         return { createHttpClient: createTestHttpClient };
       }
-      if (request === "@liaoran/shared/locales") {
-        return {
-          getPreferredLocale: () => "en",
-          isLocale: (locale) => locale === "en",
-        };
-      }
       if (request === "../auth/access-token") {
         return { refreshAccessToken };
       }
@@ -99,8 +93,8 @@ function loadClient({
       if (request === "../lib/env") {
         return { CLOUD_URL: "https://liaoran.test" };
       }
-      if (request === "../lib/secure-storage") {
-        return { getItemAsync: async () => "en" };
+      if (request === "../lib/locale-preference") {
+        return { getStoredLocalePreference: async () => "en" };
       }
       if (request === "./request-gate") return gate;
       return require(request);

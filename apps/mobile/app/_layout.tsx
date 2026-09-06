@@ -200,7 +200,7 @@ function ProtectedRuntimeMount() {
 
 const styles = StyleSheet.create({
   authRouteOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 1,
   },
 });

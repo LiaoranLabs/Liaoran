@@ -1,7 +1,9 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
-import { describe, expect, it } from "vitest";
+import { drizzle } from "../src/lib/control-db";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PostgresStore } from "../src/lib/postgres";
+import type { ControlDatabase } from "../src/lib/control-db";
 
 import * as control from "../src/db/control/schema";
 import { signAccessToken } from "../src/lib/access-token";
@@ -69,7 +71,7 @@ const BILLING_ENV = {
 async function provision(email: string) {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email,
     name: email.split("@")[0],
@@ -77,24 +79,24 @@ async function provision(email: string) {
   return { userId };
 }
 
-function countingD1(controlDb: D1Database): {
-  controlDb: D1Database;
+afterEach(() => vi.restoreAllMocks());
+
+function countingPostgres(controlDb: ControlDatabase): {
+  controlDb: ControlDatabase;
   queries: string[];
 } {
   const queries: string[] = [];
-  const proxy = new Proxy(controlDb, {
-    get(target, prop, receiver) {
-      if (prop === "prepare") {
-        return (query: string) => {
-          queries.push(query);
-          return target.prepare(query);
-        };
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  }) as D1Database;
-  return { controlDb: proxy, queries };
+  const trace = PostgresStore.prototype.trace;
+  vi.spyOn(PostgresStore.prototype, "trace").mockImplementation(function (
+    this: PostgresStore,
+    sql,
+    params,
+    execute,
+  ) {
+    queries.push(sql);
+    return trace.call(this, sql, params, execute);
+  });
+  return { controlDb, queries };
 }
 
 describe("backoffice admin guard", () => {
@@ -133,7 +135,7 @@ describe("backoffice user list", () => {
   it("rejects malformed cursors with a 422 error", async () => {
     await expect(
       listBackofficeUsers({
-        controlDb: env.liaoran_control,
+        controlDb: env.HYPERDRIVE,
         env: BILLING_ENV,
         query: {
           cursor: "not-base64!",
@@ -147,7 +149,7 @@ describe("backoffice user list", () => {
   it("rejects legacy numeric cursors outside the Date range", async () => {
     await expect(
       listBackofficeUsers({
-        controlDb: env.liaoran_control,
+        controlDb: env.HYPERDRIVE,
         env: BILLING_ENV,
         query: {
           cursor: btoa("999999999999999999999999"),
@@ -159,7 +161,7 @@ describe("backoffice user list", () => {
   });
 
   it("applies created date bounds before returning users", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const beforeId = crypto.randomUUID();
     const insideId = crypto.randomUUID();
     const afterId = crypto.randomUUID();
@@ -194,7 +196,7 @@ describe("backoffice user list", () => {
     ]);
 
     const response = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       query: {
         createdFrom: "2026-06-01T00:00:00Z",
@@ -211,7 +213,7 @@ describe("backoffice user list", () => {
   });
 
   it("searches users by email, name, and id", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const prefix = crypto.randomUUID();
     const nameMatchId = `name-${crypto.randomUUID()}`;
     const idMatchId = `id-${crypto.randomUUID()}`;
@@ -238,7 +240,7 @@ describe("backoffice user list", () => {
     ]);
 
     const nameResponse = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       query: {
         search: `Support ${prefix}`,
@@ -248,7 +250,7 @@ describe("backoffice user list", () => {
     });
 
     const idResponse = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       query: {
         search: idMatchId.slice(0, 16),
@@ -264,7 +266,7 @@ describe("backoffice user list", () => {
   });
 
   it("does not expose a derived last login time", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const prefix = crypto.randomUUID();
     const userId = `updated-${crypto.randomUUID()}`;
     const createdAt = new Date("2026-06-20T00:00:00Z");
@@ -279,7 +281,7 @@ describe("backoffice user list", () => {
     });
 
     const response = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       query: {
         search: prefix,
@@ -292,7 +294,7 @@ describe("backoffice user list", () => {
     expect(item?.user).not.toHaveProperty("lastLoginAt");
 
     const detail = await getBackofficeUserDetail({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       userId,
       now: new Date("2026-06-24T00:00:00Z"),
@@ -302,7 +304,7 @@ describe("backoffice user list", () => {
   });
 
   it("batches billing and usage reads for a listed page of users", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const prefix = crypto.randomUUID();
     const now = new Date("2026-06-26T00:00:00Z");
     const periodStart = new Date("2026-06-01T00:00:00Z");
@@ -371,7 +373,7 @@ describe("backoffice user list", () => {
       })),
     );
 
-    const counted = countingD1(env.liaoran_control);
+    const counted = countingPostgres(env.HYPERDRIVE);
     const response = await listBackofficeUsers({
       controlDb: counted.controlDb,
       env: BILLING_ENV,
@@ -399,7 +401,7 @@ describe("backoffice user list", () => {
   });
 
   it("uses updated timestamp as the last access ordering field", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const prefix = crypto.randomUUID();
     const newerId = `newer-updated-${crypto.randomUUID()}`;
     const olderId = `older-updated-${crypto.randomUUID()}`;
@@ -426,7 +428,7 @@ describe("backoffice user list", () => {
     ]);
 
     const firstPage = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       query: {
         search: prefix,
@@ -454,7 +456,7 @@ describe("backoffice user list", () => {
     const now = new Date("2026-06-28T00:00:00Z");
 
     const response = await setBackofficeUserPlanOverride({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       userId,
       plan: "max",
@@ -476,7 +478,7 @@ describe("backoffice user list", () => {
     const now = new Date("2026-06-28T00:00:00Z");
 
     await setBackofficeUserPlanOverride({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       userId,
       plan: "max",
@@ -485,7 +487,7 @@ describe("backoffice user list", () => {
 
     // A lower-plan subscription event lands afterwards (e.g. a renewal).
     await upsertBillingSubscription({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       provider: "stripe",
       userId,
       providerCustomerId: "cus_grant",
@@ -499,13 +501,13 @@ describe("backoffice user list", () => {
       now,
     });
     await recomputeUserEntitlementFromBillingSubscriptions({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       userId,
       now,
     });
 
     const entitlement = await resolveUserEntitlement(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       userId,
       now,
     );
@@ -514,7 +516,7 @@ describe("backoffice user list", () => {
 
     // The stored plan column stays subscription-derived; the grant is
     // applied at read time.
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const row = await db.query.userEntitlements.findFirst({
       where: eq(control.userEntitlements.userId, userId),
     });
@@ -528,7 +530,7 @@ describe("backoffice user list", () => {
     const now = new Date("2026-06-28T00:00:00Z");
 
     await upsertBillingSubscription({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       provider: "stripe",
       userId,
       providerCustomerId: "cus_paid",
@@ -542,13 +544,13 @@ describe("backoffice user list", () => {
       now,
     });
     await recomputeUserEntitlementFromBillingSubscriptions({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       userId,
       now,
     });
 
     const response = await setBackofficeUserPlanOverride({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       userId,
       plan: "free",
@@ -565,14 +567,14 @@ describe("backoffice user list", () => {
       `keep-quota-${crypto.randomUUID()}@test.local`,
     );
     const now = new Date("2026-06-28T00:00:00Z");
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     await db
       .update(control.userEntitlements)
       .set({ overrideJson: JSON.stringify({ aiCredits: 42 }) })
       .where(eq(control.userEntitlements.userId, userId));
 
     const response = await setBackofficeUserPlanOverride({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       userId,
       plan: "max",
@@ -585,7 +587,7 @@ describe("backoffice user list", () => {
 
     // Clearing the grant must also leave the quota keys untouched.
     const cleared = await setBackofficeUserPlanOverride({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       userId,
       plan: "free",
@@ -601,7 +603,7 @@ describe("backoffice user list", () => {
   });
 
   it("uses a stable cursor when users share the same created timestamp", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const prefix = crypto.randomUUID();
     const newestId = `c-${crypto.randomUUID()}`;
     const middleId = `b-${crypto.randomUUID()}`;
@@ -638,7 +640,7 @@ describe("backoffice user list", () => {
     ]);
 
     const firstPage = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       query: {
         search: prefix,
@@ -651,7 +653,7 @@ describe("backoffice user list", () => {
     expect(firstPage.nextCursor).not.toBeNull();
 
     const secondPage = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       env: BILLING_ENV,
       query: {
         search: prefix,

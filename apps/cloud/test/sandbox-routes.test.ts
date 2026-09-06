@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
 
 import { app } from "../src/worker";
@@ -22,7 +22,7 @@ async function fixture(opts: {
   withProject?: boolean;
 }) {
   const { userId, db } = await provisionTestUser("Sandbox Route");
-  const controlDb = drizzle(env.liaoran_control, { schema: control });
+  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
   const now = new Date();
   await controlDb
     .insert(control.userEntitlements)

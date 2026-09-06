@@ -7,7 +7,7 @@ import {
   type UserDb as Db,
 } from "../lib/user-db";
 
-const sqliteNow = () => new Date().toISOString();
+const isoNow = () => new Date().toISOString();
 
 const toIntFlag = (v: boolean | null | undefined): number | null => {
   if (v === undefined) return null;
@@ -43,7 +43,7 @@ export async function createSection(db: Db, params: CreateSectionParams) {
 export async function archiveSection(
   db: Db,
   id: string,
-  archivedAt = sqliteNow(),
+  archivedAt = isoNow(),
 ) {
   const [, sectionRows] = await runEntitySyncTransaction(db, [
     {
@@ -70,7 +70,7 @@ export async function archiveSection(
 export async function unarchiveSection(
   db: Db,
   id: string,
-  updatedAt = sqliteNow(),
+  updatedAt = isoNow(),
 ) {
   const [row] = await runEntityWrite(db, {
     entity: "sections",

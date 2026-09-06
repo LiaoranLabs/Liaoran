@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "../lib/control-db";
 import type { PushPlatform } from "@liaoran/shared";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import * as schema from "../db/user/schema";
@@ -13,7 +14,7 @@ import {
 const MAX_ACTIVE_TOKENS_PER_USER = 20;
 let lastTimestampMs = 0;
 
-function sqliteNow(): string {
+function isoNow(): string {
   const now = Math.max(Date.now(), lastTimestampMs + 1);
   lastTimestampMs = now;
   return new Date(now).toISOString();
@@ -46,7 +47,7 @@ export interface DevicePushTokenClaim {
 }
 
 export async function registerDevicePushToken(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   db: Db,
   params: RegisterDevicePushTokenParams,
@@ -57,7 +58,7 @@ export async function registerDevicePushToken(
     currentToken: params.token,
   });
 
-  const now = sqliteNow();
+  const now = isoNow();
   const [row] = await db
     .insert(schema.devicePushTokens)
     .values({
@@ -71,7 +72,10 @@ export async function registerDevicePushToken(
       updatedAt: now,
     })
     .onConflictDoUpdate({
-      target: schema.devicePushTokens.token,
+      target: [
+        schema.devicePushTokens.tenantKey,
+        schema.devicePushTokens.token,
+      ],
       set: {
         platform: params.platform,
         deviceId: params.deviceId,
@@ -106,7 +110,7 @@ export function redactPushToken(token: string): string {
 }
 
 export async function auditDevicePushTokens(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   db: Db,
 ): Promise<DevicePushTokenAudit> {
@@ -115,7 +119,7 @@ export async function auditDevicePushTokens(
 }
 
 export async function listActiveDevicePushTokens(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   db: Db,
 ): Promise<DevicePushTokenRow[]> {
@@ -141,7 +145,7 @@ async function listCachedActiveDevicePushTokens(
 }
 
 export async function revokeDevicePushToken(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   db: Db,
   claim: DevicePushTokenClaim,
@@ -160,7 +164,7 @@ async function revokeCachedDevicePushToken(
   db: Db,
   claim: Pick<DevicePushTokenRow, "token" | "deviceId" | "claimId">,
 ): Promise<void> {
-  const now = sqliteNow();
+  const now = isoNow();
   await db
     .update(schema.devicePushTokens)
     .set({ revokedAt: now, updatedAt: now })
@@ -192,7 +196,7 @@ function pushTokenRejectReason(
 }
 
 async function filterOwnedDevicePushTokens(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   rows: readonly DevicePushTokenRow[],
 ): Promise<DevicePushTokenAudit> {
@@ -222,7 +226,7 @@ async function filterOwnedDevicePushTokens(
 }
 
 async function pruneInactiveDevicePushTokens(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userId: string,
   db: Db,
 ): Promise<void> {

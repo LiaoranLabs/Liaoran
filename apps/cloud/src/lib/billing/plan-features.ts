@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "../control-db";
 import type { BillingPlan } from "@liaoran/shared";
 import { and, count, eq, isNull } from "drizzle-orm";
 
@@ -41,7 +42,7 @@ export function getPlanFeatures(
 }
 
 export async function resolvePlanFeaturesOrNull(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,
   userId: string,
 ): Promise<BillingPlanFeatures | null> {
@@ -72,7 +73,7 @@ export function assertPlanFeature(
 
 export interface PlanFeatureGuardInput {
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userId: string;
   db: UserDb;
   now?: Date;

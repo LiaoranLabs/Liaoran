@@ -1,3 +1,4 @@
+import { userStore } from "./postgres-helpers";
 import { env, runInDurableObject } from "cloudflare:test";
 import {
   EntityPullResponseSchema,
@@ -11,20 +12,20 @@ function firstColumn(rows: unknown[][]): unknown[] {
 }
 
 describe("UserData init", () => {
-  it("creates the final schema and an empty canonical sync store", async () => {
+  it("initializes tenant metadata and an empty canonical sync store", async () => {
     const userId = crypto.randomUUID();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
 
     await stub.query("SELECT 1");
 
     expect(
-      (await stub.query("SELECT id FROM _migrations ORDER BY id")).rows,
-    ).toEqual([["0000_init"], ["0001_workspace_file_shares"]]);
+      (await stub.query("SELECT to_regclass('public._migrations')")).rows,
+    ).toEqual([[null]]);
 
     const tables = firstColumn(
       (
         await stub.query(
-          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+          "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
         )
       ).rows,
     );
@@ -42,11 +43,12 @@ describe("UserData init", () => {
       firstColumn(
         (
           await stub.query(
-            "SELECT name FROM pragma_table_info('workspace_file_shares') ORDER BY cid",
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'workspace_file_shares' ORDER BY ordinal_position",
           )
         ).rows,
       ),
     ).toEqual([
+      "tenant_key",
       "id",
       "owner_user_id",
       "path",
@@ -57,7 +59,7 @@ describe("UserData init", () => {
     const taskColumns = firstColumn(
       (
         await stub.query(
-          "SELECT name FROM pragma_table_info('tasks') ORDER BY cid",
+          "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'tasks' ORDER BY ordinal_position",
         )
       ).rows,
     );
@@ -80,7 +82,7 @@ describe("UserData init", () => {
     const agentTaskColumns = firstColumn(
       (
         await stub.query(
-          "SELECT name FROM pragma_table_info('agent_tasks') ORDER BY cid",
+          "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'agent_tasks' ORDER BY ordinal_position",
         )
       ).rows,
     );
@@ -90,7 +92,7 @@ describe("UserData init", () => {
     const tokenColumns = firstColumn(
       (
         await stub.query(
-          "SELECT name FROM pragma_table_info('device_push_tokens') ORDER BY cid",
+          "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'device_push_tokens' ORDER BY ordinal_position",
         )
       ).rows,
     );
@@ -99,7 +101,7 @@ describe("UserData init", () => {
     const agentColumns = firstColumn(
       (
         await stub.query(
-          "SELECT name FROM pragma_table_info('agents') ORDER BY cid",
+          "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'agents' ORDER BY ordinal_position",
         )
       ).rows,
     );
@@ -153,107 +155,48 @@ describe("UserData init", () => {
     ).toEqual([[JSON.stringify({ status: "complete" })]]);
   });
 
-  it("applies the complete workspace share schema in migration 0001", async () => {
-    const userId = crypto.randomUUID();
-    const stub = env.UserData.get(env.UserData.idFromName(userId));
-
-    await runInDurableObject(stub, async (_instance, state) => {
-      const sql = state.storage.sql;
-      sql.exec(`
-        CREATE TABLE _migrations (
-          id TEXT PRIMARY KEY,
-          applied_at INTEGER NOT NULL
-        );
-        CREATE TABLE sync_meta (
-          key TEXT PRIMARY KEY,
-          value TEXT NOT NULL
-        );
-      `);
-      sql.exec(
-        "INSERT INTO _migrations (id, applied_at) VALUES (?, ?)",
-        "0000_init",
-        Date.now(),
-      );
-
-      ensureUserSqlInitialized(sql);
-      ensureUserSqlInitialized(sql);
-
-      expect([
-        ...sql.exec<{ id: string }>(
-          "SELECT id FROM _migrations WHERE id = ?",
-          "0001_workspace_file_shares",
-        ),
-      ]).toHaveLength(1);
-      const shareIndex = [
-        ...sql.exec<{ name: string; sql: string }>(
-          `SELECT name, sql FROM sqlite_master
-           WHERE type = 'index'
-             AND tbl_name = 'workspace_file_shares'
-             AND sql IS NOT NULL
-           ORDER BY name`,
-        ),
-      ];
-      expect(shareIndex.map((index) => index.name)).toEqual([
-        "workspace_file_shares_owner_path_idx",
-      ]);
-      expect(shareIndex[0]?.sql).not.toMatch(/\bWHERE\b/i);
-      const insertShare = (id: string) =>
-        sql.exec(
-          `INSERT INTO workspace_file_shares
-            (id, owner_user_id, path, secret_verifier, created_at)
-           VALUES (?, ?, ?, ?, ?)`,
-          id,
-          userId,
-          "/duplicate.txt",
-          "signed-token-verifier",
-          new Date().toISOString(),
-        );
-      expect(
-        [
-          ...sql.exec<{ name: string }>(
-            "SELECT name FROM pragma_table_info('workspace_file_shares') ORDER BY cid",
-          ),
-        ].map((column) => column.name),
-      ).toEqual([
-        "id",
-        "owner_user_id",
-        "path",
-        "secret_verifier",
-        "created_at",
-      ]);
-      insertShare(crypto.randomUUID());
-      expect(() => insertShare(crypto.randomUUID())).toThrow(/UNIQUE/i);
-    });
+  it("initializes metadata idempotently without recreating a tenant's generation", async () => {
+    const stub = env.UserData.get(env.UserData.newUniqueId());
+    const store = userStore(stub);
+    await ensureUserSqlInitialized(store);
+    const before = await store.sql.raw(
+      "SELECT key, value FROM sync_meta ORDER BY key",
+    );
+    await ensureUserSqlInitialized(store);
+    expect(
+      await store.sql.raw("SELECT key, value FROM sync_meta ORDER BY key"),
+    ).toEqual(before);
   });
 
-  it("rejects an existing pre-init schema instead of upgrading it", async () => {
-    const userId = crypto.randomUUID();
-    const stub = env.UserData.get(env.UserData.idFromName(userId));
+  it("enforces one share per owner/path within each tenant", async () => {
+    const first = userStore(env.UserData.get(env.UserData.newUniqueId()));
+    const second = userStore(env.UserData.get(env.UserData.newUniqueId()));
+    const insert = (store: typeof first) =>
+      store.sql.exec(
+        "INSERT INTO workspace_file_shares (id, owner_user_id, path, secret_verifier, created_at) VALUES ($1, $2, $3, $4, $5)",
+        crypto.randomUUID(),
+        "owner",
+        "/duplicate.txt",
+        "verifier",
+        new Date().toISOString(),
+      );
+    await insert(first);
+    await expect(insert(first)).rejects.toMatchObject({ code: "23505" });
+    await expect(insert(second)).resolves.toMatchObject({ rowsWritten: 1 });
+  });
 
-    await runInDurableObject(stub, async (instance, state) => {
-      state.storage.sql.exec(`
-        CREATE TABLE _migrations (
-          id TEXT PRIMARY KEY,
-          applied_at INTEGER NOT NULL
-        )
-      `);
-      state.storage.sql.exec(
-        "INSERT INTO _migrations (id, applied_at) VALUES (?, ?)",
-        "legacy",
-        Date.now(),
-      );
-
-      expect(() => ensureUserSqlInitialized(state.storage.sql)).toThrow(
-        "UserData schema predates init.sql; wipe and reprovision this Durable Object",
-      );
-      await expect(instance.alarm()).rejects.toThrow(
-        "UserData schema predates init.sql; wipe and reprovision this Durable Object",
-      );
-      expect([
-        ...state.storage.sql.exec(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tasks'",
+  it("does not create business tables in DO SQLite", async () => {
+    const stub = env.UserData.get(env.UserData.newUniqueId());
+    await stub.query("SELECT 1");
+    await runInDurableObject(stub, async (_instance, state) => {
+      const names = [
+        ...state.storage.sql.exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
         ),
-      ]).toHaveLength(0);
+      ].map((row) => row.name);
+      expect(names).not.toContain("tasks");
+      expect(names).not.toContain("workspace_file_shares");
+      expect(names).not.toContain("_migrations");
     });
   });
 });

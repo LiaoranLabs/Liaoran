@@ -16,7 +16,7 @@ mobileRouter.post(
     withAuthedUserDb(c, async (user, db) => {
       const input = c.req.valid("json");
       const row = await registerDevicePushToken(
-        c.env.liaoran_control,
+        c.env.HYPERDRIVE,
         user.id,
         db,
         input,
@@ -39,7 +39,7 @@ mobileRouter.delete(
   (c) =>
     withAuthedUserDb(c, async (user, db) => {
       const input = c.req.valid("json");
-      await revokeDevicePushToken(c.env.liaoran_control, user.id, db, {
+      await revokeDevicePushToken(c.env.HYPERDRIVE, user.id, db, {
         token: decodeURIComponent(c.req.param("token")),
         deviceId: input.deviceId,
         claimId: input.claimId,

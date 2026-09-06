@@ -15,7 +15,7 @@ export interface TestUser {
 export async function provisionTestUser(name = "Test User"): Promise<TestUser> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name,

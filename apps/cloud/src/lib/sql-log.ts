@@ -18,19 +18,37 @@ type SqlTraceBase = SqlTraceDatabase & {
   params?: readonly unknown[];
 };
 
-type D1StatementMeta = {
-  statement: D1PreparedStatement;
-  sql: string;
-  paramCount?: number;
-};
-
-type D1TraceEnv = {
-  liaoran_control?: D1Database;
-};
-
 const SQL_LOG_FLAG_VALUES = new Set(["1", "true", "on", "yes"]);
-const statementMeta = new WeakMap<object, D1StatementMeta>();
-const instrumentedEnvs = new WeakSet<object>();
+const tracedBindings = new WeakSet<object>();
+
+export function instrumentControlDbForSqlLog(env: {
+  HYPERDRIVE?: object;
+}): void {
+  if (env.HYPERDRIVE && isSqlLogEnabled(env))
+    tracedBindings.add(env.HYPERDRIVE);
+}
+
+export function tracePostgresQuery<T>(
+  binding: object,
+  tenantKey: string | undefined,
+  sql: string,
+  params: readonly unknown[],
+  execute: () => Promise<T>,
+): Promise<T> {
+  if (!tracedBindings.has(binding)) return execute();
+  return recordSqlExecution(
+    {
+      db: tenantKey ? "user-db" : "control-db",
+      binding: "HYPERDRIVE",
+      userId: tenantKey,
+      redactParams: true,
+    },
+    sql,
+    "query",
+    params,
+    execute,
+  );
+}
 
 export function isSqlLogEnabled(env: unknown): boolean {
   const value = readEnvString(env, "SQL_LOG");
@@ -139,61 +157,6 @@ export function hashSql(sql: string): string {
   return fnv1a32(sql).toString(16).padStart(8, "0");
 }
 
-export function instrumentControlDbForSqlLog(env: D1TraceEnv): void {
-  if (!isSqlLogEnabled(env)) return;
-  if (!isObject(env) || instrumentedEnvs.has(env)) return;
-  instrumentedEnvs.add(env);
-  const control = env.liaoran_control;
-  if (!control) return;
-  try {
-    env.liaoran_control = instrumentD1Database(control, {
-      db: "console-db",
-      binding: "liaoran_control",
-      databaseName: "liaoran-control",
-      redactParams: true,
-    });
-  } catch (error) {
-    log.warn("sql", "control-db instrumentation failed", {
-      error: errorMessage(error),
-    });
-  }
-}
-
-function instrumentD1Database(
-  database: D1Database,
-  databaseInfo: SqlTraceDatabase,
-): D1Database {
-  return new Proxy(database, {
-    get(target, prop, receiver) {
-      if (prop === "prepare") {
-        return (sql: string) =>
-          instrumentStatement(target.prepare(sql), databaseInfo, sql);
-      }
-      if (prop === "batch") {
-        return (statements: D1PreparedStatement[]) =>
-          tracedBatch(target, databaseInfo, statements);
-      }
-      if (prop === "exec") {
-        return (sql: string) =>
-          recordSqlExecution(databaseInfo, sql, "exec", undefined, () =>
-            target.exec(sql),
-          );
-      }
-      if (prop === "withSession") {
-        return (
-          constraintOrBookmark?: D1SessionBookmark | D1SessionConstraint,
-        ) =>
-          instrumentD1Session(
-            target.withSession(constraintOrBookmark),
-            databaseInfo,
-          );
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  }) as D1Database;
-}
-
 export function instrumentUserDataManager<
   T extends {
     query: (
@@ -209,7 +172,12 @@ export function instrumentUserDataManager<
       if (prop === "query") {
         return async (userId: string, sql: string, params: unknown[] = []) =>
           recordSqlExecution(
-            { db: "user-db", userId, source: "user-data-manager" },
+            {
+              db: "user-db",
+              userId,
+              source: "user-data-manager",
+              redactParams: true,
+            },
             sql,
             "query",
             params,
@@ -238,102 +206,6 @@ export function traceSqlStorageExecution<T>(
     return result;
   } catch (error) {
     emitSqlTrace(base, startedAt, { ok: false, error });
-    throw error;
-  }
-}
-
-function instrumentD1Session(
-  session: D1DatabaseSession,
-  databaseInfo: SqlTraceDatabase,
-): D1DatabaseSession {
-  return new Proxy(session, {
-    get(target, prop, receiver) {
-      if (prop === "prepare") {
-        return (sql: string) =>
-          instrumentStatement(target.prepare(sql), databaseInfo, sql);
-      }
-      if (prop === "batch") {
-        return (statements: D1PreparedStatement[]) =>
-          tracedBatch(target, databaseInfo, statements);
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  }) as D1DatabaseSession;
-}
-
-function instrumentStatement(
-  statement: D1PreparedStatement,
-  databaseInfo: SqlTraceDatabase,
-  sql: string,
-  paramCount?: number,
-): D1PreparedStatement {
-  const proxy = new Proxy(statement, {
-    get(target, prop, receiver) {
-      if (prop === "bind") {
-        return (...values: unknown[]) =>
-          instrumentStatement(
-            target.bind(...values),
-            databaseInfo,
-            sql,
-            values.length,
-          );
-      }
-      if (
-        prop === "run" ||
-        prop === "all" ||
-        prop === "raw" ||
-        prop === "first"
-      ) {
-        return (...args: unknown[]) =>
-          recordSqlExecution(databaseInfo, sql, String(prop), paramCount, () =>
-            (
-              target[
-                prop as keyof Pick<
-                  D1PreparedStatement,
-                  "run" | "all" | "raw" | "first"
-                >
-              ] as (...methodArgs: unknown[]) => Promise<unknown>
-            ).apply(target, args),
-          );
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  }) as D1PreparedStatement;
-  const meta = { statement, sql, paramCount };
-  statementMeta.set(statement, meta);
-  statementMeta.set(proxy, meta);
-  return proxy;
-}
-
-async function tracedBatch(
-  target: Pick<D1Database, "batch"> | Pick<D1DatabaseSession, "batch">,
-  databaseInfo: SqlTraceDatabase,
-  statements: D1PreparedStatement[],
-): Promise<D1Result[]> {
-  const metas = statements.map((statement) => unwrapStatement(statement));
-  const rawStatements = metas.map((meta) => meta.statement);
-  const startedAt = Date.now();
-  const baseFor = (meta: D1StatementMeta): SqlTraceBase => ({
-    ...databaseInfo,
-    sql: meta.sql,
-    method: "batch",
-    paramCount: meta.paramCount,
-  });
-  try {
-    const result = await target.batch(rawStatements);
-    metas.forEach((meta, index) => {
-      emitSqlTrace(baseFor(meta), startedAt, {
-        ok: true,
-        result: result[index],
-      });
-    });
-    return result;
-  } catch (error) {
-    for (const meta of metas) {
-      emitSqlTrace(baseFor(meta), startedAt, { ok: false, error });
-    }
     throw error;
   }
 }
@@ -386,17 +258,6 @@ function emitSqlTrace(
   } else {
     log.warn("sql", "query error", fields);
   }
-}
-
-function unwrapStatement(statement: D1PreparedStatement): D1StatementMeta {
-  if (isObject(statement)) {
-    const meta = statementMeta.get(statement);
-    if (meta) return meta;
-  }
-  return {
-    statement,
-    sql: "<unknown prepared statement>",
-  };
 }
 
 function rowCountFromResult(result: unknown): number | undefined {

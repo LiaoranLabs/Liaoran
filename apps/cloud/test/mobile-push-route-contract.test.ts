@@ -22,7 +22,7 @@ describe("mobile push routes", () => {
     expect(mobileSource).toContain("withAuthedUserDb");
     expect(mobileSource).toContain("registerDevicePushToken");
     expect(mobileSource).toContain("revokeDevicePushToken");
-    expect(mobileSource).toContain("c.env.liaoran_control");
+    expect(mobileSource).toContain("c.env.HYPERDRIVE");
     expect(mobileSource).toContain("user.id");
     expect(mobileSource).toContain("claimId: row.claimId");
     expect(mobileSource).toContain("claimId: input.claimId");

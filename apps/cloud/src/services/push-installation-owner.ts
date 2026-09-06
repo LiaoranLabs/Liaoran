@@ -1,5 +1,6 @@
+import type { ControlDatabase } from "../lib/control-db";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../lib/control-db";
 import * as control from "../db/control/schema";
 
 export interface PushInstallationOwnerRow {
@@ -19,7 +20,7 @@ export interface ClaimPushInstallationParams {
 }
 
 export async function claimPushInstallation(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   params: ClaimPushInstallationParams,
 ): Promise<PushInstallationOwnerRow> {
   const db = drizzle(controlDb, { schema: control });
@@ -65,7 +66,7 @@ export async function claimPushInstallation(
 }
 
 export async function listPushInstallationOwners(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   deviceIds: readonly string[],
 ): Promise<PushInstallationOwnerRow[]> {
   const uniqueIds = [...new Set(deviceIds)];
@@ -78,7 +79,7 @@ export async function listPushInstallationOwners(
 }
 
 export async function revokeOwnedPushInstallation(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   ownerUserId: string,
   claim: Pick<
     PushInstallationOwnerRow,

@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "../lib/control-db";
 import type { NotificationRow } from "./notification";
 import {
   listActiveDevicePushTokens,
@@ -45,7 +46,7 @@ function pushBody(description: string | null | undefined): string | null {
 }
 
 export interface SendTaskReminderPushOptions {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userId: string;
   fetch?: typeof fetch;
   logger?: StructuredLogger;
@@ -230,7 +231,7 @@ export async function sendTaskReminderPushNotifications(
 }
 
 export interface CheckTaskReminderPushReceiptsOptions {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userId: string;
   fetch?: typeof fetch;
   logger?: StructuredLogger;

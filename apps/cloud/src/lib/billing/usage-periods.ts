@@ -30,7 +30,7 @@ export interface AiUsagePeriodDelta {
 type UsagePeriodRow = typeof schema.usagePeriods.$inferSelect;
 
 export interface SyncCurrentUsageSnapshotToControlInput {
-  env: Pick<Env, "liaoran_control">;
+  env: Pick<Env, "HYPERDRIVE">;
   db: UserDb;
   entitlement: ResolvedUserEntitlement;
   workspaceBytes?: number;
@@ -258,7 +258,11 @@ export async function refreshWorkspaceUsageSnapshot(
       updatedAt: timestamp,
     })
     .onConflictDoUpdate({
-      target: [schema.usagePeriods.periodStart, schema.usagePeriods.periodEnd],
+      target: [
+        schema.usagePeriods.tenantKey,
+        schema.usagePeriods.periodStart,
+        schema.usagePeriods.periodEnd,
+      ],
       set: {
         workspaceBytesSnapshot: bytes,
         workspaceSnapshotAt: timestamp,
@@ -282,7 +286,7 @@ export async function syncCurrentUsageSnapshotToControl(
   }
 
   const result = await syncControlUsageSnapshot({
-    controlDb: input.env.liaoran_control,
+    controlDb: input.env.HYPERDRIVE,
     entitlement: input.entitlement,
     usage,
     workspaceBytes: input.workspaceBytes ?? usage.workspaceBytesSnapshot,
@@ -309,14 +313,14 @@ export async function syncCurrentUsageSnapshotToControlBestEffort(
 }
 
 export async function refreshWorkspaceUsageSnapshotForUser(input: {
-  env: Pick<Env, "liaoran_control"> & UserDataManagerEnv;
+  env: Pick<Env, "HYPERDRIVE"> & UserDataManagerEnv;
   userId: string;
   workspace: { getWorkspaceInfo(): Promise<{ totalBytes: number }> };
   now?: Date;
 }): Promise<void> {
   const now = input.now ?? new Date();
   const [entitlement, db, info] = await Promise.all([
-    resolveUserEntitlement(input.env.liaoran_control, input.userId, now),
+    resolveUserEntitlement(input.env.HYPERDRIVE, input.userId, now),
     getUserDb(input.userId, getUserDataManager(input.env)),
     input.workspace.getWorkspaceInfo(),
   ]);

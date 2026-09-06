@@ -1,6 +1,7 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:test";
+import { userStore } from "./postgres-helpers";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
 import * as control from "../src/db/control/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
@@ -10,7 +11,7 @@ import { provisionUser } from "../src/lib/provision";
 async function provisionUserId(): Promise<string> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `DO ${userId.slice(0, 8)}`,
@@ -23,16 +24,9 @@ describe("user DO debug tool", () => {
     const userId = await provisionUserId();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
 
-    // Seed a deterministic schema directly so the assertion holds
-    // regardless of the UserData initializer state.
-    await runInDurableObject(stub, async (_instance, state) => {
-      state.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS debug_probe (id TEXT PRIMARY KEY)",
-      );
-      state.storage.sql.exec(
-        "INSERT INTO debug_probe (id) VALUES ('a'), ('b')",
-      );
-    });
+    await userStore(stub).sql.exec(
+      "INSERT INTO projects (id, name) VALUES ('a', 'A'), ('b', 'B')",
+    );
 
     const res = await stub.fetch("http://user-data/debug/status");
     expect(res.status).toBe(200);
@@ -42,13 +36,13 @@ describe("user DO debug tool", () => {
       rowCounts: Record<string, number>;
     };
     expect(status.ok).toBe(true);
-    expect(status.tables).toContain("debug_probe");
-    expect(status.rowCounts.debug_probe).toBe(2);
+    expect(status.tables).toContain("projects");
+    expect(status.rowCounts.projects).toBe(2);
   });
 
   it("persists do_id at provision and backfills legacy null rows", async () => {
     const userId = await provisionUserId();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const expectedDoId = env.UserData.idFromName(userId).toString();
 
     const [provisioned] = await db
@@ -64,7 +58,7 @@ describe("user DO debug tool", () => {
       .where(eq(control.user.id, userId));
 
     const result = await backfillUserDoIds({
-      controlDb: env.liaoran_control,
+      controlDb: env.HYPERDRIVE,
       userData: env.UserData,
       limit: 1000,
     });

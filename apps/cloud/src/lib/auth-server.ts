@@ -1,3 +1,4 @@
+import type { ControlDatabase } from "./control-db";
 import { base64UrlEncodeBytes, base64UrlEncodeJson } from "./base64url";
 import { INTERNAL_AUTH_EMAIL_DOMAIN } from "@liaoran/shared";
 import { getPreferredLocale } from "@liaoran/shared/locales";
@@ -6,7 +7,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
 import { bearer, emailOTP } from "better-auth/plugins";
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "./control-db";
 import * as schema from "../db/control/schema";
 import { RESPONSE_LANGUAGE_HEADER } from "./agent-language";
 import { verificationOtpEmail } from "./auth-emails";
@@ -19,7 +20,7 @@ export const DEV_VERIFICATION_OTP = "000000";
 
 export type AuthEnv = Pick<
   Env,
-  "liaoran_control" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "IS_DEV"
+  "HYPERDRIVE" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "IS_DEV"
 > & {
   BETTER_AUTH_COOKIE_DOMAIN?: string;
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
@@ -93,7 +94,7 @@ type SocialProviderEnv = Partial<
     | "APPLE_KEY_ID"
     | "APPLE_PRIVATE_KEY"
     | "APPLE_APP_BUNDLE_IDENTIFIER"
-    | "liaoran_control"
+    | "HYPERDRIVE"
   >
 >;
 
@@ -173,7 +174,7 @@ export async function createApplePlaceholderEmail(
 }
 
 export async function findStoredAppleEmail(
-  controlDb: D1Database | undefined,
+  controlDb: ControlDatabase | undefined,
   accountId: string,
 ): Promise<string | undefined> {
   if (!controlDb) return undefined;
@@ -350,7 +351,7 @@ function buildAppleExtraConfig(
         sub: typeof record.sub === "string" ? record.sub : "",
         email: typeof record.email === "string" ? record.email : undefined,
       },
-      (accountId) => findStoredAppleEmail(env.liaoran_control, accountId),
+      (accountId) => findStoredAppleEmail(env.HYPERDRIVE, accountId),
     );
   };
   if (!hasString(env.APPLE_APP_BUNDLE_IDENTIFIER)) {
@@ -537,11 +538,11 @@ export async function buildSocialProviders(
 type BackgroundTask = (promise: Promise<unknown>) => void;
 
 export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
-  const db = drizzle(env.liaoran_control, { schema });
+  const db = drizzle(env.HYPERDRIVE, { schema });
   const crossSubDomainCookies = getCrossSubDomainCookieConfig(env);
   return betterAuth({
     database: drizzleAdapter(db, {
-      provider: "sqlite",
+      provider: "pg",
       schema: {
         user: schema.user,
         session: schema.session,
@@ -601,10 +602,7 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
         const token = newSession?.session?.token;
         const userId = newSession?.user?.id;
         if (userId) {
-          await assertBetterAuthNewSessionIsEnabled(
-            env.liaoran_control,
-            userId,
-          );
+          await assertBetterAuthNewSessionIsEnabled(env.HYPERDRIVE, userId);
         }
         const headers = ctx.context?.responseHeaders;
         if (!headers) return;

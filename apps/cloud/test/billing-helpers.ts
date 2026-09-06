@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 
 import * as control from "../src/db/control/schema";
 import {
@@ -16,7 +16,7 @@ export async function createBillingFixture(sessionId: string): Promise<{
 }> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -32,7 +32,7 @@ export async function setQuotaOverride(
   userId: string,
   override: Record<string, unknown> | null,
 ): Promise<void> {
-  const controlDb = drizzle(env.liaoran_control, { schema: control });
+  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
   await controlDb
     .update(control.userEntitlements)
     .set({

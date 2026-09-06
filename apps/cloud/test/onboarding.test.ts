@@ -12,7 +12,7 @@ import { createTask } from "../src/services/task";
 async function createFreshUserDb(): Promise<UserDb> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Onboarding ${userId.slice(0, 8)}`,
@@ -37,7 +37,7 @@ describe("onboarding task seeder", () => {
     // Non-interactive provisioning intentionally seeds agents but not
     // onboarding tasks, matching a partially provisioned account whose
     // task transaction failed after the Liaoran seed succeeded.
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId,
       email,
       name: "Onboarding Retry",
@@ -47,7 +47,7 @@ describe("onboarding task seeder", () => {
     expect(seededLiaoran).toBeDefined();
     expect(await db.select().from(schema.tasks)).toHaveLength(0);
 
-    await ensureLoginProvisioned(env.liaoran_control, userData, {
+    await ensureLoginProvisioned(env.HYPERDRIVE, userData, {
       userId,
       email,
       name: "Onboarding Retry",

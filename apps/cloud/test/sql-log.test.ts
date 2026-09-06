@@ -1,3 +1,4 @@
+import { PostgresStore } from "../src/lib/postgres";
 import { env as testEnv } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UserDataManager } from "../src/lib/user-data-manager";
@@ -8,6 +9,7 @@ import {
   isSqlLogEnabled,
   normalizeSql,
   traceSqlStorageExecution,
+  tracePostgresQuery,
 } from "../src/lib/sql-log";
 
 describe("sql log", () => {
@@ -35,83 +37,54 @@ describe("sql log", () => {
     expect(isSqlLogEnabled({ SQL_LOG: "summary" })).toBe(false);
   });
 
-  it("logs console-db queries per line without bind values", async () => {
+  it("logs PostgreSQL control queries without bind values", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const env = {
-      SQL_LOG: "1",
-      liaoran_control: fakeD1(),
-    };
-
+    const binding = { connectionString: testEnv.HYPERDRIVE.connectionString };
+    const env = { SQL_LOG: "1", HYPERDRIVE: binding };
     instrumentControlDbForSqlLog(env);
-
-    await env.liaoran_control
-      .prepare("select * from user where email = ?")
-      .bind("secret@example.com")
-      .all();
-    await env.liaoran_control
-      .prepare("select * from user where email = ?")
-      .bind("another@example.com")
-      .all();
-
-    expect(logSpy).toHaveBeenCalledTimes(2);
-    const line = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
-    expect(line).toMatchObject({
-      level: "info",
-      tag: "sql",
-      msg: "query",
-      db: "console-db",
-      binding: "liaoran_control",
-      databaseName: "liaoran-control",
-      method: "all",
-      // Control-db params carry credentials, so the SQL stays a template.
-      sql: "select * from user where email = ?",
-      paramCount: 1,
-      ok: true,
-    });
-    expect(JSON.stringify(logSpy.mock.calls)).not.toContain(
-      "secret@example.com",
+    instrumentControlDbForSqlLog(env);
+    const store = new PostgresStore(binding);
+    const [row] = await store.sql.exec(
+      "SELECT $1::text AS value",
+      "hidden-value",
     );
-  });
-
-  it("wraps the real console-db D1 binding", async () => {
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const env = {
-      SQL_LOG: "1",
-      liaoran_control: testEnv.liaoran_control,
-    };
-
-    instrumentControlDbForSqlLog(env);
-    const row = await env.liaoran_control
-      .prepare("select ? as value")
-      .bind("hidden-value")
-      .first<{ value: string }>();
-
     expect(row?.value).toBe("hidden-value");
     expect(logSpy).toHaveBeenCalledTimes(1);
-    const line = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
-    expect(line).toMatchObject({
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
       level: "info",
       tag: "sql",
       msg: "query",
-      db: "console-db",
-      sql: "select ? as value",
+      db: "control-db",
+      binding: "HYPERDRIVE",
+      method: "query",
+      sql: "SELECT $1::text AS value",
       paramCount: 1,
       ok: true,
     });
-    expect(JSON.stringify(line)).not.toContain("hidden-value");
+    expect(JSON.stringify(logSpy.mock.calls)).not.toContain("hidden-value");
   });
 
-  it("instruments each env at most once", () => {
-    const env = {
-      SQL_LOG: "1",
-      liaoran_control: fakeD1(),
-    };
-
+  it("redacts PostgreSQL tenant query parameters as well", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const binding = {};
+    const env = { HYPERDRIVE: binding, SQL_LOG: "1" };
     instrumentControlDbForSqlLog(env);
-    const instrumented = env.liaoran_control;
-    instrumentControlDbForSqlLog(env);
-
-    expect(env.liaoran_control).toBe(instrumented);
+    await tracePostgresQuery(
+      binding,
+      "tenant",
+      "SELECT $1::text",
+      ["secret"],
+      async () => [],
+    );
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
+      db: "user-db",
+      binding: "HYPERDRIVE",
+      userId: "tenant",
+      sql: "SELECT $1::text",
+      paramCount: 1,
+      ok: true,
+    });
+    expect(JSON.stringify(logSpy.mock.calls)).not.toContain("secret");
   });
 
   it("logs DO sync statement executions as one interpolated runnable SQL", () => {
@@ -177,7 +150,7 @@ describe("sql log", () => {
     expect(logSpy).not.toHaveBeenCalled();
   });
 
-  it("logs user-db manager queries with interpolated params when no request collector exists", async () => {
+  it("redacts user-db manager query parameters when no request collector exists", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const manager: UserDataManager = {
       async query() {
@@ -190,7 +163,7 @@ describe("sql log", () => {
     };
 
     const wrapped = instrumentUserDataManager(manager, { SQL_LOG: "1" });
-    await wrapped.query("user-db-1", "select * from task where id = ?", [
+    await wrapped.query("user-db-1", "select * from task where id = $1", [
       "task-id-1",
     ]);
 
@@ -204,71 +177,11 @@ describe("sql log", () => {
       userId: "user-db-1",
       source: "user-data-manager",
       method: "query",
-      sql: "select * from task where id = 'task-id-1'",
+      sql: "select * from task where id = $1",
       paramCount: 1,
       rowCount: 1,
       ok: true,
     });
+    expect(JSON.stringify(logSpy.mock.calls)).not.toContain("task-id-1");
   });
 });
-
-function fakeD1(): D1Database {
-  return {
-    prepare(query: string) {
-      return fakeStatement(query);
-    },
-    async batch(statements: D1PreparedStatement[]) {
-      return Promise.all(statements.map((statement) => statement.run()));
-    },
-    async exec() {
-      return { count: 0, duration: 0 };
-    },
-    withSession() {
-      return {
-        prepare(query: string) {
-          return fakeStatement(query);
-        },
-        async batch(statements: D1PreparedStatement[]) {
-          return Promise.all(statements.map((statement) => statement.run()));
-        },
-        getBookmark() {
-          return null;
-        },
-      } as D1DatabaseSession;
-    },
-    async dump() {
-      return new ArrayBuffer(0);
-    },
-  } as D1Database;
-}
-
-function fakeStatement(
-  query: string,
-  values: unknown[] = [],
-): D1PreparedStatement {
-  return {
-    bind(...nextValues: unknown[]) {
-      return fakeStatement(query, nextValues);
-    },
-    async first() {
-      return { query, values };
-    },
-    async run() {
-      return d1Result([{ query, values }]);
-    },
-    async all() {
-      return d1Result([{ query, values }]);
-    },
-    async raw() {
-      return [[query, values.length]];
-    },
-  } as D1PreparedStatement;
-}
-
-function d1Result(results: Record<string, unknown>[]): D1Result {
-  return {
-    success: true,
-    meta: {},
-    results,
-  } as D1Result;
-}

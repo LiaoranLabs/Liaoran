@@ -1,5 +1,6 @@
+import type { ControlDatabase } from "../control-db";
 import { and, desc, eq, isNotNull, or } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../control-db";
 import {
   BillingPlanSchema,
   type BillingPlan,
@@ -18,7 +19,7 @@ export type BillingProvider = "stripe" | "apple" | "revenuecat";
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "grace"]);
 
 export interface BillingSubscriptionInput {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   provider: BillingProvider;
   userId: string;
   providerCustomerId: string | null;
@@ -205,7 +206,7 @@ export function stripeBillingEnvironment(secretKey: string): "live" | "test" {
 }
 
 export async function findBillingProviderCustomerId(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userId: string;
   provider: BillingProvider;
 }): Promise<string | null> {
@@ -222,7 +223,7 @@ export async function findBillingProviderCustomerId(input: {
 }
 
 export async function findBillingSubscriptionUserId(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   provider: BillingProvider;
   providerSubscriptionId: string;
   providerCustomerId: string | null;
@@ -272,7 +273,7 @@ export function selectActivePaidSubscriptionSummaries(
 }
 
 export async function resolveBillingSubscriptionSummary(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userId: string;
 }): Promise<BillingSubscriptionSummary | null> {
   const db = drizzle(input.controlDb, { schema: control });
@@ -283,7 +284,7 @@ export async function resolveBillingSubscriptionSummary(input: {
 }
 
 export async function hasProcessedBillingProviderEvent(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   provider: BillingProvider;
   eventId: string;
 }): Promise<boolean> {
@@ -298,7 +299,7 @@ export async function hasProcessedBillingProviderEvent(input: {
 }
 
 export async function markBillingProviderEventProcessed(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   provider: BillingProvider;
   eventId: string;
   eventType: string;
@@ -374,7 +375,7 @@ export async function upsertBillingSubscription(
 }
 
 export async function recomputeUserEntitlementFromBillingSubscriptions(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userId: string;
   now: Date;
 }): Promise<void> {

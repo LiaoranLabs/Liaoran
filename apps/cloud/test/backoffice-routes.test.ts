@@ -11,7 +11,7 @@ import { backofficeRouter } from "../src/routes/backoffice";
 
 async function fixture(email: string) {
   const userId = crypto.randomUUID();
-  await provisionUser(env.liaoran_control, getUserDataManager(env), {
+  await provisionUser(env.HYPERDRIVE, getUserDataManager(env), {
     userId,
     email,
     name: email.split("@")[0],

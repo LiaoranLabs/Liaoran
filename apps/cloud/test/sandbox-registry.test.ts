@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   SANDBOX_IDLE_TTL_MS,
@@ -6,6 +6,7 @@ import {
   deleteSandboxRow,
   getSandboxRow,
   listExpiredSandboxes,
+  listSandboxes,
   setSandboxBackup,
   touchSandbox,
 } from "../src/agent/sandbox/registry";
@@ -15,7 +16,7 @@ import { provisionTestUser } from "./user-fixture";
 const key = (p: string) => `wb-reg-${p}`;
 let db: UserDb;
 
-beforeAll(async () => {
+beforeEach(async () => {
   ({ db } = await provisionTestUser("Sandbox Registry"));
 });
 
@@ -66,5 +67,28 @@ describe("sandbox registry (user-DB table)", () => {
     await touchSandbox(db, { sandboxKey: key("del"), projectId: "del" });
     await deleteSandboxRow(db, key("del"));
     expect(await getSandboxRow(db, key("del"))).toBeNull();
+  });
+});
+
+describe("sandbox registry tenant-scoped upserts", () => {
+  it("inserts, touches, and isolates identical keys belonging to different tenants", async () => {
+    const first = await provisionTestUser("First sandbox owner");
+    const second = await provisionTestUser("Second sandbox owner");
+    const sandboxKey = "shared-sandbox-key";
+    await touchSandbox(first.db, { sandboxKey, projectId: "project-one" });
+    const original = await getSandboxRow(first.db, sandboxKey);
+    expect(original).toMatchObject({ sandboxKey, projectId: "project-one" });
+
+    await touchSandbox(second.db, { sandboxKey, projectId: "project-two" });
+    await touchSandbox(first.db, { sandboxKey, projectId: "project-one" });
+
+    const updated = await getSandboxRow(first.db, sandboxKey);
+    expect(updated?.createdAt).toBe(original?.createdAt);
+    expect(updated!.lastUsedAt >= original!.lastUsedAt).toBe(true);
+    expect(await listSandboxes(first.db)).toHaveLength(1);
+    expect(await listSandboxes(second.db)).toHaveLength(1);
+    expect(await getSandboxRow(second.db, sandboxKey)).toMatchObject({
+      projectId: "project-two",
+    });
   });
 });

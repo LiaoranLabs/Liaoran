@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as control from "../src/db/control/schema";
@@ -104,14 +104,14 @@ function revenueCatSubscriber(input: {
 }
 
 async function readEntitlement(userId: string) {
-  const db = drizzle(env.liaoran_control, { schema: control });
+  const db = drizzle(env.HYPERDRIVE, { schema: control });
   return db.query.userEntitlements.findFirst({
     where: eq(control.userEntitlements.userId, userId),
   });
 }
 
 async function readBillingSubscription(userId: string) {
-  const db = drizzle(env.liaoran_control, { schema: control });
+  const db = drizzle(env.HYPERDRIVE, { schema: control });
   return db.query.billingSubscriptions.findFirst({
     where: eq(control.billingSubscriptions.userId, userId),
   });
@@ -274,7 +274,7 @@ describe("RevenueCat billing", () => {
 
   it("downgrades the entitlement when RevenueCat has no active paid entitlement", async () => {
     const { userId } = await createRevenueCatBillingFixture();
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const now = new Date("2026-06-01T00:00:00Z");
     await db.insert(control.billingSubscriptions).values({
       id: `revenuecat:${userId}`,

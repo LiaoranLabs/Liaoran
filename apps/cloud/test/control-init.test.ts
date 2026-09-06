@@ -1,64 +1,77 @@
-import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { controlStore } from "./postgres-helpers";
 
 async function selectNames(query: string): Promise<string[]> {
-  const result = await env.liaoran_control
-    .prepare(query)
-    .all<{ name: string }>();
-  return result.results.map((row) => row.name);
+  const rows = await controlStore().sql.exec<{ name: string }>(query);
+  return rows.map((row) => row.name);
 }
 
-describe("control D1 init", () => {
-  it("creates the final schema from the single init migration", async () => {
-    expect(
-      await selectNames("SELECT name FROM d1_migrations ORDER BY id"),
-    ).toEqual(["0000_init.sql"]);
-
+describe("PostgreSQL init", () => {
+  it("creates control and tenant tables from the production init SQL", async () => {
     const tables = await selectNames(
-      `SELECT name
-       FROM sqlite_master
-       WHERE type = 'table'
-         AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE '_cf_%'
-       ORDER BY name`,
+      "SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
-    expect(tables).toEqual([
-      "account",
-      "billing_provider_events",
-      "billing_subscriptions",
-      "d1_migrations",
-      "push_installation_owners",
-      "session",
-      "user",
-      "user_entitlements",
-      "user_usage_snapshots",
-      "verification",
-    ]);
-    expect(tables).not.toContain("sandboxes");
+    expect(tables).toEqual(
+      expect.arrayContaining([
+        "account",
+        "billing_provider_events",
+        "billing_subscriptions",
+        "push_installation_owners",
+        "session",
+        "user",
+        "user_entitlements",
+        "user_usage_snapshots",
+        "verification",
+        "sandboxes",
+        "sync_meta",
+        "sync_ops",
+        "tasks",
+        "workspace_file_shares",
+      ]),
+    );
+    expect(tables).not.toContain("d1_migrations");
+    expect(tables).not.toContain("_migrations");
 
     const userColumns = await selectNames(
-      "SELECT name FROM pragma_table_info('user') ORDER BY cid",
+      "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'user'",
     );
     expect(userColumns).toContain("do_id");
-
     const entitlementColumns = await selectNames(
-      "SELECT name FROM pragma_table_info('user_entitlements') ORDER BY cid",
+      "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'user_entitlements'",
     );
     expect(entitlementColumns).toContain("override_json");
     expect(entitlementColumns).not.toContain("quota_override_json");
 
     expect(
       await selectNames(
-        `SELECT name
-         FROM sqlite_master
-         WHERE type = 'index'
-           AND tbl_name = 'push_installation_owners'
-           AND name NOT LIKE 'sqlite_autoindex_%'
-         ORDER BY name`,
+        "SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'push_installation_owners' ORDER BY indexname",
       ),
     ).toEqual([
       "push_installation_owners_active_token_idx",
+      "push_installation_owners_pkey",
       "push_installation_owners_user_idx",
     ]);
+  });
+
+  it("enforces RLS for every tenant table and a restricted runtime role", async () => {
+    const store = controlStore();
+    const tables = await store.sql.exec<{
+      name: string;
+      enabled: boolean;
+      forced: boolean;
+    }>(
+      "SELECT c.relname AS name, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_key')",
+    );
+    expect(tables.length).toBeGreaterThan(0);
+    expect(tables.every((table) => table.enabled && table.forced)).toBe(true);
+    const [role] = await store.sql.exec(
+      "SELECT current_user AS name, rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = current_user",
+    );
+    expect(role).toEqual({
+      name: "liaoran_app",
+      rolsuper: false,
+      rolbypassrls: false,
+      rolcanlogin: false,
+    });
   });
 });

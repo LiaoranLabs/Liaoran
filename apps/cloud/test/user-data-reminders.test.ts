@@ -5,6 +5,7 @@ import {
   type TaskSyncRow,
 } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
+import { drainTestBackgroundWork } from "../src/test-worker";
 
 import userOpLogSource from "../src/user-data.ts?raw";
 import { setQuotaOverride } from "./billing-helpers";
@@ -72,7 +73,7 @@ function taskSyncRow(
 async function createUser() {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Reminder OpLog User",
@@ -175,7 +176,7 @@ describe("UserData task reminders", () => {
     await stub.touchUserActivity("2035-06-01T09:01:00.000Z");
 
     await expect(
-      stub.query("SELECT value FROM user_preferences WHERE key = ?", [
+      stub.query("SELECT value FROM user_preferences WHERE key = $1", [
         USER_ACTIVITY_PREFERENCE_KEY,
       ]),
     ).resolves.toEqual({ rows: [["2035-06-02T09:01:00.000Z"]] });
@@ -370,7 +371,7 @@ describe("UserData task reminders", () => {
     });
     expect(response.status).toBe(200);
     const [[activityAt]] = (
-      await stub.query("SELECT value FROM user_preferences WHERE key = ?", [
+      await stub.query("SELECT value FROM user_preferences WHERE key = $1", [
         USER_ACTIVITY_PREFERENCE_KEY,
       ])
     ).rows as [[string]];
@@ -976,11 +977,8 @@ describe("UserData task reminders", () => {
       }),
     ).resolves.toEqual({ ok: true, fired: 1, skipped: 0, alarm: null });
 
-    let blocked = await taskService.getTask(db, task.id);
-    for (let i = 0; i < 40 && blocked?.status !== "blocked"; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-      blocked = await taskService.getTask(db, task.id);
-    }
+    await drainTestBackgroundWork();
+    const blocked = await taskService.getTask(db, task.id);
     expect(blocked?.status).toBe("blocked");
     expect(blocked?.blockerReason).toContain("could not start");
     await expect(listComments(db, task.id)).resolves.toHaveLength(1);
@@ -1054,13 +1052,10 @@ describe("UserData task reminders", () => {
       now: fireAt.toISOString(),
     });
 
-    // The stall marking runs via waitUntil — poll briefly.
-    let blocked = null;
-    for (let i = 0; i < 40; i++) {
-      blocked = await taskService.getTask(db, task.id);
-      if (blocked?.status === "blocked") break;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
+    // The status and comment are separate asynchronous PostgreSQL writes.
+    // Wait for the entire background job, not just its first visible write.
+    await drainTestBackgroundWork();
+    const blocked = await taskService.getTask(db, task.id);
     expect(blocked?.status).toBe("blocked");
     expect(blocked?.blockerReason).toContain("could not start");
 
@@ -1181,7 +1176,7 @@ describe("UserData task reminders", () => {
     // Simulate the account becoming inactive while this one-shot is parked.
     // A direct user-db write is intentional here: the public activity RPC is
     // monotonic and correctly refuses to move a real user's clock backwards.
-    await stub.query("UPDATE user_preferences SET value = ? WHERE key = ?", [
+    await stub.query("UPDATE user_preferences SET value = $1 WHERE key = $2", [
       "2035-05-29T00:00:00.000Z",
       USER_ACTIVITY_PREFERENCE_KEY,
     ]);

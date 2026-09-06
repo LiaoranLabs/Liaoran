@@ -176,10 +176,13 @@ export function isUniqueConstraintError(error: unknown): boolean {
   let current: unknown = error;
   while (current && typeof current === "object" && !seen.has(current)) {
     seen.add(current);
+    const code = (current as { code?: unknown }).code;
     const message = (current as { message?: unknown }).message;
+    // DO RPC may preserve only the message, while direct pg errors carry SQLSTATE.
     if (
-      typeof message === "string" &&
-      /UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(message)
+      code === "23505" ||
+      (typeof message === "string" &&
+        /duplicate key value violates unique constraint/i.test(message))
     ) {
       return true;
     }

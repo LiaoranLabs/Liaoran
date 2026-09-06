@@ -1,5 +1,4 @@
 import { env } from "cloudflare:test";
-import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../src/db/user/schema";
@@ -11,7 +10,7 @@ import { createTask, getTask, listTasks } from "../src/services/task";
 async function provisionedDb() {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -37,7 +36,7 @@ describe("task orphan label contract", () => {
     const taskId = crypto.randomUUID();
     await createTask(db, { id: taskId, title: "Orphan label" });
 
-    await db.run(sql`PRAGMA foreign_keys = OFF`);
+    // Links intentionally support missing labels; PostgreSQL has no FK here.
     await runEntityWrite(db, {
       entity: "task_labels",
       statement: db
@@ -52,7 +51,6 @@ describe("task orphan label contract", () => {
         .values({ taskId, labelName: "@missing-context" })
         .returning(),
     });
-    await db.run(sql`PRAGMA foreign_keys = ON`);
 
     const listed = (await listTasks(db)).find((task) => task.id === taskId);
     expect(labelSummaries(listed?.labels)).toEqual([

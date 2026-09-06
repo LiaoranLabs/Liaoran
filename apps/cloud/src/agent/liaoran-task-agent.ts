@@ -117,7 +117,7 @@ import {
   WorkspaceSkillSource,
   type SkillsWorkspaceLike,
 } from "./workspace-skills";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../lib/control-db";
 import * as control from "../db/control/schema";
 
 export interface TaskMeta {
@@ -296,7 +296,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       if (!meta) return null;
       const billingOk = await assertCanUseBillingFeature({
         env: this.env,
-        controlDb: this.env.liaoran_control,
+        controlDb: this.env.HYPERDRIVE,
         userId: meta.userId,
         feature: "skills",
       })
@@ -488,7 +488,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-    const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
+    const ctrlDb = drizzle(this.env.HYPERDRIVE, { schema: control });
 
     const model = serverConfiguredModel(this.env);
     const [userRow, agent, task, planFeatures, languagePreference] =
@@ -498,11 +498,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         meta.taskId
           ? taskService.getTask(db, meta.taskId).catch(() => null)
           : Promise.resolve(null),
-        resolvePlanFeaturesOrNull(
-          this.env.liaoran_control,
-          this.env,
-          meta.userId,
-        ),
+        resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
         getUserLanguagePreference(db).catch((error) => {
           log.warn("LiaoranTaskAgent", "user language preference read failed", {
             agentTaskId: meta.agentTaskId,
@@ -572,7 +568,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       },
       db,
       billingEnv: this.env,
-      controlDb: this.env.liaoran_control,
+      controlDb: this.env.HYPERDRIVE,
       workspace: this.workspace,
       userId: meta.userId,
       userName: userRow?.name ?? null,

@@ -1,5 +1,6 @@
+import type { ControlDatabase } from "./control-db";
 import { and, eq, isNull } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "./control-db";
 import * as control from "../db/control/schema";
 import * as agentService from "../services/agent";
 import type { Locale } from "@liaoran/shared";
@@ -21,7 +22,7 @@ export type ProvisionInput = {
 };
 
 export async function provisionUser(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userData: UserDataManager,
   input: ProvisionInput,
 ): Promise<{ userId: string }> {
@@ -94,7 +95,7 @@ export async function provisionUser(
 }
 
 export async function ensureLoginProvisioned(
-  controlDb: D1Database,
+  controlDb: ControlDatabase,
   userData: UserDataManager,
   input: ProvisionInput,
 ): Promise<void> {

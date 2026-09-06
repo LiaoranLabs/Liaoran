@@ -4,7 +4,7 @@ import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
 
-const sqliteNow = () => new Date().toISOString();
+const isoNow = () => new Date().toISOString();
 
 export interface BotConfig {
   persona?: string;
@@ -105,7 +105,7 @@ export async function upsertHumanAgent(
   db: Db,
   params: UpsertHumanAgentParams,
 ): Promise<void> {
-  const now = sqliteNow();
+  const now = isoNow();
   const name = params.name.trim() || "User";
   await db
     .insert(schema.agents)
@@ -118,7 +118,7 @@ export async function upsertHumanAgent(
       updatedAt: now,
     })
     .onConflictDoUpdate({
-      target: schema.agents.id,
+      target: [schema.agents.tenantKey, schema.agents.id],
       set: {
         name,
         updatedAt: now,
@@ -175,7 +175,9 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
   const [inserted] = (
     params.id
       ? await insert
-          .onConflictDoNothing({ target: schema.agents.id })
+          .onConflictDoNothing({
+            target: [schema.agents.tenantKey, schema.agents.id],
+          })
           .returning()
       : await insert.returning()
   ) as Array<typeof schema.agents.$inferSelect>;

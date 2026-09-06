@@ -1,5 +1,5 @@
-import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
-import type { BatchItem } from "drizzle-orm/batch";
+import { drizzle as proxyDrizzle } from "drizzle-orm/pg-proxy";
+import { createPgBatchExecutor, type PgBatchItem } from "./pg-batch";
 import type { SyncEntityName } from "@liaoran/shared";
 import * as userSchema from "../db/user/schema";
 import type {
@@ -8,14 +8,10 @@ import type {
 } from "../sync/agent-cursor";
 import type { EntitySqlOperation } from "../sync/user-data";
 import type { UserDataManager } from "./user-data-manager";
-import { ensureUserDbInitialized } from "./user-init";
 
 type BaseUserDb = ReturnType<typeof proxyDrizzle<typeof userSchema>>;
-type SqliteBatchItem = BatchItem<"sqlite">;
 
-export interface EntitySyncStatement<
-  Q extends SqliteBatchItem = SqliteBatchItem,
-> {
+export interface EntitySyncStatement<Q extends PgBatchItem = PgBatchItem> {
   entity: SyncEntityName;
   statement: Q;
   previousKeys?: readonly (readonly string[])[];
@@ -57,46 +53,41 @@ export type UserDb = BaseUserDb & {
 };
 
 export function createUserDbProxy(executor: UserDbExecutor): UserDb {
-  const query = async (sql: string, params: unknown[], method: string) => {
-    const result = await executor.query(sql, params);
-    if (method === "get") return { rows: result.rows[0] ?? [] };
-    return result;
-  };
-  const db = proxyDrizzle(query, { schema: userSchema }) as UserDb;
+  const executorBatch = createPgBatchExecutor(({ sql, params }) =>
+    executor.query(sql, params),
+  );
+  const db = proxyDrizzle(
+    (sql, params) => executorBatch.query({ sql, params }),
+    { schema: userSchema },
+  ) as UserDb;
   Object.defineProperty(db, ENTITY_SYNC_TRANSACTION, {
     enumerable: false,
-    value: async <Entries extends EntitySyncStatements>(entries: Entries) => {
-      const batchDb = proxyDrizzle(
-        query,
-        async (batch) => {
-          if (batch.length !== entries.length) {
-            throw new Error(
-              "Entity transaction metadata does not match its SQL batch",
-            );
-          }
-          const operations: EntitySqlOperation[] = batch.map(
-            ({ sql, params }, index) => {
-              const entry = entries[index]!;
-              return {
-                entity: entry.entity,
+    value: async <Entries extends EntitySyncStatements>(entries: Entries) =>
+      executorBatch.batch(
+        entries.map((entry) => entry.statement),
+        async (batch) =>
+          (
+            await executor.entityBatch(
+              batch.map(({ sql, params }, index) => ({
+                entity: entries[index]!.entity,
                 statement: sql,
-                values: params,
-                previousKeys: entry.previousKeys,
-                previousKeyFromReturned: entry.previousKeyFromReturned,
-              };
-            },
-          );
-          return (await executor.entityBatch(operations)).results;
-        },
-        { schema: userSchema },
-      );
-      return batchDb.batch(
-        entries.map((entry) => entry.statement) as unknown as [
-          SqliteBatchItem,
-          ...SqliteBatchItem[],
-        ],
-      ) as Promise<EntitySyncResults<Entries>>;
-    },
+                values: params.map((value) => {
+                  if (
+                    value === null ||
+                    typeof value === "string" ||
+                    typeof value === "number" ||
+                    typeof value === "boolean"
+                  )
+                    return value;
+                  throw new Error("Invalid PostgreSQL entity parameter");
+                }),
+                previousKeys: entries[index]!.previousKeys,
+                previousKeyFromReturned:
+                  entries[index]!.previousKeyFromReturned,
+              })),
+            )
+          ).results,
+      ),
   });
   Object.defineProperty(db, AGENT_SYNC_CURSOR, {
     enumerable: false,
@@ -119,36 +110,12 @@ export function runEntitySyncTransaction<Entries extends EntitySyncStatements>(
   return db[ENTITY_SYNC_TRANSACTION](entries);
 }
 
-export async function runEntityWrite<Q extends SqliteBatchItem>(
+export async function runEntityWrite<Q extends PgBatchItem>(
   db: UserDb,
   entry: EntitySyncStatement<Q>,
 ): Promise<Q["_"]["result"]> {
   const [result] = await runEntitySyncTransaction(db, [entry] as const);
   return result;
-}
-
-const initializedDbs = new Set<string>();
-const initializingDbs = new Map<string, Promise<void>>();
-
-async function ensureInitializedOnce(
-  userData: UserDataManager,
-  userDataId: string,
-): Promise<void> {
-  if (initializedDbs.has(userDataId)) return;
-  const existing = initializingDbs.get(userDataId);
-  if (existing) {
-    await existing;
-    return;
-  }
-  const initialization = ensureUserDbInitialized(userData, userDataId)
-    .then(() => {
-      initializedDbs.add(userDataId);
-    })
-    .finally(() => {
-      initializingDbs.delete(userDataId);
-    });
-  initializingDbs.set(userDataId, initialization);
-  await initialization;
 }
 
 function createUserDbForUserDataId(
@@ -166,7 +133,6 @@ export async function getUserDbByUserDataId(
   userData: UserDataManager,
   userDataId: string,
 ): Promise<UserDb> {
-  await ensureInitializedOnce(userData, userDataId);
   return createUserDbForUserDataId(userData, userDataId);
 }
 

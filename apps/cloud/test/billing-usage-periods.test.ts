@@ -1,6 +1,7 @@
+import { controlStore } from "./postgres-helpers";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -28,7 +29,7 @@ import { getUserDb, type UserDb } from "../src/lib/user-db";
 import { billingRouter } from "../src/routes/billing";
 
 async function createControlUser(userId: string): Promise<void> {
-  const db = drizzle(env.liaoran_control, { schema: control });
+  const db = drizzle(env.HYPERDRIVE, { schema: control });
   const now = new Date("2026-06-01T00:00:00.000Z");
 
   await db.insert(control.user).values({
@@ -45,7 +46,7 @@ async function createControlUser(userId: string): Promise<void> {
 async function createUsageDb(): Promise<UserDb> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -60,7 +61,7 @@ async function createUsageRouteFixture(): Promise<{
 }> {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -102,8 +103,20 @@ function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
 }
 
 async function readControlUsageSnapshot(userId: string) {
-  return env.liaoran_control
-    .prepare(
+  const row = (
+    await controlStore().sql.exec<{
+      user_id: string;
+      period_start: string;
+      period_end: string;
+      plan: string;
+      ai_credits_used: number;
+      ai_input_tokens: number;
+      ai_output_tokens: number;
+      ai_cache_read_tokens: number;
+      ai_cost: number;
+      ai_run_count: number;
+      workspace_bytes_snapshot: number;
+    }>(
       `
       SELECT
         user_id,
@@ -118,41 +131,36 @@ async function readControlUsageSnapshot(userId: string) {
         ai_run_count,
         workspace_bytes_snapshot
       FROM user_usage_snapshots
-      WHERE user_id = ?
+      WHERE user_id = $1
       `,
+      userId,
     )
-    .bind(userId)
-    .first<{
-      user_id: string;
-      period_start: number;
-      period_end: number;
-      plan: string;
-      ai_credits_used: number;
-      ai_input_tokens: number;
-      ai_output_tokens: number;
-      ai_cache_read_tokens: number;
-      ai_cost: number;
-      ai_run_count: number;
-      workspace_bytes_snapshot: number;
-    }>();
+  )[0];
+  return (
+    row && {
+      ...row,
+      period_start: new Date(row.period_start).getTime(),
+      period_end: new Date(row.period_end).getTime(),
+    }
+  );
 }
 
 async function countControlUsageSnapshots(userId: string) {
-  const row = await env.liaoran_control
-    .prepare(
-      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = ?",
+  const row = (
+    await controlStore().sql.exec<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = $1",
+      userId,
     )
-    .bind(userId)
-    .first<{ count: number }>();
+  )[0];
   return row?.count ?? 0;
 }
 
-function missingEntitlementsControlDb(): D1Database {
+function missingEntitlementsControlDb() {
   return {
-    prepare: () => {
-      throw new Error("D1_ERROR: no such table: user_entitlements");
+    get connectionString(): string {
+      throw new Error('relation "user_entitlements" does not exist');
     },
-  } as unknown as D1Database;
+  };
 }
 
 describe("billing usage periods", () => {
@@ -160,13 +168,13 @@ describe("billing usage periods", () => {
     const userId = crypto.randomUUID();
     const userData = getUserDataManager(env);
 
-    await provisionUser(env.liaoran_control, userData, {
+    await provisionUser(env.HYPERDRIVE, userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
     });
 
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const row = await db.query.userEntitlements.findFirst({
       where: eq(control.userEntitlements.userId, userId),
     });
@@ -187,7 +195,7 @@ describe("billing usage periods", () => {
     await createControlUser(userId);
 
     const entitlement = await resolveUserEntitlement(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       userId,
       now,
     );
@@ -205,7 +213,7 @@ describe("billing usage periods", () => {
       },
     });
 
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     const row = await db.query.userEntitlements.findFirst({
       where: eq(control.userEntitlements.userId, userId),
     });
@@ -217,7 +225,7 @@ describe("billing usage periods", () => {
     const createdAt = new Date("2026-01-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     await db.insert(control.userEntitlements).values({
       userId,
       plan: "pro",
@@ -229,7 +237,7 @@ describe("billing usage periods", () => {
     });
 
     const entitlement = await resolveUserEntitlement(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       userId,
       new Date("2026-04-15T00:00:00.000Z"),
     );
@@ -254,7 +262,7 @@ describe("billing usage periods", () => {
     const now = new Date("2026-03-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     await db.insert(control.userEntitlements).values({
       userId,
       plan: "free",
@@ -266,7 +274,7 @@ describe("billing usage periods", () => {
     });
 
     const entitlement = await resolveUserEntitlement(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       userId,
       now,
     );
@@ -292,7 +300,7 @@ describe("billing usage periods", () => {
     const concurrentEnd = new Date("2026-04-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     await db.insert(control.userEntitlements).values({
       userId,
       plan: "free",
@@ -318,7 +326,7 @@ describe("billing usage periods", () => {
       .where(eq(control.userEntitlements.userId, userId));
 
     const result = await advanceExpiredEntitlementPeriodForTest(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       staleRow!,
       new Date("2026-03-15T00:00:00.000Z"),
     );
@@ -337,7 +345,7 @@ describe("billing usage periods", () => {
     const now = new Date("2026-06-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     await db.insert(control.userEntitlements).values({
       userId,
       plan: "pro",
@@ -349,7 +357,7 @@ describe("billing usage periods", () => {
     });
 
     const entitlement = await resolveUserEntitlement(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       userId,
       now,
     );
@@ -366,7 +374,7 @@ describe("billing usage periods", () => {
     const now = new Date("2026-06-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.liaoran_control, { schema: control });
+    const db = drizzle(env.HYPERDRIVE, { schema: control });
     await db.insert(control.userEntitlements).values({
       userId,
       plan: "free",
@@ -378,10 +386,10 @@ describe("billing usage periods", () => {
     });
 
     await expect(
-      resolveUserEntitlement(env.liaoran_control, userId, now),
+      resolveUserEntitlement(env.HYPERDRIVE, userId, now),
     ).rejects.toThrow(BillingConfigError);
     await expect(
-      resolveUserEntitlement(env.liaoran_control, userId, now),
+      resolveUserEntitlement(env.HYPERDRIVE, userId, now),
     ).rejects.toThrow(/override .* invalid JSON/i);
   });
 
@@ -780,7 +788,7 @@ describe("billing usage periods", () => {
   it("catches up stale credits even when token totals are already settled", async () => {
     const fixture = await createUsageRouteFixture();
     const entitlement = await resolveUserEntitlement(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       fixture.userId,
       new Date(),
     );
@@ -846,7 +854,7 @@ describe("billing usage periods", () => {
     const fixture = await createUsageRouteFixture();
     const response = await getBillingUsage(fixture.token, {
       ...env,
-      liaoran_control: missingEntitlementsControlDb(),
+      HYPERDRIVE: missingEntitlementsControlDb(),
       UserWorkspace: fakeUserWorkspaceNamespace(0),
     });
 

@@ -13,7 +13,7 @@ import * as taskService from "../src/services/task";
 async function createUserDb() {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Reminder User",

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
 
 import * as control from "../src/db/control/schema";
@@ -24,13 +24,13 @@ const NOW = new Date("2026-06-15T00:00:00.000Z");
 async function provisionBillingUser(plan: "free" | "pro" | "max") {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
-  await provisionUser(env.liaoran_control, userData, {
+  await provisionUser(env.HYPERDRIVE, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const controlDb = drizzle(env.liaoran_control, { schema: control });
+  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
   await controlDb
     .update(control.userEntitlements)
     .set({
@@ -123,7 +123,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateTask({
         env,
-        controlDb: env.liaoran_control,
+        controlDb: env.HYPERDRIVE,
         userId,
         db,
       }),
@@ -152,7 +152,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateTask({
         env,
-        controlDb: env.liaoran_control,
+        controlDb: env.HYPERDRIVE,
         userId,
         db,
         candidateTaskId: existingTaskId,
@@ -167,7 +167,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateTask({
         env,
-        controlDb: env.liaoran_control,
+        controlDb: env.HYPERDRIVE,
         userId,
         db,
       }),
@@ -181,7 +181,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateProject({
         env,
-        controlDb: env.liaoran_control,
+        controlDb: env.HYPERDRIVE,
         userId,
         db,
       }),
@@ -208,7 +208,7 @@ describe("resolvePlanFeaturesOrNull", () => {
   it("returns the plan's features for a provisioned user", async () => {
     const { userId } = await provisionBillingUser("pro");
     const features = await resolvePlanFeaturesOrNull(
-      env.liaoran_control,
+      env.HYPERDRIVE,
       env,
       userId,
     );
@@ -219,10 +219,10 @@ describe("resolvePlanFeaturesOrNull", () => {
     // Both agent DOs treat null as "every gate shut" — the negative
     // path IS the contract.
     const brokenDb = {
-      prepare: () => {
-        throw new Error("D1 down");
+      get connectionString(): string {
+        throw new Error("PostgreSQL unavailable");
       },
-    } as unknown as D1Database;
+    };
     await expect(
       resolvePlanFeaturesOrNull(brokenDb, env, "user-x"),
     ).resolves.toBeNull();

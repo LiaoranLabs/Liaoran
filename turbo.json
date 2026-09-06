@@ -14,6 +14,11 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "@liaoran/cloud#test": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["TEST_POSTGRES_ADMIN_URL"]
     }
   }
 }

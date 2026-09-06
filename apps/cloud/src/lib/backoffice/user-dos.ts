@@ -1,5 +1,6 @@
+import type { ControlDatabase } from "../control-db";
 import { and, count, eq, isNull } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle } from "../control-db";
 
 import * as control from "../../db/control/schema";
 import { errorMessage } from "../log";
@@ -10,7 +11,7 @@ export interface BackfillDoIdResult {
 }
 
 export async function backfillUserDoIds(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userData: Env["UserData"];
   limit: number;
 }): Promise<BackfillDoIdResult> {
@@ -36,10 +37,11 @@ export async function backfillUserDoIds(input: {
 }
 
 export type WipeUserDataObjectResult =
-  { wiped: true } | { wiped: false; reason: string };
+  | { wiped: true }
+  | { wiped: false; reason: string };
 
 export async function wipeUserDataObject(input: {
-  controlDb: D1Database;
+  controlDb: ControlDatabase;
   userData: Env["UserData"];
   userId: string;
 }): Promise<WipeUserDataObjectResult> {

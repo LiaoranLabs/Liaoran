@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Intercept the SDK at the import boundary — destroySandbox calls
 // getProjectSandbox intra-module, so namespace spies can't reach it.
@@ -28,7 +28,7 @@ const key = (p: string) => `wb-gc-${p}`;
 let db: UserDb;
 let userId: string;
 
-beforeAll(async () => {
+beforeEach(async () => {
   ({ db, userId } = await provisionTestUser("Sandbox GC"));
 });
 
