@@ -3,8 +3,8 @@
 # secrets set via `wrangler secret put`.
 
 # --- Mode flag ---
-# `1` enables local-development behavior. User data is always stored in
-# the UserData Durable Object SQLite store.
+# `1` enables local-development behavior. Global and tenant business data
+# use PostgreSQL through HYPERDRIVE, including in local development.
 IS_DEV=1
 
 # --- Better-Auth ---
@@ -73,8 +73,7 @@ APPLE_PRIVATE_KEY=
 # APPLE_APP_BUNDLE_IDENTIFIER=com.liaoran.app
 
 # --- Cloudflare API (optional) ---
-# Only needed for the live Workers AI model catalog and backoffice Durable
-# Object operations. User data does not use the Cloudflare D1 REST API.
+# Only needed for the live Workers AI model catalog.
 # CF_API_TOKEN=
 
 # --- AI provider (required for agent runs) ---
@@ -84,14 +83,11 @@ APPLE_PRIVATE_KEY=
 # AI_PROVIDER={"provider":"openai-compatible","model":"local-model","baseUrl":"http://host.docker.internal:8000/v1","apiKey":""}
 
 # --- SQL diagnostics (optional, default off) ---
-# Set to 1 only while investigating query fanout/frequency. Logs SQL shape,
-# db label, query hash, counts, and timings; parameter values are not logged.
-# Hono requests emit an `sql summary`; non-request UserDataManager calls emit `sql query`.
+# Set to 1 only while investigating query fanout/frequency. Each statement
+# emits an `sql query` entry with PostgreSQL scope, tenant user ID (if any),
+# SQL text/hash, counts and timings. Bind values are not logged; avoid literals
+# containing sensitive data. There is no per-request summary or log-limit mode.
 # SQL_LOG=1
-# Max unique SQL entries shown per request summary. Default: 50.
-# SQL_LOG_LIMIT=50
-# Max normalized SQL text length per log entry. Default: 2000.
-# SQL_LOG_SQL_MAX=2000
 
 # --- Brave Search (optional, enables the agent's `web_search` tool) ---
 # Get a token at https://api.search.brave.com/app/dashboard

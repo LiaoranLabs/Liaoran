@@ -1,34 +1,33 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
-import { createNotification } from "../src/services/notification";
 import {
   buildTaskReminderPushMessage,
   checkTaskReminderPushReceipts,
   sendTaskReminderPushNotifications,
 } from "../src/services/mobile-push";
+import { createNotification } from "../src/services/notification";
 import {
   listActiveDevicePushTokens,
   registerDevicePushToken,
 } from "../src/services/push-token";
 import * as taskService from "../src/services/task";
 
-async function createUserDb() {
+async function createTenantDbFixture() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = { ...env, IS_DEV: "1" };
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Mobile Push User",
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   return { db, userId };
 }
 
-type UserContext = Awaited<ReturnType<typeof createUserDb>>;
+type UserContext = Awaited<ReturnType<typeof createTenantDbFixture>>;
 type RegisterParams = Parameters<typeof registerDevicePushToken>[2];
 
 function register(
@@ -46,7 +45,7 @@ function list(user: UserContext) {
 }
 
 function ownership(user: UserContext) {
-  return { controlDb: env.HYPERDRIVE, userId: user.userId };
+  return { postgres: env.HYPERDRIVE, userId: user.userId };
 }
 
 describe("mobile push service", () => {
@@ -55,7 +54,7 @@ describe("mobile push service", () => {
   // localization problem) and says exactly which task fired. Only the
   // title and the task id travel; the rest of the payload stays out.
   it("builds a title-only task reminder payload with a task deep link", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Pay rent" });
     const notification = await createNotification(db, {
@@ -100,7 +99,7 @@ describe("mobile push service", () => {
   });
 
   it("carries the description as the body — flattened, truncated, omitted when empty", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Pay rent" });
     const notification = await createNotification(db, {
@@ -136,7 +135,7 @@ describe("mobile push service", () => {
   });
 
   it("truncates long task titles without carrying fixed copy", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Review lease" });
     const notification = await createNotification(db, {
@@ -159,7 +158,7 @@ describe("mobile push service", () => {
   });
 
   it("truncates on code-point boundaries so emoji never split", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Emoji boundary" });
     const notification = await createNotification(db, {
@@ -183,7 +182,7 @@ describe("mobile push service", () => {
   });
 
   it("returns null for non-task reminder notifications or missing task payload", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     const task = await taskService.createTask(db, { title: "Pay rent" });
     const other = await createNotification(db, {
@@ -209,7 +208,7 @@ describe("mobile push service", () => {
   });
 
   it("sends one Expo message per active token with standard JSON headers", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     const registrationA = await register(user, {
       token: "ExponentPushToken[token-a]",
@@ -288,8 +287,8 @@ describe("mobile push service", () => {
   });
 
   it("sends a transferred installation only for its latest owner", async () => {
-    const userA = await createUserDb();
-    const userB = await createUserDb();
+    const userA = await createTenantDbFixture();
+    const userB = await createTenantDbFixture();
     await register(userA, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
@@ -346,8 +345,8 @@ describe("mobile push service", () => {
   });
 
   it("bounds the ownership-transfer race to the visible title", async () => {
-    const userA = await createUserDb();
-    const userB = await createUserDb();
+    const userA = await createTenantDbFixture();
+    const userB = await createTenantDbFixture();
     await register(userA, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
@@ -403,7 +402,7 @@ describe("mobile push service", () => {
   });
 
   it("does not call Expo for non-task reminders or invalid task reminder payloads", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     await register(user, {
       token: "ExponentPushToken[token-a]",
@@ -454,7 +453,7 @@ describe("mobile push service", () => {
   });
 
   it("revokes active tokens rejected by Expo as DeviceNotRegistered", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     await register(user, {
       token: "ExponentPushToken[token-a]",
@@ -497,7 +496,7 @@ describe("mobile push service", () => {
   });
 
   it("revokes active tokens rejected later by Expo push receipts", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     const registrationA = await register(user, {
       token: "ExponentPushToken[token-a]",
@@ -554,7 +553,7 @@ describe("mobile push service", () => {
   });
 
   it("ignores a stale receipt after the same token makes a new claim", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const first = await register(user, {
       token: "ExponentPushToken[same-token]",
       platform: "ios",
@@ -601,7 +600,7 @@ describe("mobile push service", () => {
   });
 
   it("revokes a token when Expo returns a single DeviceNotRegistered ticket", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     await register(user, {
       token: "ExponentPushToken[token-a]",
@@ -635,7 +634,7 @@ describe("mobile push service", () => {
   });
 
   it("logs non-ok provider responses without throwing", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     await register(user, {
       token: "ExponentPushToken[token-a]",
@@ -670,7 +669,7 @@ describe("mobile push service", () => {
   });
 
   it("logs and swallows provider failures without throwing", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const { db } = user;
     await register(user, {
       token: "ExponentPushToken[token-a]",

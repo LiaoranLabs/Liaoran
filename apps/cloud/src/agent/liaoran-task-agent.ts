@@ -1,8 +1,8 @@
 import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import {
+  defaultContextOverflowClassifier,
   Session,
   Think,
-  defaultContextOverflowClassifier,
   type ChatErrorClassification,
   type ChatErrorContext,
   type ChatRecoveryConfig,
@@ -18,8 +18,8 @@ import {
 } from "@cloudflare/think";
 import { kindDef } from "@liaoran/agent-core";
 import { DAY_MS } from "@liaoran/shared";
-import { getAgentByName, type AgentToolRunStatus } from "agents";
 import { Type } from "@sinclair/typebox";
+import { getAgentByName, type AgentToolRunStatus } from "agents";
 import { createCompactFunction } from "agents/experimental/memory/utils";
 import {
   generateText,
@@ -30,33 +30,6 @@ import {
 } from "ai";
 
 import { postAgentComment } from "../lib/agent-comment";
-import { typeboxSchema } from "../lib/agent-tools/schema";
-import {
-  agentSandboxEnabled,
-  createSandboxToolDeps,
-} from "./sandbox/tool-deps";
-import { sandboxKeyForProject } from "./sandbox/provision";
-import { snapshotSandbox } from "./sandbox/snapshot";
-import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
-import {
-  buildMcpToolSet,
-  MCP_TOOL_TOGGLE,
-  shouldEnableMcpTools,
-} from "../lib/agent-tools/mcp";
-import {
-  assertCanStartAi,
-  persistStepUsage,
-  settleAgentTaskUsage,
-  type NormalizedAiUsage,
-} from "../lib/billing/ai-usage";
-import { BillingLimitError } from "../lib/billing/errors";
-import {
-  assertCanUseBillingFeature,
-  resolvePlanFeaturesOrNull,
-  type BillingFeature,
-} from "../lib/billing/plan-features";
-import type { BillingPlanFeatures } from "../lib/billing/config";
-import { persistBlockedAiTurn } from "./billing-block";
 import {
   buildAgentSystemPrompt,
   latestUserTextFromMessages,
@@ -64,22 +37,47 @@ import {
   resolveResponseLanguage,
   shouldUseStoredLanguagePreference,
 } from "../lib/agent-language";
-import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
-import {
-  createSwitchableWorkspace,
-  type SwitchableWorkspace,
-} from "./switchable-workspace";
-import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
+import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
 import { createFetchUrlTool } from "../lib/agent-tools/fetch-url";
-import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
+import {
+  buildMcpToolSet,
+  MCP_TOOL_TOGGLE,
+  shouldEnableMcpTools,
+} from "../lib/agent-tools/mcp";
 import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "../lib/agent-tools/preview-guidance";
-import { loadProjectMemory, writeProjectMemory } from "./memory-context";
+import { typeboxSchema } from "../lib/agent-tools/schema";
+import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
+import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
+import { serverConfiguredModel } from "../lib/ai-providers";
+import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
+import {
+  assertCanStartAi,
+  persistStepUsage,
+  settleAgentTaskUsage,
+  type NormalizedAiUsage,
+} from "../lib/billing/ai-usage";
+import type { BillingPlanFeatures } from "../lib/billing/config";
+import { BillingLimitError } from "../lib/billing/errors";
+import {
+  assertCanUseBillingFeature,
+  resolvePlanFeaturesOrNull,
+  type BillingFeature,
+} from "../lib/billing/plan-features";
+import { broadcastToUser } from "../lib/broadcast";
+import { persistBlockedAiTurn } from "./billing-block";
 import { LiaoranSubAgent, type SubTaskInput } from "./liaoran-sub-agent";
+import { loadProjectMemory, writeProjectMemory } from "./memory-context";
 import {
   isPlanGateOpen,
   PLAN_GATED_TOOLS,
   planGateUserQuestion,
 } from "./plan-gated-tools";
+import { sandboxKeyForProject } from "./sandbox/provision";
+import { snapshotSandbox } from "./sandbox/snapshot";
+import {
+  agentSandboxEnabled,
+  createSandboxToolDeps,
+} from "./sandbox/tool-deps";
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
@@ -87,14 +85,17 @@ import {
   taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
 } from "./scheduled-automation";
-import { serverConfiguredModel } from "../lib/ai-providers";
-import { broadcastToUser } from "../lib/broadcast";
-import { getUserDataManager } from "../lib/user-data-manager";
-import { deriveStableEntityId } from "../lib/stable-entity-id";
+import {
+  createSwitchableWorkspace,
+  type SwitchableWorkspace,
+} from "./switchable-workspace";
+
+import type { SkillSource } from "agents/skills";
+import { createGlobalDb, getTenantDb, type TenantDb } from "../db";
+import * as globalSchema from "../db/schema/global";
 import { errorMessage, log } from "../lib/log";
-import { getUserDb, type UserDb } from "../lib/user-db";
+import { deriveStableEntityId } from "../lib/stable-entity-id";
 import * as agentService from "../services/agent";
-import * as agentTaskService from "../services/agent-task";
 import { commentTriggeredBrief } from "../services/agent-dispatch";
 import {
   ensureTaskQuestionComment,
@@ -103,22 +104,20 @@ import {
   type PostedTaskComment,
   type TaskRunQuestionSettlement,
 } from "../services/agent-question-settlement";
-import { rollRecurrenceAfterExecutionRun } from "../services/task-workflow";
+import * as agentTaskService from "../services/agent-task";
 import type { MemoryWorkspace } from "../services/memory-reference";
 import * as projectService from "../services/project";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
+import { rollRecurrenceAfterExecutionRun } from "../services/task-workflow";
 import * as userService from "../services/user";
 import { getUserLanguagePreference } from "../services/user-language-preference";
 import type { UserWorkspace } from "./user-workspace";
-import type { SkillSource } from "agents/skills";
 import {
   buildSkillsPrimer,
   WorkspaceSkillSource,
   type SkillsWorkspaceLike,
 } from "./workspace-skills";
-import { drizzle } from "../lib/control-db";
-import * as control from "../db/control/schema";
 
 export interface TaskMeta {
   userId: string;
@@ -282,7 +281,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
   }
 
-  private turnDb: UserDb | null = null;
+  private turnDb: TenantDb | null = null;
 
   private turnPlanGateWarned = false;
 
@@ -296,7 +295,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       if (!meta) return null;
       const billingOk = await assertCanUseBillingFeature({
         env: this.env,
-        controlDb: this.env.HYPERDRIVE,
+        postgres: this.env.HYPERDRIVE,
         userId: meta.userId,
         feature: "skills",
       })
@@ -383,8 +382,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   } | null> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta?.taskId) return null;
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
     const task = await taskService.getTask(db, meta.taskId).catch(() => null);
     if (!task?.projectId) return null;
     const project = await projectService
@@ -416,8 +414,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const title = text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
 
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
     await agentTaskService.setSummaryIfNull(db, meta.agentTaskId, title);
   }
 
@@ -438,8 +435,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       throw new Error("LiaoranTaskAgent.beforeTurn ran before startTask");
     }
 
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
     this.turnDb = db;
 
     try {
@@ -488,12 +484,14 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-    const ctrlDb = drizzle(this.env.HYPERDRIVE, { schema: control });
+    const globalDb = createGlobalDb(this.env.HYPERDRIVE, {
+      schema: globalSchema,
+    });
 
     const model = serverConfiguredModel(this.env);
     const [userRow, agent, task, planFeatures, languagePreference] =
       await Promise.all([
-        userService.getCurrentUser(ctrlDb, meta.userId).catch(() => null),
+        userService.getCurrentUser(globalDb, meta.userId).catch(() => null),
         agentService.getAgent(db, meta.agentId),
         meta.taskId
           ? taskService.getTask(db, meta.taskId).catch(() => null)
@@ -568,7 +566,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       },
       db,
       billingEnv: this.env,
-      controlDb: this.env.HYPERDRIVE,
+      postgres: this.env.HYPERDRIVE,
       workspace: this.workspace,
       userId: meta.userId,
       userName: userRow?.name ?? null,
@@ -903,7 +901,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   private async failQuestionParking(
     meta: TaskMeta,
-    db: UserDb,
+    db: TenantDb,
     error: unknown,
     phase: string,
   ): Promise<void> {
@@ -962,8 +960,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   ): Promise<boolean> {
     const meta = this.turnMeta;
     if (!meta) return false;
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
 
     const preferChinese =
       normalizeResponseLanguage(meta.responseLanguage) ===
@@ -1048,8 +1045,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   ): Promise<ChatRecoveryOptions | void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return { persist: true, continue: false };
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (isRunLive(row?.status)) {
       return;
@@ -1125,7 +1121,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   async diagnoseStuckPending(): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
-    const db = await getUserDb(meta.userId, getUserDataManager(this.env));
+    const db = await getTenantDb(meta.userId, this.env);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "pending") return;
 
@@ -1245,7 +1241,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   private async snapshotWorkbench(
-    db: UserDb,
+    db: TenantDb,
     meta: Pick<TaskMeta, "userId" | "taskId">,
   ): Promise<void> {
     if (!this.env.Sandbox) return;
@@ -1331,8 +1327,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
 
     const residue = this.subAgentRowCounts();
@@ -1368,8 +1363,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (row) {
       return;
@@ -1401,8 +1395,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     meta: TaskMeta,
     err: unknown,
   ): Promise<void> {
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!isRunLive(row?.status)) {
       return;
@@ -1430,7 +1423,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   private async settleTurn(
     meta: TaskMeta,
-    db: UserDb,
+    db: TenantDb,
     summary: string,
   ): Promise<void> {
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
@@ -1573,7 +1566,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   private async postSummaryCommentOnce(
     meta: TaskMeta,
-    db: UserDb,
+    db: TenantDb,
     summary: string,
   ): Promise<void> {
     if (!meta.taskId) return;
@@ -1604,7 +1597,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   private async settlePersistedAgentTaskUsage(
     meta: TaskMeta,
-    db: UserDb,
+    db: TenantDb,
     phase: string,
   ): Promise<void> {
     try {
@@ -1626,9 +1619,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   override async onStepFinish(ctx: StepContext): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
-    const db =
-      this.turnDb ??
-      (await getUserDb(meta.userId, getUserDataManager(this.env)));
+    const db = this.turnDb ?? (await getTenantDb(meta.userId, this.env));
     await persistStepUsage(db, meta.agentTaskId, ctx, "LiaoranTaskAgent");
     if (ctx.finishReason === "tool-calls") return;
     await this.settleTurn(meta, db, ctx.text);
@@ -1644,8 +1635,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
+    const db = await getTenantDb(meta.userId, this.env);
 
     if (result.status === "aborted") {
       await this.releaseSubAgents("live");

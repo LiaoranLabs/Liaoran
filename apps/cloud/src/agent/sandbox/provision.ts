@@ -1,7 +1,7 @@
 import { getSandbox, type Sandbox } from "@cloudflare/sandbox";
 
+import type { TenantDb } from "../../db";
 import type { Sandbox as WorkbenchDO } from "./do";
-import type { UserDb } from "../../lib/user-db";
 import {
   deleteBackupObjects,
   deleteSandboxRow,
@@ -35,7 +35,7 @@ export function getProjectSandbox(
 
 export async function destroySandbox(
   env: Pick<Env, "Sandbox">,
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
   opts?: { keepRegistryRow?: boolean },
 ): Promise<void> {
@@ -65,7 +65,7 @@ export async function isSandboxRunning(
 
 export async function purgeSandbox(
   env: Pick<Env, "Sandbox" | "BACKUP_BUCKET">,
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);

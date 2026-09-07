@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { TenantDb } from "../src/db";
 import { createTaskUpdateTool } from "../src/lib/agent-tools/task-update";
 import type { ToolDeps } from "../src/lib/agent-tools/types";
-import type { UserDb } from "../src/lib/user-db";
 import * as taskService from "../src/services/task";
 import { provisionTestUser } from "./user-fixture";
 
 // task_update's execute only touches db / broadcast / ids for a
 // status+recurrence change — the rest of ToolDeps is cast-filled.
-function makeDeps(db: UserDb, taskId: string): ToolDeps {
+function makeDeps(db: TenantDb, taskId: string): ToolDeps {
   return {
     db,
     agentId: crypto.randomUUID(),
@@ -22,7 +22,7 @@ function makeDeps(db: UserDb, taskId: string): ToolDeps {
 }
 
 async function run(
-  db: UserDb,
+  db: TenantDb,
   taskId: string,
   args: Record<string, unknown>,
 ): Promise<unknown> {

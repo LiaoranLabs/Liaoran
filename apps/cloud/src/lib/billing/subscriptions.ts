@@ -1,13 +1,13 @@
-import type { ControlDatabase } from "../control-db";
-import { and, desc, eq, isNotNull, or } from "drizzle-orm";
-import { drizzle } from "../control-db";
 import {
   BillingPlanSchema,
   type BillingPlan,
   type BillingSubscriptionSummary,
 } from "@liaoran/shared";
+import { and, desc, eq, isNotNull, or } from "drizzle-orm";
+import type { PostgresBinding } from "../../db";
+import { createGlobalDb } from "../../db";
 
-import * as control from "../../db/control/schema";
+import * as globalSchema from "../../db/schema/global";
 import {
   addOneMonth,
   createDefaultFreeEntitlement,
@@ -19,7 +19,7 @@ export type BillingProvider = "stripe" | "apple" | "revenuecat";
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "grace"]);
 
 export interface BillingSubscriptionInput {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   provider: BillingProvider;
   userId: string;
   providerCustomerId: string | null;
@@ -36,7 +36,7 @@ export interface BillingSubscriptionInput {
 }
 
 export type BillingSubscriptionRow =
-  typeof control.billingSubscriptions.$inferSelect;
+  typeof globalSchema.billingSubscriptions.$inferSelect;
 
 function subscriptionId(
   provider: BillingProvider,
@@ -206,45 +206,45 @@ export function stripeBillingEnvironment(secretKey: string): "live" | "test" {
 }
 
 export async function findBillingProviderCustomerId(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   userId: string;
   provider: BillingProvider;
 }): Promise<string | null> {
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const row = await db.query.billingSubscriptions.findFirst({
     where: and(
-      eq(control.billingSubscriptions.userId, input.userId),
-      eq(control.billingSubscriptions.provider, input.provider),
-      isNotNull(control.billingSubscriptions.providerCustomerId),
+      eq(globalSchema.billingSubscriptions.userId, input.userId),
+      eq(globalSchema.billingSubscriptions.provider, input.provider),
+      isNotNull(globalSchema.billingSubscriptions.providerCustomerId),
     ),
-    orderBy: [desc(control.billingSubscriptions.updatedAt)],
+    orderBy: [desc(globalSchema.billingSubscriptions.updatedAt)],
   });
   return row?.providerCustomerId ?? null;
 }
 
 export async function findBillingSubscriptionUserId(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   provider: BillingProvider;
   providerSubscriptionId: string;
   providerCustomerId: string | null;
 }): Promise<string | null> {
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const row = await db.query.billingSubscriptions.findFirst({
     where: and(
-      eq(control.billingSubscriptions.provider, input.provider),
+      eq(globalSchema.billingSubscriptions.provider, input.provider),
       input.providerCustomerId
         ? or(
             eq(
-              control.billingSubscriptions.providerSubscriptionId,
+              globalSchema.billingSubscriptions.providerSubscriptionId,
               input.providerSubscriptionId,
             ),
             eq(
-              control.billingSubscriptions.providerCustomerId,
+              globalSchema.billingSubscriptions.providerCustomerId,
               input.providerCustomerId,
             ),
           )
         : eq(
-            control.billingSubscriptions.providerSubscriptionId,
+            globalSchema.billingSubscriptions.providerSubscriptionId,
             input.providerSubscriptionId,
           ),
     ),
@@ -273,41 +273,41 @@ export function selectActivePaidSubscriptionSummaries(
 }
 
 export async function resolveBillingSubscriptionSummary(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   userId: string;
 }): Promise<BillingSubscriptionSummary | null> {
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const rows = await db.query.billingSubscriptions.findMany({
-    where: eq(control.billingSubscriptions.userId, input.userId),
+    where: eq(globalSchema.billingSubscriptions.userId, input.userId),
   });
   return selectBillingSubscriptionSummary(rows);
 }
 
 export async function hasProcessedBillingProviderEvent(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   provider: BillingProvider;
   eventId: string;
 }): Promise<boolean> {
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const row = await db.query.billingProviderEvents.findFirst({
     where: and(
-      eq(control.billingProviderEvents.provider, input.provider),
-      eq(control.billingProviderEvents.eventId, input.eventId),
+      eq(globalSchema.billingProviderEvents.provider, input.provider),
+      eq(globalSchema.billingProviderEvents.eventId, input.eventId),
     ),
   });
   return Boolean(row);
 }
 
 export async function markBillingProviderEventProcessed(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   provider: BillingProvider;
   eventId: string;
   eventType: string;
   now: Date;
 }): Promise<void> {
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   await db
-    .insert(control.billingProviderEvents)
+    .insert(globalSchema.billingProviderEvents)
     .values({
       provider: input.provider,
       eventId: input.eventId,
@@ -321,13 +321,13 @@ export async function markBillingProviderEventProcessed(input: {
 export async function upsertBillingSubscription(
   input: BillingSubscriptionInput,
 ): Promise<void> {
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const existing = input.preserveCurrentPeriod
     ? await db.query.billingSubscriptions.findFirst({
         where: and(
-          eq(control.billingSubscriptions.provider, input.provider),
+          eq(globalSchema.billingSubscriptions.provider, input.provider),
           eq(
-            control.billingSubscriptions.providerSubscriptionId,
+            globalSchema.billingSubscriptions.providerSubscriptionId,
             input.providerSubscriptionId,
           ),
         ),
@@ -352,12 +352,12 @@ export async function upsertBillingSubscription(
   };
 
   await db
-    .insert(control.billingSubscriptions)
+    .insert(globalSchema.billingSubscriptions)
     .values(values)
     .onConflictDoUpdate({
       target: [
-        control.billingSubscriptions.provider,
-        control.billingSubscriptions.providerSubscriptionId,
+        globalSchema.billingSubscriptions.provider,
+        globalSchema.billingSubscriptions.providerSubscriptionId,
       ],
       set: {
         userId: values.userId,
@@ -375,17 +375,17 @@ export async function upsertBillingSubscription(
 }
 
 export async function recomputeUserEntitlementFromBillingSubscriptions(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   userId: string;
   now: Date;
 }): Promise<void> {
-  const db = drizzle(input.controlDb, { schema: control });
-  await createDefaultFreeEntitlement(input.controlDb, input.userId, input.now);
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
+  await createDefaultFreeEntitlement(input.postgres, input.userId, input.now);
   const existingEntitlement = await db.query.userEntitlements.findFirst({
-    where: eq(control.userEntitlements.userId, input.userId),
+    where: eq(globalSchema.userEntitlements.userId, input.userId),
   });
   const rows = await db.query.billingSubscriptions.findMany({
-    where: eq(control.billingSubscriptions.userId, input.userId),
+    where: eq(globalSchema.billingSubscriptions.userId, input.userId),
   });
   const selected = rows
     .filter(isActivePaidSubscription)
@@ -400,12 +400,12 @@ export async function recomputeUserEntitlementFromBillingSubscriptions(input: {
     addOneMonth(currentPeriodStart);
 
   await db
-    .update(control.userEntitlements)
+    .update(globalSchema.userEntitlements)
     .set({
       plan: selected ? parsePlan(selected.plan) : "free",
       currentPeriodStart,
       currentPeriodEnd,
       updatedAt: input.now,
     })
-    .where(eq(control.userEntitlements.userId, input.userId));
+    .where(eq(globalSchema.userEntitlements.userId, input.userId));
 }

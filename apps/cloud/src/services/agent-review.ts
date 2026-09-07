@@ -1,7 +1,7 @@
-import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import * as schema from "../db/user/schema";
+import { eq } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 
-import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
+import { runEntityWrite, type TenantDb as Db } from "../db";
 
 export async function ackAgentReview(
   db: Db,

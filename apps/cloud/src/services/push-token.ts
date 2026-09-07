@@ -1,5 +1,5 @@
 import type { PushPlatform } from "@liaoran/shared";
-import { PostgresStore, type PostgresBinding } from "../lib/postgres";
+import { PostgresStore, type PostgresBinding } from "../db/postgres";
 
 const MAX_ACTIVE_TOKENS_PER_USER = 20;
 const TOKEN_COLUMNS = `id, token, platform, device_id AS "deviceId",

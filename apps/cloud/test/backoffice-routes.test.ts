@@ -1,23 +1,23 @@
-import { env } from "cloudflare:test";
 import {
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
 } from "@liaoran/shared";
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
 } from "../src/lib/access-token";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import { backofficeRouter } from "../src/routes/backoffice";
 import { createTask, listTasks } from "../src/services/task";
 
 async function fixture(email: string) {
   const userId = crypto.randomUUID();
-  await provisionUser(env.HYPERDRIVE, getUserDataManager(env), {
+  await provisionUser(env, {
     userId,
     email,
     name: email.split("@")[0],
@@ -179,7 +179,7 @@ describe("backoffice routes", () => {
     const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
     const admin = await fixture(adminEmail);
     const target = await fixture("target@test.local");
-    const db = await getUserDb(target.userId, getUserDataManager(env));
+    const db = await getTenantDb(target.userId, env);
     const task = await createTask(db, {
       title: "Scheduled reminder",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
@@ -219,7 +219,7 @@ describe("backoffice routes", () => {
     const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
     const admin = await fixture(adminEmail);
     const target = await fixture("target@test.local");
-    const db = await getUserDb(target.userId, getUserDataManager(env));
+    const db = await getTenantDb(target.userId, env);
     const task = await createTask(db, { title: "Keep me" });
 
     for (const [method, path] of [

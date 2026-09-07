@@ -1,10 +1,10 @@
-import type { ControlDatabase } from "../control-db";
 import type { BillingPlan } from "@liaoran/shared";
 import { and, count, eq, isNull } from "drizzle-orm";
+import type { PostgresBinding } from "../../db";
 
-import * as schema from "../../db/user/schema";
+import type { TenantDb } from "../../db";
+import * as schema from "../../db/schema/tenant";
 import { errorMessage, log } from "../log";
-import type { UserDb } from "../user-db";
 import { readPlanConfig, type BillingPlanFeatures } from "./config";
 import {
   resolveUserEntitlement,
@@ -42,12 +42,12 @@ export function getPlanFeatures(
 }
 
 export async function resolvePlanFeaturesOrNull(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,
   userId: string,
 ): Promise<BillingPlanFeatures | null> {
   try {
-    const entitlement = await resolveUserEntitlement(controlDb, userId);
+    const entitlement = await resolveUserEntitlement(postgres, userId);
     return getPlanFeatures(env, entitlement.plan);
   } catch (error) {
     log.warn("billing", "plan feature resolution failed", {
@@ -73,9 +73,9 @@ export function assertPlanFeature(
 
 export interface PlanFeatureGuardInput {
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   userId: string;
-  db: UserDb;
+  db: TenantDb;
   now?: Date;
 }
 
@@ -95,7 +95,7 @@ async function resolveGuardContext(
   let entitlement: ResolvedUserEntitlement;
   try {
     entitlement = await resolveUserEntitlement(
-      input.controlDb,
+      input.postgres,
       input.userId,
       input.now,
     );
@@ -115,7 +115,7 @@ async function resolveGuardContext(
   };
 }
 
-async function countLiveUserTasks(db: UserDb): Promise<number> {
+async function countLiveUserTasks(db: TenantDb): Promise<number> {
   const [row] = await db
     .select({ value: count() })
     .from(schema.tasks)
@@ -123,7 +123,7 @@ async function countLiveUserTasks(db: UserDb): Promise<number> {
   return row?.value ?? 0;
 }
 
-async function hasLiveTask(db: UserDb, taskId: string): Promise<boolean> {
+async function hasLiveTask(db: TenantDb, taskId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: schema.tasks.id })
     .from(schema.tasks)
@@ -132,7 +132,7 @@ async function hasLiveTask(db: UserDb, taskId: string): Promise<boolean> {
   return !!row;
 }
 
-async function countLiveProjects(db: UserDb): Promise<number> {
+async function countLiveProjects(db: TenantDb): Promise<number> {
   const [row] = await db
     .select({ value: count() })
     .from(schema.projects)

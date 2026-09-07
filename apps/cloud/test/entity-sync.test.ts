@@ -1,5 +1,3 @@
-import { userStore, withTestAdmin } from "./postgres-helpers";
-import { env, runInDurableObject } from "cloudflare:test";
 import {
   EntityPullResponseSchema,
   EntityPushResponseSchema,
@@ -10,7 +8,9 @@ import {
   type TaskLabelSyncRow,
   type TaskSyncRow,
 } from "@liaoran/shared";
+import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { ensureSyncMetadata } from "../src/sync/metadata";
 import {
   EntityStateTooLargeError,
   pruneEntityTombstones,
@@ -18,6 +18,7 @@ import {
   readTombstonesPrunedThrough,
   type EntitySqlOperation,
 } from "../src/sync/user-data";
+import { queryTenant, tenantStore, withTestAdmin } from "./postgres-helpers";
 
 const NOW = "2026-07-13T00:00:00.000Z";
 
@@ -139,7 +140,7 @@ function userDataFixture() {
 
 describe("latest-state entity sync", () => {
   it("globally replaces one entity state and Pull returns only the latest fact", async () => {
-    const { fetch, push, stub } = userDataFixture();
+    const { fetch, push, stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
 
     const created = await push([
@@ -198,15 +199,14 @@ describe("latest-state entity sync", () => {
       },
     });
 
-    const query = stub as unknown as {
-      query(sql: string, params?: unknown[]): Promise<{ rows: unknown[][] }>;
-    };
-    const count = await query.query(
+    const count = await queryTenant(
+      userId,
       "SELECT COUNT(*) AS count FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
     expect(count.rows).toEqual([[1]]);
-    const payload = await query.query(
+    const payload = await queryTenant(
+      userId,
       "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
@@ -216,7 +216,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("streams the published canonical state without Pull-time hydration", async () => {
-    const { fetch, push, stub } = userDataFixture();
+    const { fetch, push, stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     const baseline = EntityPullResponseSchema.parse(
       await (
@@ -238,7 +238,7 @@ describe("latest-state entity sync", () => {
     // bypass proves Pull consumes the immutable published payload instead of
     // issuing an N+1 lookup against the mutable relational projection.
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       await store.sql.exec(
         "UPDATE projects SET name = $1 WHERE id = $2",
@@ -265,7 +265,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("stores a physical Delete tombstone while the business row is absent", async () => {
-    const { fetch, push, stub } = userDataFixture();
+    const { fetch, push, stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     await push([
       {
@@ -298,12 +298,14 @@ describe("latest-state entity sync", () => {
       key: [projectId],
     });
 
-    const stored = await stub.query(
+    const stored = await queryTenant(
+      userId,
       "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
     expect(stored.rows).toEqual([[0]]);
-    const payload = await stub.query(
+    const payload = await queryTenant(
+      userId,
       "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
@@ -315,7 +317,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("treats a soft delete as a full Put and clears nullable columns", async () => {
-    const { fetch, push } = userDataFixture();
+    const { fetch, push, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     await push([
       {
@@ -353,7 +355,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("publishes Delete even when the physical row is already absent", async () => {
-    const { fetch, push } = userDataFixture();
+    const { fetch, push, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     const response = await push([
       { op: "delete", entity: "projects", key: [projectId] },
@@ -377,7 +379,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("returns upgrade_required before opening a sync transaction", async () => {
-    const { fetch } = userDataFixture();
+    const { fetch, userId } = userDataFixture();
     const response = await fetch("/sync/pull?since=0&schemaVersion=5");
     expect(response.status).toBe(426);
     expect(await response.json()).toEqual({
@@ -387,11 +389,11 @@ describe("latest-state entity sync", () => {
   });
 
   it("rejects a future cursor before publishing preserved baseline rows", async () => {
-    const { fetch, stub } = userDataFixture();
+    const { fetch, stub, userId } = userDataFixture();
     const projectId = "preserved-project";
-    await stub.query("SELECT 1");
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       await store.sql.exec(
         "INSERT INTO projects (id, name) VALUES ($1, $2)",
@@ -412,12 +414,13 @@ describe("latest-state entity sync", () => {
       generation: expect.stringMatching(/^[0-9a-f]{32}$/),
       head: 0,
     });
-    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
-      [0],
-    ]);
+    expect(
+      (await queryTenant(userId, "SELECT COUNT(*) FROM sync_ops")).rows,
+    ).toEqual([[0]]);
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT COUNT(*) FROM sync_meta WHERE key = 'entity_baseline_state'",
         )
       ).rows,
@@ -441,10 +444,10 @@ describe("latest-state entity sync", () => {
   });
 
   it("returns a new lazy generation after sync storage resets even at the old head", async () => {
-    const { fetch, stub } = userDataFixture();
-    await stub.query("SELECT 1");
+    const { fetch, stub, userId } = userDataFixture();
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       await store.sql.exec(
         "INSERT INTO projects (id, name) VALUES ($1, $2)",
@@ -465,7 +468,7 @@ describe("latest-state entity sync", () => {
     expect(oldPage.head).toBe(1);
 
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       await store.sql.exec("DELETE FROM sync_ops");
       await withTestAdmin((client) =>
@@ -512,7 +515,8 @@ describe("latest-state entity sync", () => {
     });
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'sync_generation'",
         )
       ).rows,
@@ -520,12 +524,12 @@ describe("latest-state entity sync", () => {
   });
 
   it("stores and streams a historical canonical row above one megabyte", async () => {
-    const { fetch, stub } = userDataFixture();
+    const { fetch, stub, userId } = userDataFixture();
     const projectId = "oversized-historical-project";
     const description = "x".repeat(1_050_000);
-    await stub.query("SELECT 1");
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       await store.sql.exec(
         "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3)",
@@ -551,7 +555,8 @@ describe("latest-state entity sync", () => {
     }
     expect(change.row.description).toBe(description);
 
-    const stored = await stub.query(
+    const stored = await queryTenant(
+      userId,
       "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
@@ -579,12 +584,12 @@ describe("latest-state entity sync", () => {
   });
 
   it("bounds baseline work by canonical payload bytes without skipping rows", async () => {
-    const { fetch, stub } = userDataFixture();
+    const { fetch, stub, userId } = userDataFixture();
     const ids = ["byte-page-000", "byte-page-001", "byte-page-002"];
     const description = "x".repeat(600_000);
-    await stub.query("SELECT 1");
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       for (const id of ids) {
         await store.sql.exec(
@@ -640,18 +645,18 @@ describe("latest-state entity sync", () => {
       nextSince: since,
       changes: [],
     });
-    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
-      [ids.length],
-    ]);
+    expect(
+      (await queryTenant(userId, "SELECT COUNT(*) FROM sync_ops")).rows,
+    ).toEqual([[ids.length]]);
   });
 
   it("keeps an oversized historical row and its baseline cursor unpublished", async () => {
-    const { stub } = userDataFixture();
+    const { stub, userId } = userDataFixture();
     const projectId = "too-large-historical-project";
     const description = "\\".repeat(750_000);
-    await stub.query("SELECT 1");
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       await store.sql.exec(
         "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3)",
@@ -670,12 +675,13 @@ describe("latest-state entity sync", () => {
       }
     });
 
-    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
-      [0],
-    ]);
+    expect(
+      (await queryTenant(userId, "SELECT COUNT(*) FROM sync_ops")).rows,
+    ).toEqual([[0]]);
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT COUNT(*) FROM sync_meta WHERE key = 'entity_baseline_state'",
         )
       ).rows,
@@ -683,10 +689,10 @@ describe("latest-state entity sync", () => {
   });
 
   it("backfills preserved business rows through bounded keyset Pull batches", async () => {
-    const { fetch, stub } = userDataFixture();
-    await stub.query("SELECT 1");
+    const { fetch, stub, userId } = userDataFixture();
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       for (let index = 0; index < 501; index += 1) {
         const id = `preserved-${String(index).padStart(4, "0")}`;
@@ -722,9 +728,9 @@ describe("latest-state entity sync", () => {
       generation: firstPage.generation,
       head: firstPage.head,
     });
-    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
-      [500],
-    ]);
+    expect(
+      (await queryTenant(userId, "SELECT COUNT(*) FROM sync_ops")).rows,
+    ).toEqual([[500]]);
 
     const secondPage = EntityPullResponseSchema.parse(
       await (
@@ -760,7 +766,8 @@ describe("latest-state entity sync", () => {
     expect(ids.at(-1)).toBe("preserved-0500");
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
         )
       ).rows,
@@ -768,10 +775,10 @@ describe("latest-state entity sync", () => {
   });
 
   it("requires an empty confirmation Pull after an exact 500-row baseline batch", async () => {
-    const { fetch, stub } = userDataFixture();
-    await stub.query("SELECT 1");
+    const { fetch, stub, userId } = userDataFixture();
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       for (let index = 0; index < 500; index += 1) {
         await store.sql.exec(
@@ -793,7 +800,8 @@ describe("latest-state entity sync", () => {
     expect(page.changes).toHaveLength(500);
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
         )
       ).rows,
@@ -823,7 +831,8 @@ describe("latest-state entity sync", () => {
     });
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
         )
       ).rows,
@@ -831,10 +840,10 @@ describe("latest-state entity sync", () => {
   });
 
   it("resumes baseline backfill across a composite primary-key boundary", async () => {
-    const { fetch, stub } = userDataFixture();
-    await stub.query("SELECT 1");
+    const { fetch, stub, userId } = userDataFixture();
+    await ensureSyncMetadata(tenantStore(userId));
     await runInDurableObject(stub, async (_instance, state) => {
-      const store = userStore(stub);
+      const store = tenantStore(userId);
 
       for (let index = 0; index < 501; index += 1) {
         await store.sql.exec(
@@ -901,7 +910,8 @@ describe("latest-state entity sync", () => {
     });
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
         )
       ).rows,
@@ -909,7 +919,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("extends a Pull page across the shared recorded_at transaction boundary", async () => {
-    const { fetch, push } = userDataFixture();
+    const { fetch, push, userId } = userDataFixture();
     const taskId = crypto.randomUUID();
     const labelNames = Array.from(
       { length: 260 },
@@ -921,20 +931,16 @@ describe("latest-state entity sync", () => {
         entity: "tasks",
         row: taskRow(taskId, { title: "One atomic footprint" }),
       },
-      ...labelNames.map(
-        (name): CanonicalEntityChange => ({
-          op: "put",
-          entity: "labels",
-          row: labelRow(name),
-        }),
-      ),
-      ...labelNames.map(
-        (name): CanonicalEntityChange => ({
-          op: "put",
-          entity: "task_labels",
-          row: taskLabelRow(taskId, name),
-        }),
-      ),
+      ...labelNames.map((name): CanonicalEntityChange => ({
+        op: "put",
+        entity: "labels",
+        row: labelRow(name),
+      })),
+      ...labelNames.map((name): CanonicalEntityChange => ({
+        op: "put",
+        entity: "task_labels",
+        row: taskLabelRow(taskId, name),
+      })),
     ];
     const response = await push(changes);
     expect(response.status).toBe(200);
@@ -956,7 +962,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("tears one shared transaction footprint at the hard Pull row limit", async () => {
-    const { entityBatch, fetch, stub } = userDataFixture();
+    const { entityBatch, fetch, stub, userId } = userDataFixture();
     const taskId = crypto.randomUUID();
     const initial = EntityPullResponseSchema.parse(
       await (
@@ -982,8 +988,12 @@ describe("latest-state entity sync", () => {
       },
     ]);
     expect(
-      (await stub.query("SELECT COUNT(DISTINCT recorded_at) FROM sync_ops"))
-        .rows,
+      (
+        await queryTenant(
+          userId,
+          "SELECT COUNT(DISTINCT recorded_at) FROM sync_ops",
+        )
+      ).rows,
     ).toEqual([[1]]);
 
     const firstPage = EntityPullResponseSchema.parse(
@@ -1025,7 +1035,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("rejects an invalid direct change before applying any sibling", async () => {
-    const { fetch, push } = userDataFixture();
+    const { fetch, push, userId } = userDataFixture();
     const createdId = crypto.randomUUID();
     const response = await push([
       {
@@ -1054,7 +1064,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("applies each entity independently without command-layer side effects", async () => {
-    const { push, stub } = userDataFixture();
+    const { push, stub, userId } = userDataFixture();
     const taskId = crypto.randomUUID();
     const task = taskRow(taskId, { title: "Stable put" });
     await push([
@@ -1076,10 +1086,8 @@ describe("latest-state entity sync", () => {
 
     await push([{ op: "put", entity: "tasks", row: task }]);
 
-    const query = stub as unknown as {
-      query(sql: string, params?: unknown[]): Promise<{ rows: unknown[][] }>;
-    };
-    const count = await query.query(
+    const count = await queryTenant(
+      userId,
       "SELECT COUNT(*) AS count FROM task_labels WHERE task_id = $1",
       [taskId],
     );
@@ -1087,7 +1095,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("publishes explicit server entity transactions through the same latest-state index", async () => {
-    const { entityBatch, fetch } = userDataFixture();
+    const { entityBatch, fetch, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     await entityBatch([
       {
@@ -1166,7 +1174,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("rolls back an invalid protected-writer row without allocating a sequence", async () => {
-    const { push, stub } = userDataFixture();
+    const { push, stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     const created = EntityPushResponseSchema.parse(
       await (
@@ -1182,32 +1190,41 @@ describe("latest-state entity sync", () => {
 
     await runInDurableObject(stub, async (instance) => {
       await expect(
-        instance.entityBatch([
-          {
-            entity: "projects",
-            statement:
-              "UPDATE projects SET is_focused = 2 WHERE id = $1 RETURNING id",
-            values: [projectId],
-          },
-        ]),
+        instance.entityBatch(
+          [
+            {
+              entity: "projects",
+              statement:
+                "UPDATE projects SET is_focused = 2 WHERE id = $1 RETURNING id",
+              values: [projectId],
+            },
+          ],
+          userId,
+        ),
       ).rejects.toThrow();
     });
 
     expect(
       (
-        await stub.query("SELECT is_focused FROM projects WHERE id = $1", [
-          projectId,
-        ])
+        await queryTenant(
+          userId,
+          "SELECT is_focused FROM projects WHERE id = $1",
+          [projectId],
+        )
       ).rows,
     ).toEqual([[null]]);
     expect(
-      (await stub.query("SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops"))
-        .rows,
+      (
+        await queryTenant(
+          userId,
+          "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops",
+        )
+      ).rows,
     ).toEqual([[1, created.head]]);
   });
 
   it("rolls back a protected write whose encoded canonical state is too large", async () => {
-    const { fetch, stub } = userDataFixture();
+    const { fetch, stub, userId } = userDataFixture();
     const smallProjectId = "a-small-protected-project";
     const oversizedProjectId = "z-too-large-protected-project";
     const description = "\\".repeat(750_000);
@@ -1222,39 +1239,47 @@ describe("latest-state entity sync", () => {
 
     await runInDurableObject(stub, async (instance) => {
       await expect(
-        instance.entityBatch([
-          {
-            entity: "projects",
-            statement:
-              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
-            values: [smallProjectId, "Written before oversized state"],
-          },
-          {
-            entity: "projects",
-            statement:
-              "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3) RETURNING id",
-            values: [oversizedProjectId, "Must roll back", description],
-          },
-        ]),
+        instance.entityBatch(
+          [
+            {
+              entity: "projects",
+              statement:
+                "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
+              values: [smallProjectId, "Written before oversized state"],
+            },
+            {
+              entity: "projects",
+              statement:
+                "INSERT INTO projects (id, name, description) VALUES ($1, $2, $3) RETURNING id",
+              values: [oversizedProjectId, "Must roll back", description],
+            },
+          ],
+          userId,
+        ),
       ).rejects.toBeInstanceOf(EntityStateTooLargeError);
     });
 
     expect(
       (
-        await stub.query("SELECT COUNT(*) FROM projects WHERE id IN ($1, $2)", [
-          smallProjectId,
-          oversizedProjectId,
-        ])
+        await queryTenant(
+          userId,
+          "SELECT COUNT(*) FROM projects WHERE id IN ($1, $2)",
+          [smallProjectId, oversizedProjectId],
+        )
       ).rows,
     ).toEqual([[0]]);
     expect(
-      (await stub.query("SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops"))
-        .rows,
+      (
+        await queryTenant(
+          userId,
+          "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM sync_ops",
+        )
+      ).rows,
     ).toEqual([[0, 0]]);
   });
 
   it("keeps identical replays at their sequence and moves changed facts forward", async () => {
-    const { fetch, push, stub } = userDataFixture();
+    const { fetch, push, stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     const initial = EntityPullResponseSchema.parse(
       await (
@@ -1302,7 +1327,8 @@ describe("latest-state entity sync", () => {
       await (await push([recreated])).json(),
     );
     expect(recreatedResponse.head).toBeGreaterThan(replayedDelete.head);
-    const stored = await stub.query(
+    const stored = await queryTenant(
+      userId,
       "SELECT payload_json FROM sync_ops WHERE sync_key = $1",
       [`projects/${projectId}`],
     );
@@ -1323,7 +1349,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("does not publish when an explicit entity statement affects no rows", async () => {
-    const { entityBatch, fetch, push } = userDataFixture();
+    const { entityBatch, fetch, push, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     await push([
       {
@@ -1362,7 +1388,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("records both old and new composite keys for an explicit key rename", async () => {
-    const { entityBatch, fetch, push } = userDataFixture();
+    const { entityBatch, fetch, push, userId } = userDataFixture();
     const taskId = crypto.randomUUID();
     await push([
       {
@@ -1411,11 +1437,9 @@ describe("latest-state entity sync", () => {
   });
 
   it("has no trigger or touch-buffer schema objects", async () => {
-    const { stub } = userDataFixture();
-    const query = stub as unknown as {
-      query(sql: string, params?: unknown[]): Promise<{ rows: unknown[][] }>;
-    };
-    const schemaObjects = await query.query(
+    const { stub, userId } = userDataFixture();
+    const schemaObjects = await queryTenant(
+      userId,
       `SELECT 'trigger' AS type, trigger_name AS name
        FROM information_schema.triggers WHERE trigger_schema = 'public'
        UNION ALL SELECT 'table', table_name FROM information_schema.tables
@@ -1426,18 +1450,19 @@ describe("latest-state entity sync", () => {
   });
 
   it("rejects untracked SQL writes to synchronized tables", async () => {
-    const { stub } = userDataFixture();
+    const { stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     await runInDurableObject(stub, async (instance) => {
       await expect(
-        instance.query("INSERT INTO projects (id, name) VALUES ($1, $2)", [
+        queryTenant(userId, "INSERT INTO projects (id, name) VALUES ($1, $2)", [
           projectId,
           "must fail",
         ]),
       ).rejects.toThrow(/explicit entity transaction/);
     });
 
-    const selected = await stub.query(
+    const selected = await queryTenant(
+      userId,
       "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
@@ -1445,28 +1470,32 @@ describe("latest-state entity sync", () => {
   });
 
   it("rolls back every entity statement when an explicit batch fails", async () => {
-    const { fetch, stub } = userDataFixture();
+    const { fetch, stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     await runInDurableObject(stub, async (instance) => {
       await expect(
-        instance.entityBatch([
-          {
-            entity: "projects",
-            statement:
-              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
-            values: [projectId, "must roll back"],
-          },
-          {
-            entity: "projects",
-            statement:
-              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
-            values: [projectId, "duplicate key"],
-          },
-        ]),
+        instance.entityBatch(
+          [
+            {
+              entity: "projects",
+              statement:
+                "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
+              values: [projectId, "must roll back"],
+            },
+            {
+              entity: "projects",
+              statement:
+                "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id",
+              values: [projectId, "duplicate key"],
+            },
+          ],
+          userId,
+        ),
       ).rejects.toThrow();
     });
 
-    const selected = await stub.query(
+    const selected = await queryTenant(
+      userId,
       "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
@@ -1482,31 +1511,39 @@ describe("latest-state entity sync", () => {
   });
 
   it("rejects multi-statement and fake-RETURNING entity SQL", async () => {
-    const { stub } = userDataFixture();
+    const { stub, userId } = userDataFixture();
     const projectId = crypto.randomUUID();
     await runInDurableObject(stub, async (instance) => {
       await expect(
-        instance.entityBatch([
-          {
-            entity: "projects",
-            statement:
-              "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id; UPDATE projects SET name = $3 WHERE id = $4 RETURNING id",
-            values: [projectId, "first", "second", projectId],
-          },
-        ]),
+        instance.entityBatch(
+          [
+            {
+              entity: "projects",
+              statement:
+                "INSERT INTO projects (id, name) VALUES ($1, $2) RETURNING id; UPDATE projects SET name = $3 WHERE id = $4 RETURNING id",
+              values: [projectId, "first", "second", projectId],
+            },
+          ],
+          userId,
+        ),
       ).rejects.toThrow(/single data statement/);
       await expect(
-        instance.entityBatch([
-          {
-            entity: "projects",
-            statement: 'UPDATE "projects" SET name = "returning" WHERE id = $1',
-            values: [projectId],
-          },
-        ]),
+        instance.entityBatch(
+          [
+            {
+              entity: "projects",
+              statement:
+                'UPDATE "projects" SET name = "returning" WHERE id = $1',
+              values: [projectId],
+            },
+          ],
+          userId,
+        ),
       ).rejects.toThrow(/RETURNING primary keys/);
     });
 
-    const selected = await stub.query(
+    const selected = await queryTenant(
+      userId,
       "SELECT COUNT(*) FROM projects WHERE id = $1",
       [projectId],
     );
@@ -1514,7 +1551,7 @@ describe("latest-state entity sync", () => {
   });
 
   it("publishes only refs returned by a bulk entity statement", async () => {
-    const { entityBatch, fetch, push } = userDataFixture();
+    const { entityBatch, fetch, push, userId } = userDataFixture();
     const ids = Array.from({ length: 40 }, () => crypto.randomUUID());
     await push(
       ids.map((id, index) => ({
@@ -1601,7 +1638,7 @@ describe("tombstone GC", () => {
     const result = await runInDurableObject(
       fixture.stub,
       async (_instance, state) => {
-        const store = userStore(fixture.stub);
+        const store = tenantStore(fixture.userId);
 
         const before = {
           head: 0,
@@ -1651,7 +1688,7 @@ describe("tombstone GC", () => {
     const result = await runInDurableObject(
       fixture.stub,
       async (_instance, state) => {
-        const store = userStore(fixture.stub);
+        const store = tenantStore(fixture.userId);
 
         // Within the horizon: nothing is old enough.
         const fresh = await pruneEntityTombstones(store.sql, {
@@ -1698,7 +1735,7 @@ describe("tombstone GC", () => {
     const { prunedThrough, head } = await runInDurableObject(
       fixture.stub,
       async (_instance, state) => {
-        const store = userStore(fixture.stub);
+        const store = tenantStore(fixture.userId);
 
         const pruned = await pruneEntityTombstones(store.sql, {
           now: FUTURE,

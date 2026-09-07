@@ -1,9 +1,9 @@
-import type { PostgresSql } from "../lib/postgres";
 import {
   CanonicalEntityChangeSchema,
   isAgentLastToucher,
   type CanonicalEntityChange,
 } from "@liaoran/shared";
+import type { PostgresSql } from "../db/postgres";
 import {
   deleteSyncMetaValue,
   getEntitySyncHead,
@@ -12,7 +12,6 @@ import {
   readTombstonesPrunedThrough,
   writeSyncMetaValue,
 } from "./user-data";
-type DurableSql = PostgresSql;
 export interface AgentSyncCursor {
   generation: string;
   seq: number;
@@ -100,7 +99,7 @@ interface TaskOpsScan {
   scannedTotal: number;
 }
 async function scanTaskOps(
-  sql: DurableSql,
+  sql: PostgresSql,
   params: {
     afterSeq: number;
     limit: number;
@@ -161,7 +160,7 @@ async function scanTaskOps(
   }
 }
 export async function applyAgentSyncCursorOp(
-  sql: DurableSql,
+  sql: PostgresSql,
   op: AgentSyncCursorOp,
 ): Promise<AgentSyncCursorOpResult> {
   switch (op.kind) {
@@ -174,7 +173,7 @@ export async function applyAgentSyncCursorOp(
   }
 }
 async function usableCursor(
-  sql: DurableSql,
+  sql: PostgresSql,
   agentId: string,
   generation: string,
   head: number,
@@ -188,7 +187,7 @@ async function usableCursor(
   return cursor;
 }
 async function readChanges(
-  sql: DurableSql,
+  sql: PostgresSql,
   op: Extract<
     AgentSyncCursorOp,
     {
@@ -245,7 +244,7 @@ async function readChanges(
   };
 }
 async function countChanges(
-  sql: DurableSql,
+  sql: PostgresSql,
   op: Extract<
     AgentSyncCursorOp,
     {
@@ -265,7 +264,7 @@ async function countChanges(
   return { kind: "count", count: scan.humanCount };
 }
 async function commit(
-  sql: DurableSql,
+  sql: PostgresSql,
   op: Extract<
     AgentSyncCursorOp,
     {

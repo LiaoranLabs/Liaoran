@@ -1,7 +1,7 @@
-import { drizzle } from "../lib/control-db";
 import { Hono } from "hono";
-import * as control from "../db/control/schema";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import { createGlobalDb } from "../db";
+import * as globalSchema from "../db/schema/global";
+import { type RouteEnv, withAuthedTenantDb } from "../lib/with-auth";
 import * as userService from "../services/user";
 import {
   parseUserLanguagePreference,
@@ -11,16 +11,16 @@ import {
 export const usersRouter = new Hono<{ Bindings: RouteEnv }>();
 
 usersRouter.get("/me", (c) =>
-  withAuthedUserDb(c, async (user) => {
-    const ctrl = drizzle(c.env.HYPERDRIVE, { schema: control });
-    const row = await userService.getCurrentUser(ctrl, user.id);
+  withAuthedTenantDb(c, async (user) => {
+    const globalDb = createGlobalDb(c.env.HYPERDRIVE, { schema: globalSchema });
+    const row = await userService.getCurrentUser(globalDb, user.id);
     if (!row) return c.json({ error: "user not found" }, 404);
     return c.json(row);
   }),
 );
 
 usersRouter.put("/me/preferences/language", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedTenantDb(c, async (_user, db) => {
     const body = await c.req
       .json<{ locale?: unknown }>()
       .catch(() => ({ locale: undefined }));
@@ -34,9 +34,9 @@ usersRouter.put("/me/preferences/language", (c) =>
 );
 
 usersRouter.get("/", (c) =>
-  withAuthedUserDb(c, async (user) => {
-    const ctrl = drizzle(c.env.HYPERDRIVE, { schema: control });
-    const row = await userService.getCurrentUser(ctrl, user.id);
+  withAuthedTenantDb(c, async (user) => {
+    const globalDb = createGlobalDb(c.env.HYPERDRIVE, { schema: globalSchema });
+    const row = await userService.getCurrentUser(globalDb, user.id);
     return c.json(row ? [row] : []);
   }),
 );

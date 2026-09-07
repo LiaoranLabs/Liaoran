@@ -1,16 +1,15 @@
-import type { PostgresSql, PostgresStore, SqlValue } from "../lib/postgres";
 import {
   CanonicalEntityChangeSchema,
   EntityPullResponseSchema,
   EntityPushResponseSchema,
   SYNC_ENTITY_NAMES,
   SYNC_PRIMARY_KEYS,
-  SyncGenerationSchema,
   SyncEntityRefSchema,
+  SyncGenerationSchema,
   encodeEntitySyncKey,
-  entitySyncKeyOfChange,
   entityColumnForProperty,
   entityRefFromCanonicalChange,
+  entitySyncKeyOfChange,
   quoteSqlIdentifier,
   type CanonicalEntityChange,
   type EntityPullResponse,
@@ -18,12 +17,12 @@ import {
   type SyncEntityName,
   type SyncEntityRef,
 } from "@liaoran/shared";
+import type { PostgresSql, PostgresStore, SqlValue } from "../db/postgres";
 import {
   buildEntityDeleteStatement,
   buildEntityPutStatement,
   buildEntitySelectByKeyStatement,
 } from "./entity-sql";
-type DurableSql = PostgresSql;
 
 const NORMAL_PAGE_ROWS = 500;
 const NORMAL_PAGE_BYTES = 1000000;
@@ -77,7 +76,7 @@ export interface EntitySyncRecorder {
   ): void;
 }
 interface EntitySyncTransactionContext extends EntitySyncRecorder {
-  sql: DurableSql;
+  sql: PostgresSql;
 }
 export interface EntitySyncExecution<T> {
   value: T;
@@ -118,20 +117,20 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 async function rows<Row extends Record<string, unknown>>(
-  sql: DurableSql,
+  sql: PostgresSql,
   statement: string,
   ...params: SqlValue[]
 ): Promise<Row[]> {
   return [...(await sql.exec<Row>(statement, ...params))];
 }
 async function first<Row extends Record<string, unknown>>(
-  sql: DurableSql,
+  sql: PostgresSql,
   statement: string,
   ...params: SqlValue[]
 ): Promise<Row | null> {
   return (await rows<Row>(sql, statement, ...params))[0] ?? null;
 }
-export async function getEntitySyncHead(sql: DurableSql): Promise<number> {
+export async function getEntitySyncHead(sql: PostgresSql): Promise<number> {
   return (
     (
       await first<{
@@ -144,7 +143,7 @@ function createSyncGeneration(): string {
   return crypto.randomUUID().replaceAll("-", "").toLowerCase();
 }
 export async function readOrCreateSyncGeneration(
-  sql: DurableSql,
+  sql: PostgresSql,
 ): Promise<string> {
   const stored = await first<{
     value: string;
@@ -163,7 +162,7 @@ export async function readOrCreateSyncGeneration(
   return generation;
 }
 export async function writeSyncMetaValue(
-  sql: DurableSql,
+  sql: PostgresSql,
   key: string,
   value: string,
 ): Promise<void> {
@@ -175,7 +174,7 @@ export async function writeSyncMetaValue(
   );
 }
 export async function readSyncMetaValue(
-  sql: DurableSql,
+  sql: PostgresSql,
   key: string,
 ): Promise<string | null> {
   return (
@@ -187,13 +186,13 @@ export async function readSyncMetaValue(
   );
 }
 export async function deleteSyncMetaValue(
-  sql: DurableSql,
+  sql: PostgresSql,
   key: string,
 ): Promise<void> {
   await sql.exec("DELETE FROM sync_meta WHERE key = $1", key);
 }
 export async function readTombstonesPrunedThrough(
-  sql: DurableSql,
+  sql: PostgresSql,
 ): Promise<number> {
   const stored = await first<{
     value: string;
@@ -206,7 +205,7 @@ export async function readTombstonesPrunedThrough(
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 export async function pruneEntityTombstones(
-  sql: DurableSql,
+  sql: PostgresSql,
   options: {
     now?: Date;
     horizonMs?: number;
@@ -257,7 +256,7 @@ export async function pruneEntityTombstones(
   );
   return { pruned: seqs.length, prunedThrough };
 }
-async function maybePruneEntityTombstones(sql: DurableSql): Promise<void> {
+async function maybePruneEntityTombstones(sql: PostgresSql): Promise<void> {
   const now = new Date();
   const stored = await first<{
     value: string;
@@ -284,7 +283,7 @@ function initialServerBaselineState(): ServerBaselineState {
   };
 }
 async function readServerBaselineState(
-  sql: DurableSql,
+  sql: PostgresSql,
 ): Promise<ServerBaselineState> {
   const stored = await first<{
     value: string;
@@ -330,7 +329,7 @@ async function readServerBaselineState(
   return { status: "backfill", entity, after: null };
 }
 async function writeServerBaselineState(
-  sql: DurableSql,
+  sql: PostgresSql,
   state: ServerBaselineState,
 ): Promise<void> {
   await sql.exec(
@@ -341,7 +340,7 @@ async function writeServerBaselineState(
   );
 }
 async function listBaselineEntityRefs(
-  sql: DurableSql,
+  sql: PostgresSql,
   entity: SyncEntityName,
   after: readonly string[] | null,
   limit: number,
@@ -391,7 +390,7 @@ async function listBaselineEntityRefs(
     return SyncEntityRefSchema.parse({ entity, key });
   });
 }
-async function backfillServerEntityBaseline(sql: DurableSql): Promise<number> {
+async function backfillServerEntityBaseline(sql: PostgresSql): Promise<number> {
   const state = await readServerBaselineState(sql);
   if (state.status === "complete") return 0;
   const refs: SyncEntityRef[] = [];
@@ -451,7 +450,7 @@ async function backfillServerEntityBaseline(sql: DurableSql): Promise<number> {
   return published;
 }
 async function readEntityChange(
-  sql: DurableSql,
+  sql: PostgresSql,
   entityRef: SyncEntityRef,
 ): Promise<CanonicalEntityChange> {
   const row = await readCanonicalRow(sql, entityRef.entity, entityRef.key);
@@ -462,7 +461,7 @@ async function readEntityChange(
   );
 }
 async function readCanonicalRow(
-  sql: DurableSql,
+  sql: PostgresSql,
   entity: SyncEntityName,
   key: readonly string[],
 ): Promise<Record<string, unknown> | null> {
@@ -470,7 +469,7 @@ async function readCanonicalRow(
   return await first(sql, statement.sql, ...statement.params);
 }
 async function applyEntityChange(
-  sql: DurableSql,
+  sql: PostgresSql,
   change: CanonicalEntityChange,
 ): Promise<SyncEntityRef> {
   const entityRef = entityRefFromCanonicalChange(change);
@@ -627,7 +626,7 @@ export async function pullEntityChanges(params: {
   });
 }
 async function publishEntityStates(
-  sql: DurableSql,
+  sql: PostgresSql,
   entityRefs: readonly SyncEntityRef[],
 ): Promise<number> {
   const recordedAt = nowIso();
@@ -648,7 +647,7 @@ async function publishEntityStates(
   return published;
 }
 async function writeEntityStates(
-  sql: DurableSql,
+  sql: PostgresSql,
   entries: readonly EncodedEntityState[],
 ): Promise<number> {
   const recordedAt = nowIso();
@@ -658,7 +657,7 @@ async function writeEntityStates(
   return entries.length;
 }
 async function writeEntityState(
-  sql: DurableSql,
+  sql: PostgresSql,
   entry: EncodedEntityState,
   recordedAt: string,
 ): Promise<void> {
@@ -861,26 +860,23 @@ function inspectSqlWrite(statement: string): SqlWriteInspection {
     ),
   };
 }
-export interface UserSqlResult {
+export interface TenantSqlResult {
   rows: unknown[][];
-  head: number;
 }
-export async function executeUserSql(params: {
+export async function executeTenantSql(params: {
   storage: PostgresStore;
   statement: string;
   values?: readonly unknown[];
-}): Promise<UserSqlResult> {
+}): Promise<TenantSqlResult> {
   const inspection = inspectSqlWrite(params.statement);
   if (inspection.entityWrites.length > 0) {
     throw new Error(
       "Synchronized entity writes require an explicit entity transaction",
     );
   }
-  return params.storage.transaction(async () => {
-    const sql = params.storage.sql;
-    const resultRows = await sql.raw(params.statement, params.values);
-    return { rows: resultRows, head: await getEntitySyncHead(sql) };
-  });
+  return {
+    rows: await params.storage.sql.raw(params.statement, params.values),
+  };
 }
 export async function executeEntitySqlBatch(params: {
   storage: PostgresStore;

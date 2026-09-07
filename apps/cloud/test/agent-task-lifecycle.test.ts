@@ -1,26 +1,26 @@
-import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
 
-import * as userSchema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import * as userSchema from "../src/db/schema/tenant";
+
+import { getTenantDb, type TenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as agentTaskService from "../src/services/agent-task";
 import * as taskService from "../src/services/task";
 
-async function createUserDb(): Promise<UserDb> {
+async function createTenantDbFixture(): Promise<TenantDb> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, userData);
+  return getTenantDb(userId, userData);
 }
 
-async function readAgentTask(db: UserDb, id: string) {
+async function readAgentTask(db: TenantDb, id: string) {
   const [row] = await db
     .select()
     .from(userSchema.agentTasks)
@@ -29,7 +29,7 @@ async function readAgentTask(db: UserDb, id: string) {
   return row;
 }
 
-async function createTaskBackedRun(db: UserDb) {
+async function createTaskBackedRun(db: TenantDb) {
   const agentId = crypto.randomUUID();
   const agentTaskId = crypto.randomUUID();
   const task = await taskService.createTask(db, {
@@ -59,7 +59,7 @@ async function createTaskBackedRun(db: UserDb) {
 
 describe("agent task lifecycle", () => {
   it("preserves an existing summary when completion has no new summary", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const agentId = crypto.randomUUID();
     const agentTaskId = crypto.randomUUID();
 
@@ -90,7 +90,7 @@ describe("agent task lifecycle", () => {
   });
 
   it("stamps the parent task for review on completion by default", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const { agentTaskId, taskId } = await createTaskBackedRun(db);
 
     await agentTaskService.completeAgentTask(db, agentTaskId);
@@ -101,7 +101,7 @@ describe("agent task lifecycle", () => {
   });
 
   it("can quietly complete without stamping the parent task for review", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const { agentTaskId, taskId } = await createTaskBackedRun(db);
 
     const completed = await agentTaskService.completeAgentTask(
@@ -125,7 +125,7 @@ describe("agent task lifecycle", () => {
   });
 
   it("does not complete a run that was concurrently stopped", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const { agentTaskId, taskId } = await createTaskBackedRun(db);
     await agentTaskService.stopAgentTask(db, agentTaskId);
     const stopped = await readAgentTask(db, agentTaskId);

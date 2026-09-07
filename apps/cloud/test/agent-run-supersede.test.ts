@@ -1,26 +1,26 @@
-import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { eq, inArray } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
 
-import * as userSchema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import * as userSchema from "../src/db/schema/tenant";
+
+import { getTenantDb, type TenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as taskService from "../src/services/task";
 import { queueAgentTaskForTask } from "../src/services/task-workflow";
 
-async function createUserDb(): Promise<UserDb> {
+async function createTenantDbFixture(): Promise<TenantDb> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, userData);
+  return getTenantDb(userId, userData);
 }
 
-async function insertAgent(db: UserDb, name: string): Promise<string> {
+async function insertAgent(db: TenantDb, name: string): Promise<string> {
   const id = crypto.randomUUID();
   await db.insert(userSchema.agents).values({
     id,
@@ -31,7 +31,7 @@ async function insertAgent(db: UserDb, name: string): Promise<string> {
 }
 
 async function insertParkedRun(
-  db: UserDb,
+  db: TenantDb,
   params: {
     taskId: string;
     agentId: string;
@@ -53,7 +53,7 @@ async function insertParkedRun(
 
 describe("superseding run lifecycle", () => {
   it("closes parked runs of other agent/kind pairs when a new run queues", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const liaoran = await insertAgent(db, "Liaoran");
     const developer = await insertAgent(db, "Developer");
     const task = await taskService.createTask(db, {
@@ -97,7 +97,7 @@ describe("superseding run lifecycle", () => {
   });
 
   it("recycles the same-pair parked run instead of superseding it", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const liaoran = await insertAgent(db, "Liaoran");
     const task = await taskService.createTask(db, {
       title: "Counter",
@@ -126,7 +126,7 @@ describe("superseding run lifecycle", () => {
   });
 
   it("resumes the exact parked question after task ownership changes", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const askingAgent = await insertAgent(db, "Asking agent");
     const newOwner = await insertAgent(db, "New owner");
     const task = await taskService.createTask(db, {
@@ -173,7 +173,7 @@ describe("superseding run lifecycle", () => {
   });
 
   it("does not bypass ownership without an exact parked continuation", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const askingAgent = await insertAgent(db, "Asking agent");
     const task = await taskService.createTask(db, { title: "Mine" });
 
@@ -188,7 +188,7 @@ describe("superseding run lifecycle", () => {
   });
 
   it("rejects a stale generation token for a later discussion turn", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const askingAgent = await insertAgent(db, "Asking agent");
     const task = await taskService.createTask(db, {
       title: "Which turn?",
@@ -219,7 +219,7 @@ describe("superseding run lifecycle", () => {
   });
 
   it("still declines while a run is genuinely pending or running", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const liaoran = await insertAgent(db, "Liaoran");
     const developer = await insertAgent(db, "Developer");
     const task = await taskService.createTask(db, {

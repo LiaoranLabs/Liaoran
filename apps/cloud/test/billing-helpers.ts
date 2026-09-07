@@ -1,13 +1,13 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
+import { createGlobalDb } from "../src/db";
 
-import * as control from "../src/db/control/schema";
+import * as globalSchema from "../src/db/schema/global";
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
 } from "../src/lib/access-token";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
 import { provisionUser } from "../src/lib/provision";
 
 export async function createBillingFixture(sessionId: string): Promise<{
@@ -15,8 +15,8 @@ export async function createBillingFixture(sessionId: string): Promise<{
   token: string;
 }> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -32,14 +32,14 @@ export async function setQuotaOverride(
   userId: string,
   override: Record<string, unknown> | null,
 ): Promise<void> {
-  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
-  await controlDb
-    .update(control.userEntitlements)
+  const postgres = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+  await postgres
+    .update(globalSchema.userEntitlements)
     .set({
       overrideJson: override == null ? null : JSON.stringify(override),
       updatedAt: new Date(),
     })
-    .where(eq(control.userEntitlements.userId, userId));
+    .where(eq(globalSchema.userEntitlements.userId, userId));
 }
 
 export function routeEnv(

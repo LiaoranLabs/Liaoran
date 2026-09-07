@@ -18,7 +18,7 @@ Log in by typing a display name on the local sign-in screen. The page slugs the 
 
 ### Hyperdrive / Postgres connection
 
-`HYPERDRIVE` is the database binding for both auth/control data and user business data.
+`HYPERDRIVE` is the database binding for both global account data and tenant business data.
 The server uses PostgreSQL 15-compatible SQL with the `pg` driver and Drizzle.
 Local development defaults to the `liaoran` database at
 `host.docker.internal:5432`, using the local-only `liaoran` credentials.
@@ -72,25 +72,28 @@ it does not import SQLite data, wipe existing tables, or support in-place upgrad
 Neither `pnpm dev` nor an HTTP/DO request executes schema migrations.
 
 The initial SQL is `migrations/postgres/0000_init.sql`; server table definitions
-are in `src/db/control/schema.ts` and `src/db/user/schema.ts`.
+are in `src/db/schema/global.ts` and `src/db/schema/tenant.ts`.
 The initializer needs permission to create the restricted `liaoran_app` role
 and grant it to the migration login. Grant that role separately to the login used
 by Hyperdrive if it differs: `GRANT liaoran_app TO your_runtime_login;`.
 Do not make `liaoran_app` a superuser, table owner, login, or BYPASSRLS role.
 
-User business tables use `tenant_key` (the existing UserData DO ID), composite
+User business tables use `tenant_key` (the application's `user.id`), composite
 keys and forced row-level security. Each transaction uses `SET LOCAL ROLE` and
 a transaction-local tenant setting; tenant writes and sync publication commit
 together. No tenant setting or socket is shared between invocations.
-Control tables remain global for authentication, billing, and authorized backoffice use.
+Account and billing tables remain global for authentication, billing, and
+authorized backoffice use.
 
-The `control-db` and `user-db` modules describe access scopes, not separate
-databases. Both use the same Hyperdrive binding. Ordinary tenant SQL runs directly
+The unified `src/db/index.ts` entrypoint exposes `createGlobalDb()` and
+`getTenantDb(userId, env)` access scopes on the same Hyperdrive binding.
+Ordinary tenant SQL runs directly
 against PostgreSQL without a UserData RPC. Synchronized entity writes still go
 through UserData so change publication, WebSocket notifications, and reminders
-remain coordinated. Plain SQL cannot write synchronized entities.
+remain coordinated. Plain SQL cannot write synchronized entities. Agent cursor
+reads and commits run directly in tenant SQL transactions, without a DO RPC.
 
-`UserDb.sqlTransaction()` groups non-sync SQL on one tenant-scoped connection;
+`TenantDb.sqlTransaction()` groups non-sync SQL on one tenant-scoped connection;
 do not call DO/sync operations inside it. AI usage summaries and settlement cursors
 commit or roll back together, with no reverse-delta compensation. Tenant
 `sync_meta` initialization is in `src/sync/metadata.ts`; it initializes the sync
@@ -123,31 +126,17 @@ pnpm --dir apps/cloud exec wrangler hyperdrive update <hyperdrive-id> --caching-
 
 See [Hyperdrive query caching](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/).
 
+`user.do_id` is routing metadata, not a tenant key. UserData persists the
+validated user ID in DO storage so cold starts and alarms restore the same SQL
+scope. Anonymous share resolution can recover this identity from `user.do_id`.
+This refactor assumes a fresh database; it does not rewrite historical DO-ID
+keys or import old data.
+
 `UserData` retains WebSockets, alarms, and reminder scheduling in DO storage;
 its business SQL runs against PostgreSQL. Agent/UserWorkspace-managed DO storage,
 R2 files, and client offline SQLite are unchanged. Removing local Wrangler state
 does not reset PostgreSQL. Use a separate fresh development database when a reset
 is needed; do not wipe Agent/UserWorkspace state just to initialize business tables.
-
-### Existing PostgreSQL databases: direct backoffice usage reads
-
-The fresh initializer includes the usage SELECT policy. An existing database
-needs the policy before deploying direct reads; no extra database role is needed.
-As a database administrator, apply:
-
-```sql
-CREATE POLICY backoffice_usage_read ON public.usage_periods
-  FOR SELECT TO liaoran_app
-  USING ((select current_setting('app.backoffice_usage_read', true)) = 'on');
-```
-
-The old snapshot table and sync timestamp column are ignored and can remain.
-No data deletion or DO reset is required; `db:init` is only for fresh databases.
-
-The consolidated push schema is also included in the fresh baseline. Existing
-databases must have the `push_installations` table before running the updated
-push service. This refactor does not copy old push records or apply in-place DDL;
-clients register against the new table on their next token registration.
 
 ## Environment variables
 
@@ -170,7 +159,7 @@ clients register against the new table on their next token registration.
 | `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
 | `CLOUDFLARE_ACCOUNT_ID`                 | Cloudflare API and Sandbox backups                 | `wrangler.jsonc` `vars`      | Account scope for the live Workers AI catalog and R2 backup signing.                                                                                                                                                                                                                        |
 | `CF_API_TOKEN`                          | Cloudflare API                                     | secret                       | Optional token for the live Workers AI model list. User data does not use the Cloudflare D1 REST API.                                                                                                                                                                                       |
-| `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. User and control data both use the local PostgreSQL connection.                                                                                                                            |
+| `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. Global and tenant data use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `BRAVE_SEARCH_API_KEY`                  | optional                                           | secret (prod) / `.dev.vars`  | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.                                                                                                                                             |
@@ -202,7 +191,8 @@ log access and retention for this Worker; deployments that do not need request
 URL logs can set `observability.logs.invocation_logs` to `false` (or isolate the
 public share route in a Worker with that setting).
 
-Workspace shares are live path grants stored in `UserData`; `UserWorkspace`
+Workspace shares are live path grants stored in PostgreSQL and managed by
+`UserData`; `UserWorkspace`
 contains no share state. Replacing a file at the same path keeps its existing
 share active. A missing or non-file path has its share row physically deleted
 when its public URL, single-file share status, or share-management list is
@@ -216,8 +206,7 @@ A JSON string that is the sole authority for the provider, model, and
 connection used by every agent run. Users cannot select a provider/model or
 store provider credentials. Historical `botConfig.provider`,
 `botConfig.model`, `botConfig.ollamaBaseUrl`, and `providers:settings` values
-are ignored; the legacy provider-settings row is deleted lazily when its
-UserData database is next opened. Shape:
+are ignored. Shape:
 
 ```json
 {

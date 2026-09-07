@@ -1,7 +1,7 @@
-import { userStore } from "./postgres-helpers";
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { CreatedWorkspaceFileShare } from "../src/services/workspace-file-share";
+import { queryTenant, tenantStore } from "./postgres-helpers";
 
 describe("workspace file shares", () => {
   it("keeps one stable link per path and rebuilds it after revocation", async () => {
@@ -17,7 +17,8 @@ describe("workspace file shares", () => {
     expect(shares[0]?.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(
       (
-        await userData.query(
+        await queryTenant(
+          ownerUserId,
           `SELECT COUNT(*)
            FROM workspace_file_shares
            WHERE owner_user_id = $1 AND path = $2`,
@@ -57,7 +58,8 @@ describe("workspace file shares", () => {
     await expect(userData.getWorkspaceFileShare(input)).resolves.toBeNull();
     expect(
       (
-        await userData.query(
+        await queryTenant(
+          ownerUserId,
           "SELECT COUNT(*) FROM workspace_file_shares WHERE id = $1",
           [shares[0]!.id],
         )
@@ -81,7 +83,8 @@ describe("workspace file shares", () => {
     ).resolves.toBeNull();
     expect(
       (
-        await userData.query(
+        await queryTenant(
+          ownerUserId,
           "SELECT COUNT(*) FROM workspace_file_shares WHERE id = $1",
           [replacement.id],
         )
@@ -96,7 +99,8 @@ describe("workspace file shares", () => {
     const first = await userData.createWorkspaceFileShare(input);
 
     const stored = (
-      await userData.query(
+      await queryTenant(
+        ownerUserId,
         `SELECT secret_verifier
          FROM workspace_file_shares
          WHERE id = $1`,
@@ -106,7 +110,8 @@ describe("workspace file shares", () => {
     expect(stored).toMatch(/^[0-9a-f]{64}$/);
     expect(stored).not.toBe(first.secret);
 
-    await userData.query(
+    await queryTenant(
+      ownerUserId,
       "UPDATE workspace_file_shares SET secret_verifier = $1 WHERE id = $2",
       ["stale-signing-verifier", first.id],
     );
@@ -117,7 +122,8 @@ describe("workspace file shares", () => {
     expect(second.secret).not.toBe(first.secret);
     expect(
       (
-        await userData.query(
+        await queryTenant(
+          ownerUserId,
           "SELECT COUNT(*) FROM workspace_file_shares WHERE id = $1",
           [first.id],
         )
@@ -137,7 +143,8 @@ describe("workspace file shares", () => {
     ).resolves.toEqual({ ownerUserId, path: input.path });
     expect(
       (
-        await userData.query(
+        await queryTenant(
+          ownerUserId,
           "SELECT COUNT(*) FROM workspace_file_shares WHERE path = $1",
           [input.path],
         )
@@ -238,7 +245,8 @@ describe("workspace file shares", () => {
     ).resolves.toEqual({ revokedIds: [] });
     expect(
       (
-        await userData.query(
+        await queryTenant(
+          ownerUserId,
           "SELECT COUNT(*) FROM workspace_file_shares WHERE id IN ($1, $2)",
           [first.id, second.id],
         )
@@ -253,9 +261,8 @@ describe("workspace file shares", () => {
     const inputIds = [...ids].reverse();
 
     await runInDurableObject(userData, async (instance, state) => {
-      const store = userStore(userData);
+      const store = tenantStore(ownerUserId);
 
-      await instance.query("SELECT 1");
       for (const [index, id] of ids.entries()) {
         await store.sql.exec(
           `INSERT INTO workspace_file_shares
@@ -300,7 +307,8 @@ describe("workspace file shares", () => {
       await userData.revokeWorkspaceFileShare({ ownerUserId, id: share.id });
       expect(
         (
-          await userData.query(
+          await queryTenant(
+            ownerUserId,
             `SELECT COUNT(*)
              FROM workspace_file_shares
              WHERE owner_user_id = $1 AND path = $2`,
@@ -313,7 +321,8 @@ describe("workspace file shares", () => {
     const active = await userData.createWorkspaceFileShare(input);
     expect(
       (
-        await userData.query(
+        await queryTenant(
+          ownerUserId,
           `SELECT COUNT(*)
            FROM workspace_file_shares
            WHERE owner_user_id = $1 AND path = $2`,
@@ -346,7 +355,8 @@ describe("workspace file shares", () => {
         path: fixture.path,
       });
       created.set(fixture.path, share);
-      await userData.query(
+      await queryTenant(
+        ownerUserId,
         "UPDATE workspace_file_shares SET created_at = $1 WHERE id = $2",
         [fixture.createdAt, share.id],
       );
@@ -396,11 +406,13 @@ describe("workspace file shares", () => {
       ownerUserId,
       path: "/newer.txt",
     });
-    await userData.query(
+    await queryTenant(
+      ownerUserId,
       "UPDATE workspace_file_shares SET created_at = $1 WHERE id = $2",
       ["2026-08-01T00:00:00.000Z", older.id],
     );
-    await userData.query(
+    await queryTenant(
+      ownerUserId,
       `UPDATE workspace_file_shares
        SET created_at = $1, secret_verifier = $2
        WHERE id = $3`,
@@ -445,25 +457,25 @@ describe("workspace file shares", () => {
           ownerUserId: otherUserId,
           path: "/report.pdf",
         }),
-      ).rejects.toThrow("Invalid workspace file share owner");
+      ).rejects.toThrow("Invalid UserData owner");
       await expect(
         instance.getWorkspaceFileShare({
           ownerUserId: otherUserId,
           path: "/report.pdf",
         }),
-      ).rejects.toThrow("Invalid workspace file share owner");
+      ).rejects.toThrow("Invalid UserData owner");
       await expect(
         instance.revokeWorkspaceFileShares({
           ownerUserId: otherUserId,
           path: "/report.pdf",
         }),
-      ).rejects.toThrow("Invalid workspace file share owner");
+      ).rejects.toThrow("Invalid UserData owner");
       await expect(
         instance.revokeWorkspaceFileSharesById({
           ownerUserId: otherUserId,
           ids: [],
         }),
-      ).rejects.toThrow("Invalid workspace file share owner");
+      ).rejects.toThrow("Invalid UserData owner");
       await expect(
         instance.createWorkspaceFileShare({ ownerUserId, path: "relative" }),
       ).rejects.toThrow("Invalid workspace file share");

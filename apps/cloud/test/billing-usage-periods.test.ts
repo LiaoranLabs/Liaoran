@@ -1,16 +1,16 @@
-import { getBackofficeUserDetail } from "../src/lib/backoffice/service";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
+import { createGlobalDb } from "../src/db";
+import { getBackofficeUserDetail } from "../src/lib/backoffice/service";
 
+import { BillingUsageResponseSchema } from "@liaoran/shared";
+import * as globalSchema from "../src/db/schema/global";
+import * as userSchema from "../src/db/schema/tenant";
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
 } from "../src/lib/access-token";
-import { BillingUsageResponseSchema } from "@liaoran/shared";
-import * as control from "../src/db/control/schema";
-import * as userSchema from "../src/db/user/schema";
 import { BillingConfigError, readPlanQuotas } from "../src/lib/billing/config";
 import {
   advanceExpiredEntitlementPeriodForTest,
@@ -23,16 +23,16 @@ import {
   refreshWorkspaceUsageSnapshot,
   refreshWorkspaceUsageSnapshotForUser,
 } from "../src/lib/billing/usage-periods";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
+import { getTenantDb, type TenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
 import { billingRouter } from "../src/routes/billing";
 
 async function createControlUser(userId: string): Promise<void> {
-  const db = drizzle(env.HYPERDRIVE, { schema: control });
+  const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
   const now = new Date("2026-06-01T00:00:00.000Z");
 
-  await db.insert(control.user).values({
+  await db.insert(globalSchema.user).values({
     id: userId,
     email: `${userId}@test.local`,
     emailVerified: false,
@@ -43,25 +43,25 @@ async function createControlUser(userId: string): Promise<void> {
   });
 }
 
-async function createUsageDb(): Promise<UserDb> {
+async function createUsageDb(): Promise<TenantDb> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, userData);
+  return getTenantDb(userId, userData);
 }
 
 async function createUsageRouteFixture(): Promise<{
   userId: string;
-  db: UserDb;
+  db: TenantDb;
   token: string;
 }> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -73,7 +73,7 @@ async function createUsageRouteFixture(): Promise<{
 
   return {
     userId,
-    db: await getUserDb(userId, userData),
+    db: await getTenantDb(userId, userData),
     token,
   };
 }
@@ -104,14 +104,14 @@ function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
 
 async function readBackofficeUsage(userId: string) {
   const detail = await getBackofficeUserDetail({
-    controlDb: env.HYPERDRIVE,
+    postgres: env.HYPERDRIVE,
     env,
     userId,
   });
   return detail.usage;
 }
 
-function missingEntitlementsControlDb() {
+function missingEntitlementsPostgres() {
   return {
     get connectionString(): string {
       throw new Error('relation "user_entitlements" does not exist');
@@ -122,17 +122,17 @@ function missingEntitlementsControlDb() {
 describe("billing usage periods", () => {
   it("creates a Free entitlement for newly provisioned users", async () => {
     const userId = crypto.randomUUID();
-    const userData = getUserDataManager(env);
+    const userData = env;
 
-    await provisionUser(env.HYPERDRIVE, userData, {
+    await provisionUser(userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
     });
 
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const row = await db.query.userEntitlements.findFirst({
-      where: eq(control.userEntitlements.userId, userId),
+      where: eq(globalSchema.userEntitlements.userId, userId),
     });
 
     expect(row).toBeDefined();
@@ -169,9 +169,9 @@ describe("billing usage periods", () => {
       },
     });
 
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const row = await db.query.userEntitlements.findFirst({
-      where: eq(control.userEntitlements.userId, userId),
+      where: eq(globalSchema.userEntitlements.userId, userId),
     });
     expect(row?.plan).toBe("free");
   });
@@ -181,8 +181,8 @@ describe("billing usage periods", () => {
     const createdAt = new Date("2026-01-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
-    await db.insert(control.userEntitlements).values({
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+    await db.insert(globalSchema.userEntitlements).values({
       userId,
       plan: "pro",
       currentPeriodStart: createdAt,
@@ -206,7 +206,7 @@ describe("billing usage periods", () => {
     );
 
     const row = await db.query.userEntitlements.findFirst({
-      where: eq(control.userEntitlements.userId, userId),
+      where: eq(globalSchema.userEntitlements.userId, userId),
     });
     expect(row?.currentPeriodStart).toEqual(entitlement.currentPeriodStart);
     expect(row?.currentPeriodEnd).toEqual(entitlement.currentPeriodEnd);
@@ -218,8 +218,8 @@ describe("billing usage periods", () => {
     const now = new Date("2026-03-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
-    await db.insert(control.userEntitlements).values({
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+    await db.insert(globalSchema.userEntitlements).values({
       userId,
       plan: "free",
       currentPeriodStart: createdAt,
@@ -256,8 +256,8 @@ describe("billing usage periods", () => {
     const concurrentEnd = new Date("2026-04-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
-    await db.insert(control.userEntitlements).values({
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+    await db.insert(globalSchema.userEntitlements).values({
       userId,
       plan: "free",
       currentPeriodStart: createdAt,
@@ -267,19 +267,19 @@ describe("billing usage periods", () => {
       updatedAt: createdAt,
     });
     const staleRow = await db.query.userEntitlements.findFirst({
-      where: eq(control.userEntitlements.userId, userId),
+      where: eq(globalSchema.userEntitlements.userId, userId),
     });
     expect(staleRow).toBeDefined();
 
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "pro",
         currentPeriodStart: concurrentStart,
         currentPeriodEnd: concurrentEnd,
         updatedAt: new Date("2026-03-01T00:00:00.000Z"),
       })
-      .where(eq(control.userEntitlements.userId, userId));
+      .where(eq(globalSchema.userEntitlements.userId, userId));
 
     const result = await advanceExpiredEntitlementPeriodForTest(
       env.HYPERDRIVE,
@@ -289,7 +289,7 @@ describe("billing usage periods", () => {
 
     expect(result).toBe("stale");
     const row = await db.query.userEntitlements.findFirst({
-      where: eq(control.userEntitlements.userId, userId),
+      where: eq(globalSchema.userEntitlements.userId, userId),
     });
     expect(row?.plan).toBe("pro");
     expect(row?.currentPeriodStart).toEqual(concurrentStart);
@@ -301,8 +301,8 @@ describe("billing usage periods", () => {
     const now = new Date("2026-06-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
-    await db.insert(control.userEntitlements).values({
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+    await db.insert(globalSchema.userEntitlements).values({
       userId,
       plan: "pro",
       currentPeriodStart: now,
@@ -330,8 +330,8 @@ describe("billing usage periods", () => {
     const now = new Date("2026-06-01T00:00:00.000Z");
     await createControlUser(userId);
 
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
-    await db.insert(control.userEntitlements).values({
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+    await db.insert(globalSchema.userEntitlements).values({
       userId,
       plan: "free",
       currentPeriodStart: now,
@@ -810,7 +810,7 @@ describe("billing usage periods", () => {
     const fixture = await createUsageRouteFixture();
     const response = await getBillingUsage(fixture.token, {
       ...env,
-      HYPERDRIVE: missingEntitlementsControlDb(),
+      HYPERDRIVE: missingEntitlementsPostgres(),
       UserWorkspace: fakeUserWorkspaceNamespace(0),
     });
 

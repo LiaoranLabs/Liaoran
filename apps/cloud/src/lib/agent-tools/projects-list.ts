@@ -4,11 +4,11 @@ import {
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
-import { typeboxSchema } from "./schema";
 import { inArray } from "drizzle-orm";
 import { projectDirFor } from "../../agent/workspace-paths";
-import * as schema from "../../db/user/schema";
+import * as schema from "../../db/schema/tenant";
 import * as projectService from "../../services/project";
+import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({

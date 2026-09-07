@@ -1,23 +1,23 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import * as schema from "../src/db/user/schema";
+import * as schema from "../src/db/schema/tenant";
 import { ensureLoginProvisioned, provisionUser } from "../src/lib/provision";
-import { getUserDataManager } from "../src/lib/user-data-manager";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
+
+import { getTenantDb, type TenantDb } from "../src/db";
 import { listAgents } from "../src/services/agent";
 import { seedOnboardingTasks } from "../src/services/onboarding";
 import { createTask } from "../src/services/task";
 
-async function createFreshUserDb(): Promise<UserDb> {
+async function createFreshTenantDb(): Promise<TenantDb> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Onboarding ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, userData);
+  return getTenantDb(userId, userData);
 }
 
 function parseChecklist(raw: string | null) {
@@ -32,22 +32,22 @@ describe("onboarding task seeder", () => {
   it("repairs a login whose Liaoran agent was seeded before onboarding tasks", async () => {
     const userId = crypto.randomUUID();
     const email = `${userId}@test.local`;
-    const userData = getUserDataManager(env);
+    const userData = env;
 
     // Non-interactive provisioning intentionally seeds agents but not
     // onboarding tasks, matching a partially provisioned account whose
     // task transaction failed after the Liaoran seed succeeded.
-    await provisionUser(env.HYPERDRIVE, userData, {
+    await provisionUser(userData, {
       userId,
       email,
       name: "Onboarding Retry",
     });
-    const db = await getUserDb(userId, userData);
+    const db = await getTenantDb(userId, userData);
     const [seededLiaoran] = await listAgents(db, { persona: "liaoran" });
     expect(seededLiaoran).toBeDefined();
     expect(await db.select().from(schema.tasks)).toHaveLength(0);
 
-    await ensureLoginProvisioned(env.HYPERDRIVE, userData, {
+    await ensureLoginProvisioned(userData, {
       userId,
       email,
       name: "Onboarding Retry",
@@ -66,7 +66,7 @@ describe("onboarding task seeder", () => {
   ])(
     "seeds a fresh $locale store with localized real tasks",
     async ({ locale, reviewCopy }) => {
-      const db = await createFreshUserDb();
+      const db = await createFreshTenantDb();
       const startedAt = Date.now();
 
       await expect(seedOnboardingTasks(db, locale)).resolves.toEqual({
@@ -136,7 +136,7 @@ describe("onboarding task seeder", () => {
   );
 
   it("is idempotent and does not localize an already-seeded store again", async () => {
-    const db = await createFreshUserDb();
+    const db = await createFreshTenantDb();
     await expect(seedOnboardingTasks(db, "en")).resolves.toEqual({
       created: true,
     });
@@ -155,7 +155,7 @@ describe("onboarding task seeder", () => {
   });
 
   it("converges concurrent seed attempts on one stable task pair", async () => {
-    const db = await createFreshUserDb();
+    const db = await createFreshTenantDb();
 
     const results = await Promise.all([
       seedOnboardingTasks(db, "en"),
@@ -172,7 +172,7 @@ describe("onboarding task seeder", () => {
   });
 
   it("does not inject onboarding tasks into a non-empty store", async () => {
-    const db = await createFreshUserDb();
+    const db = await createFreshTenantDb();
     const existing = await createTask(db, { title: "Keep my real task" });
 
     await expect(seedOnboardingTasks(db, "en")).resolves.toEqual({

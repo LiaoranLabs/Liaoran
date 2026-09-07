@@ -1,5 +1,5 @@
+import type { TenantDb } from "../../db";
 import { log } from "../../lib/log";
-import type { UserDb } from "../../lib/user-db";
 import { getProjectSandbox, isSandboxRunning } from "./provision";
 import {
   deleteBackupObjects,
@@ -16,7 +16,7 @@ const inflightSnapshots = new Map<
 
 export function snapshotSandboxCoalesced(
   env: Pick<Env, "Sandbox" | "BACKUP_BUCKET" | "IS_DEV">,
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
   const current = inflightSnapshots.get(sandboxKey);
@@ -41,7 +41,7 @@ export function snapshotSandboxCoalesced(
 
 export async function snapshotSandbox(
   env: Pick<Env, "Sandbox" | "BACKUP_BUCKET" | "IS_DEV">,
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);

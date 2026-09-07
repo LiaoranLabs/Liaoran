@@ -1,6 +1,6 @@
-import { PostgresStore } from "../src/lib/postgres";
 import { env as testEnv } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PostgresStore } from "../src/db/postgres";
 import {
   hashSql,
   instrumentPostgresForSqlLog,
@@ -34,7 +34,7 @@ describe("sql log", () => {
     expect(isSqlLogEnabled({ SQL_LOG: "summary" })).toBe(false);
   });
 
-  it("logs PostgreSQL control queries without bind values", async () => {
+  it("logs PostgreSQL global queries without bind values", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const binding = { connectionString: testEnv.HYPERDRIVE.connectionString };
     const env = { SQL_LOG: "1", HYPERDRIVE: binding };
@@ -85,5 +85,4 @@ describe("sql log", () => {
     });
     expect(JSON.stringify(logSpy.mock.calls)).not.toContain("secret");
   });
-
 });

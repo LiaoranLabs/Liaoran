@@ -1,8 +1,8 @@
+import type { TenantDb } from "../db";
 import {
   billingLimitErrorToHttpResponse,
   type BillingLimitError,
 } from "../lib/billing/errors";
-import type { UserDb } from "../lib/user-db";
 import * as agentTaskService from "../services/agent-task";
 
 export interface BillingBlockedTaskMeta {
@@ -22,7 +22,7 @@ export type AgentFailedEvent = Record<string, unknown> & {
 };
 
 interface PersistBlockedAiTurnInput {
-  db: UserDb;
+  db: TenantDb;
   meta: BillingBlockedTaskMeta;
   error: BillingLimitError;
   broadcastFailure: (event: AgentFailedEvent) => Promise<void>;

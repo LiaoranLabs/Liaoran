@@ -1,12 +1,12 @@
-import { eq } from "drizzle-orm";
 import type { CanonicalEntityChange } from "@liaoran/shared";
 import type {
   TaskChangeItem,
   TaskChangesResult,
 } from "@liaoran/shared/agent/tool-results";
-import * as schema from "../db/user/schema";
+import { eq } from "drizzle-orm";
+import { runAgentSyncCursorOp, type TenantDb } from "../db";
+import * as schema from "../db/schema/tenant";
 import { errorMessage, log } from "../lib/log";
-import { runAgentSyncCursorOp, type UserDb } from "../lib/user-db";
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
@@ -43,7 +43,7 @@ export interface ReadTaskChangesParams {
 }
 
 export async function readTaskChangesForAgent(
-  db: UserDb,
+  db: TenantDb,
   params: ReadTaskChangesParams,
 ): Promise<TaskChangesResult> {
   const limit = Math.min(params.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
@@ -86,7 +86,7 @@ export async function readTaskChangesForAgent(
 }
 
 export async function countHumanTaskChangesSinceCursor(
-  db: UserDb,
+  db: TenantDb,
   agentId: string,
 ): Promise<number | null> {
   const result = await runAgentSyncCursorOp(db, {
@@ -97,7 +97,7 @@ export async function countHumanTaskChangesSinceCursor(
 }
 
 export async function commitAgentSyncCursor(
-  db: UserDb,
+  db: TenantDb,
   params: { agentTaskId: string; agentId?: string | null },
 ): Promise<void> {
   try {

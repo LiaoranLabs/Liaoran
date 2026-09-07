@@ -1,27 +1,27 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import * as schema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
-import { getUserDb } from "../src/lib/user-db";
+import * as schema from "../src/db/schema/tenant";
+
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
 import { getAgent, listAgents } from "../src/services/agent";
 import { getUserNameAndBotStatus } from "../src/services/comment";
 
-async function createProvisionedUserDb() {
+async function createProvisionedTenantDb() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Human Agent",
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   return { db, userId };
 }
 
 describe("agent actors", () => {
   it("keeps human actors in agents without making them runnable AI agents", async () => {
-    const { db, userId } = await createProvisionedUserDb();
+    const { db, userId } = await createProvisionedTenantDb();
     const aiAgentId = crypto.randomUUID();
     await db.insert(schema.agents).values({
       id: aiAgentId,
@@ -71,7 +71,7 @@ describe("agent actors", () => {
     // updateAgent (and its lazy write-side scrub) was removed with the
     // agent-management routes — parseBotConfig's read-side strip is the
     // surviving invariant for rows that still carry legacy keys.
-    const { db } = await createProvisionedUserDb();
+    const { db } = await createProvisionedTenantDb();
     const agentId = crypto.randomUUID();
     await db.insert(schema.agents).values({
       id: agentId,

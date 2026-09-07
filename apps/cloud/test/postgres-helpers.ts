@@ -1,14 +1,24 @@
 import { env } from "cloudflare:test";
-import { PostgresStore } from "../src/lib/postgres";
 import { Client } from "pg";
 import { inject } from "vitest";
+import { PostgresStore } from "../src/db/postgres";
+import { executeTenantSql } from "../src/sync/user-data";
 
 /** Direct tenant SQL for fixtures that intentionally bypass sync tracking. */
-export function userStore(stub: { id: DurableObjectId }): PostgresStore {
-  return new PostgresStore(env.HYPERDRIVE, stub.id.toString());
+export function tenantStore(userId: string): PostgresStore {
+  return new PostgresStore(env.HYPERDRIVE, userId);
 }
 
-export function controlStore(): PostgresStore {
+/** Exercise the same SQL guard as application queries, without a DO RPC. */
+export function queryTenant(
+  userId: string,
+  statement: string,
+  values: unknown[] = [],
+) {
+  return executeTenantSql({ storage: tenantStore(userId), statement, values });
+}
+
+export function globalStore(): PostgresStore {
   return new PostgresStore(env.HYPERDRIVE);
 }
 

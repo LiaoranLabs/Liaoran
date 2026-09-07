@@ -1,10 +1,10 @@
 import { env } from "cloudflare:test";
 import { expect, test } from "vitest";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
+import { getTenantDb } from "../src/db";
+import * as schema from "../src/db/schema/tenant";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
-import * as schema from "../src/db/user/schema";
-import { controlStore } from "./postgres-helpers";
+import { globalStore } from "./postgres-helpers";
 
 /**
  * Smoke test proving the vitest-pool-workers runtime boots with the
@@ -24,19 +24,19 @@ test("workerd has Hyperdrive + R2 + IS_DEV bindings wired", () => {
 test.each([1, 2])(
   "isolates PostgreSQL fixtures between cases (%s)",
   async () => {
-    expect(await controlStore().sql.raw('SELECT COUNT(*) FROM "user"')).toEqual(
-      [[0]],
-    );
+    expect(await globalStore().sql.raw('SELECT COUNT(*) FROM "user"')).toEqual([
+      [0],
+    ]);
     // Reuse the same user and primary key: either case would fail if the previous
     // case's control rows, tenant rows, or cached DO initialization survived.
     const userId = "postgres-isolation-owner";
-    const userData = getUserDataManager(env);
-    await provisionUser(env.HYPERDRIVE, userData, {
+    const userData = env;
+    await provisionUser(userData, {
       userId,
       email: "postgres-isolation@test.local",
       name: "PostgreSQL isolation",
     });
-    const db = await getUserDb(userId, userData);
+    const db = await getTenantDb(userId, userData);
     expect(await db.select().from(schema.agentTasks)).toHaveLength(0);
     await db.insert(schema.agentTasks).values({
       id: "postgres-isolation-task",
@@ -50,13 +50,13 @@ test.each([1, 2])(
 
 test("user provisioning + drizzle insert round-trips through UserData", async () => {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   const agentTaskId = crypto.randomUUID();
   await db.insert(schema.agentTasks).values({
     id: agentTaskId,
@@ -72,14 +72,14 @@ test("user provisioning + drizzle insert round-trips through UserData", async ()
 
 test("user provisioning applies billing usage schema", async () => {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   const usagePeriodId = crypto.randomUUID();
   const periodStart = new Date("2026-06-01T00:00:00.000Z").toISOString();
   const periodEnd = new Date("2026-07-01T00:00:00.000Z").toISOString();
@@ -109,14 +109,14 @@ test("user provisioning applies billing usage schema", async () => {
 
 test("tenant queries use the authenticated user id", async () => {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   const agentTaskId = crypto.randomUUID();
   await db.insert(schema.agentTasks).values({
     id: agentTaskId,

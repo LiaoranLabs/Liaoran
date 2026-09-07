@@ -2,23 +2,23 @@ import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import * as schema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import * as schema from "../src/db/schema/tenant";
+
+import { getTenantDb, runEntityWrite } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, runEntityWrite } from "../src/lib/user-db";
 import { updateTask } from "../src/services/task";
 
 describe("task recurrence contract", () => {
   it("advances recurrence from the scheduled due date when marked done late", async () => {
     const userId = crypto.randomUUID();
     const taskId = crypto.randomUUID();
-    const userData = getUserDataManager(env);
-    await provisionUser(env.HYPERDRIVE, userData, {
+    const userData = env;
+    await provisionUser(userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
     });
-    const db = await getUserDb(userId, userData);
+    const db = await getTenantDb(userId, userData);
 
     await runEntityWrite(db, {
       entity: "tasks",
@@ -46,13 +46,13 @@ describe("task recurrence contract", () => {
   it("clears recurrence when dueDate is cleared", async () => {
     const userId = crypto.randomUUID();
     const taskId = crypto.randomUUID();
-    const userData = getUserDataManager(env);
-    await provisionUser(env.HYPERDRIVE, userData, {
+    const userData = env;
+    await provisionUser(userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
     });
-    const db = await getUserDb(userId, userData);
+    const db = await getTenantDb(userId, userData);
 
     await runEntityWrite(db, {
       entity: "tasks",

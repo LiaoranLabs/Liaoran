@@ -1,15 +1,14 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import type { PgBatchItem } from "../lib/pg-batch";
 import { LabelSchema, type Label } from "@liaoran/shared";
 import { orphanLinkedLabel } from "@liaoran/shared/util/label-kind";
-import * as schema from "../db/user/schema";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import type { PgBatchItem } from "../db/batch";
+import * as schema from "../db/schema/tenant";
 
 import {
-  type EntitySyncStatement,
   runEntitySyncTransaction,
-  runEntityWrite,
-  type UserDb as Db,
-} from "../lib/user-db";
+  type TenantDb as Db,
+  type EntitySyncStatement,
+} from "../db";
 
 const isoNow = () => new Date().toISOString();
 

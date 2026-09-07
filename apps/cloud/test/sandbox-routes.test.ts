@@ -1,18 +1,18 @@
 import { env } from "cloudflare:test";
-import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
+import { createGlobalDb } from "../src/db";
 
+import * as globalSchema from "../src/db/schema/global";
 import { app } from "../src/worker";
-import * as control from "../src/db/control/schema";
 // registry now lives in the per-user DB — fixtures seed it there.
 import { getSandboxRow, touchSandbox } from "../src/agent/sandbox/registry";
+import { runEntityWrite } from "../src/db";
+import { projects } from "../src/db/schema/tenant";
 import { signAccessToken } from "../src/lib/access-token";
-import { projects } from "../src/db/user/schema";
-import { runEntityWrite } from "../src/lib/user-db";
-import { provisionTestUser } from "./user-fixture";
 import * as agentService from "../src/services/agent";
 import * as agentTaskService from "../src/services/agent-task";
 import * as taskService from "../src/services/task";
+import { provisionTestUser } from "./user-fixture";
 
 async function fixture(opts: {
   plan: "free" | "max";
@@ -22,10 +22,10 @@ async function fixture(opts: {
   withProject?: boolean;
 }) {
   const { userId, db } = await provisionTestUser("Sandbox Route");
-  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
+  const postgres = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
   const now = new Date();
-  await controlDb
-    .insert(control.userEntitlements)
+  await postgres
+    .insert(globalSchema.userEntitlements)
     .values({
       userId,
       plan: opts.plan,
@@ -35,7 +35,7 @@ async function fixture(opts: {
       updatedAt: now,
     })
     .onConflictDoUpdate({
-      target: control.userEntitlements.userId,
+      target: globalSchema.userEntitlements.userId,
       set: { plan: opts.plan },
     });
 

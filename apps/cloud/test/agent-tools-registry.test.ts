@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { tool } from "ai";
+import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { PLAN_GATED_TOOLS } from "../src/agent/plan-gated-tools";
@@ -15,7 +15,7 @@ import { getAllToolDefs } from "../src/lib/ai-tools";
 const bareDeps = {
   db: undefined,
   billingEnv: undefined,
-  controlDb: undefined,
+  postgres: undefined,
   workspace: undefined,
   userId: "u1",
   userName: null,

@@ -1,8 +1,8 @@
-import type { ControlDatabase } from "../control-db";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../control-db";
+import type { PostgresBinding } from "../../db";
+import { createGlobalDb } from "../../db";
 
-import * as control from "../../db/control/schema";
+import * as globalSchema from "../../db/schema/global";
 import { resolveAuth, UnauthenticatedError } from "../auth";
 
 export class BackofficeHttpError extends Error {
@@ -33,12 +33,12 @@ export function parseAdminEmailAllowlist(env: unknown): Set<string> {
 }
 
 export async function getCanonicalUserEmail(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   userId: string,
 ): Promise<string | null> {
-  const db = drizzle(controlDb, { schema: control });
+  const db = createGlobalDb(postgres, { schema: globalSchema });
   const row = await db.query.user.findFirst({
-    where: eq(control.user.id, userId),
+    where: eq(globalSchema.user.id, userId),
     columns: { email: true },
   });
   return row?.email ?? null;
@@ -74,6 +74,6 @@ export async function requireBackofficeAdmin(
 }
 
 export async function assertBetterAuthNewSessionIsEnabled(
-  _controlDb: ControlDatabase,
+  _postgres: PostgresBinding,
   _userId: string,
 ): Promise<void> {}

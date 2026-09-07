@@ -11,7 +11,7 @@ import {
   buildTaskAttachmentUploadTarget,
   type TaskAttachmentUploadTarget,
 } from "../lib/task-attachment-upload-target";
-import { withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedTenantDb } from "../lib/with-auth";
 import * as agentReviewService from "../services/agent-review";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
@@ -19,7 +19,7 @@ import * as taskService from "../services/task";
 export const tasksRouter = new Hono<{ Bindings: Env }>();
 
 tasksRouter.post("/:taskId/attachments", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Not found" }, 404);
@@ -142,7 +142,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
 );
 
 tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const attachmentId = c.req.param("attachmentId");
     const task = await taskService.getTask(db, taskId);
@@ -175,7 +175,7 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
 );
 
 tasksRouter.post("/:taskId/ack-review", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const reviewedRow = await agentReviewService.ackAgentReview(db, taskId);
     if (!reviewedRow) return c.json({ error: "Not found" }, 404);

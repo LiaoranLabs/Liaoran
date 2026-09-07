@@ -1,5 +1,5 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { BatchItem } from "drizzle-orm/batch";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 export type PgBatchItem = BatchItem<"pg"> & { execute(): Promise<unknown> };
 export type PgBatchResults<Queries extends readonly PgBatchItem[]> = {
@@ -13,7 +13,7 @@ export interface PgBatchQuery {
 type Result = { rows: unknown[] };
 type Capture = (query: PgBatchQuery) => Promise<Result>;
 
-/** Capture each query once (including generated defaults), then let Drizzle map
+/** Capture each PostgreSQL query once (including generated defaults), then let Drizzle map
  * its RETURNING rows. pg-proxy itself has no batch API. Context is async-local,
  * so overlapping batches cannot exchange SQL, tenant context, or results. */
 export function createPgBatchExecutor(query: Capture) {

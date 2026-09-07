@@ -1,24 +1,23 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import * as agentService from "../src/services/agent";
-import * as agentTaskService from "../src/services/agent-task";
 import { startAgentExecutionRun } from "../src/services/agent-dispatch";
+import * as agentTaskService from "../src/services/agent-task";
 import * as taskService from "../src/services/task";
 import { listActiveTasksForTask } from "../src/services/task-workflow";
 
 async function createUser() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = { ...env, IS_DEV: "1" };
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Dispatch User",
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   return { db, userId };
 }
 

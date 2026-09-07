@@ -1,7 +1,7 @@
-import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
+import type { TenantDb } from "../db";
 import { postAgentComment } from "../lib/agent-comment";
+import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
-import type { UserDb } from "../lib/user-db";
 import * as agentTaskService from "./agent-task";
 import * as commentService from "./comment";
 
@@ -61,7 +61,7 @@ function matchesPostedComment(
 }
 
 export async function resolvePersistedTaskComments(
-  db: UserDb,
+  db: TenantDb,
   input: {
     agentTaskId: string;
     agentId: string;
@@ -113,7 +113,7 @@ function resolveTaskRunQuestion(input: {
 }
 
 export async function ensureTaskQuestionComment(
-  db: UserDb,
+  db: TenantDb,
   input: EnsureTaskQuestionCommentInput,
 ): Promise<void> {
   try {
@@ -143,7 +143,7 @@ export async function ensureTaskQuestionComment(
 }
 
 export async function settleTaskRunQuestion(
-  db: UserDb,
+  db: TenantDb,
   input: SettleTaskRunQuestionInput,
 ): Promise<TaskRunQuestionSettlement> {
   const question = resolveTaskRunQuestion({

@@ -1,15 +1,15 @@
-import type { ControlDatabase } from "../control-db";
 import {
   parseDateOrNull,
   type BillingPlan,
   type PaidBillingPlan,
 } from "@liaoran/shared";
 import { z } from "zod";
+import type { PostgresBinding } from "../../db";
 
+import { log } from "../log";
 import { BillingConfigError } from "./config";
 import { addOneMonth } from "./entitlements";
 import type { RevenueCatServerBillingConfig } from "./revenuecat-config";
-import { log } from "../log";
 import {
   hasProcessedBillingProviderEvent,
   isBetterPlanSnapshot,
@@ -326,7 +326,7 @@ export async function fetchRevenueCatSubscriber(input: {
 }
 
 export async function syncRevenueCatSubscriber(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   config: RevenueCatServerBillingConfig;
   userId: string;
   eventEnvironment?: string | null;
@@ -372,7 +372,7 @@ export async function syncRevenueCatSubscriber(input: {
   });
 
   await upsertBillingSubscription({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     provider: "revenuecat",
     userId: input.userId,
     providerCustomerId: subscriber?.original_app_user_id ?? input.userId,
@@ -387,14 +387,14 @@ export async function syncRevenueCatSubscriber(input: {
     now,
   });
   await recomputeUserEntitlementFromBillingSubscriptions({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     userId: input.userId,
     now,
   });
 }
 
 export async function processRevenueCatWebhookEvent(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   config: RevenueCatServerBillingConfig;
   payload: RevenueCatWebhookPayload;
   now?: Date;
@@ -406,7 +406,7 @@ export async function processRevenueCatWebhookEvent(input: {
     new Date();
   if (
     await hasProcessedBillingProviderEvent({
-      controlDb: input.controlDb,
+      postgres: input.postgres,
       provider: "revenuecat",
       eventId: input.payload.event.id,
     })
@@ -417,7 +417,7 @@ export async function processRevenueCatWebhookEvent(input: {
   const userId = userIdFromWebhook(input.payload);
   if (userId) {
     await syncRevenueCatSubscriber({
-      controlDb: input.controlDb,
+      postgres: input.postgres,
       config: input.config,
       userId,
       eventEnvironment: input.payload.event.environment,
@@ -427,7 +427,7 @@ export async function processRevenueCatWebhookEvent(input: {
   }
 
   await markBillingProviderEventProcessed({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     provider: "revenuecat",
     eventId: input.payload.event.id,
     eventType: input.payload.event.type,

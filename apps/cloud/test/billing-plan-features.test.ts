@@ -1,10 +1,10 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
+import { createGlobalDb } from "../src/db";
 
-import * as control from "../src/db/control/schema";
-import * as schema from "../src/db/user/schema";
+import * as globalSchema from "../src/db/schema/global";
+import * as schema from "../src/db/schema/tenant";
 import { BillingLimitError } from "../src/lib/billing/errors";
 import {
   assertCanCreateProject,
@@ -13,9 +13,9 @@ import {
   getPlanFeatures,
   resolvePlanFeaturesOrNull,
 } from "../src/lib/billing/plan-features";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
+import { getTenantDb, runEntityWrite } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, runEntityWrite } from "../src/lib/user-db";
 
 const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
 const PERIOD_END = new Date("2026-07-01T00:00:00.000Z");
@@ -23,16 +23,16 @@ const NOW = new Date("2026-06-15T00:00:00.000Z");
 
 async function provisionBillingUser(plan: "free" | "pro" | "max") {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
-  await controlDb
-    .update(control.userEntitlements)
+  const postgres = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+  await postgres
+    .update(globalSchema.userEntitlements)
     .set({
       plan,
       currentPeriodStart: PERIOD_START,
@@ -40,16 +40,16 @@ async function provisionBillingUser(plan: "free" | "pro" | "max") {
       overrideJson: null,
       updatedAt: NOW,
     })
-    .where(eq(control.userEntitlements.userId, userId));
+    .where(eq(globalSchema.userEntitlements.userId, userId));
 
   return {
     userId,
-    db: await getUserDb(userId, userData),
+    db: await getTenantDb(userId, userData),
   };
 }
 
 async function seedTasks(
-  db: Awaited<ReturnType<typeof getUserDb>>,
+  db: Awaited<ReturnType<typeof getTenantDb>>,
   count: number,
 ) {
   const rows = Array.from({ length: count }, (_, i) => ({
@@ -70,7 +70,7 @@ async function seedTasks(
 }
 
 async function seedProjects(
-  db: Awaited<ReturnType<typeof getUserDb>>,
+  db: Awaited<ReturnType<typeof getTenantDb>>,
   count: number,
 ) {
   for (let i = 0; i < count; i += 1) {
@@ -123,7 +123,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateTask({
         env,
-        controlDb: env.HYPERDRIVE,
+        postgres: env.HYPERDRIVE,
         userId,
         db,
       }),
@@ -152,7 +152,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateTask({
         env,
-        controlDb: env.HYPERDRIVE,
+        postgres: env.HYPERDRIVE,
         userId,
         db,
         candidateTaskId: existingTaskId,
@@ -167,7 +167,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateTask({
         env,
-        controlDb: env.HYPERDRIVE,
+        postgres: env.HYPERDRIVE,
         userId,
         db,
       }),
@@ -181,7 +181,7 @@ describe("billing plan features", () => {
     await expect(
       assertCanCreateProject({
         env,
-        controlDb: env.HYPERDRIVE,
+        postgres: env.HYPERDRIVE,
         userId,
         db,
       }),

@@ -7,11 +7,11 @@ import {
   touchSandbox,
 } from "../src/agent/sandbox/registry";
 import { snapshotSandbox } from "../src/agent/sandbox/snapshot";
-import type { UserDb } from "../src/lib/user-db";
+import type { TenantDb } from "../src/db";
 import { provisionTestUser } from "./user-fixture";
 
 const key = (p: string) => `wb-snap-${p}`;
-let db: UserDb;
+let db: TenantDb;
 
 beforeEach(async () => {
   ({ db } = await provisionTestUser("Sandbox Snapshot"));

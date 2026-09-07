@@ -1,14 +1,14 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import * as schema from "../src/db/user/schema";
+import { runEntityWrite, type TenantDb } from "../src/db";
+import * as schema from "../src/db/schema/tenant";
 import { createTasksListTool } from "../src/lib/agent-tools/tasks-list";
 import type { ToolDeps } from "../src/lib/agent-tools/types";
-import { runEntityWrite, type UserDb } from "../src/lib/user-db";
 import * as taskService from "../src/services/task";
 import { provisionTestUser } from "./user-fixture";
 
-function makeDeps(db: UserDb): ToolDeps {
+function makeDeps(db: TenantDb): ToolDeps {
   return {
     db,
     agentId: crypto.randomUUID(),
@@ -21,7 +21,7 @@ function makeDeps(db: UserDb): ToolDeps {
 }
 
 async function run(
-  db: UserDb,
+  db: TenantDb,
   args: Record<string, unknown>,
 ): Promise<unknown> {
   const tasksList = createTasksListTool(makeDeps(db));

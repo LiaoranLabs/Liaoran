@@ -1,13 +1,13 @@
-import type { ControlDatabase } from "../control-db";
 import {
   BillingPlanSchema,
   type BillingPlan,
   type BillingPlanQuota,
 } from "@liaoran/shared";
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "../control-db";
+import type { PostgresBinding } from "../../db";
+import { createGlobalDb } from "../../db";
 
-import * as control from "../../db/control/schema";
+import * as globalSchema from "../../db/schema/global";
 import {
   BillingConfigError,
   mergePlanQuotaOverride,
@@ -40,7 +40,8 @@ export const PLAN_RANK: Record<BillingPlan, number> = {
   max: 2,
 };
 
-export type UserEntitlementRow = typeof control.userEntitlements.$inferSelect;
+export type UserEntitlementRow =
+  typeof globalSchema.userEntitlements.$inferSelect;
 
 type EntitlementPeriodAdvanceStatus = "current" | "advanced" | "stale";
 
@@ -197,17 +198,17 @@ function normalizeEntitlement(
 }
 
 async function readEntitlementRow(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   userId: string,
 ): Promise<UserEntitlementRow | undefined> {
-  const db = drizzle(controlDb, { schema: control });
+  const db = createGlobalDb(postgres, { schema: globalSchema });
   return db.query.userEntitlements.findFirst({
-    where: eq(control.userEntitlements.userId, userId),
+    where: eq(globalSchema.userEntitlements.userId, userId),
   });
 }
 
 async function advanceExpiredEntitlementPeriod(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   row: UserEntitlementRow,
   now: Date,
 ): Promise<EntitlementPeriodAdvanceResult> {
@@ -220,9 +221,9 @@ async function advanceExpiredEntitlementPeriod(
     return { status: "current", row };
   }
 
-  const db = drizzle(controlDb, { schema: control });
+  const db = createGlobalDb(postgres, { schema: globalSchema });
   const [updated] = await db
-    .update(control.userEntitlements)
+    .update(globalSchema.userEntitlements)
     .set({
       currentPeriodStart: activePeriod.currentPeriodStart,
       currentPeriodEnd: activePeriod.currentPeriodEnd,
@@ -230,9 +231,15 @@ async function advanceExpiredEntitlementPeriod(
     })
     .where(
       and(
-        eq(control.userEntitlements.userId, row.userId),
-        eq(control.userEntitlements.currentPeriodStart, row.currentPeriodStart),
-        eq(control.userEntitlements.currentPeriodEnd, row.currentPeriodEnd),
+        eq(globalSchema.userEntitlements.userId, row.userId),
+        eq(
+          globalSchema.userEntitlements.currentPeriodStart,
+          row.currentPeriodStart,
+        ),
+        eq(
+          globalSchema.userEntitlements.currentPeriodEnd,
+          row.currentPeriodEnd,
+        ),
       ),
     )
     .returning();
@@ -245,23 +252,23 @@ async function advanceExpiredEntitlementPeriod(
 }
 
 export async function advanceExpiredEntitlementPeriodForTest(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   row: UserEntitlementRow,
   now: Date,
 ): Promise<EntitlementPeriodAdvanceStatus> {
-  return (await advanceExpiredEntitlementPeriod(controlDb, row, now)).status;
+  return (await advanceExpiredEntitlementPeriod(postgres, row, now)).status;
 }
 
 export async function createDefaultFreeEntitlement(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   userId: string,
   now = new Date(),
 ): Promise<void> {
-  const db = drizzle(controlDb, { schema: control });
+  const db = createGlobalDb(postgres, { schema: globalSchema });
   const end = addOneMonth(now);
 
   await db
-    .insert(control.userEntitlements)
+    .insert(globalSchema.userEntitlements)
     .values({
       userId,
       plan: "free",
@@ -275,21 +282,21 @@ export async function createDefaultFreeEntitlement(
 }
 
 export async function setUserEntitlementPlanOverride(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   userId: string,
   planOverride: BillingPlan | null,
   now = new Date(),
 ): Promise<void> {
-  const db = drizzle(controlDb, { schema: control });
+  const db = createGlobalDb(postgres, { schema: globalSchema });
   const end = addOneMonth(now);
-  const existing = await readEntitlementRow(controlDb, userId);
+  const existing = await readEntitlementRow(postgres, userId);
   const overrideJson = serializeEntitlementOverride({
     plan: planOverride,
     quota: existing ? parseEntitlementOverride(existing).quota : null,
   });
 
   await db
-    .insert(control.userEntitlements)
+    .insert(globalSchema.userEntitlements)
     .values({
       userId,
       plan: "free",
@@ -300,7 +307,7 @@ export async function setUserEntitlementPlanOverride(
       updatedAt: now,
     })
     .onConflictDoUpdate({
-      target: control.userEntitlements.userId,
+      target: globalSchema.userEntitlements.userId,
       set: {
         overrideJson,
         updatedAt: now,
@@ -309,16 +316,16 @@ export async function setUserEntitlementPlanOverride(
 }
 
 export async function resolveUserEntitlement(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   userId: string,
   now = new Date(),
 ): Promise<ResolvedUserEntitlement> {
   for (;;) {
-    let row = await readEntitlementRow(controlDb, userId);
+    let row = await readEntitlementRow(postgres, userId);
 
     if (!row) {
-      await createDefaultFreeEntitlement(controlDb, userId, now);
-      row = await readEntitlementRow(controlDb, userId);
+      await createDefaultFreeEntitlement(postgres, userId, now);
+      row = await readEntitlementRow(postgres, userId);
     }
 
     if (!row) {
@@ -329,7 +336,7 @@ export async function resolveUserEntitlement(
 
     const entitlement = normalizeEntitlement(row);
     const advanceResult = await advanceExpiredEntitlementPeriod(
-      controlDb,
+      postgres,
       row,
       now,
     );

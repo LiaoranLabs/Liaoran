@@ -1,13 +1,13 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   index,
   integer,
-  primaryKey,
-  doublePrecision as real,
-  bigint,
   pgPolicy,
   pgRole,
   pgTable,
+  primaryKey,
+  doublePrecision as real,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -16,6 +16,7 @@ const timestamp = (name: string) => text(name);
 
 const isoNow = sql`to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
+// Every tenant key contains user.id; Durable Object IDs are routing metadata only.
 const tenantKey = () =>
   text("tenant_key")
     .notNull()

@@ -1,11 +1,13 @@
-import type { ControlDatabase } from "../lib/control-db";
 import {
   BackofficeSetPlanRequestSchema,
   BackofficeUserListQuerySchema,
 } from "@liaoran/shared";
-import { Hono } from "hono";
 import type { Context } from "hono";
+import { Hono } from "hono";
+import type { PostgresBinding } from "../db";
 
+import { purgeSandbox } from "../agent/sandbox/provision";
+import { listSandboxes } from "../agent/sandbox/registry";
 import {
   BackofficeHttpError,
   requireBackofficeAdmin,
@@ -17,10 +19,8 @@ import {
   setBackofficeUserPlanOverride,
 } from "../lib/backoffice/service";
 import { getUserDataObjectStatus } from "../lib/backoffice/user-dos";
-import { purgeSandbox } from "../agent/sandbox/provision";
-import { listSandboxes } from "../agent/sandbox/registry";
-import { getUserDataManager } from "../lib/user-data-manager";
-import { getUserDb } from "../lib/user-db";
+
+import { getTenantDb } from "../db";
 
 type BackofficeBindings = { Bindings: Env };
 type BackofficeContext = Context<BackofficeBindings>;
@@ -64,7 +64,7 @@ function withBackofficeAdmin(
   };
 }
 
-function controlDb(c: BackofficeContext): ControlDatabase {
+function postgres(c: BackofficeContext): PostgresBinding {
   return c.env.HYPERDRIVE;
 }
 
@@ -91,7 +91,7 @@ backofficeRouter.get(
 
     return c.json(
       await listBackofficeUsers({
-        controlDb: controlDb(c),
+        postgres: postgres(c),
         env: c.env,
         query,
       }),
@@ -117,7 +117,7 @@ backofficeRouter.get(
   withBackofficeAdmin(async (c) =>
     c.json(
       await getBackofficeUserDetail({
-        controlDb: controlDb(c),
+        postgres: postgres(c),
         env: c.env,
         userId: requiredParam(c, "userId"),
       }),
@@ -135,7 +135,7 @@ backofficeRouter.post(
 
     return c.json(
       await setBackofficeUserPlanOverride({
-        controlDb: controlDb(c),
+        postgres: postgres(c),
         env: c.env,
         userId: requiredParam(c, "userId"),
         plan: body.plan,
@@ -147,10 +147,7 @@ backofficeRouter.post(
 backofficeRouter.get(
   "/users/:userId/sandboxes",
   withBackofficeAdmin(async (c) => {
-    const db = await getUserDb(
-      requiredParam(c, "userId"),
-      getUserDataManager(c.env),
-    );
+    const db = await getTenantDb(requiredParam(c, "userId"), c.env);
     return c.json(await listSandboxes(db));
   }),
 );
@@ -158,10 +155,7 @@ backofficeRouter.get(
 backofficeRouter.delete(
   "/users/:userId/sandboxes/:sandboxKey",
   withBackofficeAdmin(async (c) => {
-    const db = await getUserDb(
-      requiredParam(c, "userId"),
-      getUserDataManager(c.env),
-    );
+    const db = await getTenantDb(requiredParam(c, "userId"), c.env);
     await purgeSandbox(c.env, db, requiredParam(c, "sandboxKey"));
     return c.json({ purged: true });
   }),

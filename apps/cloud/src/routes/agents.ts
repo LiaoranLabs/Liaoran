@@ -2,6 +2,7 @@ import { ACTIVE_AGENT_TASK_STATUSES } from "@liaoran/shared";
 import type { AgentRunRequestBody } from "@liaoran/shared/agent/run-request";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
+import type { TenantDb } from "../db";
 import {
   applyServerProviderProjection,
   requireDispatchBinding,
@@ -14,19 +15,18 @@ import {
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { shouldUseQuietTaskAssistantLifecycle } from "../lib/task-automation-mode";
-import type { UserDb } from "../lib/user-db";
-import { withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedTenantDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
-import * as agentTaskService from "../services/agent-task";
-import * as projectService from "../services/project";
-import * as taskService from "../services/task";
-import { getComment } from "../services/comment";
-import { abortActiveTasksForTask } from "../services/task-workflow";
 import {
   BRIEF_WORKSPACE_SUFFIX,
   commentTriggeredBrief,
   startAgentExecutionRun,
 } from "../services/agent-dispatch";
+import * as agentTaskService from "../services/agent-task";
+import { getComment } from "../services/comment";
+import * as projectService from "../services/project";
+import * as taskService from "../services/task";
+import { abortActiveTasksForTask } from "../services/task-workflow";
 import {
   setUserLanguagePreference,
   userLanguagePreferenceFromHeaders,
@@ -35,7 +35,7 @@ import {
 export const agentsRouter = new Hono<{ Bindings: Env }>();
 
 function persistRequestLanguagePreference(
-  db: UserDb,
+  db: TenantDb,
   headers: Headers,
   waitUntil: (promise: Promise<unknown>) => void,
 ) {
@@ -54,7 +54,7 @@ function persistRequestLanguagePreference(
 }
 
 agentsRouter.get("/tasks", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const taskId = c.req.query("taskId") ?? undefined;
     const agentId = c.req.query("agentId") ?? undefined;
     const status = c.req.query("status") ?? undefined;
@@ -106,7 +106,7 @@ agentsRouter.get("/tasks", (c) =>
 );
 
 agentsRouter.get("/tasks/:agentTaskId", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedTenantDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
@@ -133,7 +133,7 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
 );
 
 agentsRouter.get("/", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedTenantDb(c, async (_user, db) => {
     const includeHumans = c.req.query("includeHumans") === "1";
     const rows = await agentService.listAgents(db, { includeHumans });
     return c.json(rows.map((row) => applyServerProviderProjection(c.env, row)));
@@ -141,7 +141,7 @@ agentsRouter.get("/", (c) =>
 );
 
 agentsRouter.get("/:id", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedTenantDb(c, async (_user, db) => {
     const agent = await agentService.getAgent(db, c.req.param("id"));
     if (!agent) return c.json({ error: "Not found" }, 404);
     return c.json(applyServerProviderProjection(c.env, agent));
@@ -149,7 +149,7 @@ agentsRouter.get("/:id", (c) =>
 );
 
 agentsRouter.post("/:agentId/run", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
     const requestLocale = persistRequestLanguagePreference(
       db,
@@ -254,7 +254,7 @@ agentsRouter.post("/:agentId/run", (c) =>
 );
 
 agentsRouter.post("/:agentId/chats", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
@@ -321,7 +321,7 @@ agentsRouter.post("/:agentId/chats", (c) =>
 );
 
 agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Agent task not found" }, 404);
@@ -348,7 +348,7 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
 );
 
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedTenantDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
@@ -375,7 +375,7 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
 );
 
 agentsRouter.delete("/tasks/:agentTaskId", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Agent task not found" }, 404);

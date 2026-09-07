@@ -1,4 +1,3 @@
-import { and, eq, isNull, notInArray } from "drizzle-orm";
 import {
   nextDueFromRecurrence,
   supersededOrderScopeKeys,
@@ -7,11 +6,12 @@ import {
   type TaskRecurrence,
   type TaskTrigger,
 } from "@liaoran/shared";
-import * as schema from "../db/user/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 import { toIsoOrNull } from "../lib/dates";
 import { writeTaskWithContextLabels } from "./label";
 
-import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
+import { runEntityWrite, type TenantDb as Db } from "../db";
 
 export interface CreateTaskParams {
   id?: string;

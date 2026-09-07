@@ -1,8 +1,8 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
-import * as schema from "../db/user/schema";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 
+import { runEntityWrite, type TenantDb as Db } from "../db";
 import { agentIsRunnable } from "./agent";
-import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 const isoNow = () => new Date().toISOString();
 

@@ -1,5 +1,5 @@
-import { getBackofficeUserDetail } from "../src/lib/backoffice/service";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getBackofficeUserDetail } from "../src/lib/backoffice/service";
 
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
@@ -13,10 +13,10 @@ import type { StepContext } from "@cloudflare/think";
 import { generateText } from "ai";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
+import { createGlobalDb } from "../src/db";
 
-import * as control from "../src/db/control/schema";
-import * as userSchema from "../src/db/user/schema";
+import * as globalSchema from "../src/db/schema/global";
+import * as userSchema from "../src/db/schema/tenant";
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
@@ -27,18 +27,18 @@ import {
   normalizeGenerateObjectUsage,
   normalizeGenerateTextUsage,
   normalizeStepUsage,
-  settleAgentTaskUsage,
   persistStepUsage,
+  settleAgentTaskUsage,
 } from "../src/lib/billing/ai-usage";
 import {
   BillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../src/lib/billing/errors";
 import * as usagePeriodService from "../src/lib/billing/usage-periods";
-import { getUserDataManager } from "../src/lib/user-data-manager";
-import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
+
 import { persistBlockedAiTurn } from "../src/agent/billing-block";
+import { getTenantDb, type TenantDb } from "../src/db";
+import { provisionUser } from "../src/lib/provision";
 import { aiRouter } from "../src/routes/ai";
 import * as agentTaskService from "../src/services/agent-task";
 import * as taskService from "../src/services/task";
@@ -56,19 +56,19 @@ async function createBillingFixture(
       maxFileBytes: number;
     }> | null;
   } = {},
-): Promise<{ userId: string; db: UserDb }> {
+): Promise<{ userId: string; db: TenantDb }> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
+  const userData = env;
 
-  await provisionUser(env.HYPERDRIVE, userData, {
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const controlDb = drizzle(env.HYPERDRIVE, { schema: control });
-  await controlDb
-    .update(control.userEntitlements)
+  const postgres = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+  await postgres
+    .update(globalSchema.userEntitlements)
     .set({
       plan: "free",
       currentPeriodStart: PERIOD_START,
@@ -79,11 +79,11 @@ async function createBillingFixture(
           : JSON.stringify(options.quotaOverride),
       updatedAt: NOW,
     })
-    .where(eq(control.userEntitlements.userId, userId));
+    .where(eq(globalSchema.userEntitlements.userId, userId));
 
   return {
     userId,
-    db: await getUserDb(userId, userData),
+    db: await getTenantDb(userId, userData),
   };
 }
 
@@ -122,7 +122,7 @@ function postTestModel(token: string, routeEnv: Env = env) {
 }
 
 async function createAgentTask(
-  db: UserDb,
+  db: TenantDb,
   values: Partial<typeof userSchema.agentTasks.$inferInsert> = {},
 ): Promise<string> {
   const agentTaskId = crypto.randomUUID();
@@ -144,7 +144,7 @@ async function createAgentTask(
   return agentTaskId;
 }
 
-async function readOnlyUsagePeriod(db: UserDb) {
+async function readOnlyUsagePeriod(db: TenantDb) {
   const rows = await db.select().from(userSchema.usagePeriods);
   expect(rows).toHaveLength(1);
   return rows[0]!;
@@ -152,7 +152,7 @@ async function readOnlyUsagePeriod(db: UserDb) {
 
 async function readBackofficeUsage(userId: string) {
   const detail = await getBackofficeUserDetail({
-    controlDb: env.HYPERDRIVE,
+    postgres: env.HYPERDRIVE,
     env,
     userId,
     now: NOW,
@@ -994,7 +994,7 @@ describe("billing AI usage", () => {
   it("settles concurrent attempts only once across PostgreSQL connections", async () => {
     const { userId, db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db);
-    const otherDb = await getUserDb(userId, getUserDataManager(env));
+    const otherDb = await getTenantDb(userId, env);
     const results = await Promise.all(
       [db, otherDb].map((connection) =>
         settleAgentTaskUsage({
@@ -1429,7 +1429,7 @@ describe("billing AI usage", () => {
 describe("persistStepUsage", () => {
   it("swallows persistence failures instead of killing the run", async () => {
     // Both LiaoranTaskAgent and LiaoranSubAgent bill every inference
-    // step through this helper; a transient D1 error must degrade to a
+    // step through this helper; a transient PostgreSQL error must degrade to a
     // warn log, never a failed run.
     const failingDb = {
       update: () => {

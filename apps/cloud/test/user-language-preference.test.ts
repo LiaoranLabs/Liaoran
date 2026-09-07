@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import * as userSchema from "../src/db/user/schema";
+import * as userSchema from "../src/db/schema/tenant";
 import {
   USER_LANGUAGE_PREFERENCE_KEY,
   getUserLanguagePreference,

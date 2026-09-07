@@ -1,8 +1,8 @@
 import { env } from "cloudflare:test";
-import { drizzle } from "../src/lib/control-db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createGlobalDb } from "../src/db";
 
-import * as control from "../src/db/control/schema";
+import * as globalSchema from "../src/db/schema/global";
 import {
   createApplePlaceholderEmail,
   findStoredAppleEmail,
@@ -70,11 +70,11 @@ describe("Apple profile email recovery", () => {
   });
 
   it("looks up stored email by both Apple provider and subject", async () => {
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const suffix = crypto.randomUUID();
     const userId = `apple-user-${suffix}`;
     const now = new Date();
-    await db.insert(control.user).values({
+    await db.insert(globalSchema.user).values({
       id: userId,
       email: `${suffix}@example.com`,
       emailVerified: true,
@@ -82,7 +82,7 @@ describe("Apple profile email recovery", () => {
       createdAt: now,
       updatedAt: now,
     });
-    await db.insert(control.account).values([
+    await db.insert(globalSchema.account).values([
       {
         id: `apple-account-${suffix}`,
         userId,

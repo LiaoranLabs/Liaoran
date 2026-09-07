@@ -1,33 +1,33 @@
-import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
 import { getProvisionedLiaoran } from "./user-fixture";
 
-import * as userSchema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import * as userSchema from "../src/db/schema/tenant";
+
+import { getTenantDb, type TenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as taskService from "../src/services/task";
 import { queueAgentTaskForTask } from "../src/services/task-workflow";
 
-async function createUserDb(): Promise<{ db: UserDb; userId: string }> {
+async function createTenantDbFixture(): Promise<{ db: TenantDb; userId: string }> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return { db: await getUserDb(userId, userData), userId };
+  return { db: await getTenantDb(userId, userData), userId };
 }
 
-async function getLiaoranId(db: UserDb): Promise<string> {
+async function getLiaoranId(db: TenantDb): Promise<string> {
   return (await getProvisionedLiaoran(db)).id;
 }
 
 describe("hand-over run gate", () => {
   it("queue requires the server-side assignee to match", async () => {
-    const { db } = await createUserDb();
+    const { db } = await createTenantDbFixture();
     const liaoran = await getLiaoranId(db);
     const task = await taskService.createTask(db, { title: "Mine" });
 
@@ -40,7 +40,7 @@ describe("hand-over run gate", () => {
   });
 
   it("claim-then-queue (the /run handover shape) passes the gate", async () => {
-    const { db } = await createUserDb();
+    const { db } = await createTenantDbFixture();
     const liaoran = await getLiaoranId(db);
     const task = await taskService.createTask(db, { title: "Hand me over" });
 
@@ -66,7 +66,7 @@ describe("hand-over run gate", () => {
   it.each(["unassigned", "human"] as const)(
     "runs from a human comment on a %s task without changing ownership",
     async (ownership) => {
-      const { db, userId } = await createUserDb();
+      const { db, userId } = await createTenantDbFixture();
       const liaoran = await getLiaoranId(db);
       const assigneeId = ownership === "human" ? userId : null;
       const task = await taskService.createTask(db, {

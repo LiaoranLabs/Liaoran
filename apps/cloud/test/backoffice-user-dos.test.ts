@@ -1,17 +1,17 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
-import * as control from "../src/db/control/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import { createGlobalDb } from "../src/db";
+import * as globalSchema from "../src/db/schema/global";
+
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import { createTask } from "../src/services/task";
 
 async function provisionUserId(): Promise<string> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `DO ${userId.slice(0, 8)}`,
@@ -23,7 +23,7 @@ describe("user DO debug tool", () => {
   it("reports schedules without database statistics or changing the alarm", async () => {
     const userId = await provisionUserId();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
-    const db = await getUserDb(userId, getUserDataManager(env));
+    const db = await getTenantDb(userId, env);
     const task = await createTask(db, {
       title: "Keep this reminder",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
@@ -61,13 +61,13 @@ describe("user DO debug tool", () => {
 
   it("persists do_id during provisioning", async () => {
     const userId = await provisionUserId();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const expectedDoId = env.UserData.idFromName(userId).toString();
 
     const [provisioned] = await db
-      .select({ doId: control.user.doId })
-      .from(control.user)
-      .where(eq(control.user.id, userId));
+      .select({ doId: globalSchema.user.doId })
+      .from(globalSchema.user)
+      .where(eq(globalSchema.user.id, userId));
     expect(provisioned?.doId).toBe(expectedDoId);
   });
 });

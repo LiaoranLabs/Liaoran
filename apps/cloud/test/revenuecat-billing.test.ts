@@ -1,9 +1,9 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createGlobalDb } from "../src/db";
 
-import * as control from "../src/db/control/schema";
+import * as globalSchema from "../src/db/schema/global";
 import { billingRouter } from "../src/routes/billing";
 import {
   authedGet,
@@ -104,16 +104,16 @@ function revenueCatSubscriber(input: {
 }
 
 async function readEntitlement(userId: string) {
-  const db = drizzle(env.HYPERDRIVE, { schema: control });
+  const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
   return db.query.userEntitlements.findFirst({
-    where: eq(control.userEntitlements.userId, userId),
+    where: eq(globalSchema.userEntitlements.userId, userId),
   });
 }
 
 async function readBillingSubscription(userId: string) {
-  const db = drizzle(env.HYPERDRIVE, { schema: control });
+  const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
   return db.query.billingSubscriptions.findFirst({
-    where: eq(control.billingSubscriptions.userId, userId),
+    where: eq(globalSchema.billingSubscriptions.userId, userId),
   });
 }
 
@@ -274,9 +274,9 @@ describe("RevenueCat billing", () => {
 
   it("downgrades the entitlement when RevenueCat has no active paid entitlement", async () => {
     const { userId } = await createRevenueCatBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const now = new Date("2026-06-01T00:00:00Z");
-    await db.insert(control.billingSubscriptions).values({
+    await db.insert(globalSchema.billingSubscriptions).values({
       id: `revenuecat:${userId}`,
       userId,
       provider: "revenuecat",
@@ -293,14 +293,14 @@ describe("RevenueCat billing", () => {
       updatedAt: now,
     });
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "pro",
         currentPeriodStart: now,
         currentPeriodEnd: new Date("2026-07-01T00:00:00Z"),
         updatedAt: now,
       })
-      .where(eq(control.userEntitlements.userId, userId));
+      .where(eq(globalSchema.userEntitlements.userId, userId));
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>

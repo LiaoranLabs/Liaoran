@@ -1,3 +1,4 @@
+-- tenant_key is the application user.id; user.do_id is routing metadata only.
 -- Run with a migration role allowed to create/grant roles. The Worker switches
 -- to this restricted role in every transaction, including local development.
 DO $$ BEGIN

@@ -1,7 +1,7 @@
+import type { TenantDb } from "../db";
 import * as commentService from "../services/comment";
 import * as notificationService from "../services/notification";
 import * as taskService from "../services/task";
-import type { UserDb } from "./user-db";
 import { deriveStableEntityId } from "./stable-entity-id";
 
 function mentionsOwner(text: string, ownerUserId: string): boolean {
@@ -33,7 +33,7 @@ export type PostAgentCommentResult =
   | { ok: false; reason: "empty" | "task-not-found" };
 
 export async function postAgentComment(
-  db: UserDb,
+  db: TenantDb,
   params: PostAgentCommentParams,
   broadcast: (event: Record<string, unknown>) => Promise<void>,
 ): Promise<PostAgentCommentResult> {

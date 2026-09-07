@@ -1,5 +1,5 @@
-import { Hono } from "hono";
 import { splitSetCookieHeader } from "better-auth/cookies";
+import { Hono } from "hono";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   createAccessTokenCookie,
@@ -20,9 +20,9 @@ import {
   type SocialAuthProvider,
 } from "../lib/auth-server";
 import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
-import { getUserDataManager } from "../lib/user-data-manager";
-import { getUserDb } from "../lib/user-db";
+
 import { getPreferredLocale, type Locale } from "@liaoran/shared/locales";
+import { getTenantDb } from "../db";
 import { ensureLoginProvisioned } from "../lib/provision";
 import { touchUserUpdatedAt } from "../lib/user-activity";
 import type { RouteEnv } from "../lib/with-auth";
@@ -149,7 +149,7 @@ async function ensureAccessTokenUserProvisioned(
   request: Request,
 ) {
   const onboardingLocale = getOnboardingLocale(request.headers);
-  await ensureLoginProvisioned(env.HYPERDRIVE, getUserDataManager(env), {
+  await ensureLoginProvisioned(env, {
     userId: session.user.id,
     email: session.user.email,
     name: session.user.name,
@@ -260,7 +260,7 @@ authRouter.post("/api/auth/access-token", async (c) => {
   );
 
   c.executionCtx.waitUntil(
-    getUserDb(accessSession.user.id, getUserDataManager(c.env))
+    getTenantDb(accessSession.user.id, c.env)
       .then((db) =>
         setUserLanguagePreference(db, onboardingLocale, {
           ifMissing: selectedLocale == null,
@@ -272,7 +272,7 @@ authRouter.post("/api/auth/access-token", async (c) => {
 
   await Promise.all([
     touchUserUpdatedAt(c.env.HYPERDRIVE, accessSession.user.id, now),
-    userData.touchUserActivity(now.toISOString()),
+    userData.touchUserActivity(accessSession.user.id, now.toISOString()),
   ]);
   const issuedAt = Math.floor(now.getTime() / 1000);
   const token = await signAccessToken(

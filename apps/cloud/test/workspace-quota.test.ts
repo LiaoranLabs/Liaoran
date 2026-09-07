@@ -1,9 +1,9 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
 import { describe, expect, it } from "vitest";
+import { createGlobalDb } from "../src/db";
 
-import * as control from "../src/db/control/schema";
+import * as globalSchema from "../src/db/schema/global";
 import { BillingLimitError } from "../src/lib/billing/errors";
 import {
   assertCanWriteWorkspaceFile,
@@ -11,7 +11,7 @@ import {
   measureWorkspaceCopyQuota,
   type WorkspaceQuotaEntry,
 } from "../src/lib/billing/workspace-quota";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
 import { provisionUser } from "../src/lib/provision";
 
 const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
@@ -134,17 +134,17 @@ async function createBillingUser(options: {
   maxFileBytes: number;
 }): Promise<string> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
+  const userData = env;
 
-  await provisionUser(env.HYPERDRIVE, userData, {
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const db = drizzle(env.HYPERDRIVE, { schema: control });
+  const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
   await db
-    .update(control.userEntitlements)
+    .update(globalSchema.userEntitlements)
     .set({
       plan: "free",
       currentPeriodStart: PERIOD_START,
@@ -155,7 +155,7 @@ async function createBillingUser(options: {
       }),
       updatedAt: NOW,
     })
-    .where(eq(control.userEntitlements.userId, userId));
+    .where(eq(globalSchema.userEntitlements.userId, userId));
 
   return userId;
 }

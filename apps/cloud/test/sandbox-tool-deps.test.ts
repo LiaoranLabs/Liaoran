@@ -66,16 +66,16 @@ vi.mock("agents", () => ({
 }));
 
 import {
-  agentSandboxEnabled,
-  createSandboxToolDeps,
-  ensureWorkbenchReady,
-} from "../src/agent/sandbox/tool-deps";
-import {
   getSandboxRow,
   setSandboxBackup,
   touchSandbox,
 } from "../src/agent/sandbox/registry";
-import type { UserDb } from "../src/lib/user-db";
+import {
+  agentSandboxEnabled,
+  createSandboxToolDeps,
+  ensureWorkbenchReady,
+} from "../src/agent/sandbox/tool-deps";
+import type { TenantDb } from "../src/db";
 import { provisionTestUser } from "./user-fixture";
 
 describe("sandbox enablement", () => {
@@ -96,7 +96,7 @@ describe("sandbox enablement", () => {
 });
 
 describe("ensureWorkbenchReady restore branches", () => {
-  let db: UserDb;
+  let db: TenantDb;
   beforeEach(async () => {
     ({ db } = await provisionTestUser("Workbench Ready"));
   });

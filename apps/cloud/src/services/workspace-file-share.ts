@@ -1,4 +1,4 @@
-import type { PostgresSql } from "../lib/postgres";
+import type { PostgresSql } from "../db/postgres";
 import { base64UrlEncodeBytes } from "../lib/base64url";
 import { importHmacSha256Key } from "../lib/hmac-key";
 import { timingSafeEqual } from "../lib/timing-safe-equal";

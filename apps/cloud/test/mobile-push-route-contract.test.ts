@@ -20,7 +20,7 @@ describe("mobile push routes", () => {
     expect(mobileSource).toContain("RegisterPushTokenInput");
     expect(mobileSource).toContain("RevokePushTokenInput");
     expect(mobileSource).toContain("withAuthedUser");
-    expect(mobileSource).not.toContain("withAuthedUserDb");
+    expect(mobileSource).not.toContain("withAuthedTenantDb");
     expect(mobileSource).toContain("registerDevicePushToken");
     expect(mobileSource).toContain("revokeDevicePushToken");
     expect(mobileSource).toContain("c.env.HYPERDRIVE");

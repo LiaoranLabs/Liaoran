@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import * as schema from "../db/user/schema";
+import * as schema from "../db/schema/tenant";
 
 import { projectDirFor } from "../agent/workspace-paths";
-import type { UserDb as Db } from "../lib/user-db";
+import type { TenantDb as Db } from "../db";
 
 export async function resolveProjectDir(
   db: Db,

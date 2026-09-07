@@ -1,14 +1,13 @@
-import type { ControlDatabase } from "../control-db";
 import type { Workspace } from "@cloudflare/shell";
 import type { createExecuteTool } from "@cloudflare/think/tools/execute";
 import type { ToolSet } from "ai";
+import type { PostgresBinding, TenantDb } from "../../db";
 import type { PostedTaskComment } from "../../services/agent-question-settlement";
-import type { UserDb } from "../user-db";
 
 export interface ToolDeps {
-  db: UserDb;
+  db: TenantDb;
   billingEnv: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   workspace: Workspace;
   userId: string;
 

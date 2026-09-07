@@ -1,12 +1,12 @@
 import { Hono } from "hono";
 import { broadcastToUser } from "../lib/broadcast";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import { type RouteEnv, withAuthedTenantDb } from "../lib/with-auth";
 import * as notificationService from "../services/notification";
 
 export const notificationsRouter = new Hono<{ Bindings: RouteEnv }>();
 
 notificationsRouter.get("/", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedTenantDb(c, async (_user, db) => {
     const rows = await notificationService.listNotifications(db, {
       limit: 100,
     });
@@ -15,7 +15,7 @@ notificationsRouter.get("/", (c) =>
 );
 
 notificationsRouter.post("/dismiss-all", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     await notificationService.dismissAll(db);
 
     c.executionCtx.waitUntil(
@@ -28,7 +28,7 @@ notificationsRouter.post("/dismiss-all", (c) =>
 );
 
 notificationsRouter.post("/:id/dismiss", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     await notificationService.dismiss(db, c.req.param("id"));
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserData, user.id, {

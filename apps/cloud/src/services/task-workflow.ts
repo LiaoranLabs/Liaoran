@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray, lt, ne, notExists, or } from "drizzle-orm";
-import * as schema from "../db/user/schema";
+import { and, desc, eq, inArray, ne, notExists, or } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 import { agentIsRunnable } from "./agent";
 import { updateTask } from "./task";
 
-import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
+import { type TenantDb as Db } from "../db";
 
 export type WorkflowAgentTaskStatus =
   | "pending"

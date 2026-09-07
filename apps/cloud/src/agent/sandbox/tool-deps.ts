@@ -1,11 +1,11 @@
 import type { Sandbox } from "@cloudflare/sandbox";
 import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
 import { getAgentByName } from "agents";
-import { broadcastToUser } from "../../lib/broadcast";
+import type { TenantDb } from "../../db";
 import type { SandboxExecDeps } from "../../lib/agent-tools/types";
-import type { UserDb } from "../../lib/user-db";
-import { parentDirForUploadPath } from "../../lib/workspace-upload-path";
+import { broadcastToUser } from "../../lib/broadcast";
 import { workspaceStreamForHandle } from "../../lib/workspace-file-stream";
+import { parentDirForUploadPath } from "../../lib/workspace-upload-path";
 import { getProjectSandbox } from "./provision";
 import {
   getSandboxRow,
@@ -27,7 +27,7 @@ export interface SandboxToolDepsInput {
     "Sandbox" | "UserData" | "UserWorkspace" | "liaoran_artifacts"
   >;
 
-  db: UserDb;
+  db: TenantDb;
   userId: string;
 
   sandboxKey: string;

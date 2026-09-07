@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
-import type { drizzle } from "../lib/control-db";
-import * as control from "../db/control/schema";
+import type { createGlobalDb } from "../db";
+import * as globalSchema from "../db/schema/global";
 
-export type ControlDb = ReturnType<typeof drizzle<typeof control>>;
+export type GlobalDb = ReturnType<typeof createGlobalDb<typeof globalSchema>>;
 
 const NULL_GTD_FIELDS = {
   avatarUrl: null,
@@ -10,16 +10,16 @@ const NULL_GTD_FIELDS = {
   isBot: false,
 } as const;
 
-export async function getCurrentUser(db: ControlDb, userId: string) {
+export async function getCurrentUser(db: GlobalDb, userId: string) {
   const [row] = await db
     .select({
-      id: control.user.id,
-      email: control.user.email,
-      name: control.user.name,
-      createdAt: control.user.createdAt,
+      id: globalSchema.user.id,
+      email: globalSchema.user.email,
+      name: globalSchema.user.name,
+      createdAt: globalSchema.user.createdAt,
     })
-    .from(control.user)
-    .where(eq(control.user.id, userId))
+    .from(globalSchema.user)
+    .where(eq(globalSchema.user.id, userId))
     .limit(1);
   if (!row) return null;
   return { ...row, ...NULL_GTD_FIELDS };

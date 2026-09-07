@@ -20,12 +20,12 @@ import {
   getSandboxRow,
   touchSandbox,
 } from "../src/agent/sandbox/registry";
-import { sandboxes } from "../src/db/user/schema";
-import type { UserDb } from "../src/lib/user-db";
+import type { TenantDb } from "../src/db";
+import { sandboxes } from "../src/db/schema/tenant";
 import { provisionTestUser } from "./user-fixture";
 
 const key = (p: string) => `wb-gc-${p}`;
-let db: UserDb;
+let db: TenantDb;
 let userId: string;
 
 beforeEach(async () => {

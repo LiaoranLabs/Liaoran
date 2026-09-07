@@ -1,30 +1,32 @@
-import { userStore } from "./postgres-helpers";
-import { env, runInDurableObject } from "cloudflare:test";
 import {
   EntityPullResponseSchema,
   LOCAL_DB_SCHEMA_VERSION,
 } from "@liaoran/shared";
+import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { ensureSyncMetadata } from "../src/sync/metadata";
+import { queryTenant, tenantStore } from "./postgres-helpers";
 
 function firstColumn(rows: unknown[][]): unknown[] {
   return rows.map((row) => row[0]);
 }
 
-describe("UserData init", () => {
+describe("tenant sync metadata", () => {
   it("initializes tenant metadata and an empty canonical sync store", async () => {
     const userId = crypto.randomUUID();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
 
-    await stub.query("SELECT 1");
+    await stub.touchUserActivity(userId);
 
     expect(
-      (await stub.query("SELECT to_regclass('public._migrations')")).rows,
+      (await queryTenant(userId, "SELECT to_regclass('public._migrations')"))
+        .rows,
     ).toEqual([[null]]);
 
     const tables = firstColumn(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
         )
       ).rows,
@@ -42,7 +44,8 @@ describe("UserData init", () => {
     expect(
       firstColumn(
         (
-          await stub.query(
+          await queryTenant(
+            userId,
             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'workspace_file_shares' ORDER BY ordinal_position",
           )
         ).rows,
@@ -58,7 +61,8 @@ describe("UserData init", () => {
 
     const taskColumns = firstColumn(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'tasks' ORDER BY ordinal_position",
         )
       ).rows,
@@ -81,7 +85,8 @@ describe("UserData init", () => {
 
     const agentTaskColumns = firstColumn(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'agent_tasks' ORDER BY ordinal_position",
         )
       ).rows,
@@ -91,7 +96,8 @@ describe("UserData init", () => {
 
     const tokenColumns = firstColumn(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'push_installations' ORDER BY ordinal_position",
         )
       ).rows,
@@ -100,7 +106,8 @@ describe("UserData init", () => {
 
     const agentColumns = firstColumn(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'agents' ORDER BY ordinal_position",
         )
       ).rows,
@@ -109,21 +116,23 @@ describe("UserData init", () => {
 
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'schema_version'",
         )
       ).rows,
     ).toEqual([[LOCAL_DB_SCHEMA_VERSION]]);
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'sync_generation'",
         )
       ).rows[0]?.[0],
     ).toMatch(/^[0-9a-f]{32}$/);
-    expect((await stub.query("SELECT COUNT(*) FROM sync_ops")).rows).toEqual([
-      [0],
-    ]);
+    expect(
+      (await queryTenant(userId, "SELECT COUNT(*) FROM sync_ops")).rows,
+    ).toEqual([[0]]);
 
     const pull = EntityPullResponseSchema.parse(
       await (
@@ -148,7 +157,8 @@ describe("UserData init", () => {
     });
     expect(
       (
-        await stub.query(
+        await queryTenant(
+          userId,
           "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
         )
       ).rows,
@@ -156,8 +166,9 @@ describe("UserData init", () => {
   });
 
   it("initializes metadata idempotently without recreating a tenant's generation", async () => {
-    const stub = env.UserData.get(env.UserData.newUniqueId());
-    const store = userStore(stub);
+    const userId = crypto.randomUUID();
+    const stub = env.UserData.get(env.UserData.idFromName(userId));
+    const store = tenantStore(userId);
     await ensureSyncMetadata(store);
     const before = await store.sql.raw(
       "SELECT key, value FROM sync_meta ORDER BY key",
@@ -169,8 +180,8 @@ describe("UserData init", () => {
   });
 
   it("enforces one share per owner/path within each tenant", async () => {
-    const first = userStore(env.UserData.get(env.UserData.newUniqueId()));
-    const second = userStore(env.UserData.get(env.UserData.newUniqueId()));
+    const first = tenantStore(crypto.randomUUID());
+    const second = tenantStore(crypto.randomUUID());
     const insert = (store: typeof first) =>
       store.sql.exec(
         "INSERT INTO workspace_file_shares (id, owner_user_id, path, secret_verifier, created_at) VALUES ($1, $2, $3, $4, $5)",
@@ -186,8 +197,9 @@ describe("UserData init", () => {
   });
 
   it("does not create business tables in DO SQLite", async () => {
-    const stub = env.UserData.get(env.UserData.newUniqueId());
-    await stub.query("SELECT 1");
+    const userId = crypto.randomUUID();
+    const stub = env.UserData.get(env.UserData.idFromName(userId));
+    await stub.touchUserActivity(userId);
     await runInDurableObject(stub, async (_instance, state) => {
       const names = [
         ...state.storage.sql.exec<{ name: string }>(

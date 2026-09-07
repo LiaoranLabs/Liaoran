@@ -1,19 +1,19 @@
-import type { ControlDatabase } from "../control-db";
 import {
-  type BillingSubscriptionSummary,
-  type BillingPlan,
   type BackofficeUsage,
   type BackofficeUserDetailResponse,
   type BackofficeUserListItem,
   type BackofficeUserListQuery,
   type BackofficeUserListResponse,
   type BackofficeUserSortBy,
+  type BillingPlan,
+  type BillingSubscriptionSummary,
 } from "@liaoran/shared";
-import { and, desc, eq, gte, inArray, ilike, lt, lte, or } from "drizzle-orm";
-import { drizzle } from "../control-db";
-import { PostgresStore } from "../postgres";
+import { and, desc, eq, gte, ilike, inArray, lt, lte, or } from "drizzle-orm";
+import type { PostgresBinding } from "../../db";
+import { createGlobalDb } from "../../db";
+import { PostgresStore } from "../../db/postgres";
 
-import * as control from "../../db/control/schema";
+import * as globalSchema from "../../db/schema/global";
 import { setUserEntitlementPlanOverride } from "../billing/entitlements";
 import {
   type BillingSubscriptionRow,
@@ -23,7 +23,7 @@ import {
 import { BackofficeHttpError } from "./admin";
 import { resolveBackofficeEffectiveEntitlement } from "./entitlements";
 
-type UserRow = typeof control.user.$inferSelect;
+type UserRow = typeof globalSchema.user.$inferSelect;
 type UsageRow = BackofficeUsage & { userId: string };
 type UserTimestampSortBy = BackofficeUserSortBy;
 type ListCursor = {
@@ -109,9 +109,7 @@ function userSummary(user: UserRow) {
   };
 }
 
-function usageSummary(
-  row: UsageRow | undefined,
-): BackofficeUsage | null {
+function usageSummary(row: UsageRow | undefined): BackofficeUsage | null {
   if (!row) return null;
   return {
     periodStart: row.periodStart,
@@ -129,22 +127,22 @@ function usageSummary(
 }
 
 async function getExistingUser(
-  db: ReturnType<typeof drizzle<typeof control>>,
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>,
   userId: string,
 ): Promise<UserRow> {
   const user = await db.query.user.findFirst({
-    where: eq(control.user.id, userId),
+    where: eq(globalSchema.user.id, userId),
   });
   if (!user) throw new BackofficeHttpError(404, "user not found");
   return user;
 }
 
 async function latestUsageByUser(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   userIds: string[],
 ): Promise<Map<string, UsageRow>> {
   if (userIds.length === 0) return new Map();
-  const store = new PostgresStore(controlDb);
+  const store = new PostgresStore(postgres);
   const rows = await store.transaction(async () => {
     // The admin guard authorizes this read; the flag only affects usage SELECTs
     // and expires with this read-only transaction. All queries use liaoran_app.
@@ -165,7 +163,7 @@ async function latestUsageByUser(
        usage.workspace_snapshot_at AS "workspaceSnapshotAt",
        usage.updated_at AS "updatedAt"
      FROM "user" AS owner
-     JOIN usage_periods AS usage ON usage.tenant_key = owner.do_id
+     JOIN usage_periods AS usage ON usage.tenant_key = owner.id
      WHERE owner.id = ANY($1::text[])
      ORDER BY owner.id, usage.period_start DESC, usage.period_end DESC,
               usage.updated_at DESC`,
@@ -176,7 +174,7 @@ async function latestUsageByUser(
 }
 
 async function subscriptionPreloadsByUser(
-  db: ReturnType<typeof drizzle<typeof control>>,
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>,
   userIds: string[],
 ): Promise<SubscriptionPreloads> {
   const activeByUserId = new Map<string, BillingSubscriptionSummary[]>();
@@ -186,7 +184,7 @@ async function subscriptionPreloadsByUser(
   }
 
   const rows = await db.query.billingSubscriptions.findMany({
-    where: inArray(control.billingSubscriptions.userId, userIds),
+    where: inArray(globalSchema.billingSubscriptions.userId, userIds),
   });
   const rowsByUserId = new Map<string, BillingSubscriptionRow[]>();
   for (const row of rows) {
@@ -208,7 +206,7 @@ async function subscriptionPreloadsByUser(
 }
 
 async function buildListItem(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   user: UserRow;
   usage: UsageRow | null;
@@ -217,7 +215,7 @@ async function buildListItem(input: {
   now: Date;
 }): Promise<BackofficeUserListItem> {
   const entitlement = await resolveBackofficeEffectiveEntitlement({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     env: input.env,
     userId: input.user.id,
     now: input.now,
@@ -250,7 +248,7 @@ function matchesListFilters(
 }
 
 async function fetchUsersByUserTimestamp(input: {
-  db: ReturnType<typeof drizzle<typeof control>>;
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>;
   scanCursor: ListCursor | null;
   sortBy: UserTimestampSortBy;
   createdFrom: Date | null;
@@ -260,8 +258,8 @@ async function fetchUsersByUserTimestamp(input: {
 }): Promise<UserCandidate[]> {
   const sortColumn =
     input.sortBy === "updatedAt"
-      ? control.user.updatedAt
-      : control.user.createdAt;
+      ? globalSchema.user.updatedAt
+      : globalSchema.user.createdAt;
   const users = await input.db.query.user.findMany({
     where: and(
       input.scanCursor
@@ -270,7 +268,7 @@ async function fetchUsersByUserTimestamp(input: {
               lt(sortColumn, input.scanCursor.sortValue),
               and(
                 eq(sortColumn, input.scanCursor.sortValue),
-                lt(control.user.id, input.scanCursor.id),
+                lt(globalSchema.user.id, input.scanCursor.id),
               ),
             )
           : input.scanCursor.sortValue
@@ -278,20 +276,20 @@ async function fetchUsersByUserTimestamp(input: {
             : undefined
         : undefined,
       input.createdFrom
-        ? gte(control.user.createdAt, input.createdFrom)
+        ? gte(globalSchema.user.createdAt, input.createdFrom)
         : undefined,
       input.createdTo
-        ? lte(control.user.createdAt, input.createdTo)
+        ? lte(globalSchema.user.createdAt, input.createdTo)
         : undefined,
       input.search
         ? or(
-            ilike(control.user.email, `%${input.search}%`),
-            ilike(control.user.name, `%${input.search}%`),
-            ilike(control.user.id, `%${input.search}%`),
+            ilike(globalSchema.user.email, `%${input.search}%`),
+            ilike(globalSchema.user.name, `%${input.search}%`),
+            ilike(globalSchema.user.id, `%${input.search}%`),
           )
         : undefined,
     ),
-    orderBy: [desc(sortColumn), desc(control.user.id)],
+    orderBy: [desc(sortColumn), desc(globalSchema.user.id)],
     limit: input.batchSize,
   });
   return users.map((user) => ({
@@ -301,13 +299,13 @@ async function fetchUsersByUserTimestamp(input: {
 }
 
 export async function listBackofficeUsers(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   query: BackofficeUserListQuery;
   now?: Date;
 }): Promise<BackofficeUserListResponse> {
   const now = input.now ?? new Date();
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const limit = Math.max(1, Math.min(input.query.limit ?? 50, 100));
   let scanCursor = decodeCursor(input.query.cursor);
   const createdFrom = parseDateBound(input.query.createdFrom);
@@ -333,13 +331,13 @@ export async function listBackofficeUsers(input: {
 
     const userIds = candidates.map((candidate) => candidate.user.id);
     const [usageByUserId, subscriptionPreloads] = await Promise.all([
-      latestUsageByUser(input.controlDb, userIds),
+      latestUsageByUser(input.postgres, userIds),
       subscriptionPreloadsByUser(db, userIds),
     ]);
 
     for (const [index, candidate] of candidates.entries()) {
       const itemInput = {
-        controlDb: input.controlDb,
+        postgres: input.postgres,
         env: input.env,
         user: candidate.user,
         usage: usageByUserId.get(candidate.user.id) ?? null,
@@ -384,22 +382,22 @@ export async function listBackofficeUsers(input: {
 }
 
 export async function getBackofficeUserDetail(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   userId: string;
   now?: Date;
 }): Promise<BackofficeUserDetailResponse> {
   const now = input.now ?? new Date();
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const user = await getExistingUser(db, input.userId);
   const [entitlement, usage] = await Promise.all([
     resolveBackofficeEffectiveEntitlement({
-      controlDb: input.controlDb,
+      postgres: input.postgres,
       env: input.env,
       userId: input.userId,
       now,
     }),
-    latestUsageByUser(input.controlDb, [input.userId]),
+    latestUsageByUser(input.postgres, [input.userId]),
   ]);
 
   return {
@@ -410,25 +408,25 @@ export async function getBackofficeUserDetail(input: {
 }
 
 export async function setBackofficeUserPlanOverride(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   userId: string;
   plan: BillingPlan;
   now?: Date;
 }): Promise<BackofficeUserDetailResponse> {
   const now = input.now ?? new Date();
-  const db = drizzle(input.controlDb, { schema: control });
+  const db = createGlobalDb(input.postgres, { schema: globalSchema });
   await getExistingUser(db, input.userId);
 
   await setUserEntitlementPlanOverride(
-    input.controlDb,
+    input.postgres,
     input.userId,
     input.plan === "free" ? null : input.plan,
     now,
   );
 
   return getBackofficeUserDetail({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     env: input.env,
     userId: input.userId,
     now,

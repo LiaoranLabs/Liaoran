@@ -1,11 +1,12 @@
+// Global authentication, billing, and push-registration tables.
 import { sql } from "drizzle-orm";
 import {
-  index,
-  primaryKey,
-  timestamp,
   boolean,
+  index,
   pgTable,
+  primaryKey,
   text,
+  timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 

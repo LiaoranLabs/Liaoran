@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { getProvisionedLiaoran } from "./user-fixture";
 
 import userDataSource from "../src/user-data.ts?raw";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import * as commentService from "../src/services/comment";
 import * as taskService from "../src/services/task";
 import {
@@ -15,13 +15,13 @@ import {
 
 async function createUser() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = { ...env, IS_DEV: "1" };
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Mention User",
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   return { db, userId };
 }
 

@@ -2,8 +2,8 @@ import type { Context } from "hono";
 import { UnauthenticatedError, resolveAuth } from "./auth";
 import type { AuthedUser } from "./auth-server";
 import { BackofficeHttpError } from "./backoffice/admin";
-import { getUserDataManager } from "./user-data-manager";
-import { type UserDb, getUserDb } from "./user-db";
+
+import { type TenantDb, getTenantDb } from "../db";
 
 export type RouteEnv = Env;
 
@@ -36,13 +36,12 @@ export async function withAuthedUser<E extends RouteEnv>(
   return withResolvedAuth(c, (auth) => fn(auth.user));
 }
 
-export async function withAuthedUserDb<E extends RouteEnv>(
+export async function withAuthedTenantDb<E extends RouteEnv>(
   c: RouteCtx<E>,
-  fn: (user: AuthedUser, db: UserDb) => Promise<Response>,
+  fn: (user: AuthedUser, db: TenantDb) => Promise<Response>,
 ): Promise<Response> {
   return withResolvedAuth(c, async (auth) => {
-    const userData = getUserDataManager(c.env);
-    const db = await getUserDb(auth.user.id, userData);
+    const db = await getTenantDb(auth.user.id, c.env);
     return await fn(auth.user, db);
   });
 }

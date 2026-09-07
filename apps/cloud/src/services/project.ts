@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import * as schema from "../db/user/schema";
-import type { UserDb as Db } from "../lib/user-db";
+import type { TenantDb as Db } from "../db";
+import * as schema from "../db/schema/tenant";
 
 export async function listUserProjects(
   db: Db,

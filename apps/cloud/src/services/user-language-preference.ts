@@ -1,8 +1,8 @@
 import { isLocale, LOCALE_HEADER, type Locale } from "@liaoran/shared/locales";
 import { eq, lte } from "drizzle-orm";
 
-import * as schema from "../db/user/schema";
-import type { UserDb } from "../lib/user-db";
+import type { TenantDb } from "../db";
+import * as schema from "../db/schema/tenant";
 
 export const USER_LANGUAGE_PREFERENCE_KEY = "user:locale";
 
@@ -22,7 +22,7 @@ export function userLanguagePreferenceFromHeaders(
 }
 
 export async function getUserLanguagePreference(
-  db: UserDb,
+  db: TenantDb,
 ): Promise<UserLanguagePreference | null> {
   const [row] = await db
     .select({
@@ -37,7 +37,7 @@ export async function getUserLanguagePreference(
 }
 
 export async function setUserLanguagePreference(
-  db: UserDb,
+  db: TenantDb,
   locale: Locale,
   options: { ifMissing?: boolean; observedAt?: Date } = {},
 ): Promise<void> {

@@ -1,29 +1,29 @@
-import { Hono, type Context } from "hono";
-import { getAgentByName } from "agents";
-import {
-  EMBEDDABLE_ISOLATION_HEADERS,
-  inlineDispositionFor,
-} from "../lib/content-disposition";
-import {
-  asBillingLimitError,
-  billingLimitErrorToHttpResponse,
-} from "../lib/billing/errors";
+import { FILE_PREVIEW_MAX_BYTES } from "@liaoran/shared/files/file-preview";
+import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
 import {
   WORKSPACE_UPLOAD_CONFLICTS,
   getWorkspacePathShapeViolation,
   type WorkspaceUploadConflict,
 } from "@liaoran/shared/files/workspace-upload";
-import { FILE_PREVIEW_MAX_BYTES } from "@liaoran/shared/files/file-preview";
-import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
+import { getAgentByName } from "agents";
+import { Hono, type Context } from "hono";
+import { base64UrlDecodeJson, base64UrlEncodeJson } from "../lib/base64url";
+import {
+  asBillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
+import { broadcastToUser } from "../lib/broadcast";
+import {
+  EMBEDDABLE_ISOLATION_HEADERS,
+  inlineDispositionFor,
+} from "../lib/content-disposition";
+import { log } from "../lib/log";
+import { withAuthedTenantDb, withAuthedUser } from "../lib/with-auth";
 import { removeWorkspacePath } from "../lib/workspace-delete";
 import {
   parseByteRange,
   workspaceStreamForHandle,
 } from "../lib/workspace-file-stream";
-import { broadcastToUser } from "../lib/broadcast";
-import { base64UrlDecodeJson, base64UrlEncodeJson } from "../lib/base64url";
-import { log } from "../lib/log";
-import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import {
   DEFAULT_WORKSPACE_FILE_SHARE_LIST_LIMIT,
@@ -40,7 +40,7 @@ function assertAbsolute(path: string | undefined | null): path is string {
 }
 
 workspaceRouter.get("/files", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const dir = c.req.query("dir") ?? "/";
     if (!assertAbsolute(dir)) {
       return c.json({ error: "dir must be an absolute path" }, 400);
@@ -52,7 +52,7 @@ workspaceRouter.get("/files", (c) =>
 );
 
 workspaceRouter.get("/file", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
@@ -68,7 +68,7 @@ workspaceRouter.get("/file", (c) =>
 );
 
 workspaceRouter.get("/file/bytes", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
@@ -392,7 +392,7 @@ workspaceRouter.delete("/file/share", (c) =>
 );
 
 workspaceRouter.put("/file/bytes", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
@@ -452,7 +452,7 @@ workspaceRouter.put("/file/bytes", (c) =>
 );
 
 workspaceRouter.delete("/file", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
@@ -470,7 +470,7 @@ workspaceRouter.delete("/file", (c) =>
 );
 
 workspaceRouter.post("/mkdir", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       path?: unknown;
       recursive?: unknown;
@@ -492,7 +492,7 @@ workspaceRouter.post("/mkdir", (c) =>
 );
 
 workspaceRouter.post("/mv", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       src?: unknown;
       dest?: unknown;
@@ -589,7 +589,7 @@ const GLOB_LIMIT = 500;
 const GLOB_META = /[*?[\]]/;
 
 workspaceRouter.get("/glob", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const pattern = c.req.query("pattern");
     if (!pattern) {
       return c.json({ error: "pattern query required" }, 400);

@@ -1,8 +1,8 @@
 import { getAgentByName } from "agents";
+import type { TenantDb } from "../db";
 import { requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import { errorMessage, log } from "../lib/log";
-import type { UserDb } from "../lib/user-db";
 import * as agentService from "./agent";
 import { failAgentTaskIfPending } from "./agent-task";
 import { countHumanTaskChangesSinceCursor } from "./task-changes";
@@ -62,7 +62,7 @@ export type AgentRunDispatchResult =
 
 export async function startAgentExecutionRun(
   env: Env,
-  db: UserDb,
+  db: TenantDb,
   params: {
     userId: string;
     agentId: string;

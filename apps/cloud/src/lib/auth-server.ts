@@ -1,5 +1,3 @@
-import type { ControlDatabase } from "./control-db";
-import { base64UrlEncodeBytes, base64UrlEncodeJson } from "./base64url";
 import { INTERNAL_AUTH_EMAIL_DOMAIN } from "@liaoran/shared";
 import { getPreferredLocale } from "@liaoran/shared/locales";
 import { betterAuth } from "better-auth";
@@ -7,11 +5,13 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
 import { bearer, emailOTP } from "better-auth/plugins";
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "./control-db";
-import * as schema from "../db/control/schema";
+import type { PostgresBinding } from "../db";
+import { createGlobalDb } from "../db";
+import * as schema from "../db/schema/global";
 import { RESPONSE_LANGUAGE_HEADER } from "./agent-language";
 import { verificationOtpEmail } from "./auth-emails";
 import { assertBetterAuthNewSessionIsEnabled } from "./backoffice/admin";
+import { base64UrlEncodeBytes, base64UrlEncodeJson } from "./base64url";
 import { isEmailConfigured, sendEmail } from "./email";
 import { log } from "./log";
 import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
@@ -174,11 +174,11 @@ export async function createApplePlaceholderEmail(
 }
 
 export async function findStoredAppleEmail(
-  controlDb: ControlDatabase | undefined,
+  postgres: PostgresBinding | undefined,
   accountId: string,
 ): Promise<string | undefined> {
-  if (!controlDb) return undefined;
-  const db = drizzle(controlDb, { schema });
+  if (!postgres) return undefined;
+  const db = createGlobalDb(postgres, { schema });
   const [row] = await db
     .select({ email: schema.user.email })
     .from(schema.account)
@@ -538,7 +538,7 @@ export async function buildSocialProviders(
 type BackgroundTask = (promise: Promise<unknown>) => void;
 
 export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
-  const db = drizzle(env.HYPERDRIVE, { schema });
+  const db = createGlobalDb(env.HYPERDRIVE, { schema });
   const crossSubDomainCookies = getCrossSubDomainCookieConfig(env);
   return betterAuth({
     database: drizzleAdapter(db, {

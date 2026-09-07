@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client, types } from "pg";
-import { tracePostgresQuery } from "./sql-log";
+import { tracePostgresQuery } from "../lib/sql-log";
 
 export type PostgresBinding = Pick<Hyperdrive, "connectionString">;
 export type SqlValue = string | number | boolean | null;
@@ -75,7 +75,8 @@ export class PostgresStore {
     private readonly binding: PostgresBinding,
     readonly tenantKey?: string,
   ) {
-    if (tenantKey !== undefined && !/^[0-9a-f]{64}$/i.test(tenantKey))
+    // Tenant identity is the application's user ID, never a Durable Object ID.
+    if (tenantKey !== undefined && (!tenantKey || tenantKey.includes("\0")))
       throw new Error("Invalid PostgreSQL tenant key");
   }
 
@@ -128,7 +129,11 @@ export class PostgresStore {
           [this.tenantKey],
         );
       }
-      const result = await sessions.run({ store: this, client }, run);
+      // Assimilate lazy query thenables before leaving the session context.
+      const result = await sessions.run(
+        { store: this, client },
+        async () => await run(),
+      );
       await client.query("COMMIT");
       return result;
     } catch (error) {

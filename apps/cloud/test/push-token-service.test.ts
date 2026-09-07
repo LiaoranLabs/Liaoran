@@ -1,8 +1,8 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import {
   type DevicePushTokenClaim,
   type DevicePushTokenRow,
@@ -11,19 +11,19 @@ import {
   revokeDevicePushToken,
 } from "../src/services/push-token";
 
-async function createUserDb() {
+async function createTenantDbFixture() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = { ...env, IS_DEV: "1" };
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Push Token User",
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   return { db, userId };
 }
 
-type UserContext = Awaited<ReturnType<typeof createUserDb>>;
+type UserContext = Awaited<ReturnType<typeof createTenantDbFixture>>;
 
 function register(
   user: UserContext,
@@ -53,7 +53,7 @@ function revoke(user: UserContext, registration: DevicePushTokenRow) {
 
 describe("push token service", () => {
   it("rolls back token transfer if the new installation cannot be registered", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const original = await register(user, {
       token: "ExponentPushToken[atomic-transfer]",
       platform: "ios",
@@ -72,8 +72,8 @@ describe("push token service", () => {
   });
 
   it("keeps a single active owner when the same token is claimed concurrently", async () => {
-    const first = await createUserDb();
-    const second = await createUserDb();
+    const first = await createTenantDbFixture();
+    const second = await createTenantDbFixture();
     const registrations = await Promise.all(
       [first, second].map((user, index) =>
         register(user, {
@@ -85,11 +85,13 @@ describe("push token service", () => {
     );
     const active = [...(await list(first)), ...(await list(second))];
     expect(active).toHaveLength(1);
-    expect(registrations.map((row) => row.claimId)).toContain(active[0].claimId);
+    expect(registrations.map((row) => row.claimId)).toContain(
+      active[0].claimId,
+    );
   });
 
   it("inserts active tokens and lists newest first", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
@@ -111,7 +113,7 @@ describe("push token service", () => {
   });
 
   it("upserts an existing token and clears revocation", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const first = await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
@@ -137,7 +139,7 @@ describe("push token service", () => {
   });
 
   it("revokes tokens without deleting history", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const registration = await register(user, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
@@ -151,7 +153,7 @@ describe("push token service", () => {
   });
 
   it("keeps only the 20 newest tokens active", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     for (let i = 0; i < 21; i += 1) {
       await register(user, {
         token: `ExponentPushToken[token-${i}]`,
@@ -169,8 +171,8 @@ describe("push token service", () => {
   });
 
   it("transfers one installation to the latest authenticated account", async () => {
-    const userA = await createUserDb();
-    const userB = await createUserDb();
+    const userA = await createTenantDbFixture();
+    const userB = await createTenantDbFixture();
     await register(userA, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
@@ -190,8 +192,8 @@ describe("push token service", () => {
   });
 
   it("does not let a delayed old-account revoke clear the new owner", async () => {
-    const userA = await createUserDb();
-    const userB = await createUserDb();
+    const userA = await createTenantDbFixture();
+    const userB = await createTenantDbFixture();
     const registrationA = await register(userA, {
       token: "ExponentPushToken[token-a]",
       platform: "ios",
@@ -211,8 +213,8 @@ describe("push token service", () => {
   });
 
   it("moves a reused Expo token to the new installation only", async () => {
-    const userA = await createUserDb();
-    const userB = await createUserDb();
+    const userA = await createTenantDbFixture();
+    const userB = await createTenantDbFixture();
     await register(userA, {
       token: "ExponentPushToken[reused-token]",
       platform: "ios",
@@ -232,7 +234,7 @@ describe("push token service", () => {
   });
 
   it("rejects a stale revoke after the same user and token make a new claim", async () => {
-    const user = await createUserDb();
+    const user = await createTenantDbFixture();
     const first = await register(user, {
       token: "ExponentPushToken[same-token]",
       platform: "ios",

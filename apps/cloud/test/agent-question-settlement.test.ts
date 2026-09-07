@@ -1,22 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { TenantDb } from "../src/db";
 import { postAgentComment } from "../src/lib/agent-comment";
 import { createTaskCommentTool } from "../src/lib/agent-tools/task-comment";
 import type { ToolDeps } from "../src/lib/agent-tools/types";
-import type { UserDb } from "../src/lib/user-db";
 import * as agentService from "../src/services/agent";
-import * as agentTaskService from "../src/services/agent-task";
 import {
   resolvePersistedTaskComments,
   settleTaskRunQuestion,
   type PostedTaskComment,
 } from "../src/services/agent-question-settlement";
+import * as agentTaskService from "../src/services/agent-task";
 import * as commentService from "../src/services/comment";
 import * as taskService from "../src/services/task";
 import { provisionTestUser } from "./user-fixture";
 
 interface Fixture {
-  db: UserDb;
+  db: TenantDb;
   userId: string;
   agentId: string;
   agentTaskId: string;

@@ -1,9 +1,9 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { user } from "../src/db/control/schema";
-import { drizzle } from "../src/lib/control-db";
-import { provisionTestUser } from "./user-fixture";
 import { describe, expect, it } from "vitest";
+import { createGlobalDb } from "../src/db";
+import { user } from "../src/db/schema/global";
+import { provisionTestUser } from "./user-fixture";
 
 import {
   SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
@@ -17,7 +17,7 @@ describe("touchUserUpdatedAt", () => {
     const { userId } = await provisionTestUser();
     const now = new Date("2026-06-26T12:34:56.789Z");
     expect(await touchUserUpdatedAt(env.HYPERDRIVE, userId, now)).toBe(true);
-    const [row] = await drizzle(env.HYPERDRIVE)
+    const [row] = await createGlobalDb(env.HYPERDRIVE)
       .select()
       .from(user)
       .where(eq(user.id, userId));
@@ -34,7 +34,7 @@ describe("touchUserUpdatedAt", () => {
 describe("isUserActivityRecent", () => {
   const now = new Date("2026-08-23T12:00:00.000Z");
 
-  it("uses the user-db preference and a 72-hour active window", () => {
+  it("uses the tenant preference and a 72-hour active window", () => {
     expect(USER_ACTIVITY_PREFERENCE_KEY).toBe("system:last-active-at");
     expect(SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS).toBe(72 * 60 * 60 * 1000);
   });

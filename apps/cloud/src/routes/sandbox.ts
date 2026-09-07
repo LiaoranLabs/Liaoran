@@ -1,32 +1,12 @@
-import { Hono } from "hono";
 import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
-import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
-import {
-  BillingLimitError,
-  billingLimitErrorToHttpResponse,
-} from "../lib/billing/errors";
-import {
-  type RouteCtx,
-  type RouteEnv,
-  withAuthedUserDb,
-} from "../lib/with-auth";
-import type { UserDb } from "../lib/user-db";
-import * as agentService from "../services/agent";
-import * as agentTaskService from "../services/agent-task";
-import * as projectService from "../services/project";
-import * as taskService from "../services/task";
-import {
-  EMBEDDABLE_ISOLATION_HEADERS,
-  inlineDispositionFor,
-} from "../lib/content-disposition";
-import { broadcastToUser } from "../lib/broadcast";
+import { Hono } from "hono";
+import { sweepUserSandboxes } from "../agent/sandbox/gc";
 import {
   destroySandbox,
   isSandboxRunning,
   purgeSandbox,
   sandboxKeyForProject,
 } from "../agent/sandbox/provision";
-import { sweepUserSandboxes } from "../agent/sandbox/gc";
 import {
   dropBackup,
   getSandboxRow,
@@ -46,6 +26,26 @@ import {
   ensureWorkbenchReady,
   type SandboxToolDepsInput,
 } from "../agent/sandbox/tool-deps";
+import type { TenantDb } from "../db";
+import {
+  BillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
+import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
+import { broadcastToUser } from "../lib/broadcast";
+import {
+  EMBEDDABLE_ISOLATION_HEADERS,
+  inlineDispositionFor,
+} from "../lib/content-disposition";
+import {
+  type RouteCtx,
+  type RouteEnv,
+  withAuthedTenantDb,
+} from "../lib/with-auth";
+import * as agentService from "../services/agent";
+import * as agentTaskService from "../services/agent-task";
+import * as projectService from "../services/project";
+import * as taskService from "../services/task";
 
 export const sandboxRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -65,7 +65,7 @@ async function assertSandboxPlanFeature(
   try {
     await assertCanUseBillingFeature({
       env: c.env,
-      controlDb: c.env.HYPERDRIVE,
+      postgres: c.env.HYPERDRIVE,
       userId,
       feature: "sandbox",
     });
@@ -82,7 +82,7 @@ async function assertSandboxPlanFeature(
 async function gateByRun(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   revives: boolean,
 ): Promise<GateResult> {
   const agentTaskId = c.req.param("agentTaskId");
@@ -144,7 +144,7 @@ async function gateByRun(
 async function gateByKey(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   opts: { revives: boolean },
 ): Promise<GateResult> {
   const sandboxKey = c.req.param("sandboxKey");
@@ -164,7 +164,7 @@ async function gateByKey(
 async function gateByProject(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   opts: { revives: boolean; creates: boolean },
 ): Promise<GateResult> {
   const projectId = c.req.param("projectId");
@@ -200,7 +200,7 @@ async function gateByProject(
 function depsInput(
   c: RouteCtx,
   userId: string,
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): SandboxToolDepsInput {
   return {
@@ -214,7 +214,7 @@ function depsInput(
 
 async function opStatus(
   c: RouteCtx,
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const row = ref.row ?? (await getSandboxRow(db, ref.sandboxKey));
@@ -231,7 +231,7 @@ async function opStatus(
 async function opStop(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   await snapshotSandbox(c.env, db, ref.sandboxKey);
@@ -251,7 +251,7 @@ async function opStop(
 async function opRestart(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   await dropBackup(c.env, db, ref.sandboxKey);
@@ -263,7 +263,7 @@ async function opRestart(
 async function opTerminal(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
@@ -276,7 +276,7 @@ async function opTerminal(
 async function opFiles(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const path = c.req.query("path") ?? "/workspace";
@@ -299,7 +299,7 @@ async function opFiles(
 async function opFile(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const path = c.req.query("path");
@@ -313,7 +313,7 @@ async function opFile(
 async function opFileBytes(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const path = c.req.query("path");
@@ -347,7 +347,7 @@ async function opFileBytes(
 async function opFileUpload(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const path = c.req.query("path");
@@ -370,7 +370,7 @@ async function opFileUpload(
 async function opMkdir(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   const path = c.req.query("path");
@@ -385,7 +385,7 @@ async function opMkdir(
 async function opCreate(
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
@@ -394,7 +394,7 @@ async function opCreate(
 
 async function opSnapshot(
   c: RouteCtx,
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
   await snapshotSandbox(c.env, db, ref.sandboxKey);
@@ -402,7 +402,7 @@ async function opSnapshot(
 }
 
 sandboxRouter.get("/", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     c.executionCtx.waitUntil(sweepUserSandboxes(c.env, db, user.id));
     const rows = await listSandboxes(db);
 
@@ -425,7 +425,7 @@ sandboxRouter.get("/", (c) =>
 type OpHandler = (
   c: RouteCtx,
   user: { id: string },
-  db: UserDb,
+  db: TenantDb,
   ref: WorkbenchRef,
 ) => Promise<Response>;
 
@@ -475,7 +475,7 @@ function registerOps(
   gate: (
     c: RouteCtx,
     user: { id: string },
-    db: UserDb,
+    db: TenantDb,
     op: { revives: boolean; creates: boolean },
   ) => Promise<GateResult>,
 ): void {
@@ -483,7 +483,7 @@ function registerOps(
     const { method, revives, handler } = OPS[name];
     const creates = "creates" in OPS[name];
     const route = (c: RouteCtx) =>
-      withAuthedUserDb(c, async (user, db) => {
+      withAuthedTenantDb(c, async (user, db) => {
         const g = await gate(c, user, db, { revives, creates });
         if ("error" in g) return g.error;
         return (handler as OpHandler)(c, user, db, g);
@@ -508,7 +508,7 @@ registerOps(
 );
 
 sandboxRouter.delete("/by-key/:sandboxKey", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const g = await gateByKey(c, user, db, { revives: false });
     if ("error" in g) return g.error;
     await purgeSandbox(c.env, db, g.sandboxKey);

@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
-import { sandboxes } from "../../db/user/schema";
-import type { UserDb } from "../../lib/user-db";
+import type { TenantDb } from "../../db";
+import { sandboxes } from "../../db/schema/tenant";
 
 export const SANDBOX_IDLE_TTL_MS = 24 * 3600_000;
 export const SANDBOX_MAX_IDLE_MS = 30 * 24 * 3600_000;
@@ -15,7 +15,7 @@ export interface SandboxRow {
 }
 
 export async function touchSandbox(
-  db: UserDb,
+  db: TenantDb,
   input: { sandboxKey: string; projectId: string },
 ): Promise<void> {
   const now = new Date().toISOString();
@@ -32,7 +32,7 @@ const lastTouchAt = new Map<string, number>();
 const TOUCH_THROTTLE_MS = 30_000;
 
 export async function touchSandboxThrottled(
-  db: UserDb,
+  db: TenantDb,
   input: { sandboxKey: string; projectId: string },
 ): Promise<void> {
   const now = Date.now();
@@ -62,7 +62,7 @@ export async function deleteBackupObjects(
 }
 
 export async function setSandboxBackup(
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
   backupJson: string | null,
 ): Promise<void> {
@@ -74,7 +74,7 @@ export async function setSandboxBackup(
 
 export async function dropBackup(
   env: Pick<Env, "BACKUP_BUCKET">,
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);
@@ -85,7 +85,7 @@ export async function dropBackup(
   ]);
 }
 
-export async function listSandboxes(db: UserDb): Promise<SandboxRow[]> {
+export async function listSandboxes(db: TenantDb): Promise<SandboxRow[]> {
   return (await db
     .select()
     .from(sandboxes)
@@ -93,7 +93,7 @@ export async function listSandboxes(db: UserDb): Promise<SandboxRow[]> {
 }
 
 export async function getSandboxRow(
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
 ): Promise<SandboxRow | null> {
   const rows = await db
@@ -105,7 +105,7 @@ export async function getSandboxRow(
 }
 
 export async function deleteSandboxRow(
-  db: UserDb,
+  db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
   lastTouchAt.delete(sandboxKey);
@@ -113,7 +113,7 @@ export async function deleteSandboxRow(
 }
 
 export async function listExpiredSandboxes(
-  db: UserDb,
+  db: TenantDb,
   now: Date,
 ): Promise<Array<{ sandboxKey: string }>> {
   const idleBefore = new Date(

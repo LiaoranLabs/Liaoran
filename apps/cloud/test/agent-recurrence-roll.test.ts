@@ -1,28 +1,27 @@
-import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
 
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import { getTenantDb, type TenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as taskService from "../src/services/task";
 import { rollRecurrenceAfterExecutionRun } from "../src/services/task-workflow";
 
-async function createUserDb(): Promise<UserDb> {
+async function createTenantDbFixture(): Promise<TenantDb> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, userData);
+  return getTenantDb(userId, userData);
 }
 
 const PAST_DUE = new Date(Date.now() - 60 * 60 * 1000);
 
 describe("recurrence continuity after execution runs", () => {
   it("rolls a past-due recurring task the agent forgot to complete", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "Counter",
       status: "next",
@@ -50,7 +49,7 @@ describe("recurrence continuity after execution runs", () => {
   });
 
   it("does nothing when the agent already rolled it (future due)", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "Counter",
       status: "next",
@@ -66,7 +65,7 @@ describe("recurrence continuity after execution runs", () => {
   });
 
   it("respects a deliberately parked task", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "Counter",
       status: "next",
@@ -90,7 +89,7 @@ describe("recurrence continuity after execution runs", () => {
   });
 
   it("agent done-mark is idempotent once the task has already rolled", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "hourly",
       status: "next",
@@ -124,7 +123,7 @@ describe("recurrence continuity after execution runs", () => {
   });
 
   it("human done-mark still advances an already-rolled recurring task", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "hourly",
       status: "next",
@@ -156,7 +155,7 @@ describe("recurrence continuity after execution runs", () => {
   });
 
   it("never auto-completes a non-recurring task", async () => {
-    const db = await createUserDb();
+    const db = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "One-shot",
       status: "next",

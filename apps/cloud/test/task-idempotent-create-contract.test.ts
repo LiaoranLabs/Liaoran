@@ -1,22 +1,23 @@
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { queryTenant } from "./postgres-helpers";
 
-import * as schema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import * as schema from "../src/db/schema/tenant";
+
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import { createTask, deleteTask, updateTask } from "../src/services/task";
 
 async function provisionedDb() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, userData);
+  return getTenantDb(userId, userData);
 }
 
 // The offline sync engine depends on these server contracts:
@@ -84,13 +85,13 @@ describe("task idempotent create contract", () => {
 
   it("publishes a task and its context labels as one transaction footprint", async () => {
     const userId = crypto.randomUUID();
-    const userData = getUserDataManager(env);
-    await provisionUser(env.HYPERDRIVE, userData, {
+    const userData = env;
+    await provisionUser(userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
     });
-    const db = await getUserDb(userId, userData);
+    const db = await getTenantDb(userId, userData);
     const stub = env.UserData.get(env.UserData.idFromName(userId));
     const taskId = crypto.randomUUID();
 
@@ -99,7 +100,8 @@ describe("task idempotent create contract", () => {
       title: "Atomic contexts",
       contexts: ["@home", "@work"],
     });
-    const created = await stub.query(
+    const created = await queryTenant(
+      userId,
       "SELECT COUNT(*), COUNT(DISTINCT recorded_at), MAX(seq) FROM sync_ops",
     );
     expect(created.rows).toEqual([[5, 1, expect.any(Number)]]);
@@ -109,7 +111,8 @@ describe("task idempotent create contract", () => {
       title: "Atomic contexts updated",
       contexts: ["@work", "@phone"],
     });
-    const updated = await stub.query(
+    const updated = await queryTenant(
+      userId,
       `SELECT COUNT(*), COUNT(DISTINCT recorded_at)
        FROM sync_ops WHERE seq > $1`,
       [baseline],

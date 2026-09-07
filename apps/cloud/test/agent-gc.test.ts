@@ -1,10 +1,10 @@
-import { env } from "cloudflare:test";
 import { getAgentByName } from "agents";
+import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import * as schema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import * as schema from "../src/db/schema/tenant";
+
+import { getTenantDb, type TenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
 
 // Inline shape — re-importing the real `TaskMeta` from
 // liaoran-task-agent.ts would pull `@cloudflare/think` → `ai` into the
@@ -43,22 +43,22 @@ interface FixtureBase {
   agentTaskId: string;
 }
 
-async function setupUser(): Promise<FixtureBase & { db: UserDb }> {
+async function setupUser(): Promise<FixtureBase & { db: TenantDb }> {
   const userId = crypto.randomUUID();
   const agentId = crypto.randomUUID();
   const agentTaskId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   return { userId, agentId, agentTaskId, db };
 }
 
 async function insertAgentTaskRow(
-  db: UserDb,
+  db: TenantDb,
   row: {
     id: string;
     agentId: string;
@@ -102,7 +102,7 @@ async function bootDoMeta(agentTaskId: string, meta: TaskMetaInput) {
 //   - Wait for @cloudflare/think to fix the bare import.
 //   - Or run these as Node-pool unit tests with hand-rolled DO mocks.
 describe.skip("LiaoranTaskAgent GC safety net", () => {
-  let fixture: FixtureBase & { db: UserDb };
+  let fixture: FixtureBase & { db: TenantDb };
 
   beforeEach(async () => {
     fixture = await setupUser();
@@ -164,7 +164,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
     expect(destroy).toHaveLength(1);
   });
 
-  it("queues a single one-shot gcOrphanWipe when the D1 row is missing", async () => {
+  it("queues a single one-shot gcOrphanWipe when the PostgreSQL row is missing", async () => {
     // No insertAgentTaskRow — the row never existed (or was deleted by
     // a cascade purge between startChat and the heartbeat).
     const stub = await bootDoMeta(fixture.agentTaskId, {
@@ -185,7 +185,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
     expect(orphan).toHaveLength(1);
   });
 
-  it("gcOrphanWipe wipes when the D1 row is still missing", async () => {
+  it("gcOrphanWipe wipes when the PostgreSQL row is still missing", async () => {
     const stub = await bootDoMeta(fixture.agentTaskId, {
       userId: fixture.userId,
       agentId: fixture.agentId,
@@ -202,7 +202,7 @@ describe.skip("LiaoranTaskAgent GC safety net", () => {
     expect(destroy).toHaveLength(1);
   });
 
-  it("gcOrphanWipe skips wipe when the D1 row reappears", async () => {
+  it("gcOrphanWipe skips wipe when the PostgreSQL row reappears", async () => {
     const stub = await bootDoMeta(fixture.agentTaskId, {
       userId: fixture.userId,
       agentId: fixture.agentId,

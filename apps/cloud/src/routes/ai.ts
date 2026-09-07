@@ -1,9 +1,7 @@
-import { generateText } from "ai";
 import { getAgentByName } from "agents";
+import { generateText } from "ai";
 import { Hono } from "hono";
 import type { UserWorkspace } from "../agent/user-workspace";
-import { log } from "../lib/log";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
   listModels,
   requireDispatchBinding,
@@ -19,6 +17,8 @@ import {
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
+import { log } from "../lib/log";
+import { type RouteEnv, withAuthedTenantDb } from "../lib/with-auth";
 import * as agentTaskService from "../services/agent-task";
 
 export const aiRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -29,7 +29,7 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
 } as const;
 
 aiRouter.get("/providers/:provider/models", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
+  withAuthedTenantDb(c, async (_user, _db) => {
     const provider = c.req.param("provider");
     const selected = requireDispatchBinding(c.env);
     if (!selected.ok) return c.json(selected.body, selected.status);
@@ -47,7 +47,7 @@ aiRouter.get("/providers/:provider/models", (c) =>
 );
 
 aiRouter.post("/test-model", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const selected = requireDispatchBinding(c.env);
     if (!selected.ok) return c.json(selected.body, selected.status);
 
@@ -148,7 +148,7 @@ aiRouter.post("/test-model", (c) =>
 );
 
 aiRouter.get("/mcp-servers", (c) =>
-  withAuthedUserDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, _db) => {
     const stub = (await getAgentByName(
       c.env.UserWorkspace,
       user.id,
@@ -158,7 +158,7 @@ aiRouter.get("/mcp-servers", (c) =>
 );
 
 aiRouter.post("/mcp-servers", (c) =>
-  withAuthedUserDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, _db) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       name?: string;
       url?: string;
@@ -174,7 +174,7 @@ aiRouter.post("/mcp-servers", (c) =>
     try {
       await assertCanUseBillingFeature({
         env: c.env,
-        controlDb: c.env.HYPERDRIVE,
+        postgres: c.env.HYPERDRIVE,
         userId: user.id,
         feature: "mcpAccess",
       });
@@ -212,7 +212,7 @@ aiRouter.post("/mcp-servers", (c) =>
 );
 
 aiRouter.post("/mcp-servers/:id/refresh", (c) =>
-  withAuthedUserDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, _db) => {
     const stub = (await getAgentByName(
       c.env.UserWorkspace,
       user.id,
@@ -223,7 +223,7 @@ aiRouter.post("/mcp-servers/:id/refresh", (c) =>
 );
 
 aiRouter.delete("/mcp-servers/:id", (c) =>
-  withAuthedUserDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, _db) => {
     const stub = (await getAgentByName(
       c.env.UserWorkspace,
       user.id,
@@ -233,19 +233,19 @@ aiRouter.delete("/mcp-servers/:id", (c) =>
 );
 
 aiRouter.get("/provider-settings", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
+  withAuthedTenantDb(c, async (_user, _db) => {
     return c.json({});
   }),
 );
 
 aiRouter.put("/provider-settings/:provider", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
+  withAuthedTenantDb(c, async (_user, _db) => {
     return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
   }),
 );
 
 aiRouter.delete("/provider-settings/:provider", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
+  withAuthedTenantDb(c, async (_user, _db) => {
     return c.json(PROVIDER_CONFIG_MANAGED_RESPONSE, 403);
   }),
 );

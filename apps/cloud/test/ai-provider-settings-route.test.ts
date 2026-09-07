@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/with-auth", () => ({
-  withAuthedUserDb: async (
+  withAuthedTenantDb: async (
     _context: unknown,
     callback: (user: { id: string }, db: unknown) => Promise<Response>,
   ) => callback({ id: "provider-policy-user" }, {}),

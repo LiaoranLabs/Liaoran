@@ -92,7 +92,7 @@ describe("cloud tool input validation", () => {
     const tools = buildToolSet({
       db: undefined,
       billingEnv: undefined,
-      controlDb: undefined,
+      postgres: undefined,
       workspace: undefined,
       userId: "u1",
       userName: null,

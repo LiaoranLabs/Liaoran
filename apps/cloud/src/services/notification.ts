@@ -1,14 +1,10 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import * as schema from "../db/user/schema";
+import * as schema from "../db/schema/tenant";
 
-import type { UserDb as Db } from "../lib/user-db";
+import type { TenantDb as Db } from "../db";
 
 export type NotificationKind =
-  | "agent_run"
-  | "agent_comment"
-  | "task_assigned"
-  | "mention"
-  | "task_reminder";
+  "agent_run" | "agent_comment" | "task_assigned" | "mention" | "task_reminder";
 
 export interface CreateNotificationParams {
   id?: string;

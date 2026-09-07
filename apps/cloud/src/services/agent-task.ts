@@ -1,13 +1,11 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { kindDef } from "@liaoran/agent-core";
-import * as schema from "../db/user/schema";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 import { log } from "../lib/log";
-import { getAgent } from "./agent";
 import * as taskService from "./task";
 import { commitAgentSyncCursor } from "./task-changes";
 
+import { type TenantDb as Db } from "../db";
 import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
-import { runEntityWrite, type UserDb as Db } from "../lib/user-db";
 
 const isoNow = () => new Date().toISOString();
 

@@ -1,11 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 
-import * as schema from "../../db/user/schema";
-import {
-  getUserDataManager,
-  type UserDataManagerEnv,
-} from "../user-data-manager";
-import { getUserDb, type UserDb } from "../user-db";
+import { getTenantDb, type DatabaseEnv, type TenantDb } from "../../db";
+import * as schema from "../../db/schema/tenant";
 import { resolveUserEntitlement } from "./entitlements";
 
 export interface UsagePeriod {
@@ -56,7 +52,7 @@ function validateAiUsagePeriodDelta(delta: AiUsagePeriodDelta): void {
 }
 
 export async function getOrCreateCurrentUsagePeriod(
-  db: UserDb,
+  db: TenantDb,
   period: UsagePeriod,
 ): Promise<UsagePeriodRow> {
   const { start, end } = normalizePeriod(period);
@@ -98,7 +94,7 @@ export async function getOrCreateCurrentUsagePeriod(
 }
 
 export async function incrementAiUsagePeriod(
-  db: UserDb,
+  db: TenantDb,
   period: UsagePeriod,
   delta: AiUsagePeriodDelta,
 ): Promise<void> {
@@ -126,7 +122,7 @@ export async function incrementAiUsagePeriod(
 }
 
 export async function refreshWorkspaceUsageSnapshot(
-  db: UserDb,
+  db: TenantDb,
   period: UsagePeriod,
   bytes: number,
   now: Date,
@@ -159,7 +155,7 @@ export async function refreshWorkspaceUsageSnapshot(
 }
 
 export async function refreshWorkspaceUsageSnapshotForUser(input: {
-  env: Pick<Env, "HYPERDRIVE"> & UserDataManagerEnv;
+  env: DatabaseEnv;
   userId: string;
   workspace: { getWorkspaceInfo(): Promise<{ totalBytes: number }> };
   now?: Date;
@@ -167,7 +163,7 @@ export async function refreshWorkspaceUsageSnapshotForUser(input: {
   const now = input.now ?? new Date();
   const [entitlement, db, info] = await Promise.all([
     resolveUserEntitlement(input.env.HYPERDRIVE, input.userId, now),
-    getUserDb(input.userId, getUserDataManager(input.env)),
+    getTenantDb(input.userId, input.env),
     input.workspace.getWorkspaceInfo(),
   ]);
 

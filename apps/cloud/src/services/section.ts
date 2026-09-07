@@ -1,11 +1,11 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
-import * as schema from "../db/user/schema";
+import { eq } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 
 import {
   runEntitySyncTransaction,
   runEntityWrite,
-  type UserDb as Db,
-} from "../lib/user-db";
+  type TenantDb as Db,
+} from "../db";
 
 const isoNow = () => new Date().toISOString();
 

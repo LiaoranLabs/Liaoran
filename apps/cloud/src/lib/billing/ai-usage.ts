@@ -1,11 +1,11 @@
-import type { BillingPlanQuota } from "@liaoran/shared";
 import type { StepContext } from "@cloudflare/think";
+import type { BillingPlanQuota } from "@liaoran/shared";
 import { and, sql } from "drizzle-orm";
 
-import * as schema from "../../db/user/schema";
+import type { TenantDb } from "../../db";
+import * as schema from "../../db/schema/tenant";
 import * as agentTaskService from "../../services/agent-task";
 import { errorMessage, log } from "../log";
-import type { UserDb } from "../user-db";
 import {
   calculateAiCredits,
   priceAiUsageDelta,
@@ -48,7 +48,7 @@ export interface AiStartContext {
 export interface SettleAgentTaskUsageInput {
   env: Env;
   userId: string;
-  db: UserDb;
+  db: TenantDb;
   agentTaskId: string;
   now?: Date;
 }
@@ -61,7 +61,7 @@ export interface SettleAgentTaskUsageResult {
 export interface SettleUnsettledCurrentPeriodAgentTasksInput {
   env: Env;
   userId: string;
-  db: UserDb;
+  db: TenantDb;
   entitlement: ResolvedUserEntitlement;
   now?: Date;
 }
@@ -220,7 +220,7 @@ function normalizeUsageFields(
 }
 
 export async function persistStepUsage(
-  db: UserDb,
+  db: TenantDb,
   agentTaskId: string,
   ctx: StepContext,
   logTag: string,
@@ -246,8 +246,7 @@ export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {
       ?.cachedInputTokens;
   const anthropicCacheReadTokens = (
     ctx.providerMetadata?.anthropic as
-      | { cacheReadInputTokens?: unknown }
-      | undefined
+      { cacheReadInputTokens?: unknown } | undefined
   )?.cacheReadInputTokens;
   const usage = normalizeUsageFields(
     ctx.usage,
@@ -272,9 +271,7 @@ export function normalizeGenerateObjectUsage(
   if (!record) return undefined;
 
   const usage = (record.totalUsage ?? record.usage) as
-    | UsageLike
-    | null
-    | undefined;
+    UsageLike | null | undefined;
   if (!usage) return undefined;
 
   const response = asRecord(record.response);
@@ -292,9 +289,7 @@ export function normalizeGenerateTextUsage(
   if (!record) return undefined;
 
   const usage = (record.totalUsage ?? record.usage) as
-    | UsageLike
-    | null
-    | undefined;
+    UsageLike | null | undefined;
   if (!usage) return undefined;
 
   const response = asRecord(record.response);
@@ -328,7 +323,7 @@ export async function assertCanStartAi(
     "HYPERDRIVE" | "BILLING_PLAN_QUOTAS_JSON" | "AI_CREDIT_RULES_JSON"
   >,
   userId: string,
-  db: UserDb,
+  db: TenantDb,
   now = new Date(),
 ): Promise<AiStartContext> {
   let entitlement: ResolvedUserEntitlement;
@@ -439,7 +434,10 @@ export async function settleAgentTaskUsage(
         0,
         usageNumber(row.totalCacheReadTokens) - row.settledCacheReadTokens,
       );
-      const costDelta = Math.max(0, usageNumber(row.totalCost) - row.settledCost);
+      const costDelta = Math.max(
+        0,
+        usageNumber(row.totalCost) - row.settledCost,
+      );
 
       const deltaPricedCredits = priceAiUsageDelta(
         {
@@ -491,7 +489,8 @@ export async function settleAgentTaskUsage(
           creditsCharged: row.creditsCharged + creditsDelta,
           settledInputTokens: row.settledInputTokens + inputTokensDelta,
           settledOutputTokens: row.settledOutputTokens + outputTokensDelta,
-          settledCacheReadTokens: row.settledCacheReadTokens + cacheReadTokensDelta,
+          settledCacheReadTokens:
+            row.settledCacheReadTokens + cacheReadTokensDelta,
           settledCost: row.settledCost + costDelta,
           usageSettledAt: now.toISOString(),
         },

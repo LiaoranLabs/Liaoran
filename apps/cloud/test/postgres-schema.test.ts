@@ -1,16 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { controlStore } from "./postgres-helpers";
 import { env } from "cloudflare:test";
-import { PostgresStore } from "../src/lib/postgres";
+import { describe, expect, it } from "vitest";
+import { PostgresStore } from "../src/db/postgres";
+import { globalStore } from "./postgres-helpers";
 
 async function selectNames(query: string): Promise<string[]> {
-  const rows = await controlStore().sql.exec<{ name: string }>(query);
+  const rows = await globalStore().sql.exec<{ name: string }>(query);
   return rows.map((row) => row.name);
 }
 
-describe("PostgreSQL init", () => {
+describe("PostgreSQL schema", () => {
   it("limits backoffice access to read-only usage and preserves tenant isolation", async () => {
-    const tenants = ["a".repeat(64), "b".repeat(64)];
+    const tenants = [crypto.randomUUID(), crypto.randomUUID()];
     for (const tenant of tenants) {
       const store = new PostgresStore(env.HYPERDRIVE, tenant);
       await store.sql.exec(
@@ -31,10 +31,10 @@ describe("PostgreSQL init", () => {
     );
     expect(ownRows.map((row) => row.tenant_key)).toEqual([tenants[0]]);
     expect(
-      await controlStore().sql.exec("SELECT id FROM usage_periods"),
+      await globalStore().sql.exec("SELECT id FROM usage_periods"),
     ).toHaveLength(0);
 
-    const reader = controlStore();
+    const reader = globalStore();
     await reader.transaction(async () => {
       await reader.sql.exec("SET TRANSACTION READ ONLY");
       await reader.sql.exec("SET LOCAL app.backoffice_usage_read = 'on'");
@@ -43,14 +43,12 @@ describe("PostgreSQL init", () => {
       expect(
         await reader.sql.exec("SELECT id FROM usage_periods"),
       ).toHaveLength(2);
-      expect(
-        await reader.sql.exec("SELECT id FROM projects"),
-      ).toHaveLength(0);
+      expect(await reader.sql.exec("SELECT id FROM projects")).toHaveLength(0);
     });
     // The flag does not leak into subsequent transactions, even on this store.
-    expect(
-      await reader.sql.exec("SELECT id FROM usage_periods"),
-    ).toHaveLength(0);
+    expect(await reader.sql.exec("SELECT id FROM usage_periods")).toHaveLength(
+      0,
+    );
     await expect(
       reader.transaction(async () => {
         await reader.sql.exec("SET TRANSACTION READ ONLY");
@@ -58,12 +56,12 @@ describe("PostgreSQL init", () => {
         await reader.sql.exec("UPDATE usage_periods SET ai_credits_used = 0");
       }),
     ).rejects.toThrow();
-    expect(
-      await reader.sql.exec("SELECT id FROM usage_periods"),
-    ).toHaveLength(0);
+    expect(await reader.sql.exec("SELECT id FROM usage_periods")).toHaveLength(
+      0,
+    );
   });
 
-  it("creates control and tenant tables from the production init SQL", async () => {
+  it("creates global and tenant tables from the production init SQL", async () => {
     const tables = await selectNames(
       "SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
@@ -118,7 +116,7 @@ describe("PostgreSQL init", () => {
   });
 
   it("enforces RLS for every tenant table and a restricted runtime role", async () => {
-    const store = controlStore();
+    const store = globalStore();
     const tables = await store.sql.exec<{
       name: string;
       enabled: boolean;

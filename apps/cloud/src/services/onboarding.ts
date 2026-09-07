@@ -4,7 +4,7 @@ import {
   type Locale,
   type TranslationKey,
 } from "@liaoran/shared";
-import * as schema from "../db/user/schema";
+import * as schema from "../db/schema/tenant";
 import { responseLanguageMarker } from "../lib/agent-language";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
 import {
@@ -13,7 +13,7 @@ import {
 } from "../lib/task-automation-mode";
 import { listAgents } from "./agent";
 
-import { runEntitySyncTransaction, type UserDb as Db } from "../lib/user-db";
+import { runEntitySyncTransaction, type TenantDb as Db } from "../db";
 
 const GUIDE_STEP_KEYS = [
   "onboarding.task.guide.step1",

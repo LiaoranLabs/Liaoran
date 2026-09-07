@@ -1,30 +1,29 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import {
   createTaskReminderNotification,
   listNotifications,
 } from "../src/services/notification";
 import * as taskService from "../src/services/task";
 
-async function createUserDb() {
+async function createTenantDbFixture() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = { ...env, IS_DEV: "1" };
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Reminder User",
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   return { db, userId };
 }
 
 describe("task reminder notifications", () => {
   it("creates a visible notification once per source/task/time", async () => {
-    const { db } = await createUserDb();
+    const { db } = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "Pay rent",
       dueDate: new Date("2026-06-02T09:00:00.000Z"),
@@ -60,7 +59,7 @@ describe("task reminder notifications", () => {
   });
 
   it("collapses concurrent duplicate reminder creates to one row", async () => {
-    const { db } = await createUserDb();
+    const { db } = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "Review lease",
       dueDate: new Date("2026-06-03T17:00:00.000Z"),
@@ -87,7 +86,7 @@ describe("task reminder notifications", () => {
   });
 
   it("revives the task's single row on the next occurrence instead of stacking", async () => {
-    const { db } = await createUserDb();
+    const { db } = await createTenantDbFixture();
     const task = await taskService.createTask(db, {
       title: "Minute loop",
       dueDate: new Date("2026-06-02T09:00:00.000Z"),

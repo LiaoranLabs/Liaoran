@@ -1,14 +1,16 @@
 import {
   BillingCheckoutRequestSchema,
+  BillingPlanQuota,
   type BillingRedirectResponse,
   BillingUsageResponse,
-  BillingPlanQuota,
   isInternalAuthEmail,
   type RevenueCatBillingSyncResponse,
 } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
 
+import { settleUnsettledCurrentPeriodAgentTasks } from "../lib/billing/ai-usage";
+import { BillingConfigError, readPlanQuotas } from "../lib/billing/config";
 import type { ResolvedUserEntitlement } from "../lib/billing/entitlements";
 import {
   resolvePlanQuota,
@@ -20,8 +22,17 @@ import {
   billingLimitErrorToHttpResponse,
   entitlementBillingError,
 } from "../lib/billing/errors";
-import { BillingConfigError, readPlanQuotas } from "../lib/billing/config";
 import { getPlanFeatures } from "../lib/billing/plan-features";
+import {
+  readRevenueCatServerBillingConfig,
+  resolveRevenueCatBillingConfigResponse,
+  verifyRevenueCatWebhookAuthorization,
+} from "../lib/billing/revenuecat-config";
+import {
+  constructRevenueCatWebhookEvent,
+  processRevenueCatWebhookEvent,
+  syncRevenueCatSubscriber,
+} from "../lib/billing/revenuecat-webhook";
 import {
   createStripeCheckoutSession,
   createStripePortalSession,
@@ -35,16 +46,6 @@ import {
   processStripeWebhookEvent,
 } from "../lib/billing/stripe-webhook";
 import {
-  readRevenueCatServerBillingConfig,
-  resolveRevenueCatBillingConfigResponse,
-  verifyRevenueCatWebhookAuthorization,
-} from "../lib/billing/revenuecat-config";
-import {
-  constructRevenueCatWebhookEvent,
-  processRevenueCatWebhookEvent,
-  syncRevenueCatSubscriber,
-} from "../lib/billing/revenuecat-webhook";
-import {
   findBillingProviderCustomerId,
   resolveBillingSubscriptionSummary,
 } from "../lib/billing/subscriptions";
@@ -52,8 +53,7 @@ import {
   getOrCreateCurrentUsagePeriod,
   refreshWorkspaceUsageSnapshot,
 } from "../lib/billing/usage-periods";
-import { settleUnsettledCurrentPeriodAgentTasks } from "../lib/billing/ai-usage";
-import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedTenantDb, withAuthedUser } from "../lib/with-auth";
 
 type UsagePeriodRow = Awaited<ReturnType<typeof getOrCreateCurrentUsagePeriod>>;
 
@@ -130,7 +130,7 @@ billingRouter.get("/plans", (c) => {
 });
 
 billingRouter.get("/usage", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     try {
       const now = new Date();
       let entitlement: ResolvedUserEntitlement;
@@ -169,13 +169,13 @@ billingRouter.get("/usage", (c) =>
       const [stripeCustomerId, subscription] = await Promise.all([
         stripeBillingConfigured
           ? findBillingProviderCustomerId({
-              controlDb: c.env.HYPERDRIVE,
+              postgres: c.env.HYPERDRIVE,
               userId: user.id,
               provider: "stripe",
             })
           : Promise.resolve(null),
         resolveBillingSubscriptionSummary({
-          controlDb: c.env.HYPERDRIVE,
+          postgres: c.env.HYPERDRIVE,
           userId: user.id,
         }),
       ]);
@@ -215,7 +215,7 @@ billingRouter.get("/usage", (c) =>
 );
 
 billingRouter.post("/checkout", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     let body: unknown;
     try {
       body = await c.req.json();
@@ -240,7 +240,7 @@ billingRouter.post("/checkout", (c) =>
 
     const config = readStripeBillingConfig(c.env);
     const stripeCustomerId = await findBillingProviderCustomerId({
-      controlDb: c.env.HYPERDRIVE,
+      postgres: c.env.HYPERDRIVE,
       userId: user.id,
       provider: "stripe",
     });
@@ -257,10 +257,10 @@ billingRouter.post("/checkout", (c) =>
 );
 
 billingRouter.post("/portal", (c) =>
-  withAuthedUserDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user) => {
     const config = readStripeBillingConfig(c.env);
     const stripeCustomerId = await findBillingProviderCustomerId({
-      controlDb: c.env.HYPERDRIVE,
+      postgres: c.env.HYPERDRIVE,
       userId: user.id,
       provider: "stripe",
     });
@@ -286,7 +286,7 @@ billingRouter.post("/revenuecat/sync", (c) =>
   withAuthedUser(c, async (user) => {
     const config = readRevenueCatServerBillingConfig(c.env);
     await syncRevenueCatSubscriber({
-      controlDb: c.env.HYPERDRIVE,
+      postgres: c.env.HYPERDRIVE,
       config,
       userId: user.id,
     });
@@ -319,7 +319,7 @@ billingRouter.post("/revenuecat/webhook", async (c) => {
   }
 
   const result = await processRevenueCatWebhookEvent({
-    controlDb: c.env.HYPERDRIVE,
+    postgres: c.env.HYPERDRIVE,
     config,
     payload,
   });
@@ -348,7 +348,7 @@ billingRouter.post("/stripe/webhook", async (c) => {
   }
 
   const result = await processStripeWebhookEvent({
-    controlDb: c.env.HYPERDRIVE,
+    postgres: c.env.HYPERDRIVE,
     config,
     event,
   });

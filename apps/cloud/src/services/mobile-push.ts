@@ -1,12 +1,11 @@
-import type { ControlDatabase } from "../lib/control-db";
+import type { TenantDb as Db, PostgresBinding } from "../db";
+import { log } from "../lib/log";
 import type { NotificationRow } from "./notification";
 import {
   listActiveDevicePushTokens,
   revokeDevicePushToken,
 } from "./push-token";
 import { getTask } from "./task";
-import { log } from "../lib/log";
-import type { UserDb as Db } from "../lib/user-db";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
@@ -46,7 +45,7 @@ function pushBody(description: string | null | undefined): string | null {
 }
 
 export interface SendTaskReminderPushOptions {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   userId: string;
   fetch?: typeof fetch;
   logger?: StructuredLogger;
@@ -144,7 +143,7 @@ export async function sendTaskReminderPushNotifications(
   const logger = options.logger ?? log;
   const fetchImpl = options.fetch ?? fetch;
   const tokens = await listActiveDevicePushTokens(
-    options.controlDb,
+    options.postgres,
     options.userId,
   );
 
@@ -203,7 +202,7 @@ export async function sendTaskReminderPushNotifications(
         if (!delivery) return;
         const token = delivery.message.to;
         if (ticket.details?.error === "DeviceNotRegistered") {
-          await revokeDevicePushToken(options.controlDb, options.userId, {
+          await revokeDevicePushToken(options.postgres, options.userId, {
             token,
             deviceId: delivery.deviceId,
             claimId: delivery.claimId,
@@ -229,7 +228,7 @@ export async function sendTaskReminderPushNotifications(
 }
 
 export interface CheckTaskReminderPushReceiptsOptions {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   userId: string;
   fetch?: typeof fetch;
   logger?: StructuredLogger;
@@ -279,7 +278,7 @@ export async function checkTaskReminderPushReceipts(
         if (!pending) return;
         if (receipt.details?.error === "DeviceNotRegistered") {
           await revokeDevicePushToken(
-            options.controlDb,
+            options.postgres,
             options.userId,
             pending,
           );

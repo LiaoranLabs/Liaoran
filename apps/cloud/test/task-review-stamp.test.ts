@@ -1,27 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { isAwaitingReviewTask } from "@liaoran/shared";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { isAwaitingReviewTask } from "@liaoran/shared";
+import { describe, expect, it } from "vitest";
 
-import * as userSchema from "../src/db/user/schema";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import * as userSchema from "../src/db/schema/tenant";
+
+import { getTenantDb, type TenantDb } from "../src/db";
 import { postAgentComment } from "../src/lib/agent-comment";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as taskService from "../src/services/task";
 
-async function createUserDb(): Promise<{ db: UserDb; userId: string }> {
+async function createTenantDbFixture(): Promise<{ db: TenantDb; userId: string }> {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager(env);
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = env;
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return { db: await getUserDb(userId, userData), userId };
+  return { db: await getTenantDb(userId, userData), userId };
 }
 
-async function readTaskRow(db: UserDb, id: string) {
+async function readTaskRow(db: TenantDb, id: string) {
   const [row] = await db
     .select()
     .from(userSchema.tasks)
@@ -32,7 +32,7 @@ async function readTaskRow(db: UserDb, id: string) {
 
 describe("agent writes flag tasks for review", () => {
   it("createTask with actor=agent births the row awaiting review", async () => {
-    const { db } = await createUserDb();
+    const { db } = await createTenantDbFixture();
     const agentTaskId = crypto.randomUUID();
 
     const task = await taskService.createTask(
@@ -54,7 +54,7 @@ describe("agent writes flag tasks for review", () => {
   });
 
   it("createTask without agent actor does not stamp review state", async () => {
-    const { db } = await createUserDb();
+    const { db } = await createTenantDbFixture();
 
     const task = await taskService.createTask(db, { title: "human-born" });
 
@@ -70,7 +70,7 @@ describe("agent writes flag tasks for review", () => {
   });
 
   it("postAgentComment stamps the task and broadcasts task.updated", async () => {
-    const { db, userId } = await createUserDb();
+    const { db, userId } = await createTenantDbFixture();
     const agentTaskId = crypto.randomUUID();
     const task = await taskService.createTask(db, { title: "commented" });
 

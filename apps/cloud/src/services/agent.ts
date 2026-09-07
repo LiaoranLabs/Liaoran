@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 import { DEFAULT_PERSONAS } from "../lib/personas";
-import * as schema from "../db/user/schema";
 
-import type { UserDb as Db } from "../lib/user-db";
+import type { TenantDb as Db } from "../db";
 
 const isoNow = () => new Date().toISOString();
 

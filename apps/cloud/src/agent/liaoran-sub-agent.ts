@@ -10,24 +10,24 @@ import { getAgentByName } from "agents";
 import type { LanguageModel, UIMessage } from "ai";
 
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
+import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import type { BillingPlanFeatures } from "../lib/billing/config";
 import { resolvePlanFeaturesOrNull } from "../lib/billing/plan-features";
-import { serverConfiguredModel } from "../lib/ai-providers";
 
 import { broadcastToUser } from "../lib/broadcast";
-import { getUserDataManager } from "../lib/user-data-manager";
+
+import { getTenantDb, type TenantDb } from "../db";
 import * as agentTaskService from "../services/agent-task";
-import { getUserDb, type UserDb } from "../lib/user-db";
-import {
-  createSwitchableWorkspace,
-  type SwitchableWorkspace,
-} from "./switchable-workspace";
 import {
   isPlanGateOpen,
   PLAN_GATED_TOOLS,
   planGateLabel,
 } from "./plan-gated-tools";
+import {
+  createSwitchableWorkspace,
+  type SwitchableWorkspace,
+} from "./switchable-workspace";
 
 export interface SubTaskInput {
   brief: string;
@@ -61,7 +61,7 @@ export class LiaoranSubAgent extends Think<Env> {
 
   private subMeta: SubTaskInput | null = null;
 
-  private subDb: UserDb | null = null;
+  private subDb: TenantDb | null = null;
 
   private turnPlanFeatures: BillingPlanFeatures | null = null;
 
@@ -90,15 +90,13 @@ export class LiaoranSubAgent extends Think<Env> {
     }
     this.subMeta = meta;
 
-    const userData = getUserDataManager(this.env);
-
     const [[db, model, parentRow], userStub, planFeatures] = await Promise.all([
-      getUserDb(meta.userId, userData).then(async (userDb) => {
+      getTenantDb(meta.userId, this.env).then(async (tenantDb) => {
         const row = await agentTaskService.getAgentTask(
-          userDb,
+          tenantDb,
           meta.parentAgentTaskId,
         );
-        return [userDb, serverConfiguredModel(this.env), row] as const;
+        return [tenantDb, serverConfiguredModel(this.env), row] as const;
       }),
       getAgentByName(this.env.UserWorkspace, meta.userId),
       resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
@@ -123,7 +121,7 @@ export class LiaoranSubAgent extends Think<Env> {
     const deps: ToolDeps = {
       db,
       billingEnv: this.env,
-      controlDb: this.env.HYPERDRIVE,
+      postgres: this.env.HYPERDRIVE,
       workspace: this.workspace,
       userId: meta.userId,
       userName: null,
@@ -178,9 +176,7 @@ export class LiaoranSubAgent extends Think<Env> {
     const meta =
       this.subMeta ?? (await this.ctx.storage.get<SubTaskInput>(SUB_META_KEY));
     if (!meta) return;
-    const db =
-      this.subDb ??
-      (await getUserDb(meta.userId, getUserDataManager(this.env)));
+    const db = this.subDb ?? (await getTenantDb(meta.userId, this.env));
     await persistStepUsage(db, meta.parentAgentTaskId, ctx, "LiaoranSubAgent");
   }
 }

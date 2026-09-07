@@ -1,25 +1,25 @@
 import type { TaskRecurrence } from "@liaoran/shared";
 import {
-  toolOk,
   toolErr,
+  toolOk,
   type TaskCreateResult,
 } from "@liaoran/shared/agent/tool-results";
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
-import { typeboxSchema } from "./schema";
+import * as taskService from "../../services/task";
+import { assertCanCreateTask } from "../billing/plan-features";
+import { deriveStableEntityId } from "../stable-entity-id";
 import {
   DUE_DATE_INPUT_DESCRIPTION,
   parseDueDateInput,
 } from "./due-date-input";
-import { RecurrenceInput, parseRecurrenceInput } from "./recurrence-input";
-import { assertCanCreateTask } from "../billing/plan-features";
-import { deriveStableEntityId } from "../stable-entity-id";
-import * as taskService from "../../services/task";
-import type { ToolDeps } from "./types";
+import { parseRecurrenceInput, RecurrenceInput } from "./recurrence-input";
 import {
   isOutsideRecurringTaskScope,
   RECURRING_TASK_SCOPE_ERROR,
 } from "./recurring-task-scope";
+import { typeboxSchema } from "./schema";
+import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
   title: Type.String({ description: "Short title (one line)." }),
@@ -71,7 +71,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
     execute: async (args, { toolCallId }) => {
       await assertCanCreateTask({
         env: deps.billingEnv,
-        controlDb: deps.controlDb,
+        postgres: deps.postgres,
         userId: deps.userId,
         db: deps.db,
       });

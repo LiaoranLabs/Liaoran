@@ -1,10 +1,10 @@
-import { userStore } from "./postgres-helpers";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "../src/lib/control-db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createGlobalDb } from "../src/db";
+import { tenantStore } from "./postgres-helpers";
 
-import * as control from "../src/db/control/schema";
+import * as globalSchema from "../src/db/schema/global";
 import { billingRouter, getStripeCheckoutEmail } from "../src/routes/billing";
 import {
   authedGet,
@@ -82,21 +82,21 @@ async function stripeSignature(payload: string, timestamp: number) {
 }
 
 async function readEntitlement(userId: string) {
-  const db = drizzle(env.HYPERDRIVE, { schema: control });
+  const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
   return db.query.userEntitlements.findFirst({
-    where: eq(control.userEntitlements.userId, userId),
+    where: eq(globalSchema.userEntitlements.userId, userId),
   });
 }
 
 async function readBillingSubscription(userId: string) {
-  const db = drizzle(env.HYPERDRIVE, { schema: control });
+  const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
   return db.query.billingSubscriptions.findFirst({
-    where: eq(control.billingSubscriptions.userId, userId),
+    where: eq(globalSchema.billingSubscriptions.userId, userId),
   });
 }
 
 async function countUsagePeriods(userId: string) {
-  const store = userStore({ id: env.UserData.idFromName(userId) });
+  const store = tenantStore(userId);
   const row = (
     await store.sql.exec<{ count: number }>(
       "SELECT COUNT(*) AS count FROM usage_periods",
@@ -206,10 +206,10 @@ describe("Stripe billing", () => {
 
   it("rejects checkout when the user already has a paid entitlement", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const now = new Date();
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "pro",
         currentPeriodStart: now,
@@ -217,7 +217,7 @@ describe("Stripe billing", () => {
         overrideJson: null,
         updatedAt: now,
       })
-      .where(eq(control.userEntitlements.userId, userId));
+      .where(eq(globalSchema.userEntitlements.userId, userId));
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -236,11 +236,11 @@ describe("Stripe billing", () => {
 
   it("returns subscription cancellation state from billing usage", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const now = new Date();
     const currentPeriodEnd = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "pro",
         currentPeriodStart: now,
@@ -248,8 +248,8 @@ describe("Stripe billing", () => {
         overrideJson: null,
         updatedAt: now,
       })
-      .where(eq(control.userEntitlements.userId, userId));
-    await db.insert(control.billingSubscriptions).values({
+      .where(eq(globalSchema.userEntitlements.userId, userId));
+    await db.insert(globalSchema.billingSubscriptions).values({
       id: `stripe:sub_canceling_${userId}`,
       userId,
       provider: "stripe",
@@ -299,12 +299,12 @@ describe("Stripe billing", () => {
 
   it("treats Stripe cancel_at as a scheduled cancellation", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const now = new Date("2026-06-16T11:49:54.000Z");
     const currentPeriodStart = new Date("2026-06-16T09:44:59.000Z");
     const currentPeriodEnd = new Date("2026-07-16T09:44:59.000Z");
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "max",
         currentPeriodStart,
@@ -312,8 +312,8 @@ describe("Stripe billing", () => {
         overrideJson: null,
         updatedAt: now,
       })
-      .where(eq(control.userEntitlements.userId, userId));
-    await db.insert(control.billingSubscriptions).values({
+      .where(eq(globalSchema.userEntitlements.userId, userId));
+    await db.insert(globalSchema.billingSubscriptions).values({
       id: `stripe:sub_cancel_at_${userId}`,
       userId,
       provider: "stripe",
@@ -357,9 +357,9 @@ describe("Stripe billing", () => {
 
   it("creates a billing portal session for an existing Stripe customer", async () => {
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const now = new Date();
-    await db.insert(control.billingSubscriptions).values({
+    await db.insert(globalSchema.billingSubscriptions).values({
       id: `stripe:sub_existing_${userId}`,
       userId,
       provider: "stripe",
@@ -490,7 +490,7 @@ describe("Stripe billing", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
     const shiftedPeriodStart = new Date("2026-06-08T00:00:00.000Z");
@@ -498,7 +498,7 @@ describe("Stripe billing", () => {
     const laterShiftedPeriodStart = new Date("2026-06-09T00:00:00.000Z");
     const laterShiftedPeriodEnd = new Date("2026-07-09T00:00:00.000Z");
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "pro",
         currentPeriodStart: periodStart,
@@ -506,8 +506,8 @@ describe("Stripe billing", () => {
         overrideJson: null,
         updatedAt: now,
       })
-      .where(eq(control.userEntitlements.userId, userId));
-    await db.insert(control.billingSubscriptions).values({
+      .where(eq(globalSchema.userEntitlements.userId, userId));
+    await db.insert(globalSchema.billingSubscriptions).values({
       id: "stripe:sub_resumed",
       userId,
       provider: "stripe",
@@ -660,13 +660,13 @@ describe("Stripe billing", () => {
 
   it("updates the usage period when a subscription enters a new cycle", async () => {
     const { userId } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const now = new Date("2026-06-08T00:00:00.000Z");
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
     const nextPeriodEnd = new Date("2026-08-01T00:00:00.000Z");
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "pro",
         currentPeriodStart: periodStart,
@@ -674,8 +674,8 @@ describe("Stripe billing", () => {
         overrideJson: null,
         updatedAt: now,
       })
-      .where(eq(control.userEntitlements.userId, userId));
-    await db.insert(control.billingSubscriptions).values({
+      .where(eq(globalSchema.userEntitlements.userId, userId));
+    await db.insert(globalSchema.billingSubscriptions).values({
       id: "stripe:sub_cycle",
       userId,
       provider: "stripe",
@@ -762,11 +762,11 @@ describe("Stripe billing", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     const { userId, token } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
     await db
-      .update(control.userEntitlements)
+      .update(globalSchema.userEntitlements)
       .set({
         plan: "pro",
         currentPeriodStart: periodStart,
@@ -774,8 +774,8 @@ describe("Stripe billing", () => {
         overrideJson: null,
         updatedAt: now,
       })
-      .where(eq(control.userEntitlements.userId, userId));
-    await db.insert(control.billingSubscriptions).values({
+      .where(eq(globalSchema.userEntitlements.userId, userId));
+    await db.insert(globalSchema.billingSubscriptions).values({
       id: "stripe:sub_deleted",
       userId,
       provider: "stripe",
@@ -858,10 +858,10 @@ describe("Stripe billing", () => {
 
   it("skips a webhook event that was already processed", async () => {
     const { userId } = await createStripeBillingFixture();
-    const db = drizzle(env.HYPERDRIVE, { schema: control });
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const eventId = `evt_${crypto.randomUUID()}`;
     const now = new Date();
-    await db.insert(control.billingProviderEvents).values({
+    await db.insert(globalSchema.billingProviderEvents).values({
       provider: "stripe",
       eventId,
       eventType: "checkout.session.completed",

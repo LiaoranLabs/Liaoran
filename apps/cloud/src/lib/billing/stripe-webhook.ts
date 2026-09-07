@@ -1,7 +1,12 @@
-import type { ControlDatabase } from "../control-db";
 import type { BillingPlan } from "@liaoran/shared";
+import type { PostgresBinding } from "../../db";
 import { timingSafeEqual } from "../timing-safe-equal";
 import { addOneMonth } from "./entitlements";
+import {
+  normalizeStripeSubscriptionForWebhook,
+  retrieveStripeSubscription,
+  type StripeSubscription,
+} from "./stripe-client";
 import type { StripeBillingConfig } from "./stripe-config";
 import { planForStripeLookupKey } from "./stripe-config";
 import {
@@ -12,11 +17,6 @@ import {
   stripeBillingEnvironment,
   upsertBillingSubscription,
 } from "./subscriptions";
-import {
-  normalizeStripeSubscriptionForWebhook,
-  retrieveStripeSubscription,
-  type StripeSubscription,
-} from "./stripe-client";
 
 const WEBHOOK_TOLERANCE_SECONDS = 300;
 
@@ -202,7 +202,7 @@ function activePlanForSubscription(
 }
 
 async function upsertStripeSubscription(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   config: StripeBillingConfig;
   userId: string;
   subscription: StripeSubscription;
@@ -212,7 +212,7 @@ async function upsertStripeSubscription(input: {
 }): Promise<void> {
   const currentPeriodStart = input.subscription.currentPeriodStart ?? input.now;
   await upsertBillingSubscription({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     provider: "stripe",
     userId: input.userId,
     providerCustomerId: input.subscription.customerId,
@@ -230,14 +230,14 @@ async function upsertStripeSubscription(input: {
     now: input.now,
   });
   await recomputeUserEntitlementFromBillingSubscriptions({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     userId: input.userId,
     now: input.now,
   });
 }
 
 async function processCheckoutCompleted(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   config: StripeBillingConfig;
   session: Record<string, unknown>;
   now: Date;
@@ -257,7 +257,7 @@ async function processCheckoutCompleted(input: {
     subscriptionId,
   );
   await upsertStripeSubscription({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     config: input.config,
     userId,
     subscription,
@@ -266,7 +266,7 @@ async function processCheckoutCompleted(input: {
 }
 
 async function processSubscriptionEvent(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   config: StripeBillingConfig;
   eventType: string;
   rawSubscription: unknown;
@@ -279,7 +279,7 @@ async function processSubscriptionEvent(input: {
   const userId =
     subscription.metadata.userId ??
     (await findBillingSubscriptionUserId({
-      controlDb: input.controlDb,
+      postgres: input.postgres,
       provider: "stripe",
       providerSubscriptionId: subscription.id,
       providerCustomerId: subscription.customerId,
@@ -287,7 +287,7 @@ async function processSubscriptionEvent(input: {
   if (!userId) return;
 
   await upsertStripeSubscription({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     config: input.config,
     userId,
     subscription,
@@ -304,7 +304,7 @@ async function processSubscriptionEvent(input: {
 }
 
 export async function processStripeWebhookEvent(input: {
-  controlDb: ControlDatabase;
+  postgres: PostgresBinding;
   config: StripeBillingConfig;
   event: StripeEvent;
   now?: Date;
@@ -312,7 +312,7 @@ export async function processStripeWebhookEvent(input: {
   const now = input.now ?? new Date();
   if (
     await hasProcessedBillingProviderEvent({
-      controlDb: input.controlDb,
+      postgres: input.postgres,
       provider: "stripe",
       eventId: input.event.id,
     })
@@ -323,7 +323,7 @@ export async function processStripeWebhookEvent(input: {
   switch (input.event.type) {
     case "checkout.session.completed":
       await processCheckoutCompleted({
-        controlDb: input.controlDb,
+        postgres: input.postgres,
         config: input.config,
         session: input.event.data.object as Record<string, unknown>,
         now,
@@ -333,7 +333,7 @@ export async function processStripeWebhookEvent(input: {
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
       await processSubscriptionEvent({
-        controlDb: input.controlDb,
+        postgres: input.postgres,
         config: input.config,
         eventType: input.event.type,
         rawSubscription: input.event.data.object,
@@ -344,7 +344,7 @@ export async function processStripeWebhookEvent(input: {
   }
 
   await markBillingProviderEventProcessed({
-    controlDb: input.controlDb,
+    postgres: input.postgres,
     provider: "stripe",
     eventId: input.event.id,
     eventType: input.event.type,

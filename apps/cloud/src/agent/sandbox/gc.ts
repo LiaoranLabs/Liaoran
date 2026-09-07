@@ -1,5 +1,5 @@
+import type { TenantDb } from "../../db";
 import { log } from "../../lib/log";
-import type { UserDb } from "../../lib/user-db";
 import { destroySandbox } from "./provision";
 import { listExpiredSandboxes } from "./registry";
 
@@ -8,7 +8,7 @@ const SWEEP_THROTTLE_MS = 10 * 60_000;
 
 export async function sweepUserSandboxes(
   env: Pick<Env, "Sandbox">,
-  db: UserDb,
+  db: TenantDb,
   userId: string,
 ): Promise<void> {
   const now = Date.now();

@@ -146,7 +146,8 @@ Pages or custom domain origins to the Worker `BETTER_AUTH_TRUSTED_ORIGINS`.
 
 - PostgreSQL stores accounts, sessions, billing, entitlements, usage, tasks,
   projects, labels, comments, notifications, shares and synchronization state.
-- User tables use tenant-scoped composite keys and forced row-level security.
+- User tables use `user.id` as `tenant_key`, tenant-scoped composite keys, and
+  forced row-level security. Global/tenant access shares `apps/cloud/src/db/index.ts`.
   The tenant context is set only inside a transaction under a restricted role.
 - `UserData` remains the WebSocket/alarm coordinator, with business SQL in PostgreSQL.
 - Agent/UserWorkspace-managed DO storage, R2 workspace files, and client offline

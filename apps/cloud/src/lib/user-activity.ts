@@ -1,20 +1,20 @@
-import type { ControlDatabase } from "./control-db";
 import { DAY_MS } from "@liaoran/shared";
-import { drizzle } from "./control-db";
 import { eq } from "drizzle-orm";
-import { user } from "../db/control/schema";
+import type { PostgresBinding } from "../db";
+import { createGlobalDb } from "../db";
+import { user } from "../db/schema/global";
 
 export const SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS = 3 * DAY_MS;
 export const USER_ACTIVITY_PREFERENCE_KEY = "system:last-active-at";
 
 export async function touchUserUpdatedAt(
-  controlDb: ControlDatabase,
+  postgres: PostgresBinding,
   userId: string,
   now: Date = new Date(),
 ): Promise<boolean> {
   if (!userId) return false;
 
-  const result = await drizzle(controlDb)
+  const result = await createGlobalDb(postgres)
     .update(user)
     .set({ updatedAt: now })
     .where(eq(user.id, userId))

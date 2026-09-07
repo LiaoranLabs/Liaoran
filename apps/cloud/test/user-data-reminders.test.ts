@@ -1,25 +1,26 @@
-import { env } from "cloudflare:test";
 import {
   LOCAL_DB_SCHEMA_VERSION,
   REMINDER_DELIVERY_GRACE_MS,
   type TaskSyncRow,
 } from "@liaoran/shared";
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { drainTestBackgroundWork } from "../src/test-worker";
+import { queryTenant } from "./postgres-helpers";
 
-import userOpLogSource from "../src/user-data.ts?raw";
-import { setQuotaOverride } from "./billing-helpers";
-import {
-  SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
-  USER_ACTIVITY_PREFERENCE_KEY,
-} from "../src/lib/user-activity";
 import {
   isQuietScheduledAutomation,
   TASK_ASSISTANT_MODE_MARKER,
 } from "../src/lib/task-automation-mode";
-import { getUserDataManager } from "../src/lib/user-data-manager";
+import {
+  SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
+  USER_ACTIVITY_PREFERENCE_KEY,
+} from "../src/lib/user-activity";
+import userOpLogSource from "../src/user-data.ts?raw";
+import { setQuotaOverride } from "./billing-helpers";
+
+import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
 import * as agentService from "../src/services/agent";
 import { listComments } from "../src/services/comment";
 import { listNotifications } from "../src/services/notification";
@@ -72,13 +73,13 @@ function taskSyncRow(
 
 async function createUser() {
   const userId = crypto.randomUUID();
-  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.HYPERDRIVE, userData, {
+  const userData = { ...env, IS_DEV: "1" };
+  await provisionUser(userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Reminder OpLog User",
   });
-  const db = await getUserDb(userId, userData);
+  const db = await getTenantDb(userId, userData);
   const stub = env.UserData.get(env.UserData.idFromName(userId));
   return { db, stub, userId };
 }
@@ -103,9 +104,12 @@ async function getJson(stub: DurableObjectStub, path: string) {
   return response.json();
 }
 
-async function connectOpLog(stub: DurableObjectStub): Promise<WebSocket> {
+async function connectOpLog(
+  stub: DurableObjectStub,
+  userId: string,
+): Promise<WebSocket> {
   const response = await stub.fetch("https://user-data.test/connect", {
-    headers: { upgrade: "websocket" },
+    headers: { upgrade: "websocket", "x-liaoran-user-id": userId },
   });
   expect(response.status).toBe(101);
   const ws = response.webSocket;
@@ -138,7 +142,7 @@ function nextMessage(ws: WebSocket): Promise<unknown> {
 
 describe("UserData task reminders", () => {
   it("loads the description used to recognize quiet scheduled automation", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {
       title: "Quiet coordinator",
       description: `Instructions\n${TASK_ASSISTANT_MODE_MARKER}`,
@@ -170,13 +174,13 @@ describe("UserData task reminders", () => {
     expect(isQuietScheduledAutomation(tasks.get(task.id)!)).toBe(true);
   });
 
-  it("stores client activity monotonically in the user database", async () => {
-    const { stub } = await createUser();
-    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
-    await stub.touchUserActivity("2035-06-01T09:01:00.000Z");
+  it("stores client activity monotonically in PostgreSQL", async () => {
+    const { stub, userId } = await createUser();
+    await stub.touchUserActivity(userId, "2035-06-02T09:01:00.000Z");
+    await stub.touchUserActivity(userId, "2035-06-01T09:01:00.000Z");
 
     await expect(
-      stub.query("SELECT value FROM user_preferences WHERE key = $1", [
+      queryTenant(userId, "SELECT value FROM user_preferences WHERE key = $1", [
         USER_ACTIVITY_PREFERENCE_KEY,
       ]),
     ).resolves.toEqual({ rows: [["2035-06-02T09:01:00.000Z"]] });
@@ -252,7 +256,7 @@ describe("UserData task reminders", () => {
   });
 
   it("schedules the reminder from a task entity write without explicit reconcile", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {
       title: "Water plants",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
@@ -273,7 +277,7 @@ describe("UserData task reminders", () => {
   });
 
   it("clears the reminder when the task completes through an entity write", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {
       title: "Ship build",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
@@ -288,7 +292,7 @@ describe("UserData task reminders", () => {
   });
 
   it("pauses someday and blocked reminders, then re-arms them on next", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const dueDate = new Date("2035-06-02T09:00:00.000Z");
     const [agent] = await agentService.listAgents(db, { persona: "liaoran" });
     expect(agent).toBeDefined();
@@ -325,7 +329,7 @@ describe("UserData task reminders", () => {
   });
 
   it("records the push owner from the entity write so the alarm can fire", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {
       title: "Renew passport",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
@@ -371,9 +375,11 @@ describe("UserData task reminders", () => {
     });
     expect(response.status).toBe(200);
     const [[activityAt]] = (
-      await stub.query("SELECT value FROM user_preferences WHERE key = $1", [
-        USER_ACTIVITY_PREFERENCE_KEY,
-      ])
+      await queryTenant(
+        userId,
+        "SELECT value FROM user_preferences WHERE key = $1",
+        [USER_ACTIVITY_PREFERENCE_KEY],
+      )
     ).rows as [[string]];
     expect(new Date(activityAt).getTime()).toBeGreaterThanOrEqual(
       activityFloor,
@@ -463,7 +469,7 @@ describe("UserData task reminders", () => {
 
   it("broadcasts notification.changed when a due reminder writes a notification", async () => {
     const { db, stub, userId } = await createUser();
-    const ws = await connectOpLog(stub);
+    const ws = await connectOpLog(stub, userId);
     const task = await taskService.createTask(db, {
       title: "Submit invoices",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
@@ -547,7 +553,7 @@ describe("UserData task reminders", () => {
   });
 
   it("schedules a date-only due at the day's local midnight when the task has an assignee", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     // Picker-style date-only sentinel: end of day.
     const endOfDay = new Date("2035-06-02T00:00:00.000Z");
     endOfDay.setHours(23, 59, 59, 999);
@@ -572,7 +578,7 @@ describe("UserData task reminders", () => {
   });
 
   it("re-anchors a date-only daily automation set to today after its trigger grace", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
       persona: "assistant",
@@ -609,8 +615,8 @@ describe("UserData task reminders", () => {
   });
 
   it("drops a date-only trigger silently when dispatch declines (never a midnight push)", async () => {
-    const { db, stub } = await createUser();
-    await stub.touchUserActivity("2035-06-02T00:05:00.000Z");
+    const { db, stub, userId } = await createUser();
+    await stub.touchUserActivity(userId, "2035-06-02T00:05:00.000Z");
     const endOfDay = new Date("2035-06-02T00:00:00.000Z");
     endOfDay.setHours(23, 59, 59, 999);
     const agent = await agentService.createAgent(db, {
@@ -640,7 +646,7 @@ describe("UserData task reminders", () => {
   });
 
   it("keeps skipping date-only dues without an assignee", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const endOfDay = new Date("2035-06-02T00:00:00.000Z");
     endOfDay.setHours(23, 59, 59, 999);
     await taskService.createTask(db, {
@@ -656,7 +662,7 @@ describe("UserData task reminders", () => {
   });
 
   it("reminds at a UTC-midnight instant (08:00 UTC+8 is a real time, not date-only)", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     // The classic Chinese-morning reminder: 08:00 UTC+8 == 00:00:00Z.
     // The old midnight heuristic misread this as date-only and never
     // scheduled it.
@@ -759,7 +765,7 @@ describe("UserData task reminders", () => {
   });
 
   it("still fires a reminder that is late but within the staleness grace", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {
       title: "Slightly late",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
@@ -780,7 +786,7 @@ describe("UserData task reminders", () => {
   });
 
   it("falls back to a plain reminder when the assignee is not a runnable agent", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     // A human teammate row: assignee exists but botConfig is null, so
     // agentIsRunnable is false and the fire must take the push path.
     const task = await taskService.createTask(db, {
@@ -804,7 +810,7 @@ describe("UserData task reminders", () => {
   });
 
   it("re-anchors a recurring task whose trigger is stale when touched", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
       persona: "assistant",
@@ -844,7 +850,7 @@ describe("UserData task reminders", () => {
   });
 
   it("leaves an unassigned overdue recurring task anchored — the missed occurrence stays the human's overdue work", async () => {
-    const { db } = await createUser();
+    const { db, userId } = await createUser();
     const task = await taskService.createTask(db, {
       title: "Human loop",
       dueDate: new Date("2035-06-02T08:50:00.000Z"),
@@ -861,7 +867,7 @@ describe("UserData task reminders", () => {
   });
 
   it("keeps a blocked recurring task paused instead of re-anchoring it", async () => {
-    const { db } = await createUser();
+    const { db, userId } = await createUser();
     const task = await taskService.createTask(db, {
       title: "Stalled loop",
       dueDate: new Date("2035-06-02T08:50:00.000Z"),
@@ -880,7 +886,7 @@ describe("UserData task reminders", () => {
   });
 
   it("advances an inactive user's recurring agent task without dispatching or notifying", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const fireAt = new Date("2035-06-02T09:01:00.000Z");
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
@@ -944,9 +950,10 @@ describe("UserData task reminders", () => {
   });
 
   it("keeps a recurring agent task active at exactly the 72-hour boundary", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const fireAt = new Date("2035-06-02T09:01:00.000Z");
     await stub.touchUserActivity(
+      userId,
       new Date(
         fireAt.getTime() - SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
       ).toISOString(),
@@ -988,7 +995,7 @@ describe("UserData task reminders", () => {
   });
 
   it("turns an inactive user's one-shot agent schedule into a human reminder", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const fireAt = new Date("2035-06-02T09:01:00.000Z");
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
@@ -1029,9 +1036,9 @@ describe("UserData task reminders", () => {
   });
 
   it("blocks a recurring task and comments the reason when dispatch is declined", async () => {
-    const { db, stub } = await createUser();
+    const { db, stub, userId } = await createUser();
     const fireAt = new Date("2035-06-02T09:01:00.000Z");
-    await stub.touchUserActivity(fireAt.toISOString());
+    await stub.touchUserActivity(userId, fireAt.toISOString());
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
       persona: "assistant",
@@ -1072,7 +1079,7 @@ describe("UserData task reminders", () => {
 
   it("parks a cap-declined scheduled run and retries it when the daily cap resets", async () => {
     const { db, stub, userId } = await createUser();
-    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
+    await stub.touchUserActivity(userId, "2035-06-02T09:01:00.000Z");
     await setQuotaOverride(userId, { agentAutoRunsPerDay: 0 });
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
@@ -1148,7 +1155,7 @@ describe("UserData task reminders", () => {
 
   it("turns an inactive capped one-shot retry into a human reminder", async () => {
     const { db, stub, userId } = await createUser();
-    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
+    await stub.touchUserActivity(userId, "2035-06-02T09:01:00.000Z");
     await setQuotaOverride(userId, { agentAutoRunsPerDay: 0 });
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
@@ -1174,12 +1181,13 @@ describe("UserData task reminders", () => {
     });
 
     // Simulate the account becoming inactive while this one-shot is parked.
-    // A direct user-db write is intentional here: the public activity RPC is
+    // A direct tenant SQL write is intentional here: the public activity RPC is
     // monotonic and correctly refuses to move a real user's clock backwards.
-    await stub.query("UPDATE user_preferences SET value = $1 WHERE key = $2", [
-      "2035-05-29T00:00:00.000Z",
-      USER_ACTIVITY_PREFERENCE_KEY,
-    ]);
+    await queryTenant(
+      userId,
+      "UPDATE user_preferences SET value = $1 WHERE key = $2",
+      ["2035-05-29T00:00:00.000Z", USER_ACTIVITY_PREFERENCE_KEY],
+    );
 
     await expect(
       postJson(stub, "/reminders/_test-fire", {
@@ -1204,7 +1212,7 @@ describe("UserData task reminders", () => {
 
   it("drops a capped occurrence after the user changes its due time", async () => {
     const { db, stub, userId } = await createUser();
-    await stub.touchUserActivity("2035-06-03T00:01:00.000Z");
+    await stub.touchUserActivity(userId, "2035-06-03T00:01:00.000Z");
     await setQuotaOverride(userId, { agentAutoRunsPerDay: 0 });
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
@@ -1253,8 +1261,8 @@ describe("UserData task reminders", () => {
   });
 
   it("falls back to a plain reminder when dispatch is declined (no provider binding)", async () => {
-    const { db, stub } = await createUser();
-    await stub.touchUserActivity("2035-06-02T09:01:00.000Z");
+    const { db, stub, userId } = await createUser();
+    await stub.touchUserActivity(userId, "2035-06-02T09:01:00.000Z");
     const agent = await agentService.createAgent(db, {
       name: "Scheduler",
       persona: "assistant",
