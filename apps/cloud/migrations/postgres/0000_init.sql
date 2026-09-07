@@ -52,14 +52,19 @@ CREATE TABLE "billing_subscriptions" (
 	"updated_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "push_installation_owners" (
+CREATE TABLE "push_installations" (
+	"id" text NOT NULL,
 	"device_id" text PRIMARY KEY NOT NULL,
 	"owner_user_id" text NOT NULL,
-	"current_token" text NOT NULL,
+	"token" text NOT NULL,
+	"platform" text NOT NULL,
+	"app_version" text,
+	"last_seen_at" timestamp with time zone NOT NULL,
 	"claim_id" text NOT NULL,
 	"revoked_at" timestamp with time zone,
 	"created_at" timestamp with time zone NOT NULL,
-	"updated_at" timestamp with time zone NOT NULL
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "push_installations_id_unique" UNIQUE("id")
 );
 --> statement-breakpoint
 CREATE TABLE "session" (
@@ -94,25 +99,6 @@ CREATE TABLE "user_entitlements" (
 	"override_json" text,
 	"created_at" timestamp with time zone NOT NULL,
 	"updated_at" timestamp with time zone NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "user_usage_snapshots" (
-	"user_id" text NOT NULL,
-	"period_start" timestamp with time zone NOT NULL,
-	"period_end" timestamp with time zone NOT NULL,
-	"plan" text NOT NULL,
-	"ai_credits_used" double precision DEFAULT 0 NOT NULL,
-	"ai_input_tokens" bigint DEFAULT 0 NOT NULL,
-	"ai_output_tokens" bigint DEFAULT 0 NOT NULL,
-	"ai_cache_read_tokens" bigint DEFAULT 0 NOT NULL,
-	"ai_cost" double precision DEFAULT 0 NOT NULL,
-	"ai_run_count" integer DEFAULT 0 NOT NULL,
-	"workspace_bytes_snapshot" bigint DEFAULT 0 NOT NULL,
-	"workspace_snapshot_at" timestamp with time zone,
-	"synced_at" timestamp with time zone NOT NULL,
-	"created_at" timestamp with time zone NOT NULL,
-	"updated_at" timestamp with time zone NOT NULL,
-	CONSTRAINT "user_usage_snapshots_user_id_period_start_period_end_pk" PRIMARY KEY("user_id","period_start","period_end")
 );
 --> statement-breakpoint
 CREATE TABLE "verification" (
@@ -183,22 +169,6 @@ CREATE TABLE "comments" (
 );
 --> statement-breakpoint
 ALTER TABLE "comments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE TABLE "device_push_tokens" (
-	"tenant_key" text DEFAULT current_setting('app.tenant_key') NOT NULL,
-	"id" text NOT NULL,
-	"token" text NOT NULL,
-	"platform" text NOT NULL,
-	"device_id" text,
-	"claim_id" text,
-	"app_version" text,
-	"last_seen_at" text DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') NOT NULL,
-	"revoked_at" text,
-	"created_at" text DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') NOT NULL,
-	"updated_at" text DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') NOT NULL,
-	CONSTRAINT "device_push_tokens_tenant_key_id_pk" PRIMARY KEY("tenant_key","id")
-);
---> statement-breakpoint
-ALTER TABLE "device_push_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "labels" (
 	"tenant_key" text DEFAULT current_setting('app.tenant_key') NOT NULL,
 	"name" text NOT NULL,
@@ -392,7 +362,6 @@ CREATE TABLE "usage_periods" (
 	"ai_run_count" integer DEFAULT 0 NOT NULL,
 	"workspace_bytes_snapshot" bigint DEFAULT 0 NOT NULL,
 	"workspace_snapshot_at" text,
-	"control_snapshot_synced_at" text,
 	"created_at" text DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') NOT NULL,
 	"updated_at" text DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') NOT NULL,
 	CONSTRAINT "usage_periods_tenant_key_id_pk" PRIMARY KEY("tenant_key","id")
@@ -421,21 +390,16 @@ CREATE TABLE "workspace_file_shares" (
 ALTER TABLE "workspace_file_shares" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "account" ADD CONSTRAINT "account_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "billing_subscriptions" ADD CONSTRAINT "billing_subscriptions_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "push_installation_owners" ADD CONSTRAINT "push_installation_owners_owner_user_id_user_id_fk" FOREIGN KEY ("owner_user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "push_installations" ADD CONSTRAINT "push_installations_owner_user_id_user_id_fk" FOREIGN KEY ("owner_user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "session" ADD CONSTRAINT "session_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_entitlements" ADD CONSTRAINT "user_entitlements_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "user_usage_snapshots" ADD CONSTRAINT "user_usage_snapshots_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "billing_subscriptions_provider_subscription_idx" ON "billing_subscriptions" USING btree ("provider","provider_subscription_id");--> statement-breakpoint
 CREATE INDEX "billing_subscriptions_user_idx" ON "billing_subscriptions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "billing_subscriptions_provider_status_idx" ON "billing_subscriptions" USING btree ("provider","status");--> statement-breakpoint
 CREATE INDEX "billing_subscriptions_period_end_idx" ON "billing_subscriptions" USING btree ("current_period_end");--> statement-breakpoint
-CREATE INDEX "push_installation_owners_user_idx" ON "push_installation_owners" USING btree ("owner_user_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "push_installation_owners_active_token_idx" ON "push_installation_owners" USING btree ("current_token") WHERE "push_installation_owners"."revoked_at" IS NULL;--> statement-breakpoint
+CREATE INDEX "push_installations_user_idx" ON "push_installations" USING btree ("owner_user_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "push_installations_active_token_idx" ON "push_installations" USING btree ("token") WHERE "push_installations"."revoked_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "user_do_id_idx" ON "user" USING btree ("do_id");--> statement-breakpoint
-CREATE INDEX "user_usage_snapshots_period_idx" ON "user_usage_snapshots" USING btree ("period_start","period_end");--> statement-breakpoint
-CREATE INDEX "user_usage_snapshots_plan_idx" ON "user_usage_snapshots" USING btree ("plan");--> statement-breakpoint
-CREATE UNIQUE INDEX "device_push_tokens_token_idx" ON "device_push_tokens" USING btree ("tenant_key","token");--> statement-breakpoint
-CREATE INDEX "device_push_tokens_active_idx" ON "device_push_tokens" USING btree ("tenant_key","revoked_at","last_seen_at");--> statement-breakpoint
 CREATE INDEX "notifications_inbox_idx" ON "notifications" USING btree ("tenant_key","dismissed_at","created_at");--> statement-breakpoint
 CREATE INDEX "notifications_entity_idx" ON "notifications" USING btree ("tenant_key","kind","entity_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "notifications_task_reminder_entity_unique_idx" ON "notifications" USING btree ("tenant_key","entity_id") WHERE "notifications"."kind" = 'task_reminder' AND "notifications"."entity_id" IS NOT NULL;--> statement-breakpoint
@@ -447,7 +411,6 @@ CREATE UNIQUE INDEX "workspace_file_shares_owner_path_idx" ON "workspace_file_sh
 CREATE POLICY "tenant_isolation" ON "agent_tasks" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "agents" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "comments" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
-CREATE POLICY "tenant_isolation" ON "device_push_tokens" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "labels" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "notifications" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "project_agents" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
@@ -467,7 +430,6 @@ CREATE POLICY "tenant_isolation" ON "workspace_file_shares" AS PERMISSIVE FOR AL
 ALTER TABLE "agent_tasks" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "agents" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "comments" FORCE ROW LEVEL SECURITY;
-ALTER TABLE "device_push_tokens" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "labels" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "notifications" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "project_agents" FORCE ROW LEVEL SECURITY;
@@ -481,22 +443,21 @@ ALTER TABLE "task_labels" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "task_members" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "tasks" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "usage_periods" FORCE ROW LEVEL SECURITY;
+CREATE POLICY "backoffice_usage_read" ON "usage_periods" FOR SELECT TO liaoran_app USING ((select current_setting('app.backoffice_usage_read', true)) = 'on');
 ALTER TABLE "user_preferences" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "workspace_file_shares" FORCE ROW LEVEL SECURITY;
 GRANT USAGE ON SCHEMA public TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "account" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "billing_provider_events" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "billing_subscriptions" TO liaoran_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "push_installation_owners" TO liaoran_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "push_installations" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "session" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "user" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "user_entitlements" TO liaoran_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "user_usage_snapshots" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "verification" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "agent_tasks" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "agents" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "comments" TO liaoran_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "device_push_tokens" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "labels" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "notifications" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "project_agents" TO liaoran_app;

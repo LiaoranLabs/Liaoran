@@ -1,4 +1,4 @@
-import { controlStore } from "./postgres-helpers";
+import { userStore } from "./postgres-helpers";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "../src/lib/control-db";
@@ -95,11 +95,11 @@ async function readBillingSubscription(userId: string) {
   });
 }
 
-async function countControlUsageSnapshots(userId: string) {
+async function countUsagePeriods(userId: string) {
+  const store = userStore({ id: env.UserData.idFromName(userId) });
   const row = (
-    await controlStore().sql.exec<{ count: number }>(
-      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = $1",
-      userId,
+    await store.sql.exec<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM usage_periods",
     )
   )[0];
   return row?.count ?? 0;
@@ -485,7 +485,7 @@ describe("Stripe billing", () => {
     expect(subscriptionFetches).toBe(1);
   });
 
-  it("keeps the usage period and control snapshot when cancellation is toggled", async () => {
+  it("keeps the usage period when cancellation is toggled", async () => {
     const now = new Date("2026-06-08T00:00:00.000Z");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
@@ -585,7 +585,7 @@ describe("Stripe billing", () => {
       stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(firstUsage.status).toBe(200);
-    expect(await countControlUsageSnapshots(userId)).toBe(1);
+    expect(await countUsagePeriods(userId)).toBe(1);
 
     const cancelResponse = await postSubscriptionUpdated({
       previousAttributes: { cancel_at: null },
@@ -611,7 +611,7 @@ describe("Stripe billing", () => {
     let entitlement = await readEntitlement(userId);
     expect(entitlement?.currentPeriodStart).toEqual(periodStart);
     expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);
-    expect(await countControlUsageSnapshots(userId)).toBe(1);
+    expect(await countUsagePeriods(userId)).toBe(1);
     let subscription = await readBillingSubscription(userId);
     expect(subscription).toMatchObject({
       status: "active",
@@ -646,7 +646,7 @@ describe("Stripe billing", () => {
     entitlement = await readEntitlement(userId);
     expect(entitlement?.currentPeriodStart).toEqual(periodStart);
     expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);
-    expect(await countControlUsageSnapshots(userId)).toBe(1);
+    expect(await countUsagePeriods(userId)).toBe(1);
     subscription = await readBillingSubscription(userId);
     expect(subscription).toMatchObject({
       status: "active",
@@ -798,7 +798,7 @@ describe("Stripe billing", () => {
       stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(firstUsage.status).toBe(200);
-    expect(await countControlUsageSnapshots(userId)).toBe(1);
+    expect(await countUsagePeriods(userId)).toBe(1);
 
     const event = {
       id: `evt_${crypto.randomUUID()}`,
@@ -853,7 +853,7 @@ describe("Stripe billing", () => {
     expect(entitlement).toMatchObject({ plan: "free" });
     expect(entitlement?.currentPeriodStart).toEqual(periodStart);
     expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);
-    expect(await countControlUsageSnapshots(userId)).toBe(1);
+    expect(await countUsagePeriods(userId)).toBe(1);
   });
 
   it("skips a webhook event that was already processed", async () => {

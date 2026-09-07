@@ -1,6 +1,4 @@
 import { PostgresStore } from "./lib/postgres";
-import { getTableName } from "drizzle-orm";
-import * as userSchema from "./db/user/schema";
 import { DurableObject } from "cloudflare:workers";
 import { getAgentByName } from "agents";
 import {
@@ -30,7 +28,7 @@ import {
   type AgentSyncCursorOpResult,
 } from "./sync/agent-cursor";
 import { createUserDbProxy, type UserDb } from "./lib/user-db";
-import { ensureUserSqlInitialized } from "./lib/user-init";
+import { ensureSyncMetadata } from "./sync/metadata";
 import {
   checkTaskReminderPushReceipts,
   sendTaskReminderPushNotifications,
@@ -51,7 +49,7 @@ import { getAgentUser, listAgents } from "./services/agent";
 import { listActiveTasksForTask } from "./services/task-workflow";
 import { createComment, getComment } from "./services/comment";
 import { createTaskReminderNotification } from "./services/notification";
-import { auditDevicePushTokens, redactPushToken } from "./services/push-token";
+import { listActiveDevicePushTokens, redactPushToken } from "./services/push-token";
 import * as taskService from "./services/task";
 import {
   executeEntitySqlBatch,
@@ -281,7 +279,7 @@ function syncUpgradeRequiredResponse(): Response {
   );
 }
 export class UserData extends DurableObject<Env> {
-  private dataSchemaReady = false;
+  private syncMetadataReady = false;
   private readonly database: PostgresStore;
   private lastActivityTouchMs = 0;
   private reminderIntegrityRepairRunning = false;
@@ -348,7 +346,7 @@ export class UserData extends DurableObject<Env> {
   ): Promise<{
     rows: unknown[][];
   }> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     const result = await executeUserSql({
       storage: this.database,
       statement: sql,
@@ -357,7 +355,7 @@ export class UserData extends DurableObject<Env> {
     return { rows: result.rows };
   }
   async touchUserActivity(at?: string): Promise<void> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     const activityAt = at == null ? new Date() : new Date(at);
     if (!Number.isFinite(activityAt.getTime())) {
       throw new Error("invalid user activity timestamp");
@@ -387,7 +385,7 @@ export class UserData extends DurableObject<Env> {
   async createWorkspaceFileShare(
     input: CreateWorkspaceFileShareInput,
   ): Promise<CreatedWorkspaceFileShare> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
     return this.database.transaction(
       async () =>
@@ -402,7 +400,7 @@ export class UserData extends DurableObject<Env> {
   async getWorkspaceFileShare(
     input: CreateWorkspaceFileShareInput,
   ): Promise<CreatedWorkspaceFileShare | null> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
     return this.database.transaction(
       async () =>
@@ -417,7 +415,7 @@ export class UserData extends DurableObject<Env> {
   async listWorkspaceFileShares(
     input: ListWorkspaceFileSharesInput,
   ): Promise<ListWorkspaceFileSharesResult> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
     return this.database.transaction(
       async () =>
@@ -432,7 +430,7 @@ export class UserData extends DurableObject<Env> {
   async resolveWorkspaceFileShare(
     input: ResolveWorkspaceFileShareInput,
   ): Promise<ResolvedWorkspaceFileShare | null> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     const share = await this.database.transaction(
       async () =>
         await resolveWorkspaceFileShare(
@@ -453,7 +451,7 @@ export class UserData extends DurableObject<Env> {
   async revokeWorkspaceFileShare(
     input: RevokeWorkspaceFileShareInput,
   ): Promise<boolean> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
     return this.database.transaction(
       async () =>
@@ -467,7 +465,7 @@ export class UserData extends DurableObject<Env> {
   async revokeWorkspaceFileShares(
     input: RevokeWorkspaceFileSharesInput,
   ): Promise<boolean> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
     return this.database.transaction(
       async () =>
@@ -481,7 +479,7 @@ export class UserData extends DurableObject<Env> {
   async revokeWorkspaceFileSharesById(
     input: RevokeWorkspaceFileSharesByIdInput,
   ): Promise<RevokeWorkspaceFileSharesByIdResult> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     this.assertWorkspaceFileShareOwner(input.ownerUserId);
     return this.database.transaction(
       async () =>
@@ -502,7 +500,7 @@ export class UserData extends DurableObject<Env> {
   async agentSyncCursor(
     op: AgentSyncCursorOp,
   ): Promise<AgentSyncCursorOpResult> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     return this.database.transaction(() =>
       applyAgentSyncCursorOp(this.database.sql, op),
     );
@@ -515,7 +513,7 @@ export class UserData extends DurableObject<Env> {
       rows: unknown[][];
     }>;
   }> {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     const execution = await executeEntitySqlBatch({
       storage: this.database,
       operations,
@@ -629,6 +627,7 @@ export class UserData extends DurableObject<Env> {
   }
   private createInternalUserDb(userId: string): UserDb {
     return createUserDbProxy({
+      transaction: (run) => this.database.transaction(run),
       query: async (sql, params) => {
         const result = await executeUserSql({
           storage: this.database,
@@ -647,10 +646,7 @@ export class UserData extends DurableObject<Env> {
     if (request.method === "GET" && url.pathname === "/debug/status") {
       return await this.handleDebugStatus();
     }
-    if (request.method === "POST" && url.pathname === "/debug/delete") {
-      return this.handleDebugDelete();
-    }
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     const route = this.matchFetchRoute(request.method, url.pathname);
     if (!route) return new Response("not found", { status: 404 });
     if (route.devOnly && !this.isDev()) {
@@ -1061,7 +1057,7 @@ export class UserData extends DurableObject<Env> {
     return Response.json({ ok: true, ...result });
   }
   async alarm() {
-    await this.ensureDataSql();
+    await this.ensureSyncMetadataReady();
     await this.ctx.storage.setAlarm(Date.now() + ALARM_WATCHDOG_MS);
     try {
       const now = new Date();
@@ -1091,10 +1087,10 @@ export class UserData extends DurableObject<Env> {
   private isDev(): boolean {
     return this.env.IS_DEV === "1";
   }
-  private async ensureDataSql(): Promise<void> {
-    if (this.dataSchemaReady) return;
-    await ensureUserSqlInitialized(this.database);
-    this.dataSchemaReady = true;
+  private async ensureSyncMetadataReady(): Promise<void> {
+    if (this.syncMetadataReady) return;
+    await ensureSyncMetadata(this.database);
+    this.syncMetadataReady = true;
   }
   private async handleDebugStatus(): Promise<Response> {
     const sql = this.database.sql;
@@ -1155,75 +1151,23 @@ export class UserData extends DurableObject<Env> {
     }
     try {
       if (reminderUserId !== null) {
-        const db = this.createInternalUserDb(reminderUserId);
-        const audit = await auditDevicePushTokens(
+        const tokens = await listActiveDevicePushTokens(
           this.env.HYPERDRIVE,
           reminderUserId,
-          db,
         );
-        status.pushTokens = audit.accepted.map((row) => ({
+        status.pushTokens = tokens.map((row) => ({
           token: redactPushToken(row.token),
           platform: row.platform,
           deviceId: row.deviceId,
           lastSeenAt: row.lastSeenAt,
         }));
-        status.pushTokensRejected = audit.rejected;
       } else {
         status.pushTokens = null;
       }
-      status.pushTokenRows =
-        [
-          ...(await sql.exec<{
-            n: number;
-          }>(
-            "SELECT COUNT(*) AS n FROM device_push_tokens WHERE revoked_at IS NULL",
-          )),
-        ][0]?.n ?? 0;
     } catch (error) {
       status.pushTokenError = errorMessage(error);
     }
-    try {
-      const tables: string[] = Object.values(userSchema).map(getTableName);
-      status.tables = tables;
-      const has = (table: string) => tables.includes(table);
-      status.database = "PostgreSQL";
-      status.syncHeadSeq = has("sync_ops")
-        ? ([
-            ...(await sql.exec<{
-              seq: number | null;
-            }>("SELECT MAX(seq) AS seq FROM sync_ops")),
-          ][0]?.seq ?? 0)
-        : null;
-      const rowCounts: Record<string, number | string> = {};
-      for (const table of tables) {
-        try {
-          const quoted = `"${table.replaceAll('"', '""')}"`;
-          rowCounts[table] =
-            [
-              ...(await sql.exec<{
-                n: number;
-              }>(`SELECT COUNT(*) AS n FROM ${quoted}`)),
-            ][0]?.n ?? 0;
-        } catch (error) {
-          rowCounts[table] = `error: ${errorMessage(error)}`;
-        }
-      }
-      status.rowCounts = rowCounts;
-    } catch (error) {
-      status.ok = false;
-      status.error = errorMessage(error);
-    }
     return Response.json(status);
-  }
-  private async handleDebugDelete(): Promise<Response> {
-    this.dataSchemaReady = false;
-    await this.database.transaction(async () => {
-      for (const table of Object.values(userSchema)) {
-        await this.database.sql.exec(`DELETE FROM "${getTableName(table)}"`);
-      }
-    });
-    await this.ctx.storage.deleteAll();
-    return Response.json({ deleted: true });
   }
   private async listByPrefix<T>(
     prefix: string,
@@ -1342,13 +1286,12 @@ export class UserData extends DurableObject<Env> {
     );
   }
   private schedulePushReceiptProcessing(
-    db: UserDb,
     userId: string,
     receipts: StoredPushReceipt[],
   ): void {
     if (receipts.length === 0) return;
     this.ctx.waitUntil(
-      checkTaskReminderPushReceipts(db, receipts, {
+      checkTaskReminderPushReceipts(receipts, {
         controlDb: this.env.HYPERDRIVE,
         userId,
       })
@@ -1967,7 +1910,7 @@ export class UserData extends DurableObject<Env> {
         ? { notBeforeMs: Date.now() + ALARM_RETRY_FLOOR_MS }
         : {},
     );
-    this.schedulePushReceiptProcessing(db, userId, receipts);
+    this.schedulePushReceiptProcessing(userId, receipts);
     if (pushFanouts.length > 0) {
       this.fanoutNotificationChanged();
       this.ctx.waitUntil(

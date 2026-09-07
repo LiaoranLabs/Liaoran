@@ -18,7 +18,6 @@ import {
   KeyValue,
   PlanOverrideControl,
   SOURCES,
-  WipeUserDataButton,
 } from "./backoffice";
 
 const DO_STATUS_REFRESH_MS = 10_000;
@@ -168,7 +167,7 @@ function UserDetailBody({
               label="Workspace"
               value={formatBytes(data.usage?.workspaceBytesSnapshot)}
             />
-            <KeyValue label="Synced" value={formatDate(data.usage?.syncedAt)} />
+            <KeyValue label="Updated" value={formatDate(data.usage?.updatedAt)} />
           </DetailSection>
         </div>
 
@@ -202,16 +201,6 @@ function UserDetailBody({
           <DoStatusCard doId={data.user.doId ?? null} />
         </div>
       </div>
-
-      <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 px-3 py-2">
-        <span
-          className="text-xs text-muted-foreground"
-          title="Wipes every task, project, comment, and sync record; the account re-provisions like a fresh signup on next sign-in."
-        >
-          Danger zone
-        </span>
-        <WipeUserDataButton userId={data.user.id} email={data.user.email} />
-      </div>
     </>
   );
 }
@@ -222,7 +211,7 @@ function DoStatusCard({ doId }: { doId: string | null }) {
     refetchIntervalMs: DO_STATUS_REFRESH_MS,
   });
   return (
-    <DetailSection title="DO status">
+    <DetailSection title={t("backoffice.drawer.schedules")}>
       {doId == null ? (
         <div className="text-xs text-muted-foreground">No DO.</div>
       ) : query.isLoading ? (

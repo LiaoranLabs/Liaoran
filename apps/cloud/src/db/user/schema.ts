@@ -249,33 +249,6 @@ export const notifications = pgTable(
   ],
 ).enableRLS();
 
-export const devicePushTokens = pgTable(
-  "device_push_tokens",
-  {
-    tenantKey: tenantKey(),
-    id: uuid("id").notNull(),
-    token: text("token").notNull(),
-    platform: text("platform").notNull(),
-    deviceId: text("device_id"),
-    claimId: text("claim_id"),
-    appVersion: text("app_version"),
-    lastSeenAt: timestamp("last_seen_at").notNull().default(isoNow),
-    revokedAt: timestamp("revoked_at"),
-    createdAt: timestamp("created_at").notNull().default(isoNow),
-    updatedAt: timestamp("updated_at").notNull().default(isoNow),
-  },
-  (t) => [
-    tenantPolicy(),
-    primaryKey({ columns: [t.tenantKey, t.id] }),
-    uniqueIndex("device_push_tokens_token_idx").on(t.tenantKey, t.token),
-    index("device_push_tokens_active_idx").on(
-      t.tenantKey,
-      t.revokedAt,
-      t.lastSeenAt,
-    ),
-  ],
-).enableRLS();
-
 export const usagePeriods = pgTable(
   "usage_periods",
   {
@@ -301,13 +274,17 @@ export const usagePeriods = pgTable(
       .notNull()
       .default(0),
     workspaceSnapshotAt: timestamp("workspace_snapshot_at"),
-    controlSnapshotSyncedAt: timestamp("control_snapshot_synced_at"),
     createdAt: timestamp("created_at").notNull().default(isoNow),
     updatedAt: timestamp("updated_at").notNull().default(isoNow),
   },
   (t) => [
     tenantPolicy(),
     primaryKey({ columns: [t.tenantKey, t.id] }),
+    pgPolicy("backoffice_usage_read", {
+      for: "select",
+      to: appRole,
+      using: sql`(select current_setting('app.backoffice_usage_read', true)) = 'on'`,
+    }),
     uniqueIndex("usage_periods_period_idx").on(
       t.tenantKey,
       t.periodStart,

@@ -7,7 +7,7 @@ import {
 } from "../src/lib/access-token";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDbByUserDataId } from "../src/lib/user-db";
+import { getUserDb } from "../src/lib/user-db";
 import { withAuthedUserDb } from "../src/lib/with-auth";
 
 describe("withAuthedUserDb access token routing", () => {
@@ -53,11 +53,11 @@ describe("withAuthedUserDb access token routing", () => {
     );
 
     expect(response.status).toBe(200);
-    const targetDb = await getUserDbByUserDataId(userData, tokenUserId);
+    const targetDb = await getUserDb(tokenUserId, userData);
     const rows = await targetDb.select().from(schema.agentTasks);
     expect(rows.map((row) => row.id)).toContain(agentTaskId);
 
-    const staleDb = await getUserDbByUserDataId(userData, otherUserId);
+    const staleDb = await getUserDb(otherUserId, userData);
     const staleRows = await staleDb.select().from(schema.agentTasks);
     expect(staleRows.map((row) => row.id)).not.toContain(agentTaskId);
   });

@@ -1,16 +1,8 @@
 import { LOCAL_DB_SCHEMA_VERSION } from "@liaoran/shared";
-import type { PostgresStore } from "./postgres";
-import type { UserDataManager } from "./user-data-manager";
-
-export async function ensureUserDbInitialized(
-  userData: UserDataManager,
-  userDataId: string,
-): Promise<void> {
-  await userData.query(userDataId, "SELECT 1");
-}
+import type { PostgresStore } from "../lib/postgres";
 
 /** DDL is applied once with db:init, never from a request or a DO constructor. */
-export async function ensureUserSqlInitialized(
+export async function ensureSyncMetadata(
   store: PostgresStore,
 ): Promise<void> {
   await store.transaction(async () => {

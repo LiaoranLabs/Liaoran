@@ -10,8 +10,7 @@ import { deriveStableEntityId } from "./stable-entity-id";
 import type { UserDataManager } from "./user-data-manager";
 import { log } from "./log";
 import { DEFAULT_PERSONAS } from "./personas";
-import { createUserDbProxy } from "./user-db";
-import { ensureUserDbInitialized } from "./user-init";
+import { getUserDb } from "./user-db";
 
 export type ProvisionInput = {
   userId: string;
@@ -50,15 +49,8 @@ export async function provisionUser(
 
   await createDefaultFreeEntitlement(controlDb, input.userId, now);
 
-  await ensureUserDbInitialized(userData, input.userId);
-
   try {
-    const userDb = createUserDbProxy({
-      query: (sql, params) => userData.query(input.userId, sql, params),
-      entityBatch: (operations) =>
-        userData.entityBatch(input.userId, operations),
-      agentSyncCursor: (op) => userData.agentSyncCursor(input.userId, op),
-    });
+    const userDb = await getUserDb(input.userId, userData);
     await agentService.upsertHumanAgent(userDb, {
       id: input.userId,
       name: input.name,

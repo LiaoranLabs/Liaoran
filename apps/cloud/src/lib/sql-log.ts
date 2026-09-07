@@ -4,11 +4,8 @@ import { fnv1a32 } from "./hash";
 export type SqlTraceDatabase = {
   db: string;
   binding?: string;
-  databaseName?: string;
-  userId?: string;
-  source?: string;
-
-  redactParams?: boolean;
+  tenantKey?: string;
+  scope?: "global" | "tenant";
 };
 
 type SqlTraceBase = SqlTraceDatabase & {
@@ -21,7 +18,7 @@ type SqlTraceBase = SqlTraceDatabase & {
 const SQL_LOG_FLAG_VALUES = new Set(["1", "true", "on", "yes"]);
 const tracedBindings = new WeakSet<object>();
 
-export function instrumentControlDbForSqlLog(env: {
+export function instrumentPostgresForSqlLog(env: {
   HYPERDRIVE?: object;
 }): void {
   if (env.HYPERDRIVE && isSqlLogEnabled(env))
@@ -38,10 +35,10 @@ export function tracePostgresQuery<T>(
   if (!tracedBindings.has(binding)) return execute();
   return recordSqlExecution(
     {
-      db: tenantKey ? "user-db" : "control-db",
+      db: "postgres",
+      scope: tenantKey ? "tenant" : "global",
       binding: "HYPERDRIVE",
-      userId: tenantKey,
-      redactParams: true,
+      tenantKey,
     },
     sql,
     "query",
@@ -65,149 +62,8 @@ export function normalizeSql(sql: string): string {
     .trim();
 }
 
-export function interpolateSqlForLog(
-  sql: string,
-  params: readonly unknown[],
-): string {
-  if (params.length === 0) return sql;
-  let out = "";
-  let paramIndex = 0;
-  let quote: "'" | '"' | "`" | null = null;
-  let lineComment = false;
-  let blockComment = false;
-  for (let index = 0; index < sql.length; index += 1) {
-    const char = sql[index]!;
-    const next = sql[index + 1];
-    if (lineComment) {
-      out += char;
-      if (char === "\n") lineComment = false;
-      continue;
-    }
-    if (blockComment) {
-      out += char;
-      if (char === "*" && next === "/") {
-        out += next;
-        index += 1;
-        blockComment = false;
-      }
-      continue;
-    }
-    if (quote) {
-      out += char;
-      if (char === quote) {
-        if (next === quote) {
-          out += quote;
-          index += 1;
-        } else {
-          quote = null;
-        }
-      }
-      continue;
-    }
-    if (char === "-" && next === "-") {
-      lineComment = true;
-      out += char;
-      continue;
-    }
-    if (char === "/" && next === "*") {
-      blockComment = true;
-      out += char;
-      continue;
-    }
-    if (char === "'" || char === '"' || char === "`") {
-      quote = char;
-      out += char;
-      continue;
-    }
-    if (char === "?" && paramIndex < params.length) {
-      out += sqlLiteral(params[paramIndex]);
-      paramIndex += 1;
-      continue;
-    }
-    out += char;
-  }
-  return out;
-}
-
-export function sqlLiteral(value: unknown): string {
-  if (value == null) return "NULL";
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) return "NULL";
-    return String(value);
-  }
-  if (typeof value === "bigint") return String(value);
-  if (typeof value === "boolean") return value ? "1" : "0";
-  if (value instanceof ArrayBuffer) return blobLiteral(new Uint8Array(value));
-  if (ArrayBuffer.isView(value)) {
-    return blobLiteral(
-      new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
-    );
-  }
-  return `'${String(value).replaceAll("'", "''")}'`;
-}
-
-function blobLiteral(bytes: Uint8Array): string {
-  const hex = [...bytes]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  return `X'${hex}'`;
-}
-
 export function hashSql(sql: string): string {
   return fnv1a32(sql).toString(16).padStart(8, "0");
-}
-
-export function instrumentUserDataManager<
-  T extends {
-    query: (
-      userId: string,
-      sql: string,
-      params?: unknown[],
-    ) => Promise<{ rows: unknown[][] }>;
-  },
->(manager: T, env: unknown): T {
-  if (!isSqlLogEnabled(env)) return manager;
-  return new Proxy(manager, {
-    get(target, prop, receiver) {
-      if (prop === "query") {
-        return async (userId: string, sql: string, params: unknown[] = []) =>
-          recordSqlExecution(
-            {
-              db: "user-db",
-              userId,
-              source: "user-data-manager",
-              redactParams: true,
-            },
-            sql,
-            "query",
-            params,
-            () => target.query(userId, sql, params),
-          );
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  }) as T;
-}
-
-export function traceSqlStorageExecution<T>(
-  env: unknown,
-  databaseInfo: SqlTraceDatabase,
-  sql: string,
-  params: readonly unknown[],
-  execute: () => T,
-): T {
-  if (!isSqlLogEnabled(env)) return execute();
-  const base: SqlTraceBase = { ...databaseInfo, sql, method: "exec", params };
-  const startedAt = Date.now();
-  try {
-    const result = execute();
-    emitSqlTrace(base, startedAt, { ok: true, result });
-    return result;
-  } catch (error) {
-    emitSqlTrace(base, startedAt, { ok: false, error });
-    throw error;
-  }
 }
 
 async function recordSqlExecution<T>(
@@ -237,16 +93,14 @@ function emitSqlTrace(
   startedAt: number,
   outcome: { ok: true; result: unknown } | { ok: false; error: unknown },
 ): void {
-  const params = base.redactParams ? undefined : base.params;
   const fields = {
     db: base.db,
     binding: base.binding,
-    databaseName: base.databaseName,
-    userId: base.userId,
-    source: base.source,
+    tenantKey: base.tenantKey,
+    scope: base.scope,
     method: base.method,
     sqlHash: hashSql(normalizeSql(base.sql)),
-    sql: interpolateSqlForLog(base.sql, params ?? []),
+    sql: base.sql,
     paramCount: base.paramCount ?? base.params?.length,
     durationMs: elapsedMs(startedAt),
     rowCount: outcome.ok ? rowCountFromResult(outcome.result) : undefined,

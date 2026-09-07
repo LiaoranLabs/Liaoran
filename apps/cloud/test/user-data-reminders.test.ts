@@ -220,7 +220,7 @@ describe("UserData task reminders", () => {
     );
     expect(userOpLogSource).toContain("storePushReceiptChecks(receipts)");
     expect(userOpLogSource).toContain(
-      "schedulePushReceiptProcessing(db, userId, receipts)",
+      "schedulePushReceiptProcessing(userId, receipts)",
     );
     expect(userOpLogSource).not.toContain(
       "await this.processDuePushReceipts(db, now)",
@@ -238,7 +238,7 @@ describe("UserData task reminders", () => {
       storeIndex,
     );
     const receiptCheckIndex = userOpLogSource.indexOf(
-      "checkTaskReminderPushReceipts(db, receipts,",
+      "checkTaskReminderPushReceipts(receipts,",
     );
     const receiptWaitUntilIndex = userOpLogSource.lastIndexOf(
       "this.ctx.waitUntil(",

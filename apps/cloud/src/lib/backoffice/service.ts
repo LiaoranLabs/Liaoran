@@ -2,7 +2,7 @@ import type { ControlDatabase } from "../control-db";
 import {
   type BillingSubscriptionSummary,
   type BillingPlan,
-  type BackofficeUsageSnapshot,
+  type BackofficeUsage,
   type BackofficeUserDetailResponse,
   type BackofficeUserListItem,
   type BackofficeUserListQuery,
@@ -11,6 +11,7 @@ import {
 } from "@liaoran/shared";
 import { and, desc, eq, gte, inArray, ilike, lt, lte, or } from "drizzle-orm";
 import { drizzle } from "../control-db";
+import { PostgresStore } from "../postgres";
 
 import * as control from "../../db/control/schema";
 import { setUserEntitlementPlanOverride } from "../billing/entitlements";
@@ -23,7 +24,7 @@ import { BackofficeHttpError } from "./admin";
 import { resolveBackofficeEffectiveEntitlement } from "./entitlements";
 
 type UserRow = typeof control.user.$inferSelect;
-type UsageRow = typeof control.userUsageSnapshots.$inferSelect;
+type UsageRow = BackofficeUsage & { userId: string };
 type UserTimestampSortBy = BackofficeUserSortBy;
 type ListCursor = {
   sortValue: Date | null;
@@ -108,17 +109,13 @@ function userSummary(user: UserRow) {
   };
 }
 
-function usageSnapshot(
+function usageSummary(
   row: UsageRow | undefined,
-): BackofficeUsageSnapshot | null {
+): BackofficeUsage | null {
   if (!row) return null;
   return {
-    periodStart: iso(row.periodStart),
-    periodEnd: iso(row.periodEnd),
-    plan:
-      row.plan === "free" || row.plan === "pro" || row.plan === "max"
-        ? row.plan
-        : null,
+    periodStart: row.periodStart,
+    periodEnd: row.periodEnd,
     aiCreditsUsed: row.aiCreditsUsed,
     aiInputTokens: row.aiInputTokens,
     aiOutputTokens: row.aiOutputTokens,
@@ -126,8 +123,8 @@ function usageSnapshot(
     aiCost: row.aiCost,
     aiRunCount: row.aiRunCount,
     workspaceBytesSnapshot: row.workspaceBytesSnapshot,
-    workspaceSnapshotAt: row.workspaceSnapshotAt?.toISOString() ?? null,
-    syncedAt: row.syncedAt.toISOString(),
+    workspaceSnapshotAt: row.workspaceSnapshotAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -142,32 +139,40 @@ async function getExistingUser(
   return user;
 }
 
-async function latestUsage(
-  db: ReturnType<typeof drizzle<typeof control>>,
-  userId: string,
-): Promise<UsageRow | undefined> {
-  return db.query.userUsageSnapshots.findFirst({
-    where: eq(control.userUsageSnapshots.userId, userId),
-    orderBy: [desc(control.userUsageSnapshots.syncedAt)],
-  });
-}
-
 async function latestUsageByUser(
-  db: ReturnType<typeof drizzle<typeof control>>,
+  controlDb: ControlDatabase,
   userIds: string[],
 ): Promise<Map<string, UsageRow>> {
   if (userIds.length === 0) return new Map();
-  const rows = await db.query.userUsageSnapshots.findMany({
-    where: inArray(control.userUsageSnapshots.userId, userIds),
-    orderBy: [desc(control.userUsageSnapshots.syncedAt)],
+  const store = new PostgresStore(controlDb);
+  const rows = await store.transaction(async () => {
+    // The admin guard authorizes this read; the flag only affects usage SELECTs
+    // and expires with this read-only transaction. All queries use liaoran_app.
+    await store.sql.exec("SET TRANSACTION READ ONLY");
+    await store.sql.exec("SET LOCAL app.backoffice_usage_read = 'on'");
+    return store.sql.exec<UsageRow>(
+      `SELECT DISTINCT ON (owner.id)
+       owner.id AS "userId",
+       usage.period_start AS "periodStart",
+       usage.period_end AS "periodEnd",
+       usage.ai_credits_used AS "aiCreditsUsed",
+       usage.ai_input_tokens AS "aiInputTokens",
+       usage.ai_output_tokens AS "aiOutputTokens",
+       usage.ai_cache_read_tokens AS "aiCacheReadTokens",
+       usage.ai_cost AS "aiCost",
+       usage.ai_run_count AS "aiRunCount",
+       usage.workspace_bytes_snapshot AS "workspaceBytesSnapshot",
+       usage.workspace_snapshot_at AS "workspaceSnapshotAt",
+       usage.updated_at AS "updatedAt"
+     FROM "user" AS owner
+     JOIN usage_periods AS usage ON usage.tenant_key = owner.do_id
+     WHERE owner.id = ANY($1::text[])
+     ORDER BY owner.id, usage.period_start DESC, usage.period_end DESC,
+              usage.updated_at DESC`,
+      userIds,
+    );
   });
-  const latest = new Map<string, UsageRow>();
-  for (const row of rows) {
-    if (!latest.has(row.userId)) {
-      latest.set(row.userId, row);
-    }
-  }
-  return latest;
+  return new Map(rows.map((row) => [row.userId, row]));
 }
 
 async function subscriptionPreloadsByUser(
@@ -224,7 +229,7 @@ async function buildListItem(input: {
     effectivePlan: entitlement.effectivePlan,
     effectiveSource: entitlement.effectiveSource,
     subscription: input.subscription,
-    usage: usageSnapshot(input.usage ?? undefined),
+    usage: usageSummary(input.usage ?? undefined),
     updatedAt: iso(input.user.updatedAt),
   };
 }
@@ -328,7 +333,7 @@ export async function listBackofficeUsers(input: {
 
     const userIds = candidates.map((candidate) => candidate.user.id);
     const [usageByUserId, subscriptionPreloads] = await Promise.all([
-      latestUsageByUser(db, userIds),
+      latestUsageByUser(input.controlDb, userIds),
       subscriptionPreloadsByUser(db, userIds),
     ]);
 
@@ -394,13 +399,13 @@ export async function getBackofficeUserDetail(input: {
       userId: input.userId,
       now,
     }),
-    latestUsage(db, input.userId),
+    latestUsageByUser(input.controlDb, [input.userId]),
   ]);
 
   return {
     user: userSummary(user),
     entitlement,
-    usage: usageSnapshot(usage),
+    usage: usageSummary(usage.get(input.userId)),
   };
 }
 

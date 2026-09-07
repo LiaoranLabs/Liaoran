@@ -27,13 +27,13 @@ type UserContext = Awaited<ReturnType<typeof createUserDb>>;
 
 function register(
   user: UserContext,
-  params: Parameters<typeof registerDevicePushToken>[3],
+  params: Parameters<typeof registerDevicePushToken>[2],
 ) {
-  return registerDevicePushToken(env.HYPERDRIVE, user.userId, user.db, params);
+  return registerDevicePushToken(env.HYPERDRIVE, user.userId, params);
 }
 
 function list(user: UserContext) {
-  return listActiveDevicePushTokens(env.HYPERDRIVE, user.userId, user.db);
+  return listActiveDevicePushTokens(env.HYPERDRIVE, user.userId);
 }
 
 function claim(row: DevicePushTokenRow): DevicePushTokenClaim {
@@ -47,12 +47,47 @@ function revoke(user: UserContext, registration: DevicePushTokenRow) {
   return revokeDevicePushToken(
     env.HYPERDRIVE,
     user.userId,
-    user.db,
     claim(registration),
   );
 }
 
 describe("push token service", () => {
+  it("rolls back token transfer if the new installation cannot be registered", async () => {
+    const user = await createUserDb();
+    const original = await register(user, {
+      token: "ExponentPushToken[atomic-transfer]",
+      platform: "ios",
+      deviceId: "original-installation",
+    });
+    await expect(
+      registerDevicePushToken(env.HYPERDRIVE, crypto.randomUUID(), {
+        token: original.token,
+        platform: "ios",
+        deviceId: "new-installation",
+      }),
+    ).rejects.toMatchObject({ code: "23503" });
+    expect(await list(user)).toMatchObject([
+      { token: original.token, claimId: original.claimId },
+    ]);
+  });
+
+  it("keeps a single active owner when the same token is claimed concurrently", async () => {
+    const first = await createUserDb();
+    const second = await createUserDb();
+    const registrations = await Promise.all(
+      [first, second].map((user, index) =>
+        register(user, {
+          token: "ExponentPushToken[concurrent-owner]",
+          platform: "ios",
+          deviceId: `concurrent-installation-${index}`,
+        }),
+      ),
+    );
+    const active = [...(await list(first)), ...(await list(second))];
+    expect(active).toHaveLength(1);
+    expect(registrations.map((row) => row.claimId)).toContain(active[0].claimId);
+  });
+
   it("inserts active tokens and lists newest first", async () => {
     const user = await createUserDb();
     await register(user, {

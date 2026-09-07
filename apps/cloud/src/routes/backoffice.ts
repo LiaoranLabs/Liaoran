@@ -16,11 +16,7 @@ import {
   listBackofficeUsers,
   setBackofficeUserPlanOverride,
 } from "../lib/backoffice/service";
-import {
-  backfillUserDoIds,
-  getUserDataObjectStatus,
-  wipeUserDataObject,
-} from "../lib/backoffice/user-dos";
+import { getUserDataObjectStatus } from "../lib/backoffice/user-dos";
 import { purgeSandbox } from "../agent/sandbox/provision";
 import { listSandboxes } from "../agent/sandbox/registry";
 import { getUserDataManager } from "../lib/user-data-manager";
@@ -103,23 +99,6 @@ backofficeRouter.get(
   }),
 );
 
-backofficeRouter.post(
-  "/user-dos/backfill",
-  withBackofficeAdmin(async (c) => {
-    const requested = Number(c.req.query("limit"));
-    const limit = Number.isFinite(requested)
-      ? Math.min(Math.max(Math.trunc(requested), 1), 5000)
-      : 1000;
-    return c.json(
-      await backfillUserDoIds({
-        controlDb: controlDb(c),
-        userData: c.env.UserData,
-        limit,
-      }),
-    );
-  }),
-);
-
 backofficeRouter.get(
   "/user-dos/:doId/status",
   withBackofficeAdmin(async (c) => {
@@ -144,21 +123,6 @@ backofficeRouter.get(
       }),
     ),
   ),
-);
-
-backofficeRouter.post(
-  "/users/:userId/wipe-data",
-  withBackofficeAdmin(async (c) => {
-    const result = await wipeUserDataObject({
-      controlDb: controlDb(c),
-      userData: c.env.UserData,
-      userId: requiredParam(c, "userId"),
-    });
-    if (!result.wiped) {
-      return c.json({ error: result.reason }, 409);
-    }
-    return c.json({ wiped: true });
-  }),
 );
 
 backofficeRouter.post(

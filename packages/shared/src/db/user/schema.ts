@@ -185,26 +185,6 @@ export const notifications = sqliteTable(
   ],
 );
 
-export const devicePushTokens = sqliteTable(
-  "device_push_tokens",
-  {
-    id: uuid("id").primaryKey(),
-    token: text("token").notNull(),
-    platform: text("platform").notNull(),
-    deviceId: text("device_id"),
-    claimId: text("claim_id"),
-    appVersion: text("app_version"),
-    lastSeenAt: timestamp("last_seen_at").notNull().default(isoNow),
-    revokedAt: timestamp("revoked_at"),
-    createdAt: timestamp("created_at").notNull().default(isoNow),
-    updatedAt: timestamp("updated_at").notNull().default(isoNow),
-  },
-  (t) => [
-    uniqueIndex("device_push_tokens_token_idx").on(t.token),
-    index("device_push_tokens_active_idx").on(t.revokedAt, t.lastSeenAt),
-  ],
-);
-
 export const usagePeriods = sqliteTable(
   "usage_periods",
   {
@@ -221,7 +201,6 @@ export const usagePeriods = sqliteTable(
       .notNull()
       .default(0),
     workspaceSnapshotAt: timestamp("workspace_snapshot_at"),
-    controlSnapshotSyncedAt: timestamp("control_snapshot_synced_at"),
     createdAt: timestamp("created_at").notNull().default(isoNow),
     updatedAt: timestamp("updated_at").notNull().default(isoNow),
   },

@@ -29,20 +29,20 @@ async function createUserDb() {
 }
 
 type UserContext = Awaited<ReturnType<typeof createUserDb>>;
-type RegisterParams = Parameters<typeof registerDevicePushToken>[3];
+type RegisterParams = Parameters<typeof registerDevicePushToken>[2];
 
 function register(
   user: UserContext,
   params: Omit<RegisterParams, "deviceId"> & { deviceId?: string },
 ) {
-  return registerDevicePushToken(env.HYPERDRIVE, user.userId, user.db, {
+  return registerDevicePushToken(env.HYPERDRIVE, user.userId, {
     ...params,
     deviceId: params.deviceId ?? `install:${params.token}`,
   });
 }
 
 function list(user: UserContext) {
-  return listActiveDevicePushTokens(env.HYPERDRIVE, user.userId, user.db);
+  return listActiveDevicePushTokens(env.HYPERDRIVE, user.userId);
 }
 
 function ownership(user: UserContext) {
@@ -521,7 +521,6 @@ describe("mobile push service", () => {
 
     await expect(
       checkTaskReminderPushReceipts(
-        db,
         [
           {
             receiptId: "receipt-a",
@@ -568,7 +567,6 @@ describe("mobile push service", () => {
     });
 
     await checkTaskReminderPushReceipts(
-      user.db,
       [
         {
           receiptId: "stale-receipt",

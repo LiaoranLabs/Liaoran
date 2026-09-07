@@ -2,13 +2,32 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../src/db/user/schema";
-import { provisionUser } from "../src/lib/provision";
+import { ensureLoginProvisioned, provisionUser } from "../src/lib/provision";
 import { deriveStableEntityId } from "../src/lib/stable-entity-id";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { getUserDb } from "../src/lib/user-db";
 import { listAgents } from "../src/services/agent";
+import * as taskService from "../src/services/task";
 
 describe("default agent provisioning", () => {
+  it("leaves seeded accounts alone at login", async () => {
+    const userId = crypto.randomUUID();
+    const userData = getUserDataManager(env);
+    const input = {
+      userId,
+      email: `${userId}@test.local`,
+      name: "Steady User",
+    };
+    await provisionUser(env.HYPERDRIVE, userData, input);
+    const db = await getUserDb(userId, userData);
+    const task = await taskService.createTask(db, { title: "Keep me" });
+
+    await ensureLoginProvisioned(env.HYPERDRIVE, userData, input);
+
+    const tasks = await taskService.listTasks(db);
+    expect(tasks.map((task) => task.id)).toEqual([task.id]);
+  });
+
   it("converges concurrent interactive provisioning on one Liaoran", async () => {
     const userId = crypto.randomUUID();
     const userData = getUserDataManager(env);

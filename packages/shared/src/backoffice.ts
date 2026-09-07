@@ -49,10 +49,9 @@ export const BackofficeUserSummarySchema = z
   })
   .strict();
 
-export const BackofficeUsageSnapshotSchema = z.object({
+export const BackofficeUsageSchema = z.object({
   periodStart: z.string().nullable(),
   periodEnd: z.string().nullable(),
-  plan: BillingPlanSchema.nullable(),
   aiCreditsUsed: z.number().finite().nonnegative(),
   aiInputTokens: z.number().int().nonnegative(),
   aiOutputTokens: z.number().int().nonnegative(),
@@ -61,11 +60,9 @@ export const BackofficeUsageSnapshotSchema = z.object({
   aiRunCount: z.number().int().nonnegative(),
   workspaceBytesSnapshot: z.number().int().nonnegative(),
   workspaceSnapshotAt: z.string().nullable(),
-  syncedAt: z.string().nullable(),
+  updatedAt: z.string(),
 });
-export type BackofficeUsageSnapshot = z.infer<
-  typeof BackofficeUsageSnapshotSchema
->;
+export type BackofficeUsage = z.infer<typeof BackofficeUsageSchema>;
 
 export const BackofficeEffectiveEntitlementSchema = z.object({
   effectivePlan: BillingPlanSchema,
@@ -87,7 +84,7 @@ export const BackofficeUserListItemSchema = z.object({
   effectivePlan: BillingPlanSchema,
   effectiveSource: BackofficeEntitlementSourceSchema,
   subscription: BillingSubscriptionSummarySchema.nullable(),
-  usage: BackofficeUsageSnapshotSchema.nullable(),
+  usage: BackofficeUsageSchema.nullable(),
   updatedAt: z.string(),
 });
 export type BackofficeUserListItem = z.infer<
@@ -114,7 +111,7 @@ export type BackofficeSetPlanRequest = z.infer<
 export const BackofficeUserDetailResponseSchema = z.object({
   user: BackofficeUserSummarySchema,
   entitlement: BackofficeEffectiveEntitlementSchema,
-  usage: BackofficeUsageSnapshotSchema.nullable(),
+  usage: BackofficeUsageSchema.nullable(),
 });
 export type BackofficeUserDetailResponse = z.infer<
   typeof BackofficeUserDetailResponseSchema

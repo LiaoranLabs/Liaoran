@@ -146,14 +146,12 @@ export async function sendTaskReminderPushNotifications(
   const tokens = await listActiveDevicePushTokens(
     options.controlDb,
     options.userId,
-    db,
   );
 
   const task = notification.taskId
     ? await getTask(db, notification.taskId).catch(() => null)
     : null;
   const deliveries = tokens.flatMap((row) => {
-    if (row.deviceId === null || row.claimId === null) return [];
     const message = buildTaskReminderPushMessage(
       row.token,
       notification,
@@ -205,7 +203,7 @@ export async function sendTaskReminderPushNotifications(
         if (!delivery) return;
         const token = delivery.message.to;
         if (ticket.details?.error === "DeviceNotRegistered") {
-          await revokeDevicePushToken(options.controlDb, options.userId, db, {
+          await revokeDevicePushToken(options.controlDb, options.userId, {
             token,
             deviceId: delivery.deviceId,
             claimId: delivery.claimId,
@@ -238,7 +236,6 @@ export interface CheckTaskReminderPushReceiptsOptions {
 }
 
 export async function checkTaskReminderPushReceipts(
-  db: Db,
   receipts: PendingTaskReminderPushReceipt[],
   options: CheckTaskReminderPushReceiptsOptions,
 ): Promise<string[]> {
@@ -284,7 +281,6 @@ export async function checkTaskReminderPushReceipts(
           await revokeDevicePushToken(
             options.controlDb,
             options.userId,
-            db,
             pending,
           );
           return;

@@ -5,7 +5,7 @@ import {
   LOCAL_DB_SCHEMA_VERSION,
 } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
-import { ensureUserSqlInitialized } from "../src/lib/user-init";
+import { ensureSyncMetadata } from "../src/sync/metadata";
 
 function firstColumn(rows: unknown[][]): unknown[] {
   return rows.map((row) => row[0]);
@@ -92,7 +92,7 @@ describe("UserData init", () => {
     const tokenColumns = firstColumn(
       (
         await stub.query(
-          "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'device_push_tokens' ORDER BY ordinal_position",
+          "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'push_installations' ORDER BY ordinal_position",
         )
       ).rows,
     );
@@ -158,11 +158,11 @@ describe("UserData init", () => {
   it("initializes metadata idempotently without recreating a tenant's generation", async () => {
     const stub = env.UserData.get(env.UserData.newUniqueId());
     const store = userStore(stub);
-    await ensureUserSqlInitialized(store);
+    await ensureSyncMetadata(store);
     const before = await store.sql.raw(
       "SELECT key, value FROM sync_meta ORDER BY key",
     );
-    await ensureUserSqlInitialized(store);
+    await ensureSyncMetadata(store);
     expect(
       await store.sql.raw("SELECT key, value FROM sync_meta ORDER BY key"),
     ).toEqual(before);

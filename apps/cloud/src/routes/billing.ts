@@ -49,10 +49,8 @@ import {
   resolveBillingSubscriptionSummary,
 } from "../lib/billing/subscriptions";
 import {
-  CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
   getOrCreateCurrentUsagePeriod,
   refreshWorkspaceUsageSnapshot,
-  syncCurrentUsageSnapshotToControlBestEffort,
 } from "../lib/billing/usage-periods";
 import { settleUnsettledCurrentPeriodAgentTasks } from "../lib/billing/ai-usage";
 import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
@@ -155,7 +153,6 @@ billingRouter.get("/usage", (c) =>
         db,
         entitlement,
         now,
-        syncControlSnapshot: false,
       });
 
       const workspace = await getAgentByName(c.env.UserWorkspace, user.id);
@@ -168,16 +165,6 @@ billingRouter.get("/usage", (c) =>
       );
 
       const usage = await getOrCreateCurrentUsagePeriod(db, entitlement.period);
-      await syncCurrentUsageSnapshotToControlBestEffort({
-        env: c.env,
-        db,
-        entitlement,
-        workspaceBytes: info.totalBytes,
-        now,
-        minIntervalMs: CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
-        trigger: "billing_usage_route",
-      });
-
       const stripeBillingConfigured = hasStripeBillingConfig(c.env);
       const [stripeCustomerId, subscription] = await Promise.all([
         stripeBillingConfigured

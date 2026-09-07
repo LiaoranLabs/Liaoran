@@ -7,8 +7,8 @@ import { corsMiddleware } from "./lib/cors";
 import { getUserDataManager } from "./lib/user-data-manager";
 import { log } from "./lib/log";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
-import { instrumentControlDbForSqlLog } from "./lib/sql-log";
-import { getUserDbByUserDataId } from "./lib/user-db";
+import { instrumentPostgresForSqlLog } from "./lib/sql-log";
+import { getUserDb } from "./lib/user-db";
 import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
@@ -76,7 +76,7 @@ app.onError((err, c) => {
 app.use("*", corsMiddleware);
 
 app.use("*", async (c, next) => {
-  instrumentControlDbForSqlLog(c.env);
+  instrumentPostgresForSqlLog(c.env);
   return next();
 });
 
@@ -144,7 +144,7 @@ app.all("/agents/*", async (c) => {
     try {
       const auth = await resolveAuth(c.env, authHeaders);
       const userData = getUserDataManager(c.env);
-      const db = await getUserDbByUserDataId(userData, auth.user.id);
+      const db = await getUserDb(auth.user.id, userData);
       exists = !!(await agentTaskService.getAgentTask(db, agentTaskId));
     } catch (e) {
       if (e instanceof UnauthenticatedError) {

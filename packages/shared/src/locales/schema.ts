@@ -64,6 +64,7 @@ export const messageKeys = [
   "backoffice.drawer.identity",
   "backoffice.drawer.entitlement",
   "backoffice.drawer.usage",
+  "backoffice.drawer.schedules",
   "backoffice.override.plan",
   "backoffice.override.save",
   "backoffice.override.saving",

@@ -8,12 +8,7 @@ import {
   type BackofficeUserListQuery,
   type BackofficeUserListResponse,
 } from "@liaoran/shared";
-import {
-  useMutation,
-  useQueryClient,
-  useQuery,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useProtectedSession } from "@/lib/session-context";
 
@@ -62,12 +57,8 @@ export function useBackofficeUsers(query: BackofficeUserListQuery) {
 
 export interface BackofficeUserDataObjectStatus {
   ok?: boolean;
-  tables?: string[];
-  migrations?: string[] | null;
-  syncHeadSeq?: number | null;
-  rowCounts?: Record<string, number | string>;
-
   reminderAlarm?: string | null;
+  reminderError?: string;
 
   reminders?: {
     taskId: string;
@@ -128,22 +119,6 @@ export function useBackofficeUserDetail(userId: string | null | undefined) {
       return BackofficeUserDetailResponseSchema.parse(response);
     },
     enabled: session.user.admin === true && Boolean(userId),
-  });
-}
-
-function invalidateBackofficeUser(queryClient: QueryClient, userId: string) {
-  queryClient.invalidateQueries({ queryKey: userDetailQueryKey(userId) });
-  queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
-}
-
-export function useWipeBackofficeUserData() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (userId: string) =>
-      api.post<{ wiped: true }>(
-        `/backoffice/users/${encodeURIComponent(userId)}/wipe-data`,
-      ),
-    onSuccess: (_data, userId) => invalidateBackofficeUser(queryClient, userId),
   });
 }
 

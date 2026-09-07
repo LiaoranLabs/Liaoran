@@ -56,6 +56,7 @@ export const en: TranslationDictionary = {
   "backoffice.drawer.identity": "Identity",
   "backoffice.drawer.entitlement": "Entitlement",
   "backoffice.drawer.usage": "Usage",
+  "backoffice.drawer.schedules": "DO scheduled tasks",
   "backoffice.override.plan": "Test plan",
   "backoffice.override.save": "Set",
   "backoffice.override.saving": "Saving…",

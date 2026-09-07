@@ -24,9 +24,6 @@ import {
 import {
   getOrCreateCurrentUsagePeriod,
   incrementAiUsagePeriod,
-  reverseAiUsagePeriodSettlementDelta,
-  CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
-  syncCurrentUsageSnapshotToControlBestEffort,
 } from "./usage-periods";
 
 type CurrentUsagePeriod = Awaited<
@@ -54,7 +51,6 @@ export interface SettleAgentTaskUsageInput {
   db: UserDb;
   agentTaskId: string;
   now?: Date;
-  syncControlSnapshot?: boolean;
 }
 
 export interface SettleAgentTaskUsageResult {
@@ -68,7 +64,6 @@ export interface SettleUnsettledCurrentPeriodAgentTasksInput {
   db: UserDb;
   entitlement: ResolvedUserEntitlement;
   now?: Date;
-  syncControlSnapshot?: boolean;
 }
 
 export interface SettleUnsettledCurrentPeriodAgentTasksResult {
@@ -410,119 +405,107 @@ function usageNumber(value: number | null | undefined): number {
   return value ?? 0;
 }
 
+class SettlementConflictError extends Error {}
+
 export async function settleAgentTaskUsage(
   input: SettleAgentTaskUsageInput,
 ): Promise<SettleAgentTaskUsageResult> {
-  const row = await agentTaskService.getAgentTask(input.db, input.agentTaskId);
-  if (!row) {
-    return { settled: false, creditsDelta: 0 };
-  }
-
   const now = input.now ?? new Date();
   const entitlement = await resolveUserEntitlement(
     input.env.HYPERDRIVE,
     input.userId,
     now,
   );
-  const rules = readAiCreditRules(input.env);
-  const inputTokensDelta = Math.max(
-    0,
-    usageNumber(row.totalInputTokens) - row.settledInputTokens,
-  );
-  const outputTokensDelta = Math.max(
-    0,
-    usageNumber(row.totalOutputTokens) - row.settledOutputTokens,
-  );
-  const cacheReadTokensDelta = Math.max(
-    0,
-    usageNumber(row.totalCacheReadTokens) - row.settledCacheReadTokens,
-  );
-  const costDelta = Math.max(0, usageNumber(row.totalCost) - row.settledCost);
-
-  const deltaPricedCredits = priceAiUsageDelta(
-    {
-      cost: costDelta,
-      inputTokens: inputTokensDelta,
-      outputTokens: outputTokensDelta,
-      cacheReadTokens: cacheReadTokensDelta,
-    },
-    row.creditsCharged,
-    rules,
-  );
-
-  const catchUpCredits = Math.max(
-    0,
-    calculateAiCredits(row, rules) - row.creditsCharged,
-  );
-  const creditsDelta = Math.max(deltaPricedCredits, catchUpCredits);
-
-  if (
-    creditsDelta === 0 &&
-    inputTokensDelta === 0 &&
-    outputTokensDelta === 0 &&
-    cacheReadTokensDelta === 0 &&
-    costDelta === 0
-  ) {
-    return { settled: false, creditsDelta: 0 };
-  }
-
-  const usageDelta = {
-    credits: creditsDelta,
-    inputTokens: inputTokensDelta,
-    outputTokens: outputTokensDelta,
-    cacheReadTokens: cacheReadTokensDelta,
-    cost: costDelta,
-    runCount: creditsDelta > 0 ? 1 : 0,
-  };
-
-  await incrementAiUsagePeriod(input.db, entitlement.period, usageDelta);
-
-  let marked: boolean;
   try {
-    marked = await agentTaskService.markAgentTaskUsageSettled(input.db, {
-      id: row.id,
-      expectedCreditsCharged: row.creditsCharged,
-      expectedSettledInputTokens: row.settledInputTokens,
-      expectedSettledOutputTokens: row.settledOutputTokens,
-      expectedSettledCacheReadTokens: row.settledCacheReadTokens,
-      expectedSettledCost: row.settledCost,
-      creditsCharged: row.creditsCharged + creditsDelta,
-      settledInputTokens: row.settledInputTokens + inputTokensDelta,
-      settledOutputTokens: row.settledOutputTokens + outputTokensDelta,
-      settledCacheReadTokens: row.settledCacheReadTokens + cacheReadTokensDelta,
-      settledCost: row.settledCost + costDelta,
-      usageSettledAt: now.toISOString(),
+    return await input.db.sqlTransaction(async () => {
+      const row = await agentTaskService.getAgentTask(
+        input.db,
+        input.agentTaskId,
+      );
+      if (!row) {
+        return { settled: false, creditsDelta: 0 };
+      }
+
+      const rules = readAiCreditRules(input.env);
+      const inputTokensDelta = Math.max(
+        0,
+        usageNumber(row.totalInputTokens) - row.settledInputTokens,
+      );
+      const outputTokensDelta = Math.max(
+        0,
+        usageNumber(row.totalOutputTokens) - row.settledOutputTokens,
+      );
+      const cacheReadTokensDelta = Math.max(
+        0,
+        usageNumber(row.totalCacheReadTokens) - row.settledCacheReadTokens,
+      );
+      const costDelta = Math.max(0, usageNumber(row.totalCost) - row.settledCost);
+
+      const deltaPricedCredits = priceAiUsageDelta(
+        {
+          cost: costDelta,
+          inputTokens: inputTokensDelta,
+          outputTokens: outputTokensDelta,
+          cacheReadTokens: cacheReadTokensDelta,
+        },
+        row.creditsCharged,
+        rules,
+      );
+
+      const catchUpCredits = Math.max(
+        0,
+        calculateAiCredits(row, rules) - row.creditsCharged,
+      );
+      const creditsDelta = Math.max(deltaPricedCredits, catchUpCredits);
+
+      if (
+        creditsDelta === 0 &&
+        inputTokensDelta === 0 &&
+        outputTokensDelta === 0 &&
+        cacheReadTokensDelta === 0 &&
+        costDelta === 0
+      ) {
+        return { settled: false, creditsDelta: 0 };
+      }
+
+      const usageDelta = {
+        credits: creditsDelta,
+        inputTokens: inputTokensDelta,
+        outputTokens: outputTokensDelta,
+        cacheReadTokens: cacheReadTokensDelta,
+        cost: costDelta,
+        runCount: creditsDelta > 0 ? 1 : 0,
+      };
+
+      await incrementAiUsagePeriod(input.db, entitlement.period, usageDelta);
+
+      const marked = await agentTaskService.markAgentTaskUsageSettled(
+        input.db,
+        {
+          id: row.id,
+          expectedCreditsCharged: row.creditsCharged,
+          expectedSettledInputTokens: row.settledInputTokens,
+          expectedSettledOutputTokens: row.settledOutputTokens,
+          expectedSettledCacheReadTokens: row.settledCacheReadTokens,
+          expectedSettledCost: row.settledCost,
+          creditsCharged: row.creditsCharged + creditsDelta,
+          settledInputTokens: row.settledInputTokens + inputTokensDelta,
+          settledOutputTokens: row.settledOutputTokens + outputTokensDelta,
+          settledCacheReadTokens: row.settledCacheReadTokens + cacheReadTokensDelta,
+          settledCost: row.settledCost + costDelta,
+          usageSettledAt: now.toISOString(),
+        },
+      );
+      if (!marked) throw new SettlementConflictError();
+
+      return { settled: true, creditsDelta };
     });
   } catch (error) {
-    await reverseAiUsagePeriodSettlementDelta(
-      input.db,
-      entitlement.period,
-      usageDelta,
-    );
+    if (error instanceof SettlementConflictError) {
+      return { settled: false, creditsDelta: 0 };
+    }
     throw error;
   }
-
-  if (!marked) {
-    await reverseAiUsagePeriodSettlementDelta(
-      input.db,
-      entitlement.period,
-      usageDelta,
-    );
-    return { settled: false, creditsDelta: 0 };
-  }
-
-  if (input.syncControlSnapshot !== false) {
-    await syncCurrentUsageSnapshotToControlBestEffort({
-      env: input.env,
-      db: input.db,
-      entitlement,
-      now,
-      minIntervalMs: CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
-      trigger: "agent_task_settlement",
-    });
-  }
-
-  return { settled: true, creditsDelta };
 }
 
 export async function settleUnsettledCurrentPeriodAgentTasks(
@@ -558,22 +541,10 @@ export async function settleUnsettledCurrentPeriodAgentTasks(
       db: input.db,
       agentTaskId: row.id,
       now: input.now,
-      syncControlSnapshot: false,
     });
     if (!result.settled) continue;
     settled += 1;
     creditsDelta += result.creditsDelta;
-  }
-
-  if (settled > 0 && input.syncControlSnapshot !== false) {
-    await syncCurrentUsageSnapshotToControlBestEffort({
-      env: input.env,
-      db: input.db,
-      entitlement: input.entitlement,
-      now: input.now,
-      minIntervalMs: CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
-      trigger: "agent_task_batch_settlement",
-    });
   }
 
   return { attempted: rows.length, settled, creditsDelta };

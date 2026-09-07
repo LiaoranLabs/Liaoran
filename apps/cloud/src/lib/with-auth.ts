@@ -3,7 +3,7 @@ import { UnauthenticatedError, resolveAuth } from "./auth";
 import type { AuthedUser } from "./auth-server";
 import { BackofficeHttpError } from "./backoffice/admin";
 import { getUserDataManager } from "./user-data-manager";
-import { type UserDb, getUserDbByUserDataId } from "./user-db";
+import { type UserDb, getUserDb } from "./user-db";
 
 export type RouteEnv = Env;
 
@@ -42,7 +42,7 @@ export async function withAuthedUserDb<E extends RouteEnv>(
 ): Promise<Response> {
   return withResolvedAuth(c, async (auth) => {
     const userData = getUserDataManager(c.env);
-    const db = await getUserDbByUserDataId(userData, auth.user.id);
+    const db = await getUserDb(auth.user.id, userData);
     return await fn(auth.user, db);
   });
 }

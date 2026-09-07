@@ -27,7 +27,6 @@ import {
   useBackofficeMe,
   useBackofficeUsers,
   useSetBackofficeUserPlan,
-  useWipeBackofficeUserData,
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
 
@@ -149,68 +148,6 @@ export default function BackofficePage() {
   );
 }
 
-function DestructiveUserActionButton({
-  userId,
-  mutation,
-  confirmMessage,
-  idleLabel,
-  pendingLabel,
-  errorFallback,
-}: {
-  userId: string;
-  mutation: {
-    isPending: boolean;
-    mutate: (
-      userId: string,
-      options: { onError: (error: unknown) => void },
-    ) => void;
-  };
-  confirmMessage: string;
-  idleLabel: string;
-  pendingLabel: string;
-  errorFallback: string;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className="text-destructive hover:text-destructive"
-      disabled={mutation.isPending}
-      onClick={() => {
-        if (!window.confirm(confirmMessage)) return;
-        mutation.mutate(userId, {
-          onError: (error) =>
-            window.alert(
-              error instanceof Error ? error.message : errorFallback,
-            ),
-        });
-      }}
-    >
-      {mutation.isPending ? pendingLabel : idleLabel}
-    </Button>
-  );
-}
-
-export function WipeUserDataButton({
-  userId,
-  email,
-}: {
-  userId: string;
-  email: string;
-}) {
-  return (
-    <DestructiveUserActionButton
-      userId={userId}
-      mutation={useWipeBackofficeUserData()}
-      confirmMessage={`Wipe ALL data for ${email}? Every task, project, comment, and sync record is permanently deleted. On their next sign-in the account is re-provisioned like a fresh signup. This cannot be undone.`}
-      idleLabel="Wipe data"
-      pendingLabel="Wiping…"
-      errorFallback="Wipe failed"
-    />
-  );
-}
-
 function relativeToNow(iso: string): string {
   const diffMs = new Date(iso).getTime() - Date.now();
   const absMs = Math.abs(diffMs);
@@ -270,10 +207,6 @@ export function DoStatusDetail({
       </div>
     );
   }
-  const migrations = status.migrations;
-  const nonZeroRows = Object.entries(status.rowCounts ?? {}).filter(
-    ([, value]) => value !== 0,
-  );
   const queue = [
     ...(status.reminders ?? []).map((reminder) => ({
       key: `reminder:${reminder.source}:${reminder.taskId}`,
@@ -292,6 +225,9 @@ export function DoStatusDetail({
   return (
     <div className="grid gap-2 text-xs">
       <StatusSubsection title="Worker alarm (UserData DO)">
+        {status.reminderError ? (
+          <div className="text-destructive">{status.reminderError}</div>
+        ) : null}
         <AlarmTime iso={status.reminderAlarm} />
         {queue.length === 0 ? (
           <div className="text-muted-foreground">queue empty</div>
@@ -391,31 +327,6 @@ export function DoStatusDetail({
           </div>
         </StatusSubsection>
       ) : null}
-
-      <StatusSubsection title="Storage">
-        <KeyValue
-          label="Migrations"
-          value={
-            migrations == null
-              ? "none"
-              : migrations.length === 0
-                ? "empty"
-                : migrations.join(", ")
-          }
-        />
-        <KeyValue label="Tables" value={String(status.tables?.length ?? 0)} />
-        <KeyValue label="Sync head" value={String(status.syncHeadSeq ?? "-")} />
-        <KeyValue
-          label="Rows"
-          value={
-            nonZeroRows.length === 0
-              ? "all empty"
-              : nonZeroRows
-                  .map(([table, value]) => `${table}: ${value}`)
-                  .join(", ")
-          }
-        />
-      </StatusSubsection>
 
       <details className="text-xs">
         <summary className="cursor-pointer text-muted-foreground hover:text-foreground">

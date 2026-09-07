@@ -1,37 +1,24 @@
-import type { ControlDatabase } from "../lib/control-db";
 import type { PushPlatform } from "@liaoran/shared";
-import { and, desc, eq, isNull } from "drizzle-orm";
-import * as schema from "../db/user/schema";
-import { log } from "../lib/log";
-import type { UserDb as Db } from "../lib/user-db";
-import {
-  claimPushInstallation,
-  listPushInstallationOwners,
-  revokeOwnedPushInstallation,
-  type PushInstallationOwnerRow,
-} from "./push-installation-owner";
+import { PostgresStore, type PostgresBinding } from "../lib/postgres";
 
 const MAX_ACTIVE_TOKENS_PER_USER = 20;
-let lastTimestampMs = 0;
+const TOKEN_COLUMNS = `id, token, platform, device_id AS "deviceId",
+  claim_id AS "claimId", app_version AS "appVersion",
+  last_seen_at AS "lastSeenAt", revoked_at AS "revokedAt",
+  created_at AS "createdAt", updated_at AS "updatedAt"`;
 
-function isoNow(): string {
-  const now = Math.max(Date.now(), lastTimestampMs + 1);
-  lastTimestampMs = now;
-  return new Date(now).toISOString();
-}
-
-export interface DevicePushTokenRow {
+export type DevicePushTokenRow = {
   id: string;
   token: string;
   platform: PushPlatform;
-  deviceId: string | null;
-  claimId: string | null;
+  deviceId: string;
+  claimId: string;
   appVersion: string | null;
   lastSeenAt: string;
   revokedAt: string | null;
   createdAt: string;
   updatedAt: string;
-}
+};
 
 export interface RegisterDevicePushTokenParams {
   token: string;
@@ -46,212 +33,116 @@ export interface DevicePushTokenClaim {
   claimId: string;
 }
 
-export async function registerDevicePushToken(
-  controlDb: ControlDatabase,
-  userId: string,
-  db: Db,
-  params: RegisterDevicePushTokenParams,
-): Promise<DevicePushTokenRow> {
-  const owner = await claimPushInstallation(controlDb, {
-    deviceId: params.deviceId,
-    ownerUserId: userId,
-    currentToken: params.token,
-  });
-
-  const now = isoNow();
-  const [row] = await db
-    .insert(schema.devicePushTokens)
-    .values({
-      token: params.token,
-      platform: params.platform,
-      deviceId: params.deviceId,
-      claimId: owner.claimId,
-      appVersion: params.appVersion ?? null,
-      lastSeenAt: now,
-      revokedAt: null,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [
-        schema.devicePushTokens.tenantKey,
-        schema.devicePushTokens.token,
-      ],
-      set: {
-        platform: params.platform,
-        deviceId: params.deviceId,
-        claimId: owner.claimId,
-        appVersion: params.appVersion ?? null,
-        lastSeenAt: now,
-        revokedAt: null,
-        updatedAt: now,
-      },
-    })
-    .returning();
-  if (!row) throw new Error("device push token registration was not persisted");
-  await pruneInactiveDevicePushTokens(controlDb, userId, db);
-  return row as DevicePushTokenRow;
-}
-
-export interface RejectedDevicePushToken {
-  deviceId: string | null;
-  platform: PushPlatform;
-  reason: string;
-
-  token: string;
-}
-
-export interface DevicePushTokenAudit {
-  accepted: DevicePushTokenRow[];
-  rejected: RejectedDevicePushToken[];
+function serializeToken(row: DevicePushTokenRow): DevicePushTokenRow {
+  return {
+    ...row,
+    lastSeenAt: new Date(row.lastSeenAt).toISOString(),
+    revokedAt: row.revokedAt ? new Date(row.revokedAt).toISOString() : null,
+    createdAt: new Date(row.createdAt).toISOString(),
+    updatedAt: new Date(row.updatedAt).toISOString(),
+  };
 }
 
 export function redactPushToken(token: string): string {
   return `${token.slice(0, 12)}…`;
 }
 
-export async function auditDevicePushTokens(
-  controlDb: ControlDatabase,
+export async function registerDevicePushToken(
+  binding: PostgresBinding,
   userId: string,
-  db: Db,
-): Promise<DevicePushTokenAudit> {
-  const rows = await listCachedActiveDevicePushTokens(db);
-  return filterOwnedDevicePushTokens(controlDb, userId, rows);
+  params: RegisterDevicePushTokenParams,
+): Promise<DevicePushTokenRow> {
+  const store = new PostgresStore(binding);
+  return store.transaction(async () => {
+    // Serialize only conflicting installations, tokens, and per-user caps.
+    // Acquire these advisory locks in a stable order across registrations.
+    const keys = [
+      `push:device:${params.deviceId}`,
+      `push:token:${params.token}`,
+      `push:user:${userId}`,
+    ].sort();
+    for (const key of keys) {
+      await store.sql.exec(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        key,
+      );
+    }
+    await store.sql.exec(
+      `UPDATE push_installations
+       SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
+       WHERE token = $1 AND device_id <> $2 AND revoked_at IS NULL`,
+      params.token,
+      params.deviceId,
+    );
+    const [row] = await store.sql.exec<DevicePushTokenRow>(
+      `INSERT INTO push_installations
+         (id, device_id, owner_user_id, token, platform, app_version,
+          claim_id, last_seen_at, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7,
+               clock_timestamp(), clock_timestamp(), clock_timestamp())
+       ON CONFLICT (device_id) DO UPDATE SET
+         owner_user_id = excluded.owner_user_id,
+         token = excluded.token,
+         platform = excluded.platform,
+         app_version = excluded.app_version,
+         claim_id = excluded.claim_id,
+         last_seen_at = excluded.last_seen_at,
+         revoked_at = NULL,
+         updated_at = excluded.updated_at
+       RETURNING ${TOKEN_COLUMNS}`,
+      crypto.randomUUID(),
+      params.deviceId,
+      userId,
+      params.token,
+      params.platform,
+      params.appVersion ?? null,
+      crypto.randomUUID(),
+    );
+    if (!row) throw new Error("push installation was not persisted");
+    await store.sql.exec(
+      `UPDATE push_installations
+       SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
+       WHERE device_id IN (
+         SELECT device_id FROM push_installations
+         WHERE owner_user_id = $1 AND revoked_at IS NULL
+         ORDER BY last_seen_at DESC, device_id
+         OFFSET $2
+       ) AND owner_user_id = $1 AND revoked_at IS NULL`,
+      userId,
+      MAX_ACTIVE_TOKENS_PER_USER,
+    );
+    return serializeToken(row);
+  });
 }
 
 export async function listActiveDevicePushTokens(
-  controlDb: ControlDatabase,
+  binding: PostgresBinding,
   userId: string,
-  db: Db,
 ): Promise<DevicePushTokenRow[]> {
-  const audit = await auditDevicePushTokens(controlDb, userId, db);
-
-  for (const drop of audit.rejected) {
-    log.warn("mobile-push", "push token dropped by ownership filter", {
-      ...drop,
-    });
-  }
-  return audit.accepted;
-}
-
-async function listCachedActiveDevicePushTokens(
-  db: Db,
-): Promise<DevicePushTokenRow[]> {
-  const rows = await db
-    .select()
-    .from(schema.devicePushTokens)
-    .where(isNull(schema.devicePushTokens.revokedAt))
-    .orderBy(desc(schema.devicePushTokens.lastSeenAt));
-  return rows as DevicePushTokenRow[];
+  const rows = await new PostgresStore(binding).sql.exec<DevicePushTokenRow>(
+    `SELECT ${TOKEN_COLUMNS} FROM push_installations
+     WHERE owner_user_id = $1 AND revoked_at IS NULL
+     ORDER BY last_seen_at DESC, device_id`,
+    userId,
+  );
+  return rows.map(serializeToken);
 }
 
 export async function revokeDevicePushToken(
-  controlDb: ControlDatabase,
+  binding: PostgresBinding,
   userId: string,
-  db: Db,
   claim: DevicePushTokenClaim,
 ): Promise<boolean> {
-  const revoked = await revokeOwnedPushInstallation(controlDb, userId, {
-    deviceId: claim.deviceId,
-    currentToken: claim.token,
-    claimId: claim.claimId,
-  });
-  if (!revoked) return false;
-  await revokeCachedDevicePushToken(db, claim);
-  return true;
-}
-
-async function revokeCachedDevicePushToken(
-  db: Db,
-  claim: Pick<DevicePushTokenRow, "token" | "deviceId" | "claimId">,
-): Promise<void> {
-  const now = isoNow();
-  await db
-    .update(schema.devicePushTokens)
-    .set({ revokedAt: now, updatedAt: now })
-    .where(
-      and(
-        eq(schema.devicePushTokens.token, claim.token),
-        claim.deviceId === null
-          ? isNull(schema.devicePushTokens.deviceId)
-          : eq(schema.devicePushTokens.deviceId, claim.deviceId),
-        claim.claimId === null
-          ? isNull(schema.devicePushTokens.claimId)
-          : eq(schema.devicePushTokens.claimId, claim.claimId),
-      ),
-    );
-}
-
-function pushTokenRejectReason(
-  userId: string,
-  row: DevicePushTokenRow,
-  owner: PushInstallationOwnerRow | undefined,
-): string | null {
-  if (row.deviceId === null || row.claimId === null) return "unclaimed_row";
-  if (!owner) return "owner_missing";
-  if (owner.revokedAt !== null) return "owner_revoked";
-  if (owner.ownerUserId !== userId) return "owner_user_mismatch";
-  if (owner.currentToken !== row.token) return "token_superseded";
-  if (owner.claimId !== row.claimId) return "claim_superseded";
-  return null;
-}
-
-async function filterOwnedDevicePushTokens(
-  controlDb: ControlDatabase,
-  userId: string,
-  rows: readonly DevicePushTokenRow[],
-): Promise<DevicePushTokenAudit> {
-  const deviceIds = rows.flatMap((row) =>
-    row.deviceId === null ? [] : [row.deviceId],
-  );
-  const owners = await listPushInstallationOwners(controlDb, deviceIds);
-  const ownerByDeviceId = new Map(owners.map((row) => [row.deviceId, row]));
-  const accepted: DevicePushTokenRow[] = [];
-  const rejected: RejectedDevicePushToken[] = [];
-  for (const row of rows) {
-    const owner =
-      row.deviceId === null ? undefined : ownerByDeviceId.get(row.deviceId);
-    const reason = pushTokenRejectReason(userId, row, owner);
-    if (reason === null) {
-      accepted.push(row);
-    } else {
-      rejected.push({
-        deviceId: row.deviceId,
-        platform: row.platform,
-        reason,
-        token: redactPushToken(row.token),
-      });
-    }
-  }
-  return { accepted, rejected };
-}
-
-async function pruneInactiveDevicePushTokens(
-  controlDb: ControlDatabase,
-  userId: string,
-  db: Db,
-): Promise<void> {
-  const cached = await listCachedActiveDevicePushTokens(db);
-
-  const { accepted: owned } = await filterOwnedDevicePushTokens(
-    controlDb,
+  const rows = await new PostgresStore(binding).sql.exec(
+    `UPDATE push_installations
+     SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
+     WHERE owner_user_id = $1 AND device_id = $2
+       AND token = $3 AND claim_id = $4 AND revoked_at IS NULL
+     RETURNING device_id`,
     userId,
-    cached,
+    claim.deviceId,
+    claim.token,
+    claim.claimId,
   );
-  const keep = new Set(
-    owned.slice(0, MAX_ACTIVE_TOKENS_PER_USER).map((row) => row.token),
-  );
-  const stale = cached.filter((row) => !keep.has(row.token));
-  await Promise.all(
-    stale.map(async (row) => {
-      if (row.deviceId !== null && row.claimId !== null) {
-        await revokeOwnedPushInstallation(controlDb, userId, {
-          deviceId: row.deviceId,
-          currentToken: row.token,
-          claimId: row.claimId,
-        });
-      }
-
-      await revokeCachedDevicePushToken(db, row);
-    }),
-  );
+  return rows.length > 0;
 }

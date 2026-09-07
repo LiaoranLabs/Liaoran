@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { drizzle as proxyDrizzle } from "drizzle-orm/pg-proxy";
 import { createPgBatchExecutor, type PgBatchItem } from "./pg-batch";
 import type { SyncEntityName } from "@liaoran/shared";
@@ -31,6 +32,7 @@ type EntitySyncResults<Entries extends EntitySyncStatements> = {
 
 interface UserDbExecutor {
   query(sql: string, params: unknown[]): Promise<{ rows: unknown[][] }>;
+  transaction<T>(run: () => Promise<T>): Promise<T>;
   entityBatch(
     operations: readonly EntitySqlOperation[],
   ): Promise<{ results: Array<{ rows: unknown[][] }> }>;
@@ -46,6 +48,7 @@ type EntitySyncTransactionRunner = <Entries extends EntitySyncStatements>(
 ) => Promise<EntitySyncResults<Entries>>;
 
 export type UserDb = BaseUserDb & {
+  sqlTransaction<T>(run: () => Promise<T>): Promise<T>;
   [ENTITY_SYNC_TRANSACTION]: EntitySyncTransactionRunner;
   [AGENT_SYNC_CURSOR]: (
     op: AgentSyncCursorOp,
@@ -53,6 +56,12 @@ export type UserDb = BaseUserDb & {
 };
 
 export function createUserDbProxy(executor: UserDbExecutor): UserDb {
+  const sqlTransactions = new AsyncLocalStorage<boolean>();
+  const assertOutsideSqlTransaction = () => {
+    if (sqlTransactions.getStore()) {
+      throw new Error("Sync operations must use an entity sync transaction");
+    }
+  };
   const executorBatch = createPgBatchExecutor(({ sql, params }) =>
     executor.query(sql, params),
   );
@@ -60,10 +69,13 @@ export function createUserDbProxy(executor: UserDbExecutor): UserDb {
     (sql, params) => executorBatch.query({ sql, params }),
     { schema: userSchema },
   ) as UserDb;
+  db.sqlTransaction = (run) =>
+    executor.transaction(() => sqlTransactions.run(true, run));
   Object.defineProperty(db, ENTITY_SYNC_TRANSACTION, {
     enumerable: false,
-    value: async <Entries extends EntitySyncStatements>(entries: Entries) =>
-      executorBatch.batch(
+    value: async <Entries extends EntitySyncStatements>(entries: Entries) => {
+      assertOutsideSqlTransaction();
+      return executorBatch.batch(
         entries.map((entry) => entry.statement),
         async (batch) =>
           (
@@ -87,11 +99,15 @@ export function createUserDbProxy(executor: UserDbExecutor): UserDb {
               })),
             )
           ).results,
-      ),
+      );
+    },
   });
   Object.defineProperty(db, AGENT_SYNC_CURSOR, {
     enumerable: false,
-    value: executor.agentSyncCursor.bind(executor),
+    value: (op: AgentSyncCursorOp) => {
+      assertOutsideSqlTransaction();
+      return executor.agentSyncCursor(op);
+    },
   });
   return db;
 }
@@ -118,24 +134,14 @@ export async function runEntityWrite<Q extends PgBatchItem>(
   return result;
 }
 
-function createUserDbForUserDataId(
+export async function getUserDb(
+  userId: string,
   userData: UserDataManager,
-  userDataId: string,
-): UserDb {
-  return createUserDbProxy({
-    query: (sql, params) => userData.query(userDataId, sql, params),
-    entityBatch: (operations) => userData.entityBatch(userDataId, operations),
-    agentSyncCursor: (op) => userData.agentSyncCursor(userDataId, op),
-  });
-}
-
-export async function getUserDbByUserDataId(
-  userData: UserDataManager,
-  userDataId: string,
 ): Promise<UserDb> {
-  return createUserDbForUserDataId(userData, userDataId);
-}
-
-export async function getUserDb(userId: string, userData: UserDataManager) {
-  return getUserDbByUserDataId(userData, userId);
+  return createUserDbProxy({
+    query: (sql, params) => userData.query(userId, sql, params),
+    transaction: (run) => userData.transaction(userId, run),
+    entityBatch: (operations) => userData.entityBatch(userId, operations),
+    agentSyncCursor: (op) => userData.agentSyncCursor(userId, op),
+  });
 }

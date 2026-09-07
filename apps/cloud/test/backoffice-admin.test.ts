@@ -318,6 +318,7 @@ describe("backoffice user list", () => {
     await db.insert(control.user).values(
       userIds.map((userId, index) => ({
         id: userId,
+        doId: env.UserData.idFromName(userId).toString(),
         email: `${prefix}+${index}@test.local`,
         emailVerified: false,
         name: `Batch User ${index}`,
@@ -353,25 +354,31 @@ describe("backoffice user list", () => {
       createdAt: now,
       updatedAt: now,
     });
-    await db.insert(control.userUsageSnapshots).values(
-      userIds.map((userId, index) => ({
-        userId,
-        periodStart,
-        periodEnd,
-        plan: index === 0 ? "pro" : "free",
-        aiCreditsUsed: index + 1,
-        aiInputTokens: 0,
-        aiOutputTokens: 0,
-        aiCacheReadTokens: 0,
-        aiCost: 0,
-        aiRunCount: index,
-        workspaceBytesSnapshot: 100 + index,
-        workspaceSnapshotAt: now,
-        syncedAt: new Date(`2026-06-26T00:0${index}:00Z`),
-        createdAt: now,
-        updatedAt: now,
-      })),
-    );
+    for (const [index, userId] of userIds.entries()) {
+      const store = new PostgresStore(
+        env.HYPERDRIVE,
+        env.UserData.idFromName(userId).toString(),
+      );
+      await store.sql.exec(
+        "INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used, ai_run_count, workspace_bytes_snapshot, workspace_snapshot_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
+        crypto.randomUUID(),
+        periodStart.toISOString(),
+        periodEnd.toISOString(),
+        index + 1,
+        index,
+        100 + index,
+        now.toISOString(),
+      );
+      // A late settlement in an older period must not hide the latest period.
+      await store.sql.exec(
+        "INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used, updated_at) VALUES ($1, $2, $3, $4, $5)",
+        crypto.randomUUID(),
+        "2026-05-01T00:00:00.000Z",
+        periodStart.toISOString(),
+        99,
+        "2026-06-27T00:00:00.000Z",
+      );
+    }
 
     const counted = countingPostgres(env.HYPERDRIVE);
     const response = await listBackofficeUsers({
@@ -385,6 +392,17 @@ describe("backoffice user list", () => {
     });
 
     expect(response.items).toHaveLength(3);
+    for (const [index, userId] of userIds.entries()) {
+      const usage = response.items.find(
+        (item) => item.user.id === userId,
+      )?.usage;
+      expect(usage).toMatchObject({
+        periodStart: periodStart.toISOString(),
+        aiCreditsUsed: index + 1,
+        workspaceBytesSnapshot: 100 + index,
+        updatedAt: now.toISOString(),
+      });
+    }
     expect(response.items.map((item) => item.user.id).sort()).toEqual(
       [...userIds].sort(),
     );
@@ -395,9 +413,19 @@ describe("backoffice user list", () => {
     ).toHaveLength(1);
     expect(
       counted.queries.filter((query) =>
-        query.includes('"user_usage_snapshots"'),
+        query.includes("JOIN usage_periods"),
       ),
     ).toHaveLength(1);
+
+    for (const item of response.items) {
+      const detail = await getBackofficeUserDetail({
+        controlDb: env.HYPERDRIVE,
+        env: BILLING_ENV,
+        userId: item.user.id,
+        now,
+      });
+      expect(detail.usage).toEqual(item.usage);
+    }
   });
 
   it("uses updated timestamp as the last access ordering field", async () => {

@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { expect, test } from "vitest";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, getUserDbByUserDataId } from "../src/lib/user-db";
+import { getUserDb } from "../src/lib/user-db";
 import * as schema from "../src/db/user/schema";
 import { controlStore } from "./postgres-helpers";
 
@@ -107,7 +107,7 @@ test("user provisioning applies billing usage schema", async () => {
   expect(taskRows[0]?.usageSettledAt).toBeNull();
 });
 
-test("user DB can be opened directly from a trusted database id", async () => {
+test("tenant queries use the authenticated user id", async () => {
   const userId = crypto.randomUUID();
   const userData = getUserDataManager(env);
   await provisionUser(env.HYPERDRIVE, userData, {
@@ -116,7 +116,7 @@ test("user DB can be opened directly from a trusted database id", async () => {
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const db = await getUserDbByUserDataId(userData, userId);
+  const db = await getUserDb(userId, userData);
   const agentTaskId = crypto.randomUUID();
   await db.insert(schema.agentTasks).values({
     id: agentTaskId,

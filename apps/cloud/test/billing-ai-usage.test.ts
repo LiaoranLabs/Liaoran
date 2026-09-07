@@ -1,4 +1,4 @@
-import { controlStore } from "./postgres-helpers";
+import { getBackofficeUserDetail } from "../src/lib/backoffice/service";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("ai", async (importOriginal) => {
@@ -150,47 +150,14 @@ async function readOnlyUsagePeriod(db: UserDb) {
   return rows[0]!;
 }
 
-async function readControlUsageSnapshot(userId: string) {
-  const row = (
-    await controlStore().sql.exec<{
-      user_id: string;
-      period_start: string;
-      period_end: string;
-      plan: string;
-      ai_credits_used: number;
-      ai_input_tokens: number;
-      ai_output_tokens: number;
-      ai_cache_read_tokens: number;
-      ai_cost: number;
-      ai_run_count: number;
-      workspace_bytes_snapshot: number;
-    }>(
-      `
-      SELECT
-        user_id,
-        period_start,
-        period_end,
-        plan,
-        ai_credits_used,
-        ai_input_tokens,
-        ai_output_tokens,
-        ai_cache_read_tokens,
-        ai_cost,
-        ai_run_count,
-        workspace_bytes_snapshot
-      FROM user_usage_snapshots
-      WHERE user_id = $1
-      `,
-      userId,
-    )
-  )[0];
-  return (
-    row && {
-      ...row,
-      period_start: new Date(row.period_start).getTime(),
-      period_end: new Date(row.period_end).getTime(),
-    }
-  );
+async function readBackofficeUsage(userId: string) {
+  const detail = await getBackofficeUserDetail({
+    controlDb: env.HYPERDRIVE,
+    env,
+    userId,
+    now: NOW,
+  });
+  return detail.usage;
 }
 
 afterEach(() => {
@@ -831,29 +798,27 @@ describe("billing AI usage", () => {
     expect(usage.aiCost).toBeCloseTo(0.05);
   });
 
-  it("mirrors settled agent usage to the control usage snapshot", async () => {
+  it("reads settled agent usage directly in backoffice", async () => {
     const { userId, db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db);
 
     await settleAgentTaskUsage({ env, userId, db, agentTaskId, now: NOW });
 
-    const snapshot = await readControlUsageSnapshot(userId);
+    const snapshot = await readBackofficeUsage(userId);
     expect(snapshot).toMatchObject({
-      user_id: userId,
-      period_start: PERIOD_START.getTime(),
-      period_end: PERIOD_END.getTime(),
-      plan: "free",
-      ai_credits_used: 0.0023,
-      ai_input_tokens: 1_200,
-      ai_output_tokens: 300,
-      ai_cache_read_tokens: 20,
-      ai_run_count: 1,
-      workspace_bytes_snapshot: 0,
+      periodStart: PERIOD_START.toISOString(),
+      periodEnd: PERIOD_END.toISOString(),
+      aiCreditsUsed: 0.0023,
+      aiInputTokens: 1_200,
+      aiOutputTokens: 300,
+      aiCacheReadTokens: 20,
+      aiRunCount: 1,
+      workspaceBytesSnapshot: 0,
     });
-    expect(snapshot?.ai_cost).toBeCloseTo(0.0023);
+    expect(snapshot?.aiCost).toBeCloseTo(0.0023);
   });
 
-  it("throttles repeated agent usage control snapshots", async () => {
+  it("shows repeated settlements immediately without snapshot throttling", async () => {
     const { userId, db } = await createBillingFixture();
     const firstTaskId = await createAgentTask(db);
     await settleAgentTaskUsage({
@@ -873,11 +838,11 @@ describe("billing AI usage", () => {
       now: LATER,
     });
 
-    const throttledSnapshot = await readControlUsageSnapshot(userId);
-    expect(throttledSnapshot).toMatchObject({
-      ai_credits_used: 0.0023,
-      ai_input_tokens: 1_200,
-      ai_run_count: 1,
+    const latestUsage = await readBackofficeUsage(userId);
+    expect(latestUsage).toMatchObject({
+      aiCreditsUsed: 0.0046,
+      aiInputTokens: 2_400,
+      aiRunCount: 2,
     });
     const liveUsage = await readOnlyUsagePeriod(db);
     expect(liveUsage).toMatchObject({
@@ -886,21 +851,21 @@ describe("billing AI usage", () => {
       aiRunCount: 2,
     });
 
-    const afterThrottle = new Date(NOW.getTime() + 11 * 60 * 1000);
+    const nextSettlementAt = new Date(NOW.getTime() + 11 * 60 * 1000);
     const thirdTaskId = await createAgentTask(db);
     await settleAgentTaskUsage({
       env,
       userId,
       db,
       agentTaskId: thirdTaskId,
-      now: afterThrottle,
+      now: nextSettlementAt,
     });
 
-    const refreshedSnapshot = await readControlUsageSnapshot(userId);
-    expect(refreshedSnapshot).toMatchObject({
-      ai_credits_used: 0.0069,
-      ai_input_tokens: 3_600,
-      ai_run_count: 3,
+    const updatedUsage = await readBackofficeUsage(userId);
+    expect(updatedUsage).toMatchObject({
+      aiCreditsUsed: 0.0069,
+      aiInputTokens: 3_600,
+      aiRunCount: 3,
     });
   });
 
@@ -1011,15 +976,7 @@ describe("billing AI usage", () => {
 
     expect(result).toEqual({ settled: false, creditsDelta: 0 });
     const usageRows = await db.select().from(userSchema.usagePeriods);
-    expect(usageRows).toHaveLength(1);
-    expect(usageRows[0]).toMatchObject({
-      aiCreditsUsed: 0,
-      aiInputTokens: 0,
-      aiOutputTokens: 0,
-      aiCacheReadTokens: 0,
-      aiRunCount: 0,
-    });
-    expect(usageRows[0]?.aiCost).toBe(0);
+    expect(usageRows).toHaveLength(0);
 
     const task = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(task).toMatchObject({
@@ -1034,108 +991,49 @@ describe("billing AI usage", () => {
     expect(task?.settledCost).toBe(0);
   });
 
-  it("compensates stale summary deltas when agent-chat settlement CAS loses a race", async () => {
+  it("settles concurrent attempts only once across PostgreSQL connections", async () => {
     const { userId, db } = await createBillingFixture();
-    const agentTaskId = await createAgentTask(db, {
-      kind: "chat",
-      status: "discussion",
-      completedAt: null,
-      totalInputTokens: 600,
-      totalOutputTokens: 200,
-      totalCacheReadTokens: 0,
-      totalCost: 0.001,
+    const agentTaskId = await createAgentTask(db);
+    const otherDb = await getUserDb(userId, getUserDataManager(env));
+    const results = await Promise.all(
+      [db, otherDb].map((connection) =>
+        settleAgentTaskUsage({
+          env,
+          userId,
+          db: connection,
+          agentTaskId,
+          now: NOW,
+        }),
+      ),
+    );
+    expect(results.filter((result) => result.settled)).toHaveLength(1);
+    expect(await readOnlyUsagePeriod(db)).toMatchObject({
+      aiCreditsUsed: 0.0023,
+      aiInputTokens: 1200,
+      aiRunCount: 1,
     });
+  });
 
+  it("rolls back the summary and cursor together when settlement fails", async () => {
+    const { userId, db } = await createBillingFixture();
+    const agentTaskId = await createAgentTask(db);
+    const mark = agentTaskService.markAgentTaskUsageSettled;
     vi.spyOn(
       agentTaskService,
       "markAgentTaskUsageSettled",
-    ).mockImplementationOnce(async (markDb, params) => {
-      expect(params).toMatchObject({
-        id: agentTaskId,
-        expectedCreditsCharged: 0,
-        expectedSettledInputTokens: 0,
-        expectedSettledOutputTokens: 0,
-        expectedSettledCacheReadTokens: 0,
-        expectedSettledCost: 0,
-        creditsCharged: 0.001,
-        settledInputTokens: 600,
-        settledOutputTokens: 200,
-        settledCacheReadTokens: 0,
-      });
-      expect(params.settledCost).toBeCloseTo(0.001);
-
-      const [staleUsage] = await markDb.select().from(userSchema.usagePeriods);
-      expect(staleUsage).toMatchObject({
-        aiCreditsUsed: 0.001,
-        aiInputTokens: 600,
-        aiOutputTokens: 200,
-        aiCacheReadTokens: 0,
-        aiRunCount: 1,
-      });
-      expect(staleUsage?.aiCost).toBeCloseTo(0.001);
-
-      await usagePeriodService.incrementAiUsagePeriod(
-        markDb,
-        { start: PERIOD_START, end: PERIOD_END },
-        {
-          credits: 0.0042,
-          inputTokens: 2_400,
-          outputTokens: 900,
-          cacheReadTokens: 100,
-          cost: 0.0042,
-          runCount: 1,
-        },
-      );
-      await markDb
-        .update(userSchema.agentTasks)
-        .set({
-          totalInputTokens: 2_400,
-          totalOutputTokens: 900,
-          totalCacheReadTokens: 100,
-          totalCost: 0.0042,
-          creditsCharged: 0.0042,
-          settledInputTokens: 2_400,
-          settledOutputTokens: 900,
-          settledCacheReadTokens: 100,
-          settledCost: 0.0042,
-          usageSettledAt: LATER.toISOString(),
-        })
-        .where(eq(userSchema.agentTasks.id, agentTaskId));
-
-      return false;
+    ).mockImplementationOnce(async (...args) => {
+      await mark(...args);
+      throw new Error("settlement interrupted");
     });
-
-    const result = await settleAgentTaskUsage({
-      env,
-      userId,
-      db,
-      agentTaskId,
-      now: NOW,
+    await expect(
+      settleAgentTaskUsage({ env, userId, db, agentTaskId, now: NOW }),
+    ).rejects.toThrow("settlement interrupted");
+    expect(await db.select().from(userSchema.usagePeriods)).toHaveLength(0);
+    expect(await agentTaskService.getAgentTask(db, agentTaskId)).toMatchObject({
+      creditsCharged: 0,
+      settledInputTokens: 0,
+      usageSettledAt: null,
     });
-
-    expect(result).toEqual({ settled: false, creditsDelta: 0 });
-
-    const usage = await readOnlyUsagePeriod(db);
-    expect(usage).toMatchObject({
-      aiCreditsUsed: 0.0042,
-      aiInputTokens: 2_400,
-      aiOutputTokens: 900,
-      aiCacheReadTokens: 100,
-      aiRunCount: 1,
-    });
-    expect(usage.aiCost).toBeCloseTo(0.0042);
-
-    const task = await agentTaskService.getAgentTask(db, agentTaskId);
-    expect(task).toMatchObject({
-      kind: "chat",
-      status: "discussion",
-      creditsCharged: 0.0042,
-      settledInputTokens: 2_400,
-      settledOutputTokens: 900,
-      settledCacheReadTokens: 100,
-      usageSettledAt: LATER.toISOString(),
-    });
-    expect(task?.settledCost).toBeCloseTo(0.0042);
   });
 
   it("leaves settlement cursors untouched when usage summary increment fails", async () => {

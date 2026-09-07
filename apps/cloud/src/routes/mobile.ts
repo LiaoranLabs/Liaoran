@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { RegisterPushTokenInput, RevokePushTokenInput } from "@liaoran/shared";
 import { Hono } from "hono";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import { type RouteEnv, withAuthedUser } from "../lib/with-auth";
 import {
   registerDevicePushToken,
   revokeDevicePushToken,
@@ -13,17 +13,13 @@ mobileRouter.post(
   "/push-tokens",
   zValidator("json", RegisterPushTokenInput),
   (c) =>
-    withAuthedUserDb(c, async (user, db) => {
+    withAuthedUser(c, async (user) => {
       const input = c.req.valid("json");
       const row = await registerDevicePushToken(
         c.env.HYPERDRIVE,
         user.id,
-        db,
         input,
       );
-      if (row.deviceId === null || row.claimId === null) {
-        throw new Error("push registration claim was not persisted");
-      }
       return c.json({
         ok: true,
         id: row.id,
@@ -37,9 +33,9 @@ mobileRouter.delete(
   "/push-tokens/:token",
   zValidator("json", RevokePushTokenInput),
   (c) =>
-    withAuthedUserDb(c, async (user, db) => {
+    withAuthedUser(c, async (user) => {
       const input = c.req.valid("json");
-      await revokeDevicePushToken(c.env.HYPERDRIVE, user.id, db, {
+      await revokeDevicePushToken(c.env.HYPERDRIVE, user.id, {
         token: decodeURIComponent(c.req.param("token")),
         deviceId: input.deviceId,
         claimId: input.claimId,

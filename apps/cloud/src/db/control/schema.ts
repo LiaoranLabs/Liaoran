@@ -1,10 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   index,
-  integer,
   primaryKey,
-  doublePrecision as real,
-  bigint,
   timestamp,
   boolean,
   pgTable,
@@ -34,14 +31,21 @@ export const user = pgTable(
   (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
 );
 
-export const pushInstallationOwners = pgTable(
-  "push_installation_owners",
+export const pushInstallations = pgTable(
+  "push_installations",
   {
+    id: text("id").notNull().unique(),
     deviceId: text("device_id").primaryKey(),
     ownerUserId: text("owner_user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    currentToken: text("current_token").notNull(),
+    token: text("token").notNull(),
+    platform: text("platform").notNull(),
+    appVersion: text("app_version"),
+    lastSeenAt: timestamp("last_seen_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
     claimId: text("claim_id").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", {
@@ -54,9 +58,9 @@ export const pushInstallationOwners = pgTable(
     }).notNull(),
   },
   (t) => [
-    index("push_installation_owners_user_idx").on(t.ownerUserId),
-    uniqueIndex("push_installation_owners_active_token_idx")
-      .on(t.currentToken)
+    index("push_installations_user_idx").on(t.ownerUserId),
+    uniqueIndex("push_installations_active_token_idx")
+      .on(t.token)
       .where(sql`${t.revokedAt} IS NULL`),
   ],
 );
@@ -218,63 +222,5 @@ export const billingProviderEvents = pgTable(
     primaryKey({
       columns: [t.provider, t.eventId],
     }),
-  ],
-);
-
-export const userUsageSnapshots = pgTable(
-  "user_usage_snapshots",
-  {
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    periodStart: timestamp("period_start", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-    periodEnd: timestamp("period_end", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-    plan: text("plan").notNull(),
-    aiCreditsUsed: real("ai_credits_used").notNull().default(0),
-    aiInputTokens: bigint("ai_input_tokens", { mode: "number" })
-      .notNull()
-      .default(0),
-    aiOutputTokens: bigint("ai_output_tokens", { mode: "number" })
-      .notNull()
-      .default(0),
-    aiCacheReadTokens: bigint("ai_cache_read_tokens", { mode: "number" })
-      .notNull()
-      .default(0),
-    aiCost: real("ai_cost").notNull().default(0),
-    aiRunCount: integer("ai_run_count").notNull().default(0),
-    workspaceBytesSnapshot: bigint("workspace_bytes_snapshot", {
-      mode: "number",
-    })
-      .notNull()
-      .default(0),
-    workspaceSnapshotAt: timestamp("workspace_snapshot_at", {
-      withTimezone: true,
-      mode: "date",
-    }),
-    syncedAt: timestamp("synced_at", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-    createdAt: timestamp("created_at", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-    updatedAt: timestamp("updated_at", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-  },
-  (t) => [
-    primaryKey({
-      columns: [t.userId, t.periodStart, t.periodEnd],
-    }),
-    index("user_usage_snapshots_period_idx").on(t.periodStart, t.periodEnd),
-    index("user_usage_snapshots_plan_idx").on(t.plan),
   ],
 );

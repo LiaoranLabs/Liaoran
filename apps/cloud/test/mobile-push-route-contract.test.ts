@@ -19,7 +19,8 @@ describe("mobile push routes", () => {
   it("uses the authenticated push-token registration contract", () => {
     expect(mobileSource).toContain("RegisterPushTokenInput");
     expect(mobileSource).toContain("RevokePushTokenInput");
-    expect(mobileSource).toContain("withAuthedUserDb");
+    expect(mobileSource).toContain("withAuthedUser");
+    expect(mobileSource).not.toContain("withAuthedUserDb");
     expect(mobileSource).toContain("registerDevicePushToken");
     expect(mobileSource).toContain("revokeDevicePushToken");
     expect(mobileSource).toContain("c.env.HYPERDRIVE");

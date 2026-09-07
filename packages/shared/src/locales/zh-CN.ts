@@ -55,6 +55,7 @@ export const zhCN: TranslationDictionary = {
   "backoffice.drawer.identity": "身份",
   "backoffice.drawer.entitlement": "权益",
   "backoffice.drawer.usage": "用量",
+  "backoffice.drawer.schedules": "DO 定时任务",
   "backoffice.override.plan": "测试套餐",
   "backoffice.override.save": "设置",
   "backoffice.override.saving": "保存中…",

@@ -1,4 +1,4 @@
-import { controlStore } from "./postgres-helpers";
+import { getBackofficeUserDetail } from "../src/lib/backoffice/service";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "../src/lib/control-db";
@@ -102,57 +102,13 @@ function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
   return namespace as unknown as Env["UserWorkspace"];
 }
 
-async function readControlUsageSnapshot(userId: string) {
-  const row = (
-    await controlStore().sql.exec<{
-      user_id: string;
-      period_start: string;
-      period_end: string;
-      plan: string;
-      ai_credits_used: number;
-      ai_input_tokens: number;
-      ai_output_tokens: number;
-      ai_cache_read_tokens: number;
-      ai_cost: number;
-      ai_run_count: number;
-      workspace_bytes_snapshot: number;
-    }>(
-      `
-      SELECT
-        user_id,
-        period_start,
-        period_end,
-        plan,
-        ai_credits_used,
-        ai_input_tokens,
-        ai_output_tokens,
-        ai_cache_read_tokens,
-        ai_cost,
-        ai_run_count,
-        workspace_bytes_snapshot
-      FROM user_usage_snapshots
-      WHERE user_id = $1
-      `,
-      userId,
-    )
-  )[0];
-  return (
-    row && {
-      ...row,
-      period_start: new Date(row.period_start).getTime(),
-      period_end: new Date(row.period_end).getTime(),
-    }
-  );
-}
-
-async function countControlUsageSnapshots(userId: string) {
-  const row = (
-    await controlStore().sql.exec<{ count: number }>(
-      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = $1",
-      userId,
-    )
-  )[0];
-  return row?.count ?? 0;
+async function readBackofficeUsage(userId: string) {
+  const detail = await getBackofficeUserDetail({
+    controlDb: env.HYPERDRIVE,
+    env,
+    userId,
+  });
+  return detail.usage;
 }
 
 function missingEntitlementsControlDb() {
@@ -582,7 +538,7 @@ describe("billing usage periods", () => {
     });
   });
 
-  it("syncs the current usage snapshot to control DB idempotently", async () => {
+  it("reads the same settled usage in billing and backoffice idempotently", async () => {
     const fixture = await createUsageRouteFixture();
     await fixture.db.insert(userSchema.agentTasks).values({
       id: crypto.randomUUID(),
@@ -604,30 +560,30 @@ describe("billing usage periods", () => {
     expect(response.status).toBe(200);
     const body = BillingUsageResponseSchema.parse(await response.json());
 
-    const snapshot = await readControlUsageSnapshot(fixture.userId);
+    const snapshot = await readBackofficeUsage(fixture.userId);
     expect(snapshot).toMatchObject({
-      user_id: fixture.userId,
-      period_start: new Date(body.entitlement.currentPeriodStart).getTime(),
-      period_end: new Date(body.entitlement.currentPeriodEnd).getTime(),
-      plan: "free",
-      ai_credits_used: 0.00152,
-      ai_input_tokens: 1_200,
-      ai_output_tokens: 300,
-      ai_cache_read_tokens: 20,
-      ai_run_count: 1,
-      workspace_bytes_snapshot: 2_048,
+      periodStart: new Date(body.entitlement.currentPeriodStart).toISOString(),
+      periodEnd: new Date(body.entitlement.currentPeriodEnd).toISOString(),
+      aiCreditsUsed: 0.00152,
+      aiInputTokens: 1_200,
+      aiOutputTokens: 300,
+      aiCacheReadTokens: 20,
+      aiRunCount: 1,
+      workspaceBytesSnapshot: 2_048,
     });
-    expect(snapshot?.ai_cost).toBeCloseTo(0);
+    expect(snapshot?.aiCost).toBeCloseTo(0);
 
     const secondResponse = await getBillingUsage(fixture.token, {
       ...env,
       UserWorkspace: fakeUserWorkspaceNamespace(2_048),
     });
     expect(secondResponse.status).toBe(200);
-    expect(await countControlUsageSnapshots(fixture.userId)).toBe(1);
+    expect(
+      await fixture.db.select().from(userSchema.usagePeriods),
+    ).toHaveLength(1);
   });
 
-  it("does not force control snapshot refreshes from the billing usage page", async () => {
+  it("shows usage changes in backoffice without a synchronization delay", async () => {
     const fixture = await createUsageRouteFixture();
     await fixture.db.insert(userSchema.agentTasks).values({
       id: crypto.randomUUID(),
@@ -647,12 +603,12 @@ describe("billing usage periods", () => {
       UserWorkspace: fakeUserWorkspaceNamespace(2_048),
     });
     expect(firstResponse.status).toBe(200);
-    let snapshot = await readControlUsageSnapshot(fixture.userId);
+    let snapshot = await readBackofficeUsage(fixture.userId);
     expect(snapshot).toMatchObject({
-      ai_credits_used: 0.00152,
-      ai_input_tokens: 1_200,
-      ai_run_count: 1,
-      workspace_bytes_snapshot: 2_048,
+      aiCreditsUsed: 0.00152,
+      aiInputTokens: 1_200,
+      aiRunCount: 1,
+      workspaceBytesSnapshot: 2_048,
     });
 
     await fixture.db.insert(userSchema.agentTasks).values({
@@ -681,17 +637,19 @@ describe("billing usage periods", () => {
       workspaceBytes: 4_096,
     });
 
-    snapshot = await readControlUsageSnapshot(fixture.userId);
+    snapshot = await readBackofficeUsage(fixture.userId);
     expect(snapshot).toMatchObject({
-      ai_credits_used: 0.00152,
-      ai_input_tokens: 1_200,
-      ai_run_count: 1,
-      workspace_bytes_snapshot: 2_048,
+      aiCreditsUsed: 0.00304,
+      aiInputTokens: 2_400,
+      aiRunCount: 2,
+      workspaceBytesSnapshot: 4_096,
     });
-    expect(await countControlUsageSnapshots(fixture.userId)).toBe(1);
+    expect(
+      await fixture.db.select().from(userSchema.usagePeriods),
+    ).toHaveLength(1);
   });
 
-  it("mirrors workspace usage refreshes to the control usage snapshot", async () => {
+  it("reads workspace usage updates directly in backoffice", async () => {
     const fixture = await createUsageRouteFixture();
 
     await refreshWorkspaceUsageSnapshotForUser({
@@ -701,18 +659,16 @@ describe("billing usage periods", () => {
       now: new Date("2026-06-06T12:00:00.000Z"),
     });
 
-    const snapshot = await readControlUsageSnapshot(fixture.userId);
+    const snapshot = await readBackofficeUsage(fixture.userId);
     expect(snapshot).toMatchObject({
-      user_id: fixture.userId,
-      plan: "free",
-      ai_credits_used: 0,
-      ai_input_tokens: 0,
-      ai_output_tokens: 0,
-      ai_cache_read_tokens: 0,
-      ai_run_count: 0,
-      workspace_bytes_snapshot: 4_096,
+      aiCreditsUsed: 0,
+      aiInputTokens: 0,
+      aiOutputTokens: 0,
+      aiCacheReadTokens: 0,
+      aiRunCount: 0,
+      workspaceBytesSnapshot: 4_096,
     });
-    expect(snapshot?.ai_cost).toBeCloseTo(0);
+    expect(snapshot?.aiCost).toBeCloseTo(0);
   });
 
   it("settles current usage from an older open agent chat", async () => {

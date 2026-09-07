@@ -84,6 +84,33 @@ a transaction-local tenant setting; tenant writes and sync publication commit
 together. No tenant setting or socket is shared between invocations.
 Control tables remain global for authentication, billing, and authorized backoffice use.
 
+The `control-db` and `user-db` modules describe access scopes, not separate
+databases. Both use the same Hyperdrive binding. Ordinary tenant SQL runs directly
+against PostgreSQL without a UserData RPC. Synchronized entity writes still go
+through UserData so change publication, WebSocket notifications, and reminders
+remain coordinated. Plain SQL cannot write synchronized entities.
+
+`UserDb.sqlTransaction()` groups non-sync SQL on one tenant-scoped connection;
+do not call DO/sync operations inside it. AI usage summaries and settlement cursors
+commit or roll back together, with no reverse-delta compensation. Tenant
+`sync_meta` initialization is in `src/sync/metadata.ts`; it initializes the sync
+protocol, not a database schema or a per-user database.
+
+Push registration has one authoritative `push_installations` table. There is no
+per-tenant token cache or separate ownership mirror. Claim, transfer, and pruning
+commit in one transaction. The claim ID still protects new registrations from
+stale logout requests and delayed Expo receipts. Reads always filter by the
+authenticated owner. SQL logs identify one `postgres` database and distinguish
+global/tenant access using `scope` and `tenantKey`; bind values are not logged.
+
+Backoffice reads the latest recorded billing period directly from `usage_periods`,
+in one batch per page of users, using the same `liaoran_app` role. Only the
+admin-authorized query sets `app.backoffice_usage_read` within a read-only
+transaction. Its SELECT policy applies only to usage, not to other tenant tables;
+the flag expires with the transaction. No duplicate `user_usage_snapshots` table
+or throttled copy is needed. Workspace size sampling still updates `usage_periods`;
+reminder and Agent scheduling are unchanged.
+
 **Disable Hyperdrive query caching** for this binding. Sessions, share revocations,
 entitlements and sync cursors need current reads; writes do not invalidate cached reads.
 Tenant isolation also depends on transaction-local RLS settings, which must not
@@ -101,6 +128,26 @@ its business SQL runs against PostgreSQL. Agent/UserWorkspace-managed DO storage
 R2 files, and client offline SQLite are unchanged. Removing local Wrangler state
 does not reset PostgreSQL. Use a separate fresh development database when a reset
 is needed; do not wipe Agent/UserWorkspace state just to initialize business tables.
+
+### Existing PostgreSQL databases: direct backoffice usage reads
+
+The fresh initializer includes the usage SELECT policy. An existing database
+needs the policy before deploying direct reads; no extra database role is needed.
+As a database administrator, apply:
+
+```sql
+CREATE POLICY backoffice_usage_read ON public.usage_periods
+  FOR SELECT TO liaoran_app
+  USING ((select current_setting('app.backoffice_usage_read', true)) = 'on');
+```
+
+The old snapshot table and sync timestamp column are ignored and can remain.
+No data deletion or DO reset is required; `db:init` is only for fresh databases.
+
+The consolidated push schema is also included in the fresh baseline. Existing
+databases must have the `push_installations` table before running the updated
+push service. This refactor does not copy old push records or apply in-place DDL;
+clients register against the new table on their next token registration.
 
 ## Environment variables
 
@@ -121,8 +168,8 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `APPLE_PRIVATE_KEY`                     | for Apple signin                                   | secret                       | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.                                                                                                                                  |
 | `APPLE_CLIENT_SECRET`                   | optional Apple fallback                            | secret                       | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured.                                                                                                                        |
 | `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
-| `CLOUDFLARE_ACCOUNT_ID`                 | Cloudflare API and Sandbox backups                 | `wrangler.jsonc` `vars`      | Account scope for the live Workers AI catalog, backoffice Durable Object operations, and R2 backup signing.                                                                                                                    |
-| `CF_API_TOKEN`                          | Cloudflare API                                     | secret                       | Optional token for the live Workers AI model list and backoffice Durable Object operations. User data does not use the Cloudflare D1 REST API.                                                                                 |
+| `CLOUDFLARE_ACCOUNT_ID`                 | Cloudflare API and Sandbox backups                 | `wrangler.jsonc` `vars`      | Account scope for the live Workers AI catalog and R2 backup signing.                                                                                                                                                                                                                        |
+| `CF_API_TOKEN`                          | Cloudflare API                                     | secret                       | Optional token for the live Workers AI model list. User data does not use the Cloudflare D1 REST API.                                                                                                                                                                                       |
 | `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. User and control data both use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
@@ -259,7 +306,7 @@ In Stripe Dashboard, open **Developers → Webhooks → Add endpoint**, set the 
 | `customer.subscription.updated` | Reconciles renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes.                                                   |
 | `customer.subscription.deleted` | Reconciles canceled or expired subscriptions so `user_entitlements` can fall back to the best remaining active subscription or Free.                                             |
 
-Do not add broad `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The current Worker ignores unknown event types after idempotency recording, so extra events only add noise and control-db writes without improving entitlement accuracy. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
+Do not add broad `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The current Worker ignores unknown event types after idempotency recording, so extra events only add noise and PostgreSQL writes without improving entitlement accuracy. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
 
 For local Stripe CLI testing, forward the same endpoint:
 
@@ -306,7 +353,7 @@ disabled instead of exposing a broken upgrade path.
 
 ### RevenueCat mobile billing
 
-Mobile billing uses RevenueCat for App Store and Play Billing purchases. RevenueCat validates store receipts and sends webhook events; Liaoran still treats `control-db` as the final entitlement source. Each RevenueCat sync writes one current snapshot row into `billing_subscriptions` with `provider = "revenuecat"` and `provider_subscription_id = <liaoran user id>`, then recomputes `user_entitlements`.
+Mobile billing uses RevenueCat for App Store and Play Billing purchases. RevenueCat validates store receipts and sends webhook events; Liaoran uses PostgreSQL `user_entitlements` as the final entitlement source. Each RevenueCat sync writes one current snapshot row into `billing_subscriptions` with `provider = "revenuecat"` and `provider_subscription_id = <liaoran user id>`, then recomputes `user_entitlements`.
 
 1. Install the native SDK packages in the React Native app. In this pnpm monorepo the committed dependency update is equivalent to:
    ```bash

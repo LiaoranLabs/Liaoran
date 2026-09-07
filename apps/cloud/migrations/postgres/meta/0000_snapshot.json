@@ -333,10 +333,16 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.push_installation_owners": {
-      "name": "push_installation_owners",
+    "public.push_installations": {
+      "name": "push_installations",
       "schema": "",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "device_id": {
           "name": "device_id",
           "type": "text",
@@ -349,9 +355,27 @@
           "primaryKey": false,
           "notNull": true
         },
-        "current_token": {
-          "name": "current_token",
+        "token": {
+          "name": "token",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "platform": {
+          "name": "platform",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_version": {
+          "name": "app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
@@ -381,8 +405,8 @@
         }
       },
       "indexes": {
-        "push_installation_owners_user_idx": {
-          "name": "push_installation_owners_user_idx",
+        "push_installations_user_idx": {
+          "name": "push_installations_user_idx",
           "columns": [
             {
               "expression": "owner_user_id",
@@ -396,36 +420,48 @@
           "method": "btree",
           "with": {}
         },
-        "push_installation_owners_active_token_idx": {
-          "name": "push_installation_owners_active_token_idx",
+        "push_installations_active_token_idx": {
+          "name": "push_installations_active_token_idx",
           "columns": [
             {
-              "expression": "current_token",
+              "expression": "token",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"push_installation_owners\".\"revoked_at\" IS NULL",
+          "where": "\"push_installations\".\"revoked_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "push_installation_owners_owner_user_id_user_id_fk": {
-          "name": "push_installation_owners_owner_user_id_user_id_fk",
-          "tableFrom": "push_installation_owners",
+        "push_installations_owner_user_id_user_id_fk": {
+          "name": "push_installations_owner_user_id_user_id_fk",
+          "tableFrom": "push_installations",
           "tableTo": "user",
-          "columnsFrom": ["owner_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "push_installations_id_unique": {
+          "name": "push_installations_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -652,168 +688,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.user_usage_snapshots": {
-      "name": "user_usage_snapshots",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_start": {
-          "name": "period_start",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_end": {
-          "name": "period_end",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "plan": {
-          "name": "plan",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ai_credits_used": {
-          "name": "ai_credits_used",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "ai_input_tokens": {
-          "name": "ai_input_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "ai_output_tokens": {
-          "name": "ai_output_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "ai_cache_read_tokens": {
-          "name": "ai_cache_read_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "ai_cost": {
-          "name": "ai_cost",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "ai_run_count": {
-          "name": "ai_run_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "workspace_bytes_snapshot": {
-          "name": "workspace_bytes_snapshot",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "workspace_snapshot_at": {
-          "name": "workspace_snapshot_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "synced_at": {
-          "name": "synced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "user_usage_snapshots_period_idx": {
-          "name": "user_usage_snapshots_period_idx",
-          "columns": [
-            {
-              "expression": "period_start",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_end",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "user_usage_snapshots_plan_idx": {
-          "name": "user_usage_snapshots_plan_idx",
-          "columns": [
-            {
-              "expression": "plan",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "user_usage_snapshots_user_id_user_id_fk": {
-          "name": "user_usage_snapshots_user_id_user_id_fk",
-          "tableFrom": "user_usage_snapshots",
-          "tableTo": "user",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "user_usage_snapshots_user_id_period_start_period_end_pk": {
-          "name": "user_usage_snapshots_user_id_period_start_period_end_pk",
-          "columns": ["user_id", "period_start", "period_end"]
-        }
-      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1216,152 +1090,6 @@
       "compositePrimaryKeys": {
         "comments_tenant_key_id_pk": {
           "name": "comments_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {
-        "tenant_isolation": {
-          "name": "tenant_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["liaoran_app"],
-          "using": "tenant_key = (select current_setting('app.tenant_key', true))",
-          "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.device_push_tokens": {
-      "name": "device_push_tokens",
-      "schema": "",
-      "columns": {
-        "tenant_key": {
-          "name": "tenant_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "current_setting('app.tenant_key')"
-        },
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token": {
-          "name": "token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "device_id": {
-          "name": "device_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "claim_id": {
-          "name": "claim_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "app_version": {
-          "name": "app_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_seen_at": {
-          "name": "last_seen_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
-        }
-      },
-      "indexes": {
-        "device_push_tokens_token_idx": {
-          "name": "device_push_tokens_token_idx",
-          "columns": [
-            {
-              "expression": "tenant_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "token",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "device_push_tokens_active_idx": {
-          "name": "device_push_tokens_active_idx",
-          "columns": [
-            {
-              "expression": "tenant_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "revoked_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "last_seen_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "device_push_tokens_tenant_key_id_pk": {
-          "name": "device_push_tokens_tenant_key_id_pk",
           "columns": ["tenant_key", "id"]
         }
       },
@@ -2695,12 +2423,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "control_snapshot_synced_at": {
-          "name": "control_snapshot_synced_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -2754,6 +2476,13 @@
       },
       "uniqueConstraints": {},
       "policies": {
+        "backoffice_usage_read": {
+          "name": "backoffice_usage_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": ["liaoran_app"],
+          "using": "(select current_setting('app.backoffice_usage_read', true)) = 'on'"
+        },
         "tenant_isolation": {
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
