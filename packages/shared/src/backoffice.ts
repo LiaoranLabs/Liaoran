@@ -4,6 +4,7 @@ import {
   BillingPlanSchema,
   BillingSubscriptionSummarySchema,
 } from "./billing/usage.ts";
+import { SchedulerStateSchema } from "./scheduling.ts";
 
 export const BackofficeEntitlementSourceSchema = z.enum([
   "subscription",
@@ -122,3 +123,45 @@ export const BackofficeMeResponseSchema = z.object({
   email: z.string(),
 });
 export type BackofficeMeResponse = z.infer<typeof BackofficeMeResponseSchema>;
+
+export const BackofficeAgentScheduleSchema = SchedulerStateSchema.extend({
+  id: z.string(),
+  kind: z.string(),
+  status: z.string(),
+});
+export type BackofficeAgentSchedule = z.infer<
+  typeof BackofficeAgentScheduleSchema
+>;
+
+export const BackofficeSchedulesQuerySchema = z.strictObject({
+  scope: z.enum(["active", "all"]).default("active"),
+  cursor: z.string().max(1000).optional(),
+  limit: z.coerce.number().int().min(1).max(20).default(10),
+});
+export type BackofficeSchedulesQuery = z.infer<
+  typeof BackofficeSchedulesQuerySchema
+>;
+
+export const BackofficeSchedulesResponseSchema = z.object({
+  observedAt: z.iso.datetime(),
+  user: SchedulerStateSchema,
+  agentRuns: z.object({
+    items: z.array(BackofficeAgentScheduleSchema),
+    nextCursor: z.string().nullable(),
+    error: z.string().nullable(),
+  }),
+});
+export type BackofficeSchedulesResponse = z.infer<
+  typeof BackofficeSchedulesResponseSchema
+>;
+
+export const BackofficeScheduleActionRequestSchema = z.strictObject({
+  action: z.enum(["wake", "reconcile"]),
+});
+export type BackofficeScheduleActionRequest = z.infer<
+  typeof BackofficeScheduleActionRequestSchema
+>;
+
+export const BackofficeScheduleActionResponseSchema = z.object({
+  accepted: z.literal(true),
+});

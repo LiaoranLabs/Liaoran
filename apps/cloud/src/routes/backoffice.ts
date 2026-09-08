@@ -1,4 +1,6 @@
 import {
+  BackofficeScheduleActionRequestSchema,
+  BackofficeSchedulesQuerySchema,
   BackofficeSetPlanRequestSchema,
   BackofficeUserListQuerySchema,
 } from "@liaoran/shared";
@@ -18,7 +20,11 @@ import {
   listBackofficeUsers,
   setBackofficeUserPlanOverride,
 } from "../lib/backoffice/service";
-import { getUserDataObjectStatus } from "../lib/backoffice/user-dos";
+import {
+  getBackofficeSchedules,
+  requestBackofficeScheduleAction,
+} from "../lib/backoffice/schedules";
+import { errorMessage, log } from "../lib/log";
 
 import { getTenantDb } from "../db";
 
@@ -68,6 +74,16 @@ function postgres(c: BackofficeContext): PostgresBinding {
   return c.env.HYPERDRIVE;
 }
 
+function withScheduleAdmin(
+  handler: (c: BackofficeContext, actor: BackofficeAdmin) => Promise<Response>,
+) {
+  const authorized = withBackofficeAdmin(handler);
+  return (c: BackofficeContext) => {
+    c.header("Cache-Control", "no-store");
+    return authorized(c);
+  };
+}
+
 function requiredParam(c: BackofficeContext, name: string): string {
   const value = c.req.param(name);
   if (!value) throw new BackofficeHttpError(404, "backoffice route not found");
@@ -100,15 +116,47 @@ backofficeRouter.get(
 );
 
 backofficeRouter.get(
-  "/user-dos/:doId/status",
-  withBackofficeAdmin(async (c) => {
-    const doId = requiredParam(c, "doId");
-    if (!/^[0-9a-f]{64}$/i.test(doId)) {
-      return c.json({ error: "invalid DO id" }, 400);
+  "/users/:userId/schedules",
+  withScheduleAdmin(async (c) => {
+    const query = await parseOr422(c, () =>
+      BackofficeSchedulesQuerySchema.parse(c.req.query()),
+    );
+    if (isResponse(query)) return query;
+    return c.json(
+      await getBackofficeSchedules({
+        env: c.env,
+        userId: requiredParam(c, "userId"),
+        query,
+      }),
+    );
+  }),
+);
+
+backofficeRouter.post(
+  "/users/:userId/schedules/actions",
+  withScheduleAdmin(async (c, actor) => {
+    const body = await parseOr422(c, async () =>
+      BackofficeScheduleActionRequestSchema.parse(await c.req.json()),
+    );
+    if (isResponse(body)) return body;
+    const userId = requiredParam(c, "userId");
+    const audit = { actorId: actor.userId, userId, action: body.action };
+    try {
+      const result = await requestBackofficeScheduleAction({
+        env: c.env,
+        userId,
+        action: body.action,
+      });
+      log.info("backoffice", "scheduler action accepted", audit);
+      return c.json(result);
+    } catch (error) {
+      log.warn("backoffice", "scheduler action failed", {
+        ...audit,
+        error: errorMessage(error),
+      });
+      if (error instanceof BackofficeHttpError) throw error;
+      return c.json({ error: "Scheduler action unavailable" }, 503);
     }
-    return c.json({
-      status: await getUserDataObjectStatus(c.env.UserData, doId),
-    });
   }),
 );
 

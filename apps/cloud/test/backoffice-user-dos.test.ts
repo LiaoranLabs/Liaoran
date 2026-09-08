@@ -19,7 +19,7 @@ async function provisionUserId(): Promise<string> {
   return userId;
 }
 
-describe("user DO debug tool", () => {
+describe("user DO scheduler management", () => {
   it("reports schedules without database statistics or changing the alarm", async () => {
     const userId = await provisionUserId();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
@@ -32,17 +32,17 @@ describe("user DO debug tool", () => {
       await stub.fetch("http://user-data/reminders/_test-list")
     ).json<{ alarm: string; reminders: unknown[] }>();
 
-    const res = await stub.fetch("http://user-data/debug/status");
-    expect(res.status).toBe(200);
-    const status = await res.json<Record<string, unknown>>();
+    const status = await stub.getSchedulerState(userId);
     expect(status).toMatchObject({
-      ok: true,
-      reminderAlarm: before.alarm,
-      reminders: expect.arrayContaining([
-        expect.objectContaining({ taskId: task.id }),
+      alarmAt: before.alarm,
+      events: expect.arrayContaining([
+        expect.objectContaining({
+          targetId: task.id,
+          category: "task",
+          kind: "task_reminder",
+        }),
       ]),
-      pushReceipts: [],
-      agentAlarms: [],
+      error: null,
     });
     for (const key of [
       "database",
@@ -57,6 +57,13 @@ describe("user DO debug tool", () => {
       await stub.fetch("http://user-data/reminders/_test-list")
     ).json();
     expect(after).toEqual(before);
+  });
+
+  it("does not expose the removed aggregate debug endpoint", async () => {
+    const userId = crypto.randomUUID();
+    const stub = env.UserData.get(env.UserData.idFromName(userId));
+    const response = await stub.fetch("http://user-data/debug/status");
+    expect(response.status).toBe(404);
   });
 
   it("persists do_id during provisioning", async () => {

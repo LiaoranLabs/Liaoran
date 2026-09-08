@@ -1,14 +1,24 @@
 import {
+  BackofficeScheduleActionRequestSchema,
+  BackofficeScheduleActionResponseSchema,
+  BackofficeSchedulesResponseSchema,
   BackofficeSetPlanRequestSchema,
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
   type BackofficeSetPlanRequest,
+  type BackofficeScheduleActionRequest,
+  type BackofficeSchedulesQuery,
   type BackofficeMeResponse,
   type BackofficeUserDetailResponse,
   type BackofficeUserListQuery,
   type BackofficeUserListResponse,
 } from "@liaoran/shared";
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+  useQuery,
+} from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useProtectedSession } from "@/lib/session-context";
 
@@ -55,55 +65,67 @@ export function useBackofficeUsers(query: BackofficeUserListQuery) {
   });
 }
 
-export interface BackofficeUserDataObjectStatus {
-  ok?: boolean;
-  reminderAlarm?: string | null;
-  reminderError?: string;
-
-  reminders?: {
-    taskId: string;
-    triggerAt: string;
-    title?: string;
-    source?: string;
-    dispatchOnly?: boolean;
-  }[];
-  pushReceipts?: {
-    receiptId: string;
-    deviceId: string;
-    checkAfterAt: string;
-  }[];
-
-  agentAlarms?: {
-    agentTaskId: string;
-    kind: string;
-    status: string;
-    alarm?: string | null;
-    schedules?: {
-      id: string;
-      callback: string | null;
-      type: string;
-      nextAt: string | null;
-      intervalSeconds: number | null;
-    }[];
-    error?: string;
-  }[];
-  agentAlarmsError?: string;
-  error?: string;
+function schedulesQueryKey(userId: string) {
+  return [...userDetailQueryKey(userId), "schedules"] as const;
 }
 
-export function useBackofficeUserDataObjectStatus(
-  doId: string | null,
-  options: { refetchIntervalMs?: number } = {},
+export function backofficeSchedulesQueryOptions(
+  userId: string,
+  query: BackofficeSchedulesQuery,
+) {
+  return queryOptions({
+    queryKey: [...schedulesQueryKey(userId), query],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({
+        scope: query.scope,
+        limit: String(query.limit),
+      });
+      if (query.cursor) params.set("cursor", query.cursor);
+      const response = await api.get(
+        `/backoffice/users/${encodeURIComponent(userId)}/schedules?${params}`,
+        signal,
+      );
+      return BackofficeSchedulesResponseSchema.parse(response);
+    },
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+}
+
+export function useBackofficeSchedules(
+  userId: string,
+  query: BackofficeSchedulesQuery,
 ) {
   const session = useProtectedSession();
   return useQuery({
-    queryKey: ["backoffice", "user-dos", "status", doId],
-    queryFn: () =>
-      api.get<{ status: BackofficeUserDataObjectStatus | null }>(
-        `/backoffice/user-dos/${doId}/status`,
-      ),
-    enabled: session.user.admin === true && Boolean(doId),
-    refetchInterval: options.refetchIntervalMs ?? false,
+    ...backofficeSchedulesQueryOptions(userId, query),
+    enabled: session.user.admin === true && Boolean(userId),
+  });
+}
+
+export function useBackofficeScheduleAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      userId,
+      action,
+    }: {
+      userId: string;
+      action: BackofficeScheduleActionRequest["action"];
+    }) => {
+      const response = await api.post(
+        `/backoffice/users/${encodeURIComponent(userId)}/schedules/actions`,
+        BackofficeScheduleActionRequestSchema.parse({ action }),
+      );
+      return BackofficeScheduleActionResponseSchema.parse(response);
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: schedulesQueryKey(variables.userId),
+      });
+    },
   });
 }
 

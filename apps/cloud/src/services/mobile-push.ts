@@ -242,10 +242,6 @@ export async function checkTaskReminderPushReceipts(
 
   const logger = options.logger ?? log;
   const fetchImpl = options.fetch ?? fetch;
-  const receiptById = new Map(
-    receipts.map((receipt) => [receipt.receiptId, receipt]),
-  );
-
   try {
     const response = await fetchImpl(EXPO_PUSH_RECEIPTS_URL, {
       method: "POST",
@@ -272,10 +268,13 @@ export async function checkTaskReminderPushReceipts(
       data?: Record<string, ExpoPushReceipt>;
     };
     const data = payload.data ?? {};
+    const checked = receipts.filter(({ receiptId }) => {
+      const status = data[receiptId]?.status;
+      return status === "ok" || status === "error";
+    });
     await Promise.all(
-      Object.entries(data).map(async ([receiptId, receipt]) => {
-        const pending = receiptById.get(receiptId);
-        if (!pending) return;
+      checked.map(async (pending) => {
+        const receipt = data[pending.receiptId];
         if (receipt.details?.error === "DeviceNotRegistered") {
           await revokeDevicePushToken(
             options.postgres,
@@ -286,13 +285,13 @@ export async function checkTaskReminderPushReceipts(
         }
         if (receipt.status === "error") {
           logger.warn("mobile-push", "Expo push receipt reported an error", {
-            receiptId,
+            receiptId: pending.receiptId,
             error: receipt.details?.error ?? "unknown",
           });
         }
       }),
     );
-    return receipts.map((receipt) => receipt.receiptId);
+    return checked.map((receipt) => receipt.receiptId);
   } catch (error) {
     logger.error("mobile-push", "Expo push receipts failed", error);
     return [];

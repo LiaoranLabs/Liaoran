@@ -21,6 +21,8 @@ export default defineConfig({
         hyperdrives: { HYPERDRIVE: inject("testPostgresUrl") },
         bindings: {
           IS_DEV: "1",
+          // Tests that need a provider supply it explicitly, not via .dev.vars.
+          AI_PROVIDER: "",
           WORKSPACE_SHARE_SIGNING_KEY:
             "test-workspace-share-signing-key-at-least-32-chars",
         },

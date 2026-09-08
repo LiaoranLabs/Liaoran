@@ -7,6 +7,10 @@ import {
   BackofficeUserSummarySchema,
   BackofficeUserListQuerySchema,
   BackofficeUserSortBySchema,
+  BackofficeScheduleActionRequestSchema,
+  BackofficeScheduleActionResponseSchema,
+  BackofficeSchedulesQuerySchema,
+  BackofficeSchedulesResponseSchema,
 } from "./backoffice.ts";
 
 describe("backoffice read-only contract", () => {
@@ -94,6 +98,164 @@ describe("backoffice read-only contract", () => {
         createdAt: "2026-06-01T00:00:00.000Z",
         updatedAt: "2026-06-02T00:00:00.000Z",
         lastLoginAt: "2026-06-03T00:00:00.000Z",
+      }).success,
+      false,
+    );
+  });
+});
+
+describe("backoffice scheduling contract", () => {
+  it("allows only explicit scheduler operations", () => {
+    for (const action of ["wake", "reconcile"]) {
+      assert.deepEqual(
+        BackofficeScheduleActionRequestSchema.parse({ action }),
+        {
+          action,
+        },
+      );
+    }
+    for (const body of [
+      {},
+      { action: "deleteAlarm" },
+      { action: "gcDestroy" },
+      { action: "wake", callback: "gcDestroy" },
+      { action: "wake", now: "2099-01-01T00:00:00.000Z" },
+      { action: "reconcile", userId: "another-user" },
+    ]) {
+      assert.equal(
+        BackofficeScheduleActionRequestSchema.safeParse(body).success,
+        false,
+      );
+    }
+    assert.deepEqual(
+      BackofficeScheduleActionResponseSchema.parse({ accepted: true }),
+      {
+        accepted: true,
+      },
+    );
+    assert.equal(
+      BackofficeScheduleActionResponseSchema.safeParse({ accepted: false })
+        .success,
+      false,
+    );
+  });
+
+  it("bounds agent inspection and rejects unsupported filters", () => {
+    assert.deepEqual(BackofficeSchedulesQuerySchema.parse({}), {
+      scope: "active",
+      limit: 10,
+    });
+    assert.deepEqual(
+      BackofficeSchedulesQuerySchema.parse({
+        scope: "all",
+        limit: "20",
+        cursor: "page",
+      }),
+      {
+        scope: "all",
+        limit: 20,
+        cursor: "page",
+      },
+    );
+    for (const query of [
+      { limit: 0 },
+      { limit: 21 },
+      { limit: 1.5 },
+      { limit: "NaN" },
+      { scope: "unknown" },
+      { cursor: "x".repeat(1001) },
+      { userId: "another-user" },
+    ]) {
+      assert.equal(
+        BackofficeSchedulesQuerySchema.safeParse(query).success,
+        false,
+      );
+    }
+  });
+
+  it("represents partial diagnostics without pretending failed schedulers are empty", () => {
+    const response = {
+      observedAt: "2026-09-08T00:00:00.000Z",
+      user: { alarmAt: null, events: [], error: "Scheduler unavailable" },
+      agentRuns: {
+        items: [
+          {
+            id: "run",
+            kind: "task",
+            status: "running",
+            alarmAt: null,
+            events: [],
+            error: "Run unavailable",
+          },
+        ],
+        nextCursor: null,
+        error: null,
+      },
+    };
+    assert.deepEqual(
+      BackofficeSchedulesResponseSchema.parse(response),
+      response,
+    );
+  });
+
+  it("keeps planned events separate from actual alarms and preserves unknown SDK callbacks", () => {
+    const observedAt = "2026-09-08T00:00:00.000Z";
+    const plannedAt = "2026-09-08T01:00:00.000Z";
+    const response = {
+      observedAt,
+      user: {
+        alarmAt: observedAt,
+        error: null,
+        events: [
+          ["task_reminder", "task"],
+          ["dispatch_retry", "task"],
+          ["push_receipt", "delivery"],
+          ["reminder_integrity", "maintenance"],
+        ].map(([kind, category]) => ({
+          id: kind,
+          kind,
+          category,
+          scheduledAt: plannedAt,
+          targetId: null,
+          title: null,
+          callback: null,
+          intervalSeconds: null,
+        })),
+      },
+      agentRuns: {
+        items: [
+          {
+            id: "run",
+            kind: "task",
+            status: "running",
+            alarmAt: plannedAt,
+            error: null,
+            events: [
+              {
+                id: "schedule",
+                category: "runtime",
+                kind: "agent_schedule",
+                scheduledAt: null,
+                targetId: "run",
+                title: null,
+                callback: "_newSdkRecoveryCallback",
+                intervalSeconds: null,
+              },
+            ],
+          },
+        ],
+        nextCursor: "next",
+        error: null,
+      },
+    };
+    assert.deepEqual(
+      BackofficeSchedulesResponseSchema.parse(response),
+      response,
+    );
+    assert.equal(
+      BackofficeSchedulesResponseSchema.safeParse({
+        ...response,
+        observedAt: "invalid",
       }).success,
       false,
     );

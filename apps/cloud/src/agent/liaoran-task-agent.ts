@@ -95,6 +95,7 @@ import { createGlobalDb, getTenantDb, type TenantDb } from "../db";
 import * as globalSchema from "../db/schema/global";
 import { errorMessage, log } from "../lib/log";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
+import { AGENT_SCHEDULES } from "../scheduling/definitions";
 import * as agentService from "../services/agent";
 import { commentTriggeredBrief } from "../services/agent-dispatch";
 import {
@@ -154,11 +155,7 @@ interface TurnPostedCommentsState {
   comments: PostedTaskComment[];
 }
 
-const GC_HEARTBEAT_SECONDS = 7 * 24 * 60 * 60;
-const GC_ORPHAN_GRACE_SECONDS = 7 * 24 * 60 * 60;
 const GC_STALE_LIMIT_MS = 730 * DAY_MS;
-
-const STUCK_PENDING_DIAGNOSTIC_SECONDS = 120;
 
 const COMPACT_AFTER_TOKENS = 100_000;
 
@@ -474,7 +471,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       });
     }
 
-    await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
+    await this.scheduleEvery(
+      AGENT_SCHEDULES.heartbeat.intervalSeconds,
+      AGENT_SCHEDULES.heartbeat.callback,
+    );
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.started",
@@ -1109,8 +1109,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
 
     await this.schedule(
-      STUCK_PENDING_DIAGNOSTIC_SECONDS,
-      "diagnoseStuckPending",
+      AGENT_SCHEDULES.pendingDiagnostic.delaySeconds,
+      AGENT_SCHEDULES.pendingDiagnostic.callback,
       undefined,
       { idempotent: true },
     );
@@ -1164,29 +1164,19 @@ export class LiaoranTaskAgent extends Think<Env> {
     }>;
   }> {
     const alarm = await this.ctx.storage.getAlarm();
-    let schedules: Array<{
-      id: string;
-      callback: string | null;
-      type: string;
-      nextAt: string | null;
-      intervalSeconds: number | null;
-    }> = [];
-    try {
-      schedules = (await this.listSchedules()).map((schedule) => ({
-        id: schedule.id,
-        callback: schedule.callback ?? null,
-        type: schedule.type,
-
-        nextAt:
-          schedule.time == null
-            ? null
-            : new Date(
-                schedule.time > 1e12 ? schedule.time : schedule.time * 1000,
-              ).toISOString(),
-        intervalSeconds:
-          schedule.type === "interval" ? schedule.intervalSeconds : null,
-      }));
-    } catch {}
+    const schedules = (await this.listSchedules()).map((schedule) => ({
+      id: schedule.id,
+      callback: schedule.callback ?? null,
+      type: schedule.type,
+      nextAt:
+        schedule.time == null
+          ? null
+          : new Date(
+              schedule.time > 1e12 ? schedule.time : schedule.time * 1000,
+            ).toISOString(),
+      intervalSeconds:
+        schedule.type === "interval" ? schedule.intervalSeconds : null,
+    }));
     return {
       alarm: alarm == null ? null : new Date(alarm).toISOString(),
       schedules,
@@ -1231,7 +1221,10 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta: TaskMeta = { ...input, brief: "", startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
 
-    await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
+    await this.scheduleEvery(
+      AGENT_SCHEDULES.heartbeat.intervalSeconds,
+      AGENT_SCHEDULES.heartbeat.callback,
+    );
     log.info("LiaoranTaskAgent", "startChat", {
       agentTaskId: meta.agentTaskId,
       kind: meta.kind,
@@ -1311,7 +1304,12 @@ export class LiaoranTaskAgent extends Think<Env> {
     });
     await this.releaseSubAgents("all");
 
-    await this.schedule(0, "gcDestroy", undefined, { idempotent: true });
+    await this.schedule(
+      AGENT_SCHEDULES.destroy.delaySeconds,
+      AGENT_SCHEDULES.destroy.callback,
+      undefined,
+      { idempotent: true },
+    );
     return { wiped: true };
   }
 
@@ -1341,9 +1339,12 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
 
     if (!row) {
-      await this.schedule(GC_ORPHAN_GRACE_SECONDS, "gcOrphanWipe", undefined, {
-        idempotent: true,
-      });
+      await this.schedule(
+        AGENT_SCHEDULES.orphanCleanup.delaySeconds,
+        AGENT_SCHEDULES.orphanCleanup.callback,
+        undefined,
+        { idempotent: true },
+      );
       return;
     }
 

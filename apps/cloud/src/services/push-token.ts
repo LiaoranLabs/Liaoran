@@ -43,10 +43,6 @@ function serializeToken(row: DevicePushTokenRow): DevicePushTokenRow {
   };
 }
 
-export function redactPushToken(token: string): string {
-  return `${token.slice(0, 12)}…`;
-}
-
 export async function registerDevicePushToken(
   binding: PostgresBinding,
   userId: string,

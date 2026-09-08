@@ -3,8 +3,8 @@ import {
   SYNC_PROTOCOL_VERSION,
   type TaskSyncRow,
 } from "@liaoran/shared";
-import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
 import { drainTestBackgroundWork } from "../src/test-worker";
 import { queryTenant } from "./postgres-helpers";
 
@@ -16,7 +16,11 @@ import {
   SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
   USER_ACTIVITY_PREFERENCE_KEY,
 } from "../src/lib/user-activity";
-import userOpLogSource from "../src/user-data.ts?raw";
+import type {
+  ReminderTask,
+  UserScheduler,
+} from "../src/scheduling/user-scheduler";
+import * as mobilePushService from "../src/services/mobile-push";
 import { setQuotaOverride } from "./billing-helpers";
 
 import { getTenantDb } from "../src/db";
@@ -154,19 +158,16 @@ describe("UserData task reminders", () => {
       },
     });
 
-    const tasks = await (
-      stub as unknown as {
-        readReminderTasks(taskIds: readonly string[]): Promise<
-          Map<
-            string,
-            {
-              description?: string | null;
-              recurrence?: unknown;
-            }
-          >
-        >;
-      }
-    ).readReminderTasks([task.id]);
+    const tasks = await runInDurableObject(stub, async (instance) => {
+      const { scheduler } = instance as unknown as {
+        scheduler: {
+          readReminderTasks(
+            ids: readonly string[],
+          ): Promise<Map<string, ReminderTask>>;
+        };
+      };
+      return scheduler.readReminderTasks([task.id]);
+    });
 
     expect(tasks.get(task.id)?.description).toContain(
       TASK_ASSISTANT_MODE_MARKER,
@@ -187,72 +188,126 @@ describe("UserData task reminders", () => {
   });
 
   it("keeps push fanout after durable notification creation, cleanup, and rearm", async () => {
-    const createNotificationIndex = userOpLogSource.indexOf(
-      "createTaskReminderNotification",
-    );
-    const deleteReminderIndex = userOpLogSource.indexOf(
-      "this.ctx.storage.delete(reminderKey(reminder.source, reminder.taskId))",
-      createNotificationIndex,
-    );
-    const firedIndex = userOpLogSource.indexOf("fired++", deleteReminderIndex);
-    const rearmIndex = userOpLogSource.indexOf(
-      "const state = await this.rearmAlarm();",
-      firedIndex,
-    );
-    const waitUntilIndex = userOpLogSource.indexOf(
-      "this.ctx.waitUntil(",
-      rearmIndex,
-    );
-    const pushFanoutIndex = userOpLogSource.indexOf(
-      "sendTaskReminderPushNotifications(db, notification,",
-    );
-
-    expect(userOpLogSource).toContain("sendTaskReminderPushNotifications");
-    expect(userOpLogSource).not.toContain("notification.created");
-    expect(pushFanoutIndex).toBeGreaterThan(createNotificationIndex);
-    expect(pushFanoutIndex).toBeGreaterThan(deleteReminderIndex);
-    expect(pushFanoutIndex).toBeGreaterThan(firedIndex);
-    expect(waitUntilIndex).toBeGreaterThan(rearmIndex);
-    expect(pushFanoutIndex).toBeGreaterThan(waitUntilIndex);
-    expect(userOpLogSource).toContain("task reminder push fanout failed");
+    const { db, stub } = await createUser();
+    const dueDate = new Date("2035-06-02T09:00:00.000Z");
+    const task = await taskService.createTask(db, {
+      title: "Persist before push",
+      dueDate,
+    });
+    await runInDurableObject(stub, async (instance, state) => {
+      const { scheduler } = instance as unknown as { scheduler: UserScheduler };
+      const pushed = Promise.withResolvers<void>();
+      const finishPush =
+        Promise.withResolvers<
+          mobilePushService.PendingTaskReminderPushReceipt[]
+        >();
+      const send = vi
+        .spyOn(mobilePushService, "sendTaskReminderPushNotifications")
+        .mockImplementation(async (_db, notification) => {
+          try {
+            expect(await listNotifications(db)).toEqual([
+              expect.objectContaining({ id: notification.id, taskId: task.id }),
+            ]);
+            expect(
+              await state.storage.get(`reminder:dueDate:${task.id}`),
+            ).toBeUndefined();
+            expect(
+              await state.storage.get(`reminderFired:dueDate:${task.id}`),
+            ).toBe(dueDate.toISOString());
+            expect(await state.storage.getAlarm()).toBeNull();
+            pushed.resolve();
+          } catch (error) {
+            pushed.reject(error);
+          }
+          return finishPush.promise;
+        });
+      try {
+        // The alarm returns even while the provider has not answered.
+        expect(
+          await scheduler.runDue(new Date("2035-06-02T09:01:00.000Z")),
+        ).toEqual({
+          fired: 1,
+          skipped: 0,
+          alarm: null,
+        });
+        await pushed.promise;
+        expect(send).toHaveBeenCalledTimes(1);
+      } finally {
+        finishPush.resolve([]);
+        await drainTestBackgroundWork();
+        send.mockRestore();
+      }
+    });
   });
 
   it("persists Expo receipt checks and rearms the shared alarm", async () => {
-    expect(userOpLogSource).toContain("checkTaskReminderPushReceipts");
-    expect(userOpLogSource).toContain(
-      'const PUSH_RECEIPT_PREFIX = "pushReceipt:"',
-    );
-    expect(userOpLogSource).toContain("storePushReceiptChecks(receipts)");
-    expect(userOpLogSource).toContain(
-      "schedulePushReceiptProcessing(userId, receipts)",
-    );
-    expect(userOpLogSource).not.toContain(
-      "await this.processDuePushReceipts(db, now)",
-    );
+    const { db, stub } = await createUser();
+    const receipt = {
+      receiptId: "expo-receipt",
+      deviceId: "device-1",
+      token: "ExponentPushToken[test]",
+      claimId: "claim-1",
+      checkAfterAt: "2035-06-02T09:15:00.000Z",
+    };
+    await taskService.createTask(db, {
+      title: "Track delivery",
+      dueDate: new Date("2035-06-02T09:00:00.000Z"),
+    });
+    await runInDurableObject(stub, async (instance, state) => {
+      const { scheduler } = instance as unknown as { scheduler: UserScheduler };
+      const send = vi
+        .spyOn(mobilePushService, "sendTaskReminderPushNotifications")
+        .mockResolvedValue([receipt]);
+      const checked = Promise.withResolvers<void>();
+      const finishCheck = Promise.withResolvers<string[]>();
+      const check = vi
+        .spyOn(mobilePushService, "checkTaskReminderPushReceipts")
+        .mockImplementation(async (receipts) => {
+          try {
+            expect(receipts).toEqual([
+              expect.objectContaining({ receiptId: receipt.receiptId }),
+            ]);
+            const stored = await state.storage.get<typeof receipt>(
+              "pushReceipt:expo-receipt",
+            );
+            expect(stored?.checkAfterAt).toBe("2035-06-02T09:20:00.000Z");
+            expect(await state.storage.getAlarm()).toBe(
+              Date.parse(stored!.checkAfterAt),
+            );
+            checked.resolve();
+          } catch (error) {
+            checked.reject(error);
+          }
+          return finishCheck.promise;
+        });
+      try {
+        await scheduler.runDue(new Date("2035-06-02T09:01:00.000Z"));
+        await drainTestBackgroundWork();
+        expect(await state.storage.get("pushReceipt:expo-receipt")).toEqual(
+          receipt,
+        );
+        expect(await state.storage.getAlarm()).toBe(
+          Date.parse(receipt.checkAfterAt),
+        );
+        expect(check).not.toHaveBeenCalled();
 
-    const sendIndex = userOpLogSource.indexOf(
-      "sendTaskReminderPushNotifications(db, notification,",
-    );
-    const storeIndex = userOpLogSource.indexOf(
-      "storePushReceiptChecks(receipts)",
-      sendIndex,
-    );
-    const rearmIndex = userOpLogSource.indexOf(
-      "await this.rearmAlarm()",
-      storeIndex,
-    );
-    const receiptCheckIndex = userOpLogSource.indexOf(
-      "checkTaskReminderPushReceipts(receipts,",
-    );
-    const receiptWaitUntilIndex = userOpLogSource.lastIndexOf(
-      "this.ctx.waitUntil(",
-      receiptCheckIndex,
-    );
-
-    expect(storeIndex).toBeGreaterThan(sendIndex);
-    expect(rearmIndex).toBeGreaterThan(storeIndex);
-    expect(receiptWaitUntilIndex).toBeGreaterThan(-1);
-    expect(receiptWaitUntilIndex).toBeLessThan(receiptCheckIndex);
+        // Checking is asynchronous, with its retry durable before provider I/O.
+        await scheduler.runDue(new Date(receipt.checkAfterAt));
+        await checked.promise;
+        expect(check).toHaveBeenCalledTimes(1);
+        finishCheck.resolve([receipt.receiptId]);
+        await drainTestBackgroundWork();
+        expect(
+          await state.storage.get("pushReceipt:expo-receipt"),
+        ).toBeUndefined();
+        expect(await state.storage.getAlarm()).toBeNull();
+      } finally {
+        finishCheck.resolve([]);
+        await drainTestBackgroundWork();
+        send.mockRestore();
+        check.mockRestore();
+      }
+    });
   });
 
   it("schedules the reminder from a task entity write without explicit reconcile", async () => {
@@ -320,6 +375,7 @@ describe("UserData task reminders", () => {
             title: "Daily round",
             source: "dueDate",
             triggerAt: dueDate.toISOString(),
+            agentId: agent!.id,
           },
         ],
         cappedDispatches: [],
@@ -531,32 +587,71 @@ describe("UserData task reminders", () => {
     ).resolves.toHaveLength(0);
   });
 
-  it("dispatches an agent run before the push path in the fire loop", () => {
-    // Source anchor (house style, see the fanout-order tests above):
-    // the scheduled agent dispatch runs after the stale-reminder
-    // recheck and before notification creation, consumes the reminder
-    // on success, and any decline falls through to the push path.
-    const recheckIndex = userOpLogSource.indexOf(
-      "request?.triggerAt.toISOString() !== reminder.triggerAt",
-    );
-    // The parked-dispatch retry calls the same helper earlier in the
-    // file — anchor on the fire loop's call by searching past the
-    // recheck.
-    const dispatchIndex = userOpLogSource.indexOf(
-      "this.dispatchScheduledRun(db, userId, {",
-      recheckIndex,
-    );
-    const createNotificationCallIndex = userOpLogSource.indexOf(
-      "await createTaskReminderNotification(db, {",
-      dispatchIndex,
-    );
-    expect(recheckIndex).toBeGreaterThan(-1);
-    expect(dispatchIndex).toBeGreaterThan(recheckIndex);
-    expect(createNotificationCallIndex).toBeGreaterThan(dispatchIndex);
-    expect(userOpLogSource).toContain("agentAutoRunsPerDay");
-    // Dispatch failures must never take the reminder down with them.
-    expect(userOpLogSource).toContain("auto agent dispatch failed");
-  });
+  it.each([true, false])(
+    "tries agent dispatch before notification and push (accepted: %s)",
+    async (accepted) => {
+      const { db, stub, userId } = await createUser();
+      const fireAt = new Date("2035-06-02T09:01:00.000Z");
+      await stub.touchUserActivity(userId, fireAt.toISOString());
+      const agent = await agentService.createAgent(db, {
+        name: "Scheduler",
+        persona: "assistant",
+        tools: [],
+      });
+      const task = await taskService.createTask(db, {
+        title: "Dispatch first",
+        dueDate: new Date("2035-06-02T09:00:00.000Z"),
+        assigneeId: agent.id,
+      });
+      await runInDurableObject(stub, async (instance, state) => {
+        const { scheduler } = instance as unknown as {
+          scheduler: UserScheduler;
+        };
+        const dispatchTarget = scheduler as unknown as {
+          dispatchAutoAgentRun(): Promise<
+            { ok: true } | { ok: false; reason: string; message: string }
+          >;
+        };
+        const dispatch = vi
+          .spyOn(dispatchTarget, "dispatchAutoAgentRun")
+          .mockImplementation(async () => {
+            expect(
+              await state.storage.get(`reminder:dueDate:${task.id}`),
+            ).toMatchObject({
+              triggerAt: new Date(task.dueDate!).toISOString(),
+            });
+            expect(await listNotifications(db)).toEqual([]);
+            return accepted
+              ? { ok: true }
+              : {
+                  ok: false,
+                  reason: "provider_unavailable",
+                  message: "Provider unavailable",
+                };
+          });
+        const push = vi
+          .spyOn(mobilePushService, "sendTaskReminderPushNotifications")
+          .mockResolvedValue([]);
+        try {
+          expect(await scheduler.runDue(fireAt)).toMatchObject({
+            fired: 1,
+            skipped: 0,
+          });
+          await drainTestBackgroundWork();
+          expect(dispatch).toHaveBeenCalledTimes(1);
+          expect(
+            await state.storage.get(`reminder:dueDate:${task.id}`),
+          ).toBeUndefined();
+          expect(await listNotifications(db)).toHaveLength(accepted ? 0 : 1);
+          expect(push).toHaveBeenCalledTimes(accepted ? 0 : 1);
+        } finally {
+          await drainTestBackgroundWork();
+          dispatch.mockRestore();
+          push.mockRestore();
+        }
+      });
+    },
+  );
 
   it("schedules a date-only due at the day's local midnight when the task has an assignee", async () => {
     const { db, stub, userId } = await createUser();
@@ -948,6 +1043,7 @@ describe("UserData task reminders", () => {
           title: "User-created hourly loop",
           source: "dueDate",
           triggerAt: "2035-06-02T10:00:00.000Z",
+          agentId: agent.id,
         },
       ],
       cappedDispatches: [],

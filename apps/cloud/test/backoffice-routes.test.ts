@@ -1,9 +1,10 @@
 import {
+  BackofficeSchedulesResponseSchema,
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
 } from "@liaoran/shared";
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   ACCESS_TOKEN_COOKIE_NAME,
@@ -12,6 +13,7 @@ import {
 
 import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
+import { log } from "../src/lib/log";
 import { backofficeRouter } from "../src/routes/backoffice";
 import { createTask, listTasks } from "../src/services/task";
 
@@ -184,8 +186,7 @@ describe("backoffice routes", () => {
       title: "Scheduled reminder",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
     });
-    const doId = env.UserData.idFromName(target.userId).toString();
-    const url = `https://example.test/user-dos/${doId}/status`;
+    const url = `https://example.test/users/${target.userId}/schedules`;
     const routeEnv = routeEnvForAdmin(adminEmail);
 
     const denied = await backofficeRouter.request(
@@ -194,6 +195,7 @@ describe("backoffice routes", () => {
       routeEnv,
     );
     expect(denied.status).toBe(403);
+    expect(denied.headers.get("cache-control")).toBe("no-store");
 
     const response = await backofficeRouter.request(
       url,
@@ -201,18 +203,196 @@ describe("backoffice routes", () => {
       routeEnv,
     );
     expect(response.status).toBe(200);
-    const body = await response.json<{ status: Record<string, unknown> }>();
-    expect(body.status).toMatchObject({
-      ok: true,
-      reminderAlarm: expect.any(String),
-      reminders: expect.arrayContaining([
-        expect.objectContaining({ taskId: task.id }),
-      ]),
-      agentAlarms: expect.any(Array),
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = BackofficeSchedulesResponseSchema.parse(await response.json());
+    expect(body).toMatchObject({
+      observedAt: expect.any(String),
+      user: {
+        alarmAt: expect.any(String),
+        events: expect.arrayContaining([
+          expect.objectContaining({
+            kind: "task_reminder",
+            targetId: task.id,
+            title: "Scheduled reminder",
+          }),
+        ]),
+        error: null,
+      },
+      agentRuns: { items: [], nextCursor: null, error: null },
     });
     for (const key of ["tables", "migrations", "rowCounts", "syncHeadSeq"]) {
-      expect(body.status).not.toHaveProperty(key);
+      expect(body).not.toHaveProperty(key);
     }
+  });
+
+  it("requires authentication and admin permission for schedule reads and actions", async () => {
+    const target = await fixture("target@test.local");
+    const routeEnv: Env = {
+      ...routeEnvForAdmin("admin@test.local"),
+      get UserData(): Env["UserData"] {
+        throw new Error("Unauthorized requests must not touch UserData");
+      },
+    };
+    for (const init of [
+      {},
+      { method: "POST", body: JSON.stringify({ action: "wake" }) },
+    ]) {
+      const url = `https://example.test/users/${target.userId}/schedules${init.method ? "/actions" : ""}`;
+      const unauthenticated = await backofficeRouter.request(
+        url,
+        init,
+        routeEnv,
+      );
+      expect(unauthenticated.status).toBe(401);
+      expect(unauthenticated.headers.get("cache-control")).toBe("no-store");
+      const denied = await backofficeRouter.request(
+        url,
+        authed(target.token, init),
+        routeEnv,
+      );
+      expect(denied.status).toBe(403);
+      expect(denied.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
+  it("does not create or wake a DO for an unknown user", async () => {
+    const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
+    const admin = await fixture(adminEmail);
+    const routeEnv: Env = {
+      ...routeEnvForAdmin(adminEmail),
+      get UserData(): Env["UserData"] {
+        throw new Error("Unknown users must not touch UserData");
+      },
+      get LiaoranTaskAgent(): Env["LiaoranTaskAgent"] {
+        throw new Error("Unknown users must not touch agents");
+      },
+    };
+    const userId = crypto.randomUUID();
+    for (const init of [
+      {},
+      { method: "POST", body: JSON.stringify({ action: "reconcile" }) },
+    ]) {
+      const response = await backofficeRouter.request(
+        `https://example.test/users/${userId}/schedules${init.method ? "/actions" : ""}`,
+        authed(admin.token, init),
+        routeEnv,
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({
+        error: "user not found",
+      });
+    }
+  });
+
+  it("validates pagination and rejects arbitrary SDK callback actions before touching a DO", async () => {
+    const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
+    const admin = await fixture(adminEmail);
+    const target = await fixture("target@test.local");
+    const routeEnv: Env = {
+      ...routeEnvForAdmin(adminEmail),
+      get UserData(): Env["UserData"] {
+        throw new Error("Invalid requests must not touch UserData");
+      },
+    };
+    const url = `https://example.test/users/${target.userId}/schedules`;
+    for (const query of [
+      "limit=21",
+      "limit=0",
+      "limit=1.5",
+      "scope=unknown",
+      "cursor=invalid",
+      "callback=gcDestroy",
+    ]) {
+      const response = await backofficeRouter.request(
+        `${url}?${query}`,
+        authed(admin.token),
+        routeEnv,
+      );
+      expect(response.status, query).toBe(422);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+    for (const body of [
+      { action: "gcDestroy" },
+      { action: "run", callback: "gcHeartbeat" },
+      { action: "wake", callback: "gcDestroy" },
+      { action: "reconcile", agentTaskId: crypto.randomUUID() },
+      {},
+    ]) {
+      const response = await backofficeRouter.request(
+        `${url}/actions`,
+        authed(admin.token, { method: "POST", body: JSON.stringify(body) }),
+        routeEnv,
+      );
+      expect(response.status, JSON.stringify(body)).toBe(422);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
+  it("accepts only durable user scheduler actions and records a safe audit event", async () => {
+    const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
+    const admin = await fixture(adminEmail);
+    const target = await fixture("target@test.local");
+    const audit = vi.spyOn(log, "info");
+    const routeEnv: Env = {
+      ...routeEnvForAdmin(adminEmail),
+      get LiaoranTaskAgent(): Env["LiaoranTaskAgent"] {
+        throw new Error(
+          "User scheduler actions must not invoke an Agent SDK callback",
+        );
+      },
+    };
+    try {
+      for (const action of ["wake", "reconcile"]) {
+        const response = await backofficeRouter.request(
+          `https://example.test/users/${target.userId}/schedules/actions`,
+          authed(admin.token, {
+            method: "POST",
+            body: JSON.stringify({ action }),
+          }),
+          routeEnv,
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        await expect(response.json()).resolves.toEqual({ accepted: true });
+        expect(audit).toHaveBeenCalledWith(
+          "backoffice",
+          "scheduler action accepted",
+          {
+            actorId: admin.userId,
+            userId: target.userId,
+            action,
+          },
+        );
+      }
+    } finally {
+      audit.mockRestore();
+    }
+  });
+
+  it("returns 503 rather than accepted when the scheduler action fails", async () => {
+    const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
+    const admin = await fixture(adminEmail);
+    const target = await fixture("target@test.local");
+    const routeEnv: Env = {
+      ...routeEnvForAdmin(adminEmail),
+      get UserData(): Env["UserData"] {
+        throw new Error("private-token-do-not-return");
+      },
+    };
+    const response = await backofficeRouter.request(
+      `https://example.test/users/${target.userId}/schedules/actions`,
+      authed(admin.token, {
+        method: "POST",
+        body: JSON.stringify({ action: "wake" }),
+      }),
+      routeEnv,
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({
+      error: "Scheduler action unavailable",
+    });
   });
 
   it("does not expose obsolete database management routes or wipe data", async () => {
@@ -224,6 +404,10 @@ describe("backoffice routes", () => {
 
     for (const [method, path] of [
       ["POST", "/user-dos/backfill"],
+      [
+        "GET",
+        `/user-dos/${env.UserData.idFromName(target.userId).toString()}/status`,
+      ],
       ["POST", `/users/${target.userId}/wipe-data`],
     ]) {
       const response = await backofficeRouter.request(

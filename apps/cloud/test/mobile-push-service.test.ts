@@ -599,6 +599,62 @@ describe("mobile push service", () => {
     });
   });
 
+  it("acknowledges terminal receipts but retains missing and pending provider results", async () => {
+    const receipts = ["ok", "error", "missing", "pending"].map((receiptId) => ({
+      receiptId,
+      token: `ExponentPushToken[${receiptId}]`,
+      deviceId: `device:${receiptId}`,
+      claimId: `claim:${receiptId}`,
+      checkAfterAt: "2035-06-02T09:15:00.000Z",
+    }));
+    const logger = { warn: vi.fn(), error: vi.fn() };
+
+    const checked = await checkTaskReminderPushReceipts(receipts, {
+      postgres: env.HYPERDRIVE,
+      userId: "receipt-results-test",
+      fetch: vi.fn(async () =>
+        Response.json({
+          data: {
+            error: { status: "error", details: { error: "MessageTooBig" } },
+            ok: { status: "ok" },
+            pending: {},
+            unrelated: { status: "ok" },
+          },
+        }),
+      ),
+      logger,
+    });
+
+    expect(checked).toEqual(["ok", "error"]);
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      "mobile-push",
+      "Expo push receipt reported an error",
+      { receiptId: "error", error: "MessageTooBig" },
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("does not acknowledge receipts when the provider returns no receipt data", async () => {
+    const checked = await checkTaskReminderPushReceipts(
+      [
+        {
+          receiptId: "still-pending",
+          token: "ExponentPushToken[pending]",
+          deviceId: "pending-device",
+          claimId: "pending-claim",
+          checkAfterAt: "2035-06-02T09:15:00.000Z",
+        },
+      ],
+      {
+        postgres: env.HYPERDRIVE,
+        userId: "receipt-results-test",
+        fetch: vi.fn(async () => Response.json({})),
+      },
+    );
+
+    expect(checked).toEqual([]);
+  });
+
   it("revokes a token when Expo returns a single DeviceNotRegistered ticket", async () => {
     const user = await createTenantDbFixture();
     const { db } = user;

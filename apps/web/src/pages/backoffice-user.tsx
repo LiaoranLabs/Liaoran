@@ -1,16 +1,15 @@
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { Link, useParams } from "react-router";
+import { BackofficeSchedules } from "@/components/backoffice/backoffice-schedules";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useBackofficeMe,
-  useBackofficeUserDataObjectStatus,
   useBackofficeUserDetail,
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
 import {
   DetailSection,
-  DoStatusDetail,
   formatBytes,
   formatDate,
   formatNumber,
@@ -19,8 +18,6 @@ import {
   PlanOverrideControl,
   SOURCES,
 } from "./backoffice";
-
-const DO_STATUS_REFRESH_MS = 10_000;
 
 export default function BackofficeUserPage() {
   const { t } = useI18n();
@@ -167,7 +164,10 @@ function UserDetailBody({
               label="Workspace"
               value={formatBytes(data.usage?.workspaceBytesSnapshot)}
             />
-            <KeyValue label="Updated" value={formatDate(data.usage?.updatedAt)} />
+            <KeyValue
+              label="Updated"
+              value={formatDate(data.usage?.updatedAt)}
+            />
           </DetailSection>
         </div>
 
@@ -198,31 +198,9 @@ function UserDetailBody({
         ) : null}
 
         <div className="rounded-lg border p-3 lg:col-span-2 xl:col-span-3">
-          <DoStatusCard doId={data.user.doId ?? null} />
+          <BackofficeSchedules key={data.user.id} userId={data.user.id} />
         </div>
       </div>
     </>
-  );
-}
-
-function DoStatusCard({ doId }: { doId: string | null }) {
-  const { t } = useI18n();
-  const query = useBackofficeUserDataObjectStatus(doId, {
-    refetchIntervalMs: DO_STATUS_REFRESH_MS,
-  });
-  return (
-    <DetailSection title={t("backoffice.drawer.schedules")}>
-      {doId == null ? (
-        <div className="text-xs text-muted-foreground">No DO.</div>
-      ) : query.isLoading ? (
-        <Skeleton className="h-24 w-full" />
-      ) : query.isError ? (
-        <div className="text-xs text-destructive">
-          {t("backoffice.loadFailed")}
-        </div>
-      ) : (
-        <DoStatusDetail status={query.data?.status ?? null} />
-      )}
-    </DetailSection>
   );
 }

@@ -107,8 +107,9 @@ describe("comment mention dispatch", () => {
       scanIndex,
     );
     const reconcileIndex = userDataSource.indexOf(
-      "await this.reconcileChangedTaskReminders(userId, execution.changed);",
+      "await this.scheduler.reconcileChangedTasks(userId, execution.changed);",
     );
+    expect(reconcileIndex).toBeGreaterThan(-1);
     expect(scanIndex).toBeGreaterThan(-1);
     expect(waitUntilIndex).toBeGreaterThan(reconcileIndex);
     // Dedupe anchor: a comment that already produced a run never fires again.
