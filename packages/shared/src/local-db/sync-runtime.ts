@@ -17,7 +17,6 @@ export interface LocalFirstSyncRuntime {
     changes: readonly CanonicalEntityChange[],
   ): Promise<CanonicalEntityChange[]>;
   requestDrain(): void;
-  drain(): Promise<void>;
   reconcile(options?: { remoteHead?: number; generation?: string }): void;
   notifyWsConnected(): void;
   start(): Promise<void>;
@@ -43,7 +42,6 @@ export function createLocalFirstSyncRuntime({
   const status = createSyncStatusStore();
   let active = false;
   let epoch = 0;
-  let syncing: Promise<void> | null = null;
   let startPromise: Promise<void> | null = null;
   db.configureSync(api, { localPushDelayMs, reconcileIntervalMs });
   const updatePending = () =>
@@ -84,31 +82,11 @@ export function createLocalFirstSyncRuntime({
   });
   const run = async (): Promise<void> => {
     if (!active || status.getSnapshot().upgradeRequired) return;
-    if (syncing) return syncing;
-    const current = epoch;
-    const engine = db.getSyncClient();
-    const promise = (async () => {
-      try {
-        await engine.syncNow();
-        // syncNow sends after pulling; a second native pass applies accepted receipts even without a WebSocket.
-        if (active && epoch === current) await engine.syncNow();
-      } catch (error) {
-        if (active && epoch === current)
-          status.update({
-            isSyncing: false,
-            isOnline: false,
-            upgradeRequired: error instanceof ApiError && error.status === 426,
-          });
-      } finally {
-        if (active && epoch === current) updatePending();
-      }
-    })();
-    syncing = promise;
-    try {
-      await promise;
-    } finally {
-      if (syncing === promise) syncing = null;
-    }
+    // The engine serializes wake-ups and emits status, including failures.
+    await db
+      .getSyncClient()
+      .syncNow()
+      .catch(() => undefined);
   };
   const runtime: LocalFirstSyncRuntime = {
     status,
@@ -135,7 +113,6 @@ export function createLocalFirstSyncRuntime({
       active = false;
       epoch++;
       startPromise = null;
-      syncing = null;
       status.update({ isSyncing: false });
       void db.pauseSync().catch(() => undefined);
     },
@@ -155,11 +132,10 @@ export function createLocalFirstSyncRuntime({
         throw new Error(SYNC_UPGRADE_REQUIRED_ERROR);
       const queued = await db.enqueueLocalChanges(changes);
       updatePending();
-      // SDK's outbox schedules the batch after its configured debounce.
+      // The engine schedules durable outbox work after its configured batch delay.
       return queued;
     },
     pull: run,
-    drain: run,
     requestDrain() {
       void run();
     },
@@ -171,14 +147,10 @@ export function createLocalFirstSyncRuntime({
         options.remoteHead <= db.getWatermark()
       )
         return;
-      db.notifyRemoteChange();
       void run();
     },
     notifyWsConnected() {
-      if (active) {
-        db.notifyRemoteChange();
-        void run();
-      }
+      runtime.reconcile();
     },
   };
   return runtime;

@@ -2,7 +2,6 @@ import {
   compareSyncId,
   generateUUID,
   type DeltaPacket,
-  type DeltaSubscription,
   type Transaction,
   type TransactionBatch,
 } from "../core/index.ts";
@@ -79,11 +78,10 @@ class Replica implements SyncClient {
   private startFlight: Promise<void> | null = null;
   private syncFlight: Promise<void> | null = null;
   private stopFlight: Promise<void> | null = null;
-  private subscription: DeltaSubscription | null = null;
-  private streamFlight: Promise<void> | null = null;
   private unsubscribeConnection: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  private timerAt = Infinity;
+  private syncRequested = false;
   private retryDelay = 1000;
 
   private readonly options: SyncClientOptions;
@@ -196,13 +194,11 @@ class Replica implements SyncClient {
           if (this.current(epoch))
             this.emit({ type: "connectionChange", state });
         });
-      if (this.meta.bootstrapComplete !== false) this.listen(epoch);
     });
     this.startFlight = work;
     try {
       await work;
-      if (this.current(epoch) && this.outbox.length)
-        void this.syncNow().catch(() => undefined);
+      if (this.current(epoch) && this.outbox.length) this.schedule(0);
     } catch (error) {
       if (this.current(epoch)) this.running = false;
       throw error;
@@ -215,19 +211,16 @@ class Replica implements SyncClient {
     this.running = false;
     ++this.epoch;
     if (this.timer) clearTimeout(this.timer);
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.timer = undefined;
-    this.reconnectTimer = undefined;
+    this.timerAt = Infinity;
+    this.syncRequested = false;
     this.unsubscribeConnection?.();
     this.unsubscribeConnection = null;
-    this.subscription?.unsubscribe();
-    this.subscription = null;
     const work = (async () => {
       // Abort requests before draining work; their settlement may depend on close().
       await this.options.transport.close();
       await this.startFlight?.catch(() => undefined);
       await this.syncFlight?.catch(() => undefined);
-      await this.streamFlight?.catch(() => undefined);
       await this.localTail;
       await this.options.storage.close();
     })();
@@ -280,24 +273,38 @@ class Replica implements SyncClient {
   }
   private schedule(delay = this.options.batchDelay ?? 100): void {
     if (!this.running) return;
+    const at = Date.now() + delay;
+    // Background polling must never postpone an already queued local wake-up.
+    if (at >= this.timerAt) return;
     if (this.timer) clearTimeout(this.timer);
+    this.timerAt = at;
     this.timer = setTimeout(() => {
       this.timer = undefined;
+      this.timerAt = Infinity;
       void this.syncNow().catch(() => undefined);
     }, delay);
     (this.timer as unknown as { unref?: () => void }).unref?.();
   }
   syncNow(): Promise<void> {
     if (!this.running) return Promise.resolve();
+    this.syncRequested = true;
     if (this.syncFlight) return this.syncFlight;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.timerAt = Infinity;
     const epoch = this.epoch;
-    const work = this.synchronize(epoch);
+    const work = (async () => {
+      try {
+        do {
+          this.syncRequested = false;
+          await this.synchronize(epoch);
+        } while (this.current(epoch) && this.syncRequested);
+      } finally {
+        // Clear before settling: a wake in the settlement microtasks needs a new flight.
+        this.syncFlight = null;
+      }
+    })();
     this.syncFlight = work;
-    void work
-      .finally(() => {
-        if (this.syncFlight === work) this.syncFlight = null;
-      })
-      .catch(() => undefined);
     return work;
   }
   private async synchronize(epoch: number): Promise<void> {
@@ -305,34 +312,23 @@ class Replica implements SyncClient {
     try {
       await this.localTail;
       this.check(epoch);
-      if (this.meta.bootstrapComplete === false) await this.bootstrap(epoch);
-      else {
-        try {
-          let packet: DeltaPacket;
-          do {
-            const after = this.meta.lastSyncId;
-            const generation = this.meta.generation;
-            packet = await this.options.transport.fetchDeltas(after);
-            this.check(epoch);
-            await this.applyPacket(packet, epoch, generation);
-            if (packet.hasMore && compareSyncId(packet.lastSyncId, after) <= 0)
-              throw new Error("Sync cursor did not advance");
-          } while (packet.hasMore);
-        } catch (error) {
-          if (errorCode(error) !== "BOOTSTRAP_REQUIRED") throw error;
-          await this.bootstrap(epoch);
-        }
-      }
+      await this.pull(epoch);
       this.check(epoch);
       await this.sendPending(epoch);
       this.check(epoch);
-      this.listen(epoch);
+      // An accepted receipt is confirmed only once its canonical cursor is installed.
+      if (this.outbox.some((tx) => tx.state === "awaitingSync"))
+        await this.pull(epoch);
+      this.check(epoch);
       this.retryDelay = 1000;
       this.emit({ type: "syncComplete", lastSyncId: this.meta.lastSyncId });
       // Edits can be committed while a request is in flight. Their debounce may
       // already have fired into this pass, so arrange another send if needed.
       if (this.outbox.some((tx) => needsSubmission(tx, this.meta)))
         this.schedule();
+      else if (this.outbox.length) this.schedule(this.retryDelay);
+      else if ((this.options.reconcileIntervalMs ?? 300_000) > 0)
+        this.schedule(this.options.reconcileIntervalMs ?? 300_000);
     } catch (error) {
       if (this.current(epoch)) {
         this.emit({ type: "syncError", error: errorOf(error) });
@@ -344,9 +340,31 @@ class Replica implements SyncClient {
       throw error;
     }
   }
+  private async pull(epoch: number): Promise<void> {
+    if (this.meta.bootstrapComplete === false) await this.bootstrap(epoch);
+    let retriedBootstrap = false;
+    for (;;) {
+      try {
+        let packet: DeltaPacket;
+        do {
+          const after = this.meta.lastSyncId;
+          const generation = this.meta.generation;
+          packet = await this.options.transport.fetchDeltas(after);
+          this.check(epoch);
+          await this.applyPacket(packet, epoch, generation);
+          if (packet.hasMore && compareSyncId(packet.lastSyncId, after) <= 0)
+            throw new Error("Sync cursor did not advance");
+        } while (packet.hasMore);
+        return;
+      } catch (error) {
+        if (errorCode(error) !== "BOOTSTRAP_REQUIRED" || retriedBootstrap)
+          throw error;
+        retriedBootstrap = true;
+        await this.bootstrap(epoch);
+      }
+    }
+  }
   private async bootstrap(epoch: number): Promise<void> {
-    this.subscription?.unsubscribe();
-    this.subscription = null;
     const iterator = this.options.transport.bootstrap();
     await this.options.storage.replaceBootstrap(iterator, () =>
       this.current(epoch),
@@ -526,69 +544,6 @@ class Replica implements SyncClient {
           transaction: copy(transaction),
         });
     });
-  }
-  private listen(epoch: number): void {
-    if (
-      !this.current(epoch) ||
-      this.subscription ||
-      this.meta.bootstrapComplete === false
-    )
-      return;
-    const generation = this.meta.generation;
-    const subscription = this.options.transport.subscribe({
-      afterSyncId: this.meta.lastSyncId,
-    });
-    this.subscription = subscription;
-    const work = (async () => {
-      try {
-        for await (const packet of subscription) {
-          if (!this.current(epoch) || this.subscription !== subscription) break;
-          await this.applyPacket(packet, epoch, generation);
-          if (this.current(epoch))
-            this.emit({
-              type: "syncComplete",
-              lastSyncId: this.meta.lastSyncId,
-            });
-        }
-      } catch (error) {
-        if (this.current(epoch) && this.subscription === subscription) {
-          if (errorCode(error) !== "BOOTSTRAP_REQUIRED")
-            this.emit({ type: "syncError", error: errorOf(error) });
-          this.subscription = null;
-          this.reconnectTimer = setTimeout(
-            () => {
-              this.reconnectTimer = undefined;
-              if (!this.current(epoch)) return;
-              void this.syncNow()
-                .catch(() => undefined)
-                .finally(() => this.listen(epoch));
-            },
-            errorCode(error) === "BOOTSTRAP_REQUIRED" ? 0 : 1000,
-          );
-          (this.reconnectTimer as unknown as { unref?: () => void }).unref?.();
-        }
-      } finally {
-        subscription.unsubscribe();
-        if (this.subscription === subscription) {
-          this.subscription = null;
-          if (this.current(epoch)) {
-            this.reconnectTimer = setTimeout(() => {
-              this.reconnectTimer = undefined;
-              this.listen(epoch);
-            }, 1000);
-            (
-              this.reconnectTimer as unknown as { unref?: () => void }
-            ).unref?.();
-          }
-        }
-      }
-    })();
-    this.streamFlight = work;
-    void work
-      .finally(() => {
-        if (this.streamFlight === work) this.streamFlight = null;
-      })
-      .catch(() => undefined);
   }
 }
 

@@ -39,17 +39,19 @@ describe("task orphan label contract", () => {
     // Links intentionally support missing labels; PostgreSQL has no FK here.
     await runEntityWrite(db, {
       entity: "task_labels",
-      statement: db
-        .insert(schema.taskLabels)
-        .values({ taskId, labelName: "c" })
-        .returning(),
+      statement: (tx) =>
+        tx
+          .insert(schema.taskLabels)
+          .values({ taskId, labelName: "c" })
+          .returning(),
     });
     await runEntityWrite(db, {
       entity: "task_labels",
-      statement: db
-        .insert(schema.taskLabels)
-        .values({ taskId, labelName: "@missing-context" })
-        .returning(),
+      statement: (tx) =>
+        tx
+          .insert(schema.taskLabels)
+          .values({ taskId, labelName: "@missing-context" })
+          .returning(),
     });
 
     const listed = (await listTasks(db)).find((task) => task.id === taskId);

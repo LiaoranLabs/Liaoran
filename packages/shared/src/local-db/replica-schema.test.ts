@@ -6,11 +6,13 @@ import {
   toSyncModelRow,
 } from "../sync/engine/protocol.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { createSqliteLocalDb } from "./store.ts";
+import { createLocalDb } from "./store.ts";
 import { REPLICA_FORMAT_VERSION, SqliteSyncStorage } from "./sync-storage.ts";
 import {
   getReplicaDocument,
   putReplicaDocument,
+  readReplicaOutbox,
+  readReplicaState,
 } from "./storage-test-helper.ts";
 import { createLocalFirstSyncRuntime } from "./sync-runtime.ts";
 import {
@@ -754,7 +756,7 @@ for (const state of ["queued", "sent", "awaitingSync"] as const) {
         entity: "projects",
         row: { ...original, name: "Normalized" },
       });
-    const db = createSqliteLocalDb({ adapter });
+    const db = createLocalDb({ adapter });
     t.after(() => db.close());
     const runtime = createLocalFirstSyncRuntime({
       db,
@@ -763,17 +765,17 @@ for (const state of ["queued", "sent", "awaitingSync"] as const) {
       reconcileIntervalMs: 0,
     });
     await db.restore();
-    assert.equal(db.getClientId(), pending.clientId);
+    assert.equal((await readReplicaState(adapter)).client_id, pending.clientId);
     assert.equal(db.getGeneration(), GENERATION_A);
     assert.equal(db.getWatermark(), 1);
-    assert.equal(db.isBootstrapRequired(), false);
+    assert.equal((await readReplicaState(adapter)).bootstrap_complete, 1);
     assert.equal(db.listProjects()[0]?.name, "Pending");
     assert.equal(
-      (await db.getTransactions())[0]?.clientTxId,
+      (await readReplicaOutbox(adapter))[0]?.clientTxId,
       pending.clientTxId,
     );
     await runtime.start();
-    await runtime.drain();
+    await runtime.pull();
     await eventually(() => db.getPendingOperationCount() === 0);
     assert.equal(
       db.listProjects()[0]?.name,

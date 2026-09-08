@@ -116,7 +116,10 @@ export function fromSyncModelRow<E extends SyncEntityName>(
   const row = { ...value };
   if (entity === "labels" || entity === "task_labels") delete row.id;
   const parsed = SYNC_ENTITY_ROW_SCHEMAS[entity].parse(row) as SyncEntityRow<E>;
-  if (value.id !== toSyncModelRow(entity, parsed).id)
+  const key = SYNC_PRIMARY_KEYS[entity].map(
+    (field) => (parsed as Record<string, unknown>)[field] as string,
+  );
+  if (value.id !== modelIdFromKey(entity, key))
     throw new Error("Sync row ID does not match its key");
   return parsed;
 }

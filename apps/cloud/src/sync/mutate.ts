@@ -112,11 +112,7 @@ async function prepareTransaction(
     if (modelIdFromKey(entity, ref.key) !== tx.modelId)
       invalid("Noncanonical model ID");
   } catch {
-    return invalid(
-      "Invalid model or primary key",
-      "invalid_mutation_key",
-      400,
-    );
+    return invalid("Invalid model or primary key", "invalid_mutation_key", 400);
   }
   const keys: readonly string[] = SYNC_PRIMARY_KEYS[ref.entity];
   const allowed = new Set(
@@ -231,6 +227,31 @@ export async function executeEntityMutation(params: {
             "mutation_identity_conflict",
             409,
           );
+        // Tenant writes are serialized, but global identity positions can have
+        // gaps. Read at most this batch's size before filtering its origins.
+        const committed = await storage.sql.exec<{
+          entity: string;
+          record_id: string;
+        }>(
+          `SELECT entity, record_id FROM (
+             SELECT position, entity, record_id, source_client_id, mutation_id
+             FROM sync_entity_changes WHERE position <= $1
+             ORDER BY position DESC LIMIT $2
+           ) AS recent
+           WHERE source_client_id = $3 AND mutation_id = ANY($4::text[])
+           ORDER BY position`,
+          receipt.ack_position,
+          receipt.operation_ids.length,
+          clientId,
+          receipt.operation_ids,
+        );
+        const changed = committed.map((row) => {
+          const entity = syncModelName(row.entity);
+          return SyncEntityRefSchema.parse({
+            entity,
+            key: keyFromModelId(entity, row.record_id),
+          });
+        });
         return {
           result: acceptedResult(
             receipt.operation_ids,
@@ -238,8 +259,8 @@ export async function executeEntityMutation(params: {
             receipt.ack_position,
           ),
           head: receipt.ack_position,
-          published: 0,
-          changed: [] as SyncEntityRef[],
+          published: changed.length,
+          changed,
         };
       }
       const collision = await first(

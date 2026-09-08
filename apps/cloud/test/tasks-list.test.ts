@@ -55,11 +55,12 @@ describe("tasks_list", () => {
     for (const [id, updatedAt] of timestamps) {
       await runEntityWrite(db, {
         entity: "tasks",
-        statement: db
-          .update(schema.tasks)
-          .set({ updatedAt })
-          .where(eq(schema.tasks.id, id))
-          .returning({ id: schema.tasks.id }),
+        statement: (tx) =>
+          tx
+            .update(schema.tasks)
+            .set({ updatedAt })
+            .where(eq(schema.tasks.id, id))
+            .returning({ id: schema.tasks.id }),
       });
     }
 

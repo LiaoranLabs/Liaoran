@@ -23,10 +23,11 @@ async function provisionDb() {
   const projectId = crypto.randomUUID();
   await runEntityWrite(db, {
     entity: "projects",
-    statement: db
-      .insert(schema.projects)
-      .values({ id: projectId, name: "OpLog Project" })
-      .returning({ id: schema.projects.id }),
+    statement: (tx) =>
+      tx
+        .insert(schema.projects)
+        .values({ id: projectId, name: "OpLog Project" })
+        .returning({ id: schema.projects.id }),
   });
   return { db, projectId };
 }
@@ -59,16 +60,17 @@ describe("section service oplog compatibility", () => {
     const taskId = crypto.randomUUID();
     await runEntityWrite(db, {
       entity: "tasks",
-      statement: db
-        .insert(schema.tasks)
-        .values({
-          id: taskId,
-          title: "Task in section",
-          status: "next",
-          projectId,
-          sectionId: section.id,
-        })
-        .returning({ id: schema.tasks.id }),
+      statement: (tx) =>
+        tx
+          .insert(schema.tasks)
+          .values({
+            id: taskId,
+            title: "Task in section",
+            status: "next",
+            projectId,
+            sectionId: section.id,
+          })
+          .returning({ id: schema.tasks.id }),
     });
 
     const archivedAt = "2026-06-28T00:03:00.000Z";

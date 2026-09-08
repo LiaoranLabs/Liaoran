@@ -19,10 +19,11 @@ async function provisionedDbWithProject() {
   const db = await getTenantDb(userId, userData);
   await runEntityWrite(db, {
     entity: "projects",
-    statement: db
-      .insert(schema.projects)
-      .values({ id: projectId, name: "Status-neutral project" })
-      .returning({ id: schema.projects.id }),
+    statement: (tx) =>
+      tx
+        .insert(schema.projects)
+        .values({ id: projectId, name: "Status-neutral project" })
+        .returning({ id: schema.projects.id }),
   });
   return { db, projectId };
 }

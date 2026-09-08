@@ -63,9 +63,3 @@ export interface BootstrapMetadata {
 
 export type ConnectionState =
   "disconnected" | "connecting" | "connected" | "reconnecting" | "error";
-export interface SubscribeOptions {
-  afterSyncId: SyncId;
-}
-export interface DeltaSubscription extends AsyncIterable<DeltaPacket> {
-  unsubscribe(): void;
-}

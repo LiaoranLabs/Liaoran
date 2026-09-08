@@ -3,11 +3,9 @@ import { Client, types } from "pg";
 import { tracePostgresQuery } from "../lib/sql-log";
 
 export type PostgresBinding = Pick<Hyperdrive, "connectionString">;
-export type SqlValue = string | number | boolean | null;
 export type SqlRow = Record<string, unknown>;
 export type PostgresRows<Row> = Row[] & {
   rowsWritten: number;
-  values: unknown[][];
 };
 
 const sessions = new AsyncLocalStorage<{
@@ -39,9 +37,6 @@ export class PostgresSql {
       );
       return Object.assign(result.rows, {
         rowsWritten: result.command === "SELECT" ? 0 : (result.rowCount ?? 0),
-        values: result.rows.map((row) =>
-          result.fields.map((field) => row[field.name]),
-        ),
       });
     });
   }
@@ -92,6 +87,10 @@ export class PostgresStore {
       params,
       execute,
     );
+  }
+
+  get inTransaction(): boolean {
+    return sessions.getStore()?.store === this;
   }
 
   async transaction<T>(run: () => T | Promise<T>): Promise<T> {

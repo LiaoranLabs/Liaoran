@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { env } from "cloudflare:test";
+import { getTenantDb, runEntityWrite } from "../src/db";
+import * as schema from "../src/db/schema/tenant";
 import { syncBootstrap } from "../src/sync/bootstrap";
 import { readEntityChangePage } from "../src/sync/delta-read";
 import {
@@ -6,37 +9,23 @@ import {
   readOrCreateSyncGeneration,
 } from "../src/sync/state";
 import { tenantStore } from "./postgres-helpers";
-import {
-  fixture,
-  insert,
-  update,
-  remove,
-  project,
-} from "./sync-test-helpers";
+import { fixture, insert, update, remove, project } from "./sync-test-helpers";
 
 describe("streaming sync bootstrap and bounded deltas", () => {
   it("requires the current protocol version on bootstrap, deltas and mutations", async () => {
     const f = fixture();
-    for (const schemaHash of [null, "9"]) {
+    for (const schemaHash of ["", "9"]) {
       for (const path of ["bootstrap", "deltas", "mutate"]) {
-        const url = new URL(`http://user-data/sync/${path}`);
-        if (schemaHash !== null)
-          url.searchParams.set("schemaHash", schemaHash);
-        const response = await f.stub.fetch(
-          new Request(url, {
-            method: path === "mutate" ? "POST" : "GET",
-            headers: { "x-liaoran-user-id": f.userId },
-            ...(path === "mutate"
-              ? {
-                  body: JSON.stringify(
-                    f.request([
-                      insert("projects", project("must-not-write")),
-                    ]),
-                  ),
-                }
-              : {}),
-          }),
-        );
+        const response = await f.fetch(`${path}?schemaHash=${schemaHash}`, {
+          method: path === "mutate" ? "POST" : "GET",
+          ...(path === "mutate"
+            ? {
+                body: JSON.stringify(
+                  f.request([insert("projects", project("must-not-write"))]),
+                ),
+              }
+            : {}),
+        });
         expect(response.status).toBe(426);
         expect(await response.json()).toMatchObject({
           mode: "upgrade_required",
@@ -166,16 +155,10 @@ describe("streaming sync bootstrap and bounded deltas", () => {
     const f = fixture(),
       storage = tenantStore(f.userId);
     await f.accepted([
-      insert(
-        "projects",
-        project("a", { description: "a".repeat(600_000) }),
-      ),
+      insert("projects", project("a", { description: "a".repeat(600_000) })),
     ]);
     await f.accepted([
-      insert(
-        "projects",
-        project("b", { description: "b".repeat(600_000) }),
-      ),
+      insert("projects", project("b", { description: "b".repeat(600_000) })),
     ]);
     const scan = vi.spyOn(storage.sql, "exec");
     const page = await storage.transaction(() =>
@@ -187,9 +170,7 @@ describe("streaming sync bootstrap and bounded deltas", () => {
     );
     expect(page.rows).toHaveLength(1);
     expect(page.hasMore).toBe(true);
-    expect(scan.mock.calls[0]?.[0]).toContain(
-      "octet_length(document::text)",
-    );
+    expect(scan.mock.calls[0]?.[0]).toContain("octet_length(document::text)");
     expect(scan.mock.calls[1]?.[1]).toEqual([page.rows[0]!.position]);
     scan.mockRestore();
     const first = await f.deltas();
@@ -204,17 +185,19 @@ describe("streaming sync bootstrap and bounded deltas", () => {
 
   it("permits one valid oversized-page row so readers can always progress", async () => {
     const f = fixture();
-    await f.stub.entityBatch(
-      [
-        {
-          entity: "projects",
-          statement:
-            "INSERT INTO projects (id, name, description) VALUES ($1,$2,$3) RETURNING id",
-          values: ["large", "large", "x".repeat(1_200_000)],
-        },
-      ],
-      f.userId,
-    );
+    const db = await getTenantDb(f.userId, env);
+    await runEntityWrite(db, {
+      entity: "projects",
+      statement: (tx) =>
+        tx
+          .insert(schema.projects)
+          .values({
+            id: "large",
+            name: "large",
+            description: "x".repeat(1_200_000),
+          })
+          .returning(),
+    });
     const delta = await f.deltas();
     expect(delta.actions).toHaveLength(1);
     expect((delta.actions[0]?.data.description as string).length).toBe(
@@ -229,11 +212,8 @@ describe("streaming sync bootstrap and bounded deltas", () => {
       tenantStore(f.userId).sql,
     );
     expect(
-      (
-        await f.fetch(
-          `deltas?after=9007199254740992&generation=${generation}`,
-        )
-      ).status,
+      (await f.fetch(`deltas?after=9007199254740992&generation=${generation}`))
+        .status,
     ).toBe(400);
     expect((await f.fetch("deltas?after=0")).status).toBe(400);
   });

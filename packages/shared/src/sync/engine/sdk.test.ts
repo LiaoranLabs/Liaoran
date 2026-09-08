@@ -162,7 +162,6 @@ function harness(storage = new MemoryStorage()) {
       syncId: String(index + 1),
     })),
   });
-  const subscriptions = new Set<() => void>();
   let onClose = () => {};
   const transport: TransportAdapter = {
     async *bootstrap() {
@@ -175,34 +174,9 @@ function harness(storage = new MemoryStorage()) {
     async fetchDeltas() {
       return clone(packet);
     },
-    subscribe() {
-      let done = false;
-      let resolve: ((value: IteratorResult<DeltaPacket>) => void) | undefined;
-      const close = () => {
-        done = true;
-        resolve?.({ done: true, value: undefined });
-        subscriptions.delete(close);
-      };
-      subscriptions.add(close);
-      const iterator = {
-        next(): Promise<IteratorResult<DeltaPacket>> {
-          return done
-            ? Promise.resolve({ done: true, value: undefined })
-            : new Promise((next) => {
-                resolve = next;
-              });
-        },
-        async return() {
-          close();
-          return { done: true as const, value: undefined };
-        },
-      };
-      return { [Symbol.asyncIterator]: () => iterator, unsubscribe: close };
-    },
     onConnectionStateChange: () => () => {},
     async close() {
       onClose();
-      for (const close of [...subscriptions]) close();
     },
   };
   const client = createSyncClient({

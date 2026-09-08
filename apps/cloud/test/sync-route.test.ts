@@ -1,131 +1,127 @@
+import { SYNC_PROTOCOL_VERSION } from "@liaoran/shared";
+import {
+  createExecutionContext,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { Hono } from "hono";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { syncRouter } from "../src/routes/sync";
-
-vi.mock("../src/lib/auth", () => ({
-  getAuthedUser: vi.fn(async () => ({ id: "user-sync-route" })),
-}));
-
-function createEnv() {
-  const calls: Request[] = [];
-  const stub = {
-    fetch: vi.fn(async (request: Request) => {
-      calls.push(request);
-      return Response.json({
-        ok: true,
-        proxied: new URL(request.url).pathname,
-      });
-    }),
-  };
-  const namespace = {
-    idFromName: vi.fn((name: string) => `id:${name}`),
-    get: vi.fn(() => stub),
-  };
-  return {
-    calls,
-    env: { UserData: namespace } as unknown as Env,
-    namespace,
-    stub,
-  };
-}
+import { queryTenant } from "./postgres-helpers";
+import { fetchSync, fixture, insert, project } from "./sync-test-helpers";
 
 describe("syncRouter", () => {
-  it("proxies authenticated mutations to the user's UserData", async () => {
-    const app = new Hono<{ Bindings: Env }>();
-    app.route("/api/sync", syncRouter);
-    const { calls, env, namespace } = createEnv();
-
-    const res = await app.request(
-      "/api/sync/mutate?schemaHash=10",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          batchId: "atomic-group",
-          transactions: [],
-        }),
-      },
-      env,
-    );
-
-    expect(res.status).toBe(200);
-    expect(namespace.idFromName).toHaveBeenCalledWith("user-sync-route");
-    expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
-    expect(new URL(calls[0]?.url ?? "").pathname).toBe("/sync/mutate");
-    expect(new URL(calls[0]!.url).searchParams.get("schemaHash")).toBe("10");
+  it("commits authenticated mutations in PostgreSQL and returns their receipt", async () => {
+    const f = fixture();
+    const receipt = await f.accepted([insert("projects", project("p"))]);
+    expect(receipt.success).toBe(true);
+    expect(receipt.lastSyncId).toBe("1");
+    expect(
+      (await queryTenant(f.userId, "SELECT id FROM projects")).rows,
+    ).toEqual([["p"]]);
   });
 
-  it("rejects an oversized mutation before forwarding it to UserData", async () => {
-    const app = new Hono<{ Bindings: Env }>();
-    app.route("/api/sync", syncRouter);
-    const { calls, env } = createEnv();
-
-    const res = await app.request(
-      "/api/sync/mutate",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "x".repeat(1_000_001),
-      },
-      env,
-    );
-
-    expect(res.status).toBe(413);
-    expect(calls).toHaveLength(0);
+  it("rejects oversized and malformed bodies without recording a mutation", async () => {
+    const f = fixture();
+    const oversized = await f.fetch("mutate", {
+      method: "POST",
+      body: "x".repeat(1_000_001),
+    });
+    expect(oversized.status).toBe(413);
+    const invalid = await f.fetch("mutate", { method: "POST", body: "{" });
+    expect(invalid.status).toBe(400);
+    const missing = await f.fetch("mutate", { method: "POST" });
+    expect(missing.status).toBe(400);
+    expect(
+      (await queryTenant(f.userId, "SELECT COUNT(*) FROM sync_batch_receipts"))
+        .rows,
+    ).toEqual([[0]]);
   });
 
-  it("proxies deltas with after and generation to the user's UserData", async () => {
-    const app = new Hono<{ Bindings: Env }>();
-    app.route("/api/sync", syncRouter);
-    const { calls, env } = createEnv();
-
-    const res = await app.request(
-      "/api/sync/deltas?after=7&schemaHash=10&generation=abc",
-      {},
-      env,
-    );
-
-    expect(res.status).toBe(200);
-    const url = new URL(calls[0]?.url ?? "");
-    expect(url.pathname).toBe("/sync/deltas");
-    expect(url.searchParams.get("after")).toBe("7");
-    expect(url.searchParams.get("schemaHash")).toBe("10");
-    expect(url.searchParams.get("generation")).toBe("abc");
-    expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
+  it("bounds streamed mutations even without a content-length header", async () => {
+    let cancelled = false;
+    const response = await fetchSync(crypto.randomUUID(), "mutate", {
+      method: "POST",
+      body: new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.enqueue(new Uint8Array(600_000));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    });
+    expect(response.status).toBe(413);
+    expect(cancelled).toBe(true);
   });
 
-  it("proxies bootstrap without exposing a client-selected tenant", async () => {
-    const app = new Hono<{ Bindings: Env }>();
-    app.route("/api/sync", syncRouter);
-    const { calls, env } = createEnv();
-
-    const res = await app.request(
-      "/api/sync/bootstrap?schemaHash=10&userId=other-user",
-      {},
-      env,
+  it("reads deltas from the authenticated tenant, ignoring client-selected ownership", async () => {
+    const a = fixture();
+    const b = fixture();
+    const receipt = await a.accepted([
+      insert("projects", project("same", { name: "A" })),
+    ]);
+    await b.accepted([insert("projects", project("same", { name: "B" }))]);
+    const response = await a.fetch(
+      `deltas?after=0&generation=${receipt.generation}&userId=${b.userId}`,
+      { headers: { "x-liaoran-user-id": b.userId } },
     );
-
-    expect(res.status).toBe(200);
-    const url = new URL(calls[0]!.url);
-    expect(url.pathname).toBe("/sync/bootstrap");
-    expect(url.searchParams.get("schemaHash")).toBe("10");
-    expect(url.searchParams.has("cursor")).toBe(false);
-    expect(url.searchParams.has("userId")).toBe(false);
-    expect(calls[0]!.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      lastSyncId: receipt.lastSyncId,
+      generation: receipt.generation,
+      actions: [{ data: { id: "same", name: "A" } }],
+    });
   });
 
-  it("does not expose the removed SQL bootstrap dump route", async () => {
+  it("streams only the authenticated tenant's bootstrap", async () => {
+    const a = fixture();
+    const b = fixture();
+    await a.accepted([insert("projects", project("a"))]);
+    await b.accepted([insert("projects", project("b"))]);
+    const response = await a.fetch(`bootstrap?userId=${b.userId}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain(
+      "application/x-ndjson",
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = await response.text();
+    expect(body).toContain('"id":"a"');
+    expect(body).not.toContain('"id":"b"');
+    expect(JSON.parse(body.trim().split("\n").at(-1)!)).toEqual({
+      type: "end",
+      rowCount: 1,
+    });
+  });
+
+  it("requires valid authentication and the current protocol before creating metadata", async () => {
+    const userId = crypto.randomUUID();
+    const unauthorized = await fetchSync(userId, "bootstrap", {
+      headers: { authorization: "Bearer invalid", "x-liaoran-user-id": userId },
+    });
+    expect(unauthorized.status).toBe(401);
+    const upgrade = await fetchSync(userId, "bootstrap?schemaHash=old");
+    expect(upgrade.status).toBe(426);
+    expect(await upgrade.json()).toEqual({
+      mode: "upgrade_required",
+      requiredSchemaVersion: SYNC_PROTOCOL_VERSION,
+    });
+    expect(
+      (await queryTenant(userId, "SELECT generation FROM sync_tenant_state"))
+        .rows,
+    ).toEqual([]);
+  });
+
+  it("rejects missing authentication and does not expose the old dump route", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
-    const { calls, env } = createEnv();
-
-    const res = await app.request(
-      "/api/sync/bootstrap/dump?key=sync%3Abootstrap%3Adump%3A0%3Aabc",
-      {},
-      env,
-    );
-
-    expect(res.status).toBe(404);
-    expect(calls).toHaveLength(0);
+    const ctx = createExecutionContext();
+    expect(
+      (await app.request("/api/sync/bootstrap", {}, env, ctx)).status,
+    ).toBe(401);
+    expect(
+      (await app.request("/api/sync/bootstrap/dump", {}, env, ctx)).status,
+    ).toBe(404);
+    await waitOnExecutionContext(ctx);
   });
 });

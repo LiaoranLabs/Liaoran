@@ -192,15 +192,16 @@ describe("by-project gating (cost-control surface)", () => {
     const db = fx.db;
     await runEntityWrite(db, {
       entity: "projects",
-      statement: db
-        .insert(projects)
-        .values({
-          id: projectId,
-          name: "Workbench Project",
-          createdAt: now,
-          updatedAt: now,
-        } as never)
-        .returning({ id: projects.id }),
+      statement: (tx) =>
+        tx
+          .insert(projects)
+          .values({
+            id: projectId,
+            name: "Workbench Project",
+            createdAt: now,
+            updatedAt: now,
+          } as never)
+          .returning({ id: projects.id }),
     });
     return { ...fx, projectId, userId };
   }

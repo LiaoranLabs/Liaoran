@@ -26,16 +26,17 @@ export interface CreateSectionParams {
 export async function createSection(db: Db, params: CreateSectionParams) {
   const [row] = await runEntityWrite(db, {
     entity: "sections",
-    statement: db
-      .insert(schema.sections)
-      .values({
-        id: params.id ?? crypto.randomUUID(),
-        projectId: params.projectId,
-        title: params.title,
-        description: params.description ?? null,
-        orderNum: params.orderNum ?? null,
-      })
-      .returning(),
+    statement: (tx) =>
+      tx
+        .insert(schema.sections)
+        .values({
+          id: params.id ?? crypto.randomUUID(),
+          projectId: params.projectId,
+          title: params.title,
+          description: params.description ?? null,
+          orderNum: params.orderNum ?? null,
+        })
+        .returning(),
   });
   return row;
 }
@@ -48,19 +49,21 @@ export async function archiveSection(
   const [, sectionRows] = await runEntitySyncTransaction(db, [
     {
       entity: "tasks",
-      statement: db
-        .update(schema.tasks)
-        .set({ status: "archived", archivedAt, updatedAt: archivedAt })
-        .where(eq(schema.tasks.sectionId, id))
-        .returning({ id: schema.tasks.id }),
+      statement: (tx) =>
+        tx
+          .update(schema.tasks)
+          .set({ status: "archived", archivedAt, updatedAt: archivedAt })
+          .where(eq(schema.tasks.sectionId, id))
+          .returning({ id: schema.tasks.id }),
     },
     {
       entity: "sections",
-      statement: db
-        .update(schema.sections)
-        .set({ archivedAt, updatedAt: archivedAt })
-        .where(eq(schema.sections.id, id))
-        .returning(),
+      statement: (tx) =>
+        tx
+          .update(schema.sections)
+          .set({ archivedAt, updatedAt: archivedAt })
+          .where(eq(schema.sections.id, id))
+          .returning(),
     },
   ] as const);
   const [row] = sectionRows;
@@ -74,11 +77,12 @@ export async function unarchiveSection(
 ) {
   const [row] = await runEntityWrite(db, {
     entity: "sections",
-    statement: db
-      .update(schema.sections)
-      .set({ archivedAt: null, updatedAt })
-      .where(eq(schema.sections.id, id))
-      .returning(),
+    statement: (tx) =>
+      tx
+        .update(schema.sections)
+        .set({ archivedAt: null, updatedAt })
+        .where(eq(schema.sections.id, id))
+        .returning(),
   });
   return row ?? null;
 }

@@ -98,22 +98,6 @@ export const offlineRuntime = createLocalFirstSyncRuntime({
   db: localDb,
 });
 
-const RETRY_INTERVAL_MS = 30_000;
-let retryTimer: ReturnType<typeof setInterval> | null = null;
-offlineRuntime.status.subscribe(() => {
-  const { isOnline, pendingCount } = offlineRuntime.status.getSnapshot();
-  const shouldRetry = !isOnline && pendingCount > 0;
-  if (shouldRetry && !retryTimer) {
-    retryTimer = setInterval(
-      () => offlineRuntime.requestDrain(),
-      RETRY_INTERVAL_MS,
-    );
-  } else if (!shouldRetry && retryTimer) {
-    clearInterval(retryTimer);
-    retryTimer = null;
-  }
-});
-
 let bootPromise: Promise<void> | null = null;
 let bootSession = 0;
 let appStateSubscription: ReturnType<typeof AppState.addEventListener> | null =

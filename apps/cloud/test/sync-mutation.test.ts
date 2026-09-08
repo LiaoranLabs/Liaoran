@@ -1,6 +1,10 @@
 import { SYNC_ENTITY_ROW_SCHEMAS } from "@liaoran/shared";
-import { describe, expect, it } from "vitest";
-import { SyncMutationRequestSchema } from "../src/sync/mutate";
+import { describe, expect, it, vi } from "vitest";
+import {
+  executeEntityMutation,
+  SyncMutationRequestSchema,
+} from "../src/sync/mutate";
+import { TenantSyncStorage } from "../src/sync/engine-adapter";
 import {
   getEntitySyncHead,
   pruneSyncHistory,
@@ -53,9 +57,7 @@ describe("sync mutations with tenant atomic adapters", () => {
     expect(result.success).toBe(true);
     expect(result.results).toHaveLength(2);
     expect(
-      result.results.every(
-        (r) => r.success && r.syncId === result.lastSyncId,
-      ),
+      result.results.every((r) => r.success && r.syncId === result.lastSyncId),
     ).toBe(true);
     const delta = await f.deltas();
     expect(delta.actions.map((a) => [a.modelName, a.action])).toEqual([
@@ -98,6 +100,120 @@ describe("sync mutations with tenant atomic adapters", () => {
       (await queryTenant(f.userId, "SELECT name FROM projects")).rows,
     ).toEqual([["later edit"]]);
     expect((await f.deltas()).actions).toHaveLength(3);
+  });
+
+  it("restores committed callback effects when delivery fails before reaching UserData", async () => {
+    const f = fixture();
+    const storage = tenantStore(f.userId);
+    const otherClient = fixture(f.userId);
+    await otherClient.accepted([
+      { ...insert("projects", project("unrelated")), clientTxId: "no-op" },
+    ]);
+    const request = f.request([
+      insert(
+        "tasks",
+        task("reminder", { dueDate: "2026-10-01T09:00:00.000Z" }),
+      ),
+      insert(
+        "comments",
+        SYNC_ENTITY_ROW_SCHEMAS.comments.parse({
+          id: "mention",
+          taskId: "reminder",
+          userId: f.userId,
+          text: "Please review",
+          createdAt: NOW,
+          updatedAt: NOW,
+        }),
+      ),
+      insert("task_labels", { taskId: "reminder", labelName: "📁/标签" }),
+      { ...remove("tasks", ["no-op-target"]), clientTxId: "no-op" },
+    ]);
+    const committed = await executeEntityMutation({ storage, request });
+    const afterEntityWrite = vi
+      .fn<(execution: typeof committed) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("RPC did not reach UserData"))
+      .mockResolvedValue(undefined);
+    await expect(afterEntityWrite(committed)).rejects.toThrow(
+      "RPC did not reach UserData",
+    );
+    await f.accepted([
+      update("tasks", "reminder", { title: "later edit" }),
+      insert("tasks", task("no-op-target")),
+    ]);
+    const before = await f.deltas();
+    const retried = await executeEntityMutation({ storage, request });
+    await afterEntityWrite(retried);
+    expect(retried).toEqual(committed);
+    expect(retried.changed).toEqual([
+      { entity: "tasks", key: ["reminder"] },
+      { entity: "comments", key: ["mention"] },
+      { entity: "task_labels", key: ["reminder", "📁/标签"] },
+    ]);
+    expect(retried.published).toBe(3);
+    expect(afterEntityWrite).toHaveBeenLastCalledWith(retried);
+    expect(await (await f.send(request)).json()).toEqual(committed.result);
+    expect(await f.deltas()).toEqual(before);
+    expect(
+      (
+        await queryTenant(
+          f.userId,
+          "SELECT title FROM tasks WHERE id = 'reminder'",
+        )
+      ).rows,
+    ).toEqual([["later edit"]]);
+  });
+
+  it("does not turn acknowledged no-ops into callback effects on receipt replay", async () => {
+    const f = fixture();
+    const storage = tenantStore(f.userId);
+    const request = f.request([remove("tasks", ["later-created"])]);
+    const committed = await executeEntityMutation({ storage, request });
+    await f.accepted([insert("tasks", task("later-created"))]);
+    const replay = await executeEntityMutation({ storage, request });
+    expect(replay).toEqual(committed);
+    expect(replay).toMatchObject({ published: 0, changed: [] });
+    expect((await f.deltas()).actions).toHaveLength(1);
+  });
+
+  it("recovers receipt effects across global identity gaps from other tenants", async () => {
+    const f = fixture();
+    const other = fixture();
+    const storage = tenantStore(f.userId);
+    const request = f.request([
+      insert("projects", project("first")),
+      insert("projects", project("second")),
+    ]);
+    const appendAction = TenantSyncStorage.prototype.appendAction;
+    let interleaved = false;
+    const append = vi
+      .spyOn(TenantSyncStorage.prototype, "appendAction")
+      .mockImplementation(async function (input) {
+        const change = await appendAction.call(this, input);
+        if (input.clientId === f.clientId && !interleaved) {
+          interleaved = true;
+          await executeEntityMutation({
+            storage: tenantStore(other.userId),
+            request: other.request(
+              Array.from({ length: 4 }, (_, index) =>
+                insert("projects", project(`other-${index}`)),
+              ),
+            ),
+          });
+        }
+        return change;
+      });
+    try {
+      const committed = await executeEntityMutation({ storage, request });
+      const replay = await executeEntityMutation({ storage, request });
+      expect(replay).toEqual(committed);
+      expect(replay.changed).toEqual([
+        { entity: "projects", key: ["first"] },
+        { entity: "projects", key: ["second"] },
+      ]);
+      expect((await f.deltas()).actions).toHaveLength(2);
+    } finally {
+      append.mockRestore();
+    }
   });
 
   it("binds receipts to the whole immutable request and transaction identities", async () => {
@@ -269,8 +385,7 @@ describe("sync mutations with tenant atomic adapters", () => {
       code: "invalid_mutation_value",
     });
     expect(
-      (await queryTenant(f.userId, "SELECT id, order_num FROM projects"))
-        .rows,
+      (await queryTenant(f.userId, "SELECT id, order_num FROM projects")).rows,
     ).toEqual([["p", null]]);
     expect((await f.deltas()).actions).toHaveLength(1);
   });
@@ -331,8 +446,7 @@ describe("sync mutations with tenant atomic adapters", () => {
       Number(receipt.lastSyncId),
     );
     expect(
-      (await f.fetch("deltas?after=0&generation=" + receipt.generation))
-        .status,
+      (await f.fetch("deltas?after=0&generation=" + receipt.generation)).status,
     ).toBe(409);
     const replay = await f.send(request);
     expect(replay.status).toBe(200);

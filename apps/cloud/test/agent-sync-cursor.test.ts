@@ -1,9 +1,25 @@
 import { SYNC_ENTITY_ROW_SCHEMAS } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
-import { applyAgentSyncCursorOp } from "../src/sync/agent-cursor";
+import type { PostgresStore } from "../src/db/postgres";
+import {
+  commitAgentTaskCursor,
+  countAgentTaskChanges,
+  readAgentTaskChanges,
+} from "../src/sync/agent-cursor";
 import { ensureSyncMetadata } from "../src/sync/metadata";
 import { setEntitySyncHead } from "../src/sync/user-data";
 import { tenantStore } from "./postgres-helpers";
+
+function cursorFor(store: PostgresStore) {
+  return {
+    read: (params: Parameters<typeof readAgentTaskChanges>[1]) =>
+      store.transaction(() => readAgentTaskChanges(store.sql, params)),
+    count: (agentId: string) =>
+      store.transaction(() => countAgentTaskChanges(store.sql, agentId)),
+    commit: (params: Parameters<typeof commitAgentTaskCursor>[1]) =>
+      store.transaction(() => commitAgentTaskCursor(store.sql, params)),
+  };
+}
 
 const NOW = "2026-09-01T00:00:00.000Z";
 function task(id: string, overrides: Record<string, unknown> = {}) {
@@ -57,8 +73,7 @@ describe("agent cursors over append-only history", () => {
     const f = fixture();
     await f.bootstrap();
     const store = tenantStore(f.userId);
-    const op = (operation: Parameters<typeof applyAgentSyncCursorOp>[1]) =>
-      store.transaction(() => applyAgentSyncCursorOp(store.sql, operation));
+    const cursor = cursorFor(store);
     const ids = ["agent.one", 'agent."two",\\{📁}'];
     const checkpoints = async () =>
       (
@@ -68,15 +83,10 @@ describe("agent cursors over append-only history", () => {
       )[0]!.agent_cursors;
     await Promise.all(
       ids.map(async (agentId) => {
-        await op({
-          kind: "read_changes",
-          agentId,
-          agentTaskId: "baseline",
-          limit: 10,
-        });
-        expect(
-          await op({ kind: "commit", agentId, agentTaskId: "baseline" }),
-        ).toEqual({ kind: "commit", committed: true });
+        await cursor.read({ agentId, agentTaskId: "baseline", limit: 10 });
+        expect(await cursor.commit({ agentId, agentTaskId: "baseline" })).toBe(
+          true,
+        );
       }),
     );
     const baseline = await checkpoints();
@@ -93,12 +103,7 @@ describe("agent cursors over append-only history", () => {
     ]);
     await Promise.all(
       ids.map((agentId) =>
-        op({
-          kind: "read_changes",
-          agentId,
-          agentTaskId: "run",
-          limit: 10,
-        }),
+        cursor.read({ agentId, agentTaskId: "run", limit: 10 }),
       ),
     );
     const pending = await checkpoints();
@@ -107,34 +112,26 @@ describe("agent cursors over append-only history", () => {
         committed: { seq: 0 },
         pending: { agentTaskId: "run" },
       });
-    expect(
-      await op({ kind: "commit", agentId: ids[0]!, agentTaskId: "run" }),
-    ).toEqual({ kind: "commit", committed: true });
+    expect(await cursor.commit({ agentId: ids[0]!, agentTaskId: "run" })).toBe(
+      true,
+    );
     expect((await checkpoints())[ids[1]!]).toEqual(pending[ids[1]!]);
-    expect(
-      await op({ kind: "commit", agentId: ids[1]!, agentTaskId: "run" }),
-    ).toEqual({ kind: "commit", committed: true });
+    expect(await cursor.commit({ agentId: ids[1]!, agentTaskId: "run" })).toBe(
+      true,
+    );
     const committed = await checkpoints();
     for (const agentId of ids) {
       expect(committed[agentId]).not.toHaveProperty("pending");
-      expect(await op({ kind: "count_changes", agentId })).toEqual({
-        kind: "count",
-        count: 0,
-      });
+      expect(await cursor.count(agentId)).toBe(0);
     }
-    await op({
-      kind: "read_changes",
+    await cursor.read({
       agentId: ids[0]!,
       agentTaskId: "no-changes",
       limit: 10,
     });
     expect(
-      await op({
-        kind: "commit",
-        agentId: ids[0]!,
-        agentTaskId: "no-changes",
-      }),
-    ).toEqual({ kind: "commit", committed: false });
+      await cursor.commit({ agentId: ids[0]!, agentTaskId: "no-changes" }),
+    ).toBe(false);
     expect(await checkpoints()).toEqual(committed);
   });
 
@@ -142,16 +139,10 @@ describe("agent cursors over append-only history", () => {
     const f = fixture();
     await f.bootstrap();
     const store = tenantStore(f.userId);
-    const op = (operation: Parameters<typeof applyAgentSyncCursorOp>[1]) =>
-      store.transaction(() => applyAgentSyncCursorOp(store.sql, operation));
+    const cursor = cursorFor(store);
     const agentId = 'late.agent."quoted"';
-    await op({
-      kind: "read_changes",
-      agentId,
-      agentTaskId: "baseline",
-      limit: 10,
-    });
-    await op({ kind: "commit", agentId, agentTaskId: "baseline" });
+    await cursor.read({ agentId, agentTaskId: "baseline", limit: 10 });
+    await cursor.commit({ agentId, agentTaskId: "baseline" });
     await f.accepted([
       {
         action: "I",
@@ -160,12 +151,7 @@ describe("agent cursors over append-only history", () => {
         payload: task("first"),
       },
     ]);
-    await op({
-      kind: "read_changes",
-      agentId,
-      agentTaskId: "old-run",
-      limit: 10,
-    });
+    await cursor.read({ agentId, agentTaskId: "old-run", limit: 10 });
     await f.accepted([
       {
         action: "I",
@@ -174,58 +160,36 @@ describe("agent cursors over append-only history", () => {
         payload: task("second"),
       },
     ]);
-    await op({
-      kind: "read_changes",
-      agentId,
-      agentTaskId: "new-run",
-      limit: 10,
-    });
+    await cursor.read({ agentId, agentTaskId: "new-run", limit: 10 });
     const before = await store.sql.exec(
       "SELECT agent_cursors FROM sync_tenant_state",
     );
-    expect(
-      await op({ kind: "commit", agentId, agentTaskId: "old-run" }),
-    ).toEqual({ kind: "commit", committed: false });
+    expect(await cursor.commit({ agentId, agentTaskId: "old-run" })).toBe(
+      false,
+    );
     expect(
       await store.sql.exec("SELECT agent_cursors FROM sync_tenant_state"),
     ).toEqual(before);
-    expect(
-      await op({ kind: "commit", agentId, agentTaskId: "new-run" }),
-    ).toEqual({ kind: "commit", committed: true });
-    expect(
-      await op({ kind: "commit", agentId, agentTaskId: "new-run" }),
-    ).toEqual({ kind: "commit", committed: false });
-    expect(await op({ kind: "count_changes", agentId })).toEqual({
-      kind: "count",
-      count: 0,
-    });
+    expect(await cursor.commit({ agentId, agentTaskId: "new-run" })).toBe(true);
+    expect(await cursor.commit({ agentId, agentTaskId: "new-run" })).toBe(
+      false,
+    );
+    expect(await cursor.count(agentId)).toBe(0);
   });
 
   it("rolls back a failed cursor commit and leaves the pending run retryable", async () => {
     const f = fixture();
     await f.bootstrap();
     const store = tenantStore(f.userId);
-    const read = {
-      kind: "read_changes",
-      agentId: "agent",
-      agentTaskId: "run",
-      limit: 10,
-    } as const;
-    const commit = {
-      kind: "commit",
-      agentId: "agent",
-      agentTaskId: "run",
-    } as const;
-    await store.transaction(() => applyAgentSyncCursorOp(store.sql, read));
+    const read = { agentId: "agent", agentTaskId: "run", limit: 10 } as const;
+    const commit = { agentId: "agent", agentTaskId: "run" } as const;
+    await store.transaction(() => readAgentTaskChanges(store.sql, read));
     const before = await store.sql.exec(
       "SELECT agent_cursors FROM sync_tenant_state",
     );
     await expect(
       store.transaction(async () => {
-        expect(await applyAgentSyncCursorOp(store.sql, commit)).toEqual({
-          kind: "commit",
-          committed: true,
-        });
+        expect(await commitAgentTaskCursor(store.sql, commit)).toBe(true);
         throw new Error("failed run");
       }),
     ).rejects.toThrow("failed run");
@@ -233,10 +197,8 @@ describe("agent cursors over append-only history", () => {
       await store.sql.exec("SELECT agent_cursors FROM sync_tenant_state"),
     ).toEqual(before);
     expect(
-      await store.transaction(() =>
-        applyAgentSyncCursorOp(store.sql, commit),
-      ),
-    ).toEqual({ kind: "commit", committed: true });
+      await store.transaction(() => commitAgentTaskCursor(store.sql, commit)),
+    ).toBe(true);
   });
 
   it("keeps native actions tenant-scoped and resets a cursor behind the retained-history floor", async () => {
@@ -245,15 +207,9 @@ describe("agent cursors over append-only history", () => {
     await first.bootstrap();
     await second.bootstrap();
     const store = tenantStore(first.userId);
-    const op = (operation: Parameters<typeof applyAgentSyncCursorOp>[1]) =>
-      store.transaction(() => applyAgentSyncCursorOp(store.sql, operation));
-    await op({
-      kind: "read_changes",
-      agentId: "agent",
-      agentTaskId: "baseline",
-      limit: 10,
-    });
-    await op({ kind: "commit", agentId: "agent", agentTaskId: "baseline" });
+    const cursor = cursorFor(store);
+    await cursor.read({ agentId: "agent", agentTaskId: "baseline", limit: 10 });
+    await cursor.commit({ agentId: "agent", agentTaskId: "baseline" });
     await second.accepted([
       {
         action: "I",
@@ -262,10 +218,7 @@ describe("agent cursors over append-only history", () => {
         payload: task("private"),
       },
     ]);
-    expect(await op({ kind: "count_changes", agentId: "agent" })).toEqual({
-      kind: "count",
-      count: 0,
-    });
+    expect(await cursor.count("agent")).toBe(0);
     await first.accepted([
       { action: "I", entity: "tasks", key: ["own"], payload: task("own") },
     ]);
@@ -276,45 +229,23 @@ describe("agent cursors over append-only history", () => {
       "UPDATE sync_tenant_state SET retained_after = $1",
       row!.id,
     );
-    expect(await op({ kind: "count_changes", agentId: "agent" })).toEqual({
-      kind: "count",
-      count: null,
-    });
+    expect(await cursor.count("agent")).toBe(null);
     expect(
-      await op({
-        kind: "read_changes",
-        agentId: "agent",
-        agentTaskId: "reset",
-        limit: 10,
-      }),
-    ).toMatchObject({
-      kind: "changes",
-      reset: true,
-      resetReason: "history_reset",
-      ops: [],
-    });
+      await cursor.read({ agentId: "agent", agentTaskId: "reset", limit: 10 }),
+    ).toMatchObject({ reset: true, resetReason: "history_reset", ops: [] });
     expect(
-      await op({ kind: "commit", agentId: "agent", agentTaskId: "reset" }),
-    ).toEqual({ kind: "commit", committed: true });
-    expect(await op({ kind: "count_changes", agentId: "agent" })).toEqual({
-      kind: "count",
-      count: 0,
-    });
+      await cursor.commit({ agentId: "agent", agentTaskId: "reset" }),
+    ).toBe(true);
+    expect(await cursor.count("agent")).toBe(0);
   });
 
   it("does not advance past a native delete excluded by the task-count limit", async () => {
     const f = fixture();
     await f.bootstrap();
     const store = tenantStore(f.userId);
-    const op = (operation: Parameters<typeof applyAgentSyncCursorOp>[1]) =>
-      store.transaction(() => applyAgentSyncCursorOp(store.sql, operation));
-    await op({
-      kind: "read_changes",
-      agentId: "agent",
-      agentTaskId: "baseline",
-      limit: 1,
-    });
-    await op({ kind: "commit", agentId: "agent", agentTaskId: "baseline" });
+    const cursor = cursorFor(store);
+    await cursor.read({ agentId: "agent", agentTaskId: "baseline", limit: 1 });
+    await cursor.commit({ agentId: "agent", agentTaskId: "baseline" });
     await f.accepted([
       {
         action: "I",
@@ -332,28 +263,13 @@ describe("agent cursors over append-only history", () => {
     ]);
     for (const id of ["first", "second"]) {
       expect(
-        await op({
-          kind: "read_changes",
-          agentId: "agent",
-          agentTaskId: id,
-          limit: 1,
-        }),
-      ).toMatchObject({
-        kind: "changes",
-        truncated: true,
-        ops: [{ op: "put", row: { id } }],
-      });
-      await op({ kind: "commit", agentId: "agent", agentTaskId: id });
+        await cursor.read({ agentId: "agent", agentTaskId: id, limit: 1 }),
+      ).toMatchObject({ truncated: true, ops: [{ op: "put", row: { id } }] });
+      await cursor.commit({ agentId: "agent", agentTaskId: id });
     }
     expect(
-      await op({
-        kind: "read_changes",
-        agentId: "agent",
-        agentTaskId: "delete",
-        limit: 1,
-      }),
+      await cursor.read({ agentId: "agent", agentTaskId: "delete", limit: 1 }),
     ).toMatchObject({
-      kind: "changes",
       truncated: false,
       ops: [{ op: "delete", entity: "tasks", key: ["first"] }],
     });
@@ -363,15 +279,9 @@ describe("agent cursors over append-only history", () => {
     const f = fixture();
     await f.bootstrap();
     const store = tenantStore(f.userId);
-    const op = (operation: Parameters<typeof applyAgentSyncCursorOp>[1]) =>
-      store.transaction(() => applyAgentSyncCursorOp(store.sql, operation));
-    await op({
-      kind: "read_changes",
-      agentId: "agent",
-      agentTaskId: "baseline",
-      limit: 10,
-    });
-    await op({ kind: "commit", agentId: "agent", agentTaskId: "baseline" });
+    const cursor = cursorFor(store);
+    await cursor.read({ agentId: "agent", agentTaskId: "baseline", limit: 10 });
+    await cursor.commit({ agentId: "agent", agentTaskId: "baseline" });
     await f.accepted([
       {
         action: "I",
@@ -392,23 +302,14 @@ describe("agent cursors over append-only history", () => {
         },
       },
     ]);
-    expect(await op({ kind: "count_changes", agentId: "agent" })).toEqual({
-      kind: "count",
-      count: 0,
-    });
+    expect(await cursor.count("agent")).toBe(0);
     expect(
-      await op({
-        kind: "read_changes",
+      await cursor.read({
         agentId: "agent",
         agentTaskId: "agent-only",
         limit: 10,
       }),
-    ).toMatchObject({
-      kind: "changes",
-      ops: [],
-      skippedAgentOps: 1,
-      totalChangedOps: 2,
-    });
+    ).toMatchObject({ ops: [], skippedAgentOps: 1, totalChangedOps: 2 });
     // The previous run did not commit; human work after the Agent stamp must
     // replace, not be hidden by, the older Agent-authored event in this window.
     await f.accepted([
@@ -422,46 +323,29 @@ describe("agent cursors over append-only history", () => {
         },
       },
     ]);
-    expect(await op({ kind: "count_changes", agentId: "agent" })).toEqual({
-      kind: "count",
-      count: 1,
-    });
+    expect(await cursor.count("agent")).toBe(1);
     expect(
-      await op({
-        kind: "read_changes",
+      await cursor.read({
         agentId: "agent",
         agentTaskId: "human-again",
         limit: 10,
       }),
     ).toMatchObject({
-      kind: "changes",
       ops: [{ row: { id: "task", title: "Human follow-up" } }],
       totalChangedOps: 3,
     });
     expect(
-      await op({
-        kind: "commit",
-        agentId: "agent",
-        agentTaskId: "agent-only",
-      }),
-    ).toEqual({ kind: "commit", committed: false });
+      await cursor.commit({ agentId: "agent", agentTaskId: "agent-only" }),
+    ).toBe(false);
   });
 
   it("compresses repeated human task changes and commits only the matching run", async () => {
     const f = fixture();
     await f.bootstrap();
     const store = tenantStore(f.userId);
-    const op = <T extends Parameters<typeof applyAgentSyncCursorOp>[1]>(
-      operation: T,
-    ) =>
-      store.transaction(() => applyAgentSyncCursorOp(store.sql, operation));
-    await op({
-      kind: "read_changes",
-      agentId: "agent",
-      agentTaskId: "baseline",
-      limit: 10,
-    });
-    await op({ kind: "commit", agentId: "agent", agentTaskId: "baseline" });
+    const cursor = cursorFor(store);
+    await cursor.read({ agentId: "agent", agentTaskId: "baseline", limit: 10 });
+    await cursor.commit({ agentId: "agent", agentTaskId: "baseline" });
     await f.accepted([
       {
         action: "I",
@@ -489,18 +373,13 @@ describe("agent cursors over append-only history", () => {
         }),
       },
     ]);
-    expect(await op({ kind: "count_changes", agentId: "agent" })).toEqual({
-      kind: "count",
-      count: 1,
-    });
-    const read = await op({
-      kind: "read_changes",
+    expect(await cursor.count("agent")).toBe(1);
+    const read = await cursor.read({
       agentId: "agent",
       agentTaskId: "run",
       limit: 10,
     });
     expect(read).toMatchObject({
-      kind: "changes",
       reset: false,
       totalChangedOps: 3,
       skippedAgentOps: 1,
@@ -508,34 +387,25 @@ describe("agent cursors over append-only history", () => {
       ops: [{ row: { id: "task", title: "Latest human title" } }],
     });
     expect(
-      await op({
-        kind: "commit",
-        agentId: "agent",
-        agentTaskId: "wrong-run",
-      }),
-    ).toEqual({ kind: "commit", committed: false });
-    expect(
-      await op({ kind: "commit", agentId: "agent", agentTaskId: "run" }),
-    ).toEqual({ kind: "commit", committed: true });
-    expect(await op({ kind: "count_changes", agentId: "agent" })).toEqual({
-      kind: "count",
-      count: 0,
-    });
+      await cursor.commit({ agentId: "agent", agentTaskId: "wrong-run" }),
+    ).toBe(false);
+    expect(await cursor.commit({ agentId: "agent", agentTaskId: "run" })).toBe(
+      true,
+    );
+    expect(await cursor.count("agent")).toBe(0);
   });
 
   it("advances through only delivered prefixes when the agent byte budget is reached", async () => {
     const f = fixture();
     await f.bootstrap();
     const store = tenantStore(f.userId);
-    const op = (operation: Parameters<typeof applyAgentSyncCursorOp>[1]) =>
-      store.transaction(() => applyAgentSyncCursorOp(store.sql, operation));
-    await op({
-      kind: "read_changes",
+    const cursor = cursorFor(store);
+    await cursor.read({
       agentId: "agent",
       agentTaskId: "baseline",
       limit: 200,
     });
-    await op({ kind: "commit", agentId: "agent", agentTaskId: "baseline" });
+    await cursor.commit({ agentId: "agent", agentTaskId: "baseline" });
     for (let index = 0; index < 3; index += 1) {
       await f.accepted([
         {
@@ -548,24 +418,21 @@ describe("agent cursors over append-only history", () => {
         },
       ]);
     }
-    const first = await op({
-      kind: "read_changes",
+    const first = await cursor.read({
       agentId: "agent",
       agentTaskId: "first",
       limit: 200,
     });
-    expect(first).toMatchObject({ kind: "changes", truncated: true });
-    if (first.kind !== "changes") throw new Error("Expected changes");
+    expect(first).toMatchObject({ truncated: true });
+
     expect(first.ops).toHaveLength(2);
-    await op({ kind: "commit", agentId: "agent", agentTaskId: "first" });
-    const second = await op({
-      kind: "read_changes",
+    await cursor.commit({ agentId: "agent", agentTaskId: "first" });
+    const second = await cursor.read({
       agentId: "agent",
       agentTaskId: "second",
       limit: 200,
     });
     expect(second).toMatchObject({
-      kind: "changes",
       truncated: false,
       ops: [{ row: { id: "task-2" } }],
     });

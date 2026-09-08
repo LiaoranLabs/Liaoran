@@ -2,20 +2,19 @@ import { env } from "cloudflare:test";
 import { Client } from "pg";
 import { inject } from "vitest";
 import { PostgresStore } from "../src/db/postgres";
-import { executeTenantSql } from "../src/sync/user-data";
 
 /** Direct tenant SQL for fixtures that intentionally bypass sync tracking. */
 export function tenantStore(userId: string): PostgresStore {
   return new PostgresStore(env.HYPERDRIVE, userId);
 }
 
-/** Exercise the same SQL guard as application queries, without a DO RPC. */
-export function queryTenant(
+/** Read tenant-scoped SQL directly in the disposable test database. */
+export async function queryTenant(
   userId: string,
   statement: string,
   values: unknown[] = [],
 ) {
-  return executeTenantSql({ storage: tenantStore(userId), statement, values });
+  return { rows: await tenantStore(userId).sql.raw(statement, values) };
 }
 
 export function globalStore(): PostgresStore {

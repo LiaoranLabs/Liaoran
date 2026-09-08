@@ -30,18 +30,19 @@ export async function createComment(db: Db, params: CreateCommentParams) {
   try {
     const [comment] = await runEntityWrite(db, {
       entity: "comments",
-      statement: db
-        .insert(schema.comments)
-        .values({
-          id,
-          taskId: params.taskId,
-          userId: params.userId,
-          text: params.text,
-          agentTaskId: params.agentTaskId ?? null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning(),
+      statement: (tx) =>
+        tx
+          .insert(schema.comments)
+          .values({
+            id,
+            taskId: params.taskId,
+            userId: params.userId,
+            text: params.text,
+            agentTaskId: params.agentTaskId ?? null,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning(),
     });
     return comment;
   } catch (err) {

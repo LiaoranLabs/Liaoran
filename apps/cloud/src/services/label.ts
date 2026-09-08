@@ -1,13 +1,13 @@
 import { LabelSchema, type Label } from "@liaoran/shared";
 import { orphanLinkedLabel } from "@liaoran/shared/util/label-kind";
 import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
-import type { PgBatchItem } from "../db/batch";
 import * as schema from "../db/schema/tenant";
 
 import {
   runEntitySyncTransaction,
   type TenantDb as Db,
   type EntitySyncStatement,
+  type EntityRows,
 } from "../db";
 
 const isoNow = () => new Date().toISOString();
@@ -130,12 +130,12 @@ function linkedLabelForWire(
   return label;
 }
 
-export async function writeTaskWithContextLabels<Q extends PgBatchItem>(
+export async function writeTaskWithContextLabels<Result extends EntityRows>(
   db: Db,
   taskId: string,
   contexts: string[] | null | undefined,
-  taskWrite: EntitySyncStatement<Q>,
-): Promise<Q["_"]["result"]> {
+  taskWrite: EntitySyncStatement<Result>,
+): Promise<Result> {
   const names = Array.from(
     new Set(
       (contexts ?? [])
@@ -148,12 +148,13 @@ export async function writeTaskWithContextLabels<Q extends PgBatchItem>(
     taskWrite,
     {
       entity: "task_labels",
-      statement: db
-        .delete(schema.taskLabels)
-        .where(
-          and(
-            eq(schema.taskLabels.taskId, taskId),
-            sql`(
+      statement: (tx) =>
+        tx
+          .delete(schema.taskLabels)
+          .where(
+            and(
+              eq(schema.taskLabels.taskId, taskId),
+              sql`(
               EXISTS (
                 SELECT 1 FROM ${schema.labels}
                 WHERE ${schema.labels.name} = ${schema.taskLabels.labelName}
@@ -169,12 +170,12 @@ export async function writeTaskWithContextLabels<Q extends PgBatchItem>(
                 )
               )
             )`,
-          ),
-        )
-        .returning({
-          taskId: schema.taskLabels.taskId,
-          labelName: schema.taskLabels.labelName,
-        }),
+            ),
+          )
+          .returning({
+            taskId: schema.taskLabels.taskId,
+            labelName: schema.taskLabels.labelName,
+          }),
     },
   ];
 
@@ -183,45 +184,47 @@ export async function writeTaskWithContextLabels<Q extends PgBatchItem>(
     entries.push(
       {
         entity: "labels",
-        statement: db
-          .insert(schema.labels)
-          .values(
-            names.map((name) => ({
-              kind: "context" as const,
-              name,
-              color: "blue",
-            })),
-          )
-          .onConflictDoUpdate({
-            target: [schema.labels.tenantKey, schema.labels.name],
-            set: {
-              kind: "context",
-              color: sql`coalesce(${schema.labels.color}, 'blue')`,
-              deletedAt: null,
-              purgedAt: null,
-              updatedAt: now,
-            },
-            setWhere: isNotNull(schema.labels.deletedAt),
-          })
-          .returning({ name: schema.labels.name }),
+        statement: (tx) =>
+          tx
+            .insert(schema.labels)
+            .values(
+              names.map((name) => ({
+                kind: "context" as const,
+                name,
+                color: "blue",
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [schema.labels.tenantKey, schema.labels.name],
+              set: {
+                kind: "context",
+                color: sql`coalesce(${schema.labels.color}, 'blue')`,
+                deletedAt: null,
+                purgedAt: null,
+                updatedAt: now,
+              },
+              setWhere: isNotNull(schema.labels.deletedAt),
+            })
+            .returning({ name: schema.labels.name }),
       },
       {
         entity: "task_labels",
-        statement: db
-          .insert(schema.taskLabels)
-          .values(names.map((labelName) => ({ taskId, labelName })))
-          .onConflictDoNothing()
-          .returning({
-            taskId: schema.taskLabels.taskId,
-            labelName: schema.taskLabels.labelName,
-          }),
+        statement: (tx) =>
+          tx
+            .insert(schema.taskLabels)
+            .values(names.map((labelName) => ({ taskId, labelName })))
+            .onConflictDoNothing()
+            .returning({
+              taskId: schema.taskLabels.taskId,
+              labelName: schema.taskLabels.labelName,
+            }),
       },
     );
   }
 
   const results = await runEntitySyncTransaction(
     db,
-    entries as [EntitySyncStatement<Q>, ...EntitySyncStatement[]],
+    entries as [EntitySyncStatement<Result>, ...EntitySyncStatement[]],
   );
-  return results[0] as Q["_"]["result"];
+  return results[0];
 }

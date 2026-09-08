@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { UserData as ProductionUserData } from "./user-data";
+import type { ReminderTask } from "./scheduling/user-scheduler";
 
 // PostgreSQL is not rolled back by workerd's storage reset. Drain background
 // writes before tests truncate the disposable database or evict their DOs.
@@ -23,6 +24,35 @@ export class UserData extends ProductionUserData {
       waitUntil(promise);
     };
     super(ctx, env);
+  }
+  override async fetch(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (request.method === "GET" && path === "/reminders/_test-list") {
+      return Response.json(await this.scheduler.getReminderState());
+    }
+    if (request.method === "POST" && path === "/reminders/_test-fire") {
+      const { now } = await request.json<{ now?: string }>();
+      return Response.json({
+        ok: true,
+        ...(await this.scheduler.runDue(now ? new Date(now) : new Date())),
+      });
+    }
+    if (request.method === "POST" && path === "/reminders/reconcile-task") {
+      const { userId, task, now } = await request.json<{
+        userId: string;
+        task: ReminderTask;
+        now?: string;
+      }>();
+      return Response.json({
+        ok: true,
+        ...(await this.scheduler.reconcileTask(
+          userId,
+          task,
+          now ? new Date(now) : new Date(),
+        )),
+      });
+    }
+    return super.fetch(request);
   }
 }
 

@@ -1,11 +1,57 @@
+import {
+  isAgentLastToucher,
+  type CanonicalEntityChange,
+} from "@liaoran/shared";
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { isAgentLastToucher } from "@liaoran/shared";
-import type { CanonicalEntityChange } from "@liaoran/shared";
+import { getTenantDb } from "../src/db";
+import {
+  commitAgentSyncCursor,
+  countHumanTaskChangesSinceCursor,
+  projectTaskChange,
+  readTaskChangesForAgent,
+} from "../src/services/task-changes";
 import {
   parseAgentSyncCursor,
   parsePendingAgentSyncCursor,
 } from "../src/sync/agent-cursor";
-import { projectTaskChange } from "../src/services/task-changes";
+
+describe("task change services", () => {
+  it("starts tracking only after the matching run commits", async () => {
+    const db = await getTenantDb(crypto.randomUUID(), env);
+    const agentId = crypto.randomUUID();
+    const agentTaskId = crypto.randomUUID();
+    expect(await readTaskChangesForAgent(db, { agentId, agentTaskId })).toEqual(
+      {
+        kind: "task_changes",
+        reset: true,
+        resetReason: "first_use",
+        sinceSeq: null,
+        head: 0,
+        totalChangedOps: 0,
+        agentTouchedSkipped: 0,
+        changes: [],
+        truncated: false,
+        note: "Incremental history is unavailable (first use, or the sync history was reset). Review the list with tasks_list if you need the current state; incremental tracking starts once this run finishes cleanly (run completion, or the end of this turn in a chat).",
+      },
+    );
+    expect(await countHumanTaskChangesSinceCursor(db, agentId)).toBeNull();
+    await commitAgentSyncCursor(db, { agentId, agentTaskId: "another-run" });
+    expect(await countHumanTaskChangesSinceCursor(db, agentId)).toBeNull();
+    await commitAgentSyncCursor(db, { agentId, agentTaskId });
+    expect(await countHumanTaskChangesSinceCursor(db, agentId)).toBe(0);
+    expect(
+      await readTaskChangesForAgent(db, { agentId, agentTaskId }),
+    ).toMatchObject({
+      kind: "task_changes",
+      reset: false,
+      resetReason: null,
+      sinceSeq: 0,
+      changes: [],
+      note: "No human-side task changes since your last completed run.",
+    });
+  });
+});
 
 describe("agent sync cursor parsing", () => {
   it("round-trips a valid cursor", () => {
@@ -54,9 +100,9 @@ describe("isAgentLastToucher", () => {
     expect(isAgentLastToucher({ ...stamped, agentLastRunId: null })).toBe(
       false,
     );
-    expect(
-      isAgentLastToucher({ ...stamped, agentLastTouchedAt: null }),
-    ).toBe(false);
+    expect(isAgentLastToucher({ ...stamped, agentLastTouchedAt: null })).toBe(
+      false,
+    );
     // Missing updatedAt counts as human — the safe failure direction.
     expect(isAgentLastToucher({ ...stamped, updatedAt: null })).toBe(false);
   });

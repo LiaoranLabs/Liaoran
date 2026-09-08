@@ -3,7 +3,6 @@ import {
   type SyncClient,
   type SyncClientEvent,
 } from "@liaoran/sync/client";
-import type { Transaction } from "@liaoran/sync/core";
 import type { HttpClient } from "../http/types.ts";
 import {
   CanonicalEntityChangeSchema,
@@ -18,7 +17,7 @@ import {
   modelIdFromKey,
   toAtomicModelMutations,
 } from "../sync/engine/protocol.ts";
-import { REPLICA_FORMAT_VERSION, SqliteSyncStorage } from "./sync-storage.ts";
+import { SqliteSyncStorage } from "./sync-storage.ts";
 import { SyncHttpTransport } from "./sync-transport.ts";
 import {
   emptyEntityRows,
@@ -35,8 +34,6 @@ import {
   type EntityRowCache,
 } from "./projection.ts";
 import type { LocalDb, LocalSqliteAdapter } from "./types.ts";
-
-export const LOCAL_DB_SCHEMA_VERSION = String(REPLICA_FORMAT_VERSION);
 
 /** Application selectors and action adaptation around the sync engine. */
 class SqliteLocalDb implements LocalDb {
@@ -75,6 +72,7 @@ class SqliteLocalDb implements LocalDb {
       transport: this.transport,
       models: SYNC_ENTITY_NAMES,
       batchDelay: this.batchDelay,
+      reconcileIntervalMs: this.intervalMs,
     });
     client.onEvent((event) => {
       if (client !== this.engine) return;
@@ -102,7 +100,7 @@ class SqliteLocalDb implements LocalDb {
     this.api = api;
     this.intervalMs = options?.reconcileIntervalMs ?? 5 * 60_000;
     this.batchDelay = options?.localPushDelayMs ?? 1500;
-    this.transport.configure(api, this.intervalMs);
+    this.transport.configure(api);
     // Configuration is set before the first restore in both platform providers.
     if (!this.ready) this.engine = this.makeEngine();
   }
@@ -131,9 +129,6 @@ class SqliteLocalDb implements LocalDb {
     const engine = this.engine;
     this.stopping = this.stopping.then(() => engine.stop());
     return this.stopping;
-  }
-  notifyRemoteChange(): void {
-    this.transport.poke();
   }
   async flush(): Promise<void> {
     await this.pendingWrites;
@@ -166,20 +161,8 @@ class SqliteLocalDb implements LocalDb {
   getGeneration(): string | null {
     return this.storage.cachedMeta.generation ?? null;
   }
-  getSchemaVersion(): string {
-    return LOCAL_DB_SCHEMA_VERSION;
-  }
-  isBootstrapRequired(): boolean {
-    return !this.storage.cachedMeta.bootstrapComplete;
-  }
-  getClientId(): string {
-    return this.storage.cachedMeta.clientId ?? "";
-  }
   getPendingOperationCount(): number {
     return this.storage.pendingCount;
-  }
-  async getTransactions(): Promise<Transaction[]> {
-    return this.storage.getOutbox();
   }
 
   getEntityRow<E extends SyncEntityName>(
@@ -325,9 +308,8 @@ class SqliteLocalDb implements LocalDb {
     return comments;
   }
 }
-export function createSqliteLocalDb(params: {
+export function createLocalDb(params: {
   adapter: LocalSqliteAdapter;
 }): LocalDb {
   return new SqliteLocalDb(params.adapter);
 }
-export const createLocalDb = createSqliteLocalDb;

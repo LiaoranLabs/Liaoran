@@ -23,11 +23,12 @@ export async function ackAgentReview(
   }
   const [row] = await runEntityWrite(db, {
     entity: "tasks",
-    statement: db
-      .update(schema.tasks)
-      .set({ agentReviewedAt: new Date().toISOString() })
-      .where(eq(schema.tasks.id, taskId))
-      .returning(),
+    statement: (tx) =>
+      tx
+        .update(schema.tasks)
+        .set({ agentReviewedAt: new Date().toISOString() })
+        .where(eq(schema.tasks.id, taskId))
+        .returning(),
   });
   return row ?? null;
 }

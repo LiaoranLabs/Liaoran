@@ -136,9 +136,6 @@ function fixture() {
   };
   const requests: TransactionBatch[] = [];
   let deltas: DeltaPacket = { lastSyncId: "0", actions: [], hasMore: false };
-  const subscriptions: ReturnType<
-    typeof deferred<IteratorResult<DeltaPacket>>
-  >[] = [];
   let mutation = async (batch: TransactionBatch): Promise<MutateResult> => ({
     success: true,
     generation: meta.generation,
@@ -166,28 +163,14 @@ function fixture() {
     onConnectionStateChange() {
       return () => {};
     },
-    subscribe() {
-      const next = deferred<IteratorResult<DeltaPacket>>();
-      subscriptions.push(next);
-      return {
-        [Symbol.asyncIterator]() {
-          return { next: () => next.promise };
-        },
-        unsubscribe() {
-          next.resolve({ done: true, value: undefined });
-        },
-      };
-    },
-    async close() {
-      for (const next of subscriptions)
-        next.resolve({ done: true, value: undefined });
-    },
+    async close() {},
   };
   const options = {
     storage,
     transport,
     models: ["Task"],
     batchDelay: 10,
+    reconcileIntervalMs: 0,
   };
   const client = createSyncClient(options);
   return {
@@ -211,6 +194,178 @@ const insert = (id: string) => ({
   modelId: id,
   action: "I" as const,
   payload: { id, title: id },
+});
+
+test("one sync pass follows an accepted receipt through every canonical page", async (t) => {
+  const h = fixture();
+  h.options.batchDelay = 60_000;
+  t.after(() => h.client.stop());
+  await h.client.start();
+  const queued = await h.client.mutateAtomic([insert("accepted")]);
+  const cursors: string[] = [];
+  h.options.transport.fetchDeltas = async (after) => {
+    cursors.push(after);
+    if (!h.requests.length)
+      return { lastSyncId: "0", actions: [], hasMore: false };
+    assert.equal((await h.storage.getOutbox())[0]?.state, "awaitingSync");
+    const id = after === "0" ? "1" : "2";
+    const modelId = id === "1" ? "remote" : "accepted";
+    return {
+      lastSyncId: id,
+      hasMore: id === "1",
+      actions: [
+        {
+          id,
+          modelName: "Task",
+          modelId,
+          action: "I",
+          data: { id: modelId, title: "Canonical " + modelId },
+        },
+      ],
+    };
+  };
+  h.mutate(async (batch) => ({
+    success: true,
+    generation: "generation-a",
+    lastSyncId: "2",
+    results: batch.transactions.map((tx) => ({
+      clientTxId: tx.clientTxId,
+      success: true,
+    })),
+  }));
+
+  await h.client.syncNow();
+
+  assert.deepEqual(cursors, ["0", "0", "1"]);
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(h.requests[0]!.transactions, queued);
+  assert.equal(h.client.lastSyncId, "2");
+  assert.deepEqual(await h.storage.getOutbox(), []);
+  assert.equal(
+    h.client.getCached("Task", "accepted")?.title,
+    "Canonical accepted",
+  );
+});
+
+test("remote wakes during a request coalesce into one follow-up without parallel fetches", async (t) => {
+  const h = fixture();
+  t.after(() => h.client.stop());
+  await h.client.start();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  let requests = 0;
+  let active = 0;
+  let maximumActive = 0;
+  h.options.transport.fetchDeltas = async () => {
+    requests++;
+    maximumActive = Math.max(maximumActive, ++active);
+    if (requests === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+    active--;
+    return requests === 1
+      ? { lastSyncId: "0", actions: [], hasMore: false }
+      : {
+          lastSyncId: "1",
+          hasMore: false,
+          actions: [
+            {
+              id: "1",
+              modelName: "Task",
+              modelId: "remote",
+              action: "I",
+              data: { id: "remote", title: "Arrived during the first fetch" },
+            },
+          ],
+        };
+  };
+  const first = h.client.syncNow();
+  await entered.promise;
+  assert.equal(h.client.syncNow(), first);
+  assert.equal(h.client.syncNow(), first);
+  release.resolve();
+  await first;
+  assert.equal(requests, 2);
+  assert.equal(maximumActive, 1);
+  assert.equal(
+    h.client.getCached("Task", "remote")?.title,
+    "Arrived during the first fetch",
+  );
+});
+
+test("a wake in the completion microtasks starts and awaits the next flight", async (t) => {
+  const h = fixture();
+  t.after(() => h.client.stop());
+  const woken = deferred<void>();
+  let reads = 0;
+  h.options.transport.fetchDeltas = async () => {
+    reads++;
+    return { lastSyncId: "0", actions: [], hasMore: false };
+  };
+  h.client.onEvent((event) => {
+    if (event.type !== "syncComplete" || reads !== 1) return;
+    queueMicrotask(() => {
+      queueMicrotask(() => {
+        void h.client.syncNow().then(() => woken.resolve());
+      });
+    });
+  });
+  await h.client.start();
+  await h.client.syncNow();
+  await woken.promise;
+  assert.equal(reads, 2);
+});
+
+test("bootstrap catches up its starting cursor before the initial sync finishes", async (t) => {
+  const h = fixture();
+  t.after(() => h.client.stop());
+  await h.storage.setMeta({ bootstrapComplete: false });
+  h.options.transport.bootstrap = async function* () {
+    yield {
+      modelName: "Task",
+      data: { id: "snapshot", title: "Snapshot value" },
+    };
+    return { lastSyncId: "0", generation: "generation-b" };
+  };
+  h.packet({
+    lastSyncId: "1",
+    hasMore: false,
+    actions: [
+      {
+        id: "1",
+        modelName: "Task",
+        modelId: "snapshot",
+        action: "U",
+        data: { id: "snapshot", title: "Changed during snapshot" },
+      },
+    ],
+  });
+  await h.client.start();
+  await h.client.syncNow();
+  assert.equal(h.client.lastSyncId, "1");
+  assert.equal(
+    h.client.getCached("Task", "snapshot")?.title,
+    "Changed during snapshot",
+  );
+});
+
+test("the engine retries an offline read and polls until stopped without transport subscriptions", async (t) => {
+  const h = fixture();
+  h.options.reconcileIntervalMs = 20;
+  t.after(() => h.client.stop());
+  let reads = 0;
+  h.options.transport.fetchDeltas = async () => {
+    if (++reads === 1) throw new Error("Offline");
+    return { lastSyncId: "0", actions: [], hasMore: false };
+  };
+  await h.client.start();
+  await assert.rejects(h.client.syncNow(), /Offline/);
+  await eventually(() => reads >= 3);
+  await h.client.stop();
+  const stoppedAt = reads;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(reads, stoppedAt);
 });
 
 test("local edits remain durable during a blocked request and receive a subsequent automatic send", async (t) => {
@@ -402,7 +557,9 @@ for (const source of ["delta", "bootstrap"] as const) {
         ],
       });
     } else {
+      const fetchDeltas = h.options.transport.fetchDeltas;
       h.options.transport.fetchDeltas = async () => {
+        h.options.transport.fetchDeltas = fetchDeltas;
         throw Object.assign(new Error("Snapshot required"), {
           code: "BOOTSTRAP_REQUIRED",
         });
@@ -688,47 +845,50 @@ test("stopping an unfinished snapshot preserves the replica and permits a fresh 
   assert.equal(h.client.getCached("Task", "fresh")?.title, "Restarted");
 });
 
-test("a delayed old subscription cannot publish after replacing the replica generation", async (t) => {
+test("cancellation drains a delayed old request before a new replica generation can start", async (t) => {
   const h = fixture();
   t.after(() => h.client.stop());
-  const oldPacket = deferred<IteratorResult<DeltaPacket>>();
-  const subscribed = h.options.transport.subscribe;
-  let count = 0;
-  h.options.transport.subscribe = (options) => {
-    if (++count !== 1) return subscribed(options);
-    return {
-      [Symbol.asyncIterator]() {
-        return { next: () => oldPacket.promise };
-      },
-      // Simulate a buffered network delivery which cannot be cancelled anymore.
-      unsubscribe() {},
-    };
-  };
+  const oldPacket = deferred<DeltaPacket>();
+  const entered = deferred<void>();
   h.options.transport.fetchDeltas = async () => {
-    throw Object.assign(new Error("Generation replaced"), {
-      code: "BOOTSTRAP_REQUIRED",
-    });
+    entered.resolve();
+    return oldPacket.promise;
   };
+  await h.client.start();
+  const oldSync = h.client.syncNow();
+  const rejected = assert.rejects(oldSync, /cancelled/);
+  await entered.promise;
+  let stopped = false;
+  const stopping = h.client.stop().then(() => {
+    stopped = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(stopped, false);
+  // The HTTP response was already buffered and cannot be cancelled anymore.
+  oldPacket.resolve({
+    lastSyncId: "999",
+    hasMore: false,
+    actions: [
+      {
+        id: "999",
+        modelName: "Task",
+        modelId: "old",
+        action: "I",
+        data: { id: "old", title: "Old generation" },
+      },
+    ],
+  });
+  await rejected;
+  await stopping;
+  await h.storage.setMeta({ bootstrapComplete: false });
+  h.options.transport.fetchDeltas = async () => ({
+    lastSyncId: "0",
+    hasMore: false,
+    actions: [],
+  });
   await h.client.start();
   await h.client.syncNow();
   assert.equal((await h.storage.getMeta()).generation, "generation-b");
-  oldPacket.resolve({
-    done: false,
-    value: {
-      lastSyncId: "999",
-      hasMore: false,
-      actions: [
-        {
-          id: "999",
-          modelName: "Task",
-          modelId: "old",
-          action: "I",
-          data: { id: "old", title: "Old generation" },
-        },
-      ],
-    },
-  });
-  await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(h.client.lastSyncId, "0");
   assert.equal(h.client.getCached("Task", "old"), null);
   assert.equal(await h.storage.get("Task", "old"), null);

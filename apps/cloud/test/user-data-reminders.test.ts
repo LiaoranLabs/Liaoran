@@ -1,12 +1,9 @@
-import {
-  REMINDER_DELIVERY_GRACE_MS,
-  SYNC_PROTOCOL_VERSION,
-  type TaskSyncRow,
-} from "@liaoran/shared";
+import { REMINDER_DELIVERY_GRACE_MS, type TaskSyncRow } from "@liaoran/shared";
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { drainTestBackgroundWork } from "../src/test-worker";
 import { queryTenant } from "./postgres-helpers";
+import { fetchSync } from "./sync-test-helpers";
 
 import {
   isQuietScheduledAutomation,
@@ -409,32 +406,29 @@ describe("UserData task reminders", () => {
     const { stub, userId } = await createUser();
     const taskId = crypto.randomUUID();
     const activityFloor = Date.now();
-    const response = await stub.fetch(
-      `https://user-data.test/sync/mutate?schemaHash=${SYNC_PROTOCOL_VERSION}`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-liaoran-user-id": userId,
-        },
-        body: JSON.stringify({
-          batchId: crypto.randomUUID(),
-          transactions: [
-            {
-              clientId: crypto.randomUUID(),
-              clientTxId: crypto.randomUUID(),
-              action: "INSERT",
-              modelName: "tasks",
-              modelId: taskId,
-              payload: taskSyncRow(taskId, {
-                title: "Book flights",
-                dueDate: "2035-06-02T09:00:00.000Z",
-              }),
-            },
-          ],
-        }),
+    const response = await fetchSync(userId, "mutate", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-liaoran-user-id": userId,
       },
-    );
+      body: JSON.stringify({
+        batchId: crypto.randomUUID(),
+        transactions: [
+          {
+            clientId: crypto.randomUUID(),
+            clientTxId: crypto.randomUUID(),
+            action: "INSERT",
+            modelName: "tasks",
+            modelId: taskId,
+            payload: taskSyncRow(taskId, {
+              title: "Book flights",
+              dueDate: "2035-06-02T09:00:00.000Z",
+            }),
+          },
+        ],
+      }),
+    });
     expect(response.status).toBe(200);
     const [[activityAt]] = (
       await queryTenant(

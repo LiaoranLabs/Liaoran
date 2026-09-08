@@ -1,32 +1,49 @@
-import type { Context } from "hono";
-import { Hono } from "hono";
+import {
+  SYNC_PROTOCOL_VERSION,
+  SYNC_UPGRADE_REQUIRED_STATUS,
+  SyncGenerationSchema,
+} from "@liaoran/shared";
+import { Hono, type Context } from "hono";
+import { PostgresStore } from "../db/postgres";
 import { getAuthedUser } from "../lib/auth";
+import { errorMessage, log } from "../lib/log";
 import type { RouteEnv } from "../lib/with-auth";
-import { SYNC_USER_ID_HEADER } from "../user-data";
+import { ensureSyncMetadata } from "../sync/metadata";
+import {
+  executeEntityMutation,
+  SyncMutationRequestSchema,
+  EntityMutationRejectedError,
+  pullEntityChanges,
+  syncBootstrap,
+} from "../sync/user-data";
 
 export const syncRouter = new Hono<{ Bindings: RouteEnv }>();
 const SYNC_MUTATION_BODY_BYTES = 1_000_000;
 
 class SyncMutationTooLargeError extends Error {}
 
-async function readMutationBody(request: Request): Promise<Uint8Array> {
+async function readMutationBody(request: Request): Promise<unknown> {
   const declared = request.headers.get("content-length");
   if (declared !== null && Number(declared) > SYNC_MUTATION_BODY_BYTES) {
     throw new SyncMutationTooLargeError();
   }
-  if (!request.body) return new Uint8Array();
+  if (!request.body) throw new Error("sync mutation body is required");
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > SYNC_MUTATION_BODY_BYTES) {
-      await reader.cancel();
-      throw new SyncMutationTooLargeError();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > SYNC_MUTATION_BODY_BYTES) {
+        await reader.cancel();
+        throw new SyncMutationTooLargeError();
+      }
+      chunks.push(value);
     }
-    chunks.push(value);
+  } finally {
+    reader.releaseLock();
   }
   const body = new Uint8Array(total);
   let offset = 0;
@@ -34,12 +51,12 @@ async function readMutationBody(request: Request): Promise<Uint8Array> {
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return body;
+  return JSON.parse(new TextDecoder().decode(body));
 }
 
-async function proxyToUserData(
+async function withSyncDatabase(
   c: Context<{ Bindings: RouteEnv }>,
-  build: (userId: string) => Request | Promise<Request>,
+  run: (userId: string, storage: PostgresStore) => Promise<Response>,
 ): Promise<Response> {
   let user: Awaited<ReturnType<typeof getAuthedUser>>;
   try {
@@ -47,68 +64,116 @@ async function proxyToUserData(
   } catch {
     return c.json({ error: "auth required" }, 401);
   }
-  const stub = c.env.UserData.get(c.env.UserData.idFromName(user.id));
+  if (c.req.query("schemaHash") !== SYNC_PROTOCOL_VERSION) {
+    return c.json(
+      {
+        mode: "upgrade_required",
+        requiredSchemaVersion: SYNC_PROTOCOL_VERSION,
+      },
+      SYNC_UPGRADE_REQUIRED_STATUS,
+    );
+  }
+  const storage = new PostgresStore(c.env.HYPERDRIVE, user.id);
   try {
-    return stub.fetch(await build(user.id));
+    await ensureSyncMetadata(storage);
+    return await run(user.id, storage);
   } catch (error) {
-    if (error instanceof SyncMutationTooLargeError) {
-      return c.json(
-        { error: "sync mutation body exceeds the encoded size limit" },
-        413,
-      );
+    if (error instanceof EntityMutationRejectedError) {
+      return c.json({ error: error.message, code: error.code }, error.status);
     }
     throw error;
   }
 }
 
-function forwardParam(c: Context, target: URL, name: string): URL {
-  const value = new URL(c.req.url).searchParams.get(name);
-  if (value !== null) target.searchParams.set(name, value);
-  return target;
-}
-
 syncRouter.post("/mutate", (c) =>
-  proxyToUserData(c, async (userId) => {
-    return new Request(
-      forwardParam(c, new URL("http://user-data/sync/mutate"), "schemaHash"),
+  withSyncDatabase(c, async (userId, storage) => {
+    let body: ReturnType<typeof SyncMutationRequestSchema.parse>;
+    try {
+      body = SyncMutationRequestSchema.parse(await readMutationBody(c.req.raw));
+    } catch (error) {
+      const status = error instanceof SyncMutationTooLargeError ? 413 : 400;
+      const message =
+        status === 413
+          ? "sync mutation body exceeds the encoded size limit"
+          : errorMessage(error);
+      log.warn("sync-mutate", "request rejected", {
+        userId,
+        status,
+        phase: "parse",
+        error: message,
+      });
+      return c.json({ error: message }, status);
+    }
+    const execution = await executeEntityMutation({ storage, request: body });
+    const stub = c.env.UserData.get(c.env.UserData.idFromName(userId));
+    await stub.afterEntityWrite(
+      userId,
       {
-        method: "POST",
-        headers: {
-          "content-type": c.req.header("content-type") ?? "application/json",
-          [SYNC_USER_ID_HEADER]: userId,
-        },
-        body: await readMutationBody(c.req.raw),
+        head: execution.head,
+        published: execution.published,
+        changed: execution.changed,
       },
+      true,
     );
+    return c.json(execution.result);
   }),
 );
 
 syncRouter.get("/deltas", (c) =>
-  proxyToUserData(c, (userId) => {
-    const target = forwardParam(
-      c,
-      new URL("http://user-data/sync/deltas"),
-      "after",
+  withSyncDatabase(c, async (userId, storage) => {
+    const sinceRaw = c.req.query("after") ?? "0";
+    const since = Number(sinceRaw);
+    if (!/^\d+$/.test(sinceRaw) || !Number.isSafeInteger(since) || since < 0) {
+      return c.json({ error: "invalid since" }, 400);
+    }
+    const generation = SyncGenerationSchema.safeParse(
+      c.req.query("generation"),
     );
-    forwardParam(c, target, "schemaHash");
-    forwardParam(c, target, "generation");
-    return new Request(target, {
-      method: "GET",
-      headers: { [SYNC_USER_ID_HEADER]: userId },
+    if (!generation.success)
+      return c.json({ error: "invalid generation" }, 400);
+    const response = await pullEntityChanges({
+      storage,
+      since,
+      generation: generation.data,
     });
+    c.executionCtx.waitUntil(
+      c.env.UserData.get(
+        c.env.UserData.idFromName(userId),
+      ).repairActiveUserReminders(userId),
+    );
+    return c.json(response);
   }),
 );
 
 syncRouter.get("/bootstrap", (c) =>
-  proxyToUserData(c, (userId) => {
-    const target = forwardParam(
-      c,
-      new URL("http://user-data/sync/bootstrap"),
-      "schemaHash",
+  withSyncDatabase(c, async (userId, storage) => {
+    const iterator = syncBootstrap(storage);
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const next = await iterator.next();
+          if (next.done) controller.close();
+          else controller.enqueue(encoder.encode(next.value));
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+      async cancel() {
+        await iterator.return(undefined);
+      },
+    });
+    c.executionCtx.waitUntil(
+      c.env.UserData.get(
+        c.env.UserData.idFromName(userId),
+      ).repairActiveUserReminders(userId),
     );
-    return new Request(target, {
-      method: "GET",
-      headers: { [SYNC_USER_ID_HEADER]: userId },
+    return new Response(stream, {
+      headers: {
+        "content-type": "application/x-ndjson; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
     });
   }),
 );

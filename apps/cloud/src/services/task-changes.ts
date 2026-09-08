@@ -4,9 +4,14 @@ import type {
   TaskChangesResult,
 } from "@liaoran/shared/agent/tool-results";
 import { eq } from "drizzle-orm";
-import { runAgentSyncCursorOp, type TenantDb } from "../db";
+import { runTenantTransaction, type TenantDb } from "../db";
 import * as schema from "../db/schema/tenant";
 import { errorMessage, log } from "../lib/log";
+import {
+  commitAgentTaskCursor,
+  countAgentTaskChanges,
+  readAgentTaskChanges,
+} from "../sync/agent-cursor";
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
@@ -47,15 +52,13 @@ export async function readTaskChangesForAgent(
   params: ReadTaskChangesParams,
 ): Promise<TaskChangesResult> {
   const limit = Math.min(params.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-  const result = await runAgentSyncCursorOp(db, {
-    kind: "read_changes",
-    agentId: params.agentId,
-    agentTaskId: params.agentTaskId,
-    limit,
-  });
-  if (result.kind !== "changes") {
-    throw new Error("agentSyncCursor returned a mismatched op result");
-  }
+  const result = await runTenantTransaction(db, (sql) =>
+    readAgentTaskChanges(sql, {
+      agentId: params.agentId,
+      agentTaskId: params.agentTaskId,
+      limit,
+    }),
+  );
 
   const changes: TaskChangeItem[] = [];
   for (const op of result.ops) {
@@ -63,13 +66,18 @@ export async function readTaskChangesForAgent(
     if (item) changes.push(item);
   }
 
-  const note = result.reset
-    ? "Incremental history is unavailable (first use, or the sync history was reset). Review the list with tasks_list if you need the current state; incremental tracking starts once this run finishes cleanly (run completion, or the end of this turn in a chat)."
-    : result.truncated
-      ? `Capped at ${limit} changes; the rest are re-delivered on your next run after this one completes.`
-      : changes.length === 0
-        ? "No human-side task changes since your last completed run."
-        : "Rows show current state, not diffs — read a task with task_view if you need detail. The cursor advances when this run finishes cleanly (run completion, or the end of this turn in a chat).";
+  let note: string;
+  if (result.reset) {
+    note =
+      "Incremental history is unavailable (first use, or the sync history was reset). Review the list with tasks_list if you need the current state; incremental tracking starts once this run finishes cleanly (run completion, or the end of this turn in a chat).";
+  } else if (result.truncated) {
+    note = `Capped at ${limit} changes; the rest are re-delivered on your next run after this one completes.`;
+  } else if (changes.length === 0) {
+    note = "No human-side task changes since your last completed run.";
+  } else {
+    note =
+      "Rows show current state, not diffs — read a task with task_view if you need detail. The cursor advances when this run finishes cleanly (run completion, or the end of this turn in a chat).";
+  }
 
   return {
     kind: "task_changes",
@@ -89,11 +97,7 @@ export async function countHumanTaskChangesSinceCursor(
   db: TenantDb,
   agentId: string,
 ): Promise<number | null> {
-  const result = await runAgentSyncCursorOp(db, {
-    kind: "count_changes",
-    agentId,
-  });
-  return result.kind === "count" ? result.count : null;
+  return runTenantTransaction(db, (sql) => countAgentTaskChanges(sql, agentId));
 }
 
 export async function commitAgentSyncCursor(
@@ -111,11 +115,9 @@ export async function commitAgentSyncCursor(
       agentId = run?.agentId ?? null;
     }
     if (!agentId) return;
-    await runAgentSyncCursorOp(db, {
-      kind: "commit",
-      agentId,
-      agentTaskId: params.agentTaskId,
-    });
+    await runTenantTransaction(db, (sql) =>
+      commitAgentTaskCursor(sql, { agentId, agentTaskId: params.agentTaskId }),
+    );
   } catch (error) {
     log.warn("task-changes", "cursor commit failed", {
       agentTaskId: params.agentTaskId,

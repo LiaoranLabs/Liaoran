@@ -36,7 +36,6 @@ import {
 } from "../services/mobile-push";
 import { createTaskReminderNotification } from "../services/notification";
 import * as taskService from "../services/task";
-import { executeTenantSql } from "../sync/user-data";
 import { USER_SCHEDULES } from "./definitions";
 import {
   PushReceiptQueue,
@@ -488,12 +487,11 @@ export class UserScheduler {
     const CHUNK = 50;
     for (let start = 0; start < taskIds.length; start += CHUNK) {
       const chunk = taskIds.slice(start, start + CHUNK);
-      const result = await executeTenantSql({
-        storage: this.database,
-        statement: `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map((_, index) => `$${index + 1}`).join(", ")})`,
-        values: chunk,
-      });
-      for (const raw of result.rows) {
+      const rows = await this.database.sql.raw(
+        `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND id IN (${chunk.map((_, index) => `$${index + 1}`).join(", ")})`,
+        chunk,
+      );
+      for (const raw of rows) {
         const task = rowToReminderTask(raw);
         tasks.set(task.id, task);
       }
@@ -501,13 +499,11 @@ export class UserScheduler {
     return tasks;
   }
   private async readAllReminderTasks(): Promise<Map<string, ReminderTask>> {
-    const result = await executeTenantSql({
-      storage: this.database,
-      statement: `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND archived_at IS NULL AND status <> 'archived' AND due_date IS NOT NULL`,
-      values: [],
-    });
+    const rows = await this.database.sql.raw(
+      `SELECT ${REMINDER_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND archived_at IS NULL AND status <> 'archived' AND due_date IS NOT NULL`,
+    );
     const tasks = new Map<string, ReminderTask>();
-    for (const raw of result.rows) {
+    for (const raw of rows) {
       const task = rowToReminderTask(raw);
       tasks.set(task.id, task);
     }
@@ -1151,12 +1147,11 @@ export class UserScheduler {
     now: Date,
   ): Promise<boolean> {
     try {
-      const result = await executeTenantSql({
-        storage: this.database,
-        statement: "SELECT value FROM user_preferences WHERE key = $1 LIMIT 1",
-        values: [USER_ACTIVITY_PREFERENCE_KEY],
-      });
-      return isUserActivityRecent(result.rows[0]?.[0], now);
+      const rows = await this.database.sql.raw(
+        "SELECT value FROM user_preferences WHERE key = $1 LIMIT 1",
+        [USER_ACTIVITY_PREFERENCE_KEY],
+      );
+      return isUserActivityRecent(rows[0]?.[0], now);
     } catch (err) {
       log.warn("user-data", "scheduled automation activity check failed", {
         userId,

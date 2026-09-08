@@ -2,9 +2,14 @@ import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import * as schema from "../src/db/schema/tenant";
 
-import { getTenantDb, runAgentSyncCursorOp } from "../src/db";
+import { getTenantDb, runTenantTransaction } from "../src/db";
 import { PostgresStore } from "../src/db/postgres";
 import { createTask } from "../src/services/task";
+import {
+  commitAgentTaskCursor,
+  countAgentTaskChanges,
+  readAgentTaskChanges,
+} from "../src/sync/agent-cursor";
 
 function directAccess() {
   const get = vi.fn(() => {
@@ -33,9 +38,7 @@ describe("direct tenant PostgreSQL access", () => {
         .values({ key: "lazy", value: "committed" }),
     );
     expect(
-      await db.sqlTransaction(() =>
-        db.select().from(schema.userPreferences),
-      ),
+      await db.sqlTransaction(() => db.select().from(schema.userPreferences)),
     ).toMatchObject([{ key: "lazy", value: "committed" }]);
     await expect(
       db.sqlTransaction(async () => {
@@ -64,9 +67,9 @@ describe("direct tenant PostgreSQL access", () => {
         "sync_tenant_state",
         "sync_batch_receipts",
       ])
-        expect(
-          trace.mock.calls.map(([sql]) => sql).join("\n"),
-        ).not.toContain(table);
+        expect(trace.mock.calls.map(([sql]) => sql).join("\n")).not.toContain(
+          table,
+        );
     } finally {
       trace.mockRestore();
     }
@@ -78,33 +81,39 @@ describe("direct tenant PostgreSQL access", () => {
     const agentId = crypto.randomUUID();
     const agentTaskId = crypto.randomUUID();
     const read = {
-      kind: "read_changes",
       agentId,
       agentTaskId,
       limit: 10,
     } as const;
-    const commit = { kind: "commit", agentId, agentTaskId } as const;
+    const commit = { agentId, agentTaskId };
     await expect(
       db.sqlTransaction(async () => {
-        await runAgentSyncCursorOp(db, read);
+        await runTenantTransaction(db, (sql) =>
+          readAgentTaskChanges(sql, read),
+        );
         throw new Error("abort cursor");
       }),
     ).rejects.toThrow("abort cursor");
-    expect(await runAgentSyncCursorOp(db, commit)).toEqual({
-      kind: "commit",
-      committed: false,
-    });
-    expect(await runAgentSyncCursorOp(db, read)).toMatchObject({
-      kind: "changes",
+    expect(
+      await runTenantTransaction(db, (sql) =>
+        commitAgentTaskCursor(sql, commit),
+      ),
+    ).toBe(false);
+    expect(
+      await runTenantTransaction(db, (sql) => readAgentTaskChanges(sql, read)),
+    ).toMatchObject({
       resetReason: "first_use",
     });
-    expect(await runAgentSyncCursorOp(db, commit)).toEqual({
-      kind: "commit",
-      committed: true,
-    });
     expect(
-      await runAgentSyncCursorOp(db, { kind: "count_changes", agentId }),
-    ).toEqual({ kind: "count", count: 0 });
+      await runTenantTransaction(db, (sql) =>
+        commitAgentTaskCursor(sql, commit),
+      ),
+    ).toBe(true);
+    expect(
+      await runTenantTransaction(db, (sql) =>
+        countAgentTaskChanges(sql, agentId),
+      ),
+    ).toBe(0);
     expect(get).not.toHaveBeenCalled();
   });
 
@@ -116,9 +125,9 @@ describe("direct tenant PostgreSQL access", () => {
       key: "test-direct",
       value: "private",
     });
-    expect(await first.select().from(schema.userPreferences)).toMatchObject(
-      [{ key: "test-direct", value: "private" }],
-    );
+    expect(await first.select().from(schema.userPreferences)).toMatchObject([
+      { key: "test-direct", value: "private" },
+    ]);
     expect(await second.select().from(schema.userPreferences)).toEqual([]);
     expect(get).not.toHaveBeenCalled();
   });
@@ -144,14 +153,10 @@ describe("direct tenant PostgreSQL access", () => {
   it("does not let plain SQL bypass synchronized entity publication", async () => {
     const { databaseEnv, get } = directAccess();
     const db = await getTenantDb(crypto.randomUUID(), databaseEnv);
-    await expect(
-      db.insert(schema.tasks).values({ title: "must publish" }),
-    ).rejects.toThrow();
+    expect(() => db.insert(schema.tasks)).toThrow();
     await expect(
       db.sqlTransaction(() => createTask(db, { title: "must publish" })),
-    ).rejects.toThrow(
-      "Sync operations must use an entity sync transaction",
-    );
+    ).rejects.toThrow("Sync operations must use an entity sync transaction");
     expect(await db.select().from(schema.tasks)).toEqual([]);
     expect(get).not.toHaveBeenCalled();
   });

@@ -2,10 +2,8 @@ import type {
   BootstrapMetadata,
   ConnectionState,
   DeltaPacket,
-  DeltaSubscription,
   ModelRow,
   MutateResult,
-  SubscribeOptions,
   Transaction,
   TransactionBatch,
 } from "../core/index.ts";
@@ -48,7 +46,6 @@ export interface TransportAdapter {
   bootstrap(): AsyncGenerator<ModelRow, BootstrapMetadata, unknown>;
   mutate(batch: TransactionBatch): Promise<MutateResult>;
   fetchDeltas(after: string): Promise<DeltaPacket>;
-  subscribe(options: SubscribeOptions): DeltaSubscription;
   onConnectionStateChange(
     callback: (state: ConnectionState) => void,
   ): () => void;
@@ -85,6 +82,7 @@ export interface SyncClientOptions {
   transport: TransportAdapter;
   models: readonly string[];
   batchDelay?: number;
+  reconcileIntervalMs?: number;
 }
 export interface SyncClient {
   readonly lastSyncId: string;

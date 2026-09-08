@@ -11,7 +11,7 @@ import * as schema from "../db/schema/tenant";
 import { toIsoOrNull } from "../lib/dates";
 import { writeTaskWithContextLabels } from "./label";
 
-import { runEntityWrite, type TenantDb as Db } from "../db";
+import { runEntityWrite, type EntityWriteDb, type TenantDb as Db } from "../db";
 
 export interface CreateTaskParams {
   id?: string;
@@ -213,30 +213,31 @@ export async function createTask(
   try {
     await writeTaskWithContextLabels(db, id, contexts ?? [], {
       entity: "tasks",
-      statement: db
-        .insert(schema.tasks)
-        .values({
-          id,
-          title: params.title,
-          status,
-          ...reviewStamp,
-          kind: params.kind ?? "user",
-          description: params.description ?? null,
-          priority: params.priority ?? null,
-          energyLevel: params.energyLevel ?? null,
-          dueDate: toIsoOrNull(params.dueDate),
-          startDate: toIsoOrNull(params.startDate),
-          reviewAt: null,
-          recurrence: toJsonString(recurrence),
-          attachments: toJsonString(params.attachments),
-          checklist: toJsonString(params.checklist),
-          projectId: params.projectId ?? null,
-          sectionId: params.sectionId ?? null,
-          orderNums: toJsonString(params.orderNums),
-          parentTaskId: params.parentTaskId ?? null,
-          assigneeId: params.assigneeId ?? null,
-        })
-        .returning({ id: schema.tasks.id }),
+      statement: (tx) =>
+        tx
+          .insert(schema.tasks)
+          .values({
+            id,
+            title: params.title,
+            status,
+            ...reviewStamp,
+            kind: params.kind ?? "user",
+            description: params.description ?? null,
+            priority: params.priority ?? null,
+            energyLevel: params.energyLevel ?? null,
+            dueDate: toIsoOrNull(params.dueDate),
+            startDate: toIsoOrNull(params.startDate),
+            reviewAt: null,
+            recurrence: toJsonString(recurrence),
+            attachments: toJsonString(params.attachments),
+            checklist: toJsonString(params.checklist),
+            projectId: params.projectId ?? null,
+            sectionId: params.sectionId ?? null,
+            orderNums: toJsonString(params.orderNums),
+            parentTaskId: params.parentTaskId ?? null,
+            assigneeId: params.assigneeId ?? null,
+          })
+          .returning({ id: schema.tasks.id }),
     });
   } catch (err) {
     if (isUniqueConstraintError(err)) {
@@ -277,11 +278,12 @@ export async function stampTaskForAgentReview(
   };
   await runEntityWrite(db, {
     entity: "tasks",
-    statement: db
-      .update(schema.tasks)
-      .set(stamp)
-      .where(eq(schema.tasks.id, taskId))
-      .returning({ id: schema.tasks.id }),
+    statement: (tx) =>
+      tx
+        .update(schema.tasks)
+        .set(stamp)
+        .where(eq(schema.tasks.id, taskId))
+        .returning({ id: schema.tasks.id }),
   });
   return stamp;
 }
@@ -498,11 +500,12 @@ export async function updateTask(
 
   const taskWrite = {
     entity: "tasks",
-    statement: db
-      .update(schema.tasks)
-      .set(updates)
-      .where(eq(schema.tasks.id, id))
-      .returning(),
+    statement: (tx: EntityWriteDb) =>
+      tx
+        .update(schema.tasks)
+        .set(updates)
+        .where(eq(schema.tasks.id, id))
+        .returning(),
   } as const;
   const rows =
     params.contexts === undefined
@@ -529,26 +532,28 @@ export async function deleteTask(db: Db, id: string) {
   if (existing.status !== "archived") {
     const [row] = await runEntityWrite(db, {
       entity: "tasks",
-      statement: db
-        .update(schema.tasks)
-        .set({
-          status: "archived",
-          archivedAt: now,
-          updatedAt: now,
-        })
-        .where(eq(schema.tasks.id, id))
-        .returning(),
+      statement: (tx) =>
+        tx
+          .update(schema.tasks)
+          .set({
+            status: "archived",
+            archivedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(schema.tasks.id, id))
+          .returning(),
     });
     return row ? { action: "archived" as const, task: toWireTask(row) } : null;
   }
 
   const [row] = await runEntityWrite(db, {
     entity: "tasks",
-    statement: db
-      .update(schema.tasks)
-      .set({ deletedAt: now, updatedAt: now })
-      .where(eq(schema.tasks.id, id))
-      .returning(),
+    statement: (tx) =>
+      tx
+        .update(schema.tasks)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(eq(schema.tasks.id, id))
+        .returning(),
   });
   return row ? { action: "deleted" as const, task: toWireTask(row) } : null;
 }

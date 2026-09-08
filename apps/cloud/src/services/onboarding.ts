@@ -69,34 +69,35 @@ export async function seedOnboardingTasks(
   const [createdRows] = await runEntitySyncTransaction(db, [
     {
       entity: "tasks",
-      statement: db
-        .insert(schema.tasks)
-        .values([
-          {
-            id: guideId,
-            title: t("onboarding.task.guide.title"),
-            description: t("onboarding.task.guide.description"),
-            checklist: JSON.stringify(checklist),
-            status: "inbox",
-            kind: "user",
-            createdAt: guideCreatedAt,
-            updatedAt: guideCreatedAt,
-          },
-          {
-            id: dutyId,
-            title: dutyTitle,
-            description: dutyDescription,
-            status: "next",
-            kind: "user",
-            assigneeId: defaultAgent.id,
-            dueDate: dutyDue.toISOString(),
-            recurrence: JSON.stringify(DEFAULT_WORK_LOOP_RECURRENCE),
-            createdAt: dutyCreatedAt,
-            updatedAt: dutyCreatedAt,
-          },
-        ])
-        .onConflictDoNothing()
-        .returning({ id: schema.tasks.id }),
+      statement: (tx) =>
+        tx
+          .insert(schema.tasks)
+          .values([
+            {
+              id: guideId,
+              title: t("onboarding.task.guide.title"),
+              description: t("onboarding.task.guide.description"),
+              checklist: JSON.stringify(checklist),
+              status: "inbox",
+              kind: "user",
+              createdAt: guideCreatedAt,
+              updatedAt: guideCreatedAt,
+            },
+            {
+              id: dutyId,
+              title: dutyTitle,
+              description: dutyDescription,
+              status: "next",
+              kind: "user",
+              assigneeId: defaultAgent.id,
+              dueDate: dutyDue.toISOString(),
+              recurrence: JSON.stringify(DEFAULT_WORK_LOOP_RECURRENCE),
+              createdAt: dutyCreatedAt,
+              updatedAt: dutyCreatedAt,
+            },
+          ])
+          .onConflictDoNothing()
+          .returning({ id: schema.tasks.id }),
     },
   ]);
   return { created: createdRows.length > 0 };

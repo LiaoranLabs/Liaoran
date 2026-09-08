@@ -61,10 +61,11 @@ async function seedTasks(
   for (let i = 0; i < rows.length; i += 20) {
     await runEntityWrite(db, {
       entity: "tasks",
-      statement: db
-        .insert(schema.tasks)
-        .values(rows.slice(i, i + 20))
-        .returning({ id: schema.tasks.id }),
+      statement: (tx) =>
+        tx
+          .insert(schema.tasks)
+          .values(rows.slice(i, i + 20))
+          .returning({ id: schema.tasks.id }),
     });
   }
 }
@@ -76,14 +77,15 @@ async function seedProjects(
   for (let i = 0; i < count; i += 1) {
     await runEntityWrite(db, {
       entity: "projects",
-      statement: db
-        .insert(schema.projects)
-        .values({
-          id: crypto.randomUUID(),
-          name: `Project ${i}`,
-          status: "active",
-        })
-        .returning({ id: schema.projects.id }),
+      statement: (tx) =>
+        tx
+          .insert(schema.projects)
+          .values({
+            id: crypto.randomUUID(),
+            name: `Project ${i}`,
+            status: "active",
+          })
+          .returning({ id: schema.projects.id }),
     });
   }
 }
@@ -137,15 +139,16 @@ describe("billing plan features", () => {
     const existingTaskId = crypto.randomUUID();
     await runEntityWrite(db, {
       entity: "tasks",
-      statement: db
-        .insert(schema.tasks)
-        .values({
-          id: existingTaskId,
-          title: "Existing task",
-          status: "inbox",
-          kind: "user",
-        })
-        .returning({ id: schema.tasks.id }),
+      statement: (tx) =>
+        tx
+          .insert(schema.tasks)
+          .values({
+            id: existingTaskId,
+            title: "Existing task",
+            status: "inbox",
+            kind: "user",
+          })
+          .returning({ id: schema.tasks.id }),
     });
     await seedTasks(db, 299);
 

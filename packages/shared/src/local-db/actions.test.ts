@@ -16,17 +16,19 @@ import {
 } from "./actions.ts";
 import { createLocalFirstClient } from "./client.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { createSqliteLocalDb } from "./store.ts";
+import { createLocalDb } from "./store.ts";
+import { readReplicaOutbox } from "./storage-test-helper.ts";
 import type { LocalFirstSyncRuntime } from "./sync-runtime.ts";
 import type { CanonicalEntityChange } from "../sync/oplog.ts";
-import type { LocalDb } from "./types.ts";
+import type { LocalDb, LocalSqliteAdapter } from "./types.ts";
 import { keyFromModelId, syncModelName } from "../sync/engine/protocol.ts";
 import type { SyncEntityTypes } from "../sync/oplog.ts";
 
 async function pendingChanges(
   db: LocalDb,
+  adapter: LocalSqliteAdapter,
 ): Promise<{ change: CanonicalEntityChange; payloadJson: string }[]> {
-  return (await db.getTransactions()).map((tx) => {
+  return (await readReplicaOutbox(adapter)).map((tx) => {
     const entity = syncModelName(tx.modelName);
     const key = keyFromModelId(entity, tx.modelId);
     const change =
@@ -60,7 +62,6 @@ function createQueuedClient(db: LocalDb) {
       return db.enqueueLocalChanges(changes);
     },
     requestDrain() {},
-    async drain() {},
     reconcile() {},
     notifyWsConnected() {},
     async start() {},
@@ -76,7 +77,8 @@ function createQueuedClient(db: LocalDb) {
 }
 
 test("project action queues one complete Project Put", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
 
@@ -92,7 +94,7 @@ test("project action queues one complete Project Put", async () => {
       row: db.getEntityRow("projects", [project.id]),
     },
   ]);
-  const pending = await pendingChanges(db);
+  const pending = await pendingChanges(db, adapter);
   assert.equal(pending.length, 1);
   const change = pending[0]?.change;
   assert.equal(change?.op, "put");
@@ -110,7 +112,8 @@ test("project action queues one complete Project Put", async () => {
 });
 
 test("project status delete is a soft-delete Put that preserves dependents", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
   const project = await createLocalProject(client, { name: "Soft project" });
@@ -153,7 +156,8 @@ test("project status delete is a soft-delete Put that preserves dependents", asy
 });
 
 test("project update merges hidden canonical columns and archived compatibility", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
   const project = await createLocalProject(client, { name: "Columns" });
@@ -186,7 +190,8 @@ test("project update merges hidden canonical columns and archived compatibility"
 });
 
 test("task creation derives complete Task, Label, and TaskLabel facts atomically", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
 
@@ -197,7 +202,7 @@ test("task creation derives complete Task, Label, and TaskLabel facts atomically
     contexts: ["home"],
   });
 
-  const pending = await pendingChanges(db);
+  const pending = await pendingChanges(db, adapter);
   assert.equal(pending.length, 5);
   assert.deepEqual(pending.map((row) => row.change.entity).sort(), [
     "labels",
@@ -223,7 +228,8 @@ test("task creation derives complete Task, Label, and TaskLabel facts atomically
 });
 
 test("action results match local selectors while preserving optimistic comment authors", async (t) => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   t.after(() => db.close());
   await db.restore();
   const { client } = createQueuedClient(db);
@@ -274,7 +280,8 @@ test("action results match local selectors while preserving optimistic comment a
 });
 
 test("ensure label recreates a hidden canonical label as a visible Put", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   await db.enqueueLocalChanges([
     {
@@ -310,7 +317,7 @@ test("ensure label recreates a hidden canonical label as a visible Put", async (
 
 test("a local SQLite failure rolls back both projection and direct facts", async () => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
   const exec = adapter.exec.bind(adapter);
@@ -331,12 +338,13 @@ test("a local SQLite failure rolls back both projection and direct facts", async
   );
 
   assert.deepEqual(db.listProjects(), []);
-  assert.deepEqual(await db.getTransactions(), []);
+  assert.deepEqual(await readReplicaOutbox(adapter), []);
   await db.close();
 });
 
 test("recurring completion queues a patch after the immutable create", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
   const occurrence = new Date("2026-07-20T09:00:00.000Z");
@@ -349,11 +357,11 @@ test("recurring completion queues a patch after the immutable create", async () 
 
   await updateLocalTask(client, TASK_ID, { status: "done" });
 
-  const taskChanges = (await pendingChanges(db)).filter(
+  const taskChanges = (await pendingChanges(db, adapter)).filter(
     (row) => row.change.entity === "tasks",
   );
   assert.equal(taskChanges.length, 2);
-  assert.equal((await db.getTransactions())[1]?.action, "U");
+  assert.equal((await readReplicaOutbox(adapter))[1]?.action, "U");
   const change = taskChanges[1]!.change;
   assert.equal(change.op, "put");
   if (change.op === "put" && change.entity === "tasks") {
@@ -365,7 +373,8 @@ test("recurring completion queues a patch after the immutable create", async () 
 });
 
 test("project assignment preserves inbox status in one complete replacement Put", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
   await createLocalTask(client, { id: TASK_ID, title: "Move me" });
@@ -377,7 +386,7 @@ test("project assignment preserves inbox status in one complete replacement Put"
   assert.equal(canonicalBatches.length, 1);
   assert.equal(canonicalBatches[0]?.length, 1);
   assert.equal(canonicalBatches[0]?.[0]?.op, "put");
-  const pending = await pendingChanges(db);
+  const pending = await pendingChanges(db, adapter);
   assert.equal(pending.length, 2);
   const change = pending[1]!.change;
   assert.equal(change.op, "put");
@@ -394,7 +403,8 @@ test("project assignment preserves inbox status in one complete replacement Put"
 });
 
 test("project changes preserve status unless the patch changes it explicitly", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
   await createLocalTask(client, {
@@ -431,7 +441,8 @@ test("project changes preserve status unless the patch changes it explicitly", a
 });
 
 test("concurrent full-row task updates preserve unrelated fields", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
   await createLocalTask(client, { id: TASK_ID, title: "Before" });
@@ -445,7 +456,7 @@ test("concurrent full-row task updates preserve unrelated fields", async () => {
   assert.equal(row?.title, "After");
   assert.equal(row?.description, "Kept");
   assert.equal(
-    (await pendingChanges(db)).filter(
+    (await pendingChanges(db, adapter)).filter(
       (pending) => pending.change.entity === "tasks",
     ).length,
     3,
@@ -454,7 +465,8 @@ test("concurrent full-row task updates preserve unrelated fields", async () => {
 });
 
 test("section archive and task update serialize complete row construction", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
   const project = await createLocalProject(client, { name: "Project" });
@@ -482,7 +494,8 @@ test("section archive and task update serialize complete row construction", asyn
 });
 
 test("concurrent label attaches preserve both links", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client } = createQueuedClient(db);
   await createLocalTask(client, { id: TASK_ID, title: "Labels" });
@@ -503,7 +516,8 @@ test("concurrent label attaches preserve both links", async () => {
 });
 
 test("soft deletion is a complete Put and blocks ordinary task mutations", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
   await createLocalTask(client, { id: TASK_ID, title: "Soft delete" });
@@ -530,7 +544,8 @@ test("soft deletion is a complete Put and blocks ordinary task mutations", async
 });
 
 test("project deletion emits the explicit dependent Delete footprint", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
   const project = await createLocalProject(client, { name: "Cascade" });
@@ -577,7 +592,8 @@ test("project deletion emits the explicit dependent Delete footprint", async () 
 });
 
 test("label rename emits old-key Deletes and new-key complete Puts", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
   await createLocalTask(client, {
@@ -630,7 +646,7 @@ test("one task update uses the exact cache row without scanning entity tables", 
     selectedSql.push(sql);
     return select<T>(sql, params);
   };
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   const { client, canonicalBatches } = createQueuedClient(db);
   await createLocalTask(client, { id: TASK_ID, title: "Before" });

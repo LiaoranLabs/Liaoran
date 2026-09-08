@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ensureSyncMetadata } from "../src/sync/metadata";
 import { readOrCreateSyncGeneration } from "../src/sync/user-data";
 import { queryTenant, tenantStore } from "./postgres-helpers";
+import { fetchSync } from "./sync-test-helpers";
 
 function firstColumn(rows: unknown[][]): unknown[] {
   return rows.map((row) => row[0]);
@@ -17,12 +18,8 @@ describe("tenant sync metadata", () => {
     await stub.touchUserActivity(userId);
 
     expect(
-      (
-        await queryTenant(
-          userId,
-          "SELECT to_regclass('public._migrations')",
-        )
-      ).rows,
+      (await queryTenant(userId, "SELECT to_regclass('public._migrations')"))
+        .rows,
     ).toEqual([[null]]);
 
     const tables = firstColumn(
@@ -126,34 +123,19 @@ describe("tenant sync metadata", () => {
       ).rows,
     ).toEqual([[Number(SYNC_PROTOCOL_VERSION)]]);
     expect(
-      (
-        await queryTenant(
-          userId,
-          "SELECT generation FROM sync_tenant_state",
-        )
-      ).rows[0]?.[0],
+      (await queryTenant(userId, "SELECT generation FROM sync_tenant_state"))
+        .rows[0]?.[0],
     ).toMatch(/^[0-9a-f]{32}$/);
     expect(
-      (
-        await queryTenant(
-          userId,
-          "SELECT COUNT(*) FROM sync_entity_changes",
-        )
-      ).rows,
+      (await queryTenant(userId, "SELECT COUNT(*) FROM sync_entity_changes"))
+        .rows,
     ).toEqual([[0]]);
 
+    const generation = await readOrCreateSyncGeneration(
+      tenantStore(userId).sql,
+    );
     const pull = await (
-      await stub.fetch(
-        new Request(
-          `http://user-data/sync/deltas?schemaHash=${SYNC_PROTOCOL_VERSION}&after=0&generation=${await readOrCreateSyncGeneration(tenantStore(userId).sql)}`,
-          {
-            headers: {
-              "content-type": "application/json",
-              "x-liaoran-user-id": userId,
-            },
-          },
-        ),
-      )
+      await fetchSync(userId, `deltas?after=0&generation=${generation}`)
     ).json();
     expect(pull).toMatchObject({
       lastSyncId: "0",

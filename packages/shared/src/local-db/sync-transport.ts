@@ -9,10 +9,8 @@ import {
   type BootstrapMetadata,
   type ConnectionState,
   type DeltaPacket,
-  type DeltaSubscription,
   type ModelRow,
   type MutateResult,
-  type SubscribeOptions,
   type TransactionBatch,
 } from "@liaoran/sync/core";
 import type { HttpClient } from "../http/types.ts";
@@ -37,7 +35,7 @@ function generationOf(value: unknown): string {
   return value;
 }
 
-/** Authenticated HTTP + existing WebSocket hints. No second sync/outbox engine. */
+/** Authenticated sync HTTP requests and lifecycle cancellation. */
 export class SyncHttpTransport implements TransportAdapter {
   private api: HttpClient | null = null;
   private active = false;
@@ -45,8 +43,6 @@ export class SyncHttpTransport implements TransportAdapter {
   private state: ConnectionState = "disconnected";
   private listeners = new Set<(state: ConnectionState) => void>();
   private upgradeListener: ((error: ApiError) => void) | null = null;
-  private subscriptions = new Set<{ wake(): void; stop(): void }>();
-  private intervalMs = 5 * 60_000;
   private readonly storage: SqliteSyncStorage;
   constructor(storage: SqliteSyncStorage) {
     this.storage = storage;
@@ -54,18 +50,13 @@ export class SyncHttpTransport implements TransportAdapter {
   onUpgradeRequired(listener: (error: ApiError) => void): void {
     this.upgradeListener = listener;
   }
-  configure(api: HttpClient, intervalMs = 5 * 60_000): void {
+  configure(api: HttpClient): void {
     this.api = api;
-    this.intervalMs = intervalMs;
   }
   resume(): void {
     if (this.controller.signal.aborted) this.controller = new AbortController();
     this.active = true;
     this.setState("connected");
-    this.poke();
-  }
-  poke(): void {
-    for (const subscription of this.subscriptions) subscription.wake();
   }
   private setState(state: ConnectionState): void {
     if (this.state === state) return;
@@ -81,7 +72,6 @@ export class SyncHttpTransport implements TransportAdapter {
   async close(): Promise<void> {
     this.active = false;
     this.controller.abort();
-    for (const subscription of [...this.subscriptions]) subscription.stop();
     this.setState("disconnected");
   }
   private async request<T>(
@@ -195,19 +185,6 @@ export class SyncHttpTransport implements TransportAdapter {
     }
     generationOf(result.generation);
     parseSyncId(result.lastSyncId);
-    if (
-      !Array.isArray(result.results) ||
-      result.results.length !== batch.transactions.length ||
-      new Set(result.results.map((row) => row.clientTxId)).size !==
-        batch.transactions.length ||
-      result.results.some(
-        (row) =>
-          !batch.transactions.some((tx) => tx.clientTxId === row.clientTxId),
-      )
-    ) {
-      throw new Error("Incomplete atomic mutation response");
-    }
-    this.poke();
     return result;
   }
   async fetchDeltas(after: string): Promise<DeltaPacket> {
@@ -246,64 +223,5 @@ export class SyncHttpTransport implements TransportAdapter {
     if (cursorOrder < 0 || (packet.hasMore && cursorOrder <= 0))
       throw new Error("Sync cursor did not advance");
     return packet;
-  }
-  subscribe(options: SubscribeOptions): DeltaSubscription {
-    const transport = this;
-    let closed = false;
-    let syncRequested = true;
-    let resolveWake: (() => void) | null = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const subscription = {
-      wake(): void {
-        syncRequested = true;
-        resolveWake?.();
-      },
-      stop(): void {
-        closed = true;
-        if (timer) clearTimeout(timer);
-        resolveWake?.();
-        transport.subscriptions.delete(subscription);
-      },
-    };
-    this.subscriptions.add(subscription);
-    const waitForWake = async (): Promise<void> => {
-      if (closed || (syncRequested && transport.active)) return;
-      await new Promise<void>((resolve) => {
-        resolveWake = resolve;
-      });
-      resolveWake = null;
-    };
-    const scheduleNextPoll = (): void => {
-      if (timer) clearTimeout(timer);
-      if (transport.intervalMs <= 0 || closed) return;
-      timer = setTimeout(subscription.wake, transport.intervalMs);
-      (timer as unknown as { unref?: () => void }).unref?.();
-    };
-    const iterator = (async function* (): AsyncGenerator<DeltaPacket> {
-      let after = options.afterSyncId;
-      try {
-        while (!closed) {
-          if (!transport.active) syncRequested = false;
-          await waitForWake();
-          if (closed) break;
-          if (!transport.active) continue;
-          syncRequested = false;
-          let packet: DeltaPacket;
-          do {
-            packet = await transport.fetchDeltas(after);
-            if (closed) return;
-            after = packet.lastSyncId;
-            yield packet;
-          } while (packet.hasMore && !closed);
-          scheduleNextPoll();
-        }
-      } finally {
-        subscription.stop();
-      }
-    })();
-    return {
-      [Symbol.asyncIterator]: () => iterator,
-      unsubscribe: subscription.stop,
-    };
   }
 }

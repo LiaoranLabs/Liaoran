@@ -3,7 +3,8 @@ import { test } from "node:test";
 import type { MutateResult } from "@liaoran/sync/core";
 import { ApiError } from "../http/errors.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { createSqliteLocalDb } from "./store.ts";
+import { createLocalDb } from "./store.ts";
+import { readReplicaOutbox, readReplicaState } from "./storage-test-helper.ts";
 import { createLocalFirstSyncRuntime } from "./sync-runtime.ts";
 import {
   fakeSyncServer,
@@ -30,7 +31,7 @@ const put = (name: string, id = PROJECT_1): CanonicalEntityChange => ({
 });
 function client(server = fakeSyncServer(), interval = 0) {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   const runtime = createLocalFirstSyncRuntime({
     db,
     api: server.api,
@@ -50,7 +51,7 @@ test("startup rebuilds an old offline cache and bootstraps only server data", as
   );
   await runtime.start();
   await eventually(() => db.listProjects()[0]?.name === "Server version");
-  assert.equal(db.isBootstrapRequired(), false);
+  assert.equal((await readReplicaState(adapter)).bootstrap_complete, 1);
   assert.equal(db.getPendingOperationCount(), 0);
   assert.equal(server.requests.length, 0);
   assert.ok(server.calls.some((path) => path.startsWith("/sync/bootstrap?")));
@@ -72,11 +73,11 @@ test("native NDJSON bootstrap hydrates the actual SDK and synthetic label ids", 
       row: { taskId: TASK_1, labelName: "work" },
     },
   ]);
-  const { db, runtime } = client(server);
+  const { db, runtime, adapter } = client(server);
   t.after(() => db.close());
   await runtime.start();
   await eventually(() => db.listProjects()[0]?.name === "Remote");
-  assert.equal(db.isBootstrapRequired(), false);
+  assert.equal((await readReplicaState(adapter)).bootstrap_complete, 1);
   assert.equal(db.getWatermark(), 4);
   assert.equal(db.listTasks()[0]?.labels?.[0]?.name, "work");
   assert.equal("id" in db.getEntityRow("labels", ["work"])!, false);
@@ -98,7 +99,7 @@ test("delta requests leave page sizing to the server", async (t) => {
   const server = fakeSyncServer([put("Remote")]);
   await storage.open();
   await storage.setMeta({ generation: server.generation });
-  transport.configure(server.api, 0);
+  transport.configure(server.api);
   transport.resume();
 
   const packet = await transport.fetchDeltas("0");
@@ -116,13 +117,13 @@ test("delta requests leave page sizing to the server", async (t) => {
 });
 
 test("offline action is durably replayed across native bootstrap and sent once as an atomic group", async (t) => {
-  const { db, runtime, server } = client();
+  const { db, runtime, server, adapter } = client();
   t.after(() => db.close());
   await db.restore();
   await runtime.enqueueChanges([put("First"), put("Second", PROJECT_2)]);
-  const pending = await db.getTransactions();
+  const pending = await readReplicaOutbox(adapter);
   await runtime.start();
-  await runtime.drain();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
   assert.equal(server.requests.length, 1);
   assert.equal(server.requests[0]?.batchId, pending[0]?.atomicGroupId);
@@ -165,7 +166,7 @@ test("remote field edits merge with queued field patches without full-row replac
     },
   });
   await runtime.start();
-  await runtime.drain();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
   assert.equal(db.listProjects()[0]?.name, "Local title");
   assert.equal(db.listProjects()[0]?.description, "Remote description");
@@ -178,7 +179,7 @@ test("remote deletions keep application selectors valid while local updates awai
     put("Base"),
     { op: "put", entity: "tasks", row: taskRow(TASK_1, PROJECT_1) },
   ]);
-  const { db, runtime } = client(server);
+  const { db, runtime, adapter } = client(server);
   t.after(() => db.close());
   await runtime.start();
   await runtime.enqueueChanges([
@@ -193,7 +194,7 @@ test("remote deletions keep application selectors valid while local updates awai
       row: { ...taskRow(TASK_1, PROJECT_1), title: "Local task" },
     },
   ]);
-  const intent = (await db.getTransactions()).map(
+  const intent = (await readReplicaOutbox(adapter)).map(
     ({ clientTxId, payload }) => ({ clientTxId, payload }),
   );
   server.append({ op: "delete", entity: "tasks", key: [TASK_1] });
@@ -202,18 +203,18 @@ test("remote deletions keep application selectors valid while local updates awai
   server.api.post = async () => {
     throw new Error("mutation response unavailable");
   };
-  await runtime.drain();
+  await runtime.pull();
   assert.deepEqual(db.listProjects(), []);
   assert.deepEqual(db.listTasks(), []);
   assert.deepEqual(
-    (await db.getTransactions()).map(({ clientTxId, payload }) => ({
+    (await readReplicaOutbox(adapter)).map(({ clientTxId, payload }) => ({
       clientTxId,
       payload,
     })),
     intent,
   );
   server.api.post = post;
-  await runtime.drain();
+  await runtime.pull();
   assert.equal(db.getPendingOperationCount(), 0);
   assert.equal(runtime.status.takeFailedOps().length, 2);
   assert.deepEqual(db.listProjects(), []);
@@ -221,7 +222,7 @@ test("remote deletions keep application selectors valid while local updates awai
 });
 
 test("HTTP acceptance never removes an outbox group before its delta receipt fence", async (t) => {
-  const { db, runtime, server } = client();
+  const { db, runtime, server, adapter } = client();
   t.after(() => db.close());
   await runtime.start();
   const originalGet = server.api.get;
@@ -237,13 +238,15 @@ test("HTTP acceptance never removes an outbox group before its delta receipt fen
     return result;
   };
   await runtime.enqueueChanges([put("Waiting"), put("Second", PROJECT_2)]);
-  await runtime.drain();
+  await runtime.pull();
   await eventually(async () =>
-    (await db.getTransactions()).every((tx) => tx.state === "awaitingSync"),
+    (await readReplicaOutbox(adapter)).every(
+      (tx) => tx.state === "awaitingSync",
+    ),
   );
   assert.equal(db.getPendingOperationCount(), 2);
   holdDeltas = false;
-  await runtime.drain();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
 });
 test("lost mutation HTTP response retries the same immutable batch and transaction ids", async (t) => {
@@ -261,8 +264,8 @@ test("lost mutation HTTP response retries the same immutable batch and transacti
     return result;
   };
   await runtime.enqueueChanges([put("Durable")]);
-  await runtime.drain();
-  await runtime.drain();
+  await runtime.pull();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
   assert.ok(server.requests.length >= 2);
   assert.deepEqual(server.requests[0], server.requests[1]);
@@ -282,7 +285,7 @@ test("generation replacement bootstraps and preserves offline patches", async (t
   ]);
   server.reset(GENERATION_B, [put("Restored")]);
   await runtime.start();
-  await runtime.drain();
+  await runtime.pull();
   await eventually(
     () =>
       db.getGeneration() === GENERATION_B &&
@@ -320,7 +323,7 @@ test("stop aborts a late bootstrap and prevents it from publishing into a cleare
   assert.equal(runtime.status.getSnapshot().pendingCount, 0);
 });
 test("bounded stream parsing rejects truncated snapshots without replacing the local cache", async (t) => {
-  const { db, runtime, server } = client();
+  const { db, runtime, server, adapter } = client();
   t.after(() => db.close());
   server.api.getStream = async () =>
     new Response(
@@ -331,7 +334,7 @@ test("bounded stream parsing rejects truncated snapshots without replacing the l
     );
   await runtime.start();
   assert.deepEqual(db.listProjects(), []);
-  assert.equal(db.isBootstrapRequired(), true);
+  assert.equal((await readReplicaState(adapter)).bootstrap_complete, 0);
 });
 test("WebSocket hints and periodic reconciliation use SDK deltas; stop cancels the timer", async (t) => {
   const server = fakeSyncServer([put("First")]);
@@ -359,7 +362,7 @@ test("transport uses the request abort epoch for delayed JSON mutation responses
   const server = fakeSyncServer();
   const gate = deferred<MutateResult>();
   server.api.post = async <T>() => gate.promise as Promise<T>;
-  transport.configure(server.api, 0);
+  transport.configure(server.api);
   transport.resume();
   const tx = {
     clientTxId: "a",
@@ -386,7 +389,7 @@ test("transport uses the request abort epoch for delayed JSON mutation responses
   await storage.close();
 });
 test("bootstrap upgrades preserve queued edits and reject new local writes", async (t) => {
-  const { db, runtime, server } = client();
+  const { db, runtime, server, adapter } = client();
   t.after(() => db.close());
   await db.restore();
   await runtime.enqueueChanges([put("Keep")]);
@@ -396,7 +399,7 @@ test("bootstrap upgrades preserve queued edits and reject new local writes", asy
   await runtime.start();
   assert.equal(db.getPendingOperationCount(), 1);
   await eventually(() => runtime.status.getSnapshot().upgradeRequired);
-  const queued = await db.getTransactions();
+  const queued = await readReplicaOutbox(adapter);
   const calls = server.calls.length;
   await assert.rejects(
     runtime.enqueueChanges([put("Must not save")]),
@@ -404,14 +407,14 @@ test("bootstrap upgrades preserve queued edits and reject new local writes", asy
   );
   await assert.rejects(runtime.enqueueChanges([]), /upgrade_required/);
   await runtime.start();
-  await runtime.drain();
-  assert.deepEqual(await db.getTransactions(), queued);
+  await runtime.pull();
+  assert.deepEqual(await readReplicaOutbox(adapter), queued);
   assert.equal(db.listProjects()[0]?.name, "Keep");
   assert.equal(server.calls.length, calls);
 });
 
 test("cold bootstrap keeps offline optimistic rows visible while mutation delivery is delayed", async (t) => {
-  const { db, runtime, server } = client();
+  const { db, runtime, server, adapter } = client();
   t.after(() => db.close());
   await db.restore();
   await runtime.enqueueChanges([put("Offline")]);
@@ -425,19 +428,21 @@ test("cold bootstrap keeps offline optimistic rows visible while mutation delive
   };
   const start = runtime.start();
   await reached.promise;
-  assert.equal(db.isBootstrapRequired(), false);
+  assert.equal((await readReplicaState(adapter)).bootstrap_complete, 1);
   assert.equal(db.listProjects()[0]?.name, "Offline");
   gate.resolve();
   await start;
-  await runtime.drain();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
 });
 
 test("permanent atomic rejection preserves recoverable patch details in failed status", async (t) => {
-  const { db, runtime, server } = client();
+  const { db, runtime, server, adapter } = client();
   t.after(() => db.close());
   await runtime.start();
-  await eventually(() => !db.isBootstrapRequired());
+  await eventually(
+    async () => (await readReplicaState(adapter)).bootstrap_complete === 1,
+  );
   server.api.post = async <T>(_path: string, body?: unknown) => {
     const request = body as WireMutation;
     return {
@@ -456,7 +461,7 @@ test("permanent atomic rejection preserves recoverable patch details in failed s
     put("Recover this"),
     put("And this", PROJECT_2),
   ]);
-  await runtime.drain();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
   assert.equal(db.listProjects().length, 0);
   const failed = runtime.status.takeFailedOps();
@@ -469,29 +474,31 @@ test("permanent atomic rejection preserves recoverable patch details in failed s
 });
 
 test("a mutation protocol upgrade pauses the SDK without discarding or retrying offline edits", async (t) => {
-  const { db, runtime, server } = client();
+  const { db, runtime, server, adapter } = client();
   t.after(() => db.close());
   await runtime.start();
-  await eventually(() => !db.isBootstrapRequired());
+  await eventually(
+    async () => (await readReplicaState(adapter)).bootstrap_complete === 1,
+  );
   let calls = 0;
   server.api.post = async () => {
     calls++;
     throw new ApiError("upgrade", 426, { code: "upgrade_required" });
   };
   await runtime.enqueueChanges([put("Keep offline")]);
-  await runtime.drain();
+  await runtime.pull();
   await eventually(() => runtime.status.getSnapshot().upgradeRequired);
   await runtime.start();
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(calls, 1);
   await db.restore();
   assert.equal(db.getPendingOperationCount(), 1);
-  const queued = await db.getTransactions();
+  const queued = await readReplicaOutbox(adapter);
   await assert.rejects(
     runtime.enqueueChanges([put("Must not save")]),
     /upgrade_required/,
   );
-  assert.deepEqual(await db.getTransactions(), queued);
+  assert.deepEqual(await readReplicaOutbox(adapter), queued);
   assert.equal(db.listProjects()[0]?.name, "Keep offline");
 });
 
@@ -501,10 +508,12 @@ for (const httpStatus of [400, 409, 413, 422]) {
       httpStatus +
       " rejects the entire action without endless retries",
     async (t) => {
-      const { db, runtime, server } = client();
+      const { db, runtime, server, adapter } = client();
       t.after(() => db.close());
       await runtime.start();
-      await eventually(() => !db.isBootstrapRequired());
+      await eventually(
+        async () => (await readReplicaState(adapter)).bootstrap_complete === 1,
+      );
       let calls = 0;
       server.api.post = async () => {
         calls++;
@@ -513,9 +522,9 @@ for (const httpStatus of [400, 409, 413, 422]) {
         });
       };
       await runtime.enqueueChanges([put("First"), put("Second", PROJECT_2)]);
-      await runtime.drain();
+      await runtime.pull();
       await eventually(() => db.getPendingOperationCount() === 0);
-      await runtime.drain();
+      await runtime.pull();
       assert.equal(calls, 1);
       assert.equal(runtime.status.takeFailedOps().length, 2);
       assert.deepEqual(db.listProjects(), []);
@@ -541,8 +550,8 @@ test("a late receipt removes its optimistic patch and reveals newer canonical ed
     return result;
   };
   await runtime.enqueueChanges([put("Local title")]);
-  await runtime.drain();
-  await runtime.drain();
+  await runtime.pull();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
   assert.equal(db.listProjects()[0]?.name, "Newer remote title");
 });
@@ -566,7 +575,7 @@ test("an acknowledged natural-key ensure no-op restores canonical metadata", asy
     },
   ]);
   assert.equal(db.listLabels()[0]?.color, "blue");
-  await runtime.drain();
+  await runtime.pull();
   await eventually(() => db.getPendingOperationCount() === 0);
   assert.equal(db.listLabels()[0]?.color, "red");
   assert.equal(server.log.length, 1);

@@ -93,16 +93,25 @@ describe("UserData tenant identity", () => {
     ).toEqual([]);
   });
 
-  it("rejects wrong-owner sync requests before creating tenant metadata", async () => {
+  it("rejects wrong-owner coordination calls before creating tenant metadata", async () => {
     const userId = crypto.randomUUID();
     const otherUserId = crypto.randomUUID();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
-    const response = await stub.fetch(
-      `http://user-data/sync/deltas?schemaHash=${SYNC_PROTOCOL_VERSION}&after=0`,
-      {
-        headers: { "x-liaoran-user-id": otherUserId },
-      },
-    );
+    await runInDurableObject(stub, async (instance) => {
+      await expect(
+        instance.afterEntityWrite(otherUserId, {
+          head: 0,
+          published: 0,
+          changed: [],
+        }),
+      ).rejects.toThrow("Invalid UserData owner");
+      await expect(
+        instance.repairActiveUserReminders(otherUserId),
+      ).rejects.toThrow("Invalid UserData owner");
+    });
+    const response = await stub.fetch("http://user-data/connect", {
+      headers: { upgrade: "websocket", "x-liaoran-user-id": otherUserId },
+    });
     expect(response.status).toBe(401);
     for (const id of [userId, otherUserId]) {
       expect(

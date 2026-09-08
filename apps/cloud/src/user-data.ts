@@ -1,15 +1,11 @@
 import {
-  SYNC_PROTOCOL_VERSION,
   PENDING_COMMENT_AUTHOR_ID,
-  SYNC_UPGRADE_REQUIRED_STATUS,
-  SyncGenerationSchema,
   type SchedulerState,
-  type SyncEntityRef,
 } from "@liaoran/shared";
 import { findMentionedAgent } from "@liaoran/shared/util/agent-mentions";
 import { getAgentByName } from "agents";
 import { DurableObject } from "cloudflare:workers";
-import { createTenantDb, type TenantDb } from "./db";
+import { createTenantDb, type EntityWriteEffects, type TenantDb } from "./db";
 import { PostgresStore } from "./db/postgres";
 import { errorMessage, log } from "./lib/log";
 import { USER_ACTIVITY_PREFERENCE_KEY } from "./lib/user-activity";
@@ -20,7 +16,7 @@ import {
 } from "./services/agent-dispatch";
 import { getComment } from "./services/comment";
 import { listActiveTasksForTask } from "./services/task-workflow";
-import { UserScheduler, type ReminderTask } from "./scheduling/user-scheduler";
+import { UserScheduler } from "./scheduling/user-scheduler";
 import {
   createWorkspaceFileShare,
   getWorkspaceFileShare,
@@ -43,84 +39,28 @@ import {
 } from "./services/workspace-file-share";
 import { ensureSyncMetadata } from "./sync/metadata";
 import {
-  executeEntityMutation,
-  SyncMutationRequestSchema,
-  EntityMutationRejectedError,
-  executeEntitySqlBatch,
-  executeTenantSql,
   getEntitySyncHead,
-  pullEntityChanges,
   readOrCreateSyncGeneration,
-  syncBootstrap,
-  type EntitySqlOperation,
 } from "./sync/user-data";
 export const SYNC_USER_ID_HEADER = "x-liaoran-user-id";
 const OWNER_USER_KEY = "identity:userId";
 const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
 const ACTIVITY_TOUCH_THROTTLE_MS = 5 * 60 * 1000;
-const SYNC_MUTATION_BODY_BYTES = 1000000;
-interface ReconcileTaskBody {
-  userId: string;
-  task: ReminderTask;
-  now?: string;
-}
-interface TestFireBody {
-  now?: string;
-}
-type UserDataRouteMethod = "GET" | "POST" | "*";
-interface UserDataFetchRoute {
-  method: UserDataRouteMethod;
-  pathname: string;
-  devOnly?: boolean;
-  handler: (request: Request, url: URL) => Promise<Response>;
-}
-function parseNow(value: string | undefined): Date {
-  return value ? new Date(value) : new Date();
-}
-async function readJsonWithByteLimit(
-  request: Request,
-  limit: number,
-): Promise<unknown> {
-  const declared = request.headers.get("content-length");
-  if (declared !== null && Number(declared) > limit) {
-    throw new Error("sync mutation body exceeds the encoded size limit");
-  }
-  if (!request.body) throw new Error("sync mutation body is required");
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      throw new Error("sync mutation body exceeds the encoded size limit");
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-function hasMismatchedSyncSchema(version: string | null): boolean {
-  return version !== SYNC_PROTOCOL_VERSION;
-}
-function syncUpgradeRequiredResponse(): Response {
-  return Response.json(
-    {
-      mode: "upgrade_required",
-      requiredSchemaVersion: SYNC_PROTOCOL_VERSION,
-    },
-    { status: SYNC_UPGRADE_REQUIRED_STATUS },
+type CommentDelivery =
+  true | { agentTaskId: string } | { handledTextHash: string };
+
+async function commentTextHash(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
   );
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
+
 export class UserData extends DurableObject<Env> {
-  private readonly scheduler: UserScheduler;
+  protected readonly scheduler: UserScheduler;
   private syncMetadataReady = false;
   private databaseStore: PostgresStore | null = null;
   private get database(): PostgresStore {
@@ -129,53 +69,6 @@ export class UserData extends DurableObject<Env> {
     return this.databaseStore;
   }
   private lastActivityTouchMs = 0;
-  private readonly fetchRoutes: UserDataFetchRoute[] = [
-    {
-      method: "GET",
-      pathname: "/connect",
-      handler: async (request) => await this.handleConnect(request),
-    },
-    {
-      method: "POST",
-      pathname: "/broadcast",
-      handler: (request) => this.handleBroadcast(request),
-    },
-    {
-      method: "POST",
-      pathname: "/sync/mutate",
-      handler: async (request) => await this.handleSyncMutate(request),
-    },
-    {
-      method: "GET",
-      pathname: "/sync/deltas",
-      handler: async (request, url) =>
-        await this.handleSyncDeltas(request, url),
-    },
-    {
-      method: "GET",
-      pathname: "/sync/bootstrap",
-      handler: async (request, url) =>
-        await this.handleSyncBootstrap(request, url),
-    },
-    {
-      method: "POST",
-      pathname: "/reminders/reconcile-task",
-      devOnly: true,
-      handler: (request) => this.handleReminderReconcileTask(request),
-    },
-    {
-      method: "GET",
-      pathname: "/reminders/_test-list",
-      devOnly: true,
-      handler: () => this.handleReminderTestList(),
-    },
-    {
-      method: "POST",
-      pathname: "/reminders/_test-fire",
-      devOnly: true,
-      handler: (request) => this.handleReminderTestFire(request),
-    },
-  ];
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.scheduler = new UserScheduler(ctx, env, {
@@ -202,6 +95,10 @@ export class UserData extends DurableObject<Env> {
   async alarm(): Promise<void> {
     await this.scheduler.alarm();
   }
+  async repairActiveUserReminders(userId: string): Promise<void> {
+    await this.ensureSyncMetadataReady(userId);
+    await this.scheduler.repairActiveUserReminders(userId);
+  }
   async touchUserActivity(userId: string, at?: string): Promise<void> {
     await this.ensureSyncMetadataReady(userId);
     const activityAt = at == null ? new Date() : new Date(at);
@@ -209,17 +106,18 @@ export class UserData extends DurableObject<Env> {
       throw new Error("invalid user activity timestamp");
     }
     const iso = activityAt.toISOString();
-    await executeTenantSql({
-      storage: this.database,
-      statement: `INSERT INTO user_preferences (key, value, updated_at)
+    await this.database.sql.exec(
+      `INSERT INTO user_preferences (key, value, updated_at)
         VALUES ($1, $2, $3)
         ON CONFLICT(tenant_key, key) DO UPDATE SET
           value = excluded.value,
           updated_at = excluded.updated_at
         WHERE user_preferences.value IS NULL
           OR user_preferences.value < excluded.value`,
-      values: [USER_ACTIVITY_PREFERENCE_KEY, iso, iso],
-    });
+      USER_ACTIVITY_PREFERENCE_KEY,
+      iso,
+      iso,
+    );
   }
   private assertOwnerUserId(ownerUserId: string): void {
     if (
@@ -339,30 +237,12 @@ export class UserData extends DurableObject<Env> {
     await this.touchUserActivity(this.database.tenantKey!);
     this.lastActivityTouchMs = Date.now();
   }
-  async entityBatch(
-    operations: readonly EntitySqlOperation[],
+  async afterEntityWrite(
     userId: string,
-  ): Promise<{
-    results: Array<{
-      rows: unknown[][];
-    }>;
-  }> {
-    await this.ensureSyncMetadataReady(userId);
-    const execution = await executeEntitySqlBatch({
-      storage: this.database,
-      operations,
-    });
-    await this.afterEntityWrite(userId, execution);
-    return { results: execution.results };
-  }
-  private async afterEntityWrite(
-    userId: string,
-    execution: {
-      head: number;
-      published: number;
-      changed: SyncEntityRef[];
-    },
+    execution: EntityWriteEffects,
+    userActivity = false,
   ): Promise<void> {
+    await this.ensureSyncMetadataReady(userId);
     if (execution.published > 0) {
       await this.fanoutSyncChanged(execution.head, execution.published);
     }
@@ -383,6 +263,7 @@ export class UserData extends DurableObject<Env> {
         }),
       );
     }
+    if (userActivity) await this.touchUserActivityThrottled();
   }
   private async dispatchMentionedAgents(
     userId: string,
@@ -409,6 +290,26 @@ export class UserData extends DurableObject<Env> {
       ) {
         continue;
       }
+      const markerKey = `${MENTION_DISPATCHED_PREFIX}${comment.id}`;
+      const delivery = await this.ctx.storage.get<CommentDelivery>(markerKey);
+      if (delivery === true) continue;
+      if (delivery && "agentTaskId" in delivery) {
+        await this.steerCommentToRun(comment, delivery.agentTaskId);
+        continue;
+      }
+      if (
+        delivery &&
+        delivery.handledTextHash === (await commentTextHash(comment.text))
+      )
+        continue;
+      const existing = await this.database.sql.exec(
+        "SELECT id FROM agent_tasks WHERE trigger_comment_id = $1",
+        comment.id,
+      );
+      if (existing.length > 0) {
+        await this.ctx.storage.put(markerKey, true);
+        continue;
+      }
       agents ??= (await listAgents(db)).map((agent) => ({
         id: agent.id,
         name: agent.name,
@@ -417,26 +318,20 @@ export class UserData extends DurableObject<Env> {
       const liveRuns = await listActiveTasksForTask(db, comment.taskId);
       const liveRun = liveRuns.length === 1 ? liveRuns[0] : null;
       if (liveRun && (!mentioned || mentioned.id === liveRun.agentId)) {
-        if (liveRun.triggerCommentId === comment.id) continue;
-        const stub = await getAgentByName(
-          this.env.LiaoranTaskAgent,
-          liveRun.id,
-        );
-        await stub.steerUserComment({
-          commentId: comment.id,
-          text: comment.text,
+        await this.steerCommentToRun(comment, liveRun.id);
+        continue;
+      }
+      if (!mentioned) {
+        const handledTextHash = await commentTextHash(comment.text);
+        await this.ctx.storage.transaction(async (storage) => {
+          const current = await storage.get<CommentDelivery>(markerKey);
+          if (current === true || (current && "agentTaskId" in current)) return;
+          if (current && current.handledTextHash !== delivery?.handledTextHash)
+            return;
+          await storage.put(markerKey, { handledTextHash });
         });
         continue;
       }
-      if (!mentioned) continue;
-      const markerKey = `${MENTION_DISPATCHED_PREFIX}${comment.id}`;
-      if (await this.ctx.storage.get(markerKey)) continue;
-      const existing = await executeTenantSql({
-        storage: this.database,
-        statement: "SELECT id FROM agent_tasks WHERE trigger_comment_id = $1",
-        values: [comment.id],
-      });
-      if (existing.rows.length > 0) continue;
       const dispatch = await startAgentExecutionRun(this.env, db, {
         userId,
         agentId: mentioned.id,
@@ -459,43 +354,42 @@ export class UserData extends DurableObject<Env> {
       }
     }
   }
+  private async steerCommentToRun(
+    comment: { id: string; text: string },
+    agentTaskId: string,
+  ): Promise<void> {
+    const markerKey = `${MENTION_DISPATCHED_PREFIX}${comment.id}`;
+    const target = await this.ctx.storage.transaction(async (storage) => {
+      const current = await storage.get<CommentDelivery>(markerKey);
+      if (current === true) return null;
+      if (current && "agentTaskId" in current) return current.agentTaskId;
+      // A lost RPC response must retry the same run, never a later active run.
+      await storage.put(markerKey, { agentTaskId });
+      return agentTaskId;
+    });
+    if (!target) return;
+    const stub = await getAgentByName(this.env.LiaoranTaskAgent, target);
+    const result = await stub.steerUserComment({
+      commentId: comment.id,
+      text: comment.text,
+    });
+    if (result.accepted) {
+      await this.ctx.storage.put(markerKey, {
+        handledTextHash: await commentTextHash(comment.text),
+      });
+    }
+  }
   private createInternalTenantDb(userId: string): TenantDb {
     this.assertOwnerUserId(userId);
-    return createTenantDb(this.database, (operations) =>
-      this.entityBatch(operations, userId),
+    return createTenantDb(this.database, (execution) =>
+      this.afterEntityWrite(userId, execution),
     );
   }
   async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    const route = this.matchFetchRoute(request.method, url.pathname);
-    if (!route) return new Response("not found", { status: 404 });
-    if (route.devOnly && !this.isDev()) {
-      return new Response("not found", { status: 404 });
-    }
-    try {
-      return await route.handler(request, url);
-    } catch (error) {
-      if (error instanceof EntityMutationRejectedError) {
-        return Response.json(
-          { error: error.message, code: error.code },
-          { status: error.status },
-        );
-      }
-      throw error;
-    }
-  }
-  private matchFetchRoute(
-    method: string,
-    pathname: string,
-  ): UserDataFetchRoute | undefined {
-    return this.fetchRoutes.find(
-      (route) =>
-        route.pathname === pathname &&
-        (route.method === "*" || route.method === method),
-    );
-  }
-  private async handleConnect(request: Request): Promise<Response> {
-    if (request.method !== "GET") {
+    if (
+      request.method !== "GET" ||
+      new URL(request.url).pathname !== "/connect"
+    ) {
       return new Response("not found", { status: 404 });
     }
     if (request.headers.get("upgrade") !== "websocket") {
@@ -518,139 +412,15 @@ export class UserData extends DurableObject<Env> {
     );
     return new Response(null, { status: 101, webSocket: client });
   }
-  private sendToSockets(body: string): number {
-    let sent = 0;
+  private sendToSockets(body: string): void {
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(body);
-        sent++;
       } catch {}
     }
-    return sent;
   }
-  private async handleBroadcast(request: Request): Promise<Response> {
-    const body = await request.text();
-    const sockets = this.ctx.getWebSockets().length;
-    const sent = this.sendToSockets(body);
-    return Response.json({ ok: true, sockets, sent });
-  }
-  private async handleSyncMutate(request: Request): Promise<Response> {
-    const userId = this.getSyncUserId(request);
-    if (!userId) return this.syncUnauthorized();
-    if (
-      hasMismatchedSyncSchema(
-        new URL(request.url).searchParams.get("schemaHash"),
-      )
-    ) {
-      return syncUpgradeRequiredResponse();
-    }
-    await this.ensureSyncMetadataReady(userId);
-    let body: ReturnType<typeof SyncMutationRequestSchema.parse>;
-    try {
-      body = SyncMutationRequestSchema.parse(
-        await readJsonWithByteLimit(request, SYNC_MUTATION_BODY_BYTES),
-      );
-    } catch (err) {
-      log.warn("sync-mutate", "request rejected", {
-        userId,
-        status: 400,
-        phase: "parse",
-        error: errorMessage(err),
-      });
-      return Response.json(
-        { error: err instanceof Error ? err.message : "invalid sync mutation" },
-        { status: 400 },
-      );
-    }
-    const execution = await executeEntityMutation({
-      storage: this.database,
-      request: body,
-    });
-    await this.afterEntityWrite(userId, execution);
-    await this.touchUserActivityThrottled();
-    return Response.json(execution.result);
-  }
-  private async handleSyncDeltas(
-    request: Request,
-    url: URL,
-  ): Promise<Response> {
-    const userId = this.getSyncUserId(request);
-    if (!userId) return this.syncUnauthorized();
-    if (hasMismatchedSyncSchema(url.searchParams.get("schemaHash"))) {
-      return syncUpgradeRequiredResponse();
-    }
-    await this.ensureSyncMetadataReady(userId);
-    const sinceRaw = url.searchParams.get("after") ?? "0";
-    const since = Number(sinceRaw);
-    if (!/^\d+$/.test(sinceRaw) || !Number.isSafeInteger(since) || since < 0) {
-      return Response.json({ error: "invalid since" }, { status: 400 });
-    }
-    const generation = SyncGenerationSchema.safeParse(
-      url.searchParams.get("generation"),
-    );
-    if (!generation.success)
-      return Response.json({ error: "invalid generation" }, { status: 400 });
-    const response = await pullEntityChanges({
-      storage: this.database,
-      since,
-      generation: generation.data,
-    });
-    this.ctx.waitUntil(this.scheduler.repairActiveUserReminders(userId));
-    return Response.json(response);
-  }
-  private async handleSyncBootstrap(
-    request: Request,
-    url: URL,
-  ): Promise<Response> {
-    const userId = this.getSyncUserId(request);
-    if (!userId) return this.syncUnauthorized();
-    if (hasMismatchedSyncSchema(url.searchParams.get("schemaHash"))) {
-      return syncUpgradeRequiredResponse();
-    }
-    await this.ensureSyncMetadataReady(userId);
-    const iterator = syncBootstrap(this.database);
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        try {
-          const next = await iterator.next();
-          if (next.done) controller.close();
-          else controller.enqueue(encoder.encode(next.value));
-        } catch (error) {
-          controller.error(error);
-        }
-      },
-      async cancel() {
-        await iterator.return(undefined);
-      },
-    });
-    this.ctx.waitUntil(this.scheduler.repairActiveUserReminders(userId));
-    return new Response(stream, {
-      headers: {
-        "content-type": "application/x-ndjson; charset=utf-8",
-        "cache-control": "no-store",
-        "x-content-type-options": "nosniff",
-      },
-    });
-  }
-  private async handleReminderReconcileTask(
-    request: Request,
-  ): Promise<Response> {
-    const body = (await request.json()) as ReconcileTaskBody;
-    const state = await this.scheduler.reconcileTask(
-      body.userId,
-      body.task,
-      parseNow(body.now),
-    );
-    return Response.json({ ok: true, ...state });
-  }
-  private async handleReminderTestList(): Promise<Response> {
-    return Response.json(await this.scheduler.getReminderState());
-  }
-  private async handleReminderTestFire(request: Request): Promise<Response> {
-    const body = (await request.json()) as TestFireBody;
-    const result = await this.scheduler.runDue(parseNow(body.now));
-    return Response.json({ ok: true, ...result });
+  async broadcast(event: Record<string, unknown>): Promise<void> {
+    this.sendToSockets(JSON.stringify(event));
   }
   webSocketMessage(_ws: WebSocket, _message: ArrayBuffer | string) {}
   webSocketClose(
@@ -671,9 +441,6 @@ export class UserData extends DurableObject<Env> {
   }
   private syncUnauthorized(): Response {
     return Response.json({ error: "auth required" }, { status: 401 });
-  }
-  private isDev(): boolean {
-    return this.env.IS_DEV === "1";
   }
   private async ensureDatabase(userId?: string): Promise<boolean> {
     if (userId !== undefined) this.assertOwnerUserId(userId);

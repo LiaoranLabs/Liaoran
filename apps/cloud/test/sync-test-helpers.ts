@@ -3,17 +3,51 @@ import {
   modelIdFromKey,
   toSyncModelRow,
   type SyncEntityName,
+  SYNC_PROTOCOL_VERSION,
 } from "@liaoran/shared";
 import type {
   DeltaPacket,
   MutateInput,
   TransactionInput,
 } from "@liaoran/sync/server";
-import { env } from "cloudflare:test";
+import {
+  createExecutionContext,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
+import { Hono } from "hono";
 import { expect } from "vitest";
 import { readOrCreateSyncGeneration } from "../src/sync/state";
 import type { SyncMutationResult } from "../src/sync/mutate";
 import { tenantStore } from "./postgres-helpers";
+import { signAccessToken } from "../src/lib/access-token";
+import { syncRouter } from "../src/routes/sync";
+
+export async function fetchSync(
+  userId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const app = new Hono<{ Bindings: Env }>();
+  app.route("/api/sync", syncRouter);
+  const token = await signAccessToken(env, { userId, sessionId: "sync-test" });
+  const url = new URL(`http://api.test/api/sync/${path}`);
+  if (!url.searchParams.has("schemaHash"))
+    url.searchParams.set("schemaHash", SYNC_PROTOCOL_VERSION);
+  const headers = new Headers(init?.headers);
+  if (!headers.has("authorization"))
+    headers.set("authorization", `Bearer ${token}`);
+  if (!headers.has("content-type"))
+    headers.set("content-type", "application/json");
+  const ctx = createExecutionContext();
+  const response = await app.fetch(
+    new Request(url, { ...init, headers }),
+    env,
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return response;
+}
 
 export const NOW = "2026-09-01T00:00:00.000Z";
 export function project(id: string, overrides: Record<string, unknown> = {}) {
@@ -65,21 +99,8 @@ export function remove(modelName: SyncEntityName, key: string[]): Mutation {
 export function fixture(userId = crypto.randomUUID()) {
   const clientId = crypto.randomUUID();
   const stub = env.UserData.get(env.UserData.idFromName(userId));
-  const fetch = (path: string, init?: RequestInit) => {
-    const url = new URL(`http://user-data/sync/${path}`);
-    if (!url.searchParams.has("schemaHash"))
-      url.searchParams.set("schemaHash", "10");
-    return stub.fetch(
-      new Request(url, {
-        ...init,
-        headers: {
-          "content-type": "application/json",
-          "x-liaoran-user-id": userId,
-          ...init?.headers,
-        },
-      }),
-    );
-  };
+  const fetch = (path: string, init?: RequestInit) =>
+    fetchSync(userId, path, init);
   const request = (
     mutations: Mutation[],
     batchId = crypto.randomUUID(),

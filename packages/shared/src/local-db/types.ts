@@ -1,5 +1,4 @@
 import type { SyncClient, SyncClientEvent } from "@liaoran/sync/client";
-import type { Transaction } from "@liaoran/sync/core";
 import type {
   CommentWithAuthor,
   Label,
@@ -36,11 +35,7 @@ export interface LocalDb {
   unload(): Promise<void>;
   getWatermark(): number;
   getGeneration(): string | null;
-  getSchemaVersion(): string;
-  isBootstrapRequired(): boolean;
-  getClientId(): string;
   getPendingOperationCount(): number;
-  getTransactions(): Promise<Transaction[]>;
   getEntityRow<E extends SyncEntityName>(
     entity: E,
     key: SyncEntityTypes[E]["key"],
@@ -64,6 +59,5 @@ export interface LocalDb {
   ): void;
   resumeSync(): Promise<void>;
   pauseSync(): Promise<void>;
-  notifyRemoteChange(): void;
   onSyncEvent(listener: (event: SyncClientEvent) => void): () => void;
 }

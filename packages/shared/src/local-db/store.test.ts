@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Transaction } from "@liaoran/sync/core";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { createSqliteLocalDb, LOCAL_DB_SCHEMA_VERSION } from "./store.ts";
-import { SqliteSyncStorage } from "./sync-storage.ts";
+import { createLocalDb } from "./store.ts";
+import { REPLICA_FORMAT_VERSION, SqliteSyncStorage } from "./sync-storage.ts";
 import {
   getReplicaDocument,
   putReplicaDocument,
+  readReplicaOutbox,
+  readReplicaState,
 } from "./storage-test-helper.ts";
 import { toSyncModelRow } from "../sync/engine/protocol.ts";
 import {
@@ -54,7 +56,7 @@ test("legacy caches are rebuilt even with pending edits, then current edits surv
      INSERT INTO tasks VALUES ('old-task', 'old-project');
      INSERT INTO local_pending_ops VALUES ('old-edit')`,
   );
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   assert.deepEqual(
     await adapter.select(
@@ -69,25 +71,28 @@ test("legacy caches are rebuilt even with pending edits, then current edits surv
   assert.deepEqual(db.listProjects(), []);
   assert.equal(db.getWatermark(), 0);
   assert.equal(db.getGeneration(), null);
-  assert.equal((await db.getTransactions()).length, 0);
-  assert.equal(db.getSchemaVersion(), LOCAL_DB_SCHEMA_VERSION);
+  assert.equal((await readReplicaOutbox(adapter)).length, 0);
+  assert.equal(
+    (await readReplicaState(adapter)).format_version,
+    REPLICA_FORMAT_VERSION,
+  );
   await db.enqueueLocalChanges([put(PROJECT_1, "New edit")]);
-  const clientId = db.getClientId();
-  const transactions = await db.getTransactions();
+  const clientId = (await readReplicaState(adapter)).client_id;
+  const transactions = await readReplicaOutbox(adapter);
   await db.close();
   await db.restore();
-  assert.equal(db.getClientId(), clientId);
-  assert.deepEqual(await db.getTransactions(), transactions);
+  assert.equal((await readReplicaState(adapter)).client_id, clientId);
+  assert.deepEqual(await readReplicaOutbox(adapter), transactions);
   assert.equal(db.listProjects()[0]?.name, "New edit");
   await db.close();
 });
 
 test("a mismatched sync protocol rebuilds the replica and its outbox", async () => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   await db.enqueueLocalChanges([put()]);
-  const clientId = db.getClientId();
+  const clientId = (await readReplicaState(adapter)).client_id;
   await adapter.exec([
     {
       sql: "UPDATE replica_state SET protocol_version='old' WHERE singleton=1",
@@ -95,12 +100,12 @@ test("a mismatched sync protocol rebuilds the replica and its outbox", async () 
   ]);
   await db.close();
   // A newly loaded app version creates a new SDK instance over the old file.
-  const restarted = createSqliteLocalDb({ adapter });
+  const restarted = createLocalDb({ adapter });
   await restarted.restore();
-  assert.notEqual(restarted.getClientId(), clientId);
-  assert.deepEqual(await restarted.getTransactions(), []);
+  assert.notEqual((await readReplicaState(adapter)).client_id, clientId);
+  assert.deepEqual(await readReplicaOutbox(adapter), []);
   assert.deepEqual(restarted.listProjects(), []);
-  assert.equal(restarted.isBootstrapRequired(), true);
+  assert.equal((await readReplicaState(adapter)).bootstrap_complete, 0);
   await restarted.close();
 });
 
@@ -120,7 +125,7 @@ test("failed cache reconstruction rolls back and restores foreign key enforcemen
       throw new Error("disk full");
     await exec(statements);
   };
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await assert.rejects(db.restore(), /disk full/);
   assert.deepEqual(
     (await adapter.select("SELECT id FROM sync_ops")).map(({ id }) => id),
@@ -142,13 +147,13 @@ test("failed cache reconstruction rolls back and restores foreign key enforcemen
 });
 test("actual SDK restores offline multi-model atomic groups without writing optimistic base", async () => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   await db.enqueueLocalChanges([
     put(),
     { op: "put", entity: "labels", row: labelRow("offline") },
   ]);
-  const txs = await db.getTransactions();
+  const txs = await readReplicaOutbox(adapter);
   assert.equal(txs.length, 2);
   assert.equal(txs[0]?.atomicGroupId, txs[1]?.atomicGroupId);
   assert.equal(txs[0]?.atomicGroupSize, 2);
@@ -158,13 +163,13 @@ test("actual SDK restores offline multi-model atomic groups without writing opti
   );
   assert.equal(db.listProjects()[0]?.name, "Project");
   assert.equal(db.listLabels()[0]?.name, "offline");
-  const clientId = db.getClientId();
+  const clientId = (await readReplicaState(adapter)).client_id;
   await db.close();
-  const restarted = createSqliteLocalDb({ adapter });
+  const restarted = createLocalDb({ adapter });
   await restarted.restore();
-  assert.equal(restarted.getClientId(), clientId);
+  assert.equal((await readReplicaState(adapter)).client_id, clientId);
   assert.deepEqual(
-    (await restarted.getTransactions()).map((tx) => tx.clientTxId),
+    (await readReplicaOutbox(adapter)).map((tx) => tx.clientTxId),
     txs.map((tx) => tx.clientTxId),
   );
   assert.equal(restarted.listProjects()[0]?.name, "Project");
@@ -173,7 +178,7 @@ test("actual SDK restores offline multi-model atomic groups without writing opti
 });
 test("failed atomic outbox insert publishes no partial optimistic changes", async () => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   const exec = adapter.exec.bind(adapter);
   adapter.exec = async (statements) => {
@@ -189,18 +194,18 @@ test("failed atomic outbox insert publishes no partial optimistic changes", asyn
     db.enqueueLocalChanges([put(), put(PROJECT_2, "Second")]),
     /disk full/,
   );
-  assert.equal((await db.getTransactions()).length, 0);
+  assert.equal((await readReplicaOutbox(adapter)).length, 0);
   assert.deepEqual(db.listProjects(), []);
   await db.close();
 });
 
 test("oversized offline edits reject the complete action before changing the outbox or projection", async (t) => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   t.after(() => db.close());
   await db.restore();
   await db.enqueueLocalChanges([put(PROJECT_1, "Keep")]);
-  const queued = await db.getTransactions();
+  const queued = await readReplicaOutbox(adapter);
   const stored = await adapter.select("SELECT * FROM replica_batches");
   const row = db.getEntityRow("projects", [PROJECT_1])!;
   await assert.rejects(
@@ -214,7 +219,7 @@ test("oversized offline edits reject the complete action before changing the out
     ]),
     /1000000-byte request limit/,
   );
-  assert.deepEqual(await db.getTransactions(), queued);
+  assert.deepEqual(await readReplicaOutbox(adapter), queued);
   assert.deepEqual(
     await adapter.select("SELECT * FROM replica_batches"),
     stored,
@@ -225,7 +230,7 @@ test("oversized offline edits reject the complete action before changing the out
   await db.enqueueLocalChanges([
     { op: "put", entity: "labels", row: labelRow("new-label") },
   ]);
-  assert.equal((await db.getTransactions()).at(-1)?.action, "I");
+  assert.equal((await readReplicaOutbox(adapter)).at(-1)?.action, "I");
   await db.close();
   await db.restore();
   assert.equal(db.listProjects()[0]?.description, null);
@@ -234,7 +239,7 @@ test("oversized offline edits reject the complete action before changing the out
 
 test("too many offline mutations reject without persisting any part of the action", async (t) => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   t.after(() => db.close());
   await db.restore();
   const changes: CanonicalEntityChange[] = Array.from(
@@ -249,14 +254,14 @@ test("too many offline mutations reject without persisting any part of the actio
     db.enqueueLocalChanges(changes),
     /between 1 and 10000 transactions/,
   );
-  assert.deepEqual(await db.getTransactions(), []);
+  assert.deepEqual(await readReplicaOutbox(adapter), []);
   assert.deepEqual(await adapter.select("SELECT * FROM replica_batches"), []);
   assert.deepEqual(db.listLabels(), []);
 });
 
 test("concurrent known-row changes retain independent field intent", async () => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   await db.enqueueLocalChanges([put()]);
   const row = db.getEntityRow("projects", [PROJECT_1])!;
@@ -274,22 +279,21 @@ test("concurrent known-row changes retain independent field intent", async () =>
   ]);
   assert.equal(db.listProjects()[0]?.name, "Title");
   assert.equal(db.listProjects()[0]?.description, "Description");
-  assert.deepEqual((await db.getTransactions()).at(-1)?.payload, {
+  assert.deepEqual((await readReplicaOutbox(adapter)).at(-1)?.payload, {
     description: "Description",
   });
   await db.close();
 });
 test("concurrent creates of the same row classify subsequent intent as an SDK update", async () => {
-  const db = createSqliteLocalDb({
-    adapter: createNodeSqliteTestAdapter(),
-  });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   await Promise.all([
     db.enqueueLocalChanges([put()]),
     db.enqueueLocalChanges([put(PROJECT_1, "Latest")]),
   ]);
   assert.deepEqual(
-    (await db.getTransactions()).map((tx) => tx.action),
+    (await readReplicaOutbox(adapter)).map((tx) => tx.action),
     ["I", "U"],
   );
   assert.equal(db.listProjects()[0]?.name, "Latest");
@@ -298,7 +302,7 @@ test("concurrent creates of the same row classify subsequent intent as an SDK up
 
 test("ordered same-key edits stay in one SDK group and restore their final value", async () => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   const created = await db.enqueueLocalChanges([
     put(PROJECT_1, "A"),
@@ -313,7 +317,7 @@ test("ordered same-key edits stay in one SDK group and restore their final value
     ["A", "B"],
   );
   assert.deepEqual(
-    (await db.getTransactions()).map((tx) => tx.action),
+    (await readReplicaOutbox(adapter)).map((tx) => tx.action),
     ["I", "U"],
   );
   assert.equal(db.listProjects()[0]?.name, "B");
@@ -330,7 +334,7 @@ test("ordered same-key edits stay in one SDK group and restore their final value
     ),
     ["C", "B"],
   );
-  const transactions = await db.getTransactions();
+  const transactions = await readReplicaOutbox(adapter);
   assert.deepEqual(
     transactions.slice(-2).map((tx) => tx.payload),
     [{ name: "C" }, { name: "B" }],
@@ -340,14 +344,14 @@ test("ordered same-key edits stay in one SDK group and restore their final value
     transactions.at(-2)?.atomicGroupId,
   );
   await db.close();
-  const restored = createSqliteLocalDb({ adapter });
+  const restored = createLocalDb({ adapter });
   await restored.restore();
   assert.equal(restored.listProjects()[0]?.name, "B");
   await restored.close();
 });
 test("many title edits do not duplicate a large description into outbox history", async () => {
   const adapter = createNodeSqliteTestAdapter();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   await db.restore();
   const row = {
     ...projectRow(PROJECT_1),
@@ -366,7 +370,7 @@ test("many title edits do not duplicate a large description into outbox history"
     "SELECT sum(length(transactions_json)) AS size FROM replica_batches",
   );
   assert.ok(bytes[0]!.size < 1_000_000);
-  assert.deepEqual((await db.getTransactions()).at(-1)?.payload, {
+  assert.deepEqual((await readReplicaOutbox(adapter)).at(-1)?.payload, {
     name: "99",
   });
   await db.close();
@@ -382,13 +386,13 @@ test("a small field edit on a large canonical row is validated as a patch, not a
     toSyncModelRow("projects", row),
   );
   await storage.close();
-  const db = createSqliteLocalDb({ adapter });
+  const db = createLocalDb({ adapter });
   t.after(() => db.close());
   await db.restore();
   await db.enqueueLocalChanges([
     { op: "put", entity: "projects", row: { ...row, name: "Small edit" } },
   ]);
-  assert.deepEqual((await db.getTransactions())[0]?.payload, {
+  assert.deepEqual((await readReplicaOutbox(adapter))[0]?.payload, {
     name: "Small edit",
   });
   assert.equal(db.listProjects()[0]?.description, row.description);
@@ -558,9 +562,8 @@ test("bootstrap replacement preserves old-generation receipts rather than falsel
   await storage.close();
 });
 test("clear and unload remove account projection and do not reuse previous outbox", async () => {
-  const db = createSqliteLocalDb({
-    adapter: createNodeSqliteTestAdapter(),
-  });
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
   await db.restore();
   await db.enqueueLocalChanges([put()]);
   await db.clear();
