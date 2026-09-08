@@ -7,7 +7,6 @@ import {
   parseSyncId,
   readNdjsonLines,
   type BootstrapMetadata,
-  type BootstrapOptions,
   type ConnectionState,
   type DeltaPacket,
   type DeltaSubscription,
@@ -73,9 +72,6 @@ export class SyncHttpTransport implements TransportAdapter {
     this.state = state;
     for (const listener of this.listeners) listener(state);
   }
-  getConnectionState(): ConnectionState {
-    return this.state;
-  }
   onConnectionStateChange(
     callback: (state: ConnectionState) => void,
   ): () => void {
@@ -125,9 +121,7 @@ export class SyncHttpTransport implements TransportAdapter {
       if (onAbort) signal.removeEventListener("abort", onAbort);
     }
   }
-  async *bootstrap(
-    _options: BootstrapOptions,
-  ): AsyncGenerator<ModelRow, BootstrapMetadata, unknown> {
+  async *bootstrap(): AsyncGenerator<ModelRow, BootstrapMetadata, unknown> {
     const signal = this.controller.signal;
     const response = await this.request((api, abort) => {
       if (!api.getStream)
@@ -156,7 +150,7 @@ export class SyncHttpTransport implements TransportAdapter {
           metadata = parsed.metadata;
         } else if (parsed.type === "end") {
           ended = true;
-          if (parsed.rowCount !== undefined && parsed.rowCount !== rowCount)
+          if (parsed.rowCount !== rowCount)
             throw new Error("Incomplete bootstrap stream");
         } else {
           const model = syncModelName(parsed.row.modelName);
@@ -166,17 +160,12 @@ export class SyncHttpTransport implements TransportAdapter {
         }
       }
       if (!ended) throw new Error("Incomplete bootstrap stream");
-      const result = finalizeBootstrapMetadata(metadata, { type: "full" });
+      const result = finalizeBootstrapMetadata(metadata);
       generationOf(result.raw?.generation);
       return result;
     } finally {
       await response.body.cancel().catch(() => undefined);
     }
-  }
-  async *batchLoad(): AsyncIterable<ModelRow> {
-    throw new Error(
-      "All application models are instant-loaded; partial hydration is not enabled",
-    );
   }
   async mutate(batch: TransactionBatch): Promise<MutateResult> {
     const wire = toSyncMutationRequest(batch);
@@ -235,7 +224,6 @@ export class SyncHttpTransport implements TransportAdapter {
     );
     if (generationOf(raw.generation) !== generation) throw bootstrapRequired();
     const packet = parseDeltaPacket(raw);
-    if (!packet) throw new Error("Invalid delta packet");
     let previous = after;
     for (const action of packet.actions) {
       const model = syncModelName(action.modelName);

@@ -9,11 +9,11 @@ import {
 } from "./index.ts";
 import type {
   DeltaPacket,
-  ModelRow,
   MutateResult,
   Transaction,
   TransactionBatch,
 } from "../core/index.ts";
+import { parseSyncId } from "../core/index.ts";
 
 const copy = <T>(value: T): T => structuredClone(value);
 function deferred<T>() {
@@ -40,7 +40,10 @@ function fixture() {
   let outbox: Transaction[] = [];
   let rows = new Map<string, Record<string, unknown>>();
   let enqueue = async () => {};
-  const storage: StorageAdapter = {
+  const storage: StorageAdapter & {
+    get<T>(model: string, id: string): Promise<T | null>;
+    put(model: string, row: Record<string, unknown>): Promise<void>;
+  } = {
     async open() {},
     async close() {},
     async get<T>(_model: string, id: string) {
@@ -52,21 +55,6 @@ function fixture() {
     async put(_model, row) {
       rows.set(String(row.id), copy(row));
     },
-    async delete(_model, id) {
-      rows.delete(id);
-    },
-    async count() {
-      return rows.size;
-    },
-    async getByIndex() {
-      return [];
-    },
-    async writeBatch(operations) {
-      for (const op of operations) {
-        if (op.type === "put") rows.set(String(op.data!.id), copy(op.data!));
-        else rows.delete(op.id!);
-      }
-    },
     async getMeta() {
       return copy(meta);
     },
@@ -76,28 +64,20 @@ function fixture() {
     async getOutbox() {
       return copy(outbox);
     },
-    async addToOutbox(tx) {
-      outbox.push(copy(tx));
-    },
     async addToOutboxBatch(txs) {
       await enqueue();
       outbox.push(...copy(txs));
     },
-    async updateOutboxTransaction(id, update) {
-      const tx = outbox.find((row) => row.clientTxId === id);
-      if (tx) Object.assign(tx, copy(update));
-    },
     async updateOutboxBatch(updates) {
-      for (const row of updates)
-        await storage.updateOutboxTransaction(row.clientTxId, row.updates);
-    },
-    async removeFromOutbox(id) {
-      outbox = outbox.filter((row) => row.clientTxId !== id);
+      for (const update of updates) {
+        const tx = outbox.find((row) => row.clientTxId === update.clientTxId);
+        if (tx) Object.assign(tx, copy(update.updates));
+      }
     },
     async removeFromOutboxBatch(ids) {
       outbox = outbox.filter((row) => !ids.includes(row.clientTxId));
     },
-    async commitSyncBatch(ops: BatchOperation[], update, _actions, expected) {
+    async commitSyncBatch(ops: BatchOperation[], update, expected) {
       if (
         expected &&
         (expected.generation !== meta.generation ||
@@ -106,16 +86,56 @@ function fixture() {
         throw Object.assign(new Error("Changed base"), {
           code: "BOOTSTRAP_REQUIRED",
         });
-      await storage.writeBatch(ops);
-      await storage.setMeta(update);
+      const next = new Map(rows);
+      for (const op of ops) {
+        if (op.type === "put") next.set(String(op.data!.id), copy(op.data!));
+        else next.delete(op.id!);
+      }
+      rows = next;
+      meta = { ...meta, ...copy(update) };
     },
-    async clear(options) {
-      rows = new Map();
-      if (!options?.preserveOutbox) outbox = [];
+    async replaceBootstrap(iterator, isCurrent) {
+      const baseline = copy(meta);
+      const snapshot = new Map<string, Record<string, unknown>>();
+      try {
+        while (true) {
+          const item = await iterator.next();
+          if (!isCurrent()) throw new Error("Bootstrap cancelled");
+          if (!item.done) {
+            snapshot.set(String(item.value.data.id), copy(item.value.data));
+            continue;
+          }
+          const generation = item.value.raw?.generation;
+          if (
+            item.value.lastSyncId === undefined ||
+            typeof generation !== "string" ||
+            !generation
+          )
+            throw new Error("Bootstrap omitted its generation/cursor");
+          parseSyncId(item.value.lastSyncId);
+          if (
+            meta.lastSyncId !== baseline.lastSyncId ||
+            meta.generation !== baseline.generation
+          )
+            throw Object.assign(new Error("Changed base"), {
+              code: "BOOTSTRAP_REQUIRED",
+            });
+          rows = snapshot;
+          meta = {
+            ...meta,
+            lastSyncId: item.value.lastSyncId,
+            generation,
+            bootstrapComplete: true,
+          };
+          return item.value;
+        }
+      } finally {
+        await iterator.return({});
+      }
     },
   };
   const requests: TransactionBatch[] = [];
-  let deltas: DeltaPacket = { lastSyncId: "0", actions: [] };
+  let deltas: DeltaPacket = { lastSyncId: "0", actions: [], hasMore: false };
   const subscriptions: ReturnType<
     typeof deferred<IteratorResult<DeltaPacket>>
   >[] = [];
@@ -133,20 +153,15 @@ function fixture() {
     async *bootstrap() {
       return {
         lastSyncId: "0",
-        subscribedSyncGroups: [],
         raw: { generation: "generation-b" },
       };
     },
-    async *batchLoad(): AsyncGenerator<ModelRow> {},
     async fetchDeltas() {
       return copy(deltas);
     },
     async mutate(batch) {
       requests.push(copy(batch));
       return mutation(batch);
-    },
-    getConnectionState() {
-      return "connected";
     },
     onConnectionStateChange() {
       return () => {};
@@ -175,7 +190,6 @@ function fixture() {
       models: {
         Task: {
           loadStrategy: "instant" as const,
-          fields: { id: {}, title: {} },
         },
       },
     },
@@ -261,7 +275,7 @@ test("caller mutation cannot change intent waiting for durable enqueue", async (
   assert.equal(h.client.getCached("Task", "immutable")?.title, "immutable");
 });
 
-test("atomic mutations capture originals from preceding operations in the same batch", async (t) => {
+test("atomic mutations preserve operation order when deleting and recreating a row", async (t) => {
   const h = fixture();
   h.options.batchDelay = 60_000;
   t.after(() => h.client.stop());
@@ -290,19 +304,15 @@ test("atomic mutations capture originals from preceding operations in the same b
   ]);
 
   assert.deepEqual(
-    transactions.map((transaction) => transaction.original),
-    [
-      { title: "Original title" },
-      {
-        id: "task",
-        title: "Edited title",
-        note: "Original note",
-        extra: "New field",
-      },
-      undefined,
-      { title: "task" },
-    ],
+    transactions.map((transaction) => transaction.action),
+    ["U", "D", "I", "U"],
   );
+  assert.deepEqual(await h.storage.getOutbox(), transactions);
+  assert.deepEqual(await h.storage.get("Task", "task"), {
+    id: "task",
+    title: "Original title",
+    note: "Original note",
+  });
   assert.deepEqual(h.client.getCached("Task", "task"), {
     id: "task",
     title: "Recreated title",
@@ -386,6 +396,7 @@ for (const source of ["delta", "bootstrap"] as const) {
     if (source === "delta") {
       h.packet({
         lastSyncId: "1",
+        hasMore: false,
         actions: [
           {
             id: "1",
@@ -408,7 +419,7 @@ for (const source of ["delta", "bootstrap"] as const) {
       throw new Error("Request unavailable");
     });
     await assert.rejects(h.client.syncNow(), /Request unavailable/);
-    assert.deepEqual(await h.client.getAll("Task"), []);
+    assert.deepEqual([...h.client.getIdentityMap("Task").values()], []);
     assert.equal(await h.storage.get("Task", "deleted"), null);
     assert.deepEqual(await h.storage.getOutbox(), [...first, ...second]);
 
@@ -428,7 +439,7 @@ for (const source of ["delta", "bootstrap"] as const) {
     await h.client.syncNow();
     assert.deepEqual(rejected, [...first, ...second]);
     assert.deepEqual(await h.storage.getOutbox(), []);
-    assert.deepEqual(await h.client.getAll("Task"), []);
+    assert.deepEqual([...h.client.getIdentityMap("Task").values()], []);
   });
 }
 
@@ -523,7 +534,7 @@ test("a contradictory partial-success receipt retains the complete immutable act
     (await h.storage.getOutbox()).map((row) => row.clientTxId),
     transactions.map((row) => row.clientTxId),
   );
-  assert.equal((await h.client.getAll("Task")).length, 2);
+  assert.equal(h.client.getIdentityMap("Task").size, 2);
 });
 
 test("an unscoped success receipt cannot acknowledge durable intent", async (t) => {
@@ -543,7 +554,7 @@ test("an unscoped success receipt cannot acknowledge durable intent", async (t) 
   assert.equal((await h.storage.getOutbox())[0]?.state, "queued");
 });
 
-test("bounded snapshot adapters retain the bootstrap cursor and generation", async (t) => {
+test("snapshot adapters retain the bootstrap cursor and generation", async (t) => {
   const h = fixture();
   t.after(() => h.client.stop());
   await h.storage.setMeta({ bootstrapComplete: false });
@@ -554,18 +565,15 @@ test("bounded snapshot adapters retain the bootstrap cursor and generation", asy
     };
     return {
       lastSyncId: "42",
-      subscribedSyncGroups: ["tenant"],
       raw: { generation: "generation-b" },
     };
   };
   await h.client.start();
   await h.client.syncNow();
   const meta = await h.storage.getMeta();
-  assert.equal(meta.firstSyncId, "42");
   assert.equal(meta.lastSyncId, "42");
   assert.equal(meta.generation, "generation-b");
   assert.equal(meta.bootstrapComplete, true);
-  assert.equal("subscribedSyncGroups" in meta, false);
   assert.equal(h.client.getCached("Task", "canonical")?.title, "Snapshot");
 });
 
@@ -580,7 +588,6 @@ test("a snapshot missing its completion fence leaves the prior replica intact", 
       data: { id: "partial", title: "Incomplete" },
     };
     return {
-      subscribedSyncGroups: [],
       raw: { generation: "generation-b" },
     };
   };
@@ -589,6 +596,102 @@ test("a snapshot missing its completion fence leaves the prior replica intact", 
   assert.equal((await h.storage.getMeta()).generation, "generation-a");
   assert.equal(h.client.getCached("Task", "confirmed")?.title, "Keep");
   assert.equal(h.client.getCached("Task", "partial"), null);
+});
+
+for (const field of ["lastSyncId", "generation"] as const) {
+  test(`a snapshot cannot overwrite a concurrently changed ${field}`, async (t) => {
+    const h = fixture();
+    t.after(() => h.client.stop());
+    await h.storage.setMeta({ bootstrapComplete: false });
+    const baseline = await h.storage.getMeta();
+    const entered = deferred<void>();
+    const release = deferred<void>();
+    h.options.transport.bootstrap = async function* () {
+      yield {
+        modelName: "Task",
+        data: { id: "stale", title: "Stale snapshot" },
+      };
+      entered.resolve();
+      await release.promise;
+      return { lastSyncId: "42", raw: { generation: "generation-b" } };
+    };
+    await h.client.start();
+    const rejected = assert.rejects(h.client.syncNow(), {
+      code: "BOOTSTRAP_REQUIRED",
+    });
+    await entered.promise;
+    const update =
+      field === "lastSyncId"
+        ? { lastSyncId: "7" }
+        : { generation: "generation-c" };
+    await h.storage.commitSyncBatch(
+      [
+        {
+          type: "put",
+          modelName: "Task",
+          data: { id: "fresh", title: "Other client" },
+        },
+      ],
+      update,
+      baseline,
+    );
+    release.resolve();
+    await rejected;
+    assert.deepEqual(await h.storage.getMeta(), { ...baseline, ...update });
+    assert.equal(await h.storage.get("Task", "stale"), null);
+    assert.deepEqual(await h.storage.get("Task", "fresh"), {
+      id: "fresh",
+      title: "Other client",
+    });
+  });
+}
+
+test("stopping an unfinished snapshot preserves the replica and permits a fresh bootstrap after restart", async (t) => {
+  const h = fixture();
+  t.after(() => h.client.stop());
+  await h.storage.put("Task", { id: "confirmed", title: "Keep" });
+  await h.storage.setMeta({ bootstrapComplete: false });
+  const baseline = await h.storage.getMeta();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  let returned = false;
+  h.options.transport.bootstrap = async function* () {
+    try {
+      yield { modelName: "Task", data: { id: "partial", title: "Incomplete" } };
+      entered.resolve();
+      await release.promise;
+      return { lastSyncId: "42", raw: { generation: "generation-b" } };
+    } finally {
+      returned = true;
+    }
+  };
+  const close = h.options.transport.close;
+  h.options.transport.close = async () => {
+    release.resolve();
+    await close();
+  };
+  await h.client.start();
+  const rejected = assert.rejects(h.client.syncNow(), /Bootstrap cancelled/);
+  await entered.promise;
+  await h.client.stop();
+  await rejected;
+  assert.equal(returned, true);
+  assert.deepEqual(await h.storage.getMeta(), baseline);
+  assert.deepEqual(await h.storage.get("Task", "confirmed"), {
+    id: "confirmed",
+    title: "Keep",
+  });
+  assert.equal(await h.storage.get("Task", "partial"), null);
+
+  h.options.transport.bootstrap = async function* () {
+    yield { modelName: "Task", data: { id: "fresh", title: "Restarted" } };
+    return { lastSyncId: "43", raw: { generation: "generation-b" } };
+  };
+  await h.client.start();
+  await h.client.syncNow();
+  assert.equal(h.client.lastSyncId, "43");
+  assert.equal(h.client.getCached("Task", "confirmed"), null);
+  assert.equal(h.client.getCached("Task", "fresh")?.title, "Restarted");
 });
 
 test("a delayed old subscription cannot publish after replacing the replica generation", async (t) => {
@@ -619,6 +722,7 @@ test("a delayed old subscription cannot publish after replacing the replica gene
     done: false,
     value: {
       lastSyncId: "999",
+      hasMore: false,
       actions: [
         {
           id: "999",
@@ -636,24 +740,8 @@ test("a delayed old subscription cannot publish after replacing the replica gene
   assert.equal(await h.storage.get("Task", "old"), null);
 });
 
-test("unsupported hydration or privacy options fail instead of silently changing semantics", () => {
+test("unsupported model hydration fails instead of silently changing semantics", () => {
   const h = fixture();
-  assert.throws(
-    () =>
-      createSyncClient({
-        ...h.options,
-        bootstrapMode: "full",
-      } as unknown as Parameters<typeof createSyncClient>[0]),
-    /Unsupported sync option/,
-  );
-  assert.throws(
-    () =>
-      createSyncClient({
-        ...h.options,
-        withholdUnconfirmedAfterBootstrap: true,
-      } as unknown as Parameters<typeof createSyncClient>[0]),
-    /Unsupported sync option/,
-  );
   assert.throws(
     () =>
       createSyncClient({

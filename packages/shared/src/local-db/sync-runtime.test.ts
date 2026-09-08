@@ -341,13 +341,10 @@ test("transport uses the request abort epoch for delayed JSON mutation responses
     action: "I" as const,
     payload: projectRow(PROJECT_1),
     state: "queued" as const,
-    retryCount: 0,
-    createdAt: 1,
   };
   const pending = transport.mutate({
     batchId: "group",
     transactions: [tx],
-    createdAt: 1,
   });
   await transport.close();
   await assert.rejects(pending, /cancelled/);

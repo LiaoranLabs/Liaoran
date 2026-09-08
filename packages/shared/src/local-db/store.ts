@@ -34,11 +34,7 @@ import {
   isVisibleLabelRow,
   type EntityRowCache,
 } from "./projection.ts";
-import type {
-  LocalDb,
-  LocalSqliteAdapter,
-  PendingEntityChange,
-} from "./types.ts";
+import type { LocalDb, LocalSqliteAdapter } from "./types.ts";
 
 export const LOCAL_DB_SCHEMA_VERSION = String(REPLICA_FORMAT_VERSION);
 
@@ -78,13 +74,6 @@ class SqliteLocalDb implements LocalDb {
       storage: this.storage,
       transport: this.transport,
       schema: SYNC_SCHEMA,
-      bootstrapMode: "local",
-      rebaseStrategy: "client-wins",
-      fieldLevelConflicts: true,
-      // This database is one fully authorized tenant; no model-level sync-group filtering.
-      withholdUnconfirmedAfterBootstrap: false,
-      optimistic: true,
-      batchMutations: true,
       batchDelay: this.batchDelay,
     });
     client.onEvent((event) => {
@@ -208,24 +197,9 @@ class SqliteLocalDb implements LocalDb {
       ...this.engine.getIdentityMap<Record<string, unknown>>(entity).values(),
     ].map((row) => fromSyncModelRow(entity, row));
   }
-  private pendingView(
-    tx: Transaction,
-    seq: number,
-    change: CanonicalEntityChange,
-  ): PendingEntityChange {
-    return {
-      seq,
-      syncKey: entitySyncKeyOfChange(change),
-      payloadJson: JSON.stringify(tx.payload),
-      recordedAt: new Date(tx.createdAt).toISOString(),
-      change,
-      mutationId: tx.atomicGroupId ?? tx.clientTxId,
-    };
-  }
   enqueueLocalChanges(
     changes: readonly CanonicalEntityChange[],
-    _recordedAt?: string,
-  ): Promise<PendingEntityChange[]> {
+  ): Promise<CanonicalEntityChange[]> {
     const normalized = changes.map((change) =>
       CanonicalEntityChangeSchema.parse(change),
     );
@@ -256,10 +230,10 @@ class SqliteLocalDb implements LocalDb {
         if (!operations.length) return [];
         const transactions = await this.engine.mutateAtomic(operations);
         this.emit();
-        return transactions.map((tx, index) => {
+        return transactions.map((_, index) => {
           const source = sources[index];
           if (!source) throw new Error("SDK returned an unknown mutation");
-          return this.pendingView(tx, index + 1, source);
+          return source;
         });
       })
       .finally(() => {

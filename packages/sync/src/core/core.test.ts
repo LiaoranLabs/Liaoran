@@ -2,103 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   compareSyncId,
-  computeSchemaHash,
-  createDeleteTransaction,
-  createInsertTransaction,
-  createTransactionBatch,
-  createUndoTransaction,
-  createUpdateTransaction,
   finalizeBootstrapMetadata,
-  ModelRegistry,
+  generateUUID,
   parseBootstrapLine,
   parseDeltaPacket,
   parseSyncId,
   readNdjsonLines,
-  type SchemaDefinition,
 } from "./index.ts";
-
-test("schema hashes preserve persisted IDs and do not reorder callers' definitions", () => {
-  const schema: SchemaDefinition = {
-    models: {
-      Task: {
-        loadStrategy: "instant",
-        fields: { title: {}, id: {}, note: {} },
-        indexes: [{ fields: ["title", "id"] }, { fields: ["id"] }],
-      },
-      Project: { loadStrategy: "instant", fields: { title: {}, id: {} } },
-    },
-  };
-  const before = JSON.stringify(schema);
-  const registry = new ModelRegistry(schema);
-  assert.equal(computeSchemaHash(schema), "40eeafd63f42903c");
-  assert.equal(computeSchemaHash({ models: {} }), "fb3410099f25c7a1");
-  assert.equal(registry.getSchemaHash(), "40eeafd63f42903c");
-  assert.equal(JSON.stringify(schema), before);
-  assert.deepEqual(registry.getPropertyNames("Task"), ["id", "note", "title"]);
-  const snapshot = registry.snapshot();
-  snapshot.models.Task!.meta.loadStrategy = "local";
-  snapshot.models.Task!.meta.indexes![0]!.fields.push("changed");
-  assert.equal(registry.getModelMetadata("Task")!.loadStrategy, "instant");
-  assert.deepEqual(registry.getModelMetadata("Task")!.indexes![0]!.fields, [
-    "title",
-    "id",
-  ]);
-  assert.equal(JSON.stringify(schema), before);
-  schema.models.Task!.indexes![0]!.fields.push("later change");
-  assert.deepEqual(registry.getModelMetadata("Task")!.indexes![0]!.fields, [
-    "title",
-    "id",
-  ]);
-});
-
-test("model lookup never exposes inherited object properties", () => {
-  const registry = new ModelRegistry({
-    models: { Task: { fields: { id: {} } } },
-  });
-  for (const name of ["__proto__", "constructor", "toString"]) {
-    assert.equal(registry.hasModel(name), false);
-    assert.equal(registry.getModelMetadata(name), undefined);
-    assert.equal(registry.getModel(name), undefined);
-    assert.deepEqual(registry.getPropertyNames(name), []);
-    assert.equal(registry.getModelProperties(name).size, 0);
-  }
-  const explicit = new ModelRegistry(
-    JSON.parse('{"models":{"__proto__":{"fields":{"constructor":{}}}}}'),
-  );
-  assert.equal(explicit.hasModel("__proto__"), true);
-  assert.deepEqual(explicit.getPropertyNames("__proto__"), [
-    "constructor",
-    "id",
-  ]);
-});
-
-test("relation metadata preserves aliases, kind precedence and custom types", () => {
-  const registry = new ModelRegistry({
-    models: {
-      Task: {
-        primaryKey: "key",
-        relations: {
-          parent: { model: "Task", kind: "belongsTo", type: "hasMany" },
-          children: { model: "Task", type: "hasMany" },
-          labels: { model: "Label", kind: "manyToMany" },
-          owner: { model: "User" },
-          custom: { model: "Task", kind: "customReference" },
-          constructor: { model: "Task", kind: "constructor" },
-        },
-      },
-    },
-  });
-  assert.equal(registry.getPrimaryKey("Task"), "key");
-  assert.deepEqual(Object.fromEntries(registry.getModelProperties("Task")), {
-    key: { type: "property" },
-    parent: { type: "reference", referenceModel: "Task" },
-    children: { type: "referenceCollection", referenceModel: "Task" },
-    labels: { type: "referenceArray", referenceModel: "Label" },
-    owner: { type: "reference", referenceModel: "User" },
-    custom: { type: "customReference", referenceModel: "Task" },
-    constructor: { type: "constructor", referenceModel: "Task" },
-  });
-});
 
 test("sync cursors compare without precision loss and reject ambiguous encodings", () => {
   assert.equal(compareSyncId("9007199254740993", "9007199254740992"), 1);
@@ -131,86 +41,158 @@ test("bootstrap decoding preserves tenant metadata and validates full snapshot f
       row: { modelName: "Task", data: { id: "a", title: "Hi" } },
     },
   );
-  const parsed = parseBootstrapLine(
-    '{"_metadata_":{"lastSyncId":"9","generation":"g","subscribedSyncGroups":["tenant"]}}',
-  );
+  const raw = {
+    lastSyncId: "9",
+    generation: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    schemaHash: "10",
+    subscribedSyncGroups: ["tenant"],
+  };
+  const parsed = parseBootstrapLine(JSON.stringify({ _metadata_: raw }));
   assert.equal(parsed?.type, "meta");
   if (parsed?.type !== "meta") throw new Error("Missing metadata");
-  assert.equal(
-    finalizeBootstrapMetadata(parsed.metadata, { type: "full" }).raw!
-      .generation,
-    "g",
-  );
+  assert.deepEqual(finalizeBootstrapMetadata(parsed.metadata), {
+    lastSyncId: "9",
+    raw,
+  });
+  for (const metadata of [null, {}])
+    assert.throws(
+      () => finalizeBootstrapMetadata(metadata),
+      /missing metadata/,
+    );
   assert.throws(
-    () => finalizeBootstrapMetadata(null, { type: "full" }),
-    /missing metadata/,
-  );
-  assert.throws(
-    () => parseBootstrapLine('{"_metadata_":{"lastSyncId":9}}'),
+    () => finalizeBootstrapMetadata({ lastSyncId: "01" }),
     /Invalid/,
   );
-  assert.throws(
-    () => parseBootstrapLine('{"type":"end","rowCount":-1}'),
-    /row count/,
-  );
+  for (const invalid of [
+    {},
+    { lastSyncId: 9 },
+    { ...raw, subscribedSyncGroups: "tenant" },
+    { ...raw, subscribedSyncGroups: [123] },
+  ])
+    assert.throws(
+      () => parseBootstrapLine(JSON.stringify({ _metadata_: invalid })),
+      /Invalid/,
+    );
+  for (const rowCount of [
+    undefined,
+    null,
+    -1,
+    0.5,
+    Number.MAX_SAFE_INTEGER + 1,
+  ])
+    assert.throws(
+      () => parseBootstrapLine(JSON.stringify({ type: "end", rowCount })),
+      /row count/,
+    );
   assert.throws(() => parseBootstrapLine('{"id":"a"}'), /model name/);
+  assert.throws(
+    () => parseBootstrapLine('{"type":"error","error":"stream failed"}'),
+    /stream failed/,
+  );
+  assert.throws(() => parseBootstrapLine("[]"), /Invalid bootstrap record/);
   assert.deepEqual(parseBootstrapLine('{"type":"end","rowCount":2}'), {
     type: "end",
     rowCount: 2,
   });
 });
 
-test("delta parser validates individual actions and cursor types", () => {
+test("delta parser reads current server actions and preserves precise cursors", () => {
   const action = {
-    id: "3",
+    syncId: "9007199254740993",
+    modelName: "Task",
+    modelId: "a",
+    action: "I",
+    data: { id: "a" },
+    groupId: "tenant",
+    clientId: "client",
+    clientTxId: "transaction",
+    createdAt: "2026-09-08T00:00:00.000Z",
+  };
+  for (const code of ["I", "U", "D"] as const) {
+    const { syncId, createdAt, ...fields } = action;
+    assert.deepEqual(
+      parseDeltaPacket({
+        actions: [{ ...action, action: code }],
+        lastSyncId: syncId,
+        hasMore: false,
+      }),
+      {
+        actions: [
+          {
+            ...fields,
+            id: syncId,
+            action: code,
+            createdAt: new Date(createdAt),
+          },
+        ],
+        lastSyncId: syncId,
+        hasMore: false,
+      },
+    );
+  }
+  assert.deepEqual(
+    parseDeltaPacket({ actions: [], lastSyncId: "0", hasMore: false }),
+    { actions: [], lastSyncId: "0", hasMore: false },
+  );
+});
+
+test("delta parser rejects legacy envelopes, aliases and unsupported action codes", () => {
+  const action = {
+    syncId: "3",
     modelName: "Task",
     modelId: "a",
     action: "I",
     data: { id: "a" },
   };
-  assert.deepEqual(
-    parseDeltaPacket({
-      actions: [action],
-      lastSyncId: "3",
-      hasMore: false,
-    }),
-    {
-      actions: [action],
-      lastSyncId: "3",
-      hasMore: false,
-    },
-  );
-  assert.deepEqual(
-    parseDeltaPacket({
-      type: "delta",
-      packet: { actions: [action], lastSyncId: "3" },
-    }),
-    { actions: [action], lastSyncId: "3" },
-  );
-  assert.deepEqual(parseDeltaPacket([action]), {
-    actions: [action],
-    lastSyncId: "3",
-  });
-  assert.deepEqual(parseDeltaPacket(action), {
-    actions: [action],
-    lastSyncId: "3",
-  });
-  assert.deepEqual(parseDeltaPacket([]), { actions: [], lastSyncId: "0" });
-  assert.throws(() => parseDeltaPacket([null]), {
-    message: "Invalid sync action",
-  });
+  const packet = { actions: [action], lastSyncId: "3", hasMore: false };
+  for (const legacy of [null, [], [action], action, { type: "delta", packet }])
+    assert.throws(() => parseDeltaPacket(legacy), /Invalid delta packet/);
+  for (const legacy of [
+    { ...action, id: "3", syncId: undefined },
+    { ...action, model: "Task", modelName: undefined },
+    ...["A", "V", "C", "G", "S", "EXECUTE"].map((code) => ({
+      ...action,
+      action: code,
+    })),
+  ])
+    assert.throws(
+      () => parseDeltaPacket({ ...packet, actions: [legacy] }),
+      /Invalid/,
+    );
+});
+
+test("delta parser validates action shapes, timestamps and continuation markers", () => {
+  const action = {
+    syncId: "3",
+    modelName: "Task",
+    modelId: "a",
+    action: "I",
+    data: { id: "a" },
+  };
+  const packet = { actions: [action], lastSyncId: "3", hasMore: false };
   assert.throws(() => parseDeltaPacket({ actions: [null], hasMore: "yes" }), {
     message: "Invalid sync action",
   });
   for (const bad of [
-    { actions: [null], lastSyncId: "3" },
-    { actions: [{ ...action, data: [] }], lastSyncId: "3" },
-    { actions: [{ ...action, id: 3 }], lastSyncId: "3" },
-    { actions: [{ ...action, action: "EXECUTE" }], lastSyncId: "3" },
-    { actions: [action], lastSyncId: 3 },
-    { actions: [action], lastSyncId: "3", hasMore: "yes" },
+    null,
+    { ...action, data: [] },
+    { ...action, data: null },
+    { ...action, syncId: 3 },
+    { ...action, modelName: "" },
+    { ...action, modelId: "" },
+    { ...action, createdAt: "not a date" },
   ])
-    assert.throws(() => parseDeltaPacket(bad), /Invalid/);
+    assert.throws(
+      () => parseDeltaPacket({ ...packet, actions: [bad] }),
+      /Invalid/,
+    );
+  for (const lastSyncId of [undefined, null, 3, "01", "-1"])
+    assert.throws(() => parseDeltaPacket({ ...packet, lastSyncId }), /Invalid/);
+  for (const hasMore of [undefined, null, 1, "yes"])
+    assert.throws(
+      () => parseDeltaPacket({ ...packet, hasMore }),
+      /continuation/,
+    );
 });
 
 test("NDJSON decodes split UTF-8 and a final record without a newline", async () => {
@@ -280,44 +262,56 @@ test("NDJSON cancels on consumer exit and read timeout", async () => {
   assert.equal(stalled.locked, false);
 });
 
-test("transaction identities and undo payloads preserve durable mutation shapes", () => {
-  const original = { title: "before", note: undefined };
-  const update = createUpdateTransaction(
-    "c",
-    "Task",
-    "a",
-    { title: "after", note: "new" },
-    original,
-  );
-  assert.equal(update.state, "queued");
-  assert.equal(update.retryCount, 0);
-  assert.match(update.clientTxId, /^[0-9a-f-]{36}$/);
-  const undo = createUndoTransaction(update)!;
-  assert.deepEqual(undo.payload, { title: "before", note: null });
-  assert.notEqual(undo.clientTxId, update.clientTxId);
-  const insert = createInsertTransaction("c", "Task", "b", { id: "b" });
-  assert.equal(createUndoTransaction(insert)!.action, "D");
-  const remove = createDeleteTransaction("c", "Task", "b", {
-    id: "b",
-    title: "old",
+function withCrypto(cryptoApi: unknown, run: () => void): void {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", {
+    configurable: true,
+    value: cryptoApi,
   });
-  assert.deepEqual(createUndoTransaction(remove)!.payload, {
-    id: "b",
-    title: "old",
-  });
-  assert.equal(createUndoTransaction({ ...remove, original: undefined }), null);
-  assert.equal(createUndoTransaction({ ...update, original: undefined }), null);
-  assert.equal(createUndoTransaction({ ...update, action: "A" }), null);
-  assert.equal(
-    createUndoTransaction(update, "other-client")!.clientId,
-    "other-client",
+  try {
+    run();
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else Reflect.deleteProperty(globalThis, "crypto");
+  }
+}
+
+test("UUID generation uses the available secure randomUUID implementation", (t) => {
+  const randomUUID = t.mock.method(globalThis.crypto, "randomUUID");
+  const first = generateUUID();
+  const second = generateUUID();
+  const uuidV4 =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  assert.match(first, uuidV4);
+  assert.match(second, uuidV4);
+  assert.notEqual(first, second);
+  assert.equal(randomUUID.mock.callCount(), 2);
+});
+
+test("UUID generation falls back to secure random bytes with v4 version and variant bits", () => {
+  let calls = 0;
+  withCrypto(
+    {
+      getRandomValues(bytes: Uint8Array) {
+        calls++;
+        assert.equal(bytes.length, 16);
+        return bytes.fill(255);
+      },
+    },
+    () => {
+      assert.equal(generateUUID(), "ffffffff-ffff-4fff-bfff-ffffffffffff");
+    },
   );
-  const list = [insert, update];
-  const batch = createTransactionBatch(list);
-  list.pop();
-  assert.equal(batch.transactions.length, 2);
-  const data = { id: "c", details: { items: ["old"] } };
-  const nested = createInsertTransaction("c", "Task", "c", data);
-  data.details.items.push("new");
-  assert.deepEqual(nested.payload.details, { items: ["old"] });
+  assert.equal(calls, 1);
+});
+
+test("UUID generation fails without a secure random source", () => {
+  for (const cryptoApi of [undefined, {}]) {
+    withCrypto(cryptoApi, () => {
+      assert.throws(() => generateUUID(), {
+        message:
+          "Secure random generation is required for sync transaction IDs",
+      });
+    });
+  }
 });

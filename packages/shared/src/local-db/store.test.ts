@@ -4,6 +4,10 @@ import type { Transaction } from "@liaoran/sync/core";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
 import { createSqliteLocalDb, LOCAL_DB_SCHEMA_VERSION } from "./store.ts";
 import { SqliteSyncStorage } from "./sync-storage.ts";
+import {
+  getReplicaDocument,
+  putReplicaDocument,
+} from "./storage-test-helper.ts";
 import { toSyncModelRow } from "../sync/engine/protocol.ts";
 import {
   projectRow,
@@ -30,9 +34,6 @@ function transaction(id: string, group = "group"): Transaction {
     modelId: PROJECT_1,
     action: "U",
     payload: { name: id },
-    original: { name: "before" },
-    createdAt: 1,
-    retryCount: 0,
     state: "queued",
     atomicGroupId: group,
     atomicGroupSize: 2,
@@ -304,7 +305,7 @@ test("ordered same-key edits stay in one SDK group and restore their final value
     put(PROJECT_1, "B"),
   ]);
   assert.deepEqual(
-    created.map(({ change }) =>
+    created.map((change) =>
       change.op === "put" && change.entity === "projects"
         ? change.row.name
         : null,
@@ -322,7 +323,7 @@ test("ordered same-key edits stay in one SDK group and restore their final value
     put(PROJECT_1, "B"),
   ]);
   assert.deepEqual(
-    updated.map(({ change }) =>
+    updated.map((change) =>
       change.op === "put" && change.entity === "projects"
         ? change.row.name
         : null,
@@ -365,8 +366,8 @@ test("many title edits do not duplicate a large description into outbox history"
     "SELECT sum(length(transactions_json)) AS size FROM replica_batches",
   );
   assert.ok(bytes[0]!.size < 1_000_000);
-  assert.deepEqual((await db.getTransactions()).at(-1)?.original, {
-    name: "98",
+  assert.deepEqual((await db.getTransactions()).at(-1)?.payload, {
+    name: "99",
   });
   await db.close();
 });
@@ -375,7 +376,11 @@ test("a small field edit on a large canonical row is validated as a patch, not a
   const storage = new SqliteSyncStorage(adapter);
   const row = { ...projectRow(PROJECT_1), description: "x".repeat(1_100_000) };
   await storage.open();
-  await storage.put("projects", toSyncModelRow("projects", row));
+  await putReplicaDocument(
+    storage,
+    "projects",
+    toSyncModelRow("projects", row),
+  );
   await storage.close();
   const db = createSqliteLocalDb({ adapter });
   t.after(() => db.close());
@@ -403,11 +408,10 @@ test("receipt state persists until the whole atomic group is covered in its gene
       },
     },
   ]);
-  await storage.commitSyncBatch(
-    [],
-    { lastSyncId: "8", generation: GENERATION_A },
-    [],
-  );
+  await storage.commitSyncBatch([], {
+    lastSyncId: "8",
+    generation: GENERATION_A,
+  });
   assert.equal((await storage.getOutbox()).length, 2);
   await storage.updateOutboxBatch([
     {
@@ -458,11 +462,10 @@ test("SQLite rollback keeps canonical base, cursor and receipt atomic", async ()
         },
       ],
       { lastSyncId: "2" },
-      [],
     ),
     /meta failure/,
   );
-  assert.equal(await storage.count("projects"), 0);
+  assert.equal((await storage.getAll("projects")).length, 0);
   assert.equal((await storage.getMeta()).lastSyncId, "1");
   assert.equal((await storage.getOutbox()).length, 2);
   adapter.exec = exec;
@@ -471,7 +474,8 @@ test("SQLite rollback keeps canonical base, cursor and receipt atomic", async ()
 test("streamed snapshot remains invisible until rows and final metadata commit", async () => {
   const storage = new SqliteSyncStorage(createNodeSqliteTestAdapter());
   await storage.open();
-  await storage.put(
+  await putReplicaDocument(
+    storage,
     "projects",
     toSyncModelRow("projects", projectRow(PROJECT_1, "Old")),
   );
@@ -486,28 +490,30 @@ test("streamed snapshot remains invisible until rows and final metadata commit",
     await gate.promise;
     return {
       lastSyncId: "9",
-      subscribedSyncGroups: [],
       raw: { generation: GENERATION_A },
     };
   })();
-  const job = storage.replaceBootstrap(iterator, () => true, {});
+  const job = storage.replaceBootstrap(iterator, () => true);
   await reached.promise;
   assert.equal(
-    (await storage.get<{ name: string }>("projects", PROJECT_1))?.name,
+    (await getReplicaDocument<{ name: string }>(storage, "projects", PROJECT_1))
+      ?.name,
     "Old",
   );
-  assert.equal(await storage.get("projects", PROJECT_2), null);
+  assert.equal(await getReplicaDocument(storage, "projects", PROJECT_2), null);
   gate.resolve();
   await job;
-  assert.equal(await storage.get("projects", PROJECT_1), null);
+  assert.equal(await getReplicaDocument(storage, "projects", PROJECT_1), null);
   assert.equal((await storage.getMeta()).lastSyncId, "9");
-  assert.ok((await storage.getMeta()).updatedAt! > 0);
+  assert.equal((await storage.getMeta()).generation, GENERATION_A);
+  assert.equal((await storage.getMeta()).bootstrapComplete, true);
   await storage.close();
 });
 test("failed and cancelled bootstrap preserve confirmed rows and pending edits", async () => {
   const storage = new SqliteSyncStorage(createNodeSqliteTestAdapter());
   await storage.open();
-  await storage.put(
+  await putReplicaDocument(
+    storage,
     "projects",
     toSyncModelRow("projects", projectRow(PROJECT_1, "Old")),
   );
@@ -520,16 +526,16 @@ test("failed and cancelled bootstrap preserve confirmed rows and pending edits",
     throw new Error("truncated");
   })();
   await assert.rejects(
-    storage.replaceBootstrap(broken, () => true, {}),
+    storage.replaceBootstrap(broken, () => true),
     /truncated/,
   );
-  assert.equal(await storage.count("projects"), 1);
+  assert.equal((await storage.getAll("projects")).length, 1);
   assert.equal((await storage.getOutbox()).length, 2);
   await assert.rejects(
-    storage.replaceBootstrap(snapshot([]), () => false, {}),
+    storage.replaceBootstrap(snapshot([]), () => false),
     /cancelled/,
   );
-  assert.equal(await storage.count("projects"), 1);
+  assert.equal((await storage.getAll("projects")).length, 1);
   await storage.close();
 });
 test("bootstrap replacement preserves old-generation receipts rather than falsely confirming them", async () => {
@@ -546,11 +552,7 @@ test("bootstrap replacement preserves old-generation receipts rather than falsel
       },
     })),
   );
-  await storage.replaceBootstrap(
-    snapshot([], GENERATION_B, "20"),
-    () => true,
-    {},
-  );
+  await storage.replaceBootstrap(snapshot([], GENERATION_B, "20"), () => true);
   assert.equal((await storage.getOutbox()).length, 2);
   assert.equal((await storage.getMeta()).generation, GENERATION_B);
   await storage.close();
@@ -573,11 +575,10 @@ test("clear and unload remove account projection and do not reuse previous outbo
 test("a stale writer cannot overwrite another writer's confirmed cursor or generation", async () => {
   const storage = new SqliteSyncStorage(createNodeSqliteTestAdapter());
   await storage.open();
-  await storage.commitSyncBatch(
-    [],
-    { lastSyncId: "7", generation: GENERATION_A },
-    [],
-  );
+  await storage.commitSyncBatch([], {
+    lastSyncId: "7",
+    generation: GENERATION_A,
+  });
   await assert.rejects(
     storage.commitSyncBatch(
       [
@@ -588,18 +589,21 @@ test("a stale writer cannot overwrite another writer's confirmed cursor or gener
         },
       ],
       { lastSyncId: "8" },
-      [],
       { lastSyncId: "6", generation: GENERATION_A },
     ),
     { code: "BOOTSTRAP_REQUIRED" },
   );
-  assert.equal(await storage.count("projects"), 0);
+  assert.equal((await storage.getAll("projects")).length, 0);
   assert.equal((await storage.getMeta()).lastSyncId, "7");
   await assert.rejects(
-    storage.commitSyncBatch([], { lastSyncId: "8" }, [], {
-      lastSyncId: "7",
-      generation: GENERATION_B,
-    }),
+    storage.commitSyncBatch(
+      [],
+      { lastSyncId: "8" },
+      {
+        lastSyncId: "7",
+        generation: GENERATION_B,
+      },
+    ),
     { code: "BOOTSTRAP_REQUIRED" },
   );
   await storage.close();
@@ -619,11 +623,10 @@ test("an older streamed snapshot cannot replace another writer's newer confirmed
     await gate.promise;
     return {
       lastSyncId: "1",
-      subscribedSyncGroups: [],
       raw: { generation: GENERATION_A },
     };
   })();
-  const result = storage.replaceBootstrap(stream, () => true, {});
+  const result = storage.replaceBootstrap(stream, () => true);
   await reached.promise;
   await storage.commitSyncBatch(
     [
@@ -634,12 +637,12 @@ test("an older streamed snapshot cannot replace another writer's newer confirmed
       },
     ],
     { lastSyncId: "2", generation: GENERATION_A },
-    [],
   );
   gate.resolve();
   await assert.rejects(result, { code: "BOOTSTRAP_REQUIRED" });
   assert.equal(
-    (await storage.get<{ name: string }>("projects", PROJECT_1))?.name,
+    (await getReplicaDocument<{ name: string }>(storage, "projects", PROJECT_1))
+      ?.name,
     "New",
   );
   await storage.close();

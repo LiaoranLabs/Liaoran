@@ -57,8 +57,7 @@ function createQueuedClient(db: LocalDb) {
     async pull() {},
     async enqueueChanges(changes) {
       canonicalBatches.push([...changes]);
-      const pending = await db.enqueueLocalChanges(changes, NOW);
-      return pending.map((row) => row.change);
+      return db.enqueueLocalChanges(changes);
     },
     requestDrain() {},
     async drain() {},

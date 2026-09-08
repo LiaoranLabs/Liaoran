@@ -162,7 +162,7 @@ export function createLocalFirstSyncRuntime({
       const queued = await db.enqueueLocalChanges(changes);
       updatePending();
       // SDK's outbox schedules the batch after its configured debounce.
-      return queued.map((entry) => entry.change);
+      return queued;
     },
     pull: run,
     drain: run,

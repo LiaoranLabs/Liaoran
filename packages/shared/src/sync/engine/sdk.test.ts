@@ -8,9 +8,9 @@ import {
   type TransportAdapter,
 } from "@liaoran/sync/client";
 import {
-  computeSchemaHash,
-  ModelRegistry,
-  type SchemaDefinition,
+  parseSyncId,
+  type BootstrapMetadata,
+  type ModelRow,
   type DeltaPacket,
   type SyncAction,
   type Transaction,
@@ -45,24 +45,77 @@ class MemoryStorage implements StorageAdapter {
     rows.set(String(row.id), clone(row));
     this.rows.set(model, rows);
   }
-  async delete(model: string, id: string) {
-    this.rows.get(model)?.delete(id);
-  }
-  async getByIndex<T>(): Promise<T[]> {
-    return [];
-  }
-  async writeBatch(ops: BatchOperation[]) {
-    for (const op of ops) {
-      if (op.type === "put" && op.data) await this.put(op.modelName, op.data);
-      else if (op.type === "delete" && op.id)
-        await this.delete(op.modelName, op.id);
-    }
-  }
-  async commitSyncBatch(ops: BatchOperation[], meta: Partial<StorageMeta>) {
+  async commitSyncBatch(
+    ops: BatchOperation[],
+    meta: Partial<StorageMeta>,
+    expected?: Pick<StorageMeta, "lastSyncId" | "generation">,
+  ) {
     if (this.failCommit) throw new Error("simulated commit failure");
-    await this.writeBatch(ops);
-    await this.setMeta(meta);
+    if (
+      expected &&
+      (expected.lastSyncId !== this.meta.lastSyncId ||
+        expected.generation !== this.meta.generation)
+    )
+      throw Object.assign(new Error("Changed base"), {
+        code: "BOOTSTRAP_REQUIRED",
+      });
+    const next = clone(this.rows);
+    for (const op of ops) {
+      const rows =
+        next.get(op.modelName) ?? new Map<string, Record<string, unknown>>();
+      if (op.type === "put") rows.set(String(op.data!.id), clone(op.data!));
+      else rows.delete(op.id!);
+      next.set(op.modelName, rows);
+    }
+    this.rows = next;
+    this.meta = { ...this.meta, ...clone(meta) };
     this.syncCommits++;
+  }
+  async replaceBootstrap(
+    iterator: AsyncGenerator<ModelRow, BootstrapMetadata, unknown>,
+    isCurrent: () => boolean,
+  ): Promise<BootstrapMetadata> {
+    const baseline = clone(this.meta);
+    const snapshot = new Map<string, Map<string, Record<string, unknown>>>();
+    try {
+      while (true) {
+        const item = await iterator.next();
+        if (!isCurrent()) throw new Error("Bootstrap cancelled");
+        if (!item.done) {
+          const rows =
+            snapshot.get(item.value.modelName) ??
+            new Map<string, Record<string, unknown>>();
+          rows.set(String(item.value.data.id), clone(item.value.data));
+          snapshot.set(item.value.modelName, rows);
+          continue;
+        }
+        const generation = item.value.raw?.generation;
+        if (
+          item.value.lastSyncId === undefined ||
+          typeof generation !== "string" ||
+          !generation
+        )
+          throw new Error("Bootstrap omitted its generation/cursor");
+        parseSyncId(item.value.lastSyncId);
+        if (
+          this.meta.lastSyncId !== baseline.lastSyncId ||
+          this.meta.generation !== baseline.generation
+        )
+          throw Object.assign(new Error("Changed base"), {
+            code: "BOOTSTRAP_REQUIRED",
+          });
+        this.rows = snapshot;
+        this.meta = {
+          ...this.meta,
+          lastSyncId: item.value.lastSyncId,
+          generation,
+          bootstrapComplete: true,
+        };
+        return item.value;
+      }
+    } finally {
+      await iterator.return({});
+    }
   }
   async getMeta() {
     return clone(this.meta);
@@ -73,43 +126,30 @@ class MemoryStorage implements StorageAdapter {
   async getOutbox() {
     return clone(this.outbox);
   }
-  async addToOutbox(tx: Transaction) {
-    this.outbox.push(clone(tx));
-  }
   async addToOutboxBatch(txs: Transaction[]) {
     if (this.failEnqueue) throw new Error("simulated enqueue failure");
     this.outbox.push(...clone(txs));
     this.atomicEnqueues++;
   }
-  async updateOutboxTransaction(id: string, updates: Partial<Transaction>) {
-    const tx = this.outbox.find((row) => row.clientTxId === id);
-    if (tx) Object.assign(tx, clone(updates));
-  }
   async updateOutboxBatch(
     updates: { clientTxId: string; updates: Partial<Transaction> }[],
   ) {
-    for (const row of updates)
-      await this.updateOutboxTransaction(row.clientTxId, row.updates);
-  }
-  async removeFromOutbox(id: string) {
-    this.outbox = this.outbox.filter((tx) => tx.clientTxId !== id);
+    for (const update of updates) {
+      const tx = this.outbox.find(
+        (row) => row.clientTxId === update.clientTxId,
+      );
+      if (tx) Object.assign(tx, clone(update.updates));
+    }
   }
   async removeFromOutboxBatch(ids: string[]) {
     const selected = new Set(ids);
     this.outbox = this.outbox.filter((tx) => !selected.has(tx.clientTxId));
   }
-  async clear(options?: { preserveOutbox?: boolean }) {
-    this.rows.clear();
-    if (!options?.preserveOutbox) this.outbox = [];
-  }
-  async count(model: string) {
-    return this.rows.get(model)?.size ?? 0;
-  }
 }
 
 function harness(storage = new MemoryStorage()) {
   const requests: TransactionBatch[] = [];
-  let packet: DeltaPacket = { actions: [], lastSyncId: "0" };
+  let packet: DeltaPacket = { actions: [], lastSyncId: "0", hasMore: false };
   let mutate: (batch: TransactionBatch) => Promise<MutateResult> = async (
     batch,
   ) => ({
@@ -126,9 +166,8 @@ function harness(storage = new MemoryStorage()) {
   let onClose = () => {};
   const transport: TransportAdapter = {
     async *bootstrap() {
-      return { lastSyncId: "0", subscribedSyncGroups: [] };
+      return { lastSyncId: "0", raw: { generation: "generation-a" } };
     },
-    async *batchLoad() {},
     async mutate(batch) {
       requests.push(clone(batch));
       return mutate(batch);
@@ -160,7 +199,6 @@ function harness(storage = new MemoryStorage()) {
       };
       return { [Symbol.asyncIterator]: () => iterator, unsubscribe: close };
     },
-    getConnectionState: () => "disconnected",
     onConnectionStateChange: () => () => {},
     async close() {
       onClose();
@@ -170,13 +208,11 @@ function harness(storage = new MemoryStorage()) {
   const client = createSyncClient({
     storage,
     transport,
-    bootstrapMode: "local",
     batchDelay: 60_000,
     schema: {
       models: {
         Task: {
           loadStrategy: "instant",
-          fields: { id: {}, title: {}, note: {} },
         },
       },
     },
@@ -197,31 +233,15 @@ function harness(storage = new MemoryStorage()) {
   };
 }
 
-test("native SDK starts and sorts without Array.prototype.toSorted on Hermes", async () => {
-  const schema: SchemaDefinition = {
-    models: {
-      Task: {
-        loadStrategy: "instant",
-        fields: { title: {}, id: {}, note: {} },
-        indexes: [{ fields: ["title", "id"] }, { fields: ["id"] }],
-      },
-      Project: {
-        loadStrategy: "instant",
-        fields: { title: {}, id: {} },
-      },
-    },
-  };
-  const originalSchema = JSON.stringify(schema);
-  const expectedHash = computeSchemaHash(schema);
-  // Preserve the unpatched SDK's hash while changing the sorting implementation.
-  assert.equal(expectedHash, "40eeafd63f42903c");
+test("native SDK restores and projects atomic edits without Array.prototype.toSorted on Hermes", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(
     Array.prototype,
     "toSorted",
-  )!;
+  );
   let h: ReturnType<typeof harness> | undefined;
   Object.defineProperty(Array.prototype, "toSorted", {
-    ...descriptor,
+    configurable: true,
+    writable: true,
     value: undefined,
   });
   try {
@@ -234,41 +254,53 @@ test("native SDK starts and sorts without Array.prototype.toSorted on Hermes", a
     for (const row of rows) await h.storage.put("Task", row);
     await h.client.start();
 
-    const registry = new ModelRegistry(schema);
-    assert.equal(registry.getSchemaHash(), expectedHash);
-    assert.equal(computeSchemaHash(schema), expectedHash);
-    assert.deepEqual(registry.getPropertyNames("Task"), [
-      "id",
-      "note",
-      "title",
-    ]);
-    assert.deepEqual(ModelRegistry.getPropertyNames("UnregisteredTask"), []);
-    assert.equal(JSON.stringify(schema), originalSchema);
+    const originalRows = h.client.getIdentityMap("Task");
+    assert.deepEqual([...originalRows.values()], rows);
+    assert.deepEqual(h.client.getCached("Task", "1"), rows[1]);
 
-    const originalRows = await h.client.getAll("Task");
-    assert.deepEqual(originalRows, rows);
-    const ascending = await h.client.query<(typeof rows)[number]>("Task", {
-      includeArchived: true,
-      orderBy: (a, b) => a.title.localeCompare(b.title),
-    });
+    const transactions = await h.client.mutateAtomic([
+      {
+        modelName: "Task",
+        modelId: "1",
+        action: "U",
+        payload: { title: "Edited offline" },
+      },
+      {
+        modelName: "Task",
+        modelId: "4",
+        action: "I",
+        payload: { id: "4", title: "Delta" },
+      },
+      {
+        modelName: "Task",
+        modelId: "2",
+        action: "D",
+        payload: {},
+      },
+    ]);
+    assert.equal(transactions.length, 3);
+    assert.equal(new Set(transactions.map((tx) => tx.atomicGroupId)).size, 1);
+    assert.equal(h.storage.atomicEnqueues, 1);
+    assert.deepEqual(h.storage.outbox, transactions);
+    assert.equal(h.requests.length, 0);
     assert.deepEqual(
-      ascending.data.map((row) => row.id),
-      ["1", "2", "3"],
+      [...h.client.getIdentityMap("Task").values()],
+      [
+        rows[0],
+        { id: "1", title: "Edited offline" },
+        { id: "4", title: "Delta" },
+      ],
     );
-    const descending = await h.client.query<(typeof rows)[number]>("Task", {
-      orderBy: (a, b) => b.title.localeCompare(a.title),
-    });
-    assert.deepEqual(
-      descending.data.map((row) => row.id),
-      ["3", "2", "1"],
-    );
-    assert.deepEqual(await h.client.getAll("Task"), rows);
-    assert.deepEqual(originalRows, rows);
+    assert.equal(h.client.getCached("Task", "2"), null);
+    assert.deepEqual(await h.storage.getAll("Task"), rows);
+    assert.deepEqual([...originalRows.values()], rows);
   } finally {
     try {
       await h?.client.stop();
     } finally {
-      Object.defineProperty(Array.prototype, "toSorted", descriptor);
+      if (descriptor)
+        Object.defineProperty(Array.prototype, "toSorted", descriptor);
+      else Reflect.deleteProperty(Array.prototype, "toSorted");
     }
   }
 });
@@ -305,14 +337,22 @@ test("native SDK persists and sends an atomic group without splitting at its nor
     clientTxId: tx.clientTxId,
     clientId: tx.clientId,
   }));
-  h.setPacket({ actions: actions.slice(0, 65), lastSyncId: "65" });
+  h.setPacket({
+    actions: actions.slice(0, 65),
+    lastSyncId: "65",
+    hasMore: false,
+  });
   await h.client.syncNow();
   assert.equal(
     h.storage.outbox.length,
     130,
     "a partial echo must not split the group",
   );
-  h.setPacket({ actions: actions.slice(65), lastSyncId: "130" });
+  h.setPacket({
+    actions: actions.slice(65),
+    lastSyncId: "130",
+    hasMore: false,
+  });
   await h.client.syncNow();
   assert.equal(h.storage.outbox.length, 0);
 });
@@ -395,7 +435,7 @@ test("native SDK rejects an entire action and restores confirmed rows", async (t
       error: "denied",
     })),
   }));
-  const txs = await h.client.mutateAtomic([
+  await h.client.mutateAtomic([
     {
       modelName: "Task",
       modelId: "1",
@@ -409,11 +449,6 @@ test("native SDK rejects an entire action and restores confirmed rows", async (t
       payload: { id: "2", title: "New" },
     },
   ]);
-  assert.deepEqual(
-    txs[0]!.original,
-    { title: "Before" },
-    "update rollback data stays compact",
-  );
   await h.client.syncNow();
   assert.equal(h.storage.outbox.length, 0);
   assert.deepEqual(h.client.getCached("Task", "1"), {
@@ -431,6 +466,7 @@ test("native SDK advances neither memory nor durable cursor after a failed canon
   h.storage.failCommit = true;
   h.setPacket({
     lastSyncId: "1",
+    hasMore: false,
     actions: [
       {
         id: "1",
@@ -469,6 +505,7 @@ test("native SDK applies its own authoritative normalized echo", async (t) => {
   await h.client.syncNow();
   h.setPacket({
     lastSyncId: "1",
+    hasMore: false,
     actions: [
       {
         id: "1",
@@ -507,7 +544,7 @@ test("native SDK cannot complete an old-generation receipt against a newer curso
   first.storage.meta.lastSyncId = "99";
   const next = harness(first.storage);
   t.after(() => next.client.stop());
-  next.setPacket({ lastSyncId: "99", actions: [] });
+  next.setPacket({ lastSyncId: "99", actions: [], hasMore: false });
   let release!: () => void;
   let entered!: () => void;
   const started = new Promise<void>((resolve) => {
@@ -537,7 +574,7 @@ test("native SDK cannot complete an old-generation receipt against a newer curso
   release();
   await next.client.syncNow();
   assert.equal(next.storage.outbox[0]!.syncGeneration, "generation-b");
-  next.setPacket({ lastSyncId: "100", actions: [] });
+  next.setPacket({ lastSyncId: "100", actions: [], hasMore: false });
   await next.client.syncNow();
   assert.equal(next.storage.outbox.length, 0);
 });

@@ -28,16 +28,6 @@ export interface LocalSqliteAdapter {
   close(): Promise<void>;
 }
 export type ProjectWithRole = Project & { role: "admin" };
-/** Compatibility view, derived on demand; complete row histories are not persisted. */
-export interface PendingEntityChange {
-  seq: number;
-  syncKey: string;
-  payloadJson: string;
-  recordedAt: string;
-  change: CanonicalEntityChange;
-  mutationId: string;
-}
-
 export interface LocalDb {
   restore(): Promise<void>;
   flush(): Promise<void>;
@@ -58,8 +48,7 @@ export interface LocalDb {
   listEntityRows<E extends SyncEntityName>(entity: E): SyncEntityRow<E>[];
   enqueueLocalChanges(
     changes: readonly CanonicalEntityChange[],
-    recordedAt?: string,
-  ): Promise<PendingEntityChange[]>;
+  ): Promise<CanonicalEntityChange[]>;
   subscribe(listener: () => void): () => void;
   getRevision(): number;
   listTasks(): Task[];

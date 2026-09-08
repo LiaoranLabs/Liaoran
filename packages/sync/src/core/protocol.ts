@@ -3,11 +3,8 @@ import type {
   DeltaPacket,
   ModelRow,
   SyncAction,
-  SyncActionType,
   SyncId,
 } from "./types.ts";
-
-export const ZERO_SYNC_ID = "0";
 
 export function parseSyncId(value: unknown, fieldName = "sync ID"): SyncId {
   if (typeof value !== "string" || !/^(0|[1-9]\d*)$/.test(value))
@@ -24,56 +21,15 @@ export function compareSyncId(a: SyncId, b: SyncId): number {
   if (a === b) return 0;
   return a < b ? -1 : 1;
 }
-export function maxSyncId(a: SyncId, b: SyncId): SyncId {
-  return compareSyncId(a, b) >= 0 ? a : b;
-}
-export function isSyncIdGreaterThan(a: SyncId, b: SyncId): boolean {
-  return compareSyncId(a, b) > 0;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function parseStringArray(value: unknown, field: string): string[] {
-  if (!Array.isArray(value) || !value.every((item) => typeof item === "string"))
-    throw new Error(`Invalid ${field}`);
-  return [...value];
-}
-
-export function normalizeBootstrapMetadata(
-  raw: Record<string, unknown>,
-): BootstrapMetadata {
-  const metadata: BootstrapMetadata = {
-    subscribedSyncGroups:
-      raw.subscribedSyncGroups === undefined
-        ? []
-        : parseStringArray(raw.subscribedSyncGroups, "subscribed sync groups"),
-    raw: { ...raw },
-  };
-  if (raw.lastSyncId !== undefined)
-    metadata.lastSyncId = parseSyncId(raw.lastSyncId);
-  if (typeof raw.schemaHash === "string") metadata.schemaHash = raw.schemaHash;
-  if (typeof raw.databaseVersion === "number")
-    metadata.databaseVersion = raw.databaseVersion;
-  if (isRecord(raw.returnedModelsCount)) {
-    if (
-      !Object.values(raw.returnedModelsCount).every(
-        (value) => Number.isSafeInteger(value) && (value as number) >= 0,
-      )
-    )
-      throw new Error("Invalid returned model counts");
-    metadata.returnedModelsCount = { ...raw.returnedModelsCount } as Record<
-      string,
-      number
-    >;
-  }
-  return metadata;
 }
 
 export type ParsedBootstrapLine =
   | { type: "meta"; metadata: BootstrapMetadata }
   | { type: "row"; row: ModelRow }
-  | { type: "end"; rowCount?: number };
+  | { type: "end"; rowCount: number };
 
 export function parseBootstrapLine(line: string): ParsedBootstrapLine | null {
   if (!line.trim()) return null;
@@ -84,23 +40,29 @@ export function parseBootstrapLine(line: string): ParsedBootstrapLine | null {
       typeof value.error === "string" ? value.error : "Bootstrap failed",
     );
   if (value.type === "end") {
-    if (
-      value.rowCount !== undefined &&
-      (!Number.isSafeInteger(value.rowCount) || (value.rowCount as number) < 0)
-    )
+    if (!Number.isSafeInteger(value.rowCount) || (value.rowCount as number) < 0)
       throw new Error("Invalid bootstrap row count");
     return {
       type: "end",
-      ...(value.rowCount === undefined
-        ? {}
-        : { rowCount: value.rowCount as number }),
+      rowCount: value.rowCount as number,
     };
   }
-  if (isRecord(value._metadata_))
+  if (isRecord(value._metadata_)) {
+    const raw = value._metadata_;
+    if (
+      raw.subscribedSyncGroups !== undefined &&
+      (!Array.isArray(raw.subscribedSyncGroups) ||
+        !raw.subscribedSyncGroups.every((group) => typeof group === "string"))
+    )
+      throw new Error("Invalid subscribed sync groups");
     return {
       type: "meta",
-      metadata: normalizeBootstrapMetadata(value._metadata_),
+      metadata: {
+        lastSyncId: parseSyncId(raw.lastSyncId),
+        raw: { ...raw },
+      },
     };
+  }
   if (typeof value.__class !== "string" || !value.__class)
     throw new Error("Bootstrap row is missing its model name");
   const { __class: modelName, ...data } = value;
@@ -109,18 +71,16 @@ export function parseBootstrapLine(line: string): ParsedBootstrapLine | null {
 
 export function finalizeBootstrapMetadata(
   metadata: BootstrapMetadata | null,
-  options: { type?: string },
 ): BootstrapMetadata {
-  if (options.type !== "partial" && metadata?.lastSyncId === undefined)
+  if (metadata?.lastSyncId === undefined)
     throw new Error("Full bootstrap is missing metadata or its sync ID");
-  if (metadata?.lastSyncId !== undefined) parseSyncId(metadata.lastSyncId);
-  return metadata ?? { subscribedSyncGroups: [] };
+  parseSyncId(metadata.lastSyncId);
+  return metadata;
 }
 
-const ACTIONS = new Set(["I", "U", "D", "A", "V", "C", "G", "S"]);
-export function parseSyncAction(raw: Record<string, unknown>): SyncAction {
-  const id = parseSyncId(raw.id ?? raw.syncId);
-  const modelName = raw.modelName ?? raw.model;
+function parseSyncAction(raw: Record<string, unknown>): SyncAction {
+  const id = parseSyncId(raw.syncId);
+  const modelName = raw.modelName;
   if (
     typeof modelName !== "string" ||
     !modelName ||
@@ -129,8 +89,7 @@ export function parseSyncAction(raw: Record<string, unknown>): SyncAction {
   )
     throw new Error("Invalid sync action model identity");
   if (
-    typeof raw.action !== "string" ||
-    !ACTIONS.has(raw.action) ||
+    (raw.action !== "I" && raw.action !== "U" && raw.action !== "D") ||
     !isRecord(raw.data)
   )
     throw new Error("Invalid sync action payload");
@@ -138,13 +97,11 @@ export function parseSyncAction(raw: Record<string, unknown>): SyncAction {
     id,
     modelName,
     modelId: raw.modelId,
-    action: raw.action as SyncActionType,
+    action: raw.action,
     data: { ...raw.data },
   };
   for (const key of ["groupId", "clientTxId", "clientId"] as const)
     if (typeof raw[key] === "string") action[key] = raw[key];
-  if (raw.groups !== undefined)
-    action.groups = parseStringArray(raw.groups, "sync action groups");
   if (raw.createdAt !== undefined) {
     const date =
       raw.createdAt instanceof Date
@@ -157,42 +114,20 @@ export function parseSyncAction(raw: Record<string, unknown>): SyncAction {
   return action;
 }
 
-function parseSyncActions(values: unknown[]): SyncAction[] {
-  return values.map((value) => {
+export function parseDeltaPacket(raw: unknown): DeltaPacket {
+  if (!isRecord(raw) || !Array.isArray(raw.actions))
+    throw new Error("Invalid delta packet");
+  const actions = raw.actions.map((value) => {
     if (!isRecord(value)) throw new Error("Invalid sync action");
     return parseSyncAction(value);
   });
-}
-
-export function parseDeltaPacket(raw: unknown): DeltaPacket | null {
-  if (isRecord(raw) && raw.type === "delta")
-    return parseDeltaPacket(raw.packet);
-  if (Array.isArray(raw)) {
-    const actions = parseSyncActions(raw);
-    return {
-      actions,
-      lastSyncId: actions.reduce(
-        (cursor, action) => maxSyncId(cursor, action.id),
-        ZERO_SYNC_ID,
-      ),
-    };
-  }
-  if (!isRecord(raw)) return null;
-  if (Array.isArray(raw.actions)) {
-    const actions = parseSyncActions(raw.actions);
-    if (raw.hasMore !== undefined && typeof raw.hasMore !== "boolean")
-      throw new Error("Invalid delta continuation marker");
-    return {
-      actions,
-      lastSyncId: parseSyncId(raw.lastSyncId),
-      ...(raw.hasMore === undefined ? {} : { hasMore: raw.hasMore }),
-    };
-  }
-  if (raw.action !== undefined) {
-    const action = parseSyncAction(raw);
-    return { actions: [action], lastSyncId: action.id };
-  }
-  return null;
+  if (typeof raw.hasMore !== "boolean")
+    throw new Error("Invalid delta continuation marker");
+  return {
+    actions,
+    lastSyncId: parseSyncId(raw.lastSyncId),
+    hasMore: raw.hasMore,
+  };
 }
 
 export async function* readNdjsonLines(

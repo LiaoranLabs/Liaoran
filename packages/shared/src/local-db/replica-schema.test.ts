@@ -8,6 +8,10 @@ import {
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
 import { createSqliteLocalDb } from "./store.ts";
 import { REPLICA_FORMAT_VERSION, SqliteSyncStorage } from "./sync-storage.ts";
+import {
+  getReplicaDocument,
+  putReplicaDocument,
+} from "./storage-test-helper.ts";
 import { createLocalFirstSyncRuntime } from "./sync-runtime.ts";
 import {
   fakeSyncServer,
@@ -29,9 +33,6 @@ function mutation(id: string, batch: string, size = 2): Transaction {
     modelId: PROJECT_1,
     action: "U",
     payload: { name: id },
-    original: { name: "Confirmed" },
-    createdAt: 1_800_000_000_000,
-    retryCount: 0,
     state: "queued",
   };
 }
@@ -99,20 +100,14 @@ test("a replica has only documents, a typed singleton checkpoint, atomic batches
       "client_id",
       "generation",
       "cursor",
-      "first_cursor",
       "bootstrap_complete",
-      "last_sync_at",
-      "updated_at",
     ],
   );
   const meta = {
     clientId: "client",
     generation: GENERATION_A,
     lastSyncId: "9007199254740993",
-    firstSyncId: "3",
     bootstrapComplete: true,
-    lastSyncAt: 123,
-    updatedAt: 456,
   };
   await storage.setMeta(meta);
   assert.deepEqual(await storage.getMeta(), meta);
@@ -143,15 +138,106 @@ test("a replica has only documents, a typed singleton checkpoint, atomic batches
   await storage.close();
 });
 
+test("unused checkpoint columns do not rebuild current caches or alter pending edits", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const storage = new SqliteSyncStorage(adapter);
+  await storage.open();
+  const row = toSyncModelRow("projects", projectRow(PROJECT_1, "Confirmed"));
+  await putReplicaDocument(storage, "projects", row);
+  const pending = {
+    ...mutation("legacy", "legacy-batch", 1),
+    original: { name: "Confirmed" },
+    createdAt: 1_800_000_000_000,
+    retryCount: 2,
+    lastError: "Offline",
+    batchIndex: 0,
+  };
+  await storage.addToOutboxBatch([pending]);
+  const meta = {
+    clientId: "client",
+    generation: GENERATION_A,
+    lastSyncId: "7",
+    bootstrapComplete: true,
+  };
+  await storage.setMeta(meta);
+  await adapter.execRaw(
+    "ALTER TABLE replica_state ADD COLUMN first_cursor TEXT; " +
+      "ALTER TABLE replica_state ADD COLUMN last_sync_at INTEGER; " +
+      "ALTER TABLE replica_state ADD COLUMN updated_at INTEGER; " +
+      "UPDATE replica_state SET first_cursor='3',last_sync_at=123,updated_at=456",
+  );
+  const before = await Promise.all([
+    adapter.select("SELECT * FROM replica_documents"),
+    adapter.select("SELECT * FROM replica_state"),
+    adapter.select("SELECT * FROM replica_batches"),
+  ]);
+  await storage.close();
+  const restarted = new SqliteSyncStorage(adapter);
+  await restarted.open();
+  assert.deepEqual(await restarted.getMeta(), meta);
+  assert.deepEqual(
+    await Promise.all([
+      adapter.select("SELECT * FROM replica_documents"),
+      adapter.select("SELECT * FROM replica_state"),
+      adapter.select("SELECT * FROM replica_batches"),
+    ]),
+    before,
+  );
+  await restarted.setMeta({ lastSyncId: "8" });
+  await restarted.commitSyncBatch(
+    [],
+    { lastSyncId: "9" },
+    {
+      lastSyncId: "8",
+      generation: GENERATION_A,
+    },
+  );
+  await restarted.replaceBootstrap(
+    (async function* () {
+      yield { modelName: "projects", data: row };
+      return { lastSyncId: "10", raw: { generation: GENERATION_A } };
+    })(),
+    () => true,
+  );
+  assert.deepEqual(await restarted.getMeta(), { ...meta, lastSyncId: "10" });
+  assert.deepEqual(await restarted.getAll("projects"), [row]);
+  assert.deepEqual(await restarted.getOutbox(), [pending]);
+  assert.deepEqual(
+    (
+      await adapter.select(
+        "SELECT first_cursor,last_sync_at,updated_at FROM replica_state",
+      )
+    ).map((value) => ({ ...value })),
+    [{ first_cursor: "3", last_sync_at: 123, updated_at: 456 }],
+  );
+  await restarted.close();
+});
+
+test("clearing validates the checkpoint before removing replica data", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const storage = new SqliteSyncStorage(adapter);
+  await storage.open();
+  const row = toSyncModelRow("projects", projectRow(PROJECT_1));
+  await putReplicaDocument(storage, "projects", row);
+  const pending = mutation("pending", "batch", 1);
+  await storage.addToOutboxBatch([pending]);
+  await adapter.exec([{ sql: "DELETE FROM replica_state" }]);
+  await assert.rejects(storage.clear(), /Local replica checkpoint is missing/);
+  assert.deepEqual(await storage.getAll("projects"), [row]);
+  assert.deepEqual(await storage.getOutbox(), [pending]);
+  await storage.close();
+});
+
 test("storage format changes rebuild a cache even when its wire protocol is unchanged", async () => {
   const adapter = createNodeSqliteTestAdapter();
   const storage = new SqliteSyncStorage(adapter);
   await storage.open();
-  await storage.put(
+  await putReplicaDocument(
+    storage,
     "projects",
     toSyncModelRow("projects", projectRow(PROJECT_1)),
   );
-  await storage.addToOutbox(mutation("old", "old-batch", 1));
+  await storage.addToOutboxBatch([mutation("old", "old-batch", 1)]);
   const clientId = (await storage.getMeta()).clientId;
   await adapter.exec([
     {
@@ -164,7 +250,7 @@ test("storage format changes rebuild a cache even when its wire protocol is unch
   await restarted.open();
   assert.notEqual((await restarted.getMeta()).clientId, clientId);
   assert.equal((await restarted.getMeta()).bootstrapComplete, false);
-  assert.equal(await restarted.count("projects"), 0);
+  assert.equal((await restarted.getAll("projects")).length, 0);
   assert.deepEqual(await restarted.getOutbox(), []);
   assert.deepEqual(
     (
@@ -187,7 +273,8 @@ test("reopening reclaims abandoned snapshots without changing the confirmed repl
   const adapter = createNodeSqliteTestAdapter();
   const storage = new SqliteSyncStorage(adapter);
   await storage.open();
-  await storage.put(
+  await putReplicaDocument(
+    storage,
     "projects",
     toSyncModelRow("projects", projectRow(PROJECT_1, "Confirmed")),
   );
@@ -195,7 +282,6 @@ test("reopening reclaims abandoned snapshots without changing the confirmed repl
     generation: GENERATION_A,
     lastSyncId: "7",
     bootstrapComplete: true,
-    lastSyncAt: 123,
   });
   await storage.addToOutboxBatch([
     mutation("a", "pending"),
@@ -243,7 +329,8 @@ test("repeated open during bootstrap does not reclaim the active snapshot", asyn
   const adapter = createNodeSqliteTestAdapter();
   const storage = new SqliteSyncStorage(adapter);
   await storage.open();
-  await storage.put(
+  await putReplicaDocument(
+    storage,
     "projects",
     toSyncModelRow("projects", projectRow(PROJECT_1, "Confirmed")),
   );
@@ -266,7 +353,7 @@ test("repeated open during bootstrap does not reclaim the active snapshot", asyn
       raw: { generation: GENERATION_A },
     };
   })();
-  const bootstrap = storage.replaceBootstrap(iterator, () => true, {});
+  const bootstrap = storage.replaceBootstrap(iterator, () => true);
   t.after(async () => {
     release.resolve();
     await bootstrap.catch(() => undefined);
@@ -281,13 +368,20 @@ test("repeated open during bootstrap does not reclaim the active snapshot", asyn
     staged,
   );
   assert.equal(
-    (await storage.get<{ name: string }>("projects", PROJECT_1))?.name,
+    (await getReplicaDocument<{ name: string }>(storage, "projects", PROJECT_1))
+      ?.name,
     "Confirmed",
   );
   release.resolve();
   await bootstrap;
-  assert.deepEqual(await storage.get("projects", PROJECT_1), first);
-  assert.deepEqual(await storage.get("projects", PROJECT_2), second);
+  assert.deepEqual(
+    await getReplicaDocument(storage, "projects", PROJECT_1),
+    first,
+  );
+  assert.deepEqual(
+    await getReplicaDocument(storage, "projects", PROJECT_2),
+    second,
+  );
   assert.deepEqual(await adapter.select("SELECT * FROM replica_snapshot"), []);
   assert.equal((await storage.getMeta()).lastSyncId, "9");
 });
@@ -314,11 +408,12 @@ test("another tab reclaims orphan snapshots but skips a bootstrap holding its We
   const owner = new SqliteSyncStorage(adapter);
   const otherTab = new SqliteSyncStorage(adapter);
   await owner.open();
-  await owner.put(
+  await putReplicaDocument(
+    owner,
     "projects",
     toSyncModelRow("projects", projectRow(PROJECT_1, "Confirmed")),
   );
-  await owner.addToOutbox(mutation("pending", "batch", 1));
+  await owner.addToOutboxBatch([mutation("pending", "batch", 1)]);
   const first = toSyncModelRow("projects", {
     ...projectRow(PROJECT_1, "Snapshot"),
     description: "x".repeat(500_000),
@@ -337,7 +432,7 @@ test("another tab reclaims orphan snapshots but skips a bootstrap holding its We
       raw: { generation: GENERATION_A },
     };
   })();
-  const bootstrap = owner.replaceBootstrap(iterator, () => true, {});
+  const bootstrap = owner.replaceBootstrap(iterator, () => true);
   t.after(async () => {
     release.resolve();
     await bootstrap.catch(() => undefined);
@@ -385,8 +480,14 @@ test("another tab reclaims orphan snapshots but skips a bootstrap holding its We
   await bootstrap;
   assert.equal(locks.held.size, 0);
   assert.deepEqual(await adapter.select("SELECT * FROM replica_snapshot"), []);
-  assert.deepEqual(await owner.get("projects", PROJECT_1), first);
-  assert.deepEqual(await owner.get("projects", PROJECT_2), second);
+  assert.deepEqual(
+    await getReplicaDocument(owner, "projects", PROJECT_1),
+    first,
+  );
+  assert.deepEqual(
+    await getReplicaDocument(owner, "projects", PROJECT_2),
+    second,
+  );
 });
 
 test("a browser without Web Locks does not assume snapshots from other tabs are abandoned", async (t) => {
@@ -456,7 +557,7 @@ test("incomplete groups and reused transaction IDs never leave partial durable b
   const storage = new SqliteSyncStorage(createNodeSqliteTestAdapter());
   await storage.open();
   await assert.rejects(
-    storage.addToOutbox(mutation("a", "incomplete")),
+    storage.addToOutboxBatch([mutation("a", "incomplete")]),
     /Incomplete/,
   );
   assert.deepEqual(await storage.getOutbox(), []);
@@ -507,17 +608,21 @@ test("updating one receipt preserves the whole batch and composes repeated updat
     },
     transactions[1],
   ]);
-  await storage.commitSyncBatch(
-    [],
-    { generation: GENERATION_A, lastSyncId: "3" },
-    [],
-  );
-  assert.equal(storage.pendingCount, 2);
-  await storage.updateOutboxTransaction("b", {
-    state: "awaitingSync",
-    syncIdNeededForCompletion: "3",
-    syncGeneration: GENERATION_A,
+  await storage.commitSyncBatch([], {
+    generation: GENERATION_A,
+    lastSyncId: "3",
   });
+  assert.equal(storage.pendingCount, 2);
+  await storage.updateOutboxBatch([
+    {
+      clientTxId: "b",
+      updates: {
+        state: "awaitingSync",
+        syncIdNeededForCompletion: "3",
+        syncGeneration: GENERATION_A,
+      },
+    },
+  ]);
   assert.equal(storage.pendingCount, 0);
   assert.deepEqual(await adapter.select("SELECT * FROM replica_batches"), []);
   await storage.close();
@@ -534,10 +639,13 @@ test("batch identity cannot be changed and partial removal cannot split an actio
     { atomicGroupSize: 1 },
   ])
     await assert.rejects(
-      storage.updateOutboxTransaction("a", updates),
+      storage.updateOutboxBatch([{ clientTxId: "a", updates }]),
       /batch identity/,
     );
-  await assert.rejects(storage.removeFromOutbox("a"), /part of an atomic/);
+  await assert.rejects(
+    storage.removeFromOutboxBatch(["a"]),
+    /part of an atomic/,
+  );
   assert.deepEqual(await storage.getOutbox(), transactions);
   await storage.removeFromOutboxBatch(["a", "b"]);
   assert.deepEqual(await storage.getOutbox(), []);
@@ -550,7 +658,7 @@ for (const state of ["queued", "sent", "awaitingSync"] as const) {
     const storage = new SqliteSyncStorage(adapter);
     await storage.open();
     const original = projectRow(PROJECT_1, "Confirmed");
-    const pending: Transaction = {
+    const pending = {
       ...mutation(
         "7f6a136f-adb4-4ad6-ac28-3c1ea9b948ee",
         "26e96ac1-2524-4fab-9541-69de819f4375",
@@ -558,6 +666,8 @@ for (const state of ["queued", "sent", "awaitingSync"] as const) {
       ),
       clientId: "93fe99c1-21af-47a9-bc4a-e793dfac0793",
       payload: { name: "Pending" },
+      original: { name: "Confirmed" },
+      createdAt: 1_800_000_000_000,
       retryCount: state === "sent" ? 1 : 0,
       state,
       ...(state === "awaitingSync"
@@ -566,13 +676,22 @@ for (const state of ["queued", "sent", "awaitingSync"] as const) {
     };
     await storage.setMeta({
       lastSyncId: "1",
-      firstSyncId: "1",
       clientId: pending.clientId,
       generation: GENERATION_A,
       bootstrapComplete: true,
     });
-    await storage.put("projects", toSyncModelRow("projects", original));
-    await storage.addToOutbox(pending);
+    await putReplicaDocument(
+      storage,
+      "projects",
+      toSyncModelRow("projects", original),
+    );
+    // A cache written by an earlier client can still contain its "sent" state.
+    await adapter.exec([
+      {
+        sql: "INSERT INTO replica_batches(batch_id,transactions_json) VALUES (?,?)",
+        params: [pending.atomicGroupId!, JSON.stringify([pending])],
+      },
+    ]);
     await storage.close();
     const server = fakeSyncServer([
       { op: "put", entity: "projects", row: original },

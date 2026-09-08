@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseDeltaPacket } from "../core/index.ts";
 import {
   applyMutationBatch,
   fetchDeltas,
@@ -133,9 +134,7 @@ test("atomic groups publish canonical rows with one acknowledgement fence", asyn
   assert.equal(store.depth, 0);
   assert.equal(result.lastSyncId, "2");
   assert.ok(
-    result.results.every(
-      (result) => result.success && result.syncId === "2",
-    ),
+    result.results.every((result) => result.success && result.syncId === "2"),
   );
   assert.deepEqual(changes, [
     { modelName: "tasks", modelId: "a", syncId: "1" },
@@ -171,21 +170,43 @@ test("a failing sibling rolls back rows and log and returns no change notificati
   assert.equal(notifications.length, 0);
 });
 
+test("serialized server deltas satisfy the current client protocol without compatibility aliases", async () => {
+  const store = new MemoryStore();
+  for (const action of ["INSERT", "UPDATE", "DELETE"] as const) {
+    const input = request("a");
+    input.transactions[0]!.action = action;
+    await applyMutationBatch(store, store.models(), input);
+  }
+  const packet = parseDeltaPacket(
+    JSON.parse(JSON.stringify(await fetchDeltas(store, 0n))),
+  );
+  assert.equal(packet.lastSyncId, "3");
+  assert.equal(packet.hasMore, false);
+  assert.deepEqual(
+    packet.actions.map(({ id, modelName, modelId, action }) => ({
+      id,
+      modelName,
+      modelId,
+      action,
+    })),
+    [
+      { id: "1", modelName: "tasks", modelId: "a", action: "I" },
+      { id: "2", modelName: "tasks", modelId: "a", action: "U" },
+      { id: "3", modelName: "tasks", modelId: "a", action: "D" },
+    ],
+  );
+});
+
 test("validation can acknowledge no-ops and normalize a payload without mutating a retry", async () => {
   const store = new MemoryStore();
   const input = request("noop", "b");
   const before = structuredClone(input);
-  const { result } = await applyMutationBatch(
-    store,
-    store.models(),
-    input,
-    {
-      async beforeTransaction(tx) {
-        if (tx.modelId === "noop") return { skipSyncId: 0n };
-        tx.payload.title = "normalized";
-      },
+  const { result } = await applyMutationBatch(store, store.models(), input, {
+    async beforeTransaction(tx) {
+      if (tx.modelId === "noop") return { skipSyncId: 0n };
+      tx.payload.title = "normalized";
     },
-  );
+  });
   assert.deepEqual(input, before);
   assert.deepEqual(store.rows.get("b"), { id: "b", title: "normalized" });
   assert.equal(store.log.length, 1);

@@ -23,8 +23,6 @@ export const SyncGenerationSchema = z
     /^[0-9a-f]{32}$/,
     "Sync generation must be 32 lowercase hex characters",
   );
-export type SyncGeneration = z.infer<typeof SyncGenerationSchema>;
-
 export type ProjectSyncRow = SyncEntityRow<"projects">;
 export type SectionSyncRow = SyncEntityRow<"sections">;
 export type TaskSyncRow = SyncEntityRow<"tasks">;
@@ -134,19 +132,12 @@ export function encodeEntitySyncKey(ref: {
 }): string {
   const expected = SYNC_PRIMARY_KEYS[ref.entity] as
     readonly string[] | undefined;
-  if (!expected)
-    throw new Error(`Unknown sync entity ${String(ref.entity)}`);
+  if (!expected) throw new Error(`Unknown sync entity ${String(ref.entity)}`);
   if (ref.key.length !== expected.length) {
-    throw new Error(
-      `${ref.entity} requires ${expected.length} key part(s)`,
-    );
+    throw new Error(`${ref.entity} requires ${expected.length} key part(s)`);
   }
   for (const [index, part] of ref.key.entries()) {
-    if (
-      typeof part !== "string" ||
-      part.length === 0 ||
-      part.length > 255
-    ) {
+    if (typeof part !== "string" || part.length === 0 || part.length > 255) {
       throw new Error(
         `${ref.entity} sync key parts must be 1-255 character strings`,
       );
@@ -170,39 +161,15 @@ export function entityRefFromCanonicalChange(
   const key = SYNC_PRIMARY_KEYS[change.entity].map((property) => {
     const value = row[property];
     if (typeof value !== "string" || value.length === 0) {
-      throw new Error(
-        `${change.entity}.${property} is not a valid sync key`,
-      );
+      throw new Error(`${change.entity}.${property} is not a valid sync key`);
     }
     return value;
   });
   return { entity: change.entity, key } as SyncEntityRef;
 }
 
-export function entitySyncKeyOfChange(
-  change: CanonicalEntityChange,
-): string {
+export function entitySyncKeyOfChange(change: CanonicalEntityChange): string {
   return encodeEntitySyncKey(entityRefFromCanonicalChange(change));
-}
-
-export function decodeEntitySyncKey(syncKey: string): SyncEntityRef {
-  const prefixEnd = syncKey.indexOf(SYNC_KEY_SEPARATOR);
-  if (prefixEnd < 0)
-    throw new Error("sync key is missing its entity prefix");
-  const entity = SyncEntityNameSchema.parse(syncKey.slice(0, prefixEnd));
-  const arity = SYNC_PRIMARY_KEYS[entity].length;
-  const key: string[] = [];
-  let rest = syncKey.slice(prefixEnd + SYNC_KEY_SEPARATOR.length);
-  for (let index = 0; index < arity - 1; index += 1) {
-    const separator = rest.indexOf(SYNC_KEY_SEPARATOR);
-    if (separator < 0) {
-      throw new Error(`${entity} sync key has too few parts`);
-    }
-    key.push(rest.slice(0, separator));
-    rest = rest.slice(separator + SYNC_KEY_SEPARATOR.length);
-  }
-  key.push(rest);
-  return SyncEntityRefSchema.parse({ entity, key });
 }
 
 export const SYNC_UPGRADE_REQUIRED_ERROR = "upgrade_required";

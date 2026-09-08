@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   CanonicalEntityChangeSchema,
   SYNC_ENTITY_ROW_SCHEMAS,
-  decodeEntitySyncKey,
   encodeEntitySyncKey,
   entitySyncKeyOfChange,
   type ProjectSyncRow,
@@ -14,9 +13,7 @@ const PROJECT_ID = "20000000-0000-4000-8000-000000000002";
 const TASK_ID = "30000000-0000-4000-8000-000000000003";
 const NOW = "2026-07-13T00:00:00.000Z";
 
-function projectRow(
-  overrides: Partial<ProjectSyncRow> = {},
-): ProjectSyncRow {
+function projectRow(overrides: Partial<ProjectSyncRow> = {}): ProjectSyncRow {
   return {
     id: PROJECT_ID,
     name: "Project",
@@ -65,10 +62,7 @@ test("rows persisted before an additive migration read absent nullable columns a
   // Older persisted rows may omit newly added nullable columns.
   const row = projectRow();
   const { description: _description, ...preMigration } = row;
-  assert.deepEqual(
-    SYNC_ENTITY_ROW_SCHEMAS.projects.parse(preMigration),
-    row,
-  );
+  assert.deepEqual(SYNC_ENTITY_ROW_SCHEMAS.projects.parse(preMigration), row);
 });
 
 test("canonical changes correlate entity names, rows, and delete keys", () => {
@@ -102,10 +96,7 @@ test("soft deletion is a put and no third entity operation exists", () => {
     entity: "projects",
     row: projectRow({ status: "delete", deletedAt: NOW }),
   } as const;
-  assert.deepEqual(
-    CanonicalEntityChangeSchema.parse(softDelete),
-    softDelete,
-  );
+  assert.deepEqual(CanonicalEntityChangeSchema.parse(softDelete), softDelete);
   assert.equal(
     CanonicalEntityChangeSchema.safeParse({
       op: "soft_delete",
@@ -142,11 +133,10 @@ test("entity sync keys are entity-prefixed paths and collision-safe", () => {
   };
   const linkKey = encodeEntitySyncKey(link);
   assert.equal(linkKey, `task_labels/${TASK_ID}/a/b`);
-  assert.deepEqual(decodeEntitySyncKey(linkKey), link);
-  assert.deepEqual(decodeEntitySyncKey("labels/a/b"), {
-    entity: "labels",
-    key: ["a/b"],
-  });
+  assert.equal(
+    encodeEntitySyncKey({ entity: "labels", key: ["a/b"] }),
+    "labels/a/b",
+  );
 
   // A separator in a non-final part would make the joined form ambiguous, so
   // encoding rejects it outright.

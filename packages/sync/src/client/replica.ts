@@ -1,7 +1,6 @@
 import {
   compareSyncId,
   generateUUID,
-  type BootstrapMetadata,
   type DeltaPacket,
   type DeltaSubscription,
   type Transaction,
@@ -10,8 +9,6 @@ import {
 import type {
   AtomicModelMutation,
   BatchOperation,
-  QueryOptions,
-  QueryResult,
   StorageMeta,
   SyncClient,
   SyncClientEvent,
@@ -93,19 +90,6 @@ class Replica implements SyncClient {
   constructor(options: SyncClientOptions) {
     // This library implements one fully authorized tenant with instant models,
     // not a generic partial-hydration or model-level privacy engine.
-    const supported = {
-      bootstrapMode: "local",
-      optimistic: true,
-      batchMutations: true,
-      rebaseStrategy: "client-wins",
-      fieldLevelConflicts: true,
-      withholdUnconfirmedAfterBootstrap: false,
-    };
-    for (const [key, value] of Object.entries(supported)) {
-      const actual = (options as unknown as Record<string, unknown>)[key];
-      if (actual !== undefined && actual !== value)
-        throw new Error("Unsupported sync option: " + key);
-    }
     for (const model of Object.values(options.schema.models))
       if (model.loadStrategy !== undefined && model.loadStrategy !== "instant")
         throw new Error("Only instant-loaded models are supported");
@@ -209,7 +193,7 @@ class Replica implements SyncClient {
     this.running = true;
     const epoch = ++this.epoch;
     const work = this.locally(async () => {
-      await this.options.storage.open({ schema: this.options.schema });
+      await this.options.storage.open();
       this.check(epoch);
       const meta = await this.options.storage.getMeta();
       if (!meta.clientId)
@@ -270,26 +254,6 @@ class Replica implements SyncClient {
   getIdentityMap<T extends Row>(modelName: string): Map<string, T> {
     return new Map(this.projected.get(modelName) as Map<string, T> | undefined);
   }
-  async getAll<T extends Row>(modelName: string): Promise<T[]> {
-    return [...this.getIdentityMap<T>(modelName).values()];
-  }
-  async query<T extends Row>(
-    modelName: string,
-    options: QueryOptions<T> = {},
-  ): Promise<QueryResult<T>> {
-    let rows = await this.getAll<T>(modelName);
-    if (!options.includeArchived) rows = rows.filter((row) => !row.archivedAt);
-    if (options.where) rows = rows.filter(options.where);
-    if (options.orderBy) rows = [...rows].sort(options.orderBy);
-    const totalCount = rows.length;
-    const offset = Math.max(0, options.offset ?? 0);
-    const limit = Math.max(0, options.limit ?? totalCount);
-    return {
-      data: rows.slice(offset, offset + limit),
-      totalCount,
-      hasMore: offset + limit < totalCount,
-    };
-  }
   async mutateAtomic(
     operations: readonly AtomicModelMutation[],
   ): Promise<Transaction[]> {
@@ -300,43 +264,18 @@ class Replica implements SyncClient {
       this.check(epoch);
       if (!intent.length) return [];
       const atomicGroupId = generateUUID();
-      const staged = copyRowMaps(this.projected);
       const transactions: Transaction[] = intent.map((op) => {
         this.assertModel(op.modelName);
         if (!op.modelId || !["I", "U", "D"].includes(op.action))
           throw new Error("Invalid local mutation");
-        const rows = staged.get(op.modelName) ?? new Map<string, Row>();
-        const previous = rows.get(op.modelId);
-        let original: Row | undefined;
-        if (op.action === "U" && previous) {
-          original = Object.fromEntries(
-            Object.keys(op.payload)
-              .filter((field) => field in previous)
-              .map((field) => [field, previous[field]]),
-          );
-        } else if (op.action === "D") {
-          original = previous;
-        }
-        const tx: Transaction = {
+        return {
           ...op,
           clientTxId: generateUUID(),
           clientId: this.meta.clientId!,
           atomicGroupId,
           atomicGroupSize: intent.length,
           state: "queued",
-          createdAt: Date.now(),
-          retryCount: 0,
-          ...(original ? { original: copy(original) } : {}),
         };
-        if (op.action === "D") rows.delete(op.modelId);
-        else
-          rows.set(op.modelId, {
-            ...previous,
-            ...op.payload,
-            id: op.modelId,
-          });
-        staged.set(op.modelName, rows);
-        return tx;
       });
       await this.options.storage.addToOutboxBatch(transactions);
       this.check(epoch);
@@ -416,73 +355,10 @@ class Replica implements SyncClient {
   private async bootstrap(epoch: number): Promise<void> {
     this.subscription?.unsubscribe();
     this.subscription = null;
-    const baseline = {
-      lastSyncId: this.meta.lastSyncId,
-      generation: this.meta.generation,
-    };
-    const iterator = this.options.transport.bootstrap({ type: "full" });
-    if (this.options.storage.replaceBootstrap) {
-      await this.options.storage.replaceBootstrap(
-        iterator,
-        () => this.current(epoch),
-        {},
-      );
-    } else {
-      // Small custom adapters can commit one bounded snapshot; production SQLite
-      // streams into its staging table instead of buffering the snapshot here.
-      const operations: BatchOperation[] = [];
-      for (const [modelName, rows] of this.base)
-        for (const id of rows.keys())
-          operations.push({ type: "delete", modelName, id });
-      let bytes = 0;
-      let metadata: BootstrapMetadata;
-      try {
-        while (true) {
-          const item = await iterator.next();
-          this.check(epoch);
-          if (item.done) {
-            metadata = item.value;
-            break;
-          }
-          this.assertModel(item.value.modelName);
-          bytes += new TextEncoder().encode(
-            JSON.stringify(item.value.data),
-          ).byteLength;
-          if (bytes > 4_000_000)
-            throw new Error(
-              "Streaming snapshot storage is required for this snapshot",
-            );
-          operations.push({
-            type: "put",
-            modelName: item.value.modelName,
-            data: item.value.data,
-          });
-        }
-        if (
-          metadata.lastSyncId === undefined ||
-          typeof metadata.raw?.generation !== "string" ||
-          !metadata.raw.generation
-        )
-          throw new Error("Bootstrap omitted its generation/cursor");
-        compareSyncId(metadata.lastSyncId, "0");
-        await this.locally(async () => {
-          this.check(epoch);
-          await this.options.storage.commitSyncBatch(
-            operations,
-            {
-              lastSyncId: metadata.lastSyncId!,
-              firstSyncId: metadata.lastSyncId!,
-              bootstrapComplete: true,
-              generation: metadata.raw!.generation as string,
-            },
-            [],
-            baseline,
-          );
-        });
-      } finally {
-        await iterator.return?.({ subscribedSyncGroups: [] });
-      }
-    }
+    const iterator = this.options.transport.bootstrap();
+    await this.options.storage.replaceBootstrap(iterator, () =>
+      this.current(epoch),
+    );
     await this.locally(async () => {
       this.check(epoch);
       await this.refresh(epoch);
@@ -543,9 +419,7 @@ class Replica implements SyncClient {
         ops,
         {
           lastSyncId: packet.lastSyncId,
-          lastSyncAt: Date.now(),
         },
-        actions,
         {
           lastSyncId: this.meta.lastSyncId,
           generation: this.meta.generation,
@@ -581,7 +455,6 @@ class Replica implements SyncClient {
       const batch: TransactionBatch = {
         batchId: group[0]!.atomicGroupId ?? group[0]!.clientTxId,
         transactions: copy(group),
-        createdAt: group[0]!.createdAt,
       };
       try {
         const result = await this.options.transport.mutate(batch);
@@ -672,7 +545,6 @@ class Replica implements SyncClient {
     const generation = this.meta.generation;
     const subscription = this.options.transport.subscribe({
       afterSyncId: this.meta.lastSyncId,
-      groups: [],
     });
     this.subscription = subscription;
     const work = (async () => {

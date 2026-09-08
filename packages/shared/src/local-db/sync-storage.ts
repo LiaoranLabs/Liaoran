@@ -2,14 +2,12 @@ import type {
   BatchOperation,
   StorageAdapter,
   StorageMeta,
-  StorageOptions,
 } from "@liaoran/sync/client";
 import {
   compareSyncId,
   parseSyncId,
   type BootstrapMetadata,
   type ModelRow,
-  type SyncAction,
   type Transaction,
 } from "@liaoran/sync/core";
 import {
@@ -25,12 +23,9 @@ export const REPLICA_FORMAT_VERSION = 1;
 
 type ReplicaState = {
   cursor: string;
-  first_cursor: string | null;
   generation: string | null;
   client_id: string;
   bootstrap_complete: number;
-  last_sync_at: number | null;
-  updated_at: number | null;
 };
 type PendingBatch = { batchId: string; transactions: Transaction[] };
 type SnapshotLockManager = {
@@ -56,7 +51,7 @@ const DDL: LocalSqlStatement[] = [
     sql: "CREATE TABLE IF NOT EXISTS replica_documents (entity TEXT NOT NULL, record_id TEXT NOT NULL, document_json TEXT NOT NULL, PRIMARY KEY(entity,record_id)) WITHOUT ROWID",
   },
   {
-    sql: "CREATE TABLE IF NOT EXISTS replica_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), format_version INTEGER NOT NULL, protocol_version TEXT NOT NULL, client_id TEXT NOT NULL, generation TEXT, cursor TEXT NOT NULL DEFAULT '0', first_cursor TEXT, bootstrap_complete INTEGER NOT NULL DEFAULT 0 CHECK(bootstrap_complete IN (0,1)), last_sync_at INTEGER, updated_at INTEGER)",
+    sql: "CREATE TABLE IF NOT EXISTS replica_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), format_version INTEGER NOT NULL, protocol_version TEXT NOT NULL, client_id TEXT NOT NULL, generation TEXT, cursor TEXT NOT NULL DEFAULT '0', bootstrap_complete INTEGER NOT NULL DEFAULT 0 CHECK(bootstrap_complete IN (0,1)))",
   },
   {
     sql: "CREATE TABLE IF NOT EXISTS replica_batches (position INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT NOT NULL UNIQUE, transactions_json TEXT NOT NULL CHECK(json_valid(transactions_json) AND json_type(transactions_json)='array' AND json_array_length(transactions_json)>0))",
@@ -97,7 +92,7 @@ export class SqliteSyncStorage implements StorageAdapter {
     return next;
   }
 
-  async open(_options: StorageOptions = {}): Promise<void> {
+  async open(): Promise<void> {
     return this.run(async () => {
       if (!this.opened) {
         await this.adapter.open();
@@ -211,16 +206,6 @@ export class SqliteSyncStorage implements StorageAdapter {
     });
   }
 
-  async get<T>(modelName: string, id: string): Promise<T | null> {
-    syncModelName(modelName);
-    return this.run(async () => {
-      const rows = await this.adapter.select<{ document_json: string }>(
-        "SELECT document_json FROM replica_documents WHERE entity=? AND record_id=?",
-        [modelName, id],
-      );
-      return rows[0] ? (JSON.parse(rows[0].document_json) as T) : null;
-    });
-  }
   async getAll<T>(modelName: string): Promise<T[]> {
     syncModelName(modelName);
     return this.run(async () => {
@@ -230,33 +215,6 @@ export class SqliteSyncStorage implements StorageAdapter {
       );
       return rows.map((row) => JSON.parse(row.document_json) as T);
     });
-  }
-  async count(modelName: string): Promise<number> {
-    syncModelName(modelName);
-    return this.run(async () => {
-      const rows = await this.adapter.select<{ n: number }>(
-        "SELECT count(*) AS n FROM replica_documents WHERE entity=?",
-        [modelName],
-      );
-      return Number(rows[0]?.n ?? 0);
-    });
-  }
-  async getByIndex<T>(
-    modelName: string,
-    index: string,
-    key: unknown,
-  ): Promise<T[]> {
-    const rows = await this.getAll<Record<string, unknown>>(modelName);
-    return rows.filter((row) => row[index] === key) as T[];
-  }
-  put<T extends Record<string, unknown>>(
-    modelName: string,
-    row: T,
-  ): Promise<void> {
-    return this.writeBatch([{ type: "put", modelName, data: row }]);
-  }
-  delete(modelName: string, id: string): Promise<void> {
-    return this.writeBatch([{ type: "delete", modelName, id }]);
   }
   private modelStatements(ops: BatchOperation[]): LocalSqlStatement[] {
     return ops.map((op) => {
@@ -274,27 +232,17 @@ export class SqliteSyncStorage implements StorageAdapter {
       };
     });
   }
-  async writeBatch(ops: BatchOperation[]): Promise<void> {
-    const statements = this.modelStatements(ops);
-    return this.run(() =>
-      this.adapter.transaction(() => this.adapter.exec(statements)),
-    );
-  }
-
   private async readMeta(): Promise<StorageMeta> {
     const rows = await this.adapter.select<ReplicaState>(
-      "SELECT * FROM replica_state WHERE singleton=1",
+      "SELECT cursor,generation,client_id,bootstrap_complete FROM replica_state WHERE singleton=1",
     );
     const row = rows[0];
     if (!row) throw new Error("Local replica checkpoint is missing");
     const meta: StorageMeta = {
       lastSyncId: row.cursor,
-      firstSyncId: row.first_cursor ?? undefined,
       generation: row.generation ?? undefined,
       clientId: row.client_id,
       bootstrapComplete: row.bootstrap_complete === 1,
-      lastSyncAt: row.last_sync_at ?? undefined,
-      updatedAt: row.updated_at ?? undefined,
     };
     parseSyncId(meta.lastSyncId);
     return meta;
@@ -303,15 +251,12 @@ export class SqliteSyncStorage implements StorageAdapter {
     parseSyncId(meta.lastSyncId);
     return this.adapter.exec([
       {
-        sql: "UPDATE replica_state SET client_id=?,generation=?,cursor=?,first_cursor=?,bootstrap_complete=?,last_sync_at=?,updated_at=? WHERE singleton=1",
+        sql: "UPDATE replica_state SET client_id=?,generation=?,cursor=?,bootstrap_complete=? WHERE singleton=1",
         params: [
           meta.clientId ?? randomUUID(),
           meta.generation ?? null,
           meta.lastSyncId,
-          meta.firstSyncId ?? null,
           meta.bootstrapComplete ? 1 : 0,
-          meta.lastSyncAt ?? null,
-          meta.updatedAt ?? null,
         ],
       },
     ]);
@@ -353,9 +298,6 @@ export class SqliteSyncStorage implements StorageAdapter {
   getOutbox(): Promise<Transaction[]> {
     return this.run(() => this.readOutbox());
   }
-  addToOutbox(tx: Transaction): Promise<void> {
-    return this.addToOutboxBatch([tx]);
-  }
   async addToOutboxBatch(transactions: Transaction[]): Promise<void> {
     return this.run(async () => {
       await this.adapter.transaction(async () => {
@@ -386,12 +328,6 @@ export class SqliteSyncStorage implements StorageAdapter {
       });
       await this.refresh();
     });
-  }
-  updateOutboxTransaction(
-    clientTxId: string,
-    updates: Partial<Transaction>,
-  ): Promise<void> {
-    return this.updateOutboxBatch([{ clientTxId, updates }]);
   }
   async updateOutboxBatch(
     updates: { clientTxId: string; updates: Partial<Transaction> }[],
@@ -439,9 +375,6 @@ export class SqliteSyncStorage implements StorageAdapter {
       await this.refresh();
     });
   }
-  removeFromOutbox(clientTxId: string): Promise<void> {
-    return this.removeFromOutboxBatch([clientTxId]);
-  }
   async removeFromOutboxBatch(clientTxIds: string[]): Promise<void> {
     return this.run(async () => {
       await this.adapter.transaction(async () => {
@@ -486,7 +419,6 @@ export class SqliteSyncStorage implements StorageAdapter {
   async commitSyncBatch(
     ops: BatchOperation[],
     meta: Partial<StorageMeta>,
-    _actions: SyncAction[],
     expected?: { lastSyncId: string; generation?: string },
   ): Promise<void> {
     const statements = this.modelStatements(ops);
@@ -514,12 +446,11 @@ export class SqliteSyncStorage implements StorageAdapter {
   async replaceBootstrap(
     iterator: AsyncGenerator<ModelRow, BootstrapMetadata, unknown>,
     isCurrent: () => boolean,
-    metaBase: Partial<StorageMeta>,
   ): Promise<BootstrapMetadata> {
     const snapshotId = randomUUID();
     const epoch = this.epoch;
     const replace = (): Promise<BootstrapMetadata> =>
-      this.replaceSnapshot(snapshotId, epoch, iterator, isCurrent, metaBase);
+      this.replaceSnapshot(snapshotId, epoch, iterator, isCurrent);
     const locks = snapshotLocks();
     return locks
       ? locks.request(snapshotLockName(snapshotId), {}, replace)
@@ -531,7 +462,6 @@ export class SqliteSyncStorage implements StorageAdapter {
     epoch: number,
     iterator: AsyncGenerator<ModelRow, BootstrapMetadata, unknown>,
     isCurrent: () => boolean,
-    metaBase: Partial<StorageMeta>,
   ): Promise<BootstrapMetadata> {
     const baseline = await this.getMeta();
     const assertCurrent = (): void => {
@@ -603,13 +533,9 @@ export class SqliteSyncStorage implements StorageAdapter {
           }
           const next = {
             ...previous,
-            ...metaBase,
             lastSyncId: metadata.lastSyncId!,
-            firstSyncId: metadata.lastSyncId,
             generation,
             bootstrapComplete: true,
-            lastSyncAt: Date.now(),
-            updatedAt: Date.now(),
           };
           await this.adapter.exec([
             { sql: "DELETE FROM replica_documents" },
@@ -630,9 +556,7 @@ export class SqliteSyncStorage implements StorageAdapter {
       });
       return metadata;
     } finally {
-      await iterator
-        .return?.({ subscribedSyncGroups: [] })
-        .catch(() => undefined);
+      await iterator.return?.({}).catch(() => undefined);
       await this.run(() =>
         this.adapter.exec([
           {
@@ -644,22 +568,20 @@ export class SqliteSyncStorage implements StorageAdapter {
     }
   }
 
-  async clear(options?: { preserveOutbox?: boolean }): Promise<void> {
+  async clear(): Promise<void> {
     this.epoch++;
     return this.run(async () => {
       await this.adapter.transaction(async () => {
-        const previous = await this.readMeta();
+        await this.readMeta();
         await this.adapter.exec([
           { sql: "DELETE FROM replica_documents" },
           { sql: "DELETE FROM replica_snapshot" },
-          ...(options?.preserveOutbox
-            ? []
-            : [{ sql: "DELETE FROM replica_batches" }]),
+          { sql: "DELETE FROM replica_batches" },
         ]);
         await this.writeMeta({
           lastSyncId: "0",
           bootstrapComplete: false,
-          clientId: options?.preserveOutbox ? previous.clientId : randomUUID(),
+          clientId: randomUUID(),
         });
       });
       await this.refresh();

@@ -177,7 +177,10 @@ export function fakeSyncServer(initial: CanonicalEntityChange[] = []) {
       return {
         generation,
         lastSyncId,
-        actions,
+        actions: actions.map(({ id, ...action }) => ({
+          ...action,
+          syncId: id,
+        })),
         hasMore: Number(lastSyncId) < log.length,
       } as T;
     },
@@ -228,7 +231,6 @@ export function fakeSyncServer(initial: CanonicalEntityChange[] = []) {
               clientTxId: row.clientTxId,
               success: false,
               error: "Missing row",
-              errorCode: "NOT_FOUND",
             })),
           } as T;
         if (tx.action === "DELETE")
@@ -301,5 +303,5 @@ export async function* snapshot(
   head = "1",
 ): AsyncGenerator<ModelRow, BootstrapMetadata> {
   yield* rows;
-  return { lastSyncId: head, subscribedSyncGroups: [], raw: { generation } };
+  return { lastSyncId: head, raw: { generation } };
 }

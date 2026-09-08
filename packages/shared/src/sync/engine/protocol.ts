@@ -1,7 +1,7 @@
+import type { AtomicModelMutation } from "@liaoran/sync/client";
 import type { SchemaDefinition, TransactionBatch } from "@liaoran/sync/core";
 import {
   SYNC_ENTITY_NAMES,
-  SYNC_ENTITY_COLUMNS,
   SYNC_ENTITY_ROW_SCHEMAS,
   SYNC_PRIMARY_KEYS,
   type SyncEntityName,
@@ -13,6 +13,23 @@ import {
 } from "../oplog.ts";
 
 export const SYNC_PROTOCOL_VERSION = "10";
+
+function mutationAction(
+  action: AtomicModelMutation["action"],
+): "INSERT" | "UPDATE" | "DELETE" {
+  switch (action) {
+    case "I":
+      return "INSERT";
+    case "U":
+      return "UPDATE";
+    case "D":
+      return "DELETE";
+    default:
+      throw Object.assign(new Error("Unsupported local mutation action"), {
+        code: "INVALID_MUTATION_BATCH",
+      });
+  }
+}
 
 /** Use the same wire representation before persisting and before sending a batch. */
 export function toSyncMutationRequest(
@@ -33,14 +50,7 @@ export function toSyncMutationRequest(
         clientId,
         modelName,
         modelId,
-        action:
-          action === "I"
-            ? "INSERT"
-            : action === "U"
-              ? "UPDATE"
-              : action === "D"
-                ? "DELETE"
-                : action,
+        action: mutationAction(action),
         payload,
       }),
     ),
@@ -55,20 +65,7 @@ export function toSyncMutationRequest(
 
 export const SYNC_SCHEMA: SchemaDefinition = {
   models: Object.fromEntries(
-    SYNC_ENTITY_NAMES.map((entity) => [
-      entity,
-      {
-        loadStrategy: "instant",
-        primaryKey: "id",
-        schemaVersion: 10,
-        fields: Object.fromEntries(
-          [
-            "id",
-            ...SYNC_ENTITY_COLUMNS[entity].map(({ property }) => property),
-          ].map((field) => [field, {}]),
-        ),
-      },
-    ]),
+    SYNC_ENTITY_NAMES.map((entity) => [entity, { loadStrategy: "instant" }]),
   ),
 };
 
@@ -128,13 +125,6 @@ export function fromSyncModelRow<E extends SyncEntityName>(
   if (value.id !== toSyncModelRow(entity, parsed).id)
     throw new Error("Sync row ID does not match its key");
   return parsed;
-}
-
-export interface AtomicModelMutation {
-  modelName: string;
-  modelId: string;
-  action: "I" | "U" | "D";
-  payload: Record<string, unknown>;
 }
 
 /** Translate the existing business action API; the SDK owns transactions/replay. */
