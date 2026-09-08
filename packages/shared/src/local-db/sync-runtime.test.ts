@@ -87,6 +87,34 @@ test("native NDJSON bootstrap hydrates the actual SDK and synthetic label ids", 
     ),
   );
 });
+
+test("delta requests leave page sizing to the server", async (t) => {
+  const storage = new SqliteSyncStorage(createNodeSqliteTestAdapter());
+  const transport = new SyncHttpTransport(storage);
+  t.after(async () => {
+    await transport.close();
+    await storage.close();
+  });
+  const server = fakeSyncServer([put("Remote")]);
+  await storage.open();
+  await storage.setMeta({ generation: server.generation });
+  transport.configure(server.api, 0);
+  transport.resume();
+
+  const packet = await transport.fetchDeltas("0");
+  assert.equal(packet.lastSyncId, "1");
+  assert.equal(packet.actions[0]?.data.name, "Remote");
+  const request = new URL(server.calls[0]!, "https://test");
+  assert.equal(request.pathname, "/sync/deltas");
+  assert.deepEqual([...request.searchParams.keys()].sort(), [
+    "after",
+    "generation",
+    "schemaHash",
+  ]);
+  assert.equal(request.searchParams.get("after"), "0");
+  assert.equal(request.searchParams.get("generation"), server.generation);
+});
+
 test("offline action is durably replayed across native bootstrap and sent once as an atomic group", async (t) => {
   const { db, runtime, server } = client();
   t.after(() => db.close());

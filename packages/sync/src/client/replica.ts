@@ -87,13 +87,10 @@ class Replica implements SyncClient {
   private retryDelay = 1000;
 
   private readonly options: SyncClientOptions;
+  private readonly models: ReadonlySet<string>;
   constructor(options: SyncClientOptions) {
-    // This library implements one fully authorized tenant with instant models,
-    // not a generic partial-hydration or model-level privacy engine.
-    for (const model of Object.values(options.schema.models))
-      if (model.loadStrategy !== undefined && model.loadStrategy !== "instant")
-        throw new Error("Only instant-loaded models are supported");
     this.options = options;
+    this.models = new Set(options.models);
   }
   get lastSyncId(): string {
     return this.meta.lastSyncId;
@@ -117,12 +114,7 @@ class Replica implements SyncClient {
     return work;
   }
   private assertModel(modelName: string): void {
-    if (
-      !Object.prototype.hasOwnProperty.call(
-        this.options.schema.models,
-        modelName,
-      )
-    )
+    if (!this.models.has(modelName))
       throw new Error("Unknown sync model: " + modelName);
   }
   private publish(): void {
@@ -173,7 +165,7 @@ class Replica implements SyncClient {
     const meta = await this.options.storage.getMeta();
     const outbox = await this.options.storage.getOutbox();
     const base: Rows = new Map();
-    for (const modelName of Object.keys(this.options.schema.models)) {
+    for (const modelName of this.models) {
       const rows = await this.options.storage.getAll<Row>(modelName);
       base.set(modelName, new Map(rows.map((row) => [String(row.id), row])));
     }

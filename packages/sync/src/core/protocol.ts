@@ -55,11 +55,13 @@ export function parseBootstrapLine(line: string): ParsedBootstrapLine | null {
         !raw.subscribedSyncGroups.every((group) => typeof group === "string"))
     )
       throw new Error("Invalid subscribed sync groups");
+    if (raw.generation !== undefined && typeof raw.generation !== "string")
+      throw new Error("Invalid bootstrap generation");
     return {
       type: "meta",
       metadata: {
         lastSyncId: parseSyncId(raw.lastSyncId),
-        raw: { ...raw },
+        generation: raw.generation,
       },
     };
   }

@@ -68,9 +68,6 @@ function createQueuedClient(db: LocalDb) {
     async clear() {
       await db.clear();
     },
-    subscribeRefetch() {
-      return () => {};
-    },
   };
   return {
     client: createLocalFirstClient({ db, sync }),
@@ -223,6 +220,57 @@ test("task creation derives complete Task, Label, and TaskLabel facts atomically
     ],
   );
   await db.close();
+});
+
+test("action results match local selectors while preserving optimistic comment authors", async (t) => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  t.after(() => db.close());
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const created = await createLocalProject(client, {
+    name: "Shared conversion",
+  });
+  const project = await updateLocalProject(client, created.id, {
+    isFocused: false,
+    isSequential: true,
+    description: null,
+  });
+  assert.deepEqual(project, db.listProjects()[0]);
+  const section = await createLocalSection(client, {
+    projectId: project.id,
+    title: "Section",
+    description: null,
+  });
+  assert.deepEqual(section, db.listSections()[0]);
+  const createdTask = await createLocalTask(client, {
+    id: TASK_ID,
+    title: "Task",
+    projectId: project.id,
+    sectionId: section.id,
+    labelNames: ["urgent"],
+  });
+  const task = await updateLocalTask(client, createdTask.id, {
+    isFocusedToday: false,
+  });
+  assert.deepEqual(task, db.listTasks()[0]);
+  assert.deepEqual(task.labels, db.listLabels());
+
+  const author = {
+    id: "user-1",
+    name: "Author",
+    avatarUrl: null,
+    isBot: false,
+  };
+  const comment = await createLocalComment(client, {
+    taskId: TASK_ID,
+    text: "Keep the optimistic author",
+    userId: author.id,
+    author,
+  });
+  assert.deepEqual(comment.author, author);
+  assert.deepEqual(db.listCommentsForTask(TASK_ID), [
+    { ...comment, author: null },
+  ]);
 });
 
 test("ensure label recreates a hidden canonical label as a visible Put", async () => {

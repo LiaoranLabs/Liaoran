@@ -303,5 +303,5 @@ export async function* snapshot(
   head = "1",
 ): AsyncGenerator<ModelRow, BootstrapMetadata> {
   yield* rows;
-  return { lastSyncId: head, raw: { generation } };
+  return { lastSyncId: head, generation };
 }

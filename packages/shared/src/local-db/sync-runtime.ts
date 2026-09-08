@@ -23,7 +23,6 @@ export interface LocalFirstSyncRuntime {
   start(): Promise<void>;
   stop(): void;
   clear(): Promise<void>;
-  subscribeRefetch(refetch: () => void | Promise<void>): () => void;
 }
 export interface LocalFirstSyncRuntimeDeps {
   api: HttpClient;
@@ -42,7 +41,6 @@ export function createLocalFirstSyncRuntime({
   reconcileIntervalMs = 5 * 60_000,
 }: LocalFirstSyncRuntimeDeps): LocalFirstSyncRuntime {
   const status = createSyncStatusStore();
-  const refetchers = new Set<() => void | Promise<void>>();
   let active = false;
   let epoch = 0;
   let syncing: Promise<void> | null = null;
@@ -63,10 +61,6 @@ export function createLocalFirstSyncRuntime({
           isOnline: true,
           lastSyncedAt: now(),
         });
-        for (const refetch of refetchers)
-          void Promise.resolve()
-            .then(refetch)
-            .catch(() => undefined);
         break;
       case "connectionChange":
         status.update({
@@ -185,10 +179,6 @@ export function createLocalFirstSyncRuntime({
         db.notifyRemoteChange();
         void run();
       }
-    },
-    subscribeRefetch(refetch) {
-      refetchers.add(refetch);
-      return () => refetchers.delete(refetch);
     },
   };
   return runtime;

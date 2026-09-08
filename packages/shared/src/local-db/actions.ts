@@ -1,16 +1,11 @@
-import {
-  CommentWithAuthorSchema,
-  LabelSchema,
-  ProjectSchema,
-  SectionSchema,
-  TaskSchema,
-  type CommentAuthor,
-  type CommentWithAuthor,
-  type Label,
-  type LabelKind,
-  type Project,
-  type Section,
-  type Task,
+import type {
+  CommentAuthor,
+  CommentWithAuthor,
+  Label,
+  LabelKind,
+  Project,
+  Section,
+  Task,
 } from "../schemas/index.ts";
 import {
   entitySyncKeyOfChange,
@@ -20,7 +15,6 @@ import {
   type ProjectSyncRow,
   type SectionSyncRow,
   type SyncEntityTypes,
-  type TaskLabelSyncRow,
   type TaskSyncRow,
 } from "../sync/oplog.ts";
 import type { SyncEntityName, SyncEntityRow } from "../sync/entity-schema.ts";
@@ -31,6 +25,15 @@ import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
 import { randomUUID } from "../util/uuid.ts";
 import type { LocalFirstClient } from "./client.ts";
 import type { ProjectWithRole } from "./types.ts";
+import {
+  isVisibleLabelRow,
+  isVisibleProjectRow,
+  rowToComment as commentFromRow,
+  rowToLabel as labelFromRow,
+  rowToProject as projectFromRow,
+  rowToSection as sectionFromRow,
+  rowToTask as taskFromRow,
+} from "./projection.ts";
 
 export type OptimisticCommentAuthor = CommentAuthor | null;
 
@@ -110,15 +113,6 @@ async function enqueue(
   );
 }
 
-function parseJson(value: string | null): unknown {
-  if (value === null) return null;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-}
-
 function jsonValue(value: unknown): string | null {
   return value == null ? null : JSON.stringify(value);
 }
@@ -127,118 +121,8 @@ function flagValue(value: boolean | null | undefined): 0 | 1 | null {
   return value == null ? null : value ? 1 : 0;
 }
 
-function flagView(value: 0 | 1 | null): boolean | null {
-  return value == null ? null : value === 1;
-}
-
 function dateValue(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
-}
-
-function projectFromRow(row: ProjectSyncRow): ProjectWithRole {
-  return {
-    ...ProjectSchema.parse({
-      id: row.id,
-      name: row.name,
-      description: row.description,
-      status: row.status,
-      supportNotes: row.supportNotes,
-      isSequential: flagView(row.isSequential),
-      isFocused: flagView(row.isFocused),
-      orderNum: row.orderNum,
-      archivedAt: row.archivedAt,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-    }),
-    role: "admin",
-  };
-}
-
-function isVisibleProjectRow(row: ProjectSyncRow): boolean {
-  return row.deletedAt === null && row.status !== "delete";
-}
-
-function isVisibleLabelRow(row: LabelSyncRow): boolean {
-  return row.deletedAt === null;
-}
-
-function sectionFromRow(row: SectionSyncRow): Section {
-  return SectionSchema.parse({
-    id: row.id,
-    projectId: row.projectId,
-    title: row.title,
-    description: row.description,
-    orderNum: row.orderNum,
-    isCollapsed: flagView(row.isCollapsed),
-    archivedAt: row.archivedAt,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  });
-}
-
-function labelFromRow(row: LabelSyncRow): Label {
-  return LabelSchema.parse({
-    name: row.name,
-    kind: row.kind,
-    color: row.color,
-    orderNum: row.orderNum,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  });
-}
-
-function taskFromRow(row: TaskSyncRow, labels: Label[] = []): Task {
-  return TaskSchema.parse({
-    id: row.id,
-    title: row.title,
-    status: row.status,
-    kind: row.kind,
-    description: row.description,
-    priority: row.priority,
-    energyLevel: row.energyLevel,
-    isFocusedToday: flagView(row.isFocusedToday),
-    dueDate: row.dueDate,
-    startDate: row.startDate,
-    reviewAt: row.reviewAt,
-    completedAt: row.completedAt,
-    archivedAt: row.archivedAt,
-    recurrence: parseJson(row.recurrence),
-    trigger: parseJson(row.trigger),
-    attachments: parseJson(row.attachments),
-    checklist: parseJson(row.checklist),
-    projectId: row.projectId,
-    sectionId: row.sectionId,
-    parentTaskId: row.parentTaskId,
-    assigneeId: row.assigneeId,
-    agentLastRunId: row.agentLastRunId,
-    agentLastTouchedAt: row.agentLastTouchedAt,
-    agentReviewedAt: row.agentReviewedAt,
-    blockerReason: row.blockerReason,
-    blockedBy: parseJson(row.blockedBy),
-    blocks: parseJson(row.blocks),
-    orderNums: parseJson(row.orderNums),
-    deletedAt: row.deletedAt,
-    purgedAt: row.purgedAt,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    labels,
-  });
-}
-
-function commentFromRow(
-  row: CommentSyncRow,
-  author: OptimisticCommentAuthor = null,
-): CommentWithAuthor {
-  return CommentWithAuthorSchema.parse({
-    id: row.id,
-    taskId: row.taskId,
-    userId: row.userId,
-    agentTaskId: row.agentTaskId,
-    text: row.text,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    author,
-  });
 }
 
 function getProject(
@@ -247,14 +131,6 @@ function getProject(
 ): ProjectWithRole | undefined {
   const row = client.db.getEntityRow("projects", [projectId]);
   return row && isVisibleProjectRow(row) ? projectFromRow(row) : undefined;
-}
-
-function getSection(
-  client: LocalFirstClient,
-  sectionId: string,
-): Section | undefined {
-  const row = client.db.getEntityRow("sections", [sectionId]);
-  return row ? sectionFromRow(row) : undefined;
 }
 
 function getLabel(client: LocalFirstClient, name: string): Label | undefined {
@@ -278,14 +154,6 @@ function getTask(client: LocalFirstClient, taskId: string): Task | undefined {
   const row = client.db.getEntityRow("tasks", [taskId]);
   if (!row || row.deletedAt !== null) return undefined;
   return taskFromRow(row, labelsForTask(client, taskId));
-}
-
-function getComment(
-  client: LocalFirstClient,
-  commentId: string,
-): CommentWithAuthor | undefined {
-  const row = client.db.getEntityRow("comments", [commentId]);
-  return row ? commentFromRow(row) : undefined;
 }
 
 function newProjectRow(

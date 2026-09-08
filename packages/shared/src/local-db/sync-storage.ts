@@ -508,7 +508,7 @@ export class SqliteSyncStorage implements StorageAdapter {
       }
       await flush();
       assertCurrent();
-      const generation = metadata.raw?.generation;
+      const generation = metadata.generation;
       if (
         !metadata.lastSyncId ||
         typeof generation !== "string" ||

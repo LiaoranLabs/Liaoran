@@ -1,5 +1,5 @@
 import type { AtomicModelMutation } from "@liaoran/sync/client";
-import type { SchemaDefinition, TransactionBatch } from "@liaoran/sync/core";
+import type { TransactionBatch } from "@liaoran/sync/core";
 import {
   SYNC_ENTITY_NAMES,
   SYNC_ENTITY_ROW_SCHEMAS,
@@ -62,12 +62,6 @@ export function toSyncMutationRequest(
     );
   return wire;
 }
-
-export const SYNC_SCHEMA: SchemaDefinition = {
-  models: Object.fromEntries(
-    SYNC_ENTITY_NAMES.map((entity) => [entity, { loadStrategy: "instant" }]),
-  ),
-};
 
 export function syncModelName(value: string): SyncEntityName {
   if (!(SYNC_ENTITY_NAMES as readonly string[]).includes(value))

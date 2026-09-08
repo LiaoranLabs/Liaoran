@@ -4,6 +4,11 @@ import {
   ProjectSchema,
   SectionSchema,
   TaskSchema,
+  type CommentAuthor,
+  type CommentWithAuthor,
+  type Label,
+  type Section,
+  type Task,
 } from "../schemas/index.ts";
 import {
   SYNC_ENTITY_NAMES,
@@ -70,7 +75,7 @@ export function rowToProject(row: ProjectSyncRow): ProjectWithRole {
   };
 }
 
-export function rowToSection(row: SectionSyncRow) {
+export function rowToSection(row: SectionSyncRow): Section {
   return SectionSchema.parse({
     id: row.id,
     projectId: row.projectId,
@@ -84,7 +89,7 @@ export function rowToSection(row: SectionSyncRow) {
   });
 }
 
-export function rowToLabel(row: LabelSyncRow) {
+export function rowToLabel(row: LabelSyncRow): Label {
   return LabelSchema.parse({
     kind: row.kind ?? "label",
     name: row.name,
@@ -127,7 +132,10 @@ export function taskLabelLookup(cache: EntityRowCache): TaskLabelLookup {
   return { labelRowsByName, labelNamesByTask };
 }
 
-export function labelsForTask(lookup: TaskLabelLookup, taskId: string) {
+export function labelsForTask(
+  lookup: TaskLabelLookup,
+  taskId: string,
+): Label[] {
   return (lookup.labelNamesByTask.get(taskId) ?? [])
     .map((name) => {
       const row = lookup.labelRowsByName.get(name);
@@ -136,7 +144,7 @@ export function labelsForTask(lookup: TaskLabelLookup, taskId: string) {
     .filter((label): label is NonNullable<typeof label> => !!label);
 }
 
-export function rowToTask(lookup: TaskLabelLookup, row: TaskSyncRow) {
+export function rowToTask(row: TaskSyncRow, labels: Label[] = []): Task {
   return TaskSchema.parse({
     id: row.id,
     title: row.title,
@@ -170,11 +178,14 @@ export function rowToTask(lookup: TaskLabelLookup, row: TaskSyncRow) {
     purgedAt: row.purgedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    labels: labelsForTask(lookup, row.id),
+    labels,
   });
 }
 
-export function rowToComment(row: CommentSyncRow) {
+export function rowToComment(
+  row: CommentSyncRow,
+  author: CommentAuthor | null = null,
+): CommentWithAuthor {
   return CommentWithAuthorSchema.parse({
     id: row.id,
     taskId: row.taskId,
@@ -183,6 +194,6 @@ export function rowToComment(row: CommentSyncRow) {
     text: row.text,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    author: null,
+    author,
   });
 }

@@ -490,7 +490,7 @@ test("streamed snapshot remains invisible until rows and final metadata commit",
     await gate.promise;
     return {
       lastSyncId: "9",
-      raw: { generation: GENERATION_A },
+      generation: GENERATION_A,
     };
   })();
   const job = storage.replaceBootstrap(iterator, () => true);
@@ -623,7 +623,7 @@ test("an older streamed snapshot cannot replace another writer's newer confirmed
     await gate.promise;
     return {
       lastSyncId: "1",
-      raw: { generation: GENERATION_A },
+      generation: GENERATION_A,
     };
   })();
   const result = storage.replaceBootstrap(stream, () => true);

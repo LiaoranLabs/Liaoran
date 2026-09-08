@@ -195,7 +195,7 @@ test("unused checkpoint columns do not rebuild current caches or alter pending e
   await restarted.replaceBootstrap(
     (async function* () {
       yield { modelName: "projects", data: row };
-      return { lastSyncId: "10", raw: { generation: GENERATION_A } };
+      return { lastSyncId: "10", generation: GENERATION_A };
     })(),
     () => true,
   );
@@ -211,6 +211,60 @@ test("unused checkpoint columns do not rebuild current caches or alter pending e
     [{ first_cursor: "3", last_sync_at: 123, updated_at: 456 }],
   );
   await restarted.close();
+});
+
+test("invalid typed bootstrap generations preserve confirmed rows and pending receipts", async (t) => {
+  const adapter = createNodeSqliteTestAdapter();
+  const storage = new SqliteSyncStorage(adapter);
+  await storage.open();
+  t.after(() => storage.close());
+  const row = toSyncModelRow("projects", projectRow(PROJECT_1, "Confirmed"));
+  await putReplicaDocument(storage, "projects", row);
+  await storage.setMeta({
+    generation: GENERATION_A,
+    lastSyncId: "7",
+    bootstrapComplete: true,
+  });
+  await storage.addToOutboxBatch([
+    {
+      ...mutation("pending", "pending-batch", 1),
+      state: "awaitingSync",
+      syncGeneration: GENERATION_A,
+      syncIdNeededForCompletion: "9",
+    },
+  ]);
+  const readReplica = () =>
+    Promise.all([
+      adapter.select("SELECT * FROM replica_documents"),
+      adapter.select("SELECT * FROM replica_state"),
+      adapter.select("SELECT * FROM replica_batches"),
+    ]);
+  const before = await readReplica();
+  for (const generation of [
+    undefined,
+    "",
+    "invalid",
+    GENERATION_A.toUpperCase(),
+    "a".repeat(31),
+    "a".repeat(33),
+  ]) {
+    const iterator = (async function* () {
+      yield {
+        modelName: "projects",
+        data: toSyncModelRow("projects", projectRow(PROJECT_2, "Unconfirmed")),
+      };
+      return { lastSyncId: "9", generation };
+    })();
+    await assert.rejects(
+      storage.replaceBootstrap(iterator, () => true),
+      /Bootstrap omitted its generation\/cursor/,
+    );
+    assert.deepEqual(await readReplica(), before);
+    assert.deepEqual(
+      await adapter.select("SELECT * FROM replica_snapshot"),
+      [],
+    );
+  }
 });
 
 test("clearing validates the checkpoint before removing replica data", async () => {
@@ -349,8 +403,7 @@ test("repeated open during bootstrap does not reclaim the active snapshot", asyn
     await release.promise;
     return {
       lastSyncId: "9",
-      subscribedSyncGroups: [],
-      raw: { generation: GENERATION_A },
+      generation: GENERATION_A,
     };
   })();
   const bootstrap = storage.replaceBootstrap(iterator, () => true);
@@ -428,8 +481,7 @@ test("another tab reclaims orphan snapshots but skips a bootstrap holding its We
     await release.promise;
     return {
       lastSyncId: "9",
-      subscribedSyncGroups: [],
-      raw: { generation: GENERATION_A },
+      generation: GENERATION_A,
     };
   })();
   const bootstrap = owner.replaceBootstrap(iterator, () => true);

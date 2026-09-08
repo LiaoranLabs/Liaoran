@@ -161,7 +161,7 @@ export class SyncHttpTransport implements TransportAdapter {
       }
       if (!ended) throw new Error("Incomplete bootstrap stream");
       const result = finalizeBootstrapMetadata(metadata);
-      generationOf(result.raw?.generation);
+      generationOf(result.generation);
       return result;
     } finally {
       await response.body.cancel().catch(() => undefined);
@@ -210,7 +210,7 @@ export class SyncHttpTransport implements TransportAdapter {
     this.poke();
     return result;
   }
-  async fetchDeltas(after: string, limit = 1000): Promise<DeltaPacket> {
+  async fetchDeltas(after: string): Promise<DeltaPacket> {
     if (!this.active) throw new Error("Sync is paused");
     const generation = this.storage.cachedMeta.generation;
     if (!generation) throw bootstrapRequired();
@@ -218,7 +218,7 @@ export class SyncHttpTransport implements TransportAdapter {
       api.get<Record<string, unknown>>(
         `/sync/deltas?after=${encodeURIComponent(after)}` +
           `&generation=${encodeURIComponent(generation)}` +
-          `&limit=${limit}&schemaHash=${SYNC_PROTOCOL_VERSION}`,
+          `&schemaHash=${SYNC_PROTOCOL_VERSION}`,
         signal,
       ),
     );

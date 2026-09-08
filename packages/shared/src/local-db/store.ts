@@ -17,7 +17,6 @@ import {
   fromSyncModelRow,
   modelIdFromKey,
   toAtomicModelMutations,
-  SYNC_SCHEMA,
 } from "../sync/engine/protocol.ts";
 import { REPLICA_FORMAT_VERSION, SqliteSyncStorage } from "./sync-storage.ts";
 import { SyncHttpTransport } from "./sync-transport.ts";
@@ -30,6 +29,7 @@ import {
   rowToTask,
   rowToComment,
   taskLabelLookup,
+  labelsForTask,
   isVisibleProjectRow,
   isVisibleLabelRow,
   type EntityRowCache,
@@ -73,7 +73,7 @@ class SqliteLocalDb implements LocalDb {
     const client = createSyncClient({
       storage: this.storage,
       transport: this.transport,
-      schema: SYNC_SCHEMA,
+      models: SYNC_ENTITY_NAMES,
       batchDelay: this.batchDelay,
     });
     client.onEvent((event) => {
@@ -288,7 +288,8 @@ class SqliteLocalDb implements LocalDb {
       const lookup = taskLabelLookup(rows);
       this.tasks = [];
       for (const row of rowsFor(rows, "tasks").values()) {
-        if (row.deletedAt == null) this.tasks.push(rowToTask(lookup, row));
+        if (row.deletedAt == null)
+          this.tasks.push(rowToTask(row, labelsForTask(lookup, row.id)));
       }
     }
     return this.tasks;

@@ -5,7 +5,6 @@ import type {
   DeltaSubscription,
   ModelRow,
   MutateResult,
-  SchemaDefinition,
   SubscribeOptions,
   Transaction,
   TransactionBatch,
@@ -48,7 +47,7 @@ export interface StorageAdapter {
 export interface TransportAdapter {
   bootstrap(): AsyncGenerator<ModelRow, BootstrapMetadata, unknown>;
   mutate(batch: TransactionBatch): Promise<MutateResult>;
-  fetchDeltas(after: string, limit?: number): Promise<DeltaPacket>;
+  fetchDeltas(after: string): Promise<DeltaPacket>;
   subscribe(options: SubscribeOptions): DeltaSubscription;
   onConnectionStateChange(
     callback: (state: ConnectionState) => void,
@@ -84,7 +83,7 @@ export type SyncClientEvent =
 export interface SyncClientOptions {
   storage: StorageAdapter;
   transport: TransportAdapter;
-  schema: SchemaDefinition;
+  models: readonly string[];
   batchDelay?: number;
 }
 export interface SyncClient {

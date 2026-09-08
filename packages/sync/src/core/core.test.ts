@@ -32,7 +32,7 @@ test("sync cursors compare without precision loss and reject ambiguous encodings
     assert.throws(() => parseSyncId(input), /Invalid/);
 });
 
-test("bootstrap decoding preserves tenant metadata and validates full snapshot fences", () => {
+test("bootstrap decoding keeps typed cursor/generation and validates full snapshot fences", () => {
   assert.equal(parseBootstrapLine("  "), null);
   assert.deepEqual(
     parseBootstrapLine('{"__class":"Task","id":"a","title":"Hi"}'),
@@ -52,7 +52,7 @@ test("bootstrap decoding preserves tenant metadata and validates full snapshot f
   if (parsed?.type !== "meta") throw new Error("Missing metadata");
   assert.deepEqual(finalizeBootstrapMetadata(parsed.metadata), {
     lastSyncId: "9",
-    raw,
+    generation: raw.generation,
   });
   for (const metadata of [null, {}])
     assert.throws(
@@ -66,6 +66,9 @@ test("bootstrap decoding preserves tenant metadata and validates full snapshot f
   for (const invalid of [
     {},
     { lastSyncId: 9 },
+    { ...raw, generation: 123 },
+    { ...raw, generation: null },
+    { ...raw, generation: {} },
     { ...raw, subscribedSyncGroups: "tenant" },
     { ...raw, subscribedSyncGroups: [123] },
   ])

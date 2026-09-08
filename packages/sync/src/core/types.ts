@@ -58,7 +58,7 @@ export interface ModelRow {
 
 export interface BootstrapMetadata {
   lastSyncId?: SyncId;
-  raw?: Record<string, unknown>;
+  generation?: string;
 }
 
 export type ConnectionState =
@@ -68,12 +68,4 @@ export interface SubscribeOptions {
 }
 export interface DeltaSubscription extends AsyncIterable<DeltaPacket> {
   unsubscribe(): void;
-}
-export type LoadStrategy =
-  "instant" | "lazy" | "partial" | "explicitlyRequested" | "local";
-export interface ModelDefinition {
-  loadStrategy?: LoadStrategy;
-}
-export interface SchemaDefinition {
-  models: Record<string, ModelDefinition>;
 }

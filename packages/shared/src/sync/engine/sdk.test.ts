@@ -89,7 +89,7 @@ class MemoryStorage implements StorageAdapter {
           snapshot.set(item.value.modelName, rows);
           continue;
         }
-        const generation = item.value.raw?.generation;
+        const generation = item.value.generation;
         if (
           item.value.lastSyncId === undefined ||
           typeof generation !== "string" ||
@@ -166,7 +166,7 @@ function harness(storage = new MemoryStorage()) {
   let onClose = () => {};
   const transport: TransportAdapter = {
     async *bootstrap() {
-      return { lastSyncId: "0", raw: { generation: "generation-a" } };
+      return { lastSyncId: "0", generation: "generation-a" };
     },
     async mutate(batch) {
       requests.push(clone(batch));
@@ -209,13 +209,7 @@ function harness(storage = new MemoryStorage()) {
     storage,
     transport,
     batchDelay: 60_000,
-    schema: {
-      models: {
-        Task: {
-          loadStrategy: "instant",
-        },
-      },
-    },
+    models: ["Task"],
   });
   return {
     client,

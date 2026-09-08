@@ -22,7 +22,6 @@ vi.mock("@/lib/local-first", async () => {
   const db = shared.createLocalDb({
     adapter: createNodeSqliteTestAdapter(),
   });
-  const refetches = new Set<() => void | Promise<void>>();
   const sync = {
     status: shared.createSyncStatusStore(),
     async pull() {},
@@ -37,10 +36,6 @@ vi.mock("@/lib/local-first", async () => {
     stop() {},
     async clear() {
       await db.clear();
-    },
-    subscribeRefetch(refetch) {
-      refetches.add(refetch);
-      return () => refetches.delete(refetch);
     },
   } satisfies LocalFirstSyncRuntime;
   return {

@@ -105,7 +105,7 @@ function fixture() {
             snapshot.set(String(item.value.data.id), copy(item.value.data));
             continue;
           }
-          const generation = item.value.raw?.generation;
+          const generation = item.value.generation;
           if (
             item.value.lastSyncId === undefined ||
             typeof generation !== "string" ||
@@ -153,7 +153,7 @@ function fixture() {
     async *bootstrap() {
       return {
         lastSyncId: "0",
-        raw: { generation: "generation-b" },
+        generation: "generation-b",
       };
     },
     async fetchDeltas() {
@@ -186,13 +186,7 @@ function fixture() {
   const options = {
     storage,
     transport,
-    schema: {
-      models: {
-        Task: {
-          loadStrategy: "instant" as const,
-        },
-      },
-    },
+    models: ["Task"],
     batchDelay: 10,
   };
   const client = createSyncClient(options);
@@ -565,7 +559,7 @@ test("snapshot adapters retain the bootstrap cursor and generation", async (t) =
     };
     return {
       lastSyncId: "42",
-      raw: { generation: "generation-b" },
+      generation: "generation-b",
     };
   };
   await h.client.start();
@@ -588,7 +582,7 @@ test("a snapshot missing its completion fence leaves the prior replica intact", 
       data: { id: "partial", title: "Incomplete" },
     };
     return {
-      raw: { generation: "generation-b" },
+      generation: "generation-b",
     };
   };
   await h.client.start();
@@ -613,7 +607,7 @@ for (const field of ["lastSyncId", "generation"] as const) {
       };
       entered.resolve();
       await release.promise;
-      return { lastSyncId: "42", raw: { generation: "generation-b" } };
+      return { lastSyncId: "42", generation: "generation-b" };
     };
     await h.client.start();
     const rejected = assert.rejects(h.client.syncNow(), {
@@ -660,7 +654,7 @@ test("stopping an unfinished snapshot preserves the replica and permits a fresh 
       yield { modelName: "Task", data: { id: "partial", title: "Incomplete" } };
       entered.resolve();
       await release.promise;
-      return { lastSyncId: "42", raw: { generation: "generation-b" } };
+      return { lastSyncId: "42", generation: "generation-b" };
     } finally {
       returned = true;
     }
@@ -685,7 +679,7 @@ test("stopping an unfinished snapshot preserves the replica and permits a fresh 
 
   h.options.transport.bootstrap = async function* () {
     yield { modelName: "Task", data: { id: "fresh", title: "Restarted" } };
-    return { lastSyncId: "43", raw: { generation: "generation-b" } };
+    return { lastSyncId: "43", generation: "generation-b" };
   };
   await h.client.start();
   await h.client.syncNow();
@@ -740,14 +734,68 @@ test("a delayed old subscription cannot publish after replacing the replica gene
   assert.equal(await h.storage.get("Task", "old"), null);
 });
 
-test("unsupported model hydration fails instead of silently changing semantics", () => {
+for (const modelName of ["Unknown", "toString", "constructor", "__proto__"]) {
+  test(`an unregistered ${modelName} model cannot enqueue a partial batch or advance the replica`, async (t) => {
+    const h = fixture();
+    t.after(() => h.client.stop());
+    await h.client.start();
+    await assert.rejects(
+      h.client.mutateAtomic([
+        insert("valid"),
+        { ...insert("invalid"), modelName },
+      ]),
+      { message: `Unknown sync model: ${modelName}` },
+    );
+    assert.deepEqual(await h.storage.getOutbox(), []);
+    assert.equal(h.client.getCached("Task", "valid"), null);
+
+    h.packet({
+      lastSyncId: "1",
+      hasMore: false,
+      actions: [
+        {
+          id: "1",
+          modelName,
+          modelId: "invalid",
+          action: "I",
+          data: { id: "invalid" },
+        },
+      ],
+    });
+    await assert.rejects(h.client.syncNow(), {
+      message: `Unknown sync model: ${modelName}`,
+    });
+    assert.equal(h.client.lastSyncId, "0");
+    assert.equal((await h.storage.getMeta()).lastSyncId, "0");
+    assert.equal(await h.storage.get(modelName, "invalid"), null);
+  });
+}
+
+test("the registered model set is isolated from caller edits before restore and during queued work", async (t) => {
   const h = fixture();
-  assert.throws(
-    () =>
-      createSyncClient({
-        ...h.options,
-        schema: { models: { Task: { loadStrategy: "lazy" } } },
-      }),
-    /instant-loaded/,
+  t.after(() => h.client.stop());
+  const models = h.options.models;
+  models.splice(0, 1, "Unexpected");
+  h.options.models = ["Replacement"];
+  const restored: string[] = [];
+  const getAll = h.storage.getAll;
+  h.storage.getAll = async <T>(model: string): Promise<T[]> => {
+    restored.push(model);
+    return getAll<T>(model);
+  };
+  await h.storage.put("Task", { id: "canonical", title: "Restored" });
+  await h.client.start();
+  assert.deepEqual(restored, ["Task"]);
+  assert.equal(h.client.getCached("Task", "canonical")?.title, "Restored");
+
+  const rejected = assert.rejects(
+    h.client.mutateAtomic([{ ...insert("invalid"), modelName: "Injected" }]),
+    { message: "Unknown sync model: Injected" },
   );
+  models.push("Injected");
+  h.options.models.push("Injected");
+  await rejected;
+  const queued = await h.client.mutateAtomic([insert("valid")]);
+  assert.deepEqual(await h.storage.getOutbox(), queued);
+  assert.equal(h.client.getCached("Task", "valid")?.title, "valid");
 });
