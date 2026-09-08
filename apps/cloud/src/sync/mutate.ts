@@ -1,0 +1,307 @@
+import {
+  CanonicalEntityChangeSchema,
+  SYNC_ENTITY_COLUMNS,
+  SYNC_PRIMARY_KEYS,
+  SyncEntityRefSchema,
+  syncModelName,
+  keyFromModelId,
+  modelIdFromKey,
+  toSyncModelRow,
+  type SyncEntityRef,
+} from "@liaoran/shared";
+import {
+  applyMutationBatch,
+  type MutateInput,
+  type MutateResult,
+  type TransactionInput,
+} from "@liaoran/sync/server";
+import { z } from "zod";
+import type { PostgresStore } from "../db/postgres";
+import { EntityMutationRejectedError } from "./errors";
+import { createSyncModels, TenantSyncStorage } from "./engine-adapter";
+import {
+  assertCanonicalSize,
+  EntityStateTooLargeError,
+  first,
+  getEntitySyncHead,
+  readCanonicalRow,
+  readOrCreateSyncGeneration,
+} from "./state";
+
+const scalar = z.union([z.string(), z.number().finite(), z.null()]);
+export const SyncMutationRequestSchema = z
+  .object({
+    batchId: z.string().min(1).max(200),
+    transactions: z
+      .array(
+        z
+          .object({
+            clientId: z.string().min(1).max(200),
+            clientTxId: z.string().min(1).max(200),
+            modelName: z.string(),
+            modelId: z.string().min(1).max(2048),
+            action: z.enum(["INSERT", "UPDATE", "DELETE"]),
+            payload: z.record(z.string(), scalar),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(10_000),
+  })
+  .strict();
+export type SyncMutationResult = MutateResult & { generation: string };
+
+function acceptedResult(
+  operationIds: readonly string[],
+  generation: string,
+  head: number,
+): SyncMutationResult {
+  if (!Number.isSafeInteger(head) || head < 0)
+    throw new Error("Invalid receipt acknowledgement position");
+  const syncId = String(head);
+  return {
+    success: true,
+    generation,
+    lastSyncId: syncId,
+    results: operationIds.map((clientTxId) => ({
+      clientTxId,
+      success: true,
+      syncId,
+    })),
+  };
+}
+
+function invalid(
+  message: string,
+  code = "invalid_mutation",
+  status: 400 | 409 | 422 = 422,
+): never {
+  throw new EntityMutationRejectedError(message, status, code);
+}
+
+async function hashRequest(request: MutateInput) {
+  const input = JSON.stringify(
+    request.transactions.map((tx) => ({
+      ...tx,
+      payload: Object.fromEntries(
+        Object.entries(tx.payload).sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    })),
+  );
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(input),
+  );
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Business validation runs inside the canonical write and log transaction. */
+async function prepareTransaction(
+  storage: PostgresStore,
+  tx: TransactionInput,
+) {
+  let ref: SyncEntityRef;
+  try {
+    const entity = syncModelName(tx.modelName);
+    ref = SyncEntityRefSchema.parse({
+      entity,
+      key: keyFromModelId(entity, tx.modelId),
+    });
+    if (modelIdFromKey(entity, ref.key) !== tx.modelId)
+      invalid("Noncanonical model ID");
+  } catch {
+    return invalid(
+      "Invalid model or primary key",
+      "invalid_mutation_key",
+      400,
+    );
+  }
+  const keys: readonly string[] = SYNC_PRIMARY_KEYS[ref.entity];
+  const allowed = new Set(
+    SYNC_ENTITY_COLUMNS[ref.entity].map(({ property }) => property),
+  );
+  const payload = { ...tx.payload };
+  if (ref.entity === "labels" || ref.entity === "task_labels") {
+    if (payload.id !== undefined && payload.id !== tx.modelId)
+      invalid("Synthetic ID cannot change");
+    delete payload.id;
+  }
+  for (const [field, value] of Object.entries(payload)) {
+    if (!allowed.has(field))
+      invalid("Unknown mutation field", "invalid_mutation_field");
+    if (
+      keys.includes(field) &&
+      (tx.action === "UPDATE" || value !== ref.key[keys.indexOf(field)])
+    )
+      invalid("Primary key cannot change", "invalid_mutation_field");
+  }
+  if (
+    [...ref.key, ...Object.values(payload)].some(
+      (value) => typeof value === "string" && value.includes("\0"),
+    )
+  )
+    invalid("PostgreSQL text cannot contain NUL", "invalid_mutation_text");
+  const previous = await readCanonicalRow(storage.sql, ref.entity, ref.key);
+  if (tx.action === "DELETE") {
+    if (!previous)
+      return { skipSyncId: BigInt(await getEntitySyncHead(storage.sql)) };
+    tx.payload = Object.fromEntries(
+      keys.map((key, index) => [key, ref.key[index]!]),
+    );
+    return;
+  }
+  if (tx.action === "UPDATE" && !previous)
+    invalid("Entity no longer exists", "entity_missing", 409);
+  const row = { ...(tx.action === "UPDATE" ? previous : {}), ...payload };
+  keys.forEach((key, index) => {
+    row[key] = ref.key[index]!;
+  });
+  const parsed = CanonicalEntityChangeSchema.safeParse({
+    op: "put",
+    entity: ref.entity,
+    row,
+  });
+  if (!parsed.success || parsed.data.op !== "put")
+    invalid("Invalid canonical entity", "invalid_mutation_row");
+  assertCanonicalSize(toSyncModelRow(ref.entity, parsed.data.row));
+  if (tx.action === "INSERT" && previous) {
+    // Concurrent offline task creates may ensure the same label/relation.
+    // Existing authoritative values, including deleted labels, are not replaced.
+    if (ref.entity === "labels" || ref.entity === "task_labels")
+      return { skipSyncId: BigInt(await getEntitySyncHead(storage.sql)) };
+    invalid("Entity already exists", "entity_exists", 409);
+  }
+  if (
+    tx.action === "UPDATE" &&
+    Object.entries(payload).every(
+      ([field, value]) => previous?.[field] === value,
+    )
+  )
+    return { skipSyncId: BigInt(await getEntitySyncHead(storage.sql)) };
+  tx.payload = tx.action === "INSERT" ? parsed.data.row : payload;
+}
+
+/** One stable atomic group, one PG transaction, one durable acknowledgement. */
+export async function executeEntityMutation(params: {
+  storage: PostgresStore;
+  request: MutateInput;
+}) {
+  const parsed = SyncMutationRequestSchema.safeParse(params.request);
+  if (!parsed.success)
+    invalid("Invalid mutation request", "invalid_mutation", 400);
+  const request = parsed.data;
+  const clientId = request.transactions[0]!.clientId;
+  const txIds = request.transactions.map((tx) => tx.clientTxId);
+  if (
+    request.transactions.some((tx) => tx.clientId !== clientId) ||
+    new Set(txIds).size !== txIds.length
+  )
+    invalid(
+      "Atomic groups require one client and unique transaction IDs",
+      "invalid_mutation_identity",
+      400,
+    );
+  if ([clientId, request.batchId, ...txIds].some((id) => id.includes("\0")))
+    invalid("Invalid mutation identity", "invalid_mutation_identity", 400);
+  const payloadHash = await hashRequest(request);
+  try {
+    return await params.storage.transaction(async () => {
+      const { storage } = params;
+      const generation = await readOrCreateSyncGeneration(storage.sql);
+      const receipt = await first<{
+        request_hash: string;
+        generation: string;
+        operation_ids: string[];
+        ack_position: number;
+      }>(
+        storage.sql,
+        "SELECT request_hash, generation, operation_ids, ack_position FROM sync_batch_receipts WHERE client_id = $1 AND batch_id = $2",
+        clientId,
+        request.batchId,
+      );
+      if (receipt) {
+        if (
+          receipt.request_hash !== payloadHash ||
+          receipt.generation !== generation
+        )
+          invalid(
+            "Mutation identity already used for a different request",
+            "mutation_identity_conflict",
+            409,
+          );
+        return {
+          result: acceptedResult(
+            receipt.operation_ids,
+            receipt.generation,
+            receipt.ack_position,
+          ),
+          head: receipt.ack_position,
+          published: 0,
+          changed: [] as SyncEntityRef[],
+        };
+      }
+      const collision = await first(
+        storage.sql,
+        "SELECT batch_id FROM sync_batch_receipts WHERE client_id = $1 AND operation_ids && $2::text[] LIMIT 1",
+        clientId,
+        txIds,
+      );
+      if (collision)
+        invalid(
+          "Transaction identity already used by another atomic group",
+          "mutation_identity_conflict",
+          409,
+        );
+      const { changes } = await applyMutationBatch(
+        new TenantSyncStorage(storage),
+        createSyncModels(storage),
+        request,
+        {
+          beforeTransaction: (tx) => prepareTransaction(storage, tx),
+        },
+      );
+      const changed = changes.map((change) => {
+        const entity = syncModelName(change.modelName);
+        return SyncEntityRefSchema.parse({
+          entity,
+          key: keyFromModelId(entity, change.modelId),
+        });
+      });
+      const head = await getEntitySyncHead(storage.sql);
+      const result = acceptedResult(txIds, generation, head);
+      await storage.sql.exec(
+        `INSERT INTO sync_batch_receipts (client_id, batch_id, operation_ids, request_hash, generation, ack_position)
+        VALUES ($1, $2, $3, $4, $5, $6)`,
+        clientId,
+        request.batchId,
+        txIds,
+        payloadHash,
+        generation,
+        head,
+      );
+      return { result, head, published: changed.length, changed };
+    });
+  } catch (error) {
+    if (error instanceof EntityStateTooLargeError)
+      invalid(error.message, "entity_too_large");
+    let cause: unknown = error;
+    for (
+      let depth = 0;
+      depth < 8 && cause && typeof cause === "object";
+      depth++
+    ) {
+      if (
+        "code" in cause &&
+        ["22P02", "22003", "22021"].includes(String(cause.code))
+      )
+        invalid(
+          "Mutation value cannot be represented by its database column",
+          "invalid_mutation_value",
+        );
+      cause = "cause" in cause ? cause.cause : null;
+    }
+    throw error;
+  }
+}

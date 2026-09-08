@@ -5,14 +5,14 @@ import type { RouteEnv } from "../lib/with-auth";
 import { SYNC_USER_ID_HEADER } from "../user-data";
 
 export const syncRouter = new Hono<{ Bindings: RouteEnv }>();
-const SYNC_PUSH_BODY_BYTES = 1_000_000;
+const SYNC_MUTATION_BODY_BYTES = 1_000_000;
 
-class SyncPushTooLargeError extends Error {}
+class SyncMutationTooLargeError extends Error {}
 
-async function readPushBody(request: Request): Promise<Uint8Array> {
+async function readMutationBody(request: Request): Promise<Uint8Array> {
   const declared = request.headers.get("content-length");
-  if (declared !== null && Number(declared) > SYNC_PUSH_BODY_BYTES) {
-    throw new SyncPushTooLargeError();
+  if (declared !== null && Number(declared) > SYNC_MUTATION_BODY_BYTES) {
+    throw new SyncMutationTooLargeError();
   }
   if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
@@ -22,9 +22,9 @@ async function readPushBody(request: Request): Promise<Uint8Array> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > SYNC_PUSH_BODY_BYTES) {
+    if (total > SYNC_MUTATION_BODY_BYTES) {
       await reader.cancel();
-      throw new SyncPushTooLargeError();
+      throw new SyncMutationTooLargeError();
     }
     chunks.push(value);
   }
@@ -51,9 +51,9 @@ async function proxyToUserData(
   try {
     return stub.fetch(await build(user.id));
   } catch (error) {
-    if (error instanceof SyncPushTooLargeError) {
+    if (error instanceof SyncMutationTooLargeError) {
       return c.json(
-        { error: "sync push body exceeds the encoded size limit" },
+        { error: "sync mutation body exceeds the encoded size limit" },
         413,
       );
     }
@@ -67,27 +67,45 @@ function forwardParam(c: Context, target: URL, name: string): URL {
   return target;
 }
 
-syncRouter.post("/push", (c) =>
+syncRouter.post("/mutate", (c) =>
   proxyToUserData(c, async (userId) => {
-    return new Request("http://user-data/sync/push", {
-      method: "POST",
-      headers: {
-        "content-type": c.req.header("content-type") ?? "application/json",
-        [SYNC_USER_ID_HEADER]: userId,
+    return new Request(
+      forwardParam(c, new URL("http://user-data/sync/mutate"), "schemaHash"),
+      {
+        method: "POST",
+        headers: {
+          "content-type": c.req.header("content-type") ?? "application/json",
+          [SYNC_USER_ID_HEADER]: userId,
+        },
+        body: await readMutationBody(c.req.raw),
       },
-      body: await readPushBody(c.req.raw),
+    );
+  }),
+);
+
+syncRouter.get("/deltas", (c) =>
+  proxyToUserData(c, (userId) => {
+    const target = forwardParam(
+      c,
+      new URL("http://user-data/sync/deltas"),
+      "after",
+    );
+    forwardParam(c, target, "schemaHash");
+    forwardParam(c, target, "generation");
+    return new Request(target, {
+      method: "GET",
+      headers: { [SYNC_USER_ID_HEADER]: userId },
     });
   }),
 );
 
-syncRouter.get("/pull", (c) =>
+syncRouter.get("/bootstrap", (c) =>
   proxyToUserData(c, (userId) => {
     const target = forwardParam(
       c,
-      new URL("http://user-data/sync/pull"),
-      "since",
+      new URL("http://user-data/sync/bootstrap"),
+      "schemaHash",
     );
-    forwardParam(c, target, "schemaVersion");
     return new Request(target, {
       method: "GET",
       headers: { [SYNC_USER_ID_HEADER]: userId },

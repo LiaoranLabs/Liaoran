@@ -30,17 +30,20 @@ function createEnv() {
 }
 
 describe("syncRouter", () => {
-  it("proxies authenticated push to the user's UserData", async () => {
+  it("proxies authenticated mutations to the user's UserData", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env, namespace } = createEnv();
 
     const res = await app.request(
-      "/api/sync/push",
+      "/api/sync/mutate?schemaHash=10",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ schemaVersion: "6", changes: [] }),
+        body: JSON.stringify({
+          batchId: "atomic-group",
+          transactions: [],
+        }),
       },
       env,
     );
@@ -48,16 +51,17 @@ describe("syncRouter", () => {
     expect(res.status).toBe(200);
     expect(namespace.idFromName).toHaveBeenCalledWith("user-sync-route");
     expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
-    expect(new URL(calls[0]?.url ?? "").pathname).toBe("/sync/push");
+    expect(new URL(calls[0]?.url ?? "").pathname).toBe("/sync/mutate");
+    expect(new URL(calls[0]!.url).searchParams.get("schemaHash")).toBe("10");
   });
 
-  it("rejects an oversized push before forwarding it to UserData", async () => {
+  it("rejects an oversized mutation before forwarding it to UserData", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
 
     const res = await app.request(
-      "/api/sync/push",
+      "/api/sync/mutate",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -70,38 +74,44 @@ describe("syncRouter", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("proxies pull with since to the user's UserData", async () => {
+  it("proxies deltas with after and generation to the user's UserData", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
 
     const res = await app.request(
-      "/api/sync/pull?since=7&schemaVersion=6",
+      "/api/sync/deltas?after=7&schemaHash=10&generation=abc",
       {},
       env,
     );
 
     expect(res.status).toBe(200);
     const url = new URL(calls[0]?.url ?? "");
-    expect(url.pathname).toBe("/sync/pull");
-    expect(url.searchParams.get("since")).toBe("7");
-    expect(url.searchParams.get("schemaVersion")).toBe("6");
+    expect(url.pathname).toBe("/sync/deltas");
+    expect(url.searchParams.get("after")).toBe("7");
+    expect(url.searchParams.get("schemaHash")).toBe("10");
+    expect(url.searchParams.get("generation")).toBe("abc");
     expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
   });
 
-  it("does not expose the removed typed bootstrap route", async () => {
+  it("proxies bootstrap without exposing a client-selected tenant", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
 
     const res = await app.request(
-      "/api/sync/bootstrap?schemaVersion=6",
+      "/api/sync/bootstrap?schemaHash=10&userId=other-user",
       {},
       env,
     );
 
-    expect(res.status).toBe(404);
-    expect(calls).toHaveLength(0);
+    expect(res.status).toBe(200);
+    const url = new URL(calls[0]!.url);
+    expect(url.pathname).toBe("/sync/bootstrap");
+    expect(url.searchParams.get("schemaHash")).toBe("10");
+    expect(url.searchParams.has("cursor")).toBe(false);
+    expect(url.searchParams.has("userId")).toBe(false);
+    expect(calls[0]!.headers.get("x-liaoran-user-id")).toBe("user-sync-route");
   });
 
   it("does not expose the removed SQL bootstrap dump route", async () => {

@@ -12,6 +12,7 @@ export * from "./local-db/sync-runtime";
 export * from "./local-db/types";
 export * from "./sync/entity-sql";
 export * from "./sync/oplog";
+export * from "./sync/engine/protocol";
 export * from "./ws-types";
 export * from "./constants";
 export * from "./task-review";

@@ -1,6 +1,6 @@
 import {
-  LOCAL_DB_SCHEMA_VERSION,
   REMINDER_DELIVERY_GRACE_MS,
+  SYNC_PROTOCOL_VERSION,
   type TaskSyncRow,
 } from "@liaoran/shared";
 import { env } from "cloudflare:test";
@@ -349,30 +349,36 @@ describe("UserData task reminders", () => {
     expect(notifications[0]?.taskId).toBe(task.id);
   });
 
-  it("schedules the reminder from a client sync push", async () => {
+  it("schedules the reminder from a client sync mutation", async () => {
     const { stub, userId } = await createUser();
     const taskId = crypto.randomUUID();
     const activityFloor = Date.now();
-    const response = await stub.fetch("https://user-data.test/sync/push", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-liaoran-user-id": userId,
+    const response = await stub.fetch(
+      `https://user-data.test/sync/mutate?schemaHash=${SYNC_PROTOCOL_VERSION}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-liaoran-user-id": userId,
+        },
+        body: JSON.stringify({
+          batchId: crypto.randomUUID(),
+          transactions: [
+            {
+              clientId: crypto.randomUUID(),
+              clientTxId: crypto.randomUUID(),
+              action: "INSERT",
+              modelName: "tasks",
+              modelId: taskId,
+              payload: taskSyncRow(taskId, {
+                title: "Book flights",
+                dueDate: "2035-06-02T09:00:00.000Z",
+              }),
+            },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        schemaVersion: LOCAL_DB_SCHEMA_VERSION,
-        changes: [
-          {
-            op: "put",
-            entity: "tasks",
-            row: taskSyncRow(taskId, {
-              title: "Book flights",
-              dueDate: "2035-06-02T09:00:00.000Z",
-            }),
-          },
-        ],
-      }),
-    });
+    );
     expect(response.status).toBe(200);
     const [[activityAt]] = (
       await queryTenant(
@@ -428,7 +434,7 @@ describe("UserData task reminders", () => {
     });
 
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
-      reminders: result.reminders,
+      reminders: (result as { reminders: unknown }).reminders,
       cappedDispatches: [],
       alarm: "2035-06-02T09:00:00.000Z",
     });

@@ -1,10 +1,8 @@
-import {
-  EntityPullResponseSchema,
-  LOCAL_DB_SCHEMA_VERSION,
-} from "@liaoran/shared";
+import { SYNC_PROTOCOL_VERSION } from "@liaoran/shared";
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { ensureSyncMetadata } from "../src/sync/metadata";
+import { readOrCreateSyncGeneration } from "../src/sync/user-data";
 import { queryTenant, tenantStore } from "./postgres-helpers";
 
 function firstColumn(rows: unknown[][]): unknown[] {
@@ -12,15 +10,19 @@ function firstColumn(rows: unknown[][]): unknown[] {
 }
 
 describe("tenant sync metadata", () => {
-  it("initializes tenant metadata and an empty canonical sync store", async () => {
+  it("initializes tenant metadata and an empty native sync action store", async () => {
     const userId = crypto.randomUUID();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
 
     await stub.touchUserActivity(userId);
 
     expect(
-      (await queryTenant(userId, "SELECT to_regclass('public._migrations')"))
-        .rows,
+      (
+        await queryTenant(
+          userId,
+          "SELECT to_regclass('public._migrations')",
+        )
+      ).rows,
     ).toEqual([[null]]);
 
     const tables = firstColumn(
@@ -34,8 +36,9 @@ describe("tenant sync metadata", () => {
     expect(tables).toEqual(
       expect.arrayContaining([
         "sandboxes",
-        "sync_meta",
-        "sync_ops",
+        "sync_tenant_state",
+        "sync_entity_changes",
+        "sync_batch_receipts",
         "tasks",
         "workspace_file_shares",
       ]),
@@ -118,65 +121,70 @@ describe("tenant sync metadata", () => {
       (
         await queryTenant(
           userId,
-          "SELECT value FROM sync_meta WHERE key = 'schema_version'",
+          "SELECT protocol_version FROM sync_tenant_state",
         )
       ).rows,
-    ).toEqual([[LOCAL_DB_SCHEMA_VERSION]]);
+    ).toEqual([[Number(SYNC_PROTOCOL_VERSION)]]);
     expect(
       (
         await queryTenant(
           userId,
-          "SELECT value FROM sync_meta WHERE key = 'sync_generation'",
+          "SELECT generation FROM sync_tenant_state",
         )
       ).rows[0]?.[0],
     ).toMatch(/^[0-9a-f]{32}$/);
     expect(
-      (await queryTenant(userId, "SELECT COUNT(*) FROM sync_ops")).rows,
+      (
+        await queryTenant(
+          userId,
+          "SELECT COUNT(*) FROM sync_entity_changes",
+        )
+      ).rows,
     ).toEqual([[0]]);
 
-    const pull = EntityPullResponseSchema.parse(
-      await (
-        await stub.fetch(
-          new Request(
-            `http://user-data/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
-            {
-              headers: {
-                "content-type": "application/json",
-                "x-liaoran-user-id": userId,
-              },
+    const pull = await (
+      await stub.fetch(
+        new Request(
+          `http://user-data/sync/deltas?schemaHash=${SYNC_PROTOCOL_VERSION}&after=0&generation=${await readOrCreateSyncGeneration(tenantStore(userId).sql)}`,
+          {
+            headers: {
+              "content-type": "application/json",
+              "x-liaoran-user-id": userId,
             },
-          ),
-        )
-      ).json(),
-    );
+          },
+        ),
+      )
+    ).json();
     expect(pull).toMatchObject({
-      mode: "diff",
-      head: 0,
-      nextSince: 0,
-      changes: [],
+      lastSyncId: "0",
+      hasMore: false,
+      actions: [],
     });
     expect(
       (
         await queryTenant(
           userId,
-          "SELECT value FROM sync_meta WHERE key = 'entity_baseline_state'",
+          "SELECT head_position, retained_after, last_pruned_at FROM sync_tenant_state",
         )
       ).rows,
-    ).toEqual([[JSON.stringify({ status: "complete" })]]);
+    ).toEqual([[0, 0, expect.any(String)]]);
   });
 
   it("initializes metadata idempotently without recreating a tenant's generation", async () => {
     const userId = crypto.randomUUID();
-    const stub = env.UserData.get(env.UserData.idFromName(userId));
     const store = tenantStore(userId);
     await ensureSyncMetadata(store);
-    const before = await store.sql.raw(
-      "SELECT key, value FROM sync_meta ORDER BY key",
+    await store.sql.exec(
+      `UPDATE sync_tenant_state SET agent_cursors = $1::jsonb`,
+      JSON.stringify({
+        agent: { committed: { generation: "existing", seq: 0 } },
+      }),
     );
+    const before = await store.sql.raw("SELECT * FROM sync_tenant_state");
     await ensureSyncMetadata(store);
-    expect(
-      await store.sql.raw("SELECT key, value FROM sync_meta ORDER BY key"),
-    ).toEqual(before);
+    expect(await store.sql.raw("SELECT * FROM sync_tenant_state")).toEqual(
+      before,
+    );
   });
 
   it("enforces one share per owner/path within each tenant", async () => {

@@ -1,11 +1,16 @@
 import { ApiError, extractErrorMessage } from "./errors.ts";
 import type { HttpClient, HttpClientConfig } from "./types.ts";
+import { getAbortReason, throwIfAborted } from "../util/abort.ts";
 
 export function createHttpClient(config: HttpClientConfig): HttpClient {
   const fetchImpl = config.fetchImpl ?? fetch;
 
-  async function fetchJson(path: string, init: RequestInit): Promise<Response> {
+  async function fetchResponse(
+    path: string,
+    init: RequestInit,
+  ): Promise<Response> {
     const fetchOnce = async (): Promise<Response> => {
+      throwIfAborted(init.signal);
       const initial: RequestInit = {
         ...init,
         headers: { "Content-Type": "application/json", ...init.headers },
@@ -13,13 +18,19 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
       const finalInit = config.requestInterceptor
         ? await config.requestInterceptor(initial)
         : initial;
+      throwIfAborted(init.signal);
       return fetchImpl(`${config.baseUrl}${path}`, finalInit);
     };
 
     let res = await fetchOnce();
+    if (init.signal?.aborted) {
+      await res.body?.cancel(getAbortReason(init.signal));
+      throwIfAborted(init.signal);
+    }
     if (res.status === 401 && config.on401) {
-      const shouldRetry = await config.on401();
+      const shouldRetry = await config.on401(init.signal ?? undefined);
       if (shouldRetry === true) {
+        await res.body?.cancel();
         res = await fetchOnce();
       }
     }
@@ -36,34 +47,41 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
   }
 
   async function send<T>(path: string, init: RequestInit): Promise<T> {
-    const res = await fetchJson(path, init);
+    const res = await fetchResponse(path, init);
     return res.json() as Promise<T>;
   }
 
   return {
-    get: <T>(path: string) => send<T>(path, { method: "GET" }),
-    getText: async (path: string) => {
-      const res = await fetchJson(path, { method: "GET" });
+    get: <T>(path: string, signal?: AbortSignal) =>
+      send<T>(path, { method: "GET", signal }),
+    getText: async (path: string, signal?: AbortSignal) => {
+      const res = await fetchResponse(path, { method: "GET", signal });
       return res.text();
     },
-    post: <T>(path: string, data?: unknown) =>
+    getStream: (path: string, signal?: AbortSignal) =>
+      fetchResponse(path, { method: "GET", signal }),
+    post: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
       send<T>(path, {
         method: "POST",
+        signal,
         body: data == null ? undefined : JSON.stringify(data),
       }),
-    patch: <T>(path: string, data?: unknown) =>
+    patch: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
       send<T>(path, {
         method: "PATCH",
+        signal,
         body: data == null ? undefined : JSON.stringify(data),
       }),
-    put: <T>(path: string, data?: unknown) =>
+    put: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
       send<T>(path, {
         method: "PUT",
+        signal,
         body: data == null ? undefined : JSON.stringify(data),
       }),
-    delete: <T>(path: string, data?: unknown) =>
+    delete: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
       send<T>(path, {
         method: "DELETE",
+        signal,
         body: data == null ? undefined : JSON.stringify(data),
       }),
   };

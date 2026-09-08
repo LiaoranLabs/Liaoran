@@ -275,24 +275,49 @@ CREATE TABLE "sections" (
 );
 --> statement-breakpoint
 ALTER TABLE "sections" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE TABLE "sync_meta" (
+CREATE TABLE "sync_batch_receipts" (
 	"tenant_key" text DEFAULT current_setting('app.tenant_key') NOT NULL,
-	"key" text NOT NULL,
-	"value" text NOT NULL,
-	CONSTRAINT "sync_meta_tenant_key_key_pk" PRIMARY KEY("tenant_key","key")
+	"client_id" text NOT NULL,
+	"batch_id" text NOT NULL,
+	"operation_ids" text[] NOT NULL,
+	"request_hash" text NOT NULL,
+	"generation" text NOT NULL,
+	"ack_position" bigint NOT NULL,
+	"accepted_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "sync_batch_receipts_tenant_key_client_id_batch_id_pk" PRIMARY KEY("tenant_key","client_id","batch_id"),
+	CONSTRAINT "sync_batch_receipts_position_check" CHECK ("sync_batch_receipts"."ack_position" >= 0),
+	CONSTRAINT "sync_batch_receipts_operations_check" CHECK (cardinality("sync_batch_receipts"."operation_ids") > 0)
 );
 --> statement-breakpoint
-ALTER TABLE "sync_meta" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE TABLE "sync_ops" (
+ALTER TABLE "sync_batch_receipts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "sync_entity_changes" (
 	"tenant_key" text DEFAULT current_setting('app.tenant_key') NOT NULL,
-	"seq" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "sync_ops_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
+	"position" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "sync_entity_changes_position_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"entity" text NOT NULL,
-	"sync_key" text NOT NULL,
-	"payload_json" text NOT NULL,
-	"recorded_at" text NOT NULL
+	"record_id" text NOT NULL,
+	"change_kind" text NOT NULL,
+	"document" jsonb NOT NULL,
+	"source_client_id" text,
+	"mutation_id" text,
+	"recorded_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "sync_entity_changes_kind_check" CHECK ("sync_entity_changes"."change_kind" IN ('insert', 'update', 'delete')),
+	CONSTRAINT "sync_entity_changes_origin_check" CHECK (("sync_entity_changes"."source_client_id" IS NULL) = ("sync_entity_changes"."mutation_id" IS NULL))
 );
 --> statement-breakpoint
-ALTER TABLE "sync_ops" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "sync_entity_changes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "sync_tenant_state" (
+	"tenant_key" text PRIMARY KEY DEFAULT current_setting('app.tenant_key') NOT NULL,
+	"protocol_version" integer NOT NULL,
+	"generation" text NOT NULL,
+	"head_position" bigint DEFAULT 0 NOT NULL,
+	"retained_after" bigint DEFAULT 0 NOT NULL,
+	"last_pruned_at" timestamp with time zone,
+	"agent_cursors" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	CONSTRAINT "sync_tenant_state_positions_check" CHECK ("sync_tenant_state"."head_position" >= "sync_tenant_state"."retained_after" AND "sync_tenant_state"."retained_after" >= 0),
+	CONSTRAINT "sync_tenant_state_agent_cursors_check" CHECK (jsonb_typeof("sync_tenant_state"."agent_cursors") = 'object')
+);
+--> statement-breakpoint
+ALTER TABLE "sync_tenant_state" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "task_labels" (
 	"tenant_key" text DEFAULT current_setting('app.tenant_key') NOT NULL,
 	"task_id" text NOT NULL,
@@ -405,8 +430,10 @@ CREATE INDEX "notifications_inbox_idx" ON "notifications" USING btree ("tenant_k
 CREATE INDEX "notifications_entity_idx" ON "notifications" USING btree ("tenant_key","kind","entity_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "notifications_task_reminder_entity_unique_idx" ON "notifications" USING btree ("tenant_key","entity_id") WHERE "notifications"."kind" = 'task_reminder' AND "notifications"."entity_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "project_agents_project_agent_idx" ON "project_agents" USING btree ("tenant_key","project_id","agent_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "sync_ops_tenant_key_idx" ON "sync_ops" USING btree ("tenant_key","sync_key");--> statement-breakpoint
-CREATE INDEX "sync_ops_tenant_seq_idx" ON "sync_ops" USING btree ("tenant_key","seq");--> statement-breakpoint
+CREATE INDEX "sync_batch_receipts_operations_idx" ON "sync_batch_receipts" USING gin ("operation_ids");--> statement-breakpoint
+CREATE INDEX "sync_entity_changes_record_idx" ON "sync_entity_changes" USING btree ("tenant_key","entity","record_id","position");--> statement-breakpoint
+CREATE INDEX "sync_entity_changes_position_idx" ON "sync_entity_changes" USING btree ("tenant_key","position");--> statement-breakpoint
+CREATE UNIQUE INDEX "sync_entity_changes_origin_unique" ON "sync_entity_changes" USING btree ("tenant_key","source_client_id","mutation_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "usage_periods_period_idx" ON "usage_periods" USING btree ("tenant_key","period_start","period_end");--> statement-breakpoint
 CREATE UNIQUE INDEX "workspace_file_shares_owner_path_idx" ON "workspace_file_shares" USING btree ("tenant_key","owner_user_id","path");--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "agent_tasks" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
@@ -419,12 +446,14 @@ CREATE POLICY "tenant_isolation" ON "project_workspaces" AS PERMISSIVE FOR ALL T
 CREATE POLICY "tenant_isolation" ON "projects" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "sandboxes" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "sections" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
-CREATE POLICY "tenant_isolation" ON "sync_meta" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
-CREATE POLICY "tenant_isolation" ON "sync_ops" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "sync_batch_receipts" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "sync_entity_changes" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "sync_tenant_state" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "task_labels" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "task_members" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "tasks" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "usage_periods" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
+CREATE POLICY "backoffice_usage_read" ON "usage_periods" AS PERMISSIVE FOR SELECT TO "liaoran_app" USING ((select current_setting('app.backoffice_usage_read', true)) = 'on');--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "user_preferences" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "workspace_file_shares" AS PERMISSIVE FOR ALL TO "liaoran_app" USING (tenant_key = (select current_setting('app.tenant_key', true))) WITH CHECK (tenant_key = (select current_setting('app.tenant_key', true)));
 --> statement-breakpoint
@@ -438,13 +467,13 @@ ALTER TABLE "project_workspaces" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "projects" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "sandboxes" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "sections" FORCE ROW LEVEL SECURITY;
-ALTER TABLE "sync_meta" FORCE ROW LEVEL SECURITY;
-ALTER TABLE "sync_ops" FORCE ROW LEVEL SECURITY;
+ALTER TABLE "sync_batch_receipts" FORCE ROW LEVEL SECURITY;
+ALTER TABLE "sync_entity_changes" FORCE ROW LEVEL SECURITY;
+ALTER TABLE "sync_tenant_state" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "task_labels" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "task_members" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "tasks" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "usage_periods" FORCE ROW LEVEL SECURITY;
-CREATE POLICY "backoffice_usage_read" ON "usage_periods" FOR SELECT TO liaoran_app USING ((select current_setting('app.backoffice_usage_read', true)) = 'on');
 ALTER TABLE "user_preferences" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "workspace_file_shares" FORCE ROW LEVEL SECURITY;
 GRANT USAGE ON SCHEMA public TO liaoran_app;
@@ -466,12 +495,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON "project_workspaces" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "projects" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "sandboxes" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "sections" TO liaoran_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "sync_meta" TO liaoran_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "sync_ops" TO liaoran_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "sync_batch_receipts" TO liaoran_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "sync_entity_changes" TO liaoran_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "sync_tenant_state" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "task_labels" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "task_members" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "tasks" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "usage_periods" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "user_preferences" TO liaoran_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "workspace_file_shares" TO liaoran_app;
-GRANT USAGE ON SEQUENCE sync_ops_seq_seq TO liaoran_app;
+GRANT USAGE ON SEQUENCE sync_entity_changes_position_seq TO liaoran_app;

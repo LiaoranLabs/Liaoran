@@ -14,9 +14,9 @@ export const api = createHttpClient({
     },
     credentials: "include",
   }),
-  on401: async () => {
+  on401: async (signal) => {
     if (!readCachedSession()) return false;
-    const response = await requestAccessToken();
+    const response = await requestAccessToken(signal);
     return response.ok;
   },
 });

@@ -1,3 +1,9 @@
+import {
+  abortWithReason,
+  getAbortReason,
+  throwIfAborted,
+} from "@liaoran/shared/util/abort";
+
 export class ApiRequestsPausedError extends Error {
   constructor() {
     super("API requests are paused during an authentication transition");
@@ -92,12 +98,196 @@ export function runApiRequest<T>(
   return trackRequest(request);
 }
 
+/** Link caller cancellation to the account gate for the full JSON request. */
+export function runApiRequestWithSignal<T>(
+  request: (signal: AbortSignal) => Promise<T>,
+  externalSignal?: AbortSignal,
+  run: typeof runApiRequest = runApiRequest,
+): Promise<T> {
+  return run(async (gateSignal) => {
+    const controller = new AbortController();
+    const abortFromGate = () =>
+      abortWithReason(controller, getAbortReason(gateSignal));
+    const abortFromCaller = () =>
+      abortWithReason(
+        controller,
+        externalSignal && getAbortReason(externalSignal),
+      );
+    gateSignal.addEventListener("abort", abortFromGate, { once: true });
+    externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+    if (gateSignal.aborted) abortFromGate();
+    if (externalSignal?.aborted) abortFromCaller();
+    try {
+      throwIfAborted(controller.signal);
+      const result = await request(controller.signal);
+      throwIfAborted(controller.signal);
+      return result;
+    } finally {
+      gateSignal.removeEventListener("abort", abortFromGate);
+      externalSignal?.removeEventListener("abort", abortFromCaller);
+    }
+  });
+}
+
+/** Keep the request lease alive until a streamed body finishes or is cancelled. */
+export function runApiStreamRequest(
+  request: (signal: AbortSignal) => Promise<Response>,
+  externalSignal?: AbortSignal,
+  run: typeof runApiRequest = runApiRequest,
+): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    void run(async (gateSignal) => {
+      const controller = new AbortController();
+      const abortFromGate = () =>
+        abortWithReason(controller, getAbortReason(gateSignal));
+      const abortFromCaller = () =>
+        abortWithReason(
+          controller,
+          externalSignal && getAbortReason(externalSignal),
+        );
+      gateSignal.addEventListener("abort", abortFromGate, { once: true });
+      externalSignal?.addEventListener("abort", abortFromCaller, {
+        once: true,
+      });
+      if (gateSignal.aborted) abortFromGate();
+      if (externalSignal?.aborted) abortFromCaller();
+      const signal = controller.signal;
+      try {
+        throwIfAborted(signal);
+        const response = await request(signal);
+        if (signal.aborted) {
+          await response.body?.cancel(getAbortReason(signal));
+          throwIfAborted(signal);
+        }
+        if (!response.body) {
+          resolve(response);
+          return;
+        }
+        const source = response.body;
+        await new Promise<void>((finish) => {
+          let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+          let consumingBody = false;
+          let closed = false;
+          const complete = () => {
+            if (closed || consumingBody) return;
+            closed = true;
+            signal.removeEventListener("abort", abort);
+            reader?.releaseLock();
+            finish();
+          };
+          let output: ReadableStreamDefaultController<Uint8Array>;
+          const abort = () => {
+            const reason = getAbortReason(signal);
+            output.error(reason);
+            const cancelled = reader
+              ? reader.cancel(reason)
+              : source.cancel(reason);
+            void cancelled
+              .catch(() => {})
+              .finally(() => {
+                if (!consumingBody) complete();
+              });
+          };
+          const body = new ReadableStream<Uint8Array>(
+            {
+              start(streamController) {
+                output = streamController;
+                signal.addEventListener("abort", abort, { once: true });
+              },
+              async pull(streamController) {
+                if (closed) {
+                  streamController.error(
+                    new TypeError("Response body was already consumed"),
+                  );
+                  return;
+                }
+                try {
+                  reader ??= source.getReader();
+                  const chunk = await reader.read();
+                  if (closed || signal.aborted) return;
+                  if (chunk.done) {
+                    streamController.close();
+                    complete();
+                  } else {
+                    streamController.enqueue(chunk.value);
+                  }
+                } catch (error) {
+                  if (closed || signal.aborted) return;
+                  streamController.error(error);
+                  complete();
+                }
+              },
+              async cancel(reason) {
+                try {
+                  if (reader) await reader.cancel(reason);
+                  else await source.cancel(reason);
+                } finally {
+                  complete();
+                }
+              },
+            },
+            { highWaterMark: 0 },
+          );
+          // Expo's native fetch streams, but RN's global Response constructor
+          // does not accept ReadableStream bodies. Preserve the native response
+          // and its metadata instead of constructing a buffered polyfill body.
+          const bodyMethods = new Set([
+            "arrayBuffer",
+            "blob",
+            "bytes",
+            "formData",
+            "json",
+            "text",
+          ]);
+          resolve(
+            new Proxy(response, {
+              get(target, key) {
+                if (key === "body") return body;
+                if (key === "clone") {
+                  return () => {
+                    throw new TypeError(
+                      "Streaming API responses must be consumed once",
+                    );
+                  };
+                }
+                const value = Reflect.get(target, key, target);
+                if (typeof value !== "function") return value;
+                if (typeof key === "string" && bodyMethods.has(key)) {
+                  return async (...args: unknown[]) => {
+                    throwIfAborted(signal);
+                    if (consumingBody || body.locked || source.locked) {
+                      throw new TypeError(
+                        "Response body is already being consumed",
+                      );
+                    }
+                    consumingBody = true;
+                    try {
+                      return await Reflect.apply(value, target, args);
+                    } finally {
+                      consumingBody = false;
+                      complete();
+                    }
+                  };
+                }
+                return value.bind(target);
+              },
+            }),
+          );
+        });
+      } finally {
+        gateSignal.removeEventListener("abort", abortFromGate);
+        externalSignal?.removeEventListener("abort", abortFromCaller);
+      }
+    }).catch(reject);
+  });
+}
+
 export function pauseApiRequests(): ApiRequestPauseLease {
   const id = ++nextPauseId;
   pauseLeases.add(id);
   emitGateSnapshot();
   for (const { controller } of activeRequests) {
-    controller.abort(new ApiRequestsPausedError());
+    abortWithReason(controller, new ApiRequestsPausedError());
   }
   let released = false;
   return {

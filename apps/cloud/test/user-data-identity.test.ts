@@ -1,4 +1,4 @@
-import { LOCAL_DB_SCHEMA_VERSION } from "@liaoran/shared";
+import { SYNC_PROTOCOL_VERSION } from "@liaoran/shared";
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { createGlobalDb } from "../src/db";
@@ -79,13 +79,17 @@ describe("UserData tenant identity", () => {
       (
         await queryTenant(
           userId,
-          "SELECT value FROM sync_meta WHERE key = 'schema_version'",
+          "SELECT protocol_version FROM sync_tenant_state",
         )
       ).rows,
-    ).toEqual([[LOCAL_DB_SCHEMA_VERSION]]);
+    ).toEqual([[Number(SYNC_PROTOCOL_VERSION)]]);
     expect(
-      (await queryTenant(crypto.randomUUID(), "SELECT value FROM sync_meta"))
-        .rows,
+      (
+        await queryTenant(
+          crypto.randomUUID(),
+          "SELECT generation FROM sync_tenant_state",
+        )
+      ).rows,
     ).toEqual([]);
   });
 
@@ -94,14 +98,16 @@ describe("UserData tenant identity", () => {
     const otherUserId = crypto.randomUUID();
     const stub = env.UserData.get(env.UserData.idFromName(userId));
     const response = await stub.fetch(
-      "http://user-data/sync/pull?since=0&schemaVersion=" +
-        LOCAL_DB_SCHEMA_VERSION,
-      { headers: { "x-liaoran-user-id": otherUserId } },
+      `http://user-data/sync/deltas?schemaHash=${SYNC_PROTOCOL_VERSION}&after=0`,
+      {
+        headers: { "x-liaoran-user-id": otherUserId },
+      },
     );
     expect(response.status).toBe(401);
     for (const id of [userId, otherUserId]) {
       expect(
-        (await queryTenant(id, "SELECT value FROM sync_meta")).rows,
+        (await queryTenant(id, "SELECT generation FROM sync_tenant_state"))
+          .rows,
       ).toEqual([]);
     }
     expect(

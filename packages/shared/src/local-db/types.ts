@@ -1,3 +1,5 @@
+import type { SyncClient, SyncClientEvent } from "@liaoran/sync/client";
+import type { Transaction } from "@liaoran/sync/core";
 import type {
   CommentWithAuthor,
   Label,
@@ -5,21 +7,15 @@ import type {
   Section,
   Task,
 } from "../schemas/index.ts";
-import type {
-  CanonicalEntityChange,
-  SequencedEntityChange,
-  SyncEntityTypes,
-  SyncGeneration,
-} from "../sync/oplog.ts";
+import type { CanonicalEntityChange, SyncEntityTypes } from "../sync/oplog.ts";
 import type { SyncEntityName, SyncEntityRow } from "../sync/entity-schema.ts";
+import type { HttpClient } from "../http/types.ts";
 
 export type LocalSqlParam = string | number | boolean | null;
-
 export interface LocalSqlStatement {
   sql: string;
   params?: LocalSqlParam[];
 }
-
 export interface LocalSqliteAdapter {
   open(): Promise<void>;
   exec(statements: LocalSqlStatement[]): Promise<void>;
@@ -31,47 +27,15 @@ export interface LocalSqliteAdapter {
   transaction<T>(run: () => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
-
 export type ProjectWithRole = Project & { role: "admin" };
-
+/** Compatibility view, derived on demand; complete row histories are not persisted. */
 export interface PendingEntityChange {
   seq: number;
   syncKey: string;
   payloadJson: string;
   recordedAt: string;
   change: CanonicalEntityChange;
-}
-
-export type PendingEntityChangeCapture = Pick<
-  PendingEntityChange,
-  "seq" | "syncKey" | "payloadJson"
->;
-
-export type LocalDbApplyResult = "applied" | "stale";
-export type PullPageApplyResult = LocalDbApplyResult | "unchanged";
-
-export interface PullPageApplyInput {
-  expectedWatermark: number;
-  generation: SyncGeneration;
-  nextSince: number;
-  changes: readonly SequencedEntityChange[];
-  isCurrent?: () => boolean;
-}
-
-export interface BootstrapPullPageApplyInput {
-  expectedWatermark: number;
-  generation: SyncGeneration;
-  nextSince: number;
-  changes: readonly SequencedEntityChange[];
-  isCurrent?: () => boolean;
-}
-
-export type BootstrapPullPageApplyResult = "staged" | "published" | "stale";
-
-export interface BootstrapRestartInput {
-  expectedWatermark: number;
-  expectedGeneration: SyncGeneration | null;
-  isCurrent?: () => boolean;
+  mutationId: string;
 }
 
 export interface LocalDb {
@@ -79,36 +43,23 @@ export interface LocalDb {
   flush(): Promise<void>;
   clear(): Promise<void>;
   close(): Promise<void>;
-
   unload(): Promise<void>;
-
   getWatermark(): number;
-  getGeneration(): SyncGeneration | null;
-  getBootstrapWatermark(): number | null;
-  getBootstrapGeneration(): SyncGeneration | null;
+  getGeneration(): string | null;
   getSchemaVersion(): string;
   isBootstrapRequired(): boolean;
-  getPendingChanges(limit?: number): PendingEntityChange[];
+  getClientId(): string;
+  getPendingOperationCount(): number;
+  getTransactions(): Promise<Transaction[]>;
   getEntityRow<E extends SyncEntityName>(
     entity: E,
     key: SyncEntityTypes[E]["key"],
   ): SyncEntityRow<E> | null;
   listEntityRows<E extends SyncEntityName>(entity: E): SyncEntityRow<E>[];
-
   enqueueLocalChanges(
     changes: readonly CanonicalEntityChange[],
     recordedAt?: string,
   ): Promise<PendingEntityChange[]>;
-  settlePushAttempt(
-    captured: readonly PendingEntityChangeCapture[],
-    isCurrent?: () => boolean,
-  ): Promise<LocalDbApplyResult>;
-  applyPullPage(input: PullPageApplyInput): Promise<PullPageApplyResult>;
-  applyBootstrapPullPage(
-    input: BootstrapPullPageApplyInput,
-  ): Promise<BootstrapPullPageApplyResult>;
-  restartBootstrap(input: BootstrapRestartInput): Promise<LocalDbApplyResult>;
-
   subscribe(listener: () => void): () => void;
   getRevision(): number;
   listTasks(): Task[];
@@ -116,4 +67,14 @@ export interface LocalDb {
   listSections(): Section[];
   listLabels(): Label[];
   listCommentsForTask(taskId: string): CommentWithAuthor[];
+  /** Sync engine; runtime delegates lifecycle and reconciliation. */
+  getSyncClient(): SyncClient;
+  configureSync(
+    api: HttpClient,
+    options?: { reconcileIntervalMs?: number; localPushDelayMs?: number },
+  ): void;
+  resumeSync(): Promise<void>;
+  pauseSync(): Promise<void>;
+  notifyRemoteChange(): void;
+  onSyncEvent(listener: (event: SyncClientEvent) => void): () => void;
 }

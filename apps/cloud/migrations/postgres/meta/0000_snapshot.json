@@ -1,5 +1,5 @@
 {
-  "id": "168e2c7c-aaa4-40aa-a25b-798790a4ebc1",
+  "id": "8beee6d5-d448-4f54-b6aa-cb057806924f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -93,8 +93,12 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -145,7 +149,10 @@
       "compositePrimaryKeys": {
         "billing_provider_events_provider_event_id_pk": {
           "name": "billing_provider_events_provider_event_id_pk",
-          "columns": ["provider", "event_id"]
+          "columns": [
+            "provider",
+            "event_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -321,8 +328,12 @@
           "name": "billing_subscriptions_user_id_user_id_fk",
           "tableFrom": "billing_subscriptions",
           "tableTo": "user",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -525,8 +536,12 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -536,7 +551,9 @@
         "session_token_unique": {
           "name": "session_token_unique",
           "nullsNotDistinct": false,
-          "columns": ["token"]
+          "columns": [
+            "token"
+          ]
         }
       },
       "policies": {},
@@ -620,7 +637,9 @@
         "user_email_unique": {
           "name": "user_email_unique",
           "nullsNotDistinct": false,
-          "columns": ["email"]
+          "columns": [
+            "email"
+          ]
         }
       },
       "policies": {},
@@ -681,8 +700,12 @@
           "name": "user_entitlements_user_id_user_id_fk",
           "tableFrom": "user_entitlements",
           "tableTo": "user",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -940,7 +963,10 @@
       "compositePrimaryKeys": {
         "agent_tasks_tenant_key_id_pk": {
           "name": "agent_tasks_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -949,7 +975,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1012,7 +1040,10 @@
       "compositePrimaryKeys": {
         "agents_tenant_key_id_pk": {
           "name": "agents_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1021,7 +1052,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1090,7 +1123,10 @@
       "compositePrimaryKeys": {
         "comments_tenant_key_id_pk": {
           "name": "comments_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1099,7 +1135,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1187,7 +1225,10 @@
       "compositePrimaryKeys": {
         "labels_tenant_key_name_pk": {
           "name": "labels_tenant_key_name_pk",
-          "columns": ["tenant_key", "name"]
+          "columns": [
+            "tenant_key",
+            "name"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1196,7 +1237,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1353,7 +1396,10 @@
       "compositePrimaryKeys": {
         "notifications_tenant_key_id_pk": {
           "name": "notifications_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1362,7 +1408,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1440,7 +1488,10 @@
       "compositePrimaryKeys": {
         "project_agents_tenant_key_id_pk": {
           "name": "project_agents_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1449,7 +1500,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1512,7 +1565,10 @@
       "compositePrimaryKeys": {
         "project_workspaces_tenant_key_id_pk": {
           "name": "project_workspaces_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1521,7 +1577,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1651,7 +1709,10 @@
       "compositePrimaryKeys": {
         "projects_tenant_key_id_pk": {
           "name": "projects_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1660,7 +1721,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1715,7 +1778,10 @@
       "compositePrimaryKeys": {
         "sandboxes_tenant_key_sandbox_key_pk": {
           "name": "sandboxes_tenant_key_sandbox_key_pk",
-          "columns": ["tenant_key", "sandbox_key"]
+          "columns": [
+            "tenant_key",
+            "sandbox_key"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1724,7 +1790,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1823,7 +1891,10 @@
       "compositePrimaryKeys": {
         "sections_tenant_key_id_pk": {
           "name": "sections_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1832,7 +1903,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -1840,8 +1913,8 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.sync_meta": {
-      "name": "sync_meta",
+    "public.sync_batch_receipts": {
+      "name": "sync_batch_receipts",
       "schema": "",
       "columns": {
         "tenant_key": {
@@ -1851,25 +1924,76 @@
           "notNull": true,
           "default": "current_setting('app.tenant_key')"
         },
-        "key": {
-          "name": "key",
+        "client_id": {
+          "name": "client_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "value": {
-          "name": "value",
+        "batch_id": {
+          "name": "batch_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "operation_ids": {
+          "name": "operation_ids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ack_position": {
+          "name": "ack_position",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "sync_batch_receipts_operations_idx": {
+          "name": "sync_batch_receipts_operations_idx",
+          "columns": [
+            {
+              "expression": "operation_ids",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "sync_meta_tenant_key_key_pk": {
-          "name": "sync_meta_tenant_key_key_pk",
-          "columns": ["tenant_key", "key"]
+        "sync_batch_receipts_tenant_key_client_id_batch_id_pk": {
+          "name": "sync_batch_receipts_tenant_key_client_id_batch_id_pk",
+          "columns": [
+            "tenant_key",
+            "client_id",
+            "batch_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1878,16 +2002,27 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "sync_batch_receipts_position_check": {
+          "name": "sync_batch_receipts_position_check",
+          "value": "\"sync_batch_receipts\".\"ack_position\" >= 0"
+        },
+        "sync_batch_receipts_operations_check": {
+          "name": "sync_batch_receipts_operations_check",
+          "value": "cardinality(\"sync_batch_receipts\".\"operation_ids\") > 0"
+        }
+      },
       "isRLSEnabled": true
     },
-    "public.sync_ops": {
-      "name": "sync_ops",
+    "public.sync_entity_changes": {
+      "name": "sync_entity_changes",
       "schema": "",
       "columns": {
         "tenant_key": {
@@ -1897,14 +2032,14 @@
           "notNull": true,
           "default": "current_setting('app.tenant_key')"
         },
-        "seq": {
-          "name": "seq",
+        "position": {
+          "name": "position",
           "type": "bigint",
           "primaryKey": true,
           "notNull": true,
           "identity": {
             "type": "always",
-            "name": "sync_ops_seq_seq",
+            "name": "sync_entity_changes_position_seq",
             "schema": "public",
             "increment": "1",
             "startWith": "1",
@@ -1920,28 +2055,47 @@
           "primaryKey": false,
           "notNull": true
         },
-        "sync_key": {
-          "name": "sync_key",
+        "record_id": {
+          "name": "record_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "payload_json": {
-          "name": "payload_json",
+        "change_kind": {
+          "name": "change_kind",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "document": {
+          "name": "document",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_client_id": {
+          "name": "source_client_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mutation_id": {
+          "name": "mutation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "recorded_at": {
           "name": "recorded_at",
-          "type": "text",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {
-        "sync_ops_tenant_key_idx": {
-          "name": "sync_ops_tenant_key_idx",
+        "sync_entity_changes_record_idx": {
+          "name": "sync_entity_changes_record_idx",
           "columns": [
             {
               "expression": "tenant_key",
@@ -1950,34 +2104,73 @@
               "nulls": "last"
             },
             {
-              "expression": "sync_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sync_ops_tenant_seq_idx": {
-          "name": "sync_ops_tenant_seq_idx",
-          "columns": [
-            {
-              "expression": "tenant_key",
+              "expression": "entity",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "seq",
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sync_entity_changes_position_idx": {
+          "name": "sync_entity_changes_position_idx",
+          "columns": [
+            {
+              "expression": "tenant_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sync_entity_changes_origin_unique": {
+          "name": "sync_entity_changes_origin_unique",
+          "columns": [
+            {
+              "expression": "tenant_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "source_client_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "mutation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1991,12 +2184,102 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "sync_entity_changes_kind_check": {
+          "name": "sync_entity_changes_kind_check",
+          "value": "\"sync_entity_changes\".\"change_kind\" IN ('insert', 'update', 'delete')"
+        },
+        "sync_entity_changes_origin_check": {
+          "name": "sync_entity_changes_origin_check",
+          "value": "(\"sync_entity_changes\".\"source_client_id\" IS NULL) = (\"sync_entity_changes\".\"mutation_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.sync_tenant_state": {
+      "name": "sync_tenant_state",
+      "schema": "",
+      "columns": {
+        "tenant_key": {
+          "name": "tenant_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "current_setting('app.tenant_key')"
+        },
+        "protocol_version": {
+          "name": "protocol_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "head_position": {
+          "name": "head_position",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "retained_after": {
+          "name": "retained_after",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_pruned_at": {
+          "name": "last_pruned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agent_cursors": {
+          "name": "agent_cursors",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "liaoran_app"
+          ],
+          "using": "tenant_key = (select current_setting('app.tenant_key', true))",
+          "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
+        }
+      },
+      "checkConstraints": {
+        "sync_tenant_state_positions_check": {
+          "name": "sync_tenant_state_positions_check",
+          "value": "\"sync_tenant_state\".\"head_position\" >= \"sync_tenant_state\".\"retained_after\" AND \"sync_tenant_state\".\"retained_after\" >= 0"
+        },
+        "sync_tenant_state_agent_cursors_check": {
+          "name": "sync_tenant_state_agent_cursors_check",
+          "value": "jsonb_typeof(\"sync_tenant_state\".\"agent_cursors\") = 'object'"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.task_labels": {
@@ -2028,7 +2311,11 @@
       "compositePrimaryKeys": {
         "task_labels_tenant_key_task_id_label_name_pk": {
           "name": "task_labels_tenant_key_task_id_label_name_pk",
-          "columns": ["tenant_key", "task_id", "label_name"]
+          "columns": [
+            "tenant_key",
+            "task_id",
+            "label_name"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -2037,7 +2324,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -2074,7 +2363,11 @@
       "compositePrimaryKeys": {
         "task_members_tenant_key_task_id_user_id_pk": {
           "name": "task_members_tenant_key_task_id_user_id_pk",
-          "columns": ["tenant_key", "task_id", "user_id"]
+          "columns": [
+            "tenant_key",
+            "task_id",
+            "user_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -2083,7 +2376,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -2322,7 +2617,10 @@
       "compositePrimaryKeys": {
         "tasks_tenant_key_id_pk": {
           "name": "tasks_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -2331,7 +2629,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -2471,25 +2771,32 @@
       "compositePrimaryKeys": {
         "usage_periods_tenant_key_id_pk": {
           "name": "usage_periods_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
       "policies": {
-        "backoffice_usage_read": {
-          "name": "backoffice_usage_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": ["liaoran_app"],
-          "using": "(select current_setting('app.backoffice_usage_read', true)) = 'on'"
-        },
         "tenant_isolation": {
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
+        },
+        "backoffice_usage_read": {
+          "name": "backoffice_usage_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "liaoran_app"
+          ],
+          "using": "(select current_setting('app.backoffice_usage_read', true)) = 'on'"
         }
       },
       "checkConstraints": {},
@@ -2531,7 +2838,10 @@
       "compositePrimaryKeys": {
         "user_preferences_tenant_key_key_pk": {
           "name": "user_preferences_tenant_key_key_pk",
-          "columns": ["tenant_key", "key"]
+          "columns": [
+            "tenant_key",
+            "key"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -2540,7 +2850,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }
@@ -2624,7 +2936,10 @@
       "compositePrimaryKeys": {
         "workspace_file_shares_tenant_key_id_pk": {
           "name": "workspace_file_shares_tenant_key_id_pk",
-          "columns": ["tenant_key", "id"]
+          "columns": [
+            "tenant_key",
+            "id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -2633,7 +2948,9 @@
           "name": "tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": ["liaoran_app"],
+          "to": [
+            "liaoran_app"
+          ],
           "using": "tenant_key = (select current_setting('app.tenant_key', true))",
           "withCheck": "tenant_key = (select current_setting('app.tenant_key', true))"
         }

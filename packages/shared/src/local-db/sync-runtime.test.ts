@@ -1,1154 +1,548 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { MutateResult } from "@liaoran/sync/core";
 import { ApiError } from "../http/errors.ts";
-import type { HttpClient } from "../http/types.ts";
-import type {
-  CommentSyncRow,
-  EntityPushRequest,
-  ProjectSyncRow,
-} from "../sync/oplog.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { createSqliteLocalDb, LOCAL_DB_SCHEMA_VERSION } from "./store.ts";
+import { createSqliteLocalDb } from "./store.ts";
 import { createLocalFirstSyncRuntime } from "./sync-runtime.ts";
-import type { LocalDb } from "./types.ts";
+import {
+  fakeSyncServer,
+  projectRow,
+  labelRow,
+  taskRow,
+  TASK_1,
+  PROJECT_1,
+  PROJECT_2,
+  GENERATION_B,
+  deferred,
+  eventually,
+  type WireMutation,
+} from "./sync-test-helpers.ts";
+import type { CanonicalEntityChange } from "../sync/oplog.ts";
+import { SqliteSyncStorage } from "./sync-storage.ts";
+import { SyncHttpTransport } from "./sync-transport.ts";
+import { toSyncModelRow } from "../sync/engine/protocol.ts";
 
-const pullPath = (since: number) =>
-  `/sync/pull?since=${since}&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`;
-
-const NOW = "2026-07-13T00:00:00.000Z";
-const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
-const GENERATION_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const GENERATION_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-
-function uuid(index: number): string {
-  return `aaaaaaaa-aaaa-4aaa-8aaa-${index.toString(16).padStart(12, "0")}`;
-}
-
-function projectRow(name: string, id = PROJECT_ID): ProjectSyncRow {
-  return {
-    id,
-    name,
-    description: null,
-    backgroundUrl: null,
-    pmAgentId: null,
-    archivedAt: null,
-    status: "active",
-    supportNotes: null,
-    isSequential: null,
-    isFocused: null,
-    orderNum: null,
-    rev: null,
-    revBy: null,
-    deletedAt: null,
-    purgedAt: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
-}
-
-function createApi(handlers: {
-  get?: (path: string) => unknown | Promise<unknown>;
-  post?: (path: string, body: unknown) => unknown | Promise<unknown>;
-}): HttpClient {
-  const unavailable = (method: string) => async () => {
-    throw new Error(`${method} should not be called`);
-  };
-  return {
-    get: (async <T>(path: string) => {
-      const value = await handlers.get?.(path);
-      if (
-        value &&
-        typeof value === "object" &&
-        "mode" in value &&
-        ((value as { mode?: unknown }).mode === "diff" ||
-          (value as { mode?: unknown }).mode === "bootstrap_required") &&
-        !("generation" in value)
-      ) {
-        return { ...value, generation: GENERATION_A } as T;
-      }
-      return value as T;
-    }) as HttpClient["get"],
-    post: async <T>(path: string, body?: unknown) =>
-      (await handlers.post?.(path, body)) as T,
-    patch: unavailable("patch"),
-    put: unavailable("put"),
-    delete: unavailable("delete"),
-  };
-}
-
-async function enqueueProjects(db: LocalDb, count: number): Promise<void> {
-  for (let index = 1; index <= count; index += 1) {
-    await db.enqueueLocalChanges(
-      [
-        {
-          op: "put",
-          entity: "projects",
-          row: projectRow(`Project ${index}`, uuid(index)),
-        },
-      ],
-      NOW,
-    );
-  }
-}
-
-async function markBootstrapped(
-  db: LocalDb,
-  head = 0,
-  generation = GENERATION_A,
-): Promise<void> {
-  const result = await db.applyBootstrapPullPage({
-    expectedWatermark: db.getWatermark(),
-    generation,
-    nextSince: head,
-    changes: [],
+const put = (name: string, id = PROJECT_1): CanonicalEntityChange => ({
+  op: "put",
+  entity: "projects",
+  row: projectRow(id, name),
+});
+function client(server = fakeSyncServer(), interval = 0) {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  const runtime = createLocalFirstSyncRuntime({
+    db,
+    api: server.api,
+    localPushDelayMs: 50,
+    reconcileIntervalMs: interval,
   });
-  if (head === 0) {
-    assert.equal(result, "published");
-    return;
-  }
-  assert.equal(result, "staged");
-  assert.equal(
-    await db.applyBootstrapPullPage({
-      expectedWatermark: head,
-      generation,
-      nextSince: head,
-      changes: [],
-    }),
-    "published",
+  return { db, runtime, adapter, server };
+}
+test("startup rebuilds an old offline cache and bootstraps only server data", async (t) => {
+  const { db, runtime, adapter, server } = client(
+    fakeSyncServer([put("Server version")]),
   );
-}
-
-test("Push drains before Pull-based bootstrap staging", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await enqueueProjects(db, 55);
-  const calls: string[] = [];
-  const pushed: EntityPushRequest[] = [];
-  const api = createApi({
-    async post(path, body) {
-      assert.equal(path, "/sync/push");
-      const request = body as EntityPushRequest;
-      pushed.push(request);
-      calls.push(`push:${request.changes.length}`);
-      return { head: 55 };
-    },
-    async get(path) {
-      if (path === pullPath(0)) {
-        calls.push("pull:0");
-        return {
-          mode: "diff",
-          head: 55,
-          nextSince: 55,
-          changes: pushed[0]!.changes.map((change, index) => {
-            assert.equal(change.op, "put");
-            assert.equal(change.entity, "projects");
-            return { seq: index + 1, change };
-          }),
-        };
-      }
-      calls.push("pull:55");
-      assert.equal(path, pullPath(55));
-      return { mode: "diff", head: 55, nextSince: 55, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
+  t.after(() => db.close());
+  await adapter.open();
+  await adapter.execRaw(
+    "CREATE TABLE sync_ops (payload_json TEXT); INSERT INTO sync_ops VALUES ('old unsynced edit')",
+  );
   await runtime.start();
-
-  assert.deepEqual(calls, ["push:55", "pull:0", "pull:55"]);
-  assert.equal(pushed.length, 1);
-  assert.equal(pushed[0]?.schemaVersion, LOCAL_DB_SCHEMA_VERSION);
-  assert.equal(
-    pushed[0]?.changes.every((change) => change.op === "put"),
-    true,
-  );
-  assert.equal(JSON.stringify(pushed).includes('name":"project.create'), false);
-  assert.equal(JSON.stringify(pushed).includes("opId"), false);
-  assert.equal(JSON.stringify(pushed).includes("sql"), false);
-  assert.equal(db.getPendingChanges().length, 0);
+  await eventually(() => db.listProjects()[0]?.name === "Server version");
   assert.equal(db.isBootstrapRequired(), false);
-  runtime.stop();
-  await db.close();
+  assert.equal(db.getPendingOperationCount(), 0);
+  assert.equal(server.requests.length, 0);
+  assert.ok(server.calls.some((path) => path.startsWith("/sync/bootstrap?")));
+  assert.deepEqual(
+    await adapter.select(
+      "SELECT name FROM sqlite_master WHERE name='sync_ops'",
+    ),
+    [],
+  );
 });
-
-test("Pull-based bootstrap accepts sequence gaps and publishes only after an empty confirmation", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  const paths: string[] = [];
-  const api = createApi({
-    async get(path) {
-      paths.push(path);
-      if (path.includes("since=0")) {
-        return {
-          mode: "diff",
-          head: 10,
-          nextSince: 3,
-          changes: [
-            {
-              seq: 3,
-              change: {
-                op: "put",
-                entity: "projects",
-                row: projectRow("Page one"),
-              },
-            },
-          ],
-        };
-      }
-      if (path === pullPath(3)) {
-        return {
-          mode: "diff",
-          head: 10,
-          nextSince: 10,
-          changes: [
-            {
-              seq: 10,
-              change: {
-                op: "put",
-                entity: "projects",
-                row: projectRow("Page two"),
-              },
-            },
-          ],
-        };
-      }
-      assert.equal(path, pullPath(10));
-      return { mode: "diff", head: 10, nextSince: 10, changes: [] };
+test("native NDJSON bootstrap hydrates the actual SDK and synthetic label ids", async (t) => {
+  const server = fakeSyncServer([
+    put("Remote"),
+    { op: "put", entity: "labels", row: labelRow("work") },
+    { op: "put", entity: "tasks", row: taskRow(TASK_1, PROJECT_1) },
+    {
+      op: "put",
+      entity: "task_labels",
+      row: { taskId: TASK_1, labelName: "work" },
     },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
+  ]);
+  const { db, runtime } = client(server);
+  t.after(() => db.close());
   await runtime.start();
-
-  assert.deepEqual(paths, [pullPath(0), pullPath(3), pullPath(10)]);
-  assert.equal(db.getWatermark(), 10);
-  assert.equal(db.listProjects()[0]?.name, "Page two");
-  runtime.stop();
-  await db.close();
-});
-
-test("Pull-based bootstrap resumes its persisted staging watermark after a network failure and restart", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  const firstPaths: string[] = [];
-  const firstRuntime = createLocalFirstSyncRuntime({
-    db,
-    api: createApi({
-      async get(path) {
-        firstPaths.push(path);
-        if (path === pullPath(0)) {
-          return {
-            mode: "diff",
-            head: 4,
-            nextSince: 4,
-            changes: [
-              {
-                seq: 4,
-                change: {
-                  op: "put",
-                  entity: "projects",
-                  row: projectRow("Persisted"),
-                },
-              },
-            ],
-          };
-        }
-        assert.equal(path, pullPath(4));
-        throw new Error("offline during confirmation");
-      },
-    }),
-  });
-
-  await firstRuntime.start();
-
-  assert.deepEqual(firstPaths, [pullPath(0), pullPath(4)]);
-  assert.equal(db.getBootstrapWatermark(), 4);
-  assert.equal(db.getBootstrapGeneration(), GENERATION_A);
-  assert.equal(db.getWatermark(), 0);
-  assert.deepEqual(db.listProjects(), []);
-  firstRuntime.stop();
-
-  const resumedPaths: string[] = [];
-  const resumedRuntime = createLocalFirstSyncRuntime({
-    db,
-    api: createApi({
-      async get(path) {
-        resumedPaths.push(path);
-        assert.equal(path, pullPath(4));
-        return { mode: "diff", head: 4, nextSince: 4, changes: [] };
-      },
-    }),
-  });
-  await resumedRuntime.start();
-
-  assert.deepEqual(resumedPaths, [pullPath(4)]);
+  await eventually(() => db.listProjects()[0]?.name === "Remote");
+  assert.equal(db.isBootstrapRequired(), false);
   assert.equal(db.getWatermark(), 4);
-  assert.equal(db.getGeneration(), GENERATION_A);
-  assert.equal(db.getBootstrapWatermark(), null);
-  assert.equal(db.getBootstrapGeneration(), null);
-  assert.equal(db.listProjects()[0]?.name, "Persisted");
-  resumedRuntime.stop();
-  await db.close();
-});
-
-test("bootstrap_required during staging discards the old stage and restarts Pull from zero", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  assert.equal(
-    await db.applyBootstrapPullPage({
-      expectedWatermark: 0,
-      generation: GENERATION_A,
-      nextSince: 5,
-      changes: [
-        {
-          seq: 5,
-          change: {
-            op: "put",
-            entity: "projects",
-            row: projectRow("Discarded", uuid(1)),
-          },
-        },
-      ],
-    }),
-    "staged",
+  assert.equal(db.listTasks()[0]?.labels?.[0]?.name, "work");
+  assert.equal("id" in db.getEntityRow("labels", ["work"])!, false);
+  assert.ok(server.calls.some((path) => path.startsWith("/sync/bootstrap?")));
+  assert.ok(
+    server.calls.every(
+      (path) => !path.includes("since=") && !path.includes("schemaVersion="),
+    ),
   );
-  const paths: string[] = [];
-  const api = createApi({
-    async get(path) {
-      paths.push(path);
-      if (path === pullPath(5)) {
-        return { mode: "bootstrap_required", head: 2 };
-      }
-      if (path === pullPath(0)) {
-        return {
-          mode: "diff",
-          head: 2,
-          nextSince: 2,
-          changes: [
-            {
-              seq: 2,
-              change: {
-                op: "put",
-                entity: "projects",
-                row: projectRow("Replacement", uuid(2)),
-              },
-            },
-          ],
-        };
-      }
-      assert.equal(path, pullPath(2));
-      return { mode: "diff", head: 2, nextSince: 2, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await runtime.start();
-
-  assert.deepEqual(paths, [pullPath(5), pullPath(0), pullPath(2)]);
-  assert.equal(db.getWatermark(), 2);
-  assert.equal(db.getBootstrapWatermark(), null);
-  assert.deepEqual(
-    db.listProjects().map(({ id, name }) => ({ id, name })),
-    [{ id: uuid(2), name: "Replacement" }],
-  );
-  runtime.stop();
-  await db.close();
 });
-
-test("ordinary Pull requests an empty confirmation after a non-empty page at head", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+test("offline action is durably replayed across native bootstrap and sent once as an atomic group", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
   await db.restore();
-  await markBootstrapped(db);
-  const paths: string[] = [];
-  const api = createApi({
-    async get(path) {
-      paths.push(path);
-      if (path === pullPath(0)) {
-        return {
-          mode: "diff",
-          head: 1,
-          nextSince: 1,
-          changes: [
-            {
-              seq: 1,
-              change: {
-                op: "put",
-                entity: "projects",
-                row: projectRow("Ordinary"),
-              },
-            },
-          ],
-        };
-      }
-      assert.equal(path, pullPath(1));
-      return { mode: "diff", head: 1, nextSince: 1, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
+  await runtime.enqueueChanges([put("First"), put("Second", PROJECT_2)]);
+  const pending = await db.getTransactions();
   await runtime.start();
-
-  assert.deepEqual(paths, [pullPath(0), pullPath(1)]);
-  assert.equal(db.getWatermark(), 1);
-  assert.equal(db.listProjects()[0]?.name, "Ordinary");
-  runtime.stop();
-  await db.close();
-});
-
-test("an equal remote head still checks generation without changing local state", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db, 1);
-  let revisionAtGet = -1;
-  let refetches = 0;
-  let gets = 0;
-  const api = createApi({
-    async get(path) {
-      gets += 1;
-      revisionAtGet = db.getRevision();
-      assert.equal(path, pullPath(1));
-      return { mode: "diff", head: 1, nextSince: 1, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-  runtime.subscribeRefetch(() => {
-    refetches += 1;
-  });
-
-  await runtime.start();
-
-  assert.equal(gets, 1);
-  assert.equal(db.getRevision(), revisionAtGet);
-  assert.equal(refetches, 0);
-  runtime.reconcile({ remoteHead: 1 });
-  runtime.notifyWsConnected();
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(gets, 2);
-  assert.equal(db.getRevision(), revisionAtGet);
-  assert.equal(refetches, 0);
-  runtime.stop();
-  await db.close();
-});
-
-test("a new generation above the old watermark rebuilds instead of applying its diff", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  assert.equal(
-    await db.applyBootstrapPullPage({
-      expectedWatermark: 0,
-      generation: GENERATION_A,
-      nextSince: 10,
-      changes: [
-        {
-          seq: 10,
-          change: {
-            op: "put",
-            entity: "projects",
-            row: projectRow("Ghost", uuid(1)),
-          },
-        },
-      ],
-    }),
-    "staged",
-  );
-  assert.equal(
-    await db.applyBootstrapPullPage({
-      expectedWatermark: 10,
-      generation: GENERATION_A,
-      nextSince: 10,
-      changes: [],
-    }),
-    "published",
-  );
-
-  const replacement = projectRow("Replacement", uuid(2));
-  const paths: string[] = [];
-  const api = createApi({
-    async get(path) {
-      paths.push(path);
-      if (path === pullPath(10)) {
-        return {
-          mode: "diff",
-          generation: GENERATION_B,
-          head: 12,
-          nextSince: 12,
-          changes: [
-            {
-              seq: 12,
-              change: { op: "put", entity: "projects", row: replacement },
-            },
-          ],
-        };
-      }
-      if (path === pullPath(0)) {
-        // The first new-generation diff must be discarded before the
-        // authoritative rebuild starts; the old live projection remains intact
-        // and observable until the final empty confirmation swaps staging.
-        assert.equal(db.getWatermark(), 10);
-        assert.equal(db.getGeneration(), GENERATION_A);
-        assert.deepEqual(
-          db.listProjects().map(({ id, name }) => ({ id, name })),
-          [{ id: uuid(1), name: "Ghost" }],
-        );
-        return {
-          mode: "diff",
-          generation: GENERATION_B,
-          head: 12,
-          nextSince: 12,
-          changes: [
-            {
-              seq: 12,
-              change: { op: "put", entity: "projects", row: replacement },
-            },
-          ],
-        };
-      }
-      assert.equal(path, pullPath(12));
-      return {
-        mode: "diff",
-        generation: GENERATION_B,
-        head: 12,
-        nextSince: 12,
-        changes: [],
-      };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await runtime.start();
-
-  assert.deepEqual(paths, [pullPath(10), pullPath(0), pullPath(12)]);
-  assert.equal(db.getGeneration(), GENERATION_B);
-  assert.equal(db.getWatermark(), 12);
-  assert.deepEqual(
-    db.listProjects().map(({ id, name }) => ({ id, name })),
-    [{ id: uuid(2), name: "Replacement" }],
-  );
-  runtime.stop();
-  await db.close();
-});
-
-test("a new generation at the same remote head rebuilds after WebSocket reconciliation", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  assert.equal(
-    await db.applyBootstrapPullPage({
-      expectedWatermark: 0,
-      generation: GENERATION_A,
-      nextSince: 1,
-      changes: [
-        {
-          seq: 1,
-          change: {
-            op: "put",
-            entity: "projects",
-            row: projectRow("Ghost", uuid(1)),
-          },
-        },
-      ],
-    }),
-    "staged",
-  );
-  assert.equal(
-    await db.applyBootstrapPullPage({
-      expectedWatermark: 1,
-      generation: GENERATION_A,
-      nextSince: 1,
-      changes: [],
-    }),
-    "published",
-  );
-
-  let reset = false;
-  const paths: string[] = [];
-  const api = createApi({
-    async get(path) {
-      paths.push(path);
-      if (!reset) {
-        assert.equal(path, pullPath(1));
-        return {
-          mode: "diff",
-          generation: GENERATION_A,
-          head: 1,
-          nextSince: 1,
-          changes: [],
-        };
-      }
-      if (path === pullPath(1)) {
-        return {
-          mode: "diff",
-          generation: GENERATION_B,
-          head: 1,
-          nextSince: 1,
-          changes: [],
-        };
-      }
-      if (path === pullPath(0)) {
-        return {
-          mode: "diff",
-          generation: GENERATION_B,
-          head: 1,
-          nextSince: 1,
-          changes: [
-            {
-              seq: 1,
-              change: {
-                op: "put",
-                entity: "projects",
-                row: projectRow("Replacement", uuid(2)),
-              },
-            },
-          ],
-        };
-      }
-      throw new Error(`unexpected Pull ${path}`);
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-  await runtime.start();
-
-  reset = true;
-  let finish!: () => void;
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  const unsubscribe = runtime.status.subscribe(() => {
-    if (paths.length >= 4 && !runtime.status.getSnapshot().isSyncing) finish();
-  });
-  runtime.reconcile({ remoteHead: 1 });
-  await finished;
-  unsubscribe();
-
-  assert.deepEqual(paths, [pullPath(1), pullPath(1), pullPath(0), pullPath(1)]);
-  assert.equal(db.getGeneration(), GENERATION_B);
-  assert.deepEqual(
-    db.listProjects().map(({ id, name }) => ({ id, name })),
-    [{ id: uuid(2), name: "Replacement" }],
-  );
-  runtime.stop();
-  await db.close();
-});
-
-test("a generation change during staging discards the old stage and restarts at zero", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  assert.equal(
-    await db.applyBootstrapPullPage({
-      expectedWatermark: 0,
-      generation: GENERATION_A,
-      nextSince: 5,
-      changes: [
-        {
-          seq: 5,
-          change: {
-            op: "put",
-            entity: "projects",
-            row: projectRow("Discarded", uuid(1)),
-          },
-        },
-      ],
-    }),
-    "staged",
-  );
-  const paths: string[] = [];
-  const api = createApi({
-    async get(path) {
-      paths.push(path);
-      if (path === pullPath(5)) {
-        return {
-          mode: "diff",
-          generation: GENERATION_B,
-          head: 6,
-          nextSince: 6,
-          changes: [],
-        };
-      }
-      if (path === pullPath(0)) {
-        return {
-          mode: "diff",
-          generation: GENERATION_B,
-          head: 6,
-          nextSince: 6,
-          changes: [
-            {
-              seq: 6,
-              change: {
-                op: "put",
-                entity: "projects",
-                row: projectRow("Replacement", uuid(2)),
-              },
-            },
-          ],
-        };
-      }
-      assert.equal(path, pullPath(6));
-      return {
-        mode: "diff",
-        generation: GENERATION_B,
-        head: 6,
-        nextSince: 6,
-        changes: [],
-      };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await runtime.start();
-
-  assert.deepEqual(paths, [pullPath(5), pullPath(0), pullPath(6)]);
-  assert.equal(db.getGeneration(), GENERATION_B);
-  assert.equal(db.getBootstrapGeneration(), null);
-  assert.deepEqual(
-    db.listProjects().map(({ id, name }) => ({ id, name })),
-    [{ id: uuid(2), name: "Replacement" }],
-  );
-  runtime.stop();
-  await db.close();
-});
-
-test("a remote head behind the live watermark triggers destructive Pull rebuild", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db, 10);
-  const paths: string[] = [];
-  const api = createApi({
-    async get(path) {
-      paths.push(path);
-      if (paths.length === 1) {
-        assert.equal(path, pullPath(10));
-        return { mode: "diff", head: 10, nextSince: 10, changes: [] };
-      }
-      if (paths.length === 2) {
-        assert.equal(path, pullPath(10));
-        return { mode: "bootstrap_required", head: 5 };
-      }
-      if (path === pullPath(0)) {
-        return { mode: "diff", head: 5, nextSince: 5, changes: [] };
-      }
-      assert.equal(path, pullPath(5));
-      return { mode: "diff", head: 5, nextSince: 5, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-  await runtime.start();
-
-  let finish!: () => void;
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  const unsubscribe = runtime.status.subscribe(() => {
-    if (paths.length >= 4 && !runtime.status.getSnapshot().isSyncing) finish();
-  });
-  runtime.reconcile({ remoteHead: 5 });
-  await finished;
-  unsubscribe();
-
-  assert.deepEqual(paths, [
-    pullPath(10),
-    pullPath(10),
-    pullPath(0),
-    pullPath(5),
-  ]);
-  assert.equal(db.getWatermark(), 5);
-  assert.equal(db.isBootstrapRequired(), false);
-  runtime.stop();
-  await db.close();
-});
-
-test("a persistently stale Pull response does not self-schedule", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db);
-  db.applyPullPage = async () => "stale";
-  let gets = 0;
-  const api = createApi({
-    async get() {
-      gets += 1;
-      if (gets > 1) throw new Error("stale Pull response was retried");
-      return {
-        mode: "diff",
-        head: 1,
-        nextSince: 1,
-        changes: [
-          {
-            seq: 1,
-            change: {
-              op: "put",
-              entity: "projects",
-              row: projectRow("Remote"),
-            },
-          },
-        ],
-      };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await runtime.start();
-
-  assert.equal(gets, 1);
-  assert.equal(runtime.status.getSnapshot().isOnline, true);
-  runtime.stop();
-  await db.close();
-});
-
-test("an invalid Push acknowledgement leaves the exact pending facts intact", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db);
-  await enqueueProjects(db, 1);
-  const api = createApi({
-    async post() {
-      return { outcomes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await runtime.start();
-
-  assert.equal(db.getPendingChanges().length, 1);
-  assert.equal(runtime.status.getSnapshot().isOnline, false);
-  runtime.stop();
-  await db.close();
-});
-
-test("a newer local Put cannot be deleted by an older in-flight Push", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db);
-  await db.enqueueLocalChanges(
-    [{ op: "put", entity: "projects", row: projectRow("First") }],
-    NOW,
-  );
-  let release!: (value: unknown) => void;
-  let markStarted!: () => void;
-  const firstStarted = new Promise<void>((resolve) => {
-    markStarted = resolve;
-  });
-  const firstResponse = new Promise<unknown>((resolve) => {
-    release = resolve;
-  });
-  const pushed: EntityPushRequest[] = [];
-  const api = createApi({
-    async post(_path, body) {
-      pushed.push(body as EntityPushRequest);
-      if (pushed.length === 1) {
-        markStarted();
-        return firstResponse;
-      }
-      return { head: 2 };
-    },
-    async get() {
-      return { mode: "diff", head: 0, nextSince: 0, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  const starting = runtime.start();
-  await firstStarted;
-  await db.enqueueLocalChanges(
-    [{ op: "put", entity: "projects", row: projectRow("Latest") }],
-    "2026-07-13T00:00:01.000Z",
-  );
-  release({ head: 1 });
-  await starting;
-
-  assert.equal(pushed.length, 2);
-  const names = pushed.map((request) => {
-    const change = request.changes[0]!;
-    assert.equal(change.op, "put");
-    assert.equal(change.entity, "projects");
-    return (change as { row: ProjectSyncRow }).row.name;
-  });
-  assert.deepEqual(names, ["First", "Latest"]);
-  assert.deepEqual(db.getPendingChanges(), []);
-  runtime.stop();
-  await db.close();
-});
-
-test("a response released after stop fails the runtime epoch guard", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  let release!: (value: unknown) => void;
-  let markStarted!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    markStarted = resolve;
-  });
-  const response = new Promise<unknown>((resolve) => {
-    release = resolve;
-  });
-  const api = createApi({
-    async get() {
-      markStarted();
-      return response;
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  const starting = runtime.start();
-  await requestStarted;
-  runtime.stop();
-  release({
-    mode: "diff",
-    head: 9,
-    nextSince: 9,
-    changes: [
-      {
-        seq: 9,
-        change: {
-          op: "put",
-          entity: "projects",
-          row: projectRow("Too late"),
-        },
-      },
-    ],
-  });
-  await starting;
-
-  assert.equal(db.getWatermark(), 0);
-  assert.equal(db.getBootstrapWatermark(), null);
-  assert.equal(db.isBootstrapRequired(), true);
-  assert.deepEqual(db.listProjects(), []);
-  await db.close();
-});
-
-test("a stale HTTP 426 released after stop cannot pause a newer runtime epoch", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  let reject!: (reason: unknown) => void;
-  let markStarted!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    markStarted = resolve;
-  });
-  const response = new Promise<never>((_resolve, rejectResponse) => {
-    reject = rejectResponse;
-  });
-  const api = createApi({
-    async get() {
-      markStarted();
-      return response;
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  const starting = runtime.start();
-  await requestStarted;
-  runtime.stop();
-  reject(
-    new ApiError("upgrade required", 426, {
-      mode: "upgrade_required",
-      requiredSchemaVersion: "6",
-    }),
-  );
-  await starting;
-
-  assert.equal(runtime.status.getSnapshot().upgradeRequired, false);
-  assert.equal(db.getWatermark(), 0);
-  await db.close();
-});
-
-test("HTTP 426 pauses sync and rejects new local changes", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  let getCount = 0;
-  const api = createApi({
-    async get() {
-      getCount += 1;
-      throw new ApiError("upgrade required", 426, {
-        mode: "upgrade_required",
-        requiredSchemaVersion: "6",
-      });
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await runtime.start();
-
-  assert.equal(runtime.status.getSnapshot().upgradeRequired, true);
-  await assert.rejects(() => runtime.enqueueChanges([]), /upgrade_required/);
-  runtime.reconcile();
-  await Promise.resolve();
-  assert.equal(getCount, 1);
-  assert.equal(db.getPendingChanges().length, 0);
-  runtime.stop();
-  await db.close();
-});
-
-test("Push prefixes respect the encoded one-megabyte request limit", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db);
-  for (let index = 1; index <= 40; index += 1) {
-    const row: CommentSyncRow = {
-      id: uuid(index),
-      taskId: PROJECT_ID,
-      userId: PROJECT_ID,
-      agentTaskId: null,
-      text: "x".repeat(30_000),
-      createdAt: NOW,
-      updatedAt: NOW,
-    };
-    await db.enqueueLocalChanges(
-      [{ op: "put", entity: "comments", row }],
-      `${NOW}:${index}`,
-    );
-  }
-  const bodies: EntityPushRequest[] = [];
-  const api = createApi({
-    async post(_path, body) {
-      const request = body as EntityPushRequest;
-      bodies.push(request);
-      return { head: bodies.length };
-    },
-    async get() {
-      return { mode: "diff", head: 0, nextSince: 0, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await runtime.start();
-
-  assert.ok(bodies.length > 1);
-  for (const body of bodies) {
-    assert.ok(
-      new TextEncoder().encode(JSON.stringify(body)).byteLength <= 1_000_000,
-    );
-  }
-  assert.equal(db.getPendingChanges().length, 0);
-  runtime.stop();
-  await db.close();
-});
-
-test("a poke matching head and generation skips the Pull; mismatches Pull", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db);
-  let gets = 0;
-  const api = createApi({
-    async get() {
-      gets += 1;
-      return { mode: "diff", head: 0, nextSince: 0, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-  await runtime.start();
-  const settled = gets;
-
-  // Same head + same generation: a WS reconnect greeting must not Pull.
-  runtime.reconcile({ remoteHead: 0, generation: GENERATION_A });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(gets, settled);
-
-  // A generation-less poke cannot prove the lineage; it must Pull.
-  runtime.reconcile({ remoteHead: 0 });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(gets, settled + 1);
-
-  // A different generation must Pull even at an equal head.
-  runtime.reconcile({ remoteHead: 0, generation: GENERATION_B });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(gets, settled + 2);
-
-  // A higher head must Pull even when the generation matches.
-  runtime.reconcile({ remoteHead: 5, generation: GENERATION_A });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(gets, settled + 3);
-
-  runtime.stop();
-  await db.close();
-});
-
-test("a failed restore rolls the runtime back so pokes cannot pull", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  db.restore = async () => {
-    throw new Error("Error: sqlite3_open_v2");
-  };
-  let gets = 0;
-  const api = createApi({
-    async get() {
-      gets += 1;
-      return { mode: "diff", head: 0, nextSince: 0, changes: [] };
-    },
-  });
-  const runtime = createLocalFirstSyncRuntime({ api, db });
-
-  await assert.rejects(() => runtime.start(), /sqlite3_open_v2/);
-
-  runtime.reconcile({ remoteHead: 8, generation: GENERATION_B });
-  runtime.reconcile();
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(gets, 0);
-  runtime.stop();
-});
-
-test("local edits coalesce into one push inside the delay window", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db);
-
-  const pushed: Array<{ changes: Array<{ row: { name?: string } }> }> = [];
-  const api = createApi({
-    post: async (path, body) => {
-      assert.equal(path, "/sync/push");
-      pushed.push(body as (typeof pushed)[number]);
-      return { head: pushed.length };
-    },
-    get: async () => ({ mode: "diff", head: 1, nextSince: 1, changes: [] }),
-  });
-  const runtime = createLocalFirstSyncRuntime({
-    api,
-    db,
-    localPushDelayMs: 40,
-  });
-  await runtime.start();
-  pushed.length = 0;
-
-  // Three rapid edits to the SAME row: only the last state may push.
-  await runtime.enqueueChanges([
-    { op: "put", entity: "projects", row: projectRow("draft-1") },
-  ]);
-  await runtime.enqueueChanges([
-    { op: "put", entity: "projects", row: projectRow("draft-2") },
-  ]);
-  await runtime.enqueueChanges([
-    { op: "put", entity: "projects", row: projectRow("final") },
-  ]);
-  assert.equal(pushed.length, 0); // nothing pushed inside the window
-
-  await new Promise((resolve) => setTimeout(resolve, 120));
-  assert.equal(pushed.length, 1);
-  assert.equal(pushed[0]?.changes.length, 1);
-  assert.equal(pushed[0]?.changes[0]?.row.name, "final");
-  assert.equal(db.getPendingChanges().length, 0);
-
-  runtime.stop();
-  await db.close();
-});
-
-test("requestDrain flushes the coalescing window immediately", async () => {
-  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
-  await db.restore();
-  await markBootstrapped(db);
-
-  const pushed: unknown[] = [];
-  const api = createApi({
-    post: async (_path, body) => {
-      pushed.push(body);
-      return { head: pushed.length };
-    },
-    get: async () => ({ mode: "diff", head: 1, nextSince: 1, changes: [] }),
-  });
-  const runtime = createLocalFirstSyncRuntime({
-    api,
-    db,
-    localPushDelayMs: 60_000,
-  });
-  await runtime.start();
-  pushed.length = 0;
-
-  await runtime.enqueueChanges([
-    { op: "put", entity: "projects", row: projectRow("urgent") },
-  ]);
-  assert.equal(pushed.length, 0);
-  runtime.requestDrain();
   await runtime.drain();
-  assert.equal(pushed.length, 1);
+  await eventually(() => db.getPendingOperationCount() === 0);
+  assert.equal(server.requests.length, 1);
+  assert.equal(server.requests[0]?.batchId, pending[0]?.atomicGroupId);
+  assert.equal(server.requests[0]?.transactions.length, 2);
+  assert.deepEqual(
+    db
+      .listProjects()
+      .map((row) => row.name)
+      .sort(),
+    ["First", "Second"],
+  );
+  const fields = Object.keys(server.requests[0]!.transactions[0]!).sort();
+  assert.deepEqual(fields, [
+    "action",
+    "clientId",
+    "clientTxId",
+    "modelId",
+    "modelName",
+    "payload",
+  ]);
+});
+test("remote field edits merge with queued field patches without full-row replacement", async (t) => {
+  const server = fakeSyncServer([put("Base")]);
+  const { db, runtime } = client(server);
+  t.after(() => db.close());
+  await runtime.start();
+  await eventually(() => db.listProjects().length === 1);
+  runtime.stop();
+  await db.restore();
+  const before = db.getEntityRow("projects", [PROJECT_1])!;
+  await runtime.enqueueChanges([
+    { op: "put", entity: "projects", row: { ...before, name: "Local title" } },
+  ]);
+  server.append({
+    op: "put",
+    entity: "projects",
+    row: {
+      ...projectRow(PROJECT_1, "Base"),
+      description: "Remote description",
+    },
+  });
+  await runtime.start();
+  await runtime.drain();
+  await eventually(() => db.getPendingOperationCount() === 0);
+  assert.equal(db.listProjects()[0]?.name, "Local title");
+  assert.equal(db.listProjects()[0]?.description, "Remote description");
+  assert.deepEqual(server.requests.at(-1)?.transactions[0]?.payload, {
+    name: "Local title",
+  });
+});
+test("remote deletions keep application selectors valid while local updates await rejection", async (t) => {
+  const server = fakeSyncServer([
+    put("Base"),
+    { op: "put", entity: "tasks", row: taskRow(TASK_1, PROJECT_1) },
+  ]);
+  const { db, runtime } = client(server);
+  t.after(() => db.close());
+  await runtime.start();
+  await runtime.enqueueChanges([
+    {
+      op: "put",
+      entity: "projects",
+      row: { ...projectRow(PROJECT_1, "Base"), name: "Local project" },
+    },
+    {
+      op: "put",
+      entity: "tasks",
+      row: { ...taskRow(TASK_1, PROJECT_1), title: "Local task" },
+    },
+  ]);
+  const intent = (await db.getTransactions()).map(
+    ({ clientTxId, payload }) => ({ clientTxId, payload }),
+  );
+  server.append({ op: "delete", entity: "tasks", key: [TASK_1] });
+  server.append({ op: "delete", entity: "projects", key: [PROJECT_1] });
+  const post = server.api.post;
+  server.api.post = async () => {
+    throw new Error("mutation response unavailable");
+  };
+  await runtime.drain();
+  assert.deepEqual(db.listProjects(), []);
+  assert.deepEqual(db.listTasks(), []);
+  assert.deepEqual(
+    (await db.getTransactions()).map(({ clientTxId, payload }) => ({
+      clientTxId,
+      payload,
+    })),
+    intent,
+  );
+  server.api.post = post;
+  await runtime.drain();
+  assert.equal(db.getPendingOperationCount(), 0);
+  assert.equal(runtime.status.takeFailedOps().length, 2);
+  assert.deepEqual(db.listProjects(), []);
+  assert.deepEqual(db.listTasks(), []);
+});
 
+test("HTTP acceptance never removes an outbox group before its delta receipt fence", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
+  await runtime.start();
+  const originalGet = server.api.get;
+  let holdDeltas = false;
+  server.api.get = async <T>(path: string) => {
+    if (holdDeltas) throw new Error("offline delta");
+    return originalGet<T>(path);
+  };
+  const originalPost = server.api.post;
+  server.api.post = async <T>(path: string, data?: unknown) => {
+    const result = await originalPost<T>(path, data);
+    holdDeltas = true;
+    return result;
+  };
+  await runtime.enqueueChanges([put("Waiting"), put("Second", PROJECT_2)]);
+  await runtime.drain();
+  await eventually(async () =>
+    (await db.getTransactions()).every((tx) => tx.state === "awaitingSync"),
+  );
+  assert.equal(db.getPendingOperationCount(), 2);
+  holdDeltas = false;
+  await runtime.drain();
+  await eventually(() => db.getPendingOperationCount() === 0);
+});
+test("lost mutation HTTP response retries the same immutable batch and transaction ids", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
+  await runtime.start();
+  const originalPost = server.api.post;
+  let lose = true;
+  server.api.post = async <T>(path: string, data?: unknown) => {
+    const result = await originalPost<T>(path, data);
+    if (lose) {
+      lose = false;
+      throw new Error("lost receipt");
+    }
+    return result;
+  };
+  await runtime.enqueueChanges([put("Durable")]);
+  await runtime.drain();
+  await runtime.drain();
+  await eventually(() => db.getPendingOperationCount() === 0);
+  assert.ok(server.requests.length >= 2);
+  assert.deepEqual(server.requests[0], server.requests[1]);
+  assert.equal(server.log.length, 1);
+});
+test("generation replacement bootstraps and preserves offline patches", async (t) => {
+  const server = fakeSyncServer([put("Old")]);
+  const { db, runtime } = client(server);
+  t.after(() => db.close());
+  await runtime.start();
+  await eventually(() => db.listProjects()[0]?.name === "Old");
+  runtime.stop();
+  await db.restore();
+  const row = db.getEntityRow("projects", [PROJECT_1])!;
+  await runtime.enqueueChanges([
+    { op: "put", entity: "projects", row: { ...row, name: "Local" } },
+  ]);
+  server.reset(GENERATION_B, [put("Restored")]);
+  await runtime.start();
+  await runtime.drain();
+  await eventually(
+    () =>
+      db.getGeneration() === GENERATION_B &&
+      db.getPendingOperationCount() === 0,
+  );
+  assert.equal(db.listProjects()[0]?.name, "Local");
+});
+test("stop aborts a late bootstrap and prevents it from publishing into a cleared account", async (t) => {
+  const server = fakeSyncServer([put("Private")]);
+  const { db, runtime } = client(server);
+  t.after(() => db.close());
+  const reached = deferred();
+  const release = deferred<Response>();
+  server.api.getStream = async (_path, signal) => {
+    reached.resolve();
+    return new Promise<Response>((resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+        once: true,
+      });
+      void release.promise.then(resolve);
+    });
+  };
+  const starting = runtime.start();
+  await reached.promise;
+  runtime.stop();
+  await runtime.clear();
+  release.resolve(
+    new Response(
+      '{"_metadata_":{"lastSyncId":"1","generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","subscribedSyncGroups":[]}}\n{"type":"end","rowCount":0}\n',
+    ),
+  );
+  await starting;
+  assert.deepEqual(db.listProjects(), []);
+  assert.equal(db.getWatermark(), 0);
+  assert.equal(runtime.status.getSnapshot().pendingCount, 0);
+});
+test("bounded stream parsing rejects truncated snapshots without replacing the local cache", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
+  server.api.getStream = async () =>
+    new Response(
+      JSON.stringify({
+        __class: "projects",
+        ...projectRow(PROJECT_1, "Partial"),
+      }) + "\n",
+    );
+  await runtime.start();
+  assert.deepEqual(db.listProjects(), []);
+  assert.equal(db.isBootstrapRequired(), true);
+});
+test("WebSocket hints and periodic reconciliation use SDK deltas; stop cancels the timer", async (t) => {
+  const server = fakeSyncServer([put("First")]);
+  const { db, runtime } = client(server, 20);
+  t.after(() => db.close());
+  await runtime.start();
+  server.append(put("Without WS"));
+  await eventually(() => db.listProjects()[0]?.name === "Without WS");
+  server.append(put("With WS"));
+  runtime.reconcile({
+    remoteHead: server.log.length,
+    generation: server.generation,
+  });
+  await eventually(() => db.listProjects()[0]?.name === "With WS");
   runtime.stop();
   await db.close();
+  const calls = server.calls.length;
+  await new Promise((resolve) => setTimeout(resolve, 70));
+  assert.equal(server.calls.length, calls);
+});
+test("transport uses the request abort epoch for delayed JSON mutation responses", async () => {
+  const storage = new SqliteSyncStorage(createNodeSqliteTestAdapter());
+  await storage.open();
+  const transport = new SyncHttpTransport(storage);
+  const server = fakeSyncServer();
+  const gate = deferred<MutateResult>();
+  server.api.post = async <T>() => gate.promise as Promise<T>;
+  transport.configure(server.api, 0);
+  transport.resume();
+  const tx = {
+    clientTxId: "a",
+    clientId: "client",
+    modelName: "projects",
+    modelId: PROJECT_1,
+    action: "I" as const,
+    payload: projectRow(PROJECT_1),
+    state: "queued" as const,
+    retryCount: 0,
+    createdAt: 1,
+  };
+  const pending = transport.mutate({
+    batchId: "group",
+    transactions: [tx],
+    createdAt: 1,
+  });
+  await transport.close();
+  await assert.rejects(pending, /cancelled/);
+  gate.resolve({
+    success: true,
+    generation: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    lastSyncId: "1",
+    results: [{ clientTxId: "a", success: true, syncId: "1" }],
+  });
+  assert.equal((await storage.getOutbox()).length, 0);
+  await storage.close();
+});
+test("bootstrap upgrades preserve queued edits and reject new local writes", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
+  await db.restore();
+  await runtime.enqueueChanges([put("Keep")]);
+  server.api.getStream = async () => {
+    throw new ApiError("upgrade", 426, { error: "SYNC_UPGRADE_REQUIRED" });
+  };
+  await runtime.start();
+  assert.equal(db.getPendingOperationCount(), 1);
+  await eventually(() => runtime.status.getSnapshot().upgradeRequired);
+  const queued = await db.getTransactions();
+  const calls = server.calls.length;
+  await assert.rejects(
+    runtime.enqueueChanges([put("Must not save")]),
+    /upgrade_required/,
+  );
+  await assert.rejects(runtime.enqueueChanges([]), /upgrade_required/);
+  await runtime.start();
+  await runtime.drain();
+  assert.deepEqual(await db.getTransactions(), queued);
+  assert.equal(db.listProjects()[0]?.name, "Keep");
+  assert.equal(server.calls.length, calls);
+});
+
+test("cold bootstrap keeps offline optimistic rows visible while mutation delivery is delayed", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
+  await db.restore();
+  await runtime.enqueueChanges([put("Offline")]);
+  const originalPost = server.api.post;
+  const reached = deferred();
+  const gate = deferred();
+  server.api.post = async <T>(path: string, data?: unknown) => {
+    reached.resolve();
+    await gate.promise;
+    return originalPost<T>(path, data);
+  };
+  const start = runtime.start();
+  await reached.promise;
+  assert.equal(db.isBootstrapRequired(), false);
+  assert.equal(db.listProjects()[0]?.name, "Offline");
+  gate.resolve();
+  await start;
+  await runtime.drain();
+  await eventually(() => db.getPendingOperationCount() === 0);
+});
+
+test("permanent atomic rejection preserves recoverable patch details in failed status", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
+  await runtime.start();
+  await eventually(() => !db.isBootstrapRequired());
+  server.api.post = async <T>(_path: string, body?: unknown) => {
+    const request = body as WireMutation;
+    return {
+      success: false,
+      generation: server.generation,
+      lastSyncId: "0",
+      results: request.transactions.map((tx) => ({
+        clientTxId: tx.clientTxId,
+        success: false,
+        errorCode: "INVALID_MUTATION",
+        error: "Invalid edit",
+      })),
+    } as T;
+  };
+  await runtime.enqueueChanges([
+    put("Recover this"),
+    put("And this", PROJECT_2),
+  ]);
+  await runtime.drain();
+  await eventually(() => db.getPendingOperationCount() === 0);
+  assert.equal(db.listProjects().length, 0);
+  const failed = runtime.status.takeFailedOps();
+  assert.equal(failed.length, 2);
+  assert.equal(
+    (failed[0]?.op as { transaction: { payload: { name: string } } })
+      .transaction.payload.name,
+    "Recover this",
+  );
+});
+
+test("a mutation protocol upgrade pauses the SDK without discarding or retrying offline edits", async (t) => {
+  const { db, runtime, server } = client();
+  t.after(() => db.close());
+  await runtime.start();
+  await eventually(() => !db.isBootstrapRequired());
+  let calls = 0;
+  server.api.post = async () => {
+    calls++;
+    throw new ApiError("upgrade", 426, { code: "upgrade_required" });
+  };
+  await runtime.enqueueChanges([put("Keep offline")]);
+  await runtime.drain();
+  await eventually(() => runtime.status.getSnapshot().upgradeRequired);
+  await runtime.start();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(calls, 1);
+  await db.restore();
+  assert.equal(db.getPendingOperationCount(), 1);
+  const queued = await db.getTransactions();
+  await assert.rejects(
+    runtime.enqueueChanges([put("Must not save")]),
+    /upgrade_required/,
+  );
+  assert.deepEqual(await db.getTransactions(), queued);
+  assert.equal(db.listProjects()[0]?.name, "Keep offline");
+});
+
+for (const httpStatus of [400, 409, 413, 422]) {
+  test(
+    "permanent HTTP " +
+      httpStatus +
+      " rejects the entire action without endless retries",
+    async (t) => {
+      const { db, runtime, server } = client();
+      t.after(() => db.close());
+      await runtime.start();
+      await eventually(() => !db.isBootstrapRequired());
+      let calls = 0;
+      server.api.post = async () => {
+        calls++;
+        throw new ApiError("invalid entity", httpStatus, {
+          code: "entity_missing",
+        });
+      };
+      await runtime.enqueueChanges([put("First"), put("Second", PROJECT_2)]);
+      await runtime.drain();
+      await eventually(() => db.getPendingOperationCount() === 0);
+      await runtime.drain();
+      assert.equal(calls, 1);
+      assert.equal(runtime.status.takeFailedOps().length, 2);
+      assert.deepEqual(db.listProjects(), []);
+    },
+  );
+}
+
+test("a late receipt removes its optimistic patch and reveals newer canonical edits", async (t) => {
+  const server = fakeSyncServer([put("Base")]);
+  const { db, runtime } = client(server);
+  t.after(() => db.close());
+  await runtime.start();
+  await eventually(() => db.listProjects()[0]?.name === "Base");
+  const originalPost = server.api.post;
+  let lose = true;
+  server.api.post = async <T>(path: string, body?: unknown) => {
+    const result = await originalPost<T>(path, body);
+    if (lose) {
+      lose = false;
+      server.append(put("Newer remote title"));
+      throw new Error("receipt lost after acceptance");
+    }
+    return result;
+  };
+  await runtime.enqueueChanges([put("Local title")]);
+  await runtime.drain();
+  await runtime.drain();
+  await eventually(() => db.getPendingOperationCount() === 0);
+  assert.equal(db.listProjects()[0]?.name, "Newer remote title");
+});
+
+test("an acknowledged natural-key ensure no-op restores canonical metadata", async (t) => {
+  const canonical = { ...labelRow("work"), color: "red" };
+  const server = fakeSyncServer([
+    { op: "put", entity: "labels", row: canonical },
+  ]);
+  const { db, runtime } = client(server);
+  t.after(() => db.close());
+  await runtime.start();
+  await eventually(() => db.listLabels()[0]?.color === "red");
+  // This is the SDK operation captured by an offline create before another device's insert arrived.
+  await db.getSyncClient().mutateAtomic([
+    {
+      modelName: "labels",
+      modelId: "work",
+      action: "I",
+      payload: toSyncModelRow("labels", { ...canonical, color: "blue" }),
+    },
+  ]);
+  assert.equal(db.listLabels()[0]?.color, "blue");
+  await runtime.drain();
+  await eventually(() => db.getPendingOperationCount() === 0);
+  assert.equal(db.listLabels()[0]?.color, "red");
+  assert.equal(server.log.length, 1);
 });

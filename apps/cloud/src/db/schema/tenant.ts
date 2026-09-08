@@ -1,8 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  check,
   index,
   integer,
+  jsonb,
+  timestamp as pgTimestamp,
   pgPolicy,
   pgRole,
   pgTable,
@@ -29,7 +32,8 @@ const tenantPolicy = () =>
     withCheck: sql`tenant_key = (select current_setting('app.tenant_key', true))`,
   });
 
-const uuid = (name: string) => text(name).$defaultFn(() => crypto.randomUUID());
+const uuid = (name: string) =>
+  text(name).$defaultFn(() => crypto.randomUUID());
 
 export const projects = pgTable(
   "projects",
@@ -246,7 +250,9 @@ export const notifications = pgTable(
     index("notifications_entity_idx").on(t.tenantKey, t.kind, t.entityId),
     uniqueIndex("notifications_task_reminder_entity_unique_idx")
       .on(t.tenantKey, t.entityId)
-      .where(sql`${t.kind} = 'task_reminder' AND ${t.entityId} IS NOT NULL`),
+      .where(
+        sql`${t.kind} = 'task_reminder' AND ${t.entityId} IS NOT NULL`,
+      ),
   ],
 ).enableRLS();
 
@@ -305,7 +311,10 @@ export const sandboxes = pgTable(
     createdAt: timestamp("created_at").notNull(),
     lastUsedAt: timestamp("last_used_at").notNull(),
   },
-  (t) => [tenantPolicy(), primaryKey({ columns: [t.tenantKey, t.sandboxKey] })],
+  (t) => [
+    tenantPolicy(),
+    primaryKey({ columns: [t.tenantKey, t.sandboxKey] }),
+  ],
 ).enableRLS();
 
 export const agentTasks = pgTable(
@@ -324,9 +333,9 @@ export const agentTasks = pgTable(
     logs: text("logs"),
     startedAt: timestamp("started_at"),
     completedAt: timestamp("completed_at"),
-    totalInputTokens: bigint("total_input_tokens", { mode: "number" }).default(
-      0,
-    ),
+    totalInputTokens: bigint("total_input_tokens", {
+      mode: "number",
+    }).default(0),
     totalOutputTokens: bigint("total_output_tokens", {
       mode: "number",
     }).default(0),
@@ -404,30 +413,108 @@ export const agents = pgTable(
   (t) => [tenantPolicy(), primaryKey({ columns: [t.tenantKey, t.id] })],
 ).enableRLS();
 
-export const syncMeta = pgTable(
-  "sync_meta",
+export const syncTenantState = pgTable(
+  "sync_tenant_state",
   {
-    tenantKey: tenantKey(),
-    key: text("key").notNull(),
-    value: text("value").notNull(),
-  },
-  (t) => [tenantPolicy(), primaryKey({ columns: [t.tenantKey, t.key] })],
-).enableRLS();
-export const syncOps = pgTable(
-  "sync_ops",
-  {
-    tenantKey: tenantKey(),
-    seq: bigint("seq", { mode: "number" })
-      .generatedAlwaysAsIdentity()
-      .primaryKey(),
-    entity: text("entity").notNull(),
-    syncKey: text("sync_key").notNull(),
-    payloadJson: text("payload_json").notNull(),
-    recordedAt: text("recorded_at").notNull(),
+    tenantKey: tenantKey().primaryKey(),
+    protocolVersion: integer("protocol_version").notNull(),
+    generation: text("generation").notNull(),
+    headPosition: bigint("head_position", { mode: "number" })
+      .notNull()
+      .default(0),
+    retainedAfter: bigint("retained_after", { mode: "number" })
+      .notNull()
+      .default(0),
+    lastPrunedAt: pgTimestamp("last_pruned_at", { withTimezone: true }),
+    agentCursors: jsonb("agent_cursors")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
   },
   (t) => [
     tenantPolicy(),
-    uniqueIndex("sync_ops_tenant_key_idx").on(t.tenantKey, t.syncKey),
-    index("sync_ops_tenant_seq_idx").on(t.tenantKey, t.seq),
+    check(
+      "sync_tenant_state_positions_check",
+      sql`${t.headPosition} >= ${t.retainedAfter} AND ${t.retainedAfter} >= 0`,
+    ),
+    check(
+      "sync_tenant_state_agent_cursors_check",
+      sql`jsonb_typeof(${t.agentCursors}) = 'object'`,
+    ),
+  ],
+).enableRLS();
+/** Ordered canonical changes; tenant scope is enforced by RLS. */
+export const syncEntityChanges = pgTable(
+  "sync_entity_changes",
+  {
+    tenantKey: tenantKey(),
+    position: bigint("position", { mode: "bigint" })
+      .generatedAlwaysAsIdentity()
+      .primaryKey(),
+    entity: text("entity").notNull(),
+    recordId: text("record_id").notNull(),
+    changeKind: text("change_kind")
+      .$type<"insert" | "update" | "delete">()
+      .notNull(),
+    document: jsonb("document").$type<Record<string, unknown>>().notNull(),
+    sourceClientId: text("source_client_id"),
+    mutationId: text("mutation_id"),
+    recordedAt: pgTimestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    tenantPolicy(),
+    check(
+      "sync_entity_changes_kind_check",
+      sql`${t.changeKind} IN ('insert', 'update', 'delete')`,
+    ),
+    check(
+      "sync_entity_changes_origin_check",
+      sql`(${t.sourceClientId} IS NULL) = (${t.mutationId} IS NULL)`,
+    ),
+    index("sync_entity_changes_record_idx").on(
+      t.tenantKey,
+      t.entity,
+      t.recordId,
+      t.position,
+    ),
+    index("sync_entity_changes_position_idx").on(t.tenantKey, t.position),
+    uniqueIndex("sync_entity_changes_origin_unique").on(
+      t.tenantKey,
+      t.sourceClientId,
+      t.mutationId,
+    ),
+  ],
+).enableRLS();
+
+// Acknowledgements survive action-log GC. Each stable atomic group is replayed
+// as a unit, and transaction identities cannot be reused in another group.
+export const syncBatchReceipts = pgTable(
+  "sync_batch_receipts",
+  {
+    tenantKey: tenantKey(),
+    clientId: text("client_id").notNull(),
+    batchId: text("batch_id").notNull(),
+    operationIds: text("operation_ids").array().notNull(),
+    requestHash: text("request_hash").notNull(),
+    generation: text("generation").notNull(),
+    ackPosition: bigint("ack_position", { mode: "number" }).notNull(),
+    acceptedAt: pgTimestamp("accepted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    tenantPolicy(),
+    primaryKey({ columns: [t.tenantKey, t.clientId, t.batchId] }),
+    check("sync_batch_receipts_position_check", sql`${t.ackPosition} >= 0`),
+    check(
+      "sync_batch_receipts_operations_check",
+      sql`cardinality(${t.operationIds}) > 0`,
+    ),
+    index("sync_batch_receipts_operations_idx").using(
+      "gin",
+      t.operationIds,
+    ),
   ],
 ).enableRLS();

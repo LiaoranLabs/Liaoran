@@ -1,11 +1,25 @@
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
+const { createRequire } = require("node:module");
 const { resolve } = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
 const mobileRoot = resolve(__dirname, "../..");
+const reactNativeRequire = createRequire(require.resolve("react-native/package.json"));
+const { AbortController: NativeAbortController } = reactNativeRequire(
+  "abort-controller/dist/abort-controller",
+);
+
+function testBothRuntimes(name, run) {
+  for (const [runtime, Controller] of [
+    ["Node", AbortController],
+    ["React Native", NativeAbortController],
+  ]) {
+    test(`${name} [${runtime}]`, () => run(Controller));
+  }
+}
 
 function deferred() {
   let resolvePromise;
@@ -15,7 +29,7 @@ function deferred() {
   return { promise, resolve: resolvePromise };
 }
 
-function loadRequestGate() {
+function loadRequestGate(AbortController) {
   const source = readFileSync(
     resolve(mobileRoot, "src/api/request-gate.ts"),
     "utf8",
@@ -51,8 +65,8 @@ async function rejectsAsPaused(promise) {
   });
 }
 
-test("pausing aborts and drains active requests while rejecting new public requests", async () => {
-  const gate = loadRequestGate();
+testBothRuntimes("pausing aborts and drains active requests while rejecting new public requests", async (AbortController) => {
+  const gate = loadRequestGate(AbortController);
   const releaseSettlement = deferred();
   let activeSignal;
   let publicRequestRan = false;
@@ -95,8 +109,8 @@ test("pausing aborts and drains active requests while rejecting new public reque
   assert.equal(await gate.runApiRequest(async () => "resumed"), "resumed");
 });
 
-test("only the newest nested pause lease can run transition requests", async () => {
-  const gate = loadRequestGate();
+testBothRuntimes("only the newest nested pause lease can run transition requests", async (AbortController) => {
+  const gate = loadRequestGate(AbortController);
   const olderLease = gate.pauseApiRequests();
   const newerLease = gate.pauseApiRequests();
   let olderRequestRan = false;
@@ -121,8 +135,8 @@ test("only the newest nested pause lease can run transition requests", async () 
   assert.equal(await gate.runApiRequest(async () => "public"), "public");
 });
 
-test("pause lifecycle resumes observers only after every nested lease releases", () => {
-  const gate = loadRequestGate();
+testBothRuntimes("pause lifecycle resumes observers only after every nested lease releases", (AbortController) => {
+  const gate = loadRequestGate(AbortController);
   const snapshots = [];
   const unsubscribe = gate.subscribeApiRequestGate(({ paused, epoch }) => {
     snapshots.push([paused, epoch]);
@@ -142,8 +156,8 @@ test("pause lifecycle resumes observers only after every nested lease releases",
   unsubscribe();
 });
 
-test("resume waiter does not resolve while an older lease still holds the gate", async () => {
-  const gate = loadRequestGate();
+testBothRuntimes("resume waiter does not resolve while an older lease still holds the gate", async (AbortController) => {
+  const gate = loadRequestGate(AbortController);
   const older = gate.pauseApiRequests();
   const newer = gate.pauseApiRequests();
   let resumed = false;

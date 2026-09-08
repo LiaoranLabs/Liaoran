@@ -2,12 +2,12 @@ import {
   AUTOMATION_PAUSED_STATUSES,
   buildTaskReminderRequests,
   DAY_MS,
-  EntityPushRequestSchema,
-  LOCAL_DB_SCHEMA_VERSION,
+  SYNC_PROTOCOL_VERSION,
   nextRecurrenceOccurrenceAfter,
   PENDING_COMMENT_AUTHOR_ID,
   REMINDER_DELIVERY_GRACE_MS,
   SYNC_UPGRADE_REQUIRED_STATUS,
+  SyncGenerationSchema,
   TaskRecurrenceSchema,
   type SyncEntityRef,
   type Task,
@@ -70,12 +70,15 @@ import {
 } from "./services/workspace-file-share";
 import { ensureSyncMetadata } from "./sync/metadata";
 import {
-  executeEntityPush,
+  executeEntityMutation,
+  SyncMutationRequestSchema,
+  EntityMutationRejectedError,
   executeEntitySqlBatch,
   executeTenantSql,
   getEntitySyncHead,
   pullEntityChanges,
   readOrCreateSyncGeneration,
+  syncBootstrap,
   type EntitySqlOperation,
 } from "./sync/user-data";
 export const SYNC_USER_ID_HEADER = "x-liaoran-user-id";
@@ -100,7 +103,7 @@ const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const ACTIVITY_TOUCH_THROTTLE_MS = 5 * 60 * 1000;
 const REMINDER_INTEGRITY_THROTTLE_MS = 60 * 60 * 1000;
-const SYNC_PUSH_BODY_BYTES = 1000000;
+const SYNC_MUTATION_BODY_BYTES = 1000000;
 const ALARM_TIME_BUDGET_MS = 20000;
 const AUTO_DISPATCH_TIMEOUT_MS = 10000;
 const ALARM_WATCHDOG_MS = 2 * 60000;
@@ -241,9 +244,9 @@ async function readJsonWithByteLimit(
 ): Promise<unknown> {
   const declared = request.headers.get("content-length");
   if (declared !== null && Number(declared) > limit) {
-    throw new Error("sync push body exceeds the encoded size limit");
+    throw new Error("sync mutation body exceeds the encoded size limit");
   }
-  if (!request.body) throw new Error("sync push body is required");
+  if (!request.body) throw new Error("sync mutation body is required");
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -253,7 +256,7 @@ async function readJsonWithByteLimit(
     total += value.byteLength;
     if (total > limit) {
       await reader.cancel();
-      throw new Error("sync push body exceeds the encoded size limit");
+      throw new Error("sync mutation body exceeds the encoded size limit");
     }
     chunks.push(value);
   }
@@ -266,13 +269,13 @@ async function readJsonWithByteLimit(
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 function hasMismatchedSyncSchema(version: string | null): boolean {
-  return version !== LOCAL_DB_SCHEMA_VERSION;
+  return version !== SYNC_PROTOCOL_VERSION;
 }
 function syncUpgradeRequiredResponse(): Response {
   return Response.json(
     {
       mode: "upgrade_required",
-      requiredSchemaVersion: LOCAL_DB_SCHEMA_VERSION,
+      requiredSchemaVersion: SYNC_PROTOCOL_VERSION,
     },
     { status: SYNC_UPGRADE_REQUIRED_STATUS },
   );
@@ -302,13 +305,20 @@ export class UserData extends DurableObject<Env> {
     },
     {
       method: "POST",
-      pathname: "/sync/push",
-      handler: async (request) => await this.handleSyncPush(request),
+      pathname: "/sync/mutate",
+      handler: async (request) => await this.handleSyncMutate(request),
     },
     {
       method: "GET",
-      pathname: "/sync/pull",
-      handler: async (request, url) => await this.handleSyncPull(request, url),
+      pathname: "/sync/deltas",
+      handler: async (request, url) =>
+        await this.handleSyncDeltas(request, url),
+    },
+    {
+      method: "GET",
+      pathname: "/sync/bootstrap",
+      handler: async (request, url) =>
+        await this.handleSyncBootstrap(request, url),
     },
     {
       method: "POST",
@@ -616,7 +626,17 @@ export class UserData extends DurableObject<Env> {
     if (route.devOnly && !this.isDev()) {
       return new Response("not found", { status: 404 });
     }
-    return route.handler(request, url);
+    try {
+      return await route.handler(request, url);
+    } catch (error) {
+      if (error instanceof EntityMutationRejectedError) {
+        return Response.json(
+          { error: error.message, code: error.code },
+          { status: error.status },
+        );
+      }
+      throw error;
+    }
   }
   private matchFetchRoute(
     method: string,
@@ -668,56 +688,104 @@ export class UserData extends DurableObject<Env> {
     const sent = this.sendToSockets(body);
     return Response.json({ ok: true, sockets, sent });
   }
-  private async handleSyncPush(request: Request): Promise<Response> {
+  private async handleSyncMutate(request: Request): Promise<Response> {
     const userId = this.getSyncUserId(request);
     if (!userId) return this.syncUnauthorized();
+    if (
+      hasMismatchedSyncSchema(
+        new URL(request.url).searchParams.get("schemaHash"),
+      )
+    ) {
+      return syncUpgradeRequiredResponse();
+    }
     await this.ensureSyncMetadataReady(userId);
-    let body: ReturnType<typeof EntityPushRequestSchema.parse>;
+    let body: ReturnType<typeof SyncMutationRequestSchema.parse>;
     try {
-      body = EntityPushRequestSchema.parse(
-        await readJsonWithByteLimit(request, SYNC_PUSH_BODY_BYTES),
+      body = SyncMutationRequestSchema.parse(
+        await readJsonWithByteLimit(request, SYNC_MUTATION_BODY_BYTES),
       );
     } catch (err) {
-      log.critical("sync-push", "request rejected", {
+      log.warn("sync-mutate", "request rejected", {
         userId,
         status: 400,
         phase: "parse",
         error: errorMessage(err),
       });
       return Response.json(
-        { error: err instanceof Error ? err.message : "invalid sync push" },
+        { error: err instanceof Error ? err.message : "invalid sync mutation" },
         { status: 400 },
       );
     }
-    if (hasMismatchedSyncSchema(body.schemaVersion)) {
-      return syncUpgradeRequiredResponse();
-    }
-    const execution = await executeEntityPush({
+    const execution = await executeEntityMutation({
       storage: this.database,
-      changes: body.changes,
+      request: body,
     });
     await this.afterEntityWrite(userId, execution);
     await this.touchUserActivityThrottled();
-    return Response.json(execution.response);
+    return Response.json(execution.result);
   }
-  private async handleSyncPull(request: Request, url: URL): Promise<Response> {
+  private async handleSyncDeltas(
+    request: Request,
+    url: URL,
+  ): Promise<Response> {
     const userId = this.getSyncUserId(request);
     if (!userId) return this.syncUnauthorized();
-    await this.ensureSyncMetadataReady(userId);
-    if (hasMismatchedSyncSchema(url.searchParams.get("schemaVersion"))) {
+    if (hasMismatchedSyncSchema(url.searchParams.get("schemaHash"))) {
       return syncUpgradeRequiredResponse();
     }
-    const sinceRaw = url.searchParams.get("since") ?? "0";
+    await this.ensureSyncMetadataReady(userId);
+    const sinceRaw = url.searchParams.get("after") ?? "0";
     const since = Number(sinceRaw);
     if (!/^\d+$/.test(sinceRaw) || !Number.isSafeInteger(since) || since < 0) {
       return Response.json({ error: "invalid since" }, { status: 400 });
     }
+    const generation = SyncGenerationSchema.safeParse(
+      url.searchParams.get("generation"),
+    );
+    if (!generation.success)
+      return Response.json({ error: "invalid generation" }, { status: 400 });
     const response = await pullEntityChanges({
       storage: this.database,
       since,
+      generation: generation.data,
     });
     this.ctx.waitUntil(this.repairActiveUserReminders(userId));
     return Response.json(response);
+  }
+  private async handleSyncBootstrap(
+    request: Request,
+    url: URL,
+  ): Promise<Response> {
+    const userId = this.getSyncUserId(request);
+    if (!userId) return this.syncUnauthorized();
+    if (hasMismatchedSyncSchema(url.searchParams.get("schemaHash"))) {
+      return syncUpgradeRequiredResponse();
+    }
+    await this.ensureSyncMetadataReady(userId);
+    const iterator = syncBootstrap(this.database);
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const next = await iterator.next();
+          if (next.done) controller.close();
+          else controller.enqueue(encoder.encode(next.value));
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+      async cancel() {
+        await iterator.return(undefined);
+      },
+    });
+    this.ctx.waitUntil(this.repairActiveUserReminders(userId));
+    return new Response(stream, {
+      headers: {
+        "content-type": "application/x-ndjson; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    });
   }
   private async handleReminderReconcileTask(
     request: Request,

@@ -20,12 +20,8 @@ async function provisionedDb() {
   return getTenantDb(userId, userData);
 }
 
-// The offline sync engine depends on these server contracts:
-//  - replaying a queued create (same client-supplied id) after a
-//    network retry must not duplicate the task, and
-//  - a deleted task is a tombstone that keeps its id, so a pending sync
-//    resurrect path must re-create under a FRESH id.
-// If either changes, pending SQL op retry/resurrect paths break.
+// API/agent task creation remains idempotent independently of the sync engine's
+// client transaction receipts. Tombstoned IDs must not resurrect implicitly.
 describe("task idempotent create contract", () => {
   it("returns the existing row when the same client id is POSTed twice", async () => {
     const db = await provisionedDb();
@@ -68,8 +64,7 @@ describe("task idempotent create contract", () => {
 
     // The tombstone still owns the id: a same-id re-create violates the
     // UNIQUE constraint and the idempotency catch finds no live row to
-    // return — this is exactly why the offline drainer resurrects with
-    // a freshly generated id.
+    // return. Restoring as a new task must use a freshly generated id.
     await expect(
       createTask(db, { id: taskId, title: "Edited offline" }),
     ).rejects.toThrow(/UNIQUE constraint/i);
@@ -92,7 +87,6 @@ describe("task idempotent create contract", () => {
       name: `Test ${userId.slice(0, 8)}`,
     });
     const db = await getTenantDb(userId, userData);
-    const stub = env.UserData.get(env.UserData.idFromName(userId));
     const taskId = crypto.randomUUID();
 
     await createTask(db, {
@@ -102,7 +96,7 @@ describe("task idempotent create contract", () => {
     });
     const created = await queryTenant(
       userId,
-      "SELECT COUNT(*), COUNT(DISTINCT recorded_at), MAX(seq) FROM sync_ops",
+      "SELECT COUNT(*), COUNT(DISTINCT recorded_at), MAX(position) FROM sync_entity_changes",
     );
     expect(created.rows).toEqual([[5, 1, expect.any(Number)]]);
     const baseline = created.rows[0]?.[2];
@@ -114,7 +108,7 @@ describe("task idempotent create contract", () => {
     const updated = await queryTenant(
       userId,
       `SELECT COUNT(*), COUNT(DISTINCT recorded_at)
-       FROM sync_ops WHERE seq > $1`,
+       FROM sync_entity_changes WHERE position > $1`,
       [baseline],
     );
     // Task, @phone label, @phone link, @home link tombstone. The kept

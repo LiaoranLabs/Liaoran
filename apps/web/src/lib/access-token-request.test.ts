@@ -22,4 +22,18 @@ describe("requestAccessToken", () => {
       headers: { "x-liaoran-locale": "zh-CN" },
     });
   });
+
+  it("forwards the sync request's cancellation signal to token refresh", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await requestAccessToken(controller.signal);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/access-token",
+      expect.objectContaining({
+        signal: controller.signal,
+        credentials: "include",
+      }),
+    );
+  });
 });

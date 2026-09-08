@@ -78,7 +78,7 @@ export async function readTaskChangesForAgent(
     sinceSeq: result.sinceSeq,
     head: result.head,
     totalChangedOps: result.totalChangedOps,
-    agentTouchedSkipped: Math.max(0, result.totalChangedOps - changes.length),
+    agentTouchedSkipped: result.skippedAgentOps,
     changes,
     truncated: result.truncated,
     note,

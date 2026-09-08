@@ -1,4 +1,5 @@
 import { createHttpClient, type HttpClient } from "@liaoran/shared/http";
+import { throwIfAborted } from "@liaoran/shared/util/abort";
 import { refreshAccessToken } from "../auth/access-token";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
@@ -6,6 +7,8 @@ import { getStoredLocalePreference } from "../lib/locale-preference";
 import {
   pauseApiRequests,
   runApiRequest,
+  runApiRequestWithSignal,
+  runApiStreamRequest,
   waitForApiRequestsResumed,
   type ApiRequestPauseLease,
 } from "./request-gate";
@@ -16,7 +19,10 @@ function createRawApi(
 ): HttpClient {
   return createHttpClient({
     baseUrl: `${CLOUD_URL}/api`,
-    fetchImpl: (input, init) => fetch(input, { ...init, signal }),
+    fetchImpl: (input, init) => {
+      throwIfAborted(signal);
+      return fetch(input, { ...init, signal });
+    },
     requestInterceptor: async (init) => {
       const [accessToken, locale] = await Promise.all([
         tokens.getAccessToken(),
@@ -40,33 +46,58 @@ function wrapApi(
   run: <T>(request: (signal: AbortSignal) => Promise<T>) => Promise<T>,
   refreshOnUnauthorized: boolean,
 ): HttpClient {
+  const withApi = <T>(
+    signal: AbortSignal | undefined,
+    request: (rawApi: HttpClient, signal: AbortSignal) => Promise<T>,
+  ) =>
+    runApiRequestWithSignal(
+      (requestSignal) =>
+        request(
+          createRawApi(requestSignal, refreshOnUnauthorized),
+          requestSignal,
+        ),
+      signal,
+      run,
+    );
   return {
-    get: <T>(path: string) =>
-      run((signal) => createRawApi(signal, refreshOnUnauthorized).get<T>(path)),
-    getText: (path: string) => {
-      return run((signal) => {
-        const rawApi = createRawApi(signal, refreshOnUnauthorized);
+    get: <T>(path: string, signal?: AbortSignal) =>
+      withApi(signal, (rawApi, requestSignal) =>
+        rawApi.get<T>(path, requestSignal),
+      ),
+    getText: (path: string, signal?: AbortSignal) => {
+      return withApi(signal, (rawApi, requestSignal) => {
         if (!rawApi.getText) {
           return Promise.reject(new Error("HTTP text fetch is unavailable"));
         }
-        return rawApi.getText(path);
+        return rawApi.getText(path, requestSignal);
       });
     },
-    post: <T>(path: string, data?: unknown) =>
-      run((signal) =>
-        createRawApi(signal, refreshOnUnauthorized).post<T>(path, data),
+    getStream: (path, signal) =>
+      runApiStreamRequest(
+        async (requestSignal) => {
+          const rawApi = createRawApi(requestSignal, refreshOnUnauthorized);
+          if (!rawApi.getStream)
+            throw new Error("HTTP streaming is unavailable");
+          return rawApi.getStream(path, requestSignal);
+        },
+        signal,
+        run,
       ),
-    patch: <T>(path: string, data?: unknown) =>
-      run((signal) =>
-        createRawApi(signal, refreshOnUnauthorized).patch<T>(path, data),
+    post: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
+      withApi(signal, (rawApi, requestSignal) =>
+        rawApi.post<T>(path, data, requestSignal),
       ),
-    put: <T>(path: string, data?: unknown) =>
-      run((signal) =>
-        createRawApi(signal, refreshOnUnauthorized).put<T>(path, data),
+    patch: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
+      withApi(signal, (rawApi, requestSignal) =>
+        rawApi.patch<T>(path, data, requestSignal),
       ),
-    delete: <T>(path: string, data?: unknown) =>
-      run((signal) =>
-        createRawApi(signal, refreshOnUnauthorized).delete<T>(path, data),
+    put: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
+      withApi(signal, (rawApi, requestSignal) =>
+        rawApi.put<T>(path, data, requestSignal),
+      ),
+    delete: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
+      withApi(signal, (rawApi, requestSignal) =>
+        rawApi.delete<T>(path, data, requestSignal),
       ),
   };
 }

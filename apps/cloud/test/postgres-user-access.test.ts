@@ -33,7 +33,9 @@ describe("direct tenant PostgreSQL access", () => {
         .values({ key: "lazy", value: "committed" }),
     );
     expect(
-      await db.sqlTransaction(() => db.select().from(schema.userPreferences)),
+      await db.sqlTransaction(() =>
+        db.select().from(schema.userPreferences),
+      ),
     ).toMatchObject([{ key: "lazy", value: "committed" }]);
     await expect(
       db.sqlTransaction(async () => {
@@ -57,9 +59,14 @@ describe("direct tenant PostgreSQL access", () => {
       const rows = await db.select().from(schema.userPreferences);
       expect(rows).toMatchObject([{ tenantKey: userId, key: "identity" }]);
       expect(trace.mock.calls).toHaveLength(2);
-      expect(trace.mock.calls.map(([sql]) => sql).join("\n")).not.toContain(
-        "sync_ops",
-      );
+      for (const table of [
+        "sync_entity_changes",
+        "sync_tenant_state",
+        "sync_batch_receipts",
+      ])
+        expect(
+          trace.mock.calls.map(([sql]) => sql).join("\n"),
+        ).not.toContain(table);
     } finally {
       trace.mockRestore();
     }
@@ -109,9 +116,9 @@ describe("direct tenant PostgreSQL access", () => {
       key: "test-direct",
       value: "private",
     });
-    expect(await first.select().from(schema.userPreferences)).toMatchObject([
-      { key: "test-direct", value: "private" },
-    ]);
+    expect(await first.select().from(schema.userPreferences)).toMatchObject(
+      [{ key: "test-direct", value: "private" }],
+    );
     expect(await second.select().from(schema.userPreferences)).toEqual([]);
     expect(get).not.toHaveBeenCalled();
   });
@@ -142,7 +149,9 @@ describe("direct tenant PostgreSQL access", () => {
     ).rejects.toThrow();
     await expect(
       db.sqlTransaction(() => createTask(db, { title: "must publish" })),
-    ).rejects.toThrow("Sync operations must use an entity sync transaction");
+    ).rejects.toThrow(
+      "Sync operations must use an entity sync transaction",
+    );
     expect(await db.select().from(schema.tasks)).toEqual([]);
     expect(get).not.toHaveBeenCalled();
   });

@@ -20,6 +20,32 @@ import { createSqliteLocalDb } from "./store.ts";
 import type { LocalFirstSyncRuntime } from "./sync-runtime.ts";
 import type { CanonicalEntityChange } from "../sync/oplog.ts";
 import type { LocalDb } from "./types.ts";
+import { keyFromModelId, syncModelName } from "../sync/engine/protocol.ts";
+import type { SyncEntityTypes } from "../sync/oplog.ts";
+
+async function pendingChanges(
+  db: LocalDb,
+): Promise<{ change: CanonicalEntityChange; payloadJson: string }[]> {
+  return (await db.getTransactions()).map((tx) => {
+    const entity = syncModelName(tx.modelName);
+    const key = keyFromModelId(entity, tx.modelId);
+    const change =
+      tx.action === "D"
+        ? { op: "delete", entity, key }
+        : {
+            op: "put",
+            entity,
+            row: db.getEntityRow(
+              entity,
+              key as SyncEntityTypes[typeof entity]["key"],
+            ),
+          };
+    return {
+      change: change as CanonicalEntityChange,
+      payloadJson: JSON.stringify(tx.payload),
+    };
+  });
+}
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
@@ -70,7 +96,7 @@ test("project action queues one complete Project Put", async () => {
       row: db.getEntityRow("projects", [project.id]),
     },
   ]);
-  const pending = db.getPendingChanges();
+  const pending = await pendingChanges(db);
   assert.equal(pending.length, 1);
   const change = pending[0]?.change;
   assert.equal(change?.op, "put");
@@ -175,7 +201,7 @@ test("task creation derives complete Task, Label, and TaskLabel facts atomically
     contexts: ["home"],
   });
 
-  const pending = db.getPendingChanges();
+  const pending = await pendingChanges(db);
   assert.equal(pending.length, 5);
   assert.deepEqual(pending.map((row) => row.change.entity).sort(), [
     "labels",
@@ -243,7 +269,7 @@ test("a local SQLite failure rolls back both projection and direct facts", async
   const exec = adapter.exec.bind(adapter);
   adapter.exec = async (statements) => {
     const outboxIndex = statements.findIndex((statement) =>
-      statement.sql.includes("INSERT INTO sync_ops"),
+      statement.sql.includes("INSERT INTO replica_batches"),
     );
     if (outboxIndex >= 0) {
       await exec(statements.slice(0, outboxIndex));
@@ -258,11 +284,11 @@ test("a local SQLite failure rolls back both projection and direct facts", async
   );
 
   assert.deepEqual(db.listProjects(), []);
-  assert.deepEqual(db.getPendingChanges(), []);
+  assert.deepEqual(await db.getTransactions(), []);
   await db.close();
 });
 
-test("recurring completion coalesces to the complete next-occurrence Task Put", async () => {
+test("recurring completion queues a patch after the immutable create", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
   const { client } = createQueuedClient(db);
@@ -276,11 +302,12 @@ test("recurring completion coalesces to the complete next-occurrence Task Put", 
 
   await updateLocalTask(client, TASK_ID, { status: "done" });
 
-  const taskChanges = db
-    .getPendingChanges()
-    .filter((row) => row.change.entity === "tasks");
-  assert.equal(taskChanges.length, 1);
-  const change = taskChanges[0]!.change;
+  const taskChanges = (await pendingChanges(db)).filter(
+    (row) => row.change.entity === "tasks",
+  );
+  assert.equal(taskChanges.length, 2);
+  assert.equal((await db.getTransactions())[1]?.action, "U");
+  const change = taskChanges[1]!.change;
   assert.equal(change.op, "put");
   if (change.op === "put" && change.entity === "tasks") {
     assert.equal(change.row.title, "Recurring");
@@ -303,9 +330,9 @@ test("project assignment preserves inbox status in one complete replacement Put"
   assert.equal(canonicalBatches.length, 1);
   assert.equal(canonicalBatches[0]?.length, 1);
   assert.equal(canonicalBatches[0]?.[0]?.op, "put");
-  const pending = db.getPendingChanges();
-  assert.equal(pending.length, 1);
-  const change = pending[0]!.change;
+  const pending = await pendingChanges(db);
+  assert.equal(pending.length, 2);
+  const change = pending[1]!.change;
   assert.equal(change.op, "put");
   if (change.op === "put" && change.entity === "tasks") {
     assert.equal(change.row.title, "Move me");
@@ -371,10 +398,10 @@ test("concurrent full-row task updates preserve unrelated fields", async () => {
   assert.equal(row?.title, "After");
   assert.equal(row?.description, "Kept");
   assert.equal(
-    db
-      .getPendingChanges()
-      .filter((pending) => pending.change.entity === "tasks").length,
-    1,
+    (await pendingChanges(db)).filter(
+      (pending) => pending.change.entity === "tasks",
+    ).length,
+    3,
   );
   await db.close();
 });

@@ -95,9 +95,12 @@ reads and commits run directly in tenant SQL transactions, without a DO RPC.
 
 `TenantDb.sqlTransaction()` groups non-sync SQL on one tenant-scoped connection;
 do not call DO/sync operations inside it. AI usage summaries and settlement cursors
-commit or roll back together, with no reverse-delta compensation. Tenant
-`sync_meta` initialization is in `src/sync/metadata.ts`; it initializes the sync
-protocol, not a database schema or a per-user database.
+commit or roll back together, with no reverse-delta compensation. Tenant sync
+state initialization is in `src/sync/metadata.ts`; it creates the typed
+`sync_tenant_state` row containing the protocol version, generation, and cursor,
+not a database schema or a per-user database. Per-Agent committed and pending
+cursors are stored in that same row, keyed by Agent ID. Sync storage has three
+tables: tenant state, canonical entity changes, and durable batch receipts.
 
 Push registration has one authoritative `push_installations` table. There is no
 per-tenant token cache or separate ownership mirror. Claim, transfer, and pruning

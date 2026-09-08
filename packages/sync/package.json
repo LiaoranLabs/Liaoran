@@ -1,0 +1,22 @@
+{
+  "name": "@liaoran/sync",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/core/index.ts",
+  "types": "./src/core/index.ts",
+  "exports": {
+    ".": "./src/core/index.ts",
+    "./core": "./src/core/index.ts",
+    "./client": "./src/client/index.ts",
+    "./server": "./src/server/index.ts"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test --test-timeout=30000 'src/**/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "^25.8.0",
+    "typescript": "^5.9.3"
+  }
+}
