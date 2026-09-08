@@ -123,7 +123,7 @@ export class SqliteSyncStorage implements StorageAdapter {
           objects.length > 0 &&
           (version?.format_version !== REPLICA_FORMAT_VERSION ||
             version.protocol_version !== SYNC_PROTOCOL_VERSION);
-        const initialize = () =>
+        const initialize = (): Promise<void> =>
           this.adapter.transaction(async () => {
             if (rebuild) {
               // This adapter owns one user's local replica, never the server DB.
@@ -223,36 +223,31 @@ export class SqliteSyncStorage implements StorageAdapter {
   }
   async getAll<T>(modelName: string): Promise<T[]> {
     syncModelName(modelName);
-    return this.run(async () =>
-      (
-        await this.adapter.select<{ document_json: string }>(
-          "SELECT document_json FROM replica_documents WHERE entity=? ORDER BY record_id",
-          [modelName],
-        )
-      ).map((row) => JSON.parse(row.document_json) as T),
-    );
+    return this.run(async () => {
+      const rows = await this.adapter.select<{ document_json: string }>(
+        "SELECT document_json FROM replica_documents WHERE entity=? ORDER BY record_id",
+        [modelName],
+      );
+      return rows.map((row) => JSON.parse(row.document_json) as T);
+    });
   }
   async count(modelName: string): Promise<number> {
     syncModelName(modelName);
-    return this.run(async () =>
-      Number(
-        (
-          await this.adapter.select<{ n: number }>(
-            "SELECT count(*) AS n FROM replica_documents WHERE entity=?",
-            [modelName],
-          )
-        )[0]?.n ?? 0,
-      ),
-    );
+    return this.run(async () => {
+      const rows = await this.adapter.select<{ n: number }>(
+        "SELECT count(*) AS n FROM replica_documents WHERE entity=?",
+        [modelName],
+      );
+      return Number(rows[0]?.n ?? 0);
+    });
   }
   async getByIndex<T>(
     modelName: string,
     index: string,
     key: unknown,
   ): Promise<T[]> {
-    return (await this.getAll<Record<string, unknown>>(modelName)).filter(
-      (row) => row[index] === key,
-    ) as T[];
+    const rows = await this.getAll<Record<string, unknown>>(modelName);
+    return rows.filter((row) => row[index] === key) as T[];
   }
   put<T extends Record<string, unknown>>(
     modelName: string,
@@ -287,11 +282,10 @@ export class SqliteSyncStorage implements StorageAdapter {
   }
 
   private async readMeta(): Promise<StorageMeta> {
-    const row = (
-      await this.adapter.select<ReplicaState>(
-        "SELECT * FROM replica_state WHERE singleton=1",
-      )
-    )[0];
+    const rows = await this.adapter.select<ReplicaState>(
+      "SELECT * FROM replica_state WHERE singleton=1",
+    );
+    const row = rows[0];
     if (!row) throw new Error("Local replica checkpoint is missing");
     const meta: StorageMeta = {
       lastSyncId: row.cursor,
@@ -324,13 +318,10 @@ export class SqliteSyncStorage implements StorageAdapter {
   }
   private async refresh(): Promise<void> {
     this.metadata = await this.readMeta();
-    this.pending = Number(
-      (
-        await this.adapter.select<{ n: number }>(
-          "SELECT coalesce(sum(json_array_length(transactions_json)),0) AS n FROM replica_batches",
-        )
-      )[0]?.n ?? 0,
+    const rows = await this.adapter.select<{ n: number }>(
+      "SELECT coalesce(sum(json_array_length(transactions_json)),0) AS n FROM replica_batches",
     );
+    this.pending = Number(rows[0]?.n ?? 0);
   }
   async getMeta(): Promise<StorageMeta> {
     return this.run(() => this.readMeta());
@@ -344,20 +335,20 @@ export class SqliteSyncStorage implements StorageAdapter {
     });
   }
   private async readBatches(): Promise<PendingBatch[]> {
-    return (
-      await this.adapter.select<{
-        batch_id: string;
-        transactions_json: string;
-      }>(
-        "SELECT batch_id,transactions_json FROM replica_batches ORDER BY position",
-      )
-    ).map((row) => ({
+    const rows = await this.adapter.select<{
+      batch_id: string;
+      transactions_json: string;
+    }>(
+      "SELECT batch_id,transactions_json FROM replica_batches ORDER BY position",
+    );
+    return rows.map((row) => ({
       batchId: row.batch_id,
       transactions: JSON.parse(row.transactions_json) as Transaction[],
     }));
   }
   private async readOutbox(): Promise<Transaction[]> {
-    return (await this.readBatches()).flatMap((batch) => batch.transactions);
+    const batches = await this.readBatches();
+    return batches.flatMap((batch) => batch.transactions);
   }
   getOutbox(): Promise<Transaction[]> {
     return this.run(() => this.readOutbox());
@@ -408,31 +399,36 @@ export class SqliteSyncStorage implements StorageAdapter {
     return this.run(async () => {
       await this.adapter.transaction(async () => {
         const batches = await this.readBatches();
-        const txs = new Map(
-          batches.flatMap((batch) =>
-            batch.transactions.map(
-              (tx) => [tx.clientTxId, { tx, batch }] as const,
-            ),
-          ),
-        );
-        const changed = new Set<PendingBatch>();
+        const transactionsById = new Map<
+          string,
+          { transaction: Transaction; batch: PendingBatch }
+        >();
+        for (const batch of batches) {
+          for (const transaction of batch.transactions) {
+            transactionsById.set(transaction.clientTxId, {
+              transaction,
+              batch,
+            });
+          }
+        }
+        const changedBatches = new Set<PendingBatch>();
         const statements: LocalSqlStatement[] = [];
         for (const update of updates) {
-          const entry = txs.get(update.clientTxId);
+          const entry = transactionsById.get(update.clientTxId);
           if (!entry) continue;
-          const next = { ...entry.tx, ...update.updates };
+          const next = { ...entry.transaction, ...update.updates };
           if (
-            next.clientTxId !== entry.tx.clientTxId ||
-            next.atomicGroupId !== entry.tx.atomicGroupId ||
-            next.atomicGroupSize !== entry.tx.atomicGroupSize
+            next.clientTxId !== entry.transaction.clientTxId ||
+            next.atomicGroupId !== entry.transaction.atomicGroupId ||
+            next.atomicGroupSize !== entry.transaction.atomicGroupSize
           )
             throw new Error(
               "Cannot change a persisted mutation's batch identity",
             );
-          Object.assign(entry.tx, update.updates);
-          changed.add(entry.batch);
+          Object.assign(entry.transaction, update.updates);
+          changedBatches.add(entry.batch);
         }
-        for (const batch of changed)
+        for (const batch of changedBatches)
           statements.push({
             sql: "UPDATE replica_batches SET transactions_json=? WHERE batch_id=?",
             params: [JSON.stringify(batch.transactions), batch.batchId],
@@ -471,21 +467,19 @@ export class SqliteSyncStorage implements StorageAdapter {
   private async confirmCovered(meta: StorageMeta): Promise<void> {
     const statements: LocalSqlStatement[] = [];
     for (const batch of await this.readBatches()) {
-      if (
-        batch.transactions.every(
-          (tx) =>
-            tx.state === "awaitingSync" &&
-            tx.syncGeneration === meta.generation &&
-            tx.syncGeneration !== undefined &&
-            tx.syncIdNeededForCompletion !== undefined &&
-            compareSyncId(tx.syncIdNeededForCompletion, meta.lastSyncId) <= 0,
-        )
-      ) {
-        statements.push({
-          sql: "DELETE FROM replica_batches WHERE batch_id=?",
-          params: [batch.batchId],
-        });
-      }
+      const covered = batch.transactions.every(
+        (tx) =>
+          tx.state === "awaitingSync" &&
+          tx.syncGeneration === meta.generation &&
+          tx.syncGeneration !== undefined &&
+          tx.syncIdNeededForCompletion !== undefined &&
+          compareSyncId(tx.syncIdNeededForCompletion, meta.lastSyncId) <= 0,
+      );
+      if (!covered) continue;
+      statements.push({
+        sql: "DELETE FROM replica_batches WHERE batch_id=?",
+        params: [batch.batchId],
+      });
     }
     await this.adapter.exec(statements);
   }
@@ -524,7 +518,7 @@ export class SqliteSyncStorage implements StorageAdapter {
   ): Promise<BootstrapMetadata> {
     const snapshotId = randomUUID();
     const epoch = this.epoch;
-    const replace = () =>
+    const replace = (): Promise<BootstrapMetadata> =>
       this.replaceSnapshot(snapshotId, epoch, iterator, isCurrent, metaBase);
     const locks = snapshotLocks();
     return locks
@@ -540,22 +534,22 @@ export class SqliteSyncStorage implements StorageAdapter {
     metaBase: Partial<StorageMeta>,
   ): Promise<BootstrapMetadata> {
     const baseline = await this.getMeta();
-    const check = () => {
+    const assertCurrent = (): void => {
       if (!isCurrent() || epoch !== this.epoch)
         throw new Error("Bootstrap cancelled");
     };
     let batch: LocalSqlStatement[] = [];
     let bytes = 0;
-    const flush = async () => {
+    const flush = async (): Promise<void> => {
       if (!batch.length) return;
-      const next = batch;
+      const statements = batch;
       batch = [];
       bytes = 0;
       await this.run(() =>
         this.adapter.transaction(async () => {
-          check();
-          await this.adapter.exec(next);
-          check();
+          assertCurrent();
+          await this.adapter.exec(statements);
+          assertCurrent();
         }),
       );
     };
@@ -563,7 +557,7 @@ export class SqliteSyncStorage implements StorageAdapter {
       let metadata: BootstrapMetadata;
       while (true) {
         const result = await iterator.next();
-        check();
+        assertCurrent();
         if (result.done) {
           metadata = result.value;
           break;
@@ -583,7 +577,7 @@ export class SqliteSyncStorage implements StorageAdapter {
         bytes += rowBytes;
       }
       await flush();
-      check();
+      assertCurrent();
       const generation = metadata.raw?.generation;
       if (
         !metadata.lastSyncId ||
@@ -594,7 +588,7 @@ export class SqliteSyncStorage implements StorageAdapter {
       parseSyncId(metadata.lastSyncId);
       await this.run(async () => {
         await this.adapter.transaction(async () => {
-          check();
+          assertCurrent();
           const previous = await this.readMeta();
           if (
             previous.lastSyncId !== baseline.lastSyncId ||
@@ -630,7 +624,7 @@ export class SqliteSyncStorage implements StorageAdapter {
           ]);
           await this.writeMeta(next);
           await this.confirmCovered(next);
-          check();
+          assertCurrent();
         });
         await this.refresh();
       });

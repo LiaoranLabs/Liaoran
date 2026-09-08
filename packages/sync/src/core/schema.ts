@@ -15,6 +15,19 @@ function copy<T>(value: T): T {
   return value;
 }
 
+function normalizeRelationType(type: string): string {
+  switch (type) {
+    case "belongsTo":
+      return "reference";
+    case "hasMany":
+      return "referenceCollection";
+    case "manyToMany":
+      return "referenceArray";
+    default:
+      return type;
+  }
+}
+
 function snapshotOf(
   input: SchemaDefinition | ModelRegistrySnapshot,
 ): ModelRegistrySnapshot {
@@ -31,8 +44,7 @@ function snapshotOf(
       name,
       loadStrategy: model.loadStrategy ?? "instant",
     };
-    const properties: Record<string, PropertyMetadata> =
-      Object.create(null);
+    const properties: Record<string, PropertyMetadata> = Object.create(null);
     for (const [field, config] of Object.entries(fields)) {
       const { type: _type, ephemeral, ...attributes } = config;
       properties[field] = {
@@ -40,8 +52,9 @@ function snapshotOf(
         type: ephemeral ? "ephemeralProperty" : "property",
       };
     }
-    if (!Object.hasOwn(properties, meta.primaryKey ?? "id"))
-      properties[meta.primaryKey ?? "id"] = { type: "property" };
+    const primaryKey = meta.primaryKey ?? "id";
+    if (!Object.hasOwn(properties, primaryKey))
+      properties[primaryKey] = { type: "property" };
     for (const [field, relation] of Object.entries(relations)) {
       const {
         model,
@@ -50,18 +63,9 @@ function snapshotOf(
         ephemeral: _ephemeral,
         ...attributes
       } = relation;
-      const relationType = kind ?? type ?? "reference";
-      const normalizedType =
-        relationType === "belongsTo"
-          ? "reference"
-          : relationType === "hasMany"
-            ? "referenceCollection"
-            : relationType === "manyToMany"
-              ? "referenceArray"
-              : relationType;
       properties[field] = {
         ...attributes,
-        type: normalizedType,
+        type: normalizeRelationType(kind ?? type ?? "reference"),
         referenceModel: model,
       };
     }
@@ -163,9 +167,7 @@ export class ModelRegistry {
     ]);
   }
   getModelProperties(name: string): Map<string, PropertyMetadata> {
-    return new Map(
-      Object.entries(copy(this.lookup(name)?.properties ?? {})),
-    );
+    return new Map(Object.entries(copy(this.lookup(name)?.properties ?? {})));
   }
   getPropertyNames(name: string): string[] {
     return Object.keys(this.lookup(name)?.properties ?? {}).sort();
@@ -207,9 +209,7 @@ export class ModelRegistry {
     return this.getModelNames().map((name) => this.getModel(name)!);
   }
   getBootstrapModels(): ModelDefinition[] {
-    return this.getBootstrapModelNames().map(
-      (name) => this.getModel(name)!,
-    );
+    return this.getBootstrapModelNames().map((name) => this.getModel(name)!);
   }
   getPartialModels(): ModelDefinition[] {
     return this.getPartialModelNames().map((name) => this.getModel(name)!);

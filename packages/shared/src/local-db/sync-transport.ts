@@ -48,7 +48,7 @@ export class SyncHttpTransport implements TransportAdapter {
   private upgradeListener: ((error: ApiError) => void) | null = null;
   private subscriptions = new Set<{ wake(): void; stop(): void }>();
   private intervalMs = 5 * 60_000;
-  private storage: SqliteSyncStorage;
+  private readonly storage: SqliteSyncStorage;
   constructor(storage: SqliteSyncStorage) {
     this.storage = storage;
   }
@@ -135,7 +135,7 @@ export class SyncHttpTransport implements TransportAdapter {
           "Streaming HTTP support is required for sync bootstrap",
         );
       return api.getStream(
-        "/sync/bootstrap?schemaHash=" + SYNC_PROTOCOL_VERSION,
+        `/sync/bootstrap?schemaHash=${SYNC_PROTOCOL_VERSION}`,
         abort,
       );
     });
@@ -184,7 +184,7 @@ export class SyncHttpTransport implements TransportAdapter {
     try {
       result = await this.request((api, signal) =>
         api.post<MutateResult>(
-          "/sync/mutate?schemaHash=" + SYNC_PROTOCOL_VERSION,
+          `/sync/mutate?schemaHash=${SYNC_PROTOCOL_VERSION}`,
           wire,
           signal,
         ),
@@ -227,14 +227,9 @@ export class SyncHttpTransport implements TransportAdapter {
     if (!generation) throw bootstrapRequired();
     const raw = await this.request((api, signal) =>
       api.get<Record<string, unknown>>(
-        "/sync/deltas?after=" +
-          encodeURIComponent(after) +
-          "&generation=" +
-          encodeURIComponent(generation) +
-          "&limit=" +
-          limit +
-          "&schemaHash=" +
-          SYNC_PROTOCOL_VERSION,
+        `/sync/deltas?after=${encodeURIComponent(after)}` +
+          `&generation=${encodeURIComponent(generation)}` +
+          `&limit=${limit}&schemaHash=${SYNC_PROTOCOL_VERSION}`,
         signal,
       ),
     );
@@ -259,40 +254,38 @@ export class SyncHttpTransport implements TransportAdapter {
       }
       previous = action.id;
     }
-    if (
-      compareSyncId(packet.lastSyncId, after) < 0 ||
-      (packet.hasMore && compareSyncId(packet.lastSyncId, after) <= 0)
-    )
+    const cursorOrder = compareSyncId(packet.lastSyncId, after);
+    if (cursorOrder < 0 || (packet.hasMore && cursorOrder <= 0))
       throw new Error("Sync cursor did not advance");
     return packet;
   }
   subscribe(options: SubscribeOptions): DeltaSubscription {
     const transport = this;
     let closed = false;
-    let requested = true;
-    let wake: (() => void) | null = null;
+    let syncRequested = true;
+    let resolveWake: (() => void) | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const subscription = {
-      wake() {
-        requested = true;
-        wake?.();
+      wake(): void {
+        syncRequested = true;
+        resolveWake?.();
       },
-      stop() {
+      stop(): void {
         closed = true;
         if (timer) clearTimeout(timer);
-        wake?.();
+        resolveWake?.();
         transport.subscriptions.delete(subscription);
       },
     };
     this.subscriptions.add(subscription);
-    const wait = async () => {
-      if (closed || (requested && transport.active)) return;
+    const waitForWake = async (): Promise<void> => {
+      if (closed || (syncRequested && transport.active)) return;
       await new Promise<void>((resolve) => {
-        wake = resolve;
+        resolveWake = resolve;
       });
-      wake = null;
+      resolveWake = null;
     };
-    const schedule = () => {
+    const scheduleNextPoll = (): void => {
       if (timer) clearTimeout(timer);
       if (transport.intervalMs <= 0 || closed) return;
       timer = setTimeout(subscription.wake, transport.intervalMs);
@@ -302,11 +295,11 @@ export class SyncHttpTransport implements TransportAdapter {
       let after = options.afterSyncId;
       try {
         while (!closed) {
-          if (!transport.active) requested = false;
-          await wait();
+          if (!transport.active) syncRequested = false;
+          await waitForWake();
           if (closed) break;
           if (!transport.active) continue;
-          requested = false;
+          syncRequested = false;
           let packet: DeltaPacket;
           do {
             packet = await transport.fetchDeltas(after);
@@ -314,7 +307,7 @@ export class SyncHttpTransport implements TransportAdapter {
             after = packet.lastSyncId;
             yield packet;
           } while (packet.hasMore && !closed);
-          schedule();
+          scheduleNextPoll();
         }
       } finally {
         subscription.stop();

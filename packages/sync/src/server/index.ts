@@ -116,10 +116,7 @@ function cursor(value: bigint): string {
   return String(value);
 }
 
-function wireAction(
-  scope: string,
-  action: StoredSyncAction,
-): SyncActionOutput {
+function wireAction(scope: string, action: StoredSyncAction): SyncActionOutput {
   if (!scope || action.groupId !== scope)
     throw new Error("Sync action is outside the authenticated scope");
   return {
@@ -130,9 +127,7 @@ function wireAction(
     data: action.data,
     groupId: scope,
     ...(action.clientId === null ? {} : { clientId: action.clientId }),
-    ...(action.clientTxId === null
-      ? {}
-      : { clientTxId: action.clientTxId }),
+    ...(action.clientTxId === null ? {} : { clientTxId: action.clientTxId }),
     createdAt: action.createdAt,
   };
 }
@@ -150,20 +145,18 @@ export async function fetchDeltas(
   return storage.transaction(async () => {
     const head = await storage.getHead();
     cursor(head);
-    if (after > head)
-      throw new Error("Sync cursor exceeds the server head");
+    if (after > head) throw new Error("Sync cursor exceeds the server head");
     const page = await storage.getActionPage(after, limit);
     if (page.rows.length > limit || (page.hasMore && !page.rows.length))
       throw new Error("Invalid sync action page");
     let previous = after;
-    const actions = page.rows.map((row) => {
+    const actions: SyncActionOutput[] = [];
+    for (const row of page.rows) {
       if (row.id <= previous || row.id > head)
-        throw new Error(
-          "Sync action page is not an ordered committed prefix",
-        );
+        throw new Error("Sync action page is not an ordered committed prefix");
       previous = row.id;
-      return wireAction(storage.scope, row);
-    });
+      actions.push(wireAction(storage.scope, row));
+    }
     return {
       actions,
       hasMore: page.hasMore,
@@ -182,8 +175,7 @@ export async function* streamBootstrap(
   models: SyncServerModels,
   schemaHash: string,
 ): AsyncGenerator<string> {
-  if (!storage.scope || !schemaHash)
-    throw new Error("Missing bootstrap scope");
+  if (!storage.scope || !schemaHash) throw new Error("Missing bootstrap scope");
   const head = await storage.transaction(() => storage.getHead());
   yield JSON.stringify({
     lastSyncId: cursor(head),
@@ -193,21 +185,19 @@ export async function* streamBootstrap(
   for (const [modelName, model] of Object.entries(models)) {
     let after: readonly string[] | null = null;
     for (;;) {
-      const { rows, hasMore, touched } = await storage.transaction(
-        async () => {
-          const page = await model.readPage(after, 500);
-          if (page.rows.length > 500 || (page.hasMore && !page.rows.length))
-            throw new Error("Invalid bootstrap page");
-          const touched = page.rows.length
-            ? await storage.getTouchedIds(
-                head,
-                modelName,
-                page.rows.map((row) => row.id),
-              )
-            : new Set<string>();
-          return { ...page, touched };
-        },
-      );
+      const { rows, hasMore, touched } = await storage.transaction(async () => {
+        const page = await model.readPage(after, 500);
+        if (page.rows.length > 500 || (page.hasMore && !page.rows.length))
+          throw new Error("Invalid bootstrap page");
+        const touched = page.rows.length
+          ? await storage.getTouchedIds(
+              head,
+              modelName,
+              page.rows.map((row) => row.id),
+            )
+          : new Set<string>();
+        return { ...page, touched };
+      });
       const next = rows.at(-1)?.cursor;
       if (next) {
         if (
@@ -219,12 +209,12 @@ export async function* streamBootstrap(
         after = next;
       }
       for (const row of rows) {
-        if (!touched.has(row.id))
-          yield JSON.stringify({
-            ...row.data,
-            id: row.id,
-            __class: modelName,
-          });
+        if (touched.has(row.id)) continue;
+        yield JSON.stringify({
+          ...row.data,
+          id: row.id,
+          __class: modelName,
+        });
       }
       if (!hasMore) break;
     }

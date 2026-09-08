@@ -5,10 +5,7 @@ import type {
 } from "./types.ts";
 
 export function generateUUID(): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  )
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
     return crypto.randomUUID();
   const bytes = new Uint8Array(16);
   if (
@@ -113,21 +110,18 @@ export function createUndoTransaction(
       tx.modelId,
       tx.payload,
     );
+  const original = tx.original;
+  if (!original) return null;
   if (tx.action === "D")
-    return tx.original
-      ? createInsertTransaction(
-          clientId,
-          tx.modelName,
-          tx.modelId,
-          tx.original,
-        )
-      : null;
-  if (tx.action === "U" && tx.original) {
+    return createInsertTransaction(
+      clientId,
+      tx.modelName,
+      tx.modelId,
+      original,
+    );
+  if (tx.action === "U") {
     const payload = Object.fromEntries(
-      Object.keys(tx.payload).map((key) => [
-        key,
-        tx.original![key] ?? null,
-      ]),
+      Object.keys(tx.payload).map((key) => [key, original[key] ?? null]),
     );
     return createUpdateTransaction(
       clientId,

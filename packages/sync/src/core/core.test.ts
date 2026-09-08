@@ -34,11 +34,7 @@ test("schema hashes preserve persisted IDs and do not reorder callers' definitio
   assert.equal(computeSchemaHash({ models: {} }), "fb3410099f25c7a1");
   assert.equal(registry.getSchemaHash(), "40eeafd63f42903c");
   assert.equal(JSON.stringify(schema), before);
-  assert.deepEqual(registry.getPropertyNames("Task"), [
-    "id",
-    "note",
-    "title",
-  ]);
+  assert.deepEqual(registry.getPropertyNames("Task"), ["id", "note", "title"]);
   const snapshot = registry.snapshot();
   snapshot.models.Task!.meta.loadStrategy = "local";
   snapshot.models.Task!.meta.indexes![0]!.fields.push("changed");
@@ -76,9 +72,39 @@ test("model lookup never exposes inherited object properties", () => {
   ]);
 });
 
+test("relation metadata preserves aliases, kind precedence and custom types", () => {
+  const registry = new ModelRegistry({
+    models: {
+      Task: {
+        primaryKey: "key",
+        relations: {
+          parent: { model: "Task", kind: "belongsTo", type: "hasMany" },
+          children: { model: "Task", type: "hasMany" },
+          labels: { model: "Label", kind: "manyToMany" },
+          owner: { model: "User" },
+          custom: { model: "Task", kind: "customReference" },
+          constructor: { model: "Task", kind: "constructor" },
+        },
+      },
+    },
+  });
+  assert.equal(registry.getPrimaryKey("Task"), "key");
+  assert.deepEqual(Object.fromEntries(registry.getModelProperties("Task")), {
+    key: { type: "property" },
+    parent: { type: "reference", referenceModel: "Task" },
+    children: { type: "referenceCollection", referenceModel: "Task" },
+    labels: { type: "referenceArray", referenceModel: "Label" },
+    owner: { type: "reference", referenceModel: "User" },
+    custom: { type: "customReference", referenceModel: "Task" },
+    constructor: { type: "constructor", referenceModel: "Task" },
+  });
+});
+
 test("sync cursors compare without precision loss and reject ambiguous encodings", () => {
   assert.equal(compareSyncId("9007199254740993", "9007199254740992"), 1);
   assert.equal(compareSyncId("100", "99"), 1);
+  assert.equal(compareSyncId("99", "100"), -1);
+  assert.equal(compareSyncId("21", "22"), -1);
   assert.equal(compareSyncId("0", "0"), 0);
   for (const input of [
     1,
@@ -161,6 +187,21 @@ test("delta parser validates individual actions and cursor types", () => {
     }),
     { actions: [action], lastSyncId: "3" },
   );
+  assert.deepEqual(parseDeltaPacket([action]), {
+    actions: [action],
+    lastSyncId: "3",
+  });
+  assert.deepEqual(parseDeltaPacket(action), {
+    actions: [action],
+    lastSyncId: "3",
+  });
+  assert.deepEqual(parseDeltaPacket([]), { actions: [], lastSyncId: "0" });
+  assert.throws(() => parseDeltaPacket([null]), {
+    message: "Invalid sync action",
+  });
+  assert.throws(() => parseDeltaPacket({ actions: [null], hasMore: "yes" }), {
+    message: "Invalid sync action",
+  });
   for (const bad of [
     { actions: [null], lastSyncId: "3" },
     { actions: [{ ...action, data: [] }], lastSyncId: "3" },
@@ -173,9 +214,7 @@ test("delta parser validates individual actions and cursor types", () => {
 });
 
 test("NDJSON decodes split UTF-8 and a final record without a newline", async () => {
-  const bytes = new TextEncoder().encode(
-    '  {"name":"📁"}\r\n\n{"last":true}',
-  );
+  const bytes = new TextEncoder().encode('  {"name":"📁"}\r\n\n{"last":true}');
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
@@ -266,6 +305,13 @@ test("transaction identities and undo payloads preserve durable mutation shapes"
     id: "b",
     title: "old",
   });
+  assert.equal(createUndoTransaction({ ...remove, original: undefined }), null);
+  assert.equal(createUndoTransaction({ ...update, original: undefined }), null);
+  assert.equal(createUndoTransaction({ ...update, action: "A" }), null);
+  assert.equal(
+    createUndoTransaction(update, "other-client")!.clientId,
+    "other-client",
+  );
   const list = [insert, update];
   const batch = createTransactionBatch(list);
   list.pop();

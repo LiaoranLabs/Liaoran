@@ -20,29 +20,22 @@ export function parseSyncId(value: unknown, fieldName = "sync ID"): SyncId {
 export function compareSyncId(a: SyncId, b: SyncId): number {
   parseSyncId(a);
   parseSyncId(b);
-  return a.length !== b.length
-    ? Math.sign(a.length - b.length)
-    : a === b
-      ? 0
-      : a < b
-        ? -1
-        : 1;
+  if (a.length !== b.length) return Math.sign(a.length - b.length);
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
 }
-export const maxSyncId = (a: SyncId, b: SyncId): SyncId =>
-  compareSyncId(a, b) >= 0 ? a : b;
-export const isSyncIdGreaterThan = (a: SyncId, b: SyncId): boolean =>
-  compareSyncId(a, b) > 0;
+export function maxSyncId(a: SyncId, b: SyncId): SyncId {
+  return compareSyncId(a, b) >= 0 ? a : b;
+}
+export function isSyncIdGreaterThan(a: SyncId, b: SyncId): boolean {
+  return compareSyncId(a, b) > 0;
+}
 
-function record(value: unknown): value is Record<string, unknown> {
-  return (
-    typeof value === "object" && value !== null && !Array.isArray(value)
-  );
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function strings(value: unknown, field: string): string[] {
-  if (
-    !Array.isArray(value) ||
-    !value.every((item) => typeof item === "string")
-  )
+function parseStringArray(value: unknown, field: string): string[] {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string"))
     throw new Error(`Invalid ${field}`);
   return [...value];
 }
@@ -54,16 +47,15 @@ export function normalizeBootstrapMetadata(
     subscribedSyncGroups:
       raw.subscribedSyncGroups === undefined
         ? []
-        : strings(raw.subscribedSyncGroups, "subscribed sync groups"),
+        : parseStringArray(raw.subscribedSyncGroups, "subscribed sync groups"),
     raw: { ...raw },
   };
   if (raw.lastSyncId !== undefined)
     metadata.lastSyncId = parseSyncId(raw.lastSyncId);
-  if (typeof raw.schemaHash === "string")
-    metadata.schemaHash = raw.schemaHash;
+  if (typeof raw.schemaHash === "string") metadata.schemaHash = raw.schemaHash;
   if (typeof raw.databaseVersion === "number")
     metadata.databaseVersion = raw.databaseVersion;
-  if (record(raw.returnedModelsCount)) {
+  if (isRecord(raw.returnedModelsCount)) {
     if (
       !Object.values(raw.returnedModelsCount).every(
         (value) => Number.isSafeInteger(value) && (value as number) >= 0,
@@ -83,12 +75,10 @@ export type ParsedBootstrapLine =
   | { type: "row"; row: ModelRow }
   | { type: "end"; rowCount?: number };
 
-export function parseBootstrapLine(
-  line: string,
-): ParsedBootstrapLine | null {
+export function parseBootstrapLine(line: string): ParsedBootstrapLine | null {
   if (!line.trim()) return null;
   const value: unknown = JSON.parse(line);
-  if (!record(value)) throw new Error("Invalid bootstrap record");
+  if (!isRecord(value)) throw new Error("Invalid bootstrap record");
   if (value.type === "error" || value.error !== undefined)
     throw new Error(
       typeof value.error === "string" ? value.error : "Bootstrap failed",
@@ -96,8 +86,7 @@ export function parseBootstrapLine(
   if (value.type === "end") {
     if (
       value.rowCount !== undefined &&
-      (!Number.isSafeInteger(value.rowCount) ||
-        (value.rowCount as number) < 0)
+      (!Number.isSafeInteger(value.rowCount) || (value.rowCount as number) < 0)
     )
       throw new Error("Invalid bootstrap row count");
     return {
@@ -107,7 +96,7 @@ export function parseBootstrapLine(
         : { rowCount: value.rowCount as number }),
     };
   }
-  if (record(value._metadata_))
+  if (isRecord(value._metadata_))
     return {
       type: "meta",
       metadata: normalizeBootstrapMetadata(value._metadata_),
@@ -142,7 +131,7 @@ export function parseSyncAction(raw: Record<string, unknown>): SyncAction {
   if (
     typeof raw.action !== "string" ||
     !ACTIONS.has(raw.action) ||
-    !record(raw.data)
+    !isRecord(raw.data)
   )
     throw new Error("Invalid sync action payload");
   const action: SyncAction = {
@@ -155,7 +144,7 @@ export function parseSyncAction(raw: Record<string, unknown>): SyncAction {
   for (const key of ["groupId", "clientTxId", "clientId"] as const)
     if (typeof raw[key] === "string") action[key] = raw[key];
   if (raw.groups !== undefined)
-    action.groups = strings(raw.groups, "sync action groups");
+    action.groups = parseStringArray(raw.groups, "sync action groups");
   if (raw.createdAt !== undefined) {
     const date =
       raw.createdAt instanceof Date
@@ -168,14 +157,18 @@ export function parseSyncAction(raw: Record<string, unknown>): SyncAction {
   return action;
 }
 
+function parseSyncActions(values: unknown[]): SyncAction[] {
+  return values.map((value) => {
+    if (!isRecord(value)) throw new Error("Invalid sync action");
+    return parseSyncAction(value);
+  });
+}
+
 export function parseDeltaPacket(raw: unknown): DeltaPacket | null {
-  if (record(raw) && raw.type === "delta")
+  if (isRecord(raw) && raw.type === "delta")
     return parseDeltaPacket(raw.packet);
   if (Array.isArray(raw)) {
-    const actions = raw.map((value) => {
-      if (!record(value)) throw new Error("Invalid sync action");
-      return parseSyncAction(value);
-    });
+    const actions = parseSyncActions(raw);
     return {
       actions,
       lastSyncId: actions.reduce(
@@ -184,12 +177,9 @@ export function parseDeltaPacket(raw: unknown): DeltaPacket | null {
       ),
     };
   }
-  if (!record(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (Array.isArray(raw.actions)) {
-    const actions = raw.actions.map((value: unknown) => {
-      if (!record(value)) throw new Error("Invalid sync action");
-      return parseSyncAction(value);
-    });
+    const actions = parseSyncActions(raw.actions);
     if (raw.hasMore !== undefined && typeof raw.hasMore !== "boolean")
       throw new Error("Invalid delta continuation marker");
     return {
@@ -230,9 +220,7 @@ export async function* readNdjsonLines(
                   timer = setTimeout(
                     () =>
                       reject(
-                        new Error(
-                          `Stream read timed out after ${timeoutMs}ms`,
-                        ),
+                        new Error(`Stream read timed out after ${timeoutMs}ms`),
                       ),
                     timeoutMs,
                   );

@@ -261,6 +261,96 @@ test("caller mutation cannot change intent waiting for durable enqueue", async (
   assert.equal(h.client.getCached("Task", "immutable")?.title, "immutable");
 });
 
+test("atomic mutations capture originals from preceding operations in the same batch", async (t) => {
+  const h = fixture();
+  h.options.batchDelay = 60_000;
+  t.after(() => h.client.stop());
+  await h.storage.put("Task", {
+    id: "task",
+    title: "Original title",
+    note: "Original note",
+  });
+  await h.client.start();
+
+  const transactions = await h.client.mutateAtomic([
+    {
+      modelName: "Task",
+      modelId: "task",
+      action: "U",
+      payload: { title: "Edited title", extra: "New field" },
+    },
+    { modelName: "Task", modelId: "task", action: "D", payload: {} },
+    insert("task"),
+    {
+      modelName: "Task",
+      modelId: "task",
+      action: "U",
+      payload: { title: "Recreated title" },
+    },
+  ]);
+
+  assert.deepEqual(
+    transactions.map((transaction) => transaction.original),
+    [
+      { title: "Original title" },
+      {
+        id: "task",
+        title: "Edited title",
+        note: "Original note",
+        extra: "New field",
+      },
+      undefined,
+      { title: "task" },
+    ],
+  );
+  assert.deepEqual(h.client.getCached("Task", "task"), {
+    id: "task",
+    title: "Recreated title",
+  });
+});
+
+for (const responseKind of ["missing", "duplicate", "unknown"] as const) {
+  test(`a receipt with ${responseKind} transaction IDs preserves the durable batch`, async (t) => {
+    const h = fixture();
+    h.options.batchDelay = 60_000;
+    t.after(() => h.client.stop());
+    await h.client.start();
+    await h.client.mutateAtomic([insert("first"), insert("second")]);
+    const queued = await h.storage.getOutbox();
+    h.mutate(async (batch) => {
+      const results = batch.transactions.map((transaction) => ({
+        clientTxId: transaction.clientTxId,
+        success: true,
+      }));
+      switch (responseKind) {
+        case "missing":
+          results.pop();
+          break;
+        case "duplicate":
+          results[1] = results[0]!;
+          break;
+        case "unknown":
+          results[1] = { clientTxId: "unknown", success: true };
+          break;
+      }
+      return {
+        success: true,
+        generation: "generation-a",
+        lastSyncId: "1",
+        results,
+      };
+    });
+
+    await assert.rejects(
+      h.client.syncNow(),
+      /Incomplete atomic mutation response/,
+    );
+    assert.deepEqual(await h.storage.getOutbox(), queued);
+    assert.equal(h.client.getCached("Task", "first")?.title, "first");
+    assert.equal(h.client.getCached("Task", "second")?.title, "second");
+  });
+}
+
 for (const source of ["delta", "bootstrap"] as const) {
   test(`a remote deletion from ${source} hides pending updates without discarding their intent`, async (t) => {
     const h = fixture();
@@ -324,8 +414,7 @@ for (const source of ["delta", "bootstrap"] as const) {
 
     const rejected: Transaction[] = [];
     h.client.onEvent((event) => {
-      if (event.type === "mutationRejected")
-        rejected.push(event.transaction);
+      if (event.type === "mutationRejected") rejected.push(event.transaction);
     });
     h.mutate(async (batch) => ({
       success: false,

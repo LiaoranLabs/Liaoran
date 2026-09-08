@@ -11,6 +11,7 @@ import type {
   AtomicModelMutation,
   BatchOperation,
   QueryOptions,
+  QueryResult,
   StorageMeta,
   SyncClient,
   SyncClientEvent,
@@ -19,13 +20,27 @@ import type {
 
 type Row = Record<string, unknown>;
 type Rows = Map<string, Map<string, Row>>;
-const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-const errorOf = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
-const errorCode = (error: unknown) =>
-  (error as { code?: unknown } | null)?.code;
 
-function grouped(transactions: Transaction[]): Transaction[][] {
+function copy<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** Copy the map containers while preserving unchanged row identities. */
+function copyRowMaps(models: Rows): Rows {
+  return new Map(
+    [...models].map(([modelName, rows]) => [modelName, new Map(rows)]),
+  );
+}
+
+function errorOf(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+function errorCode(error: unknown): unknown {
+  return (error as { code?: unknown } | null)?.code;
+}
+
+function groupTransactions(transactions: Transaction[]): Transaction[][] {
   const result = new Map<string, Transaction[]>();
   for (const tx of transactions) {
     const key = tx.atomicGroupId ?? tx.clientTxId;
@@ -35,7 +50,8 @@ function grouped(transactions: Transaction[]): Transaction[][] {
   }
   return [...result.values()];
 }
-function covered(group: Transaction[], meta: StorageMeta): boolean {
+
+function isGroupConfirmed(group: Transaction[], meta: StorageMeta): boolean {
   return (
     group.length === (group[0]?.atomicGroupSize ?? 1) &&
     group.every(
@@ -47,6 +63,10 @@ function covered(group: Transaction[], meta: StorageMeta): boolean {
         compareSyncId(tx.syncIdNeededForCompletion, meta.lastSyncId) <= 0,
     )
   );
+}
+
+function needsSubmission(tx: Transaction, meta: StorageMeta): boolean {
+  return tx.state !== "awaitingSync" || tx.syncGeneration !== meta.generation;
 }
 
 /** A durable canonical replica with an ordered, separately persisted local overlay. */
@@ -122,45 +142,47 @@ class Replica implements SyncClient {
       throw new Error("Unknown sync model: " + modelName);
   }
   private publish(): void {
-    const next: Rows = new Map(
-      [...this.base].map(([name, rows]) => [name, new Map(rows)]),
-    );
+    const next = copyRowMaps(this.base);
     for (const tx of this.outbox) {
       const rows = next.get(tx.modelName) ?? new Map<string, Row>();
-      if (tx.action === "D") rows.delete(tx.modelId);
-      // An update cannot resurrect a row removed from the canonical replica.
-      // Keep its intent queued for the server to accept or reject; a preceding
-      // pending insert may still supply the row this update applies to.
-      else if (tx.action === "I" || rows.has(tx.modelId))
+      if (tx.action === "D") {
+        rows.delete(tx.modelId);
+      } else if (tx.action === "I" || rows.has(tx.modelId)) {
+        // An update cannot resurrect a row removed from the canonical replica.
+        // Keep its intent queued; a preceding pending insert may supply the row.
         rows.set(tx.modelId, {
           ...(rows.get(tx.modelId) ?? {}),
           ...copy(tx.payload),
           id: tx.modelId,
         });
+      }
       next.set(tx.modelName, rows);
     }
     const previous = this.projected;
     this.projected = next;
     for (const [modelName, rows] of next) {
       const before = previous.get(modelName);
-      for (const [modelId, row] of rows)
-        if (before?.get(modelId) !== row)
-          this.emit({
-            type: "modelChange",
-            modelName,
-            modelId,
-            action: before?.has(modelId) ? "update" : "insert",
-          });
+      for (const [modelId, row] of rows) {
+        if (before?.get(modelId) === row) continue;
+        this.emit({
+          type: "modelChange",
+          modelName,
+          modelId,
+          action: before?.has(modelId) ? "update" : "insert",
+        });
+      }
     }
-    for (const [modelName, rows] of previous)
-      for (const modelId of rows.keys())
-        if (!next.get(modelName)?.has(modelId))
-          this.emit({
-            type: "modelChange",
-            modelName,
-            modelId,
-            action: "delete",
-          });
+    for (const [modelName, rows] of previous) {
+      for (const modelId of rows.keys()) {
+        if (next.get(modelName)?.has(modelId)) continue;
+        this.emit({
+          type: "modelChange",
+          modelName,
+          modelId,
+          action: "delete",
+        });
+      }
+    }
     this.emit({ type: "outboxChange", pendingCount: this.outbox.length });
   }
   private async refresh(epoch: number): Promise<void> {
@@ -251,7 +273,10 @@ class Replica implements SyncClient {
   async getAll<T extends Row>(modelName: string): Promise<T[]> {
     return [...this.getIdentityMap<T>(modelName).values()];
   }
-  async query<T extends Row>(modelName: string, options: QueryOptions<T> = {}) {
+  async query<T extends Row>(
+    modelName: string,
+    options: QueryOptions<T> = {},
+  ): Promise<QueryResult<T>> {
     let rows = await this.getAll<T>(modelName);
     if (!options.includeArchived) rows = rows.filter((row) => !row.archivedAt);
     if (options.where) rows = rows.filter(options.where);
@@ -275,25 +300,23 @@ class Replica implements SyncClient {
       this.check(epoch);
       if (!intent.length) return [];
       const atomicGroupId = generateUUID();
-      const staged: Rows = new Map(
-        [...this.projected].map(([name, rows]) => [name, new Map(rows)]),
-      );
+      const staged = copyRowMaps(this.projected);
       const transactions: Transaction[] = intent.map((op) => {
         this.assertModel(op.modelName);
         if (!op.modelId || !["I", "U", "D"].includes(op.action))
           throw new Error("Invalid local mutation");
         const rows = staged.get(op.modelName) ?? new Map<string, Row>();
         const previous = rows.get(op.modelId);
-        const original =
-          op.action === "U" && previous
-            ? Object.fromEntries(
-                Object.keys(op.payload)
-                  .filter((field) => field in previous)
-                  .map((field) => [field, previous[field]]),
-              )
-            : op.action === "D"
-              ? previous
-              : undefined;
+        let original: Row | undefined;
+        if (op.action === "U" && previous) {
+          original = Object.fromEntries(
+            Object.keys(op.payload)
+              .filter((field) => field in previous)
+              .map((field) => [field, previous[field]]),
+          );
+        } else if (op.action === "D") {
+          original = previous;
+        }
         const tx: Transaction = {
           ...op,
           clientTxId: generateUUID(),
@@ -377,13 +400,7 @@ class Replica implements SyncClient {
       this.emit({ type: "syncComplete", lastSyncId: this.meta.lastSyncId });
       // Edits can be committed while a request is in flight. Their debounce may
       // already have fired into this pass, so arrange another send if needed.
-      if (
-        this.outbox.some(
-          (tx) =>
-            tx.state !== "awaitingSync" ||
-            tx.syncGeneration !== this.meta.generation,
-        )
-      )
+      if (this.outbox.some((tx) => needsSubmission(tx, this.meta)))
         this.schedule();
     } catch (error) {
       if (this.current(epoch)) {
@@ -475,8 +492,8 @@ class Replica implements SyncClient {
   private async confirm(epoch: number): Promise<void> {
     const outbox = await this.options.storage.getOutbox();
     this.check(epoch);
-    const ids = grouped(outbox)
-      .filter((group) => covered(group, this.meta))
+    const ids = groupTransactions(outbox)
+      .filter((group) => isGroupConfirmed(group, this.meta))
       .flatMap((group) => group.map((tx) => tx.clientTxId));
     if (ids.length) await this.options.storage.removeFromOutboxBatch(ids);
     this.check(epoch);
@@ -535,9 +552,7 @@ class Replica implements SyncClient {
         },
       );
       this.check(epoch);
-      const next = new Map(
-        [...this.base].map(([name, rows]) => [name, new Map(rows)]),
-      );
+      const next = copyRowMaps(this.base);
       for (const operation of ops) {
         const rows = next.get(operation.modelName) ?? new Map<string, Row>();
         if (operation.type === "delete") rows.delete(operation.id!);
@@ -555,12 +570,8 @@ class Replica implements SyncClient {
     const candidates = await this.locally(async () => {
       this.check(epoch);
       await this.confirm(epoch);
-      return grouped(this.outbox).filter((group) =>
-        group.some(
-          (tx) =>
-            tx.state !== "awaitingSync" ||
-            tx.syncGeneration !== this.meta.generation,
-        ),
+      return groupTransactions(this.outbox).filter((group) =>
+        group.some((tx) => needsSubmission(tx, this.meta)),
       );
     });
     for (const group of candidates) {
@@ -575,20 +586,19 @@ class Replica implements SyncClient {
       try {
         const result = await this.options.transport.mutate(batch);
         this.check(epoch);
+        const transactionIds = new Set(group.map((tx) => tx.clientTxId));
         if (
           !Array.isArray(result.results) ||
           result.results.length !== group.length ||
           new Set(result.results.map((row) => row.clientTxId)).size !==
             group.length ||
-          result.results.some(
-            (row) => !group.some((tx) => tx.clientTxId === row.clientTxId),
-          )
+          result.results.some((row) => !transactionIds.has(row.clientTxId))
         )
           throw new Error("Incomplete atomic mutation response");
-        const successes = result.results.filter((row) => row.success).length;
+        const successCount = result.results.filter((row) => row.success).length;
         if (
-          (successes !== 0 && successes !== group.length) ||
-          result.success !== (successes === group.length)
+          (successCount !== 0 && successCount !== group.length) ||
+          result.success !== (successCount === group.length)
         )
           throw new Error("Non-atomic mutation response");
         if (!result.success) {
