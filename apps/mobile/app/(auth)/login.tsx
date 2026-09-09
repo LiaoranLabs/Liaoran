@@ -28,6 +28,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../src/api/client";
+import { ApiRequestsPausedError } from "../../src/api/request-gate";
 import { AuthErrorAlert } from "../../src/auth/auth-error-alert";
 import {
   isNativeAppleSignInAvailable,
@@ -159,6 +160,12 @@ export default function Login() {
   const [nativeAppleAvailable, setNativeAppleAvailable] = useState(false);
   const lastAuthModesAutoRetryAtRef = useRef(0);
   const submitting = activeAuth !== null;
+  const showAuthModesError =
+    authModesIsError &&
+    !(authModesError instanceof ApiRequestsPausedError) &&
+    authModesError?.name !== "AbortError" &&
+    !authModes &&
+    !submitting;
 
   useEffect(() => {
     let active = true;
@@ -322,14 +329,14 @@ export default function Login() {
               <Text className="text-muted-foreground text-sm">signing in…</Text>
             </View>
           )}
-          {authModesError && (
+          {showAuthModesError && (
             <View
               accessibilityRole="alert"
               accessibilityLiveRegion="polite"
               className="w-full items-center gap-2"
             >
               <Text className="text-destructive text-sm text-center">
-                {t("login.error.oauthFailed.body")}
+                {t("login.error.authModesUnavailable")}
               </Text>
               <Pressable
                 onPress={() => void refetchAuthModes()}

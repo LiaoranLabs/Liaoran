@@ -195,6 +195,8 @@ export const en: TranslationDictionary = {
   "login.error.oauthFailed.title": "Sign-in wasn't completed",
   "login.error.oauthFailed.body":
     "We couldn't complete sign-in. Try again, or choose another sign-in method.",
+  "login.error.authModesUnavailable":
+    "Couldn't load sign-in options. Please try again.",
   "login.continueWithGoogle": "Continue with Google",
   "login.continueWithApple": "Continue with Apple",
   "login.email.placeholder": "Enter your email to sign in or sign up",

@@ -189,6 +189,7 @@ export const messageKeys = [
   "login.error.appleEmailUnavailable.help",
   "login.error.oauthFailed.title",
   "login.error.oauthFailed.body",
+  "login.error.authModesUnavailable",
 
   "calendar.title",
   "calendar.todayButton",
