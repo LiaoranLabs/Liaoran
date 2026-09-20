@@ -1,6 +1,5 @@
 import type { TenantDb } from "../db";
 import { postAgentComment } from "../lib/agent-comment";
-import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
 import * as agentTaskService from "./agent-task";
 import * as commentService from "./comment";
@@ -35,7 +34,6 @@ interface SettleTaskRunQuestionInput {
   postedComments: readonly PostedTaskComment[];
 
   turnCount: number;
-  usage?: NormalizedAiUsage;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
 }
 
@@ -174,7 +172,6 @@ export async function settleTaskRunQuestion(
   const settled = await agentTaskService.settleAgentTaskTurn(
     db,
     input.agentTaskId,
-    input.usage,
     input.summary.trim() ? { summary: input.summary } : {},
   );
   return settled ? "parked" : "no-longer-running";

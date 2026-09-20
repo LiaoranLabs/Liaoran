@@ -177,6 +177,6 @@ export class LiaoranSubAgent extends Think<Env> {
       this.subMeta ?? (await this.ctx.storage.get<SubTaskInput>(SUB_META_KEY));
     if (!meta) return;
     const db = this.subDb ?? (await getTenantDb(meta.userId, this.env));
-    await persistStepUsage(db, meta.parentAgentTaskId, ctx, "LiaoranSubAgent");
+    await persistStepUsage(db, meta.parentAgentTaskId, ctx, "LiaoranSubAgent", this.env);
   }
 }

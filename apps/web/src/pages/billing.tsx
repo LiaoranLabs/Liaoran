@@ -149,8 +149,8 @@ function BillingContent({
             icon={<Sparkles className="size-4" />}
             title={t("billing.aiUsageAndCredits")}
             description={t("billing.aiUsageSummary")
-              .replace("{used}", formatters.usd(usage.usage.aiCreditsUsed))
-              .replace("{limit}", formatters.usd(usage.quotas.aiCredits))}
+              .replace("{used}", formatters.credits(usage.usage.aiCreditsUsed))
+              .replace("{limit}", formatters.credits(usage.quotas.aiCredits))}
           />
         </div>
       </SettingsSection>

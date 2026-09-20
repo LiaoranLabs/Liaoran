@@ -112,6 +112,10 @@ function tableWrites(
 
 /** Ordinary CRUD cannot write synchronized tables or internal sync metadata. */
 export class TenantDb {
+  get userId(): string {
+    return this.store.tenantKey!;
+  }
+
   readonly select: BaseTenantDb["select"];
   readonly query: BaseTenantDb["query"];
   readonly insert: BaseTenantDb["insert"];

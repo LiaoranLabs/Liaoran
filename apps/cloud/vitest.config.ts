@@ -23,6 +23,13 @@ export default defineConfig({
           IS_DEV: "1",
           // Tests that need a provider supply it explicitly, not via .dev.vars.
           AI_PROVIDER: "",
+          AI_USAGE_DETAIL_MODE: "all",
+          // Baseline accounting fixtures use no markup; margin tests override it.
+          AI_CREDIT_RULES_JSON: {
+            costMultiplier: 1,
+            minimumUsdPerRun: 0,
+            roundingDecimalPlaces: 6,
+          },
           WORKSPACE_SHARE_SIGNING_KEY:
             "test-workspace-share-signing-key-at-least-32-chars",
         },

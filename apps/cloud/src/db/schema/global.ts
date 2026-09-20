@@ -1,14 +1,44 @@
 // Global authentication, billing, and push-registration tables.
 import { sql } from "drizzle-orm";
+import type { ModelPricing } from "../../lib/ai-pricing/catalog";
 import {
   boolean,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+
+/** Append only: compare with the latest row for a provider/model before inserting. */
+export const aiModels = pgTable(
+  "ai_models",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    pricing: jsonb("pricing").$type<ModelPricing>().notNull(),
+    source: text("source").notNull(),
+    fetchedAt: text("fetched_at").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(
+        sql`to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      ),
+  },
+  (t) => [
+    index("ai_models_latest_idx").on(
+      t.provider,
+      t.model,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+  ],
+);
 
 export const user = pgTable(
   "user",

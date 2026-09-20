@@ -1,11 +1,10 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { log } from "../lib/log";
 import * as taskService from "./task";
 import { commitAgentSyncCursor } from "./task-changes";
 
 import { type TenantDb as Db } from "../db";
-import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
 
 const isoNow = () => new Date().toISOString();
 
@@ -31,73 +30,31 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
   return row;
 }
 
-export async function getAgentTask(db: Db, id: string) {
+export async function getAgentTask(
+  db: Db,
+  id: string,
+  options: { includeDeleted?: boolean } = {},
+) {
   const [row] = await db
     .select()
     .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, id))
-    .limit(1);
-  return row ?? null;
-}
-
-export interface MarkAgentTaskUsageSettledParams {
-  id: string;
-  expectedCreditsCharged: number;
-  expectedSettledInputTokens: number;
-  expectedSettledOutputTokens: number;
-  expectedSettledCacheReadTokens: number;
-  expectedSettledCost: number;
-  creditsCharged: number;
-  settledInputTokens: number;
-  settledOutputTokens: number;
-  settledCacheReadTokens: number;
-  settledCost: number;
-  usageSettledAt: string | null;
-}
-
-export async function markAgentTaskUsageSettled(
-  db: Db,
-  params: MarkAgentTaskUsageSettledParams,
-): Promise<boolean> {
-  const updated = await db
-    .update(schema.agentTasks)
-    .set({
-      creditsCharged: params.creditsCharged,
-      settledInputTokens: params.settledInputTokens,
-      settledOutputTokens: params.settledOutputTokens,
-      settledCacheReadTokens: params.settledCacheReadTokens,
-      settledCost: params.settledCost,
-      usageSettledAt: params.usageSettledAt,
-    })
     .where(
       and(
-        eq(schema.agentTasks.id, params.id),
-        eq(schema.agentTasks.creditsCharged, params.expectedCreditsCharged),
-        eq(
-          schema.agentTasks.settledInputTokens,
-          params.expectedSettledInputTokens,
-        ),
-        eq(
-          schema.agentTasks.settledOutputTokens,
-          params.expectedSettledOutputTokens,
-        ),
-        eq(
-          schema.agentTasks.settledCacheReadTokens,
-          params.expectedSettledCacheReadTokens,
-        ),
-        eq(schema.agentTasks.settledCost, params.expectedSettledCost),
+        eq(schema.agentTasks.id, id),
+        options.includeDeleted
+          ? undefined
+          : isNull(schema.agentTasks.deletedAt),
       ),
     )
-    .returning({ id: schema.agentTasks.id });
-
-  return updated.length === 1;
+    .limit(1);
+  return row ?? null;
 }
 
 export async function setSummaryIfNull(db: Db, id: string, summary: string) {
   const [updated] = await db
     .update(schema.agentTasks)
     .set({ summary })
-    .where(and(eq(schema.agentTasks.id, id), isNull(schema.agentTasks.summary)))
+    .where(and(whereAgentTask(id), isNull(schema.agentTasks.summary)))
     .returning();
   return updated ?? null;
 }
@@ -105,8 +62,8 @@ export async function setSummaryIfNull(db: Db, id: string, summary: string) {
 export async function markAgentTaskDiscussing(
   db: Db,
   id: string,
-  usage?: NormalizedAiUsage,
   options: {
+    countTurn?: boolean;
     error?: string | null;
     summary?: string;
     expectedStatus?: "running";
@@ -118,7 +75,9 @@ export async function markAgentTaskDiscussing(
       status: "discussion",
       ...(options.error !== undefined ? { error: options.error } : {}),
       ...(options.summary !== undefined ? { summary: options.summary } : {}),
-      ...(usage ? usageIncrementSet(usage, 1) : {}),
+      ...(options.countTurn
+        ? { turnCount: sql`coalesce(${schema.agentTasks.turnCount}, 0) + 1` }
+        : {}),
     })
     .where(whereAgentTask(id, options.expectedStatus))
     .returning();
@@ -126,12 +85,11 @@ export async function markAgentTaskDiscussing(
 }
 
 function whereAgentTask(id: string, expectedStatus?: "pending" | "running") {
-  return expectedStatus
-    ? and(
-        eq(schema.agentTasks.id, id),
-        eq(schema.agentTasks.status, expectedStatus),
-      )
-    : eq(schema.agentTasks.id, id);
+  return and(
+    eq(schema.agentTasks.id, id),
+    isNull(schema.agentTasks.deletedAt),
+    expectedStatus ? eq(schema.agentTasks.status, expectedStatus) : undefined,
+  );
 }
 
 export async function markAgentTaskRunning(db: Db, id: string) {
@@ -142,7 +100,7 @@ export async function markAgentTaskRunning(db: Db, id: string) {
       startedAt: schema.agentTasks.startedAt,
     })
     .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, id))
+    .where(whereAgentTask(id))
     .limit(1);
   if (!row) return null;
 
@@ -155,7 +113,7 @@ export async function markAgentTaskRunning(db: Db, id: string) {
       completedAt: null,
       error: null,
     })
-    .where(eq(schema.agentTasks.id, id))
+    .where(whereAgentTask(id))
     .returning();
   if (!updated) return null;
 
@@ -171,6 +129,7 @@ export async function findOpenChatForAgent(db: Db, agentId: string) {
         eq(schema.agentTasks.agentId, agentId),
         eq(schema.agentTasks.kind, "chat"),
         isNull(schema.agentTasks.completedAt),
+        isNull(schema.agentTasks.deletedAt),
       ),
     )
     .orderBy(desc(schema.agentTasks.createdAt))
@@ -181,53 +140,7 @@ export async function findOpenChatForAgent(db: Db, agentId: string) {
 export interface CompleteAgentTaskResult {
   summary?: string;
   logs?: unknown;
-  usage?: NormalizedAiUsage;
-}
-
-function usageFromCompleteResult(
-  result: CompleteAgentTaskResult | undefined,
-): NormalizedAiUsage | undefined {
-  return result?.usage;
-}
-
-function modelIdFromUsage(usage: NormalizedAiUsage): string | undefined {
-  return typeof usage.modelId === "string" && usage.modelId.trim()
-    ? usage.modelId
-    : undefined;
-}
-
-function nonNegativeSafeInteger(value: unknown): number {
-  const numberValue = typeof value === "number" ? value : Number.NaN;
-  if (
-    !Number.isFinite(numberValue) ||
-    numberValue < 0 ||
-    !Number.isSafeInteger(Math.floor(numberValue))
-  ) {
-    return 0;
-  }
-
-  return Math.floor(numberValue);
-}
-
-function nonNegativeFinite(value: unknown): number {
-  const numberValue = typeof value === "number" ? value : Number.NaN;
-  return Number.isFinite(numberValue) && numberValue >= 0 ? numberValue : 0;
-}
-
-function usageIncrementSet(
-  usage: NormalizedAiUsage,
-  turnCountIncrement: number,
-) {
-  const modelId = modelIdFromUsage(usage);
-  return {
-    totalInputTokens: sql`coalesce(${schema.agentTasks.totalInputTokens}, 0) + ${nonNegativeSafeInteger(usage.inputTokens)}`,
-    totalOutputTokens: sql`coalesce(${schema.agentTasks.totalOutputTokens}, 0) + ${nonNegativeSafeInteger(usage.outputTokens)}`,
-    totalCacheReadTokens: sql`coalesce(${schema.agentTasks.totalCacheReadTokens}, 0) + ${nonNegativeSafeInteger(usage.cacheReadTokens)}`,
-    totalCost: sql`coalesce(${schema.agentTasks.totalCost}, 0) + ${nonNegativeFinite(usage.cost)}`,
-    usageUpdatedAt: isoNow(),
-    turnCount: sql`coalesce(${schema.agentTasks.turnCount}, 0) + ${nonNegativeSafeInteger(turnCountIncrement)}`,
-    ...(modelId ? { modelId } : {}),
-  };
+  countTurn?: boolean;
 }
 
 export async function completeAgentTask(
@@ -240,7 +153,6 @@ export async function completeAgentTask(
   } = {},
 ): Promise<boolean> {
   const completedAt = isoNow();
-  const usage = usageFromCompleteResult(result);
   const updated = await db
     .update(schema.agentTasks)
     .set({
@@ -248,7 +160,9 @@ export async function completeAgentTask(
       completedAt,
       ...(result?.summary !== undefined ? { summary: result.summary } : {}),
       logs: result?.logs == null ? null : JSON.stringify(result.logs),
-      ...(usage ? usageIncrementSet(usage, 1) : {}),
+      ...(result?.countTurn
+        ? { turnCount: sql`coalesce(${schema.agentTasks.turnCount}, 0) + 1` }
+        : {}),
     })
     .where(whereAgentTask(id, options.expectedStatus))
     .returning({ id: schema.agentTasks.id });
@@ -261,33 +175,28 @@ export async function completeAgentTask(
   return true;
 }
 
-export async function addAgentTaskUsage(
-  db: Db,
-  id: string,
-  usage: NormalizedAiUsage,
-) {
-  const [updated] = await db
-    .update(schema.agentTasks)
-    .set(usageIncrementSet(usage, usage.turnCount))
-    .where(eq(schema.agentTasks.id, id))
-    .returning();
-  return updated ?? null;
-}
-
 export async function deleteAgentTask(db: Db, id: string): Promise<boolean> {
   const result = await db
-    .delete(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, id))
+    .update(schema.agentTasks)
+    .set({ deletedAt: isoNow() })
+    .where(
+      and(
+        whereAgentTask(id),
+        inArray(schema.agentTasks.status, ["completed", "failed", "stopped"]),
+      ),
+    )
     .returning({ id: schema.agentTasks.id });
   return result.length > 0;
 }
 
 export async function stopAgentTask(db: Db, id: string) {
   const completedAt = isoNow();
-  await db
+  const [updated] = await db
     .update(schema.agentTasks)
     .set({ status: "stopped", error: null, completedAt })
-    .where(eq(schema.agentTasks.id, id));
+    .where(whereAgentTask(id))
+    .returning({ id: schema.agentTasks.id });
+  if (!updated) return;
   await updateAgentTaskTerminalSideEffects(db, id, {
     status: "stopped",
     completedAt,
@@ -333,14 +242,16 @@ async function failAgentTaskIfStatus(
 
 export async function failAgentTask(db: Db, id: string, error: string) {
   const completedAt = isoNow();
-  await db
+  const [updated] = await db
     .update(schema.agentTasks)
     .set({
       status: "failed",
       error,
       completedAt,
     })
-    .where(eq(schema.agentTasks.id, id));
+    .where(whereAgentTask(id))
+    .returning({ id: schema.agentTasks.id });
+  if (!updated) return;
   await updateAgentTaskTerminalSideEffects(db, id, {
     status: "failed",
     error,
@@ -364,8 +275,9 @@ async function updateAgentTaskTerminalSideEffects(
       agentId: schema.agentTasks.agentId,
     })
     .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, agentTaskId))
+    .where(whereAgentTask(agentTaskId))
     .limit(1);
+  if (!run) return;
 
   if (run?.taskId && payload.stampParentForReview !== false) {
     try {
@@ -392,10 +304,10 @@ async function updateAgentTaskTerminalSideEffects(
 export async function settleAgentTaskTurn(
   db: Db,
   id: string,
-  usage?: NormalizedAiUsage,
   options: { summary?: string } = {},
 ) {
-  const updated = await markAgentTaskDiscussing(db, id, usage, {
+  const updated = await markAgentTaskDiscussing(db, id, {
+    countTurn: true,
     ...options,
     expectedStatus: "running",
   });

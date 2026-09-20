@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 
@@ -199,12 +199,11 @@ export async function listTasksForCard(
     .select()
     .from(schema.agentTasks)
     .where(
-      status
-        ? and(
-            eq(schema.agentTasks.taskId, taskId),
-            eq(schema.agentTasks.status, status),
-          )
-        : eq(schema.agentTasks.taskId, taskId),
+      and(
+        eq(schema.agentTasks.taskId, taskId),
+        isNull(schema.agentTasks.deletedAt),
+        status ? eq(schema.agentTasks.status, status) : undefined,
+      ),
     )
     .orderBy(
       sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
@@ -222,7 +221,10 @@ export async function listTasksForAgent(
   options: { status?: string; limit?: number; offset?: number } = {},
 ) {
   const { status, limit = 20, offset = 0 } = options;
-  const conditions = [eq(schema.agentTasks.agentId, agentId)];
+  const conditions = [
+    eq(schema.agentTasks.agentId, agentId),
+    isNull(schema.agentTasks.deletedAt),
+  ];
   if (status) conditions.push(eq(schema.agentTasks.status, status));
 
   return db
@@ -267,7 +269,10 @@ export async function countTasksForAgent(
   agentId: string,
   status?: string,
 ) {
-  const conditions = [eq(schema.agentTasks.agentId, agentId)];
+  const conditions = [
+    eq(schema.agentTasks.agentId, agentId),
+    isNull(schema.agentTasks.deletedAt),
+  ];
   if (status) conditions.push(eq(schema.agentTasks.status, status));
 
   const [row] = await db
@@ -292,9 +297,11 @@ export async function listTasksForAgentIds(
     .select()
     .from(schema.agentTasks)
     .where(
-      statusFilter
-        ? and(inArray(schema.agentTasks.agentId, agentIds), statusFilter)
-        : inArray(schema.agentTasks.agentId, agentIds),
+      and(
+        inArray(schema.agentTasks.agentId, agentIds),
+        isNull(schema.agentTasks.deletedAt),
+        statusFilter,
+      ),
     )
 
     .orderBy(

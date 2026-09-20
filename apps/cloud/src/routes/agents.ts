@@ -380,7 +380,7 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Agent task not found" }, 404);
 
-    if (row.status !== "completed" && row.status !== "failed") {
+    if (!["completed", "failed", "stopped"].includes(row.status)) {
       return c.json(
         {
           error:
@@ -392,17 +392,19 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
       );
     }
 
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    try {
-      await stub.wipe();
-    } catch (err) {
-      log.error("agents", "agent task wipe failed; deleting row anyway", err, {
-        agentTaskId,
-      });
-    }
-
     const ok = await agentTaskService.deleteAgentTask(db, agentTaskId);
-    if (!ok) return c.json({ error: "Agent task not found" }, 404);
+    if (!ok) {
+      const current = await agentTaskService.getAgentTask(db, agentTaskId);
+      if (!current) return c.json({ error: "Agent task not found" }, 404);
+      return c.json(
+        {
+          error: "Run is still active. Stop it before deleting.",
+          code: "run_active",
+          status: current.status,
+        },
+        409,
+      );
+    }
 
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserData, user.id, {

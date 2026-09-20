@@ -8,8 +8,11 @@ function parseUTC(value: string): Date {
   return new Date(value);
 }
 
-export function createBillingFormatters(locale: string) {
+export function createBillingFormatters(locale?: string) {
   const integer = new Intl.NumberFormat(locale);
+  const credits = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 0,
+  });
   const bytes = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const wholeBytes = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 0,
@@ -23,6 +26,9 @@ export function createBillingFormatters(locale: string) {
 
   return {
     integer: (value: number) => integer.format(value),
+    // Stored credit amounts are USD-equivalent charges, including the markup.
+    // Convert and round only for display; settlement keeps its full precision.
+    credits: (value: number) => `${credits.format(value * 100)} Credits`,
     usd: (value: number) => usd.format(value),
     bytes: (value: number, unitIndex: number) =>
       (unitIndex === 0 ? wholeBytes : bytes).format(value),

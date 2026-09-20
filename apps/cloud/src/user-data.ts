@@ -302,6 +302,7 @@ export class UserData extends DurableObject<Env> {
         delivery.handledTextHash === (await commentTextHash(comment.text))
       )
         continue;
+      // Retain delivery deduplication even when its historical run is soft-deleted.
       const existing = await this.database.sql.exec(
         "SELECT id FROM agent_tasks WHERE trigger_comment_id = $1",
         comment.id,

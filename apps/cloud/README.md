@@ -14,6 +14,15 @@ pnpm dev                                          # wrangler dev + vite
 
 The wrangler dev listener defaults to `http://localhost:8787`. In containerized environments it's reached at `http://host.docker.internal:8787` instead — set `BETTER_AUTH_URL` to whichever host the **browser** sees, not what the worker binds to (see "Pitfalls" below).
 
+Workers AI uses `ai.remote: true` so local Workers can call Cloudflare's models.
+The `dev` script uses `wrangler dev` with no `--local` flag: that flag disables
+remote bindings and causes `Binding AI needs to be run remotely` when invoking AI.
+Worker code, Durable Objects, and the configured development PostgreSQL connection
+run locally. AI inference uses the logged-in Cloudflare account and its usage quota.
+Authenticate Wrangler with `pnpm --dir apps/cloud exec wrangler login` when needed,
+then restart `pnpm dev` after changing the binding or provider configuration.
+See [Cloudflare remote bindings](https://developers.cloudflare.com/workers/local-development/#remote-bindings).
+
 Log in by typing a display name on the local sign-in screen. The page slugs the name (e.g. `zweb` → `zweb@local.liaoran.com`) and uses `liaoran-local-auth` as the password — first submit auto-creates the Better-Auth user, subsequent ones sign in.
 
 ### Hyperdrive / Postgres connection
@@ -55,8 +64,8 @@ test server or login, override `TEST_POSTGRES_ADMIN_URL` in the invoking shell.
 Turbo passes that override only to the cloud test task; that task is not cached
 so PostgreSQL initialization and isolation checks run every time.
 
-Global setup creates a random `liaoran_test_<uuid>` database, applies
-`migrations/postgres/0000_init.sql`, and points the test Hyperdrive binding at it.
+Global setup creates a random `liaoran_test_<uuid>` database, applies all SQL files
+in `migrations/postgres/`, and points the test Hyperdrive binding at it.
 Tests run sequentially, drain UserData background work, and clear SQL/DO state
 between cases. Teardown drops only the database created by that run. The harness
 never falls back to `DATABASE_URL` or Wrangler's development connection, and
@@ -65,11 +74,71 @@ The cluster-level `liaoran_app` role is retained for subsequent runs.
 
 ### Database initialization and ownership
 
-Use `pnpm --dir apps/cloud db:init:local` once against a fresh development database.
-For another environment, set `DATABASE_URL` in the invoking shell and run
-`pnpm --dir apps/cloud db:init`. This executes the PostgreSQL baseline atomically;
-it does not import SQLite data, wipe existing tables, or support in-place upgrades.
-Neither `pnpm dev` nor an HTTP/DO request executes schema migrations.
+Use `pnpm --dir apps/cloud db:migrate:local` to initialize or upgrade the configured
+development database. It reads the Hyperdrive local connection from `wrangler.jsonc`,
+or `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` when set. For another
+environment, set `DATABASE_URL` in the invoking shell:
+
+```sh
+pnpm --dir apps/cloud db:migrate --status # inspect without writing
+pnpm --dir apps/cloud db:migrate          # apply pending migrations
+```
+
+The database version marker is `drizzle.__drizzle_migrations`. It stores each
+executed SQL file's full filename in `name` (for example, `0001_ai_usage.sql`), SHA-256
+hash, and journal timestamp. Running `db:migrate` also adds this column to older
+tracking tables and fills filenames for verified records without replaying SQL.
+`--status` remains read-only, including on tracking tables without this column.
+Inspect the recorded files with:
+
+```sql
+SELECT id, name, hash, created_at
+FROM drizzle.__drizzle_migrations
+ORDER BY created_at, id;
+```
+
+The script reads
+`migrations/postgres/meta/_journal.json`, verifies recorded hashes and ordering,
+and skips completed migrations. A PostgreSQL advisory lock serializes concurrent
+runners. All pending SQL and migration records commit in one transaction; a
+failure rolls them back together. Applied SQL files must remain unchanged; add a
+new migration for subsequent changes. Migration SQL must support transactions.
+
+`0000_init.sql` and its snapshot preserve the committed initial schema unchanged.
+**`0001_ai_usage.sql`** contains the subsequent schema changes: `ai_models`,
+`ai_usage_costs`, task markup, and soft deletion, including runtime grants and
+forced tenant isolation. Immediate AI billing reuses the existing settlement fields
+and needs no additional schema migration. Fresh databases apply both migrations.
+Existing databases apply the pending files; subsequent migrations start at `0002`.
+
+An untracked database matching the complete `0000_init` schema can be adopted
+without replaying its initial SQL, then upgraded normally. Later migrations are
+never inferred from schema shape alone.
+
+Existing development databases may have completed the earlier four-file draft
+chain or the merged `0001_init` draft. For these known histories, `db:migrate`
+verifies exact hashes/timestamps and the complete `0001_ai_usage` schema (including
+RLS policies and grants), then replaces only migration markers with `0000_init`
+and `0001_ai_usage` atomically, then applies pending migrations such as `0002`.
+Existing business rows and table objects are retained.
+`postgres-superseded-history.json` stores those draft checksums, not executable SQL.
+Incomplete or modified draft histories and partial schemas are rejected.
+`--status` reports proposed marker replacements and pending SQL without writing.
+
+`db:init` and `db:init:local` use the same tracking and transaction logic, but
+require an empty database. Use `db:migrate` for subsequent upgrades. Neither
+`pnpm dev` nor an HTTP/DO request executes schema migrations.
+
+Agent task deletion sets `agent_tasks.deleted_at`. Completed, failed, and stopped
+runs can be deleted; active runs must be stopped or ended first. Deleted runs are
+hidden from lists, counts, detail/runtime endpoints, chat reuse, and execution
+queues. Task rows, retained AI usage cost details, and Agent
+conversation storage remain intact. Late usage can still be recorded and charged
+against a deleted task. Soft-deleted runs are not treated as orphaned Agent storage
+by garbage collection. Soft deletion is included in `0001_ai_usage.sql`.
+
+Migration integration tests run before the cloud test suite, or separately with
+`pnpm --dir apps/cloud test:migrations`; they only create disposable test databases.
 
 The initial SQL is `migrations/postgres/0000_init.sql`; server table definitions
 are in `src/db/schema/global.ts` and `src/db/schema/tenant.ts`.
@@ -94,8 +163,8 @@ remain coordinated. Plain SQL cannot write synchronized entities. Agent cursor
 reads and commits run directly in tenant SQL transactions, without a DO RPC.
 
 `TenantDb.sqlTransaction()` groups non-sync SQL on one tenant-scoped connection;
-do not call DO/sync operations inside it. AI usage summaries and settlement cursors
-commit or roll back together, with no reverse-delta compensation. Tenant sync
+do not call DO/sync operations inside it. AI task totals, period charges,
+and optional details commit or roll back together. Tenant sync
 state initialization is in `src/sync/metadata.ts`; it creates the typed
 `sync_tenant_state` row containing the protocol version, generation, and cursor,
 not a database schema or a per-user database. Per-Agent committed and pending
@@ -165,6 +234,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. Global and tenant data use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
+| `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
 | `BRAVE_SEARCH_API_KEY`                  | optional                                           | secret (prod) / `.dev.vars`  | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.                                                                                                                                             |
 | `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.                                                                                                                                            |
 | `STRIPE_WEBHOOK_SECRET`                 | for paid billing                                   | secret                       | Signing secret for `/api/billing/stripe/webhook`.                                                                                                                                                                              |
@@ -262,6 +332,219 @@ Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PR
 
 `wrangler.jsonc` sets `"keep_vars": true` so deploys preserve out-of-config bindings; without it, `wrangler deploy` does a destructive sync of the bindings namespace and wipes any secret you set with `wrangler secret put`. Same flag protects `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, `APPLE_*`, and `CF_API_TOKEN`.
 
+### AI usage cost calculation
+
+Every inference step uses its actual AI SDK token usage and the serving provider's
+model prices to calculate USD cost locally. This includes task agents, subagents,
+context compaction, and `/api/ai/test-model`. Provider-reported `usage.cost` is no
+longer used by these paths.
+
+Only the model enabled by `AI_PROVIDER` is synchronized, hourly at minute 17 UTC
+or by the manual command below. OpenRouter uses its official model endpoints API;
+Workers AI uses Cloudflare's authenticated model search API with `format=openrouter`.
+Cloudflare requires `CLOUDFLARE_ACCOUNT_ID` and `CF_API_TOKEN` with Workers AI Read
+permission. Prices are fetched directly from Cloudflare; the format name is just
+a response format. Other providers retain a models.dev fallback, filtered to the
+enabled provider/model before persistence.
+
+PostgreSQL stores price history in **one table, `ai_models`**:
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Unique price record ID, retained as the usage pricing version |
+| `provider`, `model` | Configured price source identity |
+| `pricing` | Model endpoint prices in USD per million tokens; includes serving provider and model aliases |
+| `source` | `cloudflare`, `openrouter`, or `models.dev` |
+| `fetched_at` | When the upstream lookup started |
+| `created_at` | When this price version was inserted |
+
+The latest record is selected by `created_at DESC, id DESC` using a matching index.
+Sync compares normalized pricing with the latest row under a PostgreSQL transaction
+lock. Identical prices cause no row writes. A -> B -> A creates three historical
+records, so the latest row always represents the latest observed price. Endpoint
+latency/uptime changes do not create price versions. There is no full catalog
+bootstrap, current-version pointer, synchronization-state table, or price cache.
+Disabling a model stops its synchronization while retaining its existing history.
+
+OpenRouter usage is matched to the actual serving provider in response metadata,
+then to that provider's endpoint price within the configured model's latest record.
+The response model must match a model identifier published by the endpoint catalog.
+Missing provider metadata, ambiguous endpoint prices, and unsupported additional
+pricing rules are recorded as unknown costs, never replaced with a different
+provider's price. Workers AI uses the model's input/output/cache prices. Account
+free allowances and purchase fees are separate from task-level inference costs.
+
+Inference reads the latest row from PostgreSQL. If an enabled Cloudflare/OpenRouter
+model has no official prices yet, its first price lookup synchronizes that model.
+Every AI start checks that the configured model has usable prices. Missing or
+invalid prices, or a failed initial lookup, block inference with
+`billing_config_invalid` (HTTP 500 at API entry points). Explicit zero prices are
+valid. OpenRouter must have usable prices for every eligible endpoint before its
+actual serving provider is known.
+A failed refresh preserves existing rows. Existing audit rows and task costs are
+not recalculated by migration or synchronization. `0001_ai_usage.sql` creates
+`ai_models` directly. Existing completed development databases retain their price
+history when draft migration markers are replaced.
+Legacy models.dev rows for Cloudflare/OpenRouter are historical only; runtime
+refreshes them from the corresponding official API before calculating new usage.
+
+Force synchronization to the target PostgreSQL database:
+
+```sh
+export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE'
+export AI_PROVIDER='{"provider":"openrouter","model":"deepseek/deepseek-v4-flash"}'
+pnpm --dir apps/cloud db:migrate
+pnpm --dir apps/cloud ai:pricing:sync
+```
+
+For Workers AI, use the provider configuration below and supply `CF_API_TOKEN`:
+
+```sh
+export AI_PROVIDER='{"provider":"workers-ai","model":"@cf/deepseek-ai/deepseek-v4-flash-0731"}'
+export CLOUDFLARE_ACCOUNT_ID='your-account-id'
+pnpm --dir apps/cloud ai:pricing:sync
+```
+
+The CLI needs only the price identity in `AI_PROVIDER`; OpenRouter's public price
+endpoint does not require an inference API key. Production mode reads environment
+variables, and never loads `.dev.vars`. The database login must support
+`SET ROLE liaoran_app`. Success is printed only after commit, including whether a
+new version was inserted; failures exit nonzero. No `--force` flag is needed.
+
+For local development:
+
+```sh
+pnpm --dir apps/cloud db:migrate:local
+pnpm --dir apps/cloud ai:pricing:sync:local
+```
+
+`--local` reads provider settings from `wrangler.jsonc` and `.dev.vars`, with shell
+environment variables taking precedence. Database selection still uses the
+Hyperdrive local connection override or `HYPERDRIVE.localConnectionString`.
+Existing Workers read the updated prices on their next lookup, without deployment.
+
+For compatible endpoints or aliases, `AI_PROVIDER.pricingProvider` and
+`AI_PROVIDER.pricingModel` explicitly select the price identity. Provider aliases
+`workers-ai` and `claude` map to `cloudflare-workers-ai` and `anthropic`.
+Synchronization and usage pricing always share this configured identity. For a
+direct provider, a dated response model such as `gpt-4.1-2025-04-14` is priced
+against the configured `gpt-4.1` record; it does not require a second catalog row.
+OpenRouter still validates the response model and serving provider against the
+configured model's published endpoints.
+
+`AI_PRICING_OVERRIDES_JSON` can supply complete replacement prices for individual
+provider/model pairs. Values are USD per **million** tokens. For example, an
+explicit free local model:
+
+```json
+{
+  "ollama": {
+    "local-model": { "input": 0, "output": 0 }
+  }
+}
+```
+
+Optional rates are `cache_read`, `cache_write`, and `reasoning`. Input totals
+already include cache reads/writes; output totals include reasoning. The
+calculator separates these categories before multiplication and supports
+models.dev's context tiers. It does not round individual token categories.
+OpenRouter SDK counts that include cache writes in ordinary input are normalized
+to disjoint categories before validation; invalid breakdowns remain unknown.
+
+With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one calculation per call, including provider, model,
+model price version, selected rates, tokens, USD breakdown, and status. New
+synchronized calculations use `ai_models.id` as their version. OpenRouter entries
+also retain the serving provider, matched endpoint (when unambiguous), and request
+ID when supplied by the SDK. Overrides retain a content hash; migrated audit rows
+retain their original version hashes and embedded prices.
+When a detail is retained, inserting it and updating the task's cost total occur
+in one PostgreSQL transaction.
+`cost_usd = 0` means a known zero cost; `NULL` plus `pricing.status = 'unknown'`
+means unresolved cost. Unknown calls do not add invented dollars to task totals
+or credit charges. Price lookup failures retain the available per-call token
+breakdown, including cache reads/writes and reasoning, plus request/provider
+metadata. Retained details remain available for investigation and later
+explicit recalculation; automatic backfill is not implemented. Task and period totals
+therefore sum the known costs and may be incomplete when calls cannot be priced.
+
+Control new detail rows with `AI_USAGE_DETAIL_MODE`:
+
+| Value | Details stored |
+| --- | --- |
+| `all` | All priced and unpriced calls; the default while verifying billing. |
+| `unpriced` | Only calls with `pricing.status = 'unknown'`; successful calculations, including known zero costs, are omitted. |
+| `off` | No new per-call detail rows. |
+
+For local development, set `AI_USAGE_DETAIL_MODE=unpriced` (or `off`) in
+`apps/cloud/.dev.vars` and restart the Worker. For production, update the value
+in `wrangler.jsonc` `vars` and deploy. Missing or invalid values use `all`.
+All modes calculate costs and immediately update task tokens/costs, credits and
+period totals in one PostgreSQL transaction. With `off`, calls update only task and
+period aggregates; no per-call records are inserted. A period summary is created
+on its first use. Existing details remain stored.
+This covers agent steps, subagents, context compaction, and model-check requests.
+Switching back to `all` records subsequent calls, not earlier omitted details.
+The setting does not suppress console output: `SQL_LOG=0` controls SQL traces,
+while pricing warnings continue to report unknown costs even in `off` mode.
+
+This is usage multiplied by published model rates, before account discounts or
+free allowances. Missing/invalid usage, missing prices, observed nonstandard
+service tiers, one-hour cache writes, provider-side iterations/tools, and separate
+audio usage are recorded as unknown when their full cost cannot be calculated.
+Cloudflare's account-level free Neuron allowance is not allocated to calls.
+
+`AI_CREDIT_RULES_JSON.costMultiplier` controls the margin applied when converting
+cost to credits. Wrangler currently configures **1.2**: a $0.01 model cost consumes
+$0.012 of credit allowance. This is a 20% markup on model cost. The raw values in
+`ai_usage_costs.cost_usd`, `agent_tasks.total_cost`, and `usage_periods.ai_cost`
+remain unchanged; `credits_charged` / `ai_credits_used` record the customer charge.
+The multiplier must be finite and at least 1. Older configurations that omit it
+retain a multiplier of 1. Apply the multiplier before the existing minimum charge
+and cumulative rounding; known zero and unresolved costs do not add charges.
+Custom credit-rule configurations must remove the obsolete `fallbackUsdPer1KTokens`
+key. Credits are calculated from model costs using these three settings:
+
+```json
+{
+  "costMultiplier": 1.2,
+  "minimumUsdPerRun": 0,
+  "roundingDecimalPlaces": 6
+}
+```
+
+Every completed provider response is charged in `onStepFinish`, including tool-call
+steps, subagents, context compaction and model checks. Streaming responses need their
+final usage before they can be charged. Task/turn completion changes lifecycle state;
+`GET /billing/usage` reads the AI totals and refreshes workspace storage usage without
+charging AI credits. There is no runtime settlement sweep or watermark comparison.
+
+Each task freezes `agent_tasks.credit_multiplier` on its first recorded response.
+Each response increments `total_*` and `settled_*` by its tokens and model cost,
+and updates both `usage_updated_at` and `usage_settled_at` in the same transaction
+as the period totals and optional details. `settled_cost` stores the cumulative
+model cost already processed by billing. Multiplying it by the task's markup and
+applying the minimum and rounding rules gives the cumulative customer charge.
+Only the positive difference from `credits_charged` is charged to the period,
+so many tiny calls do not each incur a separate rounding surcharge. For new tasks,
+`total_*` and `settled_*` advance together; historical differences are not backfilled
+or charged automatically. These fields remain available for checking the totals.
+`ai_run_count` counts responses that add a positive charge in that period. Calls
+absorbed by cumulative rounding or the existing minimum do not add to this counter.
+Task `turn_count` remains a lifecycle counter.
+Stored amounts remain USD-equivalent; multiplying by 100 and displaying whole Credits
+is a UI conversion only.
+
+Each completed response is recorded once by its `onStepFinish` callback. There is
+no call-ID deduplication or automatic billing retry: explicitly replaying a usage
+write adds its usage again. The tenant transaction lock prevents concurrent writes
+from losing increments; all task/period/detail changes commit or roll back together.
+Database failures propagate and log the available usage for investigation. A lost
+commit acknowledgement is not retried automatically because its outcome is unknown.
+If a response cannot be priced, its usage is recorded according to the detail mode
+and then the step fails with `billing_config_invalid`; the run does not complete
+successfully. Retained unknown costs require explicit reconciliation. Disabling
+per-call details does not disable either pricing check.
+
 ### `BRAVE_SEARCH_API_KEY` — agent web search + fetch
 
 The agent ships two paired read-only tools: `web_search` (Brave) and `web_fetch` (plain `fetch()` against any http/https URL). The fetch tool needs no secret. The search tool needs a Brave subscription token:
@@ -323,8 +606,8 @@ Before deploying paid billing to a new environment:
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_SECRET_KEY
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
 
-# 3. Initialize a fresh PostgreSQL database (DATABASE_URL must be set).
-pnpm --dir apps/cloud db:init
+# 3. Initialize or upgrade PostgreSQL (DATABASE_URL must be set).
+pnpm --dir apps/cloud db:migrate
 
 # 4. Deploy the Worker + bundled web app.
 pnpm --dir apps/cloud run deploy
@@ -470,8 +753,8 @@ pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_SECRET_API_KEY
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 
-# initialize a fresh PostgreSQL database once; DATABASE_URL must be set
-pnpm --dir apps/cloud db:init
+# initialize or upgrade PostgreSQL; DATABASE_URL must be set
+pnpm --dir apps/cloud db:migrate
 
 # build apps/web and deploy the worker
 # (`run` is required — `pnpm deploy` is a pnpm built-in that shadows the script)

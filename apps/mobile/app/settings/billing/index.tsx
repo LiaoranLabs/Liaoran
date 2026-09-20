@@ -101,6 +101,7 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
     billingKey: "landing.plans.free.billing",
     ctaKey: "landing.plans.free.cta",
     featureKeys: [
+      "landing.plans.aiCredits",
       "landing.plans.free.uploadSize",
       "landing.plans.free.workspaceLimit",
       "landing.plans.free.tasksCount",
@@ -120,6 +121,7 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
     ctaKey: "landing.plans.pro.cta",
     featureKeys: [
       "landing.plans.pro.includes",
+      "landing.plans.aiCredits",
       "landing.plans.pro.uploadSize",
       "landing.plans.pro.workspaceLimit",
       "landing.plans.pro.tasksCount",
@@ -141,6 +143,7 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
     ctaKey: "landing.plans.max.cta",
     featureKeys: [
       "landing.plans.max.includes",
+      "landing.plans.aiCredits",
       "landing.plans.max.uploadSize",
       "landing.plans.max.workspaceLimit",
       "landing.plans.max.tasksCount",

@@ -1,3 +1,4 @@
+import { recordAiUsage } from "../src/lib/billing/ai-usage";
 import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -117,6 +118,33 @@ function missingEntitlementsPostgres() {
       throw new Error('relation "user_entitlements" does not exist');
     },
   };
+}
+
+async function recordTaskUsage(
+  db: TenantDb,
+  values: typeof userSchema.agentTasks.$inferInsert,
+) {
+  const [task] = await db
+    .insert(userSchema.agentTasks)
+    .values({
+      ...values,
+      totalCost: 0,
+      totalInputTokens: 0,
+      totalOutputTokens: 0,
+      totalCacheReadTokens: 0,
+    })
+    .returning();
+  await recordAiUsage({
+    env,
+    db,
+    agentTaskId: task.id,
+    usage: {
+      inputTokens: values.totalInputTokens ?? 0,
+      outputTokens: values.totalOutputTokens ?? 0,
+      cacheReadTokens: values.totalCacheReadTokens ?? 0,
+      cost: values.totalCost ?? 0,
+    },
+  });
 }
 
 describe("billing usage periods", () => {
@@ -491,9 +519,9 @@ describe("billing usage periods", () => {
     expect(rows[0]?.aiCost).toBeCloseTo(0.001);
   });
 
-  it("returns billing usage after settling current agent task usage", async () => {
+  it("returns usage already charged by the provider response", async () => {
     const fixture = await createUsageRouteFixture();
-    await fixture.db.insert(userSchema.agentTasks).values({
+    await recordTaskUsage(fixture.db, {
       id: crypto.randomUUID(),
       agentId: crypto.randomUUID(),
       taskId: null,
@@ -531,16 +559,12 @@ describe("billing usage periods", () => {
     const [agentTask] = await fixture.db.select().from(userSchema.agentTasks);
     expect(agentTask).toMatchObject({
       creditsCharged: 0.0023,
-      settledInputTokens: 1_200,
-      settledOutputTokens: 300,
-      settledCacheReadTokens: 20,
-      settledCost: 0.0023,
     });
   });
 
-  it("reads the same settled usage in billing and backoffice idempotently", async () => {
+  it("reads the same recorded usage in billing and backoffice idempotently", async () => {
     const fixture = await createUsageRouteFixture();
-    await fixture.db.insert(userSchema.agentTasks).values({
+    await recordTaskUsage(fixture.db, {
       id: crypto.randomUUID(),
       agentId: crypto.randomUUID(),
       taskId: null,
@@ -550,7 +574,7 @@ describe("billing usage periods", () => {
       totalInputTokens: 1_200,
       totalOutputTokens: 300,
       totalCacheReadTokens: 20,
-      totalCost: 0,
+      totalCost: 0.00152,
     });
 
     const response = await getBillingUsage(fixture.token, {
@@ -571,7 +595,7 @@ describe("billing usage periods", () => {
       aiRunCount: 1,
       workspaceBytesSnapshot: 2_048,
     });
-    expect(snapshot?.aiCost).toBeCloseTo(0);
+    expect(snapshot?.aiCost).toBeCloseTo(0.00152);
 
     const secondResponse = await getBillingUsage(fixture.token, {
       ...env,
@@ -585,7 +609,7 @@ describe("billing usage periods", () => {
 
   it("shows usage changes in backoffice without a synchronization delay", async () => {
     const fixture = await createUsageRouteFixture();
-    await fixture.db.insert(userSchema.agentTasks).values({
+    await recordTaskUsage(fixture.db, {
       id: crypto.randomUUID(),
       agentId: crypto.randomUUID(),
       taskId: null,
@@ -595,7 +619,7 @@ describe("billing usage periods", () => {
       totalInputTokens: 1_200,
       totalOutputTokens: 300,
       totalCacheReadTokens: 20,
-      totalCost: 0,
+      totalCost: 0.00152,
     });
 
     const firstResponse = await getBillingUsage(fixture.token, {
@@ -611,7 +635,7 @@ describe("billing usage periods", () => {
       workspaceBytesSnapshot: 2_048,
     });
 
-    await fixture.db.insert(userSchema.agentTasks).values({
+    await recordTaskUsage(fixture.db, {
       id: crypto.randomUUID(),
       agentId: crypto.randomUUID(),
       taskId: null,
@@ -621,7 +645,7 @@ describe("billing usage periods", () => {
       totalInputTokens: 1_200,
       totalOutputTokens: 300,
       totalCacheReadTokens: 20,
-      totalCost: 0,
+      totalCost: 0.00152,
     });
 
     const secondResponse = await getBillingUsage(fixture.token, {
@@ -671,9 +695,9 @@ describe("billing usage periods", () => {
     expect(snapshot?.aiCost).toBeCloseTo(0);
   });
 
-  it("settles current usage from an older open agent chat", async () => {
+  it("reads immediate charges from an older open agent chat", async () => {
     const fixture = await createUsageRouteFixture();
-    await fixture.db.insert(userSchema.agentTasks).values({
+    await recordTaskUsage(fixture.db, {
       id: crypto.randomUUID(),
       agentId: crypto.randomUUID(),
       taskId: null,
@@ -685,7 +709,7 @@ describe("billing usage periods", () => {
       totalInputTokens: 1_200,
       totalOutputTokens: 300,
       totalCacheReadTokens: 20,
-      totalCost: 0,
+      totalCost: 0.00152,
     });
 
     const response = await getBillingUsage(fixture.token, {
@@ -706,7 +730,7 @@ describe("billing usage periods", () => {
 
   it("does not charge credit dollars for current zero-total usage activity", async () => {
     const fixture = await createUsageRouteFixture();
-    await fixture.db.insert(userSchema.agentTasks).values({
+    await recordTaskUsage(fixture.db, {
       id: crypto.randomUUID(),
       agentId: crypto.randomUUID(),
       taskId: null,
@@ -741,7 +765,7 @@ describe("billing usage periods", () => {
     expect(agentTask?.creditsCharged).toBe(0);
   });
 
-  it("catches up stale credits even when token totals are already settled", async () => {
+  it("does not charge raw task totals when reading billing usage", async () => {
     const fixture = await createUsageRouteFixture();
     const entitlement = await resolveUserEntitlement(
       env.HYPERDRIVE,
@@ -753,7 +777,7 @@ describe("billing usage periods", () => {
       inputTokens: 10,
       outputTokens: 0,
       cacheReadTokens: 0,
-      cost: 0,
+      cost: 0.00001,
       runCount: 0,
     });
     await fixture.db.insert(userSchema.agentTasks).values({
@@ -768,11 +792,7 @@ describe("billing usage periods", () => {
       totalInputTokens: 10,
       totalOutputTokens: 0,
       totalCacheReadTokens: 0,
-      totalCost: 0,
-      settledInputTokens: 10,
-      settledOutputTokens: 0,
-      settledCacheReadTokens: 0,
-      settledCost: 0,
+      totalCost: 0.00001,
       creditsCharged: 0,
     });
 
@@ -783,12 +803,16 @@ describe("billing usage periods", () => {
     expect(response.status).toBe(200);
     const body = BillingUsageResponseSchema.parse(await response.json());
 
+    const [unchangedTask] = await fixture.db
+      .select()
+      .from(userSchema.agentTasks);
+    expect(unchangedTask.creditsCharged).toBe(0);
     expect(body.usage).toMatchObject({
-      aiCreditsUsed: 0.00001,
+      aiCreditsUsed: 0,
       aiInputTokens: 10,
       aiOutputTokens: 0,
       aiCacheReadTokens: 0,
-      aiRunCount: 1,
+      aiRunCount: 0,
     });
   });
 

@@ -141,9 +141,7 @@ export function useStartAgentChat() {
         `/agents/${agentId}/chats`,
         {},
       ),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agent-tasks"] }),
   });
 }
 

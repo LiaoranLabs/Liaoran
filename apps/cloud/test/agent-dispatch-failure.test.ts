@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 import { getTenantDb } from "../src/db";
+import { agentTasks } from "../src/db/schema/tenant";
 import { provisionUser } from "../src/lib/provision";
 import * as agentService from "../src/services/agent";
 import { startAgentExecutionRun } from "../src/services/agent-dispatch";
@@ -31,6 +32,9 @@ function dispatchEnv() {
       baseUrl: "https://server-provider.example/v1",
       apiKey: "server-key",
     }),
+    AI_PRICING_OVERRIDES_JSON: {
+      "openai-compatible": { "server-model": { input: 0, output: 0 } },
+    },
     LiaoranTaskAgent: {
       idFromName: (name: string) => name,
       get: () => ({
@@ -45,6 +49,31 @@ function dispatchEnv() {
 }
 
 describe("startAgentExecutionRun DO hand-off failure", () => {
+  it("rejects unpriced models before queueing an agent run", async () => {
+    const { db, userId } = await createUser();
+    const agent = await agentService.createAgent(db, {
+      name: "Butler",
+      persona: "assistant",
+      systemPrompt: "You are the butler.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Book venue",
+      assigneeId: agent.id,
+    });
+    await expect(
+      startAgentExecutionRun(
+        { ...dispatchEnv(), AI_PRICING_OVERRIDES_JSON: {} },
+        db,
+        { userId, agentId: agent.id, taskId: task.id, brief: "Do the thing" },
+      ),
+    ).rejects.toMatchObject({
+      code: "billing_config_invalid",
+      details: { reason: "missing_model_price" },
+    });
+    expect(await db.select().from(agentTasks)).toHaveLength(0);
+  });
+
   it("reclaims the queued row so the task's run slot frees up", async () => {
     const { db, userId } = await createUser();
     const agent = await agentService.createAgent(db, {

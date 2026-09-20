@@ -50,12 +50,7 @@ import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
 import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
-import {
-  assertCanStartAi,
-  persistStepUsage,
-  settleAgentTaskUsage,
-  type NormalizedAiUsage,
-} from "../lib/billing/ai-usage";
+import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import type { BillingPlanFeatures } from "../lib/billing/config";
 import { BillingLimitError } from "../lib/billing/errors";
 import {
@@ -158,14 +153,6 @@ interface TurnPostedCommentsState {
 const GC_STALE_LIMIT_MS = 730 * DAY_MS;
 
 const COMPACT_AFTER_TOKENS = 100_000;
-
-const TURN_TICK: NormalizedAiUsage = {
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheReadTokens: 0,
-  cost: 0,
-  turnCount: 0,
-};
 
 const LIVE_SUB_AGENT_STATUSES: readonly AgentToolRunStatus[] = [
   "starting",
@@ -361,11 +348,24 @@ export class LiaoranTaskAgent extends Think<Env> {
       .onCompaction(
         createCompactFunction({
           summarize: async (prompt) => {
-            const { text } = await generateText({
+            const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+            if (!meta)
+              throw new Error("Compaction requires task billing context");
+            const db =
+              this.turnDb ?? (await getTenantDb(meta.userId, this.env));
+            const result = await generateText({
               model: this.resolveModel(),
               prompt,
+              onStepFinish: (step) =>
+                persistStepUsage(
+                  db,
+                  meta.agentTaskId,
+                  step,
+                  "LiaoranTaskAgent",
+                  this.env,
+                ),
             });
-            return text;
+            return result.text;
           },
         }),
       )
@@ -462,6 +462,8 @@ export class LiaoranTaskAgent extends Think<Env> {
       db,
       meta.agentTaskId,
     );
+    // Existing sockets or queued submissions can outlive a soft deletion.
+    if (!running) throw new Error("Agent task not found or deleted");
 
     if (running?.previousStatus === "pending") {
       log.info("LiaoranTaskAgent", "run started", {
@@ -918,7 +920,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       failure,
     );
     if (!failed) return;
-    await this.settlePersistedAgentTaskUsage(meta, db, phase);
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.failed",
@@ -998,7 +999,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     const parked = await agentTaskService.markAgentTaskDiscussing(
       db,
       meta.agentTaskId,
-      undefined,
       { summary: question, expectedStatus: "running" },
     );
     if (!parked) return false;
@@ -1326,7 +1326,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (!meta) return;
 
     const db = await getTenantDb(meta.userId, this.env);
-    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId, {
+      includeDeleted: true,
+    });
+    // A hidden task still owns its stored conversation; do not treat it as orphaned.
+    if (row?.deletedAt) return;
 
     const residue = this.subAgentRowCounts();
     if (Object.keys(residue).length > 0) {
@@ -1365,7 +1369,9 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (!meta) return;
 
     const db = await getTenantDb(meta.userId, this.env);
-    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId, {
+      includeDeleted: true,
+    });
     if (row) {
       return;
     }
@@ -1402,7 +1408,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       return;
     }
 
-    await this.settlePersistedAgentTaskUsage(meta, db, "start-task-error");
     const error = err instanceof Error ? err.message : String(err);
 
     log.warn("LiaoranTaskAgent", "run failed", {
@@ -1471,7 +1476,6 @@ export class LiaoranTaskAgent extends Think<Env> {
           summary: outputPolicy.questionSummary,
           postedComments,
           turnCount: row.turnCount ?? 0,
-          usage: TURN_TICK,
           broadcast: (event) =>
             broadcastToUser(this.env.UserData, meta.userId, event),
         });
@@ -1492,15 +1496,9 @@ export class LiaoranTaskAgent extends Think<Env> {
         const settled = await agentTaskService.settleAgentTaskTurn(
           db,
           meta.agentTaskId,
-          TURN_TICK,
         );
         if (!settled) return;
       }
-      await this.settlePersistedAgentTaskUsage(
-        meta,
-        db,
-        meta.kind === "chat" ? "chat-turn" : "turn",
-      );
       this.ctx.waitUntil(
         broadcastToUser(this.env.UserData, meta.userId, {
           type: "agent.discussion",
@@ -1515,7 +1513,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       meta.agentTaskId,
       {
         summary: summary || undefined,
-        usage: TURN_TICK,
+        countTurn: true,
       },
       {
         stampParentForReview: shouldStampTaskForReview({
@@ -1528,7 +1526,6 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     if (!completed) return;
     this.clearTurnAutomationMarkers();
-    await this.settlePersistedAgentTaskUsage(meta, db, "turn");
 
     if (meta.kind === "task" && meta.taskId) {
       const taskId = meta.taskId;
@@ -1596,32 +1593,17 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
   }
 
-  private async settlePersistedAgentTaskUsage(
-    meta: TaskMeta,
-    db: TenantDb,
-    phase: string,
-  ): Promise<void> {
-    try {
-      await settleAgentTaskUsage({
-        env: this.env,
-        userId: meta.userId,
-        db,
-        agentTaskId: meta.agentTaskId,
-      });
-    } catch (error) {
-      log.warn("LiaoranTaskAgent", "agent task usage settlement failed", {
-        agentTaskId: meta.agentTaskId,
-        phase,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
   override async onStepFinish(ctx: StepContext): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
     const db = this.turnDb ?? (await getTenantDb(meta.userId, this.env));
-    await persistStepUsage(db, meta.agentTaskId, ctx, "LiaoranTaskAgent");
+    await persistStepUsage(
+      db,
+      meta.agentTaskId,
+      ctx,
+      "LiaoranTaskAgent",
+      this.env,
+    );
     if (ctx.finishReason === "tool-calls") return;
     await this.settleTurn(meta, db, ctx.text);
   }
@@ -1640,7 +1622,6 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     if (result.status === "aborted") {
       await this.releaseSubAgents("live");
-      await this.settlePersistedAgentTaskUsage(meta, db, "aborted-turn");
 
       this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
       return;
@@ -1648,7 +1629,6 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     if (result.status === "error") {
       await this.releaseSubAgents("live");
-      await this.settlePersistedAgentTaskUsage(meta, db, "errored-turn");
       this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
       await agentTaskService.failAgentTask(
         db,

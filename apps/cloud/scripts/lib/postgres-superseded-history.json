@@ -1,0 +1,31 @@
+[
+  [
+    {
+      "tag": "0000_init",
+      "when": 1788684757620,
+      "hash": "c4da1fb29eab3abf6d16f7f7137761d189a6fbfa86e96cbcef236c8ee510171a"
+    },
+    {
+      "tag": "0001_ai_usage_costs",
+      "when": 1789029126867,
+      "hash": "ac745ff299fff41bdfa2e13c2cff2e2180654a1aac56157be66530ec8b0473f9"
+    },
+    {
+      "tag": "0002_agent_tasks_soft_delete",
+      "when": 1789090676696,
+      "hash": "ecb9f93590f43e34e0d4f1235ad327442d29f9efee0b84baa530417b20e7f210"
+    },
+    {
+      "tag": "0003_ai_models",
+      "when": 1789093732101,
+      "hash": "eff6d20617fead04377eef0c155c8afedb7e89776e12e6dc0fde08615a4d2cac"
+    }
+  ],
+  [
+    {
+      "tag": "0001_init",
+      "when": 1789095055696,
+      "hash": "f9fe64ab857ca893d397a7aeb387ae471f6fc6f747d30979899123cc226af53e"
+    }
+  ]
+]

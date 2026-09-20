@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { AiUsageCost } from "../../lib/ai-pricing/calculate";
 import {
   bigint,
   check,
@@ -32,8 +33,7 @@ const tenantPolicy = () =>
     withCheck: sql`tenant_key = (select current_setting('app.tenant_key', true))`,
   });
 
-const uuid = (name: string) =>
-  text(name).$defaultFn(() => crypto.randomUUID());
+const uuid = (name: string) => text(name).$defaultFn(() => crypto.randomUUID());
 
 export const projects = pgTable(
   "projects",
@@ -250,9 +250,7 @@ export const notifications = pgTable(
     index("notifications_entity_idx").on(t.tenantKey, t.kind, t.entityId),
     uniqueIndex("notifications_task_reminder_entity_unique_idx")
       .on(t.tenantKey, t.entityId)
-      .where(
-        sql`${t.kind} = 'task_reminder' AND ${t.entityId} IS NOT NULL`,
-      ),
+      .where(sql`${t.kind} = 'task_reminder' AND ${t.entityId} IS NOT NULL`),
   ],
 ).enableRLS();
 
@@ -311,10 +309,7 @@ export const sandboxes = pgTable(
     createdAt: timestamp("created_at").notNull(),
     lastUsedAt: timestamp("last_used_at").notNull(),
   },
-  (t) => [
-    tenantPolicy(),
-    primaryKey({ columns: [t.tenantKey, t.sandboxKey] }),
-  ],
+  (t) => [tenantPolicy(), primaryKey({ columns: [t.tenantKey, t.sandboxKey] })],
 ).enableRLS();
 
 export const agentTasks = pgTable(
@@ -344,6 +339,7 @@ export const agentTasks = pgTable(
     }).default(0),
     totalCost: real("total_cost").default(0),
     creditsCharged: real("credits_charged").notNull().default(0),
+    creditMultiplier: real("credit_multiplier"),
     settledInputTokens: bigint("settled_input_tokens", { mode: "number" })
       .notNull()
       .default(0),
@@ -363,8 +359,28 @@ export const agentTasks = pgTable(
     contextWindow: integer("context_window"),
     resumeFromTaskId: text("resume_from_task_id"),
     createdAt: timestamp("created_at").notNull().default(isoNow),
+    deletedAt: timestamp("deleted_at"),
   },
   (t) => [tenantPolicy(), primaryKey({ columns: [t.tenantKey, t.id] })],
+).enableRLS();
+
+export const aiUsageCosts = pgTable(
+  "ai_usage_costs",
+  {
+    tenantKey: tenantKey(),
+    id: uuid("id").notNull(),
+    agentTaskId: text("agent_task_id").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    costUsd: real("cost_usd"),
+    pricing: jsonb("pricing").$type<AiUsageCost>().notNull(),
+    createdAt: timestamp("created_at").notNull().default(isoNow),
+  },
+  (t) => [
+    tenantPolicy(),
+    primaryKey({ columns: [t.tenantKey, t.id] }),
+    index("ai_usage_costs_agent_task_idx").on(t.tenantKey, t.agentTaskId),
+  ],
 ).enableRLS();
 
 export const userPreferences = pgTable(
@@ -512,9 +528,6 @@ export const syncBatchReceipts = pgTable(
       "sync_batch_receipts_operations_check",
       sql`cardinality(${t.operationIds}) > 0`,
     ),
-    index("sync_batch_receipts_operations_idx").using(
-      "gin",
-      t.operationIds,
-    ),
+    index("sync_batch_receipts_operations_idx").using("gin", t.operationIds),
   ],
 ).enableRLS();

@@ -47,6 +47,7 @@ export const planColumns: Array<{
     billingKey: "landing.plans.free.billing",
     ctaKey: "landing.plans.free.cta",
     featureKeys: [
+      "landing.plans.aiCredits",
       "landing.plans.free.uploadSize",
       "landing.plans.free.workspaceLimit",
       "landing.plans.free.tasksCount",
@@ -66,6 +67,7 @@ export const planColumns: Array<{
     ctaKey: "landing.plans.pro.cta",
     featureKeys: [
       "landing.plans.pro.includes",
+      "landing.plans.aiCredits",
       "landing.plans.pro.uploadSize",
       "landing.plans.pro.workspaceLimit",
       "landing.plans.pro.tasksCount",
@@ -88,6 +90,7 @@ export const planColumns: Array<{
     ctaKey: "landing.plans.max.cta",
     featureKeys: [
       "landing.plans.max.includes",
+      "landing.plans.aiCredits",
       "landing.plans.max.uploadSize",
       "landing.plans.max.workspaceLimit",
       "landing.plans.max.tasksCount",
@@ -120,6 +123,10 @@ function rowSupportCount(row: PlanComparisonRow): number {
 }
 
 const baseComparisonRows: PlanComparisonRow[] = [
+  {
+    labelKey: "landing.compare.row.aiCredits",
+    quotaField: "aiCredits",
+  },
   {
     labelKey: "landing.compare.row.uploadSize",
     quotaField: "maxFileBytes",

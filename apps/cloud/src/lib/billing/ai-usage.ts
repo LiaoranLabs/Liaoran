@@ -1,15 +1,22 @@
 import type { StepContext } from "@cloudflare/think";
 import type { BillingPlanQuota } from "@liaoran/shared";
-import { and, sql } from "drizzle-orm";
+import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
 
 import type { TenantDb } from "../../db";
 import * as schema from "../../db/schema/tenant";
 import * as agentTaskService from "../../services/agent-task";
 import { errorMessage, log } from "../log";
+import { readPricingTarget } from "../ai-pricing/target";
+import {
+  calculateUsageCost,
+  type AiTokenUsage,
+  type AiUsageCost,
+} from "../ai-pricing/calculate";
+import { checkModelPricing, resolveModelPrice } from "../ai-pricing/store";
 import {
   calculateAiCredits,
-  priceAiUsageDelta,
   readAiCreditRules,
+  readAiUsageDetailMode,
 } from "./config";
 import {
   resolvePlanQuota,
@@ -24,6 +31,7 @@ import {
 import {
   getOrCreateCurrentUsagePeriod,
   incrementAiUsagePeriod,
+  type UsagePeriod,
 } from "./usage-periods";
 
 type CurrentUsagePeriod = Awaited<
@@ -35,8 +43,8 @@ export interface NormalizedAiUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cost: number;
-  turnCount: number;
   modelId?: string | null;
+  pricing?: AiUsageCost;
 }
 
 export interface AiStartContext {
@@ -44,62 +52,6 @@ export interface AiStartContext {
   quota: BillingPlanQuota;
   usage: CurrentUsagePeriod;
 }
-
-export interface SettleAgentTaskUsageInput {
-  env: Env;
-  userId: string;
-  db: TenantDb;
-  agentTaskId: string;
-  now?: Date;
-}
-
-export interface SettleAgentTaskUsageResult {
-  settled: boolean;
-  creditsDelta: number;
-}
-
-export interface SettleUnsettledCurrentPeriodAgentTasksInput {
-  env: Env;
-  userId: string;
-  db: TenantDb;
-  entitlement: ResolvedUserEntitlement;
-  now?: Date;
-}
-
-export interface SettleUnsettledCurrentPeriodAgentTasksResult {
-  attempted: number;
-  settled: number;
-  creditsDelta: number;
-}
-
-const COST_METADATA_KEYS = [
-  "cost",
-  "totalCost",
-  "total_cost",
-  "costUsd",
-  "cost_usd",
-  "actualCost",
-  "actual_cost",
-  "actualCostUsd",
-  "actual_cost_usd",
-  "estimatedCost",
-  "estimated_cost",
-  "aiGatewayCost",
-  "ai_gateway_cost",
-  "cfAigCost",
-  "cf-aig-cost",
-  "cf-aig-cost-usd",
-];
-
-const COST_METADATA_NESTED_KEYS = [
-  "usage",
-  "billing",
-  "costs",
-  "gateway",
-  "aiGateway",
-  "ai_gateway",
-  "cfAiGateway",
-];
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object"
@@ -120,103 +72,23 @@ function normalizeTokenCount(value: unknown): number {
   return Math.floor(numberValue);
 }
 
-function addTokenCounts(a: unknown, b: unknown): number {
-  const sum = normalizeTokenCount(a) + normalizeTokenCount(b);
-  return sum <= Number.MAX_SAFE_INTEGER ? sum : Number.MAX_SAFE_INTEGER;
-}
-
-function normalizeCost(value: unknown): number {
-  const numberValue =
-    typeof value === "number"
-      ? value
-      : typeof value === "string" && value.trim()
-        ? Number(value)
-        : Number.NaN;
-  if (!Number.isFinite(numberValue) || numberValue < 0) {
-    return 0;
-  }
-
-  return numberValue;
-}
-
-function addCosts(a: unknown, b: unknown): number {
-  const sum = normalizeCost(a) + normalizeCost(b);
-  return Number.isFinite(sum) ? sum : 0;
-}
-
 function normalizeModelId(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
-function readCostFromRecord(record: Record<string, unknown>): number {
-  for (const key of COST_METADATA_KEYS) {
-    const cost = normalizeCost(record[key]);
-    if (cost > 0) return cost;
-  }
-
-  for (const key of COST_METADATA_NESTED_KEYS) {
-    const nested = asRecord(record[key]);
-    if (!nested) continue;
-    const cost = readCostFromRecord(nested);
-    if (cost > 0) return cost;
-  }
-
-  return 0;
-}
-
-export function readCloudflareAiGatewayCost(providerMetadata: unknown): number {
-  const metadata = asRecord(providerMetadata);
-  if (!metadata) return 0;
-
-  const directCost = readCostFromRecord(metadata);
-  if (directCost > 0) return directCost;
-
-  for (const value of Object.values(metadata)) {
-    const providerRecord = asRecord(value);
-    if (!providerRecord) continue;
-    const cost = readCostFromRecord(providerRecord);
-    if (cost > 0) return cost;
-  }
-
-  return 0;
-}
-
-type UsageLike = {
-  inputTokens?: unknown;
-  outputTokens?: unknown;
-  cachedInputTokens?: unknown;
-  raw?: unknown;
-  inputTokenDetails?: {
-    cacheReadTokens?: unknown;
-  } | null;
-};
-
-function readActualAiCost(
-  usage: UsageLike | null | undefined,
-  providerMetadata: unknown,
-): number {
-  const metadataCost = readCloudflareAiGatewayCost(providerMetadata);
-  if (metadataCost > 0) return metadataCost;
-
-  const rawUsage = asRecord(usage?.raw);
-  return rawUsage ? readCostFromRecord(rawUsage) : 0;
-}
-
-function normalizeUsageFields(
-  usage: UsageLike | null | undefined,
-  providerMetadata: unknown,
-  modelId: unknown,
-): NormalizedAiUsage {
-  return {
-    inputTokens: normalizeTokenCount(usage?.inputTokens),
-    outputTokens: normalizeTokenCount(usage?.outputTokens),
-    cacheReadTokens: normalizeTokenCount(
-      usage?.inputTokenDetails?.cacheReadTokens ?? usage?.cachedInputTokens,
-    ),
-    cost: readActualAiCost(usage, providerMetadata),
-    turnCount: 0,
-    modelId: normalizeModelId(modelId),
-  };
+function modelPricingBillingError(
+  {
+    provider,
+    model,
+    reason = "pricing_unavailable",
+  }: Pick<AiUsageCost, "provider" | "model" | "reason">,
+  details: Record<string, unknown>,
+): BillingLimitError {
+  return new BillingLimitError(
+    "billing_config_invalid",
+    `AI model pricing is unavailable for ${provider}/${model} (${reason}). Configure model prices before running AI.`,
+    { ...details, provider, model, reason },
+  );
 }
 
 export async function persistStepUsage(
@@ -224,19 +96,165 @@ export async function persistStepUsage(
   agentTaskId: string,
   ctx: StepContext,
   logTag: string,
+  env: Env,
 ): Promise<void> {
+  const now = new Date();
+  const usage = await priceAiUsage(
+    env,
+    normalizeStepUsage(ctx),
+    ctx.usage,
+    ctx.providerMetadata,
+    ctx.response?.id,
+  );
+  await recordAiUsage({
+    env,
+    db,
+    agentTaskId,
+    usage,
+    now,
+    logTag,
+  });
+  // Keep the actual usage for audit, but never complete an unbillable step.
+  if (usage.pricing?.status === "unknown")
+    throw modelPricingBillingError(usage.pricing, { agentTaskId });
+}
+
+export async function priceAiUsage(
+  env: Env,
+  normalized: NormalizedAiUsage,
+  usage: AiTokenUsage | undefined,
+  providerMetadata?: unknown,
+  requestId?: string,
+): Promise<NormalizedAiUsage> {
+  let identity = {
+    provider: "unknown",
+    model: normalized.modelId ?? "unknown",
+  };
+  const openrouter = asRecord(asRecord(providerMetadata)?.openrouter);
+  const actualProvider =
+    typeof openrouter?.provider === "string" ? openrouter.provider : undefined;
+  const usageProvider = openrouter ? "openrouter" : undefined;
+  const anthropic = asRecord(asRecord(providerMetadata)?.anthropic);
+  // Collect usage before any price lookup so failures retain the same breakdown.
+  const pricingUsage = usage
+    ? {
+        ...usage,
+        inputTokenDetails: {
+          ...usage.inputTokenDetails,
+          cacheReadTokens:
+            usage.inputTokenDetails?.cacheReadTokens ??
+            usage.cachedInputTokens ??
+            normalized.cacheReadTokens,
+          cacheWriteTokens:
+            usage.inputTokenDetails?.cacheWriteTokens ??
+            (typeof anthropic?.cacheCreationInputTokens === "number"
+              ? anthropic.cacheCreationInputTokens
+              : undefined),
+        },
+      }
+    : undefined;
+  let pricing: AiUsageCost;
   try {
-    await agentTaskService.addAgentTaskUsage(
-      db,
-      agentTaskId,
-      normalizeStepUsage(ctx),
+    // Use the same identity as synchronization, including explicit price aliases.
+    identity = readPricingTarget(env);
+    const official =
+      identity.provider === "openrouter" ||
+      identity.provider === "cloudflare-workers-ai";
+    const price = await resolveModelPrice(
+      env,
+      identity.provider,
+      identity.model,
+      {
+        provider: actualProvider,
+        responseModel: official ? normalized.modelId : undefined,
+      },
     );
-  } catch (err) {
-    log.warn(logTag, "step usage persistence failed", {
-      agentTaskId,
-      error: errorMessage(err),
+    pricing = calculateUsageCost({
+      ...identity,
+      ...price,
+      usageProvider,
+      usage: pricingUsage,
+    });
+    const unsupported = unsupportedUsageReason(usage, providerMetadata);
+    if (unsupported)
+      pricing = {
+        ...pricing,
+        status: "unknown",
+        totalUsd: null,
+        reason: unsupported,
+      };
+  } catch (error) {
+    log.warn("ai-pricing", "usage could not be priced", {
+      ...identity,
+      error: errorMessage(error),
+    });
+    pricing = calculateUsageCost({
+      ...identity,
+      source:
+        identity.provider === "openrouter"
+          ? "openrouter"
+          : identity.provider === "cloudflare-workers-ai"
+            ? "cloudflare"
+            : "models.dev",
+      version: null,
+      actualProvider,
+      usageProvider,
+      usage: pricingUsage,
+      reason: "pricing_unavailable",
     });
   }
+  if (pricing.status === "unknown")
+    log.warn("ai-pricing", "unpriced AI usage", {
+      ...identity,
+      reason: pricing.reason,
+    });
+  if (requestId) pricing.requestId = requestId;
+  // The nullable cost in the audit record distinguishes unknown usage from free
+  // usage. Only calculated dollars contribute to the existing task total.
+  return { ...normalized, cost: pricing.totalUsd ?? 0, pricing };
+}
+
+function unsupportedUsageReason(
+  usage: AiTokenUsage | undefined,
+  metadata: unknown,
+): string | null {
+  const raw = asRecord(usage?.raw);
+  const providers = asRecord(metadata);
+  const anthropic = asRecord(providers?.anthropic);
+  const openai = asRecord(providers?.openai);
+  const serviceTier =
+    raw?.service_tier ?? anthropic?.serviceTier ?? openai?.serviceTier;
+  if (
+    serviceTier != null &&
+    serviceTier !== "standard" &&
+    serviceTier !== "default"
+  )
+    return "unsupported_service_tier";
+  const creation = asRecord(raw?.cache_creation);
+  if (
+    typeof creation?.ephemeral_1h_input_tokens === "number" &&
+    creation.ephemeral_1h_input_tokens > 0
+  )
+    return "unsupported_cache_duration";
+  const tools = asRecord(raw?.server_tool_use);
+  if (tools && Object.values(tools).some((n) => typeof n === "number" && n > 0))
+    return "unsupported_server_tool_usage";
+  if (
+    (Array.isArray(raw?.iterations) && raw.iterations.length > 0) ||
+    (Array.isArray(anthropic?.iterations) && anthropic.iterations.length > 0)
+  )
+    return "unsupported_provider_iterations";
+  for (const name of [
+    "prompt_tokens_details",
+    "completion_tokens_details",
+    "input_tokens_details",
+    "output_tokens_details",
+  ]) {
+    const details = asRecord(raw?.[name]);
+    if (typeof details?.audio_tokens === "number" && details.audio_tokens > 0)
+      return "unsupported_audio_usage";
+  }
+  return null;
 }
 
 export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {
@@ -248,79 +266,29 @@ export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {
     ctx.providerMetadata?.anthropic as
       { cacheReadInputTokens?: unknown } | undefined
   )?.cacheReadInputTokens;
-  const usage = normalizeUsageFields(
-    ctx.usage,
-    ctx.providerMetadata,
-    ctx.response?.modelId,
-  );
 
   return {
-    ...usage,
+    inputTokens: normalizeTokenCount(ctx.usage?.inputTokens),
+    outputTokens: normalizeTokenCount(ctx.usage?.outputTokens),
     cacheReadTokens:
       explicitCacheReadTokens == null
         ? normalizeTokenCount(anthropicCacheReadTokens)
         : normalizeTokenCount(explicitCacheReadTokens),
-    turnCount: 0,
-  };
-}
-
-export function normalizeGenerateObjectUsage(
-  result: unknown,
-): NormalizedAiUsage | undefined {
-  const record = asRecord(result);
-  if (!record) return undefined;
-
-  const usage = (record.totalUsage ?? record.usage) as
-    UsageLike | null | undefined;
-  if (!usage) return undefined;
-
-  const response = asRecord(record.response);
-  return normalizeUsageFields(
-    usage,
-    record.providerMetadata,
-    response?.modelId,
-  );
-}
-
-export function normalizeGenerateTextUsage(
-  result: unknown,
-): NormalizedAiUsage | undefined {
-  const record = asRecord(result);
-  if (!record) return undefined;
-
-  const usage = (record.totalUsage ?? record.usage) as
-    UsageLike | null | undefined;
-  if (!usage) return undefined;
-
-  const response = asRecord(record.response);
-  return normalizeUsageFields(
-    usage,
-    record.providerMetadata,
-    response?.modelId,
-  );
-}
-
-export function addNormalizedAiUsage(
-  a: NormalizedAiUsage,
-  b: NormalizedAiUsage,
-): NormalizedAiUsage {
-  const latestModelId =
-    normalizeModelId(b.modelId) ?? normalizeModelId(a.modelId);
-
-  return {
-    inputTokens: addTokenCounts(a.inputTokens, b.inputTokens),
-    outputTokens: addTokenCounts(a.outputTokens, b.outputTokens),
-    cacheReadTokens: addTokenCounts(a.cacheReadTokens, b.cacheReadTokens),
-    cost: addCosts(a.cost, b.cost),
-    turnCount: addTokenCounts(a.turnCount, b.turnCount),
-    modelId: latestModelId,
+    cost: 0,
+    modelId: normalizeModelId(ctx.response?.modelId),
   };
 }
 
 export async function assertCanStartAi(
   env: Pick<
     Env,
-    "HYPERDRIVE" | "BILLING_PLAN_QUOTAS_JSON" | "AI_CREDIT_RULES_JSON"
+    | "HYPERDRIVE"
+    | "BILLING_PLAN_QUOTAS_JSON"
+    | "AI_CREDIT_RULES_JSON"
+    | "AI_PROVIDER"
+    | "AI_PRICING_OVERRIDES_JSON"
+    | "CLOUDFLARE_ACCOUNT_ID"
+    | "CF_API_TOKEN"
   >,
   userId: string,
   db: TenantDb,
@@ -393,158 +361,161 @@ export async function assertCanStartAi(
     );
   }
 
+  let pricing;
+  try {
+    pricing = await checkModelPricing(env);
+  } catch {
+    throw new BillingLimitError(
+      "billing_config_invalid",
+      "AI model price configuration is invalid",
+      { userId },
+    );
+  }
+  if (pricing.reason !== undefined)
+    throw modelPricingBillingError(pricing, { userId });
+
   return { entitlement, quota, usage };
 }
 
-function usageNumber(value: number | null | undefined): number {
-  return value ?? 0;
+export interface RecordAiUsageInput {
+  env: Env;
+  db: TenantDb;
+  agentTaskId: string;
+  usage: NormalizedAiUsage;
+  now?: Date;
+  logTag?: string;
 }
 
-class SettlementConflictError extends Error {}
-
-export async function settleAgentTaskUsage(
-  input: SettleAgentTaskUsageInput,
-): Promise<SettleAgentTaskUsageResult> {
+/** Task totals, period charges and optional details commit together. */
+export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
+  creditsDelta: number;
+}> {
+  const { db, env, agentTaskId, usage } = input;
+  for (const count of [
+    usage.inputTokens,
+    usage.outputTokens,
+    usage.cacheReadTokens,
+  ]) {
+    if (!Number.isSafeInteger(count) || count < 0)
+      throw new Error("Invalid AI usage token count");
+  }
+  if (!Number.isFinite(usage.cost) || usage.cost < 0)
+    throw new Error("Invalid AI usage cost");
   const now = input.now ?? new Date();
-  const entitlement = await resolveUserEntitlement(
-    input.env.HYPERDRIVE,
-    input.userId,
-    now,
-  );
+  const rules = readAiCreditRules(env);
+  const detailMode = readAiUsageDetailMode(env);
+  // Resolve the billing period before opening the tenant transaction.
+  let period: UsagePeriod | undefined;
   try {
-    return await input.db.sqlTransaction(async () => {
-      const row = await agentTaskService.getAgentTask(
-        input.db,
-        input.agentTaskId,
-      );
-      if (!row) {
-        return { settled: false, creditsDelta: 0 };
-      }
-
-      const rules = readAiCreditRules(input.env);
-      const inputTokensDelta = Math.max(
-        0,
-        usageNumber(row.totalInputTokens) - row.settledInputTokens,
-      );
-      const outputTokensDelta = Math.max(
-        0,
-        usageNumber(row.totalOutputTokens) - row.settledOutputTokens,
-      );
-      const cacheReadTokensDelta = Math.max(
-        0,
-        usageNumber(row.totalCacheReadTokens) - row.settledCacheReadTokens,
-      );
-      const costDelta = Math.max(
-        0,
-        usageNumber(row.totalCost) - row.settledCost,
-      );
-
-      const deltaPricedCredits = priceAiUsageDelta(
-        {
-          cost: costDelta,
-          inputTokens: inputTokensDelta,
-          outputTokens: outputTokensDelta,
-          cacheReadTokens: cacheReadTokensDelta,
-        },
-        row.creditsCharged,
-        rules,
-      );
-
-      const catchUpCredits = Math.max(
-        0,
-        calculateAiCredits(row, rules) - row.creditsCharged,
-      );
-      const creditsDelta = Math.max(deltaPricedCredits, catchUpCredits);
-
-      if (
-        creditsDelta === 0 &&
-        inputTokensDelta === 0 &&
-        outputTokensDelta === 0 &&
-        cacheReadTokensDelta === 0 &&
-        costDelta === 0
-      ) {
-        return { settled: false, creditsDelta: 0 };
-      }
-
-      const usageDelta = {
-        credits: creditsDelta,
-        inputTokens: inputTokensDelta,
-        outputTokens: outputTokensDelta,
-        cacheReadTokens: cacheReadTokensDelta,
-        cost: costDelta,
-        runCount: creditsDelta > 0 ? 1 : 0,
+    const entitlement = await resolveUserEntitlement(
+      env.HYPERDRIVE,
+      db.userId,
+      now,
+    );
+    if (now >= entitlement.period.start) {
+      period = entitlement.period;
+    } else {
+      // A delayed response can arrive after another request advanced the
+      // entitlement. Use its original period, never the new month's allowance.
+      const [historical] = await db
+        .select()
+        .from(schema.usagePeriods)
+        .where(
+          and(
+            lte(schema.usagePeriods.periodStart, now.toISOString()),
+            gt(schema.usagePeriods.periodEnd, now.toISOString()),
+          ),
+        )
+        .orderBy(desc(schema.usagePeriods.periodStart))
+        .limit(1);
+      if (!historical)
+        throw new Error("AI usage has no billing period for its timestamp");
+      period = {
+        start: new Date(historical.periodStart),
+        end: new Date(historical.periodEnd),
       };
-
-      await incrementAiUsagePeriod(input.db, entitlement.period, usageDelta);
-
-      const marked = await agentTaskService.markAgentTaskUsageSettled(
-        input.db,
-        {
-          id: row.id,
-          expectedCreditsCharged: row.creditsCharged,
-          expectedSettledInputTokens: row.settledInputTokens,
-          expectedSettledOutputTokens: row.settledOutputTokens,
-          expectedSettledCacheReadTokens: row.settledCacheReadTokens,
-          expectedSettledCost: row.settledCost,
-          creditsCharged: row.creditsCharged + creditsDelta,
-          settledInputTokens: row.settledInputTokens + inputTokensDelta,
-          settledOutputTokens: row.settledOutputTokens + outputTokensDelta,
-          settledCacheReadTokens:
-            row.settledCacheReadTokens + cacheReadTokensDelta,
-          settledCost: row.settledCost + costDelta,
-          usageSettledAt: now.toISOString(),
-        },
+    }
+    const chargePeriod = period;
+    return await db.sqlTransaction(async () => {
+      // The tenant transaction lock serializes concurrent parent/sub-agent calls.
+      // Late responses continue to bill soft-deleted tasks.
+      const task = await agentTaskService.getAgentTask(db, agentTaskId, {
+        includeDeleted: true,
+      });
+      if (!task)
+        throw new Error(`AI usage task does not exist: ${agentTaskId}`);
+      const multiplier = task.creditMultiplier ?? rules.costMultiplier;
+      const settledCost = task.settledCost + usage.cost;
+      // Round the cumulative settled cost so tiny responses share one rounding
+      // allowance. Historical usage outside settled_* is not caught up here.
+      const creditsCharged =
+        usage.cost === 0
+          ? task.creditsCharged
+          : Math.max(
+              task.creditsCharged,
+              calculateAiCredits(settledCost, {
+                ...rules,
+                costMultiplier: multiplier,
+              }),
+            );
+      const creditsDelta = Number(
+        (creditsCharged - task.creditsCharged).toFixed(6),
       );
-      if (!marked) throw new SettlementConflictError();
-
-      return { settled: true, creditsDelta };
+      await db
+        .update(schema.agentTasks)
+        .set({
+          totalInputTokens: sql`coalesce(${schema.agentTasks.totalInputTokens}, 0) + ${usage.inputTokens}`,
+          totalOutputTokens: sql`coalesce(${schema.agentTasks.totalOutputTokens}, 0) + ${usage.outputTokens}`,
+          totalCacheReadTokens: sql`coalesce(${schema.agentTasks.totalCacheReadTokens}, 0) + ${usage.cacheReadTokens}`,
+          totalCost: sql`coalesce(${schema.agentTasks.totalCost}, 0) + ${usage.cost}`,
+          settledInputTokens: sql`${schema.agentTasks.settledInputTokens} + ${usage.inputTokens}`,
+          settledOutputTokens: sql`${schema.agentTasks.settledOutputTokens} + ${usage.outputTokens}`,
+          settledCacheReadTokens: sql`${schema.agentTasks.settledCacheReadTokens} + ${usage.cacheReadTokens}`,
+          settledCost,
+          creditsCharged,
+          creditMultiplier: multiplier,
+          usageUpdatedAt: now.toISOString(),
+          usageSettledAt: now.toISOString(),
+          ...(usage.modelId ? { modelId: usage.modelId } : {}),
+        })
+        .where(eq(schema.agentTasks.id, agentTaskId));
+      await incrementAiUsagePeriod(db, chargePeriod, {
+        credits: creditsDelta,
+        cost: usage.cost,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        cacheReadTokens: usage.cacheReadTokens,
+        runCount: creditsDelta > 0 ? 1 : 0,
+      });
+      const pricing = usage.pricing;
+      if (
+        pricing &&
+        detailMode !== "off" &&
+        (detailMode === "all" || pricing.status === "unknown")
+      ) {
+        await db.insert(schema.aiUsageCosts).values({
+          agentTaskId,
+          provider: pricing.provider,
+          model: pricing.model,
+          costUsd: pricing.totalUsd,
+          pricing,
+          createdAt: now.toISOString(),
+        });
+      }
+      return { creditsDelta };
     });
   } catch (error) {
-    if (error instanceof SettlementConflictError) {
-      return { settled: false, creditsDelta: 0 };
-    }
+    // Do not retry a delta when COMMIT may have succeeded: there is no per-call
+    // deduplication. Surface the error so its outcome can be checked first.
+    // Only failures log the recovery payload, including when details are off.
+    log.error(input.logTag ?? "billing", "AI usage transaction failed", error, {
+      userId: db.userId,
+      agentTaskId,
+      usage,
+      occurredAt: now.toISOString(),
+      period,
+      error: errorMessage(error),
+    });
     throw error;
   }
-}
-
-export async function settleUnsettledCurrentPeriodAgentTasks(
-  input: SettleUnsettledCurrentPeriodAgentTasksInput,
-): Promise<SettleUnsettledCurrentPeriodAgentTasksResult> {
-  const periodStart = input.entitlement.period.start.toISOString();
-  const periodEnd = input.entitlement.period.end.toISOString();
-  const rows = await input.db
-    .select({ id: schema.agentTasks.id })
-    .from(schema.agentTasks)
-    .where(
-      and(
-        sql`(
-          coalesce(${schema.agentTasks.usageUpdatedAt}, ${schema.agentTasks.createdAt}) >= ${periodStart}
-          AND coalesce(${schema.agentTasks.usageUpdatedAt}, ${schema.agentTasks.createdAt}) < ${periodEnd}
-        )`,
-        sql`(
-          ${schema.agentTasks.usageUpdatedAt} IS NOT NULL
-          OR coalesce(${schema.agentTasks.totalInputTokens}, 0) > 0
-          OR coalesce(${schema.agentTasks.totalOutputTokens}, 0) > 0
-          OR coalesce(${schema.agentTasks.totalCacheReadTokens}, 0) > 0
-          OR coalesce(${schema.agentTasks.totalCost}, 0) > 0
-        )`,
-      ),
-    );
-
-  let settled = 0;
-  let creditsDelta = 0;
-  for (const row of rows) {
-    const result = await settleAgentTaskUsage({
-      env: input.env,
-      userId: input.userId,
-      db: input.db,
-      agentTaskId: row.id,
-      now: input.now,
-    });
-    if (!result.settled) continue;
-    settled += 1;
-    creditsDelta += result.creditsDelta;
-  }
-
-  return { attempted: rows.length, settled, creditsDelta };
 }

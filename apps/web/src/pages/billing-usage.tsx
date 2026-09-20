@@ -76,9 +76,9 @@ function BillingUsageContent({
   const { t } = useI18n();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const period = formatBillingPeriod(usage.entitlement, formatters);
-  const aiCreditLimit = formatters.usd(usage.quotas.aiCredits);
-  const aiCreditUsed = formatters.usd(usage.usage.aiCreditsUsed);
-  const aiCreditRemaining = formatters.usd(
+  const aiCreditLimit = formatters.credits(usage.quotas.aiCredits);
+  const aiCreditUsed = formatters.credits(usage.usage.aiCreditsUsed);
+  const aiCreditRemaining = formatters.credits(
     Math.max(usage.quotas.aiCredits - usage.usage.aiCreditsUsed, 0),
   );
   const workspaceLimit = formatQuotaBytes(
@@ -196,8 +196,8 @@ function BillingUsageContent({
               value={formatters.integer(usage.usage.aiRunCount)}
             />
             <CompactMetric
-              label={t("billing.aiCost")}
-              value={formatters.usd(usage.usage.aiCost)}
+              label={t("billing.aiCreditsUsed")}
+              value={aiCreditUsed}
             />
             <CompactMetric
               label={t("billing.aiInputTokens")}

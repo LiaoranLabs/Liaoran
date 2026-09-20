@@ -110,10 +110,10 @@ function BillingUsageContent({
           icon={Sparkles}
           title={t("billing.aiUsageAndCredits")}
           description={t("billing.aiUsageSummary")
-            .replace("{used}", formatters.usd(usage.usage.aiCreditsUsed))
-            .replace("{limit}", formatters.usd(usage.quotas.aiCredits))}
-          used={formatters.usd(usage.usage.aiCreditsUsed)}
-          limit={formatters.usd(usage.quotas.aiCredits)}
+            .replace("{used}", formatters.credits(usage.usage.aiCreditsUsed))
+            .replace("{limit}", formatters.credits(usage.quotas.aiCredits))}
+          used={formatters.credits(usage.usage.aiCreditsUsed)}
+          limit={formatters.credits(usage.quotas.aiCredits)}
           percent={aiPercent}
           overLimit={usage.overLimit.aiCredits}
         />
@@ -176,7 +176,7 @@ function CreditsCard({
           <Text className="text-muted-foreground text-sm mt-1">
             {t("billing.workspaceCreditsAvailable").replace(
               "{amount}",
-              formatters.usd(remaining),
+              formatters.credits(remaining),
             )}
           </Text>
         </View>
@@ -346,8 +346,8 @@ function AiUsageDetailCard({
         value={formatters.integer(usage.usage.aiRunCount)}
       />
       <MetricRow
-        label={t("billing.aiCost")}
-        value={formatters.usd(usage.usage.aiCost)}
+        label={t("billing.aiCreditsUsed")}
+        value={formatters.credits(usage.usage.aiCreditsUsed)}
       />
       <MetricRow
         label={t("billing.aiInputTokens")}

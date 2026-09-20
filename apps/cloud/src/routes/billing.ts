@@ -4,12 +4,12 @@ import {
   type BillingRedirectResponse,
   BillingUsageResponse,
   isInternalAuthEmail,
+  type PublicPlanLimits,
   type RevenueCatBillingSyncResponse,
 } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
 
-import { settleUnsettledCurrentPeriodAgentTasks } from "../lib/billing/ai-usage";
 import { BillingConfigError, readPlanQuotas } from "../lib/billing/config";
 import type { ResolvedUserEntitlement } from "../lib/billing/entitlements";
 import {
@@ -116,7 +116,8 @@ billingRouter.get("/plans", (c) => {
     }
     throw error;
   }
-  const limits = (quota: BillingPlanQuota) => ({
+  const limits = (quota: BillingPlanQuota): PublicPlanLimits => ({
+    aiCredits: quota.aiCredits,
     workspaceBytes: quota.workspaceBytes,
     maxFileBytes: quota.maxFileBytes,
     agentAutoRunsPerDay: quota.agentAutoRunsPerDay,
@@ -146,14 +147,6 @@ billingRouter.get("/usage", (c) =>
 
       const quotas = resolvePlanQuota(c.env, entitlement);
       const planFeatures = getPlanFeatures(c.env, entitlement.plan);
-
-      await settleUnsettledCurrentPeriodAgentTasks({
-        env: c.env,
-        userId: user.id,
-        db,
-        entitlement,
-        now,
-      });
 
       const workspace = await getAgentByName(c.env.UserWorkspace, user.id);
       const info = await workspace.getWorkspaceInfo();

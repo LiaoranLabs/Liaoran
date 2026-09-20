@@ -5,8 +5,11 @@ import { describe, expect, it } from "vitest";
 import * as userSchema from "../src/db/schema/tenant";
 
 import { getTenantDb, type TenantDb } from "../src/db";
+import { recordAiUsage } from "../src/lib/billing/ai-usage";
 import { provisionUser } from "../src/lib/provision";
 import * as agentTaskService from "../src/services/agent-task";
+import * as agentService from "../src/services/agent";
+import { queueAgentTaskForTask } from "../src/services/task-workflow";
 import * as taskService from "../src/services/task";
 
 async function createTenantDbFixture(): Promise<TenantDb> {
@@ -58,6 +61,80 @@ async function createTaskBackedRun(db: TenantDb) {
 }
 
 describe("agent task lifecycle", () => {
+  it("soft-deletes a run, preserves its usage, and queues a new run instead of reviving it", async () => {
+    const db = await createTenantDbFixture();
+    const { agentTaskId, taskId } = await createTaskBackedRun(db);
+    await recordAiUsage({
+      env,
+      db,
+      agentTaskId,
+      usage: {
+        inputTokens: 100,
+        outputTokens: 20,
+        cacheReadTokens: 0,
+        cost: 0.01,
+        pricing: {
+          provider: "provider",
+          model: "model",
+          source: "models.dev",
+          version: "version",
+          status: "calculated",
+          totalUsd: 0.01,
+        },
+      },
+    });
+    await agentTaskService.completeAgentTask(db, agentTaskId, {
+      summary: "Kept summary",
+      logs: { result: "Kept history" },
+    });
+    const before = await readAgentTask(db, agentTaskId);
+    const details = await db.select().from(userSchema.aiUsageCosts);
+
+    expect(await agentTaskService.deleteAgentTask(db, agentTaskId)).toBe(true);
+    const deleted = await readAgentTask(db, agentTaskId);
+    expect(deleted).toEqual({ ...before, deletedAt: expect.any(String) });
+    expect(await db.select().from(userSchema.aiUsageCosts)).toEqual(details);
+    expect(await agentTaskService.getAgentTask(db, agentTaskId)).toBeNull();
+    expect(await agentService.listTasksForCard(db, taskId)).toEqual([]);
+    expect(await agentService.listTasksForAgent(db, before.agentId)).toEqual(
+      [],
+    );
+    expect(await agentService.countTasksForAgent(db, before.agentId)).toBe(0);
+    expect(
+      await agentService.listTasksForAgentIds(db, [before.agentId]),
+    ).toEqual([]);
+    expect(
+      await agentTaskService.markAgentTaskRunning(db, agentTaskId),
+    ).toBeNull();
+    expect(
+      await agentTaskService.markAgentTaskDiscussing(db, agentTaskId),
+    ).toBeNull();
+    expect(await agentTaskService.completeAgentTask(db, agentTaskId)).toBe(
+      false,
+    );
+
+    const queued = await queueAgentTaskForTask(db, {
+      taskId,
+      agentId: before.agentId,
+      triggerCommentId: "new-comment",
+    });
+    expect(queued.ok).toBe(true);
+    if (!queued.ok) throw new Error(queued.message);
+    expect(queued.taskId).not.toBe(agentTaskId);
+    expect(await readAgentTask(db, agentTaskId)).toEqual(deleted);
+  });
+
+  it("requires stopping an active run before deletion and preserves the first deletion time", async () => {
+    const db = await createTenantDbFixture();
+    const { agentTaskId } = await createTaskBackedRun(db);
+    expect(await agentTaskService.deleteAgentTask(db, agentTaskId)).toBe(false);
+    await agentTaskService.stopAgentTask(db, agentTaskId);
+    expect(await agentTaskService.deleteAgentTask(db, agentTaskId)).toBe(true);
+    const deleted = await readAgentTask(db, agentTaskId);
+    expect(await agentTaskService.deleteAgentTask(db, agentTaskId)).toBe(false);
+    expect(await readAgentTask(db, agentTaskId)).toEqual(deleted);
+  });
+
   it("preserves an existing summary when completion has no new summary", async () => {
     const db = await createTenantDbFixture();
     const agentId = crypto.randomUUID();

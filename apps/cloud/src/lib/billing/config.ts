@@ -13,9 +13,19 @@ export class BillingConfigError extends Error {
 }
 
 export interface AiCreditRules {
+  costMultiplier: number;
   minimumUsdPerRun: number;
   roundingDecimalPlaces: number;
-  fallbackUsdPer1KTokens: number;
+}
+
+export type AiUsageDetailMode = "all" | "unpriced" | "off";
+
+export function readAiUsageDetailMode(env: unknown): AiUsageDetailMode {
+  const raw = (env as { AI_USAGE_DETAIL_MODE?: unknown } | null | undefined)
+    ?.AI_USAGE_DETAIL_MODE;
+  const mode = typeof raw === "string" ? raw.trim().toLowerCase() : undefined;
+  // A missing or invalid logging option must not interrupt cost accounting.
+  return mode === "unpriced" || mode === "off" ? mode : "all";
 }
 
 export interface BillingPlanFeatures {
@@ -101,9 +111,9 @@ const PlanConfigMapSchema = z
 
 const AiCreditRulesSchema = z
   .object({
+    costMultiplier: z.number().finite().min(1).default(1),
     minimumUsdPerRun: z.number().finite().nonnegative(),
     roundingDecimalPlaces: z.number().int().min(0).max(6),
-    fallbackUsdPer1KTokens: z.number().finite().positive(),
   })
   .strict();
 
@@ -125,31 +135,6 @@ function quotaFromPlanConfig(
     maxFileBytes: planConfig.maxFileBytes,
     agentAutoRunsPerDay: planConfig.agentAutoRunsPerDay,
   };
-}
-
-export function priceAiUsageDelta(
-  delta: {
-    cost: number;
-    inputTokens: number;
-    outputTokens: number;
-    cacheReadTokens: number;
-  },
-  alreadyChargedCredits: number,
-  rules: AiCreditRules,
-): number {
-  const pricedDelta = calculateAiCredits(
-    {
-      totalCost: delta.cost,
-      totalInputTokens: delta.inputTokens,
-      totalOutputTokens: delta.outputTokens,
-      totalCacheReadTokens: delta.cacheReadTokens,
-    },
-    { ...rules, minimumUsdPerRun: 0 },
-  );
-  const cumulative = alreadyChargedCredits + pricedDelta;
-  const floored =
-    cumulative > 0 ? Math.max(cumulative, rules.minimumUsdPerRun) : 0;
-  return Math.max(0, floored - alreadyChargedCredits);
 }
 
 export function envString(env: unknown, name: string): string | null {
@@ -277,28 +262,6 @@ export function mergePlanQuotaOverride(
   };
 }
 
-function readUsageNumber(
-  usage: {
-    totalCost?: number | null;
-    totalInputTokens?: number | null;
-    totalOutputTokens?: number | null;
-    totalCacheReadTokens?: number | null;
-  },
-  field:
-    | "totalCost"
-    | "totalInputTokens"
-    | "totalOutputTokens"
-    | "totalCacheReadTokens",
-): number {
-  const value = usage[field] ?? 0;
-  if (!Number.isFinite(value) || value < 0) {
-    throw new BillingConfigError(
-      `AI usage ${field} must be finite and nonnegative`,
-    );
-  }
-  return value;
-}
-
 function roundUpToDecimalPlaces(value: number, decimalPlaces: number): number {
   if (value === 0) return 0;
   const factor = 10 ** decimalPlaces;
@@ -307,7 +270,15 @@ function roundUpToDecimalPlaces(value: number, decimalPlaces: number): number {
     throw new BillingConfigError("Calculated AI credit dollars must be finite");
   }
 
-  const rounded = Math.ceil(scaled) / factor;
+  // Multiplication can move an exact decimal amount just above its integer
+  // boundary (e.g. 0.000123 * 1e6). Do not charge an extra micro-dollar for it.
+  const nearest = Math.round(scaled);
+  const adjusted =
+    nearest > 0 &&
+    Math.abs(scaled - nearest) <= Number.EPSILON * Math.abs(scaled) * 2
+      ? nearest
+      : scaled;
+  const rounded = Math.ceil(adjusted) / factor;
   const normalized = Number(rounded.toFixed(decimalPlaces));
   if (!Number.isFinite(normalized) || normalized < 0) {
     throw new BillingConfigError(
@@ -318,29 +289,23 @@ function roundUpToDecimalPlaces(value: number, decimalPlaces: number): number {
 }
 
 export function calculateAiCredits(
-  usage: {
-    totalCost?: number | null;
-    totalInputTokens?: number | null;
-    totalOutputTokens?: number | null;
-    totalCacheReadTokens?: number | null;
-  },
+  costUsd: number,
   rules: AiCreditRules,
 ): number {
-  const cost = readUsageNumber(usage, "totalCost");
-  const inputTokens = readUsageNumber(usage, "totalInputTokens");
-  const outputTokens = readUsageNumber(usage, "totalOutputTokens");
-  const cacheReadTokens = readUsageNumber(usage, "totalCacheReadTokens");
-  const raw =
-    cost > 0
-      ? cost
-      : ((inputTokens + outputTokens + cacheReadTokens) / 1_000) *
-        rules.fallbackUsdPer1KTokens;
-  if (!Number.isFinite(raw) || raw < 0) {
+  if (!Number.isFinite(costUsd) || costUsd < 0) {
     throw new BillingConfigError(
-      "Calculated AI credit dollars must be finite and nonnegative",
+      "AI usage cost must be finite and nonnegative",
     );
   }
 
-  const withMinimum = raw > 0 ? Math.max(raw, rules.minimumUsdPerRun) : 0;
+  const multiplier = rules.costMultiplier ?? 1;
+  if (!Number.isFinite(multiplier) || multiplier < 1) {
+    throw new BillingConfigError(
+      "AI credit costMultiplier must be finite and at least 1",
+    );
+  }
+  const markedUp = costUsd * multiplier;
+  const withMinimum =
+    markedUp > 0 ? Math.max(markedUp, rules.minimumUsdPerRun) : 0;
   return roundUpToDecimalPlaces(withMinimum, rules.roundingDecimalPlaces);
 }

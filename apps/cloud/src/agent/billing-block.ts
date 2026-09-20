@@ -42,7 +42,6 @@ export async function persistBlockedAiTurn(
     await agentTaskService.markAgentTaskDiscussing(
       input.db,
       input.meta.agentTaskId,
-      undefined,
       { error: message },
     );
   } else {

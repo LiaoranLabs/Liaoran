@@ -13,7 +13,7 @@ import {
   formatBytes,
   formatDate,
   formatNumber,
-  formatUsd,
+  formatCredits,
   KeyValue,
   PlanOverrideControl,
   SOURCES,
@@ -113,8 +113,8 @@ function UserDetailBody({
               value={`${formatDate(data.entitlement.currentPeriodStart)} - ${formatDate(data.entitlement.currentPeriodEnd)}`}
             />
             <KeyValue
-              label="AI budget"
-              value={formatUsd(data.entitlement.quotas.aiCredits)}
+              label={t("billing.aiCredits")}
+              value={formatCredits(data.entitlement.quotas.aiCredits)}
             />
             <KeyValue
               label="Auto runs/day"
@@ -145,8 +145,8 @@ function UserDetailBody({
         <div className="rounded-lg border p-3">
           <DetailSection title={t("backoffice.drawer.usage")}>
             <KeyValue
-              label="AI spend"
-              value={`${formatUsd(data.usage?.aiCreditsUsed)} / ${formatUsd(data.entitlement.quotas.aiCredits)}`}
+              label={t("billing.aiUsageAndCredits")}
+              value={`${formatCredits(data.usage?.aiCreditsUsed)} / ${formatCredits(data.entitlement.quotas.aiCredits)}`}
             />
             <KeyValue
               label="Input tokens"

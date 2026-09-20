@@ -320,12 +320,15 @@ const providers: ProviderDef[] = [
       const data = (await res.json()) as {
         data?: { id: string; name?: string }[];
       };
-      return (data.data ?? []).map((m) => ({ id: m.id, name: m.name ?? m.id }));
+      return (data.data ?? []).map((m) => ({
+        id: m.id,
+        name: m.name ?? m.id,
+      }));
     },
     resolveModel: (modelId, settings) => {
       return createOpenRouter({
         apiKey: storedApiKey(settings, "openrouter"),
-      })(modelId, { usage: { include: true } });
+      })(modelId);
     },
   },
   {

@@ -3,6 +3,7 @@ import { formatQuotaBytes, type BillingFormatters } from "./format.ts";
 import type { BillingPlan } from "./usage.ts";
 
 export interface PublicPlanLimits {
+  aiCredits: number;
   workspaceBytes: number;
   maxFileBytes: number;
   agentAutoRunsPerDay: number | null;
@@ -13,6 +14,7 @@ export type PlanQuotasResponse = Record<BillingPlan, PublicPlanLimits>;
 const PLAN_CARD_QUOTA_FIELD: Partial<
   Record<TranslationKey, keyof PublicPlanLimits>
 > = {
+  "landing.plans.aiCredits": "aiCredits",
   "landing.plans.free.uploadSize": "maxFileBytes",
   "landing.plans.free.workspaceLimit": "workspaceBytes",
   "landing.plans.free.dailyAutoRuns": "agentAutoRunsPerDay",
@@ -33,6 +35,9 @@ export function formatPlanQuota(
 ): string {
   if (!quotas) return "…";
   const limits = quotas[plan];
+  if (field === "aiCredits") {
+    return limits.aiCredits == null ? "…" : formatters.credits(limits.aiCredits);
+  }
   if (field === "agentAutoRunsPerDay") {
     const cap = limits.agentAutoRunsPerDay;
     return cap == null ? unlimitedLabel : formatters.integer(cap);

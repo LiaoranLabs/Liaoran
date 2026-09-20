@@ -8,6 +8,7 @@
   "keep_vars": true,
   "vars": {
     "EMAIL_FROM": "noreply@liaoran.com",
+    "BETTER_AUTH_URL":"https://liaoran.com",
     "BILLING_PLAN_QUOTAS_JSON": {
       "free": {
         "aiCredits": 1,
@@ -53,10 +54,12 @@
       },
     },
     "AI_CREDIT_RULES_JSON": {
+      "costMultiplier": 1.2,
       "minimumUsdPerRun": 0,
       "roundingDecimalPlaces": 6,
-      "fallbackUsdPer1KTokens": 0.001,
     },
+    "AI_PRICING_OVERRIDES_JSON": {},
+    "AI_USAGE_DETAIL_MODE": "all",
     "STRIPE_PRICE_LOOKUP_KEYS_JSON": {
       "pro": {
         "monthly": "liaoran_pro_monthly",
@@ -84,6 +87,10 @@
   },
   "ai": {
     "binding": "AI",
+    "remote": true,
+  },
+  "triggers": {
+    "crons": ["17 * * * *"],
   },
   "durable_objects": {
     "bindings": [

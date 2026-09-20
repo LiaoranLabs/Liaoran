@@ -23,10 +23,13 @@ import {
   useDeleteAgentTask,
   useEndAgentChat,
   useInfiniteAgentTasksByAgent,
+  useStartAgentChat,
+  type AgentSummary,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
 import { useAutoAckTaskOnMount } from "@/hooks/use-agent-review";
 import { useI18n } from "@/lib/i18n";
+import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { useUiStore } from "@/stores/ui";
 
 function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
@@ -142,6 +145,53 @@ function EndChatButton({ agentTaskId }: { agentTaskId: string }) {
   );
 }
 
+function EmptyRunPanel({
+  agentId,
+  isLoading,
+  onStarted,
+}: {
+  agentId: string;
+  isLoading: boolean;
+  onStarted: (agentTaskId: string) => void;
+}) {
+  const { t } = useI18n();
+  const startChat = useStartAgentChat();
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center text-sm text-muted-foreground">
+      {isLoading ? (
+        <Loader2
+          className="h-5 w-5 animate-spin"
+          aria-label={t("common.loading")}
+        />
+      ) : (
+        <>
+          <p>{t("agentDetail.noRuns")}</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={startChat.isPending}
+            onClick={() =>
+              startChat.mutate(agentId, {
+                onSuccess: ({ agentTaskId }) => onStarted(agentTaskId),
+                onError: (error) =>
+                  showQuotaAwareErrorToast(t, error, error.message),
+              })
+            }
+          >
+            {startChat.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <MessageCircle className="h-4 w-4" />
+            )}
+            {t("agentDetail.newChat")}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function RunPanel({ agentTaskId }: { agentTaskId: string }) {
   const { data: detail } = useAgentTaskDetail(agentTaskId);
 
@@ -177,11 +227,77 @@ function formatTime(value: string | null) {
   return formatLocalDateTime(d);
 }
 
-export function AgentDetailPage() {
+function RunPanelHeader({
+  run,
+  onDeleted,
+}: {
+  run: AgentTaskRow | null;
+  onDeleted: () => void;
+}) {
   const { t } = useI18n();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
+
+  return (
+    <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {run && <StatusIcon status={run.status} />}
+        <h2 className="truncate text-sm font-medium">
+          {run?.summary ??
+            run?.error ??
+            run?.taskTitle ??
+            t("agentDetail.recentRuns")}
+        </h2>
+      </div>
+      {run && (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {formatTime(run.completedAt ?? run.startedAt ?? run.createdAt)}
+        </span>
+      )}
+      {run?.kind === "chat" && !run.completedAt && (
+        <EndChatButton agentTaskId={run.id} />
+      )}
+      {run && (run.status === "completed" || run.status === "failed") && (
+        <DeleteRunButton agentTaskId={run.id} onDeleted={onDeleted} />
+      )}
+      {run?.taskId && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 shrink-0 gap-1.5 text-xs"
+          onClick={() => openTaskDetail(run.taskId!)}
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          {t("agentDetail.openTask")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function AgentDetailPage() {
+  const { t } = useI18n();
   const { agentId } = useParams<{ agentId: string }>();
   const { data: agent, isLoading, isError } = useAgent(agentId);
+
+  if (!agentId || isError) return <Navigate to="/" replace />;
+  if (isLoading || !agent) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Loader2
+          className="h-5 w-5 animate-spin text-muted-foreground"
+          aria-label={t("common.loading")}
+        />
+      </div>
+    );
+  }
+
+  return <AgentDetailContent key={agent.id} agent={agent} />;
+}
+
+function AgentDetailContent({ agent }: { agent: AgentSummary }) {
+  const { t } = useI18n();
+  const agentId = agent.id;
   const historyScrollRef = useRef<HTMLElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const {
@@ -198,20 +314,11 @@ export function AgentDetailPage() {
   );
   const totalRuns = runPages?.pages[0]?.total ?? runs.length;
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  const selectedRun = selectedRunId
-    ? (runs.find((r) => r.id === selectedRunId) ?? null)
-    : null;
-
-  useEffect(() => {
-    setSelectedRunId(null);
-  }, [agentId]);
-
-  useEffect(() => {
-    if (runs.length === 0) return;
-    if (!selectedRunId || !runs.some((r) => r.id === selectedRunId)) {
-      setSelectedRunId(runs[0].id);
-    }
-  }, [runs, selectedRunId]);
+  const selectedRun =
+    runs.find((r) => r.id === selectedRunId) ?? runs[0] ?? null;
+  const resolvedRunId = selectedRun?.id ?? null;
+  // Remember the fallback so new runs do not interrupt the current transcript.
+  if (selectedRunId !== resolvedRunId) setSelectedRunId(resolvedRunId);
 
   useEffect(() => {
     const node = loadMoreRef.current;
@@ -231,17 +338,6 @@ export function AgentDetailPage() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
-
-  if (!agentId) return <Navigate to="/" replace />;
-  if (isError) return <Navigate to="/" replace />;
-
-  if (isLoading || !agent) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
 
   const config = agent.botConfig;
   const bound = !!config?.provider && !!config?.model;
@@ -305,7 +401,7 @@ export function AgentDetailPage() {
             ) : (
               <ul className="flex flex-col gap-1">
                 {runs.map((r) => {
-                  const active = r.id === selectedRunId;
+                  const active = r.id === selectedRun?.id;
                   return (
                     <li key={r.id}>
                       <button
@@ -351,55 +447,18 @@ export function AgentDetailPage() {
 
         <main className="flex min-h-0 flex-col overflow-hidden px-5 py-4">
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-sm">
-            <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                {selectedRun && <StatusIcon status={selectedRun.status} />}
-                <h2 className="truncate text-sm font-medium">
-                  {selectedRun?.summary ??
-                    selectedRun?.error ??
-                    selectedRun?.taskTitle ??
-                    t("agentDetail.recentRuns")}
-                </h2>
-              </div>
-              {selectedRun && (
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {formatTime(
-                    selectedRun.completedAt ??
-                      selectedRun.startedAt ??
-                      selectedRun.createdAt,
-                  )}
-                </span>
-              )}
-              {selectedRun?.kind === "chat" && !selectedRun.completedAt && (
-                <EndChatButton agentTaskId={selectedRun.id} />
-              )}
-              {selectedRun &&
-                (selectedRun.status === "completed" ||
-                  selectedRun.status === "failed") && (
-                  <DeleteRunButton
-                    agentTaskId={selectedRun.id}
-                    onDeleted={() => setSelectedRunId(null)}
-                  />
-                )}
-              {selectedRun?.taskId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 shrink-0 gap-1.5 text-xs"
-                  onClick={() => openTaskDetail(selectedRun.taskId!)}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  {t("agentDetail.openTask")}
-                </Button>
-              )}
-            </div>
-            {selectedRunId ? (
-              <RunPanel key={selectedRunId} agentTaskId={selectedRunId} />
+            <RunPanelHeader
+              run={selectedRun}
+              onDeleted={() => setSelectedRunId(null)}
+            />
+            {selectedRun ? (
+              <RunPanel key={selectedRun.id} agentTaskId={selectedRun.id} />
             ) : (
-              <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
-                {t("agentDetail.noRuns")}
-              </div>
+              <EmptyRunPanel
+                agentId={agentId}
+                isLoading={runsLoading}
+                onStarted={setSelectedRunId}
+              />
             )}
           </section>
         </main>

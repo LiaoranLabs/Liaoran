@@ -8,7 +8,7 @@ import {
   type BackofficeSchedulesResponse,
 } from "@liaoran/shared";
 import { getAgentByName } from "agents";
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { Buffer } from "node:buffer";
 import { z } from "zod";
 import { createGlobalDb, getTenantDb } from "../../db";
@@ -150,6 +150,7 @@ async function readAgentPage(
       .where(
         and(
           eq(agentTasks.tenantKey, userId),
+          isNull(agentTasks.deletedAt),
           query.scope === "active"
             ? inArray(agentTasks.status, ACTIVE_STATUSES)
             : undefined,

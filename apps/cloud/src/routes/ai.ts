@@ -7,11 +7,7 @@ import {
   requireDispatchBinding,
   serverConfiguredModel,
 } from "../lib/ai-providers";
-import {
-  assertCanStartAi,
-  normalizeGenerateTextUsage,
-  settleAgentTaskUsage,
-} from "../lib/billing/ai-usage";
+import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import {
   BillingLimitError,
   billingLimitErrorToHttpResponse,
@@ -73,11 +69,8 @@ aiRouter.post("/test-model", (c) =>
         model,
         system: "respond with exactly: pong",
         prompt: "ping",
+        onStepFinish: (step) => persistStepUsage(db, row.id, step, "ai", c.env),
       });
-      const usage = normalizeGenerateTextUsage(result);
-      if (usage) {
-        await agentTaskService.addAgentTaskUsage(db, row.id, usage);
-      }
       const trimmed = result.text.trim();
       if (!trimmed) {
         await agentTaskService.failAgentTask(
@@ -85,14 +78,6 @@ aiRouter.post("/test-model", (c) =>
           row.id,
           "Model returned empty response — check your API key.",
         );
-        if (usage) {
-          await settleAgentTaskUsage({
-            env: c.env,
-            userId: user.id,
-            db,
-            agentTaskId: row.id,
-          });
-        }
         log.warn("ai", "model test empty response", {
           provider: selected.provider,
           model: selected.model,
@@ -106,14 +91,6 @@ aiRouter.post("/test-model", (c) =>
       await agentTaskService.completeAgentTask(db, row.id, {
         summary: trimmed,
       });
-      if (usage) {
-        await settleAgentTaskUsage({
-          env: c.env,
-          userId: user.id,
-          db,
-          agentTaskId: row.id,
-        });
-      }
       log.info("ai", "model test ok", {
         provider: selected.provider,
         model: selected.model,
@@ -121,10 +98,6 @@ aiRouter.post("/test-model", (c) =>
       });
       return c.json({ ok: true, response: trimmed });
     } catch (err) {
-      if (err instanceof BillingLimitError) {
-        const response = billingLimitErrorToHttpResponse(err);
-        return c.json(response.body, response.status);
-      }
       const msg = err instanceof Error ? err.message : String(err);
       if (agentTaskId) {
         await agentTaskService
@@ -136,6 +109,10 @@ aiRouter.post("/test-model", (c) =>
                 failErr instanceof Error ? failErr.message : String(failErr),
             });
           });
+      }
+      if (err instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(err);
+        return c.json(response.body, response.status);
       }
       log.warn("ai", "model test failed", {
         provider: selected.provider,

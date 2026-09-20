@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne, notExists, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notExists, or } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { agentIsRunnable } from "./agent";
 import { updateTask } from "./task";
@@ -71,6 +71,7 @@ async function supersedeParkedRunsForTask(
     .where(
       and(
         eq(schema.agentTasks.taskId, params.taskId),
+        isNull(schema.agentTasks.deletedAt),
         inArray(schema.agentTasks.status, ["discussion", "awaiting_approval"]),
         ne(schema.agentTasks.kind, "chat"),
         or(
@@ -120,6 +121,7 @@ export async function listActiveTasksForTask(
     .where(
       and(
         eq(schema.agentTasks.taskId, taskId),
+        isNull(schema.agentTasks.deletedAt),
         inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
         ne(schema.agentTasks.kind, "chat"),
       ),
@@ -238,7 +240,12 @@ export async function queueAgentTaskForTask(
             startedAt: schema.agentTasks.startedAt,
           })
           .from(schema.agentTasks)
-          .where(eq(schema.agentTasks.id, params.resumeAgentTaskId))
+          .where(
+            and(
+              eq(schema.agentTasks.id, params.resumeAgentTaskId),
+              isNull(schema.agentTasks.deletedAt),
+            ),
+          )
           .limit(1)
       : Promise.resolve([]),
   ]);
@@ -277,6 +284,7 @@ export async function queueAgentTaskForTask(
       .where(
         and(
           eq(schema.agentTasks.taskId, params.taskId),
+          isNull(schema.agentTasks.deletedAt),
           eq(schema.agentTasks.status, "pending"),
           ne(schema.agentTasks.agentId, task.assigneeId),
         ),
@@ -304,6 +312,7 @@ export async function queueAgentTaskForTask(
       .where(
         and(
           eq(schema.agentTasks.taskId, params.taskId),
+          isNull(schema.agentTasks.deletedAt),
           inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
           ne(schema.agentTasks.id, parkedContinuationId),
         ),
@@ -314,6 +323,7 @@ export async function queueAgentTaskForTask(
       .where(
         and(
           eq(schema.agentTasks.id, parkedContinuationId),
+          isNull(schema.agentTasks.deletedAt),
           eq(schema.agentTasks.status, "discussion"),
           eq(
             schema.agentTasks.startedAt,
@@ -354,6 +364,7 @@ export async function queueAgentTaskForTask(
     .where(
       and(
         eq(schema.agentTasks.taskId, params.taskId),
+        isNull(schema.agentTasks.deletedAt),
         eq(schema.agentTasks.agentId, params.agentId),
         eq(schema.agentTasks.kind, kind),
       ),
@@ -362,11 +373,17 @@ export async function queueAgentTaskForTask(
     .limit(1);
 
   if (existing) {
-    await db
+    const [resumed] = await db
       .update(schema.agentTasks)
       .set(pendingReset)
-      .where(eq(schema.agentTasks.id, existing.id));
-    return { ok: true, taskId: existing.id };
+      .where(
+        and(
+          eq(schema.agentTasks.id, existing.id),
+          isNull(schema.agentTasks.deletedAt),
+        ),
+      )
+      .returning({ id: schema.agentTasks.id });
+    if (resumed) return { ok: true, taskId: resumed.id };
   }
 
   const [agentTask] = await db
@@ -413,6 +430,7 @@ export async function abortActiveTasksForTask(
     .where(
       and(
         eq(schema.agentTasks.taskId, params.taskId),
+        isNull(schema.agentTasks.deletedAt),
         inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
       ),
     );

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { URL } from "node:url";
 import { Client } from "pg";
 import type { TestProject } from "vitest/node";
@@ -46,12 +46,12 @@ export default async function setup(project: TestProject) {
       await admin.query(`CREATE DATABASE "${database}"`);
       created = true;
       await client.connect();
-      await client.query(
-        await readFile(
-          new URL("../migrations/postgres/0000_init.sql", import.meta.url),
-          "utf8",
-        ),
-      );
+      const directory = new URL("../migrations/postgres/", import.meta.url);
+      for (const name of (await readdir(directory))
+        .filter((name) => name.endsWith(".sql"))
+        .sort()) {
+        await client.query(await readFile(new URL(name, directory), "utf8"));
+      }
       project.provide("testPostgresUrl", url.toString());
       project.provide("testPostgresDatabase", database);
     } finally {

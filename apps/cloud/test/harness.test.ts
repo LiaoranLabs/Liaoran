@@ -104,7 +104,11 @@ test("user provisioning applies billing usage schema", async () => {
   expect(usageRows[0]?.aiCreditsUsed).toBe(0);
   expect(taskRows[0]?.creditsCharged).toBe(0);
   expect(taskRows[0]?.settledInputTokens).toBe(0);
+  expect(taskRows[0]?.settledOutputTokens).toBe(0);
+  expect(taskRows[0]?.settledCacheReadTokens).toBe(0);
+  expect(taskRows[0]?.settledCost).toBe(0);
   expect(taskRows[0]?.usageSettledAt).toBeNull();
+  expect(taskRows[0]?.creditMultiplier).toBeNull();
 });
 
 test("tenant queries use the authenticated user id", async () => {
