@@ -90,7 +90,7 @@ export const DEFAULT_MOBILE_TASK_FILTERS: MobileTaskFilterState = {
   projectIds: [],
   sectionIds: [],
   priorities: [],
-  owner: "all",
+  owner: "mine",
   energyLevels: [],
   contexts: [],
   labels: [],
@@ -273,7 +273,7 @@ export function isDefaultMobileTaskFilters(
     (filters.sectionIds.length === 0 ||
       !shouldShowSectionFilter(filters.projectIds)) &&
     filters.priorities.length === 0 &&
-    filters.owner === "all" &&
+    filters.owner === DEFAULT_MOBILE_TASK_FILTERS.owner &&
     filters.energyLevels.length === 0 &&
     filters.contexts.length === 0 &&
     filters.labels.length === 0 &&

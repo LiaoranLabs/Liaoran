@@ -149,7 +149,7 @@ describe("task owner filter", () => {
     { id: "human", botConfig: null },
   ];
 
-  it("keeps both human and Liaoran tasks in the default all mode", () => {
+  it("keeps both human and Liaoran tasks when all is explicitly selected", () => {
     assert.equal(
       matchesTaskOwner(task({ assigneeId: null }), "all", agents),
       true,
@@ -201,9 +201,9 @@ describe("task owner filter", () => {
     );
   });
 
-  it("treats only all as the default owner mode", () => {
-    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "all" })), true);
-    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "mine" })), false);
+  it("treats only mine as the default owner mode", () => {
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "all" })), false);
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "mine" })), true);
     assert.equal(
       isDefaultMobileTaskFilters(filters({ owner: "liaoran" })),
       false,

@@ -1,5 +1,6 @@
 import {
   applyTaskFilterState,
+  DEFAULT_TASK_FILTER_STATE,
   sortTasksByKeys,
   type Task,
   type TaskFilterOwnerAgent,
@@ -32,7 +33,7 @@ export function filterTaskQueryTasks(
       priorities: input.priorities ?? [],
       projectIds: input.projectIds ?? [],
       sectionIds: [],
-      owner: input.owner ?? "all",
+      owner: input.owner ?? DEFAULT_TASK_FILTER_STATE.owner,
       energyLevels: input.energyLevels ?? [],
       labels: input.labels ?? [],
       contexts: input.contexts ?? [],

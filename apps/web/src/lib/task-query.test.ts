@@ -80,7 +80,7 @@ describe("filterTaskQueryTasks", () => {
     expect(filtered.map((task) => task.id)).toEqual(["review-p1", "next-p1"]);
   });
 
-  it("keeps unassigned, known-human, and dangling assignees in my tasks", () => {
+  it("defaults to human-owned tasks and excludes agent assignees", () => {
     const tasks = [
       makeTask({ id: "unassigned", assigneeId: null }),
       makeTask({ id: "known-human", assigneeId: "human" }),
@@ -96,7 +96,7 @@ describe("filterTaskQueryTasks", () => {
 
     const filtered = filterTaskQueryTasks(
       tasks,
-      { owner: "mine" },
+      {},
       { projects: [], sections: [], agents },
     );
 
