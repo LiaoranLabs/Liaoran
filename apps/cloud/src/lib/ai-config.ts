@@ -52,19 +52,14 @@ export function readAiConfiguration(
   env: unknown,
 ): z.infer<typeof configuration> {
   try {
-    const values = env as {
-      AI_PROVIDER?: unknown;
-      AI_PRICING_OVERRIDES_JSON?: unknown;
-    } | null;
-    // Reject retired deployment overrides instead of silently ignoring a price policy.
-    if (values?.AI_PRICING_OVERRIDES_JSON !== undefined) throw new Error();
+    const values = env as { AI_PROVIDER?: unknown } | null;
     const raw = values?.AI_PROVIDER;
     if (typeof raw !== "string") throw new Error();
     return configuration.parse(JSON.parse(raw));
   } catch {
     // Configuration contains secrets; never include parser excerpts.
     throw new Error(
-      "AI_PROVIDER requires normal and optional decision/energy modes with cloudflare or openrouter, model, apiKey and a valid baseUrl; legacy providers and price overrides are unsupported",
+      "AI_PROVIDER requires normal and optional decision/energy modes with cloudflare or openrouter, model, apiKey and a valid baseUrl; legacy providers and pricingProvider/pricingModel fields are unsupported",
     );
   }
 }

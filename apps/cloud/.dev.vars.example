@@ -80,8 +80,8 @@ APPLE_PRIVATE_KEY=
 # AI_PROVIDER={"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"},"decision":{"provider":"cloudflare","model":"typesafe/jev","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
 # OpenRouter defaults to https://openrouter.ai/api/v1; a custom baseUrl ends in /v1.
 # AI_PROVIDER={"normal":{"provider":"openrouter","model":"openai/gpt-4.1","apiKey":"your-openrouter-key"},"decision":{"provider":"openrouter","model":"typesafe/jev-1.13","apiKey":"your-openrouter-key"}}
-# Official channel/model prices sync automatically. No pricingProvider/pricingModel
-# fields or AI_PRICING_OVERRIDES_JSON variable are supported; remove old settings.
+# Official channel/model prices sync automatically. pricingProvider/pricingModel
+# fields are unsupported. The retired AI_PRICING_OVERRIDES_JSON variable is ignored.
 
 # --- SQL diagnostics (optional, default off) ---
 # Set to 1 only while investigating query fanout/frequency. Each statement

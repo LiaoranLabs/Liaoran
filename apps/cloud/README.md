@@ -317,8 +317,8 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
   credits. There is no native `AI` binding or fallback to a global `CF_API_TOKEN`.
 - Billing always uses the configured channel and model's official price. Legacy
   providers (`workers-ai`, `openai-compatible`, `typesafe`, `openai`, `claude`,
-  `ollama`), flat JSON, `pricingProvider`, `pricingModel` and the environment variable
-  `AI_PRICING_OVERRIDES_JSON` are rejected. Remove the retired variable even if empty.
+  `ollama`), flat JSON, `pricingProvider` and `pricingModel` are rejected. The retired
+  `AI_PRICING_OVERRIDES_JSON` environment variable is ignored and has no effect on billing.
 - Historical `botConfig` provider/model fields remain readable but cannot override
   the server configuration. Agent responses project normal's effective identity.
   Changes to `AI_PROVIDER` also apply to existing chats and runs.
@@ -858,7 +858,6 @@ account credit-purchase fees.
 Apply migrations through `0002_ai_decisions` before running this version.
 `AI_USAGE_DETAIL_MODE` controls detail retention for subsequent calls. To migrate
 the provider configuration, replace the AI_PROVIDER secret with the format above,
-remove AI_PRICING_OVERRIDES_JSON from deployment variables/secrets, sync configured
-prices, then enable decision. Never put credentials in vars.
+sync configured prices, then enable decision. Never put credentials in vars.
 Monitor `ai-pricing` and `ai-decision` logs for sync failures, fallback/skip rates,
 latency and costs. Web and Mobile usage pages include decision totals.

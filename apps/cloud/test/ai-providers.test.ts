@@ -54,7 +54,7 @@ describe("server-enforced HTTP providers", () => {
       requireDispatchBinding(providerEnv({ ...openrouter, provider })),
     ).toMatchObject({ ok: false, status: 503 });
   });
-  it("rejects incomplete URLs, keys, old price fields and global overrides without exposing secrets", () => {
+  it("rejects incomplete URLs, keys and old price fields without exposing secrets", () => {
     const invalid = [
       { ...openrouter, apiKey: " " },
       { ...cloudflareBinding, baseUrl: undefined },
@@ -76,18 +76,27 @@ describe("server-enforced HTTP providers", () => {
       expect(requireDispatchBinding(providerEnv(normal)).ok).toBe(false);
     }
     expect(() =>
-      readAiConfiguration({
-        ...providerEnv(openrouter),
-        AI_PRICING_OVERRIDES_JSON: {},
-      }),
-    ).toThrow("price overrides");
-    expect(() =>
       readAiConfiguration({ AI_PROVIDER: '{"apiKey":"SECRET"' }),
     ).not.toThrow("SECRET");
     expect(() =>
       readAiConfiguration({ AI_PROVIDER: JSON.stringify(openrouter) }),
     ).toThrow("normal");
   });
+  it.each(["", "not-json", '{"input":0}', {}])(
+    "ignores the retired price override variable: %j",
+    (value) => {
+      const env = providerEnv(openrouter);
+      const withLegacyOverride = { ...env, AI_PRICING_OVERRIDES_JSON: value };
+      expect(readAiConfiguration(withLegacyOverride)).toEqual(
+        readAiConfiguration(env),
+      );
+      expect(requireDispatchBinding(withLegacyOverride)).toEqual({
+        ok: true,
+        provider: openrouter.provider,
+        model: openrouter.model,
+      });
+    },
+  );
   it.each([cloudflareBinding, openrouter])(
     "uses HTTP credentials and preserves request headers for $provider",
     async (binding) => {

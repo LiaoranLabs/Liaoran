@@ -47,17 +47,26 @@ describe("AI pricing preflight", () => {
     });
     expect(resolved.version).toBeTruthy();
   });
-  it("rejects retired price sources and manual overrides", async () => {
+  it("rejects retired price sources", async () => {
     await expect(
       fetchModelPriceUpdate(modelEnv, { provider: "openai", model: "gpt-4.1" }),
     ).rejects.toThrow("official prices");
+  });
+  it("uses official prices when the retired override variable is present", async () => {
+    await seedModelPrice("cloudflare", "test-model", price);
+    const withLegacyOverride = {
+      ...modelEnv,
+      AI_PRICING_OVERRIDES_JSON: JSON.stringify({
+        "cloudflare/test-model": { input: 0, output: 0 },
+      }),
+    };
+    await expect(checkModelPricing(withLegacyOverride)).resolves.toEqual({
+      provider: "cloudflare",
+      model: "test-model",
+    });
     await expect(
-      resolveModelPrice(
-        { ...modelEnv, AI_PRICING_OVERRIDES_JSON: {} },
-        "cloudflare",
-        "test-model",
-      ),
-    ).rejects.toThrow("price overrides");
+      resolveModelPrice(withLegacyOverride, "cloudflare", "test-model"),
+    ).resolves.toMatchObject({ source: "cloudflare", price });
   });
   it("reports an unavailable price when the initial official lookup fails", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
