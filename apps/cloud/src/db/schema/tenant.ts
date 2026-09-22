@@ -566,7 +566,6 @@ export const aiDecisions = pgTable(
       .notNull()
       .default("pending"),
     answer: jsonb("answer").$type<unknown>(),
-    pricing: jsonb("pricing").$type<AiUsageCost>(),
     costUsd: real("cost_usd"),
     creditsCharged: real("credits_charged"),
     reason: text("reason"),

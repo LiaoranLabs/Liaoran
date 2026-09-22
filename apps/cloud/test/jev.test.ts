@@ -87,6 +87,7 @@ describe("decision settlement", () => {
     const first = await runAiDecision(input);
     expect(first.costUsd).toBeCloseTo(0.0000042, 12);
     expect(first.creditsCharged).toBe(0.000009);
+    expect(first).not.toHaveProperty("pricing");
     expect((await runAiDecision(input)).id).toBe(first.id);
     expect(
       (
@@ -103,7 +104,11 @@ describe("decision settlement", () => {
     expect(costs[0]).toMatchObject({
       agentTaskId: null,
       decisionId: first.id,
-      pricing: first.pricing,
+      pricing: {
+        mode: "decision",
+        status: "calculated",
+        totalUsd: first.costUsd,
+      },
       costUsd: first.costUsd,
       createdAt: first.completedAt,
     });

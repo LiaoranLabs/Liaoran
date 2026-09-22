@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { formatBillingPeriod } from "./format.ts";
+import { createBillingFormatters, formatBillingPeriod } from "./format.ts";
+
+describe("billing credit display", () => {
+  it("preserves settlement precision for backoffice while retaining the default display", () => {
+    const detailed = createBillingFormatters("en-US", {
+      creditFractionDigits: 4,
+    });
+    assert.equal(detailed.credits(0.095362), "9.5362 Credits");
+    assert.equal(detailed.credits(0.000067), "0.0067 Credits");
+    assert.equal(detailed.credits(0.000001), "0.0001 Credits");
+    assert.equal(detailed.credits(0), "0 Credits");
+    assert.equal(detailed.credits(3), "300 Credits");
+    assert.equal(
+      createBillingFormatters("en-US").credits(0.095362),
+      "10 Credits",
+    );
+  });
+});
 
 const formatters = {
   date: (value: string) => `date:${value.slice(0, 10)}`,

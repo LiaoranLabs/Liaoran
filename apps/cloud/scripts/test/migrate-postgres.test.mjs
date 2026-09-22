@@ -94,6 +94,14 @@ test("fresh migration records every version and repeated execution does no DDL",
     assert.deepEqual(
       (
         await client.query(
+          "SELECT table_name, is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('ai_decisions', 'ai_usage_costs') AND column_name = 'pricing'",
+        )
+      ).rows,
+      [{ table_name: "ai_usage_costs", is_nullable: "NO" }],
+    );
+    assert.deepEqual(
+      (
+        await client.query(
           "SELECT column_name FROM information_schema.columns WHERE table_name = 'agent_tasks' AND (column_name LIKE 'settled_%' OR column_name IN ('usage_settled_at', 'credits_accrued')) ORDER BY column_name",
         )
       ).rows.map((row) => row.column_name),

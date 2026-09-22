@@ -184,16 +184,7 @@ describe("Jev HTTP channels", () => {
           binding.provider === "openrouter" ? orReceipt.model : receipt.model,
       });
       expect(result.costUsd).toBeCloseTo(0.000042, 12);
-      expect(result.pricing).toMatchObject({
-        source: binding.provider,
-        model: binding.model,
-        tokens: { input: 1000, output: 70 },
-      });
-      if (binding.provider === "openrouter")
-        expect(result.pricing).toMatchObject({
-          actualProvider: "TypeSafe",
-          requestId: orReceipt.id,
-        });
+      expect(result).not.toHaveProperty("pricing");
       expect((await runAiDecision(input)).id).toBe(result.id);
       const costs = await db.select().from(schema.aiUsageCosts);
       expect(costs).toHaveLength(1);
@@ -202,9 +193,19 @@ describe("Jev HTTP channels", () => {
         decisionId: result.id,
         provider: binding.provider,
         model: binding.model,
-        pricing: result.pricing,
+        pricing: {
+          source: binding.provider,
+          model: binding.model,
+          tokens: { input: 1000, output: 70 },
+          totalUsd: result.costUsd,
+        },
         costUsd: result.costUsd,
       });
+      if (binding.provider === "openrouter")
+        expect(costs[0].pricing).toMatchObject({
+          actualProvider: "TypeSafe",
+          requestId: orReceipt.id,
+        });
       expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
         aiDecisionCount: 1,
         aiRunCount: 0,

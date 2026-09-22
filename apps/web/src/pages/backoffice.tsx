@@ -4,8 +4,6 @@ import {
   type BackofficeUserListQuery,
   type BackofficeUserSortBy,
   type BillingPlan,
-  createBillingFormatters,
-  formatLocalDateTime,
   type TranslationKey,
 } from "@liaoran/shared";
 import { ShieldAlert } from "lucide-react";
@@ -29,6 +27,7 @@ import {
   useSetBackofficeUserPlan,
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
+import { formatBytes, formatCredits, formatDate } from "@/lib/backoffice-format";
 
 const ALL = "all";
 const PLANS: BillingPlan[] = ["free", "pro", "max"];
@@ -41,8 +40,6 @@ const SORT_LABELS: Record<BackofficeUserSortBy, TranslationKey> = {
   createdAt: "backoffice.sort.createdAt",
   updatedAt: "backoffice.sort.updatedAt",
 };
-const numberFormatter = new Intl.NumberFormat();
-const billingFormatters = createBillingFormatters();
 
 type FilterState = {
   search: string;
@@ -50,31 +47,6 @@ type FilterState = {
   provider: "stripe" | "revenuecat" | "none" | typeof ALL;
   sortBy: BackofficeUserSortBy;
 };
-
-export function formatDate(value: string | null | undefined) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return formatLocalDateTime(date);
-}
-
-export function formatNumber(value: number | null | undefined) {
-  if (value == null) return "-";
-  return numberFormatter.format(value);
-}
-
-export function formatCredits(value: number | null | undefined) {
-  if (value == null) return "-";
-  return billingFormatters.credits(value);
-}
-
-export function formatBytes(value: number | null | undefined) {
-  if (value == null) return "-";
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)} GB`;
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} MB`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)} KB`;
-  return `${value} B`;
-}
 
 export default function BackofficePage() {
   const { t } = useI18n();

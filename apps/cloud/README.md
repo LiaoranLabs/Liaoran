@@ -450,8 +450,9 @@ hashes and embedded prices.
 Each detail references exactly one `agent_task_id` or `decision_id`. An Agent run
 can have multiple calls; a decision has at most one detail per tenant. When retained,
 the detail, run/decision settlement, and billing period totals commit together.
-`ai_decisions` retains its settlement snapshot for compatibility and auditing;
-query `ai_usage_costs` for unified details without adding the snapshot costs again.
+`ai_decisions` records the decision result and charged totals. Pricing snapshots
+are stored only in `ai_usage_costs`; join its `decision_id` to the decision's `id`
+within the same tenant to inspect the rates, tokens and cost breakdown.
 `cost_usd = 0` means a known zero cost; `NULL` plus `pricing.status = 'unknown'`
 means unresolved cost. Unknown calls do not add invented dollars to task totals
 or credit charges. Price lookup failures retain the available per-call token

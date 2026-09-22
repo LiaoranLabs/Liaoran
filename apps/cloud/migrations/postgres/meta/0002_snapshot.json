@@ -1244,12 +1244,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "pricing": {
-          "name": "pricing",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "cost_usd": {
           "name": "cost_usd",
           "type": "double precision",

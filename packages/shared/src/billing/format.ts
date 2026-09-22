@@ -8,10 +8,13 @@ function parseUTC(value: string): Date {
   return new Date(value);
 }
 
-export function createBillingFormatters(locale?: string) {
+export function createBillingFormatters(
+  locale?: string,
+  { creditFractionDigits = 0 }: { creditFractionDigits?: number } = {},
+) {
   const integer = new Intl.NumberFormat(locale);
   const credits = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 0,
+    maximumFractionDigits: creditFractionDigits,
   });
   const bytes = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const wholeBytes = new Intl.NumberFormat(locale, {

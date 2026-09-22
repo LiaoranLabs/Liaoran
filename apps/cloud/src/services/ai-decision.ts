@@ -223,7 +223,6 @@ export async function runAiDecision(input: {
             pricing.totalUsd === null ? "error" : input.test ? "test" : "run",
           responseModel: receipt?.model,
           answer: answer.success ? answer.data : null,
-          pricing,
           costUsd: pricing.totalUsd,
           creditsCharged: creditsDelta,
           reason: pricing.reason ?? (answer.success ? null : "invalid_answer"),

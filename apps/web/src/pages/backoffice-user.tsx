@@ -9,11 +9,14 @@ import {
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
 import {
-  DetailSection,
   formatBytes,
   formatDate,
   formatNumber,
   formatCredits,
+  formatUsd,
+} from "@/lib/backoffice-format";
+import {
+  DetailSection,
   KeyValue,
   PlanOverrideControl,
   SOURCES,
@@ -149,6 +152,10 @@ function UserDetailBody({
               value={`${formatCredits(data.usage?.aiCreditsUsed)} / ${formatCredits(data.entitlement.quotas.aiCredits)}`}
             />
             <KeyValue
+              label="AI cost (USD)"
+              value={formatUsd(data.usage?.aiCost)}
+            />
+            <KeyValue
               label="Input tokens"
               value={formatNumber(data.usage?.aiInputTokens)}
             />
@@ -157,8 +164,24 @@ function UserDetailBody({
               value={formatNumber(data.usage?.aiOutputTokens)}
             />
             <KeyValue
+              label={t("billing.aiCacheReadTokens")}
+              value={formatNumber(data.usage?.aiCacheReadTokens)}
+            />
+            <KeyValue
               label="AI runs"
               value={formatNumber(data.usage?.aiRunCount)}
+            />
+            <KeyValue
+              label={t("billing.aiDecisions")}
+              value={formatNumber(data.usage?.aiDecisionCount)}
+            />
+            <KeyValue
+              label={t("billing.aiDecisionCost")}
+              value={formatUsd(data.usage?.aiDecisionCost)}
+            />
+            <KeyValue
+              label={t("billing.aiDecisionCredits")}
+              value={formatCredits(data.usage?.aiDecisionCredits)}
             />
             <KeyValue
               label="Workspace"

@@ -11,7 +11,6 @@ CREATE TABLE "ai_decisions" (
 	"status" text DEFAULT 'pending' NOT NULL,
 	"action" text DEFAULT 'pending' NOT NULL,
 	"answer" jsonb,
-	"pricing" jsonb,
 	"cost_usd" double precision,
 	"credits_charged" double precision,
 	"reason" text,

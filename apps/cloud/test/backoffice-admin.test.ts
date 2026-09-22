@@ -1,4 +1,8 @@
 import { env } from "cloudflare:test";
+import {
+  BackofficeUserDetailResponseSchema,
+  BackofficeUserListResponseSchema,
+} from "@liaoran/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PostgresBinding } from "../src/db";
@@ -358,7 +362,7 @@ describe("backoffice user list", () => {
     for (const [index, userId] of userIds.entries()) {
       const store = new PostgresStore(env.HYPERDRIVE, userId);
       await store.sql.exec(
-        "INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used, ai_run_count, workspace_bytes_snapshot, workspace_snapshot_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
+        "INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used, ai_run_count, workspace_bytes_snapshot, workspace_snapshot_at, updated_at, ai_decision_count, ai_decision_cost, ai_decision_credits, ai_cost) VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11)",
         crypto.randomUUID(),
         periodStart.toISOString(),
         periodEnd.toISOString(),
@@ -366,6 +370,10 @@ describe("backoffice user list", () => {
         index,
         100 + index,
         now.toISOString(),
+        index + 2,
+        0.000055398 * (index + 1),
+        0.000067 * (index + 1),
+        0.07946663266240003 * (index + 1),
       );
       // A late settlement in an older period must not hide the latest period.
       await store.sql.exec(
@@ -390,6 +398,7 @@ describe("backoffice user list", () => {
     });
 
     expect(response.items).toHaveLength(3);
+    expect(BackofficeUserListResponseSchema.parse(response)).toEqual(response);
     for (const [index, userId] of userIds.entries()) {
       const usage = response.items.find(
         (item) => item.user.id === userId,
@@ -397,6 +406,11 @@ describe("backoffice user list", () => {
       expect(usage).toMatchObject({
         periodStart: periodStart.toISOString(),
         aiCreditsUsed: index + 1,
+        aiRunCount: index,
+        aiDecisionCount: index + 2,
+        aiDecisionCost: 0.000055398 * (index + 1),
+        aiDecisionCredits: 0.000067 * (index + 1),
+        aiCost: 0.07946663266240003 * (index + 1),
         workspaceBytesSnapshot: 100 + index,
         updatedAt: now.toISOString(),
       });
@@ -421,6 +435,7 @@ describe("backoffice user list", () => {
         now,
       });
       expect(detail.usage).toEqual(item.usage);
+      expect(BackofficeUserDetailResponseSchema.parse(detail)).toEqual(detail);
     }
   });
 
