@@ -1,3 +1,4 @@
+import { formatTaskSchedule, type TaskSchedule } from "../task-schedule.ts";
 import type { Locale } from "../locales/schema.ts";
 import {
   daysBetween,
@@ -11,6 +12,7 @@ export type DueTier = "overdue" | "today" | "this-week" | "later";
 export interface FormatDueDateOptions {
   locale?: Locale;
   now?: Date;
+  schedule?: TaskSchedule;
 }
 
 function toDate(value: Date | string | null | undefined): Date | null {
@@ -39,6 +41,8 @@ export function formatDueDate(
 ): string {
   const d = toDate(value);
   if (!d) return "";
-  void nowOrOptions;
+  if (!(nowOrOptions instanceof Date) && nowOrOptions.schedule?.timezone) {
+    return formatTaskSchedule({ ...nowOrOptions.schedule, dueDate: d }) ?? "";
+  }
   return isEndOfDay(d) ? formatLocalDate(d) : formatLocalDateTime(d);
 }

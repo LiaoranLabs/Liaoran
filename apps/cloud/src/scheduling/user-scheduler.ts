@@ -1,5 +1,5 @@
-import { skipBuiltinPatrol } from "../services/patrol-decision";
 import {
+  recurringSchedulePatch,
   AUTOMATION_PAUSED_STATUSES,
   buildTaskReminderRequests,
   DAY_MS,
@@ -12,6 +12,8 @@ import {
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
+import { skipBuiltinPatrol } from "../services/patrol-decision";
+
 import type { TenantDb } from "../db";
 import type { PostgresStore } from "../db/postgres";
 import {
@@ -70,6 +72,8 @@ export type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
   description?: string | null;
   recurrence?: unknown;
   assigneeId?: string | null;
+  time?: string | null;
+  timezone?: string | null;
 };
 interface StoredReminder {
   taskId: string;
@@ -111,18 +115,29 @@ type ResolveRunnableAgent = (
   assigneeId: string,
 ) => Promise<Awaited<ReturnType<typeof getAgentUser>> | null>;
 const REMINDER_TASK_COLUMNS =
-  "id, title, status, description, due_date, assignee_id, recurrence";
+  "id, title, status, description, due_date, assignee_id, recurrence, time, timezone";
 function rowToReminderTask(raw: unknown[]): ReminderTask {
-  const [id, title, status, description, dueDate, assigneeId, recurrence] =
-    raw as [
-      string,
-      string,
-      ReminderTask["status"],
-      string | null,
-      string | null,
-      string | null,
-      string | null,
-    ];
+  const [
+    id,
+    title,
+    status,
+    description,
+    dueDate,
+    assigneeId,
+    recurrence,
+    time,
+    timezone,
+  ] = raw as [
+    string,
+    string,
+    ReminderTask["status"],
+    string | null,
+    string | null,
+    string | null,
+    string | null,
+    string | null,
+    string | null,
+  ];
   return {
     id,
     title,
@@ -131,17 +146,23 @@ function rowToReminderTask(raw: unknown[]): ReminderTask {
     dueDate: dueDate == null ? null : new Date(dueDate),
     assigneeId,
     recurrence,
+    time,
+    timezone,
   };
 }
-function nextStoredRecurrenceDue(
+function nextStoredRecurrenceSchedule(
   recurrence: unknown,
   dueDate: Date,
   now: Date,
-): Date | null {
+  task: ReminderTask,
+): ReturnType<typeof recurringSchedulePatch> | null {
   const rule = TaskRecurrenceSchema.parse(
     typeof recurrence === "string" ? JSON.parse(recurrence) : recurrence,
   );
-  return nextRecurrenceOccurrenceAfter(rule, dueDate, now);
+  const nextDue = nextRecurrenceOccurrenceAfter(rule, dueDate, now, task);
+  return nextDue
+    ? recurringSchedulePatch({ ...task, recurrence: rule }, nextDue)
+    : null;
 }
 interface ReminderState {
   reminders: StoredReminder[];
@@ -471,16 +492,21 @@ export class UserScheduler {
     ) {
       return;
     }
-    let nextDue: Date | null = null;
+    let nextDue: ReturnType<typeof recurringSchedulePatch> | null = null;
     try {
-      nextDue = nextStoredRecurrenceDue(task.recurrence, task.dueDate, now);
+      nextDue = nextStoredRecurrenceSchedule(
+        task.recurrence,
+        task.dueDate,
+        now,
+        task,
+      );
     } catch {
       return;
     }
     if (!nextDue) return;
     if (!(await resolveAgent(task.assigneeId))) return;
-    await taskService.updateTask(db, task.id, { dueDate: nextDue });
-    task.dueDate = nextDue;
+    await taskService.updateTask(db, task.id, nextDue);
+    Object.assign(task, nextDue);
   }
   private async readReminderTasks(
     taskIds: readonly string[],
@@ -1182,13 +1208,14 @@ export class UserScheduler {
   ): Promise<boolean> {
     if (task.recurrence == null || task.dueDate == null) return false;
     try {
-      const nextDue = nextStoredRecurrenceDue(
+      const nextDue = nextStoredRecurrenceSchedule(
         task.recurrence,
         new Date(task.dueDate),
         now,
+        task,
       );
       if (nextDue) {
-        await taskService.updateTask(db, task.id, { dueDate: nextDue });
+        await taskService.updateTask(db, task.id, nextDue);
       } else {
         await taskService.updateTask(db, task.id, {
           status: "done",

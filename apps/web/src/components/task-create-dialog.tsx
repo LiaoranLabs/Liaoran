@@ -1,3 +1,4 @@
+import { useTaskScheduleDraft } from "@liaoran/shared/hooks/use-task-schedule-draft";
 import {
   decodeTaskExport,
   prepareTaskImport,
@@ -130,7 +131,8 @@ export function TaskCreateDialog() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
-  const [dueDate, setDueDate] = useState<Date | null>(null);
+  const { schedule, setSchedule, dueDate, setDueDate } =
+    useTaskScheduleDraft(null);
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
@@ -202,8 +204,8 @@ export function TaskCreateDialog() {
 
   useEffect(() => {
     if (importedRef.current) return;
-    if (parsed.dueDate) setDueDate(parsed.dueDate);
-  }, [parsedDueMs]);
+    if (parsedDueMs !== null) setDueDate(new Date(parsedDueMs));
+  }, [parsedDueMs, setDueDate]);
   useEffect(() => {
     if (importedRef.current) return;
     setPriority(parsed.priority);
@@ -227,11 +229,12 @@ export function TaskCreateDialog() {
 
   useEffect(() => {
     if (open) {
+      const context = captureContext;
       setPlacement({
-        projectId: captureContext.projectId,
-        sectionId: captureContext.sectionId,
+        projectId: context.projectId,
+        sectionId: context.sectionId,
       });
-      setDueDate(captureContext.dueDate);
+      setDueDate(context.dueDate);
       return;
     }
     setTitle("");
@@ -253,7 +256,7 @@ export function TaskCreateDialog() {
     importGenerationRef.current += 1;
     setSaving(false);
     setTaskImport({ importing: false, imported: null });
-  }, [open]);
+  }, [open, setDueDate, captureContext]);
 
   const submitting = saving || importing;
   const savedTitle = imported ? title.trim() : parsed.title.trim();
@@ -264,6 +267,8 @@ export function TaskCreateDialog() {
           imported.sourceHadSchedule,
           dueDate,
           recurrence,
+          new Date(),
+          schedule,
         )
       : [];
   const canSubmit =
@@ -282,6 +287,7 @@ export function TaskCreateDialog() {
         dueDate,
         recurrence,
         new Date(),
+        schedule,
       );
       if (warnings.length > 0) {
         setError(t(TASK_IMPORT_WARNING_KEYS[warnings[0]]));
@@ -298,7 +304,7 @@ export function TaskCreateDialog() {
         description: description.trim() ? description.trim() : null,
         priority,
         energyLevel,
-        dueDate,
+        ...schedule,
         projectId,
         sectionId,
         recurrence,
@@ -404,7 +410,11 @@ export function TaskCreateDialog() {
       setTitle(input.title);
       setDescription(input.description ?? "");
       setAssigneeId(input.assigneeId ?? null);
-      setDueDate(input.dueDate ?? null);
+      setSchedule({
+        dueDate: input.dueDate ?? null,
+        time: input.time ?? null,
+        timezone: input.timezone ?? null,
+      });
       setRecurrence(input.recurrence ?? null);
       setPriority(input.priority ?? null);
       setEnergyLevel(input.energyLevel ?? null);
@@ -482,9 +492,12 @@ export function TaskCreateDialog() {
             <MetaChipStrip
               projects={projects}
               dueDate={dueDate}
-              onDueDateChange={setDueDate}
+              schedule={schedule}
+              onScheduleChange={(next) => {
+                setSchedule(next);
+                setRecurrence(next.recurrence);
+              }}
               recurrence={recurrence}
-              onRecurrenceChange={setRecurrence}
               projectId={projectId}
               sectionId={sectionId}
               onPlacementChange={setPlacement}

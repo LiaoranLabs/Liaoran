@@ -1,3 +1,13 @@
+import {
+  changeTaskRecurrence,
+  taskScheduleFromPicker,
+  formatTaskSchedule,
+  type TaskSchedule,
+  formatRecurrenceLabel,
+  sortProjectsByOrder,
+  type TaskRecurrence,
+} from "@liaoran/shared";
+import { ScheduleCalendar, type ScheduleChange } from "./schedule-calendar";
 import type { Project, Section, Task, TaskPriority } from "@liaoran/shared";
 import {
   Calendar,
@@ -13,11 +23,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import {
-  formatRecurrenceLabel,
-  sortProjectsByOrder,
-  type TaskRecurrence,
-} from "@liaoran/shared";
+
 import {
   useAllSections,
   useSections,
@@ -27,13 +33,11 @@ import { useI18n } from "@/lib/i18n";
 import { ENERGY_DISPLAY, PRIORITY_DISPLAY } from "@/lib/task-meta-display";
 import { cn } from "@/lib/utils";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
-import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { formatDatePickerChip } from "@liaoran/shared/util/date-display";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -158,10 +162,10 @@ export interface MetaChipStripProps {
   projects: Project[];
 
   dueDate: Date | null;
-  onDueDateChange: (next: Date | null) => void;
+  schedule: TaskSchedule;
+  onScheduleChange: (next: ScheduleChange) => void;
 
   recurrence: TaskRecurrence | null;
-  onRecurrenceChange: (next: TaskRecurrence | null) => void;
 
   projectId: string | null;
   sectionId: string | null;
@@ -188,9 +192,9 @@ export interface MetaChipStripProps {
 export function MetaChipStrip({
   projects,
   dueDate,
-  onDueDateChange,
+  schedule,
+  onScheduleChange,
   recurrence,
-  onRecurrenceChange,
   projectId,
   sectionId,
   onPlacementChange,
@@ -204,7 +208,7 @@ export function MetaChipStrip({
   onContextsChange,
   extraChips,
 }: MetaChipStripProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
 
   const { data: projectSections = [] } = useSections(projectId);
   const sortedProjects = useMemo(
@@ -223,16 +227,10 @@ export function MetaChipStrip({
   const energyChip = energyLevel ? ENERGY_DISPLAY[energyLevel] : null;
 
   function clearDueDate() {
-    onDueDateChange(null);
-    onRecurrenceChange(null);
-  }
-
-  function handleDueDateChange(next: Date | null) {
-    if (next === null) {
-      clearDueDate();
-      return;
-    }
-    onDueDateChange(next);
+    onScheduleChange({
+      ...taskScheduleFromPicker(null),
+      recurrence: null,
+    });
   }
 
   return (
@@ -242,18 +240,16 @@ export function MetaChipStrip({
           icon={Calendar}
           label={
             dueDate
-              ? formatDatePickerChip(dueDate, locale)
+              ? formatTaskSchedule({ ...schedule, dueDate })!
               : t("mobile.meta.addDue")
           }
           placeholder={dueDate == null}
           onClear={dueDate ? clearDueDate : undefined}
           contentClassName="w-64 p-3"
           content={
-            <InlineCalendar
-              value={dueDate}
-              onChange={handleDueDateChange}
-              recurrence={recurrence}
-              onRecurrenceChange={onRecurrenceChange}
+            <ScheduleCalendar
+              value={{ ...schedule, dueDate, recurrence }}
+              onChange={onScheduleChange}
             />
           }
         />
@@ -311,14 +307,16 @@ export function MetaChipStrip({
             label={formatRecurrenceLabel(recurrence, t)}
             tone="var(--recurrence)"
             bg="var(--recurrence-bg)"
-            onClear={() => onRecurrenceChange(null)}
+            onClear={() =>
+              onScheduleChange(
+                changeTaskRecurrence({ ...schedule, dueDate }, null),
+              )
+            }
             contentClassName="w-64 p-3"
             content={
-              <InlineCalendar
-                value={dueDate}
-                onChange={handleDueDateChange}
-                recurrence={recurrence}
-                onRecurrenceChange={onRecurrenceChange}
+              <ScheduleCalendar
+                value={{ ...schedule, dueDate, recurrence }}
+                onChange={onScheduleChange}
               />
             }
           />

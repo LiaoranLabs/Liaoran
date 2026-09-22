@@ -1,3 +1,4 @@
+import { getTaskReminderTriggerAt } from "@liaoran/shared";
 import { and, desc, eq, inArray, isNull, ne, notExists, or } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { agentIsRunnable } from "./agent";
@@ -91,13 +92,19 @@ export async function rollRecurrenceAfterExecutionRun(
       id: schema.tasks.id,
       status: schema.tasks.status,
       dueDate: schema.tasks.dueDate,
+      time: schema.tasks.time,
+      timezone: schema.tasks.timezone,
       recurrence: schema.tasks.recurrence,
     })
     .from(schema.tasks)
     .where(eq(schema.tasks.id, params.taskId))
     .limit(1);
   if (!task?.recurrence) return null;
-  if (!task.dueDate || new Date(task.dueDate).getTime() > Date.now()) {
+  if (
+    !task.dueDate ||
+    getTaskReminderTriggerAt(new Date(task.dueDate), task).getTime() >
+      Date.now()
+  ) {
     return null;
   }
   if (!["inbox", "next", "in_progress"].includes(task.status)) return null;

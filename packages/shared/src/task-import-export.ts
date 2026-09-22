@@ -1,3 +1,9 @@
+import { getTaskReminderTriggerAt } from "./task-reminders.ts";
+import {
+  recurringSchedulePatch,
+  taskDueDate,
+  type TaskSchedule,
+} from "./task-schedule.ts";
 import { z } from "zod";
 
 import type { CreateLocalTaskInput } from "./local-db/actions.ts";
@@ -6,6 +12,8 @@ import { nextRecurrenceOccurrenceAfter } from "./recurrence.ts";
 import {
   TaskEnergyLevel,
   TaskPriority,
+  TaskTimeSchema,
+  TaskTimezoneSchema,
   type Task,
   type TaskRecurrence,
 } from "./schemas/index.ts";
@@ -14,7 +22,6 @@ import {
   formatLocalDate,
   isEndOfDay,
   parseDateOrNull,
-  startOfDay,
 } from "./util/date.ts";
 
 export const TASK_EXPORT_KIND = "liaoran.task" as const;
@@ -64,6 +71,8 @@ export const TaskExportPayloadSchema = z
       priority: TaskPriority.nullable(),
       energyLevel: TaskEnergyLevel.nullable(),
       dueDate: ExportedDateSchema.nullable(),
+      time: TaskTimeSchema.nullable().optional(),
+      timezone: TaskTimezoneSchema.nullable().optional(),
       recurrence: ExportedRecurrenceSchema.nullable(),
     }),
   })
@@ -284,7 +293,14 @@ function taskExportPayload(
       description: portableDescription(task.description),
       priority: task.priority ?? null,
       energyLevel: task.energyLevel ?? null,
-      dueDate: dueDate ? portableDate(dueDate) : null,
+      dueDate: dueDate
+        ? task.timezone
+          ? dueDate.toISOString()
+          : portableDate(dueDate)
+        : null,
+      ...(task.timezone
+        ? { time: task.time ?? null, timezone: task.timezone }
+        : {}),
       recurrence: portableRecurrence(task.recurrence),
     },
   } satisfies TaskExportPayload;
@@ -310,13 +326,10 @@ export function decodeTaskExport(value: string): TaskExportPayload {
   }
 }
 
-function scheduledInstant(date: Date): Date {
-  return isEndOfDay(date) ? startOfDay(date) : date;
-}
-
 export function isTaskScheduleInFuture(
   dueDate: Date | string | null | undefined,
   now: Date = new Date(),
+  schedule: TaskSchedule = {},
 ): boolean {
   if (!dueDate || !Number.isFinite(now.getTime())) return false;
   const date =
@@ -324,7 +337,7 @@ export function isTaskScheduleInFuture(
   return (
     date !== null &&
     Number.isFinite(date.getTime()) &&
-    scheduledInstant(date).getTime() > now.getTime()
+    getTaskReminderTriggerAt(date, schedule).getTime() > now.getTime()
   );
 }
 
@@ -351,7 +364,20 @@ export function prepareTaskImport(
     );
   }
 
-  let dueDate = importedDate(parsed.task.dueDate);
+  const schedule = parsed.task;
+  let dueDate = importedDate(schedule.dueDate);
+  if (
+    schedule.timezone &&
+    schedule.dueDate &&
+    ISO_DATE_PATTERN.test(schedule.dueDate)
+  ) {
+    dueDate = taskDueDate(
+      schedule.dueDate,
+      schedule.time ?? null,
+      schedule.timezone,
+    );
+  }
+  const originalDueDate = dueDate;
   let recurrence = importedRecurrence(parsed.task.recurrence);
   const warnings: TaskImportWarning[] = [];
 
@@ -361,15 +387,16 @@ export function prepareTaskImport(
       dueDate = null;
       recurrence = null;
       warnings.push("expired_recurrence");
-    } else if (!isTaskScheduleInFuture(dueDate, now)) {
+    } else if (!isTaskScheduleInFuture(dueDate, now, schedule)) {
       const dateOnly = isEndOfDay(dueDate);
       const next = nextRecurrenceOccurrenceAfter(
         recurrence,
-        scheduledInstant(dueDate),
+        schedule.timezone ? dueDate : getTaskReminderTriggerAt(dueDate),
         now,
+        schedule,
       );
       dueDate =
-        next && dateOnly && recurrence.rule !== "interval"
+        next && !schedule.timezone && dateOnly && recurrence.rule !== "interval"
           ? endOfDay(next)
           : next;
       if (!dueDate || (until && dueDate.getTime() > until.getTime())) {
@@ -381,7 +408,7 @@ export function prepareTaskImport(
   } else if (
     parsed.owner === "liaoran" &&
     dueDate &&
-    !isTaskScheduleInFuture(dueDate, now)
+    !isTaskScheduleInFuture(dueDate, now, schedule)
   ) {
     dueDate = null;
     warnings.push("past_one_shot");
@@ -394,7 +421,12 @@ export function prepareTaskImport(
       description: portableDescription(parsed.task.description),
       priority: parsed.task.priority,
       energyLevel: parsed.task.energyLevel,
-      dueDate,
+      ...(schedule.timezone && dueDate
+        ? recurringSchedulePatch(
+            { ...schedule, dueDate: originalDueDate, recurrence },
+            dueDate,
+          )
+        : { dueDate, time: null, timezone: null }),
       recurrence,
       assigneeId: parsed.owner === "liaoran" ? liaoranAgentId : null,
     },
@@ -409,9 +441,10 @@ export function unresolvedImportWarnings(
   dueDate: Date | null,
   recurrence: TaskRecurrence | null,
   now = new Date(),
+  schedule: TaskSchedule = {},
 ): TaskImportWarning[] {
   if (!sourceHadSchedule && !dueDate && !recurrence) return [];
-  if (!isTaskScheduleInFuture(dueDate, now)) {
+  if (!isTaskScheduleInFuture(dueDate, now, schedule)) {
     return [
       recurrence || warnings.includes("expired_recurrence")
         ? "expired_recurrence"

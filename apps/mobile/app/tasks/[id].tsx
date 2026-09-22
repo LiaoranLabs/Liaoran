@@ -102,14 +102,14 @@ function buildSuffix(
   locale: Locale,
 ): string {
   if (variant === "scheduled" && task.dueDate) {
-    return ` · ${formatDueDate(task.dueDate, { locale })}`;
+    return ` · ${formatDueDate(task.dueDate, { locale, schedule: task })}`;
   }
   if (variant === "waiting" && task.blockerReason?.trim()) {
     const reason = task.blockerReason.trim();
     return `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
   }
   if (variant === "someday" && task.dueDate) {
-    return ` · ${formatDueDate(task.dueDate, { locale })}`;
+    return ` · ${formatDueDate(task.dueDate, { locale, schedule: task })}`;
   }
   return "";
 }
@@ -512,23 +512,21 @@ export default function TaskDetail() {
                 : t("mobile.meta.addDue")
           }
           dueDate={task.dueDate ?? null}
+          schedule={task}
+          onScheduleChange={(next) =>
+            patch({
+              ...next,
+              ...(task.status === "someday"
+                ? { recurrence: null, reviewAt: null }
+                : {}),
+              ...(next.dueDate && task.status === "inbox"
+                ? { status: "next", reviewAt: null }
+                : {}),
+            })
+          }
           dueSheetOpen={dueSheetOpen}
           onDueSheetOpenChange={setDueSheetOpen}
-          onDueDateChange={(next) => {
-            const body: Partial<Task> = { dueDate: next };
-            if (task.status === "someday") {
-              body.recurrence = null;
-              body.reviewAt = null;
-            }
-
-            if (next != null && task.status === "inbox") {
-              body.status = "next";
-              body.reviewAt = null;
-            }
-            patch(body);
-          }}
           recurrence={supportsDueRecurrence ? (task.recurrence ?? null) : null}
-          onRecurrenceChange={(next) => patch({ recurrence: next })}
           supportsRecurrence={supportsDueRecurrence}
           contexts={taskContexts}
           onContextsChange={(names) => {

@@ -1,15 +1,18 @@
 import {
+  calendarOverdueDropPatch,
+  taskCalendarDate,
+  recurringSchedulePatch,
   endOfDay,
   expandRecurrenceInRange,
   getSectionFilterProjectId,
   hasTaskSort,
-  overdueDropDueDate,
   sortTasksByManualOrder,
   sortTasksByKeys,
   taskOrderScope,
   type Section,
   type Task,
 } from "@liaoran/shared";
+
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
@@ -119,6 +122,26 @@ const CalendarSectionHeader = memo(function CalendarSectionHeader({
   );
 });
 
+function calendarReorderWrite(
+  context: FlatReorderContext,
+  sections: DaySection[],
+  today: Date,
+): FlatReorderWrite | null {
+  const { movedTask, targetSectionKey, targetTasks } = context;
+  if (targetSectionKey === OVERDUE_ISO) {
+    const update = calendarOverdueDropPatch(movedTask, targetTasks, today);
+    return update ? { update, scope: taskOrderScope.calendarOverdue() } : null;
+  }
+
+  const targetSection = sections.find((s) => s.iso === targetSectionKey);
+  if (!targetSection) return null;
+  return sectionReorderWrite(
+    context,
+    taskOrderScope.calendarDay(targetSectionKey),
+    () => endOfDay(targetSection.date),
+  );
+}
+
 export default function Calendar() {
   const { t } = useI18n();
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -169,7 +192,7 @@ export default function Calendar() {
       if (t.status === "someday") {
         const dueDate = coerceTaskDate(t.dueDate);
         if (!dueDate) continue;
-        const slotMs = dueDate.getTime();
+        const slotMs = taskCalendarDate({ ...t, dueDate })!.getTime();
         const instance: Task = { ...t, dueDate };
         if (slotMs < todayMs) {
           if (isOverdueEligibleTask(instance)) overdue.push(instance);
@@ -182,15 +205,22 @@ export default function Calendar() {
       const dueDate = coerceTaskDate(t.dueDate);
       if (!dueDate) continue;
       const occurrences = t.recurrence
-        ? expandRecurrenceInRange(t.recurrence, dueDate, recurrenceRangeEnd)
+        ? expandRecurrenceInRange(
+            t.recurrence,
+            dueDate,
+            recurrenceRangeEnd,
+            90,
+            t,
+          )
         : [dueDate];
 
       for (const occurrence of occurrences) {
-        const slotMs = occurrence.getTime();
+        const instance: Task = {
+          ...t,
+          ...recurringSchedulePatch(t, occurrence),
+        };
+        const slotMs = taskCalendarDate(instance)!.getTime();
         const isMaster = occurrence.getTime() === dueDate.getTime();
-        const instance: Task = isMaster
-          ? { ...t, dueDate }
-          : { ...t, dueDate: occurrence };
         if (slotMs < todayMs) {
           if (isMaster && isOverdueEligibleTask(instance)) {
             overdue.push(instance);
@@ -207,10 +237,7 @@ export default function Calendar() {
         : sortTasksByManualOrder(tasks, taskOrderScope.calendarDay(iso));
     const sortedOverdue = hasTaskSort(filters.sortKeys)
       ? sortTasksByKeys(overdue, filters.sortKeys)
-      : [...overdue].sort(
-          (a, b) =>
-            (taskDateTime(a.dueDate) ?? 0) - (taskDateTime(b.dueDate) ?? 0),
-        );
+      : sortTasksByManualOrder(overdue, taskOrderScope.calendarOverdue());
 
     const daySections = groupTasksByDay(inRange, {
       from: today,
@@ -310,24 +337,8 @@ export default function Calendar() {
   }, [sections, filters.projectIds]);
 
   const onReorderTask = useCallback(
-    (context: FlatReorderContext): FlatReorderWrite | null => {
-      const { movedTask, targetSectionKey, targetTasks } = context;
-      if (targetSectionKey === OVERDUE_ISO) {
-        return {
-          update: {
-            dueDate: overdueDropDueDate(targetTasks, movedTask.id, today),
-          },
-        };
-      }
-
-      const targetSection = sections.find((s) => s.iso === targetSectionKey);
-      if (!targetSection) return null;
-      return sectionReorderWrite(
-        context,
-        taskOrderScope.calendarDay(targetSectionKey),
-        () => endOfDay(targetSection.date),
-      );
-    },
+    (context: FlatReorderContext): FlatReorderWrite | null =>
+      calendarReorderWrite(context, sections, today),
     [sections, today],
   );
 

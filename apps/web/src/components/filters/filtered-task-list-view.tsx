@@ -1,4 +1,9 @@
-import { rescheduleDateForTodayBucket, type Task } from "@liaoran/shared";
+import {
+  moveTaskToDate,
+  rescheduleDateForTodayBucket,
+  type Task,
+} from "@liaoran/shared";
+
 import {
   DragDropProvider,
   useDroppable,
@@ -240,7 +245,7 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
     updateTask.mutate({
       taskId: source.id,
       ...(rescheduled
-        ? { dueDate: rescheduleDateForTodayBucket(targetBucket) }
+        ? moveTaskToDate(source, rescheduleDateForTodayBucket(targetBucket))
         : {}),
       ...(write?.patch ?? {}),
     });

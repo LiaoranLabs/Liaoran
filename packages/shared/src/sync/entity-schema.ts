@@ -2,6 +2,7 @@ import { getTableColumns } from "drizzle-orm";
 import { getTableConfig, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
+import { TaskTimeSchema, TaskTimezoneSchema } from "../schemas/index.ts";
 import {
   comments,
   labels,
@@ -69,6 +70,8 @@ export const SYNC_ENTITY_ROW_SCHEMAS = {
   tasks: fillAbsentNullableColumns(
     tasks,
     createSelectSchema(tasks, {
+      time: TaskTimeSchema.nullable(),
+      timezone: TaskTimezoneSchema.nullable(),
       isFocusedToday: NullableFlagSchema,
     }).strict(),
   ),

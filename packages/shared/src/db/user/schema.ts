@@ -91,6 +91,8 @@ export const tasks = sqliteTable("tasks", {
   timeEstimate: text("time_estimate"),
   isFocusedToday: integer("is_focused_today").$type<0 | 1>(),
   dueDate: timestamp("due_date"),
+  time: text("time"),
+  timezone: text("timezone"),
   startDate: timestamp("start_date"),
   reviewAt: timestamp("review_at"),
   completedAt: timestamp("completed_at"),

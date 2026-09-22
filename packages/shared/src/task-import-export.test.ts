@@ -1,3 +1,5 @@
+import { taskDueDate } from "./task-schedule.ts";
+import { getTaskReminderTriggerAt } from "./task-reminders.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -79,6 +81,54 @@ function encodeUnknown(value: unknown): string {
 }
 
 describe("task import and export", () => {
+  it("keeps a future date-only hourly import at its first midnight trigger", () => {
+    const timezone = "America/New_York";
+    const dueDate = taskDueDate("2026-09-24", null, timezone);
+    for (const exportedDate of ["2026-09-24", dueDate.toISOString()]) {
+      const { input } = prepareTaskImport(
+        payload({
+          dueDate: exportedDate,
+          time: null,
+          timezone,
+          recurrence: {
+            rule: "interval",
+            intervalMinutes: 60,
+            strategy: "fluid",
+          },
+        }),
+        { liaoranAgentId: "agent", now: new Date("2026-09-23T12:00:00Z") },
+      );
+      assert.equal(input.time, null);
+      assert.equal(input.dueDate?.toISOString(), dueDate.toISOString());
+      assert.equal(
+        getTaskReminderTriggerAt(input.dueDate!, input).toISOString(),
+        "2026-09-24T04:00:00.000Z",
+      );
+    }
+  });
+
+  it("round trips an explicit zone and advances a date-only import by its local calendar", () => {
+    const timezone = "America/New_York";
+    const original = task({
+      dueDate: taskDueDate("2026-03-08", null, timezone),
+      time: null,
+      timezone,
+    });
+    const exported = decodeTaskExport(encodeTaskExport(original));
+    assert.equal(exported.task.timezone, timezone);
+    assert.equal(exported.task.time, null);
+    const imported = prepareTaskImport(exported, {
+      liaoranAgentId: "target-agent",
+      now: new Date("2026-03-08T06:00:00Z"),
+    });
+    assert.equal(imported.input.timezone, timezone);
+    assert.equal(imported.input.time, null);
+    assert.equal(
+      imported.input.dueDate?.toISOString(),
+      "2026-03-10T03:59:59.999Z",
+    );
+  });
+
   it("encodes only portable task fields and semantic ownership", () => {
     const encoded = encodeTaskExport(task());
     const exported = decodeTaskExport(encoded);

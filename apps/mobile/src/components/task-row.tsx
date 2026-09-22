@@ -1000,7 +1000,7 @@ export function TaskRow({
               <View className="flex-row items-center gap-1">
                 <UiIcon as={Calendar} className={rowDateClassName} size={14} />
                 <Text className={cn("text-sm", rowDateClassName)}>
-                  {formatDueDate(rowDate, { locale })}
+                  {formatDueDate(rowDate, { locale, schedule: task })}
                 </Text>
               </View>
             )}

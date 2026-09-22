@@ -1,10 +1,18 @@
-import type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
 import {
+  changeTaskRecurrence,
+  taskScheduleForDevice,
+  taskScheduleFromPicker,
+  taskSchedulePickerDate,
+  taskScheduleTime,
+  type TaskSchedule,
+  type TaskScheduleChange,
   formatRecurrenceLabel,
   HOURLY_RECURRENCE,
   isHourlyRecurrence,
   type TaskRecurrence,
 } from "@liaoran/shared";
+import type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
+
 import {
   addDays,
   endOfDay,
@@ -37,10 +45,7 @@ import {
 } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
-import {
-  formatTaskDatePickerDate,
-  formatTaskDatePickerTime,
-} from "@liaoran/shared/util/date-display";
+import { formatTaskDatePickerDate } from "@liaoran/shared/util/date-display";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
 import { cn } from "../lib/utils";
@@ -64,10 +69,11 @@ const webDatePickerStyles = StyleSheet.create({
 interface DateSheetProps {
   open: boolean;
   value: Date | null;
-  onCommitDate: (next: Date | null) => void;
+  schedule: TaskSchedule;
+  onCommitSchedule: (next: TaskScheduleChange) => void;
 
   recurrence?: TaskRecurrence | null;
-  onCommitRecurrence?: (next: TaskRecurrence | null) => void;
+  supportsRecurrence?: boolean;
   onClose: () => void;
 }
 
@@ -152,7 +158,7 @@ interface QuickPick {
   labelKey: TranslationKey;
   icon: LucideIcon;
   tone: keyof typeof TONE_CLASSES;
-  date: () => Date | null;
+  date: (today: Date) => Date | null;
 }
 
 const QUICK_PICKS: QuickPick[] = [
@@ -161,28 +167,28 @@ const QUICK_PICKS: QuickPick[] = [
     labelKey: "mobile.date.today",
     icon: Calendar,
     tone: "success",
-    date: () => endOfDay(new Date()),
+    date: (today) => endOfDay(today),
   },
   {
     key: "tomorrow",
     labelKey: "mobile.date.tomorrow",
     icon: Sunrise,
     tone: "warning",
-    date: () => endOfDay(addDays(new Date(), 1)),
+    date: (today) => endOfDay(addDays(today, 1)),
   },
   {
     key: "weekend",
     labelKey: "mobile.date.thisWeekend",
     icon: Sun,
     tone: "thinking",
-    date: () => nextWeekday(new Date(), 6, true),
+    date: (today) => nextWeekday(today, 6, true),
   },
   {
     key: "nextweek",
     labelKey: "mobile.date.nextWeek",
     icon: Calendar,
     tone: "info",
-    date: () => nextWeekday(new Date(), 1, false),
+    date: (today) => nextWeekday(today, 1, false),
   },
   {
     key: "none",
@@ -193,9 +199,13 @@ const QUICK_PICKS: QuickPick[] = [
   },
 ];
 
-function isQuickPickMatch(pick: QuickPick, value: Date | null): boolean {
+function isQuickPickMatch(
+  pick: QuickPick,
+  value: Date | null,
+  today: Date,
+): boolean {
   if (pick.key === "none") return value == null;
-  const target = pick.date();
+  const target = pick.date(today);
   return isSameDay(target, value);
 }
 
@@ -203,6 +213,7 @@ interface ThemedPickerProps {
   theme?: Theme;
   value: Date;
   mode: "date" | "time";
+  time?: string | null;
   iosDisplay: "inline" | "spinner";
   androidDisplay?: "default" | "spinner";
   onChange: (event: unknown, selected?: Date) => void;
@@ -212,15 +223,30 @@ function ThemedDateTimePicker({
   theme,
   value,
   mode,
+  time,
   iosDisplay,
   androidDisplay = "default",
   onChange,
 }: ThemedPickerProps) {
+  // Keep time wheels independent of the device's DST rules for the selected day.
+  const hours = time ? Number(time.slice(0, 2)) : value.getHours();
+  const minutes = time ? Number(time.slice(3)) : value.getMinutes();
+  const clockValue = new Date(Date.UTC(2000, 0, 15, hours, minutes));
+  function handleNativeChange(event: unknown, selected?: Date): void {
+    if (mode !== "time" || !selected) return onChange(event, selected);
+    onChange(
+      event,
+      new Date(2000, 0, 15, selected.getUTCHours(), selected.getUTCMinutes()),
+    );
+  }
   if (Platform.OS === "web") {
     return mode === "date" ? (
       <WebDatePicker value={value} onChange={onChange} />
     ) : (
-      <WebTimePicker value={value} onChange={onChange} />
+      <WebTimePicker
+        value={new Date(2000, 0, 15, hours, minutes)}
+        onChange={onChange}
+      />
     );
   }
 
@@ -234,10 +260,11 @@ function ThemedDateTimePicker({
     return (
       <DateTimePicker
         key={pickerKey}
-        value={value}
+        value={mode === "time" ? clockValue : value}
+        timeZoneName={mode === "time" ? "UTC" : undefined}
         mode={mode}
         display={iosDisplay}
-        onChange={onChange}
+        onChange={handleNativeChange}
         themeVariant={theme?.datePickerVariant}
         accentColor={colors?.primary}
         textColor={colors?.foreground}
@@ -249,10 +276,11 @@ function ThemedDateTimePicker({
   return (
     <DateTimePicker
       key={pickerKey}
-      value={value}
+      value={mode === "time" ? clockValue : value}
+      timeZoneName={mode === "time" ? "UTC" : undefined}
       mode={mode}
       display={androidDisplay}
-      onChange={onChange}
+      onChange={handleNativeChange}
       positiveButton={{ textColor: colors?.primary }}
       negativeButton={{ textColor: colors?.mutedForeground }}
       neutralButton={{ textColor: colors?.mutedForeground }}
@@ -471,14 +499,21 @@ export function DateSheet(props: DateSheetProps) {
 
 function ThemedDateSheet({
   open,
-  value,
-  onCommitDate,
+  value: rawValue,
+  schedule,
+  onCommitSchedule,
   recurrence,
-  onCommitRecurrence,
+  supportsRecurrence = true,
   onClose,
   theme,
 }: DateSheetProps & { theme?: Theme }) {
   const { t, locale } = useI18n();
+  const localSchedule = taskScheduleForDevice({
+    ...schedule,
+    dueDate: rawValue,
+  });
+  const value = taskSchedulePickerDate(localSchedule);
+  const { time: initialTime, timezone } = localSchedule;
 
   const [disclosureState, setDisclosureState] =
     useState<DateSheetDisclosureState>(() => ({ open, openSection: null }));
@@ -489,8 +524,10 @@ function ThemedDateSheet({
     recurrence: TaskRecurrence | null;
     dateDirty: boolean;
     recurrenceDirty: boolean;
+    time: string | null;
   }>(() => ({
     forOpen: open,
+    time: initialTime,
     value: value ?? null,
     recurrence: recurrence ?? null,
     dateDirty: false,
@@ -503,6 +540,7 @@ function ThemedDateSheet({
   if (draftState.forOpen !== open) {
     setDraftState({
       forOpen: open,
+      time: initialTime,
       value: value ?? null,
       recurrence: recurrence ?? null,
       dateDirty: false,
@@ -510,12 +548,16 @@ function ThemedDateSheet({
     });
   }
   const draftValue = draftState.value;
+  const today = endOfDay(new Date());
 
   const draftRef = useRef(draftState);
   draftRef.current = draftState;
 
-  function setDraftDate(next: Date | null) {
-    setDraftState((d) => ({ ...d, value: next, dateDirty: true }));
+  function setDraftDate(
+    next: Date | null,
+    time = taskScheduleTime({ dueDate: next }),
+  ) {
+    setDraftState((d) => ({ ...d, value: next, time, dateDirty: true }));
   }
 
   function setDraftRecurrence(next: TaskRecurrence | null) {
@@ -527,10 +569,17 @@ function ThemedDateSheet({
     const hasOverride = !!override && "value" in override;
     const finalValue = hasOverride ? (override.value ?? null) : d.value;
     if (d.dateDirty || hasOverride) {
-      onCommitDate(finalValue);
-    }
-    if (onCommitRecurrence && d.recurrenceDirty) {
-      onCommitRecurrence(finalValue === null ? null : d.recurrence);
+      const time = hasOverride
+        ? taskScheduleTime({ dueDate: finalValue })
+        : d.time;
+      onCommitSchedule({
+        ...taskScheduleFromPicker(finalValue, timezone, time),
+        recurrence: finalValue ? d.recurrence : null,
+      });
+    } else if (d.recurrenceDirty) {
+      onCommitSchedule(
+        changeTaskRecurrence({ ...schedule, dueDate: rawValue }, d.recurrence),
+      );
     }
     onClose();
   }
@@ -556,8 +605,8 @@ function ThemedDateSheet({
     }
   }, [open, draftValue]);
 
-  const includeTime = draftValue ? !isEndOfDay(draftValue) : false;
-  const showRecurrence = onCommitRecurrence != null;
+  const includeTime = draftValue != null && draftState.time != null;
+  const showRecurrence = supportsRecurrence;
   const recurrenceOptions = useMemo(
     (): { value: RecurrenceRule | "hourly" | null; label: string }[] => [
       { value: null, label: t("mobile.date.none") },
@@ -576,7 +625,7 @@ function ThemedDateSheet({
     : t("mobile.date.none");
 
   function pick(p: QuickPick) {
-    commitAndClose({ value: p.date() });
+    commitAndClose({ value: p.date(today) });
   }
 
   function handleDateChange(event: unknown, selected?: Date) {
@@ -596,7 +645,7 @@ function ThemedDateSheet({
       next = endOfDay(selected);
     }
 
-    setDraftDate(next);
+    setDraftDate(next, draftState.time);
     if (Platform.OS === "android") setOpenSection(null);
   }
 
@@ -611,12 +660,15 @@ function ThemedDateSheet({
     }
     const d = new Date(draftValue);
     d.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-    setDraftDate(d);
+    setDraftDate(
+      d,
+      `${pad2(selected.getHours())}:${pad2(selected.getMinutes())}`,
+    );
     if (Platform.OS === "android") setOpenSection(null);
   }
 
   function addTime() {
-    const base = draftValue ?? new Date();
+    const base = draftValue ?? today;
     const d = new Date(base);
     if (isEndOfDay(d)) d.setHours(9, 0, 0, 0);
     setDraftDate(d);
@@ -629,16 +681,14 @@ function ThemedDateSheet({
     setOpenSection(null);
   }
 
-  const activeQuickKey = useMemo(() => {
-    return (
-      QUICK_PICKS.find((p) => isQuickPickMatch(p, draftValue))?.key ?? null
-    );
-  }, [draftValue]);
+  const activeQuickKey =
+    QUICK_PICKS.find((p) => isQuickPickMatch(p, draftValue, today))?.key ??
+    null;
 
   const datePicker = (
     <ThemedDateTimePicker
       theme={theme}
-      value={draftValue ?? new Date()}
+      value={draftValue ?? today}
       mode="date"
       iosDisplay="inline"
       androidDisplay="default"
@@ -749,11 +799,7 @@ function ThemedDateSheet({
             <DisclosureRow
               icon={Clock}
               label={t("mobile.date.time")}
-              value={
-                includeTime
-                  ? formatTaskDatePickerTime(draftValue, locale)
-                  : t("mobile.date.none")
-              }
+              value={includeTime ? draftState.time! : t("mobile.date.none")}
               valueMuted={!includeTime}
               trailing={
                 includeTime ? (
@@ -789,8 +835,9 @@ function ThemedDateSheet({
               >
                 <ThemedDateTimePicker
                   theme={theme}
-                  value={draftValue ?? new Date()}
+                  value={draftValue ?? today}
                   mode="time"
+                  time={draftState.time}
                   iosDisplay="spinner"
                   androidDisplay="spinner"
                   onChange={handleTimeChange}

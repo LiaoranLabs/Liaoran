@@ -11,6 +11,26 @@ import { queryTenant } from "./postgres-helpers";
 import { fetchSync, fixture, insert, project } from "./sync-test-helpers";
 
 describe("syncRouter", () => {
+  it.each([
+    ["bootstrap", "GET"],
+    ["deltas", "GET"],
+    ["mutate", "POST"],
+  ])(
+    "requires protocol-10 clients to upgrade before %s",
+    async (path, method) => {
+      const response = await fetchSync(
+        crypto.randomUUID(),
+        `${path}?schemaHash=10`,
+        { method },
+      );
+      expect(response.status).toBe(426);
+      expect(await response.json()).toEqual({
+        mode: "upgrade_required",
+        requiredSchemaVersion: SYNC_PROTOCOL_VERSION,
+      });
+    },
+  );
+
   it("commits authenticated mutations in PostgreSQL and returns their receipt", async () => {
     const f = fixture();
     const receipt = await f.accepted([insert("projects", project("p"))]);

@@ -442,7 +442,6 @@ export function TaskAutomationLine({
           <UiIcon as={Clock3} className={nextRun.tone} size={12} />
           <Text
             className={cn("min-w-0 flex-1 text-xs tabular-nums", nextRun.tone)}
-            numberOfLines={1}
           >
             {nextRun.text}
           </Text>

@@ -1,3 +1,7 @@
+import {
+  parseTaskScheduleInput,
+  TaskScheduleInput,
+} from "./task-schedule-input";
 import type { TaskRecurrence } from "@liaoran/shared";
 import {
   toolErr,
@@ -9,10 +13,7 @@ import { tool } from "ai";
 import * as taskService from "../../services/task";
 import { assertCanCreateTask } from "../billing/plan-features";
 import { deriveStableEntityId } from "../stable-entity-id";
-import {
-  DUE_DATE_INPUT_DESCRIPTION,
-  parseDueDateInput,
-} from "./due-date-input";
+import { DUE_DATE_INPUT_DESCRIPTION } from "./due-date-input";
 import { parseRecurrenceInput, RecurrenceInput } from "./recurrence-input";
 import {
   isOutsideRecurringTaskScope,
@@ -48,6 +49,7 @@ const Parameters = Type.Object({
       description: DUE_DATE_INPUT_DESCRIPTION,
     }),
   ),
+  ...TaskScheduleInput,
   recurrence: Type.Optional(RecurrenceInput),
   assigneeId: Type.Optional(
     Type.String({
@@ -75,12 +77,6 @@ export function createTaskCreateTool(deps: ToolDeps) {
         userId: deps.userId,
         db: deps.db,
       });
-      let dueDate: Date | null = null;
-      if (args.dueDate) {
-        const parsed = parseDueDateInput(args.dueDate);
-        if (!parsed.ok) return parsed.error;
-        dueDate = parsed.date;
-      }
       let recurrence: TaskRecurrence | null = null;
       if (args.recurrence) {
         if (deps.recurringTaskScopeId) {
@@ -96,6 +92,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
             .getTask(deps.db, parentTaskId)
             .catch(() => null)) as {
             projectId?: string | null;
+            timezone?: string | null;
             recurrence?: unknown;
           } | null)
         : null;
@@ -106,6 +103,10 @@ export function createTaskCreateTool(deps: ToolDeps) {
         return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
       const projectId = parent?.projectId ?? deps.projectId ?? null;
+      const schedule = parseTaskScheduleInput(args, {
+        timezone: parent?.timezone,
+      });
+      if (!schedule.ok) return toolErr("invalid_schedule", schedule.error);
 
       const task = await taskService.createTask(
         deps.db,
@@ -118,7 +119,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
           title: args.title,
           description: args.description ?? null,
           status: args.status ?? "inbox",
-          dueDate,
+          ...schedule.schedule,
           recurrence,
           assigneeId: args.assigneeId ?? null,
           projectId,

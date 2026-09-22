@@ -1,3 +1,4 @@
+import { useTaskScheduleDraft } from "@liaoran/shared/hooks/use-task-schedule-draft";
 import {
   createLocalTask,
   decodeTaskExport,
@@ -251,7 +252,8 @@ export default function CaptureRoute() {
   const [projectId, setProjectId] = useState<string | null>(seedProjectId);
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
-  const [dueDate, setDueDate] = useState<Date | null>(seedDue);
+  const { schedule, setSchedule, dueDate, setDueDate } =
+    useTaskScheduleDraft(seedDue);
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
@@ -333,8 +335,8 @@ export default function CaptureRoute() {
 
   useEffect(() => {
     if (importedRef.current) return;
-    if (parsed.dueDate) setDueDate(parsed.dueDate);
-  }, [parsedDueMs]);
+    if (parsedDueMs !== null) setDueDate(new Date(parsedDueMs));
+  }, [parsedDueMs, setDueDate]);
   useEffect(() => {
     if (importedRef.current) return;
     setPriority(parsed.priority);
@@ -399,7 +401,11 @@ export default function CaptureRoute() {
       setText(input.title);
       setDescription(input.description ?? "");
       setAssigneeId(input.assigneeId ?? null);
-      setDueDate(input.dueDate ?? null);
+      setSchedule({
+        dueDate: input.dueDate ?? null,
+        time: input.time ?? null,
+        timezone: input.timezone ?? null,
+      });
       setRecurrence(input.recurrence ?? null);
       setPriority(input.priority ?? null);
       setEnergyLevel(input.energyLevel ?? null);
@@ -450,6 +456,8 @@ export default function CaptureRoute() {
           imported.sourceHadSchedule,
           dueDate,
           recurrence,
+          new Date(),
+          schedule,
         )
       : [];
   const savedTitle = imported ? text.trim() : parsed.title.trim();
@@ -467,6 +475,7 @@ export default function CaptureRoute() {
         dueDate,
         recurrence,
         new Date(),
+        schedule,
       );
       if (warnings.length > 0) {
         Alert.alert(
@@ -492,7 +501,7 @@ export default function CaptureRoute() {
 
           status: imported?.status ?? "inbox",
           description: description.trim() ? description.trim() : null,
-          ...(dueDate && { dueDate }),
+          ...schedule,
           ...(priority && { priority }),
           ...(projectId && { projectId }),
           ...(sectionId && { sectionId }),
@@ -658,9 +667,12 @@ export default function CaptureRoute() {
           energyLevel={energyLevel}
           onEnergyChange={setEnergyLevel}
           dueDate={dueDate}
-          onDueDateChange={setDueDate}
+          schedule={schedule}
+          onScheduleChange={(next) => {
+            setSchedule(next);
+            setRecurrence(next.recurrence);
+          }}
           recurrence={recurrence}
-          onRecurrenceChange={setRecurrence}
           contexts={contexts}
           onContextsChange={setContexts}
           labelNames={labelNames}

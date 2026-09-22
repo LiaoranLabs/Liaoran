@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { endOfDay, parseDateOrNull } from "@liaoran/shared/util/date";
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -9,6 +10,8 @@ export function parseDueDateInput(
   raw: string,
 ): { ok: true; date: Date } | { ok: false; error: string } {
   if (DATE_ONLY.test(raw)) {
+    if (!z.iso.date().safeParse(raw).success)
+      return { ok: false, error: `Invalid dueDate "${raw}".` };
     return { ok: true, date: endOfDay(new Date(`${raw}T00:00:00`)) };
   }
   if (!/[zZ]$|[+-]\d{2}:\d{2}$/.test(raw)) {

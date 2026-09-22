@@ -1,10 +1,10 @@
 import {
   addDays,
+  taskCalendarDate,
   formatLocalDate,
   startOfDay,
   type Task,
 } from "@liaoran/shared";
-import { coerceTaskDate } from "./task-dates";
 
 export { addDays, startOfDay };
 
@@ -53,7 +53,7 @@ export function groupTasksByDay(
   }
 
   for (const task of tasks) {
-    const dueDate = coerceTaskDate(task.dueDate);
+    const dueDate = taskCalendarDate(task);
     if (!dueDate) continue;
     const iso = isoForDate(startOfDay(dueDate));
     const bucket = buckets.get(iso);

@@ -1,6 +1,12 @@
+import {
+  formatTaskSchedule,
+  type TaskSchedule,
+  formatRecurrenceLabel,
+  type TaskRecurrence,
+} from "@liaoran/shared";
+import { ScheduleCalendar, type ScheduleChange } from "./schedule-calendar";
 import { Calendar, RotateCw, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
   Popover,
   PopoverContent,
@@ -13,17 +19,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatRecurrenceLabel, type TaskRecurrence } from "@liaoran/shared";
-import { formatDateFieldValue } from "@liaoran/shared/util/date-display";
+
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
 import { NONE } from "./meta-field.helpers";
-
-function toDateValue(value: Date | string | null | undefined): Date | null {
-  if (!value) return null;
-  const d = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
 
 export interface MetaSelectOption {
   value: string;
@@ -131,65 +130,58 @@ export function MetaSelect({
   );
 }
 
+interface DateFieldProps {
+  labelKey: TranslationKey;
+  schedule: TaskSchedule;
+  recurrence?: TaskRecurrence | null;
+  supportsRecurrence: boolean;
+  onChange: (next: ScheduleChange) => void;
+  defaultOpen?: boolean;
+}
+
+type ScheduleDraft = TaskSchedule & { recurrence?: TaskRecurrence | null };
+
 export function DateField({
   labelKey,
-  value,
-  onChange,
+  schedule,
   recurrence,
-  onRecurrenceChange,
-  openSignal,
-}: {
-  labelKey: TranslationKey;
-  value: Date | null;
-  onChange: (date: Date | null) => void;
-  recurrence?: TaskRecurrence | null;
-  onRecurrenceChange?: (next: TaskRecurrence | null) => void;
-
-  openSignal?: number;
-}) {
-  const { t, locale } = useI18n();
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (openSignal) setOpen(true);
-  }, [openSignal]);
-  const dateValue = toDateValue(value);
-
-  const [draftDate, setDraftDate] = useState<Date | null>(dateValue);
-  const [draftRecurrence, setDraftRecurrence] = useState<TaskRecurrence | null>(
-    recurrence ?? null,
-  );
-
-  const draftDateRef = useRef<Date | null>(dateValue);
-  const draftRecurrenceRef = useRef<TaskRecurrence | null>(recurrence ?? null);
+  supportsRecurrence,
+  onChange,
+  defaultOpen = false,
+}: DateFieldProps) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(defaultOpen);
+  const [draft, setDraft] = useState<ScheduleDraft>({
+    ...schedule,
+    recurrence,
+  });
+  const draftRef = useRef<ScheduleDraft>(draft);
+  const dirtyRef = useRef(false);
   const pendingCommitRef = useRef(false);
-  const openRef = useRef(false);
-  const display = dateValue ? formatDateFieldValue(dateValue, locale) : null;
+  const openRef = useRef(defaultOpen);
+  const display = formatTaskSchedule(schedule);
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
 
-  function commitDraft() {
-    const nextDate = draftDateRef.current;
-    const dateChanged =
-      (nextDate?.getTime() ?? null) !== (dateValue?.getTime() ?? null);
-    if (dateChanged) onChange(nextDate);
-    const nextRecurrence =
-      nextDate === null ? null : draftRecurrenceRef.current;
-    if (
-      onRecurrenceChange &&
-      JSON.stringify(nextRecurrence) !== JSON.stringify(recurrence ?? null)
-    ) {
-      onRecurrenceChange(nextRecurrence);
-    }
+  function commitDraft(): void {
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    const next = draftRef.current;
+    onChange({
+      dueDate: next.dueDate ? new Date(next.dueDate) : null,
+      time: next.time ?? null,
+      timezone: next.timezone ?? null,
+      recurrence: next.dueDate ? (next.recurrence ?? null) : null,
+    });
   }
 
-  function handleOpenChange(nextOpen: boolean) {
+  function handleOpenChange(nextOpen: boolean): void {
     openRef.current = nextOpen;
     if (nextOpen) {
-      draftDateRef.current = dateValue;
-      draftRecurrenceRef.current = recurrence ?? null;
-      setDraftDate(dateValue);
-      setDraftRecurrence(recurrence ?? null);
+      draftRef.current = { ...schedule, recurrence };
+      setDraft(draftRef.current);
+      dirtyRef.current = false;
     } else {
       pendingCommitRef.current = true;
     }
@@ -202,23 +194,11 @@ export function DateField({
     commitDraft();
   }, [open]);
 
-  function handleDraftDateChange(next: Date | null) {
-    draftDateRef.current = next;
-    if (next === null) draftRecurrenceRef.current = null;
-
-    if (!openRef.current) {
-      const changed =
-        (next?.getTime() ?? null) !== (dateValue?.getTime() ?? null);
-      if (changed) onChange(next);
-      return;
-    }
-    setDraftDate(next);
-    if (next === null) setDraftRecurrence(null);
-  }
-
-  function handleDraftRecurrenceChange(next: TaskRecurrence | null) {
-    draftRecurrenceRef.current = next;
-    setDraftRecurrence(next);
+  function changeDraft(next: ScheduleChange): void {
+    draftRef.current = next;
+    dirtyRef.current = true;
+    setDraft(next);
+    if (!openRef.current && !pendingCommitRef.current) commitDraft();
   }
 
   return (
@@ -252,13 +232,10 @@ export function DateField({
           )}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
-          <InlineCalendar
-            value={draftDate}
-            onChange={handleDraftDateChange}
-            recurrence={draftRecurrence}
-            onRecurrenceChange={
-              onRecurrenceChange ? handleDraftRecurrenceChange : undefined
-            }
+          <ScheduleCalendar
+            value={draft}
+            onChange={changeDraft}
+            supportsRecurrence={supportsRecurrence}
           />
         </PopoverContent>
       </Popover>

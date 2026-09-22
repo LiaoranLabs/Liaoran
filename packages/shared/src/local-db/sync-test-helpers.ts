@@ -74,6 +74,8 @@ export function taskRow(id: string, projectId: string): TaskSyncRow {
     timeEstimate: null,
     isFocusedToday: null,
     dueDate: null,
+    time: null,
+    timezone: null,
     startDate: null,
     reviewAt: null,
     completedAt: null,

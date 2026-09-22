@@ -32,7 +32,8 @@ export type RecurrenceRule = "daily" | "weekly" | "monthly" | "yearly";
 type InlineCalendarProps = {
   value: Date | null;
 
-  onChange: (next: Date | null) => void;
+  onChange: (next: Date | null, time?: string | null) => void;
+  time?: string | null;
 
   locale?: string;
 
@@ -76,6 +77,18 @@ function withTime(day: Date, hours: number, minutes: number): Date {
   const out = new Date(day);
   out.setHours(hours, minutes, 0, 0);
   return out;
+}
+
+function calendarClock(
+  value: Date | null,
+  time: string | null | undefined,
+  hasTime: boolean,
+): { hours: number; minutes: number } {
+  if (time)
+    return { hours: Number(time.slice(0, 2)), minutes: Number(time.slice(3)) };
+  if (value && hasTime)
+    return { hours: value.getHours(), minutes: value.getMinutes() };
+  return DEFAULT_TIME;
 }
 
 function validTimePart(value: number | null, max: number): value is number {
@@ -265,9 +278,25 @@ function formatHeader(
   return formatLocalDate(new Date(viewYear, viewMonth, 1)).slice(0, 7);
 }
 
+function calendarWeekdays(locale?: string): readonly string[] {
+  if (!locale || locale.toLowerCase().startsWith("en")) {
+    return DEFAULT_WEEKDAYS;
+  }
+  const formatter = new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+  });
+  const sunday = new Date(2026, 7, 2);
+  return Array.from({ length: 7 }, (_, index) => {
+    const d = new Date(sunday);
+    d.setDate(sunday.getDate() + index);
+    return formatter.format(d);
+  });
+}
+
 export function InlineCalendar({
   value,
   onChange,
+  time,
   locale,
   todayLabel,
   clearLabel,
@@ -289,46 +318,35 @@ export function InlineCalendar({
     monthly: t("task.detail.recurrence.monthly"),
     yearly: t("task.detail.recurrence.yearly"),
   };
-  const todayIso = useMemo(() => isoDay(new Date()), []);
-  const initial = value ?? new Date();
+  const today = new Date();
+  const todayIso = isoDay(today);
+  const initial = value ?? today;
   const [view, setView] = useState({
     year: initial.getFullYear(),
     month: initial.getMonth(),
   });
-  const [hasTime, setHasTime] = useState<boolean>(
+  const [legacyHasTime, setHasTime] = useState<boolean>(
     () => value != null && !isEndOfDay(value),
   );
 
+  const hasTime = time === undefined ? legacyHasTime : time !== null;
   const selectedIso = value ? isoDay(value) : null;
-  const hoursValue = value && hasTime ? value.getHours() : DEFAULT_TIME.hours;
-  const minutesValue =
-    value && hasTime ? value.getMinutes() : DEFAULT_TIME.minutes;
+  const { hours: hoursValue, minutes: minutesValue } = calendarClock(
+    value,
+    time,
+    hasTime,
+  );
 
   const cells = useMemo(() => monthGrid(view.year, view.month), [view]);
-  const visibleWeekdays = useMemo(() => {
-    if (!resolvedLocale || resolvedLocale.toLowerCase().startsWith("en")) {
-      return DEFAULT_WEEKDAYS;
-    }
-    const formatter = new Intl.DateTimeFormat(resolvedLocale, {
-      weekday: "short",
-    });
-    const sunday = new Date(2026, 7, 2);
-    return Array.from({ length: 7 }, (_, index) => {
-      const d = new Date(sunday);
-      d.setDate(sunday.getDate() + index);
-      return formatter.format(d);
-    });
-  }, [resolvedLocale]);
+  const visibleWeekdays = useMemo(
+    () => calendarWeekdays(resolvedLocale),
+    [resolvedLocale],
+  );
 
   function emit(day: Date, time: boolean) {
     onChange(
-      time
-        ? withTime(
-            day,
-            value?.getHours() ?? DEFAULT_TIME.hours,
-            value?.getMinutes() ?? DEFAULT_TIME.minutes,
-          )
-        : withEndOfDay(day),
+      time ? withTime(day, hoursValue, minutesValue) : withEndOfDay(day),
+      time ? `${pad(hoursValue)}:${pad(minutesValue)}` : null,
     );
   }
 
@@ -341,16 +359,19 @@ export function InlineCalendar({
   function toggleTime(next: boolean) {
     timeClearedRef.current = !next;
     setHasTime(next);
-    emit(value ?? new Date(), next);
+    emit(value ?? today, next);
   }
 
   function pickTime(hours: number, minutes: number) {
     if (timeClearedRef.current) return;
-    onChange(withTime(value ?? new Date(), hours, minutes));
+    onChange(
+      withTime(value ?? today, hours, minutes),
+      `${pad(hours)}:${pad(minutes)}`,
+    );
   }
 
   function setRecurrence(next: TaskRecurrence | null) {
-    if (!value) onChange(withEndOfDay(new Date()));
+    if (!value) onChange(withEndOfDay(today), null);
     onRecurrenceChange?.(next);
   }
 
@@ -369,7 +390,7 @@ export function InlineCalendar({
     );
   }
   function goToday() {
-    const now = new Date();
+    const now = today;
     setView({ year: now.getFullYear(), month: now.getMonth() });
     emit(now, hasTime);
   }
@@ -556,7 +577,7 @@ export function InlineCalendar({
         </button>
         <button
           type="button"
-          onClick={() => onChange(null)}
+          onClick={() => onChange(null, null)}
           className="text-muted-foreground hover:text-destructive"
         >
           {clearLabel ?? t("task.detail.waitingClear")}

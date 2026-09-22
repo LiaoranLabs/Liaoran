@@ -1,4 +1,5 @@
 import { DAY_MS } from "./constants.ts";
+import { zonedTaskDate, type TaskSchedule } from "./task-schedule.ts";
 
 export const REMINDER_DELIVERY_GRACE_MS = 60 * 60 * 1000;
 import type { Task, TaskStatus } from "./schemas/index";
@@ -26,6 +27,8 @@ export interface TaskReminderRequest {
 
 type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
   assigneeId?: string | null;
+  time?: string | null;
+  timezone?: string | null;
 };
 
 function coerceDate(value: Date | string | null | undefined): Date | null {
@@ -46,6 +49,23 @@ function isDateOnlyValue(date: Date): boolean {
 function dateOnlyDayStart(date: Date): Date {
   const tickToNextMidnightMs = date.getMilliseconds() === 999 ? 1 : 1000;
   return new Date(date.getTime() + tickToNextMidnightMs - DAY_MS);
+}
+
+/** Date-only tasks store day end, but their automation runs at day start. */
+export function getTaskReminderTriggerAt(
+  dueDate: Date,
+  schedule: Pick<TaskSchedule, "time" | "timezone"> = {},
+): Date {
+  if (schedule.timezone) {
+    if (schedule.time != null) return dueDate;
+    return new Date(
+      zonedTaskDate(dueDate, schedule.timezone).toZonedDateTime(
+        schedule.timezone,
+      ).epochMilliseconds,
+    );
+  }
+  // Legacy tasks have no recorded zone; preserve their original trigger.
+  return isDateOnlyValue(dueDate) ? dateOnlyDayStart(dueDate) : dueDate;
 }
 
 function sourceDate(
@@ -86,15 +106,13 @@ export function buildTaskReminderRequests({
 
   const out: TaskReminderRequest[] = [];
   for (const source of sources) {
-    let triggerAt = sourceDate(task, source);
-    if (!triggerAt) continue;
-
-    let dispatchOnly = false;
-    if (isDateOnlyValue(triggerAt)) {
-      if (!task.assigneeId) continue;
-      triggerAt = dateOnlyDayStart(triggerAt);
-      dispatchOnly = true;
-    }
+    const dueDate = sourceDate(task, source);
+    if (!dueDate) continue;
+    const dispatchOnly = task.timezone
+      ? task.time == null
+      : isDateOnlyValue(dueDate);
+    if (dispatchOnly && !task.assigneeId) continue;
+    const triggerAt = getTaskReminderTriggerAt(dueDate, task);
     if (
       futureOnly &&
       triggerAt.getTime() < now.getTime() - REMINDER_DELIVERY_GRACE_MS

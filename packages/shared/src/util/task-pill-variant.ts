@@ -1,3 +1,4 @@
+import { recurringSchedulePatch } from "../task-schedule.ts";
 import type { Task, TaskStatus } from "../schemas/index";
 import { nextDueFromRecurrence } from "../recurrence.ts";
 
@@ -72,9 +73,14 @@ export function buildMarkDonePatch(task: Task): Partial<Task> {
       task.recurrence,
       previousDue,
       new Date(),
+      task,
     );
     if (nextDue) {
-      return { status: "next", dueDate: nextDue, completedAt: null };
+      return {
+        status: "next",
+        ...recurringSchedulePatch(task, nextDue),
+        completedAt: null,
+      };
     }
   }
 

@@ -1,3 +1,9 @@
+import {
+  changeTaskSchedule,
+  hasTaskScheduleChanged,
+  taskScheduleForDevice,
+  taskScheduleFromPicker,
+} from "../task-schedule.ts";
 import type {
   CommentAuthor,
   CommentWithAuthor,
@@ -286,6 +292,8 @@ function taskRowFromView(task: Task): TaskSyncRow {
     timeEstimate: null,
     isFocusedToday: flagValue(task.isFocusedToday),
     dueDate: task.dueDate?.toISOString() ?? null,
+    time: task.time ?? null,
+    timezone: task.timezone ?? null,
     startDate: task.startDate?.toISOString() ?? null,
     reviewAt: task.reviewAt?.toISOString() ?? null,
     completedAt: task.completedAt?.toISOString() ?? null,
@@ -350,6 +358,9 @@ function mergeTaskRow(
   if (effective.completedAt !== undefined) {
     next.completedAt = dateValue(effective.completedAt);
   }
+  if (effective.time !== undefined) next.time = effective.time;
+  if (effective.timezone !== undefined) next.timezone = effective.timezone;
+  if (effective.dueDate === null) next.time = null;
   if (effective.recurrence !== undefined) {
     next.recurrence = jsonValue(effective.recurrence);
   }
@@ -444,6 +455,22 @@ export function buildTaskUpdatePatch(
 ): Partial<Task> {
   let effective: Partial<Task> = { ...patch };
   if (
+    patch.dueDate === undefined &&
+    (patch.time !== undefined || patch.timezone !== undefined)
+  ) {
+    const schedule =
+      patch.timezone === undefined ? taskScheduleForDevice(current) : current;
+    effective = { ...effective, ...changeTaskSchedule(schedule, patch) };
+  }
+  // Legacy date-only callers still supply a device-local picker value.
+  // Recurrence rolls supply all schedule fields and bypass this conversion.
+  if (patch.dueDate !== undefined && patch.timezone === undefined) {
+    effective = {
+      ...effective,
+      ...taskScheduleFromPicker(patch.dueDate, undefined, patch.time),
+    };
+  }
+  if (
     effective.projectId !== undefined &&
     effective.projectId !== current.projectId &&
     effective.sectionId === undefined
@@ -453,6 +480,7 @@ export function buildTaskUpdatePatch(
   if (
     effective.dueDate !== undefined &&
     effective.dueDate !== null &&
+    hasTaskScheduleChanged(current, effective) &&
     effective.status === undefined &&
     current.status !== "someday" &&
     current.status !== "done" &&

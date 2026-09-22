@@ -1,3 +1,4 @@
+import { isValidTimezone } from "../util/timezone.ts";
 import { z } from "zod";
 
 export const ProjectStatus = z.enum([
@@ -117,6 +118,13 @@ export const LabelSchema = z.object({
 });
 export type Label = z.infer<typeof LabelSchema>;
 
+export const TaskTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const TaskTimezoneSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .refine(isValidTimezone, "Invalid time zone");
+
 export const TaskSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -128,6 +136,8 @@ export const TaskSchema = z.object({
   energyLevel: TaskEnergyLevel.nullable().optional(),
   isFocusedToday: z.boolean().nullable().optional(),
   dueDate: z.coerce.date().nullable().optional(),
+  time: TaskTimeSchema.nullable().optional(),
+  timezone: TaskTimezoneSchema.nullable().optional(),
   startDate: z.coerce.date().nullable().optional(),
   reviewAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),

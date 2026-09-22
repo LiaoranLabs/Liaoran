@@ -1,5 +1,7 @@
 import {
   nextRecurrenceOccurrenceAfter,
+  getTaskReminderTriggerAt,
+  recurringSchedulePatch,
   TaskRecurrenceSchema,
 } from "@liaoran/shared";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -48,7 +50,8 @@ export async function skipBuiltinPatrol(input: {
       !task.dueDate ||
       !task.recurrence ||
       ["done", "archived", "blocked", "someday"].includes(task.status) ||
-      new Date(task.dueDate).toISOString() !== triggerAt
+      getTaskReminderTriggerAt(new Date(task.dueDate), task).toISOString() !==
+        triggerAt
     )
       return bypass("ineligible_task");
     const [active] = await store.exec(
@@ -62,11 +65,14 @@ export async function skipBuiltinPatrol(input: {
     );
     if (!completed) return bypass("no_completed_patrol");
     let nextDue: Date | null;
+    let recurrence;
     try {
+      recurrence = TaskRecurrenceSchema.parse(JSON.parse(task.recurrence));
       nextDue = nextRecurrenceOccurrenceAfter(
-        TaskRecurrenceSchema.parse(JSON.parse(task.recurrence)),
+        recurrence,
         new Date(task.dueDate),
         now,
+        task,
       );
     } catch {
       return bypass("invalid_recurrence");
@@ -117,17 +123,23 @@ export async function skipBuiltinPatrol(input: {
     );
     const state = {
       triggerAt,
-      nextPatrolAt: nextDue.toISOString(),
+      nextPatrolAt: getTaskReminderTriggerAt(
+        nextDue,
+        recurringSchedulePatch({ ...task, recurrence }, nextDue),
+      ).toISOString(),
       instructions: task.description,
       tasks,
       comments,
       changes,
     };
-    const stateBytes = new TextEncoder().encode(JSON.stringify(state)).byteLength;
+    const stateBytes = new TextEncoder().encode(
+      JSON.stringify(state),
+    ).byteLength;
     if (stateBytes > 16 * 1024)
       return bypass("state_too_large", { stateBytes, maxBytes: 16 * 1024 });
     return {
       task,
+      recurrence,
       state,
       nextDue,
       generation: changes.generation,
@@ -166,6 +178,10 @@ export async function skipBuiltinPatrol(input: {
       writer
         .update(schema.tasks)
         .set({
+          ...recurringSchedulePatch(
+            { ...snapshot.task, recurrence: snapshot.recurrence },
+            snapshot.nextDue,
+          ),
           dueDate: snapshot.nextDue.toISOString(),
           updatedAt: new Date().toISOString(),
         })

@@ -27,6 +27,8 @@ interface TaskRow {
   priority?: string | null;
   energyLevel?: string | null;
   dueDate?: string | Date | null;
+  time?: string | null;
+  timezone?: string | null;
   projectId?: string | null;
   assigneeId?: string | null;
   blockerReason?: string | null;
@@ -98,6 +100,8 @@ export function createTaskViewTool(deps: ToolDeps) {
           priority: task.priority ?? null,
           energyLevel: task.energyLevel ?? null,
           dueDate: task.dueDate ? new Date(task.dueDate).toISOString() : null,
+          time: task.time ?? null,
+          timezone: task.timezone ?? null,
           projectId: task.projectId ?? null,
           assigneeId: task.assigneeId ?? null,
           blockerReason: task.blockerReason ?? null,

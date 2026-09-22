@@ -564,16 +564,8 @@ function TaskMetaGrid({
   }
 
   const isSomeday = task.status === "someday";
-  const dateFieldValue = task.dueDate ?? null;
 
   const liaoranOwnsDate = isLiaoranOwned(task.assigneeId, metaAgents);
-
-  function patchDateField(date: Date | null) {
-    patch({
-      dueDate: date,
-      ...(isSomeday ? { recurrence: null, reviewAt: null } : {}),
-    });
-  }
 
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-3">
@@ -607,7 +599,8 @@ function TaskMetaGrid({
       />
       <div className="col-span-2">
         <DateField
-          openSignal={openDueSignal}
+          key={openDueSignal}
+          defaultOpen={openDueSignal > 0}
           labelKey={
             liaoranOwnsDate
               ? "task.detail.nextRunAt"
@@ -615,12 +608,15 @@ function TaskMetaGrid({
                 ? "task.detail.reviewLater"
                 : "task.detail.dueDate"
           }
-          value={dateFieldValue}
-          onChange={patchDateField}
-          recurrence={isSomeday ? null : (task.recurrence ?? null)}
-          onRecurrenceChange={
-            isSomeday ? undefined : (next) => patch({ recurrence: next })
+          schedule={task}
+          onChange={(next) =>
+            patch({
+              ...next,
+              ...(isSomeday ? { recurrence: null, reviewAt: null } : {}),
+            })
           }
+          recurrence={isSomeday ? null : (task.recurrence ?? null)}
+          supportsRecurrence={!isSomeday}
         />
         <TaskAutomationLine task={task} liaoranOwned={liaoranOwnsDate} />
       </div>
@@ -1409,7 +1405,7 @@ function TaskAutomationLine({
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <Clock3 className={cn("size-3 shrink-0", nextRun.tone)} />
           <span
-            className={cn("truncate tabular-nums", nextRun.tone)}
+            className={cn("tabular-nums", nextRun.tone)}
             title={nextRun.text}
           >
             {nextRun.text}

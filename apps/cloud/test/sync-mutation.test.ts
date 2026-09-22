@@ -23,6 +23,38 @@ import {
 } from "./sync-test-helpers";
 
 describe("sync mutations with tenant atomic adapters", () => {
+  it("syncs an explicit task schedule atomically and retains it on unrelated edits", async () => {
+    const f = fixture();
+    await f.accepted([
+      insert(
+        "tasks",
+        task("schedule", {
+          dueDate: "2026-09-24T01:00:00.000Z",
+          time: "09:00",
+          timezone: "Asia/Shanghai",
+        }),
+      ),
+    ]);
+    await f.accepted([update("tasks", "schedule", { title: "Renamed" })]);
+    expect((await f.deltas()).actions.at(-1)?.data).toMatchObject({
+      dueDate: "2026-09-24T01:00:00.000Z",
+      time: "09:00",
+      timezone: "Asia/Shanghai",
+    });
+    await f.accepted([
+      update("tasks", "schedule", {
+        dueDate: "2026-09-24T15:59:59.999Z",
+        time: null,
+        timezone: "Asia/Shanghai",
+      }),
+    ]);
+    expect((await f.deltas()).actions.at(-1)?.data).toMatchObject({
+      dueDate: "2026-09-24T15:59:59.999Z",
+      time: null,
+      timezone: "Asia/Shanghai",
+    });
+  });
+
   it("preserves the 10,000-operation atomic limit independently of the HTTP byte limit", () => {
     const transactions = Array.from({ length: 10_000 }, (_, index) => ({
       clientId: "client",

@@ -28,6 +28,9 @@ export const taskOrderScope = {
   calendarDay(iso: string): string {
     return `calendar:day:${iso}`;
   },
+  calendarOverdue(): string {
+    return "calendar:overdue";
+  },
   filterState(): string {
     return "filters";
   },
@@ -169,6 +172,7 @@ export function keyedTasksByManualOrder<T extends ManualOrderFields>(
   scope: string,
 ): Array<KeyedTask<T>> {
   const byDate = sortTasksByDueOrCreatedDesc(tasks);
+  if (scope === taskOrderScope.calendarOverdue()) byDate.reverse();
   const keyed: Array<KeyedTask<T>> = byDate.map((task, idx) => ({
     task,
     key: taskOrderValue(task, scope) ?? (idx + 1) * POSITION_GAP,

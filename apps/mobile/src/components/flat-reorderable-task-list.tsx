@@ -1,8 +1,10 @@
 import {
+  moveTaskToDate,
   reorderTaskOrderWrite,
   updateLocalTask,
   type Task,
 } from "@liaoran/shared";
+
 import {
   useCallback,
   useEffect,
@@ -48,7 +50,7 @@ export interface FlatReorderContext {
 }
 
 export interface FlatReorderWrite {
-  update: Partial<Pick<Task, "dueDate" | "orderNums">>;
+  update: Partial<Pick<Task, "dueDate" | "time" | "timezone" | "orderNums">>;
 
   scope?: string;
 }
@@ -68,7 +70,7 @@ export function sectionReorderWrite(
   if (!write && !rescheduled) return null;
   return {
     update: {
-      ...(rescheduled ? { dueDate: dueDateFor() } : {}),
+      ...(rescheduled ? moveTaskToDate(movedTask, dueDateFor()) : {}),
       ...(write?.patch ?? {}),
     },
     scope,
@@ -76,6 +78,13 @@ export function sectionReorderWrite(
 }
 
 function isWriteSettled(task: Task, write: FlatReorderWrite): boolean {
+  if (write.update.time !== undefined && task.time !== write.update.time)
+    return false;
+  if (
+    write.update.timezone !== undefined &&
+    task.timezone !== write.update.timezone
+  )
+    return false;
   if (write.update.dueDate != null) {
     const target = coerceTaskDate(write.update.dueDate);
     const due = coerceTaskDate(task.dueDate);

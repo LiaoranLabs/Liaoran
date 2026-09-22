@@ -1,4 +1,8 @@
 import {
+  taskCalendarDate,
+  recurringSchedulePatch,
+  calendarOverdueDropPatch,
+  sortTasksByManualOrder,
   DAY_MS,
   POSITION_GAP,
   daysBetween,
@@ -7,10 +11,10 @@ import {
   getPositionBetween,
   isOverdueEligibleTask,
   isTerminalStatus,
-  overdueDropDueDate,
   startOfDay,
   type Task,
 } from "@liaoran/shared";
+
 import { CollisionPriority } from "@dnd-kit/abstract";
 import {
   DragDropProvider,
@@ -47,6 +51,11 @@ import { useI18n } from "@/lib/i18n";
 import { taskOrderPatch, taskOrderValue } from "@/lib/task-order";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { cn } from "@/lib/utils";
+import {
+  calendarDropTargetIso,
+  calendarReschedulePatch,
+  type CalendarDropTarget,
+} from "@/lib/calendar-drag";
 import type { TranslationKey } from "@/locales/schema";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 
@@ -237,8 +246,8 @@ function buildCrossDayReschedulePatch({
   sourceGroup?: string;
   targetIso: string;
   task: Task;
-}): { dueDate: Date } & Pick<Task, "orderNums"> {
-  const dueDate = dueDateFromIso(targetIso);
+}): Partial<Task> & { dueDate: Date } {
+  const schedule = calendarReschedulePatch(task, targetIso);
   const sourceGroupId =
     sourceGroup ?? (currentIso ? dayGroupId(currentIso) : SOMEDAY_GROUP);
   const targetGroupId = dayGroupId(targetIso);
@@ -253,13 +262,13 @@ function buildCrossDayReschedulePatch({
     orderScope,
   );
   return {
-    dueDate,
+    ...schedule,
     ...taskOrderPatch(task, orderScope, orderNum),
   };
 }
 
 function pushTaskIntoDay(byIso: Map<string, Task[]>, date: Date, task: Task) {
-  const iso = isoForDate(date);
+  const iso = isoForDate(taskCalendarDate({ ...task, dueDate: date })!);
   const bucket = byIso.get(iso);
   if (bucket) bucket.push(task);
   else byIso.set(iso, [task]);
@@ -293,7 +302,9 @@ function buildAgenda(
         someday.push(task);
         continue;
       }
-      const dueDay = startOfDay(due).getTime();
+      const dueDay = startOfDay(
+        taskCalendarDate({ ...task, dueDate: due })!,
+      ).getTime();
       const instance: Task = { ...task, dueDate: due };
       if (dueDay < todayMs) {
         if (isOverdueEligibleTask(instance)) overdue.push(instance);
@@ -303,7 +314,7 @@ function buildAgenda(
         someday.push(task);
         continue;
       }
-      const iso = isoForDate(due);
+      const iso = isoForDate(taskCalendarDate({ ...task, dueDate: due })!);
       const bucket = byIso.get(iso);
       if (bucket) bucket.push(instance);
       else byIso.set(iso, [instance]);
@@ -324,11 +335,17 @@ function buildAgenda(
               90,
               Math.ceil((horizonMs - startOfDay(due).getTime()) / DAY_MS) + 2,
             ),
+            task,
           )
         : [due];
 
     for (const occurrence of occurrences) {
-      const dueDay = startOfDay(occurrence).getTime();
+      const instance: Task = {
+        ...task,
+        ...recurringSchedulePatch(task, occurrence),
+      };
+      const calendarDate = taskCalendarDate(instance)!;
+      const dueDay = startOfDay(calendarDate).getTime();
       const isMaster = occurrence.getTime() === due.getTime();
       if (dueDay < todayMs) {
         if (isMaster) {
@@ -338,15 +355,12 @@ function buildAgenda(
         continue;
       }
       if (dueDay > horizonMs) continue;
-      const iso = isoForDate(occurrence);
-      const instance: Task = isMaster ? task : { ...task, dueDate: occurrence };
+      const iso = isoForDate(calendarDate);
       const bucket = byIso.get(iso);
       if (bucket) bucket.push(instance);
       else byIso.set(iso, [instance]);
     }
   }
-
-  overdue.sort((a, b) => +new Date(a.dueDate ?? 0) - +new Date(b.dueDate ?? 0));
 
   const days: DayBucket[] = [];
   const pastIsos = Array.from(byIso.keys())
@@ -381,7 +395,11 @@ function buildAgenda(
     (a, b) => +new Date(b.createdAt ?? 0) - +new Date(a.createdAt ?? 0),
   );
 
-  return { overdue, days, someday };
+  return {
+    overdue: sortTasksByManualOrder(overdue, taskOrderScope.calendarOverdue()),
+    days,
+    someday,
+  };
 }
 
 function formatDayHeader(
@@ -824,21 +842,8 @@ export default function CalendarPage() {
 
   const resolveTargetIso = useCallback(
     (target: DragOverEvent["operation"]["target"]): string | null => {
-      const targetData = target?.data as
-        | { type?: string; iso?: string; task?: Task; group?: string }
-        | undefined;
-      if (!targetData) return null;
-      if (targetData.type === "day" && targetData.iso) return targetData.iso;
-
-      if (targetData.group === OVERDUE_GROUP) return "overdue";
-      if (targetData.type === "task" && targetData.task?.dueDate) {
-        const d = asDate(targetData.task.dueDate);
-        if (d) return isoForDate(d);
-      }
-      if (targetData.group?.startsWith("calendar:day:")) {
-        return targetData.group.slice("calendar:day:".length);
-      }
-      return null;
+      const targetData = target?.data as CalendarDropTarget | undefined;
+      return calendarDropTargetIso(targetData);
     },
     [],
   );
@@ -861,7 +866,7 @@ export default function CalendarPage() {
         return;
       }
       const sourceIso = source.dueDate
-        ? isoForDate(asDate(source.dueDate)!)
+        ? isoForDate(taskCalendarDate(source)!)
         : null;
 
       if (sourceIso !== iso) {
@@ -904,18 +909,25 @@ export default function CalendarPage() {
       if (targetIso === "overdue") {
         setDayPreview(null);
         const moved = move(dragGroups, event) as Record<string, Task[]>;
-        const dueDate = overdueDropDueDate(moved[OVERDUE_GROUP] ?? [], task.id);
-        setTaskOverride(task.id, { dueDate });
+        const patch = calendarOverdueDropPatch(
+          task,
+          moved[OVERDUE_GROUP] ?? [],
+        );
+        if (!patch) return;
+        setTaskOverride(task.id, patch);
         updateTask.mutate(
-          { taskId: task.id, dueDate },
+          { taskId: task.id, ...patch },
           {
             onSuccess: () => {
               clearTaskOverride(task.id);
-              toast.success(
-                interp(t("calendar.reschedule.toast"), {
-                  date: formatLocalDate(dueDate),
-                }),
-              );
+              if (patch.dueDate)
+                toast.success(
+                  interp(t("calendar.reschedule.toast"), {
+                    date: formatLocalDate(
+                      taskCalendarDate({ ...task, ...patch })!,
+                    ),
+                  }),
+                );
             },
             onError: () => {
               clearTaskOverride(task.id);
@@ -926,7 +938,7 @@ export default function CalendarPage() {
         return;
       }
       const currentIso = task.dueDate
-        ? isoForDate(asDate(task.dueDate)!)
+        ? isoForDate(taskCalendarDate(task)!)
         : null;
 
       if (currentIso === targetIso) {

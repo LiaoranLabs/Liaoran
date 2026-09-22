@@ -1,3 +1,7 @@
+import {
+  parseTaskScheduleInput,
+  TaskScheduleInput,
+} from "./task-schedule-input";
 import { Type } from "@sinclair/typebox";
 import type { Label } from "@liaoran/shared";
 import {
@@ -8,10 +12,7 @@ import {
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
-import {
-  DUE_DATE_INPUT_DESCRIPTION,
-  parseDueDateInput,
-} from "./due-date-input";
+import { DUE_DATE_INPUT_DESCRIPTION } from "./due-date-input";
 import { RecurrenceInput, parseRecurrenceInput } from "./recurrence-input";
 import {
   isOutsideRecurringTaskScope,
@@ -82,6 +83,7 @@ const Parameters = Type.Object({
       description: `${DUE_DATE_INPUT_DESCRIPTION} Null clears it. For status='someday', this is the parked/revisit date; otherwise it is the active due date.`,
     }),
   ),
+  ...TaskScheduleInput,
   recurrence: Type.Optional(
     Type.Union([RecurrenceInput, Type.Null()], {
       description:
@@ -191,6 +193,9 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         | (Record<string, unknown> & {
             projectId?: string | null;
             blockerReason?: string | null;
+            dueDate?: string | null;
+            time?: string | null;
+            timezone?: string | null;
           })
         | null;
       if (!existing) {
@@ -207,14 +212,14 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         patch.blockerReason = args.blockerReason;
       if (args.priority !== undefined) patch.priority = args.priority;
       if (args.contexts !== undefined) patch.contexts = args.contexts;
-      if (args.dueDate !== undefined) {
-        if (args.dueDate) {
-          const parsed = parseDueDateInput(args.dueDate);
-          if (!parsed.ok) return toolErr("invalid_due_date", parsed.error);
-          patch.dueDate = parsed.date;
-        } else {
-          patch.dueDate = null;
-        }
+      if (
+        args.dueDate !== undefined ||
+        args.time !== undefined ||
+        args.timezone !== undefined
+      ) {
+        const schedule = parseTaskScheduleInput(args, existing);
+        if (!schedule.ok) return toolErr("invalid_due_date", schedule.error);
+        Object.assign(patch, schedule.schedule);
       }
       if (args.recurrence !== undefined) {
         if (args.recurrence) {

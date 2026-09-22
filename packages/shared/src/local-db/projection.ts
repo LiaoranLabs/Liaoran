@@ -155,6 +155,8 @@ export function rowToTask(row: TaskSyncRow, labels: Label[] = []): Task {
     energyLevel: row.energyLevel ?? null,
     isFocusedToday: toBool(row.isFocusedToday),
     dueDate: row.dueDate ?? null,
+    time: row.time ?? null,
+    timezone: row.timezone ?? null,
     startDate: row.startDate ?? null,
     reviewAt: row.reviewAt ?? null,
     completedAt: row.completedAt ?? null,

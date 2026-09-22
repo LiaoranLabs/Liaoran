@@ -153,7 +153,7 @@ export function TaskItem({
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
   const displayDate = task.dueDate ?? null;
-  const dueLabel = formatDueDate(displayDate, { locale });
+  const dueLabel = formatDueDate(displayDate, { locale, schedule: task });
 
   const dueTone =
     isDone || isArchived ? "text-muted-foreground" : dueDateTone(displayDate);

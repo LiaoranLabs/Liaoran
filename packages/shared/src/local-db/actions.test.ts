@@ -1,3 +1,9 @@
+import {
+  changeTaskRecurrence,
+  taskDueDate,
+  taskScheduleFromPicker,
+} from "../task-schedule.ts";
+import { deviceTimezone } from "../util/timezone.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
@@ -51,6 +57,44 @@ async function pendingChanges(
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
+
+test("recurrence-only edits preserve paused status and its reason", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  for (const status of ["blocked", "waiting"] as const) {
+    for (const timezone of ["Pacific/Auckland", null]) {
+      const task = await createLocalTask(client, {
+        title: "Paused scheduled task",
+        status,
+        dueDate: new Date("2026-09-24T21:15:00Z"),
+        time: timezone ? "09:15" : null,
+        timezone,
+      });
+      await updateLocalTask(client, task.id, {
+        blockerReason: "Paused by user",
+      });
+      await updateLocalTask(
+        client,
+        task.id,
+        changeTaskRecurrence(task, { rule: "weekly", strategy: "fluid" }),
+      );
+      const stored = db.getEntityRow("tasks", [task.id])!;
+      assert.equal(stored.status, status);
+      assert.equal(stored.blockerReason, "Paused by user");
+      assert.equal(stored.dueDate, task.dueDate!.toISOString());
+      assert.equal(stored.timezone, timezone);
+      await updateLocalTask(
+        client,
+        task.id,
+        taskScheduleFromPicker(new Date(2026, 8, 26, 9)),
+      );
+      assert.equal(db.getEntityRow("tasks", [task.id])!.status, "next");
+    }
+  }
+  await adapter.close();
+});
 
 function createQueuedClient(db: LocalDb) {
   const canonicalBatches: CanonicalEntityChange[][] = [];
@@ -672,4 +716,86 @@ test("one task update uses the exact cache row without scanning entity tables", 
     assert.equal(change.row.createdAt, createdAt);
   }
   await db.close();
+});
+
+test("schedule fields survive queued sync writes and legacy tasks adopt a zone only on schedule edits", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const dueDate = new Date("2026-09-23T01:00:00Z");
+  const legacy = await createLocalTask(client, {
+    title: "Legacy",
+    dueDate,
+    time: null,
+    timezone: null,
+  });
+  await updateLocalTask(client, legacy.id, { title: "Renamed" });
+  let stored = db.getEntityRow("tasks", [legacy.id])!;
+  assert.equal(stored.timezone, null);
+  assert.equal(stored.dueDate, dueDate.toISOString());
+
+  const edited = taskScheduleFromPicker(
+    new Date(2026, 8, 24, 9, 0),
+    "Asia/Shanghai",
+    "09:00",
+  );
+  await updateLocalTask(client, legacy.id, edited);
+  stored = db.getEntityRow("tasks", [legacy.id])!;
+  assert.equal(stored.time, "09:00");
+  assert.equal(stored.timezone, "Asia/Shanghai");
+  assert.equal(
+    stored.dueDate,
+    taskDueDate("2026-09-24", "09:00", "Asia/Shanghai").toISOString(),
+  );
+  const pending = await pendingChanges(db, adapter);
+  assert.ok(
+    pending.some(({ payloadJson }) =>
+      payloadJson.includes('"timezone":"Asia/Shanghai"'),
+    ),
+  );
+  await updateLocalTask(client, legacy.id, { dueDate: null });
+  assert.equal(db.getEntityRow("tasks", [legacy.id])!.time, null);
+  await adapter.close();
+});
+
+test("schedule updates without a timezone automatically use the device timezone", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const dueDate = new Date("2026-09-23T21:15:00Z");
+  const task = await createLocalTask(client, {
+    title: "Scheduled elsewhere",
+    dueDate,
+    time: "09:15",
+    timezone: "Pacific/Auckland",
+  });
+  await updateLocalTask(client, task.id, { title: "Renamed" });
+  assert.equal(
+    db.getEntityRow("tasks", [task.id])!.timezone,
+    "Pacific/Auckland",
+  );
+  assert.equal(
+    db.getEntityRow("tasks", [task.id])!.dueDate,
+    dueDate.toISOString(),
+  );
+
+  await updateLocalTask(client, task.id, { time: "10:30" });
+  const expected = new Date(dueDate);
+  expected.setHours(10, 30, 0, 0);
+  const stored = db.getEntityRow("tasks", [task.id])!;
+  assert.equal(stored.timezone, deviceTimezone());
+  assert.equal(stored.time, "10:30");
+  assert.equal(stored.dueDate, expected.toISOString());
+
+  const midnight = new Date(2026, 8, 25);
+  await updateLocalTask(client, task.id, { dueDate: midnight, time: "00:00" });
+  assert.equal(db.getEntityRow("tasks", [task.id])!.timezone, deviceTimezone());
+  assert.equal(db.getEntityRow("tasks", [task.id])!.time, "00:00");
+  assert.equal(
+    db.getEntityRow("tasks", [task.id])!.dueDate,
+    midnight.toISOString(),
+  );
+  await adapter.close();
 });

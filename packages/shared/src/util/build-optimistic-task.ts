@@ -1,3 +1,5 @@
+import { taskScheduleTime } from "../task-schedule.ts";
+import { deviceTimezone } from "./timezone.ts";
 import type {
   Task,
   TaskRecurrence,
@@ -14,6 +16,8 @@ export function buildOptimisticTask(
     priority?: Task["priority"];
     energyLevel?: Task["energyLevel"];
     dueDate?: Date | null;
+    time?: string | null;
+    timezone?: string | null;
     startDate?: Date | null;
     contexts?: string[] | null;
     projectId?: string | null;
@@ -35,6 +39,12 @@ export function buildOptimisticTask(
     energyLevel: overrides.energyLevel ?? null,
     isFocusedToday: false,
     dueDate: overrides.dueDate ?? null,
+    time:
+      overrides.time === undefined
+        ? taskScheduleTime({ dueDate: overrides.dueDate })
+        : overrides.time,
+    timezone:
+      overrides.timezone === undefined ? deviceTimezone() : overrides.timezone,
     startDate: overrides.startDate ?? null,
     reviewAt: null,
     completedAt: null,

@@ -1,8 +1,13 @@
 import {
+  getTaskReminderTriggerAt,
+  changeTaskSchedule,
   nextDueFromRecurrence,
+  recurringSchedulePatch,
   supersededOrderScopeKeys,
   TaskRecurrenceSchema,
   TaskTriggerSchema,
+  TaskTimeSchema,
+  TaskTimezoneSchema,
   type TaskRecurrence,
   type TaskTrigger,
 } from "@liaoran/shared";
@@ -22,6 +27,8 @@ export interface CreateTaskParams {
   priority?: string | null;
   energyLevel?: string | null;
   dueDate?: Date | null;
+  time?: string | null;
+  timezone?: string | null;
   startDate?: Date | null;
   reviewAt?: Date | null;
   contexts?: string[];
@@ -226,6 +233,12 @@ export async function createTask(
             priority: params.priority ?? null,
             energyLevel: params.energyLevel ?? null,
             dueDate: toIsoOrNull(params.dueDate),
+            time:
+              params.time == null ? null : TaskTimeSchema.parse(params.time),
+            timezone:
+              params.timezone == null
+                ? null
+                : TaskTimezoneSchema.parse(params.timezone),
             startDate: toIsoOrNull(params.startDate),
             reviewAt: null,
             recurrence: toJsonString(recurrence),
@@ -349,6 +362,8 @@ export interface UpdateTaskParams {
   energyLevel?: string | null;
   isFocusedToday?: boolean | null;
   dueDate?: Date | null;
+  time?: string | null;
+  timezone?: string | null;
   startDate?: Date | null;
   reviewAt?: Date | null;
   completedAt?: Date | null;
@@ -379,6 +394,16 @@ export async function updateTask(
   options: UpdateTaskOptions = {},
 ) {
   const actor = options.actor ?? "human";
+  if (
+    params.dueDate === undefined &&
+    (params.time !== undefined || params.timezone !== undefined)
+  ) {
+    if (params.time != null) TaskTimeSchema.parse(params.time);
+    if (params.timezone != null) TaskTimezoneSchema.parse(params.timezone);
+    const current = await getTask(db, id);
+    if (!current) return null;
+    params = { ...params, ...changeTaskSchedule(current, params, "UTC") };
+  }
 
   if (params.contexts !== undefined) {
     const [existing] = await db
@@ -406,7 +431,18 @@ export async function updateTask(
     updates.startDate = toIsoOrNull(params.startDate);
   if (params.recurrence !== undefined)
     updates.recurrence = toJsonString(params.recurrence);
-  if (params.dueDate === null) updates.recurrence = null;
+  if (params.time !== undefined)
+    updates.time =
+      params.time === null ? null : TaskTimeSchema.parse(params.time);
+  if (params.timezone !== undefined)
+    updates.timezone =
+      params.timezone === null
+        ? null
+        : TaskTimezoneSchema.parse(params.timezone);
+  if (params.dueDate === null) {
+    updates.recurrence = null;
+    updates.time = null;
+  }
   if (params.attachments !== undefined)
     updates.attachments = toJsonString(params.attachments);
   if (params.checklist !== undefined)
@@ -452,6 +488,8 @@ export async function updateTask(
       .select({
         recurrence: schema.tasks.recurrence,
         dueDate: schema.tasks.dueDate,
+        time: schema.tasks.time,
+        timezone: schema.tasks.timezone,
       })
       .from(schema.tasks)
       .where(eq(schema.tasks.id, id))
@@ -465,7 +503,7 @@ export async function updateTask(
         if (
           actor === "agent" &&
           previousDue &&
-          previousDue.getTime() > Date.now()
+          getTaskReminderTriggerAt(previousDue, current).getTime() > Date.now()
         ) {
           updates.status = "next";
           updates.completedAt = null;
@@ -475,9 +513,17 @@ export async function updateTask(
             parsed,
             previousDue,
             new Date(),
+            current,
           );
           if (nextDue) {
             updates.status = "next";
+            Object.assign(
+              updates,
+              recurringSchedulePatch(
+                { ...current, recurrence: parsed },
+                nextDue,
+              ),
+            );
             updates.dueDate = nextDue.toISOString();
             updates.completedAt = null;
             updates.archivedAt = null;

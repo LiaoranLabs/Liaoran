@@ -162,6 +162,8 @@ export interface CreateTaskBody {
   priority?: "low" | "medium" | "high" | "urgent" | null;
   energyLevel?: "low" | "medium" | "high" | null;
   dueDate?: Date | string | null;
+  time?: string | null;
+  timezone?: string | null;
   startDate?: Date | string | null;
   projectId?: string | null;
   sectionId?: string | null;
@@ -183,6 +185,8 @@ export const useCreateTask = () =>
         priority: body.priority,
         energyLevel: body.energyLevel,
         dueDate: body.dueDate ? new Date(body.dueDate) : null,
+        time: body.time,
+        timezone: body.timezone,
         startDate: body.startDate ? new Date(body.startDate) : null,
         contexts: body.contexts,
         labelNames: body.labelNames,

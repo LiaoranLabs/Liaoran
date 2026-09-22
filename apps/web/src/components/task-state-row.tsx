@@ -1,8 +1,13 @@
 import {
+  hasTaskScheduleChanged,
+  taskScheduleForDevice,
+  taskScheduleFromPicker,
+  taskSchedulePickerDate,
   encodeTaskExport,
   type Task,
-  type TaskRecurrence,
 } from "@liaoran/shared";
+import { ScheduleCalendar } from "./task/schedule-calendar";
+
 import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
@@ -108,12 +113,6 @@ const PILL_ICON: Record<TaskPillVariant, typeof Circle> = {
   archived: Archive,
 };
 
-function toDateValue(value: Task["dueDate"]): Date | null {
-  if (!value) return null;
-  const d = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
 const CHIP_BUTTON_CLASS =
   "inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40";
 
@@ -145,12 +144,12 @@ export function TaskStateRow({
 
   let suffix = "";
   if (variant === "scheduled" && task.dueDate) {
-    suffix = ` · ${formatDueDate(task.dueDate, { locale })}`;
+    suffix = ` · ${formatDueDate(task.dueDate, { locale, schedule: task })}`;
   } else if (variant === "waiting" && task.blockerReason?.trim()) {
     const reason = task.blockerReason.trim();
     suffix = `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
   } else if (variant === "someday" && task.dueDate) {
-    suffix = ` · ${formatDueDate(task.dueDate, { locale })}`;
+    suffix = ` · ${formatDueDate(task.dueDate, { locale, schedule: task })}`;
   }
 
   function handleDoneToggle() {
@@ -217,87 +216,58 @@ export function TaskStateRow({
     setWaitingOpen(false);
   }
 
-  const [scheduleDate, setScheduleDate] = useState<Date | null>(() =>
-    toDateValue(task.dueDate),
-  );
-  const [scheduleRecurrence, setScheduleRecurrence] =
-    useState<TaskRecurrence | null>(task.recurrence ?? null);
+  const [scheduleDraft, setScheduleDraft] = useState<Partial<Task>>(task);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-
+  const scheduleDraftRef = useRef<Partial<Task>>(task);
   const scheduleDirtyRef = useRef(false);
-
-  const scheduleDateRef = useRef<Date | null>(toDateValue(task.dueDate));
-  const scheduleRecurrenceRef = useRef<TaskRecurrence | null>(
-    task.recurrence ?? null,
-  );
-  const pendingScheduleCommitRef = useRef(false);
   const scheduleOpenRef = useRef(false);
 
-  useEffect(() => {
-    if (!scheduleOpen) {
-      if (pendingScheduleCommitRef.current) {
-        pendingScheduleCommitRef.current = false;
-        commitSchedule(scheduleDateRef.current, scheduleRecurrenceRef.current);
-      }
-      setScheduleDate(toDateValue(task.dueDate));
-      setScheduleRecurrence(task.recurrence ?? null);
-      scheduleDateRef.current = toDateValue(task.dueDate);
-      scheduleRecurrenceRef.current = task.recurrence ?? null;
-      scheduleDirtyRef.current = false;
-    }
-  }, [task.dueDate, task.recurrence, scheduleOpen]);
-
-  function commitSchedule(
-    date: Date | null,
-    recurrence: TaskRecurrence | null,
-  ) {
+  function commitSchedule(): void {
     if (!scheduleDirtyRef.current) return;
     scheduleDirtyRef.current = false;
-    const patchBody: Partial<Task> = {
-      dueDate: date,
-      recurrence: date === null ? null : recurrence,
-    };
-    if (date !== null && task.status !== "done" && task.status !== "archived") {
-      patchBody.status = "next";
-      patchBody.reviewAt = null;
-    }
-    patch(patchBody);
+    const next = scheduleDraftRef.current;
+    patch({
+      dueDate: next.dueDate,
+      time: next.time,
+      timezone: next.timezone,
+      recurrence: next.dueDate ? next.recurrence : null,
+      ...(next.dueDate &&
+      hasTaskScheduleChanged(task, next) &&
+      task.status !== "done" &&
+      task.status !== "archived"
+        ? { status: "next", reviewAt: null }
+        : {}),
+    });
   }
 
-  function handleScheduleOpenChange(nextOpen: boolean) {
+  function handleScheduleOpenChange(nextOpen: boolean): void {
     scheduleOpenRef.current = nextOpen;
-    if (!nextOpen) pendingScheduleCommitRef.current = true;
+    if (nextOpen) {
+      setScheduleDraft(task);
+      scheduleDraftRef.current = task;
+    } else {
+      commitSchedule();
+    }
     setScheduleOpen(nextOpen);
   }
 
-  const [somedayDate, setSomedayDate] = useState<Date | null>(() =>
-    toDateValue(task.dueDate),
-  );
+  const [somedayDate, setSomedayDate] = useState<Date | null>(null);
   const [somedayOpen, setSomedayOpen] = useState(false);
 
   const somedayDirtyRef = useRef(false);
-  const somedayDateRef = useRef<Date | null>(toDateValue(task.dueDate));
-  const pendingSomedayCommitRef = useRef(false);
+  const somedayDateRef = useRef<Date | null>(null);
   const somedayOpenRef = useRef(false);
-
-  useEffect(() => {
-    if (!somedayOpen) {
-      if (pendingSomedayCommitRef.current) {
-        pendingSomedayCommitRef.current = false;
-        commitSomeday(somedayDateRef.current);
-      }
-      setSomedayDate(toDateValue(task.dueDate));
-      somedayDateRef.current = toDateValue(task.dueDate);
-      somedayDirtyRef.current = false;
-    }
-  }, [task.dueDate, somedayOpen]);
 
   function commitSomeday(date: Date | null) {
     if (!somedayDirtyRef.current) return;
     somedayDirtyRef.current = false;
     patch({
       status: "someday",
-      dueDate: date,
+      ...taskScheduleFromPicker(
+        date,
+        undefined,
+        taskScheduleForDevice(task).time,
+      ),
       recurrence: null,
       reviewAt: null,
       blockerReason: null,
@@ -307,7 +277,14 @@ export function TaskStateRow({
 
   function handleSomedayOpenChange(nextOpen: boolean) {
     somedayOpenRef.current = nextOpen;
-    if (!nextOpen) pendingSomedayCommitRef.current = true;
+    if (nextOpen) {
+      somedayDateRef.current = taskSchedulePickerDate(
+        taskScheduleForDevice(task),
+      );
+      setSomedayDate(somedayDateRef.current);
+    } else {
+      commitSomeday(somedayDateRef.current);
+    }
     setSomedayOpen(nextOpen);
   }
 
@@ -446,32 +423,14 @@ export function TaskStateRow({
           <label className="mb-2 block text-xs text-muted-foreground">
             {t("task.detail.dueDate")}
           </label>
-          <InlineCalendar
-            value={scheduleDate}
+          <ScheduleCalendar
+            value={scheduleDraft}
             onChange={(next) => {
+              scheduleDraftRef.current = next;
               scheduleDirtyRef.current = true;
-              scheduleDateRef.current = next;
-
-              if (!scheduleOpenRef.current) {
-                commitSchedule(next, scheduleRecurrenceRef.current);
-                return;
-              }
-              setScheduleDate(next);
-
-              if (next === null) {
-                scheduleRecurrenceRef.current = null;
-                commitSchedule(null, null);
-                setScheduleOpen(false);
-              }
+              setScheduleDraft(next);
+              if (!scheduleOpenRef.current) commitSchedule();
             }}
-            recurrence={scheduleRecurrence}
-            onRecurrenceChange={(next) => {
-              scheduleDirtyRef.current = true;
-              scheduleRecurrenceRef.current = next;
-              setScheduleRecurrence(next);
-            }}
-            todayLabel={t("common.today")}
-            clearLabel={t("task.detail.waitingClear")}
           />
         </PopoverContent>
       </Popover>

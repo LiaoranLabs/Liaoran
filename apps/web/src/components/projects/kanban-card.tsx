@@ -195,7 +195,7 @@ export function KanbanCard({
               className={`inline-flex items-center gap-1 text-xs leading-none ${dueTone}`}
             >
               <Calendar className="size-3" />
-              {formatDueDate(due, { locale })}
+              {formatDueDate(due, { locale, schedule: task })}
             </span>
           )}
           {recurrence && (

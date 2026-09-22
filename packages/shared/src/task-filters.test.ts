@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Task } from "./schemas/index.ts";
+import { taskDueDate } from "./task-schedule.ts";
 import {
   DEFAULT_OPEN_TASK_STATUSES,
   DEFAULT_MOBILE_TASK_FILTERS,
@@ -81,6 +82,31 @@ function filters(
 }
 
 describe("matchesAllTaskFilters", () => {
+  it("uses selected dates for Today scope and overdue grouping across timezones", () => {
+    const dateOnly = task({
+      dueDate: taskDueDate("2026-09-24", null, "America/New_York"),
+      time: null,
+      timezone: "America/New_York",
+    });
+    const today = new Date(2026, 8, 24, 12);
+    assert.deepEqual(
+      applyTaskFilterState(
+        [dateOnly],
+        { dueDateBefore: "endOfToday" },
+        filters({}),
+        today,
+      ),
+      [dateOnly],
+    );
+    assert.deepEqual(groupOverdueVsToday([dateOnly], today), {
+      overdue: [],
+      today: [dateOnly],
+    });
+    assert.deepEqual(
+      groupOverdueVsToday([dateOnly], new Date(2026, 8, 25, 12)),
+      { overdue: [dateOnly], today: [] },
+    );
+  });
   it("keeps awaiting-review tasks when status filters exclude their status", () => {
     assert.equal(
       matchesAllTaskFilters(

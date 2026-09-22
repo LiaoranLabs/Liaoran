@@ -1,5 +1,13 @@
+import {
+  formatTaskSchedule,
+  taskScheduleFromPicker,
+  type TaskSchedule,
+  type TaskScheduleChange,
+  formatRecurrenceLabel,
+  resolveChipHex,
+} from "@liaoran/shared";
 import type { Task, TaskPriority, TaskRecurrence } from "@liaoran/shared";
-import { formatRecurrenceLabel, resolveChipHex } from "@liaoran/shared";
+
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
@@ -39,7 +47,6 @@ import { LabelPickerSheet } from "./label-picker-sheet";
 import { PriorityPickerSheet } from "./priority-picker-sheet";
 import { ProjectPickerSheet } from "./project-picker-sheet";
 import { SectionPickerSheet } from "./section-picker-sheet";
-import { formatTaskDatePickerChip } from "@liaoran/shared/util/date-display";
 import { Icon as UiIcon } from "./ui/icon";
 import { cn } from "../lib/utils";
 import {
@@ -118,14 +125,14 @@ export interface TaskMetaRowsProps {
   onEnergyChange: (next: EnergyLevel | null) => void;
 
   dueDate: Date | null;
-  onDueDateChange: (next: Date | null) => void;
+  schedule: TaskSchedule;
+  onScheduleChange: (next: TaskScheduleChange) => void;
   duePlaceholder?: string;
 
   dueSheetOpen?: boolean;
   onDueSheetOpenChange?: (open: boolean) => void;
 
   recurrence: TaskRecurrence | null;
-  onRecurrenceChange: (next: TaskRecurrence | null) => void;
   supportsRecurrence?: boolean;
 
   contexts: string[];
@@ -243,12 +250,12 @@ export function TaskMetaRows({
   energyLevel,
   onEnergyChange,
   dueDate,
-  onDueDateChange,
+  schedule,
+  onScheduleChange,
   duePlaceholder,
   dueSheetOpen,
   onDueSheetOpenChange,
   recurrence,
-  onRecurrenceChange,
   supportsRecurrence = true,
   contexts,
   onContextsChange,
@@ -322,17 +329,19 @@ export function TaskMetaRows({
     : null;
 
   const dueChipLabel =
-    dueDate != null
-      ? formatTaskDatePickerChip(dueDate, locale)
-      : (duePlaceholder ?? t("mobile.meta.addDue"));
+    formatTaskSchedule({ ...schedule, dueDate }) ??
+    duePlaceholder ??
+    t("mobile.meta.addDue");
   const recurrenceLabel =
     dueDate != null && supportsRecurrence && recurrence
       ? formatRecurrenceLabel(recurrence, t)
       : null;
   const priorityChip = priority ? PRIORITY_ICON[priority] : null;
-  function clearDueDate() {
-    onDueDateChange(null);
-    if (supportsRecurrence && recurrence) onRecurrenceChange(null);
+  function clearDueDate(): void {
+    onScheduleChange({
+      ...taskScheduleFromPicker(null),
+      recurrence: null,
+    });
   }
   const priorityChipNode = (
     <MetaChip
@@ -488,9 +497,10 @@ export function TaskMetaRows({
       <DateSheet
         open={dateOpen}
         value={dueDate}
-        onCommitDate={onDueDateChange}
+        schedule={schedule}
+        onCommitSchedule={onScheduleChange}
         recurrence={supportsRecurrence ? recurrence : null}
-        onCommitRecurrence={supportsRecurrence ? onRecurrenceChange : undefined}
+        supportsRecurrence={supportsRecurrence}
         onClose={() => setDateOpen(false)}
       />
       <PriorityPickerSheet

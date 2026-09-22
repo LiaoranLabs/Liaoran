@@ -20,6 +20,7 @@ import {
   shouldShowSectionFilter,
 } from "./task-filter-predicates.ts";
 import { taskMatchesSearch, type TaskSearchOptions } from "./task-search.ts";
+import { taskCalendarDate } from "./task-schedule.ts";
 import type { TaskSortKey } from "./task-sort";
 import {
   contextNamesFromLabels,
@@ -303,13 +304,6 @@ function resolveDueDateBefore(
   return before;
 }
 
-function taskDateForTodayScope(task: Pick<Task, "dueDate">): Date | null {
-  const value = task.dueDate;
-  if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
 function taskHasLabelName(task: Task, name: string): boolean {
   return (task.labels ?? []).some((label) => label.name === name);
 }
@@ -336,7 +330,7 @@ function matchesLockedScope(
   if (scope.projectId && task.projectId !== scope.projectId) return false;
   const cutoff = resolveDueDateBefore(scope.dueDateBefore, now);
   if (cutoff) {
-    const due = taskDateForTodayScope(task);
+    const due = taskCalendarDate(task);
     if (!due) return false;
     if (due.getTime() > cutoff.getTime()) return false;
   }
@@ -375,7 +369,7 @@ export function groupOverdueVsToday(
   const overdue: Task[] = [];
   const today: Task[] = [];
   for (const task of tasks) {
-    const due = taskDateForTodayScope(task);
+    const due = taskCalendarDate(task);
     if (!due) continue;
     if (due.getTime() < startToday.getTime()) {
       if (isOverdueEligibleTask(task)) overdue.push(task);
@@ -404,10 +398,10 @@ export function overdueDropDueDate(
   now: Date = new Date(),
 ): Date {
   const at = ordered.findIndex((item) => item.id === movedId);
-  const prev = at > 0 ? taskDateForTodayScope(ordered[at - 1]) : null;
+  const prev = at > 0 ? taskCalendarDate(ordered[at - 1]) : null;
   const next =
     at >= 0 && at < ordered.length - 1
-      ? taskDateForTodayScope(ordered[at + 1])
+      ? taskCalendarDate(ordered[at + 1])
       : null;
   const prevMs = prev?.getTime() ?? null;
   const nextMs = next?.getTime() ?? null;

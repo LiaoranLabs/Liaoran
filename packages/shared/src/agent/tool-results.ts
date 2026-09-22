@@ -98,6 +98,8 @@ export interface TaskViewResult {
     priority: string | null;
     energyLevel: string | null;
     dueDate: string | null;
+    time?: string | null;
+    timezone?: string | null;
     projectId: string | null;
     assigneeId: string | null;
     blockerReason: string | null;
