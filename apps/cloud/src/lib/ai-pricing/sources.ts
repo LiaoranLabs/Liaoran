@@ -1,7 +1,7 @@
+import { cloudflareCatalogPrices } from "./cloudflare-catalog.ts";
+import { cloudflareAccountId, readAiConfiguration } from "../ai-config.ts";
 import { z } from "zod";
 import {
-  MODELS_DEV_URL,
-  extractModelPrices,
   readCatalogResponse,
   type EndpointPrice,
   type ModelPrice,
@@ -12,8 +12,6 @@ import { readPricingTarget, type PricingTarget } from "./target.ts";
 
 export interface PricingEnvironment {
   AI_PROVIDER?: unknown;
-  CLOUDFLARE_ACCOUNT_ID?: string;
-  CF_API_TOKEN?: string;
 }
 export interface ModelPriceUpdate extends PricingTarget {
   source: PricingSource;
@@ -95,21 +93,19 @@ async function openRouterPrices(model: string): Promise<ModelPricing> {
     .parse(await get(`https://openrouter.ai/api/v1/models/${path}/endpoints`));
   // Uptime, latency and other volatile catalog metadata do not create price versions.
   const endpoints = result.data.endpoints
-    .map(
-      (endpoint): EndpointPrice => ({
-        provider: endpoint.provider_name,
-        tag: endpoint.tag,
-        models: [
-          ...new Set([
-            model,
-            result.data.id,
-            endpoint.model_id,
-            ...endpoint.name.split(" | ").slice(1),
-          ]),
-        ].sort(),
-        ...normalizeRates(endpoint.pricing),
-      }),
-    )
+    .map((endpoint): EndpointPrice => ({
+      provider: endpoint.provider_name,
+      tag: endpoint.tag,
+      models: [
+        ...new Set([
+          model,
+          result.data.id,
+          endpoint.model_id,
+          ...endpoint.name.split(" | ").slice(1),
+        ]),
+      ].sort(),
+      ...normalizeRates(endpoint.pricing),
+    }))
     .sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
   if (!endpoints.length)
     throw new Error(`No OpenRouter endpoints for ${model}`);
@@ -120,12 +116,14 @@ async function cloudflarePrices(
   env: PricingEnvironment,
   model: string,
 ): Promise<ModelPricing> {
-  if (!env.CLOUDFLARE_ACCOUNT_ID || !env.CF_API_TOKEN)
-    throw new Error(
-      "Cloudflare pricing requires CLOUDFLARE_ACCOUNT_ID and CF_API_TOKEN with Workers AI Read permission",
-    );
+  if (!model.startsWith("@")) return cloudflareCatalogPrices(model);
+  const binding = Object.values(readAiConfiguration(env)).find(
+    (entry) => entry.provider === "cloudflare" && entry.model === model,
+  );
+  if (!binding)
+    throw new Error("Cloudflare pricing requires a configured model");
   const url = new URL(
-    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/ai/models/search`,
+    `https://api.cloudflare.com/client/v4/accounts/${cloudflareAccountId(binding)}/ai/models/search`,
   );
   url.searchParams.set("format", "openrouter");
   url.searchParams.set("search", model);
@@ -133,7 +131,7 @@ async function cloudflarePrices(
   let pages = 1;
   for (let page = 1; page <= pages; page++) {
     url.searchParams.set("page", String(page));
-    const raw = object.parse(await get(url, env.CF_API_TOKEN));
+    const raw = object.parse(await get(url, binding.apiKey));
     if (raw.success === false)
       throw new Error("Cloudflare model search failed");
     const wrapped = raw.result;
@@ -167,34 +165,21 @@ async function cloudflarePrices(
 }
 export async function fetchModelPriceUpdate(
   env: PricingEnvironment,
+  target: PricingTarget = readPricingTarget(env),
 ): Promise<ModelPriceUpdate> {
-  const target = readPricingTarget(env);
   const fetchedAt = new Date().toISOString();
   let pricing: ModelPricing;
   let source: PricingSource;
   if (target.provider === "openrouter") {
     source = "openrouter";
     pricing = await openRouterPrices(target.model);
-  } else if (target.provider === "cloudflare-workers-ai") {
+  } else if (target.provider === "cloudflare") {
     source = "cloudflare";
     pricing = await cloudflarePrices(env, target.model);
   } else {
-    source = "models.dev";
-    const rates = extractModelPrices(await get(MODELS_DEV_URL))[
-      target.provider
-    ]?.[target.model];
-    if (!rates)
-      throw new Error(`No model price for ${target.provider}/${target.model}`);
-    pricing = {
-      endpoints: [
-        {
-          provider: target.provider,
-          tag: target.provider,
-          models: [target.model],
-          rates,
-        },
-      ],
-    };
+    throw new Error(
+      "Only Cloudflare and OpenRouter official prices are supported",
+    );
   }
   return { ...target, pricing, source, fetchedAt };
 }

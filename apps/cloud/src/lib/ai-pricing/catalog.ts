@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-export const MODELS_DEV_URL = "https://models.dev/api.json";
-
 const rate = z.number().finite().nonnegative();
 const ratesSchema = z
   .object({
@@ -42,12 +40,6 @@ export const modelPriceSchema = ratesSchema
 
 export type ModelPrice = z.infer<typeof modelPriceSchema>;
 export type PriceRates = z.infer<typeof ratesSchema>;
-export const priceCatalogSchema = z.record(
-  z.string(),
-  z.record(z.string(), modelPriceSchema),
-);
-export type PriceCatalog = z.infer<typeof priceCatalogSchema>;
-
 export const endpointPriceSchema = z.object({
   provider: z.string().min(1),
   tag: z.string().min(1),
@@ -64,34 +56,7 @@ export const modelPricingSchema = z.object({
 export type ModelPricing = z.infer<typeof modelPricingSchema>;
 export type EndpointPrice = z.infer<typeof endpointPriceSchema>;
 export type PricingSource =
-  | "cloudflare"
-  | "openrouter"
-  | "models.dev"
-  | "override";
-
-const upstreamSchema = z.record(
-  z.string(),
-  z.object({
-    models: z.record(z.string(), z.object({ cost: z.unknown().optional() })),
-  }),
-);
-
-/** Retain prices only. Unknown price formats are omitted, never guessed. */
-export function extractModelPrices(raw: unknown): PriceCatalog {
-  const upstream = upstreamSchema.parse(raw);
-  const prices: PriceCatalog = Object.create(null);
-  for (const [provider, entry] of Object.entries(upstream)) {
-    const models: Record<string, ModelPrice> = Object.create(null);
-    for (const [model, data] of Object.entries(entry.models)) {
-      const parsed = modelPriceSchema.safeParse(data.cost);
-      if (parsed.success) models[model] = parsed.data;
-    }
-    if (Object.keys(models).length) prices[provider] = models;
-  }
-  if (!Object.keys(prices).length)
-    throw new Error("models.dev returned no valid model prices");
-  return prices;
-}
+  "cloudflare" | "openrouter" | "models.dev" | "override" | "typesafe";
 
 export async function pricingVersion(prices: unknown): Promise<string> {
   // Object order is not significant, and PostgreSQL JSONB reorders keys.
@@ -116,15 +81,15 @@ export async function pricingVersion(prices: unknown): Promise<string> {
 }
 
 /** Bound both download time (at the caller) and memory used by the catalog. */
-export async function readCatalogResponse(
+export async function readBoundedText(
   response: Response,
-): Promise<unknown> {
-  const maxBytes = 16 * 1024 * 1024;
+  maxBytes = 16 * 1024 * 1024,
+): Promise<string> {
   if (!response.ok)
     throw new Error(`Price source returned HTTP ${response.status}`);
   if (Number(response.headers.get("content-length")) > maxBytes) {
     await response.body?.cancel();
-    throw new Error("Price response exceeds 16 MiB");
+    throw new Error("Price response exceeds size limit");
   }
   if (!response.body) throw new Error("Price source returned an empty body");
   const reader = response.body.getReader();
@@ -137,7 +102,7 @@ export async function readCatalogResponse(
       size += value.byteLength;
       if (size > maxBytes) {
         await reader.cancel();
-        throw new Error("Price response exceeds 16 MiB");
+        throw new Error("Price response exceeds size limit");
       }
       chunks.push(value);
     }
@@ -150,5 +115,11 @@ export async function readCatalogResponse(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return new TextDecoder().decode(bytes);
+}
+
+export async function readCatalogResponse(
+  response: Response,
+): Promise<unknown> {
+  return JSON.parse(await readBoundedText(response));
 }

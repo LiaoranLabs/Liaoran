@@ -19,6 +19,7 @@ export async function readEntityChangePage(
     since: number;
     head?: number;
     entity?: SyncEntityName;
+    excludeRecordId?: string;
     maxRows?: number;
     maxBytes?: number;
   },
@@ -44,6 +45,10 @@ export async function readEntityChangePage(
   if (options.entity !== undefined) {
     params.push(options.entity);
     predicates.push(`entity = $${params.length}`);
+  }
+  if (options.excludeRecordId !== undefined) {
+    params.push(options.excludeRecordId);
+    predicates.push(`record_id <> $${params.length}`);
   }
   params.push(maxRows + 1);
   const candidates = await sql.exec<{ position: number; bytes: number }>(

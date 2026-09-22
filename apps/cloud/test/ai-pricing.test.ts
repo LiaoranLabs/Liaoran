@@ -1,6 +1,7 @@
+import { cloudflareBinding, seedModelPrice } from "./ai-fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:test";
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { serverConfiguredModel } from "../src/lib/ai-providers";
 import { generateText } from "ai";
 import { calculateUsageCost } from "../src/lib/ai-pricing/calculate";
 import {
@@ -8,7 +9,6 @@ import {
   resolveModelPrice,
   syncModelPrices,
 } from "../src/lib/ai-pricing/store";
-import { readPricingTarget } from "../src/lib/ai-pricing/target";
 import { fetchModelPriceUpdate } from "../src/lib/ai-pricing/sources";
 import { saveModelPrice } from "../src/lib/ai-pricing/repository";
 import { normalizeStepUsage, priceAiUsage } from "../src/lib/billing/ai-usage";
@@ -26,70 +26,39 @@ afterEach(() => vi.restoreAllMocks());
 describe("AI pricing preflight", () => {
   const modelEnv = {
     ...env,
-    AI_PROVIDER: JSON.stringify({ provider: "claude", model: "test-model" }),
-    AI_PRICING_OVERRIDES_JSON: {},
+    AI_PROVIDER: JSON.stringify({
+      normal: { ...cloudflareBinding, model: "test-model" },
+    }),
   };
-
-  it("reports missing model prices", async () => {
-    await expect(checkModelPricing(modelEnv)).resolves.toEqual({
-      provider: "anthropic",
+  it("uses versioned official prices including explicit zero rates", async () => {
+    await seedModelPrice("cloudflare", "test-model", { input: 0, output: 0 });
+    expect(await checkModelPricing(modelEnv)).toEqual({
+      provider: "cloudflare",
       model: "test-model",
-      reason: "missing_model_price",
     });
+    const resolved = await resolveModelPrice(
+      modelEnv,
+      "cloudflare",
+      "test-model",
+    );
+    expect(resolved).toMatchObject({
+      source: "cloudflare",
+      price: { input: 0, output: 0 },
+    });
+    expect(resolved.version).toBeTruthy();
   });
-
-  it("accepts explicitly free models and pricing aliases", async () => {
+  it("rejects retired price sources and manual overrides", async () => {
     await expect(
-      checkModelPricing({
-        ...modelEnv,
-        AI_PROVIDER: JSON.stringify({
-          provider: "openai-compatible",
-          model: "deployment-model",
-          pricingProvider: "anthropic",
-          pricingModel: "test-model",
-        }),
-        AI_PRICING_OVERRIDES_JSON: {
-          anthropic: { "test-model": { input: 0, output: 0 } },
-        },
-      }),
-    ).resolves.toEqual({ provider: "anthropic", model: "test-model" });
+      fetchModelPriceUpdate(modelEnv, { provider: "openai", model: "gpt-4.1" }),
+    ).rejects.toThrow("official prices");
+    await expect(
+      resolveModelPrice(
+        { ...modelEnv, AI_PRICING_OVERRIDES_JSON: {} },
+        "cloudflare",
+        "test-model",
+      ),
+    ).rejects.toThrow("price overrides");
   });
-
-  it.each([{ input: -1, output: 2 }, { input: 1 }])(
-    "reports invalid or incomplete rates: %j",
-    async (rates) => {
-      await expect(
-        checkModelPricing({
-          ...modelEnv,
-          AI_PRICING_OVERRIDES_JSON: { anthropic: { "test-model": rates } },
-        }),
-      ).resolves.toMatchObject({ reason: "pricing_unavailable" });
-    },
-  );
-
-  it("accepts the stored price for a direct provider", async () => {
-    await saveModelPrice(globalStore(), {
-      provider: "anthropic",
-      model: "test-model",
-      source: "models.dev",
-      fetchedAt: new Date().toISOString(),
-      pricing: {
-        endpoints: [
-          {
-            provider: "anthropic",
-            tag: "anthropic",
-            models: ["test-model"],
-            rates: price,
-          },
-        ],
-      },
-    });
-    await expect(checkModelPricing(modelEnv)).resolves.toEqual({
-      provider: "anthropic",
-      model: "test-model",
-    });
-  });
-
   it("reports an unavailable price when the initial official lookup fails", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("unavailable", { status: 503 }),
@@ -369,9 +338,9 @@ describe("AI usage cost calculation", () => {
 const model = "@cf/test/model";
 const cfEnv = {
   ...env,
-  AI_PROVIDER: JSON.stringify({ provider: "workers-ai", model }),
-  CLOUDFLARE_ACCOUNT_ID: "test-account",
-  CF_API_TOKEN: "test-token",
+  AI_PROVIDER: JSON.stringify({
+    normal: { ...cloudflareBinding, model, apiKey: "test-token" },
+  }),
 };
 const catalog = (input = "0.000002") => ({
   data: [
@@ -404,11 +373,15 @@ describe("official model prices and ai_models history", () => {
     expect(await rows()).toHaveLength(1);
     const url = new URL(String(fetch.mock.calls[0][0]));
     expect(url.hostname).toBe("api.cloudflare.com");
+    expect(url.pathname).toBe(
+      "/client/v4/accounts/test-account/ai/models/search",
+    );
+    expect(
+      new Headers(fetch.mock.calls[0][1]?.headers).get("authorization"),
+    ).toBe("Bearer test-token");
     expect(url.searchParams.get("search")).toBe(model);
     expect(url.searchParams.get("format")).toBe("openrouter");
-    expect(
-      await resolveModelPrice(cfEnv, "cloudflare-workers-ai", model),
-    ).toMatchObject({
+    expect(await resolveModelPrice(cfEnv, "cloudflare", model)).toMatchObject({
       source: "cloudflare",
       version: result.row.id,
       price: { input: 2, output: 4, cache_read: 0.5 },
@@ -443,17 +416,14 @@ describe("official model prices and ai_models history", () => {
     fetch.mockResolvedValueOnce(Response.json(catalog("0.000009")));
     const second = await syncModelPrices(cfEnv);
     expect(
-      (await resolveModelPrice(cfEnv, "cloudflare-workers-ai", model)).price
-        ?.input,
+      (await resolveModelPrice(cfEnv, "cloudflare", model)).price?.input,
     ).toBe(9);
     fetch.mockResolvedValueOnce(Response.json(catalog()));
     const third = await syncModelPrices(cfEnv);
     expect(new Set([first.row.id, second.row.id, third.row.id]).size).toBe(3);
     expect(await rows()).toHaveLength(3);
     expect((await rows())[0]).toEqual(before);
-    expect(
-      await resolveModelPrice(cfEnv, "cloudflare-workers-ai", model),
-    ).toMatchObject({
+    expect(await resolveModelPrice(cfEnv, "cloudflare", model)).toMatchObject({
       version: third.row.id,
       price: { input: 2 },
     });
@@ -504,126 +474,89 @@ describe("official model prices and ai_models history", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(Response.json(catalog()));
     expect(
-      (await resolveModelPrice(cfEnv, "cloudflare-workers-ai", model)).price
-        ?.input,
+      (await resolveModelPrice(cfEnv, "cloudflare", model)).price?.input,
     ).toBe(2);
     expect(await rows()).toHaveLength(1);
     expect(
-      (
-        await resolveModelPrice(
-          cfEnv,
-          "cloudflare-workers-ai",
-          "@cf/unused/model",
-        )
-      ).price,
+      (await resolveModelPrice(cfEnv, "cloudflare", "@cf/unused/model")).price,
     ).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("preserves explicit zero prices and validates overrides", async () => {
-    expect(
-      await resolveModelPrice(
-        {
-          ...cfEnv,
-          AI_PRICING_OVERRIDES_JSON: {
-            test: { model: { input: 0, output: 0 } },
-          },
-        },
-        "test",
-        "model",
-      ),
-    ).toMatchObject({
-      source: "override",
-      price: { input: 0, output: 0 },
-    });
-    await expect(
-      resolveModelPrice(
-        {
-          ...cfEnv,
-          AI_PRICING_OVERRIDES_JSON: {
-            test: { model: { input: -1, output: 0 } },
-          },
-        },
-        "test",
-        "model",
-      ),
-    ).rejects.toThrow();
-    expect(await rows()).toHaveLength(0);
-  });
-
-  it("keeps fallback catalogs scoped to the enabled provider/model", async () => {
-    const configured = {
+  it("prices Cloudflare third-party snapshots by the requested catalog ID", async () => {
+    const selected = {
       ...env,
-      AI_PROVIDER: JSON.stringify({ provider: "claude", model: "active" }),
+      AI_PROVIDER: JSON.stringify({
+        normal: { ...cloudflareBinding, model: "openai/gpt-4.1" },
+      }),
     };
-    expect(readPricingTarget(configured)).toEqual({
-      provider: "anthropic",
-      model: "active",
-    });
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({
-        anthropic: {
-          models: { active: { cost: price }, unused: { cost: price } },
+        model_id: "openai/gpt-4.1",
+        provider_id: "openai",
+        pricing: {
+          "Input tokens (per 1M)": 2,
+          "Output tokens (per 1M)": 8,
+          "Cached input tokens (per 1M)": 0.5,
         },
-        another: { models: { active: { cost: price } } },
       }),
     );
-    await syncModelPrices(configured);
-    expect(await rows()).toHaveLength(1);
-    expect((await rows())[0]).toMatchObject({
-      provider: "anthropic",
-      model: "active",
+    const synced = await syncModelPrices(selected);
+    const priced = await priceAiUsage(
+      selected,
+      {
+        inputTokens: 1000,
+        outputTokens: 100,
+        cacheReadTokens: 0,
+        cost: 0,
+        modelId: "gpt-4.1-2025-04-14",
+      },
+      { inputTokens: 1000, outputTokens: 100 },
+    );
+    expect(priced.cost).toBeCloseTo(0.0028, 12);
+    expect(priced.modelId).toBe("gpt-4.1-2025-04-14");
+    expect(priced.pricing).toMatchObject({
+      provider: "cloudflare",
+      model: "openai/gpt-4.1",
+      version: synced.row.id,
+      source: "cloudflare",
     });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
-
-  it.each([
-    { provider: "openai", model: "gpt-4.1" },
-    {
-      provider: "openai-compatible",
-      model: "deployment-name",
-      pricingProvider: "openai",
-      pricingModel: "gpt-4.1",
-    },
-  ])(
-    "prices direct-provider snapshots using the synchronized identity: %j",
-    async (binding) => {
-      const configured = { ...env, AI_PROVIDER: JSON.stringify(binding) };
-      const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        Response.json({
-          openai: { models: { "gpt-4.1": { cost: { input: 2, output: 8 } } } },
-        }),
-      );
-      const synced = await syncModelPrices(configured);
-      const priced = await priceAiUsage(
-        configured,
-        {
-          inputTokens: 1000,
-          outputTokens: 100,
-          cacheReadTokens: 0,
-          cost: 0,
-          modelId: "gpt-4.1-2025-04-14",
-        },
-        { inputTokens: 1000, outputTokens: 100 },
-      );
-      expect(priced.cost).toBeCloseTo(0.0028, 12);
-      expect(priced.modelId).toBe("gpt-4.1-2025-04-14");
-      expect(priced.pricing).toMatchObject({
-        provider: "openai",
-        model: "gpt-4.1",
-        status: "calculated",
-        version: synced.row.id,
-      });
-      expect(await rows()).toHaveLength(1);
-      expect(fetch).toHaveBeenCalledTimes(1);
-    },
-  );
+  it("preserves historical provider rows while new calls use the new Cloudflare identity", async () => {
+    const old = await saveModelPrice(globalStore(), {
+      provider: "cloudflare-workers-ai",
+      model,
+      source: "cloudflare",
+      fetchedAt: new Date().toISOString(),
+      pricing: {
+        endpoints: [
+          {
+            provider: "Cloudflare",
+            tag: "cloudflare",
+            models: [model],
+            rates: { input: 99, output: 99 },
+          },
+        ],
+      },
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(catalog()));
+    const next = await syncModelPrices(cfEnv);
+    expect(next.row.provider).toBe("cloudflare");
+    expect(
+      (await rows()).find((row) => row.id === old.row.id)?.pricing,
+    ).toEqual(old.row.pricing);
+    expect(await rows()).toHaveLength(2);
+  });
 });
 
 const orModel = "deepseek/deepseek-v4-flash";
 const actualModel = "deepseek/deepseek-v4-flash-20260423";
 const orEnv = {
   ...env,
-  AI_PROVIDER: JSON.stringify({ provider: "openrouter", model: orModel }),
+  AI_PROVIDER: JSON.stringify({
+    normal: { provider: "openrouter", model: orModel, apiKey: "test-key" },
+  }),
 };
 const endpoint = (provider: string, tag: string, input: string) => ({
   name: `${provider} | ${actualModel}`,
@@ -645,71 +578,70 @@ const orCatalog = (
 ) => ({ data: { id: orModel, endpoints } });
 
 describe("OpenRouter endpoint billing", () => {
-  it.each(["openrouter", "anthropic"])(
-    "prices the installed OpenRouter SDK's cache writes with %s pricing",
-    async (pricingProvider) => {
-      const response = await generateText({
-        model: createOpenRouter({
-          apiKey: "test-key",
-          fetch: async () =>
-            Response.json({
-              id: "gen-cache-write",
-              model: actualModel,
-              provider: "Alibaba",
-              choices: [
-                {
-                  index: 0,
-                  message: { role: "assistant", content: "pong" },
-                  finish_reason: "stop",
-                },
-              ],
-              usage: {
-                prompt_tokens: 1000,
-                completion_tokens: 200,
-                total_tokens: 1200,
-                prompt_tokens_details: {
-                  cached_tokens: 300,
-                  cache_write_tokens: 100,
-                },
-                completion_tokens_details: { reasoning_tokens: 50 },
-              },
-            }),
-        }).chat(orModel),
-        prompt: "ping",
-        maxRetries: 0,
-      });
-      const configured = {
-        ...orEnv,
-        AI_PROVIDER: JSON.stringify({
-          provider: "openrouter",
-          model: orModel,
-          pricingProvider,
-        }),
-        AI_PRICING_OVERRIDES_JSON: { [pricingProvider]: { [orModel]: price } },
-      };
-      const priced = await priceAiUsage(
-        configured,
-        normalizeStepUsage(response.steps[0]),
-        response.usage,
-        response.providerMetadata,
-        response.response.id,
-      );
-      expect(priced.cost).toBeCloseTo(0.005265, 12);
-      expect(priced.pricing).toMatchObject({
-        provider: pricingProvider,
-        status: "calculated",
-        actualProvider: "Alibaba",
-        requestId: "gen-cache-write",
-        tokens: {
-          input: 600,
-          cacheRead: 300,
-          cacheWrite: 100,
-          output: 150,
-          reasoning: 50,
+  it("prices OpenRouter cache writes from the selected endpoint", async () => {
+    await seedModelPrice("openrouter", orModel, price, "Alibaba", [
+      actualModel,
+    ]);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({
+        id: "gen-cache-write",
+        model: actualModel,
+        provider: "Alibaba",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "pong" },
+            finish_reason: "stop",
+          },
+        ],
+        usage: {
+          prompt_tokens: 1000,
+          completion_tokens: 200,
+          total_tokens: 1200,
+          prompt_tokens_details: {
+            cached_tokens: 300,
+            cache_write_tokens: 100,
+          },
+          completion_tokens_details: { reasoning_tokens: 50 },
         },
-      });
-    },
-  );
+      }),
+    );
+    const response = await generateText({
+      model: serverConfiguredModel({
+        AI_PROVIDER: JSON.stringify({
+          normal: {
+            provider: "openrouter",
+            model: orModel,
+            apiKey: "test-key",
+          },
+        }),
+      } as Env),
+      prompt: "ping",
+      maxRetries: 0,
+    });
+    const configured = orEnv;
+    const priced = await priceAiUsage(
+      configured,
+      normalizeStepUsage(response.steps[0]),
+      response.usage,
+      response.providerMetadata,
+      response.response.id,
+    );
+    expect(priced.cost).toBeCloseTo(0.005265, 12);
+    expect(priced.pricing).toMatchObject({
+      provider: "openrouter",
+      status: "calculated",
+      actualProvider: "Alibaba",
+      requestId: "gen-cache-write",
+      tokens: {
+        input: 600,
+        cacheRead: 300,
+        cacheWrite: 100,
+        output: 150,
+        reasoning: 50,
+      },
+    });
+  });
   it("reproduces the Alibaba charge using actual provider metadata and saves the generation ID", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(orCatalog()));
     const priced = await priceAiUsage(

@@ -1,3 +1,4 @@
+import type { AiMode } from "../ai-config";
 import type { StepContext } from "@cloudflare/think";
 import type { BillingPlanQuota } from "@liaoran/shared";
 import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
@@ -97,6 +98,7 @@ export async function persistStepUsage(
   ctx: StepContext,
   logTag: string,
   env: Env,
+  mode: AiMode = "normal",
 ): Promise<void> {
   const now = new Date();
   const usage = await priceAiUsage(
@@ -105,6 +107,7 @@ export async function persistStepUsage(
     ctx.usage,
     ctx.providerMetadata,
     ctx.response?.id,
+    mode,
   );
   await recordAiUsage({
     env,
@@ -125,14 +128,20 @@ export async function priceAiUsage(
   usage: AiTokenUsage | undefined,
   providerMetadata?: unknown,
   requestId?: string,
+  mode: AiMode = "normal",
 ): Promise<NormalizedAiUsage> {
   let identity = {
     provider: "unknown",
     model: normalized.modelId ?? "unknown",
   };
   const openrouter = asRecord(asRecord(providerMetadata)?.openrouter);
+  const billing = asRecord(asRecord(providerMetadata)?.billing);
   const actualProvider =
-    typeof openrouter?.provider === "string" ? openrouter.provider : undefined;
+    typeof billing?.actualProvider === "string"
+      ? billing.actualProvider
+      : typeof openrouter?.provider === "string"
+        ? openrouter.provider
+        : undefined;
   const usageProvider = openrouter ? "openrouter" : undefined;
   const anthropic = asRecord(asRecord(providerMetadata)?.anthropic);
   // Collect usage before any price lookup so failures retain the same breakdown.
@@ -155,18 +164,15 @@ export async function priceAiUsage(
     : undefined;
   let pricing: AiUsageCost;
   try {
-    // Use the same identity as synchronization, including explicit price aliases.
-    identity = readPricingTarget(env);
-    const official =
-      identity.provider === "openrouter" ||
-      identity.provider === "cloudflare-workers-ai";
+    // Use the same identity as synchronization, for the selected channel.
+    identity = readPricingTarget(env, mode);
     const price = await resolveModelPrice(
       env,
       identity.provider,
       identity.model,
       {
         provider: actualProvider,
-        responseModel: official ? normalized.modelId : undefined,
+        responseModel: normalized.modelId,
       },
     );
     pricing = calculateUsageCost({
@@ -193,7 +199,7 @@ export async function priceAiUsage(
       source:
         identity.provider === "openrouter"
           ? "openrouter"
-          : identity.provider === "cloudflare-workers-ai"
+          : identity.provider === "cloudflare"
             ? "cloudflare"
             : "models.dev",
       version: null,
@@ -208,6 +214,7 @@ export async function priceAiUsage(
       ...identity,
       reason: pricing.reason,
     });
+  pricing.mode = mode;
   if (requestId) pricing.requestId = requestId;
   // The nullable cost in the audit record distinguishes unknown usage from free
   // usage. Only calculated dollars contribute to the existing task total.
@@ -223,7 +230,10 @@ function unsupportedUsageReason(
   const anthropic = asRecord(providers?.anthropic);
   const openai = asRecord(providers?.openai);
   const serviceTier =
-    raw?.service_tier ?? anthropic?.serviceTier ?? openai?.serviceTier;
+    raw?.service_tier ??
+    asRecord(providers?.billing)?.serviceTier ??
+    anthropic?.serviceTier ??
+    openai?.serviceTier;
   if (
     serviceTier != null &&
     serviceTier !== "standard" &&
@@ -286,13 +296,11 @@ export async function assertCanStartAi(
     | "BILLING_PLAN_QUOTAS_JSON"
     | "AI_CREDIT_RULES_JSON"
     | "AI_PROVIDER"
-    | "AI_PRICING_OVERRIDES_JSON"
-    | "CLOUDFLARE_ACCOUNT_ID"
-    | "CF_API_TOKEN"
   >,
   userId: string,
   db: TenantDb,
   now = new Date(),
+  mode: AiMode = "normal",
 ): Promise<AiStartContext> {
   let entitlement: ResolvedUserEntitlement;
   try {
@@ -363,7 +371,7 @@ export async function assertCanStartAi(
 
   let pricing;
   try {
-    pricing = await checkModelPricing(env);
+    pricing = await checkModelPricing(env, mode);
   } catch {
     throw new BillingLimitError(
       "billing_config_invalid",

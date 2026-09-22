@@ -28,6 +28,7 @@ export interface CostTokens {
 }
 
 export interface AiUsageCost {
+  mode?: "normal" | "decision" | "energy";
   status: "calculated" | "unknown";
   provider: string;
   model: string;
@@ -93,8 +94,8 @@ export function calculateUsageCost(input: {
     reasoning,
   };
   let noCache = usage.inputTokenDetails?.noCacheTokens;
-  // OpenRouter's SDK currently includes cache writes in noCacheTokens. Accept
-  // both that breakdown and the disjoint breakdown used by other SDKs.
+  // Legacy OpenRouter SDK usage includes cache writes in noCacheTokens. Accept
+  // it alongside the disjoint breakdown produced by the shared chat adapter.
   if (
     (input.usageProvider ?? input.provider) === "openrouter" &&
     noCache === usage.inputTokens - cacheRead

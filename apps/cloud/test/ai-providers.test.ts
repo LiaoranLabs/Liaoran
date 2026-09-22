@@ -1,216 +1,208 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-
+import { generateText } from "ai";
+import { readAiConfiguration, requireAiBinding } from "../src/lib/ai-config";
 import {
   applyServerProviderProjection,
-  invalidateModelCache,
   listModels,
-  normalizeOpenAiCompatibleBaseUrl,
   readAiProviderDefault,
   requireDispatchBinding,
   serverConfiguredModel,
-  type ProviderEnv,
 } from "../src/lib/ai-providers";
+import { cloudflareBinding } from "./ai-fixtures";
 
-function providerEnv(config: Record<string, unknown>): ProviderEnv {
-  return {
-    AI_PROVIDER: JSON.stringify(config),
-  } as unknown as ProviderEnv;
-}
-
-interface OpenAiModelInternals {
-  provider: string;
-  modelId: string;
-  config: {
-    url: (options: { path: string }) => string;
-    headers: () => Record<string, string>;
-    fetch?: typeof fetch;
-  };
-}
-
-function modelInternals(model: unknown): OpenAiModelInternals {
-  return model as OpenAiModelInternals;
-}
-
-afterEach(() => {
-  invalidateModelCache("openai-compatible");
-  vi.unstubAllGlobals();
+const providerEnv = (normal: Record<string, unknown>) => ({
+  AI_PROVIDER: JSON.stringify({ normal }),
 });
+const openrouter = {
+  provider: "openrouter",
+  model: "server-model",
+  apiKey: "private-key",
+};
+afterEach(() => vi.restoreAllMocks());
 
-describe("server-enforced AI providers", () => {
-  it("normalizes a /v1 API root and rejects origins without it", () => {
+describe("server-enforced HTTP providers", () => {
+  it("normalizes defaults and keeps all three modes independent", () => {
+    const env = {
+      AI_PROVIDER: JSON.stringify({
+        normal: openrouter,
+        decision: { ...cloudflareBinding, model: "typesafe/jev" },
+        energy: {
+          ...cloudflareBinding,
+          model: "openai/gpt-4.1",
+          baseUrl: cloudflareBinding.baseUrl + "///",
+        },
+      }),
+    };
+    expect(requireAiBinding(env).baseUrl).toBe("https://openrouter.ai/api/v1");
+    expect(requireAiBinding(env, "energy").baseUrl).toBe(
+      cloudflareBinding.baseUrl,
+    );
+    expect(readAiProviderDefault(env, "decision")).toEqual({
+      provider: "cloudflare",
+      model: "typesafe/jev",
+    });
+  });
+  it.each([
+    "typesafe",
+    "workers-ai",
+    "openai-compatible",
+    "openai",
+    "claude",
+    "ollama",
+  ])("rejects retired provider %s", (provider) => {
     expect(
-      normalizeOpenAiCompatibleBaseUrl(
-        "  http://host.docker.internal:8000/api/v1///  ",
-      ),
-    ).toBe("http://host.docker.internal:8000/api/v1");
-    expect(() =>
-      normalizeOpenAiCompatibleBaseUrl("https://provider.example"),
-    ).toThrow("ending in /v1");
-    expect(() =>
-      normalizeOpenAiCompatibleBaseUrl("file:///tmp/provider/v1"),
-    ).toThrow("HTTP(S)");
-    for (const suffix of ["?", "#"]) {
-      expect(() =>
-        normalizeOpenAiCompatibleBaseUrl(
-          `https://provider.example/v1${suffix}`,
-        ),
-      ).toThrow("ending in /v1");
+      requireDispatchBinding(providerEnv({ ...openrouter, provider })),
+    ).toMatchObject({ ok: false, status: 503 });
+  });
+  it("rejects incomplete URLs, keys, old price fields and global overrides without exposing secrets", () => {
+    const invalid = [
+      { ...openrouter, apiKey: " " },
+      { ...cloudflareBinding, baseUrl: undefined },
+      ...[
+        "https://example.test",
+        "file:///tmp/v1",
+        "https://u:secret@example.test/v1",
+        "https://example.test/v1?",
+        "https://example.test/v1#",
+      ].map((baseUrl) => ({ ...openrouter, baseUrl })),
+      { ...cloudflareBinding, baseUrl: cloudflareBinding.baseUrl + "/v1" },
+      { ...openrouter, pricingProvider: "openai" },
+      { ...openrouter, pricingModel: "gpt-4.1" },
+    ];
+    for (const normal of invalid) {
+      expect(() => readAiConfiguration(providerEnv(normal))).toThrow(
+        "AI_PROVIDER",
+      );
+      expect(requireDispatchBinding(providerEnv(normal)).ok).toBe(false);
     }
+    expect(() =>
+      readAiConfiguration({
+        ...providerEnv(openrouter),
+        AI_PRICING_OVERRIDES_JSON: {},
+      }),
+    ).toThrow("price overrides");
+    expect(() =>
+      readAiConfiguration({ AI_PROVIDER: '{"apiKey":"SECRET"' }),
+    ).not.toThrow("SECRET");
+    expect(() =>
+      readAiConfiguration({ AI_PROVIDER: JSON.stringify(openrouter) }),
+    ).toThrow("normal");
   });
-
-  it("uses only AI_PROVIDER for the unfiltered /models catalog", async () => {
-    const env = providerEnv({
-      provider: "openai-compatible",
-      model: "deepseek-chat",
-      baseUrl: "https://server-provider.example/v1/",
-      apiKey: "server-key",
-    });
-    const fetchMock = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            data: [
-              { id: "deepseek-chat" },
-              { id: "vendor/model-with-slash", name: "Vendor model" },
-              { id: "llama-3.3-local" },
-            ],
-          }),
-          { headers: { "content-type": "application/json" } },
-        ),
+  it.each([cloudflareBinding, openrouter])(
+    "uses HTTP credentials and preserves request headers for $provider",
+    async (binding) => {
+      const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({
+          choices: [
+            {
+              message: { role: "assistant", content: "pong" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }),
+      );
+      const env = providerEnv(binding);
+      const result = await generateText({
+        model: serverConfiguredModel(env),
+        prompt: "ping",
+        headers: { "x-request-marker": "kept" },
+        maxRetries: 0,
+      });
+      expect(result.text).toBe("pong");
+      const [url, init] = fetch.mock.calls[0];
+      expect(String(url)).toBe(
+        binding.provider === "cloudflare"
+          ? cloudflareBinding.baseUrl + "/v1/chat/completions"
+          : "https://openrouter.ai/api/v1/chat/completions",
+      );
+      const headers = new Headers(init?.headers);
+      expect(headers.get("authorization")).toBe(`Bearer ${binding.apiKey}`);
+      expect(headers.get("x-request-marker")).toBe("kept");
+      if (binding.provider === "cloudflare") {
+        expect(headers.get("cf-aig-gateway-id")).toBe("default");
+        expect(headers.get("cf-aig-skip-cache")).toBe("true");
+      }
+    },
+  );
+  it("lists OpenRouter models through the configured root", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        data: [{ id: "a" }, { id: "b", name: "B" }, { id: "a" }],
+      }),
     );
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(listModels("openai-compatible", env)).resolves.toEqual([
-      { id: "deepseek-chat", name: "deepseek-chat" },
-      { id: "vendor/model-with-slash", name: "Vendor model" },
-      { id: "llama-3.3-local", name: "llama-3.3-local" },
+    expect(
+      await listModels(
+        "openrouter",
+        providerEnv({ ...openrouter, baseUrl: "https://proxy.example/v1/" }),
+      ),
+    ).toEqual([
+      { id: "a", name: "a" },
+      { id: "b", name: "B" },
     ]);
-    const [input, init] = fetchMock.mock.calls[0] ?? [];
-    expect(String(input)).toBe("https://server-provider.example/v1/models");
-    expect(new Headers(init?.headers).get("authorization")).toBe(
-      "Bearer server-key",
-    );
+    expect(fetch.mock.calls[0][0]).toBe("https://proxy.example/v1/models");
+    await expect(
+      listModels("cloudflare", providerEnv(openrouter)),
+    ).rejects.toThrow("controlled");
   });
-
-  it("omits Authorization for a server-configured no-key endpoint", async () => {
-    const env = providerEnv({
-      provider: "openai-compatible",
-      model: "local-model",
-      baseUrl: "http://localhost:8000/v1",
-    });
-    const fetchMock = vi.fn(async () => new Response("{}"));
-    vi.stubGlobal("fetch", fetchMock);
-    const model = modelInternals(serverConfiguredModel(env as unknown as Env));
-
-    expect(model.provider).toBe("openai-compatible.chat");
-    expect(model.config.url({ path: "/chat/completions" })).toBe(
-      "http://localhost:8000/v1/chat/completions",
+  it("paginates Cloudflare hosted models and includes configured third-party chat models", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          result: [
+            { name: "@cf/chat", task: { name: "Text Generation" } },
+            { name: "@cf/embed", task: { name: "Text Embeddings" } },
+          ],
+          result_info: { total_pages: 2 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          result: [{ name: "@cf/other", task: { name: "Text Generation" } }],
+        }),
+      );
+    const models = await listModels(
+      "cloudflare",
+      providerEnv({ ...cloudflareBinding, model: "openai/gpt-4.1" }),
     );
-    await model.config.fetch?.("http://localhost:8000/v1/chat/completions", {
-      headers: {
-        authorization: "Bearer not-required",
-        "x-request-marker": "kept",
-      },
-    });
-    const [, init] = fetchMock.mock.calls[0] ?? [];
-    const headers = new Headers(init?.headers);
-    expect(headers.has("authorization")).toBe(false);
-    expect(headers.get("x-request-marker")).toBe("kept");
+    expect(models.map((m) => m.id)).toEqual([
+      "openai/gpt-4.1",
+      "@cf/chat",
+      "@cf/other",
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
-
-  it("resolves the run model from AI_PROVIDER alone", () => {
-    // Stored run metadata is audit-only by construction now: model
-    // resolution accepts no caller-provided provider/model/db at all.
-    const env = providerEnv({
-      provider: "openai-compatible",
-      model: "server-model",
-      baseUrl: "https://server-provider.example/v1",
-      apiKey: "server-key",
-    });
-
-    const model = modelInternals(serverConfiguredModel(env as unknown as Env));
-    expect(model.provider).toBe("openai-compatible.chat");
-    expect(model.modelId).toBe("server-model");
-    expect(model.config.url({ path: "/chat/completions" })).toBe(
-      "https://server-provider.example/v1/chat/completions",
-    );
-  });
-
-  it("ignores historical agent overrides in API projection and dispatch", () => {
-    const env = providerEnv({
-      provider: "openai-compatible",
-      model: "server-model",
-      baseUrl: "https://server-provider.example/v1",
-    });
+  it("ignores historical agent settings and returns only public model identities", () => {
     const historical = {
-      id: "agent-1",
+      id: "agent",
       botConfig: {
-        persona: "developer",
+        persona: "dev",
         provider: "openai",
-        model: "user-model",
+        model: "old",
+        ollamaBaseUrl: "http://old",
       },
     };
-
-    expect(applyServerProviderProjection(env, historical)).toEqual({
-      id: "agent-1",
+    expect(
+      applyServerProviderProjection(providerEnv(openrouter), historical),
+    ).toEqual({
+      id: "agent",
       botConfig: {
-        persona: "developer",
-        provider: "openai-compatible",
+        persona: "dev",
+        provider: "openrouter",
         model: "server-model",
       },
     });
-    expect(requireDispatchBinding(env)).toEqual({
-      ok: true,
-      provider: "openai-compatible",
-      model: "server-model",
-    });
     expect(applyServerProviderProjection({}, historical)).toEqual({
-      id: "agent-1",
-      botConfig: { persona: "developer" },
+      id: "agent",
+      botConfig: { persona: "dev" },
     });
-    expect(requireDispatchBinding({})).toMatchObject({
-      ok: false,
-      status: 503,
-      body: expect.objectContaining({ code: "provider_not_configured" }),
-    });
-  });
-
-  it("does not surface or dispatch incomplete server configuration", async () => {
-    const missingApiKey = providerEnv({
-      provider: "openai",
-      model: "gpt-test",
-      apiKey: "   ",
-    });
-    const missingBaseUrl = providerEnv({
-      provider: "openai-compatible",
-      model: "local-model",
-    });
-    const invalidBaseUrl = providerEnv({
-      provider: "openai-compatible",
-      model: "local-model",
-      baseUrl: "https://provider.example",
-    });
-    const missingAiBinding = providerEnv({
-      provider: "workers-ai",
-      model: "@cf/test/model",
-    });
-    const configuredAiBinding = {
-      ...missingAiBinding,
-      AI: {},
-    } as unknown as ProviderEnv;
-
-    for (const env of [
-      missingApiKey,
-      missingBaseUrl,
-      invalidBaseUrl,
-      missingAiBinding,
-    ]) {
-      expect(readAiProviderDefault(env)).toBeNull();
-      expect(requireDispatchBinding(env)).toMatchObject({ ok: false });
-    }
-    expect(readAiProviderDefault(configuredAiBinding)).toEqual({
-      provider: "workers-ai",
-      model: "@cf/test/model",
+    expect(requireDispatchBinding(providerEnv(openrouter))).toEqual({
+      ok: true,
+      provider: "openrouter",
+      model: "server-model",
     });
   });
 });

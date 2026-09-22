@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { isAgentRuntimePath } from "./lib/agent-runtime-path";
 import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
-import { syncModelPrices } from "./lib/ai-pricing/store";
+import { syncConfiguredModelPrices } from "./lib/ai-pricing/store";
 
 import { getTenantDb } from "./db";
 import { log } from "./lib/log";
@@ -206,6 +206,6 @@ export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {
     if (!env.AI_PROVIDER?.trim()) return;
-    await syncModelPrices(env);
+    await syncConfiguredModelPrices(env);
   },
 } satisfies ExportedHandler<Env>;

@@ -1,5 +1,6 @@
+import { seedModelPrice, clearModelPrices } from "./ai-fixtures";
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getTenantDb } from "../src/db";
 import { agentTasks } from "../src/db/schema/tenant";
@@ -27,14 +28,14 @@ function dispatchEnv() {
   return {
     ...env,
     AI_PROVIDER: JSON.stringify({
-      provider: "openai-compatible",
-      model: "server-model",
-      baseUrl: "https://server-provider.example/v1",
-      apiKey: "server-key",
+      normal: {
+        provider: "openrouter",
+        model: "server-model",
+        baseUrl: "https://server-provider.example/v1",
+        apiKey: "server-key",
+      },
     }),
-    AI_PRICING_OVERRIDES_JSON: {
-      "openai-compatible": { "server-model": { input: 0, output: 0 } },
-    },
+
     LiaoranTaskAgent: {
       idFromName: (name: string) => name,
       get: () => ({
@@ -50,6 +51,10 @@ function dispatchEnv() {
 
 describe("startAgentExecutionRun DO hand-off failure", () => {
   it("rejects unpriced models before queueing an agent run", async () => {
+    await clearModelPrices();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("offline", { status: 503 }),
+    );
     const { db, userId } = await createUser();
     const agent = await agentService.createAgent(db, {
       name: "Butler",
@@ -62,14 +67,15 @@ describe("startAgentExecutionRun DO hand-off failure", () => {
       assigneeId: agent.id,
     });
     await expect(
-      startAgentExecutionRun(
-        { ...dispatchEnv(), AI_PRICING_OVERRIDES_JSON: {} },
-        db,
-        { userId, agentId: agent.id, taskId: task.id, brief: "Do the thing" },
-      ),
+      startAgentExecutionRun(dispatchEnv(), db, {
+        userId,
+        agentId: agent.id,
+        taskId: task.id,
+        brief: "Do the thing",
+      }),
     ).rejects.toMatchObject({
       code: "billing_config_invalid",
-      details: { reason: "missing_model_price" },
+      details: { reason: "pricing_unavailable" },
     });
     expect(await db.select().from(agentTasks)).toHaveLength(0);
   });
@@ -138,3 +144,9 @@ describe("startAgentExecutionRun DO hand-off failure", () => {
     expect(after?.error).toBeNull();
   });
 });
+
+beforeEach(async () => {
+  await seedModelPrice("openrouter", "server-model", { input: 0, output: 0 });
+});
+
+afterEach(() => vi.restoreAllMocks());

@@ -229,8 +229,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `APPLE_PRIVATE_KEY`                     | for Apple signin                                   | secret                       | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.                                                                                                                                  |
 | `APPLE_CLIENT_SECRET`                   | optional Apple fallback                            | secret                       | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured.                                                                                                                        |
 | `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
-| `CLOUDFLARE_ACCOUNT_ID`                 | Cloudflare API and Sandbox backups                 | `wrangler.jsonc` `vars`      | Account scope for the live Workers AI catalog and R2 backup signing.                                                                                                                                                                                                                        |
-| `CF_API_TOKEN`                          | Cloudflare API                                     | secret                       | Optional token for the live Workers AI model list. User data does not use the Cloudflare D1 REST API.                                                                                                                                                                                       |
+| `CLOUDFLARE_ACCOUNT_ID`                 | Sandbox backups                 | `wrangler.jsonc` `vars`      | Account scope for R2 backup signing. AI requests use the account in each mode's baseUrl.                                                                                                                                                                                                                        |
 | `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. Global and tenant data use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
@@ -275,62 +274,67 @@ shared path for unrelated or sensitive content.
 
 ### `AI_PROVIDER` — server-enforced AI runtime
 
-A JSON string that is the sole authority for the provider, model, and
-connection used by every agent run. Users cannot select a provider/model or
-store provider credentials. Historical `botConfig.provider`,
-`botConfig.model`, `botConfig.ollamaBaseUrl`, and `providers:settings` values
-are ignored. Shape:
+A JSON string that controls the provider, model and connection for every AI mode.
+Only `cloudflare` and `openrouter` are supported. Each mode has its own credentials:
 
 ```json
 {
-  "provider": "claude",
-  "model": "claude-3-5-sonnet-latest",
-  "apiKey": "sk-ant-...",
-  "baseUrl": ""
+  "normal": {
+    "provider": "cloudflare",
+    "model": "openai/gpt-4.1",
+    "baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai",
+    "apiKey": "your-cloudflare-api-token"
+  },
+  "decision": {
+    "provider": "cloudflare",
+    "model": "typesafe/jev",
+    "baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai",
+    "apiKey": "your-cloudflare-api-token"
+  },
+  "energy": {
+    "provider": "openrouter",
+    "model": "your-stronger-model",
+    "apiKey": "your-openrouter-key"
+  }
 }
 ```
 
-- `provider` + `model` are required and are projected into agent API responses
-  as the effective server configuration. Stored agent values never override
-  them.
-- Official OpenAI, Anthropic, and OpenRouter providers require `apiKey`.
-  Ollama requires `baseUrl` (the server origin, without `/v1`).
-  `openai-compatible` requires `baseUrl` as described below and has an optional
-  key. `workers-ai` requires the Worker `AI` binding instead of an API key.
-- Credentials never appear in API responses, WebSocket broadcasts, Agent DO
-  metadata, or UserData. `/providers` exposes only the selected provider and a
-  `configured` boolean.
-- Changing `AI_PROVIDER` immediately changes the runtime used by existing
-  chats/runs too; provider/model values captured in old run metadata are audit
-  snapshots only.
-- Missing or incomplete configuration makes dispatch endpoints return 503
-  `provider_not_configured`; there is no per-user fallback.
-- `PUT` and `DELETE /api/ai/provider-settings/:provider` return 403.
-  `POST /api/ai/test-model` is bodyless and tests only `AI_PROVIDER`.
-
-For an arbitrary OpenAI-compatible service, use the dedicated
-`openai-compatible` provider. `baseUrl` is the complete API root and must
-include `/v1`; Liaoran removes trailing slashes, loads the model catalog from
-`<baseUrl>/models`, and sends inference to `<baseUrl>/chat/completions`. The
-API key is optional so no-auth local servers can be used:
-
-```json
-{
-  "provider": "openai-compatible",
-  "model": "local-model",
-  "baseUrl": "http://host.docker.internal:8000/v1",
-  "apiKey": ""
-}
-```
-
-The configured URL must be reachable from the Worker runtime. It cannot be
-overridden through a user request. When `apiKey` is omitted, Liaoran also
-removes the synthetic Authorization header generated by the OpenAI SDK, so a
-no-auth local endpoint receives no credential header.
+- `normal` is required and handles Agents, sub-agents and compaction. Optional
+  `decision` handles Jev patrol decisions. Optional `energy` is reserved for explicit
+  model tests. Omit modes you do not use.
+- Every configured mode requires `provider`, `model` and a nonempty `apiKey`.
+  Cloudflare also requires `baseUrl`, ending in `/accounts/YOUR_ACCOUNT_ID/ai`.
+  OpenRouter defaults to `https://openrouter.ai/api/v1`; its custom root must end
+  in `/v1`. Trailing slashes are removed. Roots accept HTTP/HTTPS, without URL
+  credentials, query parameters or fragments.
+- Both providers use HTTP. Normal and energy share the Chat Completions adapter:
+  Cloudflare appends `/v1/chat/completions`; OpenRouter appends `/chat/completions`.
+  OpenRouter reasoning signatures survive tool calls. Jev uses each channel's
+  structured API; see [Jev patrol decisions](#jev-patrol-decisions).
+- Cloudflare uses a token with **Account > Workers AI > Read**, the `default` AI
+  Gateway and disabled response caching. Third-party models require Unified Billing
+  credits. There is no native `AI` binding or fallback to a global `CF_API_TOKEN`.
+- Billing always uses the configured channel and model's official price. Legacy
+  providers (`workers-ai`, `openai-compatible`, `typesafe`, `openai`, `claude`,
+  `ollama`), flat JSON, `pricingProvider`, `pricingModel` and the environment variable
+  `AI_PRICING_OVERRIDES_JSON` are rejected. Remove the retired variable even if empty.
+- Historical `botConfig` provider/model fields remain readable but cannot override
+  the server configuration. Agent responses project normal's effective identity.
+  Changes to `AI_PROVIDER` also apply to existing chats and runs.
+- Credentials never appear in API responses, WebSocket broadcasts, Agent metadata
+  or UserData. `GET /api/ai/modes` exposes only mode, configured status, provider and
+  model. Users cannot store credentials or choose models; provider-settings writes
+  return 403.
+- Missing or invalid configuration makes dispatch return 503
+  `provider_not_configured`. `POST /api/ai/test-model` accepts
+  `{ "mode": "normal|decision|energy" }`; an empty body or `{}` defaults to normal.
+  Invalid JSON, non-object bodies and invalid modes return 400 before inference.
+  Every mode requires
+  usable prices before inference; missing or unpriceable costs fail the operation.
 
 Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PROVIDER`. **Do NOT add `AI_PROVIDER` to `wrangler.jsonc`'s `vars`** — Wrangler treats `vars` and `secrets` as the same namespace at deploy time, so a placeholder var (even `""`) would silently overwrite the secret on every `wrangler deploy`. The reader uses an index access on `unknown`, so the binding doesn't need to appear in `worker-configuration.d.ts` to compile.
 
-`wrangler.jsonc` sets `"keep_vars": true` so deploys preserve out-of-config bindings; without it, `wrangler deploy` does a destructive sync of the bindings namespace and wipes any secret you set with `wrangler secret put`. Same flag protects `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, `APPLE_*`, and `CF_API_TOKEN`.
+`wrangler.jsonc` sets `"keep_vars": true` so deploys preserve out-of-config bindings; without it, `wrangler deploy` does a destructive sync of the bindings namespace and wipes any secret you set with `wrangler secret put`. Same flag protects `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, `APPLE_*`, and `AI_PROVIDER`.
 
 ### AI usage cost calculation
 
@@ -339,22 +343,23 @@ model prices to calculate USD cost locally. This includes task agents, subagents
 context compaction, and `/api/ai/test-model`. Provider-reported `usage.cost` is no
 longer used by these paths.
 
-Only the model enabled by `AI_PROVIDER` is synchronized, hourly at minute 17 UTC
-or by the manual command below. OpenRouter uses its official model endpoints API;
-Workers AI uses Cloudflare's authenticated model search API with `format=openrouter`.
-Cloudflare requires `CLOUDFLARE_ACCOUNT_ID` and `CF_API_TOKEN` with Workers AI Read
-permission. Prices are fetched directly from Cloudflare; the format name is just
-a response format. Other providers retain a models.dev fallback, filtered to the
-enabled provider/model before persistence.
+All configured channel/model pairs are synchronized once per hourly run at minute
+17 UTC, or through the CLI below. OpenRouter uses its official endpoint API.
+Cloudflare hosted models (`@cf/...`, `@hf/...`) use its authenticated model-search API
+with `format=openrouter`, using the account and API key from that mode's configuration.
+Cloudflare third-party models, including GPT-4.1 and Jev, use the public
+[official model catalog](https://github.com/cloudflare/cloudflare-docs/tree/production/src/content/catalog-models).
+Only official channel prices are accepted; there is no models.dev fallback or
+manual price override.
 
 PostgreSQL stores price history in **one table, `ai_models`**:
 
 | Column | Meaning |
 | --- | --- |
 | `id` | Unique price record ID, retained as the usage pricing version |
-| `provider`, `model` | Configured price source identity |
+| `provider`, `model` | Configured channel and model |
 | `pricing` | Model endpoint prices in USD per million tokens; includes serving provider and model aliases |
-| `source` | `cloudflare`, `openrouter`, or `models.dev` |
+| `source` | `cloudflare` or `openrouter`; historical sources remain readable |
 | `fetched_at` | When the upstream lookup started |
 | `created_at` | When this price version was inserted |
 
@@ -371,8 +376,10 @@ then to that provider's endpoint price within the configured model's latest reco
 The response model must match a model identifier published by the endpoint catalog.
 Missing provider metadata, ambiguous endpoint prices, and unsupported additional
 pricing rules are recorded as unknown costs, never replaced with a different
-provider's price. Workers AI uses the model's input/output/cache prices. Account
-free allowances and purchase fees are separate from task-level inference costs.
+provider's price. Cloudflare bills the requested product/model ID using its published
+input/output/cache rates. An upstream version returned by inference is retained for
+audit and does not change the price identity. Account free allowances and purchase
+fees are separate from task-level inference costs.
 
 Inference reads the latest row from PostgreSQL. If an enabled Cloudflare/OpenRouter
 model has no official prices yet, its first price lookup synchronizes that model.
@@ -385,28 +392,30 @@ A failed refresh preserves existing rows. Existing audit rows and task costs are
 not recalculated by migration or synchronization. `0001_ai_usage.sql` creates
 `ai_models` directly. Existing completed development databases retain their price
 history when draft migration markers are replaced.
-Legacy models.dev rows for Cloudflare/OpenRouter are historical only; runtime
-refreshes them from the corresponding official API before calculating new usage.
+Historical provider identities and price sources remain unchanged. New Cloudflare
+rows use `provider = cloudflare`; old `cloudflare-workers-ai`, TypeSafe and models.dev
+rows are retained for audit. Runtime requires the current channel's official source
+before calculating new usage. This configuration migration requires no new DDL.
 
 Force synchronization to the target PostgreSQL database:
 
 ```sh
 export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE'
-export AI_PROVIDER='{"provider":"openrouter","model":"deepseek/deepseek-v4-flash"}'
+export AI_PROVIDER='{"normal":{"provider":"openrouter","model":"deepseek/deepseek-v4-flash","apiKey":"your-openrouter-key"}}'
 pnpm --dir apps/cloud db:migrate
 pnpm --dir apps/cloud ai:pricing:sync
 ```
 
-For Workers AI, use the provider configuration below and supply `CF_API_TOKEN`:
+For Cloudflare, use the same complete configuration as inference:
 
 ```sh
-export AI_PROVIDER='{"provider":"workers-ai","model":"@cf/deepseek-ai/deepseek-v4-flash-0731"}'
-export CLOUDFLARE_ACCOUNT_ID='your-account-id'
+export AI_PROVIDER='{"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}'
 pnpm --dir apps/cloud ai:pricing:sync
 ```
 
-The CLI needs only the price identity in `AI_PROVIDER`; OpenRouter's public price
-endpoint does not require an inference API key. Production mode reads environment
+The CLI validates the complete `AI_PROVIDER` configuration. OpenRouter endpoint
+prices and Cloudflare third-party catalogs are public; hosted Cloudflare model
+prices require the configured token. Production mode reads environment
 variables, and never loads `.dev.vars`. The database login must support
 `SET ROLE liaoran_app`. Success is printed only after commit, including whether a
 new version was inserted; failures exit nonzero. No `--force` flag is needed.
@@ -423,40 +432,19 @@ environment variables taking precedence. Database selection still uses the
 Hyperdrive local connection override or `HYPERDRIVE.localConnectionString`.
 Existing Workers read the updated prices on their next lookup, without deployment.
 
-For compatible endpoints or aliases, `AI_PROVIDER.pricingProvider` and
-`AI_PROVIDER.pricingModel` explicitly select the price identity. Provider aliases
-`workers-ai` and `claude` map to `cloudflare-workers-ai` and `anthropic`.
-Synchronization and usage pricing always share this configured identity. For a
-direct provider, a dated response model such as `gpt-4.1-2025-04-14` is priced
-against the configured `gpt-4.1` record; it does not require a second catalog row.
-OpenRouter still validates the response model and serving provider against the
-configured model's published endpoints.
-
-`AI_PRICING_OVERRIDES_JSON` can supply complete replacement prices for individual
-provider/model pairs. Values are USD per **million** tokens. For example, an
-explicit free local model:
-
-```json
-{
-  "ollama": {
-    "local-model": { "input": 0, "output": 0 }
-  }
-}
-```
-
-Optional rates are `cache_read`, `cache_write`, and `reasoning`. Input totals
-already include cache reads/writes; output totals include reasoning. The
-calculator separates these categories before multiplication and supports
-models.dev's context tiers. It does not round individual token categories.
-OpenRouter SDK counts that include cache writes in ordinary input are normalized
-to disjoint categories before validation; invalid breakdowns remain unknown.
+Synchronization and settlement always use the same configured channel/model pair.
+Input totals include cache reads/writes; output totals include reasoning. The
+calculator separates these categories before multiplication without rounding
+individual categories. Unrecognized charges, unsupported service tiers and invalid
+usage breakdowns remain unknown costs and fail settlement. Legacy token formats
+and embedded historical prices remain readable.
 
 With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one calculation per call, including provider, model,
 model price version, selected rates, tokens, USD breakdown, and status. New
 synchronized calculations use `ai_models.id` as their version. OpenRouter entries
 also retain the serving provider, matched endpoint (when unambiguous), and request
-ID when supplied by the SDK. Overrides retain a content hash; migrated audit rows
-retain their original version hashes and embedded prices.
+ID when supplied by the SDK. Historical audit rows retain their original version
+hashes and embedded prices.
 When a detail is retained, inserting it and updating the task's cost total occur
 in one PostgreSQL transaction.
 `cost_usd = 0` means a known zero cost; `NULL` plus `pricing.status = 'unknown'`
@@ -738,7 +726,6 @@ pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 # Optional — only needed for Google signin.
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
-pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
 # Set vars.CLOUDFLARE_ACCOUNT_ID in wrangler.jsonc for the target account.
 # With keep_vars=true, older deployments may retain the removed CF_ACCOUNT_ID
 # binding. Delete that legacy variable once in the Cloudflare dashboard.
@@ -792,4 +779,76 @@ Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is st
 - **Apple local testing.** Apple Sign in requires an HTTPS Service ID Return URL. Use a tunnel/custom HTTPS dev origin and set `BETTER_AUTH_URL` to that origin; `http://localhost:8787/api/auth/callback/apple` will not work.
 - **Apple client secret shape.** Apple does not issue a permanent OAuth client secret. It requires an ES256 JWT signed with your Apple Developer `.p8` key, with `aud=https://appleid.apple.com`, `sub=APPLE_CLIENT_ID`, and an expiration no more than six months out. The Worker generates a 175-day token from `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY`; `APPLE_CLIENT_SECRET` is only a fallback when those dynamic signing fields are absent.
 - **Apple native iOS token audience.** Native iOS Sign in with Apple returns an identity token for the app bundle id, while web/RNW OAuth uses the Apple Service ID. Set both `APPLE_CLIENT_ID` and `APPLE_APP_BUNDLE_IDENTIFIER`; the Worker config accepts both audiences for Apple id-token sign-in.
-- **Workers AI model list in dev.** Without `CF_API_TOKEN` the selected Workers AI provider's model catalog falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.
+- **Cloudflare model list.** Hosted text models are loaded from the configured account's authenticated model-search API. Configured normal/energy third-party models are included because that API does not list them. A missing or invalid token is an error; there is no static fallback.
+
+### Jev patrol decisions
+
+Choose either `AI_PROVIDER.decision` configuration, keeping `normal` alongside it:
+
+```json
+{ "provider": "openrouter", "model": "typesafe/jev-1.13", "apiKey": "your-openrouter-key" }
+```
+
+```json
+{
+  "provider": "cloudflare",
+  "model": "typesafe/jev",
+  "baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai",
+  "apiKey": "your-cloudflare-api-token"
+}
+```
+
+OpenRouter posts `{ model, state, questions }` to `<baseUrl>/systemone`, with
+`https://openrouter.ai/api/v1` as its default root. It uses its own key and returns
+the serving provider plus an optional generation ID. See the
+[OpenRouter System One documentation](https://openrouter.ai/docs/guides/community/typesafe-sdk).
+
+Cloudflare posts `{ model, input: { state, questions } }` to `<baseUrl>/run`.
+Its `{ state: "Completed", result }` response is unwrapped before validating the
+Jev answer and token usage; incomplete outcomes fall back without retrying.
+The token requires **Account > Workers AI > Read**. Requests use the `default` AI
+Gateway with response caching disabled and require
+[Unified Billing credits](https://developers.cloudflare.com/ai-gateway/features/unified-billing/).
+See the [Cloudflare REST API](https://developers.cloudflare.com/ai-gateway/usage/rest-api/)
+and [Jev model](https://developers.cloudflare.com/ai/models/typesafe/jev/).
+
+Configuring `decision` enables conservative routing only for the built-in scheduled
+assistant task. Messages, mentions, manual runs and other schedules keep using normal.
+First patrols, invalid history, oversized state (>200 tasks or 16 KiB), and pending
+items due before the next patrol always use normal. Jev must return skip probability
+>=0.99 and confidence >=0.95 to skip; dates are compared by code. The input version
+and schedule are checked atomically before advancing. Skips do not advance the Agent
+cursor or consume an autonomous run. There is no periodic forced full patrol.
+The patrol's own change history is excluded from the decision input before applying
+the byte limit; its current instructions are included once and its schedule is still
+checked atomically. Snapshot checks that bypass Jev log `patrol decision bypassed` with a
+reason (and byte counts for oversized state), without creating an `ai_decisions` row.
+
+Jev requests time out after 2 seconds with no retry. Transport failures and uncertain
+answers fall back to normal; missing prices, exhausted credits and unbillable receipts
+are errors. `ai_decisions` deduplicates by tenant/task/trigger and atomically settles
+receipts into billing periods, without the Agent run minimum charge. A pending/failed
+attempt with no receipt keeps an unknown cost, not a fabricated zero.
+
+Both channels automatically synchronize prices through the hourly cron, pricing CLI
+and first-use lookup, versioned in `ai_models`:
+
+| Provider | Model | Official price source |
+| --- | --- | --- |
+| `openrouter` | `typesafe/jev-1.13` | [OpenRouter endpoints](https://openrouter.ai/api/v1/models/typesafe/jev-1.13/endpoints), matched to response model and serving provider |
+| `cloudflare` | `typesafe/jev` | [Cloudflare's official catalog](https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/catalog-models/typesafe-jev.json) |
+
+Cloudflare's catalog declares USD per million tokens. Its returned upstream Jev
+build ID remains in the audit record; billing uses the configured `typesafe/jev`
+product ID. OpenRouter's `usage.cost` is informational; settlement uses synchronized
+rates. Unchanged prices do not insert rows. Invalid units, unknown charges and
+missing prices are rejected; failed refreshes retain the last valid price.
+Prefer a pinned Jev version where the channel supports one. Token costs exclude
+account credit-purchase fees.
+
+For the first Jev release, apply `0002_ai_decisions`. To migrate the provider
+configuration, replace the AI_PROVIDER secret with the format above, remove
+AI_PRICING_OVERRIDES_JSON from deployment variables/secrets, sync configured prices,
+then enable decision. Never put credentials in vars.
+Monitor `ai-pricing` and `ai-decision` logs for sync failures, fallback/skip rates,
+latency and costs. Web and Mobile usage pages include decision totals.

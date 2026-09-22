@@ -1,6 +1,10 @@
+import { AiModeSchema } from "../lib/ai-config";
+import { runAiDecision } from "../services/ai-decision";
+import { JevAnswerSchema } from "../lib/jev";
 import { getAgentByName } from "agents";
 import { generateText } from "ai";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { UserWorkspace } from "../agent/user-workspace";
 import {
   listModels,
@@ -23,6 +27,27 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
   error: "AI providers are configured by the deployment",
   code: "provider_config_managed",
 } as const;
+const TestModelRequestSchema = z.object({
+  mode: AiModeSchema.default("normal"),
+});
+
+aiRouter.get("/modes", (c) =>
+  withAuthedTenantDb(c, async () =>
+    c.json(
+      AiModeSchema.options.map((mode) => {
+        const binding = requireDispatchBinding(c.env, mode);
+        return binding.ok
+          ? {
+              mode,
+              configured: true,
+              provider: binding.provider,
+              model: binding.model,
+            }
+          : { mode, configured: false };
+      }),
+    ),
+  ),
+);
 
 aiRouter.get("/providers/:provider/models", (c) =>
   withAuthedTenantDb(c, async (_user, _db) => {
@@ -44,13 +69,45 @@ aiRouter.get("/providers/:provider/models", (c) =>
 
 aiRouter.post("/test-model", (c) =>
   withAuthedTenantDb(c, async (user, db) => {
-    const selected = requireDispatchBinding(c.env);
+    const text = await c.req.text();
+    let body: unknown;
+    try {
+      body = text.trim() ? JSON.parse(text) : {};
+    } catch {
+      return c.json({ error: "Invalid JSON" }, 400);
+    }
+    const parsed = TestModelRequestSchema.safeParse(body);
+    if (!parsed.success)
+      return c.json({ error: "Invalid AI test request" }, 400);
+    const { mode } = parsed.data;
+    const selected = requireDispatchBinding(c.env, mode);
     if (!selected.ok) return c.json(selected.body, selected.status);
 
     let agentTaskId: string | null = null;
     try {
-      const model = serverConfiguredModel(c.env);
-      await assertCanStartAi(c.env, user.id, db);
+      if (mode === "decision") {
+        const decision = await runAiDecision({
+          env: c.env,
+          db,
+          taskId: `provider-test:${crypto.randomUUID()}`,
+          triggerAt: new Date().toISOString(),
+          state: {
+            tasks: [],
+            comments: [],
+            instructions:
+              "No outstanding work. Test the structured decision endpoint.",
+          },
+          test: true,
+        });
+        const answer = JevAnswerSchema.safeParse(decision.answer);
+        return c.json(
+          answer.success
+            ? { ok: true, mode, response: answer.data.choice }
+            : { ok: false, mode, error: "Jev returned no valid decision" },
+        );
+      }
+      const model = serverConfiguredModel(c.env, mode);
+      await assertCanStartAi(c.env, user.id, db, new Date(), mode);
       const row = await agentTaskService.createAgentTask(db, {
         agentId: "system",
         taskId: null,
@@ -69,7 +126,8 @@ aiRouter.post("/test-model", (c) =>
         model,
         system: "respond with exactly: pong",
         prompt: "ping",
-        onStepFinish: (step) => persistStepUsage(db, row.id, step, "ai", c.env),
+        onStepFinish: (step) =>
+          persistStepUsage(db, row.id, step, "ai", c.env, mode),
       });
       const trimmed = result.text.trim();
       if (!trimmed) {

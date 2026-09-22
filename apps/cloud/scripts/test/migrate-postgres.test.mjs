@@ -19,6 +19,7 @@ const migrationEntries = JSON.parse(
 ).entries;
 const migrationTags = migrationEntries.map((entry) => entry.tag);
 const migrationNames = migrationTags.map((tag) => `${tag}.sql`);
+const followupTag = `${String(migrationTags.length).padStart(4, "0")}_followup`;
 const sql = (tag) =>
   readFile(new URL(`${tag}.sql`, migrationsDirectory), "utf8");
 
@@ -532,14 +533,14 @@ async function appendMigration(directory, statement) {
   const path = new URL("meta/_journal.json", directory);
   const journal = JSON.parse(await readFile(path, "utf8"));
   journal.entries.push({
-    idx: 2,
+    idx: journal.entries.length,
     version: "7",
-    tag: "0002_followup",
+    tag: followupTag,
     when: journal.entries.at(-1).when + 1,
     breakpoints: true,
   });
   await writeFile(path, JSON.stringify(journal));
-  await writeFile(new URL("0002_followup.sql", directory), statement);
+  await writeFile(new URL(`${followupTag}.sql`, directory), statement);
 }
 
 for (const draftHistory of supersededHistories)
@@ -638,7 +639,7 @@ test("rejects incomplete/changed pre-release history and schema drift without re
     assert.deepEqual(await history(client), before);
   }));
 
-test("future migrations remain numbered from 0002 and do not get inferred from the baseline schema", () =>
+test("future migrations remain sequential and do not get inferred from the baseline schema", () =>
   fixture(async ({ client, connectionString }) => {
     await client.query(await sql("0000_init"));
     await temporaryMigrations(async (directory) => {
@@ -650,12 +651,12 @@ test("future migrations remain numbered from 0002 and do not get inferred from t
       assert.deepEqual(result.recognized, ["0000_init"]);
       assert.deepEqual(result.pending, [
         ...migrationTags.slice(1),
-        "0002_followup",
+        followupTag,
       ]);
       assert.equal((await history(client)).length, migrationTags.length + 1);
       assert.deepEqual(
         (await history(client)).map((row) => row.name),
-        [...migrationNames, "0002_followup.sql"],
+        [...migrationNames, `${followupTag}.sql`],
       );
       assert.deepEqual(
         (await migratePostgres({ connectionString, directory })).pending,

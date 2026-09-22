@@ -273,7 +273,10 @@ export const NotificationSchema = z.object({
 });
 export type Notification = z.infer<typeof NotificationSchema>;
 
+// Historical botConfig values remain readable; runtime AI_PROVIDER accepts only
+// cloudflare/openrouter and projects the current server selection.
 export const PROVIDER_VALUES = [
+  "cloudflare",
   "ollama",
   "claude",
   "openai",

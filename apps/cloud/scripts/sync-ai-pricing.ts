@@ -8,7 +8,7 @@ import {
   fetchModelPriceUpdate,
   type PricingEnvironment,
 } from "../src/lib/ai-pricing/sources.ts";
-import { readPricingTarget } from "../src/lib/ai-pricing/target.ts";
+import { readPricingTargets } from "../src/lib/ai-pricing/target.ts";
 import {
   saveModelPrice,
   type PricingStore,
@@ -19,11 +19,12 @@ async function main() {
   if (args.length === 1 && args[0] === "--help") {
     console.log(`Usage: pnpm --dir apps/cloud ai:pricing:sync [--local]
 
-Fetch prices for the enabled AI_PROVIDER model and commit changes to ai_models.
-Cloudflare and OpenRouter use their official APIs.
+Fetch prices for the configured AI_PROVIDER modes and commit changes to ai_models.
+OpenRouter uses its official API; Cloudflare uses its official API and public model catalog.
 By default, DATABASE_URL must point to the target database.
 --local uses the local database and loads provider configuration from .dev.vars.
-Production requires AI_PROVIDER; Cloudflare also needs CLOUDFLARE_ACCOUNT_ID/CF_API_TOKEN.
+Both modes validate the complete AI_PROVIDER configuration, including apiKey.
+Hosted Cloudflare model prices use the account baseUrl and apiKey from that configuration.
 Unchanged prices do not write any rows. No deployment is needed.`);
     return;
   }
@@ -48,7 +49,7 @@ Unchanged prices do not write any rows. No deployment is needed.`);
     );
     pricingEnv = { ...config.config.vars, ...local, ...process.env };
   }
-  const target = readPricingTarget(pricingEnv);
+  const targets = readPricingTargets(pricingEnv);
   const client = new pg.Client({
     connectionString: await connectionStringFor(args.includes("--local")),
     connectionTimeoutMillis: 10_000,
@@ -66,9 +67,6 @@ Unchanged prices do not write any rows. No deployment is needed.`);
         "ai_models is missing; run db:migrate for this database first",
       );
     console.log(`Database: ${database.name}`);
-    console.log(`Fetching prices for ${target.provider}/${target.model}...`);
-    // Do network I/O before opening the publishing transaction or taking its lock.
-    const candidate = await fetchModelPriceUpdate(pricingEnv);
     const store: PricingStore = {
       sql: {
         async exec<Row extends Record<string, unknown>>(
@@ -94,11 +92,25 @@ Unchanged prices do not write any rows. No deployment is needed.`);
         }
       },
     };
-    const result = await saveModelPrice(store, candidate);
-    console.log(`Source: ${result.row.source}; version: ${result.row.id}`);
-    console.log(
-      `PostgreSQL committed: ${result.inserted ? "inserted a changed price" : "unchanged; no row written"}.`,
-    );
+    let failures = 0;
+    for (const target of targets) {
+      try {
+        console.log(
+          `Fetching prices for ${target.provider}/${target.model}...`,
+        );
+        const candidate = await fetchModelPriceUpdate(pricingEnv, target);
+        const result = await saveModelPrice(store, candidate);
+        console.log(
+          `Source: ${result.row.source}; version: ${result.row.id}; ${result.inserted ? "inserted" : "unchanged"}`,
+        );
+      } catch (error) {
+        failures++;
+        console.error(
+          `Price sync failed for ${target.provider}/${target.model}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    if (failures) throw new Error(`${failures} model price sources failed`);
   } finally {
     await client.end();
   }

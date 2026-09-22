@@ -1,4 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  cloudflareBinding,
+  seedModelPrice,
+  clearModelPrices,
+} from "./ai-fixtures";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getBackofficeUserDetail } from "../src/lib/backoffice/service";
 
 vi.mock("ai", async (importOriginal) => {
@@ -47,10 +52,9 @@ const NOW = new Date("2026-06-06T12:00:00.000Z");
 const LATER = new Date("2026-06-06T12:00:01.000Z");
 const startEnv = {
   ...env,
-  AI_PROVIDER: JSON.stringify({ provider: "ollama", model: "llama-test" }),
-  AI_PRICING_OVERRIDES_JSON: {
-    ollama: { "llama-test": { input: 2, output: 2, cache_read: 2 } },
-  },
+  AI_PROVIDER: JSON.stringify({
+    normal: { ...cloudflareBinding, model: "llama-test" },
+  }),
 };
 
 async function createBillingFixture(
@@ -104,16 +108,18 @@ async function createAuthedRouteFixture(
   return { ...fixture, token };
 }
 
-function postTestModel(
+async function postTestModel(
   token: string,
   routeEnv: Env = env,
-  prices: Env["AI_PRICING_OVERRIDES_JSON"] = startEnv.AI_PRICING_OVERRIDES_JSON,
+  priced = true,
 ) {
-  const testProvider = {
-    provider: "ollama",
-    model: "llama-test",
-    baseUrl: "http://localhost:11434",
-  };
+  const testProvider = { ...cloudflareBinding, model: "llama-test" };
+  if (!priced) {
+    await clearModelPrices("llama-test");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("offline", { status: 503 }),
+    );
+  }
   return aiRouter.request(
     "https://example.test/test-model",
     {
@@ -125,8 +131,7 @@ function postTestModel(
     },
     {
       ...routeEnv,
-      AI_PROVIDER: JSON.stringify(testProvider),
-      AI_PRICING_OVERRIDES_JSON: prices,
+      AI_PROVIDER: JSON.stringify({ normal: testProvider }),
     },
   );
 }
@@ -417,6 +422,32 @@ describe("billing AI usage", () => {
     });
   });
 
+  it.each(["null", "[]", '"decision"', "1", "true", '{"mode":"invalid"}', "{"])(
+    "rejects invalid model test bodies before inference or billing: %s",
+    async (body) => {
+      const { db, token } = await createAuthedRouteFixture();
+      const fetch = vi.spyOn(globalThis, "fetch");
+      const response = await aiRouter.request(
+        "https://example.test/test-model",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `${ACCESS_TOKEN_COOKIE_NAME}=${token}`,
+          },
+          body,
+        },
+        startEnv,
+      );
+      expect(response.status).toBe(400);
+      expect(generateText).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(await db.select().from(userSchema.agentTasks)).toHaveLength(0);
+      expect(await db.select().from(userSchema.aiDecisions)).toHaveLength(0);
+      expect(await db.select().from(userSchema.usagePeriods)).toHaveLength(0);
+    },
+  );
+
   it("blocks /api/ai/test-model at the route before creating provider-test ledger work", async () => {
     const { db, token } = await createAuthedRouteFixture({
       quotaOverride: { aiCredits: 0 },
@@ -484,11 +515,11 @@ describe("billing AI usage", () => {
 
   it("rejects a model without prices before inference or ledger creation", async () => {
     const { db, token } = await createAuthedRouteFixture();
-    const response = await postTestModel(token, env, {});
+    const response = await postTestModel(token, env, false);
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       code: "billing_config_invalid",
-      error: expect.stringContaining("ollama/llama-test"),
+      error: expect.stringContaining("cloudflare/llama-test"),
     });
     expect(generateText).not.toHaveBeenCalled();
     expect(await db.select().from(userSchema.agentTasks)).toHaveLength(0);
@@ -1352,19 +1383,17 @@ describe("provider-independent AI costs", () => {
   const pricedEnv = {
     ...env,
     AI_PROVIDER: JSON.stringify({
-      provider: "openai-compatible",
-      model: "test-model",
-    }),
-    AI_PRICING_OVERRIDES_JSON: {
-      "openai-compatible": {
-        "test-model": { input: 2, output: 4, cache_read: 0.5 },
-        "free-model": { input: 0, output: 0 },
+      normal: {
+        ...cloudflareBinding,
+        model: "test-model",
       },
-    },
+    }),
   };
   const modelEnv = (model: string) => ({
     ...pricedEnv,
-    AI_PROVIDER: JSON.stringify({ provider: "openai-compatible", model }),
+    AI_PROVIDER: JSON.stringify({
+      normal: { ...cloudflareBinding, model },
+    }),
   });
 
   it("updates aggregates without inserting per-call rows when details are off", async () => {
@@ -1416,10 +1445,13 @@ describe("provider-independent AI costs", () => {
       const failedEnv = {
         ...env,
         AI_PROVIDER: JSON.stringify({
-          provider: "openrouter",
-          model: "test/catalog-failure",
+          normal: {
+            provider: "openrouter",
+            apiKey: "test-key",
+            model: "test/catalog-failure",
+          },
         }),
-        AI_PRICING_OVERRIDES_JSON: {},
+
         AI_USAGE_DETAIL_MODE: mode,
       } as Env;
       await expect(
@@ -1474,13 +1506,15 @@ describe("provider-independent AI costs", () => {
     },
   );
 
-  it("retains Anthropic cache creation metadata when price resolution throws", async () => {
+  it("retains historical cache creation metadata when price resolution throws", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("offline", { status: 503 }),
+    );
     const failedEnv = {
       ...env,
-      AI_PROVIDER: JSON.stringify({ provider: "claude", model: "test-model" }),
-      AI_PRICING_OVERRIDES_JSON: {
-        anthropic: { "test-model": { input: -1, output: 2 } },
-      },
+      AI_PROVIDER: JSON.stringify({
+        normal: { ...cloudflareBinding, model: "unavailable-model" },
+      }),
     };
     const usage = await priceAiUsage(
       failedEnv,
@@ -1538,7 +1572,7 @@ describe("provider-independent AI costs", () => {
     const [audit] = await db.select().from(userSchema.aiUsageCosts);
     expect(audit.pricing).toMatchObject({
       status: "calculated",
-      source: "override",
+      source: "cloudflare",
       version: expect.any(String),
       tokens: { input: 800, cacheRead: 200 },
     });
@@ -1785,4 +1819,66 @@ describe("provider-independent AI costs", () => {
       expect((await readOnlyUsagePeriod(db)).aiCost).toBeCloseTo(0.0024, 12);
     },
   );
+});
+
+describe("energy model tests", () => {
+  it("uses and charges the explicitly selected energy model independently", async () => {
+    const { db, token } = await createAuthedRouteFixture();
+    const normal = {
+      ...cloudflareBinding,
+      model: "normal-model",
+      baseUrl: cloudflareBinding.baseUrl,
+    };
+    const energy = {
+      ...cloudflareBinding,
+      model: "energy-model",
+      baseUrl: cloudflareBinding.baseUrl,
+    };
+    vi.mocked(generateText).mockImplementationOnce(async (options) => {
+      expect(options.model).toMatchObject({ modelId: "energy-model" });
+      const step = {
+        text: "pong",
+        usage: { inputTokens: 1000, outputTokens: 100 },
+        response: { id: "energy-test", modelId: "energy-model" },
+      };
+      await (options.onStepFinish as (step: StepContext) => Promise<void>)(
+        step as StepContext,
+      );
+      return step as never;
+    });
+    const response = await aiRouter.request(
+      "https://example.test/test-model",
+      {
+        method: "POST",
+        headers: {
+          Cookie: `${ACCESS_TOKEN_COOKIE_NAME}=${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ mode: "energy" }),
+      },
+      {
+        ...env,
+        AI_PROVIDER: JSON.stringify({ normal, energy }),
+      },
+    );
+    expect(await response.json()).toEqual({ ok: true, response: "pong" });
+    const [audit] = await db.select().from(userSchema.aiUsageCosts);
+    expect(audit.pricing).toMatchObject({
+      mode: "energy",
+      provider: "cloudflare",
+      model: "energy-model",
+      totalUsd: 0.012,
+    });
+  });
+});
+
+beforeEach(async () => {
+  for (const [model, rates] of Object.entries({
+    "llama-test": { input: 2, output: 2, cache_read: 2 },
+    "test-model": { input: 2, output: 4, cache_read: 0.5 },
+    "free-model": { input: 0, output: 0 },
+    "normal-model": { input: 1, output: 2 },
+    "energy-model": { input: 10, output: 20 },
+  }))
+    await seedModelPrice("cloudflare", model, rates);
 });

@@ -1,3 +1,4 @@
+import { skipBuiltinPatrol } from "../services/patrol-decision";
 import {
   AUTOMATION_PAUSED_STATUSES,
   buildTaskReminderRequests,
@@ -88,6 +89,7 @@ interface StoredCappedDispatch {
 type AutoDispatchResult =
   | {
       ok: true;
+      skipped?: boolean;
     }
   | {
       ok: false;
@@ -751,6 +753,7 @@ export class UserScheduler {
       brief: string;
       now: Date;
       quietScheduledAutomation?: boolean;
+      triggerAt: string;
     },
   ): Promise<AutoDispatchResult> {
     try {
@@ -778,6 +781,17 @@ export class UserScheduler {
           retryAt: resetAt,
         };
       }
+      if (
+        await skipBuiltinPatrol({
+          env: this.env,
+          db,
+          taskId: params.taskId,
+          agentId: params.agentId,
+          triggerAt: params.triggerAt,
+          now: params.now,
+        })
+      )
+        return { ok: true, skipped: true };
       const result = await startAgentExecutionRun(this.env, db, {
         userId,
         agentId: params.agentId,
@@ -863,6 +877,7 @@ export class UserScheduler {
       const result = await this.dispatchAutoAgentRun(db, userId, {
         taskId: task.id,
         agentId: params.agentId,
+        triggerAt: params.triggerAt,
         now: params.now,
         quietScheduledAutomation,
         brief: scheduledTriggeredBrief({
@@ -1052,7 +1067,7 @@ export class UserScheduler {
         continue;
       }
       if (raced.ok) {
-        fired++;
+        if (!raced.skipped) fired++;
         continue;
       }
       if (raced.retryAt) {
@@ -1313,7 +1328,8 @@ export class UserScheduler {
           }
           const dispatch = raced;
           if (dispatch.ok) {
-            fired++;
+            if (dispatch.skipped) skipped++;
+            else fired++;
             continue;
           }
           if (dispatch.retryAt) {

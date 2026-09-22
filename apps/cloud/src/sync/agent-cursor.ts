@@ -301,3 +301,57 @@ export async function commitAgentTaskCursor(
   );
   return true;
 }
+
+/** Read-only preflight. It must never write the full Agent's pending/committed cursor. */
+export async function peekAgentChanges(
+  sql: PostgresSql,
+  agentId: string,
+  patrolTaskId: string,
+) {
+  const state = await first<{ generation: string; head: number }>(
+    sql,
+    "SELECT generation, head_position AS head FROM sync_tenant_state",
+  );
+  if (!state) return null;
+  const cursor = await usableCursor(
+    sql,
+    agentId,
+    state.generation,
+    state.head,
+  );
+  if (!cursor) return null;
+  const [tasks, comments] = await Promise.all([
+    readEntityChangePage(sql, {
+      since: cursor.seq,
+      head: state.head,
+      entity: "tasks",
+      // Current patrol instructions and schedule are supplied separately. Filter
+      // their historical copies before applying the delta page's byte budget.
+      excludeRecordId: patrolTaskId,
+      maxRows: 200,
+      maxBytes: 16 * 1024,
+    }),
+    readEntityChangePage(sql, {
+      since: cursor.seq,
+      head: state.head,
+      entity: "comments",
+      maxRows: 200,
+      maxBytes: 16 * 1024,
+    }),
+  ]);
+  if (tasks.hasMore || comments.hasMore) return null;
+  const invalid = [...tasks.rows, ...comments.rows].some((row) =>
+    !CanonicalEntityChangeSchema.safeParse(
+      row.change_kind === "delete"
+        ? { op: "delete", entity: row.entity, key: [row.record_id] }
+        : { op: "put", entity: row.entity, row: row.document },
+    ).success,
+  );
+  if (invalid) return null;
+  return {
+    ...state,
+    since: cursor.seq,
+    tasks: tasks.rows,
+    comments: comments.rows,
+  };
+}

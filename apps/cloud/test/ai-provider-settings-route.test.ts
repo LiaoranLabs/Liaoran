@@ -11,10 +11,12 @@ import { aiRouter } from "../src/routes/ai";
 
 const routeEnv = {
   AI_PROVIDER: JSON.stringify({
-    provider: "openai-compatible",
-    model: "server-model",
-    baseUrl: "https://server-provider.example/v1",
-    apiKey: "server-key",
+    normal: {
+      provider: "openrouter",
+      model: "server-model",
+      baseUrl: "https://server-provider.example/v1",
+      apiKey: "server-key",
+    },
   }),
 } as unknown as Env;
 
@@ -39,7 +41,7 @@ describe("server-managed provider routes", () => {
     "rejects %s provider-setting mutations",
     async (method) => {
       const response = await aiRouter.request(
-        "https://example.test/provider-settings/openai-compatible",
+        "https://example.test/provider-settings/openrouter",
         {
           method,
           headers: { "content-type": "application/json" },
@@ -72,13 +74,15 @@ describe("server-managed provider routes", () => {
 
   it("returns service unavailable when server provider config is incomplete", async () => {
     const response = await aiRouter.request(
-      "https://example.test/providers/openai-compatible/models",
+      "https://example.test/providers/openrouter/models",
       {},
       {
         ...routeEnv,
         AI_PROVIDER: JSON.stringify({
-          provider: "openai-compatible",
-          model: "server-model",
+          normal: {
+            provider: "openrouter",
+            model: "server-model",
+          },
         }),
       } as Env,
     );

@@ -47,6 +47,8 @@ type EntityWriteQuery<Result extends EntityRows> = PromiseLike<Result> & {
 export interface EntitySyncStatement<Result extends EntityRows = EntityRows> {
   entity: SyncEntityName;
   statement: (db: EntityWriteDb) => EntityWriteQuery<Result>;
+  /** Settle related ordinary-table records before publishing, in the same transaction. */
+  afterWrite?: (rows: EntityRows) => Promise<void>;
   previousKeys?: readonly (readonly string[])[];
   previousKeyFromReturned?: readonly ({ column: string } | { value: string })[];
 }
@@ -231,6 +233,7 @@ export class TenantDb {
             record({ entity: entry.entity, key });
           }
         }
+        if (entry.afterWrite) await entry.afterWrite(rows);
         results.push(rows);
       }
       const changed = [...affected.entries()]

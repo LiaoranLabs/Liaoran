@@ -580,3 +580,37 @@ describe("UserScheduler alarm rounds", () => {
     });
   });
 });
+
+it("acknowledges a skipped patrol without reporting a fired Agent run", async () => {
+  const userId = crypto.randomUUID();
+  const stub = env.UserData.get(env.UserData.idFromName(userId));
+  await runInDurableObject(stub, async (_instance, state) => {
+    const { scheduler, internals, background } = isolatedScheduler(state);
+    const now = new Date("2035-06-02T09:01:00.000Z");
+    const task = scheduledTask("skip-patrol", new Date("2035-06-02T09:00:00.000Z"));
+    await state.storage.put({
+      "reminders:userId": userId,
+      [`reminder:dueDate:${task.id}`]: storedReminder(task),
+    });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now.getTime());
+    const get = vi.spyOn(taskService, "getTask")
+      .mockResolvedValue(task as Awaited<ReturnType<typeof getTask>>);
+    const resolveAgent = vi.spyOn(internals, "createRunnableAgentResolver")
+      .mockReturnValue(async () => ({ id: "agent-1" }));
+    const active = vi.spyOn(internals, "scheduledAutomationUserIsActive")
+      .mockResolvedValue(true);
+    const dispatch = vi.spyOn(internals, "dispatchAutoAgentRun")
+      .mockResolvedValue({ ok: true, skipped: true } as DispatchResult);
+    try {
+      expect(await scheduler.runDue(now)).toMatchObject({ fired: 0, skipped: 1 });
+      expect(await state.storage.get(`reminder:dueDate:${task.id}`)).toBeUndefined();
+      expect(await state.storage.get(`reminderFired:dueDate:${task.id}`))
+        .toBe(task.dueDate!.toISOString());
+      expect(dispatch).toHaveBeenCalledTimes(1);
+    } finally {
+      await Promise.all(background);
+      for (const spy of [clock, get, resolveAgent, active, dispatch]) spy.mockRestore();
+      await state.storage.deleteAlarm();
+    }
+  });
+});

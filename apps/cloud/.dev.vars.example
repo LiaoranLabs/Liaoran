@@ -72,15 +72,16 @@ APPLE_PRIVATE_KEY=
 # accepted id-token audience for the native iOS flow.
 # APPLE_APP_BUNDLE_IDENTIFIER=com.liaoran.app
 
-# --- Cloudflare API (optional) ---
-# Only needed for the live Workers AI model catalog.
-# CF_API_TOKEN=
-
 # --- AI provider (required for agent runs) ---
-# This deployment-level JSON is the only provider/model configuration. Users
-# cannot override it. For an OpenAI-compatible endpoint, baseUrl is the full
-# API root including /v1; apiKey may be omitted for a no-auth local server.
-# AI_PROVIDER={"provider":"openai-compatible","model":"local-model","baseUrl":"http://host.docker.internal:8000/v1","apiKey":""}
+# Only cloudflare and openrouter are supported. Each mode requires model/apiKey;
+# normal is required, decision (Jev) and energy are optional.
+# Cloudflare baseUrl ends in /accounts/YOUR_ACCOUNT_ID/ai; token needs Workers AI Read.
+# Cloudflare uses HTTP, the default AI Gateway and Unified Billing credits.
+# AI_PROVIDER={"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"},"decision":{"provider":"cloudflare","model":"typesafe/jev","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
+# OpenRouter defaults to https://openrouter.ai/api/v1; a custom baseUrl ends in /v1.
+# AI_PROVIDER={"normal":{"provider":"openrouter","model":"openai/gpt-4.1","apiKey":"your-openrouter-key"},"decision":{"provider":"openrouter","model":"typesafe/jev-1.13","apiKey":"your-openrouter-key"}}
+# Official channel/model prices sync automatically. No pricingProvider/pricingModel
+# fields or AI_PRICING_OVERRIDES_JSON variable are supported; remove old settings.
 
 # --- SQL diagnostics (optional, default off) ---
 # Set to 1 only while investigating query fanout/frequency. Each statement

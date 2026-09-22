@@ -1,37 +1,32 @@
-import { z } from "zod";
-
-const configuration = z.object({
-  provider: z.string().trim().min(1),
-  model: z.string().trim().min(1),
-  pricingProvider: z.string().trim().min(1).optional(),
-  pricingModel: z.string().trim().min(1).optional(),
-});
+import {
+  readAiConfiguration,
+  requireAiBinding,
+  type AiBinding,
+  type AiMode,
+} from "../ai-config.ts";
 
 export interface PricingTarget {
   provider: string;
   model: string;
 }
 
-/** Only the server's enabled model is synchronized; never the model picker catalog. */
-export function readPricingTarget(env: {
-  AI_PROVIDER?: unknown;
-}): PricingTarget {
-  if (typeof env.AI_PROVIDER !== "string")
-    throw new Error("AI_PROVIDER is not configured on the server");
-  let binding: z.infer<typeof configuration>;
-  try {
-    binding = configuration.parse(JSON.parse(env.AI_PROVIDER));
-  } catch {
-    // AI_PROVIDER may contain an API key; never log JSON parser excerpts.
-    throw new Error("AI_PROVIDER must be valid JSON with a provider and model");
-  }
-  const aliases: Record<string, string> = {
-    "workers-ai": "cloudflare-workers-ai",
-    claude: "anthropic",
-  };
-  return {
-    provider:
-      binding.pricingProvider ?? aliases[binding.provider] ?? binding.provider,
-    model: binding.pricingModel ?? binding.model,
-  };
+export function pricingTarget(binding: AiBinding): PricingTarget {
+  return { provider: binding.provider, model: binding.model };
+}
+
+export function readPricingTarget(
+  env: unknown,
+  mode: AiMode = "normal",
+): PricingTarget {
+  return pricingTarget(requireAiBinding(env, mode));
+}
+
+/** Sync only configured modes; never the provider's entire model catalog. */
+export function readPricingTargets(env: unknown): PricingTarget[] {
+  const targets = Object.values(readAiConfiguration(env)).map(pricingTarget);
+  return [
+    ...new Map(
+      targets.map((target) => [JSON.stringify(target), target]),
+    ).values(),
+  ];
 }
