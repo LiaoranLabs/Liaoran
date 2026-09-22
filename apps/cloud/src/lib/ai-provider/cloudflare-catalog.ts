@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { readBoundedText, type ModelPricing } from "./catalog.ts";
+import type { ModelPricing } from "./pricing/catalog.ts";
+import { readBoundedText } from "./http.ts";
 
 export function cloudflareCatalogUrl(model: string): string {
   if (!/^[a-z0-9_-]+\/[a-zA-Z0-9_.:-]+$/.test(model))

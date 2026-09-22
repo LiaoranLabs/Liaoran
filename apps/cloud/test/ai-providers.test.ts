@@ -134,6 +134,72 @@ describe("server-enforced HTTP providers", () => {
       }
     },
   );
+  it.each([cloudflareBinding, openrouter])(
+    "isolates concurrent normal and energy credentials for $provider",
+    async (base) => {
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (_url, init) => {
+          const body = JSON.parse(String(init?.body));
+          return Response.json({
+            choices: [
+              {
+                message: { role: "assistant", content: body.model },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 1, completion_tokens: 1 },
+          });
+        });
+      const selected = {
+        normal: {
+          ...base,
+          model: "normal-model",
+          apiKey: "normal-key",
+          baseUrl:
+            base.provider === "cloudflare"
+              ? "https://normal.example/accounts/normal/ai"
+              : "https://normal.example/v1",
+        },
+        energy: {
+          ...base,
+          model: "energy-model",
+          apiKey: "energy-key",
+          baseUrl:
+            base.provider === "cloudflare"
+              ? "https://energy.example/accounts/energy/ai"
+              : "https://energy.example/v1",
+        },
+      };
+      const env = { AI_PROVIDER: JSON.stringify(selected) };
+      // Create both before using either: registry instances must not retain bindings.
+      const models = [
+        serverConfiguredModel(env),
+        serverConfiguredModel(env, "energy"),
+      ];
+      const results = await Promise.all(
+        models.map((model) => generateText({ model, prompt: "ping", maxRetries: 0 })),
+      );
+      expect(results.map((result) => result.text)).toEqual([
+        "normal-model",
+        "energy-model",
+      ]);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      for (const [url, init] of fetch.mock.calls) {
+        const body = JSON.parse(String(init?.body));
+        const binding =
+          body.model === "normal-model" ? selected.normal : selected.energy;
+        const suffix =
+          base.provider === "cloudflare"
+            ? "/v1/chat/completions"
+            : "/chat/completions";
+        expect(String(url)).toBe(binding.baseUrl + suffix);
+        expect(new Headers(init?.headers).get("authorization")).toBe(
+          `Bearer ${binding.apiKey}`,
+        );
+      }
+    },
+  );
   it("lists OpenRouter models through the configured root", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({

@@ -4,6 +4,7 @@ import {
   type PriceRates,
   type PricingSource,
 } from "./catalog";
+import type { AiMode } from "../types";
 
 export interface AiTokenUsage {
   raw?: unknown;
@@ -28,8 +29,9 @@ export interface CostTokens {
 }
 
 export interface AiUsageCost {
-  mode?: "normal" | "decision" | "energy";
+  mode?: AiMode;
   status: "calculated" | "unknown";
+  method?: "reported" | "calculated";
   provider: string;
   model: string;
   version: string | null;
@@ -52,21 +54,25 @@ function count(value: unknown): value is number {
 /** Takes actual AI SDK usage; totals already INCLUDE cached/reasoning tokens. */
 export function calculateUsageCost(input: {
   provider: string;
-  usageProvider?: string;
+  includesCacheWritesInNoCacheTokens?: boolean;
   model: string;
   version: string | null;
-  source?: PricingSource;
+  source: PricingSource;
   actualProvider?: string;
   endpoint?: string;
   reason?: string;
   price?: ModelPrice;
+  reportedCost?: { totalUsd: unknown };
   usage: AiTokenUsage | undefined;
 }): AiUsageCost {
   const identity = {
+    method: input.reportedCost
+      ? ("reported" as const)
+      : ("calculated" as const),
     provider: input.provider,
     model: input.model,
     version: input.version,
-    source: input.source ?? "models.dev",
+    source: input.source,
     actualProvider: input.actualProvider,
     endpoint: input.endpoint,
   };
@@ -97,7 +103,7 @@ export function calculateUsageCost(input: {
   // Legacy OpenRouter SDK usage includes cache writes in noCacheTokens. Accept
   // it alongside the disjoint breakdown produced by the shared chat adapter.
   if (
-    (input.usageProvider ?? input.provider) === "openrouter" &&
+    input.includesCacheWritesInNoCacheTokens &&
     noCache === usage.inputTokens - cacheRead
   ) {
     noCache -= cacheWrite;
@@ -109,6 +115,16 @@ export function calculateUsageCost(input: {
       usage.outputTokenDetails.textTokens !== tokens.output)
   ) {
     return unknown("inconsistent_token_details");
+  }
+  if (input.reportedCost) {
+    const { totalUsd } = input.reportedCost;
+    if (
+      typeof totalUsd !== "number" ||
+      !Number.isFinite(totalUsd) ||
+      totalUsd < 0
+    )
+      return { ...unknown("missing_or_invalid_reported_cost"), tokens };
+    return { ...identity, status: "calculated", totalUsd, tokens };
   }
   if (!input.price)
     return { ...unknown(input.reason ?? "missing_model_price"), tokens };
@@ -125,9 +141,6 @@ export function calculateUsageCost(input: {
         contextTier = tier.tier.size;
       }
     }
-  } else if (price.context_over_200k && usage.inputTokens > 200_000) {
-    rates = price.context_over_200k;
-    contextTier = 200_000;
   }
   if (
     (cacheRead > 0 && rates.cache_read == null) ||

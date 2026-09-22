@@ -1,10 +1,6 @@
-import {
-  modelPricingSchema,
-  type ModelPricing,
-  type PricingSource,
-} from "./catalog.ts";
-import type { ModelPriceUpdate } from "./sources.ts";
-import type { PricingTarget } from "./target.ts";
+import { modelPricingSchema, type ModelPricing } from "./catalog.ts";
+import type { ModelPriceUpdate, PricingTarget } from "./sync.ts";
+import type { AiProviderId } from "../types.ts";
 
 /** Shared by the Worker and the PostgreSQL administration CLI. */
 export interface PricingStore {
@@ -19,13 +15,13 @@ export interface PricingStore {
 export interface StoredModelPrice extends PricingTarget {
   id: string;
   pricing: ModelPricing;
-  source: PricingSource;
+  source: AiProviderId;
   fetchedAt: string;
   createdAt: string;
 }
 export async function readLatestModelPrice(
   store: PricingStore,
-  target: PricingTarget,
+  target: PricingTarget & { source: AiProviderId },
 ): Promise<StoredModelPrice | undefined> {
   const [row] = await store.sql.exec<
     StoredModelPrice & Record<string, unknown>
@@ -36,9 +32,10 @@ export async function readLatestModelPrice(
     target.provider,
     target.model,
   );
-  return row
-    ? { ...row, pricing: modelPricingSchema.parse(row.pricing) }
-    : undefined;
+  // Old sources and obsolete formats stay in history, but cannot price new calls.
+  if (!row || row.source !== target.source) return undefined;
+  const pricing = modelPricingSchema.safeParse(row.pricing);
+  return pricing.success ? { ...row, pricing: pricing.data } : undefined;
 }
 export async function saveModelPrice(
   store: PricingStore,
@@ -60,7 +57,7 @@ export async function saveModelPrice(
          SELECT 1 FROM (
            SELECT source, pricing, fetched_at FROM ai_models WHERE provider = $1 AND model = $2
            ORDER BY created_at DESC NULLS LAST, id DESC NULLS LAST LIMIT 1
-         ) latest WHERE (latest.source = $3 AND (latest.pricing - 'legacyVersion') = ($4::jsonb - 'legacyVersion')) OR latest.fetched_at > $5
+         ) latest WHERE (latest.source = $3 AND latest.pricing = $4::jsonb) OR latest.fetched_at > $5
        )
        RETURNING id, provider, model, source, pricing, fetched_at AS "fetchedAt", created_at AS "createdAt"`,
       update.provider,

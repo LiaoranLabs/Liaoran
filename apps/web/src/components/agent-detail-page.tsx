@@ -360,11 +360,7 @@ function AgentDetailContent({ agent }: { agent: AgentSummary }) {
             {config.persona}
           </Badge>
         )}
-        {bound ? (
-          <Badge variant="outline" className="text-xs text-success-foreground">
-            {config.provider} · {config.model}
-          </Badge>
-        ) : (
+        {!bound && (
           <Badge variant="outline" className="text-xs text-priority-high">
             {t("agentDetail.unbound")}
           </Badge>

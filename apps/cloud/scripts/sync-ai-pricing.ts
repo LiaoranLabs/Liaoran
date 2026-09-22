@@ -1,26 +1,27 @@
-import pg from "pg";
 import { readFile } from "node:fs/promises";
-import { parseEnv } from "node:util";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+import pg from "pg";
 import ts from "typescript";
-import { connectionStringFor } from "./lib/postgres-connection.mjs";
-import {
-  fetchModelPriceUpdate,
-  type PricingEnvironment,
-} from "../src/lib/ai-pricing/sources.ts";
-import { readPricingTargets } from "../src/lib/ai-pricing/target.ts";
 import {
   saveModelPrice,
   type PricingStore,
-} from "../src/lib/ai-pricing/repository.ts";
+} from "../src/lib/ai-provider/pricing/repository.ts";
+import {
+  fetchModelPriceUpdate,
+  readPricingTargets,
+} from "../src/lib/ai-provider/pricing/sync.ts";
+import type { AiProviderEnvironment } from "../src/lib/ai-provider/types.ts";
+import { connectionStringFor } from "./lib/postgres-connection.mjs";
 
-async function main() {
+async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === "--help") {
     console.log(`Usage: pnpm --dir apps/cloud ai:pricing:sync [--local]
 
-Fetch prices for the configured AI_PROVIDER modes and commit changes to ai_models.
-OpenRouter uses its official API; Cloudflare uses its official API and public model catalog.
+Fetch Cloudflare prices for configured AI_PROVIDER modes and commit changes to ai_models.
+Cloudflare uses its official API and public model catalog.
+OpenRouter uses reported usage.cost and needs no price synchronization.
 By default, DATABASE_URL must point to the target database.
 --local uses the local database and loads provider configuration from .dev.vars.
 Both modes validate the complete AI_PROVIDER configuration, including apiKey.
@@ -31,7 +32,7 @@ Unchanged prices do not write any rows. No deployment is needed.`);
   if (args.some((arg) => arg !== "--local"))
     throw new Error("Usage: ai:pricing:sync [--local]");
 
-  let pricingEnv: PricingEnvironment = process.env;
+  let pricingEnv: AiProviderEnvironment = process.env;
   if (args.includes("--local")) {
     const file = new URL("../wrangler.jsonc", import.meta.url);
     const config = ts.parseConfigFileTextToJson(
@@ -50,6 +51,12 @@ Unchanged prices do not write any rows. No deployment is needed.`);
     pricingEnv = { ...config.config.vars, ...local, ...process.env };
   }
   const targets = readPricingTargets(pricingEnv);
+  if (!targets.length) {
+    console.log(
+      "No Cloudflare models configured; no prices to synchronize.",
+    );
+    return;
+  }
   const client = new pg.Client({
     connectionString: await connectionStringFor(args.includes("--local")),
     connectionTimeoutMillis: 10_000,

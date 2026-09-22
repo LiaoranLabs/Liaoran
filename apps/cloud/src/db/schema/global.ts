@@ -1,6 +1,6 @@
 // Global authentication, billing, and push-registration tables.
 import { sql } from "drizzle-orm";
-import type { ModelPricing } from "../../lib/ai-pricing/catalog";
+import type { ModelPricing } from "../../lib/ai-provider/pricing/catalog";
 import {
   boolean,
   index,

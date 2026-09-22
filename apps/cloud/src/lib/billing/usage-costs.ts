@@ -1,6 +1,6 @@
 import type { TenantDb } from "../../db";
 import { aiUsageCosts } from "../../db/schema/tenant";
-import type { AiUsageCost } from "../ai-pricing/calculate";
+import type { AiUsageCost } from "../ai-provider/pricing/calculate";
 import { readAiUsageDetailMode } from "./config";
 
 /** Call inside the transaction that settles the run or decision. */

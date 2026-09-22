@@ -2,11 +2,9 @@ import { eq } from "drizzle-orm";
 import type { TenantDb } from "../db";
 import * as schema from "../db/schema/tenant";
 import { requireAiBinding } from "../lib/ai-config";
-import { calculateUsageCost } from "../lib/ai-pricing/calculate";
-import { pricingVersion } from "../lib/ai-pricing/catalog";
-import { resolveModelPrice } from "../lib/ai-pricing/store";
-import { pricingTarget } from "../lib/ai-pricing/target";
+import { canonicalSha256 } from "../lib/hash";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
+import { resolveUsageCost } from "../lib/ai-provider/usage-cost";
 import { calculateAiCredits, readAiCreditRules } from "../lib/billing/config";
 import { BillingLimitError } from "../lib/billing/errors";
 import { recordAiUsageCost } from "../lib/billing/usage-costs";
@@ -42,7 +40,7 @@ export async function runAiDecision(input: {
 }): Promise<Decision> {
   const { env, db } = input;
   const binding = requireAiBinding(env, "decision");
-  const inputHash = await pricingVersion({
+  const inputHash = await canonicalSha256({
     state: input.state,
     binding: {
       provider: binding.provider,
@@ -51,7 +49,7 @@ export async function runAiDecision(input: {
     },
     rules: JEV_RULES_VERSION,
   });
-  const id = await pricingVersion([db.userId, input.taskId, input.triggerAt]);
+  const id = await canonicalSha256([db.userId, input.taskId, input.triggerAt]);
   const [existing] = await db
     .select()
     .from(schema.aiDecisions)
@@ -132,37 +130,20 @@ export async function runAiDecision(input: {
   const answer = JevAnswerSchema.safeParse(
     (receipt?.answers as { patrol?: unknown } | null)?.patrol,
   );
-  const target = pricingTarget(binding);
-  let price: Awaited<ReturnType<typeof resolveModelPrice>> = {
-    source: binding.provider,
-    version: null,
-  };
-  if (receipt) {
-    try {
-      price = await resolveModelPrice(env, target.provider, target.model, {
-        provider: receipt.provider,
-        responseModel: receipt.model,
-      });
-    } catch {
-      price = {
-        source: binding.provider,
-        actualProvider: receipt.provider,
-        version: null,
-        reason: "pricing_unavailable",
-      };
-    }
-  }
   const usage = receipt
     ? {
         inputTokens: receipt.usage.input_tokens,
         outputTokens: receipt.usage.output_tokens,
+        raw: receipt.usage,
       }
     : undefined;
-  const pricing = {
-    ...calculateUsageCost({ ...target, ...price, usage }),
-    mode: "decision" as const,
-    ...(receipt?.id ? { requestId: receipt.id } : {}),
-  };
+  const pricing = await resolveUsageCost(env, {
+    mode: "decision",
+    usage,
+    responseModel: receipt?.model,
+    actualProvider: receipt?.provider,
+    requestId: receipt?.id,
+  });
   const rules = readAiCreditRules(env);
   const result = await db
     .sqlTransaction(async () => {

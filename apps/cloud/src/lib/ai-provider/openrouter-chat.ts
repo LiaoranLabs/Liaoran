@@ -1,12 +1,6 @@
-import {
-  OpenAICompatibleChatLanguageModel,
-  type MetadataExtractor,
-} from "@ai-sdk/openai-compatible";
-import { aiRequestHeaders, type AiBinding } from "./ai-config";
+import { OpenAICompatibleChatLanguageModel } from "@ai-sdk/openai-compatible";
+import { record, type JsonObject, type Metadata } from "./compatible-chat.ts";
 
-type ChatConfig = ConstructorParameters<
-  typeof OpenAICompatibleChatLanguageModel
->[1];
 type CallOptions = Parameters<
   OpenAICompatibleChatLanguageModel["doGenerate"]
 >[0];
@@ -16,70 +10,6 @@ type StreamPart =
   >["stream"] extends ReadableStream<infer Part>
     ? Part
     : never;
-type Metadata = NonNullable<
-  Awaited<ReturnType<MetadataExtractor["extractMetadata"]>>
->;
-type JsonObject = Metadata[string];
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-// Identity and price selection stay in ai-pricing. This only preserves response
-// facts needed by billing, for the selected channel.
-function readBillingMetadata(value: unknown): JsonObject {
-  const body = record(value);
-  return {
-    ...(typeof body.provider === "string"
-      ? { actualProvider: body.provider }
-      : {}),
-    ...(typeof body.service_tier === "string"
-      ? { serviceTier: body.service_tier }
-      : {}),
-  };
-}
-
-const billingMetadata: MetadataExtractor = {
-  async extractMetadata({ parsedBody }) {
-    return { billing: readBillingMetadata(parsedBody) };
-  },
-  createStreamExtractor() {
-    const billing: JsonObject = {};
-    return {
-      processChunk(chunk) {
-        Object.assign(billing, readBillingMetadata(chunk));
-      },
-      buildMetadata: () => ({ billing }),
-    };
-  },
-};
-
-const convertUsage: NonNullable<ChatConfig["convertUsage"]> = (usage) => {
-  const input = usage?.prompt_tokens ?? undefined;
-  const output = usage?.completion_tokens ?? undefined;
-  const cacheRead = usage?.prompt_tokens_details?.cached_tokens ?? 0;
-  const cacheWrite = usage?.prompt_tokens_details?.cache_write_tokens ?? 0;
-  const reasoning = usage?.completion_tokens_details?.reasoning_tokens ?? 0;
-  // Do not invent zero totals or clamp inconsistent details: billing must reject
-  // missing/invalid usage instead of treating it as a successful free request.
-  const write = typeof cacheWrite === "number" ? cacheWrite : Number.NaN;
-  return {
-    inputTokens: {
-      total: input,
-      noCache: input == null ? undefined : input - cacheRead - write,
-      cacheRead,
-      cacheWrite: write,
-    },
-    outputTokens: {
-      total: output,
-      text: output == null ? undefined : output - reasoning,
-      reasoning,
-    },
-    raw: (usage as JsonObject | undefined) ?? undefined,
-  };
-};
 
 function reasoningDetails(value: unknown): JsonObject[] {
   const details = record(value).reasoning_details;
@@ -99,13 +29,11 @@ function detailKey(detail: JsonObject): string {
 
 function reasoningText(details: JsonObject[]): string {
   return details
-    .map((detail) =>
-      typeof detail.text === "string"
-        ? detail.text
-        : typeof detail.summary === "string"
-          ? detail.summary
-          : "",
-    )
+    .map((detail) => {
+      if (typeof detail.text === "string") return detail.text;
+      if (typeof detail.summary === "string") return detail.summary;
+      return "";
+    })
     .join("");
 }
 
@@ -121,7 +49,7 @@ function withReasoning(
 
 // OpenRouter's opaque reasoning/signatures must survive the next tool turn.
 // HTTP, SSE parsing, tools and token accounting still use the shared adapter.
-class OpenRouterChatModel extends OpenAICompatibleChatLanguageModel {
+export class OpenRouterChatModel extends OpenAICompatibleChatLanguageModel {
   private withReasoningPrompt(options: CallOptions): CallOptions {
     return {
       ...options,
@@ -153,7 +81,9 @@ class OpenRouterChatModel extends OpenAICompatibleChatLanguageModel {
     };
   }
 
-  override async doGenerate(options: CallOptions) {
+  override async doGenerate(
+    options: CallOptions,
+  ): ReturnType<OpenAICompatibleChatLanguageModel["doGenerate"]> {
     const result = await super.doGenerate(this.withReasoningPrompt(options));
     const choices = record(result.response?.body).choices;
     const details = reasoningDetails(
@@ -180,7 +110,9 @@ class OpenRouterChatModel extends OpenAICompatibleChatLanguageModel {
     return result;
   }
 
-  override async doStream(options: CallOptions) {
+  override async doStream(
+    options: CallOptions,
+  ): ReturnType<OpenAICompatibleChatLanguageModel["doStream"]> {
     const result = await super.doStream({
       ...this.withReasoningPrompt(options),
       includeRawChunks: true,
@@ -291,37 +223,4 @@ class OpenRouterChatModel extends OpenAICompatibleChatLanguageModel {
       ),
     };
   }
-}
-
-export function compatibleChatModel(
-  binding: AiBinding,
-): OpenAICompatibleChatLanguageModel {
-  const openrouter = binding.provider === "openrouter";
-  const Model = openrouter
-    ? OpenRouterChatModel
-    : OpenAICompatibleChatLanguageModel;
-  const baseUrl = openrouter ? binding.baseUrl : `${binding.baseUrl}/v1`;
-  return new Model(binding.model, {
-    provider: `${binding.provider}.chat`,
-    url: ({ path }) => `${baseUrl}${path}`,
-    headers: () => aiRequestHeaders(binding),
-    includeUsage: true,
-    metadataExtractor: billingMetadata,
-    convertUsage,
-    ...(openrouter
-      ? {
-          transformRequestBody: (body: Record<string, unknown>) => ({
-            ...body,
-            messages: (body.messages as Record<string, unknown>[]).map(
-              ({ reasoning_content, ...message }) => ({
-                ...message,
-                ...(reasoning_content && !message.reasoning_details
-                  ? { reasoning: reasoning_content }
-                  : {}),
-              }),
-            ),
-          }),
-        }
-      : {}),
-  });
 }

@@ -1,18 +1,13 @@
 import {
-  aiRequestHeaders,
   readAiConfiguration,
   requireAiBinding,
   type AiMode,
 } from "./ai-config";
-import { readCatalogResponse } from "./ai-pricing/catalog";
-import { compatibleChatModel } from "./compatible-chat";
+import { getAiProvider } from "./ai-provider/index";
+import type { ProviderModel } from "./ai-provider/types";
 import type { LanguageModel } from "ai";
-import { z } from "zod";
 
-export interface ProviderModel {
-  id: string;
-  name: string;
-}
+export type { ProviderModel } from "./ai-provider/types";
 
 export async function listModels(
   providerName: string,
@@ -22,65 +17,10 @@ export async function listModels(
   const binding = configuration.normal;
   if (binding.provider !== providerName)
     throw new Error("AI provider and model are controlled by AI_PROVIDER");
-  const get = async (url: string | URL) =>
-    readCatalogResponse(
-      await fetch(url, {
-        headers: aiRequestHeaders(binding),
-        signal: AbortSignal.timeout(20_000),
-      }),
-    );
-  if (binding.provider === "openrouter") {
-    const { data } = z
-      .object({
-        data: z.array(
-          z.object({
-            id: z.string().min(1),
-            name: z.string().optional(),
-          }),
-        ),
-      })
-      .parse(await get(`${binding.baseUrl}/models`));
-    return [
-      ...new Map(
-        data.map((m) => [m.id, { id: m.id, name: m.name ?? m.id }]),
-      ).values(),
-    ];
-  }
-  // Workers AI search lists hosted models. Include configured third-party chat
-  // models too: they are absent from that API but use the same HTTP runtime.
-  const models = new Map<string, ProviderModel>();
-  for (const mode of ["normal", "energy"] as const) {
-    const selected = configuration[mode];
-    if (selected?.provider === "cloudflare")
-      models.set(selected.model, { id: selected.model, name: selected.model });
-  }
-  const url = new URL(`${binding.baseUrl}/models/search`);
-  url.searchParams.set("per_page", "100");
-  let pages = 1;
-  for (let page = 1; page <= pages; page++) {
-    url.searchParams.set("page", String(page));
-    const raw = z
-      .object({
-        success: z.boolean(),
-        result: z.array(
-          z.object({
-            name: z.string(),
-            task: z.object({ name: z.string() }).optional(),
-          }),
-        ),
-        result_info: z
-          .object({ total_pages: z.number().int().min(1).max(100).optional() })
-          .optional(),
-      })
-      .parse(await get(url));
-    if (!raw.success) throw new Error("Cloudflare model search failed");
-    for (const model of raw.result) {
-      if (model.task?.name.toLowerCase().includes("text generation"))
-        models.set(model.name, { id: model.name, name: model.name });
-    }
-    pages = raw.result_info?.total_pages ?? 1;
-  }
-  return [...models.values()];
+  return getAiProvider(binding.provider).listModels(binding, [
+    configuration.normal,
+    ...(configuration.energy ? [configuration.energy] : []),
+  ]);
 }
 
 export function readAiProviderDefault(
@@ -153,5 +93,6 @@ export function serverConfiguredModel(
   env: unknown,
   mode: "normal" | "energy" = "normal",
 ): LanguageModel {
-  return compatibleChatModel(requireAiBinding(env, mode));
+  const binding = requireAiBinding(env, mode);
+  return getAiProvider(binding.provider).createChatModel(binding);
 }

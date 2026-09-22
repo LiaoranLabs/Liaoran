@@ -1,5 +1,5 @@
-import { saveModelPrice } from "../src/lib/ai-pricing/repository";
-import type { ModelPrice } from "../src/lib/ai-pricing/catalog";
+import { saveModelPrice } from "../src/lib/ai-provider/pricing/repository";
+import type { ModelPrice } from "../src/lib/ai-provider/pricing/catalog";
 import { globalStore, withTestAdmin } from "./postgres-helpers";
 
 export const cloudflareBinding = {

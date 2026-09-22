@@ -7,13 +7,9 @@ import type { TenantDb } from "../../db";
 import * as schema from "../../db/schema/tenant";
 import * as agentTaskService from "../../services/agent-task";
 import { errorMessage, log } from "../log";
-import { readPricingTarget } from "../ai-pricing/target";
-import {
-  calculateUsageCost,
-  type AiTokenUsage,
-  type AiUsageCost,
-} from "../ai-pricing/calculate";
-import { checkModelPricing, resolveModelPrice } from "../ai-pricing/store";
+import type { AiTokenUsage, AiUsageCost } from "../ai-provider/pricing/calculate";
+import { checkModelPricing } from "../ai-provider/pricing/store";
+import { resolveUsageCost } from "../ai-provider/usage-cost";
 import { calculateAiCredits, readAiCreditRules } from "./config";
 import { recordAiUsageCost } from "./usage-costs";
 import {
@@ -51,12 +47,6 @@ export interface AiStartContext {
   usage: CurrentUsagePeriod;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object"
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
 function normalizeTokenCount(value: unknown): number {
   const numberValue = typeof value === "number" ? value : Number.NaN;
   if (
@@ -84,7 +74,7 @@ function modelPricingBillingError(
 ): BillingLimitError {
   return new BillingLimitError(
     "billing_config_invalid",
-    `AI model pricing is unavailable for ${provider}/${model} (${reason}). Configure model prices before running AI.`,
+    `AI usage cost is unavailable for ${provider}/${model} (${reason}).`,
     { ...details, provider, model, reason },
   );
 }
@@ -126,142 +116,23 @@ export async function priceAiUsage(
   providerMetadata?: unknown,
   requestId?: string,
   mode: AiMode = "normal",
-): Promise<NormalizedAiUsage> {
-  let identity = {
-    provider: "unknown",
-    model: normalized.modelId ?? "unknown",
-  };
-  const openrouter = asRecord(asRecord(providerMetadata)?.openrouter);
-  const billing = asRecord(asRecord(providerMetadata)?.billing);
-  const actualProvider =
-    typeof billing?.actualProvider === "string"
-      ? billing.actualProvider
-      : typeof openrouter?.provider === "string"
-        ? openrouter.provider
-        : undefined;
-  const usageProvider = openrouter ? "openrouter" : undefined;
-  const anthropic = asRecord(asRecord(providerMetadata)?.anthropic);
-  // Collect usage before any price lookup so failures retain the same breakdown.
-  const pricingUsage = usage
-    ? {
-        ...usage,
-        inputTokenDetails: {
-          ...usage.inputTokenDetails,
-          cacheReadTokens:
-            usage.inputTokenDetails?.cacheReadTokens ??
-            usage.cachedInputTokens ??
-            normalized.cacheReadTokens,
-          cacheWriteTokens:
-            usage.inputTokenDetails?.cacheWriteTokens ??
-            (typeof anthropic?.cacheCreationInputTokens === "number"
-              ? anthropic.cacheCreationInputTokens
-              : undefined),
-        },
-      }
-    : undefined;
-  let pricing: AiUsageCost;
-  try {
-    // Use the same identity as synchronization, for the selected channel.
-    identity = readPricingTarget(env, mode);
-    const price = await resolveModelPrice(
-      env,
-      identity.provider,
-      identity.model,
-      {
-        provider: actualProvider,
-        responseModel: normalized.modelId,
-      },
-    );
-    pricing = calculateUsageCost({
-      ...identity,
-      ...price,
-      usageProvider,
-      usage: pricingUsage,
-    });
-    const unsupported = unsupportedUsageReason(usage, providerMetadata);
-    if (unsupported)
-      pricing = {
-        ...pricing,
-        status: "unknown",
-        totalUsd: null,
-        reason: unsupported,
-      };
-  } catch (error) {
-    log.warn("ai-pricing", "usage could not be priced", {
-      ...identity,
-      error: errorMessage(error),
-    });
-    pricing = calculateUsageCost({
-      ...identity,
-      source:
-        identity.provider === "openrouter"
-          ? "openrouter"
-          : identity.provider === "cloudflare"
-            ? "cloudflare"
-            : "models.dev",
-      version: null,
-      actualProvider,
-      usageProvider,
-      usage: pricingUsage,
-      reason: "pricing_unavailable",
-    });
-  }
-  if (pricing.status === "unknown")
-    log.warn("ai-pricing", "unpriced AI usage", {
-      ...identity,
-      reason: pricing.reason,
-    });
-  pricing.mode = mode;
-  if (requestId) pricing.requestId = requestId;
-  // The nullable cost in the audit record distinguishes unknown usage from free
-  // usage. Only calculated dollars contribute to the existing task total.
+): Promise<NormalizedAiUsage & { pricing: AiUsageCost }> {
+  const pricing = await resolveUsageCost(env, {
+    mode,
+    usage: usage
+      ? {
+          ...usage,
+          cachedInputTokens:
+            usage.cachedInputTokens ?? normalized.cacheReadTokens,
+        }
+      : undefined,
+    responseModel: normalized.modelId,
+    providerMetadata,
+    requestId,
+  });
+  // Null audit cost distinguishes unknown usage from free usage. Only known
+  // dollars contribute to task totals; persistStepUsage rejects unknown costs.
   return { ...normalized, cost: pricing.totalUsd ?? 0, pricing };
-}
-
-function unsupportedUsageReason(
-  usage: AiTokenUsage | undefined,
-  metadata: unknown,
-): string | null {
-  const raw = asRecord(usage?.raw);
-  const providers = asRecord(metadata);
-  const anthropic = asRecord(providers?.anthropic);
-  const openai = asRecord(providers?.openai);
-  const serviceTier =
-    raw?.service_tier ??
-    asRecord(providers?.billing)?.serviceTier ??
-    anthropic?.serviceTier ??
-    openai?.serviceTier;
-  if (
-    serviceTier != null &&
-    serviceTier !== "standard" &&
-    serviceTier !== "default"
-  )
-    return "unsupported_service_tier";
-  const creation = asRecord(raw?.cache_creation);
-  if (
-    typeof creation?.ephemeral_1h_input_tokens === "number" &&
-    creation.ephemeral_1h_input_tokens > 0
-  )
-    return "unsupported_cache_duration";
-  const tools = asRecord(raw?.server_tool_use);
-  if (tools && Object.values(tools).some((n) => typeof n === "number" && n > 0))
-    return "unsupported_server_tool_usage";
-  if (
-    (Array.isArray(raw?.iterations) && raw.iterations.length > 0) ||
-    (Array.isArray(anthropic?.iterations) && anthropic.iterations.length > 0)
-  )
-    return "unsupported_provider_iterations";
-  for (const name of [
-    "prompt_tokens_details",
-    "completion_tokens_details",
-    "input_tokens_details",
-    "output_tokens_details",
-  ]) {
-    const details = asRecord(raw?.[name]);
-    if (typeof details?.audio_tokens === "number" && details.audio_tokens > 0)
-      return "unsupported_audio_usage";
-  }
-  return null;
 }
 
 export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {

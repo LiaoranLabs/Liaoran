@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { AiUsageCost } from "../../lib/ai-pricing/calculate";
+import type { AiUsageCost } from "../../lib/ai-provider/pricing/calculate";
 import {
   bigint,
   check,

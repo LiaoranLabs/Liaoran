@@ -11,13 +11,13 @@ import {
 import {
   cloudflareCatalogUrl,
   parseCloudflareCatalogPrice,
-} from "../src/lib/ai-pricing/cloudflare-catalog";
+} from "../src/lib/ai-provider/cloudflare-catalog";
 import {
   syncConfiguredModelPrices,
   syncModelPrices,
   resolveModelPrice,
-} from "../src/lib/ai-pricing/store";
-import { readPricingTargets } from "../src/lib/ai-pricing/target";
+} from "../src/lib/ai-provider/pricing/store";
+import { readPricingTargets } from "../src/lib/ai-provider/pricing/sync";
 import { runAiDecision } from "../src/services/ai-decision";
 import { aiRouter } from "../src/routes/ai";
 import { createBillingFixture, authedGet, authedPost } from "./billing-helpers";
@@ -52,21 +52,7 @@ const orReceipt = {
   model: "typesafe/jev-1.13-20260917",
   provider: "TypeSafe",
   id: "gen-decision",
-  usage: { ...receipt.usage, cost: 999 },
-};
-const orCatalog = {
-  data: {
-    id: openrouter.model,
-    endpoints: [
-      {
-        name: `TypeSafe | ${orReceipt.model}`,
-        model_id: openrouter.model,
-        provider_name: "TypeSafe",
-        tag: "typesafe",
-        pricing: { prompt: "0.000000042", completion: "0" },
-      },
-    ],
-  },
+  usage: { ...receipt.usage, cost: 0.000123 },
 };
 async function fixture() {
   await seedModelPrice("cloudflare", normal.model, { input: 2, output: 8 });
@@ -153,20 +139,18 @@ describe("Jev HTTP channels", () => {
     },
   );
   it.each([cloudflare, openrouter])(
-    "synchronizes $provider prices and settles a trigger once",
+    "uses $provider billing and settles a trigger once",
     async (binding) => {
       const { db } = await fixture();
       const fetch = vi
         .spyOn(globalThis, "fetch")
         .mockImplementation(async (url) =>
           Response.json(
-            String(url).endsWith("/endpoints")
-              ? orCatalog
-              : String(url).endsWith(".json")
-                ? jevCatalog
-                : binding.provider === "openrouter"
-                  ? orReceipt
-                  : receipt,
+            String(url).endsWith(".json")
+              ? jevCatalog
+              : binding.provider === "openrouter"
+                ? orReceipt
+                : receipt,
           ),
         );
       const input = {
@@ -183,7 +167,12 @@ describe("Jev HTTP channels", () => {
         responseModel:
           binding.provider === "openrouter" ? orReceipt.model : receipt.model,
       });
-      expect(result.costUsd).toBeCloseTo(0.000042, 12);
+      expect(result.costUsd).toBeCloseTo(
+        binding.provider === "openrouter"
+          ? orReceipt.usage.cost
+          : 0.000042,
+        12,
+      );
       expect(result).not.toHaveProperty("pricing");
       expect((await runAiDecision(input)).id).toBe(result.id);
       const costs = await db.select().from(schema.aiUsageCosts);
@@ -205,14 +194,20 @@ describe("Jev HTTP channels", () => {
         expect(costs[0].pricing).toMatchObject({
           actualProvider: "TypeSafe",
           requestId: orReceipt.id,
+          method: "reported",
+          version: null,
         });
-      expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
+      expect(
+        (await db.select().from(schema.usagePeriods))[0],
+      ).toMatchObject({
         aiDecisionCount: 1,
         aiRunCount: 0,
         aiInputTokens: 1000,
         aiOutputTokens: 70,
       });
-      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledTimes(
+        binding.provider === "openrouter" ? 1 : 2,
+      );
     },
   );
   it("settles the Cloudflare /run response and keeps a low-confidence skip runnable", async () => {
@@ -266,24 +261,59 @@ describe("Jev HTTP channels", () => {
       aiOutputTokens: 41,
     });
   });
-  it.each(["missing-provider", "wrong-model", "missing-usage"])(
-    "retains unpriced OpenRouter receipts (%s)",
-    async (failure) => {
+  it("retains unpriced OpenRouter receipts without usage", async () => {
+    const { db } = await fixture();
+    const invalid = {
+      ...orReceipt,
+      usage: undefined,
+    };
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json(invalid));
+    const input = {
+      env: configured(openrouter),
+      db,
+      taskId: "patrol",
+      triggerAt: new Date().toISOString(),
+      state: {},
+    };
+    await expect(runAiDecision(input)).rejects.toMatchObject({
+      code: "billing_config_invalid",
+    });
+    await expect(runAiDecision(input)).rejects.toMatchObject({
+      code: "billing_config_invalid",
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect((await db.select().from(schema.aiDecisions))[0]).toMatchObject({
+      status: "unpriced",
+      costUsd: null,
+    });
+    const costs = await db.select().from(schema.aiUsageCosts);
+    expect(costs).toHaveLength(1);
+    expect(costs[0]).toMatchObject({
+      agentTaskId: null,
+      provider: "openrouter",
+      costUsd: null,
+      pricing: { mode: "decision", status: "unknown", totalUsd: null },
+    });
+    expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject(
+      {
+        aiDecisionCount: 0,
+        aiCreditsUsed: 0,
+      },
+    );
+  });
+  it.each([undefined, null, -1, "0.001"])(
+    "rejects Jev reported cost %s without repeating inference",
+    async (cost) => {
       const { db } = await fixture();
-      const invalid = {
-        ...orReceipt,
-        ...(failure === "missing-provider"
-          ? { provider: undefined }
-          : failure === "wrong-model"
-            ? { model: "other/model" }
-            : { usage: undefined }),
-      };
       const fetch = vi
         .spyOn(globalThis, "fetch")
-        .mockImplementation(async (url) =>
-          Response.json(
-            String(url).endsWith("/endpoints") ? orCatalog : invalid,
-          ),
+        .mockImplementation(async () =>
+          Response.json({
+            ...orReceipt,
+            usage: { ...orReceipt.usage, cost },
+          }),
         );
       const input = {
         env: configured(openrouter),
@@ -298,26 +328,98 @@ describe("Jev HTTP channels", () => {
       await expect(runAiDecision(input)).rejects.toMatchObject({
         code: "billing_config_invalid",
       });
-      expect(fetch).toHaveBeenCalledTimes(2);
-      expect((await db.select().from(schema.aiDecisions))[0]).toMatchObject({
-        status: "unpriced",
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [audit] = await db.select().from(schema.aiUsageCosts);
+      expect(audit).toMatchObject({
         costUsd: null,
+        pricing: {
+          mode: "decision",
+          method: "reported",
+          status: "unknown",
+          reason: "missing_or_invalid_reported_cost",
+          tokens: { input: 1000, output: 70 },
+          requestId: orReceipt.id,
+        },
       });
-      const costs = await db.select().from(schema.aiUsageCosts);
-      expect(costs).toHaveLength(1);
-      expect(costs[0]).toMatchObject({
-        agentTaskId: null,
-        provider: "openrouter",
-        costUsd: null,
-        pricing: { mode: "decision", status: "unknown", totalUsd: null },
+      expect(
+        (await db.select().from(schema.usagePeriods))[0],
+      ).toMatchObject({ aiDecisionCount: 0, aiCreditsUsed: 0 });
+    },
+  );
+
+  it.each([0, 0.01])(
+    "settles Jev cost %s using the shared credit multiplier",
+    async (cost) => {
+      const { db } = await fixture();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+        Response.json({
+          ...orReceipt,
+          usage: { ...orReceipt.usage, cost },
+        }),
+      );
+      const selected = {
+        ...configured(openrouter),
+        AI_CREDIT_RULES_JSON: JSON.stringify({
+          costMultiplier: 1.2,
+          minimumUsdPerRun: 0,
+          roundingDecimalPlaces: 6,
+        }),
+      };
+      const input = {
+        env: selected,
+        db,
+        taskId: "patrol",
+        triggerAt: new Date().toISOString(),
+        state: {},
+      };
+      const result = await runAiDecision(input);
+      expect(result).toMatchObject({
+        status: "completed",
+        costUsd: cost,
+        creditsCharged: cost * 1.2,
       });
-      expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
-        aiDecisionCount: 0,
-        aiCreditsUsed: 0,
+      expect(
+        (await db.select().from(schema.usagePeriods))[0],
+      ).toMatchObject({
+        aiCost: cost,
+        aiDecisionCost: cost,
+        aiCreditsUsed: cost * 1.2,
+        aiDecisionCount: 1,
       });
     },
   );
-  it.each([cloudflare, openrouter])(
+
+  it("settles OpenRouter decisions at reported cost without serving-provider or snapshot matching", async () => {
+    const { db } = await fixture();
+    const response = {
+      ...orReceipt,
+      provider: undefined,
+      model: "new-jev-snapshot",
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json(response),
+    );
+    const settled = await runAiDecision({
+      env: configured(openrouter),
+      db,
+      taskId: "patrol",
+      triggerAt: new Date().toISOString(),
+      state: {},
+    });
+    expect(settled.status).toBe("completed");
+    expect(settled.responseModel).toBe(response.model);
+    expect(settled.costUsd).toBe(orReceipt.usage.cost);
+    const costs = await db.select().from(schema.aiUsageCosts);
+    expect(costs).toHaveLength(1);
+    expect(costs[0].pricing).toMatchObject({
+      status: "calculated",
+      provider: "openrouter",
+      model: openrouter.model,
+      method: "reported",
+      version: null,
+    });
+  });
+  it.each([cloudflare])(
     "blocks $provider inference without prices",
     async (binding) => {
       const { db } = await fixture();
@@ -334,7 +436,9 @@ describe("Jev HTTP channels", () => {
         }),
       ).rejects.toMatchObject({ code: "billing_config_invalid" });
       expect(fetch).toHaveBeenCalledTimes(1);
-      expect(String(fetch.mock.calls[0][0])).not.toMatch(/\/(run|systemone)$/);
+      expect(String(fetch.mock.calls[0][0])).not.toMatch(
+        /\/(run|systemone)$/,
+      );
     },
   );
   it.each([cloudflare, openrouter])(
@@ -343,13 +447,11 @@ describe("Jev HTTP channels", () => {
       const { token } = await fixture();
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
         Response.json(
-          String(url).endsWith("/endpoints")
-            ? orCatalog
-            : String(url).endsWith(".json")
-              ? jevCatalog
-              : binding.provider === "cloudflare"
-                ? receipt
-                : orReceipt,
+          String(url).endsWith(".json")
+            ? jevCatalog
+            : binding.provider === "cloudflare"
+              ? receipt
+              : orReceipt,
         ),
       );
       const selected = configured(binding);
@@ -382,6 +484,29 @@ describe("Jev HTTP channels", () => {
 });
 
 describe("Cloudflare catalog prices", () => {
+  it("synchronizes only Cloudflare in mixed provider modes", async () => {
+    const selected = {
+      ...env,
+      AI_PROVIDER: JSON.stringify({
+        normal: openrouter,
+        energy: openrouter,
+        decision: cloudflare,
+      }),
+    };
+    expect(readPricingTargets(selected)).toEqual([
+      { provider: "cloudflare", model: cloudflare.model },
+    ]);
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json(jevCatalog));
+    await syncConfiguredModelPrices(selected);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const rows = await globalStore().sql.exec("SELECT provider, model FROM ai_models");
+    expect(Array.from(rows, (row) => ({ ...row }))).toEqual([
+      { provider: "cloudflare", model: cloudflare.model },
+    ]);
+  });
+
   it("validates model identity, units, nonnegative rates and unknown charges", () => {
     expect(
       parseCloudflareCatalogPrice(jevCatalog, cloudflare.model).endpoints[0]

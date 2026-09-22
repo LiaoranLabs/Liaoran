@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { aiRequestHeaders, type AiBinding } from "./ai-config";
-import { readBoundedText } from "./ai-pricing/catalog";
+import type { AiBinding } from "./ai-provider/types";
+import { getAiProvider } from "./ai-provider/index";
 
 export const JEV_RULES_VERSION = "patrol-v1";
 const probability = z.number().finite().min(0).max(1);
@@ -30,6 +30,8 @@ export const JevReceiptSchema = z.object({
   usage: z.object({
     input_tokens: z.number().int().nonnegative().safe(),
     output_tokens: z.number().int().nonnegative().safe(),
+    // Validate at settlement so malformed costs retain an unpriced receipt.
+    cost: z.unknown().optional(),
   }),
   answers: z.unknown().optional(),
 });
@@ -63,34 +65,5 @@ export async function evaluateJev(
       },
     },
   };
-  const signal = AbortSignal.timeout(2000);
-  const cloudflare = binding.provider === "cloudflare";
-  const url = `${binding.baseUrl}/${cloudflare ? "run" : "systemone"}`;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      ...aiRequestHeaders(binding),
-      "Content-Type": "application/json",
-    },
-    signal,
-    body: JSON.stringify(
-      cloudflare
-        ? { model: binding.model, input }
-        : { model: binding.model, ...input },
-    ),
-  });
-  let raw: unknown = JSON.parse(await readBoundedText(response, 64 * 1024));
-  // Cloudflare may wrap the /run outcome in its standard REST envelope.
-  if (cloudflare && raw && typeof raw === "object" && "success" in raw) {
-    if (raw.success !== true || !("result" in raw))
-      throw new Error("Cloudflare decision request failed");
-    raw = raw.result;
-  }
-  // /ai/run returns { state: "Completed", result: <model response> }.
-  if (cloudflare && raw && typeof raw === "object" && "state" in raw) {
-    if (raw.state !== "Completed" || !("result" in raw))
-      throw new Error("Cloudflare decision did not complete");
-    return raw.result;
-  }
-  return raw;
+  return getAiProvider(binding.provider).evaluateDecision(binding, input);
 }

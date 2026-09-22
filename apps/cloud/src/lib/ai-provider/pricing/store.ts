@@ -1,25 +1,27 @@
-import type { AiMode } from "../ai-config";
-import { PostgresStore } from "../../db/postgres";
-import { log } from "../log";
-import { type ModelPrice, type PricingSource } from "./catalog";
-import { fetchModelPriceUpdate, type PricingEnvironment } from "./sources";
+import { PostgresStore } from "../../../db/postgres.ts";
+import { log } from "../../log.ts";
+import { getAiProvider } from "../index.ts";
+import type { AiMode, AiProviderEnvironment } from "../types.ts";
+import type { ResolvedModelPrice } from "./catalog.ts";
 import {
   readLatestModelPrice,
   saveModelPrice,
   type StoredModelPrice,
-} from "./repository";
+} from "./repository.ts";
 import {
+  fetchModelPriceUpdate,
   readPricingTarget,
   readPricingTargets,
   type PricingTarget,
-} from "./target";
+} from "./sync.ts";
 
-type PriceEnv = Pick<Env, "HYPERDRIVE"> & PricingEnvironment;
+type PriceEnv = Pick<Env, "HYPERDRIVE"> & AiProviderEnvironment;
+type PriceSyncResult = Awaited<ReturnType<typeof saveModelPrice>>;
 
 export async function syncModelPrices(
-  env: Pick<Env, "HYPERDRIVE"> & PricingEnvironment,
+  env: PriceEnv,
   target: PricingTarget = readPricingTarget(env),
-) {
+): Promise<PriceSyncResult> {
   // Fetch before taking the database lock; failed downloads leave prices untouched.
   const candidate = await fetchModelPriceUpdate(env, target);
   const result = await saveModelPrice(
@@ -35,48 +37,15 @@ export async function syncModelPrices(
   return result;
 }
 
-export interface PricingRoute {
-  provider?: string;
-  responseModel?: string | null;
-}
-export interface ResolvedModelPrice {
-  price?: ModelPrice;
-  version: string | null;
-  source: PricingSource;
-  actualProvider?: string;
-  endpoint?: string;
-  reason?: string;
-}
-
-export function selectModelPrice(
-  row: StoredModelPrice,
-  route: PricingRoute = {},
-): ResolvedModelPrice {
+export function selectModelPrice(row: StoredModelPrice): ResolvedModelPrice {
   const base = {
     version: row.id,
     source: row.source,
-    actualProvider: route.provider,
   };
-  let endpoints = row.pricing.endpoints;
-  // Cloudflare sells the requested catalog model; the receipt may name its
-  // upstream snapshot. Keep that name in the usage audit, not the price identity.
-  const responseModel =
-    row.provider === "cloudflare" ? row.model : route.responseModel;
-  if (responseModel)
-    endpoints = endpoints.filter((entry) =>
-      entry.models.includes(responseModel),
-    );
-  if (row.provider === "openrouter") {
-    if (row.source !== "openrouter")
-      return { ...base, reason: "missing_endpoint_prices" };
-    if (!route.provider) return { ...base, reason: "missing_serving_provider" };
-    const provider = route.provider.trim().toLowerCase();
-    endpoints = endpoints.filter(
-      (entry) =>
-        entry.provider.toLowerCase() === provider ||
-        entry.tag.toLowerCase() === provider,
-    );
-  }
+  // Catalog rows are keyed by the requested model, not an upstream snapshot.
+  const endpoints = row.pricing.endpoints.filter((entry) =>
+    entry.models.includes(row.model),
+  );
   if (!endpoints.length) return { ...base, reason: "unmatched_model_endpoint" };
   const first = endpoints[0];
   const unsupported = endpoints.find((entry) => entry.reason);
@@ -99,35 +68,27 @@ export async function resolveModelPrice(
   env: PriceEnv,
   provider: string,
   model: string,
-  route: PricingRoute = {},
 ): Promise<ResolvedModelPrice> {
   const configured = await loadModelPrice(env, provider, model);
   return configured
-    ? selectModelPrice(configured, route)
+    ? selectModelPrice(configured)
     : {
-        source: provider === "openrouter" ? "openrouter" : "cloudflare",
+        source: getAiProvider(provider).id,
         version: null,
-        actualProvider: route.provider,
         reason: "missing_model_price",
       };
 }
 
-/** Check before inference; OpenRouter's actual endpoint is only known afterwards. */
+/** Check the configured model's billing rates before inference. */
 export async function checkModelPricing(
   env: PriceEnv,
   mode: AiMode = "normal",
 ): Promise<PricingTarget & { reason?: string }> {
   const target = readPricingTarget(env, mode);
+  if (!getAiProvider(target.provider).modelPrices) return target;
   try {
     const configured = await loadModelPrice(env, target.provider, target.model);
     if (!configured) return { ...target, reason: "missing_model_price" };
-    if (target.provider === "openrouter") {
-      const endpoints = configured.pricing.endpoints;
-      const invalid = endpoints.find((entry) => !entry.rates || entry.reason);
-      return endpoints.length && !invalid
-        ? target
-        : { ...target, reason: invalid?.reason ?? "missing_endpoint_prices" };
-    }
     const resolved = selectModelPrice(configured);
     return resolved.price
       ? target
@@ -143,27 +104,29 @@ async function loadModelPrice(
   model: string,
 ): Promise<StoredModelPrice | undefined> {
   const targets = readPricingTargets(env);
-  if (provider !== "cloudflare" && provider !== "openrouter")
-    throw new Error("Unsupported AI price provider");
-  const source = provider;
+  const policy = getAiProvider(provider);
+  if (!policy.modelPrices)
+    throw new Error("Provider does not use model prices");
+  const source = policy.id;
   // Indexed lookup of one model's latest version. No catalog cache or sync-state table.
   let row = await readLatestModelPrice(new PostgresStore(env.HYPERDRIVE), {
     provider,
     model,
+    source,
   });
-  if (!row || row.source !== source) {
+  if (!row) {
     const target = targets.find(
       (target) => target.provider === provider && target.model === model,
     );
     if (target) row = (await syncModelPrices(env, target)).row;
   }
-  return row?.source === source ? row : undefined;
+  return row;
 }
 
 /** A failed source must not prevent another configured mode from updating. */
 export async function syncConfiguredModelPrices(
-  env: Pick<Env, "HYPERDRIVE"> & PricingEnvironment,
-) {
+  env: PriceEnv,
+): Promise<PromiseSettledResult<PriceSyncResult>[]> {
   const targets = readPricingTargets(env);
   const results = await Promise.allSettled(
     targets.map((target) => syncModelPrices(env, target)),

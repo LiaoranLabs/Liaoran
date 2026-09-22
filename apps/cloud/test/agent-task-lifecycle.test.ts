@@ -76,7 +76,7 @@ describe("agent task lifecycle", () => {
         pricing: {
           provider: "provider",
           model: "model",
-          source: "models.dev",
+          source: "cloudflare",
           version: "version",
           status: "calculated",
           totalUsd: 0.01,

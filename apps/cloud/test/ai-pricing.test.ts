@@ -3,19 +3,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:test";
 import { serverConfiguredModel } from "../src/lib/ai-providers";
 import { generateText } from "ai";
-import { calculateUsageCost } from "../src/lib/ai-pricing/calculate";
+import { resolveUsageCost } from "../src/lib/ai-provider/usage-cost";
+import { calculateUsageCost } from "../src/lib/ai-provider/pricing/calculate";
 import {
   checkModelPricing,
   resolveModelPrice,
   syncModelPrices,
-} from "../src/lib/ai-pricing/store";
-import { fetchModelPriceUpdate } from "../src/lib/ai-pricing/sources";
-import { saveModelPrice } from "../src/lib/ai-pricing/repository";
+  syncConfiguredModelPrices,
+} from "../src/lib/ai-provider/pricing/store";
+import { fetchModelPriceUpdate } from "../src/lib/ai-provider/pricing/sync";
+import { saveModelPrice } from "../src/lib/ai-provider/pricing/repository";
 import { normalizeStepUsage, priceAiUsage } from "../src/lib/billing/ai-usage";
 import { globalStore } from "./postgres-helpers";
 
 const identity = {
-  provider: "anthropic",
+  provider: "cloudflare",
+  source: "cloudflare" as const,
   model: "test-model",
   version: "test-version",
 };
@@ -50,7 +53,7 @@ describe("AI pricing preflight", () => {
   it("rejects retired price sources", async () => {
     await expect(
       fetchModelPriceUpdate(modelEnv, { provider: "openai", model: "gpt-4.1" }),
-    ).rejects.toThrow("official prices");
+    ).rejects.toThrow("Unsupported AI provider");
   });
   it("uses official prices when the retired override variable is present", async () => {
     await seedModelPrice("cloudflare", "test-model", price);
@@ -78,46 +81,39 @@ describe("AI pricing preflight", () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  it("accepts priced OpenRouter endpoints before the serving provider is known", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(orCatalog()));
+  it("records an unknown source when provider configuration cannot be resolved", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const result = await resolveUsageCost(
+      { ...env, AI_PROVIDER: "invalid-json" },
+      {
+        responseModel: "response-snapshot",
+        requestId: "request-1",
+        usage: { inputTokens: 1000, outputTokens: 200 },
+      },
+    );
+    expect(result).toMatchObject({
+      status: "unknown",
+      source: "unknown",
+      provider: "unknown",
+      model: "response-snapshot",
+      requestId: "request-1",
+      reason: "pricing_unavailable",
+      totalUsd: null,
+      tokens: { input: 1000, output: 200 },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("starts OpenRouter without fetching or requiring model prices", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
     await expect(checkModelPricing(orEnv)).resolves.toEqual({
       provider: "openrouter",
       model: orModel,
     });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await rows()).toHaveLength(0);
   });
 
-  it.each([false, true])(
-    "reports an unpriced OpenRouter endpoint (unsupported: %s)",
-    async (unsupported) => {
-      await saveModelPrice(globalStore(), {
-        provider: "openrouter",
-        model: orModel,
-        source: "openrouter",
-        fetchedAt: new Date().toISOString(),
-        pricing: {
-          endpoints: [
-            {
-              provider: "priced",
-              tag: "priced",
-              models: [orModel],
-              rates: price,
-            },
-            {
-              provider: "unpriced",
-              tag: "unpriced",
-              models: [orModel],
-              ...(unsupported ? { reason: "unsupported_pricing_rules" } : {}),
-            },
-          ],
-        },
-      });
-      await expect(checkModelPricing(orEnv)).resolves.toMatchObject({
-        reason: unsupported
-          ? "unsupported_pricing_rules"
-          : "missing_endpoint_prices",
-      });
-    },
-  );
 });
 
 describe("AI usage cost calculation", () => {
@@ -166,6 +162,7 @@ describe("AI usage cost calculation", () => {
       const result = calculateUsageCost({
         ...identity,
         provider: "openrouter",
+        includesCacheWritesInNoCacheTokens: true,
         price,
         usage: {
           inputTokens: 1000,
@@ -191,16 +188,29 @@ describe("AI usage cost calculation", () => {
   );
 
   it.each([
-    { provider: "anthropic", noCacheTokens: 700 },
-    { provider: "openrouter", noCacheTokens: 650 },
-    { provider: "openrouter", noCacheTokens: 1000 },
+    {
+      provider: "anthropic",
+      noCacheTokens: 700,
+      includesCacheWritesInNoCacheTokens: false,
+    },
+    {
+      provider: "openrouter",
+      noCacheTokens: 650,
+      includesCacheWritesInNoCacheTokens: true,
+    },
+    {
+      provider: "openrouter",
+      noCacheTokens: 1000,
+      includesCacheWritesInNoCacheTokens: true,
+    },
   ])(
     "still rejects inconsistent cache-write counts: %j",
-    ({ provider, noCacheTokens }) => {
+    ({ provider, noCacheTokens, includesCacheWritesInNoCacheTokens }) => {
       expect(
         calculateUsageCost({
           ...identity,
           provider,
+          includesCacheWritesInNoCacheTokens,
           price,
           usage: {
             inputTokens: 1000,
@@ -243,30 +253,37 @@ describe("AI usage cost calculation", () => {
     expect(calculate(400_001).rates?.input).toBe(9);
   });
 
-  it("prefers explicit tiers over the legacy 200k alias", () => {
-    const result = calculateUsageCost({
-      ...identity,
-      price: {
+  it.each([false, true])(
+    "rejects retired long-context prices even with explicit tiers (%s)",
+    (withTiers) => {
+      const unsupportedPrice = {
         ...price,
         context_over_200k: { input: 6, output: 30 },
-        tiers: [
-          { input: 6, output: 30, tier: { type: "context", size: 272_000 } },
-        ],
-      },
-      usage: { inputTokens: 250_000, outputTokens: 10 },
-    });
-    expect(result.rates?.input).toBe(3);
-  });
-
-  it("supports the legacy long-context field when tiers are absent", () => {
-    const result = calculateUsageCost({
-      ...identity,
-      price: { ...price, context_over_200k: { input: 6, output: 30 } },
-      usage: { inputTokens: 200_001, outputTokens: 0 },
-    });
-    expect(result.contextTier).toBe(200_000);
-    expect(result.rates?.input).toBe(6);
-  });
+        ...(withTiers
+          ? {
+              tiers: [
+                {
+                  input: 6,
+                  output: 30,
+                  tier: { type: "context" as const, size: 272_000 },
+                },
+              ],
+            }
+          : {}),
+      };
+      expect(
+        calculateUsageCost({
+          ...identity,
+          price: unsupportedPrice,
+          usage: { inputTokens: 250_000, outputTokens: 10 },
+        }),
+      ).toMatchObject({
+        status: "unknown",
+        reason: "invalid_model_price",
+        totalUsd: null,
+      });
+    },
+  );
 
   it("preserves known free prices", () => {
     expect(
@@ -397,6 +414,45 @@ describe("official model prices and ai_models history", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["retired-source", "obsolete-format"])(
+    "refreshes %s prices once without rewriting historical rows",
+    async (scenario) => {
+      const historicalPricing = {
+        endpoints: [
+          {
+            provider: "Cloudflare",
+            tag: "cloudflare",
+            models: [model],
+            rates: { input: 99, output: 99 },
+          },
+        ],
+        ...(scenario === "obsolete-format"
+          ? { legacyVersion: "old-version" }
+          : {}),
+      };
+      await globalStore().sql.exec(
+        "INSERT INTO ai_models (provider, model, source, pricing, fetched_at) VALUES ($1, $2, $3, $4::jsonb, $5)",
+        "cloudflare",
+        model,
+        scenario === "retired-source" ? "retired-catalog" : "cloudflare",
+        JSON.stringify(historicalPricing),
+        "2020-01-01T00:00:00.000Z",
+      );
+      const [historical] = await rows();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+        Response.json(catalog()),
+      );
+      expect(await resolveModelPrice(cfEnv, "cloudflare", model)).toMatchObject({
+        source: "cloudflare",
+        price: { input: 2, output: 4, cache_read: 0.5 },
+      });
+      expect((await syncModelPrices(cfEnv)).inserted).toBe(false);
+      const saved = await rows();
+      expect(saved).toHaveLength(2);
+      expect(saved.find((row) => row.id === historical.id)).toEqual(historical);
+    },
+  );
 
   it("does no row writes on unchanged sync, including concurrent syncs", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
@@ -567,186 +623,149 @@ const orEnv = {
     normal: { provider: "openrouter", model: orModel, apiKey: "test-key" },
   }),
 };
-const endpoint = (provider: string, tag: string, input: string) => ({
-  name: `${provider} | ${actualModel}`,
-  provider_name: provider,
-  tag,
-  model_id: orModel,
-  pricing: {
-    prompt: input,
-    completion: "0.000000268",
-    input_cache_read: "0.0000000268",
-    discount: 0,
-  },
-});
-const orCatalog = (
-  endpoints = [
-    endpoint("Alibaba", "alibaba/fp8", "0.000000134"),
-    endpoint("Other", "other", "0.00000008092"),
-  ],
-) => ({ data: { id: orModel, endpoints } });
-
-describe("OpenRouter endpoint billing", () => {
-  it("prices OpenRouter cache writes from the selected endpoint", async () => {
-    await seedModelPrice("openrouter", orModel, price, "Alibaba", [
-      actualModel,
-    ]);
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      Response.json({
-        id: "gen-cache-write",
-        model: actualModel,
-        provider: "Alibaba",
-        choices: [
-          {
-            index: 0,
-            message: { role: "assistant", content: "pong" },
-            finish_reason: "stop",
-          },
-        ],
-        usage: {
-          prompt_tokens: 1000,
-          completion_tokens: 200,
-          total_tokens: 1200,
-          prompt_tokens_details: {
-            cached_tokens: 300,
-            cache_write_tokens: 100,
-          },
-          completion_tokens_details: { reasoning_tokens: 50 },
-        },
-      }),
+describe("OpenRouter reported billing", () => {
+  it("ignores historical rates and never synchronizes OpenRouter prices", async () => {
+    await seedModelPrice("openrouter", orModel, price);
+    const fetch = vi.spyOn(globalThis, "fetch");
+    await syncConfiguredModelPrices(orEnv);
+    await syncConfiguredModelPrices(orEnv);
+    await expect(syncModelPrices(orEnv)).rejects.toThrow(
+      "openrouter does not use synchronized model prices",
     );
-    const response = await generateText({
-      model: serverConfiguredModel({
-        AI_PROVIDER: JSON.stringify({
-          normal: {
-            provider: "openrouter",
-            model: orModel,
-            apiKey: "test-key",
-          },
-        }),
-      } as Env),
-      prompt: "ping",
-      maxRetries: 0,
-    });
-    const configured = orEnv;
-    const priced = await priceAiUsage(
-      configured,
-      normalizeStepUsage(response.steps[0]),
-      response.usage,
-      response.providerMetadata,
-      response.response.id,
-    );
-    expect(priced.cost).toBeCloseTo(0.005265, 12);
-    expect(priced.pricing).toMatchObject({
-      provider: "openrouter",
-      status: "calculated",
-      actualProvider: "Alibaba",
-      requestId: "gen-cache-write",
-      tokens: {
-        input: 600,
-        cacheRead: 300,
-        cacheWrite: 100,
-        output: 150,
-        reasoning: 50,
-      },
-    });
-  });
-  it("reproduces the Alibaba charge using actual provider metadata and saves the generation ID", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(orCatalog()));
     const priced = await priceAiUsage(
       orEnv,
       {
-        inputTokens: 9270,
-        outputTokens: 45,
-        cacheReadTokens: 1024,
-        cost: 0,
-        modelId: actualModel,
+        inputTokens: 1000,
+        outputTokens: 200,
+        cacheReadTokens: 0,
+        cost: 999,
       },
-      {
-        inputTokens: 9270,
-        outputTokens: 45,
-        inputTokenDetails: { cacheReadTokens: 1024 },
-        outputTokenDetails: { reasoningTokens: 30 },
-      },
-      { openrouter: { provider: "Alibaba", usage: { cost: 999 } } },
-      "gen-example",
+      { inputTokens: 1000, outputTokens: 200, raw: { cost: 0.004321 } },
+      { billing: { actualProvider: "Serving vendor" } },
+      "gen-reported",
     );
-    expect(priced.cost).toBeCloseTo(0.0011444672, 12);
+    expect(priced.cost).toBe(0.004321);
     expect(priced.pricing).toMatchObject({
-      source: "openrouter",
-      actualProvider: "Alibaba",
-      endpoint: "alibaba/fp8",
-      requestId: "gen-example",
-      tokens: { input: 8246, cacheRead: 1024, output: 15, reasoning: 30 },
+      method: "reported",
+      status: "calculated",
+      version: null,
+      actualProvider: "Serving vendor",
+      requestId: "gen-reported",
     });
+    expect(priced.pricing.rates).toBeUndefined();
+    expect(priced.pricing.breakdown).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
     expect(await rows()).toHaveLength(1);
   });
 
-  it("does not create versions when endpoint ordering, uptime or latency change", async () => {
-    const fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json(orCatalog()));
-    const first = await syncModelPrices(orEnv);
-    fetch.mockResolvedValueOnce(
-      Response.json(
-        orCatalog(
-          orCatalog()
-            .data.endpoints.reverse()
-            .map((entry) => ({ ...entry, latency_last_30m: 99 })),
-        ),
-      ),
-    );
-    expect((await syncModelPrices(orEnv)).row.id).toBe(first.row.id);
-    expect(await rows()).toHaveLength(1);
-  });
+  it.each([0, 0.004321])(
+    "retains reported cost %s and token details through the SDK",
+    async (cost) => {
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () =>
+          Response.json({
+            id: "gen-cache-write",
+            model: actualModel,
+            provider: "Alibaba",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "pong" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: {
+              prompt_tokens: 1000,
+              completion_tokens: 200,
+              cost,
+              prompt_tokens_details: {
+                cached_tokens: 300,
+                cache_write_tokens: 100,
+              },
+              completion_tokens_details: { reasoning_tokens: 50 },
+            },
+          }),
+        );
+      const response = await generateText({
+        model: serverConfiguredModel(orEnv),
+        prompt: "ping",
+        maxRetries: 0,
+      });
+      const priced = await priceAiUsage(
+        orEnv,
+        normalizeStepUsage(response.steps[0]),
+        response.usage,
+        response.providerMetadata,
+        response.response.id,
+      );
+      expect(priced.cost).toBe(cost);
+      expect(priced.pricing).toMatchObject({
+        method: "reported",
+        status: "calculated",
+        actualProvider: "Alibaba",
+        requestId: "gen-cache-write",
+        tokens: {
+          input: 600,
+          cacheRead: 300,
+          cacheWrite: 100,
+          output: 150,
+          reasoning: 50,
+        },
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(await rows()).toHaveLength(0);
+    },
+  );
 
-  it("leaves missing providers, mismatched models and ambiguous prices unpriced", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json(
-        orCatalog([
-          endpoint("Alibaba", "alibaba/fp8", "0.000000134"),
-          endpoint("Alibaba", "alibaba/fp16", "0.0000002"),
-        ]),
-      ),
-    );
-    await syncModelPrices(orEnv);
-    expect(await resolveModelPrice(orEnv, "openrouter", orModel)).toMatchObject(
-      { reason: "missing_serving_provider" },
-    );
-    expect(
-      await resolveModelPrice(orEnv, "openrouter", orModel, {
-        provider: "Alibaba",
-      }),
-    ).toMatchObject({ reason: "ambiguous_endpoint_prices" });
-    expect(
-      await resolveModelPrice(orEnv, "openrouter", orModel, {
-        provider: "Alibaba",
-        responseModel: "another-model",
-      }),
-    ).toMatchObject({ reason: "unmatched_model_endpoint" });
-    expect(
-      (
-        await resolveModelPrice(orEnv, "openrouter", orModel, {
-          provider: "alibaba/fp8",
-        })
-      ).price?.input,
-    ).toBeCloseTo(0.134);
-  });
+  it.each([
+    undefined,
+    null,
+    -1,
+    "0.004",
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+  ])(
+    "rejects invalid reported cost %s even with legacy metadata and prices",
+    async (cost) => {
+      await seedModelPrice("openrouter", orModel, price);
+      const priced = await priceAiUsage(
+        orEnv,
+        {
+          inputTokens: 1000,
+          outputTokens: 200,
+          cacheReadTokens: 0,
+          cost: 999,
+        },
+        { inputTokens: 1000, outputTokens: 200, raw: { cost } },
+        { openrouter: { usage: { cost: 0.001 } } },
+      );
+      expect(priced.pricing).toMatchObject({
+        method: "reported",
+        status: "unknown",
+        totalUsd: null,
+        reason: "missing_or_invalid_reported_cost",
+        tokens: { input: 1000, output: 200 },
+      });
+    },
+  );
 
-  it("does not silently ignore an endpoint's conditional or extra charges", async () => {
-    const entry = endpoint("Alibaba", "alibaba/fp8", "0.000000134");
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json(
-        orCatalog([
-          { ...entry, pricing: { ...entry.pricing, request: "0.01" } },
-        ]),
-      ),
+  it("accepts legacy SDK cost metadata without raw usage", async () => {
+    const priced = await priceAiUsage(
+      orEnv,
+      {
+        inputTokens: 1000,
+        outputTokens: 200,
+        cacheReadTokens: 0,
+        cost: 0,
+      },
+      { inputTokens: 1000, outputTokens: 200 },
+      { openrouter: { provider: "Vendor", usage: { cost: 0.0123 } } },
     );
-    await syncModelPrices(orEnv);
-    expect(
-      await resolveModelPrice(orEnv, "openrouter", orModel, {
-        provider: "Alibaba",
-      }),
-    ).toMatchObject({ reason: "unsupported_pricing_rules" });
+    expect(priced.cost).toBe(0.0123);
+    expect(priced.pricing).toMatchObject({
+      method: "reported",
+      actualProvider: "Vendor",
+    });
   });
 });

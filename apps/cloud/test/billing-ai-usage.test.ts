@@ -1397,6 +1397,84 @@ describe("provider-independent AI costs", () => {
     }),
   });
 
+  it.each([
+    ["normal", 0.01],
+    ["energy", 0.01],
+    ["normal", 0],
+  ] as const)(
+    "settles OpenRouter %s cost %s and applies the credit multiplier once",
+    async (mode, cost) => {
+      const { db, userId } = await createBillingFixture();
+      const id = await createEmptyTask(db);
+      const binding = {
+        provider: "openrouter",
+        model: "reported-model",
+        apiKey: "test-key",
+      };
+      const selected = {
+        ...env,
+        AI_PROVIDER: JSON.stringify({ normal: binding, energy: binding }),
+        AI_CREDIT_RULES_JSON: JSON.stringify({
+          costMultiplier: 1.2,
+          minimumUsdPerRun: 0,
+          roundingDecimalPlaces: 6,
+        }),
+      };
+      const fetch = vi.spyOn(globalThis, "fetch");
+      await assertCanStartAi(selected, userId, db, NOW, mode);
+      const usage = await priceAiUsage(
+        selected,
+        {
+          inputTokens: 1000,
+          outputTokens: 100,
+          cacheReadTokens: 200,
+          cost: 999,
+          modelId: "reported-snapshot",
+        },
+        {
+          inputTokens: 1000,
+          outputTokens: 100,
+          inputTokenDetails: { cacheReadTokens: 200 },
+          raw: { cost },
+        },
+        { billing: { actualProvider: "Serving vendor" } },
+        "gen-reported",
+        mode,
+      );
+      await recordAiUsage({
+        env: selected,
+        db,
+        agentTaskId: id,
+        usage,
+        now: NOW,
+      });
+      const [audit] = await db.select().from(userSchema.aiUsageCosts);
+      expect(audit).toMatchObject({
+        costUsd: cost,
+        pricing: {
+          mode,
+          method: "reported",
+          status: "calculated",
+          version: null,
+          totalUsd: cost,
+          requestId: "gen-reported",
+          actualProvider: "Serving vendor",
+        },
+      });
+      expect(
+        (await agentTaskService.getAgentTask(db, id))?.totalCost,
+      ).toBe(cost);
+      expect(await readOnlyUsagePeriod(db)).toMatchObject({
+        aiCost: cost,
+        aiCreditsUsed: cost * 1.2,
+        aiInputTokens: 1000,
+        aiOutputTokens: 100,
+        aiCacheReadTokens: 200,
+      });
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
   it("updates aggregates without inserting per-call rows when details are off", async () => {
     const { db } = await createBillingFixture();
     const id = await createEmptyTask(db);
@@ -1431,7 +1509,7 @@ describe("provider-independent AI costs", () => {
   });
 
   it.each(["all", "unpriced"] as const)(
-    "retains per-call tokens after a catalog failure with detail mode %s",
+    "retains per-call tokens after missing OpenRouter cost with detail mode %s",
     async (mode) => {
       const { db } = await createBillingFixture();
       const id = await createAgentTask(db, {
@@ -1474,7 +1552,9 @@ describe("provider-independent AI costs", () => {
               id: "gen-catalog-failure",
               modelId: "test/catalog-failure-snapshot",
             },
-            providerMetadata: { openrouter: { provider: "test-provider" } },
+            providerMetadata: {
+              openrouter: { provider: "test-provider" },
+            },
           } as StepContext,
           "test",
           failedEnv,
@@ -1484,7 +1564,7 @@ describe("provider-independent AI costs", () => {
       expect(audit.costUsd).toBeNull();
       expect(audit.pricing).toMatchObject({
         status: "unknown",
-        reason: "pricing_unavailable",
+        reason: "missing_or_invalid_reported_cost",
         version: null,
         provider: "openrouter",
         model: "test/catalog-failure",
@@ -1547,7 +1627,7 @@ describe("provider-independent AI costs", () => {
     });
   });
 
-  it("replaces reported costs and atomically persists the price version and breakdown", async () => {
+  it("calculates Cloudflare cost despite reported metadata and persists the price version", async () => {
     const { db } = await createBillingFixture();
     const id = await createAgentTask(db, {
       totalCost: 0,

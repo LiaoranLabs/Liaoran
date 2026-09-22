@@ -1,9 +1,17 @@
 import { z } from "zod";
+import {
+  AiProviderSchema,
+  type AiBinding,
+  type AiMode,
+} from "./ai-provider/types.ts";
+import { getAiProvider } from "./ai-provider/index.ts";
 
-export const AiModeSchema = z.enum(["normal", "decision", "energy"]);
-export type AiMode = z.infer<typeof AiModeSchema>;
-export const AiProviderSchema = z.enum(["cloudflare", "openrouter"]);
-export type AiProvider = z.infer<typeof AiProviderSchema>;
+export { AiModeSchema, AiProviderSchema } from "./ai-provider/types.ts";
+export type {
+  AiBinding,
+  AiMode,
+  AiProviderId as AiProvider,
+} from "./ai-provider/types.ts";
 
 const binding = z
   .object({
@@ -14,30 +22,15 @@ const binding = z
   })
   .strict()
   .transform((value, ctx) => {
-    const baseUrl = (
-      value.baseUrl ??
-      (value.provider === "openrouter" ? "https://openrouter.ai/api/v1" : "")
-    ).replace(/\/+$/, "");
     try {
-      const url = new URL(baseUrl);
-      const validPath =
-        value.provider === "cloudflare"
-          ? /\/accounts\/[a-zA-Z0-9_-]+\/ai$/.test(url.pathname)
-          : url.pathname.endsWith("/v1");
-      if (
-        !["http:", "https:"].includes(url.protocol) ||
-        url.username ||
-        url.password ||
-        baseUrl.includes("?") ||
-        baseUrl.includes("#") ||
-        !validPath
-      )
-        throw new Error();
+      return {
+        ...value,
+        baseUrl: getAiProvider(value.provider).normalizeBaseUrl(value.baseUrl),
+      };
     } catch {
       ctx.addIssue({ code: "custom", message: "Invalid provider API root" });
       return z.NEVER;
     }
-    return { ...value, baseUrl };
   });
 const configuration = z
   .object({
@@ -46,7 +39,6 @@ const configuration = z
     energy: binding.optional(),
   })
   .strict();
-export type AiBinding = z.infer<typeof binding>;
 
 export function readAiConfiguration(
   env: unknown,
@@ -59,7 +51,7 @@ export function readAiConfiguration(
   } catch {
     // Configuration contains secrets; never include parser excerpts.
     throw new Error(
-      "AI_PROVIDER requires normal and optional decision/energy modes with cloudflare or openrouter, model, apiKey and a valid baseUrl; legacy providers and pricingProvider/pricingModel fields are unsupported",
+      `AI_PROVIDER requires normal and optional decision/energy modes with ${AiProviderSchema.options.join(" or ")}, model, apiKey and a valid baseUrl; legacy providers and pricingProvider/pricingModel fields are unsupported`,
     );
   }
 }
@@ -72,22 +64,4 @@ export function requireAiBinding(
   if (!selected)
     throw new Error(`AI_PROVIDER.${mode} is not configured on the server`);
   return selected;
-}
-
-export function aiRequestHeaders(binding: AiBinding): Record<string, string> {
-  return {
-    Authorization: `Bearer ${binding.apiKey}`,
-    ...(binding.provider === "cloudflare"
-      ? { "cf-aig-gateway-id": "default", "cf-aig-skip-cache": "true" }
-      : {}),
-  };
-}
-
-export function cloudflareAccountId(binding: AiBinding): string {
-  const account = new URL(binding.baseUrl).pathname.match(
-    /\/accounts\/([a-zA-Z0-9_-]+)\/ai$/,
-  )?.[1];
-  if (binding.provider !== "cloudflare" || !account)
-    throw new Error("Invalid Cloudflare account API root");
-  return account;
 }

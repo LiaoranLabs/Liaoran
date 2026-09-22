@@ -330,28 +330,72 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
   `provider_not_configured`. `POST /api/ai/test-model` accepts
   `{ "mode": "normal|decision|energy" }`; an empty body or `{}` defaults to normal.
   Invalid JSON, non-object bodies and invalid modes return 400 before inference.
-  Every mode requires
-  usable prices before inference; missing or unpriceable costs fail the operation.
+  Cloudflare requires usable prices before inference. OpenRouter requires a valid
+  reported cost at settlement; missing or unpriceable costs fail the operation.
 
 Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PROVIDER`. **Do NOT add `AI_PROVIDER` to `wrangler.jsonc`'s `vars`** — Wrangler treats `vars` and `secrets` as the same namespace at deploy time, so a placeholder var (even `""`) would silently overwrite the secret on every `wrangler deploy`. The reader uses an index access on `unknown`, so the binding doesn't need to appear in `worker-configuration.d.ts` to compile.
 
 `wrangler.jsonc` sets `"keep_vars": true` so deploys preserve out-of-config bindings; without it, `wrangler deploy` does a destructive sync of the bindings namespace and wipes any secret you set with `wrangler secret put`. Same flag protects `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, `APPLE_*`, and `AI_PROVIDER`.
 
+### AI provider architecture
+
+`src/lib/ai-provider/provider.ts` defines the `AiProviderAdapter` interface.
+`OpenRouterProvider` and `CloudflareProvider` implement API-root validation,
+authentication, chat-model creation, model discovery, decision requests and billing.
+One exhaustive, typed registry in `ai-provider/index.ts` selects the implementation.
+The `ai-config.ts` reader validates the common configuration shape and modes;
+`ai-providers.ts` provides the application-facing model/dispatch helpers. Neither
+contains provider-specific protocol branches.
+
+Provider instances are stateless. Validated bindings, receipts and model-price
+lookups are passed per call, so credentials and request data stay isolated. The
+adapters have no Worker storage dependencies and also work in the Node pricing CLI.
+Shared OpenAI-compatible token/metadata handling stays in `compatible-chat.ts`;
+OpenRouter reasoning preservation and Cloudflare price formats have separate modules.
+`jev.ts` owns patrol questions and answer validation; adapters own the wire format,
+response envelopes and bounded HTTP requests without inference retries.
+
+To add a provider, extend `AiProviderSchema` in `ai-provider/types.ts`, implement
+`AiProviderAdapter`, and register it in `ai-provider/index.ts`. Add protocol and
+billing contract tests. Price synchronization is an optional `modelPrices`
+capability, so providers that report actual costs do not need a catalog source.
+Pricing is part of this module and the adapter contract. The internal `pricing/`
+directory contains price schemas, pure calculations, synchronization and storage;
+`pricing/sync.ts` combines configured-target selection with source fetching.
+Shared bounded response reading lives in `http.ts` and has no pricing dependency.
+Jev identity hashing uses `canonicalSha256` from the shared `lib/hash.ts` module.
+
 ### AI usage cost calculation
 
-Every inference step uses its actual AI SDK token usage and the serving provider's
-model prices to calculate USD cost locally. This includes task agents, subagents,
-context compaction, and `/api/ai/test-model`. Provider-reported `usage.cost` is no
-longer used by these paths.
+`src/lib/ai-provider/usage-cost.ts` provides the shared `resolveUsageCost` entry
+point for Agent and Jev receipts: provider selection, token validation, cost
+resolution and unknown-cost audit metadata. `AiProviderAdapter` directly defines
+cost resolution and optional model-price synchronization. `usage-receipt.ts`
+adapts receipt metadata, and `pricing/calculate.ts` validates tokens and calculates
+costs independently of provider names. Task/decision settlement stays at its
+respective call site.
 
-All configured channel/model pairs are synchronized once per hourly run at minute
-17 UTC, or through the CLI below. OpenRouter uses its official endpoint API.
-Cloudflare hosted models (`@cf/...`, `@hf/...`) use its authenticated model-search API
-with `format=openrouter`, using the account and API key from that mode's configuration.
-Cloudflare third-party models, including GPT-4.1 and Jev, use the public
+Billing follows the configured provider in every mode, including task agents,
+subagents, context compaction, Jev decisions, and `/api/ai/test-model`:
+
+- **OpenRouter:** use the actual `usage.cost` returned by the provider, including
+  the final SSE usage chunk. No price lookup or synchronization is needed.
+  [OpenRouter usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting)
+  includes the serving endpoint's charges in this total. Do not add
+  `cost_details.upstream_inference_cost` again. Missing, negative, nonnumeric or
+  nonfinite costs fail settlement; explicit `0` is valid. There is no fallback
+  to estimated prices or automatic generation lookup.
+- **Cloudflare:** calculate USD from actual token usage and official model rates,
+  including cache, reasoning and context tiers. A reported cost field does not
+  override this calculation.
+
+Only configured Cloudflare models are synchronized hourly at minute 17 UTC, through
+first-use lookup, or through the CLI below. Hosted models (`@cf/...`, `@hf/...`) use
+Cloudflare's authenticated model-search API with `format=openrouter`, using the
+account and API key from that mode's configuration. Cloudflare third-party models,
+including GPT-4.1 and Jev, use the public
 [official model catalog](https://github.com/cloudflare/cloudflare-docs/tree/production/src/content/catalog-models).
-Only official channel prices are accepted; there is no models.dev fallback or
-manual price override.
+Prices come only from the configured provider; there is no fallback catalog or manual price override.
 
 PostgreSQL stores price history in **one table, `ai_models`**:
 
@@ -359,64 +403,55 @@ PostgreSQL stores price history in **one table, `ai_models`**:
 | --- | --- |
 | `id` | Unique price record ID, retained as the usage pricing version |
 | `provider`, `model` | Configured channel and model |
-| `pricing` | Model endpoint prices in USD per million tokens; includes serving provider and model aliases |
-| `source` | `cloudflare` or `openrouter`; historical sources remain readable |
+| `pricing` | Prices in USD per million tokens |
+| `source` | `cloudflare` for new prices; historical sources remain readable |
 | `fetched_at` | When the upstream lookup started |
 | `created_at` | When this price version was inserted |
 
 The latest record is selected by `created_at DESC, id DESC` using a matching index.
 Sync compares normalized pricing with the latest row under a PostgreSQL transaction
 lock. Identical prices cause no row writes. A -> B -> A creates three historical
-records, so the latest row always represents the latest observed price. Endpoint
-latency/uptime changes do not create price versions. There is no full catalog
-bootstrap, current-version pointer, synchronization-state table, or price cache.
-Disabling a model stops its synchronization while retaining its existing history.
+records, so the latest row always represents the latest observed price. OpenRouter
+prices are no longer fetched or inserted; existing price history remains available
+for audit. There is no full catalog bootstrap, current-version pointer,
+synchronization-state table, or price cache. Disabling a Cloudflare model stops its
+synchronization while retaining its existing history.
 
-OpenRouter usage is matched to the actual serving provider in response metadata,
-then to that provider's endpoint price within the configured model's latest record.
-The response model must match a model identifier published by the endpoint catalog.
-Missing provider metadata, ambiguous endpoint prices, and unsupported additional
-pricing rules are recorded as unknown costs, never replaced with a different
-provider's price. Cloudflare bills the requested product/model ID using its published
-input/output/cache rates. An upstream version returned by inference is retained for
-audit and does not change the price identity. Account free allowances and purchase
-fees are separate from task-level inference costs.
+Cloudflare bills the requested product/model ID using its published rates. An
+upstream version returned by inference is retained for audit and does not change
+the price identity. Account free allowances and purchase fees are separate from
+task-level inference costs.
 
-Inference reads the latest row from PostgreSQL. If an enabled Cloudflare/OpenRouter
-model has no official prices yet, its first price lookup synchronizes that model.
-Every AI start checks that the configured model has usable prices. Missing or
-invalid prices, or a failed initial lookup, block inference with
-`billing_config_invalid` (HTTP 500 at API entry points). Explicit zero prices are
-valid. OpenRouter must have usable prices for every eligible endpoint before its
-actual serving provider is known.
+Before Cloudflare inference, the latest price row is checked; if none exists,
+the first lookup synchronizes that model. Missing or invalid prices, or a failed
+initial lookup, block inference with `billing_config_invalid` (HTTP 500 at API
+entry points). Explicit zero prices are valid. OpenRouter skips this price check;
+entitlement, quota and credit checks still apply to both providers.
 A failed refresh preserves existing rows. Existing audit rows and task costs are
 not recalculated by migration or synchronization. `0001_ai_usage.sql` creates
 `ai_models` directly. Existing completed development databases retain their price
 history when draft migration markers are replaced.
-Historical provider identities and price sources remain unchanged. New Cloudflare
-rows use `provider = cloudflare`; old `cloudflare-workers-ai`, TypeSafe and models.dev
-rows are retained for audit. Runtime requires the current channel's official source
-before calculating new usage. This configuration migration requires no new DDL.
+Historical provider identities and price sources remain unchanged for audit. New
+price rows use the configured provider as their source. Rows with a retired source
+or obsolete format cannot price new calls; first-use lookup fetches a current
+official version instead. New receipts require an explicit source, or `unknown`
+when configuration cannot be resolved. Unsupported price fields are rejected;
+context pricing uses explicit `tiers`. This cleanup requires no new DDL.
 
-Force synchronization to the target PostgreSQL database:
+Synchronize Cloudflare prices to the target PostgreSQL database using the same
+complete configuration as inference:
 
 ```sh
 export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE'
-export AI_PROVIDER='{"normal":{"provider":"openrouter","model":"deepseek/deepseek-v4-flash","apiKey":"your-openrouter-key"}}'
+export AI_PROVIDER='{"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}'
 pnpm --dir apps/cloud db:migrate
 pnpm --dir apps/cloud ai:pricing:sync
 ```
 
-For Cloudflare, use the same complete configuration as inference:
-
-```sh
-export AI_PROVIDER='{"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}'
-pnpm --dir apps/cloud ai:pricing:sync
-```
-
-The CLI validates the complete `AI_PROVIDER` configuration. OpenRouter endpoint
-prices and Cloudflare third-party catalogs are public; hosted Cloudflare model
-prices require the configured token. Production mode reads environment
+The CLI validates the complete `AI_PROVIDER` configuration and synchronizes only
+Cloudflare modes. With only OpenRouter configured it exits without connecting to
+PostgreSQL or fetching prices. Cloudflare third-party catalogs are public; hosted
+model prices require the configured token. Production mode reads environment
 variables, and never loads `.dev.vars`. The database login must support
 `SET ROLE liaoran_app`. Success is printed only after commit, including whether a
 new version was inserted; failures exit nonzero. No `--force` flag is needed.
@@ -433,19 +468,22 @@ environment variables taking precedence. Database selection still uses the
 Hyperdrive local connection override or `HYPERDRIVE.localConnectionString`.
 Existing Workers read the updated prices on their next lookup, without deployment.
 
-Synchronization and settlement always use the same configured channel/model pair.
-Input totals include cache reads/writes; output totals include reasoning. The
-calculator separates these categories before multiplication without rounding
-individual categories. Unrecognized charges, unsupported service tiers and invalid
-usage breakdowns remain unknown costs and fail settlement. Legacy token formats
-and embedded historical prices remain readable.
+Settlement records the configured channel/model pair. Input totals include cache
+reads/writes; output totals include reasoning. The Cloudflare calculator separates
+these categories before multiplication without rounding individual categories.
+Unsupported extra charges or service tiers fail local Cloudflare calculation;
+OpenRouter's reported total already includes such charges. Invalid token breakdowns
+fail settlement for both providers. Legacy token formats and embedded historical
+prices remain readable.
 
-With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one calculation
-per Agent or Jev call with a receipt, including provider, model,
-model price version, selected rates, tokens, USD breakdown, and status. New
-synchronized calculations use `ai_models.id` as their version. OpenRouter entries
-also retain the serving provider, matched endpoint (when unambiguous), and request
-ID when supplied by the SDK. Historical audit rows retain their original version
+With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one cost detail
+per Agent or Jev call with a receipt. `pricing.method` distinguishes `reported`
+OpenRouter costs from `calculated` Cloudflare costs. Both retain tokens, total USD,
+status, and request/provider metadata when supplied. Cloudflare calculations include
+`ai_models.id` as their version, rates and a USD breakdown. OpenRouter uses
+`version: null` and does not invent rates or a per-token cost breakdown. Existing
+`status: calculated` continues to mean a known cost for either method; `unknown`
+means settlement failed. Historical audit rows retain their original version
 hashes and embedded prices.
 Each detail references exactly one `agent_task_id` or `decision_id`. An Agent run
 can have multiple calls; a decision has at most one detail per tenant. When retained,
@@ -482,8 +520,8 @@ Switching back to `all` records subsequent calls, not earlier omitted details.
 The setting does not suppress console output: `SQL_LOG=0` controls SQL traces,
 while pricing warnings continue to report unknown costs even in `off` mode.
 
-This is usage multiplied by published model rates, before account discounts or
-free allowances. Missing/invalid usage, missing prices, observed nonstandard
+Cloudflare uses published model rates before account discounts or free allowances.
+Missing/invalid usage, missing prices, observed nonstandard
 service tiers, one-hour cache writes, provider-side iterations/tools, and separate
 audio usage are recorded as unknown when their full cost cannot be calculated.
 Cloudflare's account-level free Neuron allowance is not allocated to calls.
@@ -839,25 +877,25 @@ Agent run minimum charge. Missing/invalid usage produces an unknown-cost detail
 under `all` or `unpriced` and remains an error. A pending/failed attempt with no
 receipt has no cost detail and keeps its decision cost unknown.
 
-Both channels automatically synchronize prices through the hourly cron, pricing CLI
-and first-use lookup, versioned in `ai_models`:
+Jev uses the same billing policy as normal and energy:
 
-| Provider | Model | Official price source |
+| Provider | Model | Cost source |
 | --- | --- | --- |
-| `openrouter` | `typesafe/jev-1.13` | [OpenRouter endpoints](https://openrouter.ai/api/v1/models/typesafe/jev-1.13/endpoints), matched to response model and serving provider |
-| `cloudflare` | `typesafe/jev` | [Cloudflare's official catalog](https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/catalog-models/typesafe-jev.json) |
+| `openrouter` | `typesafe/jev-1.13` | Actual `usage.cost` from the System One response; no price sync |
+| `cloudflare` | `typesafe/jev` | Token usage × [Cloudflare's official catalog rates](https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/catalog-models/typesafe-jev.json) |
 
 Cloudflare's catalog declares USD per million tokens. Its returned upstream Jev
 build ID remains in the audit record; billing uses the configured `typesafe/jev`
-product ID. OpenRouter's `usage.cost` is informational; settlement uses synchronized
-rates. Unchanged prices do not insert rows. Invalid units, unknown charges and
-missing prices are rejected; failed refreshes retain the last valid price.
-Prefer a pinned Jev version where the channel supports one. Token costs exclude
+product ID. Only Cloudflare prices are synchronized and versioned in `ai_models`.
+Unchanged prices do not insert rows; failed refreshes retain the last valid price.
+OpenRouter missing or invalid `usage.cost` is retained as an unpriced receipt and
+fails settlement. Replaying that trigger does not call Jev again.
+Prefer a pinned Jev version where the channel supports one. Inference costs exclude
 account credit-purchase fees.
 
 Apply migrations through `0002_ai_decisions` before running this version.
 `AI_USAGE_DETAIL_MODE` controls detail retention for subsequent calls. To migrate
 the provider configuration, replace the AI_PROVIDER secret with the format above,
-sync configured prices, then enable decision. Never put credentials in vars.
+sync Cloudflare prices if configured, then enable decision. Never put credentials in vars.
 Monitor `ai-pricing` and `ai-decision` logs for sync failures, fallback/skip rates,
 latency and costs. Web and Mobile usage pages include decision totals.

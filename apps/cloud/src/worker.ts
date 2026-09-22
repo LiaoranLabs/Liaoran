@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { isAgentRuntimePath } from "./lib/agent-runtime-path";
 import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
-import { syncConfiguredModelPrices } from "./lib/ai-pricing/store";
+import { syncConfiguredModelPrices } from "./lib/ai-provider/pricing/store";
 
 import { getTenantDb } from "./db";
 import { log } from "./lib/log";

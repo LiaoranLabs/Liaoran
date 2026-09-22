@@ -6,6 +6,7 @@ import { serverConfiguredModel } from "../src/lib/ai-providers";
 import { normalizeStepUsage, priceAiUsage } from "../src/lib/billing/ai-usage";
 
 const usage = {
+  cost: 0.004321,
   prompt_tokens: 1000,
   completion_tokens: 200,
   prompt_tokens_details: { cached_tokens: 300, cache_write_tokens: 100 },
@@ -60,88 +61,58 @@ function sse(chunks: unknown[]) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("shared compatible chat transport", () => {
-  it.each(["openrouter"])(
-    "uses official serving-provider prices through %s",
-    async (provider) => {
-      vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-        String(url).endsWith("/endpoints")
-          ? Response.json({
-              data: {
-                id: "test-model",
-                endpoints: [
-                  {
-                    name: "Vendor A | test-model",
-                    provider_name: "Vendor A",
-                    tag: "a",
-                    model_id: "test-model",
-                    pricing: { prompt: "0.000002", completion: "0.000004" },
-                  },
-                  {
-                    name: "Vendor B | test-model",
-                    provider_name: "Vendor B",
-                    tag: "b",
-                    model_id: "test-model",
-                    pricing: { prompt: "0.000009", completion: "0.000012" },
-                  },
-                ],
-              },
-            })
-          : sse([
+  it("uses cost from the last SSE chunk and retains the serving provider", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () =>
+        sse([
+          {
+            id: "gen-official",
+            model: "test-model",
+            provider: "Vendor A",
+            choices: [
               {
-                id: "gen-official",
-                model: "test-model",
-                provider: "Vendor A",
-                choices: [
-                  {
-                    index: 0,
-                    delta: { role: "assistant", content: "pong" },
-                    finish_reason: "stop",
-                  },
-                ],
+                index: 0,
+                delta: { role: "assistant", content: "pong" },
+                finish_reason: "stop",
               },
-              {
-                choices: [],
-                usage: { prompt_tokens: 1000, completion_tokens: 200 },
-              },
-            ]),
+            ],
+          },
+          {
+            choices: [],
+            usage: {
+              prompt_tokens: 1000,
+              completion_tokens: 200,
+              cost: 0.0123,
+            },
+          },
+        ]),
       );
-      const env = {
-        ...bindings,
-        ...modelEnv(provider),
-      };
-      const result = streamText({
-        model: serverConfiguredModel(env),
-        prompt: "ping",
-        maxRetries: 0,
-      });
-      await result.consumeStream();
-      const step = (await result.steps)[0];
-      const priced = await priceAiUsage(
-        env,
-        normalizeStepUsage(step),
-        step.usage,
-        step.providerMetadata,
-      );
-      expect(priced.cost).toBeCloseTo(0.0028, 12);
-      expect(priced.pricing).toMatchObject({
-        provider: "openrouter",
-        source: "openrouter",
-        actualProvider: "Vendor A",
-        status: "calculated",
-      });
-      const missing = await priceAiUsage(
-        env,
-        normalizeStepUsage(step),
-        step.usage,
-        {},
-      );
-      expect(missing.pricing).toMatchObject({
-        status: "unknown",
-        totalUsd: null,
-        reason: "missing_serving_provider",
-      });
-    },
-  );
+    const env = modelEnv("openrouter");
+    const result = streamText({
+      model: serverConfiguredModel(env),
+      prompt: "ping",
+      maxRetries: 0,
+    });
+    await result.consumeStream();
+    const step = (await result.steps)[0];
+    const priced = await priceAiUsage(
+      env,
+      normalizeStepUsage(step),
+      step.usage,
+      step.providerMetadata,
+    );
+    expect(priced.cost).toBe(0.0123);
+    expect(priced.pricing).toMatchObject({
+      provider: "openrouter",
+      source: "openrouter",
+      actualProvider: "Vendor A",
+      status: "calculated",
+      method: "reported",
+      version: null,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 
   it("uses HTTP and catalog-model billing for Cloudflare snapshots", async () => {
     await seedModelPrice("cloudflare", "test-model", { input: 7, output: 11 });
@@ -177,6 +148,38 @@ describe("shared compatible chat transport", () => {
       status: "calculated",
     });
     expect(priced.modelId).toBe("upstream-model-snapshot");
+  });
+
+  it("uses the reported total including priority and audio charges", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        completion({
+          service_tier: "priority",
+          usage: {
+            ...usage,
+            completion_tokens_details: { audio_tokens: 5 },
+          },
+        }),
+      ),
+    );
+    const env = modelEnv("openrouter");
+    const result = await generateText({
+      model: serverConfiguredModel(env),
+      prompt: "ping",
+      maxRetries: 0,
+    });
+    const step = result.steps[0];
+    const priced = await priceAiUsage(
+      env,
+      normalizeStepUsage(step),
+      step.usage,
+      step.providerMetadata,
+    );
+    expect(priced.pricing).toMatchObject({
+      status: "calculated",
+      method: "reported",
+      totalUsd: usage.cost,
+    });
   });
 
   it.each([false, true])(
@@ -301,7 +304,7 @@ describe("shared compatible chat transport", () => {
         step.response.id,
       );
       expect(priced.cost).toBeCloseTo(
-        provider === "openrouter" ? 0.005265 : 0.01053,
+        provider === "openrouter" ? usage.cost : 0.01053,
         12,
       );
       expect(priced.pricing).toMatchObject({
@@ -343,11 +346,14 @@ describe("shared compatible chat transport", () => {
       "unsupported_audio_usage",
     ],
   ])("rejects unpriceable response details", async (extra, reason) => {
-    await seedModelPrice("openrouter", "test-model", { input: 3, output: 15 });
+    await seedModelPrice("cloudflare", "test-model", {
+      input: 3,
+      output: 15,
+    });
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       Response.json(completion(extra)),
     );
-    const env = modelEnv("openrouter");
+    const env = modelEnv("cloudflare");
     const result = await generateText({
       model: serverConfiguredModel(env),
       prompt: "ping",
