@@ -375,7 +375,8 @@ export const aiUsageCosts = pgTable(
   {
     tenantKey: tenantKey(),
     id: uuid("id").notNull(),
-    agentTaskId: text("agent_task_id").notNull(),
+    agentTaskId: text("agent_task_id"),
+    decisionId: text("decision_id"),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
     costUsd: real("cost_usd"),
@@ -386,6 +387,11 @@ export const aiUsageCosts = pgTable(
     tenantPolicy(),
     primaryKey({ columns: [t.tenantKey, t.id] }),
     index("ai_usage_costs_agent_task_idx").on(t.tenantKey, t.agentTaskId),
+    uniqueIndex("ai_usage_costs_decision_idx").on(t.tenantKey, t.decisionId),
+    check(
+      "ai_usage_costs_owner_check",
+      sql`(${t.agentTaskId} IS NOT NULL) <> (${t.decisionId} IS NOT NULL)`,
+    ),
   ],
 ).enableRLS();
 

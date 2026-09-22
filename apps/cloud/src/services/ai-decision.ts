@@ -9,6 +9,7 @@ import { pricingTarget } from "../lib/ai-pricing/target";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import { calculateAiCredits, readAiCreditRules } from "../lib/billing/config";
 import { BillingLimitError } from "../lib/billing/errors";
+import { recordAiUsageCost } from "../lib/billing/usage-costs";
 import {
   getOrCreateCurrentUsagePeriod,
   incrementAiUsagePeriod,
@@ -121,48 +122,46 @@ export async function runAiDecision(input: {
   } catch {
     return recordFailure("upstream_unavailable_or_invalid");
   }
-  const receipt = JevReceiptSchema.safeParse(raw);
-  if (!receipt.success) {
+  const parsed = JevReceiptSchema.safeParse(raw);
+  const receipt = parsed.success ? parsed.data : undefined;
+  if (!receipt) {
     const payload = raw && typeof raw === "object" ? raw : {};
     const hasReceipt = "usage" in payload || "answers" in payload;
     if (!hasReceipt) return recordFailure("invalid_response");
-    await db
-      .update(schema.aiDecisions)
-      .set({
-        status: "unpriced",
-        action: "error",
-        reason: "missing_or_invalid_usage",
-        completedAt: new Date().toISOString(),
-      })
-      .where(eq(schema.aiDecisions.id, id));
-    throw unpriced();
   }
   const answer = JevAnswerSchema.safeParse(
-    (receipt.data.answers as { patrol?: unknown } | null)?.patrol,
+    (receipt?.answers as { patrol?: unknown } | null)?.patrol,
   );
   const target = pricingTarget(binding);
-  let price;
-  try {
-    price = await resolveModelPrice(env, target.provider, target.model, {
-      provider: receipt.data.provider,
-      responseModel: receipt.data.model,
-    });
-  } catch {
-    price = {
-      source: binding.provider,
-      actualProvider: receipt.data.provider,
-      version: null,
-      reason: "pricing_unavailable",
-    };
-  }
-  const usage = {
-    inputTokens: receipt.data.usage.input_tokens,
-    outputTokens: receipt.data.usage.output_tokens,
+  let price: Awaited<ReturnType<typeof resolveModelPrice>> = {
+    source: binding.provider,
+    version: null,
   };
+  if (receipt) {
+    try {
+      price = await resolveModelPrice(env, target.provider, target.model, {
+        provider: receipt.provider,
+        responseModel: receipt.model,
+      });
+    } catch {
+      price = {
+        source: binding.provider,
+        actualProvider: receipt.provider,
+        version: null,
+        reason: "pricing_unavailable",
+      };
+    }
+  }
+  const usage = receipt
+    ? {
+        inputTokens: receipt.usage.input_tokens,
+        outputTokens: receipt.usage.output_tokens,
+      }
+    : undefined;
   const pricing = {
     ...calculateUsageCost({ ...target, ...price, usage }),
     mode: "decision" as const,
-    ...(receipt.data.id ? { requestId: receipt.data.id } : {}),
+    ...(receipt?.id ? { requestId: receipt.id } : {}),
   };
   const rules = readAiCreditRules(env);
   const result = await db
@@ -173,7 +172,7 @@ export async function runAiDecision(input: {
         .where(eq(schema.aiDecisions.id, id));
       if (current.status !== "pending") return current;
       let creditsDelta: number | null = null;
-      if (pricing.totalUsd !== null) {
+      if (pricing.totalUsd !== null && usage) {
         const period = await getOrCreateCurrentUsagePeriod(
           db,
           context.entitlement.period,
@@ -208,19 +207,27 @@ export async function runAiDecision(input: {
           })
           .where(eq(schema.usagePeriods.id, period.id));
       }
+      const completedAt = new Date().toISOString();
+      await recordAiUsageCost({
+        env,
+        db,
+        owner: { decisionId: id },
+        pricing,
+        createdAt: completedAt,
+      });
       const [completed] = await db
         .update(schema.aiDecisions)
         .set({
           status: pricing.totalUsd === null ? "unpriced" : "completed",
           action:
             pricing.totalUsd === null ? "error" : input.test ? "test" : "run",
-          responseModel: receipt.data.model,
+          responseModel: receipt?.model,
           answer: answer.success ? answer.data : null,
           pricing,
           costUsd: pricing.totalUsd,
           creditsCharged: creditsDelta,
           reason: pricing.reason ?? (answer.success ? null : "invalid_answer"),
-          completedAt: new Date().toISOString(),
+          completedAt,
         })
         .where(eq(schema.aiDecisions.id, id))
         .returning();
@@ -232,7 +239,7 @@ export async function runAiDecision(input: {
         id,
         userId: db.userId,
         pricing,
-        responseModel: receipt.data.model,
+        responseModel: receipt?.model,
         answer: answer.success ? answer.data : null,
         period: context.entitlement.period,
       });

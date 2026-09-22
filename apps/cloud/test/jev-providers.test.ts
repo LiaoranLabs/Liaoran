@@ -195,6 +195,16 @@ describe("Jev HTTP channels", () => {
           requestId: orReceipt.id,
         });
       expect((await runAiDecision(input)).id).toBe(result.id);
+      const costs = await db.select().from(schema.aiUsageCosts);
+      expect(costs).toHaveLength(1);
+      expect(costs[0]).toMatchObject({
+        agentTaskId: null,
+        decisionId: result.id,
+        provider: binding.provider,
+        model: binding.model,
+        pricing: result.pricing,
+        costUsd: result.costUsd,
+      });
       expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
         aiDecisionCount: 1,
         aiRunCount: 0,
@@ -291,6 +301,14 @@ describe("Jev HTTP channels", () => {
       expect((await db.select().from(schema.aiDecisions))[0]).toMatchObject({
         status: "unpriced",
         costUsd: null,
+      });
+      const costs = await db.select().from(schema.aiUsageCosts);
+      expect(costs).toHaveLength(1);
+      expect(costs[0]).toMatchObject({
+        agentTaskId: null,
+        provider: "openrouter",
+        costUsd: null,
+        pricing: { mode: "decision", status: "unknown", totalUsd: null },
       });
       expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
         aiDecisionCount: 0,

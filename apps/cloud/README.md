@@ -108,8 +108,9 @@ new migration for subsequent changes. Migration SQL must support transactions.
 **`0001_ai_usage.sql`** contains the subsequent schema changes: `ai_models`,
 `ai_usage_costs`, task markup, and soft deletion, including runtime grants and
 forced tenant isolation. Immediate AI billing reuses the existing settlement fields
-and needs no additional schema migration. Fresh databases apply both migrations.
-Existing databases apply the pending files; subsequent migrations start at `0002`.
+and needs no additional schema migration. `0002_ai_decisions.sql` adds Jev decisions
+and lets the cost detail table reference either a run or a decision.
+Fresh databases apply all migrations; existing databases apply the pending files.
 
 An untracked database matching the complete `0000_init` schema can be adopted
 without replaying its initial SQL, then upgraded normally. Later migrations are
@@ -439,20 +440,24 @@ individual categories. Unrecognized charges, unsupported service tiers and inval
 usage breakdowns remain unknown costs and fail settlement. Legacy token formats
 and embedded historical prices remain readable.
 
-With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one calculation per call, including provider, model,
+With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one calculation
+per Agent or Jev call with a receipt, including provider, model,
 model price version, selected rates, tokens, USD breakdown, and status. New
 synchronized calculations use `ai_models.id` as their version. OpenRouter entries
 also retain the serving provider, matched endpoint (when unambiguous), and request
 ID when supplied by the SDK. Historical audit rows retain their original version
 hashes and embedded prices.
-When a detail is retained, inserting it and updating the task's cost total occur
-in one PostgreSQL transaction.
+Each detail references exactly one `agent_task_id` or `decision_id`. An Agent run
+can have multiple calls; a decision has at most one detail per tenant. When retained,
+the detail, run/decision settlement, and billing period totals commit together.
+`ai_decisions` retains its settlement snapshot for compatibility and auditing;
+query `ai_usage_costs` for unified details without adding the snapshot costs again.
 `cost_usd = 0` means a known zero cost; `NULL` plus `pricing.status = 'unknown'`
 means unresolved cost. Unknown calls do not add invented dollars to task totals
 or credit charges. Price lookup failures retain the available per-call token
 breakdown, including cache reads/writes and reasoning, plus request/provider
 metadata. Retained details remain available for investigation and later
-explicit recalculation; automatic backfill is not implemented. Task and period totals
+explicit recalculation; automatic repricing is not implemented. Task and period totals
 therefore sum the known costs and may be incomplete when calls cannot be priced.
 
 Control new detail rows with `AI_USAGE_DETAIL_MODE`:
@@ -466,11 +471,12 @@ Control new detail rows with `AI_USAGE_DETAIL_MODE`:
 For local development, set `AI_USAGE_DETAIL_MODE=unpriced` (or `off`) in
 `apps/cloud/.dev.vars` and restart the Worker. For production, update the value
 in `wrangler.jsonc` `vars` and deploy. Missing or invalid values use `all`.
-All modes calculate costs and immediately update task tokens/costs, credits and
-period totals in one PostgreSQL transaction. With `off`, calls update only task and
-period aggregates; no per-call records are inserted. A period summary is created
+All modes calculate costs and immediately update run/decision settlement, credits
+and period totals in one PostgreSQL transaction. With `off`, no new `ai_usage_costs`
+rows are inserted; decision audit records still exist. A period summary is created
 on its first use. Existing details remain stored.
-This covers agent steps, subagents, context compaction, and model-check requests.
+This covers agent steps, subagents, context compaction, model-check requests, and
+Jev decisions (including decisions that skip the Agent run).
 Switching back to `all` records subsequent calls, not earlier omitted details.
 The setting does not suppress console output: `SQL_LOG=0` controls SQL traces,
 while pricing warnings continue to report unknown costs even in `off` mode.
@@ -827,8 +833,10 @@ reason (and byte counts for oversized state), without creating an `ai_decisions`
 Jev requests time out after 2 seconds with no retry. Transport failures and uncertain
 answers fall back to normal; missing prices, exhausted credits and unbillable receipts
 are errors. `ai_decisions` deduplicates by tenant/task/trigger and atomically settles
-receipts into billing periods, without the Agent run minimum charge. A pending/failed
-attempt with no receipt keeps an unknown cost, not a fabricated zero.
+receipts into billing periods and retained `ai_usage_costs` details, without the
+Agent run minimum charge. Missing/invalid usage produces an unknown-cost detail
+under `all` or `unpriced` and remains an error. A pending/failed attempt with no
+receipt has no cost detail and keeps its decision cost unknown.
 
 Both channels automatically synchronize prices through the hourly cron, pricing CLI
 and first-use lookup, versioned in `ai_models`:
@@ -846,9 +854,10 @@ missing prices are rejected; failed refreshes retain the last valid price.
 Prefer a pinned Jev version where the channel supports one. Token costs exclude
 account credit-purchase fees.
 
-For the first Jev release, apply `0002_ai_decisions`. To migrate the provider
-configuration, replace the AI_PROVIDER secret with the format above, remove
-AI_PRICING_OVERRIDES_JSON from deployment variables/secrets, sync configured prices,
-then enable decision. Never put credentials in vars.
+Apply migrations through `0002_ai_decisions` before running this version.
+`AI_USAGE_DETAIL_MODE` controls detail retention for subsequent calls. To migrate
+the provider configuration, replace the AI_PROVIDER secret with the format above,
+remove AI_PRICING_OVERRIDES_JSON from deployment variables/secrets, sync configured
+prices, then enable decision. Never put credentials in vars.
 Monitor `ai-pricing` and `ai-decision` logs for sync failures, fallback/skip rates,
 latency and costs. Web and Mobile usage pages include decision totals.

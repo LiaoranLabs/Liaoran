@@ -559,6 +559,7 @@ describe("billing AI usage", () => {
       error: expect.stringContaining("missing_cache_price"),
     });
     const [audit] = await db.select().from(userSchema.aiUsageCosts);
+    expect(audit).toMatchObject({ agentTaskId: task.id, decisionId: null });
     expect(audit.pricing).toMatchObject({
       status: "unknown",
       reason: "missing_cache_price",

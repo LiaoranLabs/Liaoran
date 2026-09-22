@@ -107,6 +107,50 @@ test("fresh migration records every version and repeated execution does no DDL",
     );
   }));
 
+test("enforces one owner and one cost per decision within each tenant", () =>
+  fixture(async ({ client, connectionString }) => {
+    await migratePostgres({ connectionString });
+    await client.query(`
+      INSERT INTO ai_usage_costs (tenant_key, id, decision_id, provider, model, cost_usd, pricing)
+      VALUES ('existing', 'paid', 'paid', 'cloudflare', 'typesafe/jev', 0.0042, '{}'),
+             ('other', 'paid', 'paid', 'cloudflare', 'typesafe/jev', 0.042, '{}');
+      INSERT INTO ai_usage_costs (tenant_key, id, agent_task_id, provider, model, cost_usd, pricing)
+      VALUES ('existing', 'call-1', 'run', 'openrouter', 'model', 0.01, '{}'),
+             ('existing', 'call-2', 'run', 'openrouter', 'model', 0.02, '{}');
+    `);
+    for (const [agentTaskId, decisionId, code] of [
+      [null, null, "23514"],
+      ["run", "paid", "23514"],
+      [null, "paid", "23505"],
+    ]) {
+      await assert.rejects(
+        client.query(
+          `
+        INSERT INTO ai_usage_costs (tenant_key, id, agent_task_id, decision_id, provider, model, pricing)
+        VALUES ('existing', $1, $2, $3, 'cloudflare', 'typesafe/jev', '{}')
+      `,
+          [randomUUID(), agentTaskId, decisionId],
+        ),
+        { code },
+      );
+    }
+    await client.query(
+      `BEGIN; SET LOCAL ROLE liaoran_app; SET LOCAL app.tenant_key = 'other'`,
+    );
+    assert.deepEqual(
+      (await client.query("SELECT tenant_key, decision_id FROM ai_usage_costs"))
+        .rows,
+      [{ tenant_key: "other", decision_id: "paid" }],
+    );
+    await client.query(`
+      INSERT INTO ai_usage_costs (id, agent_task_id, provider, model, pricing)
+      VALUES ('call-1', 'same-run', 'cloudflare', 'model', '{}'), ('call-2', 'same-run', 'cloudflare', 'model', '{}');
+      INSERT INTO ai_usage_costs (id, decision_id, provider, model, pricing)
+      VALUES ('decision-new', 'new', 'cloudflare', 'typesafe/jev', '{}');
+      COMMIT;
+    `);
+  }));
+
 test("recognizes SQL already applied manually without replaying it", () =>
   fixture(async ({ client, connectionString }) => {
     await client.query(await sql("0000_init"));

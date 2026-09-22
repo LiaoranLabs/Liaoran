@@ -14,11 +14,8 @@ import {
   type AiUsageCost,
 } from "../ai-pricing/calculate";
 import { checkModelPricing, resolveModelPrice } from "../ai-pricing/store";
-import {
-  calculateAiCredits,
-  readAiCreditRules,
-  readAiUsageDetailMode,
-} from "./config";
+import { calculateAiCredits, readAiCreditRules } from "./config";
+import { recordAiUsageCost } from "./usage-costs";
 import {
   resolvePlanQuota,
   resolveUserEntitlement,
@@ -411,7 +408,6 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
     throw new Error("Invalid AI usage cost");
   const now = input.now ?? new Date();
   const rules = readAiCreditRules(env);
-  const detailMode = readAiUsageDetailMode(env);
   // Resolve the billing period before opening the tenant transaction.
   let period: UsagePeriod | undefined;
   try {
@@ -495,21 +491,13 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
         cacheReadTokens: usage.cacheReadTokens,
         runCount: creditsDelta > 0 ? 1 : 0,
       });
-      const pricing = usage.pricing;
-      if (
-        pricing &&
-        detailMode !== "off" &&
-        (detailMode === "all" || pricing.status === "unknown")
-      ) {
-        await db.insert(schema.aiUsageCosts).values({
-          agentTaskId,
-          provider: pricing.provider,
-          model: pricing.model,
-          costUsd: pricing.totalUsd,
-          pricing,
-          createdAt: now.toISOString(),
-        });
-      }
+      await recordAiUsageCost({
+        env,
+        db,
+        owner: { agentTaskId },
+        pricing: usage.pricing,
+        createdAt: now.toISOString(),
+      });
       return { creditsDelta };
     });
   } catch (error) {

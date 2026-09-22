@@ -98,6 +98,15 @@ describe("decision settlement", () => {
     ).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(await db.select().from(schema.agentTasks)).toHaveLength(0);
+    const costs = await db.select().from(schema.aiUsageCosts);
+    expect(costs).toHaveLength(1);
+    expect(costs[0]).toMatchObject({
+      agentTaskId: null,
+      decisionId: first.id,
+      pricing: first.pricing,
+      costUsd: first.costUsd,
+      createdAt: first.completedAt,
+    });
     const [period] = await db.select().from(schema.usagePeriods);
     expect(period).toMatchObject({
       aiDecisionCount: 1,
@@ -108,6 +117,9 @@ describe("decision settlement", () => {
     expect(
       await tenantStore("another-user").sql.exec("SELECT * FROM ai_decisions"),
     ).toHaveLength(0);
+    expect(
+      await tenantStore("another-user").sql.exec("SELECT * FROM ai_usage_costs"),
+    ).toHaveLength(0);
     await runAiDecision({
       ...input,
       triggerAt: new Date(Date.now() + 1).toISOString(),
@@ -115,6 +127,7 @@ describe("decision settlement", () => {
     expect(
       (await db.select().from(schema.usagePeriods))[0].aiDecisionCredits,
     ).toBe(0.000017);
+    expect(await db.select().from(schema.aiUsageCosts)).toHaveLength(2);
   });
   it("falls back on transport failure and never retries an unknown-cost attempt", async () => {
     const { db } = await fixture();
@@ -135,6 +148,7 @@ describe("decision settlement", () => {
     });
     await runAiDecision(input);
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await db.select().from(schema.aiUsageCosts)).toHaveLength(0);
   });
   it("charges valid usage even for invalid answers, but rejects missing usage", async () => {
     const { db } = await fixture();
@@ -187,6 +201,70 @@ describe("decision settlement", () => {
     ).rejects.toMatchObject({ code: "ai_credits_exhausted" });
     expect(fetch).not.toHaveBeenCalled();
   });
+  it.each(["all", "unpriced", "off"])(
+    "applies %s retention to priced, free and unknown decision costs without changing settlement",
+    async (mode) => {
+      const { db } = await fixture();
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json(receipt()))
+        .mockResolvedValueOnce(Response.json(receipt(skip, 0)))
+        .mockResolvedValueOnce(
+          Response.json({ model: decision.model, answers: { patrol: skip } }),
+        );
+      const input = {
+        env: { ...configured, AI_USAGE_DETAIL_MODE: mode },
+        db,
+        taskId: "paid",
+        triggerAt: new Date().toISOString(),
+        state: {},
+      };
+      const paid = await runAiDecision(input);
+      const free = await runAiDecision({ ...input, taskId: "free" });
+      const unknown = { ...input, taskId: "unknown" };
+      await expect(runAiDecision(unknown)).rejects.toMatchObject({
+        code: "billing_config_invalid",
+      });
+      await expect(runAiDecision(unknown)).rejects.toMatchObject({
+        code: "billing_config_invalid",
+      });
+      await runAiDecision(input);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(free).toMatchObject({ costUsd: 0, creditsCharged: 0 });
+      expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
+        aiDecisionCount: 2,
+        aiDecisionCost: paid.costUsd,
+        aiCreditsUsed: paid.creditsCharged,
+      });
+      const costs = await db.select().from(schema.aiUsageCosts);
+      expect(costs).toHaveLength(
+        mode === "all" ? 3 : mode === "unpriced" ? 1 : 0,
+      );
+      if (mode === "all") {
+        expect(costs).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              decisionId: paid.id,
+              costUsd: paid.costUsd,
+            }),
+            expect.objectContaining({ decisionId: free.id, costUsd: 0 }),
+          ]),
+        );
+      }
+      if (mode !== "off") {
+        const cost = costs.find((row) => row.costUsd === null);
+        expect(cost).toMatchObject({
+          agentTaskId: null,
+          pricing: {
+            mode: "decision",
+            status: "unknown",
+            totalUsd: null,
+            reason: "missing_or_invalid_usage",
+          },
+        });
+      }
+    },
+  );
   it("tests the decision mode through the authenticated API and exposes no credentials", async () => {
     const { db, token } = await fixture();
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
@@ -423,37 +501,54 @@ describe("decision recovery", () => {
       (await db.select().from(schema.usagePeriods))[0].aiDecisionCount,
     ).toBe(1);
   });
-  it("rolls back period charges if receipt settlement fails and preserves the claim", async () => {
-    const { db } = await fixture();
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      Response.json(receipt()),
-    );
-    const update = db.update.bind(db);
-    const fault = vi.spyOn(db, "update").mockImplementation(((
-      table: Parameters<typeof db.update>[0],
-    ) => {
-      if (table === schema.aiDecisions) throw new Error("receipt write failed");
-      return update(table);
-    }) as typeof db.update);
-    const input = {
-      env: configured,
-      db,
-      taskId: "patrol",
-      triggerAt: new Date().toISOString(),
-      state: {},
-    };
-    await expect(runAiDecision(input)).rejects.toThrow("receipt write failed");
-    fault.mockRestore();
-    expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
-      aiDecisionCount: 0,
-      aiCreditsUsed: 0,
-    });
-    expect((await db.select().from(schema.aiDecisions))[0]).toMatchObject({
-      status: "pending",
-      costUsd: null,
-    });
-    expect((await runAiDecision(input)).status).toBe("pending");
-  });
+  it.each(["receipt", "cost"])(
+    "rolls back period charges if %s persistence fails and preserves the claim",
+    async (failure) => {
+      const { db } = await fixture();
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () => Response.json(receipt()));
+      const update = db.update.bind(db);
+      const fault = vi.spyOn(db, "update").mockImplementation(((
+        table: Parameters<typeof db.update>[0],
+      ) => {
+        if (failure === "receipt" && table === schema.aiDecisions)
+          throw new Error("settlement write failed");
+        return update(table);
+      }) as typeof db.update);
+      const insert = db.insert.bind(db);
+      const costFault = vi.spyOn(db, "insert").mockImplementation(((
+        table: Parameters<typeof db.insert>[0],
+      ) => {
+        if (failure === "cost" && table === schema.aiUsageCosts)
+          throw new Error("settlement write failed");
+        return insert(table);
+      }) as typeof db.insert);
+      const input = {
+        env: configured,
+        db,
+        taskId: "patrol",
+        triggerAt: new Date().toISOString(),
+        state: {},
+      };
+      await expect(runAiDecision(input)).rejects.toThrow(
+        "settlement write failed",
+      );
+      fault.mockRestore();
+      costFault.mockRestore();
+      expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
+        aiDecisionCount: 0,
+        aiCreditsUsed: 0,
+      });
+      expect((await db.select().from(schema.aiDecisions))[0]).toMatchObject({
+        status: "pending",
+        costUsd: null,
+      });
+      expect((await runAiDecision(input)).status).toBe("pending");
+      expect(await db.select().from(schema.aiUsageCosts)).toHaveLength(0);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
   it("rolls back schedule advancement when writing the skip action fails", async () => {
     const input = await patrolFixture();
     const update = input.db.update.bind(input.db);

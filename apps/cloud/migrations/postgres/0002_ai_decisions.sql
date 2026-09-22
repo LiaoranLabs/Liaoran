@@ -31,3 +31,10 @@ CREATE POLICY "tenant_isolation" ON "ai_decisions" AS PERMISSIVE FOR ALL TO "lia
 ALTER TABLE "ai_decisions" FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON "ai_decisions" TO liaoran_app;
+
+--> statement-breakpoint
+-- Unified AI usage costs.
+ALTER TABLE "ai_usage_costs" ALTER COLUMN "agent_task_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "ai_usage_costs" ADD COLUMN "decision_id" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "ai_usage_costs_decision_idx" ON "ai_usage_costs" USING btree ("tenant_key","decision_id");--> statement-breakpoint
+ALTER TABLE "ai_usage_costs" ADD CONSTRAINT "ai_usage_costs_owner_check" CHECK (("ai_usage_costs"."agent_task_id" IS NOT NULL) <> ("ai_usage_costs"."decision_id" IS NOT NULL));
