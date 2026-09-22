@@ -109,7 +109,6 @@ export function AgentTaskLogFeed({
       taskId,
     ],
   );
-  const totalCount = runView.parts.length;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const el = scrollRef.current;
@@ -129,7 +128,7 @@ export function AgentTaskLogFeed({
     if (!el) return;
     if (isAwayFromBottom) return;
     el.scrollTop = el.scrollHeight;
-  }, [isAwayFromBottom, totalCount, status]);
+  }, [isAwayFromBottom, runView.parts, status]);
 
   useEffect(() => {
     if (showComposer && inputRef.current) {

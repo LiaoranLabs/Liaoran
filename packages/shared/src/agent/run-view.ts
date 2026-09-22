@@ -242,6 +242,16 @@ export function buildRunView(
       }
 
       if (rawPart.type === "text") {
+        const text = rawPart.text ?? "";
+        if (!text.trim()) continue;
+        parts.push({
+          kind: "message",
+          key: `text:${baseKey}`,
+          role: "agent",
+          author: opts.agentName,
+          text,
+          timestamp: messageTs ?? stamp(`${baseKey}:text`),
+        });
         continue;
       }
 
