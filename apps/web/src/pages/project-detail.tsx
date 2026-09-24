@@ -76,7 +76,10 @@ export default function ProjectDetailPage() {
   }
 
   const kanbanDefaults = useMemo(
-    () => ({ statuses: [...OPEN_TASK_STATUSES, "done" as const] }),
+    () => ({
+      statuses: [...OPEN_TASK_STATUSES, "done" as const],
+      owner: "all" as const,
+    }),
     [],
   );
   const filterDefaults = view === "kanban" ? kanbanDefaults : undefined;

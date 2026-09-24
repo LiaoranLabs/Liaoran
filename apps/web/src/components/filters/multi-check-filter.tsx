@@ -30,6 +30,7 @@ export function MultiCheckFilter<T extends string>(props: {
   actions?: MultiCheckAction[];
   options: MultiCheckOption<T>[];
   selected: T[];
+  active?: boolean;
   onToggle: (value: T) => void;
   onClear?: () => void;
 }) {
@@ -40,6 +41,7 @@ export function MultiCheckFilter<T extends string>(props: {
     actions,
     options,
     selected,
+    active = selected.length > 0,
     onToggle,
     onClear,
   } = props;
@@ -59,8 +61,7 @@ export function MultiCheckFilter<T extends string>(props: {
             size="sm"
             className={cn(
               "h-8 max-w-56 justify-between gap-2 px-2.5 text-xs",
-              selected.length > 0 &&
-                "border-primary/40 bg-primary/10 text-foreground",
+              active && "border-primary/40 bg-primary/10 text-foreground",
             )}
           />
         }

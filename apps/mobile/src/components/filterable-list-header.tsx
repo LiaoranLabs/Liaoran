@@ -51,6 +51,7 @@ import {
 } from "react-native";
 import {
   DEFAULT_OPEN_STATUSES,
+  DEFAULT_TASK_FILTERS,
   ENERGY_OPTIONS,
   PRIORITY_OPTIONS,
   STATUS_OPTIONS,
@@ -149,6 +150,12 @@ interface SelectChipProps {
   label: string;
   active?: boolean;
   onPress: () => void;
+}
+
+interface FilterChipConfig extends Omit<SelectChipProps, "active"> {
+  key: Exclude<SheetKind, "sort"> | "label" | "context";
+  selected: boolean;
+  visible?: boolean;
 }
 
 const CHECKED_ACCESSIBILITY_STATE = { checked: true };
@@ -699,6 +706,59 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     [],
   );
 
+  const filterChips: FilterChipConfig[] = [
+    {
+      key: "project",
+      label: projectLabel(filters.projectIds, projectsById, t),
+      selected: filters.projectIds.length > 0,
+      onPress: () => openSheet("project"),
+    },
+    {
+      key: "section",
+      label: sectionLabel(filters.sectionIds, sectionsById, t),
+      selected: filters.sectionIds.length > 0,
+      visible: showSectionFilter,
+      onPress: () => openSheet("section"),
+    },
+    {
+      key: "status",
+      label: statusLabel(filters, t),
+      selected: !sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES),
+      visible: showStatusFilter,
+      onPress: () => openSheet("status"),
+    },
+    {
+      key: "label",
+      label: labels.label,
+      selected: labels.active,
+      onPress: () => setLabelSheet("label"),
+    },
+    {
+      key: "context",
+      label: contexts.label,
+      selected: contexts.active,
+      onPress: () => setLabelSheet("context"),
+    },
+    {
+      key: "priority",
+      label: priorityLabel(filters, t),
+      selected: filters.priorities.length > 0,
+      onPress: () => openSheet("priority"),
+    },
+    {
+      key: "energy",
+      label: energyLabel(filters, t),
+      selected: filters.energyLevels.length > 0,
+      onPress: () => openSheet("energy"),
+    },
+    {
+      key: "owner",
+      label: t(OWNER_TRIGGER_LABEL_KEYS[filters.owner]),
+      selected: filters.owner !== DEFAULT_TASK_FILTERS.owner,
+      onPress: () => openSheet("owner"),
+    },
+  ];
+
   return (
     <View className="border-b border-border/50 bg-background">
       <View className="px-4 pb-2 items-center justify-center">
@@ -721,50 +781,17 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           active={hasTaskSort(filters.sortKeys)}
           onPress={() => openSheet("sort")}
         />
-        <SelectChip
-          label={projectLabel(filters.projectIds, projectsById, t)}
-          active={filters.projectIds.length > 0}
-          onPress={() => openSheet("project")}
-        />
-        {showSectionFilter && (
-          <SelectChip
-            label={sectionLabel(filters.sectionIds, sectionsById, t)}
-            active={filters.sectionIds.length > 0}
-            onPress={() => openSheet("section")}
-          />
-        )}
-        {showStatusFilter && (
-          <SelectChip
-            label={statusLabel(filters, t)}
-            active={!sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)}
-            onPress={() => openSheet("status")}
-          />
-        )}
-        <SelectChip
-          label={labels.label}
-          active={labels.active}
-          onPress={() => setLabelSheet("label")}
-        />
-        <SelectChip
-          label={contexts.label}
-          active={contexts.active}
-          onPress={() => setLabelSheet("context")}
-        />
-        <SelectChip
-          label={priorityLabel(filters, t)}
-          active={filters.priorities.length > 0}
-          onPress={() => openSheet("priority")}
-        />
-        <SelectChip
-          label={energyLabel(filters, t)}
-          active={filters.energyLevels.length > 0}
-          onPress={() => openSheet("energy")}
-        />
-        <SelectChip
-          label={t(OWNER_TRIGGER_LABEL_KEYS[filters.owner])}
-          active={filters.owner !== "all"}
-          onPress={() => openSheet("owner")}
-        />
+        {filterChips
+          .filter((chip) => chip.visible !== false)
+          .sort((a, b) => Number(b.selected) - Number(a.selected))
+          .map(({ key, label, selected, onPress }) => (
+            <SelectChip
+              key={key}
+              label={label}
+              active={selected}
+              onPress={onPress}
+            />
+          ))}
       </ScrollView>
 
       <BottomSheet

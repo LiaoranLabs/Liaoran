@@ -99,9 +99,11 @@ function isTaskOwnerFilter(value: string | null): value is TaskOwnerFilter {
 
 function TaskOwnerSelect({
   value,
+  active,
   onChange,
 }: {
   value: TaskOwnerFilter;
+  active: boolean;
   onChange: (value: TaskOwnerFilter) => void;
 }) {
   const { t } = useI18n();
@@ -122,7 +124,7 @@ function TaskOwnerSelect({
         aria-label={t("filters.owner.title")}
         className={cn(
           "h-8 max-w-48 rounded-md px-2.5 text-xs",
-          value !== "all" && "border-primary/40 bg-primary/10 text-foreground",
+          active && "border-primary/40 bg-primary/10 text-foreground",
         )}
       >
         <SelectValue>
@@ -362,6 +364,7 @@ export function TaskFilterToolbar({
           }
           options={statusOptions}
           selected={user.statuses}
+          active={!isDefaultStatusFilter}
           onToggle={(v) => setStatuses(toggleSelected(user.statuses, v))}
         />
       )}
@@ -412,7 +415,11 @@ export function TaskFilterToolbar({
         />
       )}
       {!hidden.has("owner") && (
-        <TaskOwnerSelect value={user.owner} onChange={setOwner} />
+        <TaskOwnerSelect
+          value={user.owner}
+          active={user.owner !== filters.defaults.owner}
+          onChange={setOwner}
+        />
       )}
       {isFiltered && (
         <button
