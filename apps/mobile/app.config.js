@@ -45,6 +45,7 @@ module.exports = {
     },
     plugins: [
       "expo-router",
+      ["expo-build-properties", { ios: { enableSceneSupport: true } }],
       "expo-secure-store",
       "expo-notifications",
       "expo-apple-authentication",
