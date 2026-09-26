@@ -1,5 +1,4 @@
 import {
-  hasTaskScheduleChanged,
   taskScheduleForDevice,
   taskScheduleFromPicker,
   taskSchedulePickerDate,
@@ -231,12 +230,6 @@ export function TaskStateRow({
       time: next.time,
       timezone: next.timezone,
       recurrence: next.dueDate ? next.recurrence : null,
-      ...(next.dueDate &&
-      hasTaskScheduleChanged(task, next) &&
-      task.status !== "done" &&
-      task.status !== "archived"
-        ? { status: "next", reviewAt: null }
-        : {}),
     });
   }
 

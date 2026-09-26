@@ -1,6 +1,5 @@
 import {
   changeTaskSchedule,
-  hasTaskScheduleChanged,
   taskScheduleForDevice,
   taskScheduleFromPicker,
 } from "../task-schedule.ts";
@@ -476,17 +475,6 @@ export function buildTaskUpdatePatch(
     effective.sectionId === undefined
   ) {
     effective = { ...effective, sectionId: null };
-  }
-  if (
-    effective.dueDate !== undefined &&
-    effective.dueDate !== null &&
-    hasTaskScheduleChanged(current, effective) &&
-    effective.status === undefined &&
-    current.status !== "someday" &&
-    current.status !== "done" &&
-    current.status !== "archived"
-  ) {
-    effective = { ...effective, status: "next" };
   }
   if (effective.status !== undefined) {
     return {

@@ -20,54 +20,75 @@ vi.mock("@/hooks/use-tasks", () => ({
 }));
 vi.mock("@/hooks/use-app-config", () => ({ useIsDevMode: () => false }));
 
-it("editing Repeat from the state row keeps a blocked task paused", async () => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const task: Task = {
-    id: "paused-task",
-    title: "Paused",
-    kind: "user",
-    status: "blocked",
-    blockerReason: "Paused by user",
-    dueDate: new Date("2026-09-24T21:15:00Z"),
-    time: "09:15",
-    timezone: "Pacific/Auckland",
-    recurrence: { rule: "daily", strategy: "fluid" },
-    createdAt: new Date("2026-09-23T00:00:00Z"),
-    updatedAt: new Date("2026-09-23T00:00:00Z"),
-  };
-  const patch = vi.fn();
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(() =>
-      root.render(<TaskStateRow task={task} patch={patch} onClose={vi.fn()} />),
-    );
-    const trigger = container.querySelector(
-      'button[aria-label="task.detail.scheduleFor"]',
-    ) as HTMLButtonElement;
-    await act(() => trigger.click());
-    const repeat = document.querySelector(
-      'select[aria-label="task.detail.recurrence"]',
-    ) as HTMLSelectElement;
-    await act(() => {
-      repeat.value = "weekly";
-      repeat.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await act(() => trigger.click());
-    expect(patch).toHaveBeenCalledTimes(1);
-    const updated = {
-      ...task,
-      ...buildTaskUpdatePatch(task, patch.mock.calls[0][0]),
+it.each(["recurrence", "date", "time"])(
+  "editing %s from the state row preserves task status and its reason",
+  async (field) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const task: Task = {
+      id: "paused-task",
+      title: "Paused",
+      kind: "user",
+      status: "blocked",
+      blockerReason: "Paused by user",
+      dueDate: new Date("2026-09-24T21:15:00Z"),
+      time: "09:15",
+      timezone: "Pacific/Auckland",
+      recurrence: { rule: "daily", strategy: "fluid" },
+      createdAt: new Date("2026-09-23T00:00:00Z"),
+      updatedAt: new Date("2026-09-23T00:00:00Z"),
     };
-    expect(updated.status).toBe("blocked");
-    expect(updated.blockerReason).toBe("Paused by user");
-    expect(updated.recurrence?.rule).toBe("weekly");
-  } finally {
-    await act(() => root.unmount());
-    container.remove();
-  }
-});
+    const patch = vi.fn();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(() =>
+        root.render(
+          <TaskStateRow task={task} patch={patch} onClose={vi.fn()} />,
+        ),
+      );
+      const trigger = container.querySelector(
+        'button[aria-label="task.detail.scheduleFor"]',
+      ) as HTMLButtonElement;
+      await act(() => trigger.click());
+      if (field === "recurrence") {
+        const repeat = document.querySelector(
+          'select[aria-label="task.detail.recurrence"]',
+        ) as HTMLSelectElement;
+        await act(() => {
+          repeat.value = "weekly";
+          repeat.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      } else {
+        const selector =
+          field === "date"
+            ? 'button[aria-label="2026-09-26"]'
+            : 'button[aria-label="task.detail.clearTime"]';
+        await act(() =>
+          (document.querySelector(selector) as HTMLButtonElement).click(),
+        );
+      }
+      await act(() => trigger.click());
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch.mock.calls[0][0]).not.toHaveProperty("status");
+      expect(patch.mock.calls[0][0]).not.toHaveProperty("reviewAt");
+      const updated = {
+        ...task,
+        ...buildTaskUpdatePatch(task, patch.mock.calls[0][0]),
+      };
+      expect(updated.status).toBe("blocked");
+      expect(updated.blockerReason).toBe("Paused by user");
+      if (field === "recurrence")
+        expect(updated.recurrence?.rule).toBe("weekly");
+      else if (field === "date")
+        expect(updated.dueDate).not.toEqual(task.dueDate);
+      else expect(updated.time).toBeNull();
+    } finally {
+      await act(() => root.unmount());
+      container.remove();
+    }
+  },
+);
 
 it("renders the task state and all scheduling action buttons", () => {
   const task: Task = {

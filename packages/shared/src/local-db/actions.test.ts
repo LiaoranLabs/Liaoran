@@ -58,7 +58,7 @@ async function pendingChanges(
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
 
-test("recurrence-only edits preserve paused status and its reason", async () => {
+test("recurrence and date edits preserve paused status and its reason", async () => {
   const adapter = createNodeSqliteTestAdapter();
   const db = createLocalDb({ adapter });
   await db.restore();
@@ -90,10 +90,78 @@ test("recurrence-only edits preserve paused status and its reason", async () => 
         task.id,
         taskScheduleFromPicker(new Date(2026, 8, 26, 9)),
       );
-      assert.equal(db.getEntityRow("tasks", [task.id])!.status, "next");
+      assert.equal(db.getEntityRow("tasks", [task.id])!.status, status);
+      assert.equal(
+        db.getEntityRow("tasks", [task.id])!.blockerReason,
+        "Paused by user",
+      );
     }
   }
   await adapter.close();
+});
+
+test("date, time and timezone edits preserve every task status and its metadata", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  const statuses = [
+    "inbox",
+    "next",
+    "in_progress",
+    "waiting",
+    "blocked",
+    "someday",
+    "reference",
+    "done",
+    "archived",
+  ] as const;
+  try {
+    for (const status of statuses) {
+      const task = await createLocalTask(client, {
+        title: "Keep my status",
+        status,
+        dueDate: taskDueDate("2026-09-24", "09:00", "Asia/Shanghai"),
+        time: "09:00",
+        timezone: "Asia/Shanghai",
+      });
+      await updateLocalTask(client, task.id, {
+        blockerReason: ["blocked", "waiting"].includes(status)
+          ? "Needs a reply"
+          : null,
+        reviewAt: status === "waiting" ? new Date(NOW) : null,
+        completedAt: status === "done" ? new Date(NOW) : null,
+        archivedAt: status === "archived" ? new Date(NOW) : null,
+      });
+      const before = db.getEntityRow("tasks", [task.id])!;
+      for (const patch of [
+        { dueDate: new Date(2026, 8, 26, 9) },
+        { time: "10:30" },
+        { timezone: "Pacific/Auckland" },
+        { time: null },
+        { dueDate: null },
+        { dueDate: new Date(2026, 8, 27, 9) },
+      ]) {
+        await updateLocalTask(client, task.id, patch);
+        const stored = db.getEntityRow("tasks", [task.id])!;
+        for (const key of [
+          "status",
+          "blockerReason",
+          "reviewAt",
+          "completedAt",
+          "archivedAt",
+        ] as const) {
+          assert.equal(
+            stored[key],
+            before[key],
+            `${status}: ${key} after ${JSON.stringify(patch)}`,
+          );
+        }
+      }
+    }
+  } finally {
+    await adapter.close();
+  }
 });
 
 function createQueuedClient(db: LocalDb) {

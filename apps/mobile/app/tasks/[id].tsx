@@ -519,9 +519,6 @@ export default function TaskDetail() {
               ...(task.status === "someday"
                 ? { recurrence: null, reviewAt: null }
                 : {}),
-              ...(next.dueDate && task.status === "inbox"
-                ? { status: "next", reviewAt: null }
-                : {}),
             })
           }
           dueSheetOpen={dueSheetOpen}
