@@ -91,7 +91,7 @@ export const DEFAULT_MOBILE_TASK_FILTERS: MobileTaskFilterState = {
   projectIds: [],
   sectionIds: [],
   priorities: [],
-  owner: "mine",
+  owner: "all",
   energyLevels: [],
   contexts: [],
   labels: [],

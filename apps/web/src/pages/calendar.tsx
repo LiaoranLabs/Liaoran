@@ -672,7 +672,11 @@ export default function CalendarPage() {
   const { t, locale } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ includeArchived: true });
   const { data: projects = [] } = useProjects();
-  const filters = useTaskFilters({ pageKey: "calendar", tasks });
+  const filters = useTaskFilters({
+    pageKey: "calendar",
+    tasks,
+    defaults: { owner: "mine" },
+  });
   const updateTask = useUpdateTask();
   const setTaskOverride = useTaskOverridesStore((s) => s.setPatch);
   const clearTaskOverride = useTaskOverridesStore((s) => s.clear);

@@ -26,6 +26,7 @@ export interface MultiCheckAction {
 export function MultiCheckFilter<T extends string>(props: {
   title: string;
   summary: string;
+  icon: LucideIcon;
   emptyLabel?: string;
   actions?: MultiCheckAction[];
   options: MultiCheckOption<T>[];
@@ -37,6 +38,7 @@ export function MultiCheckFilter<T extends string>(props: {
   const {
     title,
     summary,
+    icon: Icon,
     emptyLabel,
     actions,
     options,
@@ -66,8 +68,11 @@ export function MultiCheckFilter<T extends string>(props: {
           />
         }
       >
-        <span className="truncate">{summary}</span>
-        <ChevronDown className="h-3 w-3 text-muted-foreground" />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{summary}</span>
+        </span>
+        <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-2">
         <div className="mb-1 flex items-center justify-between gap-2 px-1">

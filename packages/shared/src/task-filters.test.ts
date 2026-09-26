@@ -227,9 +227,9 @@ describe("task owner filter", () => {
     );
   });
 
-  it("treats only mine as the default owner mode", () => {
-    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "all" })), false);
-    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "mine" })), true);
+  it("treats only all as the default owner mode", () => {
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "all" })), true);
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "mine" })), false);
     assert.equal(
       isDefaultMobileTaskFilters(filters({ owner: "liaoran" })),
       false,

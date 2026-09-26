@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   Archive,
   ArrowUpDown,
+  AtSign,
   Battery,
   BatteryMedium,
   BookOpen,
@@ -32,6 +33,7 @@ import {
   Play,
   type LucideIcon,
   Search,
+  Tag,
   Type,
   User,
   Users,
@@ -127,10 +129,16 @@ const SORT_ICON = {
 } satisfies Record<TaskSortKey, LucideIcon>;
 
 const OWNER_TRIGGER_LABEL_KEYS = {
-  all: "filters.owner.title",
+  all: "filters.owner.all",
   mine: "filters.owner.mine",
   liaoran: "filters.owner.liaoran",
 } satisfies Record<TaskFilters["owner"], TranslationKey>;
+
+const OWNER_TRIGGER_ICONS = {
+  all: Users,
+  mine: User,
+  liaoran: Bot,
+} satisfies Record<TaskFilters["owner"], LucideIcon>;
 
 interface FilterableListHeaderProps {
   title: string;
@@ -148,6 +156,7 @@ interface FilterableListSearchRowProps {
 
 interface SelectChipProps {
   label: string;
+  icon: LucideIcon;
   active?: boolean;
   onPress: () => void;
 }
@@ -162,7 +171,7 @@ const CHECKED_ACCESSIBILITY_STATE = { checked: true };
 const UNCHECKED_ACCESSIBILITY_STATE = { checked: false };
 const EMPTY_SECTIONS: Section[] = [];
 
-function SelectChip({ label, active = false, onPress }: SelectChipProps) {
+function SelectChip({ label, icon, active = false, onPress }: SelectChipProps) {
   return (
     <Pressable
       onPress={onPress}
@@ -175,6 +184,12 @@ function SelectChip({ label, active = false, onPress }: SelectChipProps) {
           : "h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-background px-3 active:bg-muted/20"
       }
     >
+      <UiIcon
+        as={icon}
+        className={active ? "text-primary" : "text-muted-foreground"}
+        size={14}
+        aria-hidden={true}
+      />
       <Text
         numberOfLines={1}
         className={
@@ -709,12 +724,14 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   const filterChips: FilterChipConfig[] = [
     {
       key: "project",
+      icon: Folder,
       label: projectLabel(filters.projectIds, projectsById, t),
       selected: filters.projectIds.length > 0,
       onPress: () => openSheet("project"),
     },
     {
       key: "section",
+      icon: Layers,
       label: sectionLabel(filters.sectionIds, sectionsById, t),
       selected: filters.sectionIds.length > 0,
       visible: showSectionFilter,
@@ -722,6 +739,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     },
     {
       key: "status",
+      icon: ListFilter,
       label: statusLabel(filters, t),
       selected: !sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES),
       visible: showStatusFilter,
@@ -729,30 +747,35 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     },
     {
       key: "label",
+      icon: Tag,
       label: labels.label,
       selected: labels.active,
       onPress: () => setLabelSheet("label"),
     },
     {
       key: "context",
+      icon: AtSign,
       label: contexts.label,
       selected: contexts.active,
       onPress: () => setLabelSheet("context"),
     },
     {
       key: "priority",
+      icon: ChevronsUp,
       label: priorityLabel(filters, t),
       selected: filters.priorities.length > 0,
       onPress: () => openSheet("priority"),
     },
     {
       key: "energy",
+      icon: Zap,
       label: energyLabel(filters, t),
       selected: filters.energyLevels.length > 0,
       onPress: () => openSheet("energy"),
     },
     {
       key: "owner",
+      icon: OWNER_TRIGGER_ICONS[filters.owner],
       label: t(OWNER_TRIGGER_LABEL_KEYS[filters.owner]),
       selected: filters.owner !== DEFAULT_TASK_FILTERS.owner,
       onPress: () => openSheet("owner"),
@@ -784,10 +807,11 @@ export const FilterableListHeader = memo(function FilterableListHeader({
         {filterChips
           .filter((chip) => chip.visible !== false)
           .sort((a, b) => Number(b.selected) - Number(a.selected))
-          .map(({ key, label, selected, onPress }) => (
+          .map(({ key, label, icon, selected, onPress }) => (
             <SelectChip
               key={key}
               label={label}
+              icon={icon}
               active={selected}
               onPress={onPress}
             />

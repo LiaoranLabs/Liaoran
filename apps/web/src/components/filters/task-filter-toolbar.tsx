@@ -9,10 +9,12 @@ import {
   BookOpen,
   Bot,
   CheckCircle2,
+  ChevronsUp,
   Circle,
   Folder,
   FolderX,
   LoaderCircle,
+  ListFilter,
   Moon,
   Pause,
   Play,
@@ -110,8 +112,6 @@ function TaskOwnerSelect({
   const selected =
     OWNER_OPTIONS.find((option) => option.value === value) ?? OWNER_OPTIONS[0];
   const SelectedIcon = selected.icon;
-  const triggerLabelKey =
-    value === "all" ? "filters.owner.title" : selected.labelKey;
 
   return (
     <Select
@@ -130,7 +130,7 @@ function TaskOwnerSelect({
         <SelectValue>
           <span className="flex items-center gap-1.5 truncate">
             <SelectedIcon className="size-3.5" />
-            {t(triggerLabelKey)}
+            {t(selected.labelKey)}
           </span>
         </SelectValue>
       </SelectTrigger>
@@ -337,6 +337,7 @@ export function TaskFilterToolbar({
       {!hidden.has("project") && (
         <MultiCheckFilter
           title={t("task.detail.project")}
+          icon={Folder}
           summary={projectSummary}
           emptyLabel={t("filters.projectAll")}
           options={projectOptions}
@@ -348,6 +349,7 @@ export function TaskFilterToolbar({
       {!hidden.has("status") && (
         <MultiCheckFilter
           title={t("task.detail.status")}
+          icon={ListFilter}
           summary={statusSummary}
           actions={
             defaultStatuses.length > 0
@@ -371,6 +373,7 @@ export function TaskFilterToolbar({
       {showLabels && (
         <MultiCheckFilter
           title={t("filters.section.labels")}
+          icon={Tag}
           summary={labelSummary}
           emptyLabel={t("filters.allLabels")}
           options={labelMultiOptions}
@@ -382,6 +385,7 @@ export function TaskFilterToolbar({
       {showContexts && (
         <MultiCheckFilter
           title={t("filters.section.contexts")}
+          icon={AtSign}
           summary={contextSummary}
           emptyLabel={t("filters.allContexts")}
           options={contextMultiOptions}
@@ -393,6 +397,7 @@ export function TaskFilterToolbar({
       {!hidden.has("priority") && (
         <MultiCheckFilter
           title={t("task.detail.priority")}
+          icon={ChevronsUp}
           summary={prioritySummary}
           emptyLabel={t("filters.priorityAll")}
           options={priorityOptions}
@@ -404,6 +409,7 @@ export function TaskFilterToolbar({
       {!hidden.has("energy") && (
         <MultiCheckFilter
           title={t("task.detail.energy")}
+          icon={Zap}
           summary={energySummary}
           emptyLabel={t("filters.energyAll")}
           options={energyOptions}
@@ -417,7 +423,7 @@ export function TaskFilterToolbar({
       {!hidden.has("owner") && (
         <TaskOwnerSelect
           value={user.owner}
-          active={user.owner !== filters.defaults.owner}
+          active={user.owner !== "all"}
           onChange={setOwner}
         />
       )}
