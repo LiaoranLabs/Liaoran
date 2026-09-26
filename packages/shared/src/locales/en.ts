@@ -547,7 +547,7 @@ export const en: TranslationDictionary = {
   "billing.workspaceSnapshot": "Storage snapshot",
   "billing.workspaceSnapshotPending": "Not measured yet",
   "billing.aiUsageDetail": "AI usage detail",
-  "billing.aiDecisions": "Patrol decisions",
+  "billing.aiDecisions": "Recurring task decisions",
   "billing.aiDecisionCost": "Decision cost (USD)",
   "billing.aiDecisionCredits": "Decision credits used",
   "billing.aiRuns": "Runs",

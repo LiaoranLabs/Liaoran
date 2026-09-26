@@ -6,7 +6,7 @@ import { requireAiBinding } from "../src/lib/ai-config";
 import {
   evaluateJev,
   JevAnswerSchema,
-  shouldSkipPatrol,
+  shouldSkipRecurringTask,
 } from "../src/lib/jev";
 import {
   cloudflareCatalogUrl,
@@ -249,7 +249,7 @@ describe("Jev HTTP channels", () => {
       answer: result.answers.patrol,
       reason: null,
     });
-    expect(shouldSkipPatrol(JevAnswerSchema.parse(settled.answer))).toBe(false);
+    expect(shouldSkipRecurringTask(JevAnswerSchema.parse(settled.answer))).toBe(false);
     expect(settled.costUsd).toBeCloseTo(0.000126588, 12);
     expect(settled.creditsCharged).toBeGreaterThan(0);
     expect((await runAiDecision(input)).id).toBe(settled.id);

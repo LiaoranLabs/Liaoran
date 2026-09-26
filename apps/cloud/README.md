@@ -301,7 +301,7 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
 ```
 
 - `normal` is required and handles Agents, sub-agents and compaction. Optional
-  `decision` handles Jev patrol decisions. Optional `energy` is reserved for explicit
+  `decision` handles Jev recurring task decisions. Optional `energy` is reserved for explicit
   model tests. Omit modes you do not use.
 - Every configured mode requires `provider`, `model` and a nonempty `apiKey`.
   Cloudflare also requires `baseUrl`, ending in `/accounts/YOUR_ACCOUNT_ID/ai`.
@@ -311,7 +311,7 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
 - Both providers use HTTP. Normal and energy share the Chat Completions adapter:
   Cloudflare appends `/v1/chat/completions`; OpenRouter appends `/chat/completions`.
   OpenRouter reasoning signatures survive tool calls. Jev uses each channel's
-  structured API; see [Jev patrol decisions](#jev-patrol-decisions).
+  structured API; see [Jev recurring task decisions](#jev-recurring-task-decisions).
 - Cloudflare uses a token with **Account > Workers AI > Read**, the `default` AI
   Gateway and disabled response caching. Third-party models require Unified Billing
   credits. There is no native `AI` binding or fallback to a global `CF_API_TOKEN`.
@@ -352,7 +352,7 @@ lookups are passed per call, so credentials and request data stay isolated. The
 adapters have no Worker storage dependencies and also work in the Node pricing CLI.
 Shared OpenAI-compatible token/metadata handling stays in `compatible-chat.ts`;
 OpenRouter reasoning preservation and Cloudflare price formats have separate modules.
-`jev.ts` owns patrol questions and answer validation; adapters own the wire format,
+`jev.ts` owns recurring task questions and answer validation; adapters own the wire format,
 response envelopes and bounded HTTP requests without inference retries.
 
 To add a provider, extend `AiProviderSchema` in `ai-provider/types.ts`, implement
@@ -826,7 +826,7 @@ Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is st
 - **Apple native iOS token audience.** Native iOS Sign in with Apple returns an identity token for the app bundle id, while web/RNW OAuth uses the Apple Service ID. Set both `APPLE_CLIENT_ID` and `APPLE_APP_BUNDLE_IDENTIFIER`; the Worker config accepts both audiences for Apple id-token sign-in.
 - **Cloudflare model list.** Hosted text models are loaded from the configured account's authenticated model-search API. Configured normal/energy third-party models are included because that API does not list them. A missing or invalid token is an error; there is no static fallback.
 
-### Jev patrol decisions
+### Jev recurring task decisions
 
 Choose either `AI_PROVIDER.decision` configuration, keeping `normal` alongside it:
 
@@ -857,17 +857,28 @@ Gateway with response caching disabled and require
 See the [Cloudflare REST API](https://developers.cloudflare.com/ai-gateway/usage/rest-api/)
 and [Jev model](https://developers.cloudflare.com/ai/models/typesafe/jev/).
 
-Configuring `decision` enables conservative routing only for the built-in scheduled
-assistant task. Messages, mentions, manual runs and other schedules keep using normal.
-First patrols, invalid history, oversized state (>200 tasks or 16 KiB), and pending
-items due before the next patrol always use normal. Jev must return skip probability
->=0.99 and confidence >=0.95 to skip; dates are compared by code. The input version
-and schedule are checked atomically before advancing. Skips do not advance the Agent
-cursor or consume an autonomous run. There is no periodic forced full patrol.
-The patrol's own change history is excluded from the decision input before applying
-the byte limit; its current instructions are included once and its schedule is still
-checked atomically. Snapshot checks that bypass Jev log `patrol decision bypassed` with a
-reason (and byte counts for oversized state), without creating an `ai_decisions` row.
+Configuring `decision` enables conservative routing for every eligible scheduled
+Agent recurring task, including the built-in assistant. Every occurrence calls Jev,
+including the first execution, unavailable change history and pending items due
+before the next occurrence. Messages, mentions, manual runs and one-off schedules
+keep using normal. Paused/ineligible tasks, active runs and billing or quota blocks
+remain subject to the scheduler's existing checks.
+
+The input includes the current task's title, instructions, recurrence, checklist,
+last completed run (when available), current tasks, recent comments and optional
+change history. Missing history does not mean nothing changed. Tasks requiring a
+fresh check or deliverable should run even if local data is unchanged. Context
+exceeding 200 rows or 16 KiB is summarized or omitted; Jev is still called, but
+incomplete input cannot authorize a skip. An occurrence with no next date is also
+evaluated and must run.
+
+Jev must return skip probability >=0.99 and confidence >=0.95 to skip. The input
+version and schedule are checked atomically before advancing. Skips do not advance
+the Agent cursor or consume an autonomous run. The current task's own change history
+is excluded before applying the byte limit; its current instructions are included
+once. Ineligible snapshots log `recurring task decision bypassed` with a reason,
+without creating an `ai_decisions` row. Oversized input still creates a decision;
+a proposed skip logs `recurring task skip declined` and falls back to normal.
 
 Jev requests time out after 2 seconds with no retry. Transport failures and uncertain
 answers fall back to normal; missing prices, exhausted credits and unbillable receipts

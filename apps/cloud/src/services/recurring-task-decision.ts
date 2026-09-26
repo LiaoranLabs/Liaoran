@@ -9,14 +9,16 @@ import { runEntityWrite, runTenantTransaction, type TenantDb } from "../db";
 import * as schema from "../db/schema/tenant";
 import { readAiConfiguration } from "../lib/ai-config";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
-import { JevAnswerSchema, shouldSkipPatrol } from "../lib/jev";
+import { JevAnswerSchema, shouldSkipRecurringTask } from "../lib/jev";
 import { log } from "../lib/log";
-import { workLoopTaskId } from "../lib/task-automation-mode";
 import { peekAgentChanges } from "../sync/agent-cursor";
 import { runAiDecision } from "./ai-decision";
 
-/** Returns true only after an unchanged built-in patrol has safely advanced. */
-export async function skipBuiltinPatrol(input: {
+const MAX_CONTEXT_ROWS = 200;
+const MAX_CONTEXT_BYTES = 16 * 1024;
+
+/** Returns true only after an unchanged recurring task has safely advanced. */
+export async function skipRecurringTask(input: {
   env: Env;
   db: TenantDb;
   taskId: string;
@@ -25,17 +27,15 @@ export async function skipBuiltinPatrol(input: {
   now: Date;
 }): Promise<boolean> {
   const { env, db, taskId, agentId, triggerAt, now } = input;
-  if (taskId !== (await workLoopTaskId(agentId))) return false;
   if (!readAiConfiguration(env).decision) return false;
   // Normal must also be affordable/priced because every uncertain decision falls back to it.
   await assertCanStartAi(env, db.userId, db, now);
-  const bypass = (reason: string, details?: Record<string, unknown>): null => {
-    log.info("ai-decision", "patrol decision bypassed", {
+  const bypass = (reason: string): null => {
+    log.info("ai-decision", "recurring task decision bypassed", {
       taskId,
       agentId,
       triggerAt,
       reason,
-      ...details,
     });
     return null;
   };
@@ -59,11 +59,13 @@ export async function skipBuiltinPatrol(input: {
       taskId,
     );
     if (active) return bypass("active_run");
-    const [completed] = await store.exec<{ completedAt: string }>(
-      `SELECT completed_at AS "completedAt" FROM agent_tasks WHERE task_id = $1 AND status = 'completed' AND completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1`,
+    const [completed] = await store.exec<{
+      completedAt: string;
+      summary: string | null;
+    }>(
+      `SELECT completed_at AS "completedAt", summary FROM agent_tasks WHERE task_id = $1 AND status = 'completed' AND completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1`,
       taskId,
     );
-    if (!completed) return bypass("no_completed_patrol");
     let nextDue: Date | null;
     let recurrence;
     try {
@@ -77,7 +79,13 @@ export async function skipBuiltinPatrol(input: {
     } catch {
       return bypass("invalid_recurrence");
     }
-    if (!nextDue) return bypass("no_next_occurrence");
+    const nextOccurrenceAt = nextDue
+      ? getTaskReminderTriggerAt(
+          nextDue,
+          recurringSchedulePatch({ ...task, recurrence }, nextDue),
+        ).toISOString()
+      : null;
+    const commentsSince = completed?.completedAt ?? task.createdAt;
     // Check size before fetching potentially large task/comment text into Worker memory.
     const [bounds] = await store.exec<{ count: number; bytes: number }>(
       `SELECT count(*)::int AS count, coalesce(sum(octet_length(to_jsonb(t)::text)), 0)::int AS bytes FROM (SELECT * FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 LIMIT 201) t`,
@@ -88,62 +96,105 @@ export async function skipBuiltinPatrol(input: {
       bytes: number;
     }>(
       `SELECT count(*)::int AS count, coalesce(sum(octet_length(text)), 0)::int AS bytes FROM (SELECT text FROM comments WHERE updated_at >= $1 LIMIT 201) c`,
-      completed.completedAt,
+      commentsSince,
     );
-    if (
-      bounds.count > 200 ||
-      bounds.bytes > 16 * 1024 ||
-      commentBounds.count > 200 ||
-      commentBounds.bytes > 16 * 1024
-    )
-      return bypass("state_bounds_exceeded", {
-        tasks: bounds,
-        comments: commentBounds,
-      });
-    const tasks = await store.exec<
-      { dueDate: string | null } & Record<string, unknown>
-    >(
-      `SELECT id, title, description, status, priority, due_date AS "dueDate", start_date AS "startDate", assignee_id AS "assigneeId", blocker_reason AS "blockerReason", checklist FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 ORDER BY id`,
-      taskId,
+    const limitations: string[] = [];
+    const tasksFit =
+      bounds.count <= MAX_CONTEXT_ROWS && bounds.bytes <= MAX_CONTEXT_BYTES;
+    const commentsFit =
+      commentBounds.count <= MAX_CONTEXT_ROWS &&
+      commentBounds.bytes <= MAX_CONTEXT_BYTES;
+    if (!tasksFit) limitations.push("tasks_omitted");
+    if (!commentsFit) limitations.push("comments_omitted");
+    const tasks = tasksFit
+      ? await store.exec<
+          { id: string; dueDate: string | null } & Record<string, unknown>
+        >(
+          `SELECT id, title, description, status, priority, project_id AS "projectId", due_date AS "dueDate", start_date AS "startDate", assignee_id AS "assigneeId", blocker_reason AS "blockerReason", checklist, updated_at AS "updatedAt" FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 ORDER BY id`,
+          taskId,
+        )
+      : null;
+    const comments = commentsFit
+      ? await store.exec(
+          `SELECT id, task_id AS "taskId", user_id AS "userId", text, updated_at AS "updatedAt" FROM comments WHERE updated_at >= $1 ORDER BY id`,
+          commentsSince,
+        )
+      : null;
+    // Change history is optional, including on the first scheduled execution.
+    // Capture the version separately so skips still require an unchanged snapshot.
+    const [syncState] = await store.exec<{ generation: string; head: number }>(
+      "SELECT generation, head_position AS head FROM sync_tenant_state",
     );
-    if (
-      tasks.some(
-        (candidate) =>
-          candidate.dueDate &&
-          (!Number.isFinite(Date.parse(candidate.dueDate)) ||
-            Date.parse(candidate.dueDate) <= nextDue.getTime()),
-      )
-    )
-      return bypass("due_backlog");
+    if (!syncState) limitations.push("sync_state_unavailable");
     const changes = await peekAgentChanges(store, agentId, taskId);
-    if (!changes) return bypass("sync_history_unavailable");
-    const comments = await store.exec(
-      `SELECT id, task_id AS "taskId", user_id AS "userId", text, updated_at AS "updatedAt" FROM comments WHERE updated_at >= $1 ORDER BY id`,
-      completed.completedAt,
-    );
-    const state = {
+    const dueBeforeNextOccurrence =
+      tasks
+        ?.filter((candidate) => {
+          if (!candidate.dueDate) return false;
+          const dueAt = Date.parse(candidate.dueDate);
+          if (!Number.isFinite(dueAt)) {
+            limitations.push("invalid_task_due_date");
+            return true;
+          }
+          return dueAt <= Date.parse(nextOccurrenceAt ?? triggerAt);
+        })
+        .map((candidate) => candidate.id) ?? null;
+    const context = {
+      incomplete: limitations.length > 0,
+      limitations,
+      tasks: bounds,
+      comments: commentBounds,
+      changesAvailable: changes !== null,
+    };
+    let state: unknown = {
       triggerAt,
-      nextPatrolAt: getTaskReminderTriggerAt(
-        nextDue,
-        recurringSchedulePatch({ ...task, recurrence }, nextDue),
-      ).toISOString(),
+      nextOccurrenceAt,
+      task: {
+        id: task.id,
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        projectId: task.projectId,
+        assigneeId: task.assigneeId,
+        dueDate: task.dueDate,
+        time: task.time,
+        timezone: task.timezone,
+        recurrence,
+        checklist: task.checklist,
+      },
       instructions: task.description,
+      lastCompletedRun: completed ?? null,
+      context,
       tasks,
       comments,
       changes,
+      dueBeforeNextOccurrence,
     };
     const stateBytes = new TextEncoder().encode(
       JSON.stringify(state),
     ).byteLength;
-    if (stateBytes > 16 * 1024)
-      return bypass("state_too_large", { stateBytes, maxBytes: 16 * 1024 });
+    if (stateBytes > MAX_CONTEXT_BYTES) {
+      limitations.push("state_too_large");
+      // Still ask the decision model, but never authorize a skip from truncated data.
+      state = {
+        triggerAt,
+        nextOccurrenceAt,
+        task: { id: task.id, title: task.title.slice(0, 200) },
+        context: { ...context, incomplete: true, stateBytes },
+      };
+    }
     return {
       task,
       recurrence,
       state,
       nextDue,
-      generation: changes.generation,
-      head: changes.head,
+      syncState,
+      forceRunReason:
+        limitations.length > 0
+          ? "incomplete_context"
+          : nextDue
+            ? null
+            : "no_next_occurrence",
     };
   });
   if (!snapshot) return false;
@@ -158,9 +209,22 @@ export async function skipBuiltinPatrol(input: {
   if (
     decision.status !== "completed" ||
     !answer.success ||
-    !shouldSkipPatrol(answer.data)
+    !shouldSkipRecurringTask(answer.data)
   )
     return false;
+  const { nextDue, syncState } = snapshot;
+  if (snapshot.forceRunReason || !nextDue || !syncState) {
+    await db
+      .update(schema.aiDecisions)
+      .set({ action: "run", reason: snapshot.forceRunReason })
+      .where(eq(schema.aiDecisions.id, decision.id));
+    log.info("ai-decision", "recurring task skip declined", {
+      id: decision.id,
+      taskId,
+      reason: snapshot.forceRunReason,
+    });
+    return false;
+  }
   // The version predicate and schedule write execute under the same tenant lock.
   // Publishing goes through the ordinary entity pipeline so all clients/schedulers see it.
   const advanced = await runEntityWrite(db, {
@@ -180,9 +244,9 @@ export async function skipBuiltinPatrol(input: {
         .set({
           ...recurringSchedulePatch(
             { ...snapshot.task, recurrence: snapshot.recurrence },
-            snapshot.nextDue,
+            nextDue,
           ),
-          dueDate: snapshot.nextDue.toISOString(),
+          dueDate: nextDue.toISOString(),
           updatedAt: new Date().toISOString(),
         })
         .where(
@@ -192,7 +256,7 @@ export async function skipBuiltinPatrol(input: {
             eq(schema.tasks.dueDate, snapshot.task.dueDate!),
             eq(schema.tasks.updatedAt, snapshot.task.updatedAt),
             isNull(schema.tasks.deletedAt),
-            sql`EXISTS (SELECT 1 FROM sync_tenant_state WHERE generation = ${snapshot.generation} AND head_position = ${snapshot.head})`,
+            sql`EXISTS (SELECT 1 FROM sync_tenant_state WHERE generation = ${syncState.generation} AND head_position = ${syncState.head})`,
             sql`NOT EXISTS (SELECT 1 FROM agent_tasks WHERE task_id = ${taskId} AND status IN ('pending', 'running'))`,
           ),
         )
@@ -211,7 +275,7 @@ export async function skipBuiltinPatrol(input: {
     return [{ id: taskId }];
   });
   const skipped = advanced.length > 0;
-  log.info("ai-decision", "patrol decision applied", {
+  log.info("ai-decision", "recurring task decision applied", {
     id: decision.id,
     taskId,
     action: skipped ? "skip" : "run",

@@ -12,7 +12,7 @@ import {
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
-import { skipBuiltinPatrol } from "../services/patrol-decision";
+import { skipRecurringTask } from "../services/recurring-task-decision";
 
 import type { TenantDb } from "../db";
 import type { PostgresStore } from "../db/postgres";
@@ -808,7 +808,7 @@ export class UserScheduler {
         };
       }
       if (
-        await skipBuiltinPatrol({
+        await skipRecurringTask({
           env: this.env,
           db,
           taskId: params.taskId,

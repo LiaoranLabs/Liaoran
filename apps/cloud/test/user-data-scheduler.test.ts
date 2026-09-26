@@ -581,13 +581,20 @@ describe("UserScheduler alarm rounds", () => {
   });
 });
 
-it("acknowledges a skipped patrol without reporting a fired Agent run", async () => {
+it("acknowledges a skipped recurring task without reporting a fired Agent run", async () => {
   const userId = crypto.randomUUID();
   const stub = env.UserData.get(env.UserData.idFromName(userId));
   await runInDurableObject(stub, async (_instance, state) => {
     const { scheduler, internals, background } = isolatedScheduler(state);
     const now = new Date("2035-06-02T09:01:00.000Z");
-    const task = scheduledTask("skip-patrol", new Date("2035-06-02T09:00:00.000Z"));
+    const task = {
+      ...scheduledTask("skip-recurring", new Date("2035-06-02T09:00:00.000Z")),
+      recurrence: {
+        rule: "interval" as const,
+        intervalMinutes: 60,
+        strategy: "fluid" as const,
+      },
+    };
     await state.storage.put({
       "reminders:userId": userId,
       [`reminder:dueDate:${task.id}`]: storedReminder(task),

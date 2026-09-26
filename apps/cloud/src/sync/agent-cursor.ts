@@ -306,7 +306,7 @@ export async function commitAgentTaskCursor(
 export async function peekAgentChanges(
   sql: PostgresSql,
   agentId: string,
-  patrolTaskId: string,
+  recurringTaskId: string,
 ) {
   const state = await first<{ generation: string; head: number }>(
     sql,
@@ -325,9 +325,9 @@ export async function peekAgentChanges(
       since: cursor.seq,
       head: state.head,
       entity: "tasks",
-      // Current patrol instructions and schedule are supplied separately. Filter
+      // Current recurring-task instructions and schedule are supplied separately. Filter
       // their historical copies before applying the delta page's byte budget.
-      excludeRecordId: patrolTaskId,
+      excludeRecordId: recurringTaskId,
       maxRows: 200,
       maxBytes: 16 * 1024,
     }),
