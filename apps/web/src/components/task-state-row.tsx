@@ -6,6 +6,9 @@ import {
   type Task,
 } from "@liaoran/shared";
 import { ScheduleCalendar } from "./task/schedule-calendar";
+import { useTaskSource } from "@liaoran/shared/hooks/use-task-source";
+import { api } from "@/api/client";
+import { localFirstClient } from "@/lib/local-first";
 
 import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
@@ -23,6 +26,7 @@ import {
   MoreHorizontal,
   Pause,
   Play,
+  RefreshCw,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -125,6 +129,12 @@ export function TaskStateRow({
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
+  const { source, sync: syncSource } = useTaskSource({
+    taskId: task.id,
+    locale,
+    api,
+    client: localFirstClient,
+  });
   const { data: stateAgents } = useAgents();
   const del = useDeleteTask();
   const liaoranOwned = isLiaoranOwned(task.assigneeId, stateAgents ?? []);
@@ -140,6 +150,15 @@ export function TaskStateRow({
   const canMoveToNext = task.status !== "next";
   const canMoveToInbox = task.status !== "inbox";
   const canMarkReference = task.status !== "reference";
+
+  function handleSyncSource() {
+    if (syncSource.isPending || !window.confirm(t("task.source.syncConfirm")))
+      return;
+    syncSource.mutate(undefined, {
+      onSuccess: () => toast.success(t("task.source.syncSuccess")),
+      onError: () => toast.error(t("task.source.syncFailed")),
+    });
+  }
 
   let suffix = "";
   if (variant === "scheduled" && task.dueDate) {
@@ -555,6 +574,17 @@ export function TaskStateRow({
             <Copy className="size-4" />
             {t("task.automation.export")}
           </DropdownMenuItem>
+          {source && (
+            <DropdownMenuItem
+              onClick={handleSyncSource}
+              disabled={syncSource.isPending}
+            >
+              <RefreshCw className="size-4" />
+              {t(
+                syncSource.isPending ? "task.source.syncing" : "task.source.sync",
+              )}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {isArchived ? (
             <DropdownMenuItem onClick={handleDelete}>

@@ -4,7 +4,10 @@ import {
   type Locale,
   type TranslationKey,
 } from "@liaoran/shared";
-import { getTableColumns, sql } from "drizzle-orm";
+import {
+  TaskSourceContentSchema,
+  type TaskSourceContent,
+} from "@liaoran/shared/util/task-source";
 import * as schema from "../db/schema/tenant";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
 import { workLoopTaskId } from "../lib/task-automation-mode";
@@ -12,7 +15,6 @@ import { listAgents } from "./agent";
 
 import {
   runEntitySyncTransaction,
-  type EntitySyncStatement,
   type TenantDb as Db,
 } from "../db";
 
@@ -114,37 +116,24 @@ export async function seedOnboardingTasks(
   return { created: createdRows.length > 0 };
 }
 
-const KEPT_ON_RESET = new Set(["tenantKey", "id", "createdAt"]);
-const RESET_SET = Object.fromEntries(
-  Object.entries(getTableColumns(schema.tasks))
-    .filter(([key]) => !KEPT_ON_RESET.has(key))
-    .map(([key, column]) => [key, sql.raw(`excluded."${column.name}"`)]),
-);
-
-function resetStatement(row: TaskRow): EntitySyncStatement {
-  return {
-    entity: "tasks",
-    statement: (tx) =>
-      tx
-        .insert(schema.tasks)
-        .values(row)
-        .onConflictDoUpdate({
-          target: [schema.tasks.tenantKey, schema.tasks.id],
-          set: RESET_SET,
-        })
-        .returning({ id: schema.tasks.id }),
-  };
-}
-
-export async function resetOnboardingTasks(
+export async function getOnboardingTaskSource(
   db: Db,
+  taskId: string,
   locale: Locale,
-): Promise<void> {
-  const now = Date.now();
-  const updatedAt = new Date(now).toISOString();
-  const [guide, duty] = await defaultOnboardingTasks(db, locale, now);
-  await runEntitySyncTransaction(db, [
-    resetStatement({ ...guide, updatedAt }),
-    resetStatement({ ...duty, updatedAt }),
-  ]);
+): Promise<TaskSourceContent | null> {
+  let rows: TaskRow[];
+  try {
+    rows = await defaultOnboardingTasks(db, locale, Date.now());
+  } catch (error) {
+    if (error instanceof OnboardingAgentMissingError) return null;
+    throw error;
+  }
+  // Match immutable IDs, even after users rename or reassign these tasks.
+  const row = rows.find((candidate) => candidate.id === taskId);
+  if (!row) return null;
+  return TaskSourceContentSchema.parse({
+    title: row.title,
+    description: row.description ?? null,
+    checklist: row.checklist ? JSON.parse(row.checklist) : null,
+  });
 }

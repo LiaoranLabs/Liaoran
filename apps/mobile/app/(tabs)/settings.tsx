@@ -13,7 +13,6 @@ import {
   Languages,
   Mail,
   Palette,
-  RotateCcw,
   Sparkles,
   User,
   type LucideIcon,
@@ -218,7 +217,6 @@ export default function Settings() {
   const { t } = useI18n();
   const [isResyncing, setIsResyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [isResettingOnboarding, setIsResettingOnboarding] = useState(false);
   const { data: me, error: meError } = useQuery({
     queryKey: ["me"],
     queryFn: () => api.get<Me>("/users/me"),
@@ -289,34 +287,6 @@ export default function Settings() {
       confirmLabel: t("settings.sync.resync"),
       cancelLabel: t("common.cancel"),
       onConfirm: () => void runResync(),
-    });
-  }
-
-  async function runResetOnboarding() {
-    setIsResettingOnboarding(true);
-    try {
-      await api.post("/users/me/onboarding/reset");
-      showAlert(
-        t("settings.onboarding.title"),
-        t("settings.onboarding.resetSuccess"),
-      );
-    } catch {
-      showAlert(
-        t("settings.onboarding.title"),
-        t("settings.onboarding.resetFailed"),
-      );
-    } finally {
-      setIsResettingOnboarding(false);
-    }
-  }
-
-  function confirmResetOnboarding() {
-    confirmDestructive({
-      title: t("settings.onboarding.tasks"),
-      message: t("settings.onboarding.resetConfirm"),
-      confirmLabel: t("settings.onboarding.reset"),
-      cancelLabel: t("common.cancel"),
-      onConfirm: () => void runResetOnboarding(),
     });
   }
 
@@ -394,20 +364,6 @@ export default function Settings() {
           }
           onPress={confirmResync}
           disabled={isResyncing}
-        />
-      </Section>
-
-      <Section title={t("settings.onboarding.title")}>
-        <ActionRow
-          icon={RotateCcw}
-          label={t("settings.onboarding.tasks")}
-          value={
-            isResettingOnboarding
-              ? t("settings.onboarding.resetting")
-              : t("settings.onboarding.reset")
-          }
-          onPress={confirmResetOnboarding}
-          disabled={isResettingOnboarding}
         />
       </Section>
 

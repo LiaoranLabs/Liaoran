@@ -331,15 +331,6 @@ export const zhCN: TranslationDictionary = {
   "settings.sync.resyncConfirm":
     "这会清除此浏览器的本地缓存并重新加载了然。此设备上尚未同步的本地更改会被丢弃。继续吗？",
   "settings.sync.resyncFailed": "无法重置本地数据。",
-  "settings.onboarding.title": "新手引导",
-  "settings.onboarding.description": "把任务助手和入门引导恢复为默认设置。",
-  "settings.onboarding.tasks": "引导任务",
-  "settings.onboarding.reset": "重置",
-  "settings.onboarding.resetting": "重置中…",
-  "settings.onboarding.resetConfirm":
-    "重置任务助手和入门引导？你对这两个任务的修改会被默认内容替换，评论和运行记录会保留。",
-  "settings.onboarding.resetSuccess": "已重置引导任务。",
-  "settings.onboarding.resetFailed": "无法重置引导任务。",
   "settings.billing.open": "用量套餐",
   "agent.featureBlocked.message.webAccess":
     "所有套餐都支持联网搜索与抓取，但本次运行暂时无法使用。请稍后重试。",
@@ -712,6 +703,12 @@ export const zhCN: TranslationDictionary = {
 
   "task.delete": "删除",
   "task.archive": "归档",
+  "task.source.sync": "同步更新",
+  "task.source.syncing": "同步中…",
+  "task.source.syncConfirm":
+    "用上游最新内容替换此任务的标题、描述和检查清单？当前状态、执行计划、归属及历史记录会保留。",
+  "task.source.syncSuccess": "已同步上游任务内容。",
+  "task.source.syncFailed": "无法同步上游任务内容。",
   "task.liaoran.openTerminal": "查看了然活动",
   "task.markDone": "标记完成",
   "task.markUndone": "取消完成",

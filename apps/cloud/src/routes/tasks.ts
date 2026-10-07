@@ -15,8 +15,27 @@ import { withAuthedTenantDb } from "../lib/with-auth";
 import * as agentReviewService from "../services/agent-review";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
+import { getOnboardingTaskSource } from "../services/onboarding";
+import {
+  getUserLanguagePreference,
+  userLanguagePreferenceFromHeaders,
+} from "../services/user-language-preference";
 
 export const tasksRouter = new Hono<{ Bindings: Env }>();
+
+tasksRouter.get("/:taskId/source", (c) =>
+  withAuthedTenantDb(c, async (_user, db) => {
+    const taskId = c.req.param("taskId");
+    if (!(await taskService.getTask(db, taskId)))
+      return c.json({ error: "Not found" }, 404);
+    const locale =
+      userLanguagePreferenceFromHeaders(c.req.raw.headers) ??
+      (await getUserLanguagePreference(db))?.locale ??
+      "en";
+    const source = await getOnboardingTaskSource(db, taskId, locale);
+    return c.json({ source });
+  }),
+);
 
 tasksRouter.post("/:taskId/attachments", (c) =>
   withAuthedTenantDb(c, async (user, db) => {

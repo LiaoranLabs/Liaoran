@@ -1,19 +1,18 @@
 import { translate } from "@liaoran/shared";
 import { env } from "cloudflare:test";
-import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../src/db/schema/tenant";
 import { ensureLoginProvisioned, provisionUser } from "../src/lib/provision";
 
-import { getTenantDb, runEntityWrite, type TenantDb } from "../src/db";
+import { getTenantDb, type TenantDb } from "../src/db";
 import { listAgents } from "../src/services/agent";
 import { createComment } from "../src/services/comment";
 import {
-  resetOnboardingTasks,
+  getOnboardingTaskSource,
   seedOnboardingTasks,
 } from "../src/services/onboarding";
-import { createTask, deleteTask, updateTask } from "../src/services/task";
+import { createTask, updateTask } from "../src/services/task";
 
 async function createFreshTenantDb(): Promise<TenantDb> {
   const userId = crypto.randomUUID();
@@ -34,8 +33,8 @@ function parseChecklist(raw: string | null) {
   }>;
 }
 
-describe("onboarding task reset", () => {
-  it("restores edited, completed and deleted onboarding tasks and keeps their history", async () => {
+describe("onboarding task sources", () => {
+  it("reads current source content without changing either task or its history", async () => {
     const db = await createFreshTenantDb();
     await seedOnboardingTasks(db, "en");
     const [liaoran] = await listAgents(db, { persona: "liaoran" });
@@ -43,73 +42,52 @@ describe("onboarding task reset", () => {
     const duty = seeded.find((task) => task.assigneeId === liaoran!.id)!;
     const guide = seeded.find((task) => task.id !== duty.id)!;
     await updateTask(db, duty.id, {
-      description: "Old instructions",
+      title: "My assistant",
+      description: "My instructions",
       status: "someday",
       recurrence: null,
+      assigneeId: null,
     });
     await updateTask(db, guide.id, { status: "done" });
-    await deleteTask(db, guide.id);
-    await deleteTask(db, guide.id);
-    expect(
-      (await db.select().from(schema.tasks)).find((t) => t.id === guide.id)
-        ?.deletedAt,
-    ).not.toBeNull();
     await createComment(db, {
       taskId: duty.id,
       userId: liaoran!.id,
       text: "Earlier run note",
     });
-    await runEntityWrite(db, {
-      entity: "tasks",
-      statement: (tx) =>
-        tx
-          .update(schema.tasks)
-          .set({
-            orderNums: JSON.stringify({ next: 3 }),
-            attachments: JSON.stringify([{ name: "old.md" }]),
-            agentLastRunId: "run-old",
-            agentLastTouchedAt: new Date().toISOString(),
-          })
-          .where(eq(schema.tasks.id, duty.id))
-          .returning({ id: schema.tasks.id }),
-    });
+    const before = await db.select().from(schema.tasks);
 
-    await resetOnboardingTasks(db, "zh-CN");
-
-    const tasks = await db.select().from(schema.tasks);
-    const restoredDuty = tasks.find((task) => task.id === duty.id)!;
-    const restoredGuide = tasks.find((task) => task.id === guide.id)!;
-    expect(tasks).toHaveLength(2);
-    expect(restoredDuty).toMatchObject({
+    expect(await getOnboardingTaskSource(db, duty.id, "zh-CN")).toEqual({
       title: translate("zh-CN", "onboarding.task.duty.title"),
       description: translate("zh-CN", "onboarding.task.duty.description"),
-      status: "next",
-      assigneeId: liaoran!.id,
-      deletedAt: null,
-      orderNums: null,
-      attachments: null,
-      agentLastRunId: null,
-      agentLastTouchedAt: null,
+      checklist: null,
     });
-    expect(JSON.parse(restoredDuty.recurrence ?? "null")).toMatchObject({
-      rule: "interval",
-      intervalMinutes: 60,
-    });
-    expect(new Date(restoredDuty.dueDate!).getTime()).toBeGreaterThan(
-      Date.now(),
-    );
-    expect(restoredGuide).toMatchObject({
-      status: "inbox",
-      deletedAt: null,
-      completedAt: null,
-      archivedAt: null,
-    });
-    expect(
-      parseChecklist(restoredGuide.checklist).every(
-        (step) => !step.isCompleted,
-      ),
-    ).toBe(true);
+    const source = await getOnboardingTaskSource(db, guide.id, "en");
+    expect(source?.title).toBe(translate("en", "onboarding.task.guide.title"));
+    expect(source?.checklist).toEqual(parseChecklist(guide.checklist));
+    expect(await db.select().from(schema.tasks)).toEqual(before);
     expect(await db.select().from(schema.comments)).toHaveLength(1);
+  });
+
+  it("does not infer a source from the title, instructions or assignee", async () => {
+    const db = await createFreshTenantDb();
+    await seedOnboardingTasks(db, "en");
+    const [liaoran] = await listAgents(db, { persona: "liaoran" });
+    const copied = await createTask(db, {
+      title: translate("en", "onboarding.task.duty.title"),
+      description: translate("en", "onboarding.task.duty.description"),
+      assigneeId: liaoran!.id,
+    });
+    expect(await getOnboardingTaskSource(db, copied.id, "en")).toBeNull();
+  });
+
+  it("does not expose another tenant's onboarding source", async () => {
+    const firstDb = await createFreshTenantDb();
+    await seedOnboardingTasks(firstDb, "en");
+    const secondDb = await createFreshTenantDb();
+    const tasks = await firstDb.select().from(schema.tasks);
+    for (const task of tasks) {
+      expect(await getOnboardingTaskSource(secondDb, task.id, "en")).toBeNull();
+    }
   });
 });
 

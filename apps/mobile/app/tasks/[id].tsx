@@ -56,6 +56,7 @@ import {
   taskHasAttachments,
 } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
+import { TaskSourceSyncButton } from "../../src/components/task-source-sync-button";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useI18n } from "../../src/lib/i18n";
 import { localFirstClient } from "../../src/lib/local-first";
@@ -393,6 +394,11 @@ export default function TaskDetail() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-end px-4 py-3.5 border-b border-hairline">
+        <TaskSourceSyncButton
+          taskId={task.id}
+          disabled={titleFocused || descriptionOpen}
+          onBeforeSync={flushPendingDescription}
+        />
         <Pressable onPress={handleSave} hitSlop={8} accessibilityRole="button">
           <Text className="text-primary text-base font-medium">
             {t("common.save")}

@@ -4,6 +4,7 @@ import {
   taskScheduleFromPicker,
 } from "../task-schedule.ts";
 import { deviceTimezone } from "../util/timezone.ts";
+import { syncTaskFromSource } from "../util/task-source.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
@@ -57,6 +58,98 @@ async function pendingChanges(
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
+
+test("syncing upstream content preserves task state, metadata and other tasks", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  try {
+    const other = await createLocalTask(client, { title: "Other task" });
+    const otherBefore = db.getEntityRow("tasks", [other.id]);
+    for (const status of ["waiting", "someday", "done", "archived"] as const) {
+      const task = await createLocalTask(client, {
+        title: "Edited title",
+        description: "Edited instructions",
+        status,
+        assigneeId: "custom-agent",
+        dueDate: new Date("2035-06-02T09:00:00Z"),
+        time: "09:00",
+        timezone: "UTC",
+        recurrence: { rule: "weekly", strategy: "fluid" },
+      });
+      await updateLocalTask(client, task.id, {
+        checklist: [
+          { id: "old-step", title: "Edited step", isCompleted: true },
+        ],
+        agentLastRunId: "previous-run",
+        agentLastTouchedAt: new Date(NOW),
+        agentReviewedAt: new Date(NOW),
+        blockerReason: "Waiting for user",
+        projectId: "custom-project",
+      });
+      const before = db.getEntityRow("tasks", [task.id])!;
+      const source = {
+        title: "Latest upstream title",
+        description: "Latest instructions",
+        checklist: [
+          { id: "source-step", title: "Source step", isCompleted: false },
+        ],
+        // Even if future responses include these, syncing must stay content-only.
+        status: "next",
+        assigneeId: "default-agent",
+        recurrence: null,
+      };
+      let requests = 0;
+      const api = {
+        async get<T>(path: string): Promise<T> {
+          assert.equal(path, `/tasks/${task.id}/source`);
+          requests += 1;
+          return { source } as T;
+        },
+      };
+      await syncTaskFromSource(client, api, task.id);
+      const after = db.getEntityRow("tasks", [task.id])!;
+      assert.deepEqual(after, {
+        ...before,
+        title: source.title,
+        description: source.description,
+        checklist: JSON.stringify(source.checklist),
+        updatedAt: after.updatedAt,
+      });
+      source.title = "A newer upstream title";
+      await syncTaskFromSource(client, api, task.id);
+      assert.equal(db.getEntityRow("tasks", [task.id])!.title, source.title);
+      assert.equal(requests, 2);
+    }
+    assert.deepEqual(db.getEntityRow("tasks", [other.id]), otherBefore);
+  } finally {
+    await adapter.close();
+  }
+});
+
+test("unavailable or invalid task sources leave the task untouched", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  try {
+    const task = await createLocalTask(client, { title: "Keep my edits" });
+    const before = db.getEntityRow("tasks", [task.id]);
+    for (const response of [null, { source: null }, { source: { title: 42 } }]) {
+      const api = {
+        async get<T>(): Promise<T> {
+          if (!response) throw new Error("Network unavailable");
+          return response as T;
+        },
+      };
+      await assert.rejects(syncTaskFromSource(client, api, task.id));
+      assert.deepEqual(db.getEntityRow("tasks", [task.id]), before);
+    }
+  } finally {
+    await adapter.close();
+  }
+});
 
 test("recurrence and date edits preserve paused status and its reason", async () => {
   const adapter = createNodeSqliteTestAdapter();

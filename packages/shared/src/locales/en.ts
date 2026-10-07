@@ -339,16 +339,6 @@ export const en: TranslationDictionary = {
   "settings.sync.resyncConfirm":
     "This clears this browser's local cache and reloads Liaoran. Unsynced local changes on this device will be discarded. Continue?",
   "settings.sync.resyncFailed": "Couldn't reset local data.",
-  "settings.onboarding.title": "Getting started",
-  "settings.onboarding.description":
-    "Restore the task assistant and the getting-started guide to their defaults.",
-  "settings.onboarding.tasks": "Onboarding tasks",
-  "settings.onboarding.reset": "Reset",
-  "settings.onboarding.resetting": "Resetting…",
-  "settings.onboarding.resetConfirm":
-    "Reset the task assistant and the getting-started guide? Your edits to these two tasks will be replaced with the defaults. Their comments and run history are kept.",
-  "settings.onboarding.resetSuccess": "Onboarding tasks reset.",
-  "settings.onboarding.resetFailed": "Couldn't reset onboarding tasks.",
   "settings.billing.open": "Billing",
   "agent.featureBlocked.message.webAccess":
     "Web search & fetch is included in every plan, but it was unavailable for this run. Try again later.",
@@ -739,6 +729,12 @@ export const en: TranslationDictionary = {
 
   "task.delete": "Delete",
   "task.archive": "Archive",
+  "task.source.sync": "Sync with source",
+  "task.source.syncing": "Syncing…",
+  "task.source.syncConfirm":
+    "Replace this task's title, description and checklist with the latest source content? Status, schedule, ownership and history will be preserved.",
+  "task.source.syncSuccess": "Task content synced with its source.",
+  "task.source.syncFailed": "Couldn't sync task content with its source.",
   "task.liaoran.openTerminal": "View Liaoran activity",
   "task.markDone": "Mark done",
   "task.markUndone": "Mark not done",

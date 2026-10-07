@@ -6,6 +6,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { TaskStateRow } from "./task-state-row";
 
+const sourceState = vi.hoisted(() => ({
+  source: null as { title: string; description: null; checklist: null } | null,
+  sync: { mutate: vi.fn(), isPending: false },
+}));
+vi.mock("@liaoran/shared/hooks/use-task-source", () => ({
+  useTaskSource: () => sourceState,
+}));
+vi.mock("@/api/client", () => ({ api: {} }));
+vi.mock("@/lib/local-first", () => ({ localFirstClient: {} }));
+
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({ locale: "en", t: (key: string) => key }),
 }));
@@ -109,3 +119,60 @@ it("renders the task state and all scheduling action buttons", () => {
   expect(html).toContain('aria-label="task.detail.state.someday"');
   expect(html).toContain('aria-label="task.detail.state.waiting"');
 });
+
+it.each([false, true])(
+  "shows source sync only for sourced tasks (%s)",
+  async (hasSource) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    sourceState.source = hasSource
+      ? { title: "Source", description: null, checklist: null }
+      : null;
+    sourceState.sync.mutate.mockClear();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(() =>
+        root.render(
+          <TaskStateRow
+            task={{
+              id: "source-task",
+              title: "Task",
+              kind: "user",
+              status: "inbox",
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            }}
+            patch={vi.fn()}
+            onClose={vi.fn()}
+          />,
+        ),
+      );
+      const trigger = container.querySelector(
+        'button[aria-label="task.detail.moreActions"]',
+      ) as HTMLButtonElement;
+      await act(() => trigger.click());
+      const findAction = () =>
+        [...document.querySelectorAll('[role="menuitem"]')].find(
+          (item) => item.textContent === "task.source.sync",
+        ) as HTMLElement | undefined;
+      const action = findAction();
+      expect(!!action).toBe(hasSource);
+      if (action) {
+        await act(() => action.click());
+        expect(confirm).toHaveBeenCalledWith("task.source.syncConfirm");
+        expect(sourceState.sync.mutate).not.toHaveBeenCalled();
+        confirm.mockReturnValue(true);
+        await act(() => trigger.click());
+        await act(() => findAction()!.click());
+        expect(sourceState.sync.mutate).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      await act(() => root.unmount());
+      container.remove();
+      sourceState.source = null;
+      confirm.mockRestore();
+    }
+  },
+);
