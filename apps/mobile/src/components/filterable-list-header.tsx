@@ -353,11 +353,10 @@ function statusLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
   if (sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)) {
     return t("mobile.filters.status");
   }
-  if (filters.statuses.length === 0) return t("mobile.filters.status");
   const labels = filters.statuses.map((status) =>
     t(`task.status.${status}` as TranslationKey),
   );
-  return summarizeNames(labels, t("filters.statusAll")).label;
+  return summarizeNames(labels, t("mobile.filters.status")).label;
 }
 
 function priorityLabel(

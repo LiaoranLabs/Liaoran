@@ -9,6 +9,7 @@ import * as agentService from "../src/services/agent";
 import { startAgentExecutionRun } from "../src/services/agent-dispatch";
 import * as agentTaskService from "../src/services/agent-task";
 import * as taskService from "../src/services/task";
+import * as taskChangesService from "../src/services/task-changes";
 import { listActiveTasksForTask } from "../src/services/task-workflow";
 
 async function createUser() {
@@ -23,8 +24,12 @@ async function createUser() {
   return { db, userId };
 }
 
-/** Env whose agent DO hand-off always blows up at the RPC boundary. */
-function dispatchEnv() {
+/** Override the agent DO hand-off; the default fails at the RPC boundary. */
+function dispatchEnv(
+  startTask: (input: unknown) => Promise<void> = async () => {
+    throw new Error("DO hand-off exploded");
+  },
+) {
   return {
     ...env,
     AI_PROVIDER: JSON.stringify({
@@ -41,9 +46,7 @@ function dispatchEnv() {
       get: () => ({
         // partyserver's getServerByName pushes the name in first.
         setName: async () => {},
-        startTask: async () => {
-          throw new Error("DO hand-off exploded");
-        },
+        startTask,
       }),
     },
   } as unknown as Env;
@@ -147,6 +150,38 @@ describe("startAgentExecutionRun DO hand-off failure", () => {
     const after = await agentTaskService.getAgentTask(db, row.id);
     expect(after?.status).toBe("running");
     expect(after?.error).toBeNull();
+  });
+});
+
+describe("startAgentExecutionRun task context", () => {
+  it.each([
+    "Check the current weather using the external weather source.",
+    "Review new captures with task_changes and organize relevant tasks.",
+  ])("preserves the requested work without adding a workspace-change check: %s", async (brief) => {
+    const { db, userId } = await createUser();
+    const agent = await agentService.createAgent(db, {
+      name: "Butler",
+      persona: "assistant",
+      systemPrompt: "Follow the current task's instructions.",
+      tools: [],
+    });
+    const task = await taskService.createTask(db, {
+      title: "Scheduled work",
+      assigneeId: agent.id,
+    });
+    const changed = vi.spyOn(taskChangesService, "countHumanTaskChangesSinceCursor")
+      .mockResolvedValue(7);
+    const startTask = vi.fn().mockResolvedValue(undefined);
+
+    expect(await startAgentExecutionRun(dispatchEnv(startTask), db, {
+      userId,
+      agentId: agent.id,
+      taskId: task.id,
+      brief,
+      scheduledAutomation: true,
+    })).toMatchObject({ ok: true });
+    expect(startTask).toHaveBeenCalledWith(expect.objectContaining({ brief }));
+    expect(changed).not.toHaveBeenCalled();
   });
 });
 

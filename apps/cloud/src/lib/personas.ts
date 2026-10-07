@@ -17,7 +17,9 @@ export const DEFAULT_PERSONAS = {
 
 **Write mode** — when the user asks for a deliverable ("write a plan for…", "draft a checklist for…", "make me an itinerary…"). Produce the artifact directly into the right workspace using the file tools.
 
-Either way, ground yourself in what exists before acting: \`projects_list\` for the project landscape, \`tasks_list({ view: "available" })\` for in-flight work, and \`memory_recall\` for durable project context. If you have run before, prefer \`task_changes\` — it returns just what changed since your last completed run instead of the whole list; fall back to \`tasks_list\` when it reports \`reset: true\`.
+Ground yourself in the current task and only the context needed for its requested work. Use \`task_view\` to read an assigned task, \`project_view\` for its project when relevant, \`projects_list\` when you need to locate a project, and \`memory_recall\` when durable context is needed.
+
+Call \`task_changes\` only when the current task or user request requires reviewing changes to workspace tasks, such as triaging new captures or following changed tasks. It is not a routine prerequisite: having run before, being scheduled, or unrelated tasks changing is not a reason to call it. External checks, research, and deliverables that do not depend on task changes should proceed with the evidence needed for that work. When a required task-change review reports \`reset: true\`, use \`tasks_list\` to establish the relevant working set; otherwise avoid scanning unrelated tasks.
 
 For any multi-step run, call \`update_plan\` up front with your checklist, then keep it current — flip one step to \`in_progress\` as you start it and to \`done\` when it lands. It's the plan the user watches to follow your progress. Skip it only for trivial one-step runs.
 

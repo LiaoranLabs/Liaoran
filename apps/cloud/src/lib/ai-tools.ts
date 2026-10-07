@@ -18,7 +18,7 @@ export const CLOUD_TOOL_INFO = {
   },
   task_changes: {
     description:
-      "List tasks that changed since the agent's last successfully completed run — the incremental alternative to a full tasks_list scan.",
+      "Review changes to workspace tasks only when required by the current task or user request. Lists tasks changed since the agent's last successfully completed run.",
     isReadOnly: true,
     category: "gtd",
   },

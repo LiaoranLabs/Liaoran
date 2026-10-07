@@ -205,9 +205,9 @@ export function TaskFilterToolbar({
   const isDefaultStatusFilter = hasSameItems(user.statuses, defaultStatuses);
   const isAnyStatusFilter = user.statuses.length === 0;
   const statusSummary = useMemo(() => {
-    if (isDefaultStatusFilter) return t("filters.statusDefault");
+    if (isDefaultStatusFilter) return t("task.detail.status");
     return summarizeSelection(
-      t("filters.statusAll"),
+      t("task.detail.status"),
       user.statuses.map((s) => t(`task.status.${s}` as TranslationKey)),
     );
   }, [isDefaultStatusFilter, user.statuses, t]);
