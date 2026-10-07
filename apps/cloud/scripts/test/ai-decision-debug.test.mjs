@@ -15,7 +15,7 @@ const save = (file, value) => writeFile(file, JSON.stringify(value));
 const answer = { type: "choice", choice: "skip", probabilities: { skip: 0.97, run: 0.02, uncertain: 0.01 }, confidence: 0.95 };
 const question = { type: "choice", instructions: "Custom prompt", criteria: { run: "Required", skip: "No work", uncertain: "Unknown" } };
 
-async function fixture(run, status = 200) {
+async function fixture(run, status = 200, environment = {}) {
   const directory = await mkdtemp(join(tmpdir(), "liaoran-decision-test-"));
   const requests = [];
   const server = createServer(async (req, res) => {
@@ -37,7 +37,7 @@ async function fixture(run, status = 200) {
     baseUrl: `http://127.0.0.1:${server.address().port}/client/v4/accounts/test/ai`,
   };
   const call = (...args) => exec(process.execPath, [cli, ...args], {
-    env: { ...process.env, AI_PROVIDER: JSON.stringify({ normal: binding, decision: binding }) },
+    env: { ...process.env, AI_DECISION_SKIP_THRESHOLD: "0.72", ...environment, AI_PROVIDER: JSON.stringify({ normal: binding, decision: binding }) },
     timeout: 15_000,
   });
   try { await run({ directory, requests, binding, call }); }
@@ -93,14 +93,46 @@ test("eval compares a candidate and production policy; report works offline", ()
   assert.deepEqual(Object.keys(requests[0].body.questions), ["patrol", "candidate"]);
   const summary = await json(join(output, "summary.json"));
   assert.deepEqual(summary.find((row) => row.question === "patrol" && row.policy === "production thresholds"), {
-    question: "patrol", policy: "production thresholds", total: 1, correct: 1, unnecessaryRuns: 0, missedRuns: 0, failures: 0,
+    question: "patrol", policy: "production thresholds", total: 1, correct: 1, unnecessaryRuns: 0, missedRuns: 0, failures: 0, skipThreshold: 0.72,
   });
   assert.equal(summary.find((row) => row.question === "candidate" && row.policy === "skip >= 0.95").correct, 1);
   const report = join(directory, "report.json");
-  await exec(process.execPath, [cli, "report", "--results", join(output, "results.json"), "--out", report], { env: { ...process.env, AI_PROVIDER: "" } });
+  await exec(process.execPath, [cli, "report", "--results", join(output, "results.json"), "--out", report], { env: { ...process.env, AI_PROVIDER: "", AI_DECISION_SKIP_THRESHOLD: "0.72" } });
   assert.deepEqual(await json(report), summary);
   assert.equal(requests.length, 1);
 }));
+
+test("eval, replay and offline reports use the configured threshold", () => fixture(async ({ directory, requests, binding, call }) => {
+  const cases = join(directory, "cases.json");
+  const output = join(directory, "eval");
+  await save(cases, [{ id: "strict", expected: "run", state: {} }]);
+  await call("eval", "--cases", cases, "--out", output);
+  const [record] = await json(join(output, "results.json"));
+  assert.equal(record.skipThreshold, 0.98);
+  assert.equal(record.currentPolicyAction, "run");
+  const summary = await json(join(output, "summary.json"));
+  const production = summary.find((row) => row.policy === "production thresholds");
+  assert.equal(production.skipThreshold, 0.98);
+  assert.equal(production.correct, 1);
+  const report = join(directory, "report.json");
+  await call("report", "--results", join(output, "results.json"), "--out", report);
+  assert.deepEqual(await json(report), summary);
+
+  const { apiKey, ...requestBinding } = binding;
+  const source = join(directory, "request.json");
+  const replay = join(directory, "replay");
+  await save(source, { request: { ...requestBinding, input: { state: {}, questions: { patrol: question } } } });
+  await call("replay", "--request", source, "--out", replay);
+  assert.equal((await json(join(replay, "results.json")))[0].currentPolicyAction, "run");
+  assert.equal(requests.length, 2);
+
+  const relaxed = join(directory, "relaxed.json");
+  await exec(process.execPath, [cli, "report", "--results", join(output, "results.json"), "--out", relaxed], {
+    env: { ...process.env, AI_PROVIDER: "", AI_DECISION_SKIP_THRESHOLD: "0.65" },
+  });
+  assert.equal((await json(relaxed)).find((row) => row.policy === "production thresholds").missedRuns, 1);
+  assert.equal(requests.length, 2);
+}, 200, { AI_DECISION_SKIP_THRESHOLD: "0.98" }));
 
 test("failed inference retains its request/error and is not retried", () => fixture(async ({ directory, requests, call }) => {
   const cases = join(directory, "cases.json");

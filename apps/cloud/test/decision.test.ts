@@ -442,6 +442,42 @@ async function recurringTaskFixture(
 }
 
 describe("recurring task decision gate", () => {
+  it.each([
+    ["0.65", true],
+    ["0.6678", true],
+    ["0.6679", false],
+  ])("applies the configured skip threshold %s (skip: %s)", async (threshold, expected) => {
+    const input = await recurringTaskFixture({ firstRun: true });
+    const info = vi.spyOn(log, "info").mockImplementation(() => undefined);
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(receipt({
+      type: "choice",
+      choice: "skip",
+      confidence: 0.2783,
+      probabilities: { run: 0.2601, skip: 0.6678, uncertain: 0.0721 },
+    })));
+    expect(await skipRecurringTask({
+      ...input,
+      env: { ...input.env, AI_DECISION_SKIP_THRESHOLD: threshold } as Env,
+    })).toBe(expected);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect((await getTask(input.db, input.taskId))?.dueDate).toBe(
+      expected ? new Date(input.now.getTime() + 3_600_000).toISOString() : input.triggerAt,
+    );
+    expect((await input.db.select().from(schema.aiDecisions))[0]?.action).toBe(expected ? "skip" : "run");
+    expect(info).toHaveBeenCalledWith("ai-decision", "recurring task probability gate evaluated", expect.objectContaining({
+      skipThreshold: Number(threshold), skipProbability: 0.6678, shouldSkip: expected,
+    }));
+  });
+  it("rejects an invalid skip threshold before making a chargeable decision", async () => {
+    const input = await recurringTaskFixture({ firstRun: true });
+    const fetch = vi.spyOn(globalThis, "fetch");
+    await expect(skipRecurringTask({
+      ...input,
+      env: { ...input.env, AI_DECISION_SKIP_THRESHOLD: "65%" } as Env,
+    })).rejects.toThrow("AI_DECISION_SKIP_THRESHOLD");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await input.db.select().from(schema.aiDecisions)).toHaveLength(0);
+  });
   it("requires the exact threshold and rejects inconsistent probability answers", () => {
     for (const probabilities of [
       { run: 0.68, skip: 0.04, uncertain: 0.27 },

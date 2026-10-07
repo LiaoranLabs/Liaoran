@@ -59,6 +59,7 @@
       "roundingDecimalPlaces": 6,
     },
     "AI_USAGE_DETAIL_MODE": "all",
+    "AI_DECISION_SKIP_THRESHOLD": "0.72",
     "STRIPE_PRICE_LOOKUP_KEYS_JSON": {
       "pro": {
         "monthly": "liaoran_pro_monthly",

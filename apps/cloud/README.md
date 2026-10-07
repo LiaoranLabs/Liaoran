@@ -236,6 +236,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
 | `AI_DECISION_DEBUG` | optional, default off | `wrangler.jsonc` `vars` / `.dev.vars` | `1` saves full decision requests/responses/errors for replay. `0` or unset leaves `ai_decisions.debug` null on new decisions; accounting and decision results are still recorded. |
+| `AI_DECISION_SKIP_THRESHOLD` | optional, default `0.72` | `wrangler.jsonc` `vars` / `.dev.vars` | Minimum skip probability, from `0` to `1`, for recurring task decisions. Lower values skip more occurrences; higher values execute more. Invalid values reject the decision before inference. |
 | `BRAVE_SEARCH_API_KEY`                  | optional                                           | secret (prod) / `.dev.vars`  | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.                                                                                                                                             |
 | `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.                                                                                                                                            |
 | `STRIPE_WEBHOOK_SECRET`                 | for paid billing                                   | secret                       | Signing secret for `/api/billing/stripe/webhook`.                                                                                                                                                                              |
@@ -896,8 +897,19 @@ does not mean nothing changed, and tasks needing a fresh check or deliverable sh
 run even if local data is unchanged. An occurrence with no next date is also
 evaluated and must run.
 
-An occurrence is skipped only when the answer is `skip` with probability >=0.72
-(`SKIP_PROBABILITY_THRESHOLD`). Confidence is not part of the gate: Clef derives it
+An occurrence is skipped only when the answer is `skip` and its skip probability
+is at least `AI_DECISION_SKIP_THRESHOLD` (default `0.72`). Set the value in
+`wrangler.jsonc` `vars` for deployment, or override it in `.dev.vars` for local
+development. For example, `AI_DECISION_SKIP_THRESHOLD=0.65` allows an answer with
+`skip: 0.6678` to pass the probability gate; the default `0.72` runs that occurrence.
+The threshold accepts a number or numeric string from `0` to `1`, inclusive.
+Empty, nonnumeric and out-of-range values fail before calling the model.
+Lower values skip more occurrences; higher values execute more. `run` and
+`uncertain` answers always execute, even at threshold `0`. This changes how the
+server uses model probabilities, not the probabilities the model returns.
+The probability-gate log records the threshold, skip probability and result.
+
+Confidence is not part of the gate: Clef derives it
 from the same distribution, so it adds no independent signal, and it never exceeded
 0.814 across the labeled cases — the retired Jev-era `confidence >= 0.95` condition
 made the gate unsatisfiable, so nothing was ever skipped.
@@ -1004,6 +1016,17 @@ checks are not simulated. `--questions` replaces replay questions; eval merges t
 into production questions (matching keys replace that question). Questions sent in
 the same request are not scored independently by Clef, so compare prompt variants
 by replacing `patrol` with one variant per run.
+
+Eval, replay and report all read `AI_DECISION_SKIP_THRESHOLD` from the same
+environment (`--local` includes `wrangler.jsonc` and `.dev.vars`). Experiment
+artifacts and production-policy summary rows include the effective `skipThreshold`.
+Report recomputes results with the current configuration, so you can compare
+thresholds without another model call:
+
+```bash
+AI_DECISION_SKIP_THRESHOLD=0.65 pnpm --filter @liaoran/cloud ai:decision:debug report \
+  --results /tmp/decision-eval/results.json --out /tmp/decision-report-065.json
+```
 
 Replay/eval make chargeable provider calls, but do not execute Agents, change task
 schedules or write application decision/billing records. They use the same adapter

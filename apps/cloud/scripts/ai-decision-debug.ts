@@ -8,6 +8,7 @@ import type { AiBinding } from "../src/lib/ai-provider/types.ts";
 import {
   buildDecisionInput, DECISION_RULES_VERSION, DecisionAnswerSchema,
   DecisionRequestSchema, evaluateDecision, shouldSkipRecurringTask,
+  readDecisionSkipThreshold,
   type DecisionDebugRecord,
 } from "../src/lib/decision.ts";
 import { loadAiEnvironment } from "./lib/ai-environment.mjs";
@@ -33,14 +34,16 @@ type Experiment = DecisionDebugRecord & {
   createdAt: string;
   rulesVersion?: string;
   currentPolicyAction?: "run" | "skip";
+  skipThreshold?: number;
   latencyMs?: number;
 };
 
-async function evaluate(record: Experiment, binding: AiBinding, directory: string) {
+async function evaluate(record: Experiment, binding: AiBinding, directory: string, skipThreshold: number) {
   // Never send configured credentials to a URL copied from an untrusted artifact.
   if (record.request.provider !== binding.provider || record.request.baseUrl !== binding.baseUrl)
     throw new Error("Saved provider/API root differs from AI_PROVIDER.decision; configure the matching destination before replay");
   const path = join(directory, `${record.caseId}-${record.iteration}.json`);
+  record.skipThreshold = skipThreshold;
   await saveJson(path, record, true); // Keep the request even if this process stops.
   const started = performance.now();
   try {
@@ -50,8 +53,8 @@ async function evaluate(record: Experiment, binding: AiBinding, directory: strin
     const answers = (record.response as { answers?: Record<string, unknown> }).answers ?? {};
     const baseline = DecisionAnswerSchema.safeParse(answers.patrol);
     if ("patrol" in record.request.input.questions)
-      record.currentPolicyAction = baseline.success && shouldSkipRecurringTask(baseline.data) ? "skip" : "run";
-    console.log(JSON.stringify({ caseId: record.caseId, iteration: record.iteration, expected: record.expected, answers, currentPolicyAction: record.currentPolicyAction }));
+      record.currentPolicyAction = baseline.success && shouldSkipRecurringTask(baseline.data, skipThreshold) ? "skip" : "run";
+    console.log(JSON.stringify({ caseId: record.caseId, iteration: record.iteration, expected: record.expected, answers, skipThreshold, currentPolicyAction: record.currentPolicyAction }));
   } catch (error) {
     record.error = (error instanceof Error ? error.message : String(error))
       .replaceAll(binding.apiKey, "[redacted]");
@@ -114,7 +117,8 @@ export only reads PostgreSQL. replay/eval call the configured decision model dir
 provider charges apply, but these commands never run Agents, modify task schedules,
 or write application billing/decision rows. Each request and response is saved.
 --questions replaces replay questions, or adds variants beside the current prompt in eval.
---local reads .dev.vars; otherwise use AI_PROVIDER and DATABASE_URL from the shell.`);
+--local reads .dev.vars; otherwise use AI_PROVIDER and DATABASE_URL from the shell.
+AI_DECISION_SKIP_THRESHOLD controls routing in eval, replay and offline report (default 0.72).`);
     return;
   }
   const command = positionals[0];
@@ -122,7 +126,8 @@ or write application billing/decision rows. Each request and response is saved.
   if (command === "report") {
     if (!values.results?.length) throw new Error("report requires --results");
     const results = (await Promise.all(values.results.map(readJson))).flat();
-    const summary = summarizeExperiments(results);
+    const skipThreshold = readDecisionSkipThreshold(await loadAiEnvironment(values.local));
+    const summary = summarizeExperiments(results, skipThreshold);
     await saveJson(resolve(values.out), summary, true);
     console.table(summary);
     return;
@@ -136,7 +141,9 @@ or write application billing/decision rows. Each request and response is saved.
   const repeat = Number(values.repeat);
   if (!Number.isSafeInteger(repeat) || repeat < 1) throw new Error("repeat must be a positive integer");
   const questions = values.questions ? QuestionsSchema.parse(await readJson(values.questions)) : undefined;
-  const binding = requireAiBinding(await loadAiEnvironment(values.local), "decision");
+  const environment = await loadAiEnvironment(values.local);
+  const binding = requireAiBinding(environment, "decision");
+  const skipThreshold = readDecisionSkipThreshold(environment);
   const directory = resolve(values.out);
   await mkdir(directory, { recursive: true });
   const results: Experiment[] = [];
@@ -151,7 +158,7 @@ or write application billing/decision rows. Each request and response is saved.
           caseId: sample.id, expected: sample.expected, iteration,
           createdAt: new Date().toISOString(), rulesVersion: DECISION_RULES_VERSION,
           request: { provider: binding.provider, model: binding.model, baseUrl: binding.baseUrl, input },
-        }, binding, directory));
+        }, binding, directory, skipThreshold));
       }
     }
   } else {
@@ -162,11 +169,11 @@ or write application billing/decision rows. Each request and response is saved.
     for (let iteration = 1; iteration <= repeat; iteration++) {
       results.push(await evaluate({
         caseId: "replay", iteration, createdAt: new Date().toISOString(), request,
-      }, binding, directory));
+      }, binding, directory, skipThreshold));
     }
   }
   await saveJson(join(directory, "results.json"), results);
-  const summary = summarizeExperiments(results);
+  const summary = summarizeExperiments(results, skipThreshold);
   if (summary.length) {
     await saveJson(join(directory, "summary.json"), summary);
     console.table(summary);

@@ -62,11 +62,25 @@ export const DecisionReceiptSchema = z.object({
 
 export const SKIP_PROBABILITY_THRESHOLD = 0.72;
 
-export function shouldSkipRecurringTask(answer: DecisionAnswer): boolean {
-  return (
-    answer.choice === "skip" &&
-    answer.probabilities.skip >= SKIP_PROBABILITY_THRESHOLD
-  );
+export function readDecisionSkipThreshold(env: unknown): number {
+  const raw = (env as { AI_DECISION_SKIP_THRESHOLD?: unknown } | null)
+    ?.AI_DECISION_SKIP_THRESHOLD;
+  if (raw === undefined) return SKIP_PROBABILITY_THRESHOLD;
+  const value =
+    typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+  const parsed = probability.safeParse(value);
+  if (!parsed.success)
+    throw new Error(
+      "AI_DECISION_SKIP_THRESHOLD must be a number between 0 and 1",
+    );
+  return parsed.data;
+}
+
+export function shouldSkipRecurringTask(
+  answer: DecisionAnswer,
+  skipThreshold = SKIP_PROBABILITY_THRESHOLD,
+): boolean {
+  return answer.choice === "skip" && answer.probabilities.skip >= skipThreshold;
 }
 
 /** Shared by scheduled decisions and reproducible prompt experiments. */

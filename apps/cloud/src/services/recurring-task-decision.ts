@@ -11,6 +11,7 @@ import { readAiConfiguration } from "../lib/ai-config";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import {
   DecisionAnswerSchema,
+  readDecisionSkipThreshold,
   shouldSkipRecurringTask,
 } from "../lib/decision";
 import { log } from "../lib/log";
@@ -36,6 +37,7 @@ export async function skipRecurringTask(input: {
 }): Promise<boolean> {
   const { env, db, taskId, agentId, triggerAt, now } = input;
   if (!readAiConfiguration(env).decision) return false;
+  const skipThreshold = readDecisionSkipThreshold(env);
   // Normal must also be affordable/priced because every uncertain decision falls back to it.
   await assertCanStartAi(env, db.userId, db, now);
   const bypass = (reason: string): null => {
@@ -211,12 +213,17 @@ export async function skipRecurringTask(input: {
     state: snapshot.state,
   });
   const answer = DecisionAnswerSchema.safeParse(decision.answer);
-  if (
-    decision.status !== "completed" ||
-    !answer.success ||
-    !shouldSkipRecurringTask(answer.data)
-  )
-    return false;
+  if (decision.status !== "completed" || !answer.success) return false;
+  const shouldSkip = shouldSkipRecurringTask(answer.data, skipThreshold);
+  log.info("ai-decision", "recurring task probability gate evaluated", {
+    id: decision.id,
+    taskId,
+    choice: answer.data.choice,
+    skipProbability: answer.data.probabilities.skip,
+    skipThreshold,
+    shouldSkip,
+  });
+  if (!shouldSkip) return false;
   const { nextSchedule, syncState } = snapshot;
   if (snapshot.forceRunReason || !nextSchedule || !syncState) {
     await db
