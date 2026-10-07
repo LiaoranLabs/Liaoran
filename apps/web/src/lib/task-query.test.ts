@@ -64,11 +64,12 @@ describe("filterTaskQueryTasks", () => {
     expect(filtered.map((task) => task.id)).toEqual(["review-done", "next"]);
   });
 
-  it("still applies non-status filters to awaiting-review tasks", () => {
+  it("keeps awaiting-review tasks when the project filter excludes them", () => {
     const tasks = [
       awaitingReview({ id: "review-p1", projectId: "p1", status: "done" }),
       awaitingReview({ id: "review-p2", projectId: "p2", status: "done" }),
       makeTask({ id: "next-p1", projectId: "p1", status: "next" }),
+      makeTask({ id: "next-p2", projectId: "p2", status: "next" }),
     ];
 
     const filtered = filterTaskQueryTasks(
@@ -77,7 +78,37 @@ describe("filterTaskQueryTasks", () => {
       { projects: [], sections: [] },
     );
 
-    expect(filtered.map((task) => task.id)).toEqual(["review-p1", "next-p1"]);
+    expect(filtered.map((task) => task.id)).toEqual([
+      "review-p1",
+      "review-p2",
+      "next-p1",
+    ]);
+  });
+
+  it("keeps pending changes under combined filters until they are reviewed", () => {
+    const pending = awaitingReview({ id: "review", status: "archived" });
+    const reviewed = {
+      ...pending,
+      agentReviewedAt: pending.agentLastTouchedAt,
+    };
+    const query = {
+      statuses: ["next" as const],
+      priorities: ["high" as const],
+      projectIds: ["p1"],
+      owner: "liaoran" as const,
+      energyLevels: ["high" as const],
+      contexts: ["@office"],
+      labels: ["work"],
+      search: "unrelated",
+    };
+    const context = {
+      projects: [],
+      sections: [],
+      agents: [{ id: "liaoran", botConfig: {} }],
+    };
+
+    expect(filterTaskQueryTasks([pending], query, context)).toEqual([pending]);
+    expect(filterTaskQueryTasks([reviewed], query, context)).toEqual([]);
   });
 
   it("defaults to all owners, including agent assignees", () => {

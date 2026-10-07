@@ -124,33 +124,94 @@ describe("matchesAllTaskFilters", () => {
     );
   });
 
-  it("still applies non-status filters to awaiting-review tasks", () => {
+  const excludingFilters: Array<[string, Partial<MobileTaskFilterState>]> = [
+    ["status", { statuses: ["next"] }],
+    ["project", { projectIds: ["p2"] }],
+    ["section", { projectIds: ["p1"], sectionIds: ["s2"] }],
+    ["priority", { priorities: ["high"] }],
+    ["owner", { owner: "liaoran" }],
+    ["energy", { energyLevels: ["high"] }],
+    ["context", { contexts: ["@office"] }],
+    ["label", { labels: ["work"] }],
+    ["search", { search: "unrelated" }],
+  ];
+
+  for (const [axis, overrides] of excludingFilters) {
+    it(`keeps awaiting-review tasks when the ${axis} filter excludes them`, () => {
+      const details: Partial<Task> = {
+        status: "done",
+        projectId: "p1",
+        sectionId: "s1",
+        priority: "low",
+        energyLevel: "low",
+      };
+      const selected = filters({ statuses: [], ...overrides });
+      const options = { agents: [{ id: "liaoran", botConfig: {} }] };
+
+      assert.equal(
+        matchesAllTaskFilters(awaitingReview(details), selected, options),
+        true,
+      );
+      assert.equal(
+        matchesAllTaskFilters(task(details), selected, options),
+        false,
+      );
+    });
+  }
+
+  it("resumes filtering after review and bypasses it again after a new agent change", () => {
+    const pending = awaitingReview({ projectId: "p1", status: "done" });
+    const selected = filters({
+      statuses: ["next"],
+      projectIds: ["p2"],
+      sectionIds: ["s2"],
+      priorities: ["high"],
+      owner: "liaoran",
+      energyLevels: ["high"],
+      contexts: ["@office"],
+      labels: ["work"],
+      search: "unrelated",
+    });
+
+    assert.equal(
+      matchesAllTaskFilters(pending, selected),
+      true,
+    );
+    const reviewed = {
+      ...pending,
+      agentReviewedAt: pending.agentLastTouchedAt,
+    };
+    assert.equal(
+      matchesAllTaskFilters(reviewed, selected),
+      false,
+    );
     assert.equal(
       matchesAllTaskFilters(
-        awaitingReview({ projectId: "p1", status: "done" }),
-        filters({ projectIds: ["p1"], statuses: ["next"] }),
+        { ...reviewed, agentLastTouchedAt: new Date("2026-05-05T10:00:00Z") },
+        selected,
       ),
       true,
     );
-    assert.equal(
-      matchesAllTaskFilters(
-        awaitingReview({ projectId: "p2", status: "done" }),
-        filters({ projectIds: ["p1"], statuses: ["next"] }),
-      ),
-      false,
-    );
   });
 
-  it("does not let awaiting-review tasks bypass the owner filter", () => {
-    const agents = [{ id: "liaoran", botConfig: {} }];
+  it("keeps review tasks in the current page scope despite conflicting user filters", () => {
+    const inside = awaitingReview({ id: "inside", projectId: "p1" });
+    const outside = awaitingReview({ id: "outside", projectId: "p2" });
+    const selected = filters({ projectIds: ["p2"], search: "unrelated" });
+    const now = new Date("2026-05-04T12:00:00Z");
 
-    assert.equal(
-      matchesAllTaskFilters(
-        awaitingReview({ assigneeId: null, status: "done" }),
-        filters({ owner: "liaoran", statuses: ["next"] }),
-        { agents },
+    assert.deepEqual(
+      applyTaskFilterState([inside, outside], { projectId: "p1" }, selected, now),
+      [inside],
+    );
+    assert.deepEqual(
+      applyTaskFilterState(
+        [{ ...inside, agentReviewedAt: inside.agentLastTouchedAt }, outside],
+        { projectId: "p1" },
+        selected,
+        now,
       ),
-      false,
+      [],
     );
   });
 

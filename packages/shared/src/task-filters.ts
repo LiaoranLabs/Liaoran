@@ -251,9 +251,10 @@ export function matchesAllTaskFilters(
   filters: MobileTaskFilterState,
   options: ApplyTaskFiltersOptions = {},
 ): boolean {
-  const awaitingReview = isAwaitingReviewTask(task);
+  if (isAwaitingReviewTask(task)) return true;
+
   return (
-    (awaitingReview || matchesTaskStatus(task, filters.statuses)) &&
+    matchesTaskStatus(task, filters.statuses) &&
     matchesTaskProjects(task, filters.projectIds) &&
     matchesSectionFilter(task, filters.sectionIds, filters.projectIds) &&
     matchesTaskPriority(task, filters.priorities) &&
