@@ -867,7 +867,8 @@ and the [clef](https://developers.cloudflare.com/workers-ai/models/clef/) /
 Configuring `decision` enables conservative routing for every eligible scheduled
 Agent recurring task, including the built-in assistant. Every occurrence calls the
 decision model, including the first execution, unavailable change history and
-pending items due before the next occurrence. Messages, mentions, manual runs and one-off schedules
+pending items due before the next occurrence. Tasks due before the next occurrence
+exclude `someday` and `reference` tasks. Messages, mentions, manual runs and one-off schedules
 keep using normal. Paused/ineligible tasks, active runs and billing or quota blocks
 remain subject to the scheduler's existing checks.
 
@@ -980,13 +981,13 @@ pnpm --filter @liaoran/cloud ai:decision:debug replay --local \
 # Change questions while keeping the recorded state fixed.
 pnpm --filter @liaoran/cloud ai:decision:debug replay --local \
   --request /tmp/decision-request.json \
-  --questions scripts/fixtures/decision/questions-v2.json \
+  --questions test/fixtures/decision/questions-v2.json \
   --repeat 2 --out /tmp/decision-candidate
 
 # Compare candidate questions with the production question on labeled examples.
 pnpm --filter @liaoran/cloud ai:decision:debug eval --local \
-  --cases scripts/fixtures/decision/cases.json \
-  --questions scripts/fixtures/decision/questions.json \
+  --cases test/fixtures/decision/cases.json \
+  --questions test/fixtures/decision/questions.json \
   --repeat 2 --out /tmp/decision-eval
 
 # Recompute routing comparisons offline; accepts multiple --results files.
@@ -1000,7 +1001,9 @@ a candidate skip threshold and current production thresholds. It counts unnecess
 runs, missed runs and failures separately, with failure/uncertain falling back to
 run. These are model-policy comparisons; scheduler version, eligibility and billing
 checks are not simulated. `--questions` replaces replay questions; eval merges them
-into production questions (matching keys replace that question).
+into production questions (matching keys replace that question). Questions sent in
+the same request are not scored independently by Clef, so compare prompt variants
+by replacing `patrol` with one variant per run.
 
 Replay/eval make chargeable provider calls, but do not execute Agents, change task
 schedules or write application decision/billing records. They use the same adapter
@@ -1009,7 +1012,7 @@ directory for each experiment; existing attempt files are never overwritten.
 An identical request can still produce different answers or upstream model builds.
 Export/replay reproduce the input, not a guarantee of identical output.
 
-`scripts/fixtures/decision/` holds the labeled recurring-task cases (`cases.json`,
+`test/fixtures/decision/` holds the labeled recurring-task cases (`cases.json`,
 `validation-cases.json`, `holdout-cases.json`) and candidate question variants
 (`questions.json`, `questions-v2.json`). The labels are model-independent; the
 earlier Jev measurements taken against them were discarded with that model. Keep

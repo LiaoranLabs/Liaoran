@@ -7,7 +7,7 @@ import {
 import type { DecisionModelSource } from "./ai-provider/provider.ts";
 import { getAiProvider } from "./ai-provider/index.ts";
 
-export const DECISION_RULES_VERSION = "recurring-task-v6";
+export const DECISION_RULES_VERSION = "recurring-task-v7";
 
 /** Credentials stay in deployment configuration, never in a replay artifact. */
 export const DecisionRequestSchema = z.object({

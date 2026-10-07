@@ -13,6 +13,7 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { withReplyMention } from "@liaoran/shared/util/agent-mentions";
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -30,7 +31,7 @@ import {
   Terminal as TerminalIcon,
   XCircle,
 } from "lucide-react-native";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -55,8 +56,13 @@ const COMPOSER_INPUT_STYLE = singleLineInputStyle({
   iosOpticalLift: 3,
 });
 
+export interface ReplyRequest {
+  agentName: string;
+}
+
 interface CommentsListProps {
   task: Task;
+  onReply?: (agentName: string) => void;
 
   onJumpToLatest?: () => void;
   onJumpToTop?: () => void;
@@ -90,6 +96,7 @@ function openAgentTerminal(agentTaskId: string) {
 
 export function CommentsList({
   task,
+  onReply,
   onJumpToLatest,
   onJumpToTop,
 }: CommentsListProps) {
@@ -200,6 +207,9 @@ export function CommentsList({
             );
           }
           const c = item.comment;
+          const replyAgent = agents.find(
+            (agent) => agent.id === c.userId && !!agent.botConfig,
+          );
           return (
             <View
               key={item.key}
@@ -222,6 +232,17 @@ export function CommentsList({
                 <Text className="text-muted-foreground text-sm">
                   {timeAgo(new Date(c.createdAt))}
                 </Text>
+                {replyAgent && onReply ? (
+                  <Pressable
+                    onPress={() => onReply(replyAgent.name)}
+                    hitSlop={8}
+                    className="ml-auto active:opacity-70"
+                  >
+                    <Text className="text-muted-foreground text-sm">
+                      {t("task.detail.reply")}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
               {looksLikeMarkdown(c.text) ? (
                 <MarkdownViewer
@@ -257,7 +278,15 @@ export function CommentsList({
   );
 }
 
-export function CommentComposerBar({ task }: { task: Task }) {
+export function CommentComposerBar({
+  task,
+  replyTo,
+  onReplyApplied,
+}: {
+  task: Task;
+  replyTo?: ReplyRequest | null;
+  onReplyApplied: (request: ReplyRequest) => void;
+}) {
   const taskId = task.id;
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
@@ -267,6 +296,7 @@ export function CommentComposerBar({ task }: { task: Task }) {
   const [draft, setDraft] = useState("");
 
   const cursorRef = useRef(0);
+  const inputRef = useRef<TextInput>(null);
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
   const { data: skills = [] } = useWorkspaceSkills();
   const runnableAgents = useMemo(
@@ -344,6 +374,15 @@ export function CommentComposerBar({ task }: { task: Task }) {
         commentAgentDisplayName,
       )
     : null;
+
+  useEffect(() => {
+    if (!replyTo) return;
+    const next = withReplyMention(draft, replyTo.agentName);
+    setDraft(next);
+    cursorRef.current = next.length;
+    inputRef.current?.focus();
+    onReplyApplied(replyTo);
+  }, [draft, onReplyApplied, replyTo]);
 
   function submitComment() {
     const trimmed = draft.trim();
@@ -436,6 +475,7 @@ export function CommentComposerBar({ task }: { task: Task }) {
       )}
       <View className="flex-row items-center gap-2 px-3 py-2">
         <TextInput
+          ref={inputRef}
           value={draft}
           onChangeText={(text) => {
             setDraft(text);

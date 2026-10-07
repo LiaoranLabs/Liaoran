@@ -10,11 +10,13 @@ import {
   Mail,
   Palette,
   RefreshCw,
+  RotateCcw,
   User,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
+import { api } from "@/api/client";
 import {
   DiscordBrandIcon,
   XBrandIcon,
@@ -52,6 +54,7 @@ export default function ProfilePage() {
   const { t } = useI18n();
   const [isResyncing, setIsResyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isResettingOnboarding, setIsResettingOnboarding] = useState(false);
 
   const user = session.user;
 
@@ -98,6 +101,19 @@ export default function ProfilePage() {
       toast.error(t("settings.sync.exportFailed"));
     } finally {
       setIsExporting(false);
+    }
+  }
+
+  async function handleResetOnboarding() {
+    if (!window.confirm(t("settings.onboarding.resetConfirm"))) return;
+    setIsResettingOnboarding(true);
+    try {
+      await api.post("/users/me/onboarding/reset");
+      toast.success(t("settings.onboarding.resetSuccess"));
+    } catch {
+      toast.error(t("settings.onboarding.resetFailed"));
+    } finally {
+      setIsResettingOnboarding(false);
     }
   }
 
@@ -229,6 +245,32 @@ export default function ProfilePage() {
                   : t("settings.sync.resync")}
               </Button>
             </div>
+          </ProfileSettingRow>
+        </CardContent>
+      </Card>
+
+      <Card className="w-full">
+        <CardHeader>
+          <CardTitle>{t("settings.onboarding.title")}</CardTitle>
+          <CardDescription>
+            {t("settings.onboarding.description")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ProfileSettingRow
+            icon={<RotateCcw className="size-4" />}
+            label={t("settings.onboarding.tasks")}
+          >
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleResetOnboarding()}
+              disabled={isResettingOnboarding}
+            >
+              {isResettingOnboarding
+                ? t("settings.onboarding.resetting")
+                : t("settings.onboarding.reset")}
+            </Button>
           </ProfileSettingRow>
         </CardContent>
       </Card>

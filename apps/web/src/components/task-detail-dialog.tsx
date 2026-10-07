@@ -20,6 +20,7 @@ import {
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { agentRunIndicator } from "@liaoran/shared/agent/run-indicator";
+import { withReplyMention } from "@liaoran/shared/util/agent-mentions";
 import { formatRelativeTime } from "@liaoran/shared/util/date-display";
 import { useNextRunCountdown } from "@/components/task/next-run-countdown";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
@@ -735,6 +736,11 @@ function TaskCommentsThread({ task }: { task: Task }) {
       })
     : null;
 
+  function replyTo(agentName: string) {
+    setText((current) => withReplyMention(current, agentName));
+    textareaRef.current?.focus();
+  }
+
   function submit() {
     const trimmed = text.trim();
     if (!trimmed || create.isPending || agentActionPending) return;
@@ -832,6 +838,9 @@ function TaskCommentsThread({ task }: { task: Task }) {
                 ? localizeDefaultAgentName(rawAuthorName, t("brand.agentName"))
                 : rawAuthorName || t("task.detail.unknownAuthor");
             const authorInitials = getCommentAuthorInitials(authorName);
+            const replyAgent = runnableAgents.find(
+              (agent) => agent.id === c.userId,
+            );
 
             return (
               <div
@@ -867,14 +876,25 @@ function TaskCommentsThread({ task }: { task: Task }) {
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => del.mutate({ commentId: c.id })}
-                    className="opacity-0 transition group-hover:opacity-100 hover:text-destructive"
-                    aria-label={t("task.delete")}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {replyAgent ? (
+                      <button
+                        type="button"
+                        onClick={() => replyTo(replyAgent.name)}
+                        className="text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        {t("task.detail.reply")}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => del.mutate({ commentId: c.id })}
+                      className="opacity-0 transition group-hover:opacity-100 hover:text-destructive"
+                      aria-label={t("task.delete")}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
                 {looksLikeMarkdown(c.text) ? (
                   <MarkdownViewer

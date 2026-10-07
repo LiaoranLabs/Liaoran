@@ -1,8 +1,5 @@
 import { deriveStableEntityId } from "./stable-entity-id";
 
-export const TASK_ASSISTANT_MODE_MARKER =
-  "<!-- liaoran:automation-mode=task-assistant -->";
-
 const WORK_LOOP_TASK_SEED = "onboarding-work-loop";
 const workLoopTaskIds = new Map<string, Promise<string>>();
 export function workLoopTaskId(agentId: string): Promise<string> {
@@ -14,23 +11,21 @@ export function workLoopTaskId(agentId: string): Promise<string> {
   return id;
 }
 
-export function isQuietScheduledAutomation(task: {
-  description?: string | null;
-  recurrence?: unknown;
-}): boolean {
-  if (task.recurrence == null) return false;
-  return task.description?.includes(TASK_ASSISTANT_MODE_MARKER) ?? false;
+export async function isWorkLoopTask(task: {
+  id?: unknown;
+  assigneeId?: unknown;
+}): Promise<boolean> {
+  if (typeof task.id !== "string" || typeof task.assigneeId !== "string")
+    return false;
+  return task.id === (await workLoopTaskId(task.assigneeId));
 }
 
 export async function isQuietTaskAssistant(task: {
   id?: string | null;
   assigneeId?: string | null;
-  description?: string | null;
   recurrence?: unknown;
 }): Promise<boolean> {
-  if (isQuietScheduledAutomation(task)) return true;
-  if (task.recurrence == null || !task.id || !task.assigneeId) return false;
-  return task.id === (await workLoopTaskId(task.assigneeId));
+  return task.recurrence != null && isWorkLoopTask(task);
 }
 
 export async function shouldUseQuietTaskAssistantLifecycle(

@@ -16,10 +16,7 @@ import {
   readTaskChangesForAgent,
   commitAgentSyncCursor,
 } from "../src/services/task-changes";
-import {
-  TASK_ASSISTANT_MODE_MARKER,
-  workLoopTaskId,
-} from "../src/lib/task-automation-mode";
+import { workLoopTaskId } from "../src/lib/task-automation-mode";
 import {
   createBillingFixture,
   setQuotaOverride,
@@ -721,9 +718,12 @@ describe("recurring task decision gate", () => {
   });
   it("keeps automation instruction blocks out of the workspace context", async () => {
     const input = await recurringTaskFixture();
+    const assistantAgent = crypto.randomUUID();
     const assistant = await createTask(input.db, {
+      id: await workLoopTaskId(assistantAgent),
       title: "Keep my tasks organized and moving",
-      description: `On every run: do useful work.\n\n${TASK_ASSISTANT_MODE_MARKER}`,
+      description: "On every run: do useful work.",
+      assigneeId: assistantAgent,
     });
     const plain = await createTask(input.db, {
       title: "其他事项",
@@ -846,6 +846,12 @@ describe("recurring task decision gate", () => {
       status: "next",
       dueDate: input.now,
     });
+    for (const status of ["someday", "reference"] as const)
+      await createTask(input.db, {
+        title: `已过期的${status}`,
+        status,
+        dueDate: new Date(input.now.getTime() - 86_400_000),
+      });
     const fetch = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(Response.json(receipt(run)));

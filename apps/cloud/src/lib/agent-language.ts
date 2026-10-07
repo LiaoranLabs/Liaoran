@@ -4,10 +4,6 @@ export const RESPONSE_LANGUAGE_HEADER = LOCALE_HEADER;
 const RESPONSE_LANGUAGE_MARKER =
   /<!--\s*liaoran:response-language=([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\s*-->/i;
 
-export function responseLanguageMarker(locale: string): string {
-  return `<!-- liaoran:response-language=${locale} -->`;
-}
-
 const LOCALE_LANGUAGES: Record<string, string> = {
   en: "English",
   "en-US": "English",

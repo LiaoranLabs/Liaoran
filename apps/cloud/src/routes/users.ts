@@ -2,10 +2,16 @@ import { Hono } from "hono";
 import { createGlobalDb } from "../db";
 import * as globalSchema from "../db/schema/global";
 import { type RouteEnv, withAuthedTenantDb } from "../lib/with-auth";
+import {
+  OnboardingAgentMissingError,
+  resetOnboardingTasks,
+} from "../services/onboarding";
 import * as userService from "../services/user";
 import {
+  getUserLanguagePreference,
   parseUserLanguagePreference,
   setUserLanguagePreference,
+  userLanguagePreferenceFromHeaders,
 } from "../services/user-language-preference";
 
 export const usersRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -30,6 +36,23 @@ usersRouter.put("/me/preferences/language", (c) =>
     }
     await setUserLanguagePreference(db, locale);
     return c.json({ locale });
+  }),
+);
+
+usersRouter.post("/me/onboarding/reset", (c) =>
+  withAuthedTenantDb(c, async (_user, db) => {
+    const locale =
+      (await getUserLanguagePreference(db))?.locale ??
+      userLanguagePreferenceFromHeaders(c.req.raw.headers) ??
+      "en";
+    try {
+      await resetOnboardingTasks(db, locale);
+    } catch (error) {
+      if (error instanceof OnboardingAgentMissingError)
+        return c.json({ error: "default agent missing" }, 409);
+      throw error;
+    }
+    return c.json({ ok: true });
   }),
 );
 

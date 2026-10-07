@@ -1,13 +1,19 @@
+import { translate } from "@liaoran/shared";
 import { env } from "cloudflare:test";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../src/db/schema/tenant";
 import { ensureLoginProvisioned, provisionUser } from "../src/lib/provision";
 
-import { getTenantDb, type TenantDb } from "../src/db";
+import { getTenantDb, runEntityWrite, type TenantDb } from "../src/db";
 import { listAgents } from "../src/services/agent";
-import { seedOnboardingTasks } from "../src/services/onboarding";
-import { createTask } from "../src/services/task";
+import { createComment } from "../src/services/comment";
+import {
+  resetOnboardingTasks,
+  seedOnboardingTasks,
+} from "../src/services/onboarding";
+import { createTask, deleteTask, updateTask } from "../src/services/task";
 
 async function createFreshTenantDb(): Promise<TenantDb> {
   const userId = crypto.randomUUID();
@@ -27,6 +33,85 @@ function parseChecklist(raw: string | null) {
     isCompleted: boolean;
   }>;
 }
+
+describe("onboarding task reset", () => {
+  it("restores edited, completed and deleted onboarding tasks and keeps their history", async () => {
+    const db = await createFreshTenantDb();
+    await seedOnboardingTasks(db, "en");
+    const [liaoran] = await listAgents(db, { persona: "liaoran" });
+    const seeded = await db.select().from(schema.tasks);
+    const duty = seeded.find((task) => task.assigneeId === liaoran!.id)!;
+    const guide = seeded.find((task) => task.id !== duty.id)!;
+    await updateTask(db, duty.id, {
+      description: "Old instructions",
+      status: "someday",
+      recurrence: null,
+    });
+    await updateTask(db, guide.id, { status: "done" });
+    await deleteTask(db, guide.id);
+    await deleteTask(db, guide.id);
+    expect(
+      (await db.select().from(schema.tasks)).find((t) => t.id === guide.id)
+        ?.deletedAt,
+    ).not.toBeNull();
+    await createComment(db, {
+      taskId: duty.id,
+      userId: liaoran!.id,
+      text: "Earlier run note",
+    });
+    await runEntityWrite(db, {
+      entity: "tasks",
+      statement: (tx) =>
+        tx
+          .update(schema.tasks)
+          .set({
+            orderNums: JSON.stringify({ next: 3 }),
+            attachments: JSON.stringify([{ name: "old.md" }]),
+            agentLastRunId: "run-old",
+            agentLastTouchedAt: new Date().toISOString(),
+          })
+          .where(eq(schema.tasks.id, duty.id))
+          .returning({ id: schema.tasks.id }),
+    });
+
+    await resetOnboardingTasks(db, "zh-CN");
+
+    const tasks = await db.select().from(schema.tasks);
+    const restoredDuty = tasks.find((task) => task.id === duty.id)!;
+    const restoredGuide = tasks.find((task) => task.id === guide.id)!;
+    expect(tasks).toHaveLength(2);
+    expect(restoredDuty).toMatchObject({
+      title: translate("zh-CN", "onboarding.task.duty.title"),
+      description: translate("zh-CN", "onboarding.task.duty.description"),
+      status: "next",
+      assigneeId: liaoran!.id,
+      deletedAt: null,
+      orderNums: null,
+      attachments: null,
+      agentLastRunId: null,
+      agentLastTouchedAt: null,
+    });
+    expect(JSON.parse(restoredDuty.recurrence ?? "null")).toMatchObject({
+      rule: "interval",
+      intervalMinutes: 60,
+    });
+    expect(new Date(restoredDuty.dueDate!).getTime()).toBeGreaterThan(
+      Date.now(),
+    );
+    expect(restoredGuide).toMatchObject({
+      status: "inbox",
+      deletedAt: null,
+      completedAt: null,
+      archivedAt: null,
+    });
+    expect(
+      parseChecklist(restoredGuide.checklist).every(
+        (step) => !step.isCompleted,
+      ),
+    ).toBe(true);
+    expect(await db.select().from(schema.comments)).toHaveLength(1);
+  });
+});
 
 describe("onboarding task seeder", () => {
   it("repairs a login whose Liaoran agent was seeded before onboarding tasks", async () => {
@@ -117,12 +202,7 @@ describe("onboarding task seeder", () => {
       });
       expect(duty?.title.trim()).not.toBe("");
       expect(duty?.description).toContain("task_changes");
-      expect(duty?.description).toContain(
-        `<!-- liaoran:response-language=${locale} -->`,
-      );
-      expect(duty?.description).toContain(
-        "<!-- liaoran:automation-mode=task-assistant -->",
-      );
+      expect(duty?.description).not.toContain("<!-- liaoran:");
       expect(JSON.parse(duty?.recurrence ?? "null")).toEqual({
         rule: "interval",
         intervalMinutes: 60,

@@ -39,3 +39,8 @@ export function findMentionedAgent<T extends MentionableAgent>(
   }
   return best?.agent ?? null;
 }
+
+export function withReplyMention(text: string, agentName: string): string {
+  const mention = `@${agentName} `;
+  return text.startsWith(mention) ? text : `${mention}${text}`;
+}

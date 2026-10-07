@@ -14,25 +14,16 @@ import {
   shouldSkipRecurringTask,
 } from "../lib/decision";
 import { log } from "../lib/log";
-import { TASK_ASSISTANT_MODE_MARKER } from "../lib/task-automation-mode";
-
-function hasAutomationInstructions(value: unknown): boolean {
-  return (
-    typeof value === "string" && value.includes(TASK_ASSISTANT_MODE_MARKER)
-  );
-}
-
-function redactAutomationInstructions<T>(row: T): T {
-  const document = (row as { document?: unknown }).document;
-  if (!document || typeof document !== "object") return row;
-  const { description } = document as { description?: unknown };
-  return hasAutomationInstructions(description)
-    ? { ...row, document: { ...document, description: null } }
-    : row;
-}
+import { isWorkLoopTask } from "../lib/task-automation-mode";
 import { peekAgentChanges } from "../sync/agent-cursor";
 import { runAiDecision } from "./ai-decision";
 import { readRecurringTaskContext } from "./recurring-task-context";
+
+async function withoutAssistantInstructions<T extends Record<string, unknown>>(
+  task: T,
+): Promise<T> {
+  return (await isWorkLoopTask(task)) ? { ...task, description: null } : task;
+}
 
 /** Returns true only after an unchanged recurring task has safely advanced. */
 export async function skipRecurringTask(input: {
@@ -113,10 +104,8 @@ export async function skipRecurringTask(input: {
       `SELECT id, title, description, status, priority, project_id AS "projectId", due_date AS "dueDate", start_date AS "startDate", assignee_id AS "assigneeId", blocker_reason AS "blockerReason", checklist, updated_at AS "updatedAt" FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 ORDER BY id`,
       taskId,
     );
-    const tasks = workspaceTasks.map((row) =>
-      hasAutomationInstructions(row.description)
-        ? { ...row, description: null }
-        : row,
+    const tasks = await Promise.all(
+      workspaceTasks.map(withoutAssistantInstructions),
     );
     const comments = await store.exec(
       `SELECT id, task_id AS "taskId", user_id AS "userId", text, updated_at AS "updatedAt" FROM comments WHERE updated_at >= $1 AND task_id <> $2 ORDER BY id`,
@@ -136,12 +125,19 @@ export async function skipRecurringTask(input: {
       : null;
     const changes = peeked && {
       ...peeked,
-      tasks: peeked.tasks.map((row) => redactAutomationInstructions(row)),
+      tasks: await Promise.all(
+        peeked.tasks.map(async (row) => ({
+          ...row,
+          document: await withoutAssistantInstructions(row.document),
+        })),
+      ),
     };
     const dueBeforeNextOccurrence =
       tasks
         .filter((candidate) => {
           if (!candidate.dueDate) return false;
+          if (candidate.status === "someday" || candidate.status === "reference")
+            return false;
           const dueAt = Date.parse(candidate.dueDate);
           if (!Number.isFinite(dueAt)) {
             limitations.push("invalid_task_due_date");

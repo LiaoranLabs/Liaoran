@@ -93,7 +93,7 @@ test("eval compares a candidate and production policy; report works offline", ()
   assert.deepEqual(Object.keys(requests[0].body.questions), ["patrol", "candidate"]);
   const summary = await json(join(output, "summary.json"));
   assert.deepEqual(summary.find((row) => row.question === "patrol" && row.policy === "production thresholds"), {
-    question: "patrol", policy: "production thresholds", total: 1, correct: 0, unnecessaryRuns: 1, missedRuns: 0, failures: 0,
+    question: "patrol", policy: "production thresholds", total: 1, correct: 1, unnecessaryRuns: 0, missedRuns: 0, failures: 0,
   });
   assert.equal(summary.find((row) => row.question === "candidate" && row.policy === "skip >= 0.95").correct, 1);
   const report = join(directory, "report.json");

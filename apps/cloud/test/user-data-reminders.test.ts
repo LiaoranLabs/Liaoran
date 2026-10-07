@@ -6,10 +6,6 @@ import { queryTenant } from "./postgres-helpers";
 import { fetchSync } from "./sync-test-helpers";
 
 import {
-  isQuietScheduledAutomation,
-  TASK_ASSISTANT_MODE_MARKER,
-} from "../src/lib/task-automation-mode";
-import {
   SCHEDULED_AUTOMATION_ACTIVE_WINDOW_MS,
   USER_ACTIVITY_PREFERENCE_KEY,
 } from "../src/lib/user-activity";
@@ -142,36 +138,6 @@ function nextMessage(ws: WebSocket): Promise<unknown> {
 }
 
 describe("UserData task reminders", () => {
-  it("loads the description used to recognize quiet scheduled automation", async () => {
-    const { db, stub, userId } = await createUser();
-    const task = await taskService.createTask(db, {
-      title: "Quiet coordinator",
-      description: `Instructions\n${TASK_ASSISTANT_MODE_MARKER}`,
-      dueDate: new Date("2035-06-02T09:00:00.000Z"),
-      recurrence: {
-        rule: "interval",
-        intervalMinutes: 60,
-        strategy: "fluid",
-      },
-    });
-
-    const tasks = await runInDurableObject(stub, async (instance) => {
-      const { scheduler } = instance as unknown as {
-        scheduler: {
-          readReminderTasks(
-            ids: readonly string[],
-          ): Promise<Map<string, ReminderTask>>;
-        };
-      };
-      return scheduler.readReminderTasks([task.id]);
-    });
-
-    expect(tasks.get(task.id)?.description).toContain(
-      TASK_ASSISTANT_MODE_MARKER,
-    );
-    expect(isQuietScheduledAutomation(tasks.get(task.id)!)).toBe(true);
-  });
-
   it("stores client activity monotonically in PostgreSQL", async () => {
     const { stub, userId } = await createUser();
     await stub.touchUserActivity(userId, "2035-06-02T09:01:00.000Z");

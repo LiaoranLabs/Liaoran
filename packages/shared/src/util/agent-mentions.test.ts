@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { findMentionedAgent } from "./agent-mentions.ts";
+import { findMentionedAgent, withReplyMention } from "./agent-mentions.ts";
 
 const agents = [
   { id: "id-ann", name: "Ann" },
@@ -44,5 +44,17 @@ describe("findMentionedAgent", () => {
     assert.equal(findMentionedAgent("no mentions here", agents), null);
     assert.equal(findMentionedAgent("email ann@example.com", agents), null);
     assert.equal(findMentionedAgent("@annual report", agents), null);
+  });
+});
+
+describe("withReplyMention", () => {
+  it("prefixes a mention the dispatcher resolves to the replied agent", () => {
+    const text = withReplyMention("看一下", "小秘书");
+    assert.equal(text, "@小秘书 看一下");
+    assert.equal(findMentionedAgent(text, agents)?.id, "id-secretary");
+  });
+
+  it("does not repeat the mention on a second reply", () => {
+    assert.equal(withReplyMention("@Ann hi", "Ann"), "@Ann hi");
   });
 });

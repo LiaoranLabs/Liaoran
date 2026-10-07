@@ -14,9 +14,7 @@ import {
 } from "../src/agent/scheduled-automation";
 import {
   isQuietTaskAssistant,
-  isQuietScheduledAutomation,
   shouldUseQuietTaskAssistantLifecycle,
-  TASK_ASSISTANT_MODE_MARKER,
   workLoopTaskId,
 } from "../src/lib/task-automation-mode";
 import { deriveStableEntityId } from "../src/lib/stable-entity-id";
@@ -26,25 +24,22 @@ import { cloudflareBinding } from "./ai-fixtures";
 afterEach(() => vi.restoreAllMocks());
 
 describe("scheduled automation lifecycle contract", () => {
-  it("opts only explicitly marked recurring assistants into quiet mode", () => {
-    expect(
-      isQuietScheduledAutomation({
-        description: `Instructions\n${TASK_ASSISTANT_MODE_MARKER}`,
+  it("recognizes the assistant by its stable task, not by description text", async () => {
+    const agentId = crypto.randomUUID();
+    await expect(
+      isQuietTaskAssistant({
+        id: crypto.randomUUID(),
+        assigneeId: agentId,
         recurrence: { rule: "daily" },
       }),
-    ).toBe(true);
-    expect(
-      isQuietScheduledAutomation({
-        description: `Instructions\n${TASK_ASSISTANT_MODE_MARKER}`,
+    ).resolves.toBe(false);
+    await expect(
+      isQuietTaskAssistant({
+        id: await workLoopTaskId(agentId),
+        assigneeId: agentId,
         recurrence: null,
       }),
-    ).toBe(false);
-    expect(
-      isQuietScheduledAutomation({
-        description: "Ordinary weekly report",
-        recurrence: { rule: "weekly" },
-      }),
-    ).toBe(false);
+    ).resolves.toBe(false);
   });
 
   it("keeps the built-in coordinator quiet after its editable marker is removed", async () => {
@@ -55,7 +50,6 @@ describe("scheduled automation lifecycle contract", () => {
       isQuietTaskAssistant({
         id: taskId,
         assigneeId: agentId,
-        description: "User-edited instructions without an internal marker",
         recurrence: { rule: "daily" },
       }),
     ).resolves.toBe(true);
@@ -63,7 +57,6 @@ describe("scheduled automation lifecycle contract", () => {
       isQuietTaskAssistant({
         id: crypto.randomUUID(),
         assigneeId: agentId,
-        description: "Ordinary recurring task",
         recurrence: { rule: "daily" },
       }),
     ).resolves.toBe(false);

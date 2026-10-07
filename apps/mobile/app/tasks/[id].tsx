@@ -35,6 +35,7 @@ import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useAgents } from "../../src/lib/use-agents";
 import {
   CommentComposerBar,
+  type ReplyRequest,
   CommentsList,
 } from "../../src/components/comments-list";
 import { useComments } from "../../src/lib/use-comments";
@@ -182,6 +183,10 @@ export default function TaskDetail() {
   const [titleFocused, setTitleFocused] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [replyTo, setReplyTo] = useState<ReplyRequest | null>(null);
+  const handleReplyApplied = useCallback((request: ReplyRequest) => {
+    setReplyTo((current) => (current === request ? null : current));
+  }, []);
   const [descriptionHeight, setDescriptionHeight] = useState(
     DESCRIPTION_INPUT_MIN_HEIGHT,
   );
@@ -639,6 +644,7 @@ export default function TaskDetail() {
         {activityOpen && (
           <CommentsList
             task={task}
+            onReply={(agentName) => setReplyTo({ agentName })}
             onJumpToLatest={() =>
               scrollRef.current?.scrollToEnd({ animated: true })
             }
@@ -653,7 +659,11 @@ export default function TaskDetail() {
 
       {!descriptionOpen && !titleFocused && (
         <KeyboardStickyView>
-          <CommentComposerBar task={task} />
+          <CommentComposerBar
+            task={task}
+            replyTo={replyTo}
+            onReplyApplied={handleReplyApplied}
+          />
         </KeyboardStickyView>
       )}
 

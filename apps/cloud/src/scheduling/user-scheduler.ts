@@ -69,7 +69,6 @@ const ALARM_RETRY_FLOOR_MS = 60000;
 const SLOW_ALARM_WARN_MS = 5000;
 const SLOW_LIST_WARN_MS = 2000;
 export type ReminderTask = Pick<Task, "id" | "title" | "status" | "dueDate"> & {
-  description?: string | null;
   recurrence?: unknown;
   assigneeId?: string | null;
   time?: string | null;
@@ -115,13 +114,12 @@ type ResolveRunnableAgent = (
   assigneeId: string,
 ) => Promise<Awaited<ReturnType<typeof getAgentUser>> | null>;
 const REMINDER_TASK_COLUMNS =
-  "id, title, status, description, due_date, assignee_id, recurrence, time, timezone";
+  "id, title, status, due_date, assignee_id, recurrence, time, timezone";
 function rowToReminderTask(raw: unknown[]): ReminderTask {
   const [
     id,
     title,
     status,
-    description,
     dueDate,
     assigneeId,
     recurrence,
@@ -136,13 +134,11 @@ function rowToReminderTask(raw: unknown[]): ReminderTask {
     string | null,
     string | null,
     string | null,
-    string | null,
   ];
   return {
     id,
     title,
     status,
-    description,
     dueDate: dueDate == null ? null : new Date(dueDate),
     assigneeId,
     recurrence,

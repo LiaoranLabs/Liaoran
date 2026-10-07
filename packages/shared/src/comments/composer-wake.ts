@@ -1,4 +1,3 @@
-import { LIAORAN_PERSONA } from "../agent/display-name.ts";
 import { agentRunAwaitsComment, findActiveAgentRun } from "../task-review.ts";
 
 export interface ComposerWakeAgent {
@@ -61,10 +60,7 @@ export function resolveCommentComposerWake<
     : undefined;
   const commentAgent = parkedRun
     ? options.agents.find((agent) => agent.id === activeRun.agentId)
-    : (assigned ??
-      options.agents.find(
-        (agent) => agent.botConfig?.persona === LIAORAN_PERSONA,
-      ));
+    : assigned;
 
   const bound = !!(
     commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
