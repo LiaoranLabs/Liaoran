@@ -172,7 +172,7 @@ export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const taskId = typeof id === "string" ? id : undefined;
 
-  const { data: task, isLoading } = useTask(taskId);
+  const { data: task, isLoading, isDeleted } = useTask(taskId);
   const [agentActionOpen, setAgentActionOpen] = useState(false);
   const [dueSheetOpen, setDueSheetOpen] = useState(false);
   const { data: ownerAgents = [] } = useAgents();
@@ -316,16 +316,22 @@ export default function TaskDetail() {
     return (
       <View className="flex-1 bg-background items-center justify-center px-6">
         <Text className="text-foreground text-base font-semibold">
-          Task not found
+          {t(isDeleted ? "task.detail.deleted.title" : "task.detail.missing.title")}
         </Text>
         <Text className="text-muted-foreground text-sm mt-2 text-center">
-          It may have been deleted on another device.
+          {t(
+            isDeleted
+              ? "task.detail.deleted.description"
+              : "task.detail.missing.description",
+          )}
         </Text>
         <Pressable
           onPress={closeTaskDetail}
           className="mt-6 border border-border rounded-md px-4 py-2"
         >
-          <Text className="text-muted-foreground text-sm">Close</Text>
+          <Text className="text-muted-foreground text-sm">
+            {t("task.detail.close")}
+          </Text>
         </Pressable>
       </View>
     );

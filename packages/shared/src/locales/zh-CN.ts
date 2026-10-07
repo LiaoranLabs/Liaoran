@@ -749,6 +749,12 @@ export const zhCN: TranslationDictionary = {
   "task.energy.medium": "中",
   "task.energy.high": "高",
 
+  "task.detail.deleted.title": "任务已删除",
+  "task.detail.deleted.description": "这条任务已被删除，无法再打开。",
+  "task.detail.missing.title": "找不到任务",
+  "task.detail.missing.description":
+    "任务可能已被删除，或尚未同步到当前设备。",
+  "task.detail.close": "关闭",
   "task.detail.status": "状态",
   "task.detail.state.inbox": "收件箱",
   "task.detail.state.next": "下一步",

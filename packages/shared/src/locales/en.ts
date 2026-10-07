@@ -775,6 +775,13 @@ export const en: TranslationDictionary = {
   "task.energy.medium": "Medium",
   "task.energy.high": "High",
 
+  "task.detail.deleted.title": "Task deleted",
+  "task.detail.deleted.description":
+    "This task has been deleted and can no longer be opened.",
+  "task.detail.missing.title": "Task not found",
+  "task.detail.missing.description":
+    "This task may have been deleted or hasn't synced to this device yet.",
+  "task.detail.close": "Close",
   "task.detail.status": "Status",
   "task.detail.state.inbox": "Inbox",
   "task.detail.state.next": "Next",

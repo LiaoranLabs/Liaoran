@@ -25,13 +25,20 @@ export function useTasks(filter?: {
 }
 
 export function useTask(taskId: string | null | undefined) {
-  const data = useLocalDbSelector(
-    (db) =>
-      taskId ? db.listTasks().find((task) => task.id === taskId) : undefined,
+  const result = useLocalDbSelector(
+    (db) => {
+      const row = taskId ? db.getEntityRow("tasks", [taskId]) : null;
+      return {
+        data: taskId
+          ? db.listTasks().find((task) => task.id === taskId)
+          : undefined,
+        isDeleted: row?.deletedAt != null,
+      };
+    },
     [taskId],
   );
   return {
-    data: taskId ? data : undefined,
+    ...result,
     isLoading: false,
     isError: false,
   };

@@ -216,7 +216,7 @@ function TaskDetailBody({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { data: task, isLoading } = useTask(taskId);
+  const { data: task, isLoading, isDeleted } = useTask(taskId);
   const update = useUpdateTask();
   const uploadAttachments = useUploadTaskAttachments();
   const ackTaskId = task && isAwaitingReviewTask(task) ? task.id : null;
@@ -224,10 +224,38 @@ function TaskDetailBody({
 
   const [openDueSignal, setOpenDueSignal] = useState(0);
 
-  if (isLoading || !task) {
+  if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        <DialogTitle className="sr-only">{t("common.loading")}</DialogTitle>
+        <Loader2
+          className="h-5 w-5 animate-spin text-muted-foreground"
+          aria-label={t("common.loading")}
+        />
+      </div>
+    );
+  }
+
+  if (!task) {
+    return (
+      <div
+        className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center"
+        role="status"
+      >
+        <XCircle className="mb-2 h-8 w-8 text-muted-foreground" aria-hidden="true" />
+        <DialogTitle>
+          {t(isDeleted ? "task.detail.deleted.title" : "task.detail.missing.title")}
+        </DialogTitle>
+        <p className="text-sm text-muted-foreground">
+          {t(
+            isDeleted
+              ? "task.detail.deleted.description"
+              : "task.detail.missing.description",
+          )}
+        </p>
+        <Button variant="outline" className="mt-4" onClick={onClose}>
+          {t("task.detail.close")}
+        </Button>
       </div>
     );
   }

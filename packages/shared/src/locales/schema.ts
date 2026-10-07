@@ -783,6 +783,11 @@ export const messageKeys = [
   "task.energy.medium",
   "task.energy.high",
 
+  "task.detail.deleted.title",
+  "task.detail.deleted.description",
+  "task.detail.missing.title",
+  "task.detail.missing.description",
+  "task.detail.close",
   "task.detail.status",
   "task.detail.state.inbox",
   "task.detail.state.next",
