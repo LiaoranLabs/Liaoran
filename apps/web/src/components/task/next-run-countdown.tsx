@@ -1,38 +1,24 @@
-import { buildTaskReminderRequests, type Task } from "@liaoran/shared";
-
-import {
-  formatRelativeTime,
-  getRelativeTimeRefreshDelay,
-} from "@liaoran/shared/util/date-display";
-import { useEffect, useState } from "react";
+import type { Task } from "@liaoran/shared";
+import { useNextRunCountdown as useSharedCountdown } from "@liaoran/shared/hooks/use-next-run-countdown";
+import { useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 import { dueDateTone } from "@/lib/task-due";
 
 export function useNextRunCountdown(task: Task, enabled: boolean) {
-  const { t, locale } = useI18n();
-  const [tick, setTick] = useState(0);
-  const nextRun = enabled
-    ? buildTaskReminderRequests({
-        task,
-        now: new Date(),
-        isAutomation: true,
-      })[0]
-    : undefined;
-  const dueDate = nextRun?.triggerAt ?? null;
-  const dueTime = dueDate?.getTime() ?? null;
+  const { locale } = useI18n();
+  const { countdown, refresh } = useSharedCountdown(task, enabled, locale);
 
   useEffect(() => {
-    if (dueTime == null) return;
-    const id = setTimeout(
-      () => setTick((value) => value + 1),
-      getRelativeTimeRefreshDelay(dueTime),
-    );
-    return () => clearTimeout(id);
-  }, [dueTime, tick]);
+    if (!enabled) return;
+    const onVisibilityChange = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [enabled, refresh]);
 
-  if (!dueDate) return null;
-  return {
-    text: `${t("task.detail.nextRunAt")} · ${formatRelativeTime(dueDate, locale)}`,
-    tone: dueDateTone(dueDate),
-  };
+  return countdown
+    ? { text: countdown.text, tone: dueDateTone(countdown.dueDate) }
+    : null;
 }

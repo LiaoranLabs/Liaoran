@@ -842,6 +842,7 @@ export const zhCN: TranslationDictionary = {
   "task.owner.takeBack": "取消指派",
   "task.owner.takeBackConfirm": "停止当前运行并取消指派？",
   "task.detail.nextRunAt": "下次处理",
+  "task.detail.waitingRun": "等待执行",
   "task.owner.unscheduled": "了然仍负责，但尚未安排下次处理。",
   "task.detail.commentWakesAgent": "发送后会唤起 {name} 来处理这个任务。",
   "task.detail.unknownAuthor": "未知用户",

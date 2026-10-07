@@ -872,6 +872,7 @@ export const messageKeys = [
   "task.owner.takeBack",
   "task.owner.takeBackConfirm",
   "task.detail.nextRunAt",
+  "task.detail.waitingRun",
   "task.owner.unscheduled",
   "task.detail.commentWakesAgent",
   "task.detail.unknownAuthor",

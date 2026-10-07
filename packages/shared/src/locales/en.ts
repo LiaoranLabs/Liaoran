@@ -871,6 +871,7 @@ export const en: TranslationDictionary = {
   "task.owner.takeBack": "Unassign",
   "task.owner.takeBackConfirm": "Stop the current run and unassign?",
   "task.detail.nextRunAt": "Next run",
+  "task.detail.waitingRun": "Waiting to run",
   "task.owner.unscheduled": "Liaoran owns this, but no next run is scheduled.",
   "task.detail.commentWakesAgent": "Posting will wake {name} on this task.",
   "task.detail.unknownAuthor": "Unknown user",

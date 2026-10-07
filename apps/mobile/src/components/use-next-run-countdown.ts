@@ -1,14 +1,6 @@
-import {
-  buildTaskReminderRequests,
-  getDueDateTier,
-  type Task,
-} from "@liaoran/shared";
-
-import {
-  formatRelativeTime,
-  getRelativeTimeRefreshDelay,
-} from "@liaoran/shared/util/date-display";
-import { useEffect, useState } from "react";
+import { getDueDateTier, type Task } from "@liaoran/shared";
+import { useNextRunCountdown as useSharedCountdown } from "@liaoran/shared/hooks/use-next-run-countdown";
+import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useI18n } from "../lib/i18n";
 
@@ -27,38 +19,18 @@ function dueDateTone(due: Date): string {
 }
 
 export function useNextRunCountdown(task: Task, enabled: boolean) {
-  const { t, locale } = useI18n();
-  const [tick, setTick] = useState(0);
-  const nextRun = enabled
-    ? buildTaskReminderRequests({
-        task,
-        now: new Date(),
-        isAutomation: true,
-      })[0]
-    : undefined;
-  const dueDate = nextRun?.triggerAt ?? null;
-  const dueTime = dueDate?.getTime() ?? null;
-
-  useEffect(() => {
-    if (dueTime == null) return;
-    const id = setTimeout(
-      () => setTick((value) => value + 1),
-      getRelativeTimeRefreshDelay(dueTime),
-    );
-    return () => clearTimeout(id);
-  }, [dueTime, tick]);
+  const { locale } = useI18n();
+  const { countdown, refresh } = useSharedCountdown(task, enabled, locale);
 
   useEffect(() => {
     if (!enabled) return;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setTick((value) => value + 1);
+      if (state === "active") refresh();
     });
     return () => subscription.remove();
-  }, [enabled]);
+  }, [enabled, refresh]);
 
-  if (!dueDate) return null;
-  return {
-    text: `${t("task.detail.nextRunAt")} · ${formatRelativeTime(dueDate, locale)}`,
-    tone: dueDateTone(dueDate),
-  };
+  return countdown
+    ? { text: countdown.text, tone: dueDateTone(countdown.dueDate) }
+    : null;
 }
