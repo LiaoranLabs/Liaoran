@@ -8,7 +8,7 @@ import {
   requireDispatchBinding,
   serverConfiguredModel,
 } from "../src/lib/ai-providers";
-import { cloudflareBinding } from "./ai-fixtures";
+import { clefModel, cloudflareBinding } from "./ai-fixtures";
 
 const providerEnv = (normal: Record<string, unknown>) => ({
   AI_PROVIDER: JSON.stringify({ normal }),
@@ -25,7 +25,7 @@ describe("server-enforced HTTP providers", () => {
     const env = {
       AI_PROVIDER: JSON.stringify({
         normal: openrouter,
-        decision: { ...cloudflareBinding, model: "typesafe/jev" },
+        decision: { ...cloudflareBinding, model: clefModel },
         energy: {
           ...cloudflareBinding,
           model: "openai/gpt-4.1",
@@ -39,7 +39,7 @@ describe("server-enforced HTTP providers", () => {
     );
     expect(readAiProviderDefault(env, "decision")).toEqual({
       provider: "cloudflare",
-      model: "typesafe/jev",
+      model: clefModel,
     });
   });
   it.each([

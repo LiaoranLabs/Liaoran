@@ -74,15 +74,25 @@ APPLE_PRIVATE_KEY=
 
 # --- AI provider (required for agent runs) ---
 # Only cloudflare and openrouter are supported. Each mode requires model/apiKey;
-# normal is required, decision (Jev) and energy are optional.
+# normal is required, decision and energy are optional.
 # Cloudflare baseUrl ends in /accounts/YOUR_ACCOUNT_ID/ai; token needs Workers AI Read.
 # Cloudflare uses HTTP, the default AI Gateway and Unified Billing credits.
-# AI_PROVIDER={"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"},"decision":{"provider":"cloudflare","model":"typesafe/jev","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
+# decision must be a Cloudflare-hosted Clef decision model. Prefer
+# @cf/cloudflare/clef-flash: on our labeled cases it is more accurate than
+# @cf/cloudflare/clef as well as cheaper and faster. No other provider or model
+# is accepted for decision; the retired typesafe/jev is rejected.
+# AI_PROVIDER={"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"},"decision":{"provider":"cloudflare","model":"@cf/cloudflare/clef-flash","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
 # OpenRouter defaults to https://openrouter.ai/api/v1; a custom baseUrl ends in /v1.
-# AI_PROVIDER={"normal":{"provider":"openrouter","model":"openai/gpt-4.1","apiKey":"your-openrouter-key"},"decision":{"provider":"openrouter","model":"typesafe/jev-1.13","apiKey":"your-openrouter-key"}}
+# OpenRouter serves normal/energy only.
+# AI_PROVIDER={"normal":{"provider":"openrouter","model":"openai/gpt-4.1","apiKey":"your-openrouter-key"},"decision":{"provider":"cloudflare","model":"@cf/cloudflare/clef-flash","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
 # Cloudflare prices sync automatically; OpenRouter bills reported usage.cost.
 # pricingProvider/pricingModel fields are unsupported.
 # The retired AI_PRICING_OVERRIDES_JSON variable is ignored.
+
+# --- Decision request capture (optional, default off) ---
+# Set to 1 to save full requests/responses/errors in ai_decisions.debug for replay.
+# Set to 0 or leave unset to disable capture for new decisions; existing records remain.
+# AI_DECISION_DEBUG=1
 
 # --- SQL diagnostics (optional, default off) ---
 # Set to 1 only while investigating query fanout/frequency. Each statement

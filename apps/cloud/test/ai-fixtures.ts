@@ -8,13 +8,26 @@ export const cloudflareBinding = {
   baseUrl: "https://api.cloudflare.com/client/v4/accounts/test-account/ai",
   apiKey: "private-cf-token",
 };
-export const jevCatalog = {
-  model_id: "typesafe/jev",
-  provider_id: "typesafe",
+export const partnerCatalog = {
+  model_id: "openai/gpt-4.1",
+  provider_id: "openai",
   pricing: {
     "Input tokens (per 1M)": 0.042,
     "Output tokens (per 1M)": 0,
     "Cached input tokens (per 1M)": 0,
+  },
+};
+export const clefModel = "@cf/cloudflare/clef";
+export const clefInputPrice = 0.24;
+export const clefSearch = {
+  success: true,
+  result: {
+    data: [
+      {
+        id: `workers-ai/${clefModel}`,
+        pricing: { prompt: String(clefInputPrice / 1_000_000), completion: "0" },
+      },
+    ],
   },
 };
 /** Test database price records, using the same versioned repository as sync. */

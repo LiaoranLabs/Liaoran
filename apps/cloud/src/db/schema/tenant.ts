@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AiUsageCost } from "../../lib/ai-provider/pricing/calculate";
+import type { DecisionDebugRecord } from "../../lib/decision";
 import {
   bigint,
   check,
@@ -568,6 +569,7 @@ export const aiDecisions = pgTable(
       .notNull()
       .default("pending"),
     answer: jsonb("answer").$type<unknown>(),
+    debug: jsonb("debug").$type<DecisionDebugRecord>(),
     costUsd: real("cost_usd"),
     creditsCharged: real("credits_charged"),
     reason: text("reason"),

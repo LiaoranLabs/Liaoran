@@ -12,6 +12,11 @@ export interface ModelPriceSource {
   readonly fetch: (binding: AiBinding) => Promise<ModelPricing>;
 }
 
+export interface DecisionModelSource {
+  supports(model: string): boolean;
+  evaluate(binding: AiBinding, input: DecisionInput): Promise<unknown>;
+}
+
 export interface UsageCostSource extends ResolvedModelPrice {
   reportedCost?: { totalUsd: unknown };
   usageError?: string | null;
@@ -33,9 +38,9 @@ export interface AiProviderAdapter {
     binding: AiBinding,
     configuredChatBindings: readonly AiBinding[],
   ): Promise<ProviderModel[]>;
-  evaluateDecision(binding: AiBinding, input: DecisionInput): Promise<unknown>;
 
   readonly includesCacheWritesInNoCacheTokens: boolean;
+  readonly decisionModel?: DecisionModelSource;
   // Providers that report actual costs do not need synchronized model prices.
   readonly modelPrices?: ModelPriceSource;
   resolveCostSource(context: UsageCostContext): Promise<UsageCostSource>;

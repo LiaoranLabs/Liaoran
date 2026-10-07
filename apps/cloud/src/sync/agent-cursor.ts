@@ -302,17 +302,13 @@ export async function commitAgentTaskCursor(
   return true;
 }
 
-/** Read-only preflight. It must never write the full Agent's pending/committed cursor. */
+/** Read-only preflight using the caller's tenant snapshot; never advances the Agent cursor. */
 export async function peekAgentChanges(
   sql: PostgresSql,
   agentId: string,
   recurringTaskId: string,
+  state: { generation: string; head: number },
 ) {
-  const state = await first<{ generation: string; head: number }>(
-    sql,
-    "SELECT generation, head_position AS head FROM sync_tenant_state",
-  );
-  if (!state) return null;
   const cursor = await usableCursor(
     sql,
     agentId,

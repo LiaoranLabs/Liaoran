@@ -9,13 +9,30 @@ import { runEntityWrite, runTenantTransaction, type TenantDb } from "../db";
 import * as schema from "../db/schema/tenant";
 import { readAiConfiguration } from "../lib/ai-config";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
-import { JevAnswerSchema, shouldSkipRecurringTask } from "../lib/jev";
+import {
+  DecisionAnswerSchema,
+  shouldSkipRecurringTask,
+} from "../lib/decision";
 import { log } from "../lib/log";
+import { TASK_ASSISTANT_MODE_MARKER } from "../lib/task-automation-mode";
+
+function hasAutomationInstructions(value: unknown): boolean {
+  return (
+    typeof value === "string" && value.includes(TASK_ASSISTANT_MODE_MARKER)
+  );
+}
+
+function redactAutomationInstructions<T>(row: T): T {
+  const document = (row as { document?: unknown }).document;
+  if (!document || typeof document !== "object") return row;
+  const { description } = document as { description?: unknown };
+  return hasAutomationInstructions(description)
+    ? { ...row, document: { ...document, description: null } }
+    : row;
+}
 import { peekAgentChanges } from "../sync/agent-cursor";
 import { runAiDecision } from "./ai-decision";
-
-const MAX_CONTEXT_ROWS = 200;
-const MAX_CONTEXT_BYTES = 16 * 1024;
+import { readRecurringTaskContext } from "./recurring-task-context";
 
 /** Returns true only after an unchanged recurring task has safely advanced. */
 export async function skipRecurringTask(input: {
@@ -63,7 +80,7 @@ export async function skipRecurringTask(input: {
       completedAt: string;
       summary: string | null;
     }>(
-      `SELECT completed_at AS "completedAt", summary FROM agent_tasks WHERE task_id = $1 AND status = 'completed' AND completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1`,
+      `SELECT completed_at AS "completedAt", summary FROM agent_tasks WHERE task_id = $1 AND status = 'completed' AND completed_at IS NOT NULL AND deleted_at IS NULL ORDER BY completed_at DESC, id DESC LIMIT 1`,
       taskId,
     );
     let nextDue: Date | null;
@@ -79,57 +96,51 @@ export async function skipRecurringTask(input: {
     } catch {
       return bypass("invalid_recurrence");
     }
-    const nextOccurrenceAt = nextDue
+    const nextSchedule = nextDue
+      ? recurringSchedulePatch({ ...task, recurrence }, nextDue)
+      : null;
+    const nextOccurrenceAt = nextSchedule
       ? getTaskReminderTriggerAt(
-          nextDue,
-          recurringSchedulePatch({ ...task, recurrence }, nextDue),
+          nextSchedule.dueDate,
+          nextSchedule,
         ).toISOString()
       : null;
     const commentsSince = completed?.completedAt ?? task.createdAt;
-    // Check size before fetching potentially large task/comment text into Worker memory.
-    const [bounds] = await store.exec<{ count: number; bytes: number }>(
-      `SELECT count(*)::int AS count, coalesce(sum(octet_length(to_jsonb(t)::text)), 0)::int AS bytes FROM (SELECT * FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 LIMIT 201) t`,
+    const limitations: string[] = [];
+    const workspaceTasks = await store.exec<
+      { id: string; dueDate: string | null } & Record<string, unknown>
+    >(
+      `SELECT id, title, description, status, priority, project_id AS "projectId", due_date AS "dueDate", start_date AS "startDate", assignee_id AS "assigneeId", blocker_reason AS "blockerReason", checklist, updated_at AS "updatedAt" FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 ORDER BY id`,
       taskId,
     );
-    const [commentBounds] = await store.exec<{
-      count: number;
-      bytes: number;
-    }>(
-      `SELECT count(*)::int AS count, coalesce(sum(octet_length(text)), 0)::int AS bytes FROM (SELECT text FROM comments WHERE updated_at >= $1 LIMIT 201) c`,
-      commentsSince,
+    const tasks = workspaceTasks.map((row) =>
+      hasAutomationInstructions(row.description)
+        ? { ...row, description: null }
+        : row,
     );
-    const limitations: string[] = [];
-    const tasksFit =
-      bounds.count <= MAX_CONTEXT_ROWS && bounds.bytes <= MAX_CONTEXT_BYTES;
-    const commentsFit =
-      commentBounds.count <= MAX_CONTEXT_ROWS &&
-      commentBounds.bytes <= MAX_CONTEXT_BYTES;
-    if (!tasksFit) limitations.push("tasks_omitted");
-    if (!commentsFit) limitations.push("comments_omitted");
-    const tasks = tasksFit
-      ? await store.exec<
-          { id: string; dueDate: string | null } & Record<string, unknown>
-        >(
-          `SELECT id, title, description, status, priority, project_id AS "projectId", due_date AS "dueDate", start_date AS "startDate", assignee_id AS "assigneeId", blocker_reason AS "blockerReason", checklist, updated_at AS "updatedAt" FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 ORDER BY id`,
-          taskId,
-        )
-      : null;
-    const comments = commentsFit
-      ? await store.exec(
-          `SELECT id, task_id AS "taskId", user_id AS "userId", text, updated_at AS "updatedAt" FROM comments WHERE updated_at >= $1 ORDER BY id`,
-          commentsSince,
-        )
-      : null;
+    const comments = await store.exec(
+      `SELECT id, task_id AS "taskId", user_id AS "userId", text, updated_at AS "updatedAt" FROM comments WHERE updated_at >= $1 AND task_id <> $2 ORDER BY id`,
+      commentsSince,
+      taskId,
+    );
+    const { checklist, blockedBy, blocks, ...taskContext } =
+      await readRecurringTaskContext(store, task, limitations);
     // Change history is optional, including on the first scheduled execution.
     // Capture the version separately so skips still require an unchanged snapshot.
     const [syncState] = await store.exec<{ generation: string; head: number }>(
       "SELECT generation, head_position AS head FROM sync_tenant_state",
     );
     if (!syncState) limitations.push("sync_state_unavailable");
-    const changes = await peekAgentChanges(store, agentId, taskId);
+    const peeked = syncState
+      ? await peekAgentChanges(store, agentId, taskId, syncState)
+      : null;
+    const changes = peeked && {
+      ...peeked,
+      tasks: peeked.tasks.map((row) => redactAutomationInstructions(row)),
+    };
     const dueBeforeNextOccurrence =
       tasks
-        ?.filter((candidate) => {
+        .filter((candidate) => {
           if (!candidate.dueDate) return false;
           const dueAt = Date.parse(candidate.dueDate);
           if (!Number.isFinite(dueAt)) {
@@ -138,61 +149,59 @@ export async function skipRecurringTask(input: {
           }
           return dueAt <= Date.parse(nextOccurrenceAt ?? triggerAt);
         })
-        .map((candidate) => candidate.id) ?? null;
+        .map((candidate) => candidate.id);
     const context = {
       incomplete: limitations.length > 0,
       limitations,
-      tasks: bounds,
-      comments: commentBounds,
-      changesAvailable: changes !== null,
     };
-    let state: unknown = {
+    const state = {
       triggerAt,
+      evaluatedAt: now.toISOString(),
       nextOccurrenceAt,
       task: {
         id: task.id,
         title: task.title,
+        description: task.description,
         status: task.status,
         priority: task.priority,
+        energyLevel: task.energyLevel,
         projectId: task.projectId,
+        sectionId: task.sectionId,
+        parentTaskId: task.parentTaskId,
         assigneeId: task.assigneeId,
+        blockerReason: task.blockerReason,
+        blockedBy,
+        blocks,
         dueDate: task.dueDate,
+        startDate: task.startDate,
+        reviewAt: task.reviewAt,
         time: task.time,
         timezone: task.timezone,
         recurrence,
-        checklist: task.checklist,
+        checklist,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
       },
-      instructions: task.description,
-      lastCompletedRun: completed ?? null,
+      ...taskContext,
+      lastCompletedRun: completed
+        ? { completedAt: completed.completedAt, summary: completed.summary }
+        : null,
       context,
       tasks,
       comments,
       changes,
       dueBeforeNextOccurrence,
     };
-    const stateBytes = new TextEncoder().encode(
-      JSON.stringify(state),
-    ).byteLength;
-    if (stateBytes > MAX_CONTEXT_BYTES) {
-      limitations.push("state_too_large");
-      // Still ask the decision model, but never authorize a skip from truncated data.
-      state = {
-        triggerAt,
-        nextOccurrenceAt,
-        task: { id: task.id, title: task.title.slice(0, 200) },
-        context: { ...context, incomplete: true, stateBytes },
-      };
-    }
     return {
       task,
-      recurrence,
       state,
-      nextDue,
+      nextSchedule,
       syncState,
-      forceRunReason:
-        limitations.length > 0
+      forceRunReason: !syncState
+        ? "sync_state_unavailable"
+        : limitations.length > 0
           ? "incomplete_context"
-          : nextDue
+          : nextSchedule
             ? null
             : "no_next_occurrence",
     };
@@ -205,15 +214,15 @@ export async function skipRecurringTask(input: {
     triggerAt,
     state: snapshot.state,
   });
-  const answer = JevAnswerSchema.safeParse(decision.answer);
+  const answer = DecisionAnswerSchema.safeParse(decision.answer);
   if (
     decision.status !== "completed" ||
     !answer.success ||
     !shouldSkipRecurringTask(answer.data)
   )
     return false;
-  const { nextDue, syncState } = snapshot;
-  if (snapshot.forceRunReason || !nextDue || !syncState) {
+  const { nextSchedule, syncState } = snapshot;
+  if (snapshot.forceRunReason || !nextSchedule || !syncState) {
     await db
       .update(schema.aiDecisions)
       .set({ action: "run", reason: snapshot.forceRunReason })
@@ -242,11 +251,8 @@ export async function skipRecurringTask(input: {
       writer
         .update(schema.tasks)
         .set({
-          ...recurringSchedulePatch(
-            { ...snapshot.task, recurrence: snapshot.recurrence },
-            nextDue,
-          ),
-          dueDate: nextDue.toISOString(),
+          ...nextSchedule,
+          dueDate: nextSchedule.dueDate.toISOString(),
           updatedAt: new Date().toISOString(),
         })
         .where(

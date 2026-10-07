@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { compatibleChatConfig } from "./compatible-chat.ts";
-import { getModelCatalog, normalizeApiRoot, postDecision } from "./http.ts";
+import { getModelCatalog, normalizeApiRoot } from "./http.ts";
 import { OpenRouterChatModel } from "./openrouter-chat.ts";
 import type {
   AiProviderAdapter,
   UsageCostContext,
   UsageCostSource,
 } from "./provider.ts";
-import type { AiBinding, DecisionInput, ProviderModel } from "./types.ts";
+import type { AiBinding, ProviderModel } from "./types.ts";
 import { asRecord } from "./usage-receipt.ts";
 
 const modelCatalogSchema = z.object({
@@ -59,14 +59,6 @@ export class OpenRouterProvider implements AiProviderAdapter {
       models.set(id, { id, name: name ?? id });
     }
     return [...models.values()];
-  }
-
-  evaluateDecision(binding: AiBinding, input: DecisionInput): Promise<unknown> {
-    return postDecision(
-      `${binding.baseUrl}/systemone`,
-      this.requestHeaders(binding),
-      { model: binding.model, ...input },
-    );
   }
 
   async resolveCostSource({

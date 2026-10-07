@@ -1,6 +1,6 @@
 import { AiModeSchema } from "../lib/ai-config";
 import { runAiDecision } from "../services/ai-decision";
-import { JevAnswerSchema } from "../lib/jev";
+import { DecisionAnswerSchema } from "../lib/decision";
 import { getAgentByName } from "agents";
 import { generateText } from "ai";
 import { Hono } from "hono";
@@ -99,11 +99,11 @@ aiRouter.post("/test-model", (c) =>
           },
           test: true,
         });
-        const answer = JevAnswerSchema.safeParse(decision.answer);
+        const answer = DecisionAnswerSchema.safeParse(decision.answer);
         return c.json(
           answer.success
             ? { ok: true, mode, response: answer.data.choice }
-            : { ok: false, mode, error: "Jev returned no valid decision" },
+            : { ok: false, mode, error: "The decision model returned no valid answer" },
         );
       }
       const model = serverConfiguredModel(c.env, mode);

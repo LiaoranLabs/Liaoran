@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:test";
+import { generateText, jsonSchema, stepCountIs, streamText, tool } from "ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
+  scheduledRunCompletion,
+  SCHEDULED_RUN_FINISH_TOOL,
+  shouldSettleTaskStep,
   shouldStampTaskForReview,
   taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
@@ -15,6 +20,10 @@ import {
   workLoopTaskId,
 } from "../src/lib/task-automation-mode";
 import { deriveStableEntityId } from "../src/lib/stable-entity-id";
+import { serverConfiguredModel } from "../src/lib/ai-providers";
+import { cloudflareBinding } from "./ai-fixtures";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("scheduled automation lifecycle contract", () => {
   it("opts only explicitly marked recurring assistants into quiet mode", () => {
@@ -121,6 +130,11 @@ describe("scheduled automation lifecycle contract", () => {
   });
 
   it("does not alter ordinary agent system prompts", () => {
+    expect(scheduledRunCompletion(false)).toEqual({ tools: {} });
+    expect(shouldSettleTaskStep({
+      finishReason: "tool-calls",
+      toolCalls: [{ toolName: SCHEDULED_RUN_FINISH_TOOL }],
+    }, false)).toBe(false);
     expect(
       withScheduledAutomationContract("Base prompt", {
         scheduledAutomation: false,
@@ -140,9 +154,66 @@ describe("scheduled automation lifecycle contract", () => {
       "Plain final assistant text is not a delivery channel",
     );
     expect(system).toContain("empty (zero characters)");
+    expect(system).toContain(`call ${SCHEDULED_RUN_FINISH_TOOL} exactly once`);
     expect(system).toContain("安静结束");
     expect(system).not.toContain("scheduler control task");
   });
+
+  it.each([false, true])(
+    "ends a silent run on its completion tool without another model call (streaming: %s)",
+    async (streaming) => {
+      let calls = 0;
+      const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+        const name = ++calls === 1 ? "task_view" : SCHEDULED_RUN_FINISH_TOOL;
+        const call = {
+          id: `call-${calls}`, type: "function",
+          function: { name, arguments: "{}" },
+        };
+        const usage = { prompt_tokens: 10, completion_tokens: 5 };
+        if (streaming) {
+          const chunks = [
+            { choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, ...call }] }, finish_reason: null }] },
+            { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage },
+          ];
+          return new Response(
+            chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+            { headers: { "Content-Type": "text/event-stream" } },
+          );
+        }
+        return Response.json({
+          model: "test-model", usage,
+          choices: [{ message: { role: "assistant", content: null, tool_calls: [call] }, finish_reason: "tool_calls" }],
+        });
+      });
+      const completion = scheduledRunCompletion(true);
+      const settled: string[] = [];
+      const readTask = vi.fn(async () => ({ title: "test", description: null }));
+      const options = {
+        model: serverConfiguredModel({
+          ...env, AI_PROVIDER: JSON.stringify({ normal: cloudflareBinding }),
+        }),
+        prompt: "Read this task once and finish the scheduled occurrence silently.",
+        maxRetries: 0,
+        tools: {
+          task_view: tool({
+            inputSchema: jsonSchema<Record<string, never>>({ type: "object", properties: {} }),
+            execute: readTask,
+          }),
+          ...completion.tools,
+        },
+        stopWhen: [stepCountIs(5), completion.stopWhen!],
+        onStepFinish: (step: { finishReason: string; toolCalls: Array<{ toolName: string }> }) => {
+          if (shouldSettleTaskStep(step, true)) settled.push(step.toolCalls[0].toolName);
+        },
+      };
+      const result = streaming ? streamText(options) : await generateText(options);
+      if (streaming) await (result as ReturnType<typeof streamText>).consumeStream();
+      expect(await result.text).toBe("");
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(readTask).toHaveBeenCalledTimes(1);
+      expect(settled).toEqual([SCHEDULED_RUN_FINISH_TOOL]);
+    },
+  );
 
   it("never turns scheduled closing text into a task comment or question", () => {
     const status =

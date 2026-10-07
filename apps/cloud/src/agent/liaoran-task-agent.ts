@@ -76,6 +76,9 @@ import {
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
+  scheduledRunCompletion,
+  SCHEDULED_RUN_FINISH_TOOL,
+  shouldSettleTaskStep,
   shouldStampTaskForReview,
   taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
@@ -249,6 +252,10 @@ export class LiaoranTaskAgent extends Think<Env> {
   private turnScheduledAutomation = false;
 
   private turnRecurringTask = false;
+
+  private get turnAnyScheduledAutomation(): boolean {
+    return this.turnScheduledAutomation || this.turnQuietScheduledAutomation;
+  }
 
   private blockedCommentTaskIdFor(meta: TaskMeta): string | undefined {
     return this.turnQuietScheduledAutomation
@@ -701,8 +708,10 @@ export class LiaoranTaskAgent extends Think<Env> {
     const mcpToolNames = Object.keys(mcpToolSet);
 
     const allowedCloudTools = baseAllowedTools ?? [...CLOUD_TOOL_NAMES];
-    const scheduledOutputTools = this.turnScheduledAutomation
-      ? ["task_comment"]
+    const scheduledAutomation = this.turnAnyScheduledAutomation;
+    const completion = scheduledRunCompletion(scheduledAutomation);
+    const scheduledOutputTools = scheduledAutomation
+      ? ["task_comment", SCHEDULED_RUN_FINISH_TOOL]
       : [];
     const activeTools =
       configuredTools.length > 0
@@ -862,7 +871,9 @@ export class LiaoranTaskAgent extends Think<Env> {
         ...cloudTools,
         ...mcpToolSet,
         ...delegateTools,
+        ...completion.tools,
       },
+      ...(completion.stopWhen ? { stopWhen: completion.stopWhen } : {}),
       ...(activeTools ? { activeTools } : {}),
     };
   }
@@ -1604,7 +1615,8 @@ export class LiaoranTaskAgent extends Think<Env> {
       "LiaoranTaskAgent",
       this.env,
     );
-    if (ctx.finishReason === "tool-calls") return;
+    // Settle the explicit completion step before stream delivery or recovery can replay it.
+    if (!shouldSettleTaskStep(ctx, this.turnAnyScheduledAutomation)) return;
     await this.settleTurn(meta, db, ctx.text);
   }
 

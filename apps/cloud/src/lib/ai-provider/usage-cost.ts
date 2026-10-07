@@ -8,7 +8,7 @@ import { normalizeUsageReceipt, type AiUsageReceipt } from "./usage-receipt.ts";
 
 export type { AiUsageReceipt } from "./usage-receipt.ts";
 
-/** Resolve one Agent or Jev receipt into a known or auditable unknown cost. */
+/** Resolve one Agent or decision receipt into a known or auditable unknown cost. */
 export async function resolveUsageCost(
   env: Pick<Env, "HYPERDRIVE"> & AiProviderEnvironment,
   receipt: AiUsageReceipt,

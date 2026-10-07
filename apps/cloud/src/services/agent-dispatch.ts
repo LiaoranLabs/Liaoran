@@ -1,4 +1,5 @@
 import { getAgentByName } from "agents";
+import { SCHEDULED_RUN_FINISH_TOOL } from "../agent/scheduled-automation";
 import type { TenantDb } from "../db";
 import { requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
@@ -12,7 +13,7 @@ export const BRIEF_WORKSPACE_SUFFIX =
   " The project workspace (if any) is already mounted as your file workspace.";
 
 const SCHEDULED_OUTPUT_PROTOCOL =
-  'OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as "nothing changed", "nothing to report", "no human-side changes", "no action needed", "无变化", "无用户侧变化", "无需处理", or "安静结束", or any paraphrase or translation.';
+  `OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, call ${SCHEDULED_RUN_FINISH_TOOL} exactly once to end this occurrence and emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not keep reading unchanged tasks to stay silent. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as "nothing changed", "nothing to report", "no human-side changes", "no action needed", "无变化", "无用户侧变化", "无需处理", or "安静结束", or any paraphrase or translation.`;
 
 const BRIEF_COMMENT_MAX_CHARS = 2000;
 

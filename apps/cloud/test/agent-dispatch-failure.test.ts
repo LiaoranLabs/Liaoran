@@ -1,4 +1,4 @@
-import { seedModelPrice, clearModelPrices } from "./ai-fixtures";
+import { seedModelPrice, clearModelPrices, cloudflareBinding } from "./ai-fixtures";
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -50,7 +50,7 @@ function dispatchEnv() {
 }
 
 describe("startAgentExecutionRun DO hand-off failure", () => {
-  it("rejects unpriced models before queueing an agent run", async () => {
+  it("rejects unpriced Cloudflare models before queueing an agent run", async () => {
     await clearModelPrices();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("offline", { status: 503 }),
@@ -67,7 +67,12 @@ describe("startAgentExecutionRun DO hand-off failure", () => {
       assigneeId: agent.id,
     });
     await expect(
-      startAgentExecutionRun(dispatchEnv(), db, {
+      startAgentExecutionRun({
+        ...dispatchEnv(),
+        AI_PROVIDER: JSON.stringify({
+          normal: { ...cloudflareBinding, model: "unpriced-model" },
+        }),
+      }, db, {
         userId,
         agentId: agent.id,
         taskId: task.id,

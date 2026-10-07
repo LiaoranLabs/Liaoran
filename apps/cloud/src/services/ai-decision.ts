@@ -13,18 +13,20 @@ import {
   incrementAiUsagePeriod,
 } from "../lib/billing/usage-periods";
 import {
-  evaluateJev,
-  JEV_RULES_VERSION,
-  JevAnswerSchema,
-  JevReceiptSchema,
-} from "../lib/jev";
+  buildDecisionInput,
+  DECISION_RULES_VERSION,
+  DecisionAnswerSchema,
+  DecisionReceiptSchema,
+  evaluateDecision,
+  type DecisionDebugRecord,
+} from "../lib/decision";
 import { log } from "../lib/log";
 
 type Decision = typeof schema.aiDecisions.$inferSelect;
 function unpriced(): BillingLimitError {
   return new BillingLimitError(
     "billing_config_invalid",
-    "Jev returned usage that could not be priced",
+    "The decision model returned usage that could not be priced",
     { mode: "decision" },
   );
 }
@@ -40,14 +42,19 @@ export async function runAiDecision(input: {
 }): Promise<Decision> {
   const { env, db } = input;
   const binding = requireAiBinding(env, "decision");
+  const request = {
+    provider: binding.provider,
+    model: binding.model,
+    baseUrl: binding.baseUrl,
+    input: buildDecisionInput(input.state),
+  };
+  const debug: DecisionDebugRecord | null =
+    (env as { AI_DECISION_DEBUG?: unknown }).AI_DECISION_DEBUG === "1"
+      ? { request }
+      : null;
   const inputHash = await canonicalSha256({
-    state: input.state,
-    binding: {
-      provider: binding.provider,
-      model: binding.model,
-      baseUrl: binding.baseUrl,
-    },
-    rules: JEV_RULES_VERSION,
+    request,
+    rules: DECISION_RULES_VERSION,
   });
   const id = await canonicalSha256([db.userId, input.taskId, input.triggerAt]);
   const [existing] = await db
@@ -75,9 +82,10 @@ export async function runAiDecision(input: {
       taskId: input.taskId,
       triggerAt: input.triggerAt,
       inputHash,
-      rulesVersion: JEV_RULES_VERSION,
+      rulesVersion: DECISION_RULES_VERSION,
       provider: binding.provider,
       model: binding.model,
+      debug,
     })
     .onConflictDoNothing()
     .returning();
@@ -104,11 +112,12 @@ export async function runAiDecision(input: {
         status: "failed",
         action: "run",
         reason,
+        debug,
         completedAt: new Date().toISOString(),
       })
       .where(eq(schema.aiDecisions.id, id))
       .returning();
-    log.info("ai-decision", "Jev fallback", {
+    log.info("ai-decision", "decision fallback", {
       id,
       latencyMs: Date.now() - started,
       reason,
@@ -116,18 +125,23 @@ export async function runAiDecision(input: {
     return failed;
   };
   try {
-    raw = await evaluateJev(binding, input.state);
-  } catch {
+    raw = await evaluateDecision(binding, request.input);
+    if (debug) debug.response = raw;
+  } catch (error) {
+    if (debug) {
+      debug.error = (error instanceof Error ? error.message : String(error))
+        .replaceAll(binding.apiKey, "[redacted]");
+    }
     return recordFailure("upstream_unavailable_or_invalid");
   }
-  const parsed = JevReceiptSchema.safeParse(raw);
+  const parsed = DecisionReceiptSchema.safeParse(raw);
   const receipt = parsed.success ? parsed.data : undefined;
   if (!receipt) {
     const payload = raw && typeof raw === "object" ? raw : {};
     const hasReceipt = "usage" in payload || "answers" in payload;
     if (!hasReceipt) return recordFailure("invalid_response");
   }
-  const answer = JevAnswerSchema.safeParse(
+  const answer = DecisionAnswerSchema.safeParse(
     (receipt?.answers as { patrol?: unknown } | null)?.patrol,
   );
   const usage = receipt
@@ -204,6 +218,7 @@ export async function runAiDecision(input: {
             pricing.totalUsd === null ? "error" : input.test ? "test" : "run",
           responseModel: receipt?.model,
           answer: answer.success ? answer.data : null,
+          debug,
           costUsd: pricing.totalUsd,
           creditsCharged: creditsDelta,
           reason: pricing.reason ?? (answer.success ? null : "invalid_answer"),
@@ -214,7 +229,7 @@ export async function runAiDecision(input: {
       return completed;
     })
     .catch((error) => {
-      // Receipt retained for reconciliation; retrying the trigger never calls Jev again.
+      // Receipt retained for reconciliation; retrying the trigger never calls the model again.
       log.error("ai-decision", "decision settlement failed", error, {
         id,
         userId: db.userId,
@@ -225,7 +240,7 @@ export async function runAiDecision(input: {
       });
       throw error;
     });
-  log.info("ai-decision", "Jev receipt settled", {
+  log.info("ai-decision", "decision receipt settled", {
     id,
     model: result.responseModel,
     status: result.status,

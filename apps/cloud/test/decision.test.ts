@@ -1,18 +1,25 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTenantDb } from "../src/db";
+import { createTenantDb, runEntityWrite } from "../src/db";
 import * as schema from "../src/db/schema/tenant";
-import { JevAnswerSchema, shouldSkipRecurringTask } from "../src/lib/jev";
+import {
+  DecisionAnswerSchema,
+  shouldSkipRecurringTask,
+} from "../src/lib/decision";
 import { log } from "../src/lib/log";
 import { runAiDecision } from "../src/services/ai-decision";
 import { skipRecurringTask } from "../src/services/recurring-task-decision";
 import { createTask, getTask, updateTask } from "../src/services/task";
 import { createComment } from "../src/services/comment";
+import { createSection } from "../src/services/section";
 import {
   readTaskChangesForAgent,
   commitAgentSyncCursor,
 } from "../src/services/task-changes";
-import { workLoopTaskId } from "../src/lib/task-automation-mode";
+import {
+  TASK_ASSISTANT_MODE_MARKER,
+  workLoopTaskId,
+} from "../src/lib/task-automation-mode";
 import {
   createBillingFixture,
   setQuotaOverride,
@@ -22,15 +29,17 @@ import {
 import { tenantStore } from "./postgres-helpers";
 import { aiRouter } from "../src/routes/ai";
 import {
+  clefModel,
   cloudflareBinding,
   seedModelPrice,
   clearModelPrices,
 } from "./ai-fixtures";
 
 const normal = { ...cloudflareBinding, model: "normal-model" };
-const decision = { ...cloudflareBinding, model: "typesafe/jev" };
+const decision = { ...cloudflareBinding, model: clefModel };
 const configured = {
   ...env,
+  AI_DECISION_DEBUG: "1",
   AI_PROVIDER: JSON.stringify({
     normal,
     decision,
@@ -65,7 +74,7 @@ async function fixture() {
     input: 0.042,
     output: 0,
   });
-  const { userId, token } = await createBillingFixture("jev-test");
+  const { userId, token } = await createBillingFixture("decision-test");
   const store = tenantStore(userId);
   const db = createTenantDb(store, async () => undefined);
   return { db, store, userId, token };
@@ -92,10 +101,27 @@ describe("decision settlement", () => {
       state: { text: "没有待处理事项" },
     };
     const first = await runAiDecision(input);
+    const sent = JSON.parse(fetch.mock.calls[0][1]!.body as string);
+    expect(first.debug).toEqual({
+      request: {
+        provider: decision.provider,
+        model: decision.model,
+        baseUrl: decision.baseUrl,
+        input: { state: sent.state, questions: sent.questions },
+      },
+      response: receipt(),
+    });
+    expect(JSON.stringify(first.debug)).not.toContain(decision.apiKey);
     expect(first.costUsd).toBeCloseTo(0.0000042, 12);
     expect(first.creditsCharged).toBe(0.000009);
     expect(first).not.toHaveProperty("pricing");
     expect((await runAiDecision(input)).id).toBe(first.id);
+    expect(
+      await runAiDecision({
+        ...input,
+        env: { ...input.env, AI_DECISION_DEBUG: "0" },
+      }),
+    ).toMatchObject({ id: first.id, reason: null, debug: first.debug });
     expect(
       (
         await runAiDecision({
@@ -105,6 +131,9 @@ describe("decision settlement", () => {
       ).answer,
     ).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect((await db.select().from(schema.aiDecisions))[0].debug).toEqual(
+      first.debug,
+    );
     expect(await db.select().from(schema.agentTasks)).toHaveLength(0);
     const costs = await db.select().from(schema.aiUsageCosts);
     expect(costs).toHaveLength(1);
@@ -143,11 +172,61 @@ describe("decision settlement", () => {
     ).toBe(0.000017);
     expect(await db.select().from(schema.aiUsageCosts)).toHaveLength(2);
   });
+  it.each([undefined, "0"])(
+    "disables debug capture with flag %s while preserving decisions, billing and deduplication",
+    async (flag) => {
+      const { db } = await fixture();
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json(receipt()))
+        .mockRejectedValueOnce(new Error("Provider failed"))
+        .mockResolvedValueOnce(
+          Response.json({ model: decision.model, answers: { patrol: skip } }),
+        );
+      const input = {
+        env: { ...configured, AI_DECISION_DEBUG: flag },
+        db,
+        taskId: "debug-off",
+        triggerAt: new Date().toISOString(),
+        state: { text: "Full task context is still sent to the decision model" },
+      };
+      const first = await runAiDecision(input);
+      expect(first).toMatchObject({
+        status: "completed", answer: skip, debug: null,
+      });
+      expect(first.costUsd).toBeGreaterThan(0);
+      expect(first.creditsCharged).toBeGreaterThan(0);
+      expect(
+        JSON.parse(fetch.mock.calls[0][1]!.body as string).state,
+      ).toEqual(input.state);
+      expect(
+        await runAiDecision({
+          ...input, env: { ...configured, AI_DECISION_DEBUG: "1" },
+        }),
+      ).toMatchObject({ id: first.id, reason: null, debug: null });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(await runAiDecision({ ...input, taskId: "failed" })).toMatchObject({
+        status: "failed", reason: "upstream_unavailable_or_invalid", debug: null,
+      });
+      await expect(
+        runAiDecision({ ...input, taskId: "unpriced" }),
+      ).rejects.toMatchObject({ code: "billing_config_invalid" });
+      const decisions = await db.select().from(schema.aiDecisions);
+      expect(decisions).toHaveLength(3);
+      expect(decisions.every((row) => row.debug === null)).toBe(true);
+      expect((await db.select().from(schema.usagePeriods))[0]).toMatchObject({
+        aiDecisionCount: 1, aiCreditsUsed: first.creditsCharged,
+      });
+      expect(fetch).toHaveBeenCalledTimes(3);
+    },
+  );
   it("falls back on transport failure and never retries an unknown-cost attempt", async () => {
     const { db } = await fixture();
     const fetch = vi
       .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new DOMException("Timeout", "TimeoutError"));
+      .mockRejectedValue(
+        new DOMException(`Timeout ${decision.apiKey}`, "TimeoutError"),
+      );
     const input = {
       env: configured,
       db,
@@ -159,6 +238,10 @@ describe("decision settlement", () => {
       status: "failed",
       action: "run",
       costUsd: null,
+      debug: {
+        request: { input: { state: input.state } },
+        error: "Timeout [redacted]",
+      },
     });
     await runAiDecision(input);
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -182,6 +265,7 @@ describe("decision settlement", () => {
       status: "completed",
       answer: null,
       reason: "invalid_answer",
+      debug: { response: receipt({ choice: "skip" }) },
     });
     fetch.mockResolvedValue(
       Response.json({ model: decision.model, answers: { patrol: skip } }),
@@ -207,7 +291,7 @@ describe("decision settlement", () => {
       code: "billing_config_invalid",
     });
     expect(fetch).toHaveBeenCalledTimes(1); // Price document only, never inference.
-    expect(String(fetch.mock.calls[0][0])).toContain("typesafe-jev.json");
+    expect(String(fetch.mock.calls[0][0])).toContain("/models/search");
     await setQuotaOverride(userId, { aiCredits: 0 });
     fetch.mockClear();
     await expect(
@@ -362,22 +446,32 @@ async function recurringTaskFixture(
 
 describe("recurring task decision gate", () => {
   it("requires the exact threshold and rejects inconsistent probability answers", () => {
-    expect(shouldSkipRecurringTask(JevAnswerSchema.parse(skip))).toBe(true);
+    for (const probabilities of [
+      { run: 0.68, skip: 0.04, uncertain: 0.27 },
+      { run: 0.68, skip: 0.06, uncertain: 0.27 },
+    ]) {
+      expect(DecisionAnswerSchema.safeParse({ ...run, probabilities }).success).toBe(true);
+    }
+    expect(shouldSkipRecurringTask(DecisionAnswerSchema.parse(skip))).toBe(true);
     expect(
       shouldSkipRecurringTask(
-        JevAnswerSchema.parse({
+        DecisionAnswerSchema.parse({
           ...skip,
-          probabilities: { run: 0.01, skip: 0.989, uncertain: 0.001 },
+          confidence: 0.1,
+          probabilities: { run: 0.17, skip: 0.72, uncertain: 0.11 },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldSkipRecurringTask(
+        DecisionAnswerSchema.parse({
+          ...skip,
+          probabilities: { run: 0.21, skip: 0.719, uncertain: 0.071 },
         }),
       ),
     ).toBe(false);
     expect(
-      shouldSkipRecurringTask(
-        JevAnswerSchema.parse({ ...skip, confidence: 0.949 }),
-      ),
-    ).toBe(false);
-    expect(
-      JevAnswerSchema.safeParse({
+      DecisionAnswerSchema.safeParse({
         ...skip,
         probabilities: { run: 0.5, skip: 0.998, uncertain: 0.5 },
       }).success,
@@ -414,7 +508,7 @@ describe("recurring task decision gate", () => {
       "SELECT agent_cursors FROM sync_tenant_state",
     );
     const task = await createTask(input.db, {
-      title: "需要保留给 Jev 的用户任务",
+      title: "需要保留给决策模型的用户任务",
       status: "next",
     });
     // A few schedule edits used to fill the byte budget with copies of the
@@ -431,8 +525,8 @@ describe("recurring task decision gate", () => {
       .mockResolvedValue(Response.json(receipt()));
     expect(await skipRecurringTask(input)).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(1);
-    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body)).input;
-    expect(state.instructions).toBe(description);
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(state.task.description).toBe(description);
     expect(state.tasks).toContainEqual(
       expect.objectContaining({ id: task.id }),
     );
@@ -460,13 +554,13 @@ describe("recurring task decision gate", () => {
         .mockResolvedValue(Response.json(receipt(run)));
       expect(await skipRecurringTask(input)).toBe(false);
       expect(fetch).toHaveBeenCalledTimes(1);
-      const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body)).input;
+      const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
       expect(state.task).toMatchObject({
         id: input.taskId,
         title: "每小时跟进项目任务",
         recurrence: { rule: "interval", intervalMinutes: 60 },
       });
-      expect(state.instructions).toBe("检查未完成任务，跟进用户回复。");
+      expect(state.task.description).toBe("检查未完成任务，跟进用户回复。");
       expect(state.changes).toBeNull();
       if (scenario === "first execution") {
         expect(state.lastCompletedRun).toBeNull();
@@ -508,6 +602,243 @@ describe("recurring task decision gate", () => {
       new Date(next.getTime() + 3_600_000).toISOString(),
     );
   });
+  it("sends this task's requirements, conversation, project, dependencies and latest outcome to the decision model", async () => {
+    const input = await recurringTaskFixture();
+    const projectId = crypto.randomUUID();
+    await runEntityWrite(input.db, {
+      entity: "projects",
+      statement: (tx) =>
+        tx
+          .insert(schema.projects)
+          .values({
+            id: projectId,
+            name: "发布项目",
+            description: "确认所有发布条件后再发布。",
+          })
+          .returning(),
+    });
+    const section = await createSection(input.db, {
+      projectId,
+      title: "发布前检查",
+      description: "客户确认后进行发布。",
+    });
+    const parent = await createTask(input.db, {
+      title: "发布计划",
+      status: "next",
+    });
+    const dependency = await createTask(input.db, {
+      title: "客户确认",
+      status: "done",
+    });
+    const child = await createTask(input.db, {
+      title: "验证版本号",
+      status: "done",
+      parentTaskId: input.taskId,
+    });
+    const checklist = [
+      { id: "verify", title: "检查客户最新回复", isCompleted: false },
+    ];
+    const description = "每小时检查客户是否确认。只有收到确认后才执行发布。";
+    await updateTask(input.db, input.taskId, {
+      title: "检查发布条件",
+      description,
+      projectId,
+      sectionId: section.id,
+      parentTaskId: parent.id,
+      blockedBy: [dependency.id],
+      checklist,
+      contexts: ["release"],
+      blockerReason: "等待确认最终版本",
+    });
+    const oldComment = await createComment(input.db, {
+      taskId: input.taskId,
+      userId: input.userId,
+      text: "确认前不要发布。",
+    });
+    const oldDate = new Date(input.now.getTime() - 86_400_000).toISOString();
+    await input.store.sql.exec(
+      "UPDATE comments SET created_at = $1, updated_at = $1 WHERE id = $2",
+      oldDate,
+      oldComment.id,
+    );
+    await createComment(input.db, {
+      taskId: child.id,
+      userId: input.userId,
+      text: "另一条任务的评论",
+    });
+    await input.db.insert(schema.agentTasks).values({
+      id: crypto.randomUUID(),
+      taskId: input.taskId,
+      agentId: input.agentId,
+      status: "failed",
+      summary: "未能查询客户的确认状态",
+      error: "Remote API timed out",
+      startedAt: input.triggerAt,
+      completedAt: input.triggerAt,
+    });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(receipt(run)));
+    expect(await skipRecurringTask(input)).toBe(false);
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(state.task).toMatchObject({
+      id: input.taskId,
+      title: "检查发布条件",
+      description,
+      checklist,
+      parentTaskId: parent.id,
+      blockedBy: [dependency.id],
+      blockerReason: "等待确认最终版本",
+    });
+    expect(state.project).toMatchObject({
+      id: projectId,
+      name: "发布项目",
+      description: "确认所有发布条件后再发布。",
+    });
+    expect(state.section).toMatchObject({
+      id: section.id,
+      title: "发布前检查",
+    });
+    expect(state.labels).toContainEqual({ name: "@release", kind: "context" });
+    expect(state.taskComments).toEqual([
+      expect.objectContaining({ id: oldComment.id, text: "确认前不要发布。" }),
+    ]);
+    expect(state.relatedTasks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: parent.id }),
+        expect.objectContaining({ id: dependency.id, status: "done" }),
+        expect.objectContaining({ id: child.id, status: "done" }),
+      ]),
+    );
+    expect(state.lastRun).toMatchObject({
+      status: "failed",
+      error: "Remote API timed out",
+    });
+    expect(state.lastCompletedRun.summary).toBe(
+      "已跟进项目任务，等待用户回复。",
+    );
+    expect(state.context.incomplete).toBe(false);
+  });
+  it("keeps automation instruction blocks out of the workspace context", async () => {
+    const input = await recurringTaskFixture();
+    const assistant = await createTask(input.db, {
+      title: "Keep my tasks organized and moving",
+      description: `On every run: do useful work.\n\n${TASK_ASSISTANT_MODE_MARKER}`,
+    });
+    const plain = await createTask(input.db, {
+      title: "其他事项",
+      description: "用户自己写的任务背景。",
+    });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json(receipt()));
+    await skipRecurringTask(input);
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(state.tasks).toContainEqual(
+      expect.objectContaining({ id: assistant.id, description: null }),
+    );
+    expect(state.tasks).toContainEqual(
+      expect.objectContaining({
+        id: plain.id,
+        description: "用户自己写的任务背景。",
+      }),
+    );
+    expect(JSON.stringify(state)).not.toContain("do useful work");
+  });
+  it("keeps complete task and workspace context beyond the former byte budget", async () => {
+    const input = await recurringTaskFixture();
+    const description = "每轮检查发布条件。".repeat(180);
+    await updateTask(input.db, input.taskId, { description });
+    await createComment(input.db, {
+      taskId: input.taskId,
+      userId: input.userId,
+      text: "先确认客户回复。",
+    });
+    await createTask(input.db, {
+      title: "其他事项",
+      description: "其他任务背景。".repeat(550),
+      status: "next",
+    });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(receipt()));
+    expect(await skipRecurringTask(input)).toBe(true);
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(state.task.description).toBe(description);
+    expect(state.taskComments).toContainEqual(
+      expect.objectContaining({ text: "先确认客户回复。" }),
+    );
+    expect(state.context.incomplete).toBe(false);
+    expect(state.tasks).toContainEqual(
+      expect.objectContaining({ description: "其他任务背景。".repeat(550) }),
+    );
+    expect(
+      new TextEncoder().encode(JSON.stringify(state)).byteLength,
+    ).toBeGreaterThan(16 * 1024);
+    expect((await getTask(input.db, input.taskId))?.dueDate).toBe(
+      new Date(input.now.getTime() + 3_600_000).toISOString(),
+    );
+  });
+  it("sends the complete conversation beyond the former row limit and honors a safe skip", async () => {
+    const input = await recurringTaskFixture();
+    await runEntityWrite(input.db, {
+      entity: "comments",
+      statement: (tx) =>
+        tx
+          .insert(schema.comments)
+          .values(
+            Array.from({ length: 21 }, (_, index) => ({
+              id: crypto.randomUUID(),
+              taskId: input.taskId,
+              userId: input.userId,
+              text: `Comment ${index}`,
+              createdAt: new Date(
+                input.now.getTime() - index * 1000,
+              ).toISOString(),
+              updatedAt: input.triggerAt,
+            })),
+          )
+          .returning(),
+    });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(receipt()));
+    expect(await skipRecurringTask(input)).toBe(true);
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(state.taskComments).toHaveLength(21);
+    expect(state.taskComments.at(-1).text).toBe("Comment 0");
+    expect(
+      state.taskComments.some(
+        (comment: { text: string }) => comment.text === "Comment 20",
+      ),
+    ).toBe(true);
+    expect(state.context.incomplete).toBe(false);
+    expect((await getTask(input.db, input.taskId))?.dueDate).toBe(
+      new Date(input.now.getTime() + 3_600_000).toISOString(),
+    );
+  });
+  it("includes workspace tasks beyond the former 200-row limit", async () => {
+    const input = await recurringTaskFixture();
+    await runEntityWrite(input.db, {
+      entity: "tasks",
+      statement: (tx) =>
+        tx.insert(schema.tasks).values(
+          Array.from({ length: 201 }, (_, index) => ({
+            id: crypto.randomUUID(),
+            title: `Task ${index}`,
+            status: "next",
+          })),
+        ).returning(),
+    });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(receipt()));
+    expect(await skipRecurringTask(input)).toBe(true);
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(state.tasks).toHaveLength(201);
+    expect(state.context.incomplete).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
   it("includes due backlog in the decision instead of bypassing AI", async () => {
     const input = await recurringTaskFixture();
     const task = await createTask(input.db, {
@@ -520,15 +851,20 @@ describe("recurring task decision gate", () => {
       .mockResolvedValue(Response.json(receipt(run)));
     expect(await skipRecurringTask(input)).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
-    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body)).input;
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
     expect(state.dueBeforeNextOccurrence).toEqual([task.id]);
     expect(state.context.incomplete).toBe(false);
     expect((await getTask(input.db, input.taskId))?.dueDate).toBe(
       input.triggerAt,
     );
   });
-  it.each(["other tasks", "instructions", "comments"])(
-    "asks AI with bounded input when %s exceed the context limit and declines skips",
+  it.each([
+    "other tasks",
+    "instructions",
+    "comments",
+    "last completed summary",
+  ])(
+    "sends complete %s beyond former text limits and honors a safe skip",
     async (oversized) => {
       const input = await recurringTaskFixture();
       const text = "中文".repeat(10000);
@@ -540,32 +876,45 @@ describe("recurring task decision gate", () => {
         });
       } else if (oversized === "instructions") {
         await updateTask(input.db, input.taskId, { description: text });
-      } else {
+      } else if (oversized === "comments") {
         await createComment(input.db, {
           taskId: input.taskId,
           userId: input.userId,
           text,
         });
+      } else {
+        await input.db.update(schema.agentTasks).set({ summary: text });
       }
       const fetch = vi
         .spyOn(globalThis, "fetch")
         .mockResolvedValue(Response.json(receipt()));
-      expect(await skipRecurringTask(input)).toBe(false);
+      expect(await skipRecurringTask(input)).toBe(true);
       expect(fetch).toHaveBeenCalledTimes(1);
-      const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body)).input;
-      expect(state.context.incomplete).toBe(true);
+      const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+      expect(state.context.incomplete).toBe(false);
+      expect(state.task.title).toBe("每小时跟进项目任务");
+      if (oversized === "instructions") {
+        expect(state.task.description).toBe(text);
+      } else if (oversized === "comments") {
+        expect(state.taskComments[0].text).toBe(text);
+      } else if (oversized === "other tasks") {
+        expect(state.tasks[0].description).toBe(text);
+      } else {
+        expect(state.lastCompletedRun.summary).toBe(text);
+        expect(state.lastRun.summary).toBe(text);
+      }
       expect(
         new TextEncoder().encode(JSON.stringify(state)).byteLength,
-      ).toBeLessThanOrEqual(16 * 1024);
+      ).toBeGreaterThan(16 * 1024);
       expect(
         (await input.db.select().from(schema.aiDecisions))[0],
       ).toMatchObject({
         status: "completed",
-        action: "run",
-        reason: "incomplete_context",
+        action: "skip",
+        reason: null,
       });
       expect((await getTask(input.db, input.taskId))?.dueDate).toBe(
-        input.triggerAt,
+        new Date(input.now.getTime() + 3_600_000).toISOString(),
       );
     },
   );
@@ -631,7 +980,7 @@ describe("recurring task decision gate", () => {
       .mockResolvedValue(Response.json(receipt()));
     expect(await skipRecurringTask(input)).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
-    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body)).input;
+    const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
     expect(state.nextOccurrenceAt).toBeNull();
     expect((await input.db.select().from(schema.aiDecisions))[0]).toMatchObject(
       {
@@ -650,7 +999,7 @@ describe("recurring task decision gate", () => {
       choice: "uncertain",
       probabilities: { run: 0.001, skip: 0.001, uncertain: 0.998 },
     },
-    { ...skip, confidence: 0.94 },
+    { ...skip, probabilities: { run: 0.21, skip: 0.719, uncertain: 0.071 } },
     { choice: "skip" },
   ])("runs instead of advancing for an unsafe answer: %j", async (answer) => {
     const input = await recurringTaskFixture({ firstRun: true });
@@ -707,7 +1056,10 @@ describe("decision recovery", () => {
     const first = runAiDecision(input);
     await started.promise;
     try {
-      expect((await runAiDecision(input)).status).toBe("pending");
+      expect(await runAiDecision(input)).toMatchObject({
+        status: "pending",
+        debug: { request: { input: { state: input.state } } },
+      });
       expect(fetch).toHaveBeenCalledTimes(1);
     } finally {
       response.resolve(Response.json(receipt()));

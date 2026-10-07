@@ -87,7 +87,7 @@ function renderPage() {
 }
 
 describe("backoffice AI usage", () => {
-  it("shows precise credits and the Jev breakdown without adding it to totals again", () => {
+  it("shows precise credits and the decision breakdown without adding it to totals again", () => {
     const html = renderPage();
     expect(html).toContain("9.5362 Credits / 300 Credits");
     expect(html).toContain("$0.079467");

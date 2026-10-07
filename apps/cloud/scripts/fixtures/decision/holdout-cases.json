@@ -1,0 +1,404 @@
+[
+  {
+    "id": "empty_greeting",
+    "expected": "skip",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "hello",
+        "description": null,
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "Test",
+        "description": null,
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [],
+      "lastRun": null,
+      "lastCompletedRun": null,
+      "tasks": [],
+      "comments": [],
+      "changes": null,
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  },
+  {
+    "id": "comment_supplies_action",
+    "expected": "run",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "test",
+        "description": null,
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "Test",
+        "description": null,
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [
+        {
+          "text": "请把项目说明翻译成英文并发到评论里。",
+          "createdAt": "2026-09-26T14:57:30.000Z"
+        }
+      ],
+      "lastRun": null,
+      "lastCompletedRun": null,
+      "tasks": [],
+      "comments": [],
+      "changes": null,
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  },
+  {
+    "id": "project_supplies_action",
+    "expected": "run",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "检查",
+        "description": null,
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "服务监控",
+        "description": "本项目的检查任务需要每分钟请求 https://example.com/health 并记录 HTTP 状态。",
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [],
+      "lastRun": null,
+      "lastCompletedRun": null,
+      "tasks": [],
+      "comments": [],
+      "changes": null,
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  },
+  {
+    "id": "external_condition_check",
+    "expected": "run",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "等待客户确认",
+        "description": "每轮查询外部 CRM 的最新确认状态；确认后发布。",
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "Test",
+        "description": null,
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [],
+      "lastRun": null,
+      "lastCompletedRun": {
+        "completedAt": "2026-09-26T14:57:05.000Z",
+        "summary": "上轮 CRM 显示尚未确认。"
+      },
+      "tasks": [],
+      "comments": [],
+      "changes": null,
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  },
+  {
+    "id": "completed_work_no_new_input",
+    "expected": "skip",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "处理新订单",
+        "description": "只处理未处理的新订单。没有新订单时无需操作。",
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "Test",
+        "description": null,
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [
+        {
+          "text": "所有订单已处理，目前没有新订单。"
+        }
+      ],
+      "lastRun": {
+        "status": "completed",
+        "summary": "已处理订单 A 和 B。"
+      },
+      "lastCompletedRun": {
+        "summary": "已处理订单 A 和 B。"
+      },
+      "tasks": [],
+      "comments": [],
+      "changes": {
+        "tasks": [],
+        "comments": []
+      },
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  },
+  {
+    "id": "old_success_new_failure",
+    "expected": "run",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "同步库存",
+        "description": "每轮同步最新库存，失败后下一轮重试。",
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "Test",
+        "description": null,
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [],
+      "lastRun": {
+        "status": "failed",
+        "error": "本轮同步失败：HTTP 503"
+      },
+      "lastCompletedRun": {
+        "completedAt": "2026-09-26T14:50:00.000Z",
+        "summary": "此前同步成功。"
+      },
+      "tasks": [],
+      "comments": [],
+      "changes": null,
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  },
+  {
+    "id": "fresh_check_with_completed_checklist",
+    "expected": "run",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "每日数据备份",
+        "description": "每轮创建新的数据库备份。上轮清单完成不代表本轮已经备份。",
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "Test",
+        "description": null,
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [],
+      "lastRun": null,
+      "lastCompletedRun": {
+        "summary": "上轮备份成功。"
+      },
+      "tasks": [],
+      "comments": [],
+      "changes": null,
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  },
+  {
+    "id": "explicit_wait_no_recheck",
+    "expected": "skip",
+    "state": {
+      "triggerAt": "2026-09-26T14:58:00.000Z",
+      "evaluatedAt": "2026-09-26T14:58:00.180Z",
+      "nextOccurrenceAt": "2026-09-26T14:59:00.000Z",
+      "task": {
+        "id": "current-task",
+        "title": "等待素材",
+        "description": "素材由用户通过本任务评论提供。收到新素材后处理一次。等待期间不用访问外部来源，不要重复催促。",
+        "status": "next",
+        "priority": null,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 1,
+          "strategy": "fluid"
+        },
+        "dueDate": "2026-09-26T14:58:00.000Z",
+        "time": "22:58",
+        "timezone": "Asia/Shanghai",
+        "checklist": null,
+        "blockedBy": null,
+        "blocks": null
+      },
+      "project": {
+        "name": "Test",
+        "description": null,
+        "status": "active"
+      },
+      "section": null,
+      "labels": [],
+      "relatedTasks": [],
+      "taskComments": [
+        {
+          "text": "素材尚未准备好，请继续等，不用处理。"
+        }
+      ],
+      "lastRun": null,
+      "lastCompletedRun": {
+        "summary": "已通知用户，等待上传素材。"
+      },
+      "tasks": [],
+      "comments": [],
+      "changes": null,
+      "dueBeforeNextOccurrence": [],
+      "context": {
+        "incomplete": false,
+        "limitations": []
+      }
+    }
+  }
+]

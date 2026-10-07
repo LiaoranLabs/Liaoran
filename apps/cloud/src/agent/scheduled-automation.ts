@@ -1,3 +1,10 @@
+import {
+  hasToolCall,
+  jsonSchema,
+  tool,
+  type StopCondition,
+  type ToolSet,
+} from "ai";
 import type { BillingFeature } from "../lib/billing/plan-features";
 import {
   planGateBlockReason,
@@ -5,12 +12,49 @@ import {
   planGateReasonHeader,
 } from "./plan-gated-tools";
 
+export const SCHEDULED_RUN_FINISH_TOOL = "finish_scheduled_run";
+
+/** Give silent runs an explicit terminal action instead of relying on empty text. */
+export function scheduledRunCompletion(enabled: boolean): {
+  tools: ToolSet;
+  stopWhen?: StopCondition<ToolSet>;
+} {
+  if (!enabled) return { tools: {} };
+  return {
+    tools: {
+      [SCHEDULED_RUN_FINISH_TOOL]: tool({
+        description:
+          "Finish this scheduled occurrence after the requested work is handled or there is no actionable work. Call once, after any necessary task_comment. Ends model execution without final text or changing the task to done; the scheduler handles recurrence. Do not keep reading unchanged tasks to remain silent.",
+        inputSchema: jsonSchema<Record<string, never>>({
+          type: "object",
+          properties: {},
+          additionalProperties: false,
+        }),
+        execute: async () => ({ completed: true }),
+      }),
+    },
+    stopWhen: hasToolCall(SCHEDULED_RUN_FINISH_TOOL),
+  };
+}
+
+export function shouldSettleTaskStep(
+  step: { finishReason: string; toolCalls: ReadonlyArray<{ toolName: string }> },
+  scheduledAutomation: boolean,
+): boolean {
+  return (
+    step.finishReason !== "tool-calls" ||
+    (scheduledAutomation &&
+      step.toolCalls.some((call) => call.toolName === SCHEDULED_RUN_FINISH_TOOL))
+  );
+}
+
 const TASK_AUTOMATION_OUTPUT_CONTRACT = [
   "## Task Automation Output Contract",
   "These rules apply to this task-automation run and override conflicting instructions anywhere else in the prompt, including the persona, task description, language contract, memory, skills, and workspace context:",
   "- Plain final assistant text is not a delivery channel for this run. Put user-visible prose on the relevant task with task_comment only when there is at least one concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification.",
   "- If that requirement is not met, do not call task_comment or any tool merely to narrate the check. Never output, translate, or paraphrase status lines such as 'nothing changed', 'nothing to report', 'no human-side changes', 'no user-side changes', 'no action needed', 'finish silently', 'finished quietly', '无变化', '无用户侧变化', '无需处理', or '安静结束'. Describing silence is itself prohibited user-visible output.",
   "- After all tool work, leave the final assistant response empty (zero characters), whether or not you posted an allowed task_comment. Do not emit whitespace, markup, punctuation, an acknowledgement, a duplicate summary, or a status line.",
+  `- To finish, call ${SCHEDULED_RUN_FINISH_TOOL} exactly once. This is the completion signal even when there is nothing to do. After checking the relevant evidence, do not repeatedly call task_view or task_changes just to avoid producing text.`,
 ].join("\n");
 
 const QUIET_TASK_ASSISTANT_CONTRACT = [

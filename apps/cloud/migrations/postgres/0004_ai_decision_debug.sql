@@ -1,0 +1,1 @@
+ALTER TABLE "ai_decisions" ADD COLUMN "debug" jsonb;

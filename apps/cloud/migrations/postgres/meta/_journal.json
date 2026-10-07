@@ -29,6 +29,13 @@
       "when": 1790110625484,
       "tag": "0003_task_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790435454562,
+      "tag": "0004_ai_decision_debug",
+      "breakpoints": true
     }
   ]
 }
