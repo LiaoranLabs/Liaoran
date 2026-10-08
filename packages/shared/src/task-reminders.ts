@@ -7,7 +7,7 @@ import type { Task, TaskStatus } from "./schemas/index";
 export const TASK_REMINDER_CHANNEL_ID = "task-reminders";
 export const TASK_REMINDER_KIND = "task-due";
 
-const TERMINAL_STATUSES = new Set<TaskStatus>(["done", "archived"]);
+export const TERMINAL_STATUSES = new Set<TaskStatus>(["done", "archived"]);
 
 export const AUTOMATION_PAUSED_STATUSES = new Set<TaskStatus>([
   "blocked",

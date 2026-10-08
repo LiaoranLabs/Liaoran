@@ -10,6 +10,7 @@ interface ScheduleDraft {
   dueDate: Date | null;
   time: string | null;
   timezone: string | null;
+  alarmEnabled?: boolean;
 }
 
 export function useTaskScheduleDraft(initialDate: Date | null = null): {

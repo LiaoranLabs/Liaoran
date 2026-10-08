@@ -18,6 +18,7 @@ export function buildOptimisticTask(
     dueDate?: Date | null;
     time?: string | null;
     timezone?: string | null;
+    alarmEnabled?: boolean | null;
     startDate?: Date | null;
     contexts?: string[] | null;
     projectId?: string | null;
@@ -46,6 +47,7 @@ export function buildOptimisticTask(
     timezone:
       overrides.timezone === undefined ? deviceTimezone() : overrides.timezone,
     startDate: overrides.startDate ?? null,
+    alarmEnabled: overrides.alarmEnabled ?? false,
     reviewAt: null,
     completedAt: null,
     recurrence: overrides.recurrence ?? null,

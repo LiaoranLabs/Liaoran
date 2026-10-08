@@ -33,8 +33,9 @@ import {
   Sunrise,
   X,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -44,6 +45,7 @@ import {
   View,
 } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
+import { TaskAlarmSwitch } from "./task-alarm-switch";
 import { Icon as UiIcon } from "./ui/icon";
 import { formatTaskDatePickerDate } from "@liaoran/shared/util/date-display";
 import { useI18n } from "../lib/i18n";
@@ -69,7 +71,7 @@ const webDatePickerStyles = StyleSheet.create({
 interface DateSheetProps {
   open: boolean;
   value: Date | null;
-  schedule: TaskSchedule;
+  schedule: TaskSchedule & { alarmEnabled?: boolean | null };
   onCommitSchedule: (next: TaskScheduleChange) => void;
 
   recurrence?: TaskRecurrence | null;
@@ -217,6 +219,7 @@ interface ThemedPickerProps {
   iosDisplay: "inline" | "spinner";
   androidDisplay?: "default" | "spinner";
   onChange: (event: unknown, selected?: Date) => void;
+  onConfirm?: () => void;
 }
 
 function ThemedDateTimePicker({
@@ -227,7 +230,9 @@ function ThemedDateTimePicker({
   iosDisplay,
   androidDisplay = "default",
   onChange,
+  onConfirm,
 }: ThemedPickerProps) {
+  const { t } = useI18n();
   // Keep time wheels independent of the device's DST rules for the selected day.
   const hours = time ? Number(time.slice(0, 2)) : value.getHours();
   const minutes = time ? Number(time.slice(3)) : value.getMinutes();
@@ -246,29 +251,30 @@ function ThemedDateTimePicker({
       <WebTimePicker
         value={new Date(2000, 0, 15, hours, minutes)}
         onChange={onChange}
+        onConfirm={onConfirm}
       />
     );
   }
 
   const colors = theme?.colors;
-  const pickerStyle = colors
-    ? { backgroundColor: colors.background }
-    : undefined;
   const pickerKey = `${mode}-${theme?.name ?? "default"}`;
+  const nativeProps = {
+    value: mode === "time" ? clockValue : value,
+    timeZoneName: mode === "time" ? "UTC" : undefined,
+    mode,
+    onChange: handleNativeChange,
+    style: colors ? { backgroundColor: colors.background } : undefined,
+  };
 
   if (Platform.OS === "ios") {
     return (
       <DateTimePicker
         key={pickerKey}
-        value={mode === "time" ? clockValue : value}
-        timeZoneName={mode === "time" ? "UTC" : undefined}
-        mode={mode}
+        {...nativeProps}
         display={iosDisplay}
-        onChange={handleNativeChange}
         themeVariant={theme?.datePickerVariant}
         accentColor={colors?.primary}
         textColor={colors?.foreground}
-        style={pickerStyle}
       />
     );
   }
@@ -276,15 +282,14 @@ function ThemedDateTimePicker({
   return (
     <DateTimePicker
       key={pickerKey}
-      value={mode === "time" ? clockValue : value}
-      timeZoneName={mode === "time" ? "UTC" : undefined}
-      mode={mode}
+      {...nativeProps}
       display={androidDisplay}
-      onChange={handleNativeChange}
-      positiveButton={{ textColor: colors?.primary }}
+      positiveButton={{
+        label: mode === "time" ? t("mobile.date.confirmTime") : undefined,
+        textColor: colors?.primary,
+      }}
       negativeButton={{ textColor: colors?.mutedForeground }}
       neutralButton={{ textColor: colors?.mutedForeground }}
-      style={pickerStyle}
     />
   );
 }
@@ -294,9 +299,11 @@ interface DisclosureRowProps {
   label: string;
   value: string;
   valueMuted?: boolean;
-  trailing: ReactNode;
+  expanded?: boolean;
+  confirming?: boolean;
   onPress: () => void;
-  className?: string;
+  onClear?: () => void;
+  clearLabel?: string;
 }
 
 function DisclosureRow({
@@ -304,35 +311,54 @@ function DisclosureRow({
   label,
   value,
   valueMuted,
-  trailing,
+  expanded = false,
+  confirming = false,
   onPress,
-  className,
+  onClear,
+  clearLabel,
 }: DisclosureRowProps) {
   return (
-    <Pressable
-      onPress={onPress}
-      className={cn(
-        "flex-row items-center justify-between active:opacity-70",
-        className,
-      )}
-    >
-      <View className="flex-row items-center gap-2">
-        <UiIcon as={icon} className="text-muted-foreground" size={16} />
-        <Text className="text-muted-foreground text-sm">{label}</Text>
-      </View>
-      <View className="flex-row items-center gap-2">
+    <View className="min-h-14 flex-row items-center">
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityValue={{ text: value }}
+        accessibilityState={{ expanded }}
+        className="min-h-14 flex-1 flex-row items-center gap-3 px-4 py-4 active:bg-muted/20"
+      >
+        <UiIcon as={icon} className="text-muted-foreground" size={20} />
+        <Text className="flex-1 text-foreground text-base font-medium">
+          {label}
+        </Text>
         <Text
-          className={
+          numberOfLines={1}
+          className={cn(
+            "max-w-[50%] text-base",
             valueMuted
-              ? "text-muted-foreground text-sm"
-              : "text-foreground text-sm"
-          }
+              ? "text-muted-foreground"
+              : "text-foreground",
+          )}
         >
           {value}
         </Text>
-        {trailing}
-      </View>
-    </Pressable>
+        <UiIcon
+          as={confirming ? Check : expanded ? ChevronDown : ChevronRight}
+          className={confirming ? "text-primary" : "text-muted-foreground"}
+          size={18}
+        />
+      </Pressable>
+      {onClear && (
+        <Pressable
+          onPress={onClear}
+          accessibilityRole="button"
+          accessibilityLabel={clearLabel}
+          className="mr-2 h-11 w-11 items-center justify-center rounded-xl active:bg-muted/20"
+        >
+          <UiIcon as={X} className="text-muted-foreground" size={18} />
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -457,9 +483,11 @@ function WebDatePicker({
 function WebTimePicker({
   value,
   onChange,
+  onConfirm,
 }: {
   value: Date;
   onChange: (event: unknown, selected?: Date) => void;
+  onConfirm?: () => void;
 }) {
   const [draft, setDraft] = useState(() => formatTimeInputValue(value));
 
@@ -471,7 +499,11 @@ function WebTimePicker({
     <View className="px-4 pb-3">
       <TextInput
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={(raw) => {
+          setDraft(raw);
+          const selected = parseTimeInputValue(value, raw);
+          if (selected) onChange({ type: "set" }, selected);
+        }}
 
         onBlur={() => {
           const selected = parseTimeInputValue(value, draft);
@@ -483,7 +515,9 @@ function WebTimePicker({
         }}
         placeholder="09:00"
         keyboardType="numbers-and-punctuation"
-        className="rounded-md border border-border bg-card px-3 py-2 text-foreground text-base"
+        returnKeyType="done"
+        onSubmitEditing={onConfirm}
+        className="min-h-12 rounded-md border border-border bg-card px-4 py-3 text-foreground text-base"
       />
     </View>
   );
@@ -525,6 +559,8 @@ function ThemedDateSheet({
     dateDirty: boolean;
     recurrenceDirty: boolean;
     time: string | null;
+    alarmEnabled: boolean;
+    alarmDirty: boolean;
   }>(() => ({
     forOpen: open,
     time: initialTime,
@@ -532,6 +568,8 @@ function ThemedDateSheet({
     recurrence: recurrence ?? null,
     dateDirty: false,
     recurrenceDirty: false,
+    alarmEnabled: schedule.alarmEnabled ?? false,
+    alarmDirty: false,
   }));
 
   if (disclosureState.open !== open) {
@@ -545,6 +583,8 @@ function ThemedDateSheet({
       recurrence: recurrence ?? null,
       dateDirty: false,
       recurrenceDirty: false,
+      alarmEnabled: schedule.alarmEnabled ?? false,
+      alarmDirty: false,
     });
   }
   const draftValue = draftState.value;
@@ -557,7 +597,10 @@ function ThemedDateSheet({
     next: Date | null,
     time = taskScheduleTime({ dueDate: next }),
   ) {
-    setDraftState((d) => ({ ...d, value: next, time, dateDirty: true }));
+    setDraftState((d) => ({
+      ...d, value: next, time, dateDirty: true,
+      alarmEnabled: next && time ? d.alarmEnabled : false,
+    }));
   }
 
   function setDraftRecurrence(next: TaskRecurrence | null) {
@@ -568,18 +611,20 @@ function ThemedDateSheet({
     const d = draftRef.current;
     const hasOverride = !!override && "value" in override;
     const finalValue = hasOverride ? (override.value ?? null) : d.value;
-    if (d.dateDirty || hasOverride) {
+    if (d.dateDirty || hasOverride || (d.alarmDirty && !schedule.timezone)) {
       const time = hasOverride
         ? taskScheduleTime({ dueDate: finalValue })
         : d.time;
       onCommitSchedule({
         ...taskScheduleFromPicker(finalValue, timezone, time),
         recurrence: finalValue ? d.recurrence : null,
+        alarmEnabled: !!finalValue && time != null && d.alarmEnabled,
       });
-    } else if (d.recurrenceDirty) {
-      onCommitSchedule(
-        changeTaskRecurrence({ ...schedule, dueDate: rawValue }, d.recurrence),
-      );
+    } else if (d.recurrenceDirty || d.alarmDirty) {
+      onCommitSchedule({
+        ...changeTaskRecurrence({ ...schedule, dueDate: rawValue }, d.recurrence),
+        alarmEnabled: d.alarmEnabled,
+      });
     }
     onClose();
   }
@@ -589,13 +634,47 @@ function ThemedDateSheet({
   const timeOpen = openSection === "time";
   const repeatOpen = openSection === "repeat";
 
-  function setOpenSection(next: DateSheetSection | null) {
+  const setOpenSection = useCallback((next: DateSheetSection | null) => {
     setDisclosureState((current) =>
       current.openSection === next
         ? current
         : { ...current, openSection: next },
     );
-  }
+  }, []);
+
+  const confirmTime = useCallback(() => {
+    Keyboard.dismiss();
+    setOpenSection(null);
+  }, [setOpenSection]);
+
+  const scrollRef = useRef<ScrollView>(null);
+  const timeSectionY = useRef(0);
+  const timeKeyboardVisible = useRef(false);
+  const revealTime = useCallback(() => {
+    if (timeKeyboardVisible.current) {
+      scrollRef.current?.scrollTo({ y: timeSectionY.current, animated: false });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== "ios" || !open || !timeOpen) return;
+    // UIDatePicker's native text field isn't a React Native TextInput, so the
+    // ScrollView cannot automatically reveal it when the sheet shrinks.
+    timeKeyboardVisible.current = Keyboard.isVisible();
+    revealTime();
+    const show = Keyboard.addListener("keyboardDidShow", () => {
+      timeKeyboardVisible.current = true;
+      revealTime();
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      timeKeyboardVisible.current = false;
+    });
+    return () => {
+      timeKeyboardVisible.current = false;
+      show.remove();
+      hide.remove();
+    };
+  }, [open, timeOpen, revealTime]);
 
   useEffect(() => {
     if (open && Platform.OS !== "android" && draftValue == null) {
@@ -700,6 +779,7 @@ function ThemedDateSheet({
     <BottomSheet
       open={open}
       onClose={() => commitAndClose()}
+      nativeSheet
       maxHeightRatio={0.92}
     >
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
@@ -717,11 +797,10 @@ function ThemedDateSheet({
       </View>
 
       <ScrollView
+        ref={scrollRef}
         style={{ flexShrink: 1 }}
         keyboardShouldPersistTaps="handled"
-        onTouchStart={() => {
-          if (timeOpen) setOpenSection(null);
-        }}
+        onLayout={revealTime}
       >
         <View className="px-4 py-3 flex-row flex-wrap gap-2">
           {QUICK_PICKS.map((p) => {
@@ -759,7 +838,7 @@ function ThemedDateSheet({
         </View>
 
         {Platform.OS === "android" ? (
-          <View className="border-t border-border px-4 py-3">
+          <View className="border-t border-border">
             <DisclosureRow
               icon={Calendar}
               label={t("mobile.date.title")}
@@ -769,13 +848,6 @@ function ThemedDateSheet({
                   : t("mobile.date.none")
               }
               valueMuted={!draftValue}
-              trailing={
-                <UiIcon
-                  as={ChevronRight}
-                  className="text-muted-foreground"
-                  size={14}
-                />
-              }
               onPress={() => setOpenSection("date")}
             />
             {dateOpen && datePicker}
@@ -793,40 +865,30 @@ function ThemedDateSheet({
 
         {draftValue && (
           <View
-            className="border-t border-border px-4 py-3"
-            onTouchStart={(e) => e.stopPropagation()}
+            className="border-t border-border"
+            onLayout={({ nativeEvent: { layout } }) => {
+              timeSectionY.current = layout.y;
+              revealTime();
+            }}
           >
             <DisclosureRow
               icon={Clock}
-              label={t("mobile.date.time")}
+              label={t(timeOpen ? "mobile.date.confirmTime" : "mobile.date.time")}
               value={includeTime ? draftState.time! : t("mobile.date.none")}
               valueMuted={!includeTime}
-              trailing={
-                includeTime ? (
-                  <Pressable onPress={clearTime} hitSlop={8}>
-                    <UiIcon
-                      as={X}
-                      className="text-muted-foreground"
-                      size={14}
-                    />
-                  </Pressable>
-                ) : (
-                  <UiIcon
-                    as={ChevronRight}
-                    className="text-muted-foreground"
-                    size={14}
-                  />
-                )
-              }
+              expanded={timeOpen}
+              confirming={timeOpen}
+              onClear={includeTime ? clearTime : undefined}
+              clearLabel={t("task.detail.clearTime")}
               onPress={() =>
-                includeTime
-                  ? setOpenSection(timeOpen ? null : "time")
-                  : addTime()
+                timeOpen
+                  ? confirmTime()
+                  : includeTime ? setOpenSection("time") : addTime()
               }
             />
             {includeTime && timeOpen && (
               <View
-                className="mt-1"
+                className="px-4 pb-4"
                 style={
                   theme
                     ? { backgroundColor: theme.colors.background }
@@ -841,26 +903,31 @@ function ThemedDateSheet({
                   iosDisplay="spinner"
                   androidDisplay="spinner"
                   onChange={handleTimeChange}
+                  onConfirm={confirmTime}
                 />
               </View>
             )}
           </View>
         )}
 
+        {includeTime && draftValue && Platform.OS !== "web" && (
+          <TaskAlarmSwitch
+            key={String(open)}
+            value={draftState.alarmEnabled}
+            date={draftValue}
+            onChange={(alarmEnabled) => setDraftState((d) => ({
+              ...d, alarmEnabled, alarmDirty: true,
+            }))}
+          />
+        )}
+
         {draftValue && showRecurrence && (
           <View className="border-t border-border">
             <DisclosureRow
-              className="px-4 py-3"
               icon={Repeat}
               label={t("mobile.date.repeat")}
               value={selectedRecurrenceLabel}
-              trailing={
-                <UiIcon
-                  as={repeatOpen ? ChevronDown : ChevronRight}
-                  className="text-muted-foreground"
-                  size={14}
-                />
-              }
+              expanded={repeatOpen}
               onPress={() => setOpenSection(repeatOpen ? null : "repeat")}
             />
             {repeatOpen && (
@@ -883,7 +950,9 @@ function ThemedDateSheet({
                         );
                         setOpenSection(null);
                       }}
-                      className="flex-row items-center px-4 py-3 active:bg-muted/20"
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      className="min-h-14 flex-row items-center px-4 py-4 active:bg-muted/20"
                     >
                       <Text className="text-foreground text-base flex-1">
                         {opt.label}

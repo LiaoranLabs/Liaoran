@@ -1,0 +1,1 @@
+ALTER TABLE "tasks" ADD COLUMN "alarm_enabled" integer;

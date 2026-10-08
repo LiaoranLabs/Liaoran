@@ -125,7 +125,7 @@ export interface TaskMetaRowsProps {
   onEnergyChange: (next: EnergyLevel | null) => void;
 
   dueDate: Date | null;
-  schedule: TaskSchedule;
+  schedule: TaskSchedule & { alarmEnabled?: boolean | null };
   onScheduleChange: (next: TaskScheduleChange) => void;
   duePlaceholder?: string;
 

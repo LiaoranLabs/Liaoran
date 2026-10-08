@@ -293,6 +293,7 @@ function taskRowFromView(task: Task): TaskSyncRow {
     dueDate: task.dueDate?.toISOString() ?? null,
     time: task.time ?? null,
     timezone: task.timezone ?? null,
+    alarmEnabled: flagValue(task.alarmEnabled),
     startDate: task.startDate?.toISOString() ?? null,
     reviewAt: task.reviewAt?.toISOString() ?? null,
     completedAt: task.completedAt?.toISOString() ?? null,
@@ -359,6 +360,8 @@ function mergeTaskRow(
   }
   if (effective.time !== undefined) next.time = effective.time;
   if (effective.timezone !== undefined) next.timezone = effective.timezone;
+  if (effective.alarmEnabled !== undefined)
+    next.alarmEnabled = flagValue(effective.alarmEnabled);
   if (effective.dueDate === null) next.time = null;
   if (effective.recurrence !== undefined) {
     next.recurrence = jsonValue(effective.recurrence);
@@ -468,6 +471,9 @@ export function buildTaskUpdatePatch(
       ...effective,
       ...taskScheduleFromPicker(patch.dueDate, undefined, patch.time),
     };
+  }
+  if (effective.dueDate === null || effective.time === null) {
+    effective.alarmEnabled = false;
   }
   if (
     effective.projectId !== undefined &&

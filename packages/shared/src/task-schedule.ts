@@ -20,6 +20,7 @@ export interface TaskScheduleChange {
   time: string | null;
   timezone: string | null;
   recurrence: TaskRecurrence | null;
+  alarmEnabled?: boolean;
 }
 
 export function hasTaskScheduleChanged(

@@ -12,7 +12,7 @@ import {
   type CanonicalEntityChange,
 } from "../oplog.ts";
 
-export const SYNC_PROTOCOL_VERSION = "11";
+export const SYNC_PROTOCOL_VERSION = "12";
 
 function mutationAction(
   action: AtomicModelMutation["action"],

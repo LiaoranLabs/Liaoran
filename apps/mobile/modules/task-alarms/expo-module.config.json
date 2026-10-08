@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["LiaoranTaskAlarmsModule"] },
+  "android": { "modules": ["expo.modules.taskalarms.LiaoranTaskAlarmsModule"] }
+}

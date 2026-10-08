@@ -15,6 +15,7 @@ import {
   createLocalProject,
   createLocalSection,
   createLocalTask,
+  getLocalTask,
   deleteLocalProject,
   ensureLocalLabel,
   renameLocalLabel,
@@ -58,6 +59,35 @@ async function pendingChanges(
 
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
+
+test("task alarm settings survive persistence and sync, and clearing the clock disables them", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  try {
+    const task = await createLocalTask(client, {
+      title: "Wake-up reminder", dueDate: new Date("2035-06-02T09:00:00Z"),
+      time: "09:00", timezone: "UTC", alarmEnabled: true,
+    });
+    assert.equal(task.alarmEnabled, true);
+    assert.equal(db.getEntityRow("tasks", [task.id])!.alarmEnabled, 1);
+    assert.equal(getLocalTask(client, task.id)!.alarmEnabled, true);
+    assert.equal((await pendingChanges(db, adapter)).at(-1)!.change.op, "put");
+    await updateLocalTask(client, task.id, { description: "Edited instructions" });
+    assert.equal(getLocalTask(client, task.id)!.alarmEnabled, true);
+    await updateLocalTask(client, task.id, { time: null });
+    assert.equal(getLocalTask(client, task.id)!.alarmEnabled, false);
+    await updateLocalTask(client, task.id, { time: "10:00" });
+    assert.equal(getLocalTask(client, task.id)!.alarmEnabled, false);
+    await updateLocalTask(client, task.id, { alarmEnabled: true });
+    assert.equal(getLocalTask(client, task.id)!.alarmEnabled, true);
+    await updateLocalTask(client, task.id, { dueDate: null });
+    assert.equal(getLocalTask(client, task.id)!.alarmEnabled, false);
+    await db.restore();
+    assert.equal(getLocalTask(client, task.id)!.alarmEnabled, false);
+  } finally { await db.close(); }
+});
 
 test("syncing upstream content preserves task state, metadata and other tasks", async () => {
   const adapter = createNodeSqliteTestAdapter();

@@ -36,6 +36,13 @@
       "when": 1790435454562,
       "tag": "0004_ai_decision_debug",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791409064990,
+      "tag": "0005_task_alarms",
+      "breakpoints": true
     }
   ]
 }

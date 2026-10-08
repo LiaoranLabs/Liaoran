@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { confirmDestructive, showAlert } from "../lib/alerts";
 import { useI18n } from "../lib/i18n";
 import { localFirstClient } from "../lib/local-first";
+import { queryClient } from "../query-client";
 import { Icon } from "./ui/icon";
 
 export function TaskSourceSyncButton({
@@ -22,6 +23,7 @@ export function TaskSourceSyncButton({
     locale,
     api,
     client: localFirstClient,
+    queryClient,
   });
   if (!source) return null;
 

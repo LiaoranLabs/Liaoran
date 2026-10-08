@@ -94,6 +94,9 @@ function loadReminderModule({
         }
       );
     }
+    if (specifier === "./task-alarms") {
+      return { clearTaskAlarmsForAccountChange: async () => undefined };
+    }
     if (specifier === "./task-reminder-notifications") {
       return (
         taskReminderNotifications ?? {

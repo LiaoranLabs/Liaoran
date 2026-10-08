@@ -136,6 +136,7 @@ export const tasks = pgTable(
     dueDate: timestamp("due_date"),
     time: text("time"),
     timezone: text("timezone"),
+    alarmEnabled: integer("alarm_enabled").$type<0 | 1>(),
     startDate: timestamp("start_date"),
     reviewAt: timestamp("review_at"),
     completedAt: timestamp("completed_at"),

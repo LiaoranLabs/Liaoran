@@ -44,12 +44,13 @@ export interface CreateTaskParams {
 
 type WireTaskRow<R> = Omit<
   R,
-  "recurrence" | "attachments" | "orderNums" | "isFocusedToday" | "trigger"
+  "recurrence" | "attachments" | "orderNums" | "isFocusedToday" | "alarmEnabled" | "trigger"
 > & {
   recurrence: TaskRecurrence | null;
   attachments: unknown[] | null;
   orderNums: Record<string, number> | null;
   isFocusedToday: boolean | null;
+  alarmEnabled: boolean | null;
   trigger: TaskTrigger | null;
 };
 
@@ -144,6 +145,7 @@ function toWireTask<
       (row as { isFocusedToday?: unknown }).isFocusedToday == null
         ? null
         : Boolean((row as { isFocusedToday?: unknown }).isFocusedToday),
+    alarmEnabled: Boolean((row as { alarmEnabled?: unknown }).alarmEnabled),
   } as WireTaskRow<R>;
 }
 
@@ -443,6 +445,7 @@ export async function updateTask(
     updates.recurrence = null;
     updates.time = null;
   }
+  if (params.dueDate === null || params.time === null) updates.alarmEnabled = 0;
   if (params.attachments !== undefined)
     updates.attachments = toJsonString(params.attachments);
   if (params.checklist !== undefined)

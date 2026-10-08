@@ -10,6 +10,7 @@ import { translate } from "../locales";
 import { getStoredLocalePreference } from "./locale-preference";
 import { localDb } from "../offline/runtime";
 import { hasActivePushRegistration } from "./push-token-registration";
+import { clearTaskAlarmsForAccountChange } from "./task-alarms";
 import {
   clearScheduledTaskReminders,
   configureNotificationRuntime,
@@ -162,7 +163,10 @@ export function syncLocalTaskReminders(): Promise<void> {
 
 export function clearLocalTaskRemindersForAccountChange(): Promise<void> {
   latestAgentDirectory = undefined;
-  return enqueueReminderOperation(clearScheduledTaskReminders);
+  return enqueueReminderOperation(async () => {
+    await clearTaskAlarmsForAccountChange();
+    await clearScheduledTaskReminders();
+  });
 }
 
 export function useLocalTaskReminderScheduling(

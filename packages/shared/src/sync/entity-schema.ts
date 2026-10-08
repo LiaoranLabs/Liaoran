@@ -73,6 +73,7 @@ export const SYNC_ENTITY_ROW_SCHEMAS = {
       time: TaskTimeSchema.nullable(),
       timezone: TaskTimezoneSchema.nullable(),
       isFocusedToday: NullableFlagSchema,
+      alarmEnabled: NullableFlagSchema,
     }).strict(),
   ),
   labels: fillAbsentNullableColumns(

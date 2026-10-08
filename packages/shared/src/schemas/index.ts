@@ -138,6 +138,7 @@ export const TaskSchema = z.object({
   dueDate: z.coerce.date().nullable().optional(),
   time: TaskTimeSchema.nullable().optional(),
   timezone: TaskTimezoneSchema.nullable().optional(),
+  alarmEnabled: z.boolean().nullable().optional(),
   startDate: z.coerce.date().nullable().optional(),
   reviewAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),

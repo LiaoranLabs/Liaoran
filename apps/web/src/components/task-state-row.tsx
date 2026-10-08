@@ -9,6 +9,7 @@ import { ScheduleCalendar } from "./task/schedule-calendar";
 import { useTaskSource } from "@liaoran/shared/hooks/use-task-source";
 import { api } from "@/api/client";
 import { localFirstClient } from "@/lib/local-first";
+import { queryClient } from "@/query-client";
 
 import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
@@ -134,6 +135,7 @@ export function TaskStateRow({
     locale,
     api,
     client: localFirstClient,
+    queryClient,
   });
   const { data: stateAgents } = useAgents();
   const del = useDeleteTask();

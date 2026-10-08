@@ -14,6 +14,7 @@
   },
   "expo": {
     "autolinking": {
+      "include": ["@tanstack/react-query"],
       "ios": {
         "buildFromSource": [".*"]
       }

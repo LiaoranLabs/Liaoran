@@ -9,6 +9,7 @@ import {
 import { registerRemotePushToken } from "../lib/push-token-registration";
 import { useTaskReminderNotificationObserver } from "../lib/task-reminder-notifications";
 import { useAgents } from "../lib/use-agents";
+import { useTaskAlarmScheduling } from "../lib/task-alarms";
 import { useWsConnection } from "../lib/use-ws";
 import { bootOffline, stopOffline } from "./runtime";
 
@@ -49,6 +50,7 @@ function RealtimeBridge() {
 }
 
 function TaskReminderBridge() {
+  useTaskAlarmScheduling();
   const { data: agents } = useAgents();
   useTaskReminderNotificationObserver();
 

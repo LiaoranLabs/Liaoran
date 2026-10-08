@@ -23,6 +23,8 @@ module.exports = {
 
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
+        NSAlarmKitUsageDescription:
+          "Ring an alarm at the time you choose for a task.",
         NSCameraUsageDescription:
           "Take photos to attach to tasks and conversations with your agents.",
         NSPhotoLibraryUsageDescription:

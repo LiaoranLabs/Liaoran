@@ -20,6 +20,7 @@ interface BottomSheetProps {
 
   onDismiss?: () => void;
 
+  nativeSheet?: boolean;
   maxHeightRatio?: number;
   children: React.ReactNode;
 }
@@ -31,6 +32,7 @@ export function BottomSheet({
   open,
   onClose,
   onDismiss,
+  nativeSheet,
   maxHeightRatio = 0.9,
   children,
 }: BottomSheetProps) {
@@ -41,6 +43,7 @@ export function BottomSheet({
           open={open}
           onClose={onClose}
           onDismiss={onDismiss}
+          nativeSheet={nativeSheet}
           maxHeightRatio={maxHeightRatio}
           theme={context?.theme}
         >
@@ -55,11 +58,13 @@ function ThemedBottomSheet({
   open,
   onClose,
   onDismiss,
+  nativeSheet = false,
   maxHeightRatio = 0.9,
   children,
   theme,
 }: BottomSheetProps & { theme?: Theme }) {
   const insets = useSafeAreaInsets();
+  const useNativeSheet = nativeSheet && Platform.OS === "ios";
   const maxHeight = `${Math.round(maxHeightRatio * 100)}%` as const;
   const translateY = useRef(new Animated.Value(0)).current;
   const themeStyle = theme ? vars(theme.nativeVars) : undefined;
@@ -109,7 +114,10 @@ function ThemedBottomSheet({
   return (
     <Modal
       visible={open}
-      transparent
+      transparent={!useNativeSheet}
+      presentationStyle={useNativeSheet ? "pageSheet" : undefined}
+      allowSwipeDismissal={useNativeSheet}
+      backdropColor={theme?.colors.background}
       animationType="slide"
       onRequestClose={onClose}
       onDismiss={onDismiss}
@@ -117,29 +125,37 @@ function ThemedBottomSheet({
     >
       <KeyboardAvoidingView behavior={keyboardBehavior} style={styles.root}>
         <View style={[styles.root, themeStyle]}>
-          <Pressable
-            onPress={onClose}
-            className="absolute inset-0 bg-overlay"
-            style={[
-              styles.backdrop,
-              theme ? { backgroundColor: theme.colors.overlay } : undefined,
-            ]}
-          />
+          {!useNativeSheet && (
+            <Pressable
+              onPress={onClose}
+              className="absolute inset-0 bg-overlay"
+              style={[
+                styles.backdrop,
+                theme ? { backgroundColor: theme.colors.overlay } : undefined,
+              ]}
+            />
+          )}
           <Animated.View
             style={[
-              styles.sheet,
+              useNativeSheet ? styles.root : styles.sheet,
               {
-                maxHeight,
                 paddingBottom: insets.bottom,
                 backgroundColor: theme?.colors.background,
+              },
+              !useNativeSheet && {
+                maxHeight,
                 borderTopColor: theme?.colors.border,
                 transform: [{ translateY }],
               },
             ]}
-            className="bg-background rounded-t-2xl border-t border-border overflow-hidden"
+            className={
+              useNativeSheet
+                ? "bg-background overflow-hidden"
+                : "bg-background rounded-t-2xl border-t border-border overflow-hidden"
+            }
           >
             <View
-              {...panResponder.panHandlers}
+              {...(useNativeSheet ? undefined : panResponder.panHandlers)}
               className="items-center pt-2 pb-2"
             >
               <View className="w-10 h-1 rounded-full bg-muted-foreground/30" />
