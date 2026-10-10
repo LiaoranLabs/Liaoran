@@ -36,7 +36,9 @@ export function formatPlanQuota(
   if (!quotas) return "…";
   const limits = quotas[plan];
   if (field === "aiCredits") {
-    return limits.aiCredits == null ? "…" : formatters.credits(limits.aiCredits);
+    return limits.aiCredits == null
+      ? "…"
+      : formatters.credits(limits.aiCredits);
   }
   if (field === "agentAutoRunsPerDay") {
     const cap = limits.agentAutoRunsPerDay;

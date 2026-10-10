@@ -1,5 +1,4 @@
 import {
-  billingCreditBalance,
   createBillingFormatters,
   formatBillingPeriod,
   formatBytes,
@@ -9,58 +8,22 @@ import {
 import {
   AlertTriangle,
   ChevronLeft,
-  ChevronRight,
   HardDrive,
   Info,
   Sparkles,
 } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import { Link, useSearchParams } from "react-router";
-import { toast } from "sonner";
-import { CreditTopupDialog } from "@/components/billing/credit-topup-dialog";
+import { useMemo, type ReactNode } from "react";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  reconcileCreditTopup,
-  useBillingUsage,
-} from "@/hooks/use-billing-usage";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export default function BillingUsagePage() {
   const { t, locale } = useI18n();
   const usage = useBillingUsage();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const topup = searchParams.get("topup");
-
-  const topupId = searchParams.get("topupId");
-  const clearTopup = useCallback(
-    () =>
-      setSearchParams(
-        (params) => {
-          const next = new URLSearchParams(params);
-          for (const key of ["topup", "topupId", "session_id"])
-            next.delete(key);
-          return next;
-        },
-        { replace: true },
-      ),
-    [setSearchParams],
-  );
-  useEffect(() => {
-    if (topup !== "cancelled") return;
-    toast(t("billing.topup.cancelled"));
-    clearTopup();
-  }, [topup, t, clearTopup]);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
@@ -84,9 +47,6 @@ export default function BillingUsagePage() {
         </div>
       </header>
 
-      {topup === "success" && topupId ? (
-        <CreditTopupReturn topupId={topupId} onFinished={clearTopup} />
-      ) : null}
       {usage.isLoading ? (
         <BillingUsageSkeleton />
       ) : usage.isError ? (
@@ -105,66 +65,6 @@ export default function BillingUsagePage() {
   );
 }
 
-function CreditTopupReturn({
-  topupId,
-  onFinished,
-}: {
-  topupId: string;
-  onFinished: () => void;
-}) {
-  const { t } = useI18n();
-  const client = useQueryClient();
-  const [startedAt] = useState(() => Date.now());
-  const notified = useRef(false);
-  const status = useQuery({
-    queryKey: ["credit-topup", topupId],
-    queryFn: () => reconcileCreditTopup(topupId),
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchInterval: (query) =>
-      query.state.data?.status === "pending" && Date.now() - startedAt < 60_000
-        ? 3000
-        : false,
-  });
-  useEffect(() => {
-    if (!status.data || status.data.status === "pending" || notified.current)
-      return;
-    notified.current = true;
-    if (status.data.status === "paid")
-      toast.success(t("billing.topup.success"));
-    else if (
-      ["refunded", "partially_refunded", "disputed"].includes(
-        status.data.status,
-      )
-    )
-      toast(t("billing.topup.reversed"));
-    else toast.error(t("billing.checkoutFailed"));
-    void client.invalidateQueries({ queryKey: ["billing-usage"] });
-    onFinished();
-  }, [status.data, client, t, onFinished]);
-  return (
-    <div
-      role="status"
-      className="flex items-center justify-between gap-3 rounded-xl border border-border p-4 text-sm"
-    >
-      <span>
-        {t(
-          status.isError
-            ? "billing.topup.verifyFailed"
-            : "billing.topup.pending",
-        )}
-      </span>
-      <Button
-        variant="outline"
-        disabled={status.isFetching}
-        onClick={() => void status.refetch()}
-      >
-        {t("billing.retry")}
-      </Button>
-    </div>
-  );
-}
-
 function BillingUsageContent({
   usage,
   locale,
@@ -173,13 +73,10 @@ function BillingUsageContent({
   locale: string;
 }) {
   const { t } = useI18n();
-  const [topupOpen, setTopupOpen] = useState(false);
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const period = formatBillingPeriod(usage.entitlement, formatters);
   const aiCreditLimit = formatters.credits(usage.quotas.aiCredits);
   const aiCreditUsed = formatters.credits(usage.usage.aiCreditsUsed);
-  const balance = billingCreditBalance(usage);
-  const aiCreditRemaining = formatters.credits(balance.available);
   const workspaceLimit = formatQuotaBytes(
     usage.quotas.workspaceBytes,
     formatters,
@@ -197,110 +94,7 @@ function BillingUsageContent({
 
   return (
     <div className="space-y-8">
-      {(usage.overLimit.aiCredits || usage.overLimit.workspaceBytes) && (
-        <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          <div className="space-y-1">
-            <p className="font-medium">{t("billing.overLimit.title")}</p>
-            <p className="text-destructive/85">{t("billing.overLimit.body")}</p>
-          </div>
-        </div>
-      )}
-
-      <SettingsSection
-        title={t("billing.creditsSection")}
-        action={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!usage.billing.checkoutAvailable}
-            onClick={() => setTopupOpen(true)}
-          >
-            {t("billing.addCredits")}
-          </Button>
-        }
-      >
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <ListRow
-            title={t("billing.aiCredits")}
-            value={t("billing.workspaceCreditsAvailable").replace(
-              "{amount}",
-              aiCreditRemaining,
-            )}
-          />
-          <ListRow
-            className="border-t border-border"
-            title={t("billing.planCreditsAvailable").replace(
-              "{amount}",
-              formatters.credits(balance.planRemaining),
-            )}
-            value={null}
-          />
-          {usage.purchasedCredits.granted > 0 ? (
-            <ListRow
-              className="border-t border-border"
-              title={t("billing.purchasedCredits")}
-              value={t("billing.purchasedCreditsAvailable").replace(
-                "{amount}",
-                formatters.credits(usage.purchasedCredits.remaining),
-              )}
-            />
-          ) : null}
-          <ListRow
-            className="border-t border-border"
-            title={t("billing.automaticReload")}
-            description={t("billing.automaticReloadDescription")}
-            value={
-              <Button type="button" variant="outline" disabled>
-                {t("billing.enable")}
-              </Button>
-            }
-          />
-        </div>
-      </SettingsSection>
-      {balance.debt > 0 ? (
-        <p role="alert" className="text-sm text-destructive">
-          {t("billing.creditsDebt").replace(
-            "{amount}",
-            formatters.credits(balance.debt),
-          )}
-        </p>
-      ) : null}
-      {topupOpen ? (
-        <CreditTopupDialog open={topupOpen} onOpenChange={setTopupOpen} />
-      ) : null}
-
-      <SettingsSection
-        title={t("billing.breakdown")}
-        action={
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" disabled>
-              {t("billing.week")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled
-              aria-label={t("billing.previousPeriod")}
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <span className="min-w-0 text-sm text-muted-foreground">
-              {period.start} - {period.end}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled
-              aria-label={t("billing.nextPeriod")}
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        }
-      >
+      <SettingsSection title={`${period.start} - ${period.end}`}>
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <UsageListRow
             icon={<Sparkles className="size-4" />}
@@ -367,65 +161,22 @@ function BillingUsageContent({
           </InfoGrid>
         </div>
       </SettingsSection>
-
-      <SettingsSection title={t("billing.history")}>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">
-            {t("billing.noUsageYet")}
-          </p>
-        </div>
-      </SettingsSection>
     </div>
   );
 }
 
 function SettingsSection({
   title,
-  action,
   children,
 }: {
   title: string;
-  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="space-y-4">
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <h2 className="text-sm font-medium text-foreground">{title}</h2>
-        {action ? <div className="shrink-0">{action}</div> : null}
-      </div>
+      <h2 className="text-sm font-medium text-foreground">{title}</h2>
       <div className="min-w-0">{children}</div>
     </section>
-  );
-}
-
-function ListRow({
-  title,
-  description,
-  value,
-  className,
-}: {
-  title: string;
-  description?: string;
-  value: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn("flex items-center justify-between gap-4 p-4", className)}
-    >
-      <div className="min-w-0">
-        <h3 className="text-sm font-medium text-foreground">{title}</h3>
-        {description ? (
-          <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
-      </div>
-      <div className="shrink-0 text-sm font-medium text-foreground">
-        {value}
-      </div>
-    </div>
   );
 }
 

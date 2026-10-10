@@ -1,4 +1,5 @@
 import {
+  PLAN_RANK,
   type BillingCheckoutRequest,
   type BillingPlan,
   type BillingUsageResponse,
@@ -10,12 +11,6 @@ import {
 } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import type { BillingPlanId, PlanAction } from "./plan-sections";
-
-const PLAN_RANK: Record<BillingPlan, number> = {
-  free: 0,
-  pro: 1,
-  max: 2,
-};
 
 export function usePlanCatalogActions(
   usage: BillingUsageResponse,
@@ -61,6 +56,7 @@ export function usePlanCatalogActions(
     if (usage.entitlement.plan === "free") {
       return {
         disabled: checkoutBusy,
+        primary: true,
         onClick: ({ interval }) => void redirectToCheckout({ plan, interval }),
       };
     }
@@ -77,6 +73,7 @@ export function usePlanCatalogActions(
         return {
           disabled: checkoutBusy,
           labelKey: "billing.resumeSubscription",
+          primary: true,
           onClick: () => void redirectToPortal(),
         };
       }
@@ -97,6 +94,7 @@ export function usePlanCatalogActions(
 
     return {
       disabled: checkoutBusy,
+      primary: PLAN_RANK[plan] > PLAN_RANK[usage.entitlement.plan],
       labelKey: actionLabelFor(plan),
       onClick: () => void redirectToPortal(),
     };

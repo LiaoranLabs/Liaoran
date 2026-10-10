@@ -1,17 +1,13 @@
 import {
   createBillingFormatters,
+  formatPlanIncludes,
   type BillingPlan,
   type BillingUsageResponse,
 } from "@liaoran/shared";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Check,
-  FileText,
-  Sparkles,
-} from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { AlertTriangle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CreditTopupReturn } from "@/components/billing/credit-topup-return";
+import { CreditsCard } from "@/components/billing/credits-card";
 import { PlanCatalog } from "@/components/billing/plan-sections";
 import { usePlanCatalogActions } from "@/components/billing/use-plan-catalog-actions";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
@@ -50,6 +45,7 @@ export default function BillingPage() {
         ) : null}
       </header>
 
+      <CreditTopupReturn />
       {usage.isLoading ? (
         <BillingSkeleton />
       ) : usage.isError ? (
@@ -92,6 +88,14 @@ function BillingContent({
     if (consumeBillingPlans()) setPlansOpen(true);
   }, [billingPlansRequested, consumeBillingPlans]);
   const planActions = usePlanCatalogActions(usage);
+  const catalogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (plansOpen)
+      catalogRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+  }, [plansOpen]);
 
   const currentPlanActions = (
     <Button
@@ -129,153 +133,55 @@ function BillingContent({
                       : "billing.activeBadge",
                   )
             }
-            stats={[]}
+            detail={formatPlanIncludes(
+              t("billing.planIncludes"),
+              usage,
+              formatters,
+            )}
             action={currentPlanActions}
           />
         </div>
         {plansOpen ? (
-          <PlanCatalog
-            actions={planActions}
-            className="rounded-xl border border-border bg-card p-4"
-            showComparisonTitle
-          />
+          <div ref={catalogRef} className="scroll-mt-6">
+            <PlanCatalog
+              actions={planActions}
+              className="rounded-xl border border-border bg-card p-4"
+            />
+          </div>
         ) : null}
       </section>
 
-      <SettingsSection title={t("billing.usageSection")}>
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <LinkRow
-            to="/settings/billing/usage"
-            icon={<Sparkles className="size-4" />}
-            title={t("billing.aiUsageAndCredits")}
-            description={t("billing.aiUsageSummary")
-              .replace("{used}", formatters.credits(usage.usage.aiCreditsUsed))
-              .replace("{limit}", formatters.credits(usage.quotas.aiCredits))}
-          />
-        </div>
-      </SettingsSection>
-
-      <SettingsSection title={t("billing.recentInvoices")}>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center gap-3 text-sm text-muted-foreground">
-            <FileText className="size-4 shrink-0" />
-            <span>{t("billing.noInvoices")}</span>
-          </div>
-        </div>
-      </SettingsSection>
+      <CreditsCard usage={usage} />
     </div>
-  );
-}
-
-function SettingsSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-4">
-      <h2 className="text-sm font-medium text-foreground">{title}</h2>
-      <div className="min-w-0">{children}</div>
-    </section>
-  );
-}
-
-function LinkRow({
-  to,
-  icon,
-  title,
-  description,
-}: {
-  to: string;
-  icon: ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <h3 className="text-sm font-medium text-foreground">{title}</h3>
-          <p className="mt-1 text-pretty text-sm leading-6 text-muted-foreground">
-            {description}
-          </p>
-        </div>
-      </div>
-      <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
-    </Link>
   );
 }
 
 function BillingPlanRow({
   title,
   description,
+  detail,
   badge,
-  stats,
   action,
-  className,
 }: {
   title: string;
   description: string;
+  detail: string;
   badge?: string;
-  stats: Array<{ label: string; value?: string }>;
   action?: ReactNode;
-  className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_auto]",
-        className,
-      )}
-    >
-      <div className="min-w-0 space-y-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-foreground">{title}</h3>
-            <div className="flex flex-wrap items-center gap-2">
-              {badge ? <Badge variant="outline">{badge}</Badge> : null}
-              {action}
-            </div>
-          </div>
-          <p className="text-pretty text-sm leading-6 text-muted-foreground">
-            {description}
-          </p>
+    <div className="space-y-1 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          {badge ? <Badge variant="outline">{badge}</Badge> : null}
+          {action}
         </div>
-        {stats.length > 0 ? (
-          <div className="grid gap-3 sm:grid-cols-3">
-            {stats.map((stat) => (
-              <div key={stat.label} className="min-w-0">
-                {stat.value ? (
-                  <>
-                    <div className="text-xs text-muted-foreground">
-                      {stat.label}
-                    </div>
-                    <div className="mt-1 truncate text-sm font-medium text-foreground">
-                      {stat.value}
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex gap-2 text-sm leading-6 text-muted-foreground">
-                    <Check
-                      className="mt-1 size-4 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span className="text-pretty">{stat.label}</span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : null}
       </div>
+      <p className="text-pretty text-sm leading-6 text-muted-foreground">
+        {description}
+      </p>
+      <p className="text-sm font-medium text-foreground">{detail}</p>
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import {
   BillingRedirectResponseSchema,
-  BillingUsageResponseSchema,
   createBillingFormatters,
   formatPlanCardFeature,
+  formatPlanIncludes,
+  PLAN_CATALOG,
+  PLAN_RANK,
   RevenueCatBillingConfigResponseSchema,
   RevenueCatBillingSyncResponseSchema,
   type BillingCheckoutRequest,
@@ -10,22 +12,20 @@ import {
   type BillingPlan,
   type BillingUsageResponse,
   type PaidBillingPlan,
+  type PlanCatalogEntry,
   type PlanQuotasResponse,
   type RevenueCatBillingConfigResponse,
   type TranslationKey,
 } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   Gauge,
-  Sparkles,
 } from "lucide-react-native";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -39,10 +39,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../../src/api/client";
+import { CreditsCard } from "../../../src/components/billing/credits-card";
 import { consumeBillingPlans } from "../../../src/stores/billing-ui";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { useI18n } from "../../../src/lib/i18n";
 import { safeBack } from "../../../src/lib/navigation";
+import { useBillingUsage } from "../../../src/lib/use-billing";
 import { cn } from "../../../src/lib/utils";
 import {
   type RevenueCatPackageIdentifier,
@@ -57,12 +59,6 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free",
   pro: "Pro",
   max: "Max",
-};
-
-const PLAN_RANK: Record<BillingPlan, number> = {
-  free: 0,
-  pro: 1,
-  max: 2,
 };
 
 const REVENUECAT_NATIVE_STORE_PLATFORM = {
@@ -81,82 +77,6 @@ function actionLabelFor(
     ? "billing.downgradePlan"
     : "billing.upgradePlan";
 }
-
-type MobilePlanColumn = {
-  id: BillingPlan;
-  nameKey: TranslationKey;
-  priceKey: TranslationKey;
-  priceYearlyKey?: TranslationKey;
-  billingKey: TranslationKey;
-  billingYearlyKey?: TranslationKey;
-  ctaKey: TranslationKey;
-  featureKeys: TranslationKey[];
-};
-
-const PLAN_COLUMNS: MobilePlanColumn[] = [
-  {
-    id: "free",
-    nameKey: "landing.plans.free.name",
-    priceKey: "landing.plans.free.price",
-    billingKey: "landing.plans.free.billing",
-    ctaKey: "landing.plans.free.cta",
-    featureKeys: [
-      "landing.plans.aiCredits",
-      "landing.plans.free.uploadSize",
-      "landing.plans.free.workspaceLimit",
-      "landing.plans.free.tasksCount",
-      "landing.plans.free.projectCount",
-      "landing.plans.free.dailyAutoRuns",
-      "landing.plans.free.webAccess",
-      "landing.plans.free.liaoranAgent",
-    ],
-  },
-  {
-    id: "pro",
-    nameKey: "landing.plans.pro.name",
-    priceKey: "landing.plans.pro.price",
-    priceYearlyKey: "landing.plans.pro.priceYearly",
-    billingKey: "landing.plans.pro.billing",
-    billingYearlyKey: "landing.plans.pro.billingYearly",
-    ctaKey: "landing.plans.pro.cta",
-    featureKeys: [
-      "landing.plans.pro.includes",
-      "landing.plans.aiCredits",
-      "landing.plans.pro.uploadSize",
-      "landing.plans.pro.workspaceLimit",
-      "landing.plans.pro.tasksCount",
-      "landing.plans.pro.skills",
-      "landing.plans.pro.mcpAccess",
-      "landing.plans.pro.webAccess",
-      "landing.plans.pro.projectCount",
-      "landing.plans.pro.dailyAutoRuns",
-      "landing.plans.pro.liaoranAgent",
-    ],
-  },
-  {
-    id: "max",
-    nameKey: "landing.plans.max.name",
-    priceKey: "landing.plans.max.price",
-    priceYearlyKey: "landing.plans.max.priceYearly",
-    billingKey: "landing.plans.max.billing",
-    billingYearlyKey: "landing.plans.max.billingYearly",
-    ctaKey: "landing.plans.max.cta",
-    featureKeys: [
-      "landing.plans.max.includes",
-      "landing.plans.aiCredits",
-      "landing.plans.max.uploadSize",
-      "landing.plans.max.workspaceLimit",
-      "landing.plans.max.tasksCount",
-      "landing.plans.max.skills",
-      "landing.plans.max.mcpAccess",
-      "landing.plans.max.webAccess",
-      "landing.plans.max.projectCount",
-      "landing.plans.max.dailyAutoRuns",
-      "landing.plans.max.liaoranAgent",
-      "landing.plans.max.sandbox",
-    ],
-  },
-];
 
 export default function BillingSettingsScreen() {
   const { t } = useI18n();
@@ -396,6 +316,11 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
           plan={usage.entitlement.plan}
           cancellationPending={cancellationPending}
           cancellationDescription={cancellationDescription}
+          includes={formatPlanIncludes(
+            t("billing.planIncludes"),
+            usage,
+            formatters,
+          )}
           expanded={plansOpen}
           onTogglePlans={() => setPlansOpen((open) => !open)}
         />
@@ -453,7 +378,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
           />
         ) : null}
 
-        <UsageLinkCard />
+        <CreditsCard usage={usage} />
       </View>
     </ScrollView>
   );
@@ -463,12 +388,14 @@ function PlanSummaryCard({
   plan,
   cancellationPending,
   cancellationDescription,
+  includes,
   expanded,
   onTogglePlans,
 }: {
   plan: BillingPlan;
   cancellationPending: boolean;
   cancellationDescription: string | null;
+  includes: string;
   expanded: boolean;
   onTogglePlans: () => void;
 }) {
@@ -495,6 +422,9 @@ function PlanSummaryCard({
           ) : null}
           <Text className="text-muted-foreground text-sm mt-2">
             {cancellationDescription ?? t("billing.description")}
+          </Text>
+          <Text className="text-foreground text-sm font-medium mt-2">
+            {includes}
           </Text>
         </View>
       </View>
@@ -540,6 +470,7 @@ function PlanCatalog({
   onManagePlan?: () => void;
   onSelectPlan: (plan: PaidBillingPlan) => void;
 }) {
+  const { t } = useI18n();
   const [collapsedPlans, setCollapsedPlans] = useState<
     Partial<Record<BillingPlan, boolean>>
   >({});
@@ -548,7 +479,7 @@ function PlanCatalog({
 
   return (
     <View className="gap-3">
-      {PLAN_COLUMNS.map((plan) => (
+      {PLAN_CATALOG.map((plan) => (
         <PlanCatalogCard
           key={plan.id}
           plan={plan}
@@ -572,6 +503,9 @@ function PlanCatalog({
           onSelectPlan={onSelectPlan}
         />
       ))}
+      <Text className="text-muted-foreground text-sm">
+        {t("billing.catalog.topupNote")}
+      </Text>
     </View>
   );
 }
@@ -592,7 +526,7 @@ function PlanCatalogCard({
   onManagePlan,
   onSelectPlan,
 }: {
-  plan: MobilePlanColumn;
+  plan: PlanCatalogEntry;
   current: boolean;
   currentPlan: BillingPlan;
   cancellationPending: boolean;
@@ -696,11 +630,6 @@ function PlanCatalogCard({
       </View>
       {!collapsed ? (
         <>
-          <View className="mt-5 gap-3">
-            {plan.featureKeys.map((key) => (
-              <FeatureBadgeRow key={key} label={featureLabel(key)} />
-            ))}
-          </View>
           {canManageCurrentPaidPlan ? (
             <View className="mt-5">
               <ActionButton
@@ -717,6 +646,11 @@ function PlanCatalogCard({
                               : manageLabelKey,
                         )
                 }
+                variant={
+                  cancellationPending && !managedExternally
+                    ? "primary"
+                    : "outline"
+                }
                 disabled={managePending || !onManagePlan}
                 onPress={() => onManagePlan?.()}
               />
@@ -728,6 +662,12 @@ function PlanCatalogCard({
                   checkoutPending
                     ? t("billing.redirecting")
                     : t(managedExternally ? manageLabelKey : actionLabelKey)
+                }
+                variant={
+                  !managedExternally &&
+                  PLAN_RANK[plan.id] > PLAN_RANK[currentPlan]
+                    ? "primary"
+                    : "outline"
                 }
                 disabled={
                   checkoutPending || (!checkoutAvailable && !onManagePlan)
@@ -765,6 +705,14 @@ function PlanCatalogCard({
               ) : null}
             </View>
           ) : null}
+          <View className="mt-5 gap-3">
+            {(plan.inheritsKey
+              ? [plan.inheritsKey, ...plan.featureKeys]
+              : plan.featureKeys
+            ).map((key) => (
+              <FeatureBadgeRow key={key} label={featureLabel(key)} />
+            ))}
+          </View>
         </>
       ) : null}
     </View>
@@ -820,33 +768,6 @@ function FeatureBadgeRow({ label }: { label: string }) {
         {label}
       </Text>
     </View>
-  );
-}
-
-function UsageLinkCard() {
-  const { t } = useI18n();
-  return (
-    <Pressable
-      onPress={() => router.push("/settings/billing/usage")}
-      className="rounded-xl border border-border bg-card p-4 active:opacity-80"
-    >
-      <View className="flex-row items-center justify-between gap-3">
-        <View className="flex-row items-center gap-3 flex-1">
-          <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-            <UiIcon as={Sparkles} className="text-primary" size={20} />
-          </View>
-          <View className="flex-1">
-            <Text className="text-foreground text-base font-semibold">
-              {t("billing.usagePageTitle")}
-            </Text>
-            <Text className="text-muted-foreground text-sm mt-1">
-              {t("billing.usagePageDescription")}
-            </Text>
-          </View>
-        </View>
-        <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
-      </View>
-    </Pressable>
   );
 }
 
@@ -912,17 +833,6 @@ function ActionButton({
       <Text className={`text-sm font-semibold ${textClassName}`}>{label}</Text>
     </Pressable>
   );
-}
-
-function useBillingUsage() {
-  return useQuery({
-    queryKey: ["billing-usage"],
-    queryFn: async (): Promise<BillingUsageResponse> => {
-      const response = await api.get<BillingUsageResponse>("/billing/usage");
-      return BillingUsageResponseSchema.parse(response);
-    },
-    staleTime: 30_000,
-  });
 }
 
 function usePlanQuotas() {

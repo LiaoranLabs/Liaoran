@@ -8,9 +8,24 @@ function parseUTC(value: string): Date {
   return new Date(value);
 }
 
+const formatterCache = new Map<string, BillingFormatters>();
+
 export function createBillingFormatters(
   locale?: string,
   { creditFractionDigits = 0 }: { creditFractionDigits?: number } = {},
+): BillingFormatters {
+  const key = `${locale ?? ""}|${creditFractionDigits}`;
+  let formatters = formatterCache.get(key);
+  if (!formatters) {
+    formatters = buildBillingFormatters(locale, creditFractionDigits);
+    formatterCache.set(key, formatters);
+  }
+  return formatters;
+}
+
+function buildBillingFormatters(
+  locale: string | undefined,
+  creditFractionDigits: number,
 ) {
   const integer = new Intl.NumberFormat(locale);
   const credits = new Intl.NumberFormat(locale, {
@@ -40,7 +55,7 @@ export function createBillingFormatters(
   };
 }
 
-export type BillingFormatters = ReturnType<typeof createBillingFormatters>;
+export type BillingFormatters = ReturnType<typeof buildBillingFormatters>;
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
@@ -76,6 +91,19 @@ export function formatQuotaBytes(
   return isUnlimitedBillingQuota(bytes)
     ? unlimitedLabel
     : formatBytes(bytes, formatters);
+}
+
+export function formatPlanIncludes(
+  template: string,
+  usage: {
+    quotas: { aiCredits: number };
+    entitlement: { currentPeriodEnd: string };
+  },
+  formatters: Pick<BillingFormatters, "credits" | "date">,
+): string {
+  return template
+    .replace("{credits}", formatters.credits(usage.quotas.aiCredits))
+    .replace("{date}", formatters.date(usage.entitlement.currentPeriodEnd));
 }
 
 export function formatBillingPeriod(

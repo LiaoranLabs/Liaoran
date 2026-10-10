@@ -3,6 +3,7 @@ export * from "./backoffice";
 export * from "./scheduling";
 export * from "./auth";
 export * from "./billing/format";
+export * from "./billing/plan-catalog";
 export * from "./billing/plan-quotas";
 export * from "./billing/usage";
 export * from "./offline/sync-status";

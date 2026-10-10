@@ -181,6 +181,30 @@ export function billingCreditBalance(usage: {
   };
 }
 
+export function billingCreditMeter(usage: BillingUsageResponse) {
+  const balance = billingCreditBalance(usage);
+  const quota = usage.quotas.aiCredits;
+  const scale = Math.max(quota + balance.purchasedRemaining, 1e-9);
+  const percent = (value: number) => (Math.max(0, value) / scale) * 100;
+  return {
+    balance,
+    segments: {
+      planUsed: percent(quota - balance.planRemaining),
+      planRemaining: percent(balance.planRemaining),
+      purchased: percent(balance.purchasedRemaining),
+    },
+    showPurchased:
+      usage.purchasedCredits.granted > 0 ||
+      usage.purchasedCredits.remaining > 0,
+    alert:
+      balance.debt > 0
+        ? ("debt" as const)
+        : usage.overLimit.aiCredits
+          ? ("overLimit" as const)
+          : null,
+  };
+}
+
 export function parseCreditTopupAmount(raw: string): number | null {
   if (!/^\d+(?:\.\d{1,2})?$/.test(raw.trim())) return null;
   const [dollars, cents = ""] = raw.trim().split(".");

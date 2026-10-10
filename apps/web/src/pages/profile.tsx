@@ -1,5 +1,10 @@
-import type { BillingPlan } from "@liaoran/shared";
-import { isInternalAuthEmail, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import {
+  createBillingFormatters,
+  formatPlanIncludes,
+  isInternalAuthEmail,
+  LIAORAN_COMMUNITY_LINKS,
+  type BillingPlan,
+} from "@liaoran/shared";
 import {
   CreditCard,
   Database,
@@ -24,8 +29,10 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CreditsMeter } from "@/components/billing/credits-card";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -49,7 +56,7 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
 export default function ProfilePage() {
   const session = useProtectedSession();
   const billingUsage = useBillingUsage();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [isResyncing, setIsResyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -146,19 +153,33 @@ export default function ProfilePage() {
             label={t("profile.userId")}
             value={user.id}
           />
-          <ProfileField
-            icon={<CreditCard className="size-4" />}
-            label={t("profile.plan")}
-            value={planLabel}
-          />
+        </CardContent>
+      </Card>
 
-          <div className="pt-1">
+      <Card className="w-full">
+        <CardHeader>
+          <CardTitle>{t("profile.planAndCredits")}</CardTitle>
+          <CardDescription>
+            {billingUsage.data
+              ? `${planLabel} · ${formatPlanIncludes(
+                  t("billing.planIncludes"),
+                  billingUsage.data,
+                  createBillingFormatters(locale),
+                )}`
+              : planLabel}
+          </CardDescription>
+          <CardAction>
             <Button render={<Link to="/settings/billing" />} variant="outline">
               <CreditCard className="size-4" />
               {t("profile.openBilling")}
             </Button>
-          </div>
-        </CardContent>
+          </CardAction>
+        </CardHeader>
+        {billingUsage.data ? (
+          <CardContent>
+            <CreditsMeter usage={billingUsage.data} />
+          </CardContent>
+        ) : null}
       </Card>
 
       <Card className="w-full">
