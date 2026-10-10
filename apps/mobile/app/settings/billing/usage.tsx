@@ -273,18 +273,6 @@ function AiUsageDetailCard({
         value={formatters.integer(usage.usage.aiRunCount)}
       />
       <MetricRow
-        label={t("billing.aiDecisions")}
-        value={formatters.integer(usage.usage.aiDecisionCount)}
-      />
-      <MetricRow
-        label={t("billing.aiDecisionCost")}
-        value={formatters.usd(usage.usage.aiDecisionCost)}
-      />
-      <MetricRow
-        label={t("billing.aiDecisionCredits")}
-        value={formatters.credits(usage.usage.aiDecisionCredits)}
-      />
-      <MetricRow
         label={t("billing.aiCreditsUsed")}
         value={formatters.credits(usage.usage.aiCreditsUsed)}
       />

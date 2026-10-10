@@ -123,18 +123,6 @@ function BillingUsageContent({
               value={formatters.integer(usage.usage.aiRunCount)}
             />
             <CompactMetric
-              label={t("billing.aiDecisions")}
-              value={formatters.integer(usage.usage.aiDecisionCount)}
-            />
-            <CompactMetric
-              label={t("billing.aiDecisionCost")}
-              value={formatters.usd(usage.usage.aiDecisionCost)}
-            />
-            <CompactMetric
-              label={t("billing.aiDecisionCredits")}
-              value={formatters.credits(usage.usage.aiDecisionCredits)}
-            />
-            <CompactMetric
               label={t("billing.aiCreditsUsed")}
               value={aiCreditUsed}
             />
