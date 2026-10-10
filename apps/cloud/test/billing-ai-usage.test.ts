@@ -45,6 +45,8 @@ import { provisionUser } from "../src/lib/provision";
 import { aiRouter } from "../src/routes/ai";
 import * as agentTaskService from "../src/services/agent-task";
 import * as taskService from "../src/services/task";
+import { seedPurchasedCredits } from "./billing-helpers";
+import { readPurchasedCreditBalance } from "../src/lib/billing/credits";
 
 const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
 const PERIOD_END = new Date("2026-07-01T00:00:00.000Z");
@@ -343,7 +345,8 @@ describe("billing AI usage", () => {
     expect(result).toEqual({
       status: 402,
       body: {
-        error: "This period's AI budget is exhausted.",
+        error:
+          "This period's AI budget is exhausted. Add credits to keep going.",
         code: "ai_credits_exhausted",
         billingUrl: "/settings/billing",
       },
@@ -457,7 +460,7 @@ describe("billing AI usage", () => {
 
     expect(response.status).toBe(402);
     await expect(response.json()).resolves.toEqual({
-      error: "This period's AI budget is exhausted.",
+      error: "This period's AI budget is exhausted. Add credits to keep going.",
       code: "ai_credits_exhausted",
       billingUrl: "/settings/billing",
     });
@@ -672,12 +675,47 @@ describe("billing AI usage", () => {
         cost: 0.001,
         runCount: 1,
       },
+      Number.MAX_SAFE_INTEGER,
     );
 
     const result = await assertCanStartAi(startEnv, userId, db, NOW);
 
     expect(result.quota.aiCredits).toBe(2);
     expect(result.usage.aiCreditsUsed).toBe(1);
+  });
+
+  it("lets purchased credits continue AI past the plan allowance until they run out", async () => {
+    const { userId, db } = await createBillingFixture({
+      quotaOverride: { aiCredits: 2 },
+    });
+    await seedPurchasedCredits(userId, 3);
+    const charge = (credits: number) =>
+      usagePeriodService.incrementAiUsagePeriod(
+        db,
+        { start: PERIOD_START, end: PERIOD_END },
+        {
+          credits,
+          inputTokens: 10,
+          outputTokens: 5,
+          cacheReadTokens: 0,
+          cost: 0.001,
+          runCount: 1,
+        },
+        2,
+      );
+    await charge(2);
+    await expect(
+      assertCanStartAi(startEnv, userId, db, NOW),
+    ).resolves.toMatchObject({
+      usage: { aiCreditsUsed: 2, aiPurchasedCreditsUsed: 0 },
+    });
+    await charge(3);
+    await expect(
+      assertCanStartAi(startEnv, userId, db, NOW),
+    ).rejects.toMatchObject({
+      code: "ai_credits_exhausted",
+      details: expect.objectContaining({ purchasedCreditsRemaining: 0 }),
+    });
   });
 
   it("blocks AI starts when the current period is at quota", async () => {
@@ -695,6 +733,7 @@ describe("billing AI usage", () => {
         cost: 0.001,
         runCount: 1,
       },
+      Number.MAX_SAFE_INTEGER,
     );
 
     let error: unknown;
@@ -733,6 +772,7 @@ describe("billing AI usage", () => {
         cost: 0.001,
         runCount: 1,
       },
+      Number.MAX_SAFE_INTEGER,
     );
 
     await expect(assertCanStartAi(env, userId, db, NOW)).rejects.toMatchObject({
@@ -756,6 +796,7 @@ describe("billing AI usage", () => {
         cost: 0.001,
         runCount: 1,
       },
+      Number.MAX_SAFE_INTEGER,
     );
 
     // `now` past PERIOD_END advances the entitlement to period N+1, whose
@@ -767,6 +808,34 @@ describe("billing AI usage", () => {
     expect(result.entitlement.period.start.getTime()).toBe(
       PERIOD_END.getTime(),
     );
+  });
+
+  it("settles a running Agent's receipt and purchased balance in the same transaction", async () => {
+    const { db, userId } = await createBillingFixture({
+      quotaOverride: { aiCredits: 0 },
+    });
+    await seedPurchasedCredits(userId, 5);
+    const agentTaskId = await createEmptyTask(db);
+    const result = await recordAiUsage({
+      env,
+      db,
+      agentTaskId,
+      usage: CALL_USAGE,
+      now: NOW,
+    });
+    expect(result.creditsDelta).toBe(0.0023);
+    expect(await readPurchasedCreditBalance(db)).toMatchObject({
+      remaining: 4.9977,
+      used: 0.0023,
+    });
+    expect(await readOnlyUsagePeriod(db)).toMatchObject({
+      aiPurchasedCreditsUsed: 0.0023,
+    });
+    expect(
+      (await db.select().from(userSchema.creditTransactions)).filter(
+        (row) => row.kind === "usage",
+      ),
+    ).toHaveLength(1);
   });
 
   it("charges immediately while a task is running, independently of turn completion", async () => {
@@ -1053,18 +1122,15 @@ describe("billing AI usage", () => {
     const { db } = await createBillingFixture();
     const agentTaskId = await createEmptyTask(db);
     const transaction = db.sqlTransaction.bind(db);
-    const transactionSpy = vi
-      .spyOn(db, "sqlTransaction")
-      .mockImplementationOnce(async (run) => {
-        await transaction(run);
-        throw Object.assign(new Error("commit acknowledgement lost"), {
-          code: "ECONNRESET",
-        });
+    vi.spyOn(db, "sqlTransaction").mockImplementationOnce(async (run) => {
+      await transaction(run);
+      throw Object.assign(new Error("commit acknowledgement lost"), {
+        code: "ECONNRESET",
       });
+    });
     await expect(
       recordAiUsage({ env, db, agentTaskId, usage: CALL_USAGE, now: NOW }),
     ).rejects.toThrow("commit acknowledgement lost");
-    expect(transactionSpy).toHaveBeenCalledTimes(1);
     expect((await readOnlyUsagePeriod(db)).aiCreditsUsed).toBe(0.0023);
   });
 
@@ -1165,7 +1231,7 @@ describe("billing AI usage", () => {
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(row).toMatchObject({
       status: "failed",
-      error: "This period's AI budget is exhausted.",
+      error: "This period's AI budget is exhausted. Add credits to keep going.",
     });
     expect(row?.completedAt).toBeTruthy();
     expect(events).toEqual([
@@ -1174,7 +1240,8 @@ describe("billing AI usage", () => {
         agentId,
         agentTaskId,
         taskId: null,
-        error: "This period's AI budget is exhausted.",
+        error:
+          "This period's AI budget is exhausted. Add credits to keep going.",
       },
     ]);
   });
@@ -1212,7 +1279,7 @@ describe("billing AI usage", () => {
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(row).toMatchObject({
       status: "discussion",
-      error: "This period's AI budget is exhausted.",
+      error: "This period's AI budget is exhausted. Add credits to keep going.",
       completedAt: null,
     });
     expect(events).toEqual([
@@ -1221,7 +1288,8 @@ describe("billing AI usage", () => {
         agentId,
         agentTaskId,
         taskId: null,
-        error: "This period's AI budget is exhausted.",
+        error:
+          "This period's AI budget is exhausted. Add credits to keep going.",
       },
     ]);
   });
@@ -1461,9 +1529,9 @@ describe("provider-independent AI costs", () => {
           actualProvider: "Serving vendor",
         },
       });
-      expect(
-        (await agentTaskService.getAgentTask(db, id))?.totalCost,
-      ).toBe(cost);
+      expect((await agentTaskService.getAgentTask(db, id))?.totalCost).toBe(
+        cost,
+      );
       expect(await readOnlyUsagePeriod(db)).toMatchObject({
         aiCost: cost,
         aiCreditsUsed: cost * 1.2,

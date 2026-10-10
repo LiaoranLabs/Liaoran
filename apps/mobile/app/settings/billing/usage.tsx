@@ -1,13 +1,19 @@
 import {
+  BillingCreditCheckoutResponseSchema,
   BillingUsageResponseSchema,
+  CREDIT_TOPUP_MAX_USD,
+  CREDIT_TOPUP_MIN_USD,
+  CREDIT_TOPUP_PRESETS_USD,
+  billingCreditBalance,
   createBillingFormatters,
   formatBillingPeriod,
   formatBytes,
   formatQuotaBytes,
+  parseCreditTopupAmount,
   type BillingFormatters,
   type BillingUsageResponse,
 } from "@liaoran/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,12 +22,14 @@ import {
   HardDrive,
   Sparkles,
 } from "lucide-react-native";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -162,10 +170,9 @@ function CreditsCard({
   formatters: BillingFormatters;
 }) {
   const { t } = useI18n();
-  const remaining = Math.max(
-    usage.quotas.aiCredits - usage.usage.aiCreditsUsed,
-    0,
-  );
+  const balance = billingCreditBalance(usage);
+  const [topupOpen, setTopupOpen] = useState(false);
+  const canTopup = Platform.OS === "web" && usage.billing.checkoutAvailable;
   return (
     <View className="rounded-xl border border-border bg-card p-4">
       <View className="flex-row items-center justify-between gap-3">
@@ -176,16 +183,50 @@ function CreditsCard({
           <Text className="text-muted-foreground text-sm mt-1">
             {t("billing.workspaceCreditsAvailable").replace(
               "{amount}",
-              formatters.credits(remaining),
+              formatters.credits(balance.available),
             )}
           </Text>
+          <Text className="text-muted-foreground text-sm mt-1">
+            {t("billing.planCreditsAvailable").replace(
+              "{amount}",
+              formatters.credits(balance.planRemaining),
+            )}
+          </Text>
+          {usage.purchasedCredits.granted > 0 ? (
+            <Text className="text-muted-foreground text-sm mt-1">
+              {t("billing.purchasedCreditsAvailable").replace(
+                "{amount}",
+                formatters.credits(usage.purchasedCredits.remaining),
+              )}
+            </Text>
+          ) : null}
         </View>
-        <View className="rounded-xl border border-border px-3 py-2 opacity-45">
+        <Pressable
+          disabled={!canTopup}
+          onPress={() => setTopupOpen((open) => !open)}
+          className={`rounded-xl border border-border px-3 py-2 ${canTopup ? "active:opacity-70" : "opacity-45"}`}
+        >
           <Text className="text-foreground text-sm font-semibold">
             {t("billing.addCredits")}
           </Text>
-        </View>
+        </Pressable>
       </View>
+      {Platform.OS !== "web" ? (
+        <Text className="text-muted-foreground text-xs mt-2">
+          {t("billing.topup.webOnly")}
+        </Text>
+      ) : null}
+      {canTopup && topupOpen ? (
+        <CreditTopupPanel formatters={formatters} />
+      ) : null}
+      {balance.debt > 0 ? (
+        <Text className="text-destructive text-sm mt-3">
+          {t("billing.creditsDebt").replace(
+            "{amount}",
+            formatters.credits(balance.debt),
+          )}
+        </Text>
+      ) : null}
       <View className="mt-4 border-t border-border pt-4">
         <Text className="text-foreground text-sm font-semibold">
           {t("billing.automaticReload")}
@@ -194,6 +235,82 @@ function CreditsCard({
           {t("billing.automaticReloadDescription")}
         </Text>
       </View>
+    </View>
+  );
+}
+
+function CreditTopupPanel({ formatters }: { formatters: BillingFormatters }) {
+  const { t } = useI18n();
+  const [amount, setAmount] = useState(String(CREDIT_TOPUP_PRESETS_USD[0]));
+  const amountCents = parseCreditTopupAmount(amount);
+  const request = useRef<{ amountCents: number; requestId: string } | null>(
+    null,
+  );
+  const checkout = useMutation({
+    mutationFn: async (amountCents: number) => {
+      if (request.current?.amountCents !== amountCents)
+        request.current = { amountCents, requestId: crypto.randomUUID() };
+      return BillingCreditCheckoutResponseSchema.parse(
+        await api.post("/billing/credits/checkout", request.current),
+      );
+    },
+    onSuccess: ({ url }) => window.location.assign(url),
+  });
+  const disabled = amountCents === null || checkout.isPending;
+  return (
+    <View className="mt-4 border-t border-border pt-4 gap-3">
+      <Text className="text-muted-foreground text-sm">
+        {t("billing.topup.description")}
+      </Text>
+      <View className="flex-row flex-wrap gap-2">
+        {CREDIT_TOPUP_PRESETS_USD.map((preset) => (
+          <Pressable
+            key={preset}
+            onPress={() => setAmount(String(preset))}
+            className={`rounded-xl border px-3 py-2 ${amountCents === preset * 100 ? "border-foreground" : "border-border"}`}
+          >
+            <Text className="text-foreground text-sm">
+              {formatters.usd(preset)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextInput
+        value={amount}
+        onChangeText={setAmount}
+        keyboardType="decimal-pad"
+        placeholder={t("billing.topup.customAmount")}
+        className="rounded-xl border border-border px-3 py-2 text-foreground"
+      />
+      <Text className="text-muted-foreground text-xs">
+        {amountCents === null
+          ? t("billing.topup.range")
+              .replace("{min}", String(CREDIT_TOPUP_MIN_USD))
+              .replace("{max}", String(CREDIT_TOPUP_MAX_USD))
+          : t("billing.topup.receive").replace(
+              "{credits}",
+              formatters.credits(amountCents / 100),
+            )}
+      </Text>
+      {checkout.isError ? (
+        <Text className="text-destructive text-sm">
+          {t("billing.checkoutFailed")}
+        </Text>
+      ) : null}
+      <Pressable
+        disabled={disabled}
+        onPress={() => amountCents !== null && checkout.mutate(amountCents)}
+        className={`items-center rounded-xl bg-foreground px-3 py-2.5 ${disabled ? "opacity-45" : "active:opacity-80"}`}
+      >
+        <Text className="text-background text-sm font-semibold">
+          {checkout.isPending
+            ? t("billing.redirecting")
+            : t("billing.topup.pay").replace(
+                "{amount}",
+                amountCents === null ? "" : formatters.usd(amountCents / 100),
+              )}
+        </Text>
+      </Pressable>
     </View>
   );
 }

@@ -1,6 +1,9 @@
 import {
   BillingCheckoutRequestSchema,
+  billingCreditBalance,
+  BillingCreditCheckoutRequestSchema,
   BillingPlanQuota,
+  type BillingPurchasedCredits,
   type BillingRedirectResponse,
   BillingUsageResponse,
   isInternalAuthEmail,
@@ -8,9 +11,15 @@ import {
   type RevenueCatBillingSyncResponse,
 } from "@liaoran/shared";
 import { getAgentByName } from "agents";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 
 import { BillingConfigError, readPlanQuotas } from "../lib/billing/config";
+import {
+  CreditTopupError,
+  readPurchasedCreditBalance,
+  reconcileCreditTopup,
+  startCreditCheckout,
+} from "../lib/billing/credits";
 import type { ResolvedUserEntitlement } from "../lib/billing/entitlements";
 import {
   resolvePlanQuota,
@@ -66,6 +75,7 @@ function toBillingUsageResponse(input: {
   quotas: BillingPlanQuota;
   features: BillingUsageResponse["features"];
   usage: UsagePeriodRow;
+  purchasedCredits: BillingPurchasedCredits;
   workspaceBytes: number;
   stripeBillingConfigured: boolean;
   stripeCustomerId: string | null;
@@ -89,6 +99,7 @@ function toBillingUsageResponse(input: {
     features: input.features,
     usage: {
       aiCreditsUsed: input.usage.aiCreditsUsed,
+      aiPurchasedCreditsUsed: input.usage.aiPurchasedCreditsUsed,
       aiInputTokens: input.usage.aiInputTokens,
       aiOutputTokens: input.usage.aiOutputTokens,
       aiCacheReadTokens: input.usage.aiCacheReadTokens,
@@ -100,14 +111,33 @@ function toBillingUsageResponse(input: {
       workspaceBytes: input.workspaceBytes,
       workspaceSnapshotAt: input.usage.workspaceSnapshotAt,
     },
+    purchasedCredits: input.purchasedCredits,
     overLimit: {
-      aiCredits: input.usage.aiCreditsUsed >= input.quotas.aiCredits,
+      aiCredits:
+        billingCreditBalance({
+          quotas: input.quotas,
+          usage: input.usage,
+          purchasedCredits: input.purchasedCredits,
+        }).available <= 0,
       workspaceBytes: input.workspaceBytes > input.quotas.workspaceBytes,
     },
   };
 }
 
 export const billingRouter = new Hono<{ Bindings: Env }>();
+
+async function creditTopupResponse<T extends object>(
+  c: Context<{ Bindings: Env }>,
+  run: () => Promise<T>,
+) {
+  try {
+    return c.json(await run());
+  } catch (error) {
+    if (error instanceof CreditTopupError)
+      return c.json({ error: error.message }, error.status);
+    throw error;
+  }
+}
 
 billingRouter.get("/plans", (c) => {
   let quotas: ReturnType<typeof readPlanQuotas>;
@@ -162,19 +192,21 @@ billingRouter.get("/usage", (c) =>
 
       const usage = await getOrCreateCurrentUsagePeriod(db, entitlement.period);
       const stripeBillingConfigured = hasStripeBillingConfig(c.env);
-      const [stripeCustomerId, subscription] = await Promise.all([
-        stripeBillingConfigured
-          ? findBillingProviderCustomerId({
-              postgres: c.env.HYPERDRIVE,
-              userId: user.id,
-              provider: "stripe",
-            })
-          : Promise.resolve(null),
-        resolveBillingSubscriptionSummary({
-          postgres: c.env.HYPERDRIVE,
-          userId: user.id,
-        }),
-      ]);
+      const [stripeCustomerId, subscription, purchasedCredits] =
+        await Promise.all([
+          stripeBillingConfigured
+            ? findBillingProviderCustomerId({
+                postgres: c.env.HYPERDRIVE,
+                userId: user.id,
+                provider: "stripe",
+              })
+            : Promise.resolve(null),
+          resolveBillingSubscriptionSummary({
+            postgres: c.env.HYPERDRIVE,
+            userId: user.id,
+          }),
+          readPurchasedCreditBalance(db),
+        ]);
 
       return c.json(
         toBillingUsageResponse({
@@ -189,6 +221,7 @@ billingRouter.get("/usage", (c) =>
             sandbox: planFeatures.sandbox,
           },
           usage,
+          purchasedCredits,
           workspaceBytes: info.totalBytes,
           stripeBillingConfigured,
           stripeCustomerId,
@@ -249,6 +282,49 @@ billingRouter.post("/checkout", (c) =>
     });
 
     return c.json({ url } satisfies BillingRedirectResponse);
+  }),
+);
+
+billingRouter.post("/credits/checkout", (c) =>
+  withAuthedTenantDb(c, async (user, db) => {
+    const parsed = BillingCreditCheckoutRequestSchema.safeParse(
+      await c.req.json().catch(() => null),
+    );
+    if (!parsed.success)
+      return c.json({ error: "Invalid credit checkout request" }, 400);
+    const config = readStripeBillingConfig(c.env);
+    const stripeCustomerId = await findBillingProviderCustomerId({
+      postgres: c.env.HYPERDRIVE,
+      userId: user.id,
+      provider: "stripe",
+    });
+    return creditTopupResponse(c, () =>
+      startCreditCheckout({
+        db,
+        config,
+        ...parsed.data,
+        userEmail: getStripeCheckoutEmail(user.email),
+        stripeCustomerId,
+      }),
+    );
+  }),
+);
+
+billingRouter.post("/credits/topups/:id/reconcile", (c) =>
+  withAuthedTenantDb(c, async (user) => {
+    const parsed = BillingCreditCheckoutRequestSchema.shape.requestId.safeParse(
+      c.req.param("id"),
+    );
+    if (!parsed.success)
+      return c.json({ error: "Credit purchase not found" }, 404);
+    return creditTopupResponse(c, () =>
+      reconcileCreditTopup({
+        postgres: c.env.HYPERDRIVE,
+        config: readStripeBillingConfig(c.env),
+        userId: user.id,
+        topupId: parsed.data,
+      }),
+    );
   }),
 );
 

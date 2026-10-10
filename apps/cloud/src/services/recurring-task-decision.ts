@@ -100,15 +100,6 @@ export async function skipRecurringTask(input: {
       : null;
     const commentsSince = completed?.completedAt ?? task.createdAt;
     const limitations: string[] = [];
-    const workspaceTasks = await store.exec<
-      { id: string; dueDate: string | null } & Record<string, unknown>
-    >(
-      `SELECT id, title, description, status, priority, project_id AS "projectId", due_date AS "dueDate", start_date AS "startDate", assignee_id AS "assigneeId", blocker_reason AS "blockerReason", checklist, updated_at AS "updatedAt" FROM tasks WHERE deleted_at IS NULL AND status NOT IN ('done','archived') AND id <> $1 ORDER BY id`,
-      taskId,
-    );
-    const tasks = await Promise.all(
-      workspaceTasks.map(withoutAssistantInstructions),
-    );
     const comments = await store.exec(
       `SELECT id, task_id AS "taskId", user_id AS "userId", text, updated_at AS "updatedAt" FROM comments WHERE updated_at >= $1 AND task_id <> $2 ORDER BY id`,
       commentsSince,
@@ -134,20 +125,6 @@ export async function skipRecurringTask(input: {
         })),
       ),
     };
-    const dueBeforeNextOccurrence =
-      tasks
-        .filter((candidate) => {
-          if (!candidate.dueDate) return false;
-          if (candidate.status === "someday" || candidate.status === "reference")
-            return false;
-          const dueAt = Date.parse(candidate.dueDate);
-          if (!Number.isFinite(dueAt)) {
-            limitations.push("invalid_task_due_date");
-            return true;
-          }
-          return dueAt <= Date.parse(nextOccurrenceAt ?? triggerAt);
-        })
-        .map((candidate) => candidate.id);
     const context = {
       incomplete: limitations.length > 0,
       limitations,
@@ -185,10 +162,8 @@ export async function skipRecurringTask(input: {
         ? { completedAt: completed.completedAt, summary: completed.summary }
         : null,
       context,
-      tasks,
       comments,
       changes,
-      dueBeforeNextOccurrence,
     };
     return {
       task,

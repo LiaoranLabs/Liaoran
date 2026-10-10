@@ -1,8 +1,11 @@
 import type { BillingPlan } from "@liaoran/shared";
 import type { PostgresBinding } from "../../db";
+import { log } from "../log";
 import { timingSafeEqual } from "../timing-safe-equal";
+import { CreditTopupError, reconcileCreditTopup } from "./credits";
 import { addOneMonth } from "./entitlements";
 import {
+  findStripeCreditPayment,
   normalizeStripeSubscriptionForWebhook,
   retrieveStripeSubscription,
   type StripeSubscription,
@@ -236,12 +239,62 @@ async function upsertStripeSubscription(input: {
   });
 }
 
+async function processCreditCheckout(input: {
+  postgres: PostgresBinding;
+  config: StripeBillingConfig;
+  session: Record<string, unknown>;
+  paymentFailed?: boolean;
+}): Promise<void> {
+  const metadata = recordValue(input.session.metadata) ?? {};
+  if (input.session.mode !== "payment" || metadata.kind !== "credits") return;
+  const sessionId = stringField(input.session, "id"),
+    userId = stringField(metadata, "userId"),
+    topupId = stringField(metadata, "topupId");
+  if (!sessionId || !userId || !topupId) return;
+  try {
+    await reconcileCreditTopup({
+      postgres: input.postgres,
+      config: input.config,
+      sessionId,
+      userId,
+      topupId,
+      paymentFailed: input.paymentFailed,
+    });
+  } catch (error) {
+    if (!(error instanceof CreditTopupError)) throw error;
+    log.warn("billing", "ignored inconsistent credit payment", {
+      sessionId,
+      reason: error.message,
+    });
+  }
+}
+
+async function processCreditAdjustment(input: {
+  postgres: PostgresBinding;
+  config: StripeBillingConfig;
+  object: Record<string, unknown>;
+}) {
+  const paymentIntentId = stringField(input.object, "payment_intent");
+  if (!paymentIntentId) return;
+  const session = await findStripeCreditPayment(input.config, paymentIntentId);
+  if (session)
+    await processCreditCheckout({
+      postgres: input.postgres,
+      config: input.config,
+      session: { ...session },
+    });
+}
+
 async function processCheckoutCompleted(input: {
   postgres: PostgresBinding;
   config: StripeBillingConfig;
   session: Record<string, unknown>;
   now: Date;
 }): Promise<void> {
+  if (input.session.mode === "payment") {
+    await processCreditCheckout(input);
+    return;
+  }
   if (input.session.mode !== "subscription") return;
   const userId =
     stringField(input.session, "client_reference_id") ??
@@ -327,6 +380,30 @@ export async function processStripeWebhookEvent(input: {
         config: input.config,
         session: input.event.data.object as Record<string, unknown>,
         now,
+      });
+      break;
+    case "checkout.session.expired":
+    case "checkout.session.async_payment_failed":
+    case "checkout.session.async_payment_succeeded":
+      await processCreditCheckout({
+        postgres: input.postgres,
+        config: input.config,
+        session: input.event.data.object as Record<string, unknown>,
+        paymentFailed:
+          input.event.type === "checkout.session.async_payment_failed",
+      });
+      break;
+    case "refund.created":
+    case "refund.updated":
+    case "refund.failed":
+    case "charge.refunded":
+    case "charge.dispute.created":
+    case "charge.dispute.updated":
+    case "charge.dispute.closed":
+      await processCreditAdjustment({
+        postgres: input.postgres,
+        config: input.config,
+        object: input.event.data.object as Record<string, unknown>,
       });
       break;
     case "customer.subscription.created":

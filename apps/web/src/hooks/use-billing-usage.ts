@@ -1,5 +1,8 @@
 import {
   BillingRedirectResponseSchema,
+  BillingCreditCheckoutResponseSchema,
+  BillingCreditTopupResponseSchema,
+  type BillingCreditCheckoutRequest,
   BillingUsageResponseSchema,
   type BillingCheckoutRequest,
   type BillingRedirectResponse,
@@ -41,6 +44,23 @@ export function useStartBillingCheckout() {
       return BillingRedirectResponseSchema.parse(response);
     },
   });
+}
+
+export function useStartCreditCheckout() {
+  return useMutation({
+    mutationFn: async (input: BillingCreditCheckoutRequest) =>
+      BillingCreditCheckoutResponseSchema.parse(
+        await api.post("/billing/credits/checkout", input),
+      ),
+  });
+}
+
+export async function reconcileCreditTopup(topupId: string) {
+  return BillingCreditTopupResponseSchema.parse(
+    await api.post(
+      `/billing/credits/topups/${encodeURIComponent(topupId)}/reconcile`,
+    ),
+  );
 }
 
 export function useOpenBillingPortal() {

@@ -31,6 +31,14 @@ export interface StripeCheckoutSessionInput {
   stripeCustomerId?: string | null;
 }
 
+export interface StripeCreditCheckoutSessionInput {
+  userId: string;
+  userEmail?: string;
+  amountCents: number;
+  topupId: string;
+  stripeCustomerId?: string | null;
+}
+
 type FetchLike = typeof fetch;
 
 function stripeUrl(config: StripeBillingConfig, path: string): string {
@@ -54,6 +62,9 @@ async function stripeRequest<T>(
 ): Promise<T> {
   const response = await fetcher(stripeUrl(config, path), {
     ...init,
+    signal: init.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(8_000)])
+      : AbortSignal.timeout(8_000),
     headers: {
       Authorization: `Bearer ${config.secretKey}`,
       ...init.headers,
@@ -217,6 +228,157 @@ export async function createStripeCheckoutSession(
     "Stripe Checkout Session returned no URL",
     fetcher,
   );
+}
+
+export async function createStripeCreditCheckoutSession(
+  config: StripeBillingConfig,
+  input: StripeCreditCheckoutSessionInput,
+  fetcher: FetchLike = fetch,
+): Promise<{ id: string; url: string }> {
+  const form = new URLSearchParams();
+  appendForm(form, "mode", "payment");
+  appendForm(form, "payment_method_types[0]", "card");
+  appendForm(form, "adaptive_pricing[enabled]", false);
+  appendForm(form, "client_reference_id", input.userId);
+  appendForm(form, "line_items[0][quantity]", 1);
+  appendForm(form, "line_items[0][price_data][currency]", "usd");
+  appendForm(form, "line_items[0][price_data][unit_amount]", input.amountCents);
+  appendForm(
+    form,
+    "line_items[0][price_data][product_data][name]",
+    `${input.amountCents} Liaoran AI Credits`,
+  );
+  const success = new URL(config.creditsSuccessUrl);
+  success.searchParams.set("topupId", input.topupId);
+  success.searchParams.set("session_id", "{CHECKOUT_SESSION_ID}");
+  appendForm(
+    form,
+    "success_url",
+    success
+      .toString()
+      .replace("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}"),
+  );
+  appendForm(form, "cancel_url", config.creditsCancelUrl);
+  for (const prefix of ["metadata", "payment_intent_data[metadata]"]) {
+    appendForm(form, `${prefix}[userId]`, input.userId);
+    appendForm(form, `${prefix}[kind]`, "credits");
+    appendForm(form, `${prefix}[topupId]`, input.topupId);
+  }
+  if (input.stripeCustomerId)
+    appendForm(form, "customer", input.stripeCustomerId);
+  else if (input.userEmail) appendForm(form, "customer_email", input.userEmail);
+  const response = await stripeRequest<{ id?: unknown; url?: unknown }>(
+    config,
+    "/v1/checkout/sessions",
+    {
+      method: "POST",
+      body: form,
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Idempotency-Key": `credits:${input.userId}:${input.topupId}`,
+      },
+    },
+    fetcher,
+  );
+  const id = readString(response.id),
+    url = readString(response.url);
+  if (!id || !url)
+    throw new StripeApiError(
+      "Stripe Checkout Session returned no ID or URL",
+      502,
+      response,
+    );
+  return { id, url };
+}
+
+export interface StripeCreditPayment {
+  id: string;
+  url?: string | null;
+  mode: string;
+  status: string;
+  payment_status: string;
+  currency: string;
+  amount_total: number;
+  amount_subtotal: number;
+  client_reference_id: string;
+  payment_intent: string | null;
+  metadata: { kind?: string; userId?: string; topupId?: string };
+}
+
+export function retrieveStripeCreditPayment(
+  config: StripeBillingConfig,
+  id: string,
+  signal?: AbortSignal,
+): Promise<StripeCreditPayment> {
+  return stripeRequest(
+    config,
+    `/v1/checkout/sessions/${encodeURIComponent(id)}`,
+    { signal },
+  );
+}
+
+async function listStripePaymentObjects(
+  config: StripeBillingConfig,
+  resource: "refunds" | "disputes",
+  paymentIntentId: string,
+  signal?: AbortSignal,
+) {
+  const objects: Array<{ id: string; status: string; amount: number }> = [];
+  const params = new URLSearchParams({
+    payment_intent: paymentIntentId,
+    limit: "100",
+  });
+  while (true) {
+    const page = await stripeRequest<{
+      data: typeof objects;
+      has_more: boolean;
+    }>(config, `/v1/${resource}?${params}`, { signal });
+    if (!Array.isArray(page.data) || typeof page.has_more !== "boolean")
+      throw new Error("Invalid Stripe payment adjustments");
+    objects.push(...page.data);
+    if (!page.has_more) return objects;
+    const last = page.data.at(-1);
+    if (!last?.id || last.id === params.get("starting_after"))
+      throw new Error("Invalid Stripe pagination");
+    params.set("starting_after", last.id);
+  }
+}
+
+export async function retrieveStripeCreditAdjustments(
+  config: StripeBillingConfig,
+  paymentIntentId: string,
+  signal?: AbortSignal,
+) {
+  const [refunds, disputes] = await Promise.all([
+    listStripePaymentObjects(config, "refunds", paymentIntentId, signal),
+    listStripePaymentObjects(config, "disputes", paymentIntentId, signal),
+  ]);
+  const refundedCents = refunds
+    .filter((r) => r.status !== "failed" && r.status !== "canceled")
+    .reduce((sum, r) => sum + r.amount, 0);
+  const disputedCents = disputes
+    .filter((d) =>
+      ["needs_response", "under_review", "lost"].includes(d.status),
+    )
+    .reduce((sum, d) => sum + d.amount, 0);
+  if (
+    ![refundedCents, disputedCents].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    )
+  )
+    throw new Error("Invalid Stripe adjustment amount");
+  return { refundedCents, disputedCents };
+}
+
+export async function findStripeCreditPayment(
+  config: StripeBillingConfig,
+  paymentIntentId: string,
+): Promise<StripeCreditPayment | null> {
+  const response = await stripeRequest<{ data: StripeCreditPayment[] }>(
+    config,
+    `/v1/checkout/sessions?${new URLSearchParams({ payment_intent: paymentIntentId, limit: "1" })}`,
+  );
+  return response.data[0] ?? null;
 }
 
 export async function createStripePortalSession(

@@ -184,14 +184,19 @@ export async function runAiDecision(input: {
           0,
           Number((credits - period.aiDecisionCredits).toFixed(6)),
         );
-        await incrementAiUsagePeriod(db, context.entitlement.period, {
-          credits: creditsDelta,
-          cost: pricing.totalUsd,
-          inputTokens: usage.inputTokens,
-          outputTokens: usage.outputTokens,
-          cacheReadTokens: 0,
-          runCount: 0,
-        });
+        await incrementAiUsagePeriod(
+          db,
+          context.entitlement.period,
+          {
+            credits: creditsDelta,
+            cost: pricing.totalUsd,
+            inputTokens: usage.inputTokens,
+            outputTokens: usage.outputTokens,
+            cacheReadTokens: 0,
+            runCount: 0,
+          },
+          context.quota.aiCredits,
+        );
         await db
           .update(schema.usagePeriods)
           .set({

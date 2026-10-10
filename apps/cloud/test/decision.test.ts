@@ -22,7 +22,9 @@ import {
   setQuotaOverride,
   authedPost,
   authedGet,
+  seedPurchasedCredits,
 } from "./billing-helpers";
+import { readPurchasedCreditBalance } from "../src/lib/billing/credits";
 import { tenantStore } from "./postgres-helpers";
 import { aiRouter } from "../src/routes/ai";
 import {
@@ -78,6 +80,37 @@ async function fixture() {
 }
 
 describe("decision settlement", () => {
+  it("uses purchased credits after the plan allowance without charging a repeated decision twice", async () => {
+    const { db, userId } = await fixture();
+    await setQuotaOverride(userId, { aiCredits: 0 });
+    await seedPurchasedCredits(userId, 5);
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json(receipt()));
+    const input = {
+      env: configured,
+      db,
+      taskId: "patrol",
+      triggerAt: new Date().toISOString(),
+      state: {},
+    };
+    const first = await runAiDecision(input);
+    await runAiDecision(input);
+    expect(first.creditsCharged).toBeGreaterThan(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect((await readPurchasedCreditBalance(db)).remaining).toBeCloseTo(
+      5 - first.creditsCharged,
+      6,
+    );
+    expect(
+      (await db.select().from(schema.usagePeriods))[0].aiPurchasedCreditsUsed,
+    ).toBe(first.creditsCharged);
+    expect(
+      (await db.select().from(schema.creditTransactions)).filter(
+        (row) => row.kind === "usage",
+      ),
+    ).toHaveLength(1);
+  });
   it("bills once per trigger without an Agent run or minimum and isolates tenants", async () => {
     const { db } = await fixture();
     const fetch = vi
@@ -560,9 +593,7 @@ describe("recurring task decision gate", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
     expect(state.task.description).toBe(description);
-    expect(state.tasks).toContainEqual(
-      expect.objectContaining({ id: task.id }),
-    );
+    expect(state).not.toHaveProperty("tasks");
     expect(state.changes.tasks).toHaveLength(1);
     expect(state.changes.tasks[0].record_id).toBe(task.id);
     expect(
@@ -752,7 +783,7 @@ describe("recurring task decision gate", () => {
     );
     expect(state.context.incomplete).toBe(false);
   });
-  it("keeps automation instruction blocks out of the workspace context", async () => {
+  it("keeps automation instruction blocks out of task changes", async () => {
     const input = await recurringTaskFixture();
     const assistantAgent = crypto.randomUUID();
     const assistant = await createTask(input.db, {
@@ -770,18 +801,24 @@ describe("recurring task decision gate", () => {
       .mockImplementation(async () => Response.json(receipt()));
     await skipRecurringTask(input);
     const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
-    expect(state.tasks).toContainEqual(
-      expect.objectContaining({ id: assistant.id, description: null }),
-    );
-    expect(state.tasks).toContainEqual(
+    expect(state).not.toHaveProperty("tasks");
+    expect(state.changes.tasks).toContainEqual(
       expect.objectContaining({
-        id: plain.id,
-        description: "用户自己写的任务背景。",
+        record_id: assistant.id,
+        document: expect.objectContaining({ description: null }),
+      }),
+    );
+    expect(state.changes.tasks).toContainEqual(
+      expect.objectContaining({
+        record_id: plain.id,
+        document: expect.objectContaining({
+          description: "用户自己写的任务背景。",
+        }),
       }),
     );
     expect(JSON.stringify(state)).not.toContain("do useful work");
   });
-  it("keeps complete task and workspace context beyond the former byte budget", async () => {
+  it("keeps complete task and change context beyond the former byte budget", async () => {
     const input = await recurringTaskFixture();
     const description = "每轮检查发布条件。".repeat(180);
     await updateTask(input.db, input.taskId, { description });
@@ -805,8 +842,13 @@ describe("recurring task decision gate", () => {
       expect.objectContaining({ text: "先确认客户回复。" }),
     );
     expect(state.context.incomplete).toBe(false);
-    expect(state.tasks).toContainEqual(
-      expect.objectContaining({ description: "其他任务背景。".repeat(550) }),
+    expect(state).not.toHaveProperty("tasks");
+    expect(state.changes.tasks).toContainEqual(
+      expect.objectContaining({
+        document: expect.objectContaining({
+          description: "其他任务背景。".repeat(550),
+        }),
+      }),
     );
     expect(
       new TextEncoder().encode(JSON.stringify(state)).byteLength,
@@ -853,7 +895,7 @@ describe("recurring task decision gate", () => {
       new Date(input.now.getTime() + 3_600_000).toISOString(),
     );
   });
-  it("includes workspace tasks beyond the former 200-row limit", async () => {
+  it("excludes the workspace task list regardless of its size", async () => {
     const input = await recurringTaskFixture();
     await runEntityWrite(input.db, {
       entity: "tasks",
@@ -871,13 +913,13 @@ describe("recurring task decision gate", () => {
       .mockResolvedValue(Response.json(receipt()));
     expect(await skipRecurringTask(input)).toBe(true);
     const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
-    expect(state.tasks).toHaveLength(201);
+    expect(state).not.toHaveProperty("tasks");
     expect(state.context.incomplete).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
-  it("includes due backlog in the decision instead of bypassing AI", async () => {
+  it("omits unrelated due-task IDs without bypassing AI", async () => {
     const input = await recurringTaskFixture();
-    const task = await createTask(input.db, {
+    await createTask(input.db, {
       title: "不能遗漏的待办",
       status: "next",
       dueDate: input.now,
@@ -894,14 +936,15 @@ describe("recurring task decision gate", () => {
     expect(await skipRecurringTask(input)).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
     const { state } = JSON.parse(String(fetch.mock.calls[0][1]?.body));
-    expect(state.dueBeforeNextOccurrence).toEqual([task.id]);
+    expect(state).not.toHaveProperty("tasks");
+    expect(state).not.toHaveProperty("dueBeforeNextOccurrence");
     expect(state.context.incomplete).toBe(false);
     expect((await getTask(input.db, input.taskId))?.dueDate).toBe(
       input.triggerAt,
     );
   });
   it.each([
-    "other tasks",
+    "task changes",
     "instructions",
     "comments",
     "last completed summary",
@@ -910,7 +953,7 @@ describe("recurring task decision gate", () => {
     async (oversized) => {
       const input = await recurringTaskFixture();
       const text = "中文".repeat(10000);
-      if (oversized === "other tasks") {
+      if (oversized === "task changes") {
         await createTask(input.db, {
           title: "很长的待办",
           status: "next",
@@ -939,8 +982,8 @@ describe("recurring task decision gate", () => {
         expect(state.task.description).toBe(text);
       } else if (oversized === "comments") {
         expect(state.taskComments[0].text).toBe(text);
-      } else if (oversized === "other tasks") {
-        expect(state.tasks[0].description).toBe(text);
+      } else if (oversized === "task changes") {
+        expect(state.changes.tasks[0].document.description).toBe(text);
       } else {
         expect(state.lastCompletedRun.summary).toBe(text);
         expect(state.lastRun.summary).toBe(text);

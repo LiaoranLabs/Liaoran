@@ -43,6 +43,13 @@
       "when": 1791409064990,
       "tag": "0005_task_alarms",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791418765889,
+      "tag": "0006_credits",
+      "breakpoints": true
     }
   ]
 }

@@ -34,11 +34,14 @@ export interface StripeBillingConfig {
   priceLookupKeys: StripePriceLookupKeys;
   checkoutSuccessUrl: string;
   checkoutCancelUrl: string;
+  creditsSuccessUrl: string;
+  creditsCancelUrl: string;
   portalReturnUrl: string;
   apiBaseUrl: string;
 }
 
 export function readStripeBillingConfig(env: unknown): StripeBillingConfig {
+  const checkoutSuccessUrl = requireEnvString(env, "STRIPE_CHECKOUT_SUCCESS_URL");
   return {
     secretKey: requireEnvString(env, "STRIPE_SECRET_KEY"),
     webhookSecret: requireEnvString(env, "STRIPE_WEBHOOK_SECRET"),
@@ -47,8 +50,14 @@ export function readStripeBillingConfig(env: unknown): StripeBillingConfig {
       envValue(env, "STRIPE_PRICE_LOOKUP_KEYS_JSON"),
       StripePriceLookupKeysSchema,
     ),
-    checkoutSuccessUrl: requireEnvString(env, "STRIPE_CHECKOUT_SUCCESS_URL"),
+    checkoutSuccessUrl,
     checkoutCancelUrl: requireEnvString(env, "STRIPE_CHECKOUT_CANCEL_URL"),
+    creditsSuccessUrl:
+      envString(env, "STRIPE_CREDITS_SUCCESS_URL") ??
+      new URL("/settings/billing/usage?topup=success", checkoutSuccessUrl).toString(),
+    creditsCancelUrl:
+      envString(env, "STRIPE_CREDITS_CANCEL_URL") ??
+      new URL("/settings/billing/usage?topup=cancelled", checkoutSuccessUrl).toString(),
     portalReturnUrl: requireEnvString(env, "STRIPE_PORTAL_RETURN_URL"),
     apiBaseUrl:
       envString(env, "STRIPE_API_BASE_URL") ?? "https://api.stripe.com",

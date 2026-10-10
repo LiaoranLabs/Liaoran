@@ -28,6 +28,8 @@ import {
 import { getTenantDb, type TenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
 import { billingRouter } from "../src/routes/billing";
+import { readPurchasedCreditBalance } from "../src/lib/billing/credits";
+import { seedPurchasedCredits } from "./billing-helpers";
 
 async function createControlUser(userId: string): Promise<void> {
   const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
@@ -420,22 +422,32 @@ describe("billing usage periods", () => {
       end: new Date("2026-07-01T00:00:00.000Z"),
     };
 
-    await incrementAiUsagePeriod(db, period, {
-      credits: 0.003,
-      inputTokens: 100,
-      outputTokens: 40,
-      cacheReadTokens: 7,
-      cost: 0.0123,
-      runCount: 1,
-    });
-    await incrementAiUsagePeriod(db, period, {
-      credits: 0.005,
-      inputTokens: 20,
-      outputTokens: 9,
-      cacheReadTokens: 11,
-      cost: 0.004,
-      runCount: 2,
-    });
+    await incrementAiUsagePeriod(
+      db,
+      period,
+      {
+        credits: 0.003,
+        inputTokens: 100,
+        outputTokens: 40,
+        cacheReadTokens: 7,
+        cost: 0.0123,
+        runCount: 1,
+      },
+      Number.MAX_SAFE_INTEGER,
+    );
+    await incrementAiUsagePeriod(
+      db,
+      period,
+      {
+        credits: 0.005,
+        inputTokens: 20,
+        outputTokens: 9,
+        cacheReadTokens: 11,
+        cost: 0.004,
+        runCount: 2,
+      },
+      Number.MAX_SAFE_INTEGER,
+    );
 
     const [row] = await db.select().from(userSchema.usagePeriods);
     expect(row).toMatchObject({
@@ -456,24 +468,34 @@ describe("billing usage periods", () => {
     };
 
     await expect(
-      incrementAiUsagePeriod(db, period, {
-        credits: 1,
-        inputTokens: Number.NaN,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cost: 0,
-        runCount: 1,
-      }),
+      incrementAiUsagePeriod(
+        db,
+        period,
+        {
+          credits: 1,
+          inputTokens: Number.NaN,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cost: 0,
+          runCount: 1,
+        },
+        Number.MAX_SAFE_INTEGER,
+      ),
     ).rejects.toThrow(/inputTokens/);
     await expect(
-      incrementAiUsagePeriod(db, period, {
-        credits: -1,
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cost: 0,
-        runCount: 1,
-      }),
+      incrementAiUsagePeriod(
+        db,
+        period,
+        {
+          credits: -1,
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cost: 0,
+          runCount: 1,
+        },
+        Number.MAX_SAFE_INTEGER,
+      ),
     ).rejects.toThrow(/credits/);
   });
 
@@ -490,14 +512,19 @@ describe("billing usage periods", () => {
       12_345,
       new Date("2026-06-05T12:30:00.000Z"),
     );
-    await incrementAiUsagePeriod(db, period, {
-      credits: 2,
-      inputTokens: 10,
-      outputTokens: 3,
-      cacheReadTokens: 1,
-      cost: 0.001,
-      runCount: 1,
-    });
+    await incrementAiUsagePeriod(
+      db,
+      period,
+      {
+        credits: 2,
+        inputTokens: 10,
+        outputTokens: 3,
+        cacheReadTokens: 1,
+        cost: 0.001,
+        runCount: 1,
+      },
+      Number.MAX_SAFE_INTEGER,
+    );
     await refreshWorkspaceUsageSnapshot(
       db,
       period,
@@ -772,14 +799,19 @@ describe("billing usage periods", () => {
       fixture.userId,
       new Date(),
     );
-    await incrementAiUsagePeriod(fixture.db, entitlement.period, {
-      credits: 0,
-      inputTokens: 10,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-      cost: 0.00001,
-      runCount: 0,
-    });
+    await incrementAiUsagePeriod(
+      fixture.db,
+      entitlement.period,
+      {
+        credits: 0,
+        inputTokens: 10,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cost: 0.00001,
+        runCount: 0,
+      },
+      Number.MAX_SAFE_INTEGER,
+    );
     await fixture.db.insert(userSchema.agentTasks).values({
       id: crypto.randomUUID(),
       agentId: crypto.randomUUID(),
@@ -843,5 +875,107 @@ describe("billing usage periods", () => {
       code: "billing_entitlement_unavailable",
       billingUrl: "/settings/billing",
     });
+  });
+});
+
+describe("purchased credit consumption", () => {
+  const period = {
+    start: new Date("2026-06-01T00:00:00.000Z"),
+    end: new Date("2026-07-01T00:00:00.000Z"),
+  };
+  const charge = (credits: number) => ({
+    credits,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cost: credits,
+    runCount: 1,
+  });
+  const purchasedUsed = async (db: TenantDb) =>
+    (await db.select().from(userSchema.usagePeriods))[0].aiPurchasedCreditsUsed;
+
+  it("uses the plan allowance first and only the overage from the purchased balance", async () => {
+    const db = await createUsageDb();
+    await seedPurchasedCredits(db.userId, 5);
+    await incrementAiUsagePeriod(db, period, charge(0.6), 1);
+    expect(await purchasedUsed(db)).toBe(0);
+    await incrementAiUsagePeriod(db, period, charge(0.6), 1);
+    expect(await purchasedUsed(db)).toBeCloseTo(0.2, 10);
+    await incrementAiUsagePeriod(db, period, charge(1), 1);
+    expect(await purchasedUsed(db)).toBeCloseTo(1.2, 10);
+    expect((await readPurchasedCreditBalance(db)).remaining).toBeCloseTo(
+      3.8,
+      10,
+    );
+  });
+
+  it("caps the purchased debit at the balance and forgives the rest", async () => {
+    const db = await createUsageDb();
+    await seedPurchasedCredits(db.userId, 1);
+    await incrementAiUsagePeriod(db, period, charge(4), 1);
+    expect(await purchasedUsed(db)).toBe(1);
+    expect(await readPurchasedCreditBalance(db)).toEqual({
+      granted: 1,
+      used: 1,
+      remaining: 0,
+      debt: 0,
+    });
+  });
+
+  it("never debits purchased credits without a purchase", async () => {
+    const db = await createUsageDb();
+    await incrementAiUsagePeriod(db, period, charge(3), 1);
+    expect(await purchasedUsed(db)).toBe(0);
+  });
+
+  it("keeps purchased credits across renewals and uses a newly increased plan allowance first", async () => {
+    const db = await createUsageDb();
+    await seedPurchasedCredits(db.userId, 5);
+    await incrementAiUsagePeriod(db, period, charge(2), 1);
+    await incrementAiUsagePeriod(db, period, charge(0.5), 2);
+    expect((await readPurchasedCreditBalance(db)).remaining).toBe(4);
+    const next = { start: period.end, end: new Date("2026-08-01") };
+    await incrementAiUsagePeriod(db, next, charge(1), 1);
+    expect((await readPurchasedCreditBalance(db)).remaining).toBe(4);
+    await incrementAiUsagePeriod(db, next, charge(0.25), 1);
+    expect((await readPurchasedCreditBalance(db)).remaining).toBe(3.75);
+  });
+
+  it("serializes concurrent charges without spending the plan allowance twice", async () => {
+    const db = await createUsageDb();
+    await seedPurchasedCredits(db.userId, 5);
+    await Promise.all([
+      incrementAiUsagePeriod(db, period, charge(1.5), 1),
+      incrementAiUsagePeriod(db, period, charge(1.5), 1),
+    ]);
+    expect(await readPurchasedCreditBalance(db)).toMatchObject({
+      remaining: 3,
+      used: 2,
+    });
+    expect(await purchasedUsed(db)).toBe(2);
+    expect(
+      (await db.select().from(userSchema.creditTransactions)).filter(
+        (row) => row.kind === "usage",
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("rolls back the wallet, ledger and period together when settlement fails", async () => {
+    const db = await createUsageDb();
+    await seedPurchasedCredits(db.userId, 5);
+    await expect(
+      db.sqlTransaction(async () => {
+        await incrementAiUsagePeriod(db, period, charge(2), 1);
+        throw new Error("receipt write failed");
+      }),
+    ).rejects.toThrow("receipt write failed");
+    expect(await readPurchasedCreditBalance(db)).toMatchObject({
+      remaining: 5,
+      used: 0,
+    });
+    expect(await db.select().from(userSchema.usagePeriods)).toHaveLength(0);
+    expect(await db.select().from(userSchema.creditTransactions)).toHaveLength(
+      1,
+    );
   });
 });

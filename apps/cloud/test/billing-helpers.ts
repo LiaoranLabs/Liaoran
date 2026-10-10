@@ -1,8 +1,9 @@
 import { env } from "cloudflare:test";
-import { eq } from "drizzle-orm";
-import { createGlobalDb } from "../src/db";
+import { eq, sql } from "drizzle-orm";
+import { createGlobalDb, getTenantDb } from "../src/db";
 
 import * as globalSchema from "../src/db/schema/global";
+import * as tenantSchema from "../src/db/schema/tenant";
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
@@ -77,5 +78,31 @@ export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
+  });
+}
+
+/** Seed accounting fixtures directly; payment behavior is tested through Stripe routes. */
+export async function seedPurchasedCredits(
+  userId: string,
+  credits: number,
+): Promise<void> {
+  const db = await getTenantDb(userId, env);
+  await db.sqlTransaction(async () => {
+    const [wallet] = await db
+      .insert(tenantSchema.creditWallets)
+      .values({ balance: credits, granted: credits })
+      .onConflictDoUpdate({
+        target: tenantSchema.creditWallets.tenantKey,
+        set: {
+          balance: sql`${tenantSchema.creditWallets.balance} + ${credits}`,
+          granted: sql`${tenantSchema.creditWallets.granted} + ${credits}`,
+        },
+      })
+      .returning();
+    await db.insert(tenantSchema.creditTransactions).values({
+      kind: "purchase",
+      amount: credits,
+      balance: wallet.balance,
+    });
   });
 }

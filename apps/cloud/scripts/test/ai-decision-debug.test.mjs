@@ -86,10 +86,15 @@ test("eval compares a candidate and production policy; report works offline", ()
   const cases = join(directory, "cases.json");
   const questions = join(directory, "questions.json");
   const output = join(directory, "eval");
-  await save(cases, [{ id: "empty_task", expected: "skip", state: { task: { title: "test" } } }]);
+  await save(cases, [{ id: "empty_task", expected: "skip", state: {
+    task: { title: "test" },
+    tasks: [{ id: "unrelated", title: "Other scheduled task" }],
+    dueBeforeNextOccurrence: ["unrelated"],
+  } }]);
   await save(questions, { candidate: question });
   await call("eval", "--cases", cases, "--questions", questions, "--out", output);
   assert.equal(requests[0].url, "/client/v4/accounts/test/ai/run/@cf/cloudflare/clef");
+  assert.deepEqual(requests[0].body.state, { task: { title: "test" } });
   assert.deepEqual(Object.keys(requests[0].body.questions), ["patrol", "candidate"]);
   const summary = await json(join(output, "summary.json"));
   assert.deepEqual(summary.find((row) => row.question === "patrol" && row.policy === "production thresholds"), {

@@ -244,6 +244,8 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `STRIPE_CHECKOUT_SUCCESS_URL`           | for paid billing                                   | `wrangler.jsonc` `vars`      | Checkout success redirect.                                                                                                                                                                                                     |
 | `STRIPE_CHECKOUT_CANCEL_URL`            | for paid billing                                   | `wrangler.jsonc` `vars`      | Checkout cancel redirect.                                                                                                                                                                                                      |
 | `STRIPE_PORTAL_RETURN_URL`              | for paid billing                                   | `wrangler.jsonc` `vars`      | Billing Portal return URL.                                                                                                                                                                                                     |
+| `STRIPE_CREDITS_SUCCESS_URL`            | optional                                           | `wrangler.jsonc` `vars`      | Credit top-up success redirect. Defaults to `/settings/billing/usage?topup=success` on the checkout success origin.                                                                                                            |
+| `STRIPE_CREDITS_CANCEL_URL`             | optional                                           | `wrangler.jsonc` `vars`      | Credit top-up cancel redirect. Defaults to `/settings/billing/usage?topup=cancelled` on the checkout success origin.                                                                                                           |
 | `REVENUECAT_SECRET_API_KEY`             | for mobile paid billing                            | secret                       | RevenueCat v1 secret API key used only by the Worker to fetch subscriber entitlement state.                                                                                                                                    |
 | `REVENUECAT_WEBHOOK_AUTHORIZATION`      | for mobile paid billing                            | secret                       | Exact Authorization header value configured in RevenueCat's webhook integration.                                                                                                                                               |
 | `REVENUECAT_TEST_PUBLIC_API_KEY`        | local RevenueCat Test Store                        | `.dev.vars`                  | Dev-only public SDK key used as the iOS/Android fallback when `IS_DEV=1`. Do not use it for release builds.                                                                                                                    |
@@ -612,7 +614,12 @@ In Stripe Dashboard, open **Developers → Webhooks → Add endpoint**, set the 
 
 | Event                           | Why Liaoran needs it                                                                                                                                                             |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checkout.session.completed`    | Connects a completed Checkout Session back to the Liaoran `user_id` from `client_reference_id`, retrieves the created subscription, and makes the paid plan visible immediately. |
+| `checkout.session.completed`    | Connects a completed Checkout Session back to the Liaoran `user_id` from `client_reference_id`, retrieves the created subscription, and makes the paid plan visible immediately. Paid credit top-up sessions (`mode=payment`) grant purchased credits. |
+| `checkout.session.async_payment_succeeded` | Grants purchased credits for top-up sessions whose payment method settles after Checkout completes. |
+| `checkout.session.async_payment_failed` | Records failed top-ups without granting Credits. |
+| `checkout.session.expired` | Records expired checkout sessions without granting Credits. |
+| `refund.created`, `refund.updated`, `refund.failed`, `charge.refunded` | Reconciles the latest refund state and reverses or restores the purchased balance exactly once. |
+| `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed` | Reverses disputed purchases and restores the balance if a dispute is won. |
 | `customer.subscription.created` | Records subscriptions created by Checkout or Stripe-side admin actions into `billing_subscriptions`.                                                                             |
 | `customer.subscription.updated` | Reconciles renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes.                                                   |
 | `customer.subscription.deleted` | Reconciles canceled or expired subscriptions so `user_entitlements` can fall back to the best remaining active subscription or Free.                                             |
@@ -626,6 +633,16 @@ stripe listen --forward-to http://localhost:8787/api/billing/stripe/webhook
 ```
 
 Copy the printed `whsec_...` value into `apps/cloud/.dev.vars` as `STRIPE_WEBHOOK_SECRET`.
+
+#### Custom Credit top-ups
+
+The web billing usage page accepts USD $5–$1,000 in exact cents. USD $1 buys 100 displayed Credits; accounting continues to use USD-equivalent units. Purchases are available on every plan and do not change subscription features. Mobile displays the same balance without a checkout entry.
+
+Apply PostgreSQL migration `0006_credits` **before** deploying this feature. It creates tenant wallets, top-up orders and the credit ledger together. Orders, wallet changes and usage debits use the tenant transaction lock; payment callbacks and return-page reconciliation share the same idempotent settlement.
+
+Plan allowance is consumed first. Purchased Credits never expire. Refunds and monetary disputes reverse the purchased balance automatically; a negative balance prevents new AI executions, including recurring-task decisions, until another purchase repays the debt. Failed refunds and won disputes restore their reversed amount. Normal AI usage remains capped at the available purchased balance.
+
+With Stripe test keys, test a $5.25 purchase through the usage page and confirm 525 Credits arrive only after payment verification. Replay the webhook and reload the return URL to confirm no duplicate grant. Test a partial refund, a full refund after spending, and a dispute with a won outcome. Confirm failed/cancelled payment attempts grant nothing, and purchased Credits remain after a plan renewal. These checks require a configured Stripe test account; the automated route tests use provider mocks and a disposable PostgreSQL database.
 
 #### Billing deployment checklist
 
@@ -867,9 +884,8 @@ and the [clef](https://developers.cloudflare.com/workers-ai/models/clef/) /
 
 Configuring `decision` enables conservative routing for every eligible scheduled
 Agent recurring task, including the built-in assistant. Every occurrence calls the
-decision model, including the first execution, unavailable change history and
-pending items due before the next occurrence. Tasks due before the next occurrence
-exclude `someday` and `reference` tasks. Messages, mentions, manual runs and one-off schedules
+decision model, including the first execution and unavailable change history.
+Messages, mentions, manual runs and one-off schedules
 keep using normal. Paused/ineligible tasks, active runs and billing or quota blocks
 remain subject to the scheduler's existing checks.
 
@@ -886,7 +902,8 @@ descriptions, labels/contexts, the task's own conversation (including comments
 before the last completed run), parent/dependency/subtask records (including
 completed tasks), and the most recent execution's status, summary and error.
 The last completed run is supplied separately so a past success cannot hide a
-more recent failure. Workspace tasks, recent comments and optional change history
+more recent failure. The full workspace task list and its derived due-task IDs
+are excluded from decision requests. Recent comments and optional change history
 are supporting evidence only when relevant to this task's requirements.
 
 The decision receives full task requirements and supporting records, without

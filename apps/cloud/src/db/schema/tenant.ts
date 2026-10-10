@@ -6,6 +6,7 @@ import {
   check,
   index,
   integer,
+  numeric,
   jsonb,
   timestamp as pgTimestamp,
   pgPolicy,
@@ -266,6 +267,9 @@ export const usagePeriods = pgTable(
     periodStart: timestamp("period_start").notNull(),
     periodEnd: timestamp("period_end").notNull(),
     aiCreditsUsed: real("ai_credits_used").notNull().default(0),
+    aiPurchasedCreditsUsed: real("ai_purchased_credits_used")
+      .notNull()
+      .default(0),
     aiInputTokens: bigint("ai_input_tokens", { mode: "number" })
       .notNull()
       .default(0),
@@ -305,6 +309,67 @@ export const usagePeriods = pgTable(
       t.periodStart,
       t.periodEnd,
     ),
+  ],
+).enableRLS();
+
+const creditAmount = (name: string) =>
+  numeric(name, { precision: 20, scale: 6, mode: "number" })
+    .notNull()
+    .default(0);
+
+export const creditWallets = pgTable(
+  "credit_wallets",
+  {
+    tenantKey: tenantKey().primaryKey(),
+    balance: creditAmount("balance"),
+    granted: creditAmount("granted"),
+    used: creditAmount("used"),
+    updatedAt: timestamp("updated_at").notNull().default(isoNow),
+  },
+  () => [tenantPolicy()],
+).enableRLS();
+
+export const creditTopups = pgTable(
+  "credit_topups",
+  {
+    tenantKey: tenantKey(),
+    id: uuid("id").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    checkoutSessionId: text("checkout_session_id"),
+    paymentIntentId: text("payment_intent_id"),
+    status: text("status").notNull().default("pending"),
+    appliedCents: integer("applied_cents").notNull().default(0),
+    paidAt: timestamp("paid_at"),
+    createdAt: timestamp("created_at").notNull().default(isoNow),
+    updatedAt: timestamp("updated_at").notNull().default(isoNow),
+  },
+  (t) => [
+    tenantPolicy(),
+    primaryKey({ columns: [t.tenantKey, t.id] }),
+    uniqueIndex("credit_topups_session_idx").on(t.checkoutSessionId),
+    uniqueIndex("credit_topups_payment_idx").on(t.paymentIntentId),
+    check(
+      "credit_topups_amount_check",
+      sql`${t.amountCents} between 500 and 100000`,
+    ),
+  ],
+).enableRLS();
+
+export const creditTransactions = pgTable(
+  "credit_transactions",
+  {
+    tenantKey: tenantKey(),
+    id: uuid("id").notNull(),
+    topupId: text("topup_id"),
+    periodId: text("period_id"),
+    kind: text("kind").notNull(),
+    amount: creditAmount("amount"),
+    balance: creditAmount("balance"),
+    createdAt: timestamp("created_at").notNull().default(isoNow),
+  },
+  (t) => [
+    tenantPolicy(),
+    primaryKey({ columns: [t.tenantKey, t.id] }),
   ],
 ).enableRLS();
 

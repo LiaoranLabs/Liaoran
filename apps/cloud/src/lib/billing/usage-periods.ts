@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { getTenantDb, type DatabaseEnv, type TenantDb } from "../../db";
 import * as schema from "../../db/schema/tenant";
+import { debitPurchasedCredits, readPurchasedCreditBalance } from "./credits";
 import { resolveUserEntitlement } from "./entitlements";
 
 export interface UsagePeriod {
@@ -97,28 +98,41 @@ export async function incrementAiUsagePeriod(
   db: TenantDb,
   period: UsagePeriod,
   delta: AiUsagePeriodDelta,
+  allowance: number,
 ): Promise<void> {
   validateAiUsagePeriodDelta(delta);
-  const { start, end } = normalizePeriod(period);
-  await getOrCreateCurrentUsagePeriod(db, period);
-
-  await db
-    .update(schema.usagePeriods)
-    .set({
-      aiCreditsUsed: sql`${schema.usagePeriods.aiCreditsUsed} + ${delta.credits}`,
-      aiInputTokens: sql`${schema.usagePeriods.aiInputTokens} + ${delta.inputTokens}`,
-      aiOutputTokens: sql`${schema.usagePeriods.aiOutputTokens} + ${delta.outputTokens}`,
-      aiCacheReadTokens: sql`${schema.usagePeriods.aiCacheReadTokens} + ${delta.cacheReadTokens}`,
-      aiCost: sql`${schema.usagePeriods.aiCost} + ${delta.cost}`,
-      aiRunCount: sql`${schema.usagePeriods.aiRunCount} + ${delta.runCount}`,
-      updatedAt: new Date().toISOString(),
-    })
-    .where(
-      and(
-        eq(schema.usagePeriods.periodStart, start),
-        eq(schema.usagePeriods.periodEnd, end),
-      ),
+  assertNonNegativeFinite(allowance, "allowance");
+  await db.sqlTransaction(async () => {
+    const current = await getOrCreateCurrentUsagePeriod(db, period);
+    const planUsed = current.aiCreditsUsed - current.aiPurchasedCreditsUsed;
+    const overage = Math.max(
+      0,
+      delta.credits - Math.max(0, allowance - planUsed),
     );
+    const purchased =
+      overage > 0
+        ? Number(
+            Math.min(
+              overage,
+              (await readPurchasedCreditBalance(db)).remaining,
+            ).toFixed(6),
+          )
+        : 0;
+    await debitPurchasedCredits(db, current.id, purchased);
+    await db
+      .update(schema.usagePeriods)
+      .set({
+        aiCreditsUsed: sql`${schema.usagePeriods.aiCreditsUsed} + ${delta.credits}`,
+        aiPurchasedCreditsUsed: sql`${schema.usagePeriods.aiPurchasedCreditsUsed} + ${purchased}`,
+        aiInputTokens: sql`${schema.usagePeriods.aiInputTokens} + ${delta.inputTokens}`,
+        aiOutputTokens: sql`${schema.usagePeriods.aiOutputTokens} + ${delta.outputTokens}`,
+        aiCacheReadTokens: sql`${schema.usagePeriods.aiCacheReadTokens} + ${delta.cacheReadTokens}`,
+        aiCost: sql`${schema.usagePeriods.aiCost} + ${delta.cost}`,
+        aiRunCount: sql`${schema.usagePeriods.aiRunCount} + ${delta.runCount}`,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(schema.usagePeriods.id, current.id));
+  });
 }
 
 export async function refreshWorkspaceUsageSnapshot(

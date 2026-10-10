@@ -1,16 +1,20 @@
 import type { AiMode } from "../ai-config";
 import type { StepContext } from "@cloudflare/think";
-import type { BillingPlanQuota } from "@liaoran/shared";
+import { billingCreditBalance, type BillingPlanQuota } from "@liaoran/shared";
 import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
 
 import type { TenantDb } from "../../db";
 import * as schema from "../../db/schema/tenant";
 import * as agentTaskService from "../../services/agent-task";
 import { errorMessage, log } from "../log";
-import type { AiTokenUsage, AiUsageCost } from "../ai-provider/pricing/calculate";
+import type {
+  AiTokenUsage,
+  AiUsageCost,
+} from "../ai-provider/pricing/calculate";
 import { checkModelPricing } from "../ai-provider/pricing/store";
 import { resolveUsageCost } from "../ai-provider/usage-cost";
 import { calculateAiCredits, readAiCreditRules } from "./config";
+import { readPurchasedCreditBalance } from "./credits";
 import { recordAiUsageCost } from "./usage-costs";
 import {
   resolvePlanQuota,
@@ -222,10 +226,18 @@ export async function assertCanStartAi(
     );
   }
 
-  if (usage.aiCreditsUsed >= quota.aiCredits) {
+  const purchased = await readPurchasedCreditBalance(db);
+  const balance = billingCreditBalance({
+    quotas: quota,
+    usage,
+    purchasedCredits: purchased,
+  });
+  if (balance.available <= 0) {
     throw new BillingLimitError(
       "ai_credits_exhausted",
-      "AI credit quota exhausted for the current billing period",
+      purchased.debt > 0
+        ? "Purchased credit debt must be repaid"
+        : "AI credit quota exhausted",
       {
         userId,
         plan: entitlement.plan,
@@ -233,6 +245,8 @@ export async function assertCanStartAi(
         periodEnd: entitlement.period.end.toISOString(),
         aiCreditsUsed: usage.aiCreditsUsed,
         aiCreditsQuota: quota.aiCredits,
+        purchasedCreditsRemaining: purchased.remaining,
+        purchasedCreditsDebt: purchased.debt,
       },
     );
   }
@@ -287,6 +301,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
       db.userId,
       now,
     );
+    const allowance = resolvePlanQuota(env, entitlement).aiCredits;
     if (now >= entitlement.period.start) {
       period = entitlement.period;
     } else {
@@ -354,14 +369,19 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
           ...(usage.modelId ? { modelId: usage.modelId } : {}),
         })
         .where(eq(schema.agentTasks.id, agentTaskId));
-      await incrementAiUsagePeriod(db, chargePeriod, {
-        credits: creditsDelta,
-        cost: usage.cost,
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
-        cacheReadTokens: usage.cacheReadTokens,
-        runCount: creditsDelta > 0 ? 1 : 0,
-      });
+      await incrementAiUsagePeriod(
+        db,
+        chargePeriod,
+        {
+          credits: creditsDelta,
+          cost: usage.cost,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          cacheReadTokens: usage.cacheReadTokens,
+          runCount: creditsDelta > 0 ? 1 : 0,
+        },
+        allowance,
+      );
       await recordAiUsageCost({
         env,
         db,

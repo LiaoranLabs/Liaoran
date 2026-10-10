@@ -17,6 +17,20 @@ export function isUnlimitedBillingQuota(value: number): boolean {
 
 const BillingCreditAmountSchema = z.number().finite().nonnegative();
 
+export const CREDIT_TOPUP_MIN_USD = 5;
+export const CREDIT_TOPUP_MAX_USD = 1000;
+export const CREDIT_TOPUP_PRESETS_USD = [10, 25, 50, 100] as const;
+
+export const BillingPurchasedCreditsSchema = z.object({
+  granted: BillingCreditAmountSchema,
+  used: BillingCreditAmountSchema,
+  remaining: BillingCreditAmountSchema,
+  debt: BillingCreditAmountSchema.default(0),
+});
+export type BillingPurchasedCredits = z.infer<
+  typeof BillingPurchasedCreditsSchema
+>;
+
 export const BillingPlanQuotaSchema = z.object({
   aiCredits: BillingCreditAmountSchema,
   workspaceBytes: z.number().int().nonnegative(),
@@ -65,6 +79,7 @@ export const BillingUsageResponseSchema = z.object({
   features: BillingFeatureFlagsSchema,
   usage: z.object({
     aiCreditsUsed: BillingCreditAmountSchema,
+    aiPurchasedCreditsUsed: BillingCreditAmountSchema.default(0),
     aiInputTokens: z.number().int().nonnegative(),
     aiOutputTokens: z.number().int().nonnegative(),
     aiCacheReadTokens: z.number().int().nonnegative(),
@@ -75,6 +90,12 @@ export const BillingUsageResponseSchema = z.object({
     aiDecisionCredits: z.number().nonnegative().default(0),
     workspaceBytes: z.number().int().nonnegative(),
     workspaceSnapshotAt: z.string().nullable(),
+  }),
+  purchasedCredits: BillingPurchasedCreditsSchema.default({
+    granted: 0,
+    used: 0,
+    remaining: 0,
+    debt: 0,
   }),
   overLimit: z.object({
     aiCredits: z.boolean(),
@@ -91,12 +112,85 @@ export type BillingCheckoutRequest = z.infer<
   typeof BillingCheckoutRequestSchema
 >;
 
+export const BillingCreditCheckoutRequestSchema = z.object({
+  amountCents: z
+    .number()
+    .int()
+    .min(CREDIT_TOPUP_MIN_USD * 100)
+    .max(CREDIT_TOPUP_MAX_USD * 100),
+  requestId: z.uuid(),
+});
+export type BillingCreditCheckoutRequest = z.infer<
+  typeof BillingCreditCheckoutRequestSchema
+>;
+
 export const BillingRedirectResponseSchema = z.object({
   url: z.string().url(),
 });
 export type BillingRedirectResponse = z.infer<
   typeof BillingRedirectResponseSchema
 >;
+
+export const BillingCreditCheckoutResponseSchema =
+  BillingRedirectResponseSchema.extend({
+    topupId: z.uuid(),
+  });
+export type BillingCreditCheckoutResponse = z.infer<
+  typeof BillingCreditCheckoutResponseSchema
+>;
+
+export const BillingCreditTopupStatusSchema = z.enum([
+  "pending",
+  "paid",
+  "partially_refunded",
+  "refunded",
+  "disputed",
+  "failed",
+  "expired",
+]);
+export const BillingCreditTopupResponseSchema = z.object({
+  topupId: z.uuid(),
+  status: BillingCreditTopupStatusSchema,
+  amountCents: z.number().int().positive(),
+});
+export type BillingCreditTopupResponse = z.infer<
+  typeof BillingCreditTopupResponseSchema
+>;
+
+export function billingCreditBalance(usage: {
+  quotas: Pick<BillingUsageResponse["quotas"], "aiCredits">;
+  usage: Pick<
+    BillingUsageResponse["usage"],
+    "aiCreditsUsed" | "aiPurchasedCreditsUsed"
+  >;
+  purchasedCredits: BillingPurchasedCredits;
+}) {
+  const planRemaining = Math.max(
+    0,
+    usage.quotas.aiCredits -
+      (usage.usage.aiCreditsUsed - usage.usage.aiPurchasedCreditsUsed),
+  );
+  return {
+    planRemaining,
+    purchasedRemaining: usage.purchasedCredits.remaining,
+    debt: usage.purchasedCredits.debt,
+    available:
+      usage.purchasedCredits.debt > 0
+        ? 0
+        : planRemaining + usage.purchasedCredits.remaining,
+  };
+}
+
+export function parseCreditTopupAmount(raw: string): number | null {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(raw.trim())) return null;
+  const [dollars, cents = ""] = raw.trim().split(".");
+  const amount = Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
+  return Number.isSafeInteger(amount) &&
+    amount >= CREDIT_TOPUP_MIN_USD * 100 &&
+    amount <= CREDIT_TOPUP_MAX_USD * 100
+    ? amount
+    : null;
+}
 
 export const RevenueCatBillingConfigResponseSchema = z.object({
   available: z.boolean(),

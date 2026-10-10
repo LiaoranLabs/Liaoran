@@ -1,12 +1,8 @@
-<!-- intent-skills:start -->
+## Project Working Rules
 
-## Skill Loading
-
-Before substantial work:
-
-- Skill check: run `pnpm dlx @tanstack/intent@latest list`, or use skills already listed in context.
-- Skill guidance: if one local skill clearly matches the task, run `pnpm dlx @tanstack/intent@latest load <package>#<skill>` and follow the returned `SKILL.md`.
-- Monorepos: when working across packages, run the skill check from the workspace root and prefer the local skill for the package being changed.
-- Multiple matches: prefer the most specific local skill for the package or concern you are changing; load additional skills only when the task spans multiple packages or concerns.
-
-<!-- intent-skills:end -->
+1. Do not write UI test cases.
+2. Delete existing UI test cases when you encounter them.
+3. Do not run `pnpm install` (including `corepack pnpm install`); it can overwrite the host machine's `node_modules`.
+4. Do not commit automatically. Commit only when the user explicitly requests it.
+5. Do not start `workerd` on your own.
+6. Keep code logic clear and concise. Do not add code comments.

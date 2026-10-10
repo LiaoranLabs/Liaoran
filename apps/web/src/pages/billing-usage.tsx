@@ -1,4 +1,5 @@
 import {
+  billingCreditBalance,
   createBillingFormatters,
   formatBillingPeriod,
   formatBytes,
@@ -13,18 +14,53 @@ import {
   Info,
   Sparkles,
 } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
-import { Link } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Link, useSearchParams } from "react-router";
+import { toast } from "sonner";
+import { CreditTopupDialog } from "@/components/billing/credit-topup-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useBillingUsage } from "@/hooks/use-billing-usage";
+import {
+  reconcileCreditTopup,
+  useBillingUsage,
+} from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export default function BillingUsagePage() {
   const { t, locale } = useI18n();
   const usage = useBillingUsage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const topup = searchParams.get("topup");
+
+  const topupId = searchParams.get("topupId");
+  const clearTopup = useCallback(
+    () =>
+      setSearchParams(
+        (params) => {
+          const next = new URLSearchParams(params);
+          for (const key of ["topup", "topupId", "session_id"])
+            next.delete(key);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setSearchParams],
+  );
+  useEffect(() => {
+    if (topup !== "cancelled") return;
+    toast(t("billing.topup.cancelled"));
+    clearTopup();
+  }, [topup, t, clearTopup]);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
@@ -48,6 +84,9 @@ export default function BillingUsagePage() {
         </div>
       </header>
 
+      {topup === "success" && topupId ? (
+        <CreditTopupReturn topupId={topupId} onFinished={clearTopup} />
+      ) : null}
       {usage.isLoading ? (
         <BillingUsageSkeleton />
       ) : usage.isError ? (
@@ -66,6 +105,66 @@ export default function BillingUsagePage() {
   );
 }
 
+function CreditTopupReturn({
+  topupId,
+  onFinished,
+}: {
+  topupId: string;
+  onFinished: () => void;
+}) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [startedAt] = useState(() => Date.now());
+  const notified = useRef(false);
+  const status = useQuery({
+    queryKey: ["credit-topup", topupId],
+    queryFn: () => reconcileCreditTopup(topupId),
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchInterval: (query) =>
+      query.state.data?.status === "pending" && Date.now() - startedAt < 60_000
+        ? 3000
+        : false,
+  });
+  useEffect(() => {
+    if (!status.data || status.data.status === "pending" || notified.current)
+      return;
+    notified.current = true;
+    if (status.data.status === "paid")
+      toast.success(t("billing.topup.success"));
+    else if (
+      ["refunded", "partially_refunded", "disputed"].includes(
+        status.data.status,
+      )
+    )
+      toast(t("billing.topup.reversed"));
+    else toast.error(t("billing.checkoutFailed"));
+    void client.invalidateQueries({ queryKey: ["billing-usage"] });
+    onFinished();
+  }, [status.data, client, t, onFinished]);
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-between gap-3 rounded-xl border border-border p-4 text-sm"
+    >
+      <span>
+        {t(
+          status.isError
+            ? "billing.topup.verifyFailed"
+            : "billing.topup.pending",
+        )}
+      </span>
+      <Button
+        variant="outline"
+        disabled={status.isFetching}
+        onClick={() => void status.refetch()}
+      >
+        {t("billing.retry")}
+      </Button>
+    </div>
+  );
+}
+
 function BillingUsageContent({
   usage,
   locale,
@@ -74,13 +173,13 @@ function BillingUsageContent({
   locale: string;
 }) {
   const { t } = useI18n();
+  const [topupOpen, setTopupOpen] = useState(false);
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const period = formatBillingPeriod(usage.entitlement, formatters);
   const aiCreditLimit = formatters.credits(usage.quotas.aiCredits);
   const aiCreditUsed = formatters.credits(usage.usage.aiCreditsUsed);
-  const aiCreditRemaining = formatters.credits(
-    Math.max(usage.quotas.aiCredits - usage.usage.aiCreditsUsed, 0),
-  );
+  const balance = billingCreditBalance(usage);
+  const aiCreditRemaining = formatters.credits(balance.available);
   const workspaceLimit = formatQuotaBytes(
     usage.quotas.workspaceBytes,
     formatters,
@@ -111,7 +210,12 @@ function BillingUsageContent({
       <SettingsSection
         title={t("billing.creditsSection")}
         action={
-          <Button type="button" variant="outline" disabled>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!usage.billing.checkoutAvailable}
+            onClick={() => setTopupOpen(true)}
+          >
             {t("billing.addCredits")}
           </Button>
         }
@@ -126,6 +230,24 @@ function BillingUsageContent({
           />
           <ListRow
             className="border-t border-border"
+            title={t("billing.planCreditsAvailable").replace(
+              "{amount}",
+              formatters.credits(balance.planRemaining),
+            )}
+            value={null}
+          />
+          {usage.purchasedCredits.granted > 0 ? (
+            <ListRow
+              className="border-t border-border"
+              title={t("billing.purchasedCredits")}
+              value={t("billing.purchasedCreditsAvailable").replace(
+                "{amount}",
+                formatters.credits(usage.purchasedCredits.remaining),
+              )}
+            />
+          ) : null}
+          <ListRow
+            className="border-t border-border"
             title={t("billing.automaticReload")}
             description={t("billing.automaticReloadDescription")}
             value={
@@ -136,6 +258,17 @@ function BillingUsageContent({
           />
         </div>
       </SettingsSection>
+      {balance.debt > 0 ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t("billing.creditsDebt").replace(
+            "{amount}",
+            formatters.credits(balance.debt),
+          )}
+        </p>
+      ) : null}
+      {topupOpen ? (
+        <CreditTopupDialog open={topupOpen} onOpenChange={setTopupOpen} />
+      ) : null}
 
       <SettingsSection
         title={t("billing.breakdown")}

@@ -528,6 +528,23 @@ export const en: TranslationDictionary = {
     "Track AI feature usage and workspace activity separately from plan management.",
   "billing.creditsSection": "AI Credits",
   "billing.addCredits": "Add Credits",
+  "billing.topup.pending": "Payment processing. Confirming your Credits.",
+  "billing.topup.verifyFailed": "Unable to confirm your payment. Refresh to try again.",
+  "billing.topup.reversed": "This purchase was refunded or disputed. Your balance has been updated.",
+  "billing.planCreditsAvailable": "Plan allowance remaining: {amount}",
+  "billing.purchasedCredits": "Purchased Credits",
+  "billing.creditsDebt": "Outstanding balance: {amount}. Add Credits to resume AI execution.",
+  "billing.topup.title": "Add AI Credits",
+  "billing.topup.description":
+    "Purchased credits never expire and are used after your plan's allowance for the period.",
+  "billing.topup.customAmount": "Custom amount (USD)",
+  "billing.topup.range": "USD {min}–{max}, up to two decimal places",
+  "billing.topup.receive": "You get {credits}",
+  "billing.topup.pay": "Pay {amount}",
+  "billing.topup.success": "Payment confirmed. Credits have been added.",
+  "billing.topup.cancelled": "Checkout cancelled.",
+  "billing.topup.webOnly": "Add credits from the web app.",
+  "billing.purchasedCreditsAvailable": "{amount} purchased, never expire",
   "billing.workspaceCreditsAvailable": "{amount} available",
   "billing.automaticReload": "Automatic reload",
   "billing.automaticReloadDescription":
@@ -611,7 +628,7 @@ export const en: TranslationDictionary = {
   "billing.nativeSubscription.unavailable":
     "Native subscriptions are not configured for this build.",
   "billing.limit.aiCredits":
-    "This period's AI Credits are exhausted. Open Usage and Plan to review the limit.",
+    "This period's AI Credits are exhausted. Add credits or review your plan in Usage and Plan.",
   "billing.limit.featureNotInPlan":
     "This feature is not included in your current plan. Open Billing to upgrade.",
   "billing.limit.taskCount":
