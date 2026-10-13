@@ -68,7 +68,7 @@ export function createAttachToTaskTool(deps: ToolDeps) {
     description: [
       "Attach a file the run just produced onto a task's attachments list. The file shows up under the task's 'Files generated' section in the web UI, with a deep-link back to the project workspace.",
       "",
-      "Use this for deliverables — the things the user should be able to find from the task itself. Skip it for intermediate / scratch files.",
+      "Use this for every deliverable — the things the user should be able to find from the task itself — right after writing it, and again after editing it. Skip it for intermediate / scratch files.",
       "",
       "The task must be assigned to a project (task.projectId must be set). The path must be absolute and live inside the project's workspace directory (look it up via projects_list — each project has a `dir` field). WORKSPACE paths only — sandbox container files cannot be attached directly: sandbox_cp them into the project's workspace directory first, then attach the workspace copy.",
       "",

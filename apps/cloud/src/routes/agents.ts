@@ -203,7 +203,7 @@ agentsRouter.post("/:agentId/run", (c) =>
 
           text: storedTriggerComment?.text ?? triggerCommentText,
         })
-      : `Work on task ${taskId}. Read its description, comments, and acceptance criteria with task_view.${BRIEF_WORKSPACE_SUFFIX}`;
+      : `Work on task ${taskId}. Read its description, comments, and acceptance criteria with task_view, then do the work; when it calls for a document, write it into the project workspace and attach it to the task.${BRIEF_WORKSPACE_SUFFIX}`;
 
     let result;
     try {
@@ -308,7 +308,6 @@ agentsRouter.post("/:agentId/chats", (c) =>
       kind: "chat",
       provider: binding.provider,
       model: binding.model,
-      systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
       responseLanguage: requestLocale?.locale,
       responseLanguageObservedAt: requestLocale?.observedAt,
     });

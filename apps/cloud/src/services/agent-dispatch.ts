@@ -15,6 +15,7 @@ const SCHEDULED_OUTPUT_PROTOCOL =
   `OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, call ${SCHEDULED_RUN_FINISH_TOOL} exactly once to end this occurrence and emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not keep reading unchanged tasks to stay silent. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as "nothing changed", "nothing to report", "no human-side changes", "no action needed", "无变化", "无用户侧变化", "无需处理", or "安静结束", or any paraphrase or translation.`;
 
 const BRIEF_COMMENT_MAX_CHARS = 2000;
+const BRIEF_SCOPE_GUARD = "Don't quietly widen the task's scope.";
 
 function clampChars(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
@@ -32,11 +33,11 @@ export function commentTriggeredBrief(params: {
       : `The user just left a new comment on task ${params.taskId}`;
   const text = params.text?.trim();
   if (!text) {
-    return `${lead}. Read it via task_view (returns recent comments) and respond.${BRIEF_WORKSPACE_SUFFIX}`;
+    return `${lead}. Read it via task_view (returns recent comments) and respond to what it asks. ${BRIEF_SCOPE_GUARD}${BRIEF_WORKSPACE_SUFFIX}`;
   }
   const quoted = clampChars(text, BRIEF_COMMENT_MAX_CHARS);
 
-  return `${lead}:\n\n<user_comment>\n${quoted}\n</user_comment>\n\nRespond via task_comment; earlier context is available through task_view.${BRIEF_WORKSPACE_SUFFIX}`;
+  return `${lead}:\n\n<user_comment>\n${quoted}\n</user_comment>\n\nAnswer what the comment asks. ${BRIEF_SCOPE_GUARD} Respond via task_comment; earlier context is available through task_view.${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
 export function scheduledTriggeredBrief(params: {
@@ -123,7 +124,6 @@ export async function startAgentExecutionRun(
       brief: params.brief,
       provider: binding.provider,
       model: binding.model,
-      systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
       responseLanguage: params.responseLanguage,
       responseLanguageObservedAt: params.responseLanguageObservedAt,
       scheduledAutomation: params.scheduledAutomation,

@@ -29,6 +29,7 @@ import {
   createSwitchableWorkspace,
   type SwitchableWorkspace,
 } from "./switchable-workspace";
+import { SAFETY_RULES } from "./prompt/core";
 import { currentTimeLine, withTurnContext } from "./runtime-context";
 
 export interface SubTaskInput {
@@ -163,7 +164,7 @@ export class LiaoranSubAgent extends Think<Env> {
 
     return {
       model,
-      system: `${system}\n\n${meta.runtimeContext}`,
+      system: [system, SAFETY_RULES, meta.runtimeContext].join("\n\n"),
       messages: withTurnContext(ctx.messages, [
         currentTimeLine(new Date(), meta.userTimezone),
       ]),

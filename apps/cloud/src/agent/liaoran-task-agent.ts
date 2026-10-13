@@ -113,6 +113,7 @@ import * as userService from "../services/user";
 import { listUserLabelNames } from "../services/label";
 import { getUserLanguagePreference } from "../services/user-language-preference";
 import { getUserTimezonePreference } from "../services/user-timezone-preference";
+import { buildCoreSystemPrompt, CHAT_TURN_GUIDANCE } from "./prompt/core";
 import {
   buildRuntimeContext,
   currentTaskLine,
@@ -143,7 +144,6 @@ export interface TaskMeta {
   quietScheduledAutomation?: boolean;
   provider: string;
   model: string;
-  systemPrompt?: string;
   responseLanguage?: string;
 
   responseLanguageObservedAt?: number;
@@ -778,8 +778,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         : undefined;
 
     const scheduledSystem = withScheduledAutomationContract(
-      meta.systemPrompt ??
-        "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.",
+      buildCoreSystemPrompt(agent?.botConfig?.systemPrompt),
       {
         scheduledAutomation: this.turnScheduledAutomation,
         quietScheduledAutomation: this.turnQuietScheduledAutomation,
@@ -914,6 +913,7 @@ export class LiaoranTaskAgent extends Think<Env> {
           todaySnapshotLine(
             buildTaskSnapshot(snapshotRows, { now, timezone: userTimezone }),
           ),
+          meta.kind === "chat" && CHAT_TURN_GUIDANCE,
           task &&
             !this.turnQuietScheduledAutomation &&
             currentTaskLine(task, {
