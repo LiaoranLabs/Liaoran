@@ -5,6 +5,7 @@ import {
   type ToolCallContext,
   type ToolCallDecision,
   type TurnConfig,
+  type TurnContext,
 } from "@cloudflare/think";
 import { getAgentByName } from "agents";
 import type { LanguageModel, UIMessage } from "ai";
@@ -28,6 +29,7 @@ import {
   createSwitchableWorkspace,
   type SwitchableWorkspace,
 } from "./switchable-workspace";
+import { currentTimeLine, withTurnContext } from "./runtime-context";
 
 export interface SubTaskInput {
   brief: string;
@@ -44,6 +46,8 @@ export interface SubTaskInput {
   provider: string;
   model: string;
   responseLanguage?: string;
+  userTimezone: string;
+  runtimeContext: string;
 
   allowedTools: string[];
 }
@@ -80,7 +84,7 @@ export class LiaoranSubAgent extends Think<Env> {
     return serverConfiguredModel(this.env);
   }
 
-  override async beforeTurn(): Promise<TurnConfig> {
+  override async beforeTurn(ctx: TurnContext): Promise<TurnConfig> {
     const meta =
       this.subMeta ??
       (await this.ctx.storage.get<SubTaskInput>(SUB_META_KEY)) ??
@@ -125,6 +129,7 @@ export class LiaoranSubAgent extends Think<Env> {
       workspace: this.workspace,
       userId: meta.userId,
       userName: null,
+      userTimezone: meta.userTimezone,
       agentId: meta.agentId,
       agentName: null,
       agentTaskId: meta.parentAgentTaskId,
@@ -158,7 +163,10 @@ export class LiaoranSubAgent extends Think<Env> {
 
     return {
       model,
-      system,
+      system: `${system}\n\n${meta.runtimeContext}`,
+      messages: withTurnContext(ctx.messages, [
+        currentTimeLine(new Date(), meta.userTimezone),
+      ]),
       tools: buildToolSet(deps, allowedTools),
     };
   }

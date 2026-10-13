@@ -905,7 +905,6 @@ export class UserScheduler {
         brief: scheduledTriggeredBrief({
           taskId: task.id,
           triggerAt: params.triggerAt,
-          now: params.now,
           recurring: task.recurrence != null,
           quietScheduledAutomation,
         }),

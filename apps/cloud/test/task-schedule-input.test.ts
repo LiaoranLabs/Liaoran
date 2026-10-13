@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseTaskScheduleInput } from "../src/lib/agent-tools/task-schedule-input";
+import {
+  describeTaskSchedule,
+  parseTaskScheduleInput,
+} from "../src/lib/agent-tools/task-schedule-input";
 
 describe("agent task schedule input", () => {
   it("resolves date-only and explicit midnight in the requested zone", () => {
@@ -88,5 +91,46 @@ describe("agent task schedule input", () => {
       { time: "09:00" },
     ])
       expect(parseTaskScheduleInput(input).ok).toBe(false);
+  });
+
+  it("defaults to the user's timezone and resolves phrases against now", () => {
+    const context = {
+      now: new Date("2026-10-10T20:30:00Z"),
+      defaultTimezone: "Asia/Shanghai",
+    };
+    const result = parseTaskScheduleInput(
+      { dueDate: "tomorrow 3pm" },
+      {},
+      context,
+    );
+    expect(result).toEqual({
+      ok: true,
+      schedule: {
+        dueDate: new Date("2026-10-12T07:00:00Z"),
+        time: "15:00",
+        timezone: "Asia/Shanghai",
+      },
+    });
+    expect(
+      parseTaskScheduleInput({ dueDate: "2026-10-12T09:00" }, {}, context),
+    ).toEqual({
+      ok: true,
+      schedule: {
+        dueDate: new Date("2026-10-12T01:00:00Z"),
+        time: "09:00",
+        timezone: "Asia/Shanghai",
+      },
+    });
+    expect(
+      parseTaskScheduleInput(
+        { dueDate: "tomorrow 3pm" },
+        { timezone: "America/New_York" },
+        context,
+      ),
+    ).toMatchObject({ ok: true, schedule: { timezone: "America/New_York" } });
+    if (result.ok)
+      expect(describeTaskSchedule(result.schedule)).toBe(
+        "2026-10-12 15:00 (Asia/Shanghai)",
+      );
   });
 });

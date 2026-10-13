@@ -1,4 +1,8 @@
-import { createHttpClient } from "@liaoran/shared";
+import {
+  createHttpClient,
+  deviceTimezone,
+  TIMEZONE_HEADER,
+} from "@liaoran/shared";
 import { LOCALE_HEADER } from "@liaoran/shared/locales";
 import { requestAccessToken } from "@/lib/access-token-request";
 import { readCachedSession } from "@/lib/session-cache";
@@ -11,6 +15,7 @@ export const api = createHttpClient({
     headers: {
       ...init.headers,
       [LOCALE_HEADER]: useUiStore.getState().locale,
+      [TIMEZONE_HEADER]: deviceTimezone(),
     },
     credentials: "include",
   }),

@@ -1,3 +1,4 @@
+import { deviceTimezone, TIMEZONE_HEADER } from "@liaoran/shared";
 import { LOCALE_HEADER } from "@liaoran/shared/locales";
 import { useUiStore } from "@/stores/ui";
 
@@ -8,6 +9,7 @@ export function requestAccessToken(signal?: AbortSignal): Promise<Response> {
     ...(signal ? { signal } : {}),
     headers: {
       [LOCALE_HEADER]: useUiStore.getState().locale,
+      [TIMEZONE_HEADER]: deviceTimezone(),
     },
   });
 }

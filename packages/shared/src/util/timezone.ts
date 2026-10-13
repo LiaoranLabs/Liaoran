@@ -1,3 +1,5 @@
+export const TIMEZONE_HEADER = "x-liaoran-timezone";
+
 export function deviceTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }

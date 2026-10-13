@@ -1,5 +1,6 @@
 import { createHttpClient, type HttpClient } from "@liaoran/shared/http";
 import { throwIfAborted } from "@liaoran/shared/util/abort";
+import { deviceTimezone, TIMEZONE_HEADER } from "@liaoran/shared/util/timezone";
 import { refreshAccessToken } from "../auth/access-token";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
@@ -34,6 +35,7 @@ function createRawApi(
           Origin: "liaoran://",
           ...init.headers,
           "x-liaoran-locale": locale,
+          [TIMEZONE_HEADER]: deviceTimezone(),
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
       };

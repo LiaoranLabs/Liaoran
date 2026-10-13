@@ -1,10 +1,10 @@
-import * as chrono from "chrono-node";
 import type { LabelKind, TaskPriority } from "../schemas/index";
 import {
   endOfDay,
   formatLocalDate,
   formatLocalDateTime,
 } from "../util/date.ts";
+import { parseChronoDates } from "./resolve-schedule-text.ts";
 
 export type ParsedTokenKind =
   "date" | "label" | "context" | "project" | "priority" | "recurrence";
@@ -334,18 +334,7 @@ function findProjectFuzzy(
 const DATE_LEAD_RE = /(\s+|^)(by|due|on|at)\s+$/i;
 
 function findDate(input: string, refDate: Date): Match | null {
-  const hasHan = HAN_RE.test(input);
-  const opts = { forwardDate: true };
-  const primary = hasHan
-    ? chrono.zh.parse(input, refDate, opts)
-    : chrono.parse(input, refDate, opts);
-  const fallback =
-    primary.length === 0
-      ? hasHan
-        ? chrono.parse(input, refDate, opts)
-        : chrono.zh.parse(input, refDate, opts)
-      : [];
-  const all = [...primary, ...fallback];
+  const all = parseChronoDates(input, refDate);
   if (all.length === 0) return null;
   all.sort((a, b) => b.text.length - a.text.length);
 

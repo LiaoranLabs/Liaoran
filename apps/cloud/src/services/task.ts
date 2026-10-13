@@ -8,10 +8,11 @@ import {
   TaskTriggerSchema,
   TaskTimeSchema,
   TaskTimezoneSchema,
+  TERMINAL_TASK_STATUSES,
   type TaskRecurrence,
   type TaskTrigger,
 } from "@liaoran/shared";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { toIsoOrNull } from "../lib/dates";
 import { writeTaskWithContextLabels } from "./label";
@@ -354,6 +355,28 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
     ...toWireTask(row),
     labels: labelsByTaskId.get(row.id) ?? [],
   }));
+}
+
+export async function listOpenTaskSnapshotRows(db: Db) {
+  return db
+    .select({
+      id: schema.tasks.id,
+      title: schema.tasks.title,
+      status: schema.tasks.status,
+      dueDate: schema.tasks.dueDate,
+      time: schema.tasks.time,
+      timezone: schema.tasks.timezone,
+      isFocusedToday: schema.tasks.isFocusedToday,
+    })
+    .from(schema.tasks)
+    .where(
+      and(
+        isNull(schema.tasks.deletedAt),
+        isNull(schema.tasks.archivedAt),
+        eq(schema.tasks.kind, "user"),
+        notInArray(schema.tasks.status, TERMINAL_TASK_STATUSES),
+      ),
+    );
 }
 
 export interface UpdateTaskParams {

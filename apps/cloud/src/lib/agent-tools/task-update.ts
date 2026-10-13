@@ -1,9 +1,10 @@
 import {
+  describeTaskSchedule,
   parseTaskScheduleInput,
   TaskScheduleInput,
 } from "./task-schedule-input";
 import { Type } from "@sinclair/typebox";
-import type { Label } from "@liaoran/shared";
+import type { Label, TaskSchedule } from "@liaoran/shared";
 import {
   toolOk,
   toolErr,
@@ -126,13 +127,9 @@ function formatNullable(value: unknown): string {
   return String(value);
 }
 
-function formatStoredDate(value: unknown): string {
-  if (value === undefined || value === null || value === "") return "(none)";
-  return new Date(String(value)).toISOString().slice(0, 10);
-}
-
 function formatTaskField(task: Record<string, unknown>, field: string): string {
-  if (field === "dueDate") return formatStoredDate(task[field]);
+  if (field === "dueDate")
+    return describeTaskSchedule(task as TaskSchedule) ?? "(none)";
   if (field === "contexts") {
     return formatNullable(
       contextNamesFromLabels(task.labels as Label[] | undefined),
@@ -217,7 +214,9 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         args.time !== undefined ||
         args.timezone !== undefined
       ) {
-        const schedule = parseTaskScheduleInput(args, existing);
+        const schedule = parseTaskScheduleInput(args, existing, {
+          defaultTimezone: deps.userTimezone,
+        });
         if (!schedule.ok) return toolErr("invalid_due_date", schedule.error);
         Object.assign(patch, schedule.schedule);
       }
@@ -294,10 +293,9 @@ export function createTaskUpdateTool(deps: ToolDeps) {
 
       let note: string | undefined;
       if (args.status === "done" && updatedStatus === "next") {
-        const due = (updated as { dueDate?: string | Date | null }).dueDate;
-        const dueStr = due
-          ? new Date(due).toISOString()
-          : "its next occurrence";
+        const dueStr =
+          describeTaskSchedule(updated as TaskSchedule) ??
+          "its next occurrence";
         note = `Done recorded. This is a recurring task, so completing it rolled the schedule forward — it's back in "next", now due ${dueStr}. That is the expected, successful outcome. Do NOT mark it done again.`;
       }
 

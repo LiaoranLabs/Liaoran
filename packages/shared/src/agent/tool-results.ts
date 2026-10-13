@@ -136,6 +136,7 @@ export interface TaskCreateResult {
     title: string;
     status: string;
     parentTaskId: string | null;
+    due?: string;
   };
 }
 

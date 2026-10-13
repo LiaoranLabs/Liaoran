@@ -42,18 +42,17 @@ export function commentTriggeredBrief(params: {
 export function scheduledTriggeredBrief(params: {
   taskId: string;
   triggerAt: string;
-  now: Date;
   recurring: boolean;
   quietScheduledAutomation?: boolean;
 }): string {
-  const timing = `task ${params.taskId} just reached its scheduled time (${params.triggerAt}; it is now ${params.now.toISOString()})`;
+  const timing = `task ${params.taskId} just reached its scheduled time (${params.triggerAt})`;
   if (params.recurring && params.quietScheduledAutomation) {
     return `Scheduled automation run: recurring ${timing}. Read it with task_view and follow its instructions. Do not update, complete, or comment on the recurring control task; the scheduler advances it after this run. Put only a genuinely useful result or focused clarification on the relevant target task with task_comment. Complete this run after such a comment rather than waiting for a reply, and emit no duplicate closing summary. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
   }
   if (params.recurring) {
     return `Scheduled recurring run: ${timing}. Read it with task_view and follow its instructions. Do not mark it done via task_update; after this run completes, the scheduler advances it to the next occurrence. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
   }
-  return `Scheduled run: ${timing}. Look it up with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining a real blocker. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
+  return `Scheduled run: ${timing}. Read its description with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining a real blocker. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
 export type AgentRunDispatchResult =

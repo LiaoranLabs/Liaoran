@@ -39,6 +39,16 @@ export function hasTaskScheduleChanged(
   );
 }
 
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function formatInstantInTimezone(date: Date, timezone: string): string {
+  const zoned = Temporal.Instant.fromEpochMilliseconds(
+    date.getTime(),
+  ).toZonedDateTimeISO(timezone);
+  const time = zoned.toPlainTime().toString({ smallestUnit: "minute" });
+  return `${zoned.toPlainDate().toString()} ${WEEKDAYS[zoned.dayOfWeek - 1]} ${time}, ${timezone} (UTC${zoned.offset})`;
+}
+
 /** The clock time of an instant in the task's zone (also used by interval runs). */
 export function timeInTimezone(date: Date, timezone: string): string {
   return Temporal.Instant.fromEpochMilliseconds(date.getTime())

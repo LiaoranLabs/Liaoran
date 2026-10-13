@@ -35,6 +35,10 @@ const FEATURE_LABEL_KEY: Record<BillingFeature, TranslationKey> = {
   sandbox: "landing.compare.row.sandbox",
 };
 
+export const BILLING_FEATURES = Object.keys(
+  FEATURE_LABEL_KEY,
+) as BillingFeature[];
+
 export function planGateLabel(
   feature: BillingFeature,
   locale: Locale = defaultLocale,

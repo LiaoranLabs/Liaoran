@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { scheduledTriggeredBrief } from "../src/services/agent-dispatch";
 
-const NOW = new Date("2026-08-23T06:00:00.000Z");
 const TRIGGER_AT = "2026-08-23T06:00:00.000Z";
 
 describe("scheduled agent dispatch briefs", () => {
@@ -10,7 +9,6 @@ describe("scheduled agent dispatch briefs", () => {
     const brief = scheduledTriggeredBrief({
       taskId: "recurring-task",
       triggerAt: TRIGGER_AT,
-      now: NOW,
       recurring: true,
       quietScheduledAutomation: true,
     });
@@ -28,7 +26,6 @@ describe("scheduled agent dispatch briefs", () => {
     const brief = scheduledTriggeredBrief({
       taskId: "weekly-report",
       triggerAt: TRIGGER_AT,
-      now: NOW,
       recurring: true,
       quietScheduledAutomation: false,
     });
@@ -46,7 +43,6 @@ describe("scheduled agent dispatch briefs", () => {
     const brief = scheduledTriggeredBrief({
       taskId: "one-shot-task",
       triggerAt: TRIGGER_AT,
-      now: NOW,
       recurring: false,
     });
 

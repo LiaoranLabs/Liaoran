@@ -1,3 +1,4 @@
+import { deviceTimezone, TIMEZONE_HEADER } from "@liaoran/shared/util/timezone";
 import { CLOUD_URL } from "../lib/env";
 import { getStoredLocalePreference } from "../lib/locale-preference";
 import { pauseApiRequests } from "../api/request-gate";
@@ -59,6 +60,7 @@ async function requestAccessToken(
     headers: {
       ...sessionHeaders(sessionToken),
       "x-liaoran-locale": locale,
+      [TIMEZONE_HEADER]: deviceTimezone(),
     },
     signal,
   });

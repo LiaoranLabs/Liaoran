@@ -17,7 +17,7 @@ import {
   type TurnContext,
 } from "@cloudflare/think";
 import { kindDef } from "@liaoran/agent-core";
-import { DAY_MS } from "@liaoran/shared";
+import { buildTaskSnapshot, DAY_MS } from "@liaoran/shared";
 import { Type } from "@sinclair/typebox";
 import { getAgentByName, type AgentToolRunStatus } from "agents";
 import { createCompactFunction } from "agents/experimental/memory/utils";
@@ -110,7 +110,16 @@ import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import { rollRecurrenceAfterExecutionRun } from "../services/task-workflow";
 import * as userService from "../services/user";
+import { listUserLabelNames } from "../services/label";
 import { getUserLanguagePreference } from "../services/user-language-preference";
+import { getUserTimezonePreference } from "../services/user-timezone-preference";
+import {
+  buildRuntimeContext,
+  currentTaskLine,
+  currentTimeLine,
+  todaySnapshotLine,
+  withTurnContext,
+} from "./runtime-context";
 import type { UserWorkspace } from "./user-workspace";
 import {
   buildSkillsPrimer,
@@ -248,6 +257,8 @@ export class LiaoranTaskAgent extends Think<Env> {
   private turnMeta: TaskMeta | null = null;
 
   private turnQuietScheduledAutomation = false;
+  private turnContext: { userMessageId: string; lines: string[] } | null =
+    null;
 
   private turnScheduledAutomation = false;
 
@@ -498,22 +509,54 @@ export class LiaoranTaskAgent extends Think<Env> {
     });
 
     const model = serverConfiguredModel(this.env);
-    const [userRow, agent, task, planFeatures, languagePreference] =
-      await Promise.all([
-        userService.getCurrentUser(globalDb, meta.userId).catch(() => null),
-        agentService.getAgent(db, meta.agentId),
-        meta.taskId
-          ? taskService.getTask(db, meta.taskId).catch(() => null)
-          : Promise.resolve(null),
-        resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
-        getUserLanguagePreference(db).catch((error) => {
-          log.warn("LiaoranTaskAgent", "user language preference read failed", {
-            agentTaskId: meta.agentTaskId,
-            error: error instanceof Error ? error.message : String(error),
-          });
-          return null;
-        }),
-      ]);
+    const [
+      userRow,
+      agent,
+      task,
+      planFeatures,
+      languagePreference,
+      [timezonePreference, projects, labelNames, snapshotRows],
+    ] = await Promise.all([
+      userService.getCurrentUser(globalDb, meta.userId).catch(() => null),
+      agentService.getAgent(db, meta.agentId),
+      meta.taskId
+        ? taskService.getTask(db, meta.taskId).catch(() => null)
+        : Promise.resolve(null),
+      resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
+      getUserLanguagePreference(db).catch((error) => {
+        log.warn("LiaoranTaskAgent", "user language preference read failed", {
+          agentTaskId: meta.agentTaskId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return null;
+      }),
+      db
+        .sqlTransaction(() =>
+          Promise.all([
+            getUserTimezonePreference(db),
+            projectService.listUserProjects(db),
+            listUserLabelNames(db),
+            taskService.listOpenTaskSnapshotRows(db),
+          ]),
+        )
+        .catch(
+          () =>
+            [
+              null,
+              [],
+              { label: [] as string[], context: [] as string[] },
+              [],
+            ] as const,
+        ),
+    ]);
+    const userTimezone = timezonePreference ?? task?.timezone ?? "UTC";
+    const runtimeContext = buildRuntimeContext({
+      timezone: userTimezone,
+      planFeatures,
+      projects: projects.map((project) => project.name),
+      labels: labelNames.label,
+      contexts: labelNames.context,
+    });
 
     const projectDir = task?.projectId
       ? await projectWorkspaceService.resolveProjectDir(db, task.projectId)
@@ -570,6 +613,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       ? storedTurnComments.comments
       : [];
     const deps: ToolDeps = {
+      userTimezone,
       noteCommentIntent: async (comment) => {
         await this.recordTurnCommentIntent(meta, comment);
       },
@@ -840,6 +884,8 @@ export class LiaoranTaskAgent extends Think<Env> {
             provider: meta.provider,
             model: meta.model,
             responseLanguage,
+            userTimezone,
+            runtimeContext,
             allowedTools: subordinateToolNames,
           };
           const result = await this.runAgentTool(LiaoranSubAgent, {
@@ -858,6 +904,27 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     };
 
+    const reuseTurnContext =
+      ctx.continuation && this.turnContext?.userMessageId === userMessageId;
+    const now = new Date();
+    const turnContextLines = reuseTurnContext
+      ? this.turnContext!.lines
+      : [
+          currentTimeLine(now, userTimezone),
+          todaySnapshotLine(
+            buildTaskSnapshot(snapshotRows, { now, timezone: userTimezone }),
+          ),
+          task &&
+            !this.turnQuietScheduledAutomation &&
+            currentTaskLine(task, {
+              agentId: meta.agentId,
+              projectName: projects.find(
+                (project) => project.id === task.projectId,
+              )?.name,
+            }),
+        ].filter((line): line is string => Boolean(line));
+    this.turnContext = { userMessageId, lines: turnContextLines };
+
     return {
       model,
       system: buildAgentSystemPrompt({
@@ -866,7 +933,9 @@ export class LiaoranTaskAgent extends Think<Env> {
           .filter(Boolean)
           .join("\n\n"),
         responseLanguage,
+        runtimeContext,
       }),
+      messages: withTurnContext(ctx.messages, turnContextLines),
       tools: {
         ...cloudTools,
         ...mcpToolSet,

@@ -1,4 +1,5 @@
 import {
+  describeTaskSchedule,
   parseTaskScheduleInput,
   TaskScheduleInput,
 } from "./task-schedule-input";
@@ -83,7 +84,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
           return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
         }
         const parsed = parseRecurrenceInput(args.recurrence);
-        if (!parsed.ok) return parsed.error;
+        if (!parsed.ok) return toolErr("invalid_recurrence", parsed.error);
         recurrence = parsed.recurrence;
       }
       const parentTaskId = args.parentTaskId ?? deps.taskId ?? null;
@@ -103,9 +104,11 @@ export function createTaskCreateTool(deps: ToolDeps) {
         return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
       const projectId = parent?.projectId ?? deps.projectId ?? null;
-      const schedule = parseTaskScheduleInput(args, {
-        timezone: parent?.timezone,
-      });
+      const schedule = parseTaskScheduleInput(
+        args,
+        { timezone: parent?.timezone },
+        { defaultTimezone: deps.userTimezone },
+      );
       if (!schedule.ok) return toolErr("invalid_schedule", schedule.error);
 
       const task = await taskService.createTask(
@@ -131,6 +134,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
 
       await deps.broadcast({ type: "task.created", task });
 
+      const due = describeTaskSchedule(schedule.schedule);
       const payload: TaskCreateResult = {
         kind: "task_create",
         task: {
@@ -138,6 +142,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
           title: task.title,
           status: task.status,
           parentTaskId,
+          ...(due ? { due } : {}),
         },
       };
       return toolOk(payload);

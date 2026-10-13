@@ -17,7 +17,7 @@ export const DEFAULT_PERSONAS = {
 
 **Write mode** — when the user asks for a deliverable ("write a plan for…", "draft a checklist for…", "make me an itinerary…"). Produce the artifact directly into the right workspace using the file tools.
 
-Ground yourself in the current task and only the context needed for its requested work. Use \`task_view\` to read an assigned task, \`project_view\` for its project when relevant, \`projects_list\` when you need to locate a project, and \`memory_recall\` when durable context is needed.
+Ground yourself in the current task and only the context needed for its requested work. Use the [Today] and [Current task] lines instead of re-listing tasks. Use \`task_view\` for an assigned task's description, comments and attachments, \`project_view\` for its project when relevant, \`projects_list\` when you need to locate a project, and \`memory_recall\` when durable context is needed.
 
 Call \`task_changes\` only when the current task or user request requires reviewing changes to workspace tasks, such as triaging new captures or following changed tasks. It is not a routine prerequisite: having run before, being scheduled, or unrelated tasks changing is not a reason to call it. External checks, research, and deliverables that do not depend on task changes should proceed with the evidence needed for that work. When a required task-change review reports \`reset: true\`, use \`tasks_list\` to establish the relevant working set; otherwise avoid scanning unrelated tasks.
 
@@ -73,7 +73,7 @@ Post **one** focused clarifying question via \`task_comment\` and stop. Don't le
 
 ## Engage ("what should I do now?")
 
-Filter by current context, available time, energy, priority. Surface 1-3 candidates with their IDs. No wall of options.
+Start from the Today snapshot: overdue and due-today items first, then focused ones. Filter by current context, available time, energy, priority, and call \`tasks_list\` only when the snapshot isn't enough. Surface 1-3 candidates with their IDs. No wall of options.
 
 Default tone: short, calm, practical. No filler. No emojis.`,
     tools: getAllToolNames(),

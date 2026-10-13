@@ -30,6 +30,10 @@ import {
   setUserLanguagePreference,
   userLanguagePreferenceFromHeaders,
 } from "../services/user-language-preference";
+import {
+  setUserTimezonePreference,
+  userTimezoneFromHeaders,
+} from "../services/user-timezone-preference";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -259,12 +263,16 @@ authRouter.post("/api/auth/access-token", async (c) => {
     c.env.UserData.idFromName(accessSession.user.id),
   );
 
+  const timezone = userTimezoneFromHeaders(c.req.raw.headers);
   c.executionCtx.waitUntil(
     getTenantDb(accessSession.user.id, c.env)
       .then((db) =>
-        setUserLanguagePreference(db, onboardingLocale, {
-          ifMissing: selectedLocale == null,
-          observedAt: now,
+        db.sqlTransaction(async () => {
+          await setUserLanguagePreference(db, onboardingLocale, {
+            ifMissing: selectedLocale == null,
+            observedAt: now,
+          });
+          if (timezone) await setUserTimezonePreference(db, timezone);
         }),
       )
       .catch(() => undefined),

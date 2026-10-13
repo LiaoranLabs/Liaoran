@@ -145,15 +145,18 @@ export function buildAgentSystemPrompt({
   baseSystem,
   workspacePrimer,
   responseLanguage,
+  runtimeContext = "",
 }: {
   baseSystem: string;
   workspacePrimer: string;
   responseLanguage: string;
+  runtimeContext?: string;
 }): string {
   return [
     baseSystem.trimEnd(),
     buildLanguageContract(responseLanguage),
     workspacePrimer.trim(),
+    runtimeContext.trim(),
   ]
     .filter(Boolean)
     .join("\n\n");

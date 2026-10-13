@@ -12,6 +12,7 @@ export interface ToolDeps {
   userId: string;
 
   userName: string | null;
+  userTimezone?: string | null;
   agentId: string;
 
   agentName: string | null;

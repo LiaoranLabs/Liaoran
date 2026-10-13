@@ -1,6 +1,6 @@
 import { LabelSchema, type Label } from "@liaoran/shared";
 import { orphanLinkedLabel } from "@liaoran/shared/util/label-kind";
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 
 import {
@@ -227,4 +227,22 @@ export async function writeTaskWithContextLabels<Result extends EntityRows>(
     entries as [EntitySyncStatement<Result>, ...EntitySyncStatement[]],
   );
   return results[0];
+}
+
+export async function listUserLabelNames(
+  db: Db,
+): Promise<Record<LabelKind, string[]>> {
+  const rows = await db
+    .select({ name: schema.labels.name, kind: schema.labels.kind })
+    .from(schema.labels)
+    .where(isNull(schema.labels.deletedAt))
+    .orderBy(
+      sql`${schema.labels.orderNum} IS NULL`,
+      asc(schema.labels.orderNum),
+      asc(schema.labels.name),
+    );
+  const names: Record<LabelKind, string[]> = { label: [], context: [] };
+  for (const row of rows)
+    names[row.kind === "context" ? "context" : "label"].push(row.name);
+  return names;
 }

@@ -203,7 +203,7 @@ agentsRouter.post("/:agentId/run", (c) =>
 
           text: storedTriggerComment?.text ?? triggerCommentText,
         })
-      : `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria.${BRIEF_WORKSPACE_SUFFIX}`;
+      : `Work on task ${taskId}. Read its description, comments, and acceptance criteria with task_view.${BRIEF_WORKSPACE_SUFFIX}`;
 
     let result;
     try {
