@@ -19,6 +19,7 @@ import {
   Archive,
   AtSign,
   Battery,
+  BellRing,
   BatteryMedium,
   Bot,
   Calendar,
@@ -1002,6 +1003,14 @@ export function TaskRow({
                 <Text className={cn("text-sm", rowDateClassName)}>
                   {formatDueDate(rowDate, { locale, schedule: task })}
                 </Text>
+                {task.alarmEnabled && !isClosed && (
+                  <UiIcon
+                    as={BellRing}
+                    className={rowDateClassName}
+                    size={13}
+                    accessibilityLabel={t("task.list.alarm")}
+                  />
+                )}
               </View>
             )}
             {recurrenceLabel && (
@@ -1123,6 +1132,7 @@ export function TaskRow({
       showDateRepeatChip,
       rowDate,
       rowDateClassName,
+      task.alarmEnabled,
       recurrenceLabel,
       hasMeta,
       projectScope,

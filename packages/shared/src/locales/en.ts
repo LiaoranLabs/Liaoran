@@ -904,6 +904,7 @@ export const en: TranslationDictionary = {
   "task.detail.liaoran.reviewReady": "Liaoran finished. Review the changes.",
   "task.list.staleCapture": ">7d",
   "task.list.overdue": "Overdue",
+  "task.list.alarm": "Ring alarm on",
   "task.list.overdueHint":
     "The due time passed without completion — if an agent is assigned, its loop is not running (blocked, or it was unassigned when the time hit).",
   "task.detail.attachments.title": "Attachments",

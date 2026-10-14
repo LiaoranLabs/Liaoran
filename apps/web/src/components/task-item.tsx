@@ -12,6 +12,7 @@ import {
 import {
   Archive,
   AtSign,
+  BellRing,
   Bot,
   Calendar,
   Check,
@@ -301,6 +302,12 @@ export function TaskItem({
               >
                 <Calendar className="size-3" />
                 {dueLabel}
+                {task.alarmEnabled && !isDone && !isArchived && (
+                  <BellRing
+                    className="size-3"
+                    aria-label={t("task.list.alarm")}
+                  />
+                )}
               </span>
             )}
             {recurrenceLabel && (
