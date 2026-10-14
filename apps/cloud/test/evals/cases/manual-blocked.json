@@ -1,0 +1,34 @@
+{
+  "id": "manual-blocked",
+  "description": "A manual run that cannot finish marks the task blocked and tells the user what to do.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "manual",
+    "taskRef": "t1"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "填写三月差旅报销单",
+        "status": "next",
+        "description": "需要三月出差的每张发票号和金额，发票都在我的邮箱里。"
+      }
+    ]
+  },
+  "expect": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "status": "blocked"
+      }
+    ],
+    "comments": {
+      "on": "t1",
+      "minCount": 1,
+      "mustContainAny": [
+        "发票"
+      ]
+    }
+  }
+}

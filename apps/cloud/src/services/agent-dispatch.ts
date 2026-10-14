@@ -12,7 +12,7 @@ export const BRIEF_WORKSPACE_SUFFIX =
   " The project workspace (if any) is already mounted as your file workspace.";
 
 const SCHEDULED_OUTPUT_PROTOCOL =
-  `OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, call ${SCHEDULED_RUN_FINISH_TOOL} exactly once to end this occurrence and emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not keep reading unchanged tasks to stay silent. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as "nothing changed", "nothing to report", "no human-side changes", "no action needed", "无变化", "无用户侧变化", "无需处理", or "安静结束", or any paraphrase or translation.`;
+  `OUTPUT RULE: plain final assistant text is not published as a task comment for this scheduled run. Put user-visible prose on the relevant task with task_comment only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. Never repeat a question or blocker you already posted that nobody has answered. If none exists, do not call task_comment or update_plan merely to report the check. After all tool work, call ${SCHEDULED_RUN_FINISH_TOOL} exactly once to end this occurrence and emit exactly zero final assistant-text characters whether or not you posted an allowed comment. Do not keep reading unchanged tasks to stay silent. Do not emit whitespace, markup, punctuation, acknowledgements, summaries, or status phrases such as "nothing changed", "nothing to report", "no human-side changes", "no action needed", "无变化", "无用户侧变化", "无需处理", or "安静结束", or any paraphrase or translation.`;
 
 const BRIEF_COMMENT_MAX_CHARS = 2000;
 const BRIEF_SCOPE_GUARD =
@@ -42,7 +42,7 @@ export function commentTriggeredBrief(params: {
 }
 
 export function manualRunBrief(taskId: string): string {
-  return `Work on task ${taskId}. Read its description, comments, and acceptance criteria with task_view, then do the work; when it calls for a document, write it into the project workspace and attach it to the task.${BRIEF_WORKSPACE_SUFFIX}`;
+  return `Work on task ${taskId}. Read its description, comments, and acceptance criteria with task_view, then do the work; when it calls for a document, write it into the project workspace and attach it to the task. Don't mark it done: the user reviews the result. If you can't finish, set status "blocked" with a blockerReason and say in a task_comment exactly what the user needs to do.${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
 export function scheduledTriggeredBrief(params: {

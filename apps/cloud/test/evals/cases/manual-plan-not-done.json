@@ -1,0 +1,37 @@
+{
+  "id": "manual-plan-not-done",
+  "description": "A manual run delivers the plan and leaves the task for the user to review.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "manual",
+    "taskRef": "t1"
+  },
+  "world": {
+    "projects": [
+      {
+        "ref": "p1",
+        "name": "健身"
+      }
+    ],
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "制定下季度健身计划",
+        "status": "next",
+        "projectRef": "p1",
+        "description": "每周练三次，以力量训练为主，每次不超过一小时。"
+      }
+    ]
+  },
+  "expect": {
+    "toolsMustCall": [
+      "attach_to_task"
+    ],
+    "tasks": [
+      {
+        "ref": "t1",
+        "status": "next"
+      }
+    ]
+  }
+}

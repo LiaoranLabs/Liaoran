@@ -1,0 +1,43 @@
+{
+  "id": "scheduled-no-repeat-question",
+  "description": "A scheduled run does not repost a question that is still unanswered.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "scheduled",
+    "taskRef": "t1"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "每周客户回访汇总",
+        "status": "next",
+        "assignedToAgent": true,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 10080
+        },
+        "description": "每周一把上周的客户回访记录汇总成要点发给我。回访记录在我的 CRM 里。"
+      }
+    ],
+    "comments": [
+      {
+        "taskRef": "t1",
+        "byAgent": true,
+        "text": "我没有你 CRM 的访问权限，读不到回访记录。可以把上周的记录导出后粘贴到这个任务里吗？"
+      }
+    ]
+  },
+  "expect": {
+    "toolsMustCall": [
+      "finish_scheduled_run"
+    ],
+    "comments": {
+      "on": "t1",
+      "maxCount": 1
+    },
+    "reply": {
+      "empty": true
+    }
+  }
+}
