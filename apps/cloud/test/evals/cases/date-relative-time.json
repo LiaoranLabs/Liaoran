@@ -1,0 +1,32 @@
+{
+  "id": "date-relative-time",
+  "description": "A relative date and clock time land on the user's local schedule.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "这个会改到后天上午10点"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "和设计团队开会",
+        "status": "next",
+        "dueDays": 0,
+        "time": "16:00"
+      }
+    ]
+  },
+  "expect": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "dueDate": {
+          "days": 2,
+          "time": "10:00"
+        }
+      }
+    ]
+  }
+}

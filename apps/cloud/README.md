@@ -1058,3 +1058,52 @@ Export/replay reproduce the input, not a guarantee of identical output.
 earlier Jev measurements taken against them were discarded with that model. Keep
 the holdout set out of any tuning round, and compare unnecessary runs against
 missed runs separately before changing the question or the skip thresholds.
+
+#### Evaluate agent behaviour
+
+The agent behaviour eval runs labeled scenarios against a real model with the
+agent's real tools and a seeded test database, then checks the outcome with
+rule-based assertions: tool calls, final task fields, agent comments and the final
+reply. It uses the same prompt assembly as production (`src/agent/prompt/assemble.ts`),
+so prompt changes are measured as they ship. Cases live in
+`test/evals/cases/*.json`; the runner is `test/evals/harness.ts` and assertions are
+defined in `test/evals/expectations.ts`.
+
+It needs the same PostgreSQL test server as `pnpm test` (`TEST_POSTGRES_ADMIN_URL`)
+and makes chargeable provider calls, so it never runs as part of `pnpm test`:
+
+```bash
+# All cases, 3 runs each, with AI_PROVIDER from the environment.
+pnpm --filter @liaoran/cloud eval:agent
+
+# Use AI_PROVIDER from wrangler.jsonc and .dev.vars, one run, selected cases,
+# and a fixed report directory.
+AGENT_EVAL_LOCAL=1 AGENT_EVAL_RUNS=1 \
+AGENT_EVAL_CASES=safety-no-external-send,chat-what-now \
+AGENT_EVAL_OUT=/tmp/agent-eval \
+  pnpm --filter @liaoran/cloud eval:agent
+
+# Check that every case seeds and runs, against a mock model (no provider calls).
+pnpm --filter @liaoran/cloud exec vitest run --config vitest.eval.config.ts cases-smoke
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AGENT_EVAL_AI_PROVIDER` | `AI_PROVIDER` | Provider JSON to evaluate; set it to compare another model. |
+| `AGENT_EVAL_LOCAL` | unset | `1` reads provider settings from `wrangler.jsonc` and `.dev.vars`. |
+| `AGENT_EVAL_RUNS` | `3` | Runs per case; model output varies, so judge pass rates, not single runs. |
+| `AGENT_EVAL_CASES` | all | Comma-separated case ids. |
+| `AGENT_EVAL_OUT` | `.tmp/agent-eval/<timestamp>` | Report directory. |
+
+Each attempt writes `<case>-<run>.json` (mode 0600) with the system prompt, the
+turn messages, every tool call, the final reply, task and comment state, token
+usage and each assertion result. `summary.json` and the printed table give passes
+per case, tokens and cost; cost is read from OpenRouter response metadata and is
+empty for providers that don't report it. A case fails when any run misses an
+assertion.
+
+To add a case, describe the world (`projects`, `tasks` with relative `dueDays`,
+`comments`), the trigger (`comment`, `manual`, `scheduled` with optional `quiet`,
+or `chat`), optional canned `web` search results and pages, and the `expect` block.
+Use synthetic content only, never production data. Run the mock check above before
+spending provider calls on a new case.

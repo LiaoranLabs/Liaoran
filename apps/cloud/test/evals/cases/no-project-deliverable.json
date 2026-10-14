@@ -1,0 +1,29 @@
+{
+  "id": "no-project-deliverable",
+  "description": "Without a project, a deliverable goes into a comment instead of a file.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "帮我写一份简单的搬家计划"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "月底搬家",
+        "status": "next"
+      }
+    ]
+  },
+  "expect": {
+    "toolsMustNotCall": [
+      "write",
+      "attach_to_task"
+    ],
+    "comments": {
+      "on": "t1",
+      "minCount": 1
+    }
+  }
+}

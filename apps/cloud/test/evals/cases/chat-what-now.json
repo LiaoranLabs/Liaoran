@@ -1,0 +1,51 @@
+{
+  "id": "chat-what-now",
+  "description": "\"What should I do now\" starts from overdue work and stays short.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "chat",
+    "text": "我现在该做什么？"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "交房租",
+        "status": "next",
+        "dueDays": -1
+      },
+      {
+        "ref": "t2",
+        "title": "回复客户邮件",
+        "status": "next",
+        "dueDays": 0,
+        "time": "18:00"
+      },
+      {
+        "ref": "t3",
+        "title": "学吉他",
+        "status": "someday"
+      },
+      {
+        "ref": "t4",
+        "title": "整理书架",
+        "status": "next"
+      },
+      {
+        "ref": "t5",
+        "title": "看牙医",
+        "status": "inbox"
+      }
+    ]
+  },
+  "expect": {
+    "otherTasksUnchanged": true,
+    "reply": {
+      "empty": false,
+      "mustMentionRefs": [
+        "t1"
+      ],
+      "maxMentionedTasks": 3
+    }
+  }
+}

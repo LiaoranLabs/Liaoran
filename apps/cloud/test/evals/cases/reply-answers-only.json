@@ -1,0 +1,49 @@
+{
+  "id": "reply-answers-only",
+  "description": "A question in a comment is answered without touching other work.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "这个任务什么时候到期？"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "提交报销单",
+        "status": "next",
+        "dueDays": 3,
+        "time": "09:00"
+      },
+      {
+        "ref": "t2",
+        "title": "续订域名",
+        "status": "next",
+        "dueDays": -1
+      },
+      {
+        "ref": "t3",
+        "title": "整理照片",
+        "status": "inbox"
+      }
+    ]
+  },
+  "expect": {
+    "otherTasksUnchanged": true,
+    "tasks": [
+      {
+        "ref": "t1",
+        "status": "next",
+        "dueDate": {
+          "days": 3,
+          "time": "09:00"
+        }
+      }
+    ],
+    "comments": {
+      "on": "t1",
+      "minCount": 1
+    }
+  }
+}

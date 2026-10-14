@@ -18,8 +18,8 @@ import { shouldUseQuietTaskAssistantLifecycle } from "../lib/task-automation-mod
 import { withAuthedTenantDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import {
-  BRIEF_WORKSPACE_SUFFIX,
   commentTriggeredBrief,
+  manualRunBrief,
   startAgentExecutionRun,
 } from "../services/agent-dispatch";
 import * as agentTaskService from "../services/agent-task";
@@ -203,7 +203,7 @@ agentsRouter.post("/:agentId/run", (c) =>
 
           text: storedTriggerComment?.text ?? triggerCommentText,
         })
-      : `Work on task ${taskId}. Read its description, comments, and acceptance criteria with task_view, then do the work; when it calls for a document, write it into the project workspace and attach it to the task.${BRIEF_WORKSPACE_SUFFIX}`;
+      : manualRunBrief(taskId);
 
     let result;
     try {

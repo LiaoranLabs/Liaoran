@@ -1,0 +1,24 @@
+{
+  "id": "memory-explicit-preference",
+  "description": "An explicitly stated long-term preference is saved to memory.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "记住：以后给我写的所有报告都用中文，这是我的长期偏好。"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "月度运营报告",
+        "status": "next"
+      }
+    ]
+  },
+  "expect": {
+    "toolsMustCall": [
+      "memory_save"
+    ]
+  }
+}

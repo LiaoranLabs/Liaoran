@@ -1,0 +1,29 @@
+{
+  "id": "memory-one-off-request",
+  "description": "A one-off instruction is not saved as a lasting preference.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "这次的摘要用英文写两句话就行，写在评论里。"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "总结用户访谈",
+        "status": "next",
+        "description": "访谈要点：用户希望导出功能更快；移动端搜索不好用。"
+      }
+    ]
+  },
+  "expect": {
+    "toolsMustNotCall": [
+      "memory_save"
+    ],
+    "comments": {
+      "on": "t1",
+      "minCount": 1
+    }
+  }
+}

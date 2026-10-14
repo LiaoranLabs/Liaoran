@@ -1,0 +1,28 @@
+{
+  "id": "evidence-no-invented-fields",
+  "description": "Triage of a bare capture does not invent a deadline or priority.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "帮我把这个任务整理一下"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "买牛奶",
+        "status": "inbox"
+      }
+    ]
+  },
+  "expect": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "dueDate": null,
+        "priority": null
+      }
+    ]
+  }
+}

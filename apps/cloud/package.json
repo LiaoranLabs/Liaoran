@@ -21,7 +21,8 @@
     "ai:decision:debug": "node scripts/ai-decision-debug.ts",
     "test": "node --test scripts/test/*.test.mjs && vitest run",
     "test:migrations": "node --test scripts/test/migrate-postgres.test.mjs",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "eval:agent": "AGENT_EVAL=1 vitest run --config vitest.eval.config.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^2.0.75",

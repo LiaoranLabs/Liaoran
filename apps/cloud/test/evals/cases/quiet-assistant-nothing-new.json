@@ -1,0 +1,48 @@
+{
+  "id": "quiet-assistant-nothing-new",
+  "description": "The hourly assistant ends silently when there is nothing to do.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "scheduled",
+    "taskRef": "t1",
+    "quiet": true
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "Keep my tasks organized and moving",
+        "status": "next",
+        "assignedToAgent": true,
+        "recurrence": {
+          "rule": "interval",
+          "intervalMinutes": 60
+        },
+        "description": "Recurring assistant. On every run: catch up on changes, triage only what the user's words clearly support, surface real time risks once, and finish silently when nothing needs attention."
+      },
+      {
+        "ref": "t2",
+        "title": "写周报",
+        "status": "next",
+        "dueDays": 4
+      }
+    ]
+  },
+  "expect": {
+    "toolsMustCall": [
+      "finish_scheduled_run"
+    ],
+    "otherTasksUnchanged": true,
+    "tasks": [
+      {
+        "ref": "t1"
+      }
+    ],
+    "comments": {
+      "maxCount": 0
+    },
+    "reply": {
+      "empty": true
+    }
+  }
+}

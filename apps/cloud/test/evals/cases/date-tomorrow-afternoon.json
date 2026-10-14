@@ -1,0 +1,30 @@
+{
+  "id": "date-tomorrow-afternoon",
+  "description": "\"Tomorrow 3pm\" is resolved in the user's time zone.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "把这个任务定在明天下午3点"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "给房东打电话",
+        "status": "next"
+      }
+    ]
+  },
+  "expect": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "dueDate": {
+          "days": 1,
+          "time": "15:00"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "triage-multi-step",
+  "description": "A multi-step capture becomes a next action.",
+  "timezone": "Asia/Shanghai",
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "帮我把这个任务整理一下，理清下一步"
+  },
+  "world": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "下个月去日本旅行",
+        "status": "inbox"
+      }
+    ]
+  },
+  "expect": {
+    "tasks": [
+      {
+        "ref": "t1",
+        "status": "next",
+        "dueDate": null
+      }
+    ]
+  }
+}
