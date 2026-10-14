@@ -99,6 +99,12 @@ function halveAlpha(color: string): string {
   return `rgba(${m[1].trim()}, ${m[2].trim()}, ${m[3].trim()}, ${Number(m[4]) / 2})`;
 }
 
+function rgbChannels(color: string): string {
+  const m = color.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) throw new Error(`Expected a #rrggbb color, got ${color}`);
+  return m.slice(1).map((hex) => parseInt(hex, 16)).join(" ");
+}
+
 function tone(fg: string, bg: string, border: string): StatusColor {
   return { fg, bg, border };
 }
@@ -160,6 +166,10 @@ function buildNativeVars(
     "--destructive": colors.destructive,
     "--destructive-foreground": colors.primaryForeground,
     "--border": colors.border,
+    "--card-rgb": rgbChannels(colors.card),
+    "--primary-rgb": rgbChannels(colors.primary),
+    "--destructive-rgb": rgbChannels(colors.destructive),
+    "--muted-foreground-rgb": rgbChannels(colors.mutedForeground),
 
     "--hairline": halveAlpha(colors.border),
     "--input": colors.border,

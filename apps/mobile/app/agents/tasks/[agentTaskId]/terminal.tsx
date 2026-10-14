@@ -343,7 +343,7 @@ function AgentTerminal({
               onChangeText={setDraft}
               placeholder="Send a message…"
               multiline
-              className="flex-1 text-foreground bg-muted/15 rounded-md px-3"
+              className="flex-1 text-foreground bg-muted rounded-md px-3"
               style={{
                 ...multilineInputStyle({
                   fontSize: 15,

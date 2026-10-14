@@ -222,7 +222,7 @@ export default function ManageProjects() {
       </View>
 
       {adding && (
-        <View className="px-4 py-3 border-b border-border bg-muted/10">
+        <View className="px-4 py-3 border-b border-border bg-muted">
           <View className="flex-row items-center gap-2">
             <TextInput
               ref={draftRef}

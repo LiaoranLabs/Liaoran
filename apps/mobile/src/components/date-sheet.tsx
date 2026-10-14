@@ -325,7 +325,7 @@ function DisclosureRow({
         accessibilityLabel={label}
         accessibilityValue={{ text: value }}
         accessibilityState={{ expanded }}
-        className="min-h-14 flex-1 flex-row items-center gap-3 px-4 py-4 active:bg-muted/20"
+        className="min-h-14 flex-1 flex-row items-center gap-3 px-4 py-4 active:bg-muted"
       >
         <UiIcon as={icon} className="text-muted-foreground" size={20} />
         <Text className="flex-1 text-foreground text-base font-medium">
@@ -353,7 +353,7 @@ function DisclosureRow({
           onPress={onClear}
           accessibilityRole="button"
           accessibilityLabel={clearLabel}
-          className="mr-2 h-11 w-11 items-center justify-center rounded-xl active:bg-muted/20"
+          className="mr-2 h-11 w-11 items-center justify-center rounded-xl active:bg-muted"
         >
           <UiIcon as={X} className="text-muted-foreground" size={18} />
         </Pressable>
@@ -402,7 +402,7 @@ function WebDatePicker({
       <View className="flex-row items-center justify-between py-2">
         <Pressable
           onPress={() => setVisibleMonth((prev) => addMonths(prev, -1))}
-          className="h-9 w-9 items-center justify-center rounded-full active:bg-muted/20"
+          className="h-9 w-9 items-center justify-center rounded-full active:bg-muted"
           hitSlop={6}
         >
           <UiIcon
@@ -416,7 +416,7 @@ function WebDatePicker({
         </Text>
         <Pressable
           onPress={() => setVisibleMonth((prev) => addMonths(prev, 1))}
-          className="h-9 w-9 items-center justify-center rounded-full active:bg-muted/20"
+          className="h-9 w-9 items-center justify-center rounded-full active:bg-muted"
           hitSlop={6}
         >
           <UiIcon
@@ -952,7 +952,7 @@ function ThemedDateSheet({
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
-                      className="min-h-14 flex-row items-center px-4 py-4 active:bg-muted/20"
+                      className="min-h-14 flex-row items-center px-4 py-4 active:bg-muted"
                     >
                       <Text className="text-foreground text-base flex-1">
                         {opt.label}

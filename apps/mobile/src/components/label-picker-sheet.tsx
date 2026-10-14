@@ -276,7 +276,7 @@ export function LabelPickerSheet({
 
       {showSearch && (
         <View className="px-4 py-3 border-b border-border">
-          <View className="flex-row items-center rounded-md bg-muted/20 px-3">
+          <View className="flex-row items-center rounded-md bg-muted px-3">
             <UiIcon as={Search} className="text-muted-foreground" size={16} />
             <TextInput
               value={query}
@@ -329,7 +329,7 @@ export function LabelPickerSheet({
                   onPress={() => {
                     void handleQuerySubmit();
                   }}
-                  className="flex-row items-center px-4 py-3 active:bg-muted/20"
+                  className="flex-row items-center px-4 py-3 active:bg-muted"
                 >
                   <View className="w-5 h-5 rounded items-center justify-center bg-primary/15">
                     <UiIcon as={Plus} className="text-primary" size={14} />
@@ -390,7 +390,7 @@ export function LabelPickerSheet({
               onPress={() => toggle(label.name)}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: isSelected }}
-              className="flex-row items-center px-4 py-3 active:bg-muted/20"
+              className="flex-row items-center px-4 py-3 active:bg-muted"
             >
               <CheckboxIndicator checked={isSelected} />
               <KindIcon

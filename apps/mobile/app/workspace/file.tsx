@@ -388,7 +388,7 @@ export default function WorkspaceFileView() {
           <View className="flex-row rounded-md border border-border overflow-hidden">
             <Pressable
               onPress={() => setHtmlMode("preview")}
-              className={`flex-row items-center gap-1 px-2 py-1 ${htmlMode === "preview" ? "bg-muted/40" : ""}`}
+              className={`flex-row items-center gap-1 px-2 py-1 ${htmlMode === "preview" ? "bg-muted" : ""}`}
               hitSlop={4}
             >
               <UiIcon
@@ -408,7 +408,7 @@ export default function WorkspaceFileView() {
             </Pressable>
             <Pressable
               onPress={() => setHtmlMode("source")}
-              className={`flex-row items-center gap-1 px-2 py-1 border-l border-border ${htmlMode === "source" ? "bg-muted/40" : ""}`}
+              className={`flex-row items-center gap-1 px-2 py-1 border-l border-border ${htmlMode === "source" ? "bg-muted" : ""}`}
               hitSlop={4}
             >
               <UiIcon
@@ -447,7 +447,7 @@ export default function WorkspaceFileView() {
               </Text>
               <Pressable
                 onPress={() => void shareStatus.refetch()}
-                className="rounded-md border border-border px-3 py-2 active:bg-muted/30"
+                className="rounded-md border border-border px-3 py-2 active:bg-muted"
                 accessibilityRole="button"
                 accessibilityLabel={t("workspace.shareStatus.retry")}
               >
@@ -459,7 +459,7 @@ export default function WorkspaceFileView() {
           ) : shareStatus.data?.share ? (
             <View className="rounded-lg border border-border bg-card px-3 py-3">
               <View className="flex-row items-start gap-2">
-                <View className="flex-1 rounded-md bg-muted/40 px-3 py-2.5">
+                <View className="flex-1 rounded-md bg-muted px-3 py-2.5">
                   <Text
                     selectable
                     className="text-xs text-foreground"
@@ -521,7 +521,7 @@ export default function WorkspaceFileView() {
                 <Pressable
                   onPress={() => void handleShareLink()}
                   disabled={stopSharing.isPending}
-                  className="flex-1 flex-row items-center justify-center gap-2 rounded-md border border-border px-3 py-2.5 active:bg-muted/30 disabled:opacity-50"
+                  className="flex-1 flex-row items-center justify-center gap-2 rounded-md border border-border px-3 py-2.5 active:bg-muted disabled:opacity-50"
                   accessibilityRole="button"
                   accessibilityLabel={t("workspace.shareAction")}
                   accessibilityState={{ disabled: stopSharing.isPending }}
@@ -842,7 +842,7 @@ function NativeVideoPreview({
               Downloading video… {pct}%
             </Text>
             <View
-              className="h-1.5 w-full overflow-hidden rounded-full bg-muted/40"
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
               style={{ maxWidth: 256 }}
             >
               <View
@@ -869,7 +869,7 @@ function NativeVideoPreview({
       <Pressable
         onPress={() => void openWith(state.uri)}
         disabled={sharing}
-        className="flex-row items-center justify-center gap-2 border-t border-border py-2.5 active:bg-muted/20"
+        className="flex-row items-center justify-center gap-2 border-t border-border py-2.5 active:bg-muted"
         style={{ opacity: sharing ? 0.5 : 1 }}
       >
         {sharing ? (

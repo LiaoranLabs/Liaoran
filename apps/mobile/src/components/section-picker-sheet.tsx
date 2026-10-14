@@ -134,7 +134,7 @@ export function SectionPickerSheet({
       return (
         <Pressable
           onPress={() => handleSelectSection(item?.id ?? null)}
-          className="flex-row items-center px-4 py-3 active:bg-muted/20"
+          className="flex-row items-center px-4 py-3 active:bg-muted"
         >
           <UiIcon as={Layers} className="text-muted-foreground" size={18} />
           <Text className="text-foreground text-base ml-3 flex-1">
@@ -170,7 +170,7 @@ export function SectionPickerSheet({
           projectId ? (
             <View className="border-b border-border">
               <View className="px-4 py-3">
-                <View className="flex-row items-center rounded-md bg-muted/20 px-3">
+                <View className="flex-row items-center rounded-md bg-muted px-3">
                   <UiIcon
                     as={Search}
                     className="text-muted-foreground"
@@ -200,7 +200,7 @@ export function SectionPickerSheet({
                 <Pressable
                   onPress={() => void handleCreateSection()}
                   disabled={createSection.isPending}
-                  className="flex-row items-center px-4 py-3 active:bg-muted/20"
+                  className="flex-row items-center px-4 py-3 active:bg-muted"
                 >
                   <View className="w-5 h-5 rounded items-center justify-center bg-primary/15">
                     <UiIcon as={Plus} className="text-primary" size={14} />

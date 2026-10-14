@@ -8,7 +8,7 @@ module.exports = {
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: {
-          DEFAULT: "var(--card)",
+          DEFAULT: "rgb(var(--card-rgb) / <alpha-value>)",
           foreground: "var(--card-foreground)",
         },
         popover: {
@@ -16,7 +16,7 @@ module.exports = {
           foreground: "var(--popover-foreground)",
         },
         primary: {
-          DEFAULT: "var(--primary)",
+          DEFAULT: "rgb(var(--primary-rgb) / <alpha-value>)",
           foreground: "var(--primary-foreground)",
         },
         secondary: {
@@ -29,10 +29,10 @@ module.exports = {
         },
         muted: {
           DEFAULT: "var(--muted)",
-          foreground: "var(--muted-foreground)",
+          foreground: "rgb(var(--muted-foreground-rgb) / <alpha-value>)",
         },
         destructive: {
-          DEFAULT: "var(--destructive)",
+          DEFAULT: "rgb(var(--destructive-rgb) / <alpha-value>)",
           foreground: "var(--destructive-foreground)",
         },
         border: "var(--border)",

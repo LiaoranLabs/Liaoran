@@ -240,7 +240,7 @@ function AgentActionRow({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      className="flex-row items-center px-4 py-3.5 active:bg-muted/20"
+      className="flex-row items-center px-4 py-3.5 active:bg-muted"
       style={{ opacity: disabled ? 0.5 : 1 }}
     >
       <UiIcon as={icon} className="text-foreground" size={18} />

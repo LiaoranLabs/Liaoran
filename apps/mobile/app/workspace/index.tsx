@@ -201,7 +201,7 @@ export default function WorkspaceRoute() {
         {dir !== "/" && (
           <Pressable
             onPress={() => navigateToDir(parentDir(dir))}
-            className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+            className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted"
           >
             <UiIcon as={Folder} className="text-muted-foreground" size={18} />
             <Text className="text-muted-foreground text-base ml-3 flex-1">
@@ -227,7 +227,7 @@ export default function WorkspaceRoute() {
               key={entry.path}
               onPress={() => handleEntryPress(entry)}
               onLongPress={() => handleEntryDelete(entry)}
-              className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
+              className="flex-row items-center px-4 py-3 border-b border-hairline active:bg-muted"
             >
               {entry.type === "directory" ? (
                 <UiIcon

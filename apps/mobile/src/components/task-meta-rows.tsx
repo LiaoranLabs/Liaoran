@@ -720,7 +720,7 @@ function EnergyPickerSheet({
                 onSelect(item?.value ?? null);
                 onClose();
               }}
-              className="flex-row items-center px-4 py-3 active:bg-muted/20"
+              className="flex-row items-center px-4 py-3 active:bg-muted"
             >
               <UiIcon
                 as={item?.icon ?? Minus}

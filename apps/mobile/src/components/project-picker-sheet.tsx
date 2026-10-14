@@ -44,7 +44,7 @@ function ProjectPickerRow({
   return (
     <Pressable
       onPress={() => onPressProject(project?.id ?? null)}
-      className="flex-row items-center px-4 py-3 active:bg-muted/20"
+      className="flex-row items-center px-4 py-3 active:bg-muted"
     >
       {project == null ? (
         <UiIcon as={FolderX} className="text-muted-foreground" size={18} />
@@ -232,7 +232,7 @@ export function ProjectPickerSheet({
             return (
               <Pressable
                 onPress={() => commit(stagedProject.id, item?.id ?? null)}
-                className="flex-row items-center px-4 py-3 active:bg-muted/20"
+                className="flex-row items-center px-4 py-3 active:bg-muted"
               >
                 <UiIcon
                   as={Layers}
@@ -273,7 +273,7 @@ export function ProjectPickerSheet({
         ListHeaderComponent={
           <View className="border-b border-border">
             <View className="px-4 py-3">
-              <View className="flex-row items-center rounded-md bg-muted/20 px-3">
+              <View className="flex-row items-center rounded-md bg-muted px-3">
                 <UiIcon
                   as={Search}
                   className="text-muted-foreground"
@@ -303,7 +303,7 @@ export function ProjectPickerSheet({
               <Pressable
                 onPress={() => void handleCreateProject()}
                 disabled={createProject.isPending}
-                className="flex-row items-center px-4 py-3 active:bg-muted/20"
+                className="flex-row items-center px-4 py-3 active:bg-muted"
               >
                 <View className="w-5 h-5 rounded items-center justify-center bg-primary/15">
                   <UiIcon as={Plus} className="text-primary" size={14} />

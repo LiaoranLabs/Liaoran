@@ -202,7 +202,7 @@ function PickerRow({ icon, label, onPress }: PickerRowProps) {
   return (
     <Pressable
       onPress={() => void onPress()}
-      className="flex-row items-center gap-3 px-5 py-4 active:bg-muted/20"
+      className="flex-row items-center gap-3 px-5 py-4 active:bg-muted"
     >
       <UiIcon as={icon} className="text-neutral-foreground" size={20} />
       <Text className="text-foreground text-base">{label}</Text>

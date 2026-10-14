@@ -696,7 +696,7 @@ export default function CaptureRoute() {
             {pendingAttachments.map((a, i) => (
               <View
                 key={`${a.uri}:${i}`}
-                className="flex-row items-center px-4 py-3 border-t border-border/60"
+                className="flex-row items-center px-4 py-3 border-t border-hairline"
               >
                 <UiIcon
                   as={FileText}

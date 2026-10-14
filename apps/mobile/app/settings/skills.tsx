@@ -252,7 +252,7 @@ export default function SkillsSettingsScreen() {
                     params: { path: skill.path },
                   })
                 }
-                className="flex-row items-start px-4 py-3 border-b border-border/60 active:bg-muted/20"
+                className="flex-row items-start px-4 py-3 border-b border-hairline active:bg-muted"
               >
                 <UiIcon
                   as={FileText}

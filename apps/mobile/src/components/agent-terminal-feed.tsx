@@ -207,7 +207,7 @@ function PlanGateCard({ feature }: { feature: string }) {
   const messageKey =
     PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic";
   return (
-    <View className="mt-2 flex-row flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2">
+    <View className="mt-2 flex-row flex-wrap items-center gap-3 rounded-md border border-border bg-muted px-3 py-2">
       <Text
         className="flex-1 min-w-0 text-foreground text-sm leading-5"
         selectable

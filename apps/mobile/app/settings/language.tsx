@@ -37,7 +37,7 @@ export default function LanguageSettingsScreen() {
               <Pressable
                 key={value}
                 onPress={() => setLocale(value)}
-                className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+                className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted"
               >
                 <UiIcon
                   as={Languages}

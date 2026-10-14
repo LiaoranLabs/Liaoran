@@ -6,6 +6,7 @@ import {
   SYSTEM_THEME,
   isThemeSelection,
   resolveThemeSelection,
+  themes,
 } from "./theme.ts";
 
 describe("theme selection", () => {
@@ -22,5 +23,15 @@ describe("theme selection", () => {
   it("keeps explicit theme selections independent from the OS color scheme", () => {
     assert.equal(resolveThemeSelection("forest", "dark"), "forest");
     assert.equal(resolveThemeSelection("midnight", "light"), "midnight");
+  });
+});
+
+describe("native theme vars", () => {
+  it("exposes rgb channels for colors used with opacity modifiers", () => {
+    for (const theme of Object.values(themes)) {
+      for (const name of ["card", "primary", "destructive", "muted-foreground"]) {
+        assert.match(theme.nativeVars[`--${name}-rgb`], /^\d{1,3} \d{1,3} \d{1,3}$/);
+      }
+    }
   });
 });

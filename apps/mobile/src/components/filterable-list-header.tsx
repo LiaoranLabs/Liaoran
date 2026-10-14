@@ -181,7 +181,7 @@ function SelectChip({ label, icon, active = false, onPress }: SelectChipProps) {
       className={
         active
           ? "h-9 flex-row items-center gap-1.5 rounded-md border border-primary/45 bg-primary/10 px-3 active:bg-primary/15"
-          : "h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-background px-3 active:bg-muted/20"
+          : "h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-background px-3 active:bg-muted"
       }
     >
       <UiIcon
@@ -221,7 +221,7 @@ function SelectActionListItem({ item }: { item: SelectActionRow }) {
           ? CHECKED_ACCESSIBILITY_STATE
           : UNCHECKED_ACCESSIBILITY_STATE
       }
-      className="flex-row items-center px-4 py-3 active:bg-muted/20"
+      className="flex-row items-center px-4 py-3 active:bg-muted"
     >
       <CheckboxIndicator checked={item.selected} radio={isRadio} />
       {Icon ? (
@@ -259,7 +259,7 @@ function SortIconButton({
       className={
         active
           ? "h-9 w-9 items-center justify-center rounded-md border border-primary/45 bg-primary/10 active:bg-primary/15"
-          : "h-9 w-9 items-center justify-center rounded-md border border-border bg-background active:bg-muted/20"
+          : "h-9 w-9 items-center justify-center rounded-md border border-border bg-background active:bg-muted"
       }
     >
       <UiIcon
@@ -404,7 +404,7 @@ export const FilterableListSearchRow = memo(function FilterableListSearchRow({
       className="bg-background px-4 py-1.5"
       style={{ height: FILTERABLE_LIST_SEARCH_ROW_HEIGHT }}
     >
-      <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted/15 px-3">
+      <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted px-3">
         <UiIcon as={Search} className="text-muted-foreground" size={16} />
         <TextInput
           value={filters.search}
@@ -425,7 +425,7 @@ export const FilterableListSearchRow = memo(function FilterableListSearchRow({
           <Pressable
             onPress={clearSearch}
             hitSlop={8}
-            className="ml-2 rounded-full p-1 active:bg-muted/30"
+            className="ml-2 rounded-full p-1 active:bg-muted"
           >
             <UiIcon as={X} className="text-muted-foreground" size={16} />
           </Pressable>
@@ -782,7 +782,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   ];
 
   return (
-    <View className="border-b border-border/50 bg-background">
+    <View className="border-b border-hairline bg-background">
       <View className="px-4 pb-2 items-center justify-center">
         <Text
           className="text-foreground text-2xl font-semibold text-center"
@@ -855,7 +855,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
         </View>
         {(sheet === "project" || sheet === "section") && (
           <View className="border-b border-border px-4 py-3">
-            <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted/15 px-3">
+            <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted px-3">
               <UiIcon as={Search} className="text-muted-foreground" size={16} />
               <TextInput
                 value={sheetQuery}
@@ -878,7 +878,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
                 <Pressable
                   onPress={() => setSheetQuery("")}
                   hitSlop={8}
-                  className="ml-2 rounded-full p-1 active:bg-muted/30"
+                  className="ml-2 rounded-full p-1 active:bg-muted"
                 >
                   <UiIcon as={X} className="text-muted-foreground" size={16} />
                 </Pressable>

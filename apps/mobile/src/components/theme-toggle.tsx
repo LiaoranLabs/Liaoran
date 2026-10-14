@@ -47,7 +47,7 @@ export function ThemeToggle() {
                 <Pressable
                   key={value}
                   onPress={() => setTheme(value)}
-                  className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+                  className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted"
                 >
                   <UiIcon
                     as={ICON_BY_THEME[value]}

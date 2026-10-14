@@ -448,7 +448,7 @@ export default function TaskDetail() {
           onPress={() => setStatusSheetOpen(true)}
           accessibilityRole="button"
           accessibilityState={{ expanded: statusSheetOpen }}
-          className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted/20"
+          className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted"
         >
           <UiIcon
             as={VariantIcon}
@@ -638,7 +638,7 @@ export default function TaskDetail() {
           }
           accessibilityRole="button"
           accessibilityState={{ expanded: activityOpen }}
-          className="flex-row items-center justify-between px-4 py-2.5 active:bg-muted/20"
+          className="flex-row items-center justify-between px-4 py-2.5 active:bg-muted"
         >
           <Text className="text-muted-foreground text-base">
             {t("task.detail.activity")}

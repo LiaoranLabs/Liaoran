@@ -21,7 +21,7 @@ const components: Components = {
   ),
   code: ({ children }) => (
     <Text
-      className="rounded bg-muted/30"
+      className="rounded bg-muted"
       style={{ fontFamily: "Menlo, Courier New, monospace" }}
     >
       {children}

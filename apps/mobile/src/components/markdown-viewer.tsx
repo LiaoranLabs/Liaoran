@@ -97,7 +97,7 @@ function MarkdownImage({
   }
 
   return (
-    <View className="overflow-hidden rounded-md border border-border bg-muted/10">
+    <View className="overflow-hidden rounded-md border border-border bg-muted">
       <Image
         source={{ uri: src }}
         resizeMode="contain"
@@ -241,7 +241,7 @@ function createComponents(
     ),
     hr: () => <View className="my-1 h-px bg-border" />,
     table: ({ children }) => (
-      <View className="rounded-md border border-border bg-muted/10">
+      <View className="rounded-md border border-border bg-muted">
         {normalizeViewChildren(children, textClassName)}
       </View>
     ),
@@ -252,7 +252,7 @@ function createComponents(
       <View>{normalizeViewChildren(children, textClassName)}</View>
     ),
     tr: ({ children }) => (
-      <View className="flex-row border-t border-border/60">
+      <View className="flex-row border-t border-hairline">
         {normalizeViewChildren(children, textClassName)}
       </View>
     ),
@@ -274,7 +274,7 @@ function createComponents(
       if (!isBlock) {
         return (
           <Text
-            className="rounded bg-muted/30 text-foreground"
+            className="rounded bg-muted text-foreground"
             style={{ fontFamily: "Menlo, Courier New, monospace" }}
           >
             {children}
@@ -283,7 +283,7 @@ function createComponents(
       }
 
       return (
-        <View className="rounded-md border border-border bg-muted/20 px-2 py-1.5">
+        <View className="rounded-md border border-border bg-muted px-2 py-1.5">
           <Text
             selectable
             className="text-foreground text-xs leading-4"

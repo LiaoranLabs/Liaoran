@@ -91,7 +91,7 @@ export function PriorityPickerSheet({
                 onSelect(item.value);
                 onClose();
               }}
-              className="flex-row items-center px-4 py-3 active:bg-muted/20"
+              className="flex-row items-center px-4 py-3 active:bg-muted"
             >
               <UiIcon as={item.icon} className={tokenClasses.text} size={18} />
               <Text className="text-foreground text-base ml-3 flex-1">

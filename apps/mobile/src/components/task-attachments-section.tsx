@@ -180,10 +180,10 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
           >
             <Pressable
               onPress={handlePress}
-              className="flex-1 flex-row items-center py-3 pl-4 pr-2 active:bg-muted/20"
+              className="flex-1 flex-row items-center py-3 pl-4 pr-2 active:bg-muted"
             >
               {imagePath ? (
-                <View className="relative size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/20">
+                <View className="relative size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
                   <UiIcon
                     as={FileImage}
                     className="text-muted-foreground"
@@ -231,7 +231,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
                 accessibilityLabel={`Remove ${displayTitle}`}
                 disabled={deleteAttachment.isPending}
                 onPress={() => confirmDelete(att, displayTitle)}
-                className="items-center justify-center px-4 active:bg-muted/20"
+                className="items-center justify-center px-4 active:bg-muted"
                 style={{ opacity: deleteAttachment.isPending ? 0.5 : 1 }}
               >
                 {removing ? (

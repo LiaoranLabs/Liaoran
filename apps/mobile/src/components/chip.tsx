@@ -51,7 +51,7 @@ export function Chip({
           ? activeClasses
             ? `${activeClasses.bg} ${activeClasses.border}`
             : "border-primary/60 bg-primary/15"
-          : "border-border bg-transparent active:bg-muted/20",
+          : "border-border bg-transparent active:bg-muted",
       )}
     >
       {(dotColor || dotClassName) && (
