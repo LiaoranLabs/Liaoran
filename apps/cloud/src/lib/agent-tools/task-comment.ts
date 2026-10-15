@@ -57,7 +57,7 @@ export function createTaskCommentTool(deps: ToolDeps) {
       if (taskId === deps.blockedCommentTaskId) {
         return toolErr(
           "control_task_comment_blocked",
-          "Do not comment on the recurring control task. Put a genuinely useful result on its relevant target task, or finish silently when there is nothing to report.",
+          "Do not comment on the recurring control task. Put a genuinely useful result on its relevant target task, or call finish_scheduled_run when there is nothing to report.",
         );
       }
       if (deps.recurringTaskScopeId && taskId !== deps.recurringTaskScopeId) {

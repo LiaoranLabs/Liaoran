@@ -28,3 +28,17 @@ describe("userBubbleDisplayText", () => {
     assert.equal(userBubbleDisplayText(brief), brief);
   });
 });
+
+describe("userBubbleDisplayText for dispatch briefs", () => {
+  it("hides a system brief that carries no user comment", () => {
+    assert.equal(
+      userBubbleDisplayText("Scheduled automation run: recurring task", true),
+      null,
+    );
+  });
+
+  it("still shows the user's comment inside a brief", () => {
+    const brief = "lead:\n\n<user_comment>\nplease\n</user_comment>\n\ntail";
+    assert.equal(userBubbleDisplayText(brief, true), "please");
+  });
+});

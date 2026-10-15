@@ -22,6 +22,7 @@ import {
 import { buildRuntimeContext, withTurnContext } from "../../src/agent/runtime-context";
 import {
   scheduledRunCompletion,
+  settledRunSummary,
   taskAutomationSettlementPolicy,
 } from "../../src/agent/scheduled-automation";
 import { inferResponseLanguageFromText } from "../../src/lib/agent-language";
@@ -348,7 +349,7 @@ export async function runEvalCase(
         text: comment.text,
         byAgent: comment.userId === agent.id || comment.agentTaskId != null,
       });
-  const reply = result?.text ?? "";
+  const reply = settledRunSummary(result?.text ?? "", scheduled);
   const settlement = taskAutomationSettlementPolicy({
     scheduledAutomation: scheduled && !quiet,
     quietScheduledAutomation: quiet,

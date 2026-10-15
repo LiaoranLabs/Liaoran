@@ -198,7 +198,13 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       if (!existing) {
         return toolErr("not_found", `Task ${taskId} not found.`);
       }
-      if (isOutsideRecurringTaskScope(deps, taskId, existing.recurrence)) {
+      if (
+        isOutsideRecurringTaskScope(
+          deps,
+          taskId,
+          existing.recurrence ?? args.recurrence,
+        )
+      ) {
         return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
 

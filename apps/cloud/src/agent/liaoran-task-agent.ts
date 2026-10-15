@@ -18,6 +18,7 @@ import {
 } from "@cloudflare/think";
 import { kindDef } from "@liaoran/agent-core";
 import { DAY_MS } from "@liaoran/shared";
+import { BRIEF_MESSAGE_METADATA } from "@liaoran/shared/agent/brief-display";
 import { Type } from "@sinclair/typebox";
 import { getAgentByName, type AgentToolRunStatus } from "agents";
 import { createCompactFunction } from "agents/experimental/memory/utils";
@@ -76,6 +77,7 @@ import {
   quietScheduledAutomationForMessage,
   scheduledRunCompletion,
   SCHEDULED_RUN_FINISH_TOOL,
+  settledRunSummary,
   shouldSettleTaskStep,
   shouldStampTaskForReview,
   taskAutomationSettlementPolicy,
@@ -1125,6 +1127,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         {
           id: messageId,
           role: "user",
+          metadata: BRIEF_MESSAGE_METADATA,
           parts: [{ type: "text", text: meta.brief }],
         },
       ],
@@ -1219,6 +1222,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         {
           id: crypto.randomUUID(),
           role: "user",
+          metadata: BRIEF_MESSAGE_METADATA,
           parts: [
             {
               type: "text",
@@ -1455,10 +1459,11 @@ export class LiaoranTaskAgent extends Think<Env> {
   private async settleTurn(
     meta: TaskMeta,
     db: TenantDb,
-    summary: string,
+    reply: string,
   ): Promise<void> {
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "running") return;
+    const summary = settledRunSummary(reply, this.turnAnyScheduledAutomation);
     const quietScheduledAutomation = this.turnQuietScheduledAutomation;
 
     this.ctx.waitUntil(this.releaseSubAgents("terminal"));

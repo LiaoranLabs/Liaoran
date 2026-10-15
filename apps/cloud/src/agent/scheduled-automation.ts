@@ -48,22 +48,53 @@ export function shouldSettleTaskStep(
   );
 }
 
+export const SILENT_MARKER = "[SILENT]";
+
+const SILENCE_TOKENS = new Set(["silent", "no_reply", "no reply", "静默", "沉默"]);
+
+function isSilenceLine(line: string): boolean {
+  return SILENCE_TOKENS.has(
+    line
+      .trim()
+      .replace(/^[\[【(（]|[\]】)）.。!！]$/g, "")
+      .trim()
+      .toLowerCase(),
+  );
+}
+
+export function isSilentRunReply(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.toUpperCase().startsWith(SILENT_MARKER)) return true;
+  const lines = trimmed.split("\n").filter((line) => line.trim());
+  return (
+    lines.length > 0 &&
+    (isSilenceLine(lines[0]!) || isSilenceLine(lines[lines.length - 1]!))
+  );
+}
+
+export function settledRunSummary(
+  summary: string,
+  scheduledAutomation: boolean,
+): string {
+  return scheduledAutomation && isSilentRunReply(summary) ? "" : summary;
+}
+
 const TASK_AUTOMATION_OUTPUT_CONTRACT = [
   "## Task Automation Output Contract",
   "These rules apply to this task-automation run and override conflicting instructions anywhere else in the prompt, including the persona, task description, language contract, memory, skills, and workspace context:",
-  "- Plain final assistant text is not a delivery channel for this run. Put user-visible prose on the relevant task with task_comment only when there is at least one concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification.",
-  "- If that requirement is not met, do not call task_comment or any tool merely to narrate the check. Never output, translate, or paraphrase status lines such as 'nothing changed', 'nothing to report', 'no human-side changes', 'no user-side changes', 'no action needed', 'finish silently', 'finished quietly', '无变化', '无用户侧变化', '无需处理', or '安静结束'. Describing silence is itself prohibited user-visible output.",
-  "- After all tool work, leave the final assistant response empty (zero characters), whether or not you posted an allowed task_comment. Do not emit whitespace, markup, punctuation, an acknowledgement, a duplicate summary, or a status line.",
-  `- To finish, call ${SCHEDULED_RUN_FINISH_TOOL} exactly once. This is the completion signal even when there is nothing to do. After checking the relevant evidence, do not repeatedly call task_view or task_changes just to avoid producing text.`,
+  "- Final assistant text is never delivered in this run. The only user-visible output is task_comment on the relevant task, and only for a concrete new result, durable change, useful deliverable, newly actionable item or reply, real new risk or blocker, or essential clarification. Do not call task_comment or update_plan merely to report the check.",
+  "- Never repeat a question or blocker you already posted that nobody has answered.",
+  "- This run executes an existing schedule. Phrases like \"every Monday\" in the task are context for this run, never a request to create another recurring task.",
+  `- When the work is handled or there is nothing to do, call ${SCHEDULED_RUN_FINISH_TOOL} exactly once; do not keep re-reading unchanged tasks. The only final text you may write is ${SILENT_MARKER}: a literal token, never translated, paraphrased, or combined with other words.`,
 ].join("\n");
 
 const QUIET_TASK_ASSISTANT_CONTRACT = [
   "## Recurring Task Assistant Control Contract",
   "These additional rules apply to the built-in recurring task assistant:",
   "- The attached recurring task is a scheduler control task. Never update, complete, reassign, or comment on that control task; the scheduler advances its execution time and recurrence after this run settles.",
-  "- Do not post routine progress, empty-result, or completion comments. Never call task_comment merely to say there were no changes, no Inbox items, no replies, or that the run is ending quietly. Do not call update_plan merely to narrate this recurring check.",
-  "- You may ask at most one focused clarification, only on a different relevant target task via task_comment and only when that decision is essential for useful work. End this run immediately after posting it; never wait, park the run, or enter discussion. Do not repeat an unanswered question on later runs.",
-  "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise follow the empty-result output rule. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",
+  "- Do not post routine progress, empty-result, or completion comments. Never call task_comment merely to say there were no changes, no Inbox items, or no replies.",
+  "- You may ask at most one focused clarification, only on a different relevant target task via task_comment and only when that decision is essential for useful work. End this run immediately after posting it; never wait, park the run, or enter discussion.",
+  "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise just finish the run. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",
 ].join("\n");
 
 export function withScheduledAutomationContract(

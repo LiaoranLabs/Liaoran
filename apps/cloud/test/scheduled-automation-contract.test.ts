@@ -6,8 +6,11 @@ import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
   scheduledRunCompletion,
+  isSilentRunReply,
   SCHEDULED_RUN_FINISH_TOOL,
+  settledRunSummary,
   shouldSettleTaskStep,
+  SILENT_MARKER,
   shouldStampTaskForReview,
   taskAutomationSettlementPolicy,
   withScheduledAutomationContract,
@@ -136,20 +139,43 @@ describe("scheduled automation lifecycle contract", () => {
     ).toBe("Base prompt");
   });
 
-  it("requires an empty response from every no-result scheduled automation", () => {
+  it("limits every scheduled automation to comments and the silence token", () => {
     const system = withScheduledAutomationContract("Base prompt", {
       scheduledAutomation: true,
       quietScheduledAutomation: false,
     });
 
     expect(system).toContain("Task Automation Output Contract");
-    expect(system).toContain(
-      "Plain final assistant text is not a delivery channel",
-    );
-    expect(system).toContain("empty (zero characters)");
+    expect(system).toContain("Final assistant text is never delivered");
     expect(system).toContain(`call ${SCHEDULED_RUN_FINISH_TOOL} exactly once`);
-    expect(system).toContain("安静结束");
+    expect(system).toContain(SILENT_MARKER);
+    expect(system).toContain("never a request to create another recurring task");
+    expect(system).toContain("Never repeat a question");
     expect(system).not.toContain("scheduler control task");
+  });
+
+  it.each([
+    "[SILENT]",
+    " [SILENT]\n",
+    "[SILENT] No changes detected",
+    "SILENT",
+    "NO_REPLY",
+    "【静默】",
+    "检查了收件箱。\n[SILENT]",
+  ])("treats %j as a silent reply", (reply) => {
+    expect(isSilentRunReply(reply)).toBe(true);
+    expect(settledRunSummary(reply, true)).toBe("");
+  });
+
+  it.each(["", "无变化", "I stayed silent because nothing changed.", "我保持静默"])(
+    "keeps %j as a reply",
+    (reply) => {
+      expect(isSilentRunReply(reply)).toBe(false);
+    },
+  );
+
+  it("strips the silence token only from scheduled runs", () => {
+    expect(settledRunSummary("[SILENT]", false)).toBe("[SILENT]");
   });
 
   it.each([false, true])(
@@ -268,10 +294,9 @@ describe("scheduled automation lifecycle contract", () => {
     expect(system).toContain(
       "Never update, complete, reassign, or comment on that control task",
     );
-    expect(system).toContain("Do not call update_plan");
-    expect(system).toContain("Describing silence is itself prohibited");
+    expect(system).toContain("update_plan merely");
     expect(system).toContain("Never call task_comment merely to say");
-    expect(system).toContain("empty (zero characters)");
+    expect(system).toContain(SILENT_MARKER);
     expect(system).toContain("at most one focused clarification");
     expect(system).toContain("never wait, park the run, or enter discussion");
   });

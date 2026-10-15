@@ -1,5 +1,5 @@
 import type { UIMessage } from "ai";
-import { userBubbleDisplayText } from "./brief-display.ts";
+import { isBriefMessage, userBubbleDisplayText } from "./brief-display.ts";
 import { formatLocalTime } from "../util/date.ts";
 import { formatCommand } from "./tool-format.ts";
 import type { AgentStepLog, WorkspaceBinding } from "./timeline.ts";
@@ -210,13 +210,15 @@ export function buildRunView(
         .map((p) => p.text ?? "")
         .join("\n")
         .trim();
-      if (!text) continue;
+      const display =
+        text && userBubbleDisplayText(text, isBriefMessage(message.metadata));
+      if (!display) continue;
       parts.push({
         kind: "message",
         key: `user:${message.id}`,
         role: "user",
 
-        text: userBubbleDisplayText(text),
+        text: display,
         timestamp: messageTs ?? stamp(`user:${message.id}`),
       });
       continue;

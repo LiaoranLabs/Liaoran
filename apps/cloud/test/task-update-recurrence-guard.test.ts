@@ -8,8 +8,13 @@ import { provisionTestUser } from "./user-fixture";
 
 // task_update's execute only touches db / broadcast / ids for a
 // status+recurrence change — the rest of ToolDeps is cast-filled.
-function makeDeps(db: TenantDb, taskId: string): ToolDeps {
+function makeDeps(
+  db: TenantDb,
+  taskId: string,
+  extra: Partial<ToolDeps> = {},
+): ToolDeps {
   return {
+    ...extra,
     db,
     agentId: crypto.randomUUID(),
     agentTaskId: crypto.randomUUID(),
@@ -25,8 +30,9 @@ async function run(
   db: TenantDb,
   taskId: string,
   args: Record<string, unknown>,
+  extra: Partial<ToolDeps> = {},
 ): Promise<unknown> {
-  const tool = createTaskUpdateTool(makeDeps(db, taskId));
+  const tool = createTaskUpdateTool(makeDeps(db, taskId, extra));
   // execute only reads `args`; the ToolExecutionOptions arg is unused.
   return (tool.execute as (a: unknown, o: unknown) => Promise<unknown>)(
     args,
@@ -121,5 +127,29 @@ describe("task_update recurrence guard", () => {
       recurrence: { rule?: string } | null;
     };
     expect(after.recurrence?.rule).toBe("weekly");
+  });
+
+  it("refuses to make another task recurring during a recurring task's run", async () => {
+    const { db } = await provisionTestUser();
+    const task = await taskService.createTask(db, {
+      title: "one-off",
+      status: "next",
+    });
+
+    const result = await run(
+      db,
+      task.id,
+      { recurrence: { rule: "weekly" } },
+      { recurringTaskScopeId: crypto.randomUUID() },
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "recurring_task_scope" },
+    });
+    const after = (await taskService.getTask(db, task.id)) as {
+      recurrence: unknown;
+    };
+    expect(after.recurrence).toBeNull();
   });
 });
