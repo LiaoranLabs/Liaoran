@@ -29,6 +29,7 @@ import {
   isCurrentAuthTransition,
 } from "./auth-transition";
 import { tokens } from "./tokens";
+import { decodeJwtObject } from "./jwt";
 
 const LAST_USER_KEY = "liaoran-offline-last-user";
 
@@ -68,20 +69,6 @@ function parseVerifiedOfflineOwner(
     }
     return typeof owner.sessionId === "string" && owner.sessionId.length > 0
       ? { userId: owner.userId, sessionId: owner.sessionId }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function decodeJwtObject(segment: string): Record<string, unknown> | null {
-  if (typeof globalThis.atob !== "function") return null;
-  try {
-    const base64 = segment.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-    const value = JSON.parse(globalThis.atob(padded)) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
       : null;
   } catch {
     return null;

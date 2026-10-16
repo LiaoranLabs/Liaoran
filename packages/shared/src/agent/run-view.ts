@@ -83,6 +83,12 @@ export interface BuildRunViewOpts {
   taskId: string | null;
 
   initialWorkspaceBinding: WorkspaceBinding;
+  initialPlan?: PlanItem[];
+}
+
+export interface RunHistoryContext {
+  plan: PlanItem[];
+  workspaceBinding?: WorkspaceBinding;
 }
 
 export type StampFn = (key: string) => string;
@@ -156,6 +162,26 @@ function parseSetWorkspaceResult(resultText: string): WorkspaceBinding | null {
   return null;
 }
 
+export function runHistoryContext(
+  messages: readonly UIMessage[],
+  initial: RunHistoryContext = { plan: [] },
+): RunHistoryContext {
+  let { plan, workspaceBinding } = initial;
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const part of message.parts as RawPart[]) {
+      const name = partToolName(part);
+      if (name === "update_plan") {
+        plan = coercePlan(asArgs(part.input).plan) ?? plan;
+      } else if (name === "set_workspace") {
+        workspaceBinding =
+          parseSetWorkspaceResult(asResultText(part.output)) ?? workspaceBinding;
+      }
+    }
+  }
+  return { plan, ...(workspaceBinding ? { workspaceBinding } : {}) };
+}
+
 const ACTIVE_VERB: Record<string, string> = {
   Update: "Updating",
   Create: "Creating",
@@ -198,7 +224,7 @@ export function buildRunView(
   opts: BuildRunViewOpts,
 ): RunView {
   const parts: RunPart[] = [];
-  let plan: PlanItem[] = [];
+  let plan: PlanItem[] = opts.initialPlan ?? [];
   let currentBinding: WorkspaceBinding = opts.initialWorkspaceBinding;
 
   for (const message of messages) {

@@ -105,6 +105,17 @@ agentsRouter.get("/tasks", (c) =>
   }),
 );
 
+agentsRouter.get("/tasks/:agentTaskId/messages", (c) =>
+  withAuthedTenantDb(c, async (_user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    if (!(await agentTaskService.getAgentTask(db, agentTaskId))) {
+      return c.json({ error: "Not found" }, 404);
+    }
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    return c.json(await stub.getTerminalHistory(c.req.query("before")));
+  }),
+);
+
 agentsRouter.get("/tasks/:agentTaskId", (c) =>
   withAuthedTenantDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");

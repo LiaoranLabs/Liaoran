@@ -4,6 +4,7 @@ import { RegisterPushTokenOutput } from "@liaoran/shared";
 import type { HttpClient } from "@liaoran/shared/http";
 import { apiWithoutAuthRefresh } from "../api/client";
 import { tokens } from "../auth/tokens";
+import { decodeJwtObject } from "../auth/jwt";
 import * as SecureStore from "./secure-storage";
 import {
   configureNotificationRuntime,
@@ -59,20 +60,6 @@ function schedulePushRegistrationRetry(): void {
       schedulePushRegistrationRetry();
     });
   }, PUSH_REGISTRATION_RETRY_MS);
-}
-
-function decodeJwtObject(segment: string): Record<string, unknown> | null {
-  if (typeof globalThis.atob !== "function") return null;
-  try {
-    const base64 = segment.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-    const value = JSON.parse(globalThis.atob(padded)) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
 }
 
 function accessSessionIdentity(token: string): AccessSessionIdentity | null {

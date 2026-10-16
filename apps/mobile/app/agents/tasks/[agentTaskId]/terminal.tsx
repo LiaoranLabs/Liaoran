@@ -4,7 +4,6 @@ import {
   runHeaderSegments,
 } from "@liaoran/shared/agent/run-view";
 import { agentRunAwaitsComment } from "@liaoran/shared";
-import type { UIMessage } from "ai";
 import { useLocalSearchParams } from "expo-router";
 import {
   CheckCircle2,
@@ -105,8 +104,6 @@ const WS_LABELS: Record<number, { classes: TokenClassNames; text: string }> = {
   3: { classes: TONE_CLASSES.danger, text: "disconnected" },
 };
 
-const EMPTY_MESSAGES: UIMessage[] = [];
-
 export default function AgentTerminalRoute() {
   const params = useLocalSearchParams<{ agentTaskId: string }>();
   const agentTaskId = params.agentTaskId;
@@ -143,15 +140,13 @@ function AgentTerminal({
   const { data: row } = useAgentTaskDetail(agentTaskId);
   const stop = useStopAgentTask();
   const { t } = useI18n();
-  const insets = useSafeAreaInsets();
   useAutoAckTaskOnMount(row?.taskId);
 
   const agentDisplayName =
     localizeDefaultAgentName(row?.agentName, t("brand.agentName")) ??
     t("brand.agentName");
-  const messages = (chat?.messages ?? EMPTY_MESSAGES) as UIMessage[];
-  const isStreaming =
-    chat?.status === "streaming" || chat?.status === "submitted";
+  const messages = chat.messages;
+  const isStreaming = chat.isStreaming;
   const wsLabel = chat.readyState === 1 ? null : WS_LABELS[chat.readyState];
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
@@ -174,7 +169,8 @@ function AgentTerminal({
       buildRunView(messages, stamp, {
         agentName: agentDisplayName,
         taskId: row?.taskId ?? null,
-        initialWorkspaceBinding: {
+        initialPlan: chat.historyContext?.plan,
+        initialWorkspaceBinding: chat.historyContext?.workspaceBinding ?? {
           projectId: row?.workspaceProjectId ?? null,
           projectName: row?.workspaceProjectName ?? null,
         },
@@ -182,6 +178,7 @@ function AgentTerminal({
     [
       agentDisplayName,
       messages,
+      chat.historyContext,
       row?.taskId,
       row?.workspaceProjectId,
       row?.workspaceProjectName,
@@ -207,21 +204,37 @@ function AgentTerminal({
     ],
   );
 
-  const [draft, setDraft] = useState("");
   const scrollRef = useRef<ScrollView | null>(null);
+  const scrollPositionRef = useRef({ height: 0, top: 0, nearBottom: true });
+  const historyAnchorRef = useRef<{
+    height: number;
+    top: number;
+    firstId?: string;
+  } | null>(null);
 
   useEffect(() => {
+    if (!scrollPositionRef.current.nearBottom || historyAnchorRef.current) return;
     const t = setTimeout(() => {
-      scrollRef.current?.scrollToEnd({ animated: true });
+      if (scrollPositionRef.current.nearBottom && !historyAnchorRef.current) {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      }
     }, 32);
     return () => clearTimeout(t);
   }, [parts, isStreaming]);
 
-  function handleSend() {
-    const text = draft.trim();
-    if (!text) return;
-    chat.sendMessage({ text });
-    setDraft("");
+  async function handleLoadEarlier() {
+    if (chat.isLoadingEarlier) return;
+    const position = scrollPositionRef.current;
+    historyAnchorRef.current = {
+      height: position.height,
+      top: position.top,
+      firstId: messages[0]?.id,
+    };
+    position.nearBottom = false;
+    const loaded = await chat.loadEarlier().catch(() => undefined);
+    if (!loaded || loaded.messages[0]?.id === messages[0]?.id) {
+      historyAnchorRef.current = null;
+    }
   }
 
   const isWaitingReply = agentRunAwaitsComment({
@@ -305,7 +318,51 @@ function AgentTerminal({
           className="flex-1"
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 8 }}
+          scrollEventThrottle={16}
+          onScroll={({ nativeEvent }) => {
+            scrollPositionRef.current = {
+              height: nativeEvent.contentSize.height,
+              top: nativeEvent.contentOffset.y,
+              nearBottom:
+                nativeEvent.contentSize.height - nativeEvent.contentOffset.y -
+                  nativeEvent.layoutMeasurement.height < 72,
+            };
+          }}
+          onContentSizeChange={(_width, height) => {
+            scrollPositionRef.current.height = height;
+            const anchor = historyAnchorRef.current;
+            if (anchor && messages[0]?.id !== anchor.firstId) {
+              scrollRef.current?.scrollTo({
+                y: anchor.top + height - anchor.height,
+                animated: false,
+              });
+              historyAnchorRef.current = null;
+            } else if (!anchor && scrollPositionRef.current.nearBottom) {
+              scrollRef.current?.scrollToEnd({ animated: false });
+            }
+          }}
         >
+          {chat.hasEarlier && (
+            <Pressable
+              onPress={() => void handleLoadEarlier()}
+              disabled={chat.isLoadingEarlier}
+              className="min-h-11 mb-3 flex-row items-center justify-center gap-2 rounded-md active:bg-muted"
+            >
+              {chat.isLoadingEarlier && <ActivityIndicator size="small" />}
+              <Text className="text-muted-foreground text-sm">{t("terminal.loadEarlier")}</Text>
+            </Pressable>
+          )}
+          {chat.isLoadingHistory && <ActivityIndicator className="my-3" />}
+          {chat.historyError && (
+            <Pressable
+              onPress={() => void (chat.hasEarlier ? handleLoadEarlier() : chat.retryHistory())}
+              className="min-h-11 mb-3 items-center justify-center"
+            >
+              <Text className="text-muted-foreground text-xs">
+                {t("terminal.historyFailed")} {t("terminal.retryHistory")}
+              </Text>
+            </Pressable>
+          )}
           {parts.length > 0 && headerSegments.length > 0 ? (
             <View className="mb-3 border-b border-border pb-2">
               <Text className="text-muted-foreground text-[11px] font-mono">
@@ -333,46 +390,68 @@ function AgentTerminal({
           )}
         </ScrollView>
 
-        <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
-          <View
-            className="flex-row items-end gap-2 border-t border-border bg-background px-3 pt-2"
-            style={{ paddingBottom: Math.max(8, insets.bottom + 8) }}
-          >
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Send a message…"
-              multiline
-              className="flex-1 text-foreground bg-muted rounded-md px-3"
-              style={{
-                ...multilineInputStyle({
-                  fontSize: 15,
-                  lineHeight: 20,
-                  align: "center",
-                }),
-                paddingVertical: 8,
-                maxHeight: 160,
-                minHeight: 36,
-              }}
-              editable={!!agentTaskId}
-            />
-            <Pressable
-              onPress={handleSend}
-              disabled={!draft.trim()}
-              hitSlop={8}
-              className="rounded-md bg-primary px-3 active:opacity-80"
-              style={{
-                height: 36,
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: draft.trim() ? 1 : 0.4,
-              }}
-            >
-              <UiIcon as={Send} className="text-primary-foreground" size={16} />
-            </Pressable>
-          </View>
-        </KeyboardStickyView>
+        <TerminalMessageInput
+          key={agentTaskId}
+          enabled={!!agentTaskId}
+          onSend={(text) => void chat.sendMessage({ text })}
+        />
       </View>
     </SafeAreaView>
+  );
+}
+
+function TerminalMessageInput({
+  enabled,
+  onSend,
+}: {
+  enabled: boolean;
+  onSend: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const insets = useSafeAreaInsets();
+
+  function handleSend() {
+    const text = draft.trim();
+    if (!text || !enabled) return;
+    onSend(text);
+    setDraft("");
+  }
+
+  return (
+    <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+      <View
+        className="flex-row items-end gap-2 border-t border-border bg-background px-3 pt-2"
+        style={{ paddingBottom: Math.max(8, insets.bottom + 8) }}
+      >
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Send a message…"
+          multiline
+          className="flex-1 text-foreground bg-muted rounded-md px-3"
+          style={{
+            ...multilineInputStyle({ fontSize: 15, lineHeight: 20, align: "center" }),
+            paddingVertical: 8,
+            maxHeight: 160,
+            minHeight: 36,
+          }}
+          editable={enabled}
+        />
+        <Pressable
+          onPress={handleSend}
+          disabled={!draft.trim()}
+          hitSlop={8}
+          className="rounded-md bg-primary px-3 active:opacity-80"
+          style={{
+            height: 36,
+            alignItems: "center",
+            justifyContent: "center",
+            opacity: draft.trim() ? 1 : 0.4,
+          }}
+        >
+          <UiIcon as={Send} className="text-primary-foreground" size={16} />
+        </Pressable>
+      </View>
+    </KeyboardStickyView>
   );
 }

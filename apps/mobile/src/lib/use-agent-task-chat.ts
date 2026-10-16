@@ -1,5 +1,8 @@
 import { useAgentTaskChat as useShared } from "@liaoran/shared/hooks/use-agent-task-chat";
+import { useMemo } from "react";
 import { CLOUD_URL } from "./env";
+import { api } from "../api/client";
+import { decodeJwtObject } from "../auth/jwt";
 
 const CLOUD_WS = (() => {
   try {
@@ -17,8 +20,15 @@ export function useAgentTaskChat(
   agentTaskId: string | null | undefined,
   accessToken: string,
 ) {
+  const cacheScope = useMemo(() => {
+    const payload = accessToken.split(".")[1] ?? accessToken;
+    const claims = decodeJwtObject(payload);
+    return typeof claims?.sub === "string" ? claims.sub : payload;
+  }, [accessToken]);
   return useShared({
     agentTaskId,
+    api,
+    cacheScope,
     auth: { token: accessToken, ...CLOUD_WS },
   });
 }

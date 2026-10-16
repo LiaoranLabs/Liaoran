@@ -67,6 +67,7 @@ function loadPushRegistration({
       module: mod,
       exports: mod.exports,
       require: (request) => {
+        if (request === "../auth/jwt") return require("../auth/jwt.ts");
         if (request === "@liaoran/shared") {
           return { RegisterPushTokenOutput: { parse: (value) => value } };
         }

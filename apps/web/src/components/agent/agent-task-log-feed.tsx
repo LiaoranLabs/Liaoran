@@ -5,7 +5,14 @@ import {
   SendHorizonal,
   Square,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { agentRunAwaitsComment } from "@liaoran/shared";
 import { Badge } from "@/components/ui/badge";
@@ -43,12 +50,21 @@ export function AgentTaskLogFeed({
     isStreaming,
     sendMessage,
     stop: stopChat,
+    historyContext,
+    hasEarlier,
+    isLoadingHistory,
+    isLoadingEarlier,
+    historyError,
+    loadEarlier,
+    retryHistory,
   } = useAgentTaskChat(agentTaskId);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const inputAgentTaskIdRef = useRef(agentTaskId);
-  const [inputValue, setInputValue] = useState("");
+  const historyAnchorRef = useRef<{
+    height: number;
+    top: number;
+    firstId?: string;
+  } | null>(null);
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
@@ -77,13 +93,7 @@ export function AgentTaskLogFeed({
 
   const stopLabel = isWaitingReply ? t("common.cancel") : t("terminal.stop");
 
-  if (inputAgentTaskIdRef.current !== agentTaskId) {
-    inputAgentTaskIdRef.current = agentTaskId;
-    setInputValue("");
-  }
-
-  const canSend = (showInput || allowChatAgain) && !!agentTaskId;
-  const showComposer = canSend;
+  const showComposer = (showInput || allowChatAgain) && !!agentTaskId;
   const localizedAgentName = t("brand.agentName");
   const agentDisplayName = localizeDefaultAgentName(
     detail?.agentName,
@@ -95,7 +105,8 @@ export function AgentTaskLogFeed({
       buildRunView(messages, stamp, {
         agentName: agentDisplayName ?? "agent",
         taskId,
-        initialWorkspaceBinding: {
+        initialPlan: historyContext?.plan,
+        initialWorkspaceBinding: historyContext?.workspaceBinding ?? {
           projectId: detail?.workspaceProjectId ?? null,
           projectName: detail?.workspaceProjectName ?? null,
         },
@@ -105,6 +116,7 @@ export function AgentTaskLogFeed({
       detail?.workspaceProjectId,
       detail?.workspaceProjectName,
       messages,
+      historyContext,
       stamp,
       taskId,
     ],
@@ -126,29 +138,34 @@ export function AgentTaskLogFeed({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (isAwayFromBottom) return;
+    if (isAwayFromBottom || historyAnchorRef.current) return;
     el.scrollTop = el.scrollHeight;
   }, [isAwayFromBottom, runView.parts, status]);
 
-  useEffect(() => {
-    if (showComposer && inputRef.current) {
-      inputRef.current.focus();
+  useLayoutEffect(() => {
+    const anchor = historyAnchorRef.current;
+    const el = scrollRef.current;
+    if (!anchor || !el) return;
+    if (messages[0]?.id !== anchor.firstId) {
+      el.scrollTop = anchor.top + el.scrollHeight - anchor.height;
+      historyAnchorRef.current = null;
+    } else if (!isLoadingEarlier) {
+      historyAnchorRef.current = null;
     }
-  }, [showComposer]);
+  }, [messages, isLoadingEarlier, historyError]);
 
-  function handleSend() {
-    const text = inputValue.trim();
-    if (!text || !canSend) return;
-    void sendMessage({ text });
-    setInputValue("");
-    inputRef.current?.focus();
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (isImeComposing(e)) return;
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
+  async function handleLoadEarlier() {
+    const el = scrollRef.current;
+    if (!el || isLoadingEarlier) return;
+    historyAnchorRef.current = {
+      height: el.scrollHeight,
+      top: el.scrollTop,
+      firstId: messages[0]?.id,
+    };
+    setIsAwayFromBottom(true);
+    const loaded = await loadEarlier().catch(() => undefined);
+    if (!loaded || loaded.messages[0]?.id === messages[0]?.id) {
+      historyAnchorRef.current = null;
     }
   }
 
@@ -161,6 +178,36 @@ export function AgentTaskLogFeed({
         onScroll={handleScroll}
         className="min-h-0 flex-1 overflow-y-auto bg-background px-4 py-3 font-mono text-sm leading-relaxed"
       >
+        {hasEarlier && (
+          <div className="mb-3 flex justify-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isLoadingEarlier}
+              onClick={() => void handleLoadEarlier()}
+            >
+              {isLoadingEarlier && <Loader2 className="size-3.5 animate-spin" />}
+              {t("terminal.loadEarlier")}
+            </Button>
+          </div>
+        )}
+        {isLoadingHistory && (
+          <p className="py-3 text-center text-xs text-tool-muted">{t("common.loading")}</p>
+        )}
+        {historyError && (
+          <div className="mb-3 flex items-center justify-center gap-2 text-xs text-tool-muted">
+            {t("terminal.historyFailed")}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void (hasEarlier ? handleLoadEarlier() : retryHistory())}
+            >
+              {t("terminal.retryHistory")}
+            </Button>
+          </div>
+        )}
         {runView.parts.length > 0 && (
           <RunHeader
             kind={detail?.kind}
@@ -176,7 +223,7 @@ export function AgentTaskLogFeed({
           status={status}
           errorText={detail?.error}
         />
-        {runView.parts.length === 0 && canSend && (
+        {runView.parts.length === 0 && showComposer && (
           <p className="mt-2 text-center font-mono text-xs text-tool-muted">
             {t("terminal.inputHint")}
           </p>
@@ -241,35 +288,68 @@ export function AgentTaskLogFeed({
               {t("terminal.chatAgainHint")}
             </p>
           )}
-          <div className="relative flex items-center gap-2">
-            <span className="select-none font-mono text-sm text-terminal-accent">
-              {">"}
-            </span>
-            <input
-              ref={inputRef}
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={
-                isActive
-                  ? t("terminal.inputPlaceholder")
-                  : t("terminal.chatAgainPlaceholder")
-              }
-              className="flex-1 bg-transparent font-mono text-sm text-tool-foreground outline-none placeholder:text-tool-muted"
-            />
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="text-terminal-accent hover:text-terminal-command"
-              onClick={handleSend}
-              disabled={!inputValue.trim()}
-            >
-              <SendHorizonal className="h-4 w-4" />
-            </Button>
-          </div>
+          <TerminalMessageInput
+            key={agentTaskId}
+            isActive={isActive}
+            onSend={(text) => void sendMessage({ text })}
+          />
         </div>
       )}
+    </div>
+  );
+}
+
+function TerminalMessageInput({
+  isActive,
+  onSend,
+}: {
+  isActive: boolean;
+  onSend: (text: string) => void;
+}) {
+  const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState("");
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  function handleSend() {
+    const text = value.trim();
+    if (!text) return;
+    onSend(text);
+    setValue("");
+    inputRef.current?.focus();
+  }
+
+  return (
+    <div className="relative flex items-center gap-2">
+      <span className="select-none font-mono text-sm text-terminal-accent">{">"}</span>
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={(event) => {
+          if (!isImeComposing(event) && event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            handleSend();
+          }
+        }}
+        placeholder={t(
+          isActive ? "terminal.inputPlaceholder" : "terminal.chatAgainPlaceholder",
+        )}
+        className="flex-1 bg-transparent font-mono text-sm text-tool-foreground outline-none placeholder:text-tool-muted"
+      />
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="text-terminal-accent hover:text-terminal-command"
+        onClick={handleSend}
+        disabled={!value.trim()}
+      >
+        <SendHorizonal className="h-4 w-4" />
+      </Button>
     </div>
   );
 }

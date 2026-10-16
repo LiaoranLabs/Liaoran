@@ -19,6 +19,10 @@ import {
 import { kindDef } from "@liaoran/agent-core";
 import { DAY_MS } from "@liaoran/shared";
 import { BRIEF_MESSAGE_METADATA } from "@liaoran/shared/agent/brief-display";
+import {
+  historyContextAt,
+  type AgentHistoryPage,
+} from "@liaoran/shared/agent/history";
 import { Type } from "@sinclair/typebox";
 import { getAgentByName, type AgentToolRunStatus } from "agents";
 import { createCompactFunction } from "agents/experimental/memory/utils";
@@ -108,6 +112,11 @@ import * as projectService from "../services/project";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import { rollRecurrenceAfterExecutionRun } from "../services/task-workflow";
+import {
+  installTerminalHistory,
+  readTerminalHistory,
+  terminalHistoryFrame,
+} from "./terminal-history";
 import * as userService from "../services/user";
 import { listUserLabelNames } from "../services/label";
 import { getUserLanguagePreference } from "../services/user-language-preference";
@@ -220,6 +229,22 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   maxConcurrentAgentTools = 4;
 
+  override async onStart() {
+    await super.onStart();
+    installTerminalHistory(this);
+  }
+
+  override broadcast(
+    message: string | ArrayBuffer | ArrayBufferView,
+    without?: string[],
+  ) {
+    super.broadcast(terminalHistoryFrame(message, this.messages), without);
+  }
+
+  async getTerminalHistory(before?: string): Promise<AgentHistoryPage> {
+    return readTerminalHistory(this.session, this.messages, before);
+  }
+
   override chatRecovery: ChatRecoveryConfig = {
     maxAttempts: 3,
     onExhausted: async (ctx) => {
@@ -323,13 +348,17 @@ export class LiaoranTaskAgent extends Think<Env> {
         meta && typeof meta === "object"
           ? (meta as Record<string, unknown>)
           : {};
-      const stamped =
-        typeof existing.createdAt === "string"
-          ? message
-          : {
-              ...message,
-              metadata: { ...existing, createdAt: new Date().toISOString() },
-            };
+      const stamped = {
+        ...message,
+        metadata: {
+          ...existing,
+          createdAt:
+            typeof existing.createdAt === "string"
+              ? existing.createdAt
+              : new Date().toISOString(),
+          terminalContext: historyContextAt(this.messages),
+        },
+      };
 
       if (stamped.role === "user") {
         this.ctx.waitUntil(

@@ -107,6 +107,7 @@ function loadSession({
     module: mod,
     exports: mod.exports,
     require: (request) => {
+      if (request === "./jwt") return require("./jwt.ts");
       if (request === "../api/client") {
         return {
           apiForAuthTransition: () => api,
