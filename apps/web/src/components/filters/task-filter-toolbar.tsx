@@ -130,7 +130,7 @@ function TaskOwnerSelect({
         <SelectValue>
           <span className="flex items-center gap-1.5 truncate">
             <SelectedIcon className="size-3.5" />
-            {t(selected.labelKey)}
+            {t(value === "all" ? "filters.owner.title" : selected.labelKey)}
           </span>
         </SelectValue>
       </SelectTrigger>
