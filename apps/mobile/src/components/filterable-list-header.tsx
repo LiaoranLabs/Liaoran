@@ -129,7 +129,7 @@ const SORT_ICON = {
 } satisfies Record<TaskSortKey, LucideIcon>;
 
 const OWNER_TRIGGER_LABEL_KEYS = {
-  all: "filters.owner.all",
+  all: "filters.owner.title",
   mine: "filters.owner.mine",
   liaoran: "filters.owner.liaoran",
 } satisfies Record<TaskFilters["owner"], TranslationKey>;
