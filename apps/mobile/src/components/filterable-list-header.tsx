@@ -745,6 +745,13 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       onPress: () => openSheet("status"),
     },
     {
+      key: "owner",
+      icon: OWNER_TRIGGER_ICONS[filters.owner],
+      label: t(OWNER_TRIGGER_LABEL_KEYS[filters.owner]),
+      selected: filters.owner !== DEFAULT_TASK_FILTERS.owner,
+      onPress: () => openSheet("owner"),
+    },
+    {
       key: "label",
       icon: Tag,
       label: labels.label,
@@ -771,13 +778,6 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       label: energyLabel(filters, t),
       selected: filters.energyLevels.length > 0,
       onPress: () => openSheet("energy"),
-    },
-    {
-      key: "owner",
-      icon: OWNER_TRIGGER_ICONS[filters.owner],
-      label: t(OWNER_TRIGGER_LABEL_KEYS[filters.owner]),
-      selected: filters.owner !== DEFAULT_TASK_FILTERS.owner,
-      onPress: () => openSheet("owner"),
     },
   ];
 
