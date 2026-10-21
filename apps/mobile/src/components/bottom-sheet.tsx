@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +22,7 @@ interface BottomSheetProps {
   onDismiss?: () => void;
 
   nativeSheet?: boolean;
+  fullHeight?: boolean;
   maxHeightRatio?: number;
   children: React.ReactNode;
 }
@@ -33,6 +35,7 @@ export function BottomSheet({
   onClose,
   onDismiss,
   nativeSheet,
+  fullHeight,
   maxHeightRatio = 0.9,
   children,
 }: BottomSheetProps) {
@@ -44,6 +47,7 @@ export function BottomSheet({
           onClose={onClose}
           onDismiss={onDismiss}
           nativeSheet={nativeSheet}
+          fullHeight={fullHeight}
           maxHeightRatio={maxHeightRatio}
           theme={context?.theme}
         >
@@ -59,14 +63,17 @@ function ThemedBottomSheet({
   onClose,
   onDismiss,
   nativeSheet = false,
+  fullHeight = false,
   maxHeightRatio = 0.9,
   children,
   theme,
 }: BottomSheetProps & { theme?: Theme }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const useNativeSheet = nativeSheet && Platform.OS === "ios";
   const maxHeight = `${Math.round(maxHeightRatio * 100)}%` as const;
   const translateY = useRef(new Animated.Value(0)).current;
+  const sheetHeightRef = useRef(0);
   const themeStyle = theme ? vars(theme.nativeVars) : undefined;
   const keyboardBehavior: "height" | "padding" | undefined =
     Platform.OS === "ios"
@@ -94,7 +101,7 @@ function ThemedBottomSheet({
       onPanResponderRelease: (_, g) => {
         if (g.dy > DISMISS_DISTANCE || g.vy > DISMISS_VELOCITY) {
           Animated.timing(translateY, {
-            toValue: 800,
+            toValue: sheetHeightRef.current,
             duration: 200,
             useNativeDriver: true,
           }).start(() => {
@@ -119,6 +126,7 @@ function ThemedBottomSheet({
       allowSwipeDismissal={useNativeSheet}
       backdropColor={theme?.colors.background}
       animationType="slide"
+      supportedOrientations={["portrait", "landscape-left", "landscape-right"]}
       onRequestClose={onClose}
       onDismiss={onDismiss}
       statusBarTranslucent
@@ -136,6 +144,9 @@ function ThemedBottomSheet({
             />
           )}
           <Animated.View
+            onLayout={({ nativeEvent }) => {
+              sheetHeightRef.current = nativeEvent.layout.height;
+            }}
             style={[
               useNativeSheet ? styles.root : styles.sheet,
               {
@@ -144,6 +155,8 @@ function ThemedBottomSheet({
               },
               !useNativeSheet && {
                 maxHeight,
+                ...(fullHeight ? { height: maxHeight } : {}),
+                width: Math.min(640, width - insets.left - insets.right),
                 borderTopColor: theme?.colors.border,
                 transform: [{ translateY }],
               },
@@ -181,8 +194,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     position: "absolute",
-    left: 0,
-    right: 0,
+    alignSelf: "center",
     bottom: 0,
   },
 });

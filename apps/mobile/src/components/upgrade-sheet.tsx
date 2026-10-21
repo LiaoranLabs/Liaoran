@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 import { useI18n } from "../lib/i18n";
+import { useSettingsNavigation } from "../lib/settings-navigation";
 import { goToUpgrade } from "../lib/use-billing";
 import { BottomSheet } from "./bottom-sheet";
 
@@ -13,6 +14,7 @@ export function UpgradeSheet({
   description: string;
 }) {
   const { t } = useI18n();
+  const { push } = useSettingsNavigation();
   return (
     <BottomSheet open={open} onClose={onClose}>
       <View className="gap-2 px-4 pt-4">
@@ -35,7 +37,7 @@ export function UpgradeSheet({
         <Pressable
           onPress={() => {
             onClose();
-            goToUpgrade();
+            goToUpgrade({ push });
           }}
           className="h-10 items-center justify-center rounded-md bg-primary px-4 active:opacity-80"
         >

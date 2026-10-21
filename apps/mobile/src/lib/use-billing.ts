@@ -29,8 +29,11 @@ export function useStartCreditCheckout() {
   });
 }
 
-export function goToUpgrade(options?: { replace?: boolean }): void {
+export function goToUpgrade(options?: {
+  replace?: boolean;
+  push?: (href: "/settings/billing") => void;
+}): void {
   requestBillingPlans();
   if (options?.replace) router.replace("/settings/billing");
-  else router.push("/settings/billing");
+  else (options?.push ?? router.push)("/settings/billing");
 }

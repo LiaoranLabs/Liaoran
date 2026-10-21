@@ -408,14 +408,19 @@ export function TaskAgentActionSheet({
 export function TaskAutomationLine({
   task,
   liaoranOwned,
+  enabled = true,
 }: {
   task: Task;
   liaoranOwned: boolean;
+  enabled?: boolean;
 }) {
   const { t, locale } = useI18n();
   const { data: rows = [] } = useAgentTasks(task.id);
   const activeRun = findActiveAgentRun(rows);
-  const nextRun = useNextRunCountdown(task, liaoranOwned && !activeRun);
+  const nextRun = useNextRunCountdown(
+    task,
+    enabled && liaoranOwned && !activeRun,
+  );
   const lastRun = lastFinishedRun(rows);
   const lastRunRelativeTime = lastRun
     ? formatRelativeTime(lastRun.completedAt!, locale)

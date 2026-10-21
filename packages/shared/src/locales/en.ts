@@ -323,6 +323,9 @@ export const en: TranslationDictionary = {
 
   "settings.title": "Settings",
   "settings.account": "Account",
+  "settings.selectSection": "Select a section",
+  "settings.selectSectionHint":
+    "Choose a section on the left to view its settings.",
   "settings.appearance": "Appearance",
   "settings.theme": "Theme",
   "settings.language": "Language",
@@ -866,6 +869,8 @@ export const en: TranslationDictionary = {
   "task.detail.organize": "Organize",
   "task.detail.none": "None",
   "task.detail.titlePlaceholder": "Task title",
+  "task.detail.selectTask": "Select a task",
+  "task.detail.selectTaskHint": "Choose a task from the list to view its details.",
   "task.detail.description": "Description",
   "task.detail.descriptionPlaceholder": "What does done look like?",
   "task.detail.noDescription": "Add a description…",

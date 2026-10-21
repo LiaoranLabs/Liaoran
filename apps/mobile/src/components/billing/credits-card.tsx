@@ -8,16 +8,17 @@ import {
   type BillingFormatters,
   type BillingUsageResponse,
 } from "@liaoran/shared";
-import { router } from "expo-router";
 import { AlertTriangle, ChevronRight } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useI18n } from "../../lib/i18n";
 import { useStartCreditCheckout } from "../../lib/use-billing";
+import { useSettingsNavigation } from "../../lib/settings-navigation";
 import { Icon as UiIcon } from "../ui/icon";
 
 export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
   const { t, locale } = useI18n();
+  const { push } = useSettingsNavigation();
   const formatters = createBillingFormatters(locale);
   const { balance, segments, showPurchased, alert } = billingCreditMeter(usage);
   const [topupOpen, setTopupOpen] = useState(false);
@@ -99,7 +100,7 @@ export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
         <CreditTopupPanel formatters={formatters} />
       ) : null}
       <Pressable
-        onPress={() => router.push("/settings/billing/usage")}
+        onPress={() => push("/settings/billing/usage")}
         className="mt-4 flex-row items-center justify-between border-t border-border pt-3 active:opacity-70"
       >
         <Text className="text-foreground text-sm font-semibold">

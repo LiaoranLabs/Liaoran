@@ -17,7 +17,7 @@ import {
   User,
   type LucideIcon,
 } from "lucide-react-native";
-import { useEffect, useState, type ReactNode } from "react";
+import { Children, useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -38,6 +38,7 @@ import { confirmDestructive, showAlert } from "../../src/lib/alerts";
 import { APP_VERSION } from "../../src/lib/app-version";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
+import { useSettingsMenu } from "../../src/lib/settings-navigation";
 import {
   exportOfflineSqlite,
   resyncOfflineData,
@@ -48,6 +49,8 @@ import {
 } from "../../src/components/community-brand-icons";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
+
+const SETTINGS_MAX_WIDTH = 640;
 
 interface Me {
   id: string;
@@ -65,12 +68,18 @@ function Row({
   value: string;
 }) {
   return (
-    <View className="flex-row items-center px-4 py-3 border-b border-border">
+    <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
       <UiIcon as={Icon} className="text-muted-foreground" size={18} />
-      <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
-      <Text className="text-foreground text-base flex-1" numberOfLines={1}>
-        {value}
-      </Text>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-muted-foreground text-xs">{label}</Text>
+        <Text
+          className="text-foreground text-base"
+          numberOfLines={2}
+          selectable
+        >
+          {value}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -79,69 +88,45 @@ function NavRow({
   icon: Icon,
   label,
   value,
+  pending = false,
+  selected = false,
   onPress,
 }: {
   icon: LucideIcon;
   label: string;
   value?: string;
+  pending?: boolean;
+  selected?: boolean;
   onPress: () => void;
 }) {
-  const hasValue = Boolean(value);
-
   return (
     <Pressable
       onPress={onPress}
-      className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted"
+      disabled={pending}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: pending, busy: pending, selected }}
+      className={`min-h-14 flex-row items-center gap-3 px-4 py-3 active:bg-muted ${
+        pending ? "opacity-60" : ""
+      } ${selected ? "bg-primary/10" : ""}`}
     >
       <UiIcon as={Icon} className="text-muted-foreground" size={18} />
-      <Text
-        className={`text-muted-foreground text-sm ml-3 ${hasValue ? "w-20" : "flex-1"}`}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-      {hasValue ? (
-        <Text className="text-foreground text-base flex-1" numberOfLines={1}>
-          {value}
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text
+          className={
+            value
+              ? "text-muted-foreground text-xs"
+              : "text-foreground text-base"
+          }
+        >
+          {label}
         </Text>
-      ) : null}
-      <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
-    </Pressable>
-  );
-}
-
-function ActionRow({
-  disabled,
-  icon: Icon,
-  label,
-  value,
-  onPress,
-}: {
-  disabled?: boolean;
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      className={`flex-row items-center px-4 py-3 border-b border-border active:bg-muted ${
-        disabled ? "opacity-60" : ""
-      }`}
-    >
-      <UiIcon as={Icon} className="text-muted-foreground" size={18} />
-      <Text
-        className="text-muted-foreground text-sm ml-3 w-20"
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-      <Text className="text-foreground text-base flex-1" numberOfLines={1}>
-        {value}
-      </Text>
-      {disabled ? (
+        {value ? (
+          <Text className="text-foreground text-base" numberOfLines={1}>
+            {value}
+          </Text>
+        ) : null}
+      </View>
+      {pending ? (
         <ActivityIndicator size="small" />
       ) : (
         <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
@@ -152,11 +137,17 @@ function ActionRow({
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View className="mt-6">
-      <Text className="text-muted-foreground text-xs uppercase tracking-wide px-4 mb-2">
+    <View className="mb-6">
+      <Text className="text-muted-foreground text-xs font-medium uppercase tracking-wide px-1 mb-2">
         {title}
       </Text>
-      <View className="border-t border-border">{children}</View>
+      <View className="overflow-hidden rounded-xl border border-border bg-card">
+        {Children.map(children, (child, index) => (
+          <View className={index > 0 ? "border-t border-border" : undefined}>
+            {child}
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -168,6 +159,7 @@ const THEME_LABEL_BY_NAME = new Map([
 
 function ThemeSummaryRow() {
   const { t } = useI18n();
+  const { openSettings, settingsPath } = useSettingsMenu();
   return (
     <ThemeConsumer>
       {(context) => {
@@ -182,7 +174,8 @@ function ThemeSummaryRow() {
             icon={Palette}
             label={t("settings.theme")}
             value={selectedLabel}
-            onPress={() => router.push("/settings/theme")}
+            onPress={() => openSettings("/settings/theme")}
+            selected={settingsPath === "/settings/theme"}
           />
         );
       }}
@@ -192,12 +185,14 @@ function ThemeSummaryRow() {
 
 function LanguageSummaryRow() {
   const { locale, localeLabels, t } = useI18n();
+  const { openSettings, settingsPath } = useSettingsMenu();
   return (
     <NavRow
       icon={Languages}
       label={t("settings.language")}
       value={localeLabels[locale]}
-      onPress={() => router.push("/settings/language")}
+      onPress={() => openSettings("/settings/language")}
+      selected={settingsPath === "/settings/language"}
     />
   );
 }
@@ -215,6 +210,7 @@ async function handleSignOut(): Promise<void> {
 export default function Settings() {
   const qc = useQueryClient();
   const { t } = useI18n();
+  const { openSettings, settingsPath } = useSettingsMenu();
   const [isResyncing, setIsResyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const { data: me, error: meError } = useQuery({
@@ -292,115 +288,131 @@ export default function Settings() {
 
   return (
     <ScrollView className="flex-1 bg-background">
-      <View className="px-4 pb-2 items-center justify-center">
-        <Text
-          className="text-foreground text-2xl font-semibold text-center"
-          numberOfLines={1}
-        >
-          {t("settings.title")}
-        </Text>
-      </View>
-
-      <Section title={t("settings.account")}>
-        <Row icon={User} label={t("auth.name")} value={account?.name ?? "—"} />
-        <Row
-          icon={Mail}
-          label={t("auth.email")}
-          value={
-            account?.email && isInternalAuthEmail(account.email)
-              ? t("profile.emailNotShared")
-              : (account?.email ?? "—")
-          }
-        />
-        <NavRow
-          icon={CreditCard}
-          label={t("settings.billing.open")}
-          onPress={() => router.push("/settings/billing")}
-        />
-      </Section>
-
-      <Section title={t("settings.appearance")}>
-        <ThemeSummaryRow />
-        <LanguageSummaryRow />
-      </Section>
-
-      <Section title={t("settings.mobile.app")}>
-        <NavRow
-          icon={FolderTree}
-          label={t("sidebar.files")}
-          onPress={() => router.push("/workspace")}
-        />
-        <NavRow
-          icon={Folder}
-          label={t("sidebar.projects")}
-          onPress={() => router.push("/manage-projects")}
-        />
-        <NavRow
-          icon={Sparkles}
-          label={t("settings.skills")}
-          onPress={() => router.push("/settings/skills")}
-        />
-      </Section>
-
-      <Section title={t("settings.sync.title")}>
-        <ActionRow
-          icon={Download}
-          label={t("settings.sync.localSqlite")}
-          value={
-            isExporting
-              ? t("settings.sync.exporting")
-              : t("settings.sync.export")
-          }
-          onPress={() => void runExportSqlite()}
-          disabled={isExporting}
-        />
-        <ActionRow
-          icon={Database}
-          label={t("settings.sync.localData")}
-          value={
-            isResyncing
-              ? t("settings.sync.resyncing")
-              : t("settings.sync.resync")
-          }
-          onPress={confirmResync}
-          disabled={isResyncing}
-        />
-      </Section>
-
-      <Section title={t("settings.community")}>
-        <NavRow
-          icon={XBrandIcon}
-          label={t("settings.community.x")}
-          onPress={() => void Linking.openURL(LIAORAN_COMMUNITY_LINKS.x)}
-        />
-        <NavRow
-          icon={DiscordBrandIcon}
-          label={t("settings.community.discord")}
-          onPress={() => void Linking.openURL(LIAORAN_COMMUNITY_LINKS.discord)}
-        />
-      </Section>
-
-      <View className="px-4 mt-8 mb-12">
-        <Pressable
-          onPress={() => void handleSignOut()}
-          className="border border-border rounded-md px-4 py-3 items-center"
-        >
-          <Text className="text-muted-foreground text-sm">
-            {t("header.signOut")}
+      <View
+        className="w-full self-center px-4 pt-4 pb-8"
+        style={{ maxWidth: SETTINGS_MAX_WIDTH }}
+      >
+        <View className="mb-6">
+          <Text
+            className="text-foreground text-2xl font-semibold text-center"
+            accessibilityRole="header"
+          >
+            {t("settings.title")}
           </Text>
-        </Pressable>
-      </View>
+        </View>
 
-      <View className="px-4 mb-8 items-end">
-        <Text
-          className="text-muted-foreground text-xs opacity-60"
-          numberOfLines={1}
-        >
-          {t("settings.mobile.cloud")}: {CLOUD_URL}
-        </Text>
-        <Text className="text-muted-foreground text-xs opacity-60">
-          {t("settings.mobile.version")}: {APP_VERSION}
-        </Text>
+        <Section title={t("settings.account")}>
+          <Row
+            icon={User}
+            label={t("auth.name")}
+            value={account?.name ?? "—"}
+          />
+          <Row
+            icon={Mail}
+            label={t("auth.email")}
+            value={
+              account?.email && isInternalAuthEmail(account.email)
+                ? t("profile.emailNotShared")
+                : (account?.email ?? "—")
+            }
+          />
+          <NavRow
+            icon={CreditCard}
+            label={t("settings.billing.open")}
+            onPress={() => openSettings("/settings/billing")}
+            selected={settingsPath === "/settings/billing"}
+          />
+        </Section>
+
+        <Section title={t("settings.appearance")}>
+          <ThemeSummaryRow />
+          <LanguageSummaryRow />
+        </Section>
+
+        <Section title={t("settings.mobile.app")}>
+          <NavRow
+            icon={FolderTree}
+            label={t("sidebar.files")}
+            onPress={() => openSettings("/workspace")}
+            selected={settingsPath === "/workspace"}
+          />
+          <NavRow
+            icon={Folder}
+            label={t("sidebar.projects")}
+            onPress={() => openSettings("/manage-projects")}
+            selected={settingsPath === "/manage-projects"}
+          />
+          <NavRow
+            icon={Sparkles}
+            label={t("settings.skills")}
+            onPress={() => openSettings("/settings/skills")}
+            selected={settingsPath === "/settings/skills"}
+          />
+        </Section>
+
+        <Section title={t("settings.sync.title")}>
+          <NavRow
+            icon={Download}
+            label={t("settings.sync.localSqlite")}
+            value={
+              isExporting
+                ? t("settings.sync.exporting")
+                : t("settings.sync.export")
+            }
+            onPress={() => void runExportSqlite()}
+            pending={isExporting}
+          />
+          <NavRow
+            icon={Database}
+            label={t("settings.sync.localData")}
+            value={
+              isResyncing
+                ? t("settings.sync.resyncing")
+                : t("settings.sync.resync")
+            }
+            onPress={confirmResync}
+            pending={isResyncing}
+          />
+        </Section>
+
+        <Section title={t("settings.community")}>
+          <NavRow
+            icon={XBrandIcon}
+            label={t("settings.community.x")}
+            onPress={() => void Linking.openURL(LIAORAN_COMMUNITY_LINKS.x)}
+          />
+          <NavRow
+            icon={DiscordBrandIcon}
+            label={t("settings.community.discord")}
+            onPress={() =>
+              void Linking.openURL(LIAORAN_COMMUNITY_LINKS.discord)
+            }
+          />
+        </Section>
+
+        <View className="items-center gap-6 border-t border-border pt-6">
+          <Pressable
+            onPress={() => void handleSignOut()}
+            accessibilityRole="button"
+            className="w-full min-h-12 items-center justify-center rounded-xl border border-border px-6 py-3 active:bg-muted"
+          >
+            <Text className="text-muted-foreground text-sm">
+              {t("header.signOut")}
+            </Text>
+          </Pressable>
+
+          <View className="w-full min-w-0 items-center">
+            <Text
+              className="text-muted-foreground text-xs opacity-60"
+              numberOfLines={1}
+            >
+              {t("settings.mobile.cloud")}: {CLOUD_URL}
+            </Text>
+            <Text className="text-muted-foreground text-xs opacity-60">
+              {t("settings.mobile.version")}: {APP_VERSION}
+            </Text>
+          </View>
+        </View>
       </View>
     </ScrollView>
   );

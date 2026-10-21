@@ -13,7 +13,6 @@ import {
 } from "@liaoran/shared/util/label-kind";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
-import { router } from "expo-router";
 import {
   Hourglass,
   Archive,
@@ -65,6 +64,7 @@ import {
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 import { playImpact } from "../lib/haptics";
 import { useI18n } from "../lib/i18n";
+import { useTaskWorkspace } from "../lib/task-workspace";
 import type { TranslationKey } from "../locales";
 import { cn } from "../lib/utils";
 import {
@@ -465,6 +465,7 @@ export function TaskRow({
   animateDeleteExit,
   onLongPress,
 }: TaskRowProps) {
+  const { openTask, taskId: selectedTaskId } = useTaskWorkspace();
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
 
   const armPulseScale = useRef(new Animated.Value(1)).current;
@@ -694,10 +695,7 @@ export function TaskRow({
       onPress();
       return;
     }
-    router.push({
-      pathname: "/tasks/[id]",
-      params: { id: task.id },
-    });
+    openTask(task.id);
   }
 
   function playArmFeedback() {
@@ -1202,7 +1200,7 @@ export function TaskRow({
                 className={cn(
                   "px-4 py-4",
 
-                  pressed || swipeArmed
+                  pressed || swipeArmed || selectedTaskId === task.id
                     ? "bg-muted"
                     : awaitingReview
                       ? "bg-review"

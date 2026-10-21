@@ -1,14 +1,7 @@
 import { BlurView } from "expo-blur";
 import { ImpactFeedbackStyle, playImpact } from "../lib/haptics";
-import { memo, type ReactNode, useEffect } from "react";
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { memo, type ReactNode, useEffect, useState } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useDerivedValue,
@@ -103,10 +96,10 @@ export function LiquidTabBar({
   theme,
 }: LiquidTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const [rowWidth, setRowWidth] = useState(0);
   const routeCount = state.routes.length;
 
-  const tabWidth = (windowWidth - insets.left - insets.right) / routeCount;
+  const tabWidth = rowWidth / routeCount;
 
   const position = useSharedValue(state.index);
   const target = useSharedValue(state.index);
@@ -144,7 +137,10 @@ export function LiquidTabBar({
         },
       ]}
     >
-      <View style={styles.row}>
+      <View
+        style={styles.row}
+        onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}
+      >
         <Animated.View
           pointerEvents="none"
           style={[styles.pill, { width: tabWidth }, pillStyle]}

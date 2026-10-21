@@ -316,6 +316,8 @@ export const zhCN: TranslationDictionary = {
 
   "settings.title": "设置",
   "settings.account": "账户",
+  "settings.selectSection": "选择设置项目",
+  "settings.selectSectionHint": "从左侧选择项目，查看或调整设置。",
   "settings.appearance": "外观",
   "settings.theme": "主题",
   "settings.language": "语言",
@@ -837,6 +839,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.organize": "组织",
   "task.detail.none": "无",
   "task.detail.titlePlaceholder": "任务标题",
+  "task.detail.selectTask": "选择任务",
+  "task.detail.selectTaskHint": "从左侧列表选择任务，查看详情。",
   "task.detail.description": "描述",
   "task.detail.descriptionPlaceholder": "完成的样子是什么？",
   "task.detail.noDescription": "添加描述…",

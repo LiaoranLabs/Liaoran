@@ -13,7 +13,7 @@ import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -26,6 +26,7 @@ import {
 } from "../src/auth/route-guard";
 import { RuntimeLoadingOverlay } from "../src/components/runtime-loading-overlay";
 import { TaskSwipeRevealOverlay } from "../src/components/task-row";
+import { TaskWorkspace } from "../src/components/task-workspace";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
 import { localDb, offlineRuntime } from "../src/offline/runtime";
@@ -127,19 +128,6 @@ const SHEET_CORNER_RADIUS = 24;
 function ThemedRootLayout({ theme }: { theme: Theme }) {
   const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
-  const taskDetailScreenOptions =
-    Platform.OS === "android"
-      ? {
-          presentation: "formSheet" as const,
-          sheetAllowedDetents: [1.0],
-          sheetInitialDetentIndex: "last" as const,
-          sheetCornerRadius: SHEET_CORNER_RADIUS,
-          contentStyle: { backgroundColor: bg },
-        }
-      : {
-          presentation: "modal" as const,
-          animation: "slide_from_bottom" as const,
-        };
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <View
@@ -154,29 +142,31 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
             <QueryClientProvider client={queryClient}>
               <LocalFirstProvider value={localFirstContext}>
                 <AuthRouteGate />
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
+                <TaskWorkspace>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
 
-                    contentStyle: { backgroundColor: bg },
-                  }}
-                >
-                  <Stack.Screen
-                    name="tasks/[id]"
-                    options={taskDetailScreenOptions}
-                  />
-                  <Stack.Screen
-                    name="capture"
-                    options={{
-                      presentation: "formSheet",
-                      sheetAllowedDetents: [0.55, 1.0],
-                      sheetGrabberVisible: true,
-                      sheetCornerRadius: SHEET_CORNER_RADIUS,
-                      sheetExpandsWhenScrolledToEdge: true,
                       contentStyle: { backgroundColor: bg },
                     }}
-                  />
-                </Stack>
+                  >
+                    <Stack.Screen
+                      name="tasks/[id]"
+                      options={{ animation: "none" }}
+                    />
+                    <Stack.Screen
+                      name="capture"
+                      options={{
+                        presentation: "formSheet",
+                        sheetAllowedDetents: [0.55, 1.0],
+                        sheetGrabberVisible: true,
+                        sheetCornerRadius: SHEET_CORNER_RADIUS,
+                        sheetExpandsWhenScrolledToEdge: true,
+                        contentStyle: { backgroundColor: bg },
+                      }}
+                    />
+                  </Stack>
+                </TaskWorkspace>
                 <ProtectedRuntimeMount />
               </LocalFirstProvider>
             </QueryClientProvider>

@@ -13,12 +13,12 @@ module.exports = {
     slug: "liaoran",
 
     version: require("../../package.json").version,
-    orientation: "portrait",
+    orientation: "default",
     icon: path.join(__dirname, "assets/icon.png"),
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.liaoran.app",
-      supportsTablet: false,
+      supportsTablet: true,
       usesAppleSignIn: true,
 
       infoPlist: {

@@ -13,7 +13,6 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
-import { withReplyMention } from "@liaoran/shared/util/agent-mentions";
 import {
   applyComposerTrigger,
   detectComposerTrigger,
@@ -31,7 +30,7 @@ import {
   Terminal as TerminalIcon,
   XCircle,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -42,8 +41,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useAgentTasks, useAgents, useRunAgent } from "../lib/use-agents";
-import { useComments, useCreateComment } from "../lib/use-comments";
+import { useAgentTasks, useAgents, type useRunAgent } from "../lib/use-agents";
+import { useComments, type useCreateComment } from "../lib/use-comments";
 import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
 import { singleLineInputStyle } from "../styles/text-metrics";
@@ -94,7 +93,7 @@ function openAgentTerminal(agentTaskId: string) {
   });
 }
 
-export function CommentsList({
+export const CommentsList = memo(function CommentsList({
   task,
   onReply,
   onJumpToLatest,
@@ -276,14 +275,22 @@ export function CommentsList({
       )}
     </View>
   );
-}
+});
 
 export function CommentComposerBar({
   task,
+  draft,
+  onDraftChange: setDraft,
+  create,
+  runAgent,
   replyTo,
   onReplyApplied,
 }: {
   task: Task;
+  draft: string;
+  onDraftChange: (draft: string) => void;
+  create: ReturnType<typeof useCreateComment>;
+  runAgent: ReturnType<typeof useRunAgent>;
   replyTo?: ReplyRequest | null;
   onReplyApplied: (request: ReplyRequest) => void;
 }) {
@@ -291,10 +298,6 @@ export function CommentComposerBar({
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(taskId);
-  const create = useCreateComment();
-  const runAgent = useRunAgent();
-  const [draft, setDraft] = useState("");
-
   const cursorRef = useRef(0);
   const inputRef = useRef<TextInput>(null);
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
@@ -377,9 +380,7 @@ export function CommentComposerBar({
 
   useEffect(() => {
     if (!replyTo) return;
-    const next = withReplyMention(draft, replyTo.agentName);
-    setDraft(next);
-    cursorRef.current = next.length;
+    cursorRef.current = draft.length;
     inputRef.current?.focus();
     onReplyApplied(replyTo);
   }, [draft, onReplyApplied, replyTo]);
