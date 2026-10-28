@@ -1,6 +1,7 @@
 import { refreshAccessToken } from "../auth/access-token";
 import { runApiRequest } from "../api/request-gate";
 import { tokens } from "../auth/tokens";
+import { isAccessTokenFresh } from "../auth/jwt";
 
 export type WsAuthDecision =
   { type: "connect"; token: string } | { type: "retry" } | { type: "stop" };
@@ -10,35 +11,6 @@ interface WsAuthDeps {
   getSessionToken: () => Promise<string | null>;
   refreshAccessToken: () => Promise<boolean>;
   now: () => number;
-}
-
-const ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 30;
-
-function decodeBase64Url(value: string): string {
-  const atobFn = (globalThis as { atob?: (input: string) => string }).atob;
-  if (!atobFn) throw new Error("base64 decoder unavailable");
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized.padEnd(
-    normalized.length + ((4 - (normalized.length % 4)) % 4),
-    "=",
-  );
-  return atobFn(padded);
-}
-
-export function isAccessTokenFresh(
-  token: string,
-  now = Date.now,
-  skewSeconds = ACCESS_TOKEN_REFRESH_SKEW_SECONDS,
-): boolean {
-  try {
-    const [, payload] = token.split(".");
-    if (!payload) return false;
-    const claims = JSON.parse(decodeBase64Url(payload)) as { exp?: unknown };
-    if (typeof claims.exp !== "number") return false;
-    return now() / 1000 < claims.exp - skewSeconds;
-  } catch {
-    return false;
-  }
 }
 
 export async function resolveWsAuthDecision(

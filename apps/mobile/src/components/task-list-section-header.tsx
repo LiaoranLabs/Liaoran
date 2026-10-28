@@ -2,22 +2,27 @@ import { AlertTriangle } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { cn } from "../lib/utils";
+import { useI18n } from "../lib/i18n";
 import { Icon as UiIcon } from "./ui/icon";
 
 export function TaskListSectionHeader({
   title,
   overdue = false,
+  today = false,
   trailing,
 }: {
   title: string;
   overdue?: boolean;
+  today?: boolean;
   trailing?: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <View
       className={cn(
         "min-h-11 flex-row items-center justify-between gap-2 px-4 pt-3.5 pb-2",
-        overdue ? "bg-due-overdue" : "bg-card",
+        overdue ? "bg-due-overdue" : today ? "bg-primary/10" : "bg-card",
+        today && "border-l-2 border-primary",
       )}
     >
       <View className="min-w-0 flex-1 flex-row items-center gap-2">
@@ -30,13 +35,24 @@ export function TaskListSectionHeader({
         )}
         <Text
           className={cn(
-            "text-base font-semibold",
-            overdue ? "text-due-overdue-foreground" : "text-foreground",
+            "min-w-0 shrink text-base font-semibold",
+            overdue
+              ? "text-due-overdue-foreground"
+              : today
+                ? "text-primary"
+                : "text-foreground",
           )}
           numberOfLines={1}
         >
           {title}
         </Text>
+        {today && (
+          <View className="shrink-0 rounded-full bg-primary px-2 py-0.5">
+            <Text className="text-xs font-semibold text-primary-foreground">
+              {t("common.today")}
+            </Text>
+          </View>
+        )}
       </View>
       {trailing}
     </View>

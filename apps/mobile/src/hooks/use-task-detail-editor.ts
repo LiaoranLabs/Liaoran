@@ -10,13 +10,14 @@ import {
   useState,
   type Ref,
 } from "react";
-import { Keyboard, type TextInput } from "react-native";
+import { Keyboard, type TextInputInstance } from "react-native";
 import type { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import type { ReplyRequest } from "../components/comments-list";
 import { buildStatusPatch } from "../components/status-picker-sheet.helpers";
 import { useAgents, useRunAgent } from "../lib/use-agents";
 import { useComments, useCreateComment } from "../lib/use-comments";
 import { localFirstClient } from "../lib/local-first";
+import { createCommentDraft } from "../lib/comment-draft";
 
 export const DESCRIPTION_INPUT_MIN_HEIGHT = 72;
 const CHECKBOX_FLUSH_DELAY_MS = 2000;
@@ -42,7 +43,7 @@ export function useTaskDetailEditor(
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [replyTo, setReplyTo] = useState<ReplyRequest | null>(null);
-  const [commentDraft, setCommentDraft] = useState("");
+  const [commentDraft] = useState(createCommentDraft);
   const createComment = useCreateComment();
   const runCommentAgent = useRunAgent();
   const handleReplyApplied = useCallback((request: ReplyRequest) => {
@@ -54,7 +55,7 @@ export function useTaskDetailEditor(
 
   const [activityToggled, setActivityToggled] = useState<boolean | null>(null);
   const { data: taskComments } = useComments(taskId);
-  const descriptionRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
   const scrollRef =
     useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
@@ -222,7 +223,6 @@ export function useTaskDetailEditor(
     replyTo,
     setReplyTo,
     commentDraft,
-    setCommentDraft,
     createComment,
     runCommentAgent,
     handleReplyApplied,

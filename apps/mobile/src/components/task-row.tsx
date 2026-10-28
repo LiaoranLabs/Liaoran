@@ -36,6 +36,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -51,6 +52,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ViewInstance,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
@@ -452,7 +454,18 @@ function renderSwipeActionReveal(
   );
 }
 
-export function TaskRow({
+export function TaskRow(props: TaskRowProps) {
+  const { openTask, taskId } = useTaskWorkspace();
+  return (
+    <TaskRowContent
+      {...props}
+      openTask={openTask}
+      selected={taskId === props.task.id}
+    />
+  );
+}
+
+const TaskRowContent = memo(function TaskRowContent({
   task,
   onPress,
   onComplete,
@@ -464,8 +477,9 @@ export function TaskRow({
   animateArchiveExit,
   animateDeleteExit,
   onLongPress,
-}: TaskRowProps) {
-  const { openTask, taskId: selectedTaskId } = useTaskWorkspace();
+  openTask,
+  selected,
+}: TaskRowProps & { openTask: (taskId: string) => void; selected: boolean }) {
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
 
   const armPulseScale = useRef(new Animated.Value(1)).current;
@@ -482,7 +496,7 @@ export function TaskRow({
   const swipeRevealSideRef = useRef<SwipeActionSide | null>(null);
   const swipeRevealWidthRef = useRef(0);
 
-  const rowFrameRef = useRef<View>(null);
+  const rowFrameRef = useRef<ViewInstance>(null);
   const [swipeVisualStatus, setSwipeVisualStatus] = useState<TaskStatus | null>(
     null,
   );
@@ -1200,7 +1214,7 @@ export function TaskRow({
                 className={cn(
                   "px-4 py-4",
 
-                  pressed || swipeArmed || selectedTaskId === task.id
+                  pressed || swipeArmed || selected
                     ? "bg-muted"
                     : awaitingReview
                       ? "bg-review"
@@ -1215,4 +1229,4 @@ export function TaskRow({
       </Animated.View>
     </Animated.View>
   );
-}
+});

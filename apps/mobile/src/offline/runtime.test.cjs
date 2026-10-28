@@ -49,7 +49,7 @@ function fakeWebLocks(initiallyHeld) {
   };
 }
 
-function loadRuntime(startAttempts, extraGlobals = {}) {
+function loadRuntime(startAttempts, extraGlobals = {}, fileWrite = async () => {}) {
   const source = readFileSync(
     resolve(mobileRoot, "src/offline/runtime.ts"),
     "utf8",
@@ -99,10 +99,22 @@ function loadRuntime(startAttempts, extraGlobals = {}) {
           };
         }
         if (request === "expo-file-system") {
-          return { File: class {}, Paths: { cache: "cache" } };
+          return {
+            File: class {
+              constructor(directory, filename) {
+                this.uri = `${directory}/${filename}`;
+              }
+              create() {}
+              write(bytes) {
+                return fileWrite(bytes);
+              }
+            },
+            Paths: { cache: "cache" },
+          };
         }
         if (request === "react-native") {
           return {
+            Platform: { OS: "ios" },
             AppState: {
               addEventListener: () => ({ remove: () => undefined }),
             },
@@ -111,7 +123,9 @@ function loadRuntime(startAttempts, extraGlobals = {}) {
         if (request === "../api/client") return { api: {} };
         if (request === "./sqlite-adapter") {
           return {
-            createExpoSqliteAdapter: () => ({}),
+            createExpoSqliteAdapter: () => ({
+              exportDatabase: async () => Uint8Array.of(1, 2, 3),
+            }),
             retainOnlyReplicaDatabase: async () => undefined,
           };
         }
@@ -126,6 +140,25 @@ function loadRuntime(startAttempts, extraGlobals = {}) {
 async function flush() {
   for (let index = 0; index < 16; index += 1) await Promise.resolve();
 }
+
+test("a native SQLite export waits until the file is written", async () => {
+  const start = deferred();
+  const write = deferred();
+  const runtime = loadRuntime([start], {}, () => write.promise);
+  start.resolve();
+  await runtime.bindOfflineUser("user-A");
+
+  let completed = false;
+  const exported = runtime.exportOfflineSqlite().then((result) => {
+    completed = true;
+    return result;
+  });
+  await flush();
+  assert.equal(completed, false);
+
+  write.resolve();
+  assert.ok((await exported).uri.startsWith("cache/"));
+});
 
 test("a stale boot completion cannot stop the remounted runtime", async () => {
   const first = deferred();

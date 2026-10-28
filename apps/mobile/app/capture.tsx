@@ -44,6 +44,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -240,7 +241,7 @@ export default function CaptureRoute() {
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const lastParsedProjectKeyRef = useRef<string | null>(null);
   const importGenerationRef = useRef(0);
   const importingRef = useRef(false);

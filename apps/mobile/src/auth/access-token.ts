@@ -1,4 +1,5 @@
 import { deviceTimezone, TIMEZONE_HEADER } from "@liaoran/shared/util/timezone";
+import { throwIfAborted } from "@liaoran/shared/util/abort";
 import { CLOUD_URL } from "../lib/env";
 import { getStoredLocalePreference } from "../lib/locale-preference";
 import { pauseApiRequests } from "../api/request-gate";
@@ -31,6 +32,14 @@ function authTransitionHeaders(): Record<string, string> {
 let refreshAccessTokenPromise: Promise<boolean> | null = null;
 let authWriteGeneration = 0;
 let refreshBlockedBySignOut = false;
+const sessionInvalidationListeners = new Set<() => void>();
+
+export function subscribeSessionInvalidation(listener: () => void): () => void {
+  sessionInvalidationListeners.add(listener);
+  return () => {
+    sessionInvalidationListeners.delete(listener);
+  };
+}
 
 export function invalidateAccessTokenRefresh(): void {
   authWriteGeneration += 1;
@@ -42,17 +51,19 @@ export function prepareAccessTokenInstallation(): void {
   invalidateAccessTokenRefresh();
 }
 
-async function clearStoredAuthTokens(): Promise<void> {
-  authWriteGeneration += 1;
+async function clearStoredAuthTokens(): Promise<boolean> {
+  const generation = ++authWriteGeneration;
   refreshAccessTokenPromise = null;
   await tokens.clear();
+  return generation === authWriteGeneration;
 }
 
 async function requestAccessToken(
   sessionToken?: string | null,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  if (typeof fetch !== "function") return null;
+  throwIfAborted(signal);
+  if (typeof fetch !== "function") throw new Error("Token refresh is unavailable");
   const locale = await getStoredLocalePreference();
   const response = await fetch(`${CLOUD_URL}/api/auth/access-token`, {
     method: "POST",
@@ -64,8 +75,15 @@ async function requestAccessToken(
     },
     signal,
   });
-  if (!response.ok) return null;
-  return readAccessToken(await response.json().catch(() => null));
+  throwIfAborted(signal);
+  if (response.status === 401) return null;
+  if (!response.ok) {
+    throw new Error(`Access token request failed: ${response.status}`);
+  }
+  const accessToken = readAccessToken(await response.json().catch(() => null));
+  throwIfAborted(signal);
+  if (!accessToken) throw new Error("Invalid access token response");
+  return accessToken;
 }
 
 export async function requestAccessTokenForSession(
@@ -86,11 +104,13 @@ async function runRefreshAccessToken(signal?: AbortSignal): Promise<boolean> {
     return false;
   }
   if (!accessToken) {
-    await clearStoredAuthTokens();
+    if (await clearStoredAuthTokens()) {
+      for (const listener of sessionInvalidationListeners) listener();
+    }
     return false;
   }
   await tokens.setAccessToken(accessToken);
-  return true;
+  return generation === authWriteGeneration;
 }
 
 export function refreshAccessToken(signal?: AbortSignal): Promise<boolean> {

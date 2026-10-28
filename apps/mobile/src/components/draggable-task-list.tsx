@@ -7,11 +7,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import ReorderableList, {
-  type ReorderableListRenderItemInfo,
-} from "react-native-reorderable-list";
+import type { ReorderableListRenderItemInfo } from "react-native-reorderable-list";
 import {
   RowSeparator,
+  ReorderableList,
   ReorderableRow,
   REORDER_CELL_ANIMATIONS,
   REORDER_PAN_ACTIVATE_AFTER_MS,

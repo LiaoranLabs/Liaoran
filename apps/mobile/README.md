@@ -1,26 +1,27 @@
 # Mobile development
 
-The app uses Expo SDK 57, React Native 0.86.3, and React 19.2.3.
-Install dependencies from the repository root with `pnpm install`.
+The app uses Expo SDK 58, React Native 0.88.0, and React 19.3.0.
+Use Node.js 22.13+, 24.3+, or 26+. Follow the repository working rules when
+refreshing local dependencies; do not run `pnpm install` in this workspace.
 
 ## Rebuild after upgrading the SDK
 
-An SDK 54 development client cannot run this version. Install a new native build;
+An SDK 57 development client cannot run this version. Install a new native build;
 restarting Metro or publishing an OTA update is not enough.
 
 The `ios/` and `android/` folders are generated and ignored by Git. **Back up any
-local native changes before prebuilding:** SDK 57 clears and regenerates these
+local native changes before prebuilding:** Expo clears and regenerates these
 folders by default. After backing up, run from the repository root:
 
 ```sh
-pnpm --filter @liaoran/mobile exec expo prebuild --platform ios
+pnpm --filter @liaoran/mobile exec expo prebuild --platform ios --no-install
 pnpm --filter @liaoran/mobile ios
 ```
 
 For Android, use `--platform android` and the `android` script instead.
 Local iOS builds require Xcode 26.4 or newer, and the minimum supported iOS version
-is 16.4. See the [SDK 56 requirements](https://expo.dev/changelog/sdk-56) and
-[SDK 57 upgrade notes](https://expo.dev/changelog/sdk-57).
+is 16.4. Use Xcode 27 to build for iOS 27 and iPhone Duo. See the
+[SDK 58 upgrade notes](https://expo.dev/changelog/sdk-58).
 
 Once the new development client is installed, start Metro with a fresh cache:
 
@@ -48,16 +49,13 @@ device through TestFlight. An OTA update cannot repair missing native libraries.
 ## iOS 27 scene lifecycle
 
 Apps built with Xcode 27 must adopt the UIKit scene lifecycle to launch on iOS 27.
-The `expo-build-properties` plugin enables `ios.enableSceneSupport` in
-`app.config.js`. This requires Expo 57.0.23 or newer and generates both the
-`UIApplicationSceneManifest` and the AppDelegate changes needed to start React
-Native through Expo's scene delegate. See the
-[Expo SDK 57 migration guide](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md#staying-on-sdk-57-with-xcode-27).
+SDK 58 generates the scene lifecycle automatically, including SceneDelegate.swift
+and `UIApplicationSceneManifest`. The SDK 57 `ios.enableSceneSupport` workaround
+is no longer needed. See the
+[Expo scene lifecycle migration guide](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md).
 
-Rebuild the native app after changing this setting. In the generated
-`ios/Liaoran/Info.plist`, `UISceneDelegateClassName` should be
-`EXExpoAppSceneDelegate`; `AppDelegate.swift` should conform to
-`ExpoReactNativeFactoryProvider` and leave window creation to the scene delegate.
+Rebuild the native app after upgrading. The generated Info.plist must declare
+the scene delegate, which creates the window and starts React Native.
 Verify cold launch, background/foreground transitions, and deep links on a
 physical device running iOS 27.
 
@@ -65,11 +63,14 @@ physical device running iOS 27.
 
 The workspace enforces a three-day minimum release age. Online `expo install
 --check` and `expo-doctor` may recommend newer patches before pnpm permits their
-installation. Keep Expo packages aligned with the installed SDK 57 patch using
+installation. Keep Expo packages aligned with the installed SDK 58 patch using
 `expo install --check`.
 
 Expo Doctor also reports physical duplicate Expo/React packages in this pnpm
-monorepo. SDK 57 enables autolinking module resolution for monorepos by default;
+monorepo. Expo enables autolinking module resolution for monorepos by default;
 keep Expo's automatic Metro configuration. These warnings still warrant checking
 when dependencies change; successful JavaScript exports do not verify a native
 build or device runtime.
+
+The shared reorder-list export uses the library's legacy gesture builder type
+for compatibility with Gesture Handler 3.

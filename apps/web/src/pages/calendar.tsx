@@ -474,6 +474,7 @@ function DayDropZone({
       ref={captureRefs}
       className={cn(
         "rounded-md transition-colors",
+        isToday && "border-l-2 border-primary bg-primary/5",
         highlighted && DROP_TARGET_HIGHLIGHT,
       )}
     >
@@ -483,7 +484,7 @@ function DayDropZone({
             className={cn(
               "text-xs font-medium uppercase tracking-wide",
               isToday
-                ? "text-foreground"
+                ? "text-primary"
                 : dropDisabled
                   ? "text-warning-foreground"
                   : "text-muted-foreground",
@@ -491,6 +492,11 @@ function DayDropZone({
           >
             {heading}
           </h2>
+          {isToday && (
+            <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground">
+              {t("common.today")}
+            </span>
+          )}
           {hasTasks && (
             <span className="text-xs text-muted-foreground/70">
               {countLabel}
@@ -555,20 +561,28 @@ function WeekStrip({
             role="gridcell"
             aria-label={iso}
             aria-selected={isSelected}
+            aria-current={isToday ? "date" : undefined}
             onClick={() => onSelect(iso)}
             className={cn(
               "flex flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs transition-colors",
               isSelected
                 ? "bg-accent/60 text-foreground"
                 : isToday
-                  ? "text-foreground hover:bg-accent/40"
+                  ? "text-primary hover:bg-accent/40"
                   : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
             )}
           >
             <span className="text-[10px] uppercase tracking-wide">
               {weekdayFmt.format(date)}
             </span>
-            <span className="text-sm font-medium">{date.getDate()}</span>
+            <span
+              className={cn(
+                "flex size-7 items-center justify-center rounded-full text-sm font-medium",
+                isToday && "bg-primary font-semibold text-primary-foreground",
+              )}
+            >
+              {date.getDate()}
+            </span>
           </button>
         );
       })}

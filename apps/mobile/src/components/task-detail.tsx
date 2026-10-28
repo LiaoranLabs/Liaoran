@@ -257,7 +257,6 @@ function TaskDetailContent({
     scrollRef,
     setActivityToggled,
     setAgentActionOpen,
-    setCommentDraft,
     setDueSheetOpen,
     setReplyTo,
     setStatusSheetOpen,
@@ -269,10 +268,10 @@ function TaskDetailContent({
   } = editor;
   const handleReply = useCallback(
     (agentName: string) => {
-      setCommentDraft((draft) => withReplyMention(draft, agentName));
+      commentDraft.set(withReplyMention(commentDraft.getSnapshot(), agentName));
       setReplyTo({ agentName });
     },
-    [setCommentDraft, setReplyTo],
+    [commentDraft, setReplyTo],
   );
   const jumpToLatest = useCallback(
     () => scrollRef.current?.scrollToEnd({ animated: true }),
@@ -447,8 +446,7 @@ function TaskDetailContent({
         <KeyboardStickyView>
           <CommentComposerBar
             task={task}
-            draft={commentDraft}
-            onDraftChange={setCommentDraft}
+            draftStore={commentDraft}
             create={createComment}
             runAgent={runCommentAgent}
             replyTo={replyTo}

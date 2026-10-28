@@ -102,6 +102,73 @@ test("refreshAccessToken stores the refreshed access JWT", async () => {
   assert.deepEqual(calls, [["access.set", "fresh-access-jwt"]]);
 });
 
+test("confirmed session expiry clears credentials and notifies the auth gate", async () => {
+  const events = [];
+  const auth = loadAccessToken({
+    fetch: async () => ({ ok: false, status: 401 }),
+    tokens: {
+      getSessionToken: async () => "expired-session",
+      clear: async () => events.push("clear"),
+    },
+  });
+  const unsubscribe = auth.subscribeSessionInvalidation(() => events.push("expired"));
+
+  assert.equal(await auth.refreshAccessToken(), false);
+  assert.deepEqual(events, ["clear", "expired"]);
+  unsubscribe();
+  assert.equal(await auth.refreshAccessToken(), false);
+  assert.deepEqual(events, ["clear", "expired", "clear"]);
+});
+
+for (const status of [429, 500, 503]) {
+  test(`refresh failure ${status} preserves login credentials`, async () => {
+    const events = [];
+    const auth = loadAccessToken({
+      fetch: async () => ({ ok: false, status }),
+      tokens: {
+        getSessionToken: async () => "valid-session",
+        clear: async () => events.push("clear"),
+      },
+    });
+    auth.subscribeSessionInvalidation(() => events.push("expired"));
+
+    await assert.rejects(auth.refreshAccessToken(), new RegExp(String(status)));
+    assert.deepEqual(events, []);
+  });
+}
+
+test("an invalid refresh response preserves credentials for a later retry", async () => {
+  const events = [];
+  const auth = loadAccessToken({
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    tokens: {
+      getSessionToken: async () => "valid-session",
+      clear: async () => events.push("clear"),
+    },
+  });
+
+  await assert.rejects(auth.refreshAccessToken(), /Invalid access token response/);
+  assert.deepEqual(events, []);
+});
+
+test("a cancelled refresh cannot clear credentials even if fetch returns 401", async () => {
+  const controller = new AbortController();
+  const events = [];
+  const auth = loadAccessToken({
+    fetch: async () => {
+      controller.abort(new Error("app authentication changed"));
+      return { ok: false, status: 401 };
+    },
+    tokens: {
+      getSessionToken: async () => "valid-session",
+      clear: async () => events.push("clear"),
+    },
+  });
+
+  await assert.rejects(auth.refreshAccessToken(controller.signal), /app authentication changed/);
+  assert.deepEqual(events, []);
+});
+
 test("refreshAccessToken shares one in-flight exchange across concurrent callers", async () => {
   const calls = [];
   let releaseFetch;

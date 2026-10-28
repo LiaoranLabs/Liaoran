@@ -20,7 +20,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import ReorderableList, {
+import {
   reorderItems,
   type ReorderableListReorderEvent,
   type ReorderableListRenderItemInfo,
@@ -33,6 +33,7 @@ import {
   REORDER_CELL_ANIMATIONS,
   REORDER_PAN_ACTIVATE_AFTER_MS,
   ReorderableRow,
+  ReorderableList,
   RowSeparator,
   useReorderPanGesture,
 } from "./reorderable-task-common";

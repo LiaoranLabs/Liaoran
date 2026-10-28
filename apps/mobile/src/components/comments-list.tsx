@@ -30,7 +30,14 @@ import {
   Terminal as TerminalIcon,
   XCircle,
 } from "lucide-react-native";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -39,12 +46,14 @@ import {
   Pressable,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import { useAgentTasks, useAgents, type useRunAgent } from "../lib/use-agents";
 import { useComments, type useCreateComment } from "../lib/use-comments";
 import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
+import type { CommentDraft } from "../lib/comment-draft";
 import { singleLineInputStyle } from "../styles/text-metrics";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
@@ -279,27 +288,31 @@ export const CommentsList = memo(function CommentsList({
 
 export function CommentComposerBar({
   task,
-  draft,
-  onDraftChange: setDraft,
+  draftStore,
   create,
   runAgent,
   replyTo,
   onReplyApplied,
 }: {
   task: Task;
-  draft: string;
-  onDraftChange: (draft: string) => void;
+  draftStore: CommentDraft;
   create: ReturnType<typeof useCreateComment>;
   runAgent: ReturnType<typeof useRunAgent>;
   replyTo?: ReplyRequest | null;
   onReplyApplied: (request: ReplyRequest) => void;
 }) {
+  const draft = useSyncExternalStore(
+    draftStore.subscribe,
+    draftStore.getSnapshot,
+    draftStore.getSnapshot,
+  );
+  const setDraft = draftStore.set;
   const taskId = task.id;
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(taskId);
   const cursorRef = useRef(0);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
   const { data: skills = [] } = useWorkspaceSkills();
   const runnableAgents = useMemo(

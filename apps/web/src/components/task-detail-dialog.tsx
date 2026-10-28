@@ -507,7 +507,9 @@ function TaskDescriptionField({
         <Textarea
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          onBlur={save}
+          onBlur={(e) => {
+            if (e.currentTarget.ownerDocument.hasFocus()) save();
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();

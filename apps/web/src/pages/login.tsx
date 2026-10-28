@@ -7,6 +7,7 @@ import {
   XBrandIcon,
 } from "@/components/community-brand-icons";
 import { emailOtp, signIn } from "@/lib/auth";
+import { clearAccessSession } from "@/lib/access-session";
 import {
   getPostAuthDestination,
   getSocialAuthCallbackURL,
@@ -221,6 +222,7 @@ export default function LoginPage() {
   const loading = busy || socialPending;
 
   function finish() {
+    clearAccessSession();
     navigate(getPostAuthDestination(location.state), { replace: true });
   }
 

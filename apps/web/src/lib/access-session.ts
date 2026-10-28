@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import {
+  ACCESS_TOKEN_REFRESH_MARGIN_MS,
+  accessTokenRefreshDelay,
+} from "@liaoran/shared/util/access-token-refresh";
+import { queryClient } from "@/query-client";
 import { requestAccessToken } from "./access-token-request";
 import type { ProtectedSession } from "./session-context";
 
@@ -24,9 +29,6 @@ type AccessSessionState = AccessSessionResult & {
   isPending: boolean;
   error: unknown;
 };
-
-let cachedAccessSession: AccessSessionResult | null = null;
-let accessSessionPromise: Promise<AccessSessionResult> | null = null;
 
 function decodeBase64Url(value: string): string {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -56,15 +58,10 @@ function readAccessTokenSession(token: string): ProtectedSession | null {
   };
 }
 
-function canReuseCachedAccessSession(): boolean {
-  if (!cachedAccessSession?.session || !cachedAccessSession.expiresAt) {
-    return false;
-  }
-  return Date.now() / 1000 < cachedAccessSession.expiresAt - 30;
-}
-
-async function requestAccessSession(): Promise<AccessSessionResult> {
-  const response = await requestAccessToken();
+async function requestAccessSession(
+  signal: AbortSignal,
+): Promise<AccessSessionResult> {
+  const response = await requestAccessToken(signal);
   if (response.status === 401) {
     return { session: null, expiresAt: null };
   }
@@ -81,60 +78,61 @@ async function requestAccessSession(): Promise<AccessSessionResult> {
     typeof body?.expiresAt === "number" && Number.isFinite(body.expiresAt)
       ? body.expiresAt
       : null;
+  if (!session || !expiresAt) {
+    throw new Error("Invalid access token response");
+  }
   return { session, expiresAt };
 }
 
-export function getAccessSession(): Promise<AccessSessionResult> {
-  if (canReuseCachedAccessSession()) {
-    return Promise.resolve(cachedAccessSession!);
-  }
-  accessSessionPromise ??= requestAccessSession()
-    .then((result) => {
-      cachedAccessSession = result;
-      return result;
-    })
-    .finally(() => {
-      accessSessionPromise = null;
-    });
-  return accessSessionPromise;
+export const accessSessionQuery = queryOptions({
+  queryKey: ["access-session"],
+  queryFn: ({ signal }) => requestAccessSession(signal),
+  staleTime: (query) =>
+    accessTokenRefreshDelay(
+      (query.state.data?.expiresAt ?? 0) * 1000,
+      query.state.dataUpdatedAt,
+    ),
+  retry: false,
+  networkMode: "always",
+  refetchOnReconnect: true,
+  refetchInterval: (query) => {
+    if (query.state.status === "error") return ACCESS_TOKEN_REFRESH_MARGIN_MS;
+    const expiresAt = query.state.data?.expiresAt;
+    return expiresAt
+      ? Math.max(1000, accessTokenRefreshDelay(expiresAt * 1000))
+      : false;
+  },
+});
+
+export function getAccessSession(
+  forceRefresh = false,
+): Promise<AccessSessionResult> {
+  return queryClient.fetchQuery({
+    ...accessSessionQuery,
+    ...(forceRefresh ? { staleTime: 0 } : {}),
+  });
+}
+
+export function invalidateAccessSession(): void {
+  void queryClient.invalidateQueries({
+    queryKey: accessSessionQuery.queryKey,
+    exact: true,
+    refetchType: "none",
+  });
 }
 
 export function clearAccessSession(): void {
-  cachedAccessSession = null;
-  accessSessionPromise = null;
+  queryClient.removeQueries({
+    queryKey: accessSessionQuery.queryKey,
+    exact: true,
+  });
 }
 
 export function useAccessSession(): AccessSessionState {
-  const [state, setState] = useState<AccessSessionState>(() => ({
-    ...(cachedAccessSession ?? { session: null, expiresAt: null }),
-    isPending: !canReuseCachedAccessSession(),
-    error: null,
-  }));
-
-  useEffect(() => {
-    let cancelled = false;
-    if (canReuseCachedAccessSession()) {
-      setState({
-        ...cachedAccessSession!,
-        isPending: false,
-        error: null,
-      });
-      return;
-    }
-    setState((current) => ({ ...current, isPending: true, error: null }));
-    void getAccessSession()
-      .then((result) => {
-        if (cancelled) return;
-        setState({ ...result, isPending: false, error: null });
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setState({ session: null, expiresAt: null, isPending: false, error });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return state;
+  const query = useQuery(accessSessionQuery);
+  return {
+    ...(query.data ?? { session: null, expiresAt: null }),
+    isPending: query.isPending,
+    error: query.error,
+  };
 }

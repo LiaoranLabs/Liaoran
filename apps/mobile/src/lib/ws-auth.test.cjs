@@ -48,6 +48,7 @@ function loadWsAuth({ gate, refreshAccessToken }) {
       module: mod,
       exports: mod.exports,
       require: (request) => {
+        if (request === "../auth/jwt") return require("../auth/jwt.ts");
         if (request === "../auth/access-token") return { refreshAccessToken };
         if (request === "../api/request-gate") return gate;
         if (request === "../auth/tokens") {

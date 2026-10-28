@@ -4,8 +4,8 @@ import {
   TIMEZONE_HEADER,
 } from "@liaoran/shared";
 import { LOCALE_HEADER } from "@liaoran/shared/locales";
-import { requestAccessToken } from "@/lib/access-token-request";
-import { readCachedSession } from "@/lib/session-cache";
+import { throwIfAborted } from "@liaoran/shared/util/abort";
+import { getAccessSession } from "@/lib/access-session";
 import { useUiStore } from "@/stores/ui";
 
 export const api = createHttpClient({
@@ -20,8 +20,9 @@ export const api = createHttpClient({
     credentials: "include",
   }),
   on401: async (signal) => {
-    if (!readCachedSession()) return false;
-    const response = await requestAccessToken(signal);
-    return response.ok;
+    throwIfAborted(signal);
+    const { session } = await getAccessSession(true);
+    throwIfAborted(signal);
+    return session !== null;
   },
 });

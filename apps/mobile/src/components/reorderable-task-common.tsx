@@ -10,8 +10,9 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type RefAttributes,
 } from "react";
-import { View } from "react-native";
+import { View, type FlatList } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -21,16 +22,24 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import {
+import NativeReorderableList, {
   reorderItems,
   useReorderableDrag,
   useReorderableDragEnd,
   useReorderableDragStart,
   type ReorderableListReorderEvent,
+  type ReorderableListProps,
 } from "react-native-reorderable-list";
 import { playImpact } from "../lib/haptics";
 import { localFirstClient } from "../lib/local-first";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
+
+export const ReorderableList = NativeReorderableList as <T>(
+  props: Omit<ReorderableListProps<T>, "panGesture"> &
+    RefAttributes<FlatList<T>> & {
+      panGesture?: ReturnType<typeof Gesture.Pan>;
+    },
+) => ReactElement;
 
 export const REORDERABLE_LIST_CONTENT_STYLE = {
   paddingBottom: 32,

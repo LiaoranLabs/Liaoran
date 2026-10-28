@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
-vi.mock("@/lib/access-session", () => ({ clearAccessSession: vi.fn() }));
+vi.mock("@/lib/access-session", () => ({ invalidateAccessSession: vi.fn() }));
 vi.mock("@/lib/ws-auth", () => ({ resolveWsAuthDecision: vi.fn() }));
 vi.mock("@/offline/runtime", () => ({
   offlineRuntime: {

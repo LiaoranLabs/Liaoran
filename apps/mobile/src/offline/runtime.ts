@@ -239,7 +239,7 @@ export async function exportOfflineSqlite(): Promise<{
   }
   const file = new File(Paths.cache, filename);
   file.create({ intermediates: true, overwrite: true });
-  file.write(bytes);
+  await file.write(bytes);
   return {
     filename,
     mimeType: SQLITE_MIME_TYPE,

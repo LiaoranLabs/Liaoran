@@ -218,7 +218,7 @@ export function SectionPickerSheet({
                 </Text>
               )}
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           <View className="px-4 py-6">

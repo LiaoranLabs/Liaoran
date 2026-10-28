@@ -38,6 +38,7 @@ export function TaskWorkspace({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const segments: readonly string[] = useSegments();
   const [taskId, setTaskId] = useState<string | null>(null);
+  const selectedTaskIdRef = useRef<string | null>(null);
   const wide =
     width - insets.left - insets.right >=
     SPLIT_MIN_WIDTH * Math.max(1, fontScale);
@@ -51,15 +52,19 @@ export function TaskWorkspace({ children }: { children: ReactNode }) {
   const split = tabsVisible && wide;
   const settingsOverlay = settingsVisible && !split && settingsPath !== null;
 
-  const closeTask = useCallback(() => setTaskId(null), []);
+  const closeTask = useCallback(() => {
+    selectedTaskIdRef.current = null;
+    setTaskId(null);
+  }, []);
   const openTask = useCallback(
     (nextId: string) => {
-      if (nextId === taskId) return;
+      if (nextId === selectedTaskIdRef.current) return;
       detailRef.current?.save();
       Keyboard.dismiss();
+      selectedTaskIdRef.current = nextId;
       setTaskId(nextId);
     },
-    [taskId],
+    [],
   );
   const openSettings = settings.open;
   const clearSettings = settings.clear;

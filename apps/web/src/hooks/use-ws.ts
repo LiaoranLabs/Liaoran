@@ -2,7 +2,7 @@ import type { WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { clearAccessSession } from "@/lib/access-session";
+import { invalidateAccessSession } from "@/lib/access-session";
 import { resolveWsAuthDecision } from "@/lib/ws-auth";
 import { offlineRuntime } from "@/offline/runtime";
 import {
@@ -159,7 +159,7 @@ export function useWsConnection() {
           if (ws === socket) {
             ws = null;
           }
-          clearAccessSession();
+          invalidateAccessSession();
           if (active.current) {
             reconnectTimer.current = setTimeout(connect, 2000);
           }

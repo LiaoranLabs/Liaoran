@@ -39,6 +39,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -647,7 +648,7 @@ function ThemedDateSheet({
     setOpenSection(null);
   }, [setOpenSection]);
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const timeSectionY = useRef(0);
   const timeKeyboardVisible = useRef(false);
   const revealTime = useCallback(() => {

@@ -69,7 +69,7 @@ function ProtectedRoute() {
         cancelled = true;
       };
     }
-    if (hasSessionError || !navigator.onLine) {
+    if (hasSessionError) {
       return;
     }
     void clearOfflineState().catch(() => undefined);
@@ -86,8 +86,7 @@ function ProtectedRoute() {
   if (isPending) return <LoadingScreen />;
   if (!session) {
     const cachedSession = readCachedSession();
-    const offlineFallback =
-      (hasSessionError || !navigator.onLine) && cachedSession !== null;
+    const offlineFallback = hasSessionError && cachedSession !== null;
     if (offlineFallback) {
       return (
         <ProtectedSessionProvider session={sessionFromCache(cachedSession)}>

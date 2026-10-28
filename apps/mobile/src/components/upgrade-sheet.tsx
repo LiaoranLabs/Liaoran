@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import { useI18n } from "../lib/i18n";
 import { useSettingsNavigation } from "../lib/settings-navigation";
-import { goToUpgrade } from "../lib/use-billing";
+import { requestBillingPlans } from "../stores/billing-ui";
 import { BottomSheet } from "./bottom-sheet";
 
 export function UpgradeSheet({
@@ -37,7 +37,8 @@ export function UpgradeSheet({
         <Pressable
           onPress={() => {
             onClose();
-            goToUpgrade({ push });
+            requestBillingPlans();
+            push("/settings/billing");
           }}
           className="h-10 items-center justify-center rounded-md bg-primary px-4 active:opacity-80"
         >

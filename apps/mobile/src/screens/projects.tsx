@@ -22,9 +22,10 @@ import {
   Pressable,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
-import ReorderableList, {
+import {
   reorderItems,
   type ReorderableListReorderEvent,
   type ReorderableListRenderItemInfo,
@@ -32,6 +33,7 @@ import ReorderableList, {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ReorderableRow,
+  ReorderableList,
   REORDER_CELL_ANIMATIONS,
   REORDERABLE_LIST_CONTENT_STYLE,
   useReorderPanGesture,
@@ -112,7 +114,7 @@ export default function ManageProjects() {
   const [draftName, setDraftName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const draftRef = useRef<TextInput>(null);
+  const draftRef = useRef<TextInputInstance>(null);
 
   const panGesture = useReorderPanGesture();
 

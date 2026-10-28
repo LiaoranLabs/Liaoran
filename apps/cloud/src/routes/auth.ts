@@ -248,12 +248,18 @@ authRouter.post("/api/auth/access-token", async (c) => {
     c.env,
     c.executionCtx.waitUntil.bind(c.executionCtx),
   );
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const { response: session, headers } = await auth.api.getSession({
+    headers: c.req.raw.headers,
+    returnHeaders: true,
+  });
   const accessSession = readAccessTokenSession(session);
   if (!accessSession) {
     const response = c.json({ error: "Unauthenticated" }, 401);
     response.headers.set("Cache-Control", "no-store");
-    return response;
+    return appendSetCookies(response, [
+      ...getSetCookieHeaders(headers),
+      createClearAccessTokenCookie(c.env),
+    ]);
   }
 
   const { onboardingLocale, selectedLocale } =
@@ -299,7 +305,10 @@ authRouter.post("/api/auth/access-token", async (c) => {
     expiresAt: issuedAt + ACCESS_TOKEN_TTL_SECONDS,
   });
   response.headers.set("Cache-Control", "no-store");
-  return appendSetCookies(response, [createAccessTokenCookie(c.env, token)]);
+  return appendSetCookies(response, [
+    ...getSetCookieHeaders(headers),
+    createAccessTokenCookie(c.env, token),
+  ]);
 });
 
 authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {
@@ -319,12 +328,15 @@ authRouter.get("/oauth/finish", async (c) => {
     c.env,
     c.executionCtx.waitUntil.bind(c.executionCtx),
   );
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const { response: session, headers } = await auth.api.getSession({
+    headers: c.req.raw.headers,
+    returnHeaders: true,
+  });
   const accessSession = readAccessTokenSession(session);
   if (!accessSession?.sessionToken) {
     const response = c.text("authentication required", 401);
     response.headers.set("Cache-Control", "no-store");
-    return response;
+    return appendSetCookies(response, getSetCookieHeaders(headers));
   }
 
   const location = appendSessionToOAuthRedirect(callbackURL, c.env, {
@@ -335,7 +347,7 @@ authRouter.get("/oauth/finish", async (c) => {
 
   const response = c.redirect(location, 302);
   response.headers.set("Cache-Control", "private, no-store");
-  return response;
+  return appendSetCookies(response, getSetCookieHeaders(headers));
 });
 
 authRouter.get("/auth/callback", (c) => {

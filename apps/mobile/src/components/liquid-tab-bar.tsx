@@ -1,6 +1,7 @@
 import { BlurView } from "expo-blur";
 import { ImpactFeedbackStyle, playImpact } from "../lib/haptics";
-import { memo, type ReactNode, useEffect, useState } from "react";
+import type { BottomTabBarProps } from "expo-router/tabs";
+import { memo, useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -38,36 +39,7 @@ const FLOW_SPRING = {
   mass: 0.9,
 } as const;
 
-type TabRoute = { key: string; name: string; params?: object };
-
-type TabDescriptor = {
-  options: {
-    title?: string;
-    tabBarAccessibilityLabel?: string;
-    tabBarIcon?: (props: {
-      focused: boolean;
-      color: string;
-      size: number;
-    }) => ReactNode;
-  };
-};
-
-type TabPressEvent = {
-  type: "tabPress" | "tabLongPress";
-  target: string;
-  canPreventDefault?: boolean;
-};
-
-type LiquidTabBarProps = {
-  state: { index: number; routes: TabRoute[] };
-  descriptors: Record<string, TabDescriptor>;
-  navigation: {
-    emit: (event: TabPressEvent) => {
-      readonly type: TabPressEvent["type"];
-      defaultPrevented?: boolean;
-    };
-    navigate: (name: string, params?: object) => void;
-  };
+type LiquidTabBarProps = BottomTabBarProps & {
   theme: Theme;
 };
 
@@ -92,7 +64,8 @@ const GlassLayer = memo(function GlassLayer({ theme }: { theme: Theme }) {
 export function LiquidTabBar({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
   theme,
 }: LiquidTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -167,18 +140,18 @@ export function LiquidTabBar({
             typeof options.title === "string" ? options.title : route.name;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: "tabPress",
               target: route.key,
               canPreventDefault: true,
             });
             if (focused || event.defaultPrevented) return;
             playImpact(ImpactFeedbackStyle.Light);
-            navigation.navigate(route.name, route.params);
+            navigateToTab(route.key);
           };
 
           const onLongPress = () => {
-            navigation.emit({ type: "tabLongPress", target: route.key });
+            emitter.emit({ type: "tabLongPress", target: route.key });
           };
 
           return (

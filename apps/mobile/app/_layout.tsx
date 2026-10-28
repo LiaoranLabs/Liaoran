@@ -18,6 +18,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { resolveInitialAccessToken } from "../src/auth/bootstrap";
+import { subscribeSessionInvalidation } from "../src/auth/access-token";
+import { useAccessTokenRenewal } from "../src/auth/use-access-token-renewal";
 import {
   decideAuthRoute,
   getAuthRouteKey,
@@ -55,6 +57,15 @@ function AuthRouteGate() {
     status: auth.status,
     checkedRouteKey: auth.routeKey,
   });
+
+  useAccessTokenRenewal(!publicRoute && auth.status === "signed-in");
+
+  useEffect(
+    () => subscribeSessionInvalidation(() => {
+      setAuth({ status: "signed-out", routeKey });
+    }),
+    [routeKey],
+  );
 
   useEffect(() => {
     if (!publicRoute) return;

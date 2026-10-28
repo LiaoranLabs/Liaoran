@@ -15,7 +15,7 @@ type ScrollToOffsetList = {
 };
 
 type ScrollResponderList = {
-  getScrollResponder: () => ScrollResponder | undefined;
+  getScrollResponder: () => ScrollResponder | null | undefined;
 };
 
 export type HiddenSearchRowListRef = ScrollToOffsetList | ScrollResponderList;

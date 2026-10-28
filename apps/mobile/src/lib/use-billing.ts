@@ -5,9 +5,7 @@ import {
   type BillingUsageResponse,
 } from "@liaoran/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
 import { api } from "../api/client";
-import { requestBillingPlans } from "../stores/billing-ui";
 
 export function useBillingUsage() {
   return useQuery({
@@ -27,13 +25,4 @@ export function useStartCreditCheckout() {
         await api.post("/billing/credits/checkout", input),
       ),
   });
-}
-
-export function goToUpgrade(options?: {
-  replace?: boolean;
-  push?: (href: "/settings/billing") => void;
-}): void {
-  requestBillingPlans();
-  if (options?.replace) router.replace("/settings/billing");
-  else (options?.push ?? router.push)("/settings/billing");
 }

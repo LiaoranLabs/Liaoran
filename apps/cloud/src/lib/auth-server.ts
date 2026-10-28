@@ -552,6 +552,10 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: getAuthBaseURL(env),
+    session: {
+      expiresIn: 60 * 60 * 24 * 400,
+      updateAge: 60 * 60 * 24,
+    },
 
     databaseHooks: {
       user: {

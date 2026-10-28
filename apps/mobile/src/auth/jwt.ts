@@ -1,3 +1,5 @@
+import { ACCESS_TOKEN_REFRESH_MARGIN_MS } from "@liaoran/shared/util/access-token-refresh";
+
 export function decodeJwtObject(segment: string): Record<string, unknown> | null {
   if (typeof globalThis.atob !== "function") return null;
   try {
@@ -10,4 +12,19 @@ export function decodeJwtObject(segment: string): Record<string, unknown> | null
   } catch {
     return null;
   }
+}
+
+export function accessTokenExpiresAt(token: string | null): number | null {
+  const payload = token?.split(".")[1];
+  const exp = payload ? decodeJwtObject(payload)?.exp : null;
+  return typeof exp === "number" && Number.isFinite(exp) ? exp * 1000 : null;
+}
+
+export function isAccessTokenFresh(
+  token: string,
+  now = Date.now,
+  skewSeconds = ACCESS_TOKEN_REFRESH_MARGIN_MS / 1000,
+): boolean {
+  const expiresAt = accessTokenExpiresAt(token);
+  return expiresAt !== null && now() < expiresAt - skewSeconds * 1000;
 }

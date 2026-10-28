@@ -3,8 +3,6 @@ import { createContext, useContext } from "react";
 import { safeBack } from "./navigation";
 import type { SettingsPath } from "./settings-pages";
 
-export type { SettingsPath } from "./settings-pages";
-
 export interface SettingsLocation {
   pathname: SettingsPath;
   params?: Record<string, string>;

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@liaoran/shared", () => ({
+  deviceTimezone: () => "Asia/Singapore",
+  TIMEZONE_HEADER: "x-liaoran-timezone",
+}));
+
 import { useUiStore } from "@/stores/ui";
 import { requestAccessToken } from "./access-token-request";
 
@@ -19,7 +24,10 @@ describe("requestAccessToken", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/access-token", {
       method: "POST",
       credentials: "include",
-      headers: { "x-liaoran-locale": "zh-CN" },
+      headers: {
+        "x-liaoran-locale": "zh-CN",
+        "x-liaoran-timezone": "Asia/Singapore",
+      },
     });
   });
 

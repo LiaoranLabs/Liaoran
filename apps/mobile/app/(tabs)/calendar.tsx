@@ -17,9 +17,10 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Platform,
   Pressable,
@@ -85,11 +86,13 @@ function calendarTaskKey(item: Task): string {
 interface CalendarSectionHeaderProps {
   section: Pick<DaySection, "date" | "iso" | "title">;
   projectIds: string[];
+  today: Date;
 }
 
 const CalendarSectionHeader = memo(function CalendarSectionHeader({
   section,
   projectIds,
+  today,
 }: CalendarSectionHeaderProps) {
   const isOverdue = section.iso === OVERDUE_ISO;
   const canAdd = !isOverdue;
@@ -106,6 +109,7 @@ const CalendarSectionHeader = memo(function CalendarSectionHeader({
     <TaskListSectionHeader
       title={section.title}
       overdue={isOverdue}
+      today={!isOverdue && section.date.getTime() === today.getTime()}
       trailing={
         canAdd ? (
           <Pressable
@@ -144,7 +148,22 @@ function calendarReorderWrite(
 
 export default function Calendar() {
   const { t } = useI18n();
-  const today = useMemo(() => startOfDay(new Date()), []);
+  const [today, setToday] = useState(() => startOfDay(new Date()));
+  useEffect(() => {
+    const updateToday = () =>
+      setToday((current) => {
+        const next = startOfDay(new Date());
+        return next.getTime() === current.getTime() ? current : next;
+      });
+    const timer = setInterval(updateToday, 60_000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") updateToday();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [filters, setFilters] = useFilters(FILTER_KEY);
   const listRefresh = useTaskListRefresh();
@@ -299,9 +318,10 @@ export default function Calendar() {
       <CalendarSectionHeader
         section={section}
         projectIds={filters.projectIds}
+        today={today}
       />
     ),
-    [filters.projectIds],
+    [filters.projectIds, today],
   );
   const handleEndReached = useCallback(() => {
     setWindowDays((d) => d + WINDOW_STEP);
@@ -321,6 +341,7 @@ export default function Calendar() {
           <CalendarSectionHeader
             section={section}
             projectIds={filters.projectIds}
+            today={today}
           />
         ),
       });
@@ -334,7 +355,7 @@ export default function Calendar() {
       }
     }
     return items;
-  }, [sections, filters.projectIds]);
+  }, [sections, filters.projectIds, today]);
 
   const onReorderTask = useCallback(
     (context: FlatReorderContext): FlatReorderWrite | null =>

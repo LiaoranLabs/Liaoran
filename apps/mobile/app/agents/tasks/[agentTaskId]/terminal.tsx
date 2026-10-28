@@ -21,6 +21,7 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   Text,
   TextInput,
   View,
@@ -204,7 +205,7 @@ function AgentTerminal({
     ],
   );
 
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   const scrollPositionRef = useRef({ height: 0, top: 0, nearBottom: true });
   const historyAnchorRef = useRef<{
     height: number;
