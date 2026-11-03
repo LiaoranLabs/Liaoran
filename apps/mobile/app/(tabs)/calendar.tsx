@@ -17,10 +17,9 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  AppState,
   FlatList,
   Platform,
   Pressable,
@@ -50,7 +49,6 @@ import { UndoToast } from "../../src/components/undo-toast";
 import {
   addDays,
   groupTasksByDay,
-  startOfDay,
   type DaySection,
 } from "../../src/lib/agenda";
 import {
@@ -70,6 +68,7 @@ import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
 import { useSections } from "../../src/hooks/use-sections";
+import { useToday } from "../../src/hooks/use-today";
 
 const FILTER_KEY = "calendar";
 const INITIAL_WINDOW = 30;
@@ -148,22 +147,7 @@ function calendarReorderWrite(
 
 export default function Calendar() {
   const { t } = useI18n();
-  const [today, setToday] = useState(() => startOfDay(new Date()));
-  useEffect(() => {
-    const updateToday = () =>
-      setToday((current) => {
-        const next = startOfDay(new Date());
-        return next.getTime() === current.getTime() ? current : next;
-      });
-    const timer = setInterval(updateToday, 60_000);
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") updateToday();
-    });
-    return () => {
-      clearInterval(timer);
-      subscription.remove();
-    };
-  }, []);
+  const today = useToday();
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [filters, setFilters] = useFilters(FILTER_KEY);
   const listRefresh = useTaskListRefresh();

@@ -208,13 +208,7 @@ function RunPanel({ agentTaskId }: { agentTaskId: string }) {
           </div>
         }
       >
-        <AgentTaskLogFeed
-          agentTaskId={agentTaskId}
-          defaultToolExpanded={false}
-          showJumpToEnd
-          allowChatAgain
-          className="min-h-0 flex-1"
-        />
+        <AgentTaskLogFeed agentTaskId={agentTaskId} />
       </Suspense>
     </div>
   );

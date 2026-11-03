@@ -168,14 +168,7 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
 
       <div className="flex min-h-0 flex-1 flex-col">
         <Suspense key={agentTaskId} fallback={<TerminalLoading />}>
-          <AgentTaskLogFeed
-            agentTaskId={agentTaskId}
-            showInput
-            allowChatAgain
-            showJumpToEnd
-            defaultToolExpanded={false}
-            className="min-h-0 flex-1"
-          />
+          <AgentTaskLogFeed agentTaskId={agentTaskId} />
         </Suspense>
       </div>
     </>

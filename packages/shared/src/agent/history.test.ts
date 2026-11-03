@@ -41,27 +41,24 @@ test("history pages respect stored byte sizes and keep an oversized message inta
   assert.equal(page.nextCursor, "2");
 });
 
-test("omitted messages still seed the plan and workspace binding", () => {
+test("omitted messages still seed the plan", () => {
   const plan = [{ label: "Research", status: "in_progress" as const }];
-  const binding = { projectId: "project", projectName: "Work" };
   const setup: UIMessage = {
     id: "setup",
     role: "assistant",
     parts: [
       { type: "dynamic-tool", toolName: "update_plan", toolCallId: "plan", state: "output-available", input: { plan }, output: "ok" },
-      { type: "dynamic-tool", toolName: "set_workspace", toolCallId: "workspace", state: "output-available", input: {}, output: JSON.stringify({ ok: true, bound: { id: "project", name: "Work" } }) },
     ],
   };
   const page = recentHistoryPage([setup, ...Array.from({ length: 50 }, (_, index) => message(index))]);
-  assert.deepEqual(page.context, { plan, workspaceBinding: binding });
+  assert.deepEqual(page.context, { plan });
   const view = buildRunView(page.messages, () => "2026-10-16T00:00:00Z", {
     agentName: "Liaoran",
     taskId: "task",
     initialPlan: page.context.plan,
-    initialWorkspaceBinding: page.context.workspaceBinding!,
   });
   assert.deepEqual(view.plan, plan);
-  assert.equal(view.parts.length, 50);
+  assert.equal(view.turns[0].parts.length, 50);
 });
 
 test("checkpoint metadata preserves context across an already windowed server cache", () => {
@@ -106,7 +103,6 @@ test("a delayed history response fills gaps without overwriting a newer compacte
 test("compacted snapshots preserve the storage pagination boundary in either arrival order", () => {
   const context = {
     plan: [{ label: "Research", status: "in_progress" as const }],
-    workspaceBinding: { projectId: "project", projectName: "Work" },
   };
   const saved = [
     message(0, "x".repeat(AGENT_HISTORY_PAGE_BYTES)),

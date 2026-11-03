@@ -1,56 +1,30 @@
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
-import {
-  type AgentStepLog,
-  formatStepTimestamp,
-} from "@liaoran/shared/agent/timeline";
-import {
-  formatFileReadText,
-  formatSandboxExecText,
-  isGtdResult,
-  isTextResult,
-  parseFileReadResult,
-  parseSandboxExecResult,
-  parseToolEnvelope,
-  stripAnsi,
-  cleanFieldValue,
-  formatTaskChangesHeader,
-  MAX_CARD_COMMENTS,
-  type GtdToolResult,
-  type ToolError,
-} from "@liaoran/shared/agent/tool-results";
-import { formatByteSize } from "@liaoran/shared";
+import { formatStepTimestamp } from "@liaoran/shared/agent/timeline";
 import {
   Check,
   ChevronDown,
   ChevronRight,
   CircleDashed,
   MessageCircle,
-  UserRound,
-  XCircle,
 } from "lucide-react-native";
-import type {
-  PlanItem,
-  RunPart,
-  ToolStatus,
+import {
+  isRunProcessPart,
+  runTurnActivity,
+  type PlanItem,
+  type RunPart,
+  type RunTurn,
 } from "@liaoran/shared/agent/run-view";
-import { router } from "expo-router";
-import { type ReactNode, memo, useMemo, useState } from "react";
+import { Fragment, memo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useProjects } from "@liaoran/shared/hooks/use-projects";
-import { useI18n, type TranslateFn } from "../lib/i18n";
-import { useAgents } from "../lib/use-agents";
-import { requestBillingPlans } from "../stores/billing-ui";
+import { useI18n } from "../lib/i18n";
+import { AgentToolRow } from "./agent-tool-row";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
 
-function compactTimestamp(ts: string): string {
-  return ts.length >= 5 ? ts.slice(0, 5) : ts;
-}
-
-function Timestamp({ ts, className = "" }: { ts: string; className?: string }) {
+function Timestamp({ ts }: { ts: string }) {
   return (
-    <Text className={`text-terminal-muted text-[10px] font-mono ${className}`}>
-      {compactTimestamp(ts)}
+    <Text className="text-terminal-muted text-[10px] font-mono">
+      {ts.slice(0, 5)}
     </Text>
   );
 }
@@ -58,20 +32,12 @@ function Timestamp({ ts, className = "" }: { ts: string; className?: string }) {
 function MessageBody({
   text,
   textClassName,
-  markdownClassName,
 }: {
   text: string;
   textClassName: string;
-  markdownClassName?: string;
 }) {
   if (looksLikeMarkdown(text)) {
-    return (
-      <MarkdownViewer
-        text={text}
-        className={markdownClassName}
-        textClassName={textClassName}
-      />
-    );
+    return <MarkdownViewer text={text} textClassName={textClassName} />;
   }
 
   return (
@@ -81,1288 +47,103 @@ function MessageBody({
   );
 }
 
-const KV_KEY_PATTERN =
-  /^(id|status|assignee|assigned|labels|contexts|priority|energy|due|project|blocker reason|blockedBy|blocks|title|view|created|updated)$/i;
-
-function colorizeResultLine(line: string): ReactNode {
-  if (/^[─═]{2,}/.test(line)) {
-    return (
-      <Text className="text-thinking-foreground font-semibold">{line}</Text>
-    );
-  }
-  if (/^#{1,3}\s+/.test(line)) {
-    return (
-      <Text className="text-discussion-foreground font-semibold">{line}</Text>
-    );
-  }
-  if (line.startsWith("✔")) {
-    return <Text className="text-success-foreground">{line}</Text>;
-  }
-  if (line.includes("✖")) {
-    return <Text className="text-danger-foreground">{line}</Text>;
-  }
-  const headlineMatch = line.match(
-    /^(Updated|Created|Assigned|Posted|No matching|No projectId|Task .* not found|Project .* not found|Refusing|Failed)/,
-  );
-  if (headlineMatch) {
-    const isError = line.startsWith("Refusing") || line.startsWith("Failed");
-    return (
-      <Text
-        className={
-          isError ? "text-danger-foreground" : "text-success-foreground"
-        }
-      >
-        {line}
-      </Text>
-    );
-  }
-  const kvMatch = line.match(/^(\s*)([\w ]+):\s*(.*)$/);
-  if (kvMatch && KV_KEY_PATTERN.test(kvMatch[2].trim())) {
-    return (
-      <Text>
-        <Text>{kvMatch[1]}</Text>
-        <Text className="text-muted-foreground/70">{kvMatch[2]}:</Text>
-        <Text className="text-muted-foreground"> {kvMatch[3]}</Text>
-      </Text>
-    );
-  }
-  const checklistMatch = line.match(/^(\s*-\s+\[)([^\]]+)(\]\s+)(.+)$/);
-  if (checklistMatch) {
-    return (
-      <Text>
-        <Text className="text-muted-foreground/70">{checklistMatch[1]}</Text>
-        <Text className="text-warning-foreground">{checklistMatch[2]}</Text>
-        <Text className="text-muted-foreground/70">{checklistMatch[3]}</Text>
-        <Text className="text-foreground">{checklistMatch[4]}</Text>
-      </Text>
-    );
-  }
-  const bulletMatch = line.match(/^(\s*-\s+)(.+)$/);
-  if (bulletMatch) {
-    return (
-      <Text>
-        <Text className="text-muted-foreground/70">{bulletMatch[1]}</Text>
-        <Text className="text-muted-foreground">{bulletMatch[2]}</Text>
-      </Text>
-    );
-  }
-  return <Text className="text-muted-foreground">{line}</Text>;
-}
-
-const ToolResultBody = memo(function ToolResultBody({
-  resultText,
-  isError,
-  toolName,
-}: {
-  resultText: string;
-  isError: boolean;
-  toolName?: string;
-}) {
-  const displayText = useMemo(() => {
-    if (toolName === "read") {
-      const src = parseToolEnvelope(resultText)?.data ?? resultText;
-      const read = parseFileReadResult(src);
-      if (read) return formatFileReadText(read);
-    }
-
-    const exec = parseSandboxExecResult(
-      parseToolEnvelope(resultText)?.data ?? resultText,
-    );
-    return exec ? formatSandboxExecText(exec) : resultText;
-  }, [resultText, toolName]);
-  const lines = useMemo(() => displayText.split("\n"), [displayText]);
+const RunMessageRow = memo(function RunMessageRow({
+  role,
+  author,
+  text,
+  timestamp,
+}: Omit<Extract<RunPart, { kind: "message" }>, "kind" | "key">) {
+  const isUser = role === "user";
   return (
-    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
-      {lines.map((line, i) => (
-        <Text
-          key={i}
-          className={`text-xs leading-5 ${isError ? "text-danger-foreground" : ""}`}
-          selectable
+    <View
+      className={`mt-4 flex-row ${isUser ? "justify-end" : "items-start gap-2.5"}`}
+    >
+      {!isUser && (
+        <View className="mt-1">
+          <UiIcon
+            as={MessageCircle}
+            className="text-muted-foreground"
+            size={14}
+          />
+        </View>
+      )}
+      <View className={isUser ? "max-w-[85%]" : "min-w-0 flex-1"}>
+        <View
+          className={`mb-1 flex-row items-center gap-2 ${isUser ? "justify-end" : ""}`}
         >
-          {isError ? line : colorizeResultLine(line)}
-        </Text>
-      ))}
+          {!isUser && author ? (
+            <Text className="text-muted-foreground text-xs font-medium">
+              {author}
+            </Text>
+          ) : null}
+          <View className={isUser ? "" : "ml-auto"}>
+            <Timestamp ts={formatStepTimestamp(timestamp)} />
+          </View>
+        </View>
+        <View className={isUser ? "rounded-2xl bg-muted px-4 py-2.5" : ""}>
+          {isUser ? (
+            <Text className="text-sm leading-6 text-foreground" selectable>
+              {text}
+            </Text>
+          ) : (
+            <MessageBody
+              text={text}
+              textClassName="text-sm leading-6 text-foreground"
+            />
+          )}
+        </View>
+      </View>
     </View>
   );
 });
 
-const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
-
-type MessageKey = Parameters<TranslateFn>[0];
-
-const PLAN_GATE_MESSAGE_KEYS: Record<string, MessageKey> = {
-  webAccess: "agent.featureBlocked.message.webAccess",
-  codeExecution: "agent.featureBlocked.message.codeExecution",
-  skills: "agent.featureBlocked.message.skills",
-};
-
-function parsePlanGateFeature(result: string): string | null {
-  if (!result.startsWith(PLAN_GATE_BLOCK_MARKER)) return null;
-  const firstLine = result.split("\n", 1)[0] ?? "";
-  return /feature=([\w-]+)/.exec(firstLine)?.[1] ?? "generic";
-}
-
-function PlanGateCard({ feature }: { feature: string }) {
+const RunReasoningRow = memo(function RunReasoningRow({
+  text,
+  ts,
+}: {
+  text: string;
+  ts: string;
+}) {
   const { t } = useI18n();
-  const messageKey =
-    PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic";
-  return (
-    <View className="mt-2 flex-row flex-wrap items-center gap-3 rounded-md border border-border bg-muted px-3 py-2">
-      <Text
-        className="flex-1 min-w-0 text-foreground text-sm leading-5"
-        selectable
-      >
-        {t(messageKey)}
-      </Text>
-      {feature !== "webAccess" ? (
-        <Pressable
-          onPress={() => {
-            requestBillingPlans();
-            router.push("/settings/billing");
-          }}
-          className="h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 active:opacity-80"
-        >
-          <Text className="text-primary-foreground text-sm font-medium">
-            {t("agent.featureBlocked.action")}
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
-function RunStatusIcon({ status }: { status: ToolStatus }) {
-  if (status === "running") return <ActivityIndicator size="small" />;
-
-  if (status === "done")
-    return <View className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />;
-  if (status === "error")
-    return <UiIcon as={XCircle} className="text-danger-foreground" size={14} />;
-  return (
-    <UiIcon as={CircleDashed} className="text-muted-foreground" size={14} />
-  );
-}
-
-function RunTaskUpdateCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "task_update" }>;
-}) {
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      {payload.note ? (
-        <View className="border-b border-border px-3 py-2">
-          <Text className="text-xs leading-5 text-foreground" selectable>
-            {payload.note}
-          </Text>
-        </View>
-      ) : null}
-      {payload.changes.length > 0 ? (
-        payload.changes.map((c, i) => (
-          <View
-            key={c.field}
-            className={`flex-row gap-3 px-3 py-2 ${i > 0 ? "border-t border-border" : ""}`}
-          >
-            <Text className="w-24 shrink-0 text-xs font-semibold uppercase text-muted-foreground">
-              {c.label}
-            </Text>
-            <View className="flex-1">
-              {c.before && c.before !== c.after ? (
-                <Text className="text-xs leading-5" selectable>
-                  <Text className="text-muted-foreground line-through">
-                    {c.before}
-                  </Text>
-                  <Text className="text-muted-foreground">{"  →  "}</Text>
-                  <Text className="text-foreground">{c.after}</Text>
-                </Text>
-              ) : (
-                <Text className="text-xs leading-5 text-foreground" selectable>
-                  {c.after}
-                </Text>
-              )}
-            </View>
-          </View>
-        ))
-      ) : (
-        <View className="px-3 py-2">
-          <Text className="text-xs text-muted-foreground">
-            No fields changed.
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function RunTaskViewCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "task_view" }>;
-}) {
-  const { data: projects } = useProjects(true);
-  const { data: agents } = useAgents();
-  const t = payload.task;
-  const fields: Array<{ label: string; value: string }> = [];
-  const push = (label: string, v: string | null | undefined) => {
-    const value = cleanFieldValue(v);
-    if (value) fields.push({ label, value });
-  };
-  push("Status", t.status);
-  push("Priority", t.priority);
-  push("Energy", t.energyLevel);
-  push("Due", t.dueDate ? t.dueDate.slice(0, 10) : null);
-  push(
-    "Project",
-    t.projectId
-      ? (projects?.find((p) => p.id === t.projectId)?.name ?? t.projectId)
-      : null,
-  );
-  push(
-    "Assignee",
-    t.assigneeId
-      ? (agents?.find((a) => a.id === t.assigneeId)?.name ?? t.assigneeId)
-      : null,
-  );
-  push("Blocker", t.blockerReason);
-
-  const shownComments = payload.comments.slice(-MAX_CARD_COMMENTS);
-  const hiddenComments = payload.comments.length - shownComments.length;
-
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      {fields.length > 0 ? (
-        <View className="flex-row flex-wrap gap-x-4 gap-y-1.5 px-3 py-2.5">
-          {fields.map((f) => (
-            <View key={f.label} className="flex-row items-baseline gap-1.5">
-              <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-                {f.label}
-              </Text>
-              <Text className="text-xs leading-5 text-foreground" selectable>
-                {f.value}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {t.description ? (
-        <View className="border-t border-border px-3 py-2">
-          <Text className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-            Description
-          </Text>
-          <Text className="text-xs leading-5 text-foreground" selectable>
-            {t.description}
-          </Text>
-        </View>
-      ) : null}
-      {payload.attachments.length > 0 ? (
-        <View className="border-t border-border px-3 py-2">
-          <Text className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-            Attachments ({payload.attachments.length})
-          </Text>
-          {payload.attachments.map((a, i) => (
-            <Text
-              key={i}
-              className="text-xs leading-5 text-foreground"
-              selectable
-            >
-              {a.title || a.path || "(untitled)"}
-              {a.path ? ` — ${a.path}` : ""}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-      {payload.comments.length > 0 ? (
-        <View className="border-t border-border px-3 py-2">
-          <Text className="mb-1.5 text-xs font-semibold uppercase text-muted-foreground">
-            {payload.comments.length} comment
-            {payload.comments.length > 1 ? "s" : ""}
-          </Text>
-          {hiddenComments > 0 ? (
-            <Text className="mb-1.5 text-xs text-muted-foreground">
-              + {hiddenComments} earlier — full thread under "What the agent
-              read"
-            </Text>
-          ) : null}
-          <View className="gap-2">
-            {shownComments.map((c, i) => (
-              <View key={i}>
-                <Text className="text-xs text-muted-foreground">
-                  {c.author} · {c.createdAt.replace("T", " ").slice(0, 16)}
-                </Text>
-                <Text className="text-xs leading-5 text-foreground" selectable>
-                  {c.text}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function RunTasksListCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "tasks_list" }>;
-}) {
-  const { data: projects } = useProjects(true);
-  const tasks = payload.tasks;
-  const filterBits: string[] = [];
-  if (payload.filters.view) filterBits.push(payload.filters.view);
-  if (payload.filters.status) filterBits.push(payload.filters.status);
-  const header = `${payload.total} task${payload.total === 1 ? "" : "s"}${
-    filterBits.length ? ` · ${filterBits.join(" / ")}` : ""
-  }${payload.total > tasks.length ? ` · showing ${tasks.length}` : ""}`;
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-          {header}
-        </Text>
-      </View>
-      {tasks.length > 0 ? (
-        tasks.map((t, i) => (
-          <RunTaskToolRow
-            key={t.id}
-            status={t.status}
-            title={t.title}
-            meta={runTaskToolRowMeta(projects, t)}
-            topBorder={i > 0}
-          />
-        ))
-      ) : (
-        <View className="px-3 py-2">
-          <Text className="text-xs text-muted-foreground">No tasks match.</Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function RunTaskToolRow({
-  status,
-  title,
-  meta,
-  deleted,
-  topBorder,
-}: {
-  status: string;
-  title: string;
-  meta: string;
-  deleted?: boolean;
-  topBorder: boolean;
-}) {
-  return (
-    <View
-      className={`flex-row items-center gap-2 px-3 py-1.5 ${topBorder ? "border-t border-border" : ""}`}
-    >
-      <Text
-        className="w-14 shrink-0 text-[10px] font-medium uppercase text-muted-foreground"
-        numberOfLines={1}
-      >
-        {status}
-      </Text>
-      <Text
-        className={`flex-1 text-xs leading-5 ${deleted ? "text-muted-foreground line-through" : "text-foreground"}`}
-        numberOfLines={1}
-      >
-        {title}
-      </Text>
-      {meta ? (
-        <Text
-          className="shrink-0 text-xs text-muted-foreground"
-          numberOfLines={1}
-        >
-          {meta}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function runTaskToolRowMeta(
-  projects: Array<{ id: string; name: string }> | undefined,
-  t: {
-    projectId?: string | null;
-    dueDate?: string | null;
-    priority?: string | null;
-  },
-): string {
-  return [
-    t.projectId
-      ? (projects?.find((p) => p.id === t.projectId)?.name ??
-        t.projectId.slice(0, 8))
-      : null,
-    t.dueDate ? t.dueDate.slice(5, 10) : null,
-    cleanFieldValue(t.priority),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function RunTaskChangesCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "task_changes" }>;
-}) {
-  const { data: projects } = useProjects(true);
-  if (payload.reset) {
-    return (
-      <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-        <View className="border-b border-border px-3 py-1.5">
-          <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-            {payload.resetReason === "history_reset"
-              ? "Sync history reset"
-              : "First incremental read"}
-          </Text>
-        </View>
-        <View className="px-3 py-2">
-          <Text className="text-xs text-muted-foreground">{payload.note}</Text>
-        </View>
-      </View>
-    );
-  }
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-          {formatTaskChangesHeader(payload)}
-        </Text>
-      </View>
-      {payload.changes.length > 0 ? (
-        payload.changes.map((t, i) => (
-          <RunTaskToolRow
-            key={t.id}
-            status={t.deleted ? "deleted" : (t.status ?? "")}
-            title={t.title ?? t.id.slice(0, 8)}
-            meta={runTaskToolRowMeta(projects, t)}
-            deleted={t.deleted}
-            topBorder={i > 0}
-          />
-        ))
-      ) : (
-        <View className="px-3 py-2">
-          <Text className="text-xs text-muted-foreground">
-            No changes since the last completed run.
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function RunProjectsListCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "projects_list" }>;
-}) {
-  const projects = payload.projects;
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-          {projects.length} project{projects.length === 1 ? "" : "s"}
-          {payload.includeArchived ? " · incl. archived" : ""}
-        </Text>
-      </View>
-      {projects.length > 0 ? (
-        projects.map((p, i) => (
-          <View
-            key={p.id}
-            className={`flex-row items-center gap-2 px-3 py-1.5 ${i > 0 ? "border-t border-border" : ""}`}
-          >
-            <Text
-              className="flex-1 text-xs leading-5 text-foreground"
-              numberOfLines={1}
-            >
-              {p.name}
-              {p.archived ? "  archived" : ""}
-            </Text>
-            {p.dir ? (
-              <Text
-                className="shrink-0 text-xs text-muted-foreground"
-                numberOfLines={1}
-              >
-                {p.dir}
-              </Text>
-            ) : null}
-          </View>
-        ))
-      ) : (
-        <View className="px-3 py-2">
-          <Text className="text-xs text-muted-foreground">No projects.</Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function RunTaskCreateCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "task_create" }>;
-}) {
-  const fields: Array<{ label: string; value: string }> = [];
-  const status = cleanFieldValue(payload.task.status);
-  if (status) fields.push({ label: "Status", value: status });
-  if (payload.task.parentTaskId)
-    fields.push({
-      label: "Parent",
-      value: payload.task.parentTaskId.slice(0, 8),
-    });
-  if (fields.length === 0) return null;
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="flex-row flex-wrap gap-x-4 gap-y-1.5 px-3 py-2.5">
-        {fields.map((f) => (
-          <View key={f.label} className="flex-row items-baseline gap-1.5">
-            <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-              {f.label}
-            </Text>
-            <Text className="text-xs leading-5 text-foreground">{f.value}</Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function RunTaskAssignCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "task_assign" }>;
-}) {
-  const { data: agents } = useAgents();
-  const agentName =
-    agents?.find((a) => a.id === payload.agentId)?.name ??
-    payload.agentId.slice(0, 8);
-  return (
-    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
-      <Text className="text-xs leading-5 text-foreground" selectable>
-        Assigned to <Text className="font-medium">{agentName}</Text>
-        <Text className="text-muted-foreground">
-          {" "}
-          · run {payload.agentTaskId.slice(0, 8)}
-        </Text>
-      </Text>
-    </View>
-  );
-}
-
-function RunTaskCommentCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "task_comment" }>;
-}) {
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-          {payload.author} · {payload.createdAt.replace("T", " ").slice(0, 16)}
-        </Text>
-      </View>
-      <Text className="px-3 py-2 text-xs leading-5 text-foreground" selectable>
-        {payload.text}
-      </Text>
-    </View>
-  );
-}
-
-function RunProjectViewCard({
-  payload,
-}: {
-  payload: Extract<GtdToolResult, { kind: "project_view" }>;
-}) {
-  const p = payload;
-  const fields: Array<{ label: string; value: string }> = [];
-  if (p.dir) fields.push({ label: "Dir", value: p.dir });
-  fields.push({
-    label: "Tasks",
-    value: `${p.counts.total} · ${p.counts.open} open · ${p.counts.done} done · ${p.counts.archived} archived`,
-  });
-  const previewSection = (
-    label: string,
-    shown: Array<{ id: string; title: string; status: string }>,
-    total: number,
-  ) =>
-    shown.length > 0 ? (
-      <View className="border-t border-border py-1">
-        <Text className="px-3 py-1 text-[10px] font-medium uppercase text-muted-foreground">
-          {label}
-          {total > shown.length
-            ? ` (showing ${shown.length} of ${total})`
-            : ` (${total})`}
-        </Text>
-        {shown.map((t) => (
-          <View key={t.id} className="flex-row items-center gap-2 px-3 py-1">
-            <Text
-              className="w-14 shrink-0 text-[10px] font-medium uppercase text-muted-foreground"
-              numberOfLines={1}
-            >
-              {t.status}
-            </Text>
-            <Text
-              className="flex-1 text-xs leading-5 text-foreground"
-              numberOfLines={1}
-            >
-              {t.title}
-            </Text>
-          </View>
-        ))}
-      </View>
-    ) : null;
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="flex-row flex-wrap gap-x-4 gap-y-1.5 px-3 py-2.5">
-        {fields.map((f) => (
-          <View key={f.label} className="flex-row items-baseline gap-1.5">
-            <Text className="text-[10px] font-medium uppercase text-muted-foreground">
-              {f.label}
-            </Text>
-            <Text className="text-xs leading-5 text-foreground">{f.value}</Text>
-          </View>
-        ))}
-      </View>
-      {p.project.description ? (
-        <View className="border-t border-border px-3 py-2">
-          <Text className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-            Description
-          </Text>
-          <Text className="text-xs leading-5 text-foreground" selectable>
-            {p.project.description}
-          </Text>
-        </View>
-      ) : null}
-      {previewSection("Open", p.openPreview, p.counts.open)}
-      {previewSection("Done", p.donePreview, p.counts.done)}
-      {p.attachments.length > 0 ? (
-        <View className="border-t border-border px-3 py-2">
-          <Text className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-            Attachments ({p.attachments.length})
-          </Text>
-          {p.attachments.map((a, i) => (
-            <Text
-              key={i}
-              className="text-xs leading-5 text-foreground"
-              selectable
-            >
-              {a.label}
-              {a.taskId ? ` · task ${a.taskId.slice(0, 8)}` : ""}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function RunToolErrorCard({ error }: { error: ToolError }) {
-  return (
-    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
-      <Text className="text-xs font-semibold uppercase text-danger-foreground">
-        {error.code}
-        {error.retryable ? "  ·  retryable" : ""}
-      </Text>
-      <Text className="mt-0.5 text-xs leading-5 text-foreground" selectable>
-        {error.message}
-      </Text>
-    </View>
-  );
-}
-
-function RunGtdCard({ result }: { result: GtdToolResult }) {
-  switch (result.kind) {
-    case "task_update":
-      return <RunTaskUpdateCard payload={result} />;
-    case "task_view":
-      return <RunTaskViewCard payload={result} />;
-    case "tasks_list":
-      return <RunTasksListCard payload={result} />;
-    case "task_changes":
-      return <RunTaskChangesCard payload={result} />;
-    case "projects_list":
-      return <RunProjectsListCard payload={result} />;
-    case "task_create":
-      return <RunTaskCreateCard payload={result} />;
-    case "task_assign":
-      return <RunTaskAssignCard payload={result} />;
-    case "task_comment":
-      return <RunTaskCommentCard payload={result} />;
-    case "project_view":
-      return <RunProjectViewCard payload={result} />;
-    default:
-      return null;
-  }
-}
-
-function RunFileListCard({
-  header,
-  items,
-}: {
-  header: string;
-  items: string[];
-}) {
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-xs text-muted-foreground">{header}</Text>
-      </View>
-      {items.length === 0 ? (
-        <View className="px-3 py-1.5">
-          <Text className="text-xs text-muted-foreground">(empty)</Text>
-        </View>
-      ) : (
-        items.map((entry, i) => (
-          <View key={i} className="flex-row items-baseline gap-2 px-3 py-0.5">
-            <Text className="text-xs text-muted-foreground">
-              {entry.endsWith("/") ? "▸" : "·"}
-            </Text>
-            <Text
-              className="flex-1 text-xs leading-5 text-foreground"
-              selectable
-            >
-              {entry}
-            </Text>
-          </View>
-        ))
-      )}
-    </View>
-  );
-}
-
-function RunBashCard({ data }: { data: Record<string, unknown> }) {
-  const stdout = typeof data.stdout === "string" ? stripAnsi(data.stdout) : "";
-  const stderr = typeof data.stderr === "string" ? stripAnsi(data.stderr) : "";
-  const exitCode = typeof data.exitCode === "number" ? data.exitCode : null;
-  const changed = data.changedFiles as
-    { created?: string[]; updated?: string[]; deleted?: string[] } | undefined;
-  const changeSummary = changed
-    ? [
-        changed.created?.length ? `${changed.created.length} created` : null,
-        changed.updated?.length ? `${changed.updated.length} updated` : null,
-        changed.deleted?.length ? `${changed.deleted.length} deleted` : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
-  const failed = exitCode !== null && exitCode !== 0;
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="flex-row flex-wrap items-center gap-x-2 border-b border-border px-3 py-1.5">
-        <Text
-          className={`text-xs ${failed ? "text-danger-foreground" : "text-muted-foreground"}`}
-        >
-          exit {exitCode ?? "?"}
-        </Text>
-        {changeSummary ? (
-          <Text className="text-xs text-muted-foreground">
-            · {changeSummary}
-          </Text>
-        ) : null}
-      </View>
-      {stdout ? (
-        <Text
-          className="px-3 py-2 text-xs leading-5 text-foreground"
-          selectable
-        >
-          {stdout}
-        </Text>
-      ) : null}
-      {stderr ? (
-        <Text
-          className="border-t border-border px-3 py-2 text-xs leading-5 text-danger-foreground"
-          selectable
-        >
-          {stderr}
-        </Text>
-      ) : null}
-      {!stdout && !stderr ? (
-        <View className="px-3 py-2">
-          <Text className="text-xs text-muted-foreground">(no output)</Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function RunAttachCard({ data }: { data: Record<string, unknown> }) {
-  const attached = data.attached as
-    { path?: string; title?: string } | undefined;
-  if (!attached) return null;
-  const action = typeof data.action === "string" ? data.action : "attached";
-  const title = attached.title || attached.path || "(untitled)";
-  return (
-    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
-      <View className="flex-row items-baseline justify-between gap-2">
-        <Text
-          className="flex-1 text-xs font-medium leading-5 text-foreground"
-          selectable
-        >
-          {title}
-        </Text>
-        <Text className="text-[10px] uppercase text-muted-foreground">
-          {action}
-        </Text>
-      </View>
-      {attached.path && attached.title ? (
-        <Text className="mt-0.5 text-xs text-muted-foreground" selectable>
-          {attached.path}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function RunGrepCard({ data }: { data: Record<string, unknown> }) {
-  const query = typeof data.query === "string" ? data.query : "";
-  const total = typeof data.totalMatches === "number" ? data.totalMatches : 0;
-  const filesWith =
-    typeof data.filesWithMatches === "number" ? data.filesWithMatches : 0;
-  const matches = Array.isArray(data.matches) ? data.matches : [];
-  const note = typeof data.note === "string" ? data.note : "";
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-xs text-muted-foreground">
-          {total} match{total === 1 ? "" : "es"} in {filesWith} file
-          {filesWith === 1 ? "" : "s"}
-          {query ? ` · “${query}”` : ""}
-        </Text>
-      </View>
-      {matches.length === 0 ? (
-        <View className="px-3 py-1.5">
-          <Text className="text-xs text-muted-foreground">(no matches)</Text>
-        </View>
-      ) : (
-        matches.map((m, i) => {
-          if (typeof m === "string") {
-            return (
-              <Text
-                key={i}
-                className="px-3 py-0.5 text-xs leading-5 text-foreground"
-                selectable
-              >
-                {m}
-              </Text>
-            );
-          }
-          const mm = m as { file?: string; line?: number; context?: string };
-          return (
-            <View key={i} className="px-3 py-1">
-              <Text className="text-[11px] text-muted-foreground" selectable>
-                {mm.file}:{mm.line}
-              </Text>
-              {mm.context ? (
-                <Text
-                  className="mt-0.5 text-xs leading-5 text-foreground"
-                  selectable
-                >
-                  {mm.context}
-                </Text>
-              ) : null}
-            </View>
-          );
-        })
-      )}
-      {note ? (
-        <View className="border-t border-border px-3 py-1.5">
-          <Text className="text-xs text-muted-foreground">{note}</Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function RunDeleteCard({ data }: { data: Record<string, unknown> }) {
-  const deleted = typeof data.deleted === "string" ? data.deleted : "";
-  if (!deleted) return null;
-  return (
-    <View className="mt-1 rounded-md border border-border bg-muted px-3 py-2">
-      <Text className="text-xs leading-5 text-foreground" selectable>
-        <Text className="text-muted-foreground">Deleted </Text>
-        {deleted}
-      </Text>
-    </View>
-  );
-}
-
-function RunFetchCard({ data }: { data: Record<string, unknown> }) {
-  const status = typeof data.status === "number" ? data.status : null;
-  const finalUrl = typeof data.finalUrl === "string" ? data.finalUrl : "";
-  const contentType =
-    typeof data.contentType === "string" ? data.contentType : "";
-  const bytes = typeof data.bytes === "number" ? data.bytes : null;
-  const response = typeof data.response === "string" ? data.response : "";
-  const body = typeof data.body === "string" ? data.body : "";
-  const path = typeof data.path === "string" ? data.path : "";
-  const meta = [
-    status !== null ? `HTTP ${status}` : null,
-    contentType || null,
-    bytes !== null ? formatByteSize(bytes) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-xs text-muted-foreground">{meta}</Text>
-        {finalUrl ? (
-          <Text className="mt-0.5 text-[11px] text-muted-foreground" selectable>
-            {finalUrl}
-          </Text>
-        ) : null}
-      </View>
-      {response === "workspace" ? (
-        <View className="px-3 py-2">
-          <Text className="text-xs text-foreground" selectable>
-            Saved to {path}
-          </Text>
-        </View>
-      ) : response === "json" ? (
-        <Text
-          className="px-3 py-2 text-xs leading-5 text-foreground"
-          selectable
-        >
-          {JSON.stringify(data.json, null, 2)}
-        </Text>
-      ) : body ? (
-        <Text
-          className="px-3 py-2 text-xs leading-5 text-foreground"
-          selectable
-        >
-          {body}
-        </Text>
-      ) : (
-        <View className="px-3 py-2">
-          <Text className="text-xs text-muted-foreground">(empty body)</Text>
-        </View>
-      )}
-      {data.truncated ? (
-        <View className="border-t border-border px-3 py-1.5">
-          <Text className="text-xs text-muted-foreground">truncated</Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function renderWorkspaceCard(
-  toolName: string | undefined,
-  data: Record<string, unknown>,
-): ReactNode | null {
-  switch (toolName) {
-    case "grep":
-      return <RunGrepCard data={data} />;
-    case "delete":
-      return <RunDeleteCard data={data} />;
-    case "fetch_url":
-      return <RunFetchCard data={data} />;
-    case "list": {
-      const entries = Array.isArray(data.entries)
-        ? (data.entries as string[])
-        : [];
-      const count =
-        typeof data.count === "number" ? data.count : entries.length;
-      const path = typeof data.path === "string" ? data.path : "";
-      return (
-        <RunFileListCard
-          header={`${count} item${count === 1 ? "" : "s"}${path ? ` · ${path}` : ""}`}
-          items={entries}
-        />
-      );
-    }
-    case "find": {
-      const files = Array.isArray(data.files) ? (data.files as string[]) : [];
-      const count = typeof data.count === "number" ? data.count : files.length;
-      const pattern = typeof data.pattern === "string" ? data.pattern : "";
-      return (
-        <RunFileListCard
-          header={`${count} match${count === 1 ? "" : "es"}${pattern ? ` · ${pattern}` : ""}`}
-          items={files}
-        />
-      );
-    }
-    case "bash":
-      return <RunBashCard data={data} />;
-    case "attach_to_task":
-      return <RunAttachCard data={data} />;
-    default:
-      return null;
-  }
-}
-
-function RunFileContentCard({
-  path,
-  content,
-}: {
-  path: string;
-  content: string;
-}) {
-  const lines = content.split("\n");
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-xs text-foreground" numberOfLines={1} selectable>
-          {path}
-        </Text>
-        <Text className="mt-0.5 text-xs text-muted-foreground">
-          {lines.length} line{lines.length === 1 ? "" : "s"} · new
-        </Text>
-      </View>
-      <View className="px-3 py-1">
-        {lines.map((l, i) => (
-          <View key={i} className="flex-row">
-            <Text className="w-8 shrink-0 text-right text-xs leading-5 text-muted-foreground">
-              {i + 1}
-            </Text>
-            <Text
-              className="ml-2 flex-1 text-xs leading-5 text-foreground"
-              selectable
-            >
-              {l || " "}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function RunDiffCard({
-  path,
-  oldText,
-  newText,
-}: {
-  path: string;
-  oldText: string;
-  newText: string;
-}) {
-  return (
-    <View className="mt-1 overflow-hidden rounded-md border border-border bg-muted">
-      <View className="border-b border-border px-3 py-1.5">
-        <Text className="text-xs text-foreground" numberOfLines={1} selectable>
-          {path}
-        </Text>
-      </View>
-      {oldText ? (
-        <View className="border-b border-border px-3 py-1.5">
-          {oldText.split("\n").map((l, i) => (
-            <Text
-              key={i}
-              className="text-xs leading-5 text-danger-foreground"
-              selectable
-            >
-              − {l}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-      {newText ? (
-        <View className="px-3 py-1.5">
-          {newText.split("\n").map((l, i) => (
-            <Text
-              key={i}
-              className="text-xs leading-5 text-success-foreground"
-              selectable
-            >
-              + {l}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function renderArgsCard(
-  toolName: string | undefined,
-  args: unknown,
-): ReactNode | null {
-  if (!args || typeof args !== "object") return null;
-  const a = args as Record<string, unknown>;
-  if (
-    toolName === "write" &&
-    typeof a.path === "string" &&
-    typeof a.content === "string"
-  ) {
-    return <RunFileContentCard path={a.path} content={a.content} />;
-  }
-  if (
-    toolName === "edit" &&
-    typeof a.path === "string" &&
-    typeof a.old_string === "string" &&
-    typeof a.new_string === "string"
-  ) {
-    return (
-      <RunDiffCard
-        path={a.path}
-        oldText={a.old_string}
-        newText={a.new_string}
-      />
-    );
-  }
-  return null;
-}
-
-function RunToolRow({ part }: { part: Extract<RunPart, { kind: "tool" }> }) {
-  const call: AgentStepLog = {
-    step: 0,
-    type: "tool_call",
-    toolName: part.toolName,
-    args: part.args,
-    timestamp: part.timestamp,
-  };
-  const resultText = part.result ?? "";
-  const planGate = parsePlanGateFeature(resultText);
-  const hasResultOutput =
-    Boolean(resultText) && resultText !== "(no output)" && !planGate;
-  const isError = part.status === "error";
   const [expanded, setExpanded] = useState(false);
-  const line = part.status === "running" ? part.activeForm : part.label;
-
-  const env = useMemo(
-    () => (isError ? null : parseToolEnvelope(resultText)),
-    [isError, resultText],
-  );
-  const data = env?.data;
-  const workspaceCard = useMemo(
-    () =>
-      data && typeof data === "object" && !Array.isArray(data)
-        ? renderWorkspaceCard(part.toolName, data as Record<string, unknown>)
-        : null,
-    [part.toolName, data],
-  );
-  const argsCard = useMemo(
-    () => renderArgsCard(part.toolName, part.args),
-    [part.toolName, part.args],
-  );
-  return (
-    <View className="mt-2">
-      <Pressable
-        onPress={() => hasResultOutput && setExpanded((v) => !v)}
-        className="flex-row items-start gap-2 active:opacity-80"
-      >
-        <View className="h-5 w-4 items-center justify-center">
-          <RunStatusIcon status={part.status} />
-        </View>
-        <Text
-          className={`text-sm leading-5 flex-1 ${isError ? "text-danger-foreground" : "text-foreground"}`}
-          selectable
-        >
-          {line}
-        </Text>
-        {hasResultOutput && (
-          <View className="h-5 items-center justify-center">
-            <UiIcon
-              as={expanded ? ChevronDown : ChevronRight}
-              className="text-muted-foreground"
-              size={14}
-            />
-          </View>
-        )}
-        <View className="h-5 shrink-0 justify-center">
-          <Timestamp ts={formatStepTimestamp(part.timestamp)} />
-        </View>
-      </Pressable>
-      {planGate && <PlanGateCard feature={planGate} />}
-      {expanded &&
-        hasResultOutput &&
-        (env?.error ? (
-          <RunToolErrorCard error={env.error} />
-        ) : argsCard ? (
-          argsCard
-        ) : isGtdResult(data) ? (
-          <RunGtdCard result={data} />
-        ) : isTextResult(data) ? (
-          <ToolResultBody
-            resultText={data.text}
-            isError={false}
-            toolName={part.toolName}
-          />
-        ) : typeof data === "string" ? (
-          <ToolResultBody
-            resultText={data}
-            isError={false}
-            toolName={part.toolName}
-          />
-        ) : workspaceCard ? (
-          workspaceCard
-        ) : (
-          <ToolResultBody
-            resultText={resultText}
-            isError={isError}
-            toolName={part.toolName}
-          />
-        ))}
-    </View>
-  );
-}
-
-function RunMessageRow({
-  part,
-}: {
-  part: Extract<RunPart, { kind: "message" }>;
-}) {
-  const isUser = part.role === "user";
-  return (
-    <View className="mt-3 flex-row items-start gap-2">
-      <View className="mt-0.5">
-        <UiIcon
-          as={isUser ? UserRound : MessageCircle}
-          className="text-muted-foreground"
-          size={14}
-        />
-      </View>
-      <View className="flex-1">
-        <View className="flex-row items-center gap-2 mb-0.5">
-          {!isUser && part.author ? (
-            <Text className="text-muted-foreground text-[10px] font-medium tracking-wide">
-              {part.author}
-            </Text>
-          ) : null}
-          <View className="ml-auto">
-            <Timestamp ts={formatStepTimestamp(part.timestamp)} />
-          </View>
-        </View>
-        <MessageBody
-          text={part.text}
-          textClassName={`text-sm leading-5 ${isUser ? "text-muted-foreground" : "text-foreground"}`}
-        />
-      </View>
-    </View>
-  );
-}
-
-function RunReasoningRow({ text, ts }: { text: string; ts: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const words = useMemo(() => text.trim().split(/\s+/).length, [text]);
   return (
     <View className="mt-2">
       <Pressable
         onPress={() => setExpanded((v) => !v)}
-        className="flex-row items-center gap-2 active:opacity-80"
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        className="min-h-11 flex-row items-center gap-2 active:opacity-80"
       >
         <UiIcon
           as={expanded ? ChevronDown : ChevronRight}
           className="text-muted-foreground"
           size={14}
         />
-        <Text className="text-muted-foreground text-xs italic">
-          Thought · {words} words
+        <Text className="text-muted-foreground text-xs">
+          {t("terminal.thinking")}
         </Text>
+        {!expanded && (
+          <Text
+            className="min-w-0 flex-1 text-xs text-muted-foreground"
+            numberOfLines={1}
+          >
+            {text.split("\n", 1)[0].replaceAll("**", "")}
+          </Text>
+        )}
         <View className="ml-auto">
           <Timestamp ts={formatStepTimestamp(ts)} />
         </View>
       </Pressable>
       {expanded ? (
-        <Text className="text-muted-foreground text-xs mt-1 ml-6" selectable>
-          {text}
-        </Text>
+        <MarkdownViewer
+          text={text}
+          className="mt-1 ml-6"
+          textClassName="text-muted-foreground text-xs leading-5"
+        />
       ) : null}
     </View>
   );
-}
+});
 
 function PlanStatusIcon({ status }: { status: PlanItem["status"] }) {
   if (status === "done")
@@ -1411,26 +192,82 @@ export function LivePlan({ items }: { items: PlanItem[] }) {
   );
 }
 
-export function RunPartRow({ part }: { part: RunPart }) {
+function RunPartRow({ part }: { part: RunPart }) {
   switch (part.kind) {
     case "message":
-      return <RunMessageRow part={part} />;
+      return (
+        <RunMessageRow
+          role={part.role}
+          author={part.author}
+          text={part.text}
+          timestamp={part.timestamp}
+        />
+      );
     case "reasoning":
       return <RunReasoningRow text={part.text} ts={part.timestamp} />;
     case "tool":
-      return <RunToolRow part={part} />;
-    case "error":
       return (
-        <View className="mt-2 flex-row items-start gap-2">
-          <UiIcon
-            as={XCircle}
-            className="mt-0.5 text-danger-foreground"
-            size={14}
-          />
-          <Text className="text-danger-foreground text-sm flex-1" selectable>
-            {part.text}
-          </Text>
-        </View>
+        <AgentToolRow
+          toolName={part.toolName}
+          args={part.args}
+          result={part.result}
+          status={part.status}
+        />
       );
   }
+}
+
+export function RunTurnRow({
+  turn,
+  active,
+}: {
+  turn: RunTurn;
+  active: boolean;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState<boolean | null>(null);
+  const activity = runTurnActivity(turn);
+  const expanded = open ?? (active || activity.needsAttention);
+  if (turn.parts.length === 0) return null;
+
+  return (
+    <View className="mb-5">
+      {turn.parts.map((part) => (
+        <Fragment key={part.key}>
+          {part.key === activity.firstKey && (
+            <Pressable
+              onPress={() => setOpen(!expanded)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+              className="mt-3 min-h-11 flex-row items-center gap-2 rounded-md px-1 active:bg-muted"
+            >
+              {active ? (
+                <ActivityIndicator size="small" />
+              ) : (
+                <UiIcon
+                  as={expanded ? ChevronDown : ChevronRight}
+                  className="text-muted-foreground"
+                  size={14}
+                />
+              )}
+              <Text className="text-xs text-muted-foreground">
+                {t(active ? "terminal.working" : "terminal.activity")}
+              </Text>
+              <View className="rounded bg-muted px-1.5 py-0.5">
+                <Text className="text-xs text-muted-foreground">
+                  {activity.count}
+                </Text>
+              </View>
+              {activity.needsAttention && (
+                <Text className="text-xs text-danger-foreground">
+                  {t("terminal.needsAttention")}
+                </Text>
+              )}
+            </Pressable>
+          )}
+          {(!isRunProcessPart(part) || expanded) && <RunPartRow part={part} />}
+        </Fragment>
+      ))}
+    </View>
+  );
 }

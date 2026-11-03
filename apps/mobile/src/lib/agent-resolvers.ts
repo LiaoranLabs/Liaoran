@@ -1,4 +1,4 @@
-import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
+import { setAgentResolvers } from "@liaoran/shared/agent/name-resolvers";
 import { getLocalProject, getLocalTask } from "@liaoran/shared";
 import { queryClient } from "../query-client";
 import type { AgentSummary } from "./use-agents";

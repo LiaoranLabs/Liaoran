@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { formatFileReadText, parseFileReadResult } from "./tool-results.ts";
+import { parseFileReadResult } from "./tool-results.ts";
 
-test("parses and formats a line-numbered text read", () => {
+test("parses a line-numbered text read", () => {
   const raw = JSON.stringify({
     path: "/notes/plan.md",
     content: "1\t# Plan\n2\t\n3\t- item",
@@ -11,13 +11,12 @@ test("parses and formats a line-numbered text read", () => {
   });
   const parsed = parseFileReadResult(raw);
   assert.ok(parsed && parsed.kind === "text");
-  assert.equal(
-    formatFileReadText(parsed),
-    "/notes/plan.md · 3 lines\n1  # Plan\n2  \n3  - item",
-  );
+  assert.equal(parsed.path, "/notes/plan.md");
+  assert.equal(parsed.content, "1\t# Plan\n2\t\n3\t- item");
+  assert.equal(parsed.totalLines, 3);
 });
 
-test("shows the range for offset/limit reads and pads line numbers", () => {
+test("preserves offset/limit ranges", () => {
   const parsed = parseFileReadResult(
     JSON.stringify({
       path: "/a.log",
@@ -28,18 +27,17 @@ test("shows the range for offset/limit reads and pads line numbers", () => {
     }),
   );
   assert.ok(parsed && parsed.kind === "text");
-  assert.equal(
-    formatFileReadText(parsed),
-    "/a.log · lines 98–100 of 250\n 98  x\n 99  y\n100  z",
-  );
+  assert.equal(parsed.fromLine, 98);
+  assert.equal(parsed.toLine, 100);
+  assert.equal(parsed.totalLines, 250);
 });
 
-test("formats error and media reads as one-line text", () => {
+test("parses error and media reads", () => {
   const error = parseFileReadResult(
     JSON.stringify({ error: "File not found: /x" }),
   );
   assert.ok(error && error.kind === "error");
-  assert.equal(formatFileReadText(error), "File not found: /x");
+  assert.equal(error.error, "File not found: /x");
 
   const image = parseFileReadResult(
     JSON.stringify({
@@ -51,10 +49,9 @@ test("formats error and media reads as one-line text", () => {
     }),
   );
   assert.ok(image && image.kind === "image");
-  assert.equal(
-    formatFileReadText(image),
-    "/pic.png (image/png, 2.0 KB) — sent to the model",
-  );
+  assert.equal(image.path, "/pic.png");
+  assert.equal(image.mediaType, "image/png");
+  assert.equal(image.sizeBytes, 2048);
 });
 
 test("returns null for non-read payloads and plain text", () => {

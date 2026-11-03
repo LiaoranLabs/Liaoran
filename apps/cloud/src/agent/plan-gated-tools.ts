@@ -4,6 +4,7 @@ import {
   type Locale,
   type TranslationKey,
 } from "@liaoran/shared/locales";
+import { PLAN_GATE_BLOCK_MARKER } from "@liaoran/shared/agent/tool-results";
 import { CLOUD_TOOL_INFO, type CloudToolInfo } from "../lib/ai-tools";
 import type { BillingPlanFeatures } from "../lib/billing/config";
 import type { BillingFeature } from "../lib/billing/plan-features";
@@ -23,8 +24,6 @@ export function isPlanGateOpen(
   if (!feature) return true;
   return features?.[feature] ?? false;
 }
-
-export const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
 
 const FEATURE_LABEL_KEY: Record<BillingFeature, TranslationKey> = {
   webAccess: "landing.compare.row.webAccess",

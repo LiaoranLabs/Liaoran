@@ -1,6 +1,22 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import { Text } from "react-native";
 
+interface MarkdownNode {
+  type: string;
+  value?: string;
+  children?: MarkdownNode[];
+}
+
+export function remarkCollapseWhitespace() {
+  function collapse(node: MarkdownNode) {
+    if (node.type === "text" && node.value) {
+      node.value = node.value.replace(/[ \t\r\n]+/g, " ");
+    }
+    node.children?.forEach(collapse);
+  }
+  return collapse;
+}
+
 export function flattenText(children: ReactNode): string {
   if (
     typeof children === "string" ||

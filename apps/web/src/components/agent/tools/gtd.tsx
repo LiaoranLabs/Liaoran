@@ -1,13 +1,9 @@
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   cleanFieldValue,
   formatTaskChangesHeader,
-  isGtdResult,
-  isTextResult,
   MAX_CARD_COMMENTS,
-  parseToolEnvelope,
   type GtdToolResult,
-  type ToolError,
   type ProjectsListResult,
   type ProjectViewResult,
   type TaskAssignResult,
@@ -18,35 +14,14 @@ import {
   type TaskUpdateResult,
   type TaskViewResult,
 } from "@liaoran/shared/agent/tool-results";
-import { getResultText, type ToolRenderer } from "./types";
 import { getAgentName, getProjectName, getTaskTitle } from "./resolve-names";
-import { GtdPanel } from "./gtd-view-components";
-import { shortId } from "./gtd-view-model";
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+function shortId(value: unknown): string {
+  const id = typeof value === "string" ? value.trim() : "";
+  return id.length > 12 ? id.slice(0, 8) : id;
 }
 
-function renderNotice(raw: string, fallbackTitle: string) {
-  const danger =
-    /^(Refusing|Failed|Task .* not found|Project .* not found|No projectId)/.test(
-      raw,
-    );
-  const title = danger ? "Needs attention" : fallbackTitle;
-  return (
-    <GtdPanel
-      eyebrow="GTD update"
-      title={title}
-      tone={danger ? "danger" : "success"}
-    >
-      <p className="whitespace-pre-wrap text-sm leading-6 text-tool-foreground">
-        {raw}
-      </p>
-    </GtdPanel>
-  );
-}
-
-function renderTypedResult(payload: GtdToolResult): ReactNode | null {
+export function renderGtdToolResult(payload: GtdToolResult): ReactNode | null {
   switch (payload.kind) {
     case "projects_list":
       return renderProjectsListPayload(payload);
@@ -311,8 +286,7 @@ function renderTaskViewPayload(p: TaskViewResult): ReactNode {
           </div>
           {hiddenComments > 0 && (
             <div className="mb-1.5 text-xs text-tool-muted">
-              + {hiddenComments} earlier — full thread under “What the agent
-              read”
+              + {hiddenComments} earlier comments in the task
             </div>
           )}
           <div className="space-y-2">
@@ -487,117 +461,3 @@ function renderTasksListPayload(payload: TasksListResult): ReactNode {
     </div>
   );
 }
-
-function ModelFacingOutput({ raw }: { raw: string }) {
-  const pretty = useMemo(() => {
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2);
-    } catch {
-      return raw;
-    }
-  }, [raw]);
-  if (!pretty.trim()) return null;
-  return (
-    <details className="rounded-md border border-tool-border bg-tool-surface-muted">
-      <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-tool-muted">
-        What the agent read
-      </summary>
-      <pre className="overflow-x-auto whitespace-pre-wrap break-words px-3 pb-2.5 text-xs leading-5 text-tool-foreground">
-        {pretty}
-      </pre>
-    </details>
-  );
-}
-
-function ToolErrorCard({ error }: { error: ToolError }) {
-  return (
-    <div className="rounded-md border border-tool-border bg-tool-surface px-3 py-2 text-xs leading-5">
-      <span className="font-semibold uppercase tracking-wide text-danger-foreground">
-        {error.code}
-      </span>
-      {error.retryable && (
-        <span className="ml-1.5 text-[10px] uppercase tracking-wide text-tool-muted">
-          retryable
-        </span>
-      )}
-      <div className="mt-0.5 text-tool-foreground">{error.message}</div>
-    </div>
-  );
-}
-
-function TextBody({ text }: { text: string }) {
-  if (!text.trim()) return null;
-  return (
-    <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-tool-border bg-tool-surface-muted px-3 py-2 text-xs leading-5 text-tool-foreground">
-      {text}
-    </pre>
-  );
-}
-
-export function renderEnvelopeDetail(raw: string): ReactNode | null {
-  const env = parseToolEnvelope(raw);
-  if (!env) return null;
-  const data = env.data;
-
-  if (isGtdResult(data)) {
-    return (
-      <div className="space-y-2">
-        {env.error && <ToolErrorCard error={env.error} />}
-        {renderTypedResult(data)}
-        <ModelFacingOutput raw={raw} />
-      </div>
-    );
-  }
-
-  const text = isTextResult(data)
-    ? data.text
-    : typeof data === "string"
-      ? data
-      : data && typeof data === "object"
-        ? JSON.stringify(data, null, 2)
-        : null;
-  if (!env.error && text == null) return <ModelFacingOutput raw={raw} />;
-  return (
-    <div className="space-y-2">
-      {env.error && <ToolErrorCard error={env.error} />}
-      {text != null && <TextBody text={text} />}
-    </div>
-  );
-}
-
-function renderGtdResult(fallbackTitle: string) {
-  return (_call: unknown, result?: { result?: unknown }) => {
-    const raw = getResultText(result);
-    if (!raw) return null;
-
-    return renderEnvelopeDetail(raw) ?? renderNotice(raw, fallbackTitle);
-  };
-}
-
-export const taskView: ToolRenderer = {
-  renderResult: renderGtdResult("Task lookup"),
-};
-
-export const taskUpdate: ToolRenderer = {
-  renderResult: renderGtdResult("Task updated"),
-};
-
-export const taskComment: ToolRenderer = {
-  renderResult: renderGtdResult("Comment posted"),
-};
-
-export const taskCreate: ToolRenderer = {
-  renderResult: renderGtdResult("Task created"),
-};
-
-export const taskAssign: ToolRenderer = {
-  renderResult: renderGtdResult("Task assigned"),
-};
-
-export const tasksList: ToolRenderer = {
-  renderResult: renderGtdResult("Tasks"),
-};
-
-export const projectsList: ToolRenderer = {
-  renderResult: renderGtdResult("Projects"),
-};

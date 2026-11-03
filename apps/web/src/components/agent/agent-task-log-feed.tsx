@@ -5,14 +5,7 @@ import {
   SendHorizonal,
   Square,
 } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { agentRunAwaitsComment } from "@liaoran/shared";
 import { Badge } from "@/components/ui/badge";
@@ -21,29 +14,11 @@ import { useAgentTaskDetail, useStopAgentTask } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
-import { isNearBottom } from "./agent-task-log-feed.helpers";
 import { buildRunView } from "@liaoran/shared/agent/run-view";
 import { LivePlan, RunFeed, RunHeader } from "./run-feed";
+import { useTerminalScroll } from "./use-terminal-scroll";
 
-interface AgentTaskLogFeedProps {
-  agentTaskId: string;
-
-  showInput?: boolean;
-
-  allowChatAgain?: boolean;
-  className?: string;
-  defaultToolExpanded?: boolean;
-  showJumpToEnd?: boolean;
-}
-
-export function AgentTaskLogFeed({
-  agentTaskId,
-  showInput = false,
-  allowChatAgain = false,
-  className = "",
-  defaultToolExpanded = false,
-  showJumpToEnd = false,
-}: AgentTaskLogFeedProps) {
+export function AgentTaskLogFeed({ agentTaskId }: { agentTaskId: string }) {
   const { t } = useI18n();
   const {
     messages,
@@ -59,13 +34,20 @@ export function AgentTaskLogFeed({
     retryHistory,
   } = useAgentTaskChat(agentTaskId);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const historyAnchorRef = useRef<{
-    height: number;
-    top: number;
-    firstId?: string;
-  } | null>(null);
-  const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
+  const {
+    scrollRef,
+    contentRef,
+    isAwayFromBottom,
+    handleScroll,
+    scrollToBottom,
+    handleLoadEarlier,
+  } = useTerminalScroll({
+    agentTaskId,
+    ready: !isLoadingHistory,
+    firstId: messages[0]?.id,
+    isLoadingEarlier,
+    loadEarlier,
+  });
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
   const stamp = useCallback((key: string) => {
@@ -82,9 +64,7 @@ export function AgentTaskLogFeed({
   const status = detail?.status;
   const taskId = detail?.taskId ?? null;
   const stop = useStopAgentTask();
-  const dbActive = status === "running" || status === "pending";
-
-  const isActive = dbActive || isStreaming;
+  const isActive = status === "running" || status === "pending" || isStreaming;
 
   const isWaitingReply = agentRunAwaitsComment({
     status: status ?? "",
@@ -93,7 +73,6 @@ export function AgentTaskLogFeed({
 
   const stopLabel = isWaitingReply ? t("common.cancel") : t("terminal.stop");
 
-  const showComposer = (showInput || allowChatAgain) && !!agentTaskId;
   const localizedAgentName = t("brand.agentName");
   const agentDisplayName = localizeDefaultAgentName(
     detail?.agentName,
@@ -106,161 +85,108 @@ export function AgentTaskLogFeed({
         agentName: agentDisplayName ?? "agent",
         taskId,
         initialPlan: historyContext?.plan,
-        initialWorkspaceBinding: historyContext?.workspaceBinding ?? {
-          projectId: detail?.workspaceProjectId ?? null,
-          projectName: detail?.workspaceProjectName ?? null,
-        },
       }),
-    [
-      agentDisplayName,
-      detail?.workspaceProjectId,
-      detail?.workspaceProjectName,
-      messages,
-      historyContext,
-      stamp,
-      taskId,
-    ],
+    [agentDisplayName, messages, historyContext?.plan, stamp, taskId],
   );
-
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior });
-    setIsAwayFromBottom(false);
-  }, []);
-
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setIsAwayFromBottom(!isNearBottom(el));
-  }, []);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (isAwayFromBottom || historyAnchorRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, [isAwayFromBottom, runView.parts, status]);
-
-  useLayoutEffect(() => {
-    const anchor = historyAnchorRef.current;
-    const el = scrollRef.current;
-    if (!anchor || !el) return;
-    if (messages[0]?.id !== anchor.firstId) {
-      el.scrollTop = anchor.top + el.scrollHeight - anchor.height;
-      historyAnchorRef.current = null;
-    } else if (!isLoadingEarlier) {
-      historyAnchorRef.current = null;
-    }
-  }, [messages, isLoadingEarlier, historyError]);
-
-  async function handleLoadEarlier() {
-    const el = scrollRef.current;
-    if (!el || isLoadingEarlier) return;
-    historyAnchorRef.current = {
-      height: el.scrollHeight,
-      top: el.scrollTop,
-      firstId: messages[0]?.id,
-    };
-    setIsAwayFromBottom(true);
-    const loaded = await loadEarlier().catch(() => undefined);
-    if (!loaded || loaded.messages[0]?.id === messages[0]?.id) {
-      historyAnchorRef.current = null;
-    }
-  }
+  const hasActivity = runView.turns.some((turn) => turn.parts.length > 0);
 
   return (
-    <div
-      className={`relative flex min-h-0 flex-col overflow-hidden ${className}`.trim()}
-    >
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto bg-background px-4 py-3 font-mono text-sm leading-relaxed"
-      >
-        {hasEarlier && (
-          <div className="mb-3 flex justify-center">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-background px-4 py-5 text-sm leading-relaxed [overflow-anchor:none] sm:px-6"
+        >
+          <div ref={contentRef} className="mx-auto w-full max-w-3xl pb-3">
+            {hasEarlier && (
+              <div className="mb-3 flex justify-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isLoadingEarlier}
+                  onClick={() => void handleLoadEarlier()}
+                >
+                  {isLoadingEarlier && (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  )}
+                  {t("terminal.loadEarlier")}
+                </Button>
+              </div>
+            )}
+            {isLoadingHistory && (
+              <p className="py-3 text-center text-xs text-tool-muted">
+                {t("common.loading")}
+              </p>
+            )}
+            {historyError && (
+              <div className="mb-3 flex items-center justify-center gap-2 text-xs text-tool-muted">
+                {t("terminal.historyFailed")}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    void (hasEarlier ? handleLoadEarlier() : retryHistory())
+                  }
+                >
+                  {t("terminal.retryHistory")}
+                </Button>
+              </div>
+            )}
+            {hasActivity && (
+              <RunHeader
+                kind={detail?.kind}
+                startedAt={detail?.startedAt}
+                completedAt={detail?.completedAt}
+                createdAt={detail?.createdAt}
+                projectName={detail?.workspaceProjectName}
+              />
+            )}
+            <LivePlan items={runView.plan} />
+            <RunFeed
+              turns={runView.turns}
+              status={status}
+              isStreaming={isStreaming}
+              errorText={detail?.error}
+            />
+            {!hasActivity && (
+              <p className="mt-2 text-center text-xs text-tool-muted">
+                {t("terminal.inputHint")}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {isAwayFromBottom && (
+          <div className="pointer-events-none absolute right-4 bottom-4 z-10">
             <Button
               type="button"
-              variant="ghost"
               size="sm"
-              disabled={isLoadingEarlier}
-              onClick={() => void handleLoadEarlier()}
+              className="pointer-events-auto h-8 gap-1.5 rounded-full border border-terminal-floating-border bg-terminal-floating px-3 text-xs text-terminal-floating-foreground shadow-lg hover:bg-terminal-floating-hover"
+              onClick={scrollToBottom}
             >
-              {isLoadingEarlier && <Loader2 className="size-3.5 animate-spin" />}
-              {t("terminal.loadEarlier")}
+              <ArrowDown className="h-3.5 w-3.5" />
+              {t("terminal.jumpToLatest")}
             </Button>
           </div>
-        )}
-        {isLoadingHistory && (
-          <p className="py-3 text-center text-xs text-tool-muted">{t("common.loading")}</p>
-        )}
-        {historyError && (
-          <div className="mb-3 flex items-center justify-center gap-2 text-xs text-tool-muted">
-            {t("terminal.historyFailed")}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => void (hasEarlier ? handleLoadEarlier() : retryHistory())}
-            >
-              {t("terminal.retryHistory")}
-            </Button>
-          </div>
-        )}
-        {runView.parts.length > 0 && (
-          <RunHeader
-            kind={detail?.kind}
-            startedAt={detail?.startedAt}
-            completedAt={detail?.completedAt}
-            createdAt={detail?.createdAt}
-            projectName={detail?.workspaceProjectName}
-          />
-        )}
-        <LivePlan items={runView.plan} />
-        <RunFeed
-          parts={runView.parts}
-          status={status}
-          errorText={detail?.error}
-        />
-        {runView.parts.length === 0 && showComposer && (
-          <p className="mt-2 text-center font-mono text-xs text-tool-muted">
-            {t("terminal.inputHint")}
-          </p>
         )}
       </div>
 
-      {showJumpToEnd && isAwayFromBottom && (
-        <div
-          className={`pointer-events-none absolute right-4 z-10 ${
-            showComposer ? "bottom-19" : "bottom-4"
-          }`}
-        >
-          <Button
-            type="button"
-            size="sm"
-            className="pointer-events-auto h-8 gap-1.5 rounded-full border border-terminal-floating-border bg-terminal-floating px-3 text-xs text-terminal-floating-foreground shadow-lg hover:bg-terminal-floating-hover"
-            onClick={() => scrollToBottom()}
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-            {t("terminal.jumpToLatest")}
-          </Button>
-        </div>
-      )}
-
-      {showComposer && (
-        <div className="shrink-0 border-t border-border bg-card px-4 py-3">
+      <div className="shrink-0 border-t border-border bg-card px-4 py-3 sm:px-6">
+        <div className="mx-auto w-full max-w-3xl">
           {isActive || isWaitingReply ? (
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {status === "running" && (
                 <Badge variant="default" className="gap-1 font-mono text-xs">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  running
+                  {t("agentTask.status.running")}
                 </Badge>
               )}
               {status === "pending" && (
                 <Badge variant="outline" className="gap-1 font-mono text-xs">
-                  pending
+                  {t("agentTask.status.pending")}
                 </Badge>
               )}
               {isWaitingReply && (
@@ -291,10 +217,13 @@ export function AgentTaskLogFeed({
           <TerminalMessageInput
             key={agentTaskId}
             isActive={isActive}
-            onSend={(text) => void sendMessage({ text })}
+            onSend={(text) => {
+              scrollToBottom();
+              void sendMessage({ text });
+            }}
           />
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -307,7 +236,7 @@ function TerminalMessageInput({
   onSend: (text: string) => void;
 }) {
   const { t } = useI18n();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState("");
 
   useEffect(() => {
@@ -323,28 +252,35 @@ function TerminalMessageInput({
   }
 
   return (
-    <div className="relative flex items-center gap-2">
-      <span className="select-none font-mono text-sm text-terminal-accent">{">"}</span>
-      <input
+    <div className="relative flex items-end gap-2 rounded-xl border border-border bg-background p-2 focus-within:ring-1 focus-within:ring-ring">
+      <textarea
+        rows={1}
         ref={inputRef}
-        type="text"
         value={value}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
-          if (!isImeComposing(event) && event.key === "Enter" && !event.shiftKey) {
+          if (
+            !isImeComposing(event) &&
+            event.key === "Enter" &&
+            !event.shiftKey
+          ) {
             event.preventDefault();
             handleSend();
           }
         }}
         placeholder={t(
-          isActive ? "terminal.inputPlaceholder" : "terminal.chatAgainPlaceholder",
+          isActive
+            ? "terminal.inputPlaceholder"
+            : "terminal.chatAgainPlaceholder",
         )}
-        className="flex-1 bg-transparent font-mono text-sm text-tool-foreground outline-none placeholder:text-tool-muted"
+        aria-label={t("terminal.inputPlaceholder")}
+        className="field-sizing-content max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-sm leading-5 text-tool-foreground outline-none placeholder:text-tool-muted"
       />
       <Button
         variant="ghost"
-        size="icon-xs"
-        className="text-terminal-accent hover:text-terminal-command"
+        size="icon-sm"
+        aria-label={t("terminal.send")}
+        className="shrink-0 text-terminal-accent hover:text-terminal-command"
         onClick={handleSend}
         disabled={!value.trim()}
       >

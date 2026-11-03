@@ -1,5 +1,5 @@
 import { LocalFirstProvider } from "@liaoran/shared";
-import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
+import { setAgentResolvers } from "@liaoran/shared/agent/name-resolvers";
 
 import {
   getAgentName,

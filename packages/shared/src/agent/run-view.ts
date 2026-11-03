@@ -1,12 +1,9 @@
 import type { UIMessage } from "ai";
 import { isBriefMessage, userBubbleDisplayText } from "./brief-display.ts";
-import { formatLocalTime } from "../util/date.ts";
-import { formatCommand } from "./tool-format.ts";
-import type { AgentStepLog, WorkspaceBinding } from "./timeline.ts";
+import { formatStepTimestamp } from "./timeline.ts";
+import { toolOutputFailed } from "./tool-results.ts";
 
-export type { WorkspaceBinding } from "./timeline.ts";
-
-export type ToolStatus = "pending" | "running" | "done" | "error";
+export type ToolStatus = "running" | "done" | "error";
 
 export type PlanItemStatus = "pending" | "in_progress" | "done";
 export interface PlanItem {
@@ -55,26 +52,39 @@ export type RunPart =
       toolName: string;
       status: ToolStatus;
 
-      label: string;
-
-      activeForm: string;
       args: Record<string, unknown>;
 
       result?: string;
-      workspaceBinding: WorkspaceBinding;
-      timestamp: string;
-    }
-  | {
-      kind: "error";
-      key: string;
-      text: string;
       timestamp: string;
     };
 
 export interface RunView {
-  parts: RunPart[];
-
+  turns: RunTurn[];
   plan: PlanItem[];
+}
+
+export interface RunTurn {
+  key: string;
+  parts: RunPart[];
+}
+
+export function isRunProcessPart(part: RunPart): boolean {
+  return part.kind === "reasoning" || part.kind === "tool";
+}
+
+export function runTurnActivity(turn: RunTurn) {
+  let count = 0;
+  let firstKey: string | undefined;
+  let needsAttention = false;
+  for (const part of turn.parts) {
+    if (!isRunProcessPart(part)) continue;
+    count++;
+    firstKey ??= part.key;
+    if (part.kind === "tool" && part.status === "error") {
+      needsAttention = true;
+    }
+  }
+  return { count, firstKey, needsAttention };
 }
 
 export interface BuildRunViewOpts {
@@ -82,20 +92,17 @@ export interface BuildRunViewOpts {
 
   taskId: string | null;
 
-  initialWorkspaceBinding: WorkspaceBinding;
   initialPlan?: PlanItem[];
 }
 
 export interface RunHistoryContext {
   plan: PlanItem[];
-  workspaceBinding?: WorkspaceBinding;
 }
 
 export type StampFn = (key: string) => string;
 
 interface RawPart {
   type: string;
-  toolCallId?: string;
   state?: string;
   input?: unknown;
   output?: unknown;
@@ -138,84 +145,20 @@ function messageCreatedAt(message: UIMessage): string | null {
   return null;
 }
 
-function parseSetWorkspaceResult(resultText: string): WorkspaceBinding | null {
-  if (!resultText || resultText.startsWith("ERROR:")) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(resultText);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object") return null;
-  const obj = parsed as { ok?: unknown; bound?: unknown };
-  if (obj.ok !== true) return null;
-  if (obj.bound === null) return { projectId: null, projectName: null };
-  if (obj.bound && typeof obj.bound === "object") {
-    const bound = obj.bound as { id?: unknown; name?: unknown };
-    if (typeof bound.id === "string") {
-      return {
-        projectId: bound.id,
-        projectName: typeof bound.name === "string" ? bound.name : null,
-      };
-    }
-  }
-  return null;
-}
-
 export function runHistoryContext(
   messages: readonly UIMessage[],
   initial: RunHistoryContext = { plan: [] },
 ): RunHistoryContext {
-  let { plan, workspaceBinding } = initial;
+  let { plan } = initial;
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     for (const part of message.parts as RawPart[]) {
-      const name = partToolName(part);
-      if (name === "update_plan") {
+      if (partToolName(part) === "update_plan") {
         plan = coercePlan(asArgs(part.input).plan) ?? plan;
-      } else if (name === "set_workspace") {
-        workspaceBinding =
-          parseSetWorkspaceResult(asResultText(part.output)) ?? workspaceBinding;
       }
     }
   }
-  return { plan, ...(workspaceBinding ? { workspaceBinding } : {}) };
-}
-
-const ACTIVE_VERB: Record<string, string> = {
-  Update: "Updating",
-  Create: "Creating",
-  View: "Viewing",
-  Comment: "Commenting",
-  Assign: "Assigning",
-  List: "Listing",
-  Delegate: "Delegating",
-  read: "Reading",
-  write: "Writing",
-  edit: "Editing",
-  ls: "Listing",
-  glob: "Searching",
-  grep: "Searching",
-  rm: "Deleting",
-};
-
-function toActiveForm(label: string): string {
-  const match = label.match(/^([A-Za-z]+)(.*)$/);
-  if (match) {
-    const verb = ACTIVE_VERB[match[1]];
-    if (verb) return `${verb}${match[2]}…`;
-  }
-  return label.endsWith("…") ? label : `${label}…`;
-}
-
-function toolLabel(toolName: string, args: Record<string, unknown>): string {
-  return formatCommand({
-    step: 0,
-    type: "tool_call",
-    toolName,
-    args,
-    timestamp: "",
-  } as AgentStepLog);
+  return { plan };
 }
 
 export function buildRunView(
@@ -223,11 +166,17 @@ export function buildRunView(
   stamp: StampFn,
   opts: BuildRunViewOpts,
 ): RunView {
-  const parts: RunPart[] = [];
+  const turns: RunTurn[] = [];
+  let turn: RunTurn | undefined;
   let plan: PlanItem[] = opts.initialPlan ?? [];
-  let currentBinding: WorkspaceBinding = opts.initialWorkspaceBinding;
 
   for (const message of messages) {
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    if (message.role === "user" || !turn) {
+      turn = { key: `turn:${message.id}`, parts: [] };
+      turns.push(turn);
+    }
+    const parts = turn.parts;
     const messageTs = messageCreatedAt(message);
 
     if (message.role === "user") {
@@ -249,8 +198,6 @@ export function buildRunView(
       });
       continue;
     }
-
-    if (message.role !== "assistant") continue;
 
     let partIndex = 0;
     for (const rawPart of message.parts as RawPart[]) {
@@ -317,11 +264,12 @@ export function buildRunView(
       const hasOutput =
         rawPart.state === "output-available" || rawPart.output !== undefined;
 
-      const status: ToolStatus = hasError
-        ? "error"
-        : hasOutput
-          ? "done"
-          : "running";
+      const status: ToolStatus =
+        hasError || toolOutputFailed(toolName, rawPart.output)
+          ? "error"
+          : hasOutput
+            ? "done"
+            : "running";
 
       const result =
         hasError || hasOutput
@@ -330,33 +278,19 @@ export function buildRunView(
             : asResultText(rawPart.output)
           : undefined;
 
-      const label = toolLabel(toolName, args);
-
       parts.push({
         kind: "tool",
         key: `tool:${baseKey}`,
         toolName,
         status,
-        label,
-        activeForm: toActiveForm(label),
         args,
         result,
-        workspaceBinding: currentBinding,
         timestamp: messageTs ?? stamp(`${baseKey}:call`),
       });
-
-      if (toolName === "set_workspace" && result) {
-        const next = parseSetWorkspaceResult(result);
-        if (next) currentBinding = next;
-      }
     }
   }
 
-  return { parts, plan };
-}
-
-export function formatRunTimestamp(timestamp: string): string {
-  return formatLocalTime(new Date(timestamp), { seconds: true });
+  return { turns, plan };
 }
 
 const RUN_KIND_LABELS: Record<string, string> = {
@@ -386,7 +320,7 @@ export function runHeaderSegments(input: RunHeaderInput): string[] {
   const segments: string[] = [];
   if (input.kind) segments.push(RUN_KIND_LABELS[input.kind] ?? input.kind);
   const start = input.startedAt ?? input.createdAt ?? null;
-  if (start) segments.push(`started ${formatRunTimestamp(start)}`);
+  if (start) segments.push(`started ${formatStepTimestamp(start)}`);
   if (input.startedAt && input.completedAt) {
     const ms =
       new Date(input.completedAt).getTime() -

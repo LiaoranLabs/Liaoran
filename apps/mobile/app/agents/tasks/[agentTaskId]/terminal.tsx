@@ -3,9 +3,13 @@ import {
   buildRunView,
   runHeaderSegments,
 } from "@liaoran/shared/agent/run-view";
-import { agentRunAwaitsComment } from "@liaoran/shared";
+import {
+  agentRunAwaitsComment,
+  agentTaskStatusLabelKey,
+} from "@liaoran/shared";
 import { useLocalSearchParams } from "expo-router";
 import {
+  ArrowDown,
   CheckCircle2,
   Loader2,
   type LucideIcon,
@@ -25,8 +29,15 @@ import {
   Text,
   TextInput,
   View,
+  type ViewProps,
 } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
+import Animated, {
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -35,7 +46,7 @@ import { tokens } from "../../../../src/auth/tokens";
 import { multilineInputStyle } from "../../../../src/styles/text-metrics";
 import {
   LivePlan,
-  RunPartRow,
+  RunTurnRow,
 } from "../../../../src/components/agent-terminal-feed";
 import { Icon as UiIcon } from "../../../../src/components/ui/icon";
 import { useI18n } from "../../../../src/lib/i18n";
@@ -55,47 +66,33 @@ import {
 interface StatusBadge {
   Icon: LucideIcon;
   classes: TokenClassNames;
-  label: string;
-  animate: boolean;
 }
 
 const STATUS_BADGES: Record<string, StatusBadge> = {
   pending: {
     Icon: Loader2,
     classes: TONE_CLASSES.warning,
-    label: "Queued",
-    animate: true,
   },
   running: {
     Icon: Loader2,
     classes: TONE_CLASSES.warning,
-    label: "Running",
-    animate: true,
   },
   discussion: {
     Icon: MessageCircle,
     classes: TONE_CLASSES.info,
-    label: "In discussion",
-    animate: false,
   },
   completed: {
     Icon: CheckCircle2,
     classes: TONE_CLASSES.success,
-    label: "Done",
-    animate: false,
   },
   failed: {
     Icon: XCircle,
     classes: TONE_CLASSES.danger,
-    label: "Failed",
-    animate: false,
   },
 
   stopped: {
     Icon: XCircle,
     classes: TONE_CLASSES.neutral,
-    label: "Stopped",
-    animate: false,
   },
 };
 
@@ -148,7 +145,6 @@ function AgentTerminal({
     t("brand.agentName");
   const messages = chat.messages;
   const isStreaming = chat.isStreaming;
-  const wsLabel = chat.readyState === 1 ? null : WS_LABELS[chat.readyState];
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
 
@@ -171,22 +167,10 @@ function AgentTerminal({
         agentName: agentDisplayName,
         taskId: row?.taskId ?? null,
         initialPlan: chat.historyContext?.plan,
-        initialWorkspaceBinding: chat.historyContext?.workspaceBinding ?? {
-          projectId: row?.workspaceProjectId ?? null,
-          projectName: row?.workspaceProjectName ?? null,
-        },
       }),
-    [
-      agentDisplayName,
-      messages,
-      chat.historyContext,
-      row?.taskId,
-      row?.workspaceProjectId,
-      row?.workspaceProjectName,
-      stamp,
-    ],
+    [agentDisplayName, messages, chat.historyContext?.plan, row?.taskId, stamp],
   );
-  const parts = runView.parts;
+  const hasActivity = runView.turns.some((turn) => turn.parts.length > 0);
   const headerSegments = useMemo(
     () =>
       runHeaderSegments({
@@ -207,21 +191,19 @@ function AgentTerminal({
 
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const scrollPositionRef = useRef({ height: 0, top: 0, nearBottom: true });
+  const isAwayFromBottom = useSharedValue(false);
   const historyAnchorRef = useRef<{
     height: number;
     top: number;
     firstId?: string;
   } | null>(null);
 
-  useEffect(() => {
-    if (!scrollPositionRef.current.nearBottom || historyAnchorRef.current) return;
-    const t = setTimeout(() => {
-      if (scrollPositionRef.current.nearBottom && !historyAnchorRef.current) {
-        scrollRef.current?.scrollToEnd({ animated: true });
-      }
-    }, 32);
-    return () => clearTimeout(t);
-  }, [parts, isStreaming]);
+  function scrollToBottom() {
+    historyAnchorRef.current = null;
+    scrollPositionRef.current.nearBottom = true;
+    isAwayFromBottom.value = false;
+    scrollRef.current?.scrollToEnd({ animated: false });
+  }
 
   async function handleLoadEarlier() {
     if (chat.isLoadingEarlier) return;
@@ -232,6 +214,7 @@ function AgentTerminal({
       firstId: messages[0]?.id,
     };
     position.nearBottom = false;
+    isAwayFromBottom.value = true;
     const loaded = await chat.loadEarlier().catch(() => undefined);
     if (!loaded || loaded.messages[0]?.id === messages[0]?.id) {
       historyAnchorRef.current = null;
@@ -242,92 +225,42 @@ function AgentTerminal({
     status: row?.status ?? "",
     kind: row?.kind ?? "",
   });
-  const stopLabel = isWaitingReply ? "Cancel" : "Stop";
 
   function handleStop() {
-    if (!agentTaskId) return;
     stop.mutate({ agentTaskId, taskId: row?.taskId ?? null });
   }
-
-  const badge = row?.status ? STATUS_BADGES[row.status] : undefined;
-
-  const canStop =
-    row?.status === "running" || row?.status === "pending" || isWaitingReply;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <View className="flex-1">
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-          <Pressable onPress={() => safeBack("/(tabs)/today")} hitSlop={8}>
-            <UiIcon as={X} className="text-muted-foreground" size={22} />
-          </Pressable>
-          <View className="flex-1 mx-3 flex-row items-center gap-2 min-w-0">
-            <UiIcon
-              as={TerminalIcon}
-              className="text-success-foreground"
-              size={16}
-            />
-            <Text
-              className="text-foreground text-base font-mono"
-              numberOfLines={1}
-            >
-              {agentDisplayName}
-            </Text>
-            {badge &&
-              (badge.animate ? (
-                <ActivityIndicator size="small" />
-              ) : (
-                <UiIcon
-                  as={badge.Icon}
-                  className={badge.classes.text}
-                  size={14}
-                />
-              ))}
-            {badge && (
-              <Text
-                className={cn("text-xs", badge.classes.text)}
-                numberOfLines={1}
-              >
-                {badge.label}
-              </Text>
-            )}
-            {wsLabel && (
-              <Text
-                className={cn("text-xs", wsLabel.classes.text)}
-                numberOfLines={1}
-              >
-                · {wsLabel.text}
-              </Text>
-            )}
-          </View>
-          {canStop && (
-            <Pressable
-              onPress={handleStop}
-              disabled={stop.isPending}
-              hitSlop={8}
-              className="flex-row items-center gap-1 rounded-full border border-border px-2 py-1 active:opacity-70"
-              style={{ opacity: stop.isPending ? 0.5 : 1 }}
-            >
-              <UiIcon as={Square} className="text-muted-foreground" size={12} />
-              <Text className="text-muted-foreground text-xs">{stopLabel}</Text>
-            </Pressable>
-          )}
-        </View>
+        <AgentTerminalHeader
+          agentName={agentDisplayName}
+          status={row?.status}
+          readyState={chat.readyState}
+          isWaitingReply={isWaitingReply}
+          onStop={handleStop}
+          stopping={stop.isPending}
+        />
 
         <ScrollView
           ref={scrollRef}
           className="flex-1"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 8 }}
+          contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: 16 }}
           scrollEventThrottle={16}
           onScroll={({ nativeEvent }) => {
             scrollPositionRef.current = {
               height: nativeEvent.contentSize.height,
               top: nativeEvent.contentOffset.y,
               nearBottom:
-                nativeEvent.contentSize.height - nativeEvent.contentOffset.y -
-                  nativeEvent.layoutMeasurement.height < 72,
+                nativeEvent.contentSize.height -
+                  nativeEvent.contentOffset.y -
+                  nativeEvent.layoutMeasurement.height <
+                72,
             };
+            if (!historyAnchorRef.current) {
+              isAwayFromBottom.value = !scrollPositionRef.current.nearBottom;
+            }
           }}
           onContentSizeChange={(_width, height) => {
             scrollPositionRef.current.height = height;
@@ -343,83 +276,228 @@ function AgentTerminal({
             }
           }}
         >
-          {chat.hasEarlier && (
-            <Pressable
-              onPress={() => void handleLoadEarlier()}
-              disabled={chat.isLoadingEarlier}
-              className="min-h-11 mb-3 flex-row items-center justify-center gap-2 rounded-md active:bg-muted"
-            >
-              {chat.isLoadingEarlier && <ActivityIndicator size="small" />}
-              <Text className="text-muted-foreground text-sm">{t("terminal.loadEarlier")}</Text>
-            </Pressable>
-          )}
-          {chat.isLoadingHistory && <ActivityIndicator className="my-3" />}
-          {chat.historyError && (
-            <Pressable
-              onPress={() => void (chat.hasEarlier ? handleLoadEarlier() : chat.retryHistory())}
-              className="min-h-11 mb-3 items-center justify-center"
-            >
-              <Text className="text-muted-foreground text-xs">
-                {t("terminal.historyFailed")} {t("terminal.retryHistory")}
-              </Text>
-            </Pressable>
-          )}
-          {parts.length > 0 && headerSegments.length > 0 ? (
-            <View className="mb-3 border-b border-border pb-2">
-              <Text className="text-muted-foreground text-[11px] font-mono">
-                {headerSegments.join("  ·  ")}
-              </Text>
-            </View>
-          ) : null}
-          <LivePlan items={runView.plan} />
-          {parts.length === 0 ? (
-            <View className="px-4 py-12 items-center">
-              <Text className="text-muted-foreground text-sm text-center">
-                {isStreaming
-                  ? "Waiting for activity…"
-                  : "No activity yet. Send a message to begin."}
-              </Text>
-            </View>
-          ) : (
-            parts.map((part) => <RunPartRow key={part.key} part={part} />)
-          )}
-          {isStreaming && parts.length > 0 && (
-            <View className="px-4 py-2 flex-row items-center gap-2">
-              <ActivityIndicator size="small" />
-              <Text className="text-muted-foreground text-xs">streaming…</Text>
-            </View>
-          )}
+          <View className="mx-auto w-full max-w-3xl pb-3">
+            {chat.hasEarlier && (
+              <Pressable
+                onPress={() => void handleLoadEarlier()}
+                disabled={chat.isLoadingEarlier}
+                className="min-h-11 mb-3 flex-row items-center justify-center gap-2 rounded-md active:bg-muted"
+              >
+                {chat.isLoadingEarlier && <ActivityIndicator size="small" />}
+                <Text className="text-muted-foreground text-sm">
+                  {t("terminal.loadEarlier")}
+                </Text>
+              </Pressable>
+            )}
+            {chat.isLoadingHistory && <ActivityIndicator className="my-3" />}
+            {chat.historyError && (
+              <Pressable
+                onPress={() =>
+                  void (chat.hasEarlier
+                    ? handleLoadEarlier()
+                    : chat.retryHistory())
+                }
+                className="min-h-11 mb-3 items-center justify-center"
+              >
+                <Text className="text-muted-foreground text-xs">
+                  {t("terminal.historyFailed")} {t("terminal.retryHistory")}
+                </Text>
+              </Pressable>
+            )}
+            {hasActivity && headerSegments.length > 0 ? (
+              <View className="mb-3 border-b border-border pb-2">
+                <Text className="text-muted-foreground text-[11px] font-mono">
+                  {headerSegments.join("  ·  ")}
+                </Text>
+              </View>
+            ) : null}
+            <LivePlan items={runView.plan} />
+            {!hasActivity ? (
+              <View className="px-4 py-12 items-center">
+                <Text className="text-muted-foreground text-sm text-center">
+                  {isStreaming
+                    ? "Waiting for activity…"
+                    : "No activity yet. Send a message to begin."}
+                </Text>
+              </View>
+            ) : (
+              runView.turns.map((turn, index) => (
+                <RunTurnRow
+                  key={turn.key}
+                  turn={turn}
+                  active={
+                    index === runView.turns.length - 1 &&
+                    (isStreaming || row?.status === "running")
+                  }
+                />
+              ))
+            )}
+            {isStreaming && hasActivity && (
+              <View className="px-4 py-2 flex-row items-center gap-2">
+                <ActivityIndicator size="small" />
+                <Text className="text-muted-foreground text-xs">
+                  {t("terminal.working")}
+                </Text>
+              </View>
+            )}
+          </View>
         </ScrollView>
 
         <TerminalMessageInput
           key={agentTaskId}
-          enabled={!!agentTaskId}
-          onSend={(text) => void chat.sendMessage({ text })}
+          isAwayFromBottom={isAwayFromBottom}
+          onJumpToLatest={scrollToBottom}
+          onSend={(text) => {
+            scrollToBottom();
+            void chat.sendMessage({ text });
+          }}
         />
       </View>
     </SafeAreaView>
   );
 }
 
-function TerminalMessageInput({
-  enabled,
-  onSend,
+function AgentTerminalHeader({
+  agentName,
+  status,
+  readyState,
+  isWaitingReply,
+  onStop,
+  stopping,
 }: {
-  enabled: boolean;
-  onSend: (text: string) => void;
+  agentName: string;
+  status: string | undefined;
+  readyState: number;
+  isWaitingReply: boolean;
+  onStop: () => void;
+  stopping: boolean;
 }) {
+  const { t } = useI18n();
+  const badge = status ? STATUS_BADGES[status] : undefined;
+  const statusKey = status ? agentTaskStatusLabelKey(status) : null;
+  const wsLabel = WS_LABELS[readyState];
+  const isActive = status === "running" || status === "pending";
+  const canStop = isActive || isWaitingReply;
+
+  return (
+    <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
+      <Pressable
+        onPress={() => safeBack("/(tabs)/today")}
+        accessibilityRole="button"
+        accessibilityLabel={t("task.detail.close")}
+        hitSlop={8}
+      >
+        <UiIcon as={X} className="text-muted-foreground" size={22} />
+      </Pressable>
+      <View className="mx-3 min-w-0 flex-1 flex-row items-center gap-2">
+        <UiIcon
+          as={TerminalIcon}
+          className="text-success-foreground"
+          size={16}
+        />
+        <Text
+          className="min-w-0 shrink text-base font-medium text-foreground"
+          numberOfLines={1}
+        >
+          {agentName}
+        </Text>
+        {badge &&
+          (isActive ? (
+            <ActivityIndicator size="small" />
+          ) : (
+            <UiIcon as={badge.Icon} className={badge.classes.text} size={14} />
+          ))}
+        {badge && statusKey && (
+          <Text className={cn("text-xs", badge.classes.text)} numberOfLines={1}>
+            {t(statusKey)}
+          </Text>
+        )}
+        {wsLabel && (
+          <Text
+            className={cn("text-xs", wsLabel.classes.text)}
+            numberOfLines={1}
+          >
+            · {wsLabel.text}
+          </Text>
+        )}
+      </View>
+      {canStop && (
+        <Pressable
+          onPress={onStop}
+          disabled={stopping}
+          accessibilityRole="button"
+          hitSlop={8}
+          className="min-h-9 flex-row items-center gap-1 rounded-full border border-border px-3 active:opacity-70"
+          style={{ opacity: stopping ? 0.5 : 1 }}
+        >
+          <UiIcon as={Square} className="text-muted-foreground" size={12} />
+          <Text className="text-xs text-muted-foreground">
+            {t(isWaitingReply ? "common.cancel" : "terminal.stop")}
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function JumpToLatest({
+  visible,
+  onPress,
+}: {
+  visible: SharedValue<boolean>;
+  onPress: () => void;
+}) {
+  const { t } = useI18n();
+  const style = useAnimatedStyle(() => ({ opacity: visible.value ? 1 : 0 }));
+  const animatedProps = useAnimatedProps<ViewProps>(() => ({
+    pointerEvents: visible.value ? "auto" : "none",
+    accessibilityElementsHidden: !visible.value,
+    importantForAccessibility: visible.value ? "auto" : "no-hide-descendants",
+  }));
+  return (
+    <Animated.View
+      className="absolute bottom-full right-4 mb-3"
+      style={style}
+      animatedProps={animatedProps}
+    >
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={t("terminal.jumpToLatest")}
+        className="min-h-11 flex-row items-center gap-2 rounded-full border border-border bg-card px-4 shadow-sm active:bg-muted"
+      >
+        <UiIcon as={ArrowDown} className="text-foreground" size={14} />
+        <Text className="text-xs text-foreground">
+          {t("terminal.jumpToLatest")}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function TerminalMessageInput({
+  onSend,
+  isAwayFromBottom,
+  onJumpToLatest,
+}: {
+  onSend: (text: string) => void;
+  isAwayFromBottom: SharedValue<boolean>;
+  onJumpToLatest: () => void;
+}) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState("");
   const insets = useSafeAreaInsets();
 
   function handleSend() {
     const text = draft.trim();
-    if (!text || !enabled) return;
+    if (!text) return;
     onSend(text);
     setDraft("");
   }
 
   return (
     <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+      <JumpToLatest visible={isAwayFromBottom} onPress={onJumpToLatest} />
       <View
         className="flex-row items-end gap-2 border-t border-border bg-background px-3 pt-2"
         style={{ paddingBottom: Math.max(8, insets.bottom + 8) }}
@@ -427,18 +505,23 @@ function TerminalMessageInput({
         <TextInput
           value={draft}
           onChangeText={setDraft}
-          placeholder="Send a message…"
+          placeholder={t("terminal.inputPlaceholder")}
           multiline
           className="flex-1 text-foreground bg-muted rounded-md px-3"
           style={{
-            ...multilineInputStyle({ fontSize: 15, lineHeight: 20, align: "center" }),
+            ...multilineInputStyle({
+              fontSize: 15,
+              lineHeight: 20,
+              align: "center",
+            }),
             paddingVertical: 8,
             maxHeight: 160,
             minHeight: 36,
           }}
-          editable={enabled}
         />
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("terminal.send")}
           onPress={handleSend}
           disabled={!draft.trim()}
           hitSlop={8}

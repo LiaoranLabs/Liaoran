@@ -15,6 +15,7 @@ import {
   flattenText,
   markdownChildKey,
   normalizeViewChildren,
+  remarkCollapseWhitespace,
 } from "./markdown-viewer.helpers";
 
 interface MarkdownViewerProps {
@@ -319,7 +320,7 @@ export const MarkdownViewer = memo(function MarkdownViewer({
     <View className={cn("gap-1.5", className)}>
       <Markdown
         className="markdown-root"
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkCollapseWhitespace]}
         components={createComponents(textClassName, onToggleCheckbox)}
       >
         {text}

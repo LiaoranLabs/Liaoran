@@ -1,4 +1,24 @@
-import { formatByteSize } from "../billing/format.ts";
+import type { TranslationKey } from "../locales/schema.ts";
+
+export const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
+
+const PLAN_GATE_MESSAGE_KEYS: Record<string, TranslationKey> = {
+  webAccess: "agent.featureBlocked.message.webAccess",
+  codeExecution: "agent.featureBlocked.message.codeExecution",
+  skills: "agent.featureBlocked.message.skills",
+};
+
+export function parsePlanGateFeature(result: string): string | null {
+  if (!result.startsWith(PLAN_GATE_BLOCK_MARKER)) return null;
+  const firstLine = result.split("\n", 1)[0];
+  return /feature=([\w-]+)/.exec(firstLine)?.[1] ?? "generic";
+}
+
+export function planGateMessageKey(feature: string): TranslationKey {
+  return (
+    PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic"
+  );
+}
 
 export interface ProjectsListResult {
   kind: "projects_list";
@@ -215,6 +235,66 @@ export interface TextResult {
   text: string;
 }
 
+export interface WebSearchResult {
+  kind: "web_search";
+  query: string;
+  sources: Array<{
+    title: string;
+    url: string;
+    snippet: string;
+    age?: string;
+  }>;
+}
+
+export function isWebSearchResult(data: unknown): data is WebSearchResult {
+  if (!data || typeof data !== "object") return false;
+  const result = data as Partial<WebSearchResult>;
+  return (
+    result.kind === "web_search" &&
+    typeof result.query === "string" &&
+    Array.isArray(result.sources) &&
+    result.sources.every(
+      (source) =>
+        source &&
+        typeof source.title === "string" &&
+        typeof source.url === "string" &&
+        typeof source.snippet === "string" &&
+        (source.age === undefined || typeof source.age === "string"),
+    )
+  );
+}
+
+export function parseWebSearchResult(data: unknown): WebSearchResult | null {
+  if (isWebSearchResult(data)) return data;
+  const text = isTextResult(data)
+    ? data.text
+    : typeof data === "string"
+      ? data
+      : "";
+  const match = /^# web_search "([^\n]*)"\r?\n\r?\n([\s\S]*)$/.exec(text);
+  if (!match) return null;
+  const body = match[2].trim();
+  const result: WebSearchResult = {
+    kind: "web_search",
+    query: match[1],
+    sources: [],
+  };
+  if (body === "(no matches)") return result;
+  for (const block of body.split(/\r?\n\r?\n(?=\d+\. )/)) {
+    const lines = block.split(/\r?\n/);
+    const title = /^\d+\. (.*)$/.exec(lines[0])?.[1];
+    if (!title || !/^https?:\/\/\S+$/.test(lines[1] ?? "")) return null;
+    const age = /^_(.*)_$/.exec(lines[2] ?? "")?.[1];
+    result.sources.push({
+      title,
+      url: lines[1],
+      snippet: lines.slice(age === undefined ? 2 : 3).join("\n"),
+      ...(age === undefined ? {} : { age }),
+    });
+  }
+  return result;
+}
+
 export function toolOk<T>(data: T, summary?: string): ToolEnvelope<T> {
   return summary
     ? { ok: true, data, summary, error: null }
@@ -236,20 +316,16 @@ export function toolErr(
   return { ok: false, data: null, error: { code, message, retryable } };
 }
 
-export function parseToolEnvelope(raw: string): ToolEnvelope | null {
-  if (!raw.startsWith("{")) return null;
-  try {
-    const v = JSON.parse(raw) as Record<string, unknown>;
-    if (!v || typeof v !== "object" || typeof v.ok !== "boolean") return null;
-    return {
-      ok: v.ok,
-      data: "data" in v ? v.data : null,
-      summary: typeof v.summary === "string" ? v.summary : undefined,
-      error: (v.error as ToolError | null | undefined) ?? null,
-    };
-  } catch {
-    return null;
-  }
+export function parseToolEnvelope(raw: unknown): ToolEnvelope | null {
+  if (typeof raw === "string" && !raw.startsWith("{")) return null;
+  const value = parseToolObject(raw);
+  if (!value || typeof value.ok !== "boolean") return null;
+  return {
+    ok: value.ok,
+    data: "data" in value ? value.data : null,
+    summary: typeof value.summary === "string" ? value.summary : undefined,
+    error: (value.error as ToolError | null | undefined) ?? null,
+  };
 }
 
 export function isGtdResult(data: unknown): data is GtdToolResult {
@@ -300,20 +376,7 @@ export function stripAnsi(text: string): string {
   return text.replace(ANSI_RE, "");
 }
 
-export function formatSandboxExecText(r: SandboxExecResult): string {
-  const lines = [`$ ${r.command}`];
-  if (r.stdout) lines.push(stripAnsi(r.stdout));
-  if (r.stderr) lines.push(`[stderr]\n${stripAnsi(r.stderr)}`);
-  if (r.truncated) lines.push("[output truncated]");
-  lines.push(
-    r.error
-      ? `[error] ${stripAnsi(r.error)}`
-      : `[exit ${r.exitCode}] (${Math.round(r.durationMs / 1000)}s)`,
-  );
-  return lines.join("\n");
-}
-
-function asObject(raw: unknown): Record<string, unknown> | null {
+export function parseToolObject(raw: unknown): Record<string, unknown> | null {
   const v =
     typeof raw === "string"
       ? (() => {
@@ -327,8 +390,26 @@ function asObject(raw: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
 }
 
+export function toolOutputFailed(toolName: string, output: unknown): boolean {
+  if (typeof output === "string" && output.startsWith(PLAN_GATE_BLOCK_MARKER))
+    return true;
+  const envelope = parseToolObject(output);
+  if (!envelope) return false;
+  if (envelope.ok === false) return true;
+  const data = parseToolObject(envelope.ok === true ? envelope.data : envelope);
+  if (!data) return false;
+  if (typeof data.error === "string" && data.error.trim()) return true;
+  if (["sandbox", "bash", "exec", "run_skill_script"].includes(toolName)) {
+    return (
+      Boolean(data.error) ||
+      (typeof data.exitCode === "number" && data.exitCode !== 0)
+    );
+  }
+  return false;
+}
+
 export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
-  const value = asObject(raw);
+  const value = parseToolObject(raw);
   if (
     value &&
     (value.kind === "sandbox" || value.kind === "exec") &&
@@ -365,7 +446,7 @@ export type FileReadResult =
   FileReadTextResult | FileReadMediaResult | FileReadErrorResult;
 
 export function parseFileReadResult(raw: unknown): FileReadResult | null {
-  const record = asObject(raw);
+  const record = parseToolObject(raw);
   if (!record) return null;
   if (typeof record.error === "string") {
     return { kind: "error", error: record.error };
@@ -404,34 +485,4 @@ export function parseFileReadResult(raw: unknown): FileReadResult | null {
     };
   }
   return null;
-}
-
-export function formatFileReadText(r: FileReadResult): string {
-  if (r.kind === "error") return r.error;
-  if (r.kind !== "text") {
-    const detail = [
-      r.mediaType,
-      r.sizeBytes != null ? formatByteSize(r.sizeBytes) : null,
-    ]
-      .filter(Boolean)
-      .join(", ");
-    const note =
-      r.kind === "binary" ? "binary file, not shown" : "sent to the model";
-    return `${r.path}${detail ? ` (${detail})` : ""} — ${note}`;
-  }
-  const range =
-    r.fromLine != null
-      ? `lines ${r.fromLine}–${r.toLine ?? r.totalLines} of ${r.totalLines}`
-      : `${r.totalLines} line${r.totalLines === 1 ? "" : "s"}`;
-  const width = String(r.toLine ?? r.totalLines).length;
-  const body = r.content
-    .split("\n")
-    .map((line) => {
-      const numbered = /^(\d+)\t(.*)$/.exec(line);
-      return numbered
-        ? `${numbered[1]!.padStart(width)}  ${numbered[2]}`
-        : line;
-    })
-    .join("\n");
-  return `${r.path} · ${range}\n${body}`;
 }
