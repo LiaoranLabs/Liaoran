@@ -1,11 +1,13 @@
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { formatStepTimestamp } from "@liaoran/shared/agent/timeline";
+import { formatLocalDateTime } from "@liaoran/shared/util/date";
 import {
   Check,
   ChevronDown,
   ChevronRight,
   CircleDashed,
   MessageCircle,
+  Repeat2,
 } from "lucide-react-native";
 import {
   isRunProcessPart,
@@ -192,8 +194,64 @@ export function LivePlan({ items }: { items: PlanItem[] }) {
   );
 }
 
+const RecurringTriggerRow = memo(function RecurringTriggerRow({
+  scheduledAt,
+  text,
+}: Pick<
+  Extract<RunPart, { kind: "recurring-trigger" }>,
+  "scheduledAt" | "text"
+>) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View className="mt-4 overflow-hidden rounded-lg border border-border bg-muted/30">
+      <View className="flex-row items-center gap-2 px-3 pt-3">
+        <UiIcon as={Repeat2} className="text-muted-foreground" size={14} />
+        <Text className="text-xs font-medium text-foreground">
+          {t("terminal.recurringRun")}
+        </Text>
+      </View>
+      <View className="flex-row flex-wrap gap-x-3 gap-y-1 px-3 pt-2">
+        <Text className="text-xs text-muted-foreground">
+          {t("terminal.scheduledFor")}
+        </Text>
+        <Text className="text-xs font-mono text-foreground" selectable>
+          {formatLocalDateTime(new Date(scheduledAt))}
+        </Text>
+      </View>
+      <Pressable
+        onPress={() => setExpanded((value) => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        className="min-h-11 flex-row items-center gap-2 px-3 active:bg-muted"
+      >
+        <UiIcon
+          as={expanded ? ChevronDown : ChevronRight}
+          className="text-muted-foreground"
+          size={14}
+        />
+        <Text className="text-xs text-muted-foreground">
+          {t("terminal.triggerPrompt")}
+        </Text>
+      </Pressable>
+      {expanded && (
+        <Text
+          className="border-t border-border px-3 py-3 text-xs leading-5 text-muted-foreground"
+          selectable
+        >
+          {text}
+        </Text>
+      )}
+    </View>
+  );
+});
+
 function RunPartRow({ part }: { part: RunPart }) {
   switch (part.kind) {
+    case "recurring-trigger":
+      return (
+        <RecurringTriggerRow scheduledAt={part.scheduledAt} text={part.text} />
+      );
     case "message":
       return (
         <RunMessageRow

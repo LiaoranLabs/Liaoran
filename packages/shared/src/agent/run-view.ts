@@ -1,5 +1,9 @@
 import type { UIMessage } from "ai";
-import { isBriefMessage, userBubbleDisplayText } from "./brief-display.ts";
+import {
+  isBriefMessage,
+  recurringBriefScheduledAt,
+  userBubbleDisplayText,
+} from "./brief-display.ts";
 import { formatStepTimestamp } from "./timeline.ts";
 import { toolOutputFailed } from "./tool-results.ts";
 
@@ -31,6 +35,12 @@ function coercePlan(value: unknown): PlanItem[] | null {
 }
 
 export type RunPart =
+  | {
+      kind: "recurring-trigger";
+      key: string;
+      scheduledAt: string;
+      text: string;
+    }
   | {
       kind: "message";
       key: string;
@@ -185,8 +195,18 @@ export function buildRunView(
         .map((p) => p.text ?? "")
         .join("\n")
         .trim();
-      const display =
-        text && userBubbleDisplayText(text, isBriefMessage(message.metadata));
+      const brief = isBriefMessage(message.metadata);
+      const scheduledAt = brief ? recurringBriefScheduledAt(text) : null;
+      if (scheduledAt) {
+        parts.push({
+          kind: "recurring-trigger",
+          key: `trigger:${message.id}`,
+          scheduledAt,
+          text,
+        });
+        continue;
+      }
+      const display = text && userBubbleDisplayText(text, brief);
       if (!display) continue;
       parts.push({
         kind: "message",

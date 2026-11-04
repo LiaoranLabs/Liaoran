@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Loader2,
+  Repeat2,
   Terminal,
 } from "lucide-react";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@liaoran/shared/agent/run-view";
 import { formatStepTimestamp } from "@liaoran/shared/agent/timeline";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { formatLocalDateTime } from "@liaoran/shared/util/date";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import { useI18n } from "@/lib/i18n";
 import { AgentToolRow } from "./tool-row";
@@ -118,8 +120,51 @@ const MessageBubble = memo(function MessageBubble({
   );
 });
 
+const RecurringTriggerRow = memo(function RecurringTriggerRow({
+  scheduledAt,
+  text,
+}: Pick<
+  Extract<RunPart, { kind: "recurring-trigger" }>,
+  "scheduledAt" | "text"
+>) {
+  const { t } = useI18n();
+  return (
+    <div className="mt-4 overflow-hidden rounded-lg border border-tool-border bg-tool-surface-muted">
+      <div className="flex items-center gap-2 px-3 pt-3 text-xs font-medium text-foreground">
+        <Repeat2 className="size-3.5 shrink-0 text-tool-muted" />
+        {t("terminal.recurringRun")}
+      </div>
+      <dl className="flex flex-wrap gap-x-3 gap-y-1 px-3 pt-2 text-xs">
+        <dt className="text-tool-muted">{t("terminal.scheduledFor")}</dt>
+        <dd className="font-mono text-foreground">
+          <time dateTime={scheduledAt} title={scheduledAt}>
+            {formatLocalDateTime(new Date(scheduledAt))}
+          </time>
+        </dd>
+      </dl>
+      <details className="group/prompt">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 text-xs text-tool-muted hover:bg-muted [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="size-3.5 shrink-0 group-open/prompt:rotate-90" />
+          {t("terminal.triggerPrompt")}
+        </summary>
+        <p className="whitespace-pre-wrap break-words border-t border-tool-border px-3 py-3 text-xs leading-relaxed text-tool-muted">
+          {text}
+        </p>
+      </details>
+    </div>
+  );
+});
+
 function renderPart(part: RunPart): ReactNode {
   switch (part.kind) {
+    case "recurring-trigger":
+      return (
+        <RecurringTriggerRow
+          key={part.key}
+          scheduledAt={part.scheduledAt}
+          text={part.text}
+        />
+      );
     case "message":
       return (
         <MessageBubble
