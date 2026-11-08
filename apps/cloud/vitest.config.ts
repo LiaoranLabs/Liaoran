@@ -1,11 +1,11 @@
 import { fileURLToPath, URL } from "node:url";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 const aiEntry = fileURLToPath(
-  new URL("./node_modules/ai/dist/index.mjs", import.meta.url),
+  new URL("./node_modules/ai/dist/index.js", import.meta.url),
 );
 // pg requires the CJS protocol entry; Vite otherwise selects its ESM export
 // while loading that require() inside workerd's CommonJS shim.

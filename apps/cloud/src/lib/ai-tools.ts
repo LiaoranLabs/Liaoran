@@ -2,6 +2,8 @@ import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import { MCP_TOOL_TOGGLE } from "./agent-tools/mcp";
 import { VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE } from "./agent-tools/preview-guidance";
 import type { BillingFeature } from "./billing/plan-features";
+import { MEMORY_ROOT } from "../services/memory-reference";
+import { WORKSPACE_SKILLS_DIR } from "@liaoran/shared/files/workspace-skills";
 
 export type { ToolCategory, ToolInfo };
 
@@ -74,14 +76,12 @@ export const CLOUD_TOOL_INFO = {
   },
 
   memory_save: {
-    description:
-      "Save or update a project memory as markdown under /.liaoran/memory in the user's shared workspace. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.",
+    description: `Save or update a project memory as markdown under ${MEMORY_ROOT} in the user's shared workspace. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.`,
     isReadOnly: false,
     category: "memory",
   },
   memory_recall: {
-    description:
-      "Recall project memory from markdown files under /.liaoran/memory.",
+    description: `Recall project memory from markdown files under ${MEMORY_ROOT}.`,
     isReadOnly: true,
     category: "memory",
   },
@@ -98,6 +98,13 @@ export const CLOUD_TOOL_INFO = {
     isReadOnly: true,
     category: "search",
   },
+  browser: {
+    description:
+      "Browse interactive websites with a remote browser when search and fetch cannot complete the task.",
+    isReadOnly: false,
+    category: "search",
+    planGate: "webAccess",
+  },
 
   execute_code: {
     description:
@@ -109,14 +116,7 @@ export const CLOUD_TOOL_INFO = {
 
   sandbox: {
     description:
-      "Run a shell command in the project's sandbox CONTAINER (Python 3.11, Node 20, git; open network) — a separate filesystem from the workspace: the file tools (read/write/edit) cannot see it, and it cannot see workspace paths. /workspace/project is the default working dir and starts empty; files arrive via the user (workbench upload / terminal), this tool itself (git clone, curl), or sandbox_cp (copies workspace files in); no sync with the workspace. Install dependencies PROJECT-LOCALLY (node_modules / venv under /workspace) — only /workspace survives recycling via snapshots. Non-zero exit codes come back as data, not errors.",
-    isReadOnly: false,
-    category: "sandbox",
-    planGate: "sandbox",
-  },
-  sandbox_cp: {
-    description:
-      "Copy between the workspace and the sandbox container: sandbox_cp(workspace:///abs, sandbox:///workspace/...) copies files/directories in; sandbox_cp(sandbox:///workspace/..., workspace:///abs) copies ONE container file out (e.g. an artifact to attach_to_task). One-way snapshots, never synced.",
+      "Run a shell command in the project's Linux container (Node, Python, git, network). It shares /workspace with the file tools through Computer synchronization. The project's workspace directory is the default cwd. Changes are synchronized before execution and after completion, so generated files can be attached directly by their workspace paths. node_modules, .venv, __pycache__, and .cache stay local to this container. Non-zero exit codes are returned as data.",
     isReadOnly: false,
     category: "sandbox",
     planGate: "sandbox",
@@ -139,8 +139,7 @@ export const CLOUD_TOOL_INFO = {
   },
 
   activate_skill: {
-    description:
-      "Load a local skill's full instructions from /.liaoran/skills when a listed skill matches the user's request.",
+    description: `Load a local skill's full instructions from ${WORKSPACE_SKILLS_DIR} when a listed skill matches the user's request.`,
     isReadOnly: true,
     category: "skills",
     planGate: "skills",

@@ -14,7 +14,20 @@ export function wrapToolEnvelope(
     toModelOutput: undefined,
     execute: (async (args, opts) => {
       try {
-        const out = await baseExecute(args, opts);
+        let out = await baseExecute(args, opts);
+        if (out && typeof out === "object" && Symbol.asyncIterator in out) {
+          let last: unknown;
+          for await (const value of out) last = value;
+          out = last;
+        }
+        if (
+          out &&
+          typeof out === "object" &&
+          "error" in out &&
+          typeof out.error === "string"
+        ) {
+          return toolErr(`${name}_failed`, out.error);
+        }
         return toolOk(transform ? transform(out) : out);
       } catch (e) {
         return toolErr(

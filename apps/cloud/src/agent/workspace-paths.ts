@@ -1,5 +1,7 @@
+import { WORKSPACE_PROJECTS_DIR } from "@liaoran/shared/files/workspace-display";
+
 export function projectDirFor(projectId: string): string {
-  return `/projects/${projectId}`;
+  return `${WORKSPACE_PROJECTS_DIR}/${projectId}`;
 }
 
 export function assertAbsolutePath(path: string, op: string): void {

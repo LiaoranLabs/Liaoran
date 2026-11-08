@@ -1,4 +1,5 @@
-import { InMemoryFs } from "@cloudflare/shell";
+import { getWorkspace } from "@cloudflare/computer";
+import { getAgentByName } from "agents";
 import { taskDueDate, zonedTaskDate } from "@liaoran/shared";
 import {
   generateText,
@@ -19,7 +20,10 @@ import {
   buildTurnContextLines,
   buildWorkspacePrimer,
 } from "../../src/agent/prompt/assemble";
-import { buildRuntimeContext, withTurnContext } from "../../src/agent/runtime-context";
+import {
+  buildRuntimeContext,
+  withTurnContext,
+} from "../../src/agent/runtime-context";
 import {
   scheduledRunCompletion,
   settledRunSummary,
@@ -121,7 +125,10 @@ async function seedWorld(
     await runEntityWrite(db, {
       entity: "projects",
       statement: (tx) =>
-        tx.insert(schema.projects).values({ id, name: project.name }).returning(),
+        tx
+          .insert(schema.projects)
+          .values({ id, name: project.name })
+          .returning(),
     });
     refIds[project.ref] = id;
   }
@@ -156,7 +163,10 @@ function withExecute(
   base: Tool,
   execute: (input: Record<string, unknown>) => Promise<unknown>,
 ): Tool {
-  return { ...base, execute: (input: unknown) => execute(input as Record<string, unknown>) } as Tool;
+  return {
+    ...base,
+    execute: (input: unknown) => execute(input as Record<string, unknown>),
+  } as Tool;
 }
 
 function triggerBrief(
@@ -245,12 +255,17 @@ export async function runEvalCase(
     kind: trigger.kind === "chat" ? "chat" : "task",
   });
 
-  const workspace = new InMemoryFs() as unknown as ToolDeps["workspace"];
+  const workspace = await getAgentByName(env.UserWorkspace, userId);
+  using nativeWorkspace = await getWorkspace({
+    __getWorkspaceStub: (): PromiseLike<unknown> =>
+      workspace.__getWorkspaceStub(),
+  });
   const deps: ToolDeps = {
     db,
     billingEnv: env,
     postgres: env.HYPERDRIVE,
     workspace,
+    nativeWorkspace,
     userId,
     userName: null,
     userTimezone: timezone,
@@ -268,14 +283,17 @@ export async function runEvalCase(
   const completion = scheduledRunCompletion(scheduled);
   const tools: ToolSet = {
     ...buildToolSet(deps),
-    ...createEnvelopedWorkspaceTools({ workspace }),
+    ...createEnvelopedWorkspaceTools(nativeWorkspace),
     web_search: withExecute(createWebSearchTool(deps), async () => ({
       results: evalCase.web?.search ?? [],
     })),
-    fetch_url: withExecute(createFetchUrlTool({ workspace }), async (input) => {
-      const url = String(input.url ?? "");
-      return pages[url] ?? `Error: ${url} returned 404`;
-    }),
+    fetch_url: withExecute(
+      createFetchUrlTool({ nativeWorkspace }),
+      async (input) => {
+        const url = String(input.url ?? "");
+        return pages[url] ?? `Error: ${url} returned 404`;
+      },
+    ),
     ...completion.tools,
   };
 
@@ -297,8 +315,7 @@ export async function runEvalCase(
     quietScheduledAutomation: quiet,
     recurringTaskScopeId: deps.recurringTaskScopeId,
     responseLanguage,
-    memoryContext: buildProjectMemoryContext(task?.projectId ? "" : null),
-    skillsContext: "",
+    context: buildProjectMemoryContext(task?.projectId ? "" : null),
     workspacePrimer: buildWorkspacePrimer({
       projectDir: task?.projectId
         ? await resolveProjectDir(db, task.projectId)
@@ -368,7 +385,10 @@ export async function runEvalCase(
     refIds,
     toolCalls:
       result?.steps.flatMap((step) =>
-        step.toolCalls.map((call) => ({ name: call.toolName, input: call.input })),
+        step.toolCalls.map((call) => ({
+          name: call.toolName,
+          input: call.input,
+        })),
       ) ?? [],
     reply,
     initialTasks,
@@ -389,7 +409,9 @@ export async function runEvalCase(
     usage: {
       inputTokens: result?.totalUsage.inputTokens ?? 0,
       outputTokens: result?.totalUsage.outputTokens ?? 0,
-      costUsd: sumCost(result?.steps.map((step) => step.providerMetadata) ?? []),
+      costUsd: sumCost(
+        result?.steps.map((step) => step.providerMetadata) ?? [],
+      ),
     },
     ...(error ? { error } : {}),
   };

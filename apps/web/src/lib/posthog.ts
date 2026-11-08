@@ -48,7 +48,7 @@ export function initPostHog() {
     return;
   }
 
-  window.setTimeout(start, 0);
+  setTimeout(start, 0);
 }
 
 export async function identifyPostHogUser(

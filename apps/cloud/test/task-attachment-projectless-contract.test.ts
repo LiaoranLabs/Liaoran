@@ -11,9 +11,9 @@ describe("task attachment upload route", () => {
     });
 
     expect(target).toEqual({
-      path: "/uploads/tasks/task-1/notes.pdf",
-      storagePath: "/uploads/tasks/task-1/notes.pdf",
-      uri: "/workspace?path=%2Fuploads%2Ftasks%2Ftask-1%2Fnotes.pdf",
+      path: "/workspace/uploads/tasks/task-1/notes.pdf",
+      storagePath: "/workspace/uploads/tasks/task-1/notes.pdf",
+      uri: "/workspace?path=%2Fworkspace%2Fuploads%2Ftasks%2Ftask-1%2Fnotes.pdf",
     });
   });
 
@@ -22,14 +22,14 @@ describe("task attachment upload route", () => {
       taskId: "task-1",
       safeName: "notes.pdf",
       projectId: "project-1",
-      projectWorkspacePath: "/projects/project-1",
+      projectWorkspacePath: "/workspace/projects/project-1",
     });
 
     expect(target).toEqual({
       projectId: "project-1",
       path: "/uploads/notes.pdf",
-      storagePath: "/projects/project-1/uploads/notes.pdf",
-      uri: "/workspace?path=%2Fprojects%2Fproject-1%2Fuploads%2Fnotes.pdf",
+      storagePath: "/workspace/projects/project-1/uploads/notes.pdf",
+      uri: "/workspace?path=%2Fworkspace%2Fprojects%2Fproject-1%2Fuploads%2Fnotes.pdf",
     });
   });
 });

@@ -204,7 +204,7 @@ const RecurringTriggerRow = memo(function RecurringTriggerRow({
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   return (
-    <View className="mt-4 overflow-hidden rounded-lg border border-border bg-muted/30">
+    <View className="mt-4 overflow-hidden rounded-lg border border-border bg-muted">
       <View className="flex-row items-center gap-2 px-3 pt-3">
         <UiIcon as={Repeat2} className="text-muted-foreground" size={14} />
         <Text className="text-xs font-medium text-foreground">

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WORKSPACE_MAX_BYTES } from "../files/workspace-upload.ts";
 
 export const BillingPlanSchema = z.enum(["free", "pro", "max"]);
 export type BillingPlan = z.infer<typeof BillingPlanSchema>;
@@ -33,7 +34,7 @@ export type BillingPurchasedCredits = z.infer<
 
 export const BillingPlanQuotaSchema = z.object({
   aiCredits: BillingCreditAmountSchema,
-  workspaceBytes: z.number().int().nonnegative(),
+  workspaceBytes: z.number().int().nonnegative().max(WORKSPACE_MAX_BYTES),
   maxFileBytes: z.number().int().nonnegative(),
 
   agentAutoRunsPerDay: z.number().int().nonnegative().nullable(),

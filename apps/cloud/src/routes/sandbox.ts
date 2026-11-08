@@ -1,4 +1,3 @@
-import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
 import { Hono } from "hono";
 import { sweepUserSandboxes } from "../agent/sandbox/gc";
 import {
@@ -13,14 +12,7 @@ import {
   listSandboxes,
   type SandboxRow,
 } from "../agent/sandbox/registry";
-import {
-  snapshotSandbox,
-  snapshotSandboxCoalesced,
-} from "../agent/sandbox/snapshot";
-import {
-  assertContainerBrowsePath,
-  containerExportGuard,
-} from "../agent/sandbox/staging";
+import { snapshotSandbox } from "../agent/sandbox/snapshot";
 import {
   agentSandboxEnabled,
   ensureWorkbenchReady,
@@ -33,10 +25,6 @@ import {
 } from "../lib/billing/errors";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { broadcastToUser } from "../lib/broadcast";
-import {
-  EMBEDDABLE_ISOLATION_HEADERS,
-  inlineDispositionFor,
-} from "../lib/content-disposition";
 import {
   type RouteCtx,
   type RouteEnv,
@@ -267,119 +255,7 @@ async function opTerminal(
   ref: WorkbenchRef,
 ): Promise<Response> {
   const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-  const session = await sandbox
-    .getSession("user")
-    .catch(() => sandbox.createSession({ id: "user", cwd: "/workspace" }));
-  return session.terminal(c.req.raw);
-}
-
-async function opFiles(
-  c: RouteCtx,
-  user: { id: string },
-  db: TenantDb,
-  ref: WorkbenchRef,
-): Promise<Response> {
-  const path = c.req.query("path") ?? "/workspace";
-  assertContainerBrowsePath(path);
-  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-
-  const listing = await sandbox.listFiles(path, { includeHidden: true });
-
-  return c.json(
-    listing.files.map((f) => ({
-      name: f.name,
-      path: f.absolutePath,
-      isDirectory: f.type === "directory",
-      size: f.size,
-      modifiedAt: f.modifiedAt,
-    })),
-  );
-}
-
-async function opFile(
-  c: RouteCtx,
-  user: { id: string },
-  db: TenantDb,
-  ref: WorkbenchRef,
-): Promise<Response> {
-  const path = c.req.query("path");
-  if (!path) return c.json({ error: "path is required" }, 400);
-  containerExportGuard(path);
-  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-  const { content } = await sandbox.readFile(path);
-  return c.json({ content });
-}
-
-async function opFileBytes(
-  c: RouteCtx,
-  user: { id: string },
-  db: TenantDb,
-  ref: WorkbenchRef,
-): Promise<Response> {
-  const path = c.req.query("path");
-  if (!path) return c.json({ error: "path is required" }, 400);
-  containerExportGuard(path);
-  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-  let file: {
-    content: ReadableStream<Uint8Array>;
-    size: number;
-    mimeType: string;
-  };
-  try {
-    file = await sandbox.readFile(path, { encoding: "none" });
-  } catch {
-    return c.json({ error: "Not found" }, 404);
-  }
-
-  return new Response(file.content, {
-    headers: {
-      "Content-Type": resolveFilePreviewMimeType(path, file.mimeType),
-      "Content-Length": String(file.size),
-      "Content-Disposition": inlineDispositionFor(
-        path.split("/").pop() || "file",
-      ),
-
-      ...EMBEDDABLE_ISOLATION_HEADERS,
-    },
-  });
-}
-
-async function opFileUpload(
-  c: RouteCtx,
-  user: { id: string },
-  db: TenantDb,
-  ref: WorkbenchRef,
-): Promise<Response> {
-  const path = c.req.query("path");
-  if (!path) return c.json({ error: "path is required" }, 400);
-  containerExportGuard(path);
-  const body = c.req.raw.body;
-  if (!body) return c.json({ error: "request body is required" }, 400);
-  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-
-  const parent = path.slice(0, path.lastIndexOf("/"));
-  if (parent && parent !== "/workspace") {
-    await sandbox.mkdir(parent, { recursive: true });
-  }
-  await sandbox.writeFile(path, body);
-
-  c.executionCtx.waitUntil(snapshotSandboxCoalesced(c.env, db, ref.sandboxKey));
-  return c.json({ ok: true, path });
-}
-
-async function opMkdir(
-  c: RouteCtx,
-  user: { id: string },
-  db: TenantDb,
-  ref: WorkbenchRef,
-): Promise<Response> {
-  const path = c.req.query("path");
-  if (!path) return c.json({ error: "path is required" }, 400);
-  containerExportGuard(path);
-  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
-  await sandbox.mkdir(path, { recursive: true });
-  c.executionCtx.waitUntil(snapshotSandboxCoalesced(c.env, db, ref.sandboxKey));
-  return c.json({ ok: true, path });
+  return sandbox.fetch(c.req.raw);
 }
 
 async function opCreate(
@@ -442,11 +318,6 @@ const OPS = {
   },
   restart: { method: "post", revives: true, handler: opRestart },
   terminal: { method: "get", revives: true, handler: opTerminal },
-  files: { method: "get", revives: true, handler: opFiles },
-  file: { method: "get", revives: true, handler: opFile },
-  "file/bytes": { method: "get", revives: true, handler: opFileBytes },
-  upload: { method: "post", revives: true, handler: opFileUpload },
-  mkdir: { method: "post", revives: true, handler: opMkdir },
   snapshot: {
     method: "post",
     revives: false,
@@ -503,7 +374,7 @@ registerOps("/by-project/:projectId", ALL_OPS, (c, user, db, op) =>
 
 registerOps(
   "/:agentTaskId",
-  ["status", "stop", "restart", "terminal", "files", "file", "file/bytes"],
+  ["status", "stop", "restart", "terminal"],
   (c, user, db, op) => gateByRun(c, user, db, op.revives),
 );
 

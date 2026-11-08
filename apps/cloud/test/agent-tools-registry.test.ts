@@ -55,7 +55,6 @@ describe("buildToolSet optional-dep skipping", () => {
     const tools = buildToolSet(bareDeps, [
       "tasks_list",
       "sandbox",
-      "sandbox_cp",
       "start_server",
       "expose_preview",
     ]);
@@ -66,7 +65,6 @@ describe("buildToolSet optional-dep skipping", () => {
 describe("plan-gate derivation from the catalog", () => {
   it("derives sandbox gating for sandbox tools and start_server", () => {
     expect(PLAN_GATED_TOOLS.sandbox).toBe("sandbox");
-    expect(PLAN_GATED_TOOLS.sandbox_cp).toBe("sandbox");
     expect(PLAN_GATED_TOOLS.start_server).toBe("sandbox");
   });
 });
@@ -80,7 +78,6 @@ describe("tool catalog categories", () => {
 
     expect(categories).toMatchObject({
       sandbox: "sandbox",
-      sandbox_cp: "sandbox",
       start_server: "sandbox",
       expose_preview: "sandbox",
     });

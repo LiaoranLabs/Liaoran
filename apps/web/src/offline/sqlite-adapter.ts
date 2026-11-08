@@ -4,13 +4,15 @@ import type {
   LocalSqliteAdapter,
 } from "@liaoran/shared";
 
-type WorkerRequest =
-  | { id: number; type: "open"; databaseName: string }
-  | { id: number; type: "exec"; statements: LocalSqlStatement[] }
-  | { id: number; type: "execRaw"; sql: string }
-  | { id: number; type: "select"; sql: string; params?: LocalSqlParam[] }
-  | { id: number; type: "export" }
-  | { id: number; type: "close" };
+type WorkerMessage =
+  | { type: "open"; databaseName: string }
+  | { type: "exec"; statements: LocalSqlStatement[] }
+  | { type: "execRaw"; sql: string }
+  | { type: "select"; sql: string; params?: LocalSqlParam[] }
+  | { type: "export" }
+  | { type: "close" };
+
+type WorkerRequest = WorkerMessage & { id: number };
 
 type WorkerResponse =
   | {
@@ -24,7 +26,7 @@ type WorkerResponse =
 type DatabaseName = string | (() => string);
 
 export type WebSqliteAdapter = LocalSqliteAdapter & {
-  exportDatabase(): Promise<Uint8Array>;
+  exportDatabase(): Promise<Uint8Array<ArrayBuffer>>;
 };
 
 function resolveName(name: DatabaseName): string {
@@ -45,7 +47,7 @@ export function createWebSqliteAdapter(params: {
     return worker;
   }
 
-  function request<T>(message: Omit<WorkerRequest, "id">): Promise<T> {
+  function request<T>(message: WorkerMessage): Promise<T> {
     const id = ++nextId;
     const run = () =>
       new Promise<T>((resolve, reject) => {
@@ -84,7 +86,7 @@ export function createWebSqliteAdapter(params: {
       return request<T[]>({ type: "select", sql, params });
     },
     exportDatabase() {
-      return request<Uint8Array>({ type: "export" });
+      return request<Uint8Array<ArrayBuffer>>({ type: "export" });
     },
     async transaction(run) {
       await request<void>({ type: "exec", statements: [{ sql: "BEGIN" }] });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:test";
+import { SYNC_PROTOCOL_VERSION } from "@liaoran/shared";
 import { getTenantDb, runEntityWrite } from "../src/db";
 import * as schema from "../src/db/schema/tenant";
 import { syncBootstrap } from "../src/sync/bootstrap";
@@ -29,7 +30,7 @@ describe("streaming sync bootstrap and bounded deltas", () => {
         expect(response.status).toBe(426);
         expect(await response.json()).toMatchObject({
           mode: "upgrade_required",
-          requiredSchemaVersion: "10",
+          requiredSchemaVersion: SYNC_PROTOCOL_VERSION,
         });
       }
     }
@@ -44,7 +45,7 @@ describe("streaming sync bootstrap and bounded deltas", () => {
     const snapshot = await f.bootstrap();
     expect(snapshot.metadata).toMatchObject({
       lastSyncId: "0",
-      schemaHash: "10",
+      schemaHash: SYNC_PROTOCOL_VERSION,
     });
     expect(snapshot.rows).toEqual([
       expect.objectContaining({

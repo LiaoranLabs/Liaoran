@@ -84,7 +84,7 @@ export async function collectDroppedUploadFiles(
   const entries = items
     .filter((item) => item.kind === "file")
     .map((item) => item.webkitGetAsEntry?.())
-    .filter((entry): entry is FileSystemEntryLike => !!entry);
+    .filter((entry) => !!entry);
 
   if (entries.length === 0) {
     return (dataTransfer.files ? Array.from(dataTransfer.files) : []).map(

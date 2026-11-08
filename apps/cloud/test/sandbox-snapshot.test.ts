@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import * as provision from "../src/agent/sandbox/provision";
 import {
   getSandboxRow,
   setSandboxBackup,
@@ -22,24 +21,19 @@ function envWith(
   deletes: string[] = [],
   opts: { running?: boolean } = {},
 ) {
-  vi.spyOn(provision, "getProjectSandbox").mockReturnValue({
-    createBackup,
-  } as never);
   return {
-    // The liveness probe goes through the RAW namespace stub (not
-    // getProjectSandbox) — snapshotSandbox must skip cold containers.
     Sandbox: {
       getByName: () => ({
+        createBackup,
         isContainerRunning: async () => opts.running ?? true,
       }),
     } as never,
-    IS_DEV: "1",
     BACKUP_BUCKET: {
-      delete: async (k: string) => {
-        deletes.push(k);
+      delete: async (keys: string | string[]) => {
+        deletes.push(...[keys].flat());
       },
     } as never,
-  } as Pick<Env, "Sandbox" | "BACKUP_BUCKET" | "IS_DEV">;
+  } as Pick<Env, "Sandbox" | "BACKUP_BUCKET">;
 }
 
 describe("snapshotSandbox", () => {
@@ -108,23 +102,26 @@ describe("snapshotSandbox", () => {
 
   it("rolling-deletes the previous backup's R2 objects", async () => {
     const deletes: string[] = [];
+    const previousId = "11111111-1111-4111-8111-111111111111";
     await touchSandbox(db, { sandboxKey: key("pr"), projectId: "pr" });
     await setSandboxBackup(
       db,
       key("pr"),
       // DirectoryBackup's field is `id` — a past bug read `backupId`
       // and silently never deleted anything.
-      JSON.stringify({ id: "old" }),
+      JSON.stringify({ id: previousId }),
     );
     await snapshotSandbox(
       envWith(async () => ({ id: "new" }), deletes),
       db,
       key("pr"),
     );
-    expect(deletes.sort()).toEqual([
-      "backups/old/data.sqsh",
-      "backups/old/meta.json",
-    ]);
+    expect(deletes.sort()).toEqual(
+      [
+        `backups/${previousId}.meta.json`,
+        `backups/${previousId}.tar.zst`,
+      ].sort(),
+    );
     const row = await getSandboxRow(db, key("pr"));
     expect(JSON.parse(row!.backupJson!)).toMatchObject({ id: "new" });
   });

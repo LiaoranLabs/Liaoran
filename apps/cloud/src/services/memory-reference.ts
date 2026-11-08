@@ -1,4 +1,6 @@
-export const MEMORY_ROOT = "/.liaoran/memory";
+import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
+
+export const MEMORY_ROOT = `${WORKSPACE_ROOT}/.liaoran/memory`;
 export const MEMORY_INDEX_FILENAME = "MEMORY.md";
 export const DEFAULT_MAX_ACTIVE_MEMORY_REFERENCES = 80;
 

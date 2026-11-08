@@ -1,4 +1,4 @@
-export const WORKSPACE_SKILLS_DIR = "/.liaoran/skills";
+export const WORKSPACE_SKILLS_DIR = "/workspace/.liaoran/skills";
 export const SKILL_FILENAME = "SKILL.md";
 
 export interface WorkspaceSkillSummary {

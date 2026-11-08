@@ -13,11 +13,8 @@ export interface UploadJob {
 
 export interface UploadItem {
   file: File;
-  method: "PUT" | "POST";
   url: string;
   name: string;
-
-  kind: "workspace" | "sandbox";
 }
 
 export interface UploadBatchInput {
@@ -37,7 +34,6 @@ export interface UploadBatchInput {
   ) => void;
 }
 
-const MAX_CONCURRENT_UPLOADS = 3;
 const CLEAR_DONE_MS = 4_000;
 const CLEAR_ERROR_MS = 10_000;
 
@@ -59,9 +55,7 @@ interface Batch {
 
 let jobs: UploadJob[] = [];
 const queue: QueueEntry[] = [];
-let active = 0;
-
-let workspaceUploadActive = false;
+let active = false;
 let nextId = 1;
 const listeners = new Set<() => void>();
 
@@ -117,28 +111,16 @@ export function enqueueUploadBatch(input: UploadBatchInput): void {
   pump();
 }
 
-function takeNextUpload(): QueueEntry | undefined {
-  const index = queue.findIndex(
-    ({ item }) => item.kind !== "workspace" || !workspaceUploadActive,
-  );
-  if (index < 0) return undefined;
-  return queue.splice(index, 1)[0];
-}
-
 function pump(): void {
-  while (active < MAX_CONCURRENT_UPLOADS && queue.length > 0) {
-    const entry = takeNextUpload();
-    if (!entry) return;
-    const workspaceUpload = entry.item.kind === "workspace";
-    active += 1;
-    if (workspaceUpload) workspaceUploadActive = true;
-    void runUpload(entry).finally(() => {
-      active -= 1;
-      if (workspaceUpload) workspaceUploadActive = false;
-      settleBatchMember(entry.batch);
-      pump();
-    });
-  }
+  if (active) return;
+  const entry = queue.shift();
+  if (!entry) return;
+  active = true;
+  void runUpload(entry).finally(() => {
+    active = false;
+    settleBatchMember(entry.batch);
+    pump();
+  });
 }
 
 function settleBatchMember(batch: Batch): void {
@@ -226,7 +208,7 @@ function xhrSend(
 async function runUpload({ job, item, batch }: QueueEntry): Promise<void> {
   patchJob(job.id, { status: "uploading" });
   const res = await xhrSend(job, {
-    method: item.method,
+    method: "PUT",
     url: item.url,
     file: item.file,
     contentType: item.file.type || "application/octet-stream",

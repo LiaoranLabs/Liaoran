@@ -1,3 +1,4 @@
+import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import {
   resolveProjectPath,
   withTrailingSlash,
@@ -44,7 +45,7 @@ export function buildTaskAttachmentUploadTarget({
     };
   }
 
-  const path = `/uploads/tasks/${taskId}/${safeName}`;
+  const path = `${WORKSPACE_ROOT}/uploads/tasks/${taskId}/${safeName}`;
   return {
     path,
     storagePath: path,

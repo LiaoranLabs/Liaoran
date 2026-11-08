@@ -1,4 +1,4 @@
-import { parseSSEStream, type ExecEvent } from "@cloudflare/sandbox";
+import { readExecEvents } from "../../agent/sandbox/exec";
 import {
   stripAnsi,
   toolErr,
@@ -18,7 +18,8 @@ const TIMEOUT_ABORT_GRACE_MS = 10_000;
 
 const Parameters = Type.Object({
   command: Type.String({
-    description: "Shell command. cwd defaults to /workspace/project.",
+    description:
+      "Shell command. cwd defaults to the project workspace directory.",
   }),
   cwd: Type.Optional(Type.String()),
   timeoutSeconds: Type.Optional(
@@ -44,7 +45,7 @@ export function createSandboxTool(deps: ToolDeps) {
   let execChain: Promise<unknown> = Promise.resolve();
   return tool({
     description:
-      "Run a shell command in the project's sandbox CONTAINER — a separate filesystem from the workspace (file tools can't see container paths; this tool can't see workspace paths). /workspace/project is the default working dir and starts empty — files arrive via the user (workbench upload / terminal), this tool itself (git clone, curl), or sandbox_cp; sandbox_cp also copies a container file back to the workspace (needed before attach_to_task). Write text deliverables with the workspace file tools directly. Install dependencies project-locally (under /workspace) — only /workspace survives recycling. Commands run one at a time, in call order. Non-zero exit codes are data — inspect and continue.",
+      "Run a shell command in the project's Linux container. /workspace is shared with the file tools and synchronized before and after execution. Use the same absolute project paths for commands, uploads, generated files, and attachments. cwd defaults to the project workspace directory. Dependencies in node_modules or .venv stay local to this container. Commands run one at a time in call order. Non-zero exit codes are returned as data.",
     inputSchema: typeboxSchema(Parameters),
     execute: (args) => {
       const run = execChain.then(() => runExec(args));
@@ -105,18 +106,14 @@ export function createSandboxTool(deps: ToolDeps) {
     try {
       const session = await execDeps.getExec();
       const stream = await session.execStream(command, {
-        cwd: args.cwd ?? "/workspace/project",
+        cwd: args.cwd,
         timeout: timeoutMs,
       });
-      for await (const event of parseSSEStream<ExecEvent>(
-        stream,
-        abort.signal,
-      )) {
-        if (event.type === "stdout") await push("stdout", event.data ?? "");
-        else if (event.type === "stderr")
-          await push("stderr", event.data ?? "");
-        else if (event.type === "complete") exitCode = event.exitCode ?? null;
-        else if (event.type === "error") error = event.error ?? "unknown error";
+      for await (const event of readExecEvents(stream, abort.signal)) {
+        if (event.type === "stdout") await push("stdout", event.data);
+        else if (event.type === "stderr") await push("stderr", event.data);
+        else if (event.type === "complete") exitCode = event.exitCode;
+        else if (event.type === "error") error = event.error;
       }
     } catch (e) {
       error = abort.signal.aborted

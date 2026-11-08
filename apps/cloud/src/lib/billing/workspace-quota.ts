@@ -134,7 +134,7 @@ export function evaluateWorkspaceWriteQuota(
   return { ok: true, projectedTotalBytes };
 }
 
-function quotaFailureMessage(code: WorkspaceQuotaLimitCode): string {
+export function quotaFailureMessage(code: WorkspaceQuotaLimitCode): string {
   switch (code) {
     case "workspace_file_too_large":
       return "Workspace file size quota exceeded";

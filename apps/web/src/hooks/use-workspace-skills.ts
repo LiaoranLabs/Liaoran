@@ -23,7 +23,7 @@ export interface WorkspaceSkill {
   name: string;
   description: string;
   path: string;
-  updatedAt?: string;
+  updatedAt: number;
 }
 
 export function useWorkspaceSkills() {

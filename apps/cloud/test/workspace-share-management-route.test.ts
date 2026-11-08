@@ -32,7 +32,7 @@ const SHARE = {
 };
 const LISTED_SHARE = {
   id: SHARE.id,
-  path: "/report.txt",
+  path: "/workspace/report.txt",
   createdAt: SHARE.createdAt,
 };
 const NEXT_CURSOR = {
@@ -44,7 +44,6 @@ const HANDLE = {
   size: 42,
   updatedAt: 123,
   mimeType: "text/plain",
-  r2Key: null,
 };
 
 function createApp(): Hono<{ Bindings: Env }> {
@@ -96,14 +95,14 @@ describe("workspace share management route", () => {
     const app = createApp();
     const { env, userData } = createRouteEnv();
     const response = await app.request(
-      "https://api.example.com/api/workspace/file/share?path=%2Freport.txt",
+      "https://api.example.com/api/workspace/file/share?path=%2Fworkspace%2Freport.txt",
       {},
       env,
     );
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      path: "/report.txt",
+      path: "/workspace/report.txt",
       share: {
         id: SHARE.id,
         url: `https://api.example.com/s/${LOCATOR}/${SHARE.id}/${SHARE.secret}`,
@@ -112,7 +111,7 @@ describe("workspace share management route", () => {
     });
     expect(userData.getWorkspaceFileShare).toHaveBeenCalledWith({
       ownerUserId: "share-route-user",
-      path: "/report.txt",
+      path: "/workspace/report.txt",
     });
     expect(userData.getWorkspaceFileShare).toHaveBeenCalledTimes(2);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -253,7 +252,7 @@ describe("workspace share management route", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: "/report.txt" }),
+        body: JSON.stringify({ path: "/workspace/report.txt" }),
       },
       env,
       executionCtx as unknown as ExecutionContext,
@@ -261,7 +260,7 @@ describe("workspace share management route", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      path: "/report.txt",
+      path: "/workspace/report.txt",
       share: {
         id: SHARE.id,
         url: `https://api.example.com/s/${LOCATOR}/${SHARE.id}/${SHARE.secret}`,
@@ -270,7 +269,7 @@ describe("workspace share management route", () => {
     });
     expect(userData.createWorkspaceFileShare).toHaveBeenCalledWith({
       ownerUserId: "share-route-user",
-      path: "/report.txt",
+      path: "/workspace/report.txt",
     });
     expect(userData.getWorkspaceFileShare).toHaveBeenCalledOnce();
     expect(broadcastToUser).toHaveBeenCalledWith(
@@ -278,7 +277,7 @@ describe("workspace share management route", () => {
       "share-route-user",
       {
         type: "workspace.file-share-changed",
-        path: "/report.txt",
+        path: "/workspace/report.txt",
       },
     );
     expect(executionCtx.waitUntil).toHaveBeenCalledOnce();
@@ -296,14 +295,14 @@ describe("workspace share management route", () => {
 
       const response = await app.request(
         method === "GET"
-          ? "https://api.example.com/api/workspace/file/share?path=%2Freport.txt"
+          ? "https://api.example.com/api/workspace/file/share?path=%2Fworkspace%2Freport.txt"
           : "https://api.example.com/api/workspace/file/share",
         method === "GET"
           ? {}
           : {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ path: "/report.txt" }),
+              body: JSON.stringify({ path: "/workspace/report.txt" }),
             },
         env,
       );
@@ -311,7 +310,7 @@ describe("workspace share management route", () => {
       expect(response.status).toBe(404);
       expect(userData.getWorkspaceFileShare).toHaveBeenCalledWith({
         ownerUserId: "share-route-user",
-        path: "/report.txt",
+        path: "/workspace/report.txt",
       });
       expect(userData.revokeWorkspaceFileShare).toHaveBeenCalledWith({
         ownerUserId: "share-route-user",
@@ -346,7 +345,7 @@ describe("workspace share management route", () => {
     vi.mocked(getAgentByName).mockResolvedValue({ lstat } as never);
 
     const response = await app.request(
-      "https://api.example.com/api/workspace/file/share?path=%2Freport.txt",
+      "https://api.example.com/api/workspace/file/share?path=%2Fworkspace%2Freport.txt",
       {},
       env,
     );
@@ -371,7 +370,7 @@ describe("workspace share management route", () => {
     } as never);
 
     const response = await app.request(
-      "https://api.example.com/api/workspace/file/share?path=%2Freport.txt",
+      "https://api.example.com/api/workspace/file/share?path=%2Fworkspace%2Freport.txt",
       {},
       env,
     );
@@ -396,7 +395,7 @@ describe("workspace share management route", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: "/report.txt" }),
+        body: JSON.stringify({ path: "/workspace/report.txt" }),
       },
       env,
     );
@@ -424,7 +423,7 @@ describe("workspace share management route", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: "/report.txt" }),
+        body: JSON.stringify({ path: "/workspace/report.txt" }),
       },
       env,
     );
@@ -449,7 +448,7 @@ describe("workspace share management route", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: "/report.txt" }),
+        body: JSON.stringify({ path: "/workspace/report.txt" }),
       },
       env,
     );
@@ -480,7 +479,7 @@ describe("workspace share management route", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: "/report.txt" }),
+        body: JSON.stringify({ path: "/workspace/report.txt" }),
       },
       env,
       executionCtx as unknown as ExecutionContext,
@@ -521,7 +520,7 @@ describe("workspace share management route", () => {
       {
         method: "DELETE",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: "/report.txt" }),
+        body: JSON.stringify({ path: "/workspace/report.txt" }),
       },
       env,
       executionCtx as unknown as ExecutionContext,
@@ -530,14 +529,14 @@ describe("workspace share management route", () => {
     expect(response.status).toBe(200);
     expect(userData.revokeWorkspaceFileShares).toHaveBeenCalledWith({
       ownerUserId: "share-route-user",
-      path: "/report.txt",
+      path: "/workspace/report.txt",
     });
     expect(broadcastToUser).toHaveBeenCalledWith(
       env.UserData,
       "share-route-user",
       {
         type: "workspace.file-share-changed",
-        path: "/report.txt",
+        path: "/workspace/report.txt",
       },
     );
     expect(executionCtx.waitUntil).toHaveBeenCalledOnce();

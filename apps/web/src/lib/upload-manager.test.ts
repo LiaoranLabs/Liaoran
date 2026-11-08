@@ -31,15 +31,10 @@ class FakeXMLHttpRequest {
   }
 }
 
-function uploadItem(method: "PUT" | "POST", name: string) {
+function uploadItem(name: string) {
   return {
     file: { name, size: 10, type: "text/plain" } as File,
-    method,
-    kind: method === "PUT" ? ("workspace" as const) : ("sandbox" as const),
-    url:
-      method === "PUT"
-        ? `/api/workspace/file/bytes?path=%2F${name}&conflict=rename`
-        : `/api/sandbox/test/upload?path=%2F${name}`,
+    url: `/api/workspace/file/bytes?path=%2F${name}&conflict=rename`,
     name,
   };
 }
@@ -74,11 +69,11 @@ describe("upload manager scheduling", () => {
 
     enqueueUploadBatch({
       ...input,
-      items: [uploadItem("PUT", "same.txt"), uploadItem("PUT", "same.txt")],
+      items: [uploadItem("same.txt"), uploadItem("same.txt")],
     });
     enqueueUploadBatch({
       ...input,
-      items: [uploadItem("PUT", "third.txt")],
+      items: [uploadItem("third.txt")],
     });
 
     expect(FakeXMLHttpRequest.sent).toHaveLength(1);
@@ -89,26 +84,6 @@ describe("upload manager scheduling", () => {
 
     FakeXMLHttpRequest.sent[1]!.complete();
     await flushUploads();
-    expect(FakeXMLHttpRequest.sent).toHaveLength(3);
-  });
-
-  it("keeps independent sandbox uploads parallel", async () => {
-    const { enqueueUploadBatch } = await import("./upload-manager");
-
-    enqueueUploadBatch({
-      items: [
-        uploadItem("POST", "one.txt"),
-        uploadItem("POST", "two.txt"),
-        uploadItem("POST", "three.txt"),
-      ],
-      invalidateKeys: [],
-      messages: {
-        success: () => "done",
-        error: (message) => message,
-      },
-      notify: vi.fn(),
-    });
-
     expect(FakeXMLHttpRequest.sent).toHaveLength(3);
   });
 });

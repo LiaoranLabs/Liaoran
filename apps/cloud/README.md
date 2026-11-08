@@ -207,8 +207,8 @@ keys or import old data.
 
 `UserData` retains WebSockets, alarms, and reminder scheduling in DO storage;
 its business SQL runs against PostgreSQL. Agent/UserWorkspace-managed DO storage,
-R2 files, and client offline SQLite are unchanged. Removing local Wrangler state
-does not reset PostgreSQL. Use a separate fresh development database when a reset
+Sandbox backups in R2, and client offline SQLite stay separate. Removing local
+Wrangler state does not reset PostgreSQL. Use a separate fresh development database when a reset
 is needed; do not wipe Agent/UserWorkspace state just to initialize business tables.
 
 ## Environment variables
@@ -230,7 +230,6 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `APPLE_PRIVATE_KEY`                     | for Apple signin                                   | secret                       | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.                                                                                                                                  |
 | `APPLE_CLIENT_SECRET`                   | optional Apple fallback                            | secret                       | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured.                                                                                                                        |
 | `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
-| `CLOUDFLARE_ACCOUNT_ID`                 | Sandbox backups                 | `wrangler.jsonc` `vars`      | Account scope for R2 backup signing. AI requests use the account in each mode's baseUrl.                                                                                                                                                                                                                        |
 | `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. Global and tenant data use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
@@ -766,19 +765,26 @@ cache-disabled Hyperdrive connection. Set its ID in `wrangler.jsonc` under
 `hyperdrive`. Production credentials belong in Hyperdrive, not source control.
 Use the primary PostgreSQL endpoint for read-after-write consistency.
 
-Create the R2 bucket if it does not exist:
+Create the R2 bucket for Sandbox backups if it does not exist. Workspace files
+use the per-user Durable Object's native Computer filesystem. Upload limits are
+configured per plan: Free 10 MB, Pro 100 MB, and Max unlimited per file. Cloudflare
+request limits still apply. Total storage defaults to Computer's native capacity
+of about 10 GB, shared with the Durable Object's metadata and other state.
 
 ```bash
-pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
+pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-sandbox-backups
 ```
 
-Replace `vars.CLOUDFLARE_ACCOUNT_ID` and bucket names for the target account.
+Set the `CLOUDFLARE_ACCOUNT_ID` environment variable for Wrangler and choose bucket names for the target account.
 There is no D1 binding. Historical DO migration tags remain because the DO
 classes still own coordination and agent/workspace storage.
 
 ### Deploy
 
+Follow the [Cloudflare runtime migration steps](./CLOUDFLARE-UPGRADE.md) before deploying the upgraded agent and Sandbox runtime.
+
 ```bash
+export CLOUDFLARE_ACCOUNT_ID="your-account-id"
 # push every secret (one-time, then again whenever a value changes)
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_SECRET
 pnpm --dir apps/cloud exec wrangler secret put WORKSPACE_SHARE_SIGNING_KEY
@@ -791,7 +797,6 @@ pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 # Optional — only needed for Google signin.
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
-# Set vars.CLOUDFLARE_ACCOUNT_ID in wrangler.jsonc for the target account.
 # With keep_vars=true, older deployments may retain the removed CF_ACCOUNT_ID
 # binding. Delete that legacy variable once in the Cloudflare dashboard.
 # Optional — only needed for the agent's web_search tool.

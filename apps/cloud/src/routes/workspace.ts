@@ -1,4 +1,5 @@
 import { FILE_PREVIEW_MAX_BYTES } from "@liaoran/shared/files/file-preview";
+import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { resolveFilePreviewMimeType } from "@liaoran/shared/files/preview-mime";
 import {
   WORKSPACE_UPLOAD_CONFLICTS,
@@ -20,10 +21,7 @@ import {
 import { log } from "../lib/log";
 import { withAuthedTenantDb, withAuthedUser } from "../lib/with-auth";
 import { removeWorkspacePath } from "../lib/workspace-delete";
-import {
-  parseByteRange,
-  workspaceStreamForHandle,
-} from "../lib/workspace-file-stream";
+import { parseByteRange } from "../lib/workspace-file-stream";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import {
   DEFAULT_WORKSPACE_FILE_SHARE_LIST_LIMIT,
@@ -75,10 +73,10 @@ workspaceRouter.get("/file/bytes", (c) =>
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
 
-    const handle = await stub.fileHandle(path).catch(() => null);
-    if (!handle) return c.json({ error: "Not found" }, 404);
+    const stat = await stub.stat(path).catch(() => null);
+    if (stat?.type !== "file") return c.json({ error: "Not found" }, 404);
 
-    const etag = `"v1-${handle.updatedAt}"`;
+    const etag = `"v1-${stat.updatedAt}"`;
 
     if (c.req.header("If-None-Match") === etag) {
       return new Response(null, { status: 304 });
@@ -87,25 +85,19 @@ workspaceRouter.get("/file/bytes", (c) =>
     const ifRange = c.req.header("If-Range");
     const range = parseByteRange(
       ifRange && ifRange !== etag ? null : c.req.header("Range"),
-      handle.size,
+      stat.size,
     );
     if (range === "unsatisfiable") {
       return new Response(null, {
         status: 416,
-        headers: { "Content-Range": `bytes */${handle.size}` },
+        headers: { "Content-Range": `bytes */${stat.size}` },
       });
     }
 
-    const stream = await workspaceStreamForHandle(
-      c.env.liaoran_artifacts,
-      stub,
-      path,
-      handle,
-      range ?? undefined,
-    );
+    const stream = await stub.readFileStream(path, range ?? undefined);
     if (!stream) return c.json({ error: "Not found" }, 404);
 
-    const mimeType = resolveFilePreviewMimeType(path, handle.mimeType);
+    const mimeType = resolveFilePreviewMimeType(path, stat.mimeType);
     const filename = path.split("/").pop() || "file";
     const disposition = inlineDispositionFor(filename);
     return new Response(stream, {
@@ -115,7 +107,7 @@ workspaceRouter.get("/file/bytes", (c) =>
         "Cache-Control": "private, max-age=60",
         "Content-Disposition": disposition,
         "Content-Type": mimeType,
-        "Content-Length": String(range ? range.length : handle.size),
+        "Content-Length": String(range ? range.length : stat.size),
         ETag: etag,
 
         ...EMBEDDABLE_ISOLATION_HEADERS,
@@ -123,7 +115,7 @@ workspaceRouter.get("/file/bytes", (c) =>
           ? {
               "Content-Range": `bytes ${range.offset}-${
                 range.offset + range.length - 1
-              }/${handle.size}`,
+              }/${stat.size}`,
             }
           : {}),
       },
@@ -144,7 +136,8 @@ async function resolveShareTarget(
     return fail(c.json({ error: "invalid path" }, 400));
   }
   const path = normalizeWorkspacePath(rawPath);
-  if (path === "/") return fail(c.json({ error: "file required" }, 400));
+  if (path === WORKSPACE_ROOT)
+    return fail(c.json({ error: "file required" }, 400));
 
   const userDataId = c.env.UserData.idFromName(userId);
   const userData = c.env.UserData.get(userDataId);
@@ -514,7 +507,7 @@ workspaceRouter.post("/mv", (c) =>
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
     try {
-      await stub.mv(src, dest, { recursive: true });
+      await stub.mv(src, dest);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ error: message }, 400);

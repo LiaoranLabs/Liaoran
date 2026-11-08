@@ -78,7 +78,7 @@ export async function resetOfflineCacheForReload(
 }
 
 export async function exportOfflineSqlite(): Promise<{
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   filename: string;
   mimeType: string;
 }> {

@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 
 import { projectDirFor } from "../agent/workspace-paths";
+import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import type { TenantDb as Db } from "../db";
 
 export async function resolveProjectDir(
@@ -10,7 +11,7 @@ export async function resolveProjectDir(
 ): Promise<string> {
   const ws = await getDefaultWorkspace(db, projectId).catch(() => null);
   const legacy = ws?.path?.trim().replace(/\/+$/, "");
-  return legacy || projectDirFor(projectId);
+  return legacy ? normalizeWorkspacePath(legacy) : projectDirFor(projectId);
 }
 
 export async function getDefaultWorkspace(db: Db, projectId: string) {

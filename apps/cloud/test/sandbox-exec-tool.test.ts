@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSandboxTool } from "../src/lib/agent-tools/sandbox";
 
-function sseStream(events: object[]): ReadableStream<Uint8Array> {
+function ndjsonStream(events: object[]): ReadableStream<Uint8Array> {
   return new ReadableStream({
     start(c) {
       for (const e of events)
-        c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`));
+        c.enqueue(new TextEncoder().encode(`${JSON.stringify(e)}\n`));
       c.close();
     },
   });
@@ -18,7 +18,7 @@ function depsWith(events: object[], broadcasts: unknown[] = []) {
       broadcasts.push(e);
     },
     sandbox: {
-      getExec: async () => ({ execStream: async () => sseStream(events) }),
+      getExec: async () => ({ execStream: async () => ndjsonStream(events) }),
     },
   } as never;
 }
@@ -106,7 +106,7 @@ describe("exec tool", () => {
                 start(c) {
                   c.enqueue(
                     new TextEncoder().encode(
-                      `data: ${JSON.stringify({ type: "stdout", data: "started\n" })}\n\n`,
+                      `${JSON.stringify({ type: "stdout", data: "started\n" })}\n`,
                     ),
                   );
                 },

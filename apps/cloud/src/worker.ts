@@ -30,7 +30,7 @@ export { LiaoranTaskAgent } from "./agent/liaoran-task-agent";
 export { UserWorkspace } from "./agent/user-workspace";
 export { UserData } from "./user-data";
 
-export { CodemodeRuntime } from "@cloudflare/think/server-entry";
+export { DirectoryBackupGateway } from "@cloudflare/sandbox";
 
 export { LiaoranSubAgent } from "./agent/liaoran-sub-agent";
 
@@ -209,3 +209,5 @@ export default {
     await syncConfiguredModelPrices(env);
   },
 } satisfies ExportedHandler<Env>;
+
+export { WorkspaceProxy, WorkspaceServiceProxy } from "@cloudflare/computer";

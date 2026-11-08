@@ -1,8 +1,8 @@
-import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import {
   defaultContextOverflowClassifier,
   Session,
   Think,
+  skills,
   type ChatErrorClassification,
   type ChatErrorContext,
   type ChatRecoveryConfig,
@@ -25,7 +25,10 @@ import {
 } from "@liaoran/shared/agent/history";
 import { Type } from "@sinclair/typebox";
 import { getAgentByName, type AgentToolRunStatus } from "agents";
-import { createCompactFunction } from "agents/experimental/memory/utils";
+import { createCompactFunction } from "agents/sessions";
+import type { ContextConfig } from "agents/context";
+import { Browser, browserRun } from "agents/browser";
+import { browserTool } from "agents/browser/ai-sdk";
 import {
   generateText,
   tool,
@@ -42,7 +45,6 @@ import {
   shouldUseStoredLanguagePreference,
 } from "../lib/agent-language";
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
-import { createFetchUrlTool } from "../lib/agent-tools/fetch-url";
 import {
   buildMcpToolSet,
   MCP_TOOL_TOGGLE,
@@ -86,12 +88,12 @@ import {
   shouldStampTaskForReview,
   taskAutomationSettlementPolicy,
 } from "./scheduled-automation";
-import {
-  createSwitchableWorkspace,
-  type SwitchableWorkspace,
-} from "./switchable-workspace";
 
 import type { SkillSource } from "agents/skills";
+import { runner } from "agents/skills/runner";
+import { WORKSPACE_SKILLS_DIR } from "@liaoran/shared/files/workspace-skills";
+import { createComputerWorkspace } from "./computer-workspace";
+import { getWorkspace } from "@cloudflare/computer";
 import { createGlobalDb, getTenantDb, type TenantDb } from "../db";
 import * as globalSchema from "../db/schema/global";
 import { errorMessage, log } from "../lib/log";
@@ -123,21 +125,12 @@ import { getUserLanguagePreference } from "../services/user-language-preference"
 import { getUserTimezonePreference } from "../services/user-timezone-preference";
 import {
   assembleSystemPrompt,
-  buildProjectMemoryContext,
   buildTurnContextLines,
   buildWorkspacePrimer,
   SANDBOX_BLOCKED_REASON,
 } from "./prompt/assemble";
-import {
-  buildRuntimeContext,
-  withTurnContext,
-} from "./runtime-context";
+import { buildRuntimeContext, withTurnContext } from "./runtime-context";
 import type { UserWorkspace } from "./user-workspace";
-import {
-  buildSkillsPrimer,
-  WorkspaceSkillSource,
-  type SkillsWorkspaceLike,
-} from "./workspace-skills";
 
 export interface TaskMeta {
   userId: string;
@@ -219,11 +212,35 @@ function latestUserMessageId(
 }
 
 export class LiaoranTaskAgent extends Think<Env> {
-  private static UNBOUND_PLACEHOLDER = {} as unknown as WorkspaceFsLike;
+  private workspaceOwner: DurableObjectStub<UserWorkspace> | null = null;
+  override workspace = getWorkspace(() => this.getWorkspaceOwner());
+  private codeTools: ToolSet = {};
+  private readonly computer = createComputerWorkspace(
+    this.ctx.storage,
+    this.env.LOADER,
+    () => this.codeTools,
+    this.workspace,
+  );
 
-  override workspace = createSwitchableWorkspace(
-    LiaoranTaskAgent.UNBOUND_PLACEHOLDER,
-  ) as unknown as Workspace;
+  private readonly browser = new Browser({
+    provider: browserRun(this.env.BROWSER),
+  });
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.lifecycle.use(this.browser);
+  }
+
+  private async getWorkspaceOwner(): Promise<DurableObjectStub<UserWorkspace>> {
+    if (this.workspaceOwner) return this.workspaceOwner;
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) throw new Error("Workspace is unavailable before dispatch");
+    this.workspaceOwner = await getAgentByName<Env, UserWorkspace>(
+      this.env.UserWorkspace,
+      meta.userId,
+    );
+    return this.workspaceOwner;
+  }
 
   override maxSteps = 50;
 
@@ -284,8 +301,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   private turnMeta: TaskMeta | null = null;
 
   private turnQuietScheduledAutomation = false;
-  private turnContext: { userMessageId: string; lines: string[] } | null =
-    null;
+  private turnContext: { userMessageId: string; lines: string[] } | null = null;
 
   private turnScheduledAutomation = false;
 
@@ -316,28 +332,37 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   private turnPlanGateParked = false;
 
-  private workspaceSkills: WorkspaceSkillSource | null = null;
+  override async getSkills(): Promise<SkillSource[]> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return [];
+    const allowed = await assertCanUseBillingFeature({
+      env: this.env,
+      postgres: this.env.HYPERDRIVE,
+      userId: meta.userId,
+      feature: "skills",
+    })
+      .then(() => true)
+      .catch((error) => {
+        if (error instanceof BillingLimitError) return false;
+        throw error;
+      });
+    return allowed
+      ? [
+          skills.workspace(this.workspace, {
+            root: WORKSPACE_SKILLS_DIR,
+            id: "liaoran-user-workspace",
+          }),
+        ]
+      : [];
+  }
 
-  override getSkills(): SkillSource[] {
-    this.workspaceSkills ??= new WorkspaceSkillSource(async () => {
-      const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
-      if (!meta) return null;
-      const billingOk = await assertCanUseBillingFeature({
-        env: this.env,
-        postgres: this.env.HYPERDRIVE,
-        userId: meta.userId,
-        feature: "skills",
-      })
-        .then(() => true)
-        .catch((error) => {
-          if (error instanceof BillingLimitError) return false;
-          throw error;
-        });
-      if (!billingOk) return null;
-      const stub = await getAgentByName(this.env.UserWorkspace, meta.userId);
-      return stub as unknown as SkillsWorkspaceLike;
+  override getSkillScriptRunner() {
+    return runner({
+      loader: this.env.LOADER,
+      workspace: "read-write",
+      workspaceInstance: this.workspace,
+      tools: () => this.codeTools,
     });
-    return [this.workspaceSkills];
   }
 
   override configureSession(session: Session): Session {
@@ -374,26 +399,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     };
 
     return session
-      .withContext("memory", {
-        description:
-          "Curated long-term memory for this run's project — shared across runs and agents. Keep it a current, deduplicated digest.",
-        provider: {
-          get: async () => {
-            const target = await this.resolveMemoryTarget();
-            if (!target) return null;
-            return loadProjectMemory(target.workspace, target);
-          },
-          set: async (content: string) => {
-            const target = await this.resolveMemoryTarget();
-            if (!target) {
-              throw new Error(
-                "memory block unavailable: this run has no project binding",
-              );
-            }
-            await writeProjectMemory(target.workspace, target, content);
-          },
-        },
-      })
       .onCompaction(
         createCompactFunction({
           summarize: async (prompt) => {
@@ -421,6 +426,30 @@ export class LiaoranTaskAgent extends Think<Env> {
       .compactAfter(COMPACT_AFTER_TOKENS);
   }
 
+  override configureContext(): ContextConfig[] {
+    return [
+      {
+        label: "memory",
+        description:
+          "Curated long-term memory for this run's project — shared across runs and agents. Keep it a current, deduplicated digest.",
+        provider: {
+          get: async () => {
+            const target = await this.resolveMemoryTarget();
+            return target ? loadProjectMemory(target.workspace, target) : null;
+          },
+          set: async (content: string) => {
+            const target = await this.resolveMemoryTarget();
+            if (!target)
+              throw new Error(
+                "memory block unavailable: this run has no project binding",
+              );
+            await writeProjectMemory(target.workspace, target, content);
+          },
+        },
+      },
+    ];
+  }
+
   private async resolveMemoryTarget(): Promise<{
     workspace: MemoryWorkspace;
     projectId: string;
@@ -435,7 +464,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       .getProject(db, task.projectId)
       .catch(() => null);
     if (!project?.name) return null;
-    const stub = await getAgentByName(this.env.UserWorkspace, meta.userId);
+    const stub = await this.getWorkspaceOwner();
     return {
       workspace: stub as unknown as MemoryWorkspace,
       projectId: task.projectId,
@@ -468,11 +497,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     return serverConfiguredModel(this.env);
   }
 
-  override getTools(): ToolSet {
-    return {
-      fetch_url: createFetchUrlTool({ workspace: this.workspace }),
-      ...createEnvelopedWorkspaceTools({ workspace: this.workspace }),
-    };
+  override getSystemPrompt() {
+    return "";
   }
 
   override async beforeTurn(ctx: TurnContext): Promise<TurnConfig> {
@@ -547,6 +573,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       planFeatures,
       languagePreference,
       [timezonePreference, projects, labelNames, snapshotRows],
+      nativeWorkspace,
     ] = await Promise.all([
       userService.getCurrentUser(globalDb, meta.userId).catch(() => null),
       agentService.getAgent(db, meta.agentId),
@@ -579,6 +606,7 @@ export class LiaoranTaskAgent extends Think<Env> {
               [],
             ] as const,
         ),
+      Promise.resolve(this.workspace),
     ]);
     const userTimezone = timezonePreference ?? task?.timezone ?? "UTC";
     const runtimeContext = buildRuntimeContext({
@@ -593,9 +621,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       ? await projectWorkspaceService.resolveProjectDir(db, task.projectId)
       : null;
 
-    const userStub = await getAgentByName(this.env.UserWorkspace, meta.userId);
-    const switchable = this.workspace as unknown as SwitchableWorkspace;
-    switchable.switchTo(userStub as unknown as Workspace);
+    const userStub = await this.getWorkspaceOwner();
 
     if (projectDir && !this.ensuredProjectDirs.has(projectDir)) {
       await userStub
@@ -651,7 +677,8 @@ export class LiaoranTaskAgent extends Think<Env> {
       db,
       billingEnv: this.env,
       postgres: this.env.HYPERDRIVE,
-      workspace: this.workspace,
+      workspace: userStub,
+      nativeWorkspace,
       userId: meta.userId,
       userName: userRow?.name ?? null,
       agentId: meta.agentId,
@@ -670,6 +697,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       braveSearchApiKey:
         (this.env as { BRAVE_SEARCH_API_KEY?: string }).BRAVE_SEARCH_API_KEY ??
         null,
+      browser:
+        this.env.BROWSER && this.env.LOADER
+          ? browserTool({ browser: this.browser, loader: this.env.LOADER })
+          : undefined,
     };
 
     const configuredTools = agent?.botConfig?.tools ?? [];
@@ -711,16 +742,11 @@ export class LiaoranTaskAgent extends Think<Env> {
       sandbox: sandboxKey ? "available" : sandboxAllowed ? "blocked" : "none",
     });
 
-    const memoryContext = buildProjectMemoryContext(
-      task?.projectId
-        ? (this.session.getContextBlock("memory")?.content ?? "")
-        : null,
+    const hasMemory = Boolean(
+      task?.projectId && this.context.getBlock("memory")?.content.trim(),
     );
 
-    const skillsContext = buildSkillsPrimer(
-      this.workspaceSkills?.cachedDescriptors() ?? [],
-      { limit: 8, budgetChars: 6000 },
-    );
+    const hasSkills = SKILL_TOOL_NAMES.some((name) => name in ctx.tools);
     let mcpToolSet: ToolSet = {};
     if (mcpEnabled && mcpAllowed) {
       const mcpManager = userStub as unknown as Pick<
@@ -752,9 +778,9 @@ export class LiaoranTaskAgent extends Think<Env> {
             new Set([
               ...allowedCloudTools,
 
-              ...(skillsContext ? SKILL_TOOL_NAMES : []),
+              ...(hasSkills ? SKILL_TOOL_NAMES : []),
 
-              ...(memoryContext ? ["set_context"] : []),
+              ...(hasMemory ? ["set_context"] : []),
 
               ...(this.env.LOADER ? ["execute_code"] : []),
 
@@ -791,30 +817,41 @@ export class LiaoranTaskAgent extends Think<Env> {
     const subordinateToolNames = allowedCloudTools.filter(
       (name) =>
         name !== "execute_code" &&
+        name !== "browser" &&
         !SKILL_TOOL_NAMES.some((skill) => skill === name) &&
         isPlanGateOpen(name, planFeatures),
     );
-    const sandboxCloudTools = buildToolSet(deps, subordinateToolNames);
+    const workspaceTools = createEnvelopedWorkspaceTools(nativeWorkspace);
+    this.codeTools = {
+      ...Object.fromEntries(
+        Object.entries(workspaceTools).filter(
+          ([name]) => !configuredToolSet || configuredToolSet.has(name),
+        ),
+      ),
+      ...buildToolSet(deps, subordinateToolNames),
+    };
 
     const cloudTools = buildToolSet(
       {
         ...deps,
         ...(this.env.LOADER
-          ? { codemode: { host: this, sandboxTools: sandboxCloudTools } }
+          ? {
+              codemode: {
+                runtime: this.computer.runtime,
+                tools: this.codeTools,
+              },
+            }
           : {}),
 
         ...(sandboxKey && sandboxProject
           ? {
-              sandbox: createSandboxToolDeps(
-                {
-                  env: this.env,
-                  db,
-                  userId: meta.userId,
-                  sandboxKey,
-                  projectId: sandboxProject,
-                },
-                meta.agentTaskId,
-              ),
+              sandbox: createSandboxToolDeps({
+                env: this.env,
+                db,
+                userId: meta.userId,
+                sandboxKey,
+                projectId: sandboxProject,
+              }),
             }
           : sandboxAllowed
             ? { sandbox: { blockedReason: SANDBOX_BLOCKED_REASON } }
@@ -906,13 +943,13 @@ export class LiaoranTaskAgent extends Think<Env> {
         quietScheduledAutomation: this.turnQuietScheduledAutomation,
         recurringTaskScopeId: deps.recurringTaskScopeId,
         responseLanguage,
-        memoryContext,
-        skillsContext,
+        context: ctx.system,
         workspacePrimer,
         runtimeContext,
       }),
       messages: withTurnContext(ctx.messages, turnContextLines),
       tools: {
+        ...workspaceTools,
         ...cloudTools,
         ...mcpToolSet,
         ...delegateTools,

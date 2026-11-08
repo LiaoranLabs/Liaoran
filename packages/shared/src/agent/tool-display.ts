@@ -129,7 +129,6 @@ const TOOLS: Record<string, [ToolKind, TranslationKey]> = {
   start_server: ["command", "terminal.tool.startServer"],
   expose_preview: ["preview", "terminal.tool.preview"],
   attach_to_task: ["attachment", "terminal.tool.attach"],
-  sandbox_cp: ["files", "terminal.tool.copy"],
   set_workspace: ["files", "terminal.tool.setWorkspace"],
 };
 
@@ -196,8 +195,6 @@ function subject(
   if (toolName === "project_view" || toolName === "set_workspace") {
     return getProjectName(text(args.projectId)) || shortId(args.projectId);
   }
-  if (toolName === "sandbox_cp")
-    return [text(args.src), text(args.dest)].filter(Boolean).join(" → ");
   return (
     text(args.title) ||
     firstLine(text(args.description) || text(args.brief)) ||

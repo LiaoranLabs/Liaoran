@@ -1,4 +1,8 @@
-import { seedModelPrice, clearModelPrices, cloudflareBinding } from "./ai-fixtures";
+import {
+  seedModelPrice,
+  clearModelPrices,
+  cloudflareBinding,
+} from "./ai-fixtures";
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,8 +48,7 @@ function dispatchEnv(
     LiaoranTaskAgent: {
       idFromName: (name: string) => name,
       get: () => ({
-        // partyserver's getServerByName pushes the name in first.
-        setName: async () => {},
+        __unsafe_ensureInitialized: async () => {},
         startTask,
       }),
     },
@@ -70,17 +73,21 @@ describe("startAgentExecutionRun DO hand-off failure", () => {
       assigneeId: agent.id,
     });
     await expect(
-      startAgentExecutionRun({
-        ...dispatchEnv(),
-        AI_PROVIDER: JSON.stringify({
-          normal: { ...cloudflareBinding, model: "unpriced-model" },
-        }),
-      }, db, {
-        userId,
-        agentId: agent.id,
-        taskId: task.id,
-        brief: "Do the thing",
-      }),
+      startAgentExecutionRun(
+        {
+          ...dispatchEnv(),
+          AI_PROVIDER: JSON.stringify({
+            normal: { ...cloudflareBinding, model: "unpriced-model" },
+          }),
+        },
+        db,
+        {
+          userId,
+          agentId: agent.id,
+          taskId: task.id,
+          brief: "Do the thing",
+        },
+      ),
     ).rejects.toMatchObject({
       code: "billing_config_invalid",
       details: { reason: "pricing_unavailable" },
@@ -157,32 +164,40 @@ describe("startAgentExecutionRun task context", () => {
   it.each([
     "Check the current weather using the external weather source.",
     "Review new captures with task_changes and organize relevant tasks.",
-  ])("preserves the requested work without adding a workspace-change check: %s", async (brief) => {
-    const { db, userId } = await createUser();
-    const agent = await agentService.createAgent(db, {
-      name: "Butler",
-      persona: "assistant",
-      systemPrompt: "Follow the current task's instructions.",
-      tools: [],
-    });
-    const task = await taskService.createTask(db, {
-      title: "Scheduled work",
-      assigneeId: agent.id,
-    });
-    const changed = vi.spyOn(taskChangesService, "countHumanTaskChangesSinceCursor")
-      .mockResolvedValue(7);
-    const startTask = vi.fn().mockResolvedValue(undefined);
+  ])(
+    "preserves the requested work without adding a workspace-change check: %s",
+    async (brief) => {
+      const { db, userId } = await createUser();
+      const agent = await agentService.createAgent(db, {
+        name: "Butler",
+        persona: "assistant",
+        systemPrompt: "Follow the current task's instructions.",
+        tools: [],
+      });
+      const task = await taskService.createTask(db, {
+        title: "Scheduled work",
+        assigneeId: agent.id,
+      });
+      const changed = vi
+        .spyOn(taskChangesService, "countHumanTaskChangesSinceCursor")
+        .mockResolvedValue(7);
+      const startTask = vi.fn().mockResolvedValue(undefined);
 
-    expect(await startAgentExecutionRun(dispatchEnv(startTask), db, {
-      userId,
-      agentId: agent.id,
-      taskId: task.id,
-      brief,
-      scheduledAutomation: true,
-    })).toMatchObject({ ok: true });
-    expect(startTask).toHaveBeenCalledWith(expect.objectContaining({ brief }));
-    expect(changed).not.toHaveBeenCalled();
-  });
+      expect(
+        await startAgentExecutionRun(dispatchEnv(startTask), db, {
+          userId,
+          agentId: agent.id,
+          taskId: task.id,
+          brief,
+          scheduledAutomation: true,
+        }),
+      ).toMatchObject({ ok: true });
+      expect(startTask).toHaveBeenCalledWith(
+        expect.objectContaining({ brief }),
+      );
+      expect(changed).not.toHaveBeenCalled();
+    },
+  );
 });
 
 beforeEach(async () => {

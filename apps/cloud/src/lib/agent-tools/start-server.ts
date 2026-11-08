@@ -10,7 +10,7 @@ const MAX_READY_TIMEOUT_S = 120;
 const Parameters = Type.Object({
   command: Type.String({
     description:
-      "Server start command, e.g. `npm run dev`. Runs in the background — do NOT add `&`/`nohup`; the tool detaches it for you. cwd defaults to /workspace/project.",
+      "Server start command, e.g. `npm run dev`. Runs in the background — do NOT add `&`/`nohup`; the tool detaches it for you. cwd defaults to the project workspace directory.",
   }),
   port: Type.Number({
     description:

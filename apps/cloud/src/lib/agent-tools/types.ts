@@ -1,6 +1,7 @@
-import type { Workspace } from "@cloudflare/shell";
-import type { createExecuteTool } from "@cloudflare/think/tools/execute";
-import type { ToolSet } from "ai";
+import type { Workspace } from "@cloudflare/computer";
+import type { ThinkWorkspace } from "@cloudflare/think";
+import type { WorkspaceFileAccess } from "../../agent/workspace-files";
+import type { Tool, ToolSet } from "ai";
 import type { PostgresBinding, TenantDb } from "../../db";
 import type { PostedTaskComment } from "../../services/agent-question-settlement";
 
@@ -8,7 +9,8 @@ export interface ToolDeps {
   db: TenantDb;
   billingEnv: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   postgres: PostgresBinding;
-  workspace: Workspace;
+  workspace: WorkspaceFileAccess;
+  nativeWorkspace?: ThinkWorkspace;
   userId: string;
 
   userName: string | null;
@@ -37,11 +39,12 @@ export interface ToolDeps {
   linkCommentsToRun?: boolean;
 
   codemode?: {
-    host: Parameters<typeof createExecuteTool>[0];
-    sandboxTools: ToolSet;
+    runtime: Workspace["runtime"];
+    tools: ToolSet;
   };
 
   skillTools?: ToolSet;
+  browser?: Tool;
 
   sandbox?: SandboxExecDeps | { blockedReason: string };
 }
@@ -62,16 +65,6 @@ export interface SandboxExecDeps {
     port: number;
     readyTimeoutMs: number;
   }) => Promise<StartServerResult>;
-
-  copyFromWorkspace: (input: {
-    src: string;
-    dest: string;
-  }) => Promise<{ copied: Array<{ dest: string; size: number }> }>;
-
-  copyToWorkspace: (input: {
-    src: string;
-    dest: string;
-  }) => Promise<{ dest: string; size: number }>;
 }
 
 export interface StartServerResult {

@@ -129,9 +129,9 @@ function interp(
   );
 }
 
-function formatCommentTimestamp(value: string): string {
+function formatCommentTimestamp(value: Date | string): string {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) return String(value);
   return formatLocalDateTime(date);
 }
 
@@ -242,9 +242,16 @@ function TaskDetailBody({
         className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center"
         role="status"
       >
-        <XCircle className="mb-2 h-8 w-8 text-muted-foreground" aria-hidden="true" />
+        <XCircle
+          className="mb-2 h-8 w-8 text-muted-foreground"
+          aria-hidden="true"
+        />
         <DialogTitle>
-          {t(isDeleted ? "task.detail.deleted.title" : "task.detail.missing.title")}
+          {t(
+            isDeleted
+              ? "task.detail.deleted.title"
+              : "task.detail.missing.title",
+          )}
         </DialogTitle>
         <p className="text-sm text-muted-foreground">
           {t(
@@ -261,14 +268,14 @@ function TaskDetailBody({
   }
 
   function patch(body: Partial<Task>) {
-    update.mutate({ taskId: task.id, ...body });
+    update.mutate({ taskId, ...body });
   }
 
   function startAttachmentUpload(files: FileList | File[]) {
     const arr = Array.from(files);
     if (arr.length === 0) return;
     uploadAttachments.mutate(
-      { taskId: task.id, files: arr },
+      { taskId, files: arr },
       {
         onError: (e) =>
           showQuotaAwareErrorToast(

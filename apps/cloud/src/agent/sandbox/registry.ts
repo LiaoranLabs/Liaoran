@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import type { TenantDb } from "../../db";
 import { sandboxes } from "../../db/schema/tenant";
+import { deleteBackup } from "./backups";
 
 export const SANDBOX_IDLE_TTL_MS = 24 * 3600_000;
 export const SANDBOX_MAX_IDLE_MS = 30 * 24 * 3600_000;
@@ -54,11 +55,7 @@ export async function deleteBackupObjects(
   } catch {
     return;
   }
-  if (!id) return;
-  await Promise.allSettled([
-    env.BACKUP_BUCKET.delete(`backups/${id}/data.sqsh`),
-    env.BACKUP_BUCKET.delete(`backups/${id}/meta.json`),
-  ]);
+  if (id) await deleteBackup(env.BACKUP_BUCKET, id);
 }
 
 export async function setSandboxBackup(

@@ -29,7 +29,6 @@ vi.mock("@/lib/local-first", async () => {
       throw new Error("enqueueChanges is not used by these tests");
     },
     requestDrain() {},
-    async drain() {},
     reconcile() {},
     notifyWsConnected() {},
     async start() {},
@@ -124,7 +123,7 @@ describe("applyAckAgentReviewResult", () => {
     );
 
     const override = useTaskOverridesStore.getState().overrides.get("t1");
-    expect(override?.patch.agentReviewedAt).toBeInstanceOf(Date);
+    expect(override?.patch?.agentReviewedAt).toBeInstanceOf(Date);
     expect(pull).toHaveBeenCalledOnce();
     expect(invalidate).not.toHaveBeenCalled();
   });

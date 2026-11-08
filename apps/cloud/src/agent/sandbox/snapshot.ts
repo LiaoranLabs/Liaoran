@@ -15,7 +15,7 @@ const inflightSnapshots = new Map<
 >();
 
 export function snapshotSandboxCoalesced(
-  env: Pick<Env, "Sandbox" | "BACKUP_BUCKET" | "IS_DEV">,
+  env: Pick<Env, "Sandbox" | "BACKUP_BUCKET">,
   db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
@@ -40,7 +40,7 @@ export function snapshotSandboxCoalesced(
 }
 
 export async function snapshotSandbox(
-  env: Pick<Env, "Sandbox" | "BACKUP_BUCKET" | "IS_DEV">,
+  env: Pick<Env, "Sandbox" | "BACKUP_BUCKET">,
   db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
@@ -50,9 +50,7 @@ export async function snapshotSandbox(
   if (!(await isSandboxRunning(env, sandboxKey))) return;
   try {
     const backup = await getProjectSandbox(env, sandboxKey).createBackup({
-      dir: "/workspace",
       ttl: SANDBOX_BACKUP_TTL_S,
-      ...(env.IS_DEV === "1" ? { localBucket: true } : {}),
     });
     await setSandboxBackup(db, sandboxKey, JSON.stringify(backup));
 

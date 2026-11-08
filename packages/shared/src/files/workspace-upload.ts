@@ -21,14 +21,9 @@ export function planUploadLimits(quota: {
   };
 }
 
-export const UNBOUNDED_UPLOAD_LIMITS: WorkspaceUploadLimits = {
-  maxFileBytes: Infinity,
-  maxTotalBytes: Infinity,
-};
-
 export const WORKSPACE_UPLOAD_MAX_FILES = 2000;
 
-export const WORKSPACE_UPLOAD_EDGE_MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const WORKSPACE_MAX_BYTES = 10 * 1024 ** 3;
 export const WORKSPACE_UPLOAD_MAX_DEPTH = 32;
 export const WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS = 1024;
 
@@ -104,11 +99,11 @@ export function getWorkspaceUploadLimitViolation(
   files: WorkspaceUploadLimitCandidate[],
   options: WorkspaceUploadLimitOptions = {},
 ): WorkspaceUploadLimitViolation | null {
-  const maxFileBytes = Math.min(
-    options.maxFileBytes ?? Infinity,
-    WORKSPACE_UPLOAD_EDGE_MAX_FILE_BYTES,
+  const maxFileBytes = options.maxFileBytes ?? Infinity;
+  const maxTotalBytes = Math.min(
+    options.maxTotalBytes ?? Infinity,
+    WORKSPACE_MAX_BYTES,
   );
-  const maxTotalBytes = options.maxTotalBytes ?? Infinity;
 
   if (files.length > WORKSPACE_UPLOAD_MAX_FILES) {
     return {

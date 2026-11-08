@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  parseByteRange,
-  workspaceStreamForHandle,
-  type WorkspaceFileHandle,
-} from "../src/lib/workspace-file-stream";
+import { parseByteRange } from "../src/lib/workspace-file-stream";
 
 describe("parseByteRange", () => {
   it("ignores absent, malformed, and multi-range headers", () => {
@@ -46,70 +42,5 @@ describe("parseByteRange", () => {
     expect(parseByteRange("bytes=150-160", 100)).toBe("unsatisfiable");
     expect(parseByteRange("bytes=-0", 100)).toBe("unsatisfiable");
     expect(parseByteRange("bytes=0-", 0)).toBe("unsatisfiable");
-  });
-});
-
-async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
-  const chunks: Uint8Array[] = [];
-  const reader = stream.getReader();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-  }
-  return chunks.map((c) => new TextDecoder().decode(c)).join("");
-}
-
-function chunkedStream(parts: string[]): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  return new ReadableStream({
-    start(controller) {
-      for (const part of parts) controller.enqueue(encoder.encode(part));
-      controller.close();
-    },
-  });
-}
-
-describe("workspaceStreamForHandle DO-fallback range slicing", () => {
-  // Inline files (no r2Key) can't use R2's native ranged reads — the
-  // full DO stream is windowed instead. The fake bucket never matches.
-  const bucket = { get: async () => null } as unknown as R2Bucket;
-  const handle: WorkspaceFileHandle = {
-    size: 26,
-    mimeType: null,
-    updatedAt: 1,
-    r2Key: null,
-  };
-
-  it("slices offset+length across chunk boundaries", async () => {
-    const stub = {
-      readFileStream: async () =>
-        chunkedStream(["abcdefghij", "klmnopqrst", "uvwxyz"]),
-    };
-    const stream = await workspaceStreamForHandle(bucket, stub, "/f", handle, {
-      length: 10,
-      offset: 8,
-    });
-    expect(await readAll(stream!)).toBe("ijklmnopqr");
-  });
-
-  it("returns the suffix window", async () => {
-    const stub = {
-      readFileStream: async () =>
-        chunkedStream(["abcdefghij", "klmnopqrst", "uvwxyz"]),
-    };
-    const stream = await workspaceStreamForHandle(bucket, stub, "/f", handle, {
-      length: 6,
-      offset: 20,
-    });
-    expect(await readAll(stream!)).toBe("uvwxyz");
-  });
-
-  it("returns the full stream when no range is requested", async () => {
-    const stub = {
-      readFileStream: async () => chunkedStream(["abc", "def"]),
-    };
-    const stream = await workspaceStreamForHandle(bucket, stub, "/f", handle);
-    expect(await readAll(stream!)).toBe("abcdef");
   });
 });

@@ -36,8 +36,7 @@ const Parameters = Type.Object({
 
 export function createMemoryRecallTool(deps: ToolDeps) {
   return tool({
-    description:
-      "Recall long-term memory from markdown files under /.liaoran/memory in the user's shared workspace. Searches the current project's memory (when the run has one) plus the general projectless memory. Use before making assumptions about project conventions, prior decisions, pitfalls, or user preferences. When the query matches nothing, the most recent memories are returned instead — judge their relevance yourself.",
+    description: `Recall long-term memory from markdown files under ${memoryReferenceService.MEMORY_ROOT} in the user's shared workspace. Searches the current project's memory (when the run has one) plus the general projectless memory. Use before making assumptions about project conventions, prior decisions, pitfalls, or user preferences. When the query matches nothing, the most recent memories are returned instead — judge their relevance yourself.`,
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const project = await resolveToolProject(deps, args);

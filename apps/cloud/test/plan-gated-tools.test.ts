@@ -13,9 +13,9 @@ describe("plan gate derivation", () => {
   // enforce through this map.
   it("keeps every gated tool gated with its feature", () => {
     expect(PLAN_GATED_TOOLS).toEqual({
+      browser: "webAccess",
       execute_code: "codeExecution",
       sandbox: "sandbox",
-      sandbox_cp: "sandbox",
       start_server: "sandbox",
       expose_preview: "sandbox",
       activate_skill: "skills",

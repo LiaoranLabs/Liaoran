@@ -23,6 +23,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortProjectsByOrder } from "@liaoran/shared";
 import {
+  type AgentDisplayCandidate,
   findSecretaryAgent,
   getAgentDisplayName,
 } from "@liaoran/shared/agent/display-name";
@@ -85,7 +86,7 @@ interface NavItem {
 }
 
 type ProjectSectionTask = {
-  projectId: string | null;
+  projectId?: string | null;
   sectionId?: string | null;
 };
 
@@ -270,7 +271,7 @@ function AgentRow({
   active,
   working,
 }: {
-  agent: { id: string; name: string; botConfig: { persona?: string } | null };
+  agent: AgentDisplayCandidate & { id: string };
   active: boolean;
   working: boolean;
 }) {

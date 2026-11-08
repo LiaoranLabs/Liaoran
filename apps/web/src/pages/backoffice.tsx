@@ -27,7 +27,11 @@ import {
   useSetBackofficeUserPlan,
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
-import { formatBytes, formatCredits, formatDate } from "@/lib/backoffice-format";
+import {
+  formatBytes,
+  formatCredits,
+  formatDate,
+} from "@/lib/backoffice-format";
 
 const ALL = "all";
 const PLANS: BillingPlan[] = ["free", "pro", "max"];
@@ -187,7 +191,12 @@ function FilterSelect({
 }) {
   const { t } = useI18n();
   return (
-    <Select value={value} onValueChange={onValueChange}>
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onValueChange(next);
+      }}
+    >
       <SelectTrigger className="h-8 w-full" aria-label={label}>
         <SelectValue>
           {(selected) =>

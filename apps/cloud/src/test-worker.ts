@@ -57,6 +57,7 @@ export class UserData extends ProductionUserData {
 }
 
 export { Sandbox } from "./agent/sandbox/do";
+export { DirectoryBackupGateway } from "@cloudflare/sandbox";
 
 export class LiaoranTaskAgent extends DurableObject<Env> {
   async fetch(): Promise<Response> {
@@ -64,14 +65,12 @@ export class LiaoranTaskAgent extends DurableObject<Env> {
   }
 }
 
-export class UserWorkspace extends DurableObject<Env> {
-  async fetch(): Promise<Response> {
-    return new Response("UserWorkspace test stub", { status: 501 });
-  }
-}
+export { UserWorkspace } from "./agent/user-workspace";
 
 export default {
   async fetch(): Promise<Response> {
     return new Response("test-worker", { status: 200 });
   },
 };
+
+export { WorkspaceProxy, WorkspaceServiceProxy } from "@cloudflare/computer";

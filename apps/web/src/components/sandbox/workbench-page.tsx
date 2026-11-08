@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SandboxExplorer } from "./sandbox-explorer";
 import { SandboxTerminal } from "./sandbox-terminal";
 import {
   sandboxApiBase,
@@ -14,7 +13,6 @@ import {
   type SandboxTarget,
 } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 
 function snapshotSandbox(base: string) {
   const url = `/api${base}/snapshot`;
@@ -39,7 +37,6 @@ export function WorkbenchPage({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<"terminal" | "files">("terminal");
   const status = useSandboxStatus(target);
   const stop = useSandboxStop(target);
   const restart = useSandboxRestart(target);
@@ -76,39 +73,10 @@ export function WorkbenchPage({
           </Badge>
         )}
         <div className="ml-auto flex items-center gap-2">
-          <div className="inline-flex rounded-md border border-border bg-background">
-            <button
-              type="button"
-              onClick={() => setTab("terminal")}
-              aria-pressed={tab === "terminal"}
-              className={cn(
-                "px-2.5 py-1 text-xs",
-                tab === "terminal"
-                  ? "bg-accent/40 text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t("sandbox.panel.tabTerminal")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("files")}
-              aria-pressed={tab === "files"}
-              className={cn(
-                "px-2.5 py-1 text-xs",
-                tab === "files"
-                  ? "bg-accent/40 text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t("sandbox.panel.tabFiles")}
-            </button>
-          </div>
           <Button
             size="sm"
             variant="outline"
             disabled={!s?.exists || stop.isPending}
-
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
             }
@@ -125,11 +93,8 @@ export function WorkbenchPage({
           </Button>
         </div>
       </div>
-      <div className="min-h-0 flex-1">
-        <div className={cn("h-full p-4", tab !== "terminal" && "hidden")}>
-          <SandboxTerminal target={target} className="h-full" />
-        </div>
-        {tab === "files" && <SandboxExplorer target={target} />}
+      <div className="min-h-0 flex-1 p-4">
+        <SandboxTerminal target={target} className="h-full" />
       </div>
     </div>
   );

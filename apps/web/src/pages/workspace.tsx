@@ -7,7 +7,6 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  HardDrive,
   Loader2,
   RefreshCw,
   Search,
@@ -20,7 +19,6 @@ import { useSearchParams } from "react-router";
 import { Tree, type NodeRendererProps, type TreeApi } from "react-arborist";
 import {
   planUploadLimits,
-  UNBOUNDED_UPLOAD_LIMITS,
   WORKSPACE_UPLOAD_CONFLICTS,
   type WorkspaceUploadConflict,
   type WorkspaceUploadLimitViolation,
@@ -37,15 +35,6 @@ import { toast } from "sonner";
 import { api } from "@/api/client";
 import { FileViewer } from "@/components/projects/project-file-viewer";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
-import {
-  sandboxApiBase,
-  sandboxDisplayName,
-  useSandboxDirEntries,
-  useSandboxFilePreview,
-  useSandboxList,
-  useSandboxMkdir,
-  type SandboxFileMetadata,
-} from "@/hooks/use-sandbox";
 import {
   formatSize,
   iconForFile,
@@ -95,63 +84,10 @@ import { dirOf, joinPath, stripTrailingSlash } from "@/lib/workspace-paths";
 interface ArboristNode {
   id: string;
   name: string;
-  type: "file" | "directory" | "symlink" | "sandboxDisk";
+  type: "file" | "directory" | "symlink";
   size: number;
   mimeType: string | undefined;
   children?: ArboristNode[];
-
-  mounted?: boolean;
-}
-
-const SBX = "sandbox://";
-
-function sandboxIdParts(id: string): { key: string; path: string } {
-  const rest = id.slice(SBX.length);
-  const slash = rest.indexOf("/");
-  return slash === -1
-    ? { key: rest, path: "/workspace" }
-    : { key: rest.slice(0, slash), path: rest.slice(slash) };
-}
-
-function sandboxBytesUrlFor(id: string): string {
-  const { key, path } = sandboxIdParts(id);
-  return `/api/sandbox/by-key/${encodeURIComponent(key)}/file/bytes?path=${encodeURIComponent(path)}`;
-}
-
-function buildSandboxTree(
-  dirId: string,
-  entriesByDirId: Map<string, SandboxFileMetadata[]>,
-  expanded: Set<string>,
-): ArboristNode[] {
-  const entries = entriesByDirId.get(dirId);
-  if (!entries) return [];
-  const { key } = sandboxIdParts(dirId);
-  const sorted = Array.from(entries).sort((a, b) => {
-    if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-  return sorted.map((entry) => {
-    const id = `${SBX}${key}${entry.path}`;
-    if (!entry.isDirectory) {
-      return {
-        id,
-        name: entry.name,
-        type: "file" as const,
-        size: entry.size,
-        mimeType: undefined,
-      };
-    }
-    return {
-      id,
-      name: entry.name,
-      type: "directory" as const,
-      size: entry.size,
-      mimeType: undefined,
-      children: expanded.has(id)
-        ? buildSandboxTree(id, entriesByDirId, expanded)
-        : [],
-    };
-  });
 }
 
 interface ListResponse {
@@ -178,9 +114,7 @@ function preventUploadDragOver(e: React.DragEvent) {
 
 function handleWorkspaceDownload(node: ArboristNode) {
   const a = document.createElement("a");
-  a.href = node.id.startsWith(SBX)
-    ? sandboxBytesUrlFor(node.id)
-    : bytesUrlFor(node.id);
+  a.href = bytesUrlFor(node.id);
   a.download = node.name;
   a.rel = "noopener";
   a.target = "_blank";
@@ -310,34 +244,8 @@ export default function WorkspacePage() {
     return ROOT;
   }, [focusedDir, selectedPath, sharedOnly]);
 
-  const uploadDirLabel = uploadDir.startsWith(SBX)
-    ? sandboxIdParts(uploadDir).path
-    : uploadDir;
-
   const expandedList = useMemo(
-    () =>
-      sharedOnly
-        ? []
-        : Array.from(expanded)
-            .filter((id) => !id.startsWith(SBX))
-            .sort(),
-    [expanded, sharedOnly],
-  );
-  const sbxDirs = useMemo(
-    () =>
-      sharedOnly
-        ? []
-        : Array.from(expanded)
-            .filter((id) => id.startsWith(SBX))
-            .sort()
-            .map((id) => {
-              const { key, path } = sandboxIdParts(id);
-              return {
-                id,
-                base: sandboxApiBase({ sandboxKey: key }),
-                path,
-              };
-            }),
+    () => (sharedOnly ? [] : Array.from(expanded).sort()),
     [expanded, sharedOnly],
   );
   const dirQueries = useQueries({
@@ -349,7 +257,6 @@ export default function WorkspacePage() {
         ),
     })),
   });
-  const { entriesById: sbxEntriesByDirId } = useSandboxDirEntries(sbxDirs);
 
   const dirQueriesKey = dirQueries.map((q) => q.dataUpdatedAt).join("|");
   const entriesByDir = useMemo(() => {
@@ -361,7 +268,6 @@ export default function WorkspacePage() {
     return map;
   }, [expandedList, dirQueriesKey]);
 
-  const sandboxList = useSandboxList({ poll: false });
   const { data: projects = [] } = useProjects(true);
 
   const projectNames = useMemo(() => projectNameById(projects), [projects]);
@@ -378,32 +284,12 @@ export default function WorkspacePage() {
     (!sharedFilterReady || !selectedPath || !sharedPathSet.has(selectedPath))
       ? null
       : selectedPath;
-  const wsTree = useMemo(
-    () => buildTree(ROOT, entriesByDir, expanded, projectNames),
-    [entriesByDir, expanded, projectNames],
-  );
-  const diskTree = useMemo(
-    () =>
-      (sandboxList.data ?? []).map((entry): ArboristNode => {
-        const id = `${SBX}${entry.sandboxKey}`;
-        return {
-          id,
-          name: sandboxDisplayName(entry.projectId, projects),
-          type: "sandboxDisk",
-          size: 0,
-          mimeType: undefined,
-
-          mounted: expanded.has(id) || sbxEntriesByDirId.has(id),
-          children: expanded.has(id)
-            ? buildSandboxTree(id, sbxEntriesByDirId, expanded)
-            : [],
-        };
-      }),
-    [sandboxList.data, projects, sbxEntriesByDirId, expanded],
-  );
   const treeData = useMemo<ArboristNode[]>(
-    () => (sharedOnly ? sharedTreeModel.tree : [...wsTree, ...diskTree]),
-    [diskTree, sharedOnly, sharedTreeModel.tree, wsTree],
+    () =>
+      sharedOnly
+        ? sharedTreeModel.tree
+        : buildTree(ROOT, entriesByDir, expanded, projectNames),
+    [sharedOnly, sharedTreeModel.tree, entriesByDir, expanded, projectNames],
   );
 
   const rootLoading = dirQueries[0]?.isLoading ?? false;
@@ -415,7 +301,6 @@ export default function WorkspacePage() {
   const mv = useMvWorkspace();
   const share = useShareWorkspaceFile();
   const stopSharing = useStopSharingWorkspaceFile();
-  const sbxMkdir = useSandboxMkdir();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
   const [dragDepth, setDragDepth] = useState(0);
@@ -425,31 +310,11 @@ export default function WorkspacePage() {
   function handleNewFolder() {
     if (sharedOnly || mkdir.isPending) return;
     const raw = window.prompt(
-      t("workspace.newFolder.prompt").replace("{dir}", uploadDirLabel),
+      t("workspace.newFolder.prompt").replace("{dir}", uploadDir),
     );
     if (!raw) return;
     const name = raw.trim().replace(/^\.+/, "").replace(/[/\\]/g, "_");
     if (!name) return;
-    if (uploadDir.startsWith(SBX)) {
-      const { key, path: dir } = sandboxIdParts(uploadDir);
-      sbxMkdir.mutate(
-        { base: sandboxApiBase({ sandboxKey: key }), dir, name },
-        {
-          onSuccess: () =>
-            setExpanded((prev) =>
-              prev.has(uploadDir) ? prev : new Set(prev).add(uploadDir),
-            ),
-          onError: (e) =>
-            toast.error(
-              t("workspace.mkdirFailed").replace(
-                "{error}",
-                e instanceof Error ? e.message : String(e),
-              ),
-            ),
-        },
-      );
-      return;
-    }
     const target = `${stripTrailingSlash(uploadDir)}/${name}`;
     mkdir.mutate(
       { path: target },
@@ -490,31 +355,7 @@ export default function WorkspacePage() {
     }
   }
 
-  function handleUnmount(node: ArboristNode) {
-    const { key } = sandboxIdParts(node.id);
-
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      for (const id of prev) {
-        if (id === node.id || id.startsWith(`${node.id}/`)) next.delete(id);
-      }
-      return next;
-    });
-    if (selectedPath?.startsWith(node.id)) setSelectedPath(null);
-
-    if (focusedDir?.startsWith(node.id)) setFocusedDir(null);
-    const base = sandboxApiBase({ sandboxKey: key });
-    void api
-      .post(`${base}/stop`, {})
-      .catch(() => {})
-      .finally(() => {
-        qc.invalidateQueries({ queryKey: ["sandbox-list"] });
-        qc.invalidateQueries({ queryKey: ["sandbox-status", base] });
-      });
-  }
-
   function handleDelete(node: ArboristNode) {
-    if (node.id.startsWith(SBX)) return;
     if (del.isPending) return;
     const isDir = node.type === "directory";
     const confirmMsg = isDir
@@ -551,11 +392,9 @@ export default function WorkspacePage() {
     if (sharedOnly || files.length === 0) return;
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
-      uploadDir.startsWith(SBX)
-        ? UNBOUNDED_UPLOAD_LIMITS
-        : billingUsage.data
-          ? planUploadLimits(billingUsage.data.quotas)
-          : undefined,
+      billingUsage.data
+        ? planUploadLimits(billingUsage.data.quotas)
+        : undefined,
     );
     if (violation) {
       toast.error(formatWorkspaceUploadLimitViolation(violation));
@@ -570,37 +409,11 @@ export default function WorkspacePage() {
       kind === "success"
         ? toast.success(message)
         : showQuotaAwareErrorToast(t, errorBody, message);
-    const dirLabel = uploadDirLabel;
-    if (uploadDir.startsWith(SBX)) {
-      const { key, path: dir } = sandboxIdParts(uploadDir);
-      const base = sandboxApiBase({ sandboxKey: key });
-      enqueueUploadBatch({
-        items: files.map((f) => ({
-          file: f,
-          method: "POST" as const,
-          kind: "sandbox" as const,
-          url: `/api${base}/upload?path=${encodeURIComponent(`${dir}/${f.name}`)}`,
-          name: f.name,
-        })),
-        invalidateKeys: [["sandbox-files", base, dir]],
-        messages: {
-          success: (written) =>
-            t("workspace.uploadSuccess")
-              .replace("{count}", String(written))
-              .replace("{dir}", dirLabel),
-          error: (err) => t("workspace.uploadFailed").replace("{error}", err),
-        },
-        notify,
-      });
-      return;
-    }
     enqueueUploadBatch({
       items: files.map((f) => {
         const rel = getUploadRelativePath(f);
         return {
           file: f,
-          method: "PUT" as const,
-          kind: "workspace" as const,
           url: workspaceUploadUrl(joinPath(uploadDir, rel), uploadConflict),
           name: rel,
         };
@@ -741,19 +554,11 @@ export default function WorkspacePage() {
     return () => clearTimeout(handle);
   }, [search]);
 
-  const sbxSelected =
-    selectedPathInView && selectedPathInView.startsWith(SBX)
-      ? sandboxIdParts(selectedPathInView)
-      : null;
-
-  const selectedEntry = (() => {
-    if (!selectedPathInView) return null;
-    const siblings = sbxSelected
-      ? sbxEntriesByDirId.get(dirOf(selectedPathInView))
-      : entriesByDir.get(dirOf(selectedPathInView));
-    const targetPath = sbxSelected ? sbxSelected.path : selectedPathInView;
-    return siblings?.find((e) => e.path === targetPath) ?? null;
-  })();
+  const selectedEntry = selectedPathInView
+    ? entriesByDir
+        .get(dirOf(selectedPathInView))
+        ?.find((entry) => entry.path === selectedPathInView)
+    : null;
   const selectedSharedFile =
     sharedOnly && selectedPathInView
       ? sharedTreeModel.sharesByPath.get(selectedPathInView)
@@ -764,7 +569,7 @@ export default function WorkspacePage() {
   const selectedSize =
     selectedSharedFile?.fileSize ?? selectedEntry?.size ?? null;
   const fileShare = useWorkspaceFileShare(
-    !sbxSelected && selectedIsFile ? selectedPathInView : null,
+    selectedIsFile ? selectedPathInView : null,
   );
 
   const previewOversize =
@@ -772,19 +577,12 @@ export default function WorkspacePage() {
   const previewWantsText =
     !!selectedPathInView &&
     !previewOversize &&
-    previewNeedsTextContent(sbxSelected?.path ?? selectedPathInView, {
+    previewNeedsTextContent(selectedPathInView, {
       platform: "web",
     });
   const fileQuery = useWorkspaceFile(
-    sbxSelected || !previewWantsText ? null : selectedPathInView,
+    previewWantsText ? selectedPathInView : null,
   );
-  const sbxFileQuery = useSandboxFilePreview(
-    sbxSelected && previewWantsText
-      ? sandboxApiBase({ sandboxKey: sbxSelected.key })
-      : null,
-    sbxSelected?.path ?? null,
-  );
-
   function handleRefresh() {
     qc.invalidateQueries({ queryKey: ["workspace-files"] });
     qc.invalidateQueries({ queryKey: ["workspace-file"] });
@@ -1066,21 +864,12 @@ export default function WorkspacePage() {
               onMove={handleMove}
               onDelete={handleDelete}
               onDownload={handleWorkspaceDownload}
-              onUnmount={handleUnmount}
             />
           )}
         </aside>
 
         <main className="min-w-0 flex-1">
-          {selectedPathInView && sbxSelected ? (
-            <FileViewer
-              path={sbxSelected.path}
-              query={sbxFileQuery}
-              oversize={previewOversize}
-              bytesSrc={sandboxBytesUrlFor(selectedPathInView)}
-              onClose={() => setSelectedPath(null)}
-            />
-          ) : selectedPathInView ? (
+          {selectedPathInView ? (
             <FileViewer
               shareQuery={fileShare}
               path={selectedPathInView}
@@ -1135,7 +924,6 @@ interface WorkspaceTreeProps {
   onMove: (src: string, dest: string) => Promise<void> | void;
   onDelete: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
-  onUnmount: (node: ArboristNode) => void;
 }
 
 function WorkspaceTree({
@@ -1149,7 +937,6 @@ function WorkspaceTree({
   onMove,
   onDelete,
   onDownload,
-  onUnmount,
 }: WorkspaceTreeProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<TreeApi<ArboristNode> | undefined>(undefined);
@@ -1191,7 +978,6 @@ function WorkspaceTree({
         indent={14}
         openByDefault={sharedOnly}
         disableMultiSelection
-
         onToggle={(id) => {
           if (syncingOpenStateRef.current) return;
           onToggleDir(id);
@@ -1201,14 +987,12 @@ function WorkspaceTree({
             onSelectFile(node.data.id);
           }
         }}
-
-        disableDrag={(data) => sharedOnly || data.id.startsWith(SBX)}
-        disableEdit={(data) => sharedOnly || data.id.startsWith(SBX)}
+        disableDrag={sharedOnly}
+        disableEdit={sharedOnly}
         onRename={({ id, name }) => {
           const dest = `${stripTrailingSlash(dirOf(id))}/${name}`;
           if (dest !== id) onMove(id, dest);
         }}
-
         onMove={({ dragIds, parentId }) => {
           const parent = parentId == null ? "" : stripTrailingSlash(parentId);
 
@@ -1219,10 +1003,8 @@ function WorkspaceTree({
             }),
           );
         }}
-
         disableDrop={({ parentNode, dragNodes }) =>
           sharedOnly ||
-          parentNode.data.id.startsWith(SBX) ||
           dragNodes.some(
             (n) =>
               parentNode.data.id === n.data.id ||
@@ -1238,7 +1020,6 @@ function WorkspaceTree({
             focusedDir={focusedDir}
             onDelete={onDelete}
             onDownload={onDownload}
-            onUnmount={onUnmount}
           />
         )}
       </Tree>
@@ -1255,19 +1036,15 @@ function WorkspaceRow({
   focusedDir,
   onDelete,
   onDownload,
-  onUnmount,
 }: NodeRendererProps<ArboristNode> & {
   sharedOnly: boolean;
   selectedPath: string | null;
   focusedDir: string | null;
   onDelete: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
-  onUnmount: (node: ArboristNode) => void;
 }) {
   const { t } = useI18n();
-  const isDisk = node.data.type === "sandboxDisk";
-  const isSandbox = node.data.id.startsWith(SBX);
-  const isDir = node.data.type === "directory" || isDisk;
+  const isDir = node.data.type === "directory";
   const isSelected = node.data.id === selectedPath;
   const isFocusedDir = isDir && focusedDir === node.data.id;
   const Icon = isDir ? null : iconForFile(node.data.name);
@@ -1309,31 +1086,12 @@ function WorkspaceRow({
       ) : (
         <span className="w-3 shrink-0" aria-hidden="true" />
       )}
-      {isDisk ? (
-        <HardDrive className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      ) : isDir ? (
+      {isDir ? (
         <FolderIcon open={node.isOpen} />
       ) : (
         Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       )}
       <span className="min-w-0 flex-1 truncate">{node.data.name}</span>
-      {isDisk && !node.data.mounted && (
-        <span className="shrink-0 text-[11px] text-muted-foreground/70 opacity-0 transition group-hover:opacity-100">
-          {t("sandbox.files.mount")}
-        </span>
-      )}
-      {isDisk && node.data.mounted && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onUnmount(node.data);
-          }}
-          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-        >
-          {t("sandbox.files.unmount")}
-        </button>
-      )}
       {!isDir && (
         <span className="shrink-0 text-[11px] text-muted-foreground/70">
           {formatSize(node.data.size)}
@@ -1351,7 +1109,7 @@ function WorkspaceRow({
             <Download className="h-3 w-3" />
           </RowButton>
         )}
-        {!isSandbox && (!sharedOnly || !isDir) && (
+        {(!sharedOnly || !isDir) && (
           <RowButton
             label={isDir ? t("workspace.deleteDir") : t("workspace.delete")}
             destructive

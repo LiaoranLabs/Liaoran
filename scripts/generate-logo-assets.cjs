@@ -8,7 +8,7 @@ const {
   writeFileSync,
 } = require("node:fs");
 const { tmpdir } = require("node:os");
-const { dirname, resolve } = require("node:path");
+const { basename, dirname, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const rootDir = resolve(__dirname, "..");
@@ -107,7 +107,7 @@ function renderWithCommand(command, target, scale, background, size) {
   );
   writeFileSync(tempSvg, buildCanvasSvg(scale, background));
   try {
-    if (command === "rsvg-convert") {
+    if (basename(command) === "rsvg-convert") {
       return spawnSync(command, [
         "-w",
         String(dimension),

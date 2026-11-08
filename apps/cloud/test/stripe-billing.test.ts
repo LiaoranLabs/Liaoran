@@ -48,7 +48,7 @@ function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
   const namespace = {
     idFromName: (name: string) => name,
     get: () => ({
-      setName: async () => {},
+      __unsafe_ensureInitialized: async () => {},
       getWorkspaceInfo: async () => ({ totalBytes }),
     }),
     jurisdiction: () => namespace,

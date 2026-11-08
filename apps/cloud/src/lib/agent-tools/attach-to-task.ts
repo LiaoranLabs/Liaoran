@@ -70,7 +70,7 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       "",
       "Use this for every deliverable — the things the user should be able to find from the task itself — right after writing it, and again after editing it. Skip it for intermediate / scratch files.",
       "",
-      "The task must be assigned to a project (task.projectId must be set). The path must be absolute and live inside the project's workspace directory (look it up via projects_list — each project has a `dir` field). WORKSPACE paths only — sandbox container files cannot be attached directly: sandbox_cp them into the project's workspace directory first, then attach the workspace copy.",
+      "The task must be assigned to a project (task.projectId must be set). The path must be absolute and live inside the project's workspace directory (look it up via projects_list — each project has a `dir` field). Sandbox outputs under the project workspace directory use the same paths and can be attached after the command finishes.",
       "",
       "Re-attaching the same file bumps its timestamp rather than creating a duplicate.",
     ].join("\n"),
@@ -130,7 +130,7 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       if (!exists) {
         return toolErr(
           "file_not_found",
-          `File not found in your workspace: ${args.path}. Write it first, or check the path is correct. If it's a sandbox container file, sandbox_cp it into the project's workspace directory first.`,
+          `File not found in your workspace: ${args.path}. Write it first, or check the path is correct.`,
         );
       }
 

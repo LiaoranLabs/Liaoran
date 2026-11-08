@@ -167,5 +167,5 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
 };
 
 function post(response: WorkerResponse, transfer?: Transferable[]): void {
-  self.postMessage(response, transfer ?? []);
+  self.postMessage(response, { transfer: transfer ?? [] });
 }

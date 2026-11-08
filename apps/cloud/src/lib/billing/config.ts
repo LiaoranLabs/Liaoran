@@ -1,8 +1,10 @@
 import {
+  BILLING_UNLIMITED_QUOTA,
   BillingPlanQuotaSchema,
   type BillingPlan,
   type BillingPlanQuota,
 } from "@liaoran/shared";
+import { WORKSPACE_MAX_BYTES } from "@liaoran/shared/files/workspace-upload";
 import { z } from "zod";
 
 export class BillingConfigError extends Error {
@@ -73,11 +75,13 @@ const SIZE_STRING_RE = /^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb)$/i;
 const ByteSizeSchema = z.union([
   z.number().int().nonnegative(),
   z.string().transform((raw, ctx) => {
-    const match = SIZE_STRING_RE.exec(raw.trim());
+    const value = raw.trim();
+    if (value.toLowerCase() === "unlimited") return BILLING_UNLIMITED_QUOTA;
+    const match = SIZE_STRING_RE.exec(value);
     if (!match) {
       ctx.addIssue({
         code: "custom",
-        message: `invalid size "${raw}" (use a number of bytes or e.g. "500GB")`,
+        message: `invalid size "${raw}" (use bytes, e.g. "10MB", or "unlimited")`,
       });
       return z.NEVER;
     }
@@ -93,8 +97,10 @@ const BillingPlanConfigSchema = BillingPlanQuotaSchema.omit({
   agentAutoRunsPerDay: true,
 })
   .extend({
-    workspaceBytes: ByteSizeSchema,
-    maxFileBytes: ByteSizeSchema,
+    workspaceBytes: ByteSizeSchema.pipe(
+      BillingPlanQuotaSchema.shape.workspaceBytes,
+    ).default(WORKSPACE_MAX_BYTES),
+    maxFileBytes: ByteSizeSchema.pipe(BillingPlanQuotaSchema.shape.maxFileBytes),
 
     agentAutoRunsPerDay: z.number().int().nonnegative().nullable().default(150),
   })

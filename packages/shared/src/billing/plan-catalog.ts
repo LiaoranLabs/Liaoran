@@ -23,7 +23,6 @@ export const PLAN_CATALOG: PlanCatalogEntry[] = [
     featureKeys: [
       "landing.plans.aiCredits",
       "landing.plans.free.uploadSize",
-      "landing.plans.free.workspaceLimit",
       "landing.plans.free.tasksCount",
       "landing.plans.free.projectCount",
       "landing.plans.free.dailyAutoRuns",
@@ -43,7 +42,6 @@ export const PLAN_CATALOG: PlanCatalogEntry[] = [
     featureKeys: [
       "landing.plans.aiCredits",
       "landing.plans.pro.uploadSize",
-      "landing.plans.pro.workspaceLimit",
       "landing.plans.pro.tasksCount",
       "landing.plans.pro.skills",
       "landing.plans.pro.mcpAccess",
@@ -66,7 +64,6 @@ export const PLAN_CATALOG: PlanCatalogEntry[] = [
     featureKeys: [
       "landing.plans.aiCredits",
       "landing.plans.max.uploadSize",
-      "landing.plans.max.workspaceLimit",
       "landing.plans.max.tasksCount",
       "landing.plans.max.skills",
       "landing.plans.max.mcpAccess",

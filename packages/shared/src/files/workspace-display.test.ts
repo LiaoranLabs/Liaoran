@@ -16,7 +16,7 @@ describe("workspaceEntryDisplayName", () => {
   it("maps project dirs under /projects to their display name", () => {
     assert.equal(
       workspaceEntryDisplayName(
-        "/projects",
+        "/workspace/projects",
         { type: "directory", name: "abc-123" },
         names,
       ),
@@ -27,7 +27,7 @@ describe("workspaceEntryDisplayName", () => {
   it("falls back to the raw name for unknown projects", () => {
     assert.equal(
       workspaceEntryDisplayName(
-        "/projects",
+        "/workspace/projects",
         { type: "directory", name: "gone-999" },
         names,
       ),
@@ -38,7 +38,7 @@ describe("workspaceEntryDisplayName", () => {
   it("leaves files and entries outside /projects untouched", () => {
     assert.equal(
       workspaceEntryDisplayName(
-        "/projects",
+        "/workspace/projects",
         { type: "file", name: "abc-123" },
         names,
       ),
@@ -46,7 +46,7 @@ describe("workspaceEntryDisplayName", () => {
     );
     assert.equal(
       workspaceEntryDisplayName(
-        "/projects/abc-123",
+        "/workspace/projects/abc-123",
         { type: "directory", name: "def-456" },
         names,
       ),
@@ -57,10 +57,10 @@ describe("workspaceEntryDisplayName", () => {
 
 describe("workspaceSegmentLabel", () => {
   it("maps the project-id segment of a /projects breadcrumb", () => {
-    const segments = ["projects", "abc-123", "notes"];
-    assert.equal(workspaceSegmentLabel(segments, 0, names), "projects");
-    assert.equal(workspaceSegmentLabel(segments, 1, names), "My Project");
-    assert.equal(workspaceSegmentLabel(segments, 2, names), "notes");
+    const segments = ["workspace", "projects", "abc-123", "notes"];
+    assert.equal(workspaceSegmentLabel(segments, 1, names), "projects");
+    assert.equal(workspaceSegmentLabel(segments, 2, names), "My Project");
+    assert.equal(workspaceSegmentLabel(segments, 3, names), "notes");
   });
 
   it("keeps segments of non-project dirs as-is", () => {
@@ -74,19 +74,19 @@ describe("workspaceSegmentLabel", () => {
 describe("workspaceDisplayPath", () => {
   it("rewrites the project id in /projects paths", () => {
     assert.equal(
-      workspaceDisplayPath("/projects/abc-123/notes/todo.md", names),
-      "/projects/My Project/notes/todo.md",
+      workspaceDisplayPath("/workspace/projects/abc-123/notes/todo.md", names),
+      "/workspace/projects/My Project/notes/todo.md",
     );
     assert.equal(
-      workspaceDisplayPath("/projects/abc-123", names),
-      "/projects/My Project",
+      workspaceDisplayPath("/workspace/projects/abc-123", names),
+      "/workspace/projects/My Project",
     );
   });
 
   it("keeps unknown ids and non-project paths untouched", () => {
     assert.equal(
-      workspaceDisplayPath("/projects/gone-999/a.txt", names),
-      "/projects/gone-999/a.txt",
+      workspaceDisplayPath("/workspace/projects/gone-999/a.txt", names),
+      "/workspace/projects/gone-999/a.txt",
     );
     assert.equal(
       workspaceDisplayPath("/uploads/abc-123/a.txt", names),

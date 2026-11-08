@@ -86,4 +86,10 @@ export type WsServerMessage =
       stream: "stdout" | "stderr";
       data: string;
     }
-  | { type: "sandbox.exec.done"; agentTaskId: string; exitCode: number | null };
+  | { type: "sandbox.exec.done"; agentTaskId: string; exitCode: number | null }
+  | {
+      type: "sandbox.status-changed";
+      sandboxKey: string;
+      projectId: string;
+      status: "running" | "stopped";
+    };

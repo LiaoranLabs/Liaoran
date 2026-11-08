@@ -218,7 +218,7 @@ describe("by-project gating (cost-control surface)", () => {
   it("402s reviving ops for free-plan users (paywall holds)", async () => {
     const { token, projectId } = await withRealProject("free");
     const res = await get(
-      `/api/sandbox/by-project/${projectId}/files?path=/workspace`,
+      `/api/sandbox/by-project/${projectId}/terminal`,
       token,
     );
     expect(res.status).toBe(402);
@@ -238,7 +238,7 @@ describe("by-project gating (cost-control surface)", () => {
   it("403s reviving ops when no workbench exists — only create may provision", async () => {
     const { token, projectId } = await withRealProject("max");
     const res = await get(
-      `/api/sandbox/by-project/${projectId}/files?path=/workspace`,
+      `/api/sandbox/by-project/${projectId}/terminal`,
       token,
     );
     expect(res.status).toBe(403);
@@ -251,10 +251,7 @@ describe("by-project gating (cost-control surface)", () => {
       optIn: true,
       withProject: true,
     });
-    const res = await get(
-      `/api/sandbox/${agentTaskId}/files?path=/workspace`,
-      token,
-    );
+    const res = await get(`/api/sandbox/${agentTaskId}/terminal`, token);
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "sandbox_not_created" });
   });

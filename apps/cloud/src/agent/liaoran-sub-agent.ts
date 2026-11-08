@@ -1,4 +1,3 @@
-import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import {
   Think,
   type StepContext,
@@ -11,6 +10,7 @@ import { getAgentByName } from "agents";
 import type { LanguageModel, UIMessage } from "ai";
 
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
+import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import type { BillingPlanFeatures } from "../lib/billing/config";
@@ -25,10 +25,8 @@ import {
   PLAN_GATED_TOOLS,
   planGateLabel,
 } from "./plan-gated-tools";
-import {
-  createSwitchableWorkspace,
-  type SwitchableWorkspace,
-} from "./switchable-workspace";
+import { getWorkspace } from "@cloudflare/computer";
+import type { UserWorkspace } from "./user-workspace";
 import { SAFETY_RULES } from "./prompt/core";
 import { currentTimeLine, withTurnContext } from "./runtime-context";
 
@@ -56,13 +54,23 @@ export interface SubTaskInput {
 const SUB_META_KEY = "sub-meta";
 
 export class LiaoranSubAgent extends Think<Env> {
-  override workspace = createSwitchableWorkspace(
-    {} as unknown as WorkspaceFsLike,
-  ) as unknown as Workspace;
+  private workspaceOwner: DurableObjectStub<UserWorkspace> | null = null;
+  override workspace = getWorkspace(() => this.getWorkspaceOwner());
+
+  private async getWorkspaceOwner(): Promise<DurableObjectStub<UserWorkspace>> {
+    if (this.workspaceOwner) return this.workspaceOwner;
+    const meta =
+      this.subMeta ?? (await this.ctx.storage.get<SubTaskInput>(SUB_META_KEY));
+    if (!meta)
+      throw new Error("Sub-agent workspace is unavailable before dispatch");
+    this.workspaceOwner = await getAgentByName<Env, UserWorkspace>(
+      this.env.UserWorkspace,
+      meta.userId,
+    );
+    return this.workspaceOwner;
+  }
 
   override maxSteps = 15;
-
-  override chatRecovery = false;
 
   private subMeta: SubTaskInput | null = null;
 
@@ -95,17 +103,19 @@ export class LiaoranSubAgent extends Think<Env> {
     }
     this.subMeta = meta;
 
-    const [[db, model, parentRow], userStub, planFeatures] = await Promise.all([
-      getTenantDb(meta.userId, this.env).then(async (tenantDb) => {
-        const row = await agentTaskService.getAgentTask(
-          tenantDb,
-          meta.parentAgentTaskId,
-        );
-        return [tenantDb, serverConfiguredModel(this.env), row] as const;
-      }),
-      getAgentByName(this.env.UserWorkspace, meta.userId),
-      resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
-    ]);
+    const [[db, model, parentRow], userStub, planFeatures, nativeWorkspace] =
+      await Promise.all([
+        getTenantDb(meta.userId, this.env).then(async (tenantDb) => {
+          const row = await agentTaskService.getAgentTask(
+            tenantDb,
+            meta.parentAgentTaskId,
+          );
+          return [tenantDb, serverConfiguredModel(this.env), row] as const;
+        }),
+        this.getWorkspaceOwner(),
+        resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
+        Promise.resolve(this.workspace),
+      ]);
     this.turnPlanFeatures = planFeatures;
     this.subDb = db;
 
@@ -119,15 +129,12 @@ export class LiaoranSubAgent extends Think<Env> {
     const allowedTools = meta.allowedTools.filter((name) =>
       isPlanGateOpen(name, this.turnPlanFeatures),
     );
-    (this.workspace as unknown as SwitchableWorkspace).switchTo(
-      userStub as unknown as Workspace,
-    );
-
     const deps: ToolDeps = {
       db,
       billingEnv: this.env,
       postgres: this.env.HYPERDRIVE,
-      workspace: this.workspace,
+      workspace: userStub,
+      nativeWorkspace,
       userId: meta.userId,
       userName: null,
       userTimezone: meta.userTimezone,
@@ -168,7 +175,10 @@ export class LiaoranSubAgent extends Think<Env> {
       messages: withTurnContext(ctx.messages, [
         currentTimeLine(new Date(), meta.userTimezone),
       ]),
-      tools: buildToolSet(deps, allowedTools),
+      tools: {
+        ...createEnvelopedWorkspaceTools(nativeWorkspace),
+        ...buildToolSet(deps, allowedTools),
+      },
     };
   }
 
@@ -186,6 +196,12 @@ export class LiaoranSubAgent extends Think<Env> {
       this.subMeta ?? (await this.ctx.storage.get<SubTaskInput>(SUB_META_KEY));
     if (!meta) return;
     const db = this.subDb ?? (await getTenantDb(meta.userId, this.env));
-    await persistStepUsage(db, meta.parentAgentTaskId, ctx, "LiaoranSubAgent", this.env);
+    await persistStepUsage(
+      db,
+      meta.parentAgentTaskId,
+      ctx,
+      "LiaoranSubAgent",
+      this.env,
+    );
   }
 }

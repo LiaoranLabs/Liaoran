@@ -43,8 +43,7 @@ const Parameters = Type.Object({
 
 export function createMemorySaveTool(deps: ToolDeps) {
   return tool({
-    description:
-      "Save or update a long-term memory as markdown under /.liaoran/memory in the user's shared workspace. Use for stable facts, decisions, workflows, pitfalls, and user preferences worth reusing in future runs. Project-bound runs save into the project's memory; without a project (or for facts about the user rather than any project) it goes to the general memory, which every run can recall. Write title/content in the user's dominant language and keep topic as a stable ASCII slug.",
+    description: `Save or update a long-term memory as markdown under ${memoryReferenceService.MEMORY_ROOT} in the user's shared workspace. Use for stable facts, decisions, workflows, pitfalls, and user preferences worth reusing in future runs. Project-bound runs save into the project's memory; without a project (or for facts about the user rather than any project) it goes to the general memory, which every run can recall. Write title/content in the user's dominant language and keep topic as a stable ASCII slug.`,
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const project = await resolveToolProject(deps, args);

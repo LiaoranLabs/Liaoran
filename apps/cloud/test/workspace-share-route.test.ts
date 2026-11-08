@@ -49,19 +49,16 @@ function mockSharedFile(
     size: input.bytes.byteLength,
     mimeType: input.mimeType,
     updatedAt: 1,
-    r2Key: null,
   };
   const workspace = {
     lstat: vi.fn(async () => ({ ...handle, type: "file" as const })),
-    fileHandle: vi.fn(async () => handle),
     readFileStream: vi.fn(
-      async () =>
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(input.bytes);
-            controller.close();
-          },
-        }),
+      async (_path: string, range?: { offset: number; length: number }) =>
+        new Blob([
+          range
+            ? input.bytes.slice(range.offset, range.offset + range.length)
+            : input.bytes,
+        ]).stream(),
     ),
   };
   vi.mocked(getAgentByName).mockResolvedValue(workspace as never);
@@ -132,9 +129,7 @@ describe("workspace share public route", () => {
       id: SHARE_ID,
       secret,
     });
-    expect(await response.text()).toContain(
-      "This shared file is unavailable",
-    );
+    expect(await response.text()).toContain("This shared file is unavailable");
   });
 
   it("uses the not-found page when the shared file no longer exists", async () => {
@@ -176,10 +171,8 @@ describe("workspace share public route", () => {
       ownerUserId: "user-1",
       path: "/shortcut.txt",
     });
-    const fileHandle = vi.fn();
     vi.mocked(getAgentByName).mockResolvedValue({
       lstat: vi.fn(async () => ({ type: "symlink" })),
-      fileHandle,
     } as never);
 
     const response = await app.request(
@@ -189,7 +182,6 @@ describe("workspace share public route", () => {
     );
 
     expect(response.status).toBe(404);
-    expect(fileHandle).not.toHaveBeenCalled();
     expect(revokeWorkspaceFileShare).toHaveBeenCalledWith({
       ownerUserId: "user-1",
       id: SHARE_ID,
@@ -221,105 +213,6 @@ describe("workspace share public route", () => {
     expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
   });
 
-  it("keeps the grant when fileHandle transiently returns null", async () => {
-    const app = createApp();
-    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
-      createEnv();
-    const secret = await signedSecret();
-    resolveWorkspaceFileShare.mockResolvedValue({
-      ownerUserId: "user-1",
-      path: "/report.txt",
-    });
-    const stat = {
-      type: "file",
-      size: 42,
-      updatedAt: 1,
-      mimeType: "text/plain",
-    };
-    const lstat = vi.fn(async () => stat);
-    vi.mocked(getAgentByName).mockResolvedValue({
-      lstat,
-      fileHandle: vi.fn(async () => null),
-    } as never);
-
-    const response = await app.request(
-      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
-      {},
-      env,
-    );
-
-    expect(response.status).toBe(500);
-    expect(lstat).toHaveBeenCalledTimes(2);
-    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
-  });
-
-  it("keeps the grant when fileHandle null cannot be re-checked", async () => {
-    const app = createApp();
-    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
-      createEnv();
-    const secret = await signedSecret();
-    resolveWorkspaceFileShare.mockResolvedValue({
-      ownerUserId: "user-1",
-      path: "/report.txt",
-    });
-    vi.mocked(getAgentByName).mockResolvedValue({
-      lstat: vi
-        .fn()
-        .mockResolvedValueOnce({
-          type: "file",
-          size: 42,
-          updatedAt: 1,
-          mimeType: "text/plain",
-        })
-        .mockRejectedValueOnce(new Error("workspace unavailable")),
-      fileHandle: vi.fn(async () => null),
-    } as never);
-
-    const response = await app.request(
-      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
-      {},
-      env,
-    );
-
-    expect(response.status).toBe(500);
-    expect(revokeWorkspaceFileShare).not.toHaveBeenCalled();
-  });
-
-  it("revokes the grant when fileHandle null is confirmed as a symlink", async () => {
-    const app = createApp();
-    const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
-      createEnv();
-    const secret = await signedSecret();
-    resolveWorkspaceFileShare.mockResolvedValue({
-      ownerUserId: "user-1",
-      path: "/report.txt",
-    });
-    vi.mocked(getAgentByName).mockResolvedValue({
-      lstat: vi
-        .fn()
-        .mockResolvedValueOnce({
-          type: "file",
-          size: 42,
-          updatedAt: 1,
-          mimeType: "text/plain",
-        })
-        .mockResolvedValueOnce({ type: "symlink" }),
-      fileHandle: vi.fn(async () => null),
-    } as never);
-
-    const response = await app.request(
-      `/s/${LOCATOR}/${SHARE_ID}/${secret}`,
-      {},
-      env,
-    );
-
-    expect(response.status).toBe(404);
-    expect(revokeWorkspaceFileShare).toHaveBeenCalledWith({
-      ownerUserId: "user-1",
-      id: SHARE_ID,
-    });
-  });
-
   it("keeps the grant when the file stream transiently returns null", async () => {
     const app = createApp();
     const { env, resolveWorkspaceFileShare, revokeWorkspaceFileShare } =
@@ -333,12 +226,10 @@ describe("workspace share public route", () => {
       size: 42,
       updatedAt: 1,
       mimeType: "text/plain",
-      r2Key: null,
     };
     const lstat = vi.fn(async () => ({ ...handle, type: "file" }));
     vi.mocked(getAgentByName).mockResolvedValue({
       lstat,
-      fileHandle: vi.fn(async () => handle),
       readFileStream: vi.fn(async () => null),
     } as never);
 
@@ -362,7 +253,6 @@ describe("workspace share public route", () => {
       size: 42,
       updatedAt: 1,
       mimeType: "text/plain",
-      r2Key: null,
     };
     resolveWorkspaceFileShare.mockResolvedValue({
       ownerUserId: "user-1",
@@ -373,7 +263,6 @@ describe("workspace share public route", () => {
         .fn()
         .mockResolvedValueOnce({ ...handle, type: "file" })
         .mockRejectedValueOnce(new Error("workspace unavailable")),
-      fileHandle: vi.fn(async () => handle),
       readFileStream: vi.fn(async () => null),
     } as never);
 
@@ -396,7 +285,6 @@ describe("workspace share public route", () => {
       size: 42,
       updatedAt: 1,
       mimeType: "text/plain",
-      r2Key: null,
     };
     resolveWorkspaceFileShare.mockResolvedValue({
       ownerUserId: "user-1",
@@ -407,7 +295,6 @@ describe("workspace share public route", () => {
         .fn()
         .mockResolvedValueOnce({ ...handle, type: "file" })
         .mockResolvedValueOnce(null),
-      fileHandle: vi.fn(async () => handle),
       readFileStream: vi.fn(async () => null),
     } as never);
 
@@ -433,7 +320,9 @@ describe("workspace share public route", () => {
       ownerUserId: "user-1",
       path: "/missing.txt",
     });
-    revokeWorkspaceFileShare.mockRejectedValue(new Error("cleanup unavailable"));
+    revokeWorkspaceFileShare.mockRejectedValue(
+      new Error("cleanup unavailable"),
+    );
     vi.mocked(getAgentByName).mockResolvedValue({
       lstat: vi.fn(async () => null),
     } as never);
@@ -445,9 +334,7 @@ describe("workspace share public route", () => {
     );
 
     expect(response.status).toBe(404);
-    expect(await response.text()).toContain(
-      "This shared file is unavailable",
-    );
+    expect(await response.text()).toContain("This shared file is unavailable");
     expect(revokeWorkspaceFileShare).toHaveBeenCalledOnce();
   });
 
@@ -485,7 +372,6 @@ describe("workspace share public route", () => {
       size: 4,
       mimeType: "text/plain",
       updatedAt: 1,
-      r2Key: null,
     };
     resolveWorkspaceFileShare.mockResolvedValue({
       ownerUserId: "user-1",
@@ -498,7 +384,6 @@ describe("workspace share public route", () => {
         .fn()
         .mockResolvedValueOnce({ ...handle, type: "file" })
         .mockResolvedValueOnce({ type: "symlink" }),
-      fileHandle: vi.fn(async () => handle),
       readFileStream: vi.fn(async () => stream),
     } as never);
 
@@ -525,7 +410,6 @@ describe("workspace share public route", () => {
       size: 4,
       mimeType: "text/plain",
       updatedAt: 1,
-      r2Key: null,
     };
     resolveWorkspaceFileShare.mockResolvedValue({
       ownerUserId: "user-1",
@@ -543,7 +427,6 @@ describe("workspace share public route", () => {
           size: handle.size + 1,
           updatedAt: handle.updatedAt + 1,
         }),
-      fileHandle: vi.fn(async () => handle),
       readFileStream: vi.fn(async () => stream),
     } as never);
 
@@ -606,9 +489,7 @@ describe("workspace share public route", () => {
     expect(response.headers.get("Content-Type")).toBe(
       "text/html; charset=utf-8",
     );
-    expect(await response.text()).toContain(
-      "This shared file is unavailable",
-    );
+    expect(await response.text()).toContain("This shared file is unavailable");
   });
 
   it("renders shared HTML inline under a restrictive CSP", async () => {

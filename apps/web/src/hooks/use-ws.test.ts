@@ -40,11 +40,13 @@ describe("workspace websocket query invalidation", () => {
       queryClient,
     );
 
-    expect(invalidate.mock.calls.map(([filters]) => filters.queryKey)).toEqual([
-      ["workspace-files"],
-      ["workspace-file"],
-      ["workspace-file-share", "/report.txt"],
-    ]);
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+      [
+        ["workspace-files"],
+        ["workspace-file"],
+        ["workspace-file-share", "/report.txt"],
+      ],
+    );
     expect(queryClient.getQueryData(workspaceFileSharesKey)).toBe(cachedShares);
   });
 
@@ -61,11 +63,9 @@ describe("workspace websocket query invalidation", () => {
       queryClient,
     );
 
-    expect(invalidate.mock.calls.map(([filters]) => filters.queryKey)).toEqual([
-      ["workspace-files"],
-      ["workspace-file"],
-      ["workspace-file-share"],
-    ]);
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+      [["workspace-files"], ["workspace-file"], ["workspace-file-share"]],
+    );
   });
 
   it("does not refresh the server-backed list for share events", () => {
@@ -76,9 +76,9 @@ describe("workspace websocket query invalidation", () => {
       queryClient,
     );
 
-    expect(invalidate.mock.calls.map(([filters]) => filters.queryKey)).toEqual([
-      ["workspace-file-share", "/report.txt"],
-    ]);
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+      [["workspace-file-share", "/report.txt"]],
+    );
   });
 
   it("refreshes all share statuses when a path is unavailable", () => {
@@ -86,8 +86,8 @@ describe("workspace websocket query invalidation", () => {
 
     invalidateByType({ type: "workspace.file-share-changed" }, queryClient);
 
-    expect(invalidate.mock.calls.map(([filters]) => filters.queryKey)).toEqual([
-      ["workspace-file-share"],
-    ]);
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+      [["workspace-file-share"]],
+    );
   });
 });

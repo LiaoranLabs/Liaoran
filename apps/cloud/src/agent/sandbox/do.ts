@@ -1,7 +1,239 @@
-import { Sandbox as SandboxBase } from "@cloudflare/sandbox";
+import { DirectoryBackup } from "@cloudflare/sandbox";
+import { withWorkspaceContainer } from "@cloudflare/computer/backends/container";
+import { getAgentByName } from "agents";
+import { DurableObject } from "cloudflare:workers";
+import type { UserWorkspace } from "../user-workspace";
+import { type Backup, restoreBackup, saveBackup } from "./backups";
+import { execStream } from "./exec";
+import {
+  capture,
+  connectedTunnelUrl,
+  processStatus,
+  startProcess,
+  wait,
+} from "./processes";
+import { openTerminal } from "./terminal";
+import { SANDBOX_LOCAL_DIR, SANDBOX_STATE_DIR } from "./staging";
 
-export class Sandbox extends SandboxBase {
-  isContainerRunning(): boolean {
-    return this.ctx.container?.running === true;
+const IDLE_TIMEOUT_MS = 10 * 60_000;
+const CONFIG_KEY = "liaoran:sandbox-workspace";
+const READY_MARKER = `${SANDBOX_STATE_DIR}/.ready`;
+interface SandboxConfiguration {
+  userId: string;
+  sandboxKey: string;
+  projectDir: string;
+}
+
+export class Sandbox extends withWorkspaceContainer(
+  class extends DurableObject<Env> {},
+) {
+  private config: SandboxConfiguration | null = null;
+  private readonly backups = new DirectoryBackup(
+    this.container,
+    this.ctx.exports.DirectoryBackupGateway,
+    { binding: "BACKUP_BUCKET", prefix: "backups/" },
+  );
+  private readonly starting = new Map<string, Promise<unknown>>();
+
+  private get container(): Container {
+    if (!this.ctx.container)
+      throw new Error("No sandbox container is configured");
+    return this.ctx.container;
+  }
+
+  private async storedConfiguration() {
+    this.config ??=
+      (await this.ctx.storage.get<SandboxConfiguration>(CONFIG_KEY)) ?? null;
+    return this.config;
+  }
+
+  private async configuration() {
+    const config = await this.storedConfiguration();
+    if (!config) throw new Error("Sandbox workspace is not configured");
+    return config;
+  }
+
+  private async workspaceOwner(): Promise<DurableObjectStub<UserWorkspace>> {
+    return getAgentByName(
+      this.env.UserWorkspace,
+      (await this.configuration()).userId,
+    );
+  }
+
+  async configureWorkspace(config: SandboxConfiguration) {
+    const existing = await this.storedConfiguration();
+    if (
+      existing &&
+      (existing.userId !== config.userId ||
+        existing.sandboxKey !== config.sandboxKey)
+    )
+      throw new Error("Sandbox belongs to another workspace");
+    this.config = config;
+    await this.ctx.storage.put(CONFIG_KEY, config);
+    await this.ensureRunning();
+    return this.isWorkspaceReady();
+  }
+
+  private async ensureRunning() {
+    const config = await this.configuration();
+    const owner = await this.workspaceOwner();
+    await owner.syncSandbox(config.sandboxKey, config.projectDir);
+    await this.container.setInactivityTimeout(IDLE_TIMEOUT_MS);
+    return owner;
+  }
+
+  private async syncWorkspace() {
+    const config = await this.configuration();
+    await (await this.workspaceOwner()).syncSandbox(config.sandboxKey);
+  }
+
+  isContainerRunning() {
+    return this.container.running;
+  }
+
+  async isWorkspaceReady() {
+    return capture(this.container, ["test", "-f", READY_MARKER]).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  async markWorkspaceReady() {
+    await capture(this.container, [
+      "sh",
+      "-c",
+      'mkdir -p "$(dirname "$1")" && touch "$1"',
+      "sh",
+      READY_MARKER,
+    ]);
+  }
+
+  async destroy() {
+    this.starting.clear();
+    const config = await this.configuration().catch(() => null);
+    try {
+      if (config) await this.syncWorkspace();
+    } finally {
+      if (config)
+        await (await this.workspaceOwner()).closeSandbox(config.sandboxKey);
+      await this.container.destroy();
+    }
+  }
+
+  async execStream(
+    command: string,
+    options?: { cwd?: string; timeout?: number },
+  ) {
+    await this.ensureRunning();
+    return execStream(
+      this.container,
+      command,
+      {
+        ...options,
+        cwd: options?.cwd ?? (await this.configuration()).projectDir,
+      },
+      () => this.syncWorkspace(),
+    );
+  }
+
+  async fetch(request: Request) {
+    await this.ensureRunning();
+    return openTerminal(this.container, request, {
+      cwd: (await this.configuration()).projectDir,
+      synchronize: () => this.syncWorkspace(),
+    });
+  }
+
+  async createBackup(options: { ttl: number }): Promise<Backup> {
+    await this.ensureRunning();
+    if (!(await this.isWorkspaceReady()))
+      throw new Error("Sandbox dependencies are not restored");
+    await capture(this.container, ["mkdir", "-p", SANDBOX_LOCAL_DIR]);
+    return saveBackup(
+      this.backups,
+      this.env.BACKUP_BUCKET,
+      SANDBOX_LOCAL_DIR,
+      Date.now() + options.ttl * 1000,
+    );
+  }
+
+  async restoreBackup(backup: Backup) {
+    await this.ensureRunning();
+    return restoreBackup(this.backups, this.env.BACKUP_BUCKET, backup);
+  }
+
+  async startServer(options: {
+    command: string;
+    cwd?: string;
+    port: number;
+    readyTimeoutMs: number;
+  }) {
+    this.checkPort(options.port);
+    const key = `server-${options.port}`;
+    return this.shareStart(key, async () => {
+      await this.ensureRunning();
+      const dir = `${SANDBOX_STATE_DIR}/servers/${options.port}`;
+      await startProcess(
+        this.container,
+        dir,
+        ["bash", "-lc", options.command],
+        options.cwd ?? (await this.configuration()).projectDir,
+      );
+      let ready = false;
+      const deadline = Date.now() + options.readyTimeoutMs;
+      while (Date.now() < deadline) {
+        try {
+          const response = await this.container
+            .getTcpPort(options.port)
+            .fetch("http://server/", { signal: AbortSignal.timeout(1000) });
+          await response.body?.cancel();
+          ready = true;
+          break;
+        } catch {
+          await wait();
+        }
+      }
+      const [status, ...logs] = (
+        await processStatus(this.container, dir)
+      ).split("\n");
+      return { processId: key, status, ready, logsTail: logs.join("\n") };
+    });
+  }
+
+  async openTunnel(port: number) {
+    this.checkPort(port);
+    return this.shareStart(`tunnel-${port}`, async () => {
+      await this.ensureRunning();
+      const dir = `${SANDBOX_STATE_DIR}/tunnels/${port}`;
+      await startProcess(this.container, dir, [
+        "cloudflared",
+        "tunnel",
+        "--no-autoupdate",
+        "--url",
+        `http://localhost:${port}`,
+      ]);
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline) {
+        const status = await connectedTunnelUrl(this.container, dir);
+        if (status) return status.split("\n")[0];
+        await wait();
+      }
+      throw new Error("Preview tunnel did not connect within 30 seconds");
+    });
+  }
+
+  private shareStart<T>(key: string, start: () => Promise<T>): Promise<T> {
+    const existing = this.starting.get(key);
+    if (existing) return existing as Promise<T>;
+    const run = start().finally(() => this.starting.delete(key));
+    this.starting.set(key, run);
+    return run;
+  }
+
+  private checkPort(port: number) {
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      throw new TypeError("Invalid port");
+    if (port === 8080)
+      throw new TypeError("Port 8080 is reserved for the workspace service");
   }
 }

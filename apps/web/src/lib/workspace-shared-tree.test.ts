@@ -29,38 +29,42 @@ describe("buildWorkspaceSharedTree", () => {
   it("builds every ancestor and child from share paths alone", () => {
     const model = buildWorkspaceSharedTree(
       [
-        share("a", "/projects/project-1/docs/a.md", 12),
-        share("b", "/projects/project-1/b.txt", 34),
-        share("c", "/memory/note.txt", 56),
+        share("a", "/workspace/projects/project-1/docs/a.md", 12),
+        share("b", "/workspace/projects/project-1/b.txt", 34),
+        share("c", "/workspace/memory/note.txt", 56),
       ],
       new Map([["project-1", "Alpha"]]),
     );
     const nodes = flatten(model.tree);
 
     expect(nodes.map((node) => node.id)).toEqual([
-      "/memory",
-      "/memory/note.txt",
-      "/projects",
-      "/projects/project-1",
-      "/projects/project-1/docs",
-      "/projects/project-1/docs/a.md",
-      "/projects/project-1/b.txt",
+      "/workspace",
+      "/workspace/memory",
+      "/workspace/memory/note.txt",
+      "/workspace/projects",
+      "/workspace/projects/project-1",
+      "/workspace/projects/project-1/docs",
+      "/workspace/projects/project-1/docs/a.md",
+      "/workspace/projects/project-1/b.txt",
     ]);
-    expect(nodes.find((node) => node.id === "/projects/project-1")?.name).toBe(
-      "Alpha",
-    );
     expect(
-      nodes.find((node) => node.id === "/projects/project-1/docs/a.md")?.size,
+      nodes.find((node) => node.id === "/workspace/projects/project-1")?.name,
+    ).toBe("Alpha");
+    expect(
+      nodes.find(
+        (node) => node.id === "/workspace/projects/project-1/docs/a.md",
+      )?.size,
     ).toBe(12);
     expect(model.directoryPaths).toEqual(
       new Set([
-        "/projects",
-        "/projects/project-1",
-        "/projects/project-1/docs",
-        "/memory",
+        "/workspace",
+        "/workspace/projects",
+        "/workspace/projects/project-1",
+        "/workspace/projects/project-1/docs",
+        "/workspace/memory",
       ]),
     );
-    expect(model.sharesByPath.get("/memory/note.txt")?.id).toBe("c");
+    expect(model.sharesByPath.get("/workspace/memory/note.txt")?.id).toBe("c");
   });
 
   it("deduplicates a repeated path", () => {

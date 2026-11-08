@@ -16,13 +16,10 @@ const PLAN_CARD_QUOTA_FIELD: Partial<
 > = {
   "landing.plans.aiCredits": "aiCredits",
   "landing.plans.free.uploadSize": "maxFileBytes",
-  "landing.plans.free.workspaceLimit": "workspaceBytes",
   "landing.plans.free.dailyAutoRuns": "agentAutoRunsPerDay",
   "landing.plans.pro.uploadSize": "maxFileBytes",
-  "landing.plans.pro.workspaceLimit": "workspaceBytes",
   "landing.plans.pro.dailyAutoRuns": "agentAutoRunsPerDay",
   "landing.plans.max.uploadSize": "maxFileBytes",
-  "landing.plans.max.workspaceLimit": "workspaceBytes",
   "landing.plans.max.dailyAutoRuns": "agentAutoRunsPerDay",
 };
 

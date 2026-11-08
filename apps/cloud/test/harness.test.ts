@@ -16,7 +16,7 @@ import { globalStore } from "./postgres-helpers";
 
 test("workerd has Hyperdrive + R2 + IS_DEV bindings wired", () => {
   expect(env.HYPERDRIVE).toBeDefined();
-  expect(env.liaoran_artifacts).toBeDefined();
+  expect(env.BACKUP_BUCKET).toBeDefined();
   // The vitest config sets IS_DEV=1 to match `wrangler dev`.
   expect(env.IS_DEV).toBe("1");
 });

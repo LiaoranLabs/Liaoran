@@ -59,10 +59,6 @@ const baseComparisonRows: PlanComparisonRow[] = [
     quotaField: "maxFileBytes",
   },
   {
-    labelKey: "landing.compare.row.workspaceLimit",
-    quotaField: "workspaceBytes",
-  },
-  {
     labelKey: "landing.compare.row.tasksCount",
     freeKey: "landing.compare.value.tasksFree",
     proKey: "landing.compare.value.unlimited",

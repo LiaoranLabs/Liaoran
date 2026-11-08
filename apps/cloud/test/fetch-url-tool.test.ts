@@ -13,8 +13,8 @@ import type { ToolDeps } from "../src/lib/agent-tools/types";
 // passthrough contract across think upgrades.
 describe("fetch_url toModelOutput", () => {
   const tool = createFetchUrlTool({
-    workspace: undefined,
-  } as unknown as Pick<ToolDeps, "workspace">);
+    nativeWorkspace: undefined,
+  } as unknown as Pick<ToolDeps, "nativeWorkspace">);
 
   it("keeps legacy block-reason strings readable in persisted runs", async () => {
     const out = await tool.toModelOutput?.({

@@ -4,20 +4,33 @@ import {
   type MCPServersState,
   type TransportType,
 } from "agents";
-import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
+import {
+  declaredLengthStream,
+  WorkspaceFiles,
+  type WorkspaceChangeEvent,
+} from "./workspace-files";
+import type { WorkspaceByteRange } from "../lib/workspace-file-stream";
+import { WorkerShellBackend } from "@cloudflare/computer/backends/worker-shell";
+import { ProjectContainerBackend } from "./sandbox/backend";
+import type { Workspace } from "@cloudflare/computer";
+import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
+import { UserComputer } from "./user-computer";
+import { getProjectSandbox } from "./sandbox/provision";
+import { WorkspaceStorage, synchronizeWorkspace } from "./sandbox/workspace";
+import { SANDBOX_LOCAL_DIR, SANDBOX_LOCAL_PATHS } from "./sandbox/staging";
+import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
+import { resolvePlanQuota } from "../lib/billing/entitlements";
+import { BillingLimitError } from "../lib/billing/errors";
 
 import { refreshWorkspaceUsageSnapshotForUser } from "../lib/billing/usage-periods";
 import {
   assertCanWriteWorkspaceFile,
   measureWorkspaceCopyQuota,
+  quotaFailureMessage,
 } from "../lib/billing/workspace-quota";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
-import { purgeR2Prefix } from "../lib/r2-purge";
-import {
-  normalizeWorkspacePath,
-  parentDirForUploadPath,
-} from "../lib/workspace-upload-path";
+import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import { assertAbsolutePath } from "./workspace-paths";
 import type {
   McpToolCallParams,
@@ -26,11 +39,6 @@ import type {
 } from "../lib/agent-tools/mcp";
 
 const TEXT_ENCODER = new TextEncoder();
-const MAX_SYMLINK_DEPTH = 40;
-
-function userR2Prefix(userId: string): string {
-  return `liaoran-users/${userId}`;
-}
 
 export interface UserMcpHeaderInput {
   name: string;
@@ -115,23 +123,181 @@ export function buildMcpAddServerOptions(
 }
 
 export class UserWorkspace extends Agent<Env> {
-  private _workspace: Workspace | null = null;
+  private _computer: UserComputer | null = null;
+  private _workspace: WorkspaceFiles | null = null;
   private workspaceMutationQueue: Promise<void> = Promise.resolve();
+  private sandboxBackends = new Map<string, ProjectContainerBackend>();
+  private sandboxSync: Promise<unknown> = Promise.resolve();
+  private _workspaceStorage: WorkspaceStorage | null = null;
 
-  private get workspace(): Workspace {
-    if (!this._workspace) {
-      this._workspace = new Workspace({
-        sql: this.ctx.storage.sql,
-        r2: this.env.liaoran_artifacts,
-        r2Prefix: userR2Prefix(this.name),
-        name: () => `user:${this.name}`,
+  private get workspaceStorage() {
+    return (this._workspaceStorage ??= new WorkspaceStorage(this.ctx.storage));
+  }
 
-        onChange: (event) => {
-          this.ctx.waitUntil(this.broadcastChange(event));
+  private sandboxBackend(key: string) {
+    if (!/^wb-[0-9a-f]{56}$/.test(key)) throw new Error("Invalid sandbox key");
+    let backend = this.sandboxBackends.get(key);
+    if (!backend) {
+      backend = new ProjectContainerBackend({
+        id: key,
+        name: "sandbox",
+        instance: "basic",
+        container: () => getProjectSandbox(this.env, key),
+        workspace: {
+          binding: "UserWorkspace",
+          id: this.ctx.id.toString(),
+          name: this.name,
         },
+        egressHost: `${key}.computer.internal`,
+        egress: { mode: "direct" },
+        ignore: SANDBOX_LOCAL_PATHS,
+        containerEnv: { MOUNT_IGNORE_PATH: SANDBOX_LOCAL_DIR },
       });
+      this.sandboxBackends.set(key, backend);
+      this._computer = null;
+      this._workspace = null;
     }
+    return backend;
+  }
+
+  override fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (
+      url.pathname === "/api" &&
+      url.hostname.endsWith(".computer.internal")
+    ) {
+      const key = url.hostname.slice(0, -".computer.internal".length);
+      const backend = this.sandboxBackends.get(key);
+      return backend
+        ? backend.handleFetch(request)
+        : Promise.resolve(
+            new Response("No pending workspace connection", { status: 409 }),
+          );
+    }
+    return super.fetch(request);
+  }
+
+  syncSandbox(key: string, projectDir?: string) {
+    const run = this.sandboxSync.then(async () => {
+      const { entitlement } = await assertCanUseBillingFeature({
+        env: this.env,
+        postgres: this.env.HYPERDRIVE,
+        userId: this.name,
+        feature: "sandbox",
+      });
+      await this.runWorkspaceMutation(async () => {
+        this.sandboxBackend(key);
+        await this.workspace.mkdir(projectDir ?? WORKSPACE_ROOT, {
+          recursive: true,
+        });
+      });
+      const computer = this.computer;
+      const backend = this.sandboxBackends.get(key)!;
+      backend.hold();
+      const before = computer.db.scalar<number>(
+        "SELECT v FROM vfs_meta WHERE k='rev'",
+      );
+      try {
+        await synchronizeWorkspace(
+          computer,
+          this.workspaceStorage,
+          key,
+          resolvePlanQuota(this.env, entitlement),
+        );
+      } finally {
+        backend.release();
+        if (
+          before !==
+          computer.db.scalar<number>("SELECT v FROM vfs_meta WHERE k='rev'")
+        ) {
+          this.ctx.waitUntil(
+            this.broadcastChange({
+              type: "update",
+              path: WORKSPACE_ROOT,
+              entryType: "directory",
+            }),
+          );
+          this.refreshUsageSnapshotSoon();
+        }
+      }
+    });
+    this.sandboxSync = run.catch(() => {});
+    return run;
+  }
+
+  closeSandbox(key: string) {
+    const run = this.sandboxSync.then(() =>
+      this.sandboxBackends.get(key)?.close(),
+    );
+    this.sandboxSync = run.catch(() => {});
+    return run;
+  }
+
+  private get computer(): UserComputer {
+    if (!this._computer) {
+      this._computer = new UserComputer(
+        {
+          storage: this.workspaceStorage,
+          output: { dir: `${WORKSPACE_ROOT}/.computer/output` },
+          backends: [
+            new WorkerShellBackend({
+              id: "shell",
+              loader: {
+                get: (name, getCode) => {
+                  const worker = this.env.LOADER.get(name, async () => ({
+                    ...(await getCode()),
+                    globalOutbound: null,
+                  }));
+                  return {
+                    getEntrypoint: (entrypoint): unknown =>
+                      worker.getEntrypoint(entrypoint),
+                  };
+                },
+              },
+              workspace: {
+                binding: "UserWorkspace",
+                id: this.ctx.id.toString(),
+                name: this.name,
+              },
+              ctx: this.ctx,
+            }),
+            ...this.sandboxBackends.values(),
+          ],
+        },
+        {
+          writeFile: (path, content, options) =>
+            this.writeNativeFile(path, content, options),
+          mkdir: (path, options) => this.mkdir(path, options),
+          rm: (path, options) => this.rm(path, options),
+          rename: (source, destination) => this.mv(source, destination),
+          symlink: (target, path) => this.symlink(target, path),
+          chmod: (path, mode) =>
+            this.runWorkspaceMutation(
+              () => this.computer.rawFs.chmod(path, mode),
+              { type: "update", path, entryType: "file" },
+            ),
+        },
+        () => this.computer.rawFs,
+      );
+    }
+    return this._computer;
+  }
+
+  private get workspace(): WorkspaceFiles {
+    this._workspace ??= new WorkspaceFiles(
+      {
+        fs: this.computer.rawFs,
+        db: this.computer.db,
+      },
+      this.ctx.storage,
+    );
     return this._workspace;
+  }
+
+  async __getWorkspaceStub(): Promise<unknown> {
+    await this.workspace.mkdir(WORKSPACE_ROOT, { recursive: true });
+    await this.computer.ready();
+    return this.computer.stub();
   }
 
   private async assertWriteAllowed(
@@ -139,8 +305,8 @@ export class UserWorkspace extends Agent<Env> {
     incomingBytes: number,
     oldBytesOverride?: number,
     maxIncomingFileBytes?: number,
-  ): Promise<void> {
-    await assertCanWriteWorkspaceFile({
+  ) {
+    return assertCanWriteWorkspaceFile({
       env: this.env,
       userId: this.name,
       workspace: this.workspace,
@@ -183,189 +349,102 @@ export class UserWorkspace extends Agent<Env> {
 
   async readFileStream(
     path: string,
+    range?: WorkspaceByteRange,
   ): Promise<ReadableStream<Uint8Array> | null> {
-    return this.workspace.readFileStream(path);
+    return this.workspace.readFileStream(path, range);
   }
 
-  async fileHandle(path: string): Promise<{
-    size: number;
-    mimeType: string | null;
-    updatedAt: number;
-    r2Key: string | null;
-  } | null> {
-    const stat = await this.workspace.stat(path).catch(() => null);
-    if (!stat || stat.type !== "file") return null;
-    const row = this.readShellRow(normalizeWorkspacePath(path));
-    const r2Key =
-      row && row.type === "file" && row.storage_backend === "r2" && row.r2_key
-        ? row.r2_key
-        : null;
-    return {
-      size: stat.size ?? 0,
-      mimeType: stat.mimeType ?? null,
-      updatedAt: stat.updatedAt,
-      r2Key,
-    };
-  }
-
-  async writeFile(
+  private async writeNativeFile(
     path: string,
-    content: string,
+    content: Parameters<Workspace["fs"]["writeFile"]>[1],
+    options?: Parameters<Workspace["fs"]["writeFile"]>[2],
     mimeType?: string,
+    declaredBytes?: number,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFile");
-    await this.runWorkspaceMutation(async () => {
-      await this.assertWriteAllowed(
-        path,
-        TEXT_ENCODER.encode(content).byteLength,
-      );
-      await this.workspace.writeFile(path, content, mimeType);
+    path = normalizeWorkspacePath(path);
+    if (path === WORKSPACE_ROOT)
+      throw new Error("EISDIR: cannot write to root directory");
+    await this.runWorkspaceMutation(
+      async () => {
+        const files = this.workspace;
+        const incoming =
+          typeof content === "string"
+            ? TEXT_ENCODER.encode(content).byteLength
+            : content instanceof Uint8Array
+              ? content.byteLength
+              : (declaredBytes ?? 0);
+        const quota = await this.assertWriteAllowed(path, incoming);
+        if (content instanceof ReadableStream) {
+          const capacity = Math.max(
+            quota.oldBytes,
+            quota.quota.workspaceBytes - quota.totalBytes + quota.oldBytes,
+          );
+          const maximum = Math.min(quota.quota.maxFileBytes, capacity);
+          let received = 0;
+          const limited = content.pipeThrough(
+            new TransformStream<Uint8Array, Uint8Array>({
+              transform(chunk, controller) {
+                received += chunk.byteLength;
+                if (received > maximum) {
+                  const code =
+                    maximum === quota.quota.maxFileBytes
+                      ? "workspace_file_too_large"
+                      : "workspace_capacity_exceeded";
+                  throw new BillingLimitError(code, quotaFailureMessage(code));
+                }
+                controller.enqueue(chunk);
+              },
+            }),
+          );
+          content =
+            declaredBytes === undefined
+              ? limited
+              : declaredLengthStream(limited, declaredBytes);
+        }
+        await files.writeContent(path, content, mimeType, options);
+      },
+      { type: "update", path, entryType: "file" },
+    ).catch(async (error) => {
+      if (content instanceof ReadableStream && !content.locked)
+        await content.cancel(error).catch(() => {});
+      throw error;
     });
-    this.refreshUsageSnapshotSoon();
   }
 
-  async writeFileBytes(
+  writeFile(path: string, content: string, mimeType?: string) {
+    return this.writeNativeFile(path, content, undefined, mimeType);
+  }
+
+  writeFileBytes(
     path: string,
     data: Uint8Array | ArrayBuffer,
     mimeType?: string,
-  ): Promise<void> {
-    assertAbsolutePath(path, "writeFileBytes");
-    await this.runWorkspaceMutation(async () => {
-      await this.assertWriteAllowed(path, data.byteLength);
-      await this.workspace.writeFileBytes(path, data, mimeType);
-    });
-    this.refreshUsageSnapshotSoon();
+  ) {
+    return this.writeNativeFile(
+      path,
+      data instanceof Uint8Array ? data : new Uint8Array(data),
+      undefined,
+      mimeType,
+    );
   }
 
-  async writeFileStream(
+  writeFileStream(
     path: string,
     stream: ReadableStream<Uint8Array>,
     mimeType?: string,
     declaredBytes?: number,
-  ): Promise<void> {
-    assertAbsolutePath(path, "writeFileStream");
-
-    if (typeof declaredBytes !== "number") {
-      throw new Error("writeFileStream requires a byte length.");
-    }
-    await this.runWorkspaceMutation(async () => {
-      const target = await this.resolveUploadTarget(path);
-      await this.assertWriteAllowed(target, declaredBytes);
-      await this.putFileStreamToR2(target, stream, mimeType, declaredBytes);
-    });
-    this.refreshUsageSnapshotSoon();
-  }
-
-  private async resolveUploadTarget(path: string): Promise<string> {
-    let target = normalizeWorkspacePath(path);
-    if (target === "/") {
-      throw new Error("EISDIR: cannot write to root directory");
-    }
-    target = await this.resolveStreamWriteTarget(target);
-    if (target === "/") {
-      throw new Error("EISDIR: cannot write to root directory");
-    }
-    return target;
-  }
-
-  private async resolveStreamWriteTarget(
-    path: string,
-    depth = 0,
-  ): Promise<string> {
-    if (depth > MAX_SYMLINK_DEPTH) {
-      throw new Error(`ELOOP: too many levels of symbolic links: ${path}`);
-    }
-    const stat = await this.workspace.lstat(path);
-    if (stat?.type !== "symlink" || !stat.target) return path;
-
-    const target = stat.target.startsWith("/")
-      ? normalizeWorkspacePath(stat.target)
-      : normalizeWorkspacePath(
-          `${parentDirForUploadPath(path)}/${stat.target}`,
-        );
-    return this.resolveStreamWriteTarget(target, depth + 1);
-  }
-
-  private async putFileStreamToR2(
-    path: string,
-    stream: ReadableStream<Uint8Array>,
-    mimeType: string | undefined,
-    size: number,
-  ): Promise<void> {
-    const mime = mimeType || "application/octet-stream";
-
-    await this.workspace.mkdir(parentDirForUploadPath(path), {
-      recursive: true,
-    });
-
-    const key = `${userR2Prefix(this.name)}/default${path}`;
-
-    const existing = this.readShellRow(path);
-    const fixed = new FixedLengthStream(size);
-    const pumped = stream.pipeTo(fixed.writable);
-
-    pumped.catch(() => {});
-    await this.env.liaoran_artifacts.put(key, fixed.readable, {
-      httpMetadata: { contentType: mime },
-    });
-    await pumped;
-    await this.upsertShellR2Row({ path, key, mime, size, existing });
-  }
-
-  private readShellRow(
-    path: string,
-  ):
-    | { type: string; storage_backend: string; r2_key: string | null }
-    | undefined {
-    return this.ctx.storage.sql
-      .exec<{ type: string; storage_backend: string; r2_key: string | null }>(
-        `SELECT type, storage_backend, r2_key FROM cf_workspace_default
-          WHERE path = ?`,
-        path,
-      )
-      .toArray()[0];
-  }
-
-  private async upsertShellR2Row(input: {
-    path: string;
-    key: string;
-    mime: string;
-    size: number;
-    existing?: { storage_backend: string; r2_key: string | null };
-  }): Promise<void> {
-    const { path, key, mime, size, existing } = input;
-    const parent = parentDirForUploadPath(path);
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    const now = Math.floor(Date.now() / 1000);
-    try {
-      this.ctx.storage.sql.exec(
-        `INSERT INTO cf_workspace_default
-           (path, parent_path, name, type, mime_type, size,
-            storage_backend, r2_key, content_encoding, content,
-            created_at, modified_at)
-         VALUES (?, ?, ?, 'file', ?, ?, 'r2', ?, 'base64', NULL, ?, ?)
-         ON CONFLICT(path) DO UPDATE SET
-           mime_type = excluded.mime_type, size = excluded.size,
-           storage_backend = 'r2', r2_key = excluded.r2_key,
-           content_encoding = 'base64', content = NULL,
-           modified_at = excluded.modified_at`,
-        path,
-        parent,
-        name,
-        mime,
-        size,
-        key,
-        now,
-        now,
+  ) {
+    if (!Number.isSafeInteger(declaredBytes) || declaredBytes! < 0)
+      return Promise.reject(
+        new Error("writeFileStream requires a valid byte length."),
       );
-    } catch (err) {
-      if (!(existing?.storage_backend === "r2" && existing.r2_key === key)) {
-        await this.env.liaoran_artifacts.delete(key).catch(() => {});
-      }
-      throw err;
-    }
-    this.ctx.waitUntil(
-      this.broadcastChange({ type: "update", path, entryType: "file" }),
+    return this.writeNativeFile(
+      path,
+      stream,
+      undefined,
+      mimeType,
+      declaredBytes,
     );
   }
 
@@ -375,109 +454,118 @@ export class UserWorkspace extends Agent<Env> {
     mimeType?: string,
   ): Promise<void> {
     assertAbsolutePath(path, "appendFile");
-    await this.runWorkspaceMutation(async () => {
-      const stat = await this.workspace.stat(path);
-      const oldBytes =
-        stat?.type === "file" && Number.isSafeInteger(stat.size)
-          ? stat.size
-          : 0;
-      await this.assertWriteAllowed(
-        path,
-        oldBytes + TEXT_ENCODER.encode(content).byteLength,
-        oldBytes,
-      );
-      await this.workspace.appendFile(path, content, mimeType);
-    });
-    this.refreshUsageSnapshotSoon();
+    path = normalizeWorkspacePath(path);
+    await this.runWorkspaceMutation(
+      async () => {
+        const files = this.workspace;
+        const oldBytes = (await files.stat(path))?.size ?? 0;
+        await this.assertWriteAllowed(
+          path,
+          oldBytes + TEXT_ENCODER.encode(content).byteLength,
+          oldBytes,
+        );
+        await files.appendFile(path, content, mimeType);
+      },
+      { type: "update", path, entryType: "file" },
+    );
   }
 
-  async exists(path: string): Promise<boolean> {
+  async exists(path: string) {
     return this.workspace.exists(path);
   }
-
   async stat(path: string) {
     return this.workspace.stat(path);
   }
-
   async lstat(path: string) {
     return this.workspace.lstat(path);
   }
-
-  async mkdir(path: string, opts?: { recursive?: boolean }): Promise<void> {
-    assertAbsolutePath(path, "mkdir");
-    await this.runWorkspaceMutation(() => this.workspace.mkdir(path, opts));
+  async readDir(path?: string, options?: { limit?: number; offset?: number }) {
+    return this.workspace.readDir(path, options);
+  }
+  async glob(pattern: string) {
+    return this.workspace.glob(pattern);
+  }
+  async readlink(path: string) {
+    return this.workspace.readlink(path);
+  }
+  async getWorkspaceInfo() {
+    return this.workspace.getWorkspaceInfo();
   }
 
-  async readDir(dir?: string, opts?: { limit?: number; offset?: number }) {
-    return this.workspace.readDir(dir, opts);
+  async mkdir(path: string, options?: { recursive?: boolean }): Promise<void> {
+    assertAbsolutePath(path, "mkdir");
+    path = normalizeWorkspacePath(path);
+    await this.runWorkspaceMutation(() => this.workspace.mkdir(path, options), {
+      type: "create",
+      path,
+      entryType: "directory",
+    });
   }
 
   async rm(
     path: string,
-    opts?: { recursive?: boolean; force?: boolean },
+    options?: { recursive?: boolean; force?: boolean },
   ): Promise<void> {
     assertAbsolutePath(path, "rm");
-    await this.runWorkspaceMutation(() => this.workspace.rm(path, opts));
-    this.refreshUsageSnapshotSoon();
+    path = normalizeWorkspacePath(path);
+    if (path === WORKSPACE_ROOT)
+      throw new Error("EPERM: cannot remove the workspace root");
+    await this.runWorkspaceMutation(() => this.workspace.rm(path, options), {
+      type: "delete",
+      path,
+      entryType: "file",
+    });
   }
 
   async cp(
-    src: string,
-    dest: string,
-    opts?: { recursive?: boolean },
+    source: string,
+    destination: string,
+    options?: { recursive?: boolean },
   ): Promise<void> {
-    assertAbsolutePath(src, "cp");
-    assertAbsolutePath(dest, "cp");
-    await this.runWorkspaceMutation(async () => {
-      const sourceStat = await this.workspace.lstat(src);
-      if (sourceStat?.type === "directory" && !opts?.recursive) {
-        await this.workspace.cp(src, dest, opts);
-        return;
-      }
-      const sizing = await measureWorkspaceCopyQuota({
-        workspace: this.workspace,
-        sourcePath: src,
-        destinationPath: dest,
-      });
-      await this.assertWriteAllowed(
-        dest,
-        sizing.incomingBytes,
-        sizing.oldBytes,
-        sizing.maxIncomingFileBytes,
-      );
-      await this.workspace.cp(src, dest, opts);
-    });
-    this.refreshUsageSnapshotSoon();
-  }
-
-  async mv(
-    src: string,
-    dest: string,
-    opts?: { recursive?: boolean },
-  ): Promise<void> {
-    assertAbsolutePath(src, "mv");
-    assertAbsolutePath(dest, "mv");
-    await this.runWorkspaceMutation(() => this.workspace.mv(src, dest, opts));
-    this.refreshUsageSnapshotSoon();
-  }
-
-  async glob(pattern: string) {
-    return this.workspace.glob(pattern);
-  }
-
-  async symlink(target: string, linkPath: string): Promise<void> {
-    assertAbsolutePath(linkPath, "symlink");
-    await this.runWorkspaceMutation(() =>
-      this.workspace.symlink(target, linkPath),
+    assertAbsolutePath(source, "cp");
+    assertAbsolutePath(destination, "cp");
+    source = normalizeWorkspacePath(source);
+    destination = normalizeWorkspacePath(destination);
+    await this.runWorkspaceMutation(
+      async () => {
+        const files = this.workspace;
+        const sizing = await measureWorkspaceCopyQuota({
+          workspace: files,
+          sourcePath: source,
+          destinationPath: destination,
+        });
+        await this.assertWriteAllowed(
+          destination,
+          sizing.incomingBytes,
+          sizing.oldBytes,
+          sizing.maxIncomingFileBytes,
+        );
+        await files.cp(source, destination, options);
+      },
+      { type: "update", path: destination, entryType: "file" },
     );
   }
 
-  async readlink(path: string): Promise<string> {
-    return this.workspace.readlink(path);
+  async mv(source: string, destination: string): Promise<void> {
+    assertAbsolutePath(source, "mv");
+    assertAbsolutePath(destination, "mv");
+    source = normalizeWorkspacePath(source);
+    destination = normalizeWorkspacePath(destination);
+    if (source === WORKSPACE_ROOT || destination === WORKSPACE_ROOT)
+      throw new Error("EPERM: cannot rename the workspace root");
+    await this.runWorkspaceMutation(
+      () => this.workspace.mv(source, destination),
+      { type: "update", path: destination, entryType: "file" },
+    );
   }
 
-  async getWorkspaceInfo() {
-    return this.workspace.getWorkspaceInfo();
+  async symlink(target: string, path: string): Promise<void> {
+    assertAbsolutePath(path, "symlink");
+    path = normalizeWorkspacePath(path);
+    await this.runWorkspaceMutation(
+      () => this.workspace.symlink(target, path),
+      { type: "create", path, entryType: "symlink" },
+    );
   }
 
   async connectMcpServer(input: UserMcpServerInput) {
@@ -545,28 +633,39 @@ export class UserWorkspace extends Agent<Env> {
     }
   }
 
-  async wipe(): Promise<{ wiped: true }> {
-    return this.runWorkspaceMutation(async () => {
-      log.info("UserWorkspace", "wipe", { userId: this.name });
-      try {
-        await purgeR2Prefix(
-          this.env.liaoran_artifacts,
-          `${userR2Prefix(this.name)}/`,
+  wipe(): Promise<{ wiped: true }> {
+    const run = this.sandboxSync.then(() =>
+      this.runWorkspaceMutation(async () => {
+        log.info("UserWorkspace", "wipe", { userId: this.name });
+        await Promise.all(
+          [...this.sandboxBackends.values()].map((backend) => backend.close()),
         );
-      } catch (err) {
-        log.warn("UserWorkspace", "R2 purge failed", {
-          userId: this.name,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      await this.ctx.storage.deleteAll();
-      this._workspace = null;
-      return { wiped: true };
-    });
+        await this._computer?.close();
+        this.sandboxBackends.clear();
+        await this.ctx.storage.deleteAll();
+        this._workspace = null;
+        this._computer = null;
+        this._workspaceStorage = null;
+        return { wiped: true as const };
+      }),
+    );
+    this.sandboxSync = run.catch(() => {});
+    return run;
   }
 
-  private runWorkspaceMutation<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.workspaceMutationQueue.then(operation, operation);
+  private runWorkspaceMutation<T>(
+    operation: () => Promise<T>,
+    change?: WorkspaceChangeEvent,
+  ): Promise<T> {
+    const apply = async () => {
+      const result = await operation();
+      if (change) {
+        this.ctx.waitUntil(this.broadcastChange(change));
+        if (change.entryType !== "directory") this.refreshUsageSnapshotSoon();
+      }
+      return result;
+    };
+    const result = this.workspaceMutationQueue.then(apply, apply);
     this.workspaceMutationQueue = result.then(
       () => undefined,
       () => undefined,

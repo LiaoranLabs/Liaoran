@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/wrangler.json",
   "name": "liaoran",
   "main": "src/worker.ts",
-  "compatibility_date": "2026-05-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_date": "2026-11-04",
+  "compatibility_flags": ["nodejs_compat", "experimental", "enable_abortsignal_rpc"],
 
   "keep_vars": true,
   "vars": {
@@ -13,7 +13,6 @@
       "free": {
         "aiCredits": 1,
         "agentAutoRunsPerDay": 24,
-        "workspaceBytes": "1GB",
         "maxFileBytes": "10MB",
         "maxTasks": 300,
         "maxProjects": 5,
@@ -27,7 +26,6 @@
       "pro": {
         "aiCredits": 10,
         "agentAutoRunsPerDay": 128,
-        "workspaceBytes": "100GB",
         "maxFileBytes": "100MB",
         "maxTasks": null,
         "maxProjects": null,
@@ -41,8 +39,7 @@
       "max": {
         "aiCredits": 20,
         "agentAutoRunsPerDay": 512,
-        "workspaceBytes": "1TB",
-        "maxFileBytes": "100MB",
+        "maxFileBytes": "unlimited",
         "maxTasks": null,
         "maxProjects": null,
         "skills": true,
@@ -80,10 +77,6 @@
     "APPLE_APP_BUNDLE_IDENTIFIER": "com.liaoran.app",
     "APPLE_CLIENT_ID": "com.liaoran.web",
 
-    "BACKUP_BUCKET_NAME": "liaoran-sandbox-backups",
-    "CLOUDFLARE_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264",
-
-    "SANDBOX_TRANSPORT": "rpc",
   },
   "triggers": {
     "crons": ["17 * * * *"],
@@ -112,9 +105,13 @@
   "containers": [
     {
       "class_name": "Sandbox",
-      "image": "./Dockerfile",
-      "instance_type": "basic",
-      "max_instances": 5,
+      "name": "liaoran-sandbox-v1",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "sandbox": {
+          "dockerfile": "./Dockerfile",
+        },
+      },
     },
   ],
 
@@ -123,6 +120,9 @@
       "binding": "LOADER",
     },
   ],
+  "browser": {
+    "binding": "BROWSER",
+  },
   "migrations": [
     {
       "tag": "v1",
@@ -142,10 +142,6 @@
     },
   ],
   "r2_buckets": [
-    {
-      "bucket_name": "liaoran-artifacts",
-      "binding": "liaoran_artifacts",
-    },
     {
       "bucket_name": "liaoran-sandbox-backups",
       "binding": "BACKUP_BUCKET",

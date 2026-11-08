@@ -1,42 +1,69 @@
-import { createExecuteTool } from "@cloudflare/think/tools/execute";
-import type { Tool } from "ai";
+import { Type } from "@sinclair/typebox";
+import { tool } from "ai";
 import { toolErr, toolOk } from "@liaoran/shared/agent/tool-results";
+import { isNotFound } from "../../agent/workspace-files.ts";
+import { errorMessage } from "../log.ts";
+import { typeboxSchema } from "./schema.ts";
 import type { ToolDeps } from "./types";
 
-export function createExecuteCodeTool(deps: ToolDeps): Tool | null {
+export function createExecuteCodeTool(deps: ToolDeps) {
   if (!deps.codemode) return null;
-
-  const base = createExecuteTool(deps.codemode.host, {
-    tools: deps.codemode.sandboxTools,
-    name: "execute_code",
-  }) as Tool;
-
-  const baseExecute = base.execute;
-  if (!baseExecute) return base;
-  return {
-    ...base,
-    execute: (async (args, opts) => {
+  const { runtime, tools } = deps.codemode;
+  return tool({
+    description: [
+      "Run JavaScript in an isolated durable workspace. Write an async function body; return the result.",
+      "The tools namespace is already imported from ws:tools. Tool results contain text, isError, and details.",
+      "Use tools for task data. node:fs/promises reads and writes the same shared user workspace as the file tools, within this run's file permissions.",
+      `Available tools: ${Object.keys(tools).join(", ")}.`,
+    ].join("\n"),
+    inputSchema: typeboxSchema(
+      Type.Object({
+        code: Type.String({ description: "JavaScript async function body." }),
+      }),
+    ),
+    execute: async ({ code }, { toolCallId, abortSignal }) => {
       try {
-        const out = await baseExecute(args, opts);
-
-        if (
-          out &&
-          typeof out === "object" &&
-          (out as { status?: unknown }).status === "error"
-        ) {
-          const e = out as { error?: unknown };
-          return toolErr(
-            "execute_code_failed",
-            typeof e.error === "string" ? e.error : "code execution failed",
+        abortSignal?.throwIfAborted();
+        let handle;
+        try {
+          handle = await runtime.getExec(toolCallId, {
+            backend: "javascript",
+            encoding: "utf8",
+          });
+        } catch (error) {
+          if (!isNotFound(error)) throw error;
+          handle = await runtime.exec(
+            `import * as tools from "ws:tools";\nexport default async function() {\n${code}\n}`,
+            {
+              id: toolCallId,
+              backend: "javascript",
+              encoding: "utf8",
+              timeoutMs: 60_000,
+              onInterrupt: "replay",
+            },
           );
         }
-        return toolOk(out);
-      } catch (e) {
-        return toolErr(
-          "execute_code_failed",
-          e instanceof Error ? e.message : String(e),
-        );
+        const execution = handle;
+        const cancel = () => {
+          void execution.kill("SIGTERM").catch(() => {});
+        };
+        abortSignal?.addEventListener("abort", cancel, { once: true });
+        if (abortSignal?.aborted) cancel();
+        try {
+          const result = await execution.result();
+          return result.exitCode === 0
+            ? toolOk(result)
+            : toolErr(
+                "execute_code_failed",
+                result.stderr || `Execution exited with ${result.exitCode}`,
+              );
+        } finally {
+          abortSignal?.removeEventListener("abort", cancel);
+          execution[Symbol.dispose]?.();
+        }
+      } catch (error) {
+        return toolErr("execute_code_failed", errorMessage(error));
       }
-    }) as Tool["execute"],
-  };
+    },
+  });
 }

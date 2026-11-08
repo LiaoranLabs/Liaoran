@@ -1,4 +1,3 @@
-import type { CreateFetchToolsOptions } from "@cloudflare/think";
 import { createFetchTools } from "@cloudflare/think/tools/fetch";
 import type { Tool } from "ai";
 import { toolErr, toolOk } from "@liaoran/shared/agent/tool-results";
@@ -6,12 +5,14 @@ import type { ToolDeps } from "./types";
 
 type ToModelOutput = NonNullable<Tool["toModelOutput"]>;
 
-export function createFetchUrlTool(deps: Pick<ToolDeps, "workspace">): Tool {
+export function createFetchUrlTool(
+  deps: Pick<ToolDeps, "nativeWorkspace">,
+): Tool {
   const base = createFetchTools({
     allowlist: ["https://**", "http://**"],
     maxModelChars: 15_000,
     timeoutMs: 10_000,
-    workspace: deps.workspace as CreateFetchToolsOptions["workspace"],
+    workspace: deps.nativeWorkspace,
   });
   const fetchUrl = base.fetch_url;
   if (!fetchUrl) {

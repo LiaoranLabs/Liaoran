@@ -1,18 +1,8 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-// Intercept the SDK at the import boundary — destroySandbox calls
-// getProjectSandbox intra-module, so namespace spies can't reach it.
 const destroyCalls: string[] = [];
 let destroyImpl: () => Promise<void> = async () => {};
-vi.mock("@cloudflare/sandbox", () => ({
-  getSandbox: (_ns: unknown, sandboxKey: string) => ({
-    destroy: async () => {
-      destroyCalls.push(sandboxKey);
-      await destroyImpl();
-    },
-  }),
-}));
 
 import { sweepUserSandboxes } from "../src/agent/sandbox/gc";
 import {
@@ -39,7 +29,17 @@ async function backdate(sandboxKey: string, ms: number): Promise<void> {
     .where(eq(sandboxes.sandboxKey, sandboxKey));
 }
 
-const gcEnv = () => ({ Sandbox: {} }) as Pick<Env, "Sandbox">;
+const gcEnv = () =>
+  ({
+    Sandbox: {
+      getByName: (sandboxKey: string) => ({
+        destroy: async () => {
+          destroyCalls.push(sandboxKey);
+          await destroyImpl();
+        },
+      }),
+    },
+  }) as unknown as Pick<Env, "Sandbox">;
 
 describe("sweepUserSandboxes (lazy GC)", () => {
   it("destroys idle snapshotless rows, keeps fresh ones", async () => {

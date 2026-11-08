@@ -1,10 +1,7 @@
 import { getAgentByName } from "agents";
 import { getPreferredLocale, type Locale } from "@liaoran/shared/locales";
 import { Hono } from "hono";
-import {
-  parseByteRange,
-  workspaceStreamForHandle,
-} from "../lib/workspace-file-stream";
+import { parseByteRange } from "../lib/workspace-file-stream";
 import { hardenWorkspaceShareHtml } from "../lib/workspace-share-html";
 import { workspaceSharePreviewHeaders } from "../lib/workspace-share-preview";
 import { log } from "../lib/log";
@@ -167,23 +164,12 @@ workspaceSharesRouter.on(
         await revokeMissingShare();
         return notFound(c.req.raw);
       }
-      const handle = await workspace.fileHandle(grant.path);
-      if (!handle) {
-        const currentStat = await workspace.lstat(grant.path);
-        if (!currentStat || currentStat.type !== "file") {
-          await revokeMissingShare();
-          return notFound(c.req.raw);
-        }
-        throw new Error("Workspace file handle unavailable");
-      }
 
       const { headers: previewHeaders, html: htmlPreview } =
-        workspaceSharePreviewHeaders(grant.path, handle.mimeType, handle.size);
+        workspaceSharePreviewHeaders(grant.path, stat.mimeType, stat.size);
       const range = parseByteRange(
-        htmlPreview || c.req.header("If-Range")
-          ? null
-          : c.req.header("Range"),
-        handle.size,
+        htmlPreview || c.req.header("If-Range") ? null : c.req.header("Range"),
+        stat.size,
       );
       const grantStillActive = async (): Promise<boolean> => {
         const currentGrant = await userData.resolveWorkspaceFileShare({
@@ -201,8 +187,8 @@ workspaceSharesRouter.on(
       > => {
         const currentStat = await workspace.lstat(grant.path);
         if (!currentStat || currentStat.type !== "file") return "missing";
-        return (currentStat.size ?? 0) === handle.size &&
-          currentStat.updatedAt === handle.updatedAt
+        return currentStat.size === stat.size &&
+          currentStat.updatedAt === stat.updatedAt
           ? "current"
           : "changed";
       };
@@ -220,7 +206,7 @@ workspaceSharesRouter.on(
           status: 416,
           headers: {
             ...sharedHeaders(),
-            "Content-Range": `bytes */${handle.size}`,
+            "Content-Range": `bytes */${stat.size}`,
           },
         });
       }
@@ -231,14 +217,14 @@ workspaceSharesRouter.on(
         ...(htmlPreview
           ? {}
           : {
-              "Content-Length": String(range ? range.length : handle.size),
+              "Content-Length": String(range ? range.length : stat.size),
             }),
         ...previewHeaders,
         ...(range
           ? {
               "Content-Range": `bytes ${range.offset}-${
                 range.offset + range.length - 1
-              }/${handle.size}`,
+              }/${stat.size}`,
             }
           : {}),
       };
@@ -253,11 +239,8 @@ workspaceSharesRouter.on(
         return new Response(null, { status: range ? 206 : 200, headers });
       }
 
-      const stream = await workspaceStreamForHandle(
-        c.env.liaoran_artifacts,
-        workspace,
+      const stream = await workspace.readFileStream(
         grant.path,
-        handle,
         range ?? undefined,
       );
       if (!stream) {

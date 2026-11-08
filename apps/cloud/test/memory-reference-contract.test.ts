@@ -1,4 +1,4 @@
-import type { FileInfo } from "@cloudflare/shell";
+import type { WorkspaceEntry as FileInfo } from "../src/agent/workspace-files";
 import { describe, expect, it } from "vitest";
 
 import {

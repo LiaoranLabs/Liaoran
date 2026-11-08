@@ -1,4 +1,5 @@
-export const WORKSPACE_PROJECTS_DIR = "/projects";
+export const WORKSPACE_ROOT = "/workspace";
+export const WORKSPACE_PROJECTS_DIR = `${WORKSPACE_ROOT}/projects`;
 
 export function projectNameById(
   projects: ReadonlyArray<{ id: string; name: string }>,
@@ -23,7 +24,7 @@ export function workspaceSegmentLabel(
   names: ReadonlyMap<string, string> | undefined,
 ): string {
   const seg = segments[idx] ?? "";
-  if (idx === 1 && segments[0] === "projects") {
+  if (`/${segments.slice(0, idx).join("/")}` === WORKSPACE_PROJECTS_DIR) {
     return names?.get(seg) ?? seg;
   }
   return seg;
@@ -33,7 +34,7 @@ export function workspaceDisplayPath(
   path: string,
   names: ReadonlyMap<string, string> | undefined,
 ): string {
-  const match = path.match(/^\/projects\/([^/]+)(\/.*)?$/);
+  const match = path.match(/^\/workspace\/projects\/([^/]+)(\/.*)?$/);
   if (!match) return path;
   const name = names?.get(match[1]);
   return name ? `${WORKSPACE_PROJECTS_DIR}/${name}${match[2] ?? ""}` : path;

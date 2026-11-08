@@ -1,5 +1,3 @@
-import { getSandbox, type Sandbox } from "@cloudflare/sandbox";
-
 import type { TenantDb } from "../../db";
 import type { Sandbox as WorkbenchDO } from "./do";
 import {
@@ -7,8 +5,6 @@ import {
   deleteSandboxRow,
   getSandboxRow,
 } from "./registry";
-
-const SANDBOX_SLEEP_AFTER = "10m";
 
 export async function sandboxKeyForProject(
   userId: string,
@@ -27,10 +23,8 @@ export async function sandboxKeyForProject(
 export function getProjectSandbox(
   env: Pick<Env, "Sandbox">,
   sandboxKey: string,
-): Sandbox {
-  return getSandbox(env.Sandbox, sandboxKey, {
-    sleepAfter: SANDBOX_SLEEP_AFTER,
-  });
+): DurableObjectStub<WorkbenchDO> {
+  return env.Sandbox.getByName(sandboxKey);
 }
 
 export async function destroySandbox(
@@ -52,12 +46,7 @@ export async function isSandboxRunning(
   sandboxKey: string,
 ): Promise<boolean> {
   try {
-    const stub = env.Sandbox.getByName(sandboxKey) as unknown as {
-      [
-        K in keyof Pick<WorkbenchDO, "isContainerRunning">
-      ]: () => Promise<boolean>;
-    };
-    return await stub.isContainerRunning();
+    return await getProjectSandbox(env, sandboxKey).isContainerRunning();
   } catch {
     return false;
   }

@@ -22,6 +22,7 @@ import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useUploadWorkspaceFiles } from "@/hooks/use-workspace-files";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { useWorkspaceSkills } from "@/hooks/use-workspace-skills";
+import type { TranslationKey } from "@liaoran/shared/locales";
 import { useI18n } from "@/lib/i18n";
 import {
   getWorkspaceUploadLimitViolationForFiles,
@@ -252,7 +253,7 @@ export function SkillsCard() {
 }
 
 function formatUploadLimitViolation(
-  t: (key: string) => string,
+  t: (key: TranslationKey) => string,
   violation: WorkspaceUploadLimitViolation,
 ): string {
   switch (violation.code) {
