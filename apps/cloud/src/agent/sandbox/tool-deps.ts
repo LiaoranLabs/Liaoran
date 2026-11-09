@@ -1,7 +1,6 @@
 import type { Sandbox } from "./do";
 import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
 import { resolveProjectDir } from "../../services/project-workspace";
-import { SANDBOX_LOCAL_DIR } from "./staging";
 import type { TenantDb } from "../../db";
 import type { SandboxExecDeps } from "../../lib/agent-tools/types";
 import { broadcastToUser } from "../../lib/broadcast";
@@ -34,33 +33,15 @@ export async function ensureWorkbenchReady(
     getSandboxRow(input.db, sandboxKey),
     resolveProjectDir(input.db, input.projectId),
   ]);
-  const cold = !(await sandbox.configureWorkspace({
-    userId: input.userId,
-    sandboxKey,
-    projectDir,
-  }));
-  if (cold && row?.backupJson) {
-    try {
-      const backup = JSON.parse(row.backupJson);
-      if (backup.dir === SANDBOX_LOCAL_DIR) await sandbox.restoreBackup(backup);
-      else await setSandboxBackup(input.db, sandboxKey, null).catch(() => {});
-    } catch (e) {
-      const msg = e instanceof Error ? `${e.name} ${e.message}` : String(e);
-      if (
-        /BACKUP_EXPIRED|BACKUP_NOT_FOUND|BackupExpired|BackupNotFound/.test(msg)
-      ) {
-        await setSandboxBackup(input.db, sandboxKey, null).catch(() => {});
-      } else {
-        throw new Error(
-          `workbench restore failed, will retry on next access: ${msg}`,
-        );
-      }
-    }
-  }
-
-  if (cold) await sandbox.markWorkspaceReady();
+  const { cold, staleBackup } = await sandbox.prepareWorkspace(
+    { userId: input.userId, sandboxKey, projectDir },
+    row?.backupJson ? JSON.parse(row.backupJson) : null,
+  );
 
   await Promise.all([
+    staleBackup
+      ? setSandboxBackup(input.db, sandboxKey, null).catch(() => {})
+      : null,
     touchSandboxThrottled(input.db, {
       sandboxKey,
       projectId: input.projectId,

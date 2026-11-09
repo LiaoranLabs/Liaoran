@@ -1,22 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = {
-  marker: false,
-  restoreError: null as Error | null,
-  restoreCalls: 0,
+  prepared: { cold: true, staleBackup: false },
+  prepareError: null as Error | null,
+  backups: [] as unknown[],
   rows: new Map<string, { backupJson: string | null }>(),
 };
 vi.mock("../src/agent/sandbox/provision", () => ({
   getProjectSandbox: () => ({
-    isWorkspaceReady: async () => fake.marker,
-    markWorkspaceReady: async () => {
-      fake.marker = true;
-    },
-    configureWorkspace: async () => fake.marker,
-    restoreBackup: async (backup: { id: string }) => {
-      fake.restoreCalls += 1;
-      if (fake.restoreError) throw fake.restoreError;
-      return backup;
+    prepareWorkspace: async (_config: unknown, backup: unknown) => {
+      fake.backups.push(backup);
+      if (fake.prepareError) throw fake.prepareError;
+      return fake.prepared;
     },
   }),
 }));
@@ -54,6 +49,11 @@ import {
   agentSandboxEnabled,
   ensureWorkbenchReady,
 } from "../src/agent/sandbox/tool-deps";
+import {
+  type Backup,
+  BackupGoneError,
+  restoreBackup,
+} from "../src/agent/sandbox/backups";
 import type { TenantDb } from "../src/db";
 
 describe("sandbox enablement", () => {
@@ -73,17 +73,48 @@ describe("sandbox enablement", () => {
   });
 });
 
+describe("restoreBackup", () => {
+  const backup = {
+    id: "00000000-0000-0000-0000-000000000000",
+    dir: "/var/lib/liaoran/local",
+    format: "tar+zstd/1",
+    expiresAt: 0,
+  } as Backup;
+  const restore = (meta: { expiresAt: number } | null, record = backup) =>
+    restoreBackup(
+      { restore: async () => {} } as never,
+      { get: async () => meta && { json: async () => meta } } as never,
+      record,
+    );
+
+  it("reports invalid, missing and expired backups as gone", async () => {
+    const future = { expiresAt: Date.now() + 3_600_000 };
+    await expect(
+      restore(future, { ...backup, dir: "/elsewhere" }),
+    ).rejects.toBeInstanceOf(BackupGoneError);
+    await expect(restore(null)).rejects.toBeInstanceOf(BackupGoneError);
+    await expect(restore({ expiresAt: Date.now() })).rejects.toBeInstanceOf(
+      BackupGoneError,
+    );
+    await expect(restore(future)).resolves.toMatchObject(future);
+  });
+});
+
 describe("ensureWorkbenchReady restore branches", () => {
+  const backupJson = JSON.stringify({
+    id: "b",
+    dir: "/var/lib/liaoran/local",
+  });
   let db: TenantDb;
   beforeEach(async () => {
     db = {} as TenantDb;
     fake.rows.clear();
-    fake.restoreCalls = 0;
+    fake.backups = [];
+    fake.prepared = { cold: true, staleBackup: false };
+    fake.prepareError = null;
   });
 
   function input(sandboxKey: string) {
-    // UserData: broadcastToUser swallows its own failures, so an empty
-    // namespace stub is enough for the cold-path status broadcast.
     return {
       env: {
         Sandbox: {} as never,
@@ -98,60 +129,35 @@ describe("ensureWorkbenchReady restore branches", () => {
     };
   }
 
-  it("clears a provably dead handle (BACKUP_EXPIRED) and proceeds", async () => {
-    const key = "wb-ready-dead";
+  async function seed(key: string) {
     await touchSandbox(db, { sandboxKey: key, projectId: "p" });
-    await setSandboxBackup(
-      db,
-      key,
-      JSON.stringify({ id: "dead", dir: "/var/lib/liaoran/local" }),
-    );
-    fake.marker = false;
-    fake.restoreError = new Error("restore failed: BACKUP_EXPIRED");
+    await setSandboxBackup(db, key, backupJson);
+  }
+
+  it("passes the stored backup and clears it when the sandbox reports it stale", async () => {
+    const key = "wb-ready-dead";
+    await seed(key);
+    fake.prepared = { cold: true, staleBackup: true };
     await ensureWorkbenchReady(input(key));
+    expect(fake.backups).toEqual([JSON.parse(backupJson)]);
     expect((await getSandboxRow(db, key))?.backupJson).toBeNull();
   });
 
-  it("transient restore failure: KEEPS the handle and FAILS the touch", async () => {
+  it("keeps the backup and fails when the restore fails transiently", async () => {
     const key = "wb-ready-flake";
-    await touchSandbox(db, { sandboxKey: key, projectId: "p" });
-    await setSandboxBackup(
-      db,
-      key,
-      JSON.stringify({ id: "good", dir: "/var/lib/liaoran/local" }),
-    );
-    fake.marker = false;
-    fake.restoreError = new Error("network flake");
-    // Proceeding onto a fresh disk would let the NEXT snapshot replace
-    // (and rolling-delete) the preserved handle — so the touch must
-    // fail and be retried, not fall through to fresh provisioning.
+    await seed(key);
+    fake.prepareError = new Error("network flake");
     await expect(ensureWorkbenchReady(input(key))).rejects.toThrow(
-      /will retry on next access/,
+      /network flake/,
     );
-    expect((await getSandboxRow(db, key))?.backupJson).toBe(
-      JSON.stringify({ id: "good", dir: "/var/lib/liaoran/local" }),
-    );
-    await expect(ensureWorkbenchReady(input(key))).rejects.toThrow(
-      /will retry on next access/,
-    );
-    expect(fake.restoreCalls).toBe(2);
+    expect((await getSandboxRow(db, key))?.backupJson).toBe(backupJson);
   });
 
-  it("warm container: no restore, no re-provisioning", async () => {
+  it("keeps the backup on a warm container", async () => {
     const key = "wb-ready-warm";
-    await touchSandbox(db, { sandboxKey: key, projectId: "p" });
-    await setSandboxBackup(
-      db,
-      key,
-      JSON.stringify({ id: "live", dir: "/var/lib/liaoran/local" }),
-    );
-    fake.marker = true;
-    fake.restoreError = null;
-    fake.restoreCalls = 0;
+    await seed(key);
+    fake.prepared = { cold: false, staleBackup: false };
     await ensureWorkbenchReady(input(key));
-    expect(fake.restoreCalls).toBe(0);
-    expect((await getSandboxRow(db, key))?.backupJson).toBe(
-      JSON.stringify({ id: "live", dir: "/var/lib/liaoran/local" }),
-    );
+    expect((await getSandboxRow(db, key))?.backupJson).toBe(backupJson);
   });
 });

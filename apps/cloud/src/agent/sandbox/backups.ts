@@ -9,6 +9,8 @@ export type Backup = DirectoryBackupRecord & { expiresAt: number };
 const metaKey = (id: string) => `backups/${id}.meta.json`;
 const BACKUP_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+export class BackupGoneError extends Error {}
+
 export async function deleteBackup(bucket: R2Bucket, id: string) {
   if (!BACKUP_ID.test(id)) return;
   await bucket.delete([`backups/${id}.tar.zst`, metaKey(id)]).catch(() => {});
@@ -35,12 +37,12 @@ export async function restoreBackup(
     backup.dir !== SANDBOX_LOCAL_DIR ||
     backup.format !== "tar+zstd/1"
   )
-    throw new TypeError("Invalid sandbox backup");
+    throw new BackupGoneError(`BACKUP_INVALID: ${backup.id}`);
   const meta = await bucket.get(metaKey(backup.id));
-  if (!meta) throw new Error(`BACKUP_NOT_FOUND: ${backup.id}`);
+  if (!meta) throw new BackupGoneError(`BACKUP_NOT_FOUND: ${backup.id}`);
   const { expiresAt } = await meta.json<{ expiresAt: number }>();
   if (!Number.isFinite(expiresAt) || Date.now() + 60_000 > expiresAt)
-    throw new Error(`BACKUP_EXPIRED: ${backup.id}`);
+    throw new BackupGoneError(`BACKUP_EXPIRED: ${backup.id}`);
   await backups.restore(backup);
   return { ...backup, expiresAt };
 }

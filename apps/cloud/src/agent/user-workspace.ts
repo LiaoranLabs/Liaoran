@@ -16,7 +16,7 @@ import type { Workspace } from "@cloudflare/computer";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { UserComputer } from "./user-computer";
 import { getProjectSandbox } from "./sandbox/provision";
-import { WorkspaceStorage, synchronizeWorkspace } from "./sandbox/workspace";
+import { WorkspaceStorage, pullWorkspace } from "./sandbox/workspace";
 import { SANDBOX_LOCAL_DIR, SANDBOX_LOCAL_PATHS } from "./sandbox/staging";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { resolvePlanQuota } from "../lib/billing/entitlements";
@@ -185,40 +185,43 @@ export class UserWorkspace extends Agent<Env> {
         userId: this.name,
         feature: "sandbox",
       });
-      await this.runWorkspaceMutation(async () => {
-        this.sandboxBackend(key);
+      const backend = await this.runWorkspaceMutation(async () => {
         await this.workspace.mkdir(projectDir ?? WORKSPACE_ROOT, {
           recursive: true,
         });
+        return this.sandboxBackend(key);
       });
       const computer = this.computer;
-      const backend = this.sandboxBackends.get(key)!;
+      const rev = () =>
+        computer.db.scalar<number>("SELECT v FROM vfs_meta WHERE k='rev'");
       backend.hold();
-      const before = computer.db.scalar<number>(
-        "SELECT v FROM vfs_meta WHERE k='rev'",
-      );
       try {
-        await synchronizeWorkspace(
-          computer,
-          this.workspaceStorage,
-          key,
-          resolvePlanQuota(this.env, entitlement),
-        );
+        for await (const _block of computer.push(key)) {
+        }
+        await this.runWorkspaceMutation(async () => {
+          const before = rev();
+          try {
+            await pullWorkspace(
+              computer,
+              this.workspaceStorage,
+              key,
+              resolvePlanQuota(this.env, entitlement),
+            );
+          } finally {
+            if (before !== rev()) {
+              this.ctx.waitUntil(
+                this.broadcastChange({
+                  type: "update",
+                  path: WORKSPACE_ROOT,
+                  entryType: "directory",
+                }),
+              );
+              this.refreshUsageSnapshotSoon();
+            }
+          }
+        });
       } finally {
         backend.release();
-        if (
-          before !==
-          computer.db.scalar<number>("SELECT v FROM vfs_meta WHERE k='rev'")
-        ) {
-          this.ctx.waitUntil(
-            this.broadcastChange({
-              type: "update",
-              path: WORKSPACE_ROOT,
-              entryType: "directory",
-            }),
-          );
-          this.refreshUsageSnapshotSoon();
-        }
       }
     });
     this.sandboxSync = run.catch(() => {});

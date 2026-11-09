@@ -18,12 +18,11 @@ function stripExecAnsi(out: unknown): unknown {
   };
 }
 
-const ABSOLUTE_PATHS =
-  "Paths are absolute from the workspace root (/plans/launch.html, not plans/launch.html).";
+const PATH_GUIDANCE = `Paths resolve under ${WORKSPACE_ROOT}; write ${WORKSPACE_ROOT}/plans/launch.html or plans/launch.html, never /plans/launch.html.`;
 
 const WORKSPACE_TOOL_GUIDANCE: Partial<Record<string, string>> = {
-  write: `${ABSOLUTE_PATHS} For a big file, write a minimal skeleton first, then fill sections with edit — one oversized call gets truncated. Use rich .html for detailed user-facing deliverables (guides, reports, plans, comparisons, checklists); Markdown only when the user asks for it, when editing an existing Markdown file, or for repo docs like README.md.`,
-  edit: `${ABSOLUTE_PATHS} Prefer several focused edits over rewriting a large file.`,
+  write: `${PATH_GUIDANCE} For a big file, write a minimal skeleton first, then fill sections with edit — one oversized call gets truncated. Use rich .html for detailed user-facing deliverables (guides, reports, plans, comparisons, checklists); Markdown only when the user asks for it, when editing an existing Markdown file, or for repo docs like README.md.`,
+  edit: `${PATH_GUIDANCE} Prefer several focused edits over rewriting a large file.`,
 };
 
 type ToolWorkspace = CreateAIToolsOptions["workspace"];

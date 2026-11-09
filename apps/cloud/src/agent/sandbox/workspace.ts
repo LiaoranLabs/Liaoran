@@ -50,20 +50,17 @@ export class WorkspaceStorage implements DurableObjectStorageLike {
   }
 }
 
-export async function synchronizeWorkspace(
+export async function pullWorkspace(
   computer: Workspace,
   storage: WorkspaceStorage,
   backend: string,
   quota: BillingPlanQuota,
 ) {
-  let changed = 0;
-  for await (const _block of computer.push(backend)) {
-  }
   storage.quota = quota;
   try {
-    for await (const block of computer.pull(backend)) changed += block.entries;
+    for await (const _block of computer.pull(backend)) {
+    }
   } finally {
     storage.quota = null;
   }
-  return changed;
 }

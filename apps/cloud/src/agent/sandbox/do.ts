@@ -3,7 +3,13 @@ import { withWorkspaceContainer } from "@cloudflare/computer/backends/container"
 import { getAgentByName } from "agents";
 import { DurableObject } from "cloudflare:workers";
 import type { UserWorkspace } from "../user-workspace";
-import { type Backup, restoreBackup, saveBackup } from "./backups";
+import { errorMessage } from "../../lib/log";
+import {
+  type Backup,
+  BackupGoneError,
+  restoreBackup,
+  saveBackup,
+} from "./backups";
 import { execStream } from "./exec";
 import {
   capture,
@@ -91,14 +97,37 @@ export class Sandbox extends withWorkspaceContainer(
     return this.container.running;
   }
 
-  async isWorkspaceReady() {
+  private async isWorkspaceReady() {
     return capture(this.container, ["test", "-f", READY_MARKER]).then(
       () => true,
       () => false,
     );
   }
 
-  async markWorkspaceReady() {
+  prepareWorkspace(config: SandboxConfiguration, backup: Backup | null) {
+    return this.shareStart("workspace", async () => {
+      if (await this.configureWorkspace(config))
+        return { cold: false, staleBackup: false };
+      const staleBackup = await this.restore(backup);
+      await this.markWorkspaceReady();
+      return { cold: true, staleBackup };
+    });
+  }
+
+  private async restore(backup: Backup | null) {
+    if (!backup) return false;
+    try {
+      await restoreBackup(this.backups, this.env.BACKUP_BUCKET, backup);
+      return false;
+    } catch (e) {
+      if (e instanceof BackupGoneError) return true;
+      throw new Error(
+        `workbench restore failed, will retry on next access: ${errorMessage(e)}`,
+      );
+    }
+  }
+
+  private async markWorkspaceReady() {
     await capture(this.container, [
       "sh",
       "-c",
@@ -155,11 +184,6 @@ export class Sandbox extends withWorkspaceContainer(
       SANDBOX_LOCAL_DIR,
       Date.now() + options.ttl * 1000,
     );
-  }
-
-  async restoreBackup(backup: Backup) {
-    await this.ensureRunning();
-    return restoreBackup(this.backups, this.env.BACKUP_BUCKET, backup);
   }
 
   async startServer(options: {
