@@ -4,6 +4,7 @@ import type { ModelPricing } from "../../lib/ai-provider/pricing/catalog";
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -161,6 +162,15 @@ export const verification = pgTable("verification", {
     mode: "date",
   }).notNull(),
   updatedAt: timestamp("updated_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+});
+
+export const authRateLimits = pgTable("auth_rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  windowStart: timestamp("window_start", {
     withTimezone: true,
     mode: "date",
   }).notNull(),

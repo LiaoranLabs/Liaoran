@@ -282,6 +282,7 @@ export const messageKeys = [
   "login.verify.devHint",
   "login.verify.back",
   "login.error.invalidCode",
+  "login.error.rateLimited",
   "email.verify.subject",
   "email.verify.heading",
   "email.verify.body",

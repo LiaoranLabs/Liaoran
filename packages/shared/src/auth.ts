@@ -62,13 +62,16 @@ export function classifyAuthEmailError(
   error: unknown,
 ): AuthEmailErrorKey | null {
   const code = (readAuthErrorCode(error) ?? "").toUpperCase();
+  if ((error as { status?: unknown } | null)?.status === 429)
+    return "login.error.rateLimited";
   if (code.includes("OTP") || code.includes("VERIFICATION")) {
     return "login.error.invalidCode";
   }
   return null;
 }
 
-export type AuthEmailErrorKey = "login.error.invalidCode";
+export type AuthEmailErrorKey =
+  "login.error.invalidCode" | "login.error.rateLimited";
 
 export function isInternalAuthEmail(value: unknown): value is string {
   if (typeof value !== "string") return false;

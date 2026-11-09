@@ -262,6 +262,7 @@ export const zhCN: TranslationDictionary = {
   "login.verify.devHint": "开发环境：任意验证码均可，已预填 {code}。",
   "login.verify.back": "更换邮箱",
   "login.error.invalidCode": "验证码无效或已过期。",
+  "login.error.rateLimited": "验证码请求过于频繁，请稍后再试。",
   "email.verify.subject": "{code} 是你的 Liaoran 验证码",
   "email.verify.heading": "验证你的邮箱",
   "email.verify.body":

@@ -5,6 +5,7 @@ import { isAgentRuntimePath } from "./lib/agent-runtime-path";
 import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
 import { syncConfiguredModelPrices } from "./lib/ai-provider/pricing/store";
+import { pruneAuthRateLimits } from "./lib/auth-rate-limit";
 
 import { getTenantDb } from "./db";
 import { log } from "./lib/log";
@@ -205,8 +206,10 @@ export { app };
 export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {
-    if (!env.AI_PROVIDER?.trim()) return;
-    await syncConfiguredModelPrices(env);
+    await Promise.all([
+      pruneAuthRateLimits(env.HYPERDRIVE),
+      env.AI_PROVIDER?.trim() ? syncConfiguredModelPrices(env) : null,
+    ]);
   },
 } satisfies ExportedHandler<Env>;
 

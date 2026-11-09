@@ -2,7 +2,7 @@ import { INTERNAL_AUTH_EMAIL_DOMAIN } from "@liaoran/shared";
 import { getPreferredLocale } from "@liaoran/shared/locales";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIp } from "better-auth/api";
 import { bearer, emailOTP } from "better-auth/plugins";
 import { and, eq } from "drizzle-orm";
 import type { PostgresBinding } from "../db";
@@ -10,6 +10,7 @@ import { createGlobalDb } from "../db";
 import * as schema from "../db/schema/global";
 import { RESPONSE_LANGUAGE_HEADER } from "./agent-language";
 import { verificationOtpEmail } from "./auth-emails";
+import { allowOtpSend, OTP_SEND_PATHS } from "./auth-rate-limit";
 import { assertBetterAuthNewSessionIsEnabled } from "./backoffice/admin";
 import { base64UrlEncodeBytes, base64UrlEncodeJson } from "./base64url";
 import { isEmailConfigured, sendEmail } from "./email";
@@ -580,7 +581,7 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
           ? { generateOTP: () => DEV_VERIFICATION_OTP }
           : {}),
         sendVerificationOTP: async ({ email, otp }, ctx) => {
-          if (emailUsesDevOtp(env) || !isEmailConfigured(env)) {
+          if (!sendsOtpEmail(env)) {
             log.info("auth", "verification OTP not sent", { email, otp });
             return;
           }
@@ -601,6 +602,24 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
     trustedOrigins: (request) => getTrustedAuthOrigins(request, env),
 
     hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (!OTP_SEND_PATHS.has(ctx.path) || !sendsOtpEmail(env)) return;
+        const email = ctx.body?.email ?? ctx.body?.newEmail;
+        if (typeof email !== "string") return;
+        const allowed = await allowOtpSend(env.HYPERDRIVE, {
+          email,
+          ip: getIp(
+            ctx.request ?? ctx.headers ?? new Headers(),
+            ctx.context.options,
+          ),
+        });
+        if (!allowed) {
+          throw new APIError("TOO_MANY_REQUESTS", {
+            code: "RATE_LIMITED",
+            message: "Too many verification codes requested. Try again later.",
+          });
+        }
+      }),
       after: createAuthMiddleware(async (ctx) => {
         const newSession = ctx.context?.newSession;
         const token = newSession?.session?.token;
@@ -638,6 +657,10 @@ export function isEmailAuthEnabled(env: AuthEnv): boolean {
 
 export function emailUsesDevOtp(env: AuthEnv): boolean {
   return env.IS_DEV === "1";
+}
+
+function sendsOtpEmail(env: AuthEnv): boolean {
+  return !emailUsesDevOtp(env) && isEmailConfigured(env);
 }
 
 export type AuthedUser = { id: string; email: string; name: string };

@@ -267,6 +267,8 @@ export const en: TranslationDictionary = {
   "login.verify.devHint": "Dev: any code works — {code} is pre-filled.",
   "login.verify.back": "Use a different email",
   "login.error.invalidCode": "That code isn't valid or has expired.",
+  "login.error.rateLimited":
+    "Too many codes requested. Wait a while and try again.",
   "email.verify.subject": "{code} is your Liaoran verification code",
   "email.verify.heading": "Verify your email",
   "email.verify.body":
