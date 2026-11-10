@@ -52,7 +52,7 @@ test("dependency backups use stored expiry and cannot replace the shared mount",
   );
   await assert.rejects(
     restoreBackup(backups, bucket, { id, dir: "/workspace/../etc" }),
-    /Invalid/,
+    /BACKUP_INVALID/,
   );
   objects.set(
     `backups/${nextId}.meta.json`,

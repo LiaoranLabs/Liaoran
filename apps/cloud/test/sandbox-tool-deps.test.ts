@@ -80,9 +80,13 @@ describe("restoreBackup", () => {
     format: "tar+zstd/1",
     expiresAt: 0,
   } as Backup;
-  const restore = (meta: { expiresAt: number } | null, record = backup) =>
+  const restore = (
+    meta: { expiresAt: number } | null,
+    record = backup,
+    archive = async () => {},
+  ) =>
     restoreBackup(
-      { restore: async () => {} } as never,
+      { restore: archive } as never,
       { get: async () => meta && { json: async () => meta } } as never,
       record,
     );
@@ -97,6 +101,28 @@ describe("restoreBackup", () => {
       BackupGoneError,
     );
     await expect(restore(future)).resolves.toMatchObject(future);
+  });
+
+  it("reports a missing archive as gone and other restore failures as transient", async () => {
+    const future = { expiresAt: Date.now() + 3_600_000 };
+    const sdkError = (code: string) =>
+      Object.assign(new Error(code), {
+        name: "SandboxBackupError",
+        code,
+        operation: "restore",
+        path: "/var/lib/liaoran/local",
+        detail: code,
+      });
+    await expect(
+      restore(future, backup, async () => {
+        throw sdkError("BACKUP_NOT_FOUND");
+      }),
+    ).rejects.toBeInstanceOf(BackupGoneError);
+    await expect(
+      restore(future, backup, async () => {
+        throw sdkError("BACKUP_TRANSFER");
+      }),
+    ).rejects.not.toBeInstanceOf(BackupGoneError);
   });
 });
 

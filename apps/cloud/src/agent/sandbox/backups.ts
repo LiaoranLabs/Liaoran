@@ -1,6 +1,7 @@
 import type {
   DirectoryBackup,
   DirectoryBackupRecord,
+  SandboxBackupError,
 } from "@cloudflare/sandbox";
 
 import { SANDBOX_LOCAL_DIR } from "./staging.ts";
@@ -43,6 +44,10 @@ export async function restoreBackup(
   const { expiresAt } = await meta.json<{ expiresAt: number }>();
   if (!Number.isFinite(expiresAt) || Date.now() + 60_000 > expiresAt)
     throw new BackupGoneError(`BACKUP_EXPIRED: ${backup.id}`);
-  await backups.restore(backup);
+  await backups.restore(backup).catch((e: unknown) => {
+    throw (e as Partial<SandboxBackupError>)?.code === "BACKUP_NOT_FOUND"
+      ? new BackupGoneError(`BACKUP_NOT_FOUND: ${backup.id}`)
+      : e;
+  });
   return { ...backup, expiresAt };
 }

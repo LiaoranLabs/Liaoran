@@ -56,11 +56,12 @@ export async function pullWorkspace(
   backend: string,
   quota: BillingPlanQuota,
 ) {
+  let changed = 0;
   storage.quota = quota;
   try {
-    for await (const _block of computer.pull(backend)) {
-    }
+    for await (const block of computer.pull(backend)) changed += block.entries;
   } finally {
     storage.quota = null;
   }
+  return changed;
 }

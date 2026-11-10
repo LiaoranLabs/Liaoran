@@ -496,8 +496,14 @@ test("native copy rejects a destination inside its source through a directory sy
   assert.equal(await files.stat("/workspace/source/copy"), null);
 });
 
-const { WorkspaceStorage, synchronizeWorkspace } =
+const { WorkspaceStorage, pullWorkspace } =
   await import("../../src/agent/sandbox/workspace.ts");
+
+async function synchronizeWorkspace(native, storage, backend, quota) {
+  for await (const _block of native.push(backend)) {
+  }
+  return pullWorkspace(native, storage, backend, quota);
+}
 
 function synchronizedFixture(t, backend) {
   const local = fixture(t);
