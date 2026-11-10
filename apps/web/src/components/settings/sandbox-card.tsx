@@ -9,7 +9,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { SANDBOX_STATUS_LABEL_KEYS } from "@liaoran/shared/agent/sandbox-tools";
+import {
+  SANDBOX_STATUS_LABEL_KEYS,
+  type SandboxStatus,
+} from "@liaoran/shared/agent/sandbox-tools";
 import {
   SANDBOX_TERMINAL_PATH,
   useSandboxActions,
@@ -17,14 +20,73 @@ import {
 } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
 
+function SandboxDetails({ status }: { status: SandboxStatus | undefined }) {
+  const { t } = useI18n();
+  if (!status?.lastUsedAt) return <>{t("sandbox.settings.empty")}</>;
+  return (
+    <>
+      {t("sandbox.settings.lastUsed")}{" "}
+      {new Date(status.lastUsedAt).toLocaleString()}
+      {status.hasSnapshot && (
+        <span title={t("sandbox.settings.snapshotHint")}>
+          {" · "}
+          {t("sandbox.settings.snapshotSaved")}
+        </span>
+      )}
+    </>
+  );
+}
+
+function SandboxActions({
+  sandboxStatus,
+}: {
+  sandboxStatus: SandboxStatus["status"];
+}) {
+  const { t } = useI18n();
+  const { stop, purge } = useSandboxActions();
+  const running = sandboxStatus === "running";
+  const stopping = sandboxStatus === "stopping" || stop.isPending;
+  return (
+    <>
+      {(running || stopping) && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={stopping}
+          onClick={() => stop.mutate()}
+        >
+          {t(
+            stopping
+              ? SANDBOX_STATUS_LABEL_KEYS.stopping
+              : "sandbox.panel.stop",
+          )}
+        </Button>
+      )}
+      {sandboxStatus !== "none" && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-destructive"
+          disabled={purge.isPending || running || stopping}
+          title={running ? t("sandbox.settings.stopBeforeDelete") : undefined}
+          onClick={() => {
+            if (window.confirm(t("sandbox.settings.purgeConfirm"))) {
+              purge.mutate();
+            }
+          }}
+        >
+          <Trash2 className="size-4" />
+          {t("sandbox.settings.purge")}
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function SandboxCard() {
   const { t } = useI18n();
   const status = useSandboxStatus();
-  const { stop, purge } = useSandboxActions();
-  const s = status.data;
-  const sandboxStatus = s?.status ?? "none";
-  const running = sandboxStatus === "running";
-  const stopping = sandboxStatus === "stopping" || stop.isPending;
+  const sandboxStatus = status.data?.status ?? "none";
 
   return (
     <Card>
@@ -47,62 +109,21 @@ export function SandboxCard() {
                   <p className="truncate text-sm font-medium">
                     {t("sandbox.settings.open")}
                   </p>
-                  <Badge variant={running ? "default" : "secondary"}>
+                  <Badge
+                    variant={
+                      sandboxStatus === "running" ? "default" : "secondary"
+                    }
+                  >
                     {t(SANDBOX_STATUS_LABEL_KEYS[sandboxStatus])}
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {s?.lastUsedAt ? (
-                    <>
-                      {t("sandbox.settings.lastUsed")}{" "}
-                      {new Date(s.lastUsedAt).toLocaleString()}
-                      {s.hasSnapshot && (
-                        <span title={t("sandbox.settings.snapshotHint")}>
-                          {" · "}
-                          {t("sandbox.settings.snapshotSaved")}
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    t("sandbox.settings.empty")
-                  )}
+                  <SandboxDetails status={status.data} />
                 </p>
               </div>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </Link>
-            {(running || stopping) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={stopping}
-                onClick={() => stop.mutate()}
-              >
-                {t(
-                  stopping
-                    ? SANDBOX_STATUS_LABEL_KEYS.stopping
-                    : "sandbox.panel.stop",
-                )}
-              </Button>
-            )}
-            {sandboxStatus !== "none" && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-destructive"
-                disabled={purge.isPending || running || stopping}
-                title={
-                  running ? t("sandbox.settings.stopBeforeDelete") : undefined
-                }
-                onClick={() => {
-                  if (window.confirm(t("sandbox.settings.purgeConfirm"))) {
-                    purge.mutate();
-                  }
-                }}
-              >
-                <Trash2 className="size-4" />
-                {t("sandbox.settings.purge")}
-              </Button>
-            )}
+            <SandboxActions sandboxStatus={sandboxStatus} />
           </div>
         )}
       </CardContent>
