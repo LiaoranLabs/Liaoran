@@ -7,7 +7,8 @@ const fake = {
   rows: new Map<string, { backupJson: string | null }>(),
 };
 vi.mock("../src/agent/sandbox/provision", () => ({
-  getProjectSandbox: () => ({
+  sandboxKeyForUser: async (userId: string) => userId,
+  getUserSandbox: () => ({
     prepareWorkspace: async (_config: unknown, backup: unknown) => {
       fake.backups.push(backup);
       if (fake.prepareError) throw fake.prepareError;
@@ -26,17 +27,11 @@ vi.mock("../src/agent/sandbox/registry", () => ({
   ) => {
     fake.rows.set(key, { backupJson });
   },
-  touchSandbox: async (
-    _db: unknown,
-    { sandboxKey }: { sandboxKey: string },
-  ) => {
+  touchSandbox: async (_db: unknown, sandboxKey: string) => {
     fake.rows.set(sandboxKey, { backupJson: null });
   },
   touchSandboxThrottled: async () => {},
   deleteBackupObjects: async () => {},
-}));
-vi.mock("../src/services/project-workspace", () => ({
-  resolveProjectDir: async () => "/workspace/projects/p",
 }));
 vi.mock("../src/lib/broadcast", () => ({ broadcastToUser: async () => {} }));
 
@@ -149,14 +144,12 @@ describe("ensureWorkbenchReady restore branches", () => {
         BACKUP_BUCKET: {} as never,
       },
       db,
-      userId: "u",
-      sandboxKey,
-      projectId: "p",
+      userId: sandboxKey,
     };
   }
 
   async function seed(key: string) {
-    await touchSandbox(db, { sandboxKey: key, projectId: "p" });
+    await touchSandbox(db, key);
     await setSandboxBackup(db, key, backupJson);
   }
 

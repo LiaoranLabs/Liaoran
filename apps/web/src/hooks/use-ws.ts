@@ -2,6 +2,7 @@ import type { WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { SANDBOX_STATUS_KEY } from "@liaoran/shared/agent/sandbox-tools";
 import { invalidateAccessSession } from "@/lib/access-session";
 import { resolveWsAuthDecision } from "@/lib/ws-auth";
 import { offlineRuntime } from "@/offline/runtime";
@@ -70,8 +71,7 @@ export function invalidateByType(
     return;
   }
   if (type === "sandbox.status-changed") {
-    queryClient.invalidateQueries({ queryKey: ["sandbox-list"] });
-    queryClient.invalidateQueries({ queryKey: ["sandbox-status"] });
+    queryClient.invalidateQueries({ queryKey: SANDBOX_STATUS_KEY });
     return;
   }
 

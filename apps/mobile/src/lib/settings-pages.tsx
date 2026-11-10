@@ -4,6 +4,7 @@ const Files = lazy(() => import("../screens/workspace"));
 const File = lazy(() => import("../screens/workspace-file"));
 const Projects = lazy(() => import("../screens/projects"));
 const Skills = lazy(() => import("../screens/settings/skills"));
+const Sandbox = lazy(() => import("../screens/settings/sandbox"));
 const Billing = lazy(() => import("../screens/settings/billing"));
 const BillingUsage = lazy(() => import("../screens/settings/billing-usage"));
 const Theme = lazy(() => import("../screens/settings/theme"));
@@ -35,6 +36,11 @@ export const SETTINGS_PAGES = {
     sectionPath: "/settings/skills",
     parameters: [],
     render: () => <Skills />,
+  },
+  "/settings/sandbox": {
+    sectionPath: "/settings/sandbox",
+    parameters: [],
+    render: () => <Sandbox />,
   },
   "/settings/billing": {
     sectionPath: "/settings/billing",

@@ -127,7 +127,7 @@ export function UserAccountMenu() {
           <Sparkles className="size-4" />
           {t("settings.skills")}
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link to="/settings/sandboxes" />}>
+        <DropdownMenuItem render={<Link to="/settings/sandbox" />}>
           <Box className="size-4" />
           {t("settings.sandboxes")}
         </DropdownMenuItem>

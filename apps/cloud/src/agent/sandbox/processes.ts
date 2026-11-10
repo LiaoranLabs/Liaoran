@@ -4,9 +4,9 @@ const CURRENT = `current() {
 }`;
 
 const START = `${CURRENT}
-dir=$1; shift
+dir=$1; spec=$2; shift 2
 current "$dir" && kill -0 "$pid" 2>/dev/null && exit 0
-mkdir -p "$dir" && rm -f "$dir/pid"
+mkdir -p "$dir" && rm -f "$dir/pid" && printf '%s' "$spec" >"$dir/spec"
 setsid sh -c 'echo "$$ $(cat /proc/sys/kernel/random/boot_id)" >"$0/pid"; exec "$@"' \\
   "$dir" "$@" >"$dir/log" 2>&1`;
 
@@ -31,12 +31,28 @@ export async function startProcess(
   dir: string,
   argv: string[],
   cwd?: string,
+  spec = "",
 ) {
-  await container.exec(["sh", "-c", START, "sh", dir, ...argv], {
+  await container.exec(["sh", "-c", START, "sh", dir, spec, ...argv], {
     cwd,
     stdout: "ignore",
     stderr: "ignore",
   });
+}
+
+export const processSpec = (cwd: string, command: string) =>
+  `\`${command}\` in ${cwd}`;
+
+export function runningProcess(container: Container, dir: string) {
+  return capture(container, [
+    "sh",
+    "-c",
+    `${CURRENT}
+if current "$1" && kill -0 "$pid" 2>/dev/null; then cat "$1/spec" 2>/dev/null; fi
+true`,
+    "sh",
+    dir,
+  ]);
 }
 
 export async function processStatus(container: Container, dir: string) {

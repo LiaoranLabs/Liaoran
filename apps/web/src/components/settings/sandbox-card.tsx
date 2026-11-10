@@ -1,0 +1,106 @@
+import { Box, ChevronRight, Trash2 } from "lucide-react";
+import { Link } from "react-router";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { SANDBOX_STATUS_LABEL_KEYS } from "@liaoran/shared/agent/sandbox-tools";
+import {
+  SANDBOX_TERMINAL_PATH,
+  useSandboxActions,
+  useSandboxStatus,
+} from "@/hooks/use-sandbox";
+import { useI18n } from "@/lib/i18n";
+
+export function SandboxCard() {
+  const { t } = useI18n();
+  const status = useSandboxStatus();
+  const { stop, purge } = useSandboxActions();
+  const s = status.data;
+  const sandboxStatus = s?.status ?? "none";
+  const running = sandboxStatus === "running";
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("sandbox.settings.title")}</CardTitle>
+        <CardDescription>{t("sandbox.settings.description")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {status.isLoading ? (
+          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        ) : (
+          <div className="flex items-center gap-3 px-1 py-2">
+            <Link
+              to={SANDBOX_TERMINAL_PATH}
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left hover:bg-accent/40"
+            >
+              <Box className="size-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-sm font-medium">
+                    {t("sandbox.settings.open")}
+                  </p>
+                  <Badge variant={running ? "default" : "secondary"}>
+                    {t(SANDBOX_STATUS_LABEL_KEYS[sandboxStatus])}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {s?.lastUsedAt ? (
+                    <>
+                      {t("sandbox.settings.lastUsed")}{" "}
+                      {new Date(s.lastUsedAt).toLocaleString()}
+                      {s.hasSnapshot && (
+                        <span title={t("sandbox.settings.snapshotHint")}>
+                          {" · "}
+                          {t("sandbox.settings.snapshotSaved")}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    t("sandbox.settings.empty")
+                  )}
+                </p>
+              </div>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            </Link>
+            {running && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={stop.isPending}
+                onClick={() => stop.mutate()}
+              >
+                {t("sandbox.panel.stop")}
+              </Button>
+            )}
+            {sandboxStatus !== "none" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive"
+                disabled={purge.isPending || running}
+                title={
+                  running ? t("sandbox.settings.stopBeforeDelete") : undefined
+                }
+                onClick={() => {
+                  if (window.confirm(t("sandbox.settings.purgeConfirm"))) {
+                    purge.mutate();
+                  }
+                }}
+              >
+                <Trash2 className="size-4" />
+                {t("sandbox.settings.purge")}
+              </Button>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

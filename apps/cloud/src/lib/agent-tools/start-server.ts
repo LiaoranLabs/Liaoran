@@ -65,6 +65,8 @@ export function createStartServerTool(deps: ToolDeps) {
         readyTimeoutMs,
       });
 
+      if (result.status === "port_in_use")
+        return toolErr("port_in_use", result.logsTail);
       const logs = result.logsTail
         ? `\n\nRecent output:\n${result.logsTail}`
         : "";

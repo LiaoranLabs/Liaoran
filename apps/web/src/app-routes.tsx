@@ -18,13 +18,12 @@ const LabelDetailPage = lazy(() => import("./pages/label-detail"));
 const AgentPage = lazy(() => import("./pages/agent"));
 const McpPage = lazy(() => import("./pages/mcp"));
 const SkillsPage = lazy(() => import("./pages/skills"));
-const SandboxesPage = lazy(() => import("./pages/sandboxes"));
+const SandboxPage = lazy(() => import("./pages/sandbox"));
 const SandboxDetailPage = lazy(() => import("./pages/sandbox-detail"));
 const ProfilePage = lazy(() => import("./pages/profile"));
 const ProjectsPage = lazy(() => import("./pages/projects"));
 const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
 const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
-const ProjectSandboxPage = lazy(() => import("./pages/project-sandbox"));
 const BillingPage = lazy(() => import("./pages/billing"));
 const BillingUsagePage = lazy(() => import("./pages/billing-usage"));
 const BackofficePage = lazy(() => import("./pages/backoffice"));
@@ -58,9 +57,9 @@ export function AppRoutes() {
             <Route path="/agent/:agentId" element={<AgentPage />} />
             <Route path="/settings/mcp" element={<McpPage />} />
             <Route path="/settings/skills" element={<SkillsPage />} />
-            <Route path="/settings/sandboxes" element={<SandboxesPage />} />
+            <Route path="/settings/sandbox" element={<SandboxPage />} />
             <Route
-              path="/settings/sandboxes/:sandboxKey"
+              path="/settings/sandbox/terminal"
               element={<SandboxDetailPage />}
             />
             <Route path="/settings/profile" element={<ProfilePage />} />
@@ -72,10 +71,6 @@ export function AppRoutes() {
             <Route
               path="/projects/:projectId/settings"
               element={<ProjectSettingsPage />}
-            />
-            <Route
-              path="/projects/:projectId/sandbox"
-              element={<ProjectSandboxPage />}
             />
             <Route path="/settings/billing" element={<BillingPage />} />
             <Route

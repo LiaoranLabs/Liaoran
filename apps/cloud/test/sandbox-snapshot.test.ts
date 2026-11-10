@@ -38,7 +38,7 @@ function envWith(
 
 describe("snapshotSandbox", () => {
   it("snapshots and stores the handle on the registry row", async () => {
-    await touchSandbox(db, { sandboxKey: key("p1"), projectId: "p1" });
+    await touchSandbox(db, key("p1"));
     await snapshotSandbox(
       envWith(async () => ({ id: "b1" })),
       db,
@@ -65,7 +65,7 @@ describe("snapshotSandbox", () => {
     // createBackup on a slept container would boot an empty disk and
     // clobber the good snapshot — the liveness guard must prevent it.
     let called = 0;
-    await touchSandbox(db, { sandboxKey: key("cold"), projectId: "cold" });
+    await touchSandbox(db, key("cold"));
     await setSandboxBackup(db, key("cold"), JSON.stringify({ id: "good" }));
     await snapshotSandbox(
       envWith(
@@ -85,7 +85,7 @@ describe("snapshotSandbox", () => {
   });
 
   it("swallows createBackup failures (never blocks run settlement)", async () => {
-    await touchSandbox(db, { sandboxKey: key("pf"), projectId: "pf" });
+    await touchSandbox(db, key("pf"));
     let called = 0;
     await expect(
       snapshotSandbox(
@@ -103,7 +103,7 @@ describe("snapshotSandbox", () => {
   it("rolling-deletes the previous backup's R2 objects", async () => {
     const deletes: string[] = [];
     const previousId = "11111111-1111-4111-8111-111111111111";
-    await touchSandbox(db, { sandboxKey: key("pr"), projectId: "pr" });
+    await touchSandbox(db, key("pr"));
     await setSandboxBackup(
       db,
       key("pr"),

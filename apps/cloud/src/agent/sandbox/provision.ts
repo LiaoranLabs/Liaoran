@@ -6,13 +6,10 @@ import {
   getSandboxRow,
 } from "./registry";
 
-export async function sandboxKeyForProject(
-  userId: string,
-  projectId: string,
-): Promise<string> {
+export async function sandboxKeyForUser(userId: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(`proj:${userId}:${projectId}`),
+    new TextEncoder().encode(`user:${userId}`),
   );
   const hex = [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -20,7 +17,7 @@ export async function sandboxKeyForProject(
   return `wb-${hex.slice(0, 56)}`;
 }
 
-export function getProjectSandbox(
+export function getUserSandbox(
   env: Pick<Env, "Sandbox">,
   sandboxKey: string,
 ): DurableObjectStub<WorkbenchDO> {
@@ -34,7 +31,7 @@ export async function destroySandbox(
   opts?: { keepRegistryRow?: boolean },
 ): Promise<void> {
   try {
-    await getProjectSandbox(env, sandboxKey).destroy();
+    await getUserSandbox(env, sandboxKey).destroy();
   } catch {}
   if (!opts?.keepRegistryRow) {
     await deleteSandboxRow(db, sandboxKey).catch(() => {});
@@ -46,7 +43,7 @@ export async function isSandboxRunning(
   sandboxKey: string,
 ): Promise<boolean> {
   try {
-    return await getProjectSandbox(env, sandboxKey).isContainerRunning();
+    return await getUserSandbox(env, sandboxKey).isContainerRunning();
   } catch {
     return false;
   }

@@ -14,12 +14,15 @@ import { execStream } from "./exec";
 import {
   capture,
   connectedTunnelUrl,
+  processSpec,
   processStatus,
+  runningProcess,
   startProcess,
   wait,
 } from "./processes";
 import { openTerminal } from "./terminal";
 import { SANDBOX_LOCAL_DIR, SANDBOX_STATE_DIR } from "./staging";
+import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 
 const IDLE_TIMEOUT_MS = 10 * 60_000;
 const CONFIG_KEY = "liaoran:sandbox-workspace";
@@ -27,7 +30,6 @@ const READY_MARKER = `${SANDBOX_STATE_DIR}/.ready`;
 interface SandboxConfiguration {
   userId: string;
   sandboxKey: string;
-  projectDir: string;
 }
 
 export class Sandbox extends withWorkspaceContainer(
@@ -66,7 +68,7 @@ export class Sandbox extends withWorkspaceContainer(
     );
   }
 
-  async configureWorkspace(config: SandboxConfiguration) {
+  private async configureWorkspace(config: SandboxConfiguration) {
     const existing = await this.storedConfiguration();
     if (
       existing &&
@@ -74,8 +76,10 @@ export class Sandbox extends withWorkspaceContainer(
         existing.sandboxKey !== config.sandboxKey)
     )
       throw new Error("Sandbox belongs to another workspace");
-    this.config = config;
-    await this.ctx.storage.put(CONFIG_KEY, config);
+    if (!existing) {
+      this.config = config;
+      await this.ctx.storage.put(CONFIG_KEY, config);
+    }
     await this.ensureRunning();
     return this.isWorkspaceReady();
   }
@@ -83,7 +87,7 @@ export class Sandbox extends withWorkspaceContainer(
   private async ensureRunning() {
     const config = await this.configuration();
     const owner = await this.workspaceOwner();
-    await owner.syncSandbox(config.sandboxKey, config.projectDir);
+    await owner.syncSandbox(config.sandboxKey);
     await this.container.setInactivityTimeout(IDLE_TIMEOUT_MS);
     return owner;
   }
@@ -159,7 +163,7 @@ export class Sandbox extends withWorkspaceContainer(
       command,
       {
         ...options,
-        cwd: options?.cwd ?? (await this.configuration()).projectDir,
+        cwd: options?.cwd ?? WORKSPACE_ROOT,
       },
       () => this.syncWorkspace(),
     );
@@ -168,7 +172,7 @@ export class Sandbox extends withWorkspaceContainer(
   async fetch(request: Request) {
     await this.ensureRunning();
     return openTerminal(this.container, request, {
-      cwd: (await this.configuration()).projectDir,
+      cwd: WORKSPACE_ROOT,
       synchronize: () => this.syncWorkspace(),
     });
   }
@@ -194,14 +198,25 @@ export class Sandbox extends withWorkspaceContainer(
   }) {
     this.checkPort(options.port);
     const key = `server-${options.port}`;
+    const cwd = options.cwd ?? WORKSPACE_ROOT;
     return this.shareStart(key, async () => {
       await this.ensureRunning();
       const dir = `${SANDBOX_STATE_DIR}/servers/${options.port}`;
+      const spec = processSpec(cwd, options.command);
+      const owner = await runningProcess(this.container, dir);
+      if (owner && owner !== spec)
+        return {
+          processId: key,
+          status: "port_in_use",
+          ready: false,
+          logsTail: `Port ${options.port} is already used by another server (${owner}). Pick a different port.`,
+        };
       await startProcess(
         this.container,
         dir,
         ["bash", "-lc", options.command],
-        options.cwd ?? (await this.configuration()).projectDir,
+        cwd,
+        spec,
       );
       let ready = false;
       const deadline = Date.now() + options.readyTimeoutMs;

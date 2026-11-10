@@ -8,7 +8,6 @@ export const SANDBOX_MAX_IDLE_MS = 30 * 24 * 3600_000;
 
 export interface SandboxRow {
   sandboxKey: string;
-  projectId: string;
   backupJson: string | null;
 
   createdAt: string;
@@ -17,12 +16,12 @@ export interface SandboxRow {
 
 export async function touchSandbox(
   db: TenantDb,
-  input: { sandboxKey: string; projectId: string },
+  sandboxKey: string,
 ): Promise<void> {
   const now = new Date().toISOString();
   await db
     .insert(sandboxes)
-    .values({ ...input, createdAt: now, lastUsedAt: now })
+    .values({ sandboxKey, createdAt: now, lastUsedAt: now })
     .onConflictDoUpdate({
       target: [sandboxes.tenantKey, sandboxes.sandboxKey],
       set: { lastUsedAt: now },
@@ -34,14 +33,12 @@ const TOUCH_THROTTLE_MS = 30_000;
 
 export async function touchSandboxThrottled(
   db: TenantDb,
-  input: { sandboxKey: string; projectId: string },
+  sandboxKey: string,
 ): Promise<void> {
   const now = Date.now();
-  if (now - (lastTouchAt.get(input.sandboxKey) ?? 0) < TOUCH_THROTTLE_MS) {
-    return;
-  }
-  lastTouchAt.set(input.sandboxKey, now);
-  await touchSandbox(db, input);
+  if (now - (lastTouchAt.get(sandboxKey) ?? 0) < TOUCH_THROTTLE_MS) return;
+  await touchSandbox(db, sandboxKey);
+  lastTouchAt.set(sandboxKey, now);
 }
 
 export async function deleteBackupObjects(

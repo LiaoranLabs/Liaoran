@@ -1,0 +1,58 @@
+import { useMutation, useQuery, type QueryClient } from "@tanstack/react-query";
+import {
+  SANDBOX_API,
+  SANDBOX_STATUS_KEY,
+  type SandboxStatus,
+} from "../agent/sandbox-tools.ts";
+import type { HttpClient } from "../http/types.ts";
+
+const RUNNING_POLL_MS = 30_000;
+
+export function useSandboxStatus({
+  api,
+  queryClient,
+  enabled = true,
+}: {
+  api: Pick<HttpClient, "get">;
+  queryClient: QueryClient;
+  enabled?: boolean;
+}) {
+  return useQuery(
+    {
+      queryKey: SANDBOX_STATUS_KEY,
+      queryFn: () => api.get<SandboxStatus>(SANDBOX_API),
+      enabled,
+      refetchInterval: (query) =>
+        query.state.data?.status === "running" ? RUNNING_POLL_MS : false,
+    },
+    queryClient,
+  );
+}
+
+export function useSandboxActions({
+  api,
+  queryClient,
+}: {
+  api: Pick<HttpClient, "post" | "delete">;
+  queryClient: QueryClient;
+}) {
+  const action = (run: () => Promise<unknown>) => ({
+    mutationFn: run,
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: SANDBOX_STATUS_KEY }),
+  });
+  return {
+    stop: useMutation(
+      action(() => api.post(`${SANDBOX_API}/stop`, {})),
+      queryClient,
+    ),
+    restart: useMutation(
+      action(() => api.post(`${SANDBOX_API}/restart`, {})),
+      queryClient,
+    ),
+    purge: useMutation(
+      action(() => api.delete(SANDBOX_API)),
+      queryClient,
+    ),
+  };
+}

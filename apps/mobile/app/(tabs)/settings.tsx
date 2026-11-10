@@ -2,8 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Sharing from "expo-sharing";
 import { router } from "expo-router";
 import { isInternalAuthEmail, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import { SANDBOX_STATUS_LABEL_KEYS } from "@liaoran/shared/agent/sandbox-tools";
 import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
 import {
+  Box,
   ChevronRight,
   CreditCard,
   Database,
@@ -37,6 +39,8 @@ import {
 import { confirmDestructive, showAlert } from "../../src/lib/alerts";
 import { APP_VERSION } from "../../src/lib/app-version";
 import { CLOUD_URL } from "../../src/lib/env";
+import { useSandboxStatus } from "@liaoran/shared/hooks/use-sandbox";
+import { queryClient } from "../../src/query-client";
 import { useI18n } from "../../src/lib/i18n";
 import { useSettingsMenu } from "../../src/lib/settings-navigation";
 import {
@@ -180,6 +184,21 @@ function ThemeSummaryRow() {
         );
       }}
     </ThemeConsumer>
+  );
+}
+
+function SandboxSummaryRow() {
+  const { t } = useI18n();
+  const { openSettings, settingsPath } = useSettingsMenu();
+  const status = useSandboxStatus({ api, queryClient }).data?.status ?? "none";
+  return (
+    <NavRow
+      icon={Box}
+      label={t("sandbox.settings.title")}
+      value={t(SANDBOX_STATUS_LABEL_KEYS[status])}
+      onPress={() => openSettings("/settings/sandbox")}
+      selected={settingsPath === "/settings/sandbox"}
+    />
   );
 }
 
@@ -348,6 +367,7 @@ export default function Settings() {
             onPress={() => openSettings("/settings/skills")}
             selected={settingsPath === "/settings/skills"}
           />
+          <SandboxSummaryRow />
         </Section>
 
         <Section title={t("settings.sync.title")}>

@@ -1,10 +1,9 @@
 import type { Sandbox } from "./do";
 import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
-import { resolveProjectDir } from "../../services/project-workspace";
 import type { TenantDb } from "../../db";
 import type { SandboxExecDeps } from "../../lib/agent-tools/types";
 import { broadcastToUser } from "../../lib/broadcast";
-import { getProjectSandbox } from "./provision";
+import { getUserSandbox, sandboxKeyForUser } from "./provision";
 import {
   getSandboxRow,
   setSandboxBackup,
@@ -18,23 +17,20 @@ export interface SandboxToolDepsInput {
 
   db: TenantDb;
   userId: string;
-
-  sandboxKey: string;
-  projectId: string;
 }
 
 export async function ensureWorkbenchReady(
   input: SandboxToolDepsInput,
 ): Promise<DurableObjectStub<Sandbox>> {
-  const sandboxKey = input.sandboxKey;
-  const sandbox = getProjectSandbox(input.env, sandboxKey);
+  const sandboxKey = await sandboxKeyForUser(input.userId);
+  const sandbox = getUserSandbox(input.env, sandboxKey);
 
-  const [row, projectDir] = await Promise.all([
+  const [row] = await Promise.all([
     getSandboxRow(input.db, sandboxKey),
-    resolveProjectDir(input.db, input.projectId),
+    touchSandboxThrottled(input.db, sandboxKey),
   ]);
   const { cold, staleBackup } = await sandbox.prepareWorkspace(
-    { userId: input.userId, sandboxKey, projectDir },
+    { userId: input.userId, sandboxKey },
     row?.backupJson ? JSON.parse(row.backupJson) : null,
   );
 
@@ -42,15 +38,9 @@ export async function ensureWorkbenchReady(
     staleBackup
       ? setSandboxBackup(input.db, sandboxKey, null).catch(() => {})
       : null,
-    touchSandboxThrottled(input.db, {
-      sandboxKey,
-      projectId: input.projectId,
-    }),
     cold
       ? broadcastToUser(input.env.UserData, input.userId, {
           type: "sandbox.status-changed",
-          sandboxKey,
-          projectId: input.projectId,
           status: "running",
         }).catch(() => {})
       : null,
@@ -62,12 +52,12 @@ function describeProvisionFailure(e: unknown): Error {
   const message = e instanceof Error ? e.message : String(e);
   return new Error(
     `sandbox unavailable (capacity or provisioning failure): ${message}. ` +
-      "Other task sandboxes may be occupying the slots; retry shortly.",
+      "Other sandboxes may be occupying the slots; retry shortly.",
   );
 }
 
 export function createSandboxToolDeps(
-  input: SandboxToolDepsInput,
+  input: SandboxToolDepsInput & { projectDir: string },
 ): SandboxExecDeps {
   let readyPromise: Promise<DurableObjectStub<Sandbox>> | null = null;
   const ready = () => {
@@ -79,16 +69,23 @@ export function createSandboxToolDeps(
   };
 
   return {
-    getExec: ready,
-    getPreviewUrl: async (port) => {
+    getExec: async () => {
       const sandbox = await ready();
-
-      return sandbox.openTunnel(port);
+      return {
+        execStream: (command, options) =>
+          sandbox.execStream(command, {
+            ...options,
+            cwd: options?.cwd ?? input.projectDir,
+          }),
+      };
     },
-    startServer: async ({ command, cwd, port, readyTimeoutMs }) => {
-      const sandbox = await ready();
-
-      return sandbox.startServer({ command, cwd, port, readyTimeoutMs });
-    },
+    getPreviewUrl: async (port) => (await ready()).openTunnel(port),
+    startServer: async ({ command, cwd, port, readyTimeoutMs }) =>
+      (await ready()).startServer({
+        command,
+        cwd: cwd ?? input.projectDir,
+        port,
+        readyTimeoutMs,
+      }),
   };
 }

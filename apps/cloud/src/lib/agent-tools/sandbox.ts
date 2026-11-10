@@ -35,7 +35,7 @@ export function createSandboxTool(deps: ToolDeps) {
   if ("blockedReason" in sandbox) {
     return tool({
       description:
-        "Run a shell command in the project's sandbox container. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
+        "Run a shell command in the user's sandbox container. CURRENTLY DISABLED for this run — calls return the reason instead of executing.",
       inputSchema: typeboxSchema(Parameters),
       execute: async () => toolErr("sandbox_disabled", sandbox.blockedReason),
     });
@@ -45,7 +45,7 @@ export function createSandboxTool(deps: ToolDeps) {
   let execChain: Promise<unknown> = Promise.resolve();
   return tool({
     description:
-      "Run a shell command in the project's Linux container. /workspace is shared with the file tools and synchronized before and after execution. Use the same absolute project paths for commands, uploads, generated files, and attachments. cwd defaults to the project workspace directory. Dependencies in node_modules or .venv stay local to this container. Commands run one at a time in call order. Non-zero exit codes are returned as data.",
+      "Run a shell command in the user's Linux container, shared by all of their projects. /workspace is shared with the file tools and synchronized before and after execution. Use the same absolute project paths for commands, uploads, generated files, and attachments. cwd defaults to the project workspace directory. Dependencies in node_modules or .venv stay local to this container. Commands run one at a time in call order. Non-zero exit codes are returned as data.",
     inputSchema: typeboxSchema(Parameters),
     execute: (args) => {
       const run = execChain.then(() => runExec(args));

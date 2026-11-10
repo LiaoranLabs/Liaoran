@@ -15,7 +15,7 @@ import { ProjectContainerBackend } from "./sandbox/backend";
 import type { Workspace } from "@cloudflare/computer";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { UserComputer } from "./user-computer";
-import { getProjectSandbox } from "./sandbox/provision";
+import { getUserSandbox } from "./sandbox/provision";
 import { WorkspaceStorage, pullWorkspace } from "./sandbox/workspace";
 import { SANDBOX_LOCAL_DIR, SANDBOX_LOCAL_PATHS } from "./sandbox/staging";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
@@ -142,7 +142,7 @@ export class UserWorkspace extends Agent<Env> {
         id: key,
         name: "sandbox",
         instance: "basic",
-        container: () => getProjectSandbox(this.env, key),
+        container: () => getUserSandbox(this.env, key),
         workspace: {
           binding: "UserWorkspace",
           id: this.ctx.id.toString(),
@@ -177,7 +177,7 @@ export class UserWorkspace extends Agent<Env> {
     return super.fetch(request);
   }
 
-  syncSandbox(key: string, projectDir?: string) {
+  syncSandbox(key: string) {
     const run = this.sandboxSync.then(async () => {
       const { entitlement } = await assertCanUseBillingFeature({
         env: this.env,
@@ -186,9 +186,7 @@ export class UserWorkspace extends Agent<Env> {
         feature: "sandbox",
       });
       const backend = await this.runWorkspaceMutation(async () => {
-        await this.workspace.mkdir(projectDir ?? WORKSPACE_ROOT, {
-          recursive: true,
-        });
+        await this.workspace.mkdir(WORKSPACE_ROOT, { recursive: true });
         return this.sandboxBackend(key);
       });
       const computer = this.computer;

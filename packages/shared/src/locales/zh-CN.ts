@@ -129,13 +129,6 @@ export const zhCN: TranslationDictionary = {
   "projectSettings.description": "描述",
   "projectSettings.descriptionPlaceholder": "项目说明",
   "projectSettings.saveChanges": "保存修改",
-  "projectSettings.sandbox": "沙箱",
-  "projectSettings.sandboxDescription":
-    "沙箱是本项目专属、按用量计费的容器。创建后智能体的 exec 工具和沙箱页面才可使用；闲置 10 分钟自动休眠，长期不用会被回收（需重新创建）。",
-  "projectSettings.sandboxCreate": "创建沙箱",
-  "projectSettings.sandboxCreateConfirm": "确定为该项目创建沙箱？",
-  "projectSettings.sandboxCreateFailed": "沙箱创建失败：{error}",
-  "projectSettings.sandboxOpen": "打开沙箱",
   "projectSettings.dangerZone": "危险操作",
   "projectSettings.deleteProject": "删除项目",
   "projectSettings.deleteDescription":
@@ -403,15 +396,12 @@ export const zhCN: TranslationDictionary = {
   "sandbox.panel.statusStopped": "未运行",
   "sandbox.panel.stop": "停止",
   "sandbox.panel.restart": "重启",
-  "sandbox.project.open": "沙箱",
-  "sandbox.project.notCreatedTitle": "沙箱未创建",
-  "sandbox.project.notCreatedHint":
-    "在项目设置中创建后即可使用终端。共享文件可在「文件」中查看。",
   "settings.sandboxes": "沙箱",
   "sandbox.settings.title": "沙箱",
   "sandbox.settings.description":
-    "智能体使用的项目容器。空闲容器会自动停止。删除容器会移除本地文件和依赖备份，工作区文件会保留。",
-  "sandbox.settings.empty": "还没有沙箱",
+    "你的个人容器，所有项目的智能体共用。按需启动，闲置 10 分钟自动停止。删除会移除本地文件和依赖备份，工作区文件会保留。",
+  "sandbox.settings.empty": "尚未启动。智能体或终端需要时会自动启动。",
+  "sandbox.settings.open": "打开终端",
   "sandbox.settings.lastUsed": "最后使用",
   "sandbox.settings.snapshotSaved": "已存快照",
   "sandbox.settings.snapshotHint":

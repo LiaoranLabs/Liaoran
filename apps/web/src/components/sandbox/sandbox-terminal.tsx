@@ -2,16 +2,16 @@ import { useEffect, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { sandboxApiBase, type SandboxTarget } from "@/hooks/use-sandbox";
+import { SANDBOX_API } from "@liaoran/shared/agent/sandbox-tools";
 
-function connectTerminal(terminal: Terminal, base: string) {
+function connectTerminal(terminal: Terminal) {
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let attempts = 0;
   let disposed = false;
   const encoder = new TextEncoder();
   const connect = () => {
-    const url = new URL(`/api${base}/terminal`, location.href);
+    const url = new URL(`/api${SANDBOX_API}/terminal`, location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("cols", String(terminal.cols));
     url.searchParams.set("rows", String(terminal.rows));
@@ -56,15 +56,11 @@ function connectTerminal(terminal: Terminal, base: string) {
 }
 
 export function SandboxTerminal({
-  target,
   className = "h-72",
 }: {
-  target: SandboxTarget;
-
   className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const base = sandboxApiBase(target);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -74,7 +70,7 @@ export function SandboxTerminal({
     terminal.open(host);
     terminal.loadAddon(fit);
     fit.fit();
-    const disconnect = connectTerminal(terminal, base);
+    const disconnect = connectTerminal(terminal);
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(host);
     return () => {
@@ -82,7 +78,7 @@ export function SandboxTerminal({
       disconnect();
       terminal.dispose();
     };
-  }, [base]);
+  }, []);
 
   return (
     <div

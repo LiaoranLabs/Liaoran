@@ -116,7 +116,7 @@ export const CLOUD_TOOL_INFO = {
 
   sandbox: {
     description:
-      "Run a shell command in the project's Linux container (Node, Python, git, network). It shares /workspace with the file tools through Computer synchronization. The project's workspace directory is the default cwd. Changes are synchronized before execution and after completion, so generated files can be attached directly by their workspace paths. node_modules, .venv, __pycache__, and .cache stay local to this container. Non-zero exit codes are returned as data.",
+      "Run a shell command in the user's Linux container, shared by all of their projects (Node, Python, git, network). It shares /workspace with the file tools through Computer synchronization. The project's workspace directory is the default cwd. Changes are synchronized before execution and after completion, so generated files can be attached directly by their workspace paths. node_modules, .venv, __pycache__, and .cache stay local to this container. Non-zero exit codes are returned as data.",
     isReadOnly: false,
     category: "sandbox",
     planGate: "sandbox",

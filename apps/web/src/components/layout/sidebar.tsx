@@ -46,9 +46,10 @@ import {
 import { useBackofficeMe } from "@/hooks/use-backoffice";
 import { useAgentReviewCount } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
-import { useProjectSandbox } from "@/hooks/use-sandbox";
 import { useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
+import { SANDBOX_TERMINAL_PATH, useSandboxStatus } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { cn } from "@/lib/utils";
@@ -83,6 +84,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   activeIcon?: React.ComponentType<{ className?: string }>;
+  indicator?: string;
 }
 
 type ProjectSectionTask = {
@@ -144,8 +146,6 @@ function ProjectItem({
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
-
-  const hasSandbox = useProjectSandbox(project.id).entry?.status === "running";
 
   const view = useUiStore((s) => s.projectViews[project.id] ?? "kanban");
   const setProjectView = useUiStore((s) => s.setProjectView);
@@ -210,29 +210,6 @@ function ProjectItem({
                 <KanbanSquare className="h-3.5 w-3.5" />
               )}
             </button>
-            {hasSandbox && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        navigate(`/projects/${project.id}/sandbox`);
-                      }}
-                      aria-label={t("sandbox.project.open")}
-                      className="shrink-0 rounded p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
-                    />
-                  }
-                >
-                  <Box className="h-3.5 w-3.5" />
-                </TooltipTrigger>
-                <TooltipContent side="right">
-                  {t("sandbox.project.open")}
-                </TooltipContent>
-              </Tooltip>
-            )}
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -422,6 +399,9 @@ export function Sidebar() {
   }
 
   const { data: toReviewCount = 0 } = useAgentReviewCount();
+  const sandboxEnabled = useBillingUsage().data?.features.sandbox === true;
+  const sandboxRunning =
+    useSandboxStatus(sandboxEnabled).data?.status === "running";
 
   const gtdItems: NavItem[] = [
     {
@@ -450,6 +430,16 @@ export function Sidebar() {
       icon: Folder,
       activeIcon: FolderOpen,
     },
+    ...(sandboxRunning
+      ? [
+          {
+            to: SANDBOX_TERMINAL_PATH,
+            label: t("sandbox.settings.title"),
+            icon: Box,
+            indicator: t("sandbox.panel.statusRunning"),
+          },
+        ]
+      : []),
     ...(backofficeMe.data?.admin
       ? [
           {
@@ -545,6 +535,12 @@ export function Sidebar() {
                 >
                   <Icon className="h-4 w-4" />
                   <span className="flex-1">{item.label}</span>
+                  {item.indicator && (
+                    <span
+                      aria-label={item.indicator}
+                      className="size-2 rounded-full bg-success-hover"
+                    />
+                  )}
                   {item.to === "/filters" && toReviewCount > 0 && (
                     <span
                       aria-label={interpCount(

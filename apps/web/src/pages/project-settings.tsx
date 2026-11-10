@@ -1,4 +1,4 @@
-import { ArrowLeft, Box, FolderCog, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, FolderCog, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -13,21 +13,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import {
   useDeleteProject,
   useProject,
   useUpdateProject,
 } from "@/hooks/use-projects";
-import {
-  sandboxStatusChip,
-  useProjectSandbox,
-  useSandboxCreate,
-  useSandboxPurge,
-  useSandboxStop,
-} from "@/hooks/use-sandbox";
-import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
-import { getApiQuotaError, formatQuotaError } from "@/lib/billing-errors";
 import { useI18n } from "@/lib/i18n";
 
 function SettingsLoading() {
@@ -46,12 +36,6 @@ export default function ProjectSettingsPage() {
   const { data: project, isLoading } = useProject(projectId ?? "");
   const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
-  const sandbox = useProjectSandbox(projectId);
-  const createSandbox = useSandboxCreate();
-  const purgeSandbox = useSandboxPurge();
-  const stopSandbox = useSandboxStop({ projectId: projectId ?? "" });
-  const [sandboxError, setSandboxError] = useState<string | null>(null);
-  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -144,115 +128,6 @@ export default function ProjectSettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("projectSettings.sandbox")}</CardTitle>
-          <CardDescription>
-            {t("projectSettings.sandboxDescription")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {sandbox.entry ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4">
-              <Box className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <Badge variant={sandboxStatusChip(sandbox.entry.status, t).tone}>
-                {sandboxStatusChip(sandbox.entry.status, t).label}
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                {t("sandbox.settings.lastUsed")}{" "}
-                {new Date(sandbox.entry.lastUsedAt).toLocaleString()}
-              </span>
-              <div className="ml-auto flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  render={<Link to={`/projects/${projectId}/sandbox`} />}
-                >
-                  {t("projectSettings.sandboxOpen")}
-                </Button>
-                {sandbox.entry.status === "running" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={stopSandbox.isPending}
-                    onClick={() => stopSandbox.mutate()}
-                  >
-                    {t("sandbox.panel.stop")}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive"
-
-                  disabled={
-                    purgeSandbox.isPending || sandbox.entry.status === "running"
-                  }
-                  title={
-                    sandbox.entry.status === "running"
-                      ? t("sandbox.settings.stopBeforeDelete")
-                      : undefined
-                  }
-                  onClick={() => {
-                    if (window.confirm(t("sandbox.settings.purgeConfirm"))) {
-                      purgeSandbox.mutate(sandbox.entry!.sandboxKey);
-                    }
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  {t("sandbox.settings.purge")}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border p-4">
-              <p className="text-xs text-muted-foreground">
-                {t("sandbox.project.notCreatedTitle")}
-              </p>
-              <Button
-                size="sm"
-                disabled={createSandbox.isPending || sandbox.isLoading}
-                onClick={() => {
-                  if (
-                    !window.confirm(t("projectSettings.sandboxCreateConfirm"))
-                  ) {
-                    return;
-                  }
-                  setSandboxError(null);
-                  createSandbox.mutate(projectId, {
-                    onError: (e) => {
-                      const quotaError = getApiQuotaError(e);
-                      if (quotaError) {
-                        setUpgradePrompt(
-                          formatQuotaError(t, e) ?? quotaError.error,
-                        );
-                        return;
-                      }
-                      setSandboxError(
-                        t("projectSettings.sandboxCreateFailed").replace(
-                          "{error}",
-                          e instanceof Error ? e.message : String(e),
-                        ),
-                      );
-                    },
-                  });
-                }}
-              >
-                <Box className="h-4 w-4" />
-                {createSandbox.isPending
-                  ? t("common.loading")
-                  : t("projectSettings.sandboxCreate")}
-              </Button>
-              {sandboxError && (
-                <p className="w-full text-xs text-destructive">
-                  {sandboxError}
-                </p>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
       <Card className="border-destructive/30">
         <CardHeader>
           <CardTitle className="text-destructive">
@@ -296,14 +171,6 @@ export default function ProjectSettingsPage() {
           </div>
         </CardContent>
       </Card>
-
-      <UpgradeDialog
-        open={upgradePrompt !== null}
-        onOpenChange={(open) => {
-          if (!open) setUpgradePrompt(null);
-        }}
-        description={upgradePrompt ?? ""}
-      />
     </div>
   );
 }

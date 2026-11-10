@@ -5,17 +5,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SandboxTerminal } from "./sandbox-terminal";
 import {
-  sandboxApiBase,
-  sandboxStatusChip,
-  useSandboxRestart,
-  useSandboxStatus,
-  useSandboxStop,
-  type SandboxTarget,
-} from "@/hooks/use-sandbox";
+  SANDBOX_API,
+  SANDBOX_STATUS_LABEL_KEYS,
+} from "@liaoran/shared/agent/sandbox-tools";
+import { useSandboxActions, useSandboxStatus } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
 
-function snapshotSandbox(base: string) {
-  const url = `/api${base}/snapshot`;
+function snapshotSandbox() {
+  const url = `/api${SANDBOX_API}/snapshot`;
   if (navigator.sendBeacon?.(url)) return;
   void fetch(url, {
     method: "POST",
@@ -25,34 +22,29 @@ function snapshotSandbox(base: string) {
 }
 
 export function WorkbenchPage({
-  target,
   title,
   backTo,
   backLabel,
 }: {
-  target: SandboxTarget;
   title: string;
   backTo: string;
   backLabel: string;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const status = useSandboxStatus(target);
-  const stop = useSandboxStop(target);
-  const restart = useSandboxRestart(target);
+  const status = useSandboxStatus();
+  const { stop, restart } = useSandboxActions();
 
-  const base = sandboxApiBase(target);
   useEffect(() => {
-    const snapshot = () => snapshotSandbox(base);
-    window.addEventListener("pagehide", snapshot);
+    window.addEventListener("pagehide", snapshotSandbox);
     return () => {
-      window.removeEventListener("pagehide", snapshot);
-      snapshot();
+      window.removeEventListener("pagehide", snapshotSandbox);
+      snapshotSandbox();
     };
-  }, [base]);
+  }, []);
 
   const s = status.data;
-  const chip = sandboxStatusChip(s?.status ?? "none", t);
+  const sandboxStatus = s?.status ?? "none";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -66,8 +58,10 @@ export function WorkbenchPage({
         </Link>
         <span className="text-muted-foreground">/</span>
         <h1 className="min-w-0 truncate text-lg font-semibold">{title}</h1>
-        <Badge variant={chip.tone}>{chip.label}</Badge>
-        {s?.exists && s.hasSnapshot && (
+        <Badge variant={sandboxStatus === "running" ? "default" : "secondary"}>
+          {t(SANDBOX_STATUS_LABEL_KEYS[sandboxStatus])}
+        </Badge>
+        {s?.hasSnapshot && (
           <Badge variant="secondary" title={t("sandbox.settings.snapshotHint")}>
             {t("sandbox.settings.snapshotSaved")}
           </Badge>
@@ -76,7 +70,7 @@ export function WorkbenchPage({
           <Button
             size="sm"
             variant="outline"
-            disabled={!s?.exists || stop.isPending}
+            disabled={sandboxStatus === "none" || stop.isPending}
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
             }
@@ -94,7 +88,7 @@ export function WorkbenchPage({
         </div>
       </div>
       <div className="min-h-0 flex-1 p-4">
-        <SandboxTerminal target={target} className="h-full" />
+        <SandboxTerminal className="h-full" />
       </div>
     </div>
   );

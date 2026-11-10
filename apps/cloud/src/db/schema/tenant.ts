@@ -378,7 +378,6 @@ export const sandboxes = pgTable(
   {
     tenantKey: tenantKey(),
     sandboxKey: text("sandbox_key").notNull(),
-    projectId: text("project_id").notNull(),
 
     backupJson: text("backup_json"),
     createdAt: timestamp("created_at").notNull(),

@@ -1,6 +1,6 @@
 import type { TenantDb } from "../../db";
 import { log } from "../../lib/log";
-import { getProjectSandbox, isSandboxRunning } from "./provision";
+import { getUserSandbox, isSandboxRunning } from "./provision";
 import {
   deleteBackupObjects,
   getSandboxRow,
@@ -49,7 +49,7 @@ export async function snapshotSandbox(
 
   if (!(await isSandboxRunning(env, sandboxKey))) return;
   try {
-    const backup = await getProjectSandbox(env, sandboxKey).createBackup({
+    const backup = await getUserSandbox(env, sandboxKey).createBackup({
       ttl: SANDBOX_BACKUP_TTL_S,
     });
     await setSandboxBackup(db, sandboxKey, JSON.stringify(backup));

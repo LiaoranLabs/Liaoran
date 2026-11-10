@@ -13,8 +13,8 @@ import { getAgentByName } from "agents";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
-  getProjectSandbox,
-  sandboxKeyForProject,
+  getUserSandbox,
+  sandboxKeyForUser,
 } from "../src/agent/sandbox/provision";
 import { provisionTestUser } from "./user-fixture";
 import { setUserEntitlementPlanOverride } from "../src/lib/billing/entitlements";
@@ -30,16 +30,15 @@ describe.skipIf(!enabled)("sandbox container integration", () => {
   beforeAll(async () => {
     ({ userId } = await provisionTestUser("Container workspace"));
     await setUserEntitlementPlanOverride(env.HYPERDRIVE, userId, "max");
-    id = await sandboxKeyForProject(userId, "integration");
-    await getProjectSandbox(env, id).configureWorkspace({
-      userId,
-      sandboxKey: id,
-      projectDir,
-    });
+    id = await sandboxKeyForUser(userId);
+    await getUserSandbox(env, id).prepareWorkspace(
+      { userId, sandboxKey: id },
+      null,
+    );
   });
 
   it("execs a command and streams stdout to completion", async () => {
-    const sandbox = getProjectSandbox(env, id);
+    const sandbox = getUserSandbox(env, id);
     const stream = await sandbox.execStream("echo hi", { cwd: "/workspace" });
     let stdout = "";
     let exitCode: number | null = null;
@@ -55,7 +54,7 @@ describe.skipIf(!enabled)("sandbox container integration", () => {
   });
 
   it("shares uploads and generated files with container commands", async () => {
-    const sandbox = getProjectSandbox(env, id);
+    const sandbox = getUserSandbox(env, id);
     const workspace = await getAgentByName(env.UserWorkspace, userId);
     await workspace.writeFile(`${projectDir}/input.txt`, "shared input");
     const stream = await sandbox.execStream("cat input.txt > output.txt");
@@ -72,7 +71,7 @@ describe.skipIf(!enabled)("sandbox container integration", () => {
   });
 
   it("destroys cleanly", async () => {
-    const sandbox = getProjectSandbox(env, id);
+    const sandbox = getUserSandbox(env, id);
     await expect(sandbox.destroy()).resolves.not.toThrow();
   });
 });

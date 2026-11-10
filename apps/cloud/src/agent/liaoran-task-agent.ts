@@ -72,7 +72,7 @@ import {
   PLAN_GATED_TOOLS,
   planGateUserQuestion,
 } from "./plan-gated-tools";
-import { sandboxKeyForProject } from "./sandbox/provision";
+import { sandboxKeyForUser } from "./sandbox/provision";
 import { snapshotSandbox } from "./sandbox/snapshot";
 import {
   agentSandboxEnabled,
@@ -720,12 +720,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const sandboxAllowed =
       Boolean(this.env.Sandbox) && agentSandboxEnabled(configuredTools);
-    const sandboxProject =
-      sandboxAllowed && task?.projectId ? task.projectId : null;
-
-    const sandboxKey = sandboxProject
-      ? await sandboxKeyForProject(meta.userId, sandboxProject)
-      : null;
+    const sandboxDir = sandboxAllowed ? projectDir : null;
 
     this.turnPlanFeatures = planFeatures;
     this.turnMeta = meta;
@@ -739,7 +734,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const workspacePrimer = buildWorkspacePrimer({
       projectDir,
       codeExecutionAllowed,
-      sandbox: sandboxKey ? "available" : sandboxAllowed ? "blocked" : "none",
+      sandbox: sandboxDir ? "available" : sandboxAllowed ? "blocked" : "none",
     });
 
     const hasMemory = Boolean(
@@ -843,14 +838,13 @@ export class LiaoranTaskAgent extends Think<Env> {
             }
           : {}),
 
-        ...(sandboxKey && sandboxProject
+        ...(sandboxDir
           ? {
               sandbox: createSandboxToolDeps({
                 env: this.env,
                 db,
                 userId: meta.userId,
-                sandboxKey,
-                projectId: sandboxProject,
+                projectDir: sandboxDir,
               }),
             }
           : sandboxAllowed
@@ -1339,11 +1333,7 @@ export class LiaoranTaskAgent extends Think<Env> {
             ?.projectId ?? null)
         : null;
       if (!projectId) return;
-      await snapshotSandbox(
-        this.env,
-        db,
-        await sandboxKeyForProject(meta.userId, projectId),
-      );
+      await snapshotSandbox(this.env, db, await sandboxKeyForUser(meta.userId));
     } catch {}
   }
 

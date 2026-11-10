@@ -89,7 +89,5 @@ export type WsServerMessage =
   | { type: "sandbox.exec.done"; agentTaskId: string; exitCode: number | null }
   | {
       type: "sandbox.status-changed";
-      sandboxKey: string;
-      projectId: string;
       status: "running" | "stopped";
     };

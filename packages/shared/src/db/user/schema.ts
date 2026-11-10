@@ -212,15 +212,6 @@ export const usagePeriods = sqliteTable(
   ],
 );
 
-export const sandboxes = sqliteTable("sandboxes", {
-  sandboxKey: text("sandbox_key").primaryKey(),
-  projectId: text("project_id").notNull(),
-
-  backupJson: text("backup_json"),
-  createdAt: timestamp("created_at").notNull(),
-  lastUsedAt: timestamp("last_used_at").notNull(),
-});
-
 export const agentTasks = sqliteTable("agent_tasks", {
   id: uuid("id").primaryKey(),
   agentId: text("agent_id").notNull(),

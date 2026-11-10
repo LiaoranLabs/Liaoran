@@ -22,10 +22,10 @@ beforeEach(async () => {
 
 describe("sandbox registry (user-DB table)", () => {
   it("touch upserts and refreshes lastUsedAt", async () => {
-    await touchSandbox(db, { sandboxKey: key("p1"), projectId: "p1" });
+    await touchSandbox(db, key("p1"));
     const first = await getSandboxRow(db, key("p1"));
-    expect(first?.projectId).toBe("p1");
-    await touchSandbox(db, { sandboxKey: key("p1"), projectId: "p1" });
+    expect(first?.sandboxKey).toBe(key("p1"));
+    await touchSandbox(db, key("p1"));
     const second = await getSandboxRow(db, key("p1"));
     expect(Date.parse(second!.lastUsedAt)).toBeGreaterThanOrEqual(
       Date.parse(first!.lastUsedAt),
@@ -33,19 +33,16 @@ describe("sandbox registry (user-DB table)", () => {
   });
 
   it("touch preserves an existing backup handle", async () => {
-    await touchSandbox(db, { sandboxKey: key("keep"), projectId: "keep" });
+    await touchSandbox(db, key("keep"));
     await setSandboxBackup(db, key("keep"), JSON.stringify({ id: "b0" }));
-    await touchSandbox(db, { sandboxKey: key("keep"), projectId: "keep" });
+    await touchSandbox(db, key("keep"));
     const row = await getSandboxRow(db, key("keep"));
     expect(row?.backupJson).toBe(JSON.stringify({ id: "b0" }));
   });
 
   it("lists idle rows as expired — unless they hold a snapshot", async () => {
-    await touchSandbox(db, { sandboxKey: key("idle"), projectId: "idle" });
-    await touchSandbox(db, {
-      sandboxKey: key("snapped"),
-      projectId: "snapped",
-    });
+    await touchSandbox(db, key("idle"));
+    await touchSandbox(db, key("snapped"));
     await setSandboxBackup(db, key("snapped"), JSON.stringify({ id: "b1" }));
     const future = new Date(Date.now() + SANDBOX_IDLE_TTL_MS + 1000);
     const keys = (await listExpiredSandboxes(db, future)).map(
@@ -64,7 +61,7 @@ describe("sandbox registry (user-DB table)", () => {
   });
 
   it("delete removes the row", async () => {
-    await touchSandbox(db, { sandboxKey: key("del"), projectId: "del" });
+    await touchSandbox(db, key("del"));
     await deleteSandboxRow(db, key("del"));
     expect(await getSandboxRow(db, key("del"))).toBeNull();
   });
@@ -75,20 +72,24 @@ describe("sandbox registry tenant-scoped upserts", () => {
     const first = await provisionTestUser("First sandbox owner");
     const second = await provisionTestUser("Second sandbox owner");
     const sandboxKey = "shared-sandbox-key";
-    await touchSandbox(first.db, { sandboxKey, projectId: "project-one" });
+    await touchSandbox(first.db, sandboxKey);
     const original = await getSandboxRow(first.db, sandboxKey);
-    expect(original).toMatchObject({ sandboxKey, projectId: "project-one" });
+    expect(original).toMatchObject({ sandboxKey, backupJson: null });
 
-    await touchSandbox(second.db, { sandboxKey, projectId: "project-two" });
-    await touchSandbox(first.db, { sandboxKey, projectId: "project-one" });
+    await touchSandbox(second.db, sandboxKey);
+    await setSandboxBackup(second.db, sandboxKey, "second");
+    await touchSandbox(first.db, sandboxKey);
 
     const updated = await getSandboxRow(first.db, sandboxKey);
     expect(updated?.createdAt).toBe(original?.createdAt);
     expect(updated!.lastUsedAt >= original!.lastUsedAt).toBe(true);
     expect(await listSandboxes(first.db)).toHaveLength(1);
     expect(await listSandboxes(second.db)).toHaveLength(1);
+    expect(await getSandboxRow(first.db, sandboxKey)).toMatchObject({
+      backupJson: null,
+    });
     expect(await getSandboxRow(second.db, sandboxKey)).toMatchObject({
-      projectId: "project-two",
+      backupJson: "second",
     });
   });
 });

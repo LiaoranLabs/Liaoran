@@ -133,13 +133,6 @@ export const en: TranslationDictionary = {
   "projectSettings.description": "Description",
   "projectSettings.descriptionPlaceholder": "What this project is about",
   "projectSettings.saveChanges": "Save changes",
-  "projectSettings.sandbox": "Sandbox",
-  "projectSettings.sandboxDescription":
-    "A usage-billed container for this project. Creating it unlocks the agent's exec tool and the sandbox page; it sleeps after 10 idle minutes and is reclaimed after long inactivity (create again to reuse).",
-  "projectSettings.sandboxCreate": "Create sandbox",
-  "projectSettings.sandboxCreateConfirm": "Create a sandbox for this project?",
-  "projectSettings.sandboxCreateFailed": "Couldn't create the sandbox: {error}",
-  "projectSettings.sandboxOpen": "Open sandbox",
   "projectSettings.dangerZone": "Danger zone",
   "projectSettings.deleteProject": "Delete project",
   "projectSettings.deleteDescription":
@@ -413,15 +406,13 @@ export const en: TranslationDictionary = {
   "sandbox.panel.statusStopped": "Not running",
   "sandbox.panel.stop": "Stop",
   "sandbox.panel.restart": "Restart",
-  "sandbox.project.open": "Sandbox",
-  "sandbox.project.notCreatedTitle": "No sandbox yet",
-  "sandbox.project.notCreatedHint":
-    "Create it in project settings to use the terminal here. Shared files are available in Files.",
-  "settings.sandboxes": "Sandboxes",
-  "sandbox.settings.title": "Sandboxes",
+  "settings.sandboxes": "Sandbox",
+  "sandbox.settings.title": "Sandbox",
   "sandbox.settings.description":
-    "Project containers used by your agents. Idle containers stop automatically. Deleting a container removes its local files and dependency backup; shared workspace files are kept.",
-  "sandbox.settings.empty": "No sandboxes yet",
+    "Your personal container, shared by your agents across all projects. It starts on demand and stops after 10 idle minutes. Deleting it removes its local files and dependency backup; shared workspace files are kept.",
+  "sandbox.settings.empty":
+    "Not started yet. It starts when an agent or the terminal needs it.",
+  "sandbox.settings.open": "Open terminal",
   "sandbox.settings.lastUsed": "Last used",
   "sandbox.settings.snapshotSaved": "Snapshot saved",
   "sandbox.settings.snapshotHint":
