@@ -211,7 +211,7 @@ function ParsedChip({
           : `${d.bgClassName} border-transparent`,
       )}
     >
-      <UiIcon as={d.icon} className={textClassName} size={14} />
+      <UiIcon as={d.icon} className={textClassName} size={18} />
       <Text className={cn("text-sm", textClassName)}>{d.label}</Text>
     </View>
   );

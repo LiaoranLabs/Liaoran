@@ -17,6 +17,7 @@ import { useCallback, useState, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator,
   Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -61,6 +62,8 @@ import { ThemeConsumer } from "../styles/themes/theme-provider";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
+const TaskDetailSafeAreaProvider =
+  Platform.OS === "web" ? View : SafeAreaProvider;
 
 const taskDetailStyles = StyleSheet.create({
   fill: {
@@ -347,7 +350,7 @@ function TaskDetailContent({
           <UiIcon
             as={VariantIcon}
             className={variantDisplay.textClassName}
-            size={20}
+            size={22}
           />
           <View className="ml-2 min-w-0 flex-1 flex-row items-center">
             <Text
@@ -650,11 +653,11 @@ function TaskDetailFrame({
       maxHeightRatio={1}
       onClose={onClose}
     >
-      <SafeAreaProvider style={taskDetailStyles.fill}>
+      <TaskDetailSafeAreaProvider style={taskDetailStyles.fill}>
         <SafeAreaView style={taskDetailStyles.fill} edges={["left", "right"]}>
           {children}
         </SafeAreaView>
-      </SafeAreaProvider>
+      </TaskDetailSafeAreaProvider>
     </BottomSheet>
   );
 }

@@ -187,7 +187,7 @@ export function MetaToolbarButton({
       accessibilityLabel={label}
       className="size-9 items-center justify-center rounded-md active:opacity-70"
     >
-      <UiIcon as={icon} className="text-muted-foreground" size={18} />
+      <UiIcon as={icon} className="text-muted-foreground" size={22} />
     </Pressable>
   );
 }
@@ -222,7 +222,7 @@ function MetaChip({
         placeholder ? "bg-transparent" : "bg-card",
       )}
     >
-      <UiIcon as={icon} className={textClass} color={iconColor} size={15} />
+      <UiIcon as={icon} className={textClass} color={iconColor} size={18} />
       <Text
         className={cn("shrink text-sm", textClass)}
         numberOfLines={1}
@@ -452,7 +452,7 @@ export function TaskMetaRows({
             <UiIcon
               as={RotateCw}
               className="text-recurrence-foreground"
-              size={13}
+              size={18}
             />
             <Text className="text-recurrence-foreground text-sm">
               {recurrenceLabel}

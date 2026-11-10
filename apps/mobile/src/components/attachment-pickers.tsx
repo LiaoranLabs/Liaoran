@@ -153,7 +153,7 @@ export function AttachmentPickerButton({
           <UiIcon
             as={Paperclip}
             className="text-muted-foreground"
-            size={inlineLabel ? 14 : iconOnly ? 18 : 15}
+            size={inlineLabel ? 16 : iconOnly ? 22 : 18}
           />
         )}
         {inlineLabel ? (

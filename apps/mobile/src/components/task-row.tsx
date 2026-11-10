@@ -345,7 +345,7 @@ function TaskProjectScopeChip({
       className="max-w-[220px] shrink-0 flex-row items-center overflow-hidden"
       testID="task-row-project-scope-chip"
     >
-      <UiIcon as={Folder} className="mr-1 text-muted-foreground/70" size={13} />
+      <UiIcon as={Folder} className="mr-1 text-muted-foreground/70" size={16} />
       <Text
         className="min-w-0 shrink text-sm text-muted-foreground"
         numberOfLines={1}
@@ -1002,7 +1002,7 @@ const TaskRowContent = memo(function TaskRowContent({
                 <UiIcon
                   as={Hourglass}
                   className="text-due-overdue-foreground"
-                  size={12}
+                  size={16}
                 />
                 <Text className="text-due-overdue-foreground text-xs font-medium">
                   {t("task.list.overdue")}
@@ -1011,7 +1011,7 @@ const TaskRowContent = memo(function TaskRowContent({
             )}
             {rowDate && (
               <View className="flex-row items-center gap-1">
-                <UiIcon as={Calendar} className={rowDateClassName} size={14} />
+                <UiIcon as={Calendar} className={rowDateClassName} size={16} />
                 <Text className={cn("text-sm", rowDateClassName)}>
                   {formatDueDate(rowDate, { locale, schedule: task })}
                 </Text>
@@ -1019,7 +1019,7 @@ const TaskRowContent = memo(function TaskRowContent({
                   <UiIcon
                     as={BellRing}
                     className={rowDateClassName}
-                    size={13}
+                    size={16}
                     accessibilityLabel={t("task.list.alarm")}
                   />
                 )}
@@ -1030,7 +1030,7 @@ const TaskRowContent = memo(function TaskRowContent({
                 <UiIcon
                   as={RotateCw}
                   className="text-recurrence-foreground"
-                  size={13}
+                  size={16}
                 />
                 <Text className="text-recurrence-foreground text-sm">
                   {recurrenceLabel}
@@ -1048,7 +1048,7 @@ const TaskRowContent = memo(function TaskRowContent({
                 <UiIcon
                   as={AtSign}
                   className="text-info-foreground opacity-70"
-                  size={13}
+                  size={16}
                 />
                 <Text className="text-info-foreground text-sm">
                   {c.replace(/^@/, "")}
@@ -1066,7 +1066,7 @@ const TaskRowContent = memo(function TaskRowContent({
                       !hex && "text-muted-foreground",
                     )}
                     color={hex}
-                    size={13}
+                    size={16}
                   />
                   <Text
                     className={cn("text-sm", !hex && "text-muted-foreground")}
@@ -1082,7 +1082,7 @@ const TaskRowContent = memo(function TaskRowContent({
                 <UiIcon
                   as={PRIORITY_DISPLAY[priority].Icon}
                   className={PRIORITY_CLASSES[priority].text}
-                  size={14}
+                  size={16}
                 />
                 <Text
                   className={cn("text-sm", PRIORITY_CLASSES[priority].text)}
@@ -1096,7 +1096,7 @@ const TaskRowContent = memo(function TaskRowContent({
                 <UiIcon
                   as={ENERGY_DISPLAY[energy].Icon}
                   className={ENERGY_CLASSES[energy].text}
-                  size={14}
+                  size={16}
                 />
                 <Text className={cn("text-sm", ENERGY_CLASSES[energy].text)}>
                   {t(ENERGY_DISPLAY[energy].labelKey)}
@@ -1105,7 +1105,7 @@ const TaskRowContent = memo(function TaskRowContent({
             )}
             {assignee && (
               <View className="flex-row items-center gap-1">
-                <UiIcon as={Bot} className="text-muted-foreground" size={13} />
+                <UiIcon as={Bot} className="text-muted-foreground" size={16} />
                 <Text className="text-sm text-muted-foreground">
                   {assignee.name}
                 </Text>
@@ -1121,7 +1121,7 @@ const TaskRowContent = memo(function TaskRowContent({
                 <UiIcon
                   as={RUN_INDICATOR_ICONS[agentPill.icon]}
                   className={TONE_CLASSES[agentPill.tone].text}
-                  size={13}
+                  size={16}
                 />
                 <Text
                   className={cn("text-sm", TONE_CLASSES[agentPill.tone].text)}
