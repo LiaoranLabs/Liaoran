@@ -13,10 +13,10 @@ export async function openTerminal(
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(session))
     return new Response("Invalid session", { status: 400 });
   const process = await container.exec(
-    ["tmux", "new-session", "-A", "-s", session],
+    ["tmux", "-u", "new-session", "-A", "-s", session],
     {
       cwd: options.cwd,
-      env: { TERM: "xterm-256color" },
+      env: { TERM: "xterm-256color", LANG: "C.UTF-8", LC_ALL: "C.UTF-8" },
       pty: {
         cols: Number(url.searchParams.get("cols")) || 80,
         rows: Number(url.searchParams.get("rows")) || 24,
