@@ -1,3 +1,5 @@
+import { killWhileRunning } from "./processes.ts";
+
 export async function openTerminal(
   container: Container,
   request: Request,
@@ -10,7 +12,6 @@ export async function openTerminal(
   const session = url.searchParams.get("session") ?? "user";
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(session))
     return new Response("Invalid session", { status: 400 });
-  const abort = new AbortController();
   const process = await container.exec(
     ["tmux", "new-session", "-A", "-s", session],
     {
@@ -20,7 +21,6 @@ export async function openTerminal(
         cols: Number(url.searchParams.get("cols")) || 80,
         rows: Number(url.searchParams.get("rows")) || 24,
       },
-      signal: abort.signal,
     },
   );
   const [client, server] = Object.values(new WebSocketPair());
@@ -60,14 +60,7 @@ export async function openTerminal(
       input.write(new Uint8Array(event.data)).catch(() => {});
     }
   });
-  let exited = false;
-  const markExited = () => {
-    exited = true;
-  };
-  process.exitCode.then(markExited, markExited);
-  const disconnect = () => {
-    if (!exited) abort.abort();
-  };
+  const disconnect = killWhileRunning(process);
   server.addEventListener("close", disconnect);
   server.addEventListener("error", disconnect);
   const forward = async () => {

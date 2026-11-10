@@ -107,28 +107,31 @@ test("native command streaming preserves split Unicode, stderr, and exit status"
   assert.deepEqual(events.at(-1), { type: "complete", exitCode: 7 });
 });
 
-test("cancelling a quiet command stream aborts its native process", async () => {
-  let signal;
+test("cancelling a quiet command stream kills its native process", async () => {
+  let killed = false;
   const container = {
     async exec(_argv, options) {
-      signal = options.signal;
+      assert.equal(options.signal, undefined);
       let close;
+      let exit;
       const stdout = new ReadableStream({
         start(controller) {
           close = () => controller.close();
         },
       });
-      const exitCode = new Promise((resolve) =>
-        signal.addEventListener(
-          "abort",
-          () => {
-            close();
-            resolve(143);
-          },
-          { once: true },
-        ),
-      );
-      return { stdout, stderr: null, exitCode };
+      const exitCode = new Promise((resolve) => {
+        exit = resolve;
+      });
+      return {
+        stdout,
+        stderr: null,
+        exitCode,
+        kill() {
+          killed = true;
+          close();
+          exit(143);
+        },
+      };
     },
   };
   const stream = await execStream(container, "sleep 300", {
@@ -136,5 +139,5 @@ test("cancelling a quiet command stream aborts its native process", async () => 
   });
   await stream.cancel();
   await Promise.resolve();
-  assert.equal(signal.aborted, true);
+  assert.equal(killed, true);
 });

@@ -1,3 +1,5 @@
+import { killWhileRunning } from "./processes.ts";
+
 export type SandboxExecEvent =
   | { type: "stdout" | "stderr"; data: string }
   | { type: "complete"; exitCode: number }
@@ -9,7 +11,6 @@ export async function execStream(
   options: { cwd: string; timeout?: number },
   synchronize?: () => Promise<void>,
 ) {
-  const abort = new AbortController();
   const timeout = Math.max(1, Math.min(options.timeout ?? 300_000, 600_000));
   const process = await container.exec(
     [
@@ -21,12 +22,10 @@ export async function execStream(
       "-lc",
       command,
     ],
-    {
-      cwd: options.cwd,
-      signal: abort.signal,
-    },
+    { cwd: options.cwd },
   );
-  const timer = setTimeout(() => abort.abort(), timeout + 10_000);
+  const kill = killWhileRunning(process);
+  const timer = setTimeout(kill, timeout + 10_000);
   const encoder = new TextEncoder();
   const events = new TransformStream<Uint8Array, Uint8Array>();
   const writer = events.writable.getWriter();
@@ -40,7 +39,7 @@ export async function execStream(
     for await (const data of stream.pipeThrough(new TextDecoderStream()))
       await send({ type, data });
   };
-  void writer.closed.catch(() => abort.abort());
+  void writer.closed.catch(kill);
   void Promise.all([
     forward(process.stdout, "stdout"),
     forward(process.stderr, "stderr"),
@@ -52,7 +51,7 @@ export async function execStream(
       await writer.close();
     })
     .catch(async (error) => {
-      abort.abort();
+      kill();
       await process.exitCode.catch(() => {});
       await synchronize?.().catch(() => {});
       try {

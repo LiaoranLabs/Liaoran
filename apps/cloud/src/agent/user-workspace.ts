@@ -10,8 +10,10 @@ import {
   type WorkspaceChangeEvent,
 } from "./workspace-files";
 import type { WorkspaceByteRange } from "../lib/workspace-file-stream";
-import { WorkerShellBackend } from "@cloudflare/computer/backends/worker-shell";
-import { ProjectContainerBackend } from "./sandbox/backend";
+import {
+  ProjectContainerBackend,
+  signalFreeContainer,
+} from "./sandbox/backend";
 import type { Workspace } from "@cloudflare/computer";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { UserComputer } from "./user-computer";
@@ -142,7 +144,7 @@ export class UserWorkspace extends Agent<Env> {
         id: key,
         name: "sandbox",
         instance: "basic",
-        container: () => getUserSandbox(this.env, key),
+        container: () => signalFreeContainer(getUserSandbox(this.env, key)),
         workspace: {
           binding: "UserWorkspace",
           id: this.ctx.id.toString(),
@@ -240,30 +242,7 @@ export class UserWorkspace extends Agent<Env> {
         {
           storage: this.workspaceStorage,
           output: { dir: `${WORKSPACE_ROOT}/.computer/output` },
-          backends: [
-            new WorkerShellBackend({
-              id: "shell",
-              loader: {
-                get: (name, getCode) => {
-                  const worker = this.env.LOADER.get(name, async () => ({
-                    ...(await getCode()),
-                    globalOutbound: null,
-                  }));
-                  return {
-                    getEntrypoint: (entrypoint): unknown =>
-                      worker.getEntrypoint(entrypoint),
-                  };
-                },
-              },
-              workspace: {
-                binding: "UserWorkspace",
-                id: this.ctx.id.toString(),
-                name: this.name,
-              },
-              ctx: this.ctx,
-            }),
-            ...this.sandboxBackends.values(),
-          ],
+          backends: [...this.sandboxBackends.values()],
         },
         {
           writeFile: (path, content, options) =>

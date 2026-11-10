@@ -3,7 +3,7 @@
   "name": "liaoran",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-04",
-  "compatibility_flags": ["nodejs_compat", "experimental", "enable_abortsignal_rpc"],
+  "compatibility_flags": ["nodejs_compat"],
 
   "keep_vars": true,
   "vars": {

@@ -1,12 +1,7 @@
 import type { Tool } from "ai";
 import { toolErr, toolOk } from "@liaoran/shared/agent/tool-results";
 
-export function wrapToolEnvelope(
-  name: string,
-  base: Tool,
-
-  transform?: (out: unknown) => unknown,
-): Tool {
+export function wrapToolEnvelope(name: string, base: Tool): Tool {
   const baseExecute = base.execute;
   if (!baseExecute) return base;
   return {
@@ -28,7 +23,7 @@ export function wrapToolEnvelope(
         ) {
           return toolErr(`${name}_failed`, out.error);
         }
-        return toolOk(transform ? transform(out) : out);
+        return toolOk(out);
       } catch (e) {
         return toolErr(
           `${name}_failed`,

@@ -119,13 +119,7 @@ test("two native workspace RPC clients share persisted files and SDK file tools"
     await second.fs.readFile("/workspace/projects/report.md", "utf8"),
     "shared 用户",
   );
-  const tools = createEnvelopedWorkspaceTools({
-    ...second,
-    runtime: {
-      ...second.runtime,
-      backends: () => [{ id: "shell", type: "worker-shell" }],
-    },
-  });
+  const tools = createEnvelopedWorkspaceTools(second);
   assert.equal(tools.ls, undefined);
   const listing = await tools.list.execute(
     { path: "/workspace/projects" },
@@ -254,34 +248,6 @@ test("JavaScript filesystem access reaches shared files and enforces each run's 
     () => fs.readFile("/workspace/shared.md", "utf8"),
     /not allowed/,
   );
-});
-
-test("native shell results retain the existing bash name, root directory, and error envelope", async () => {
-  const workspace = {
-    fs: {},
-    runtime: {
-      backends: () => [{ id: "shell", type: "worker-shell" }],
-      async exec(command, config) {
-        assert.equal(command, "pwd");
-        assert.equal(config.cwd, "/workspace");
-        return {
-          result: async () => ({ exitCode: 0, stdout: "/", stderr: "" }),
-        };
-      },
-    },
-  };
-  const tools = createEnvelopedWorkspaceTools(workspace);
-  assert.equal(tools.exec, undefined);
-  assert.equal(
-    (await tools.bash.execute({ command: "pwd" }, options)).data.stdout,
-    "/",
-  );
-  workspace.runtime.exec = async () => {
-    throw new Error("shell unavailable");
-  };
-  const result = await tools.bash.execute({ command: "pwd" }, options);
-  assert.equal(result.ok, false);
-  assert.match(result.error.message, /shell unavailable/);
 });
 
 function ownerFixture(t) {

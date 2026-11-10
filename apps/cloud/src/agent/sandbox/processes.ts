@@ -26,6 +26,17 @@ export async function capture(
   return stdout.trim();
 }
 
+export function killWhileRunning(process: ExecProcess) {
+  let exited = false;
+  const markExited = () => {
+    exited = true;
+  };
+  process.exitCode.then(markExited, markExited);
+  return () => {
+    if (!exited) process.kill();
+  };
+}
+
 export async function startProcess(
   container: Container,
   dir: string,

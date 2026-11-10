@@ -206,13 +206,6 @@ const WORKSPACE_TOOLS: CloudToolInfo[] = [
     isReadOnly: true,
     category: "files",
   },
-  {
-    name: "bash",
-    description:
-      "Run a sandboxed Bash script against WORKSPACE files (no network; changes write back to the workspace). For shell-style workflows over workspace files — use `sandbox` (the container) for installs, builds, and anything needing network.",
-    isReadOnly: false,
-    category: "files",
-  },
 ];
 
 const TOOLS: CloudToolInfo[] = [
