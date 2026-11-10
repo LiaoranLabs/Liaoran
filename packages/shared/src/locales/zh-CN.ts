@@ -392,12 +392,15 @@ export const zhCN: TranslationDictionary = {
   "agent.planGate.question":
     "这一步需要「{label}」能力，当前套餐未包含（升级后可用）。你想让我：(a) 改用其他方案继续 —— 直接回复告诉我你的偏好；还是 (b) 升级套餐后回复「继续」，我会从这里接着做？",
   "sandbox.panel.statusNone": "未启动",
+  "sandbox.panel.statusStarting": "正在启动…",
   "sandbox.panel.statusRunning": "运行中",
   "sandbox.panel.statusStopping": "正在停止…",
   "sandbox.panel.statusStopped": "未运行",
   "sandbox.panel.stop": "停止",
   "sandbox.panel.restart": "重启",
   "settings.sandboxes": "沙箱",
+  "sandbox.terminal.disconnected": "终端已断开",
+  "sandbox.terminal.reconnect": "重新连接",
   "sandbox.settings.title": "沙箱",
   "sandbox.settings.description":
     "你的个人容器，所有项目的智能体共用。按需启动，闲置 10 分钟自动停止。删除会移除本地文件和依赖备份，工作区文件会保留。",

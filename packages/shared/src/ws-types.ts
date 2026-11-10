@@ -1,3 +1,4 @@
+import type { SandboxRunState } from "./agent/sandbox-tools";
 import type {
   Comment,
   CommentWithAuthor,
@@ -89,5 +90,5 @@ export type WsServerMessage =
   | { type: "sandbox.exec.done"; agentTaskId: string; exitCode: number | null }
   | {
       type: "sandbox.status-changed";
-      status: "running" | "stopped";
+      status: SandboxRunState;
     };

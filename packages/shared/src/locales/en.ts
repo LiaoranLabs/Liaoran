@@ -402,12 +402,15 @@ export const en: TranslationDictionary = {
   "agent.planGate.question":
     "This step needs {label}, which isn't included in the current plan (upgrading unlocks it). Would you like me to (a) continue with an alternative approach — just reply with your preference — or (b) upgrade and reply \"continue\", and I'll pick up right here?",
   "sandbox.panel.statusNone": "Not started",
+  "sandbox.panel.statusStarting": "Starting…",
   "sandbox.panel.statusRunning": "Running",
   "sandbox.panel.statusStopping": "Stopping…",
   "sandbox.panel.statusStopped": "Not running",
   "sandbox.panel.stop": "Stop",
   "sandbox.panel.restart": "Restart",
   "settings.sandboxes": "Sandbox",
+  "sandbox.terminal.disconnected": "Terminal disconnected",
+  "sandbox.terminal.reconnect": "Reconnect",
   "sandbox.settings.title": "Sandbox",
   "sandbox.settings.description":
     "Your personal container, shared by your agents across all projects. It starts on demand and stops after 10 idle minutes. Deleting it removes its local files and dependency backup; shared workspace files are kept.",

@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
-const destroyCalls: string[] = [];
-let destroyImpl: () => Promise<void> = async () => {};
+const purgeCalls: string[] = [];
+let purgeImpl: () => Promise<void> = async () => {};
 
 import { sweepUserSandboxes } from "../src/agent/sandbox/gc";
 import {
@@ -33,33 +33,34 @@ const gcEnv = () =>
   ({
     Sandbox: {
       getByName: (sandboxKey: string) => ({
-        destroy: async () => {
-          destroyCalls.push(sandboxKey);
-          await destroyImpl();
+        purge: async () => {
+          purgeCalls.push(sandboxKey);
+          await purgeImpl();
         },
       }),
     },
-  }) as unknown as Pick<Env, "Sandbox">;
+    BACKUP_BUCKET: { delete: async () => {} },
+  }) as unknown as Pick<Env, "Sandbox" | "BACKUP_BUCKET">;
 
 describe("sweepUserSandboxes (lazy GC)", () => {
-  it("destroys idle snapshotless rows, keeps fresh ones", async () => {
-    destroyCalls.length = 0;
-    destroyImpl = async () => {};
+  it("purges idle snapshotless rows, keeps fresh ones", async () => {
+    purgeCalls.length = 0;
+    purgeImpl = async () => {};
 
     await touchSandbox(db, key("idle"));
     await touchSandbox(db, key("fresh"));
     await backdate(key("idle"), SANDBOX_IDLE_TTL_MS + 60_000);
 
     await sweepUserSandboxes(gcEnv(), db, userId);
-    expect(destroyCalls).toContain(key("idle"));
-    expect(destroyCalls).not.toContain(key("fresh"));
+    expect(purgeCalls).toContain(key("idle"));
+    expect(purgeCalls).not.toContain(key("fresh"));
     expect(await getSandboxRow(db, key("idle"))).toBeNull();
     expect(await getSandboxRow(db, key("fresh"))).not.toBeNull();
   });
 
-  it("deletes the registry row even when container destroy throws", async () => {
-    destroyCalls.length = 0;
-    destroyImpl = async () => {
+  it("deletes the registry row even when the sandbox purge throws", async () => {
+    purgeCalls.length = 0;
+    purgeImpl = async () => {
       throw new Error("container gone");
     };
 
@@ -76,8 +77,6 @@ describe("sweepUserSandboxes (lazy GC)", () => {
       })
       .where(eq(sandboxes.sandboxKey, key("broken")));
     await sweepUserSandboxes(gcEnv(), other.db, other.userId);
-    // destroySandbox is best-effort by contract — a dead container
-    // must not keep its registry row alive.
     expect(await getSandboxRow(other.db, key("broken"))).toBeNull();
   });
 });

@@ -27,6 +27,10 @@ import {
   findSecretaryAgent,
   getAgentDisplayName,
 } from "@liaoran/shared/agent/display-name";
+import {
+  isSandboxUp,
+  SANDBOX_STATUS_LABEL_KEYS,
+} from "@liaoran/shared/agent/sandbox-tools";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import { TaskCreateDialog } from "@/components/task-create-dialog";
@@ -84,7 +88,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   activeIcon?: React.ComponentType<{ className?: string }>;
-  indicator?: string;
+  indicator?: { label: string; pending: boolean };
 }
 
 type ProjectSectionTask = {
@@ -400,8 +404,7 @@ export function Sidebar() {
 
   const { data: toReviewCount = 0 } = useAgentReviewCount();
   const sandboxEnabled = useBillingUsage().data?.features.sandbox === true;
-  const sandboxRunning =
-    useSandboxStatus(sandboxEnabled).data?.status === "running";
+  const sandboxStatus = useSandboxStatus(sandboxEnabled).data?.status;
 
   const gtdItems: NavItem[] = [
     {
@@ -430,13 +433,16 @@ export function Sidebar() {
       icon: Folder,
       activeIcon: FolderOpen,
     },
-    ...(sandboxRunning
+    ...(isSandboxUp(sandboxStatus)
       ? [
           {
             to: SANDBOX_TERMINAL_PATH,
             label: t("sandbox.settings.title"),
             icon: Box,
-            indicator: t("sandbox.panel.statusRunning"),
+            indicator: {
+              label: t(SANDBOX_STATUS_LABEL_KEYS[sandboxStatus]),
+              pending: sandboxStatus === "starting",
+            },
           },
         ]
       : []),
@@ -537,8 +543,12 @@ export function Sidebar() {
                   <span className="flex-1">{item.label}</span>
                   {item.indicator && (
                     <span
-                      aria-label={item.indicator}
-                      className="size-2 rounded-full bg-success-hover"
+                      aria-label={item.indicator.label}
+                      title={item.indicator.label}
+                      className={cn(
+                        "size-2 rounded-full bg-success-hover",
+                        item.indicator.pending && "animate-pulse",
+                      )}
                     />
                   )}
                   {item.to === "/filters" && toReviewCount > 0 && (

@@ -2,7 +2,6 @@ import type { Sandbox } from "./do";
 import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
 import type { TenantDb } from "../../db";
 import type { SandboxExecDeps } from "../../lib/agent-tools/types";
-import { broadcastToUser } from "../../lib/broadcast";
 import { getUserSandbox, sandboxKeyForUser } from "./provision";
 import {
   getSandboxRow,
@@ -13,7 +12,7 @@ import {
 export { agentSandboxEnabled };
 
 export interface SandboxToolDepsInput {
-  env: Pick<Env, "Sandbox" | "UserData" | "UserWorkspace" | "BACKUP_BUCKET">;
+  env: Pick<Env, "Sandbox" | "UserWorkspace" | "BACKUP_BUCKET">;
 
   db: TenantDb;
   userId: string;
@@ -29,22 +28,12 @@ export async function ensureWorkbenchReady(
     getSandboxRow(input.db, sandboxKey),
     touchSandboxThrottled(input.db, sandboxKey),
   ]);
-  const { cold, staleBackup } = await sandbox.prepareWorkspace(
+  const { staleBackup } = await sandbox.prepareWorkspace(
     { userId: input.userId, sandboxKey },
     row?.backupJson ? JSON.parse(row.backupJson) : null,
   );
-
-  await Promise.all([
-    staleBackup
-      ? setSandboxBackup(input.db, sandboxKey, null).catch(() => {})
-      : null,
-    cold
-      ? broadcastToUser(input.env.UserData, input.userId, {
-          type: "sandbox.status-changed",
-          status: "running",
-        }).catch(() => {})
-      : null,
-  ]);
+  if (staleBackup)
+    await setSandboxBackup(input.db, sandboxKey, null).catch(() => {});
   return sandbox;
 }
 

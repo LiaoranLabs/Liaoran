@@ -46,6 +46,7 @@ export function WorkbenchPage({
   const s = status.data;
   const sandboxStatus = s?.status ?? "none";
   const stopping = sandboxStatus === "stopping" || stop.isPending;
+  const busy = stopping || sandboxStatus === "starting";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -71,7 +72,7 @@ export function WorkbenchPage({
           <Button
             size="sm"
             variant="outline"
-            disabled={sandboxStatus === "none" || stopping}
+            disabled={sandboxStatus === "none" || busy}
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
             }
@@ -85,7 +86,7 @@ export function WorkbenchPage({
           <Button
             size="sm"
             variant="outline"
-            disabled={restart.isPending || stopping}
+            disabled={restart.isPending || busy}
             onClick={() => restart.mutate()}
           >
             {t("sandbox.panel.restart")}

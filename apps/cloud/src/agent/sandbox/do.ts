@@ -47,6 +47,7 @@ export class Sandbox extends withWorkspaceContainer(
   );
   private readonly starting = new Map<string, Promise<unknown>>();
   private stopping: Promise<void> | null = null;
+  private booting = false;
 
   private get container(): Container {
     if (!this.ctx.container)
@@ -104,6 +105,7 @@ export class Sandbox extends withWorkspaceContainer(
 
   runState(): SandboxRunState {
     if (this.stopping) return "stopping";
+    if (this.booting) return "starting";
     return this.container.running ? "running" : "stopped";
   }
 
@@ -135,12 +137,31 @@ export class Sandbox extends withWorkspaceContainer(
 
   prepareWorkspace(config: SandboxConfiguration, backup: Backup | null) {
     return this.shareStart("workspace", async () => {
-      if (await this.configureWorkspace(config))
-        return { cold: false, staleBackup: false };
-      const staleBackup = await this.restore(backup);
-      await this.markWorkspaceReady();
-      return { cold: true, staleBackup };
+      this.booting = !this.container.running;
+      if (this.booting) this.broadcastStatus(config.userId, "starting");
+      try {
+        let staleBackup = false;
+        const ready = await this.configureWorkspace(config);
+        if (!ready) {
+          staleBackup = await this.restore(backup);
+          await this.markWorkspaceReady();
+        }
+        if (this.booting || !ready)
+          this.broadcastStatus(config.userId, "running");
+        return { staleBackup };
+      } finally {
+        this.booting = false;
+      }
     });
+  }
+
+  private broadcastStatus(userId: string, status: SandboxRunState) {
+    this.ctx.waitUntil(
+      broadcastToUser(this.env.UserData, userId, {
+        type: "sandbox.status-changed",
+        status,
+      }).catch(() => {}),
+    );
   }
 
   private async restore(backup: Backup | null) {
@@ -169,17 +190,27 @@ export class Sandbox extends withWorkspaceContainer(
   async destroy() {
     this.starting.clear();
     const config = await this.configuration().catch(() => null);
+    const running = this.container.running;
     try {
-      if (config) await this.syncWorkspace();
+      if (config && running) await this.syncWorkspace();
     } finally {
-      if (config)
-        await (await this.workspaceOwner()).closeSandbox(config.sandboxKey);
-      await this.container.destroy();
-      if (config)
-        await broadcastToUser(this.env.UserData, config.userId, {
-          type: "sandbox.status-changed",
-          status: "stopped",
-        }).catch(() => {});
+      try {
+        if (config)
+          await (await this.workspaceOwner()).closeSandbox(config.sandboxKey);
+      } finally {
+        await this.container.destroy();
+        if (config && running) this.broadcastStatus(config.userId, "stopped");
+      }
+    }
+  }
+
+  async purge() {
+    try {
+      await this.destroy();
+    } finally {
+      this.config = null;
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
     }
   }
 

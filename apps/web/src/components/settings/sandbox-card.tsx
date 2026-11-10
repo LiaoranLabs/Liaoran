@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  isSandboxUp,
   SANDBOX_STATUS_LABEL_KEYS,
   type SandboxStatus,
 } from "@liaoran/shared/agent/sandbox-tools";
@@ -44,15 +45,14 @@ function SandboxActions({
 }) {
   const { t } = useI18n();
   const { stop, purge } = useSandboxActions();
-  const running = sandboxStatus === "running";
   const stopping = sandboxStatus === "stopping" || stop.isPending;
   return (
     <>
-      {(running || stopping) && (
+      {(isSandboxUp(sandboxStatus) || stopping) && (
         <Button
           size="sm"
           variant="ghost"
-          disabled={stopping}
+          disabled={stopping || sandboxStatus === "starting"}
           onClick={() => stop.mutate()}
         >
           {t(
@@ -67,8 +67,12 @@ function SandboxActions({
           size="sm"
           variant="ghost"
           className="text-destructive"
-          disabled={purge.isPending || running || stopping}
-          title={running ? t("sandbox.settings.stopBeforeDelete") : undefined}
+          disabled={purge.isPending || sandboxStatus !== "stopped"}
+          title={
+            sandboxStatus === "stopped"
+              ? undefined
+              : t("sandbox.settings.stopBeforeDelete")
+          }
           onClick={() => {
             if (window.confirm(t("sandbox.settings.purgeConfirm"))) {
               purge.mutate();

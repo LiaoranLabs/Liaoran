@@ -1,7 +1,9 @@
 import { useMutation, useQuery, type QueryClient } from "@tanstack/react-query";
 import {
+  isSandboxUp,
   SANDBOX_API,
   SANDBOX_STATUS_KEY,
+  type SandboxRunState,
   type SandboxStatus,
 } from "../agent/sandbox-tools.ts";
 import type { HttpClient } from "../http/types.ts";
@@ -23,7 +25,7 @@ export function useSandboxStatus({
       queryFn: () => api.get<SandboxStatus>(SANDBOX_API),
       enabled,
       refetchInterval: (query) =>
-        query.state.data?.status === "running" ||
+        isSandboxUp(query.state.data?.status) ||
         query.state.data?.status === "stopping"
           ? ACTIVE_POLL_MS
           : false,
@@ -58,4 +60,14 @@ export function useSandboxActions({
       queryClient,
     ),
   };
+}
+
+export function applySandboxStatusEvent(
+  queryClient: QueryClient,
+  status: SandboxRunState,
+) {
+  const current = queryClient.getQueryData<SandboxStatus>(SANDBOX_STATUS_KEY);
+  if (current && status !== "stopped")
+    queryClient.setQueryData(SANDBOX_STATUS_KEY, { ...current, status });
+  else queryClient.invalidateQueries({ queryKey: SANDBOX_STATUS_KEY });
 }

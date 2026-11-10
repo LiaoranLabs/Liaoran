@@ -1,5 +1,5 @@
 import type { WsServerMessage } from "@liaoran/shared";
-import { SANDBOX_STATUS_KEY } from "@liaoran/shared/agent/sandbox-tools";
+import { applySandboxStatusEvent } from "@liaoran/shared/hooks/use-sandbox";
 import { useEffect } from "react";
 import {
   getApiRequestGateSnapshot,
@@ -38,7 +38,7 @@ function handleMessage(msg: WsServerMessage) {
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   }
   if (msg.type === "sandbox.status-changed") {
-    queryClient.invalidateQueries({ queryKey: SANDBOX_STATUS_KEY });
+    applySandboxStatusEvent(queryClient, msg.status);
   }
   if (msg.type === "workspace.files-changed") {
     queryClient.invalidateQueries({ queryKey: ["workspace-files"] });

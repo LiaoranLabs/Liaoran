@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = {
-  prepared: { cold: true, staleBackup: false },
+  prepared: { staleBackup: false },
   prepareError: null as Error | null,
   backups: [] as unknown[],
   rows: new Map<string, { backupJson: string | null }>(),
@@ -131,7 +131,7 @@ describe("ensureWorkbenchReady restore branches", () => {
     db = {} as TenantDb;
     fake.rows.clear();
     fake.backups = [];
-    fake.prepared = { cold: true, staleBackup: false };
+    fake.prepared = { staleBackup: false };
     fake.prepareError = null;
   });
 
@@ -139,7 +139,6 @@ describe("ensureWorkbenchReady restore branches", () => {
     return {
       env: {
         Sandbox: {} as never,
-        UserData: {} as never,
         UserWorkspace: {} as never,
         BACKUP_BUCKET: {} as never,
       },
@@ -156,7 +155,7 @@ describe("ensureWorkbenchReady restore branches", () => {
   it("passes the stored backup and clears it when the sandbox reports it stale", async () => {
     const key = "wb-ready-dead";
     await seed(key);
-    fake.prepared = { cold: true, staleBackup: true };
+    fake.prepared = { staleBackup: true };
     await ensureWorkbenchReady(input(key));
     expect(fake.backups).toEqual([JSON.parse(backupJson)]);
     expect((await getSandboxRow(db, key))?.backupJson).toBeNull();
@@ -172,10 +171,9 @@ describe("ensureWorkbenchReady restore branches", () => {
     expect((await getSandboxRow(db, key))?.backupJson).toBe(backupJson);
   });
 
-  it("keeps the backup on a warm container", async () => {
-    const key = "wb-ready-warm";
+  it("keeps the backup when the sandbox does not report it stale", async () => {
+    const key = "wb-ready-kept";
     await seed(key);
-    fake.prepared = { cold: false, staleBackup: false };
     await ensureWorkbenchReady(input(key));
     expect((await getSandboxRow(db, key))?.backupJson).toBe(backupJson);
   });

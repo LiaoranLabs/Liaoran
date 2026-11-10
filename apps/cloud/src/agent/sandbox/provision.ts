@@ -1,5 +1,6 @@
 import type { SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
 import type { TenantDb } from "../../db";
+import { log } from "../../lib/log";
 import type { Sandbox as WorkbenchDO } from "./do";
 import {
   deleteBackupObjects,
@@ -30,9 +31,11 @@ export async function destroySandbox(
   db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
-  try {
-    await getUserSandbox(env, sandboxKey).destroy();
-  } catch {}
+  await getUserSandbox(env, sandboxKey)
+    .destroy()
+    .catch((error) =>
+      log.error("sandbox", "destroy failed", error, { sandboxKey }),
+    );
   await deleteSandboxRow(db, sandboxKey).catch(() => {});
 }
 
@@ -53,6 +56,13 @@ export async function purgeSandbox(
   sandboxKey: string,
 ): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);
-  await deleteBackupObjects(env, row?.backupJson ?? null);
-  await destroySandbox(env, db, sandboxKey);
+  await Promise.all([
+    deleteBackupObjects(env, row?.backupJson ?? null),
+    getUserSandbox(env, sandboxKey)
+      .purge()
+      .catch((error) =>
+        log.error("sandbox", "purge failed", error, { sandboxKey }),
+      ),
+  ]);
+  await deleteSandboxRow(db, sandboxKey).catch(() => {});
 }

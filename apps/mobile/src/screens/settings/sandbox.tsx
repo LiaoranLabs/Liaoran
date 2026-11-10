@@ -1,4 +1,7 @@
-import { SANDBOX_STATUS_LABEL_KEYS } from "@liaoran/shared/agent/sandbox-tools";
+import {
+  isSandboxUp,
+  SANDBOX_STATUS_LABEL_KEYS,
+} from "@liaoran/shared/agent/sandbox-tools";
 import { ArrowLeft } from "lucide-react-native";
 import {
   ActivityIndicator,
@@ -58,7 +61,6 @@ export default function SandboxSettingsScreen() {
   const { stop, purge } = useSandboxActions({ api, queryClient });
   const s = status.data;
   const sandboxStatus = s?.status ?? "none";
-  const running = sandboxStatus === "running";
   const stopping = sandboxStatus === "stopping" || stop.isPending;
   const details = s?.lastUsedAt
     ? [
@@ -92,7 +94,9 @@ export default function SandboxSettingsScreen() {
             <View className="flex-row items-center gap-2">
               <View
                 className={`size-2 rounded-full ${
-                  running ? "bg-success" : "bg-muted-foreground"
+                  isSandboxUp(sandboxStatus)
+                    ? "bg-success"
+                    : "bg-muted-foreground"
                 }`}
               />
               <Text className="text-foreground text-base font-medium">
@@ -102,21 +106,21 @@ export default function SandboxSettingsScreen() {
             <Text className="text-muted-foreground text-xs">{details}</Text>
             {sandboxStatus !== "none" && (
               <View className="flex-row gap-2">
-                {(running || stopping) && (
+                {(isSandboxUp(sandboxStatus) || stopping) && (
                   <ActionButton
                     label={t(
                       stopping
                         ? SANDBOX_STATUS_LABEL_KEYS.stopping
                         : "sandbox.panel.stop",
                     )}
-                    disabled={stopping}
+                    disabled={stopping || sandboxStatus === "starting"}
                     onPress={() => stop.mutate()}
                   />
                 )}
                 <ActionButton
                   label={t("sandbox.settings.purge")}
                   destructive
-                  disabled={purge.isPending || running || stopping}
+                  disabled={purge.isPending || sandboxStatus !== "stopped"}
                   onPress={() =>
                     confirmDestructive({
                       title: t("sandbox.settings.purge"),
@@ -129,7 +133,7 @@ export default function SandboxSettingsScreen() {
                 />
               </View>
             )}
-            {running && (
+            {sandboxStatus !== "none" && sandboxStatus !== "stopped" && (
               <Text className="text-muted-foreground text-xs">
                 {t("sandbox.settings.stopBeforeDelete")}
               </Text>
