@@ -24,6 +24,7 @@ export function SandboxCard() {
   const s = status.data;
   const sandboxStatus = s?.status ?? "none";
   const running = sandboxStatus === "running";
+  const stopping = sandboxStatus === "stopping" || stop.isPending;
 
   return (
     <Card>
@@ -69,14 +70,18 @@ export function SandboxCard() {
               </div>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </Link>
-            {running && (
+            {(running || stopping) && (
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={stop.isPending}
+                disabled={stopping}
                 onClick={() => stop.mutate()}
               >
-                {t("sandbox.panel.stop")}
+                {t(
+                  stopping
+                    ? SANDBOX_STATUS_LABEL_KEYS.stopping
+                    : "sandbox.panel.stop",
+                )}
               </Button>
             )}
             {sandboxStatus !== "none" && (
@@ -84,7 +89,7 @@ export function SandboxCard() {
                 size="sm"
                 variant="ghost"
                 className="text-destructive"
-                disabled={purge.isPending || running}
+                disabled={purge.isPending || running || stopping}
                 title={
                   running ? t("sandbox.settings.stopBeforeDelete") : undefined
                 }

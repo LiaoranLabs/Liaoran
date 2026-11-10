@@ -45,6 +45,7 @@ export function WorkbenchPage({
 
   const s = status.data;
   const sandboxStatus = s?.status ?? "none";
+  const stopping = sandboxStatus === "stopping" || stop.isPending;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -70,17 +71,21 @@ export function WorkbenchPage({
           <Button
             size="sm"
             variant="outline"
-            disabled={sandboxStatus === "none" || stop.isPending}
+            disabled={sandboxStatus === "none" || stopping}
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
             }
           >
-            {t("sandbox.panel.stop")}
+            {t(
+              stopping
+                ? SANDBOX_STATUS_LABEL_KEYS.stopping
+                : "sandbox.panel.stop",
+            )}
           </Button>
           <Button
             size="sm"
             variant="outline"
-            disabled={restart.isPending}
+            disabled={restart.isPending || stopping}
             onClick={() => restart.mutate()}
           >
             {t("sandbox.panel.restart")}

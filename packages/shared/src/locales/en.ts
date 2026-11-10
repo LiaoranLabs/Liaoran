@@ -403,6 +403,7 @@ export const en: TranslationDictionary = {
     "This step needs {label}, which isn't included in the current plan (upgrading unlocks it). Would you like me to (a) continue with an alternative approach — just reply with your preference — or (b) upgrade and reply \"continue\", and I'll pick up right here?",
   "sandbox.panel.statusNone": "Not started",
   "sandbox.panel.statusRunning": "Running",
+  "sandbox.panel.statusStopping": "Stopping…",
   "sandbox.panel.statusStopped": "Not running",
   "sandbox.panel.stop": "Stop",
   "sandbox.panel.restart": "Restart",

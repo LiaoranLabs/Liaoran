@@ -1,3 +1,4 @@
+import type { SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
 import type { TenantDb } from "../../db";
 import type { Sandbox as WorkbenchDO } from "./do";
 import {
@@ -28,24 +29,21 @@ export async function destroySandbox(
   env: Pick<Env, "Sandbox">,
   db: TenantDb,
   sandboxKey: string,
-  opts?: { keepRegistryRow?: boolean },
 ): Promise<void> {
   try {
     await getUserSandbox(env, sandboxKey).destroy();
   } catch {}
-  if (!opts?.keepRegistryRow) {
-    await deleteSandboxRow(db, sandboxKey).catch(() => {});
-  }
+  await deleteSandboxRow(db, sandboxKey).catch(() => {});
 }
 
-export async function isSandboxRunning(
+export async function sandboxRunState(
   env: Pick<Env, "Sandbox">,
   sandboxKey: string,
-): Promise<boolean> {
+): Promise<SandboxRunState> {
   try {
-    return await getUserSandbox(env, sandboxKey).isContainerRunning();
+    return await getUserSandbox(env, sandboxKey).runState();
   } catch {
-    return false;
+    return "stopped";
   }
 }
 

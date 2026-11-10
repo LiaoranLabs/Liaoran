@@ -25,7 +25,7 @@ function envWith(
     Sandbox: {
       getByName: () => ({
         createBackup,
-        isContainerRunning: async () => opts.running ?? true,
+        runState: async () => ((opts.running ?? true) ? "running" : "stopped"),
       }),
     } as never,
     BACKUP_BUCKET: {

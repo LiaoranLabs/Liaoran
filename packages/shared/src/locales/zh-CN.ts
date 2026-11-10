@@ -393,6 +393,7 @@ export const zhCN: TranslationDictionary = {
     "这一步需要「{label}」能力，当前套餐未包含（升级后可用）。你想让我：(a) 改用其他方案继续 —— 直接回复告诉我你的偏好；还是 (b) 升级套餐后回复「继续」，我会从这里接着做？",
   "sandbox.panel.statusNone": "未启动",
   "sandbox.panel.statusRunning": "运行中",
+  "sandbox.panel.statusStopping": "正在停止…",
   "sandbox.panel.statusStopped": "未运行",
   "sandbox.panel.stop": "停止",
   "sandbox.panel.restart": "重启",

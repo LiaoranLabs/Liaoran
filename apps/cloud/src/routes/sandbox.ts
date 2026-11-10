@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { sweepUserSandboxes } from "../agent/sandbox/gc";
 import {
   destroySandbox,
-  isSandboxRunning,
+  getUserSandbox,
   purgeSandbox,
   sandboxKeyForUser,
+  sandboxRunState,
 } from "../agent/sandbox/provision";
 import { dropBackup, getSandboxRow } from "../agent/sandbox/registry";
 import { snapshotSandbox } from "../agent/sandbox/snapshot";
@@ -15,7 +16,7 @@ import {
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
-import { broadcastToUser } from "../lib/broadcast";
+import { log } from "../lib/log";
 import {
   type RouteCtx,
   type RouteEnv,
@@ -72,9 +73,8 @@ sandboxRouter.get(
     async (c, user, db, sandboxKey) => {
       c.executionCtx.waitUntil(sweepUserSandboxes(c.env, db, user.id));
       const row = await getSandboxRow(db, sandboxKey);
-      const running = row ? await isSandboxRunning(c.env, sandboxKey) : false;
       return c.json({
-        status: !row ? "none" : running ? "running" : "stopped",
+        status: row ? await sandboxRunState(c.env, sandboxKey) : "none",
         hasSnapshot: !!row?.backupJson,
         lastUsedAt: row?.lastUsedAt ?? null,
       });
@@ -86,14 +86,15 @@ sandboxRouter.get(
 sandboxRouter.post(
   "/stop",
   route(
-    async (c, user, db, sandboxKey) => {
-      await snapshotSandbox(c.env, db, sandboxKey);
-      await destroySandbox(c.env, db, sandboxKey, { keepRegistryRow: true });
-      await broadcastToUser(c.env.UserData, user.id, {
-        type: "sandbox.status-changed",
-        status: "stopped",
-      }).catch(() => {});
-      return c.json({ ok: true });
+    async (c, _user, _db, sandboxKey) => {
+      c.executionCtx.waitUntil(
+        getUserSandbox(c.env, sandboxKey)
+          .stop()
+          .catch((error) =>
+            log.error("sandbox", "stop failed", error, { sandboxKey }),
+          ),
+      );
+      return c.json({ ok: true }, 202);
     },
     { revives: false },
   ),
@@ -103,6 +104,11 @@ sandboxRouter.post(
   "/restart",
   route(
     async (c, user, db, sandboxKey) => {
+      if ((await sandboxRunState(c.env, sandboxKey)) === "stopping")
+        return c.json(
+          { error: "the sandbox is stopping", code: "sandbox_stopping" },
+          409,
+        );
       await dropBackup(c.env, db, sandboxKey);
       await destroySandbox(c.env, db, sandboxKey);
       await ready(c, user, db);

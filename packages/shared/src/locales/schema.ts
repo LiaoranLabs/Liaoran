@@ -385,6 +385,7 @@ export const messageKeys = [
 
   "sandbox.panel.statusNone",
   "sandbox.panel.statusRunning",
+  "sandbox.panel.statusStopping",
   "sandbox.panel.statusStopped",
   "sandbox.panel.stop",
   "sandbox.panel.restart",

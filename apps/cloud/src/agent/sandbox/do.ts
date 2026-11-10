@@ -3,7 +3,11 @@ import { withWorkspaceContainer } from "@cloudflare/computer/backends/container"
 import { getAgentByName } from "agents";
 import { DurableObject } from "cloudflare:workers";
 import type { UserWorkspace } from "../user-workspace";
+import { getTenantDb } from "../../db";
+import { broadcastToUser } from "../../lib/broadcast";
 import { errorMessage } from "../../lib/log";
+import { recordSnapshot } from "./snapshot";
+import type { SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
 import {
   type Backup,
   BackupGoneError,
@@ -42,6 +46,7 @@ export class Sandbox extends withWorkspaceContainer(
     { binding: "BACKUP_BUCKET", prefix: "backups/" },
   );
   private readonly starting = new Map<string, Promise<unknown>>();
+  private stopping: Promise<void> | null = null;
 
   private get container(): Container {
     if (!this.ctx.container)
@@ -97,8 +102,28 @@ export class Sandbox extends withWorkspaceContainer(
     await (await this.workspaceOwner()).syncSandbox(config.sandboxKey);
   }
 
-  isContainerRunning() {
-    return this.container.running;
+  runState(): SandboxRunState {
+    if (this.stopping) return "stopping";
+    return this.container.running ? "running" : "stopped";
+  }
+
+  stop() {
+    this.stopping ??= this.snapshotAndDestroy().finally(() => {
+      this.stopping = null;
+    });
+    return this.stopping;
+  }
+
+  private async snapshotAndDestroy() {
+    const { userId, sandboxKey } = await this.configuration();
+    if (this.container.running)
+      await recordSnapshot(
+        this.env,
+        await getTenantDb(userId, this.env),
+        sandboxKey,
+        (ttl) => this.createBackup({ ttl }),
+      );
+    await this.destroy();
   }
 
   private async isWorkspaceReady() {
@@ -150,6 +175,11 @@ export class Sandbox extends withWorkspaceContainer(
       if (config)
         await (await this.workspaceOwner()).closeSandbox(config.sandboxKey);
       await this.container.destroy();
+      if (config)
+        await broadcastToUser(this.env.UserData, config.userId, {
+          type: "sandbox.status-changed",
+          status: "stopped",
+        }).catch(() => {});
     }
   }
 

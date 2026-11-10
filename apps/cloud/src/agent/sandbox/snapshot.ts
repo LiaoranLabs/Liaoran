@@ -1,6 +1,7 @@
 import type { TenantDb } from "../../db";
 import { log } from "../../lib/log";
-import { getUserSandbox, isSandboxRunning } from "./provision";
+import type { Backup } from "./backups";
+import { getUserSandbox, sandboxRunState } from "./provision";
 import {
   deleteBackupObjects,
   getSandboxRow,
@@ -9,51 +10,28 @@ import {
 
 const SANDBOX_BACKUP_TTL_S = 30 * 24 * 3600;
 
-const inflightSnapshots = new Map<
-  string,
-  { run: Promise<void>; trailing: boolean }
->();
-
-export function snapshotSandboxCoalesced(
-  env: Pick<Env, "Sandbox" | "BACKUP_BUCKET">,
-  db: TenantDb,
-  sandboxKey: string,
-): Promise<void> {
-  const current = inflightSnapshots.get(sandboxKey);
-  if (current) {
-    current.trailing = true;
-    return current.run;
-  }
-  const entry = { trailing: false, run: Promise.resolve() };
-  entry.run = (async () => {
-    try {
-      do {
-        entry.trailing = false;
-        await snapshotSandbox(env, db, sandboxKey);
-      } while (entry.trailing);
-    } finally {
-      inflightSnapshots.delete(sandboxKey);
-    }
-  })();
-  inflightSnapshots.set(sandboxKey, entry);
-  return entry.run;
-}
-
 export async function snapshotSandbox(
   env: Pick<Env, "Sandbox" | "BACKUP_BUCKET">,
   db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
+  if ((await sandboxRunState(env, sandboxKey)) !== "running") return;
+  await recordSnapshot(env, db, sandboxKey, (ttl) =>
+    getUserSandbox(env, sandboxKey).createBackup({ ttl }),
+  );
+}
+
+export async function recordSnapshot(
+  env: Pick<Env, "BACKUP_BUCKET">,
+  db: TenantDb,
+  sandboxKey: string,
+  createBackup: (ttl: number) => Promise<Backup>,
+): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);
   if (!row) return;
-
-  if (!(await isSandboxRunning(env, sandboxKey))) return;
   try {
-    const backup = await getUserSandbox(env, sandboxKey).createBackup({
-      ttl: SANDBOX_BACKUP_TTL_S,
-    });
+    const backup = await createBackup(SANDBOX_BACKUP_TTL_S);
     await setSandboxBackup(db, sandboxKey, JSON.stringify(backup));
-
     await deleteBackupObjects(env, row.backupJson);
   } catch (error) {
     log.error("sandbox", "snapshot failed", error, { sandboxKey });

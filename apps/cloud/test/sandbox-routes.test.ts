@@ -80,6 +80,14 @@ describe("sandbox routes", () => {
     );
   });
 
+  it("accepts a stop without waiting for the snapshot", async () => {
+    const { token, db, sandboxKey } = await fixture("max");
+    await touchSandbox(db, sandboxKey);
+    const res = await request("/api/sandbox/stop", token, "POST");
+    expect(res.status).toBe(202);
+    expect(await getSandboxRow(db, sandboxKey)).not.toBeNull();
+  });
+
   it("purges only the caller's sandbox", async () => {
     const mine = await fixture("free");
     const theirs = await fixture("max");

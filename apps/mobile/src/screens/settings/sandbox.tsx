@@ -59,6 +59,7 @@ export default function SandboxSettingsScreen() {
   const s = status.data;
   const sandboxStatus = s?.status ?? "none";
   const running = sandboxStatus === "running";
+  const stopping = sandboxStatus === "stopping" || stop.isPending;
   const details = s?.lastUsedAt
     ? [
         `${t("sandbox.settings.lastUsed")} ${new Date(s.lastUsedAt).toLocaleString()}`,
@@ -101,17 +102,21 @@ export default function SandboxSettingsScreen() {
             <Text className="text-muted-foreground text-xs">{details}</Text>
             {sandboxStatus !== "none" && (
               <View className="flex-row gap-2">
-                {running && (
+                {(running || stopping) && (
                   <ActionButton
-                    label={t("sandbox.panel.stop")}
-                    disabled={stop.isPending}
+                    label={t(
+                      stopping
+                        ? SANDBOX_STATUS_LABEL_KEYS.stopping
+                        : "sandbox.panel.stop",
+                    )}
+                    disabled={stopping}
                     onPress={() => stop.mutate()}
                   />
                 )}
                 <ActionButton
                   label={t("sandbox.settings.purge")}
                   destructive
-                  disabled={purge.isPending || running}
+                  disabled={purge.isPending || running || stopping}
                   onPress={() =>
                     confirmDestructive({
                       title: t("sandbox.settings.purge"),

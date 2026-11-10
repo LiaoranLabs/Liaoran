@@ -6,7 +6,7 @@ import {
 } from "../agent/sandbox-tools.ts";
 import type { HttpClient } from "../http/types.ts";
 
-const RUNNING_POLL_MS = 30_000;
+const ACTIVE_POLL_MS = 30_000;
 
 export function useSandboxStatus({
   api,
@@ -23,7 +23,10 @@ export function useSandboxStatus({
       queryFn: () => api.get<SandboxStatus>(SANDBOX_API),
       enabled,
       refetchInterval: (query) =>
-        query.state.data?.status === "running" ? RUNNING_POLL_MS : false,
+        query.state.data?.status === "running" ||
+        query.state.data?.status === "stopping"
+          ? ACTIVE_POLL_MS
+          : false,
     },
     queryClient,
   );
