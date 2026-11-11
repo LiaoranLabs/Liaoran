@@ -10,21 +10,43 @@ import {
 import { withScheduledAutomationContract } from "../scheduled-automation";
 import { buildCoreSystemPrompt, CHAT_TURN_GUIDANCE } from "./core";
 
-export type SandboxState = "available" | "blocked" | "none";
-
 export const SANDBOX_BLOCKED_REASON =
   "Sandbox tools (build/run/test) are only available for tasks that belong to a PROJECT — this task has none, and there is no general-purpose sandbox. Ask the user to move this task into a project (or do it via task_update with a projectId), then retry — the sandbox itself starts automatically on first use.";
+
+const SANDBOX_PRIMER = {
+  available: [
+    "",
+    "Sandbox (`sandbox` tool): a Linux container with the shared /workspace filesystem.",
+    "  • The container and file tools use the same absolute /workspace paths. Changes synchronize before commands and after they finish. Use the current project workspace directory as cwd; generated files can be attached directly after the command completes.",
+    "  • Division of labor: write deliverables with the file tools in the workspace; use `sandbox` when you need a shell — installing dependencies, building, testing, real network; use execute_code for batching GTD tool calls (it is NOT a shell).",
+    `  • To let the user TRY a web app you built: ${VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE} Then start its server with \`start_server(command, port)\` — it runs the server in the background and waits for the port (do NOT background it yourself via \`sandbox\`; a server run through it blocks the run). Once it reports ready, call \`expose_preview(port)\` and share the returned *.trycloudflare.com URL. It is temporary (idle sleep ends it; restarts change it).`,
+    "  • Shared files persist in UserWorkspace. node_modules, .venv, __pycache__, and .cache stay local to the container and are covered by its expiring dependency backups. Prefer those directories for dependency installs.",
+    "  • The sandbox starts automatically on the first sandbox or start_server call. The first call can take extra seconds. Never ask the user to start it.",
+  ],
+  blocked: [
+    "",
+    `Sandbox: BLOCKED for this run. ${SANDBOX_BLOCKED_REASON} If the task involves building, running, or testing code, tell the user this FIRST before planning around it.`,
+  ],
+};
+
+const CODE_EXECUTION_PRIMER = [
+  "",
+  "Batch operations: when a task needs many tool calls (e.g. triaging dozens of tasks), prefer the execute_code tool — write one TypeScript program that calls tools.* / state.* instead of issuing tool calls one by one.",
+];
+
+const NO_PROJECT_LINE =
+  "This run has no project binding: deliver results in a task_comment, not a file. Write files only when the user names a project — find its dir via projects_list.";
 
 export function buildWorkspacePrimer({
   projectDir,
   codeExecutionAllowed,
-  sandbox,
+  sandboxAllowed,
 }: {
   projectDir: string | null;
   codeExecutionAllowed: boolean;
-  sandbox: SandboxState;
+  sandboxAllowed: boolean;
 }): string {
-  return [
+  const lines = [
     "",
     "Workspace:",
     "You have one user-level workspace that you and the user share. All file tools (read / write / edit / list / find / grep / delete) operate on it. Its root is /workspace; use absolute paths under that root.",
@@ -32,35 +54,17 @@ export function buildWorkspacePrimer({
     "  • Each project has a `dir` (its workspace directory). The user sees it under the same path. Put project deliverables there. Look up `dir` via projects_list.",
     "  • Anywhere else is free space. The system does not auto-wipe anything. If you need scratch, make a sensible directory and clean up after yourself.",
     "",
-    projectDir
-      ? `For this task: the project's directory is ${projectDir}.`
-      : `This run has no project binding: deliver results in a task_comment, not a file. Write files only when the user names a project — find its dir via projects_list.`,
-
-    ...(codeExecutionAllowed
-      ? [
-          "",
-          "Batch operations: when a task needs many tool calls (e.g. triaging dozens of tasks), prefer the execute_code tool — write one TypeScript program that calls tools.* / state.* instead of issuing tool calls one by one.",
-        ]
-      : []),
-
-    ...(sandbox === "available"
-      ? [
-          "",
-          "Sandbox (`sandbox` tool): a Linux container with the shared /workspace filesystem.",
-          "  • The container and file tools use the same absolute /workspace paths. Changes synchronize before commands and after they finish. Use the current project workspace directory as cwd; generated files can be attached directly after the command completes.",
-          "  • Division of labor: write deliverables with the file tools in the workspace; use `sandbox` when you need a shell — installing dependencies, building, testing, real network; use execute_code for batching GTD tool calls (it is NOT a shell).",
-          `  • To let the user TRY a web app you built: ${VITE_TRYCLOUDFLARE_ALLOWED_HOSTS_GUIDANCE} Then start its server with \`start_server(command, port)\` — it runs the server in the background and waits for the port (do NOT background it yourself via \`sandbox\`; a server run through it blocks the run). Once it reports ready, call \`expose_preview(port)\` and share the returned *.trycloudflare.com URL. It is temporary (idle sleep ends it; restarts change it).`,
-          "  • Shared files persist in UserWorkspace. node_modules, .venv, __pycache__, and .cache stay local to the container and are covered by its expiring dependency backups. Prefer those directories for dependency installs.",
-          "  • The sandbox starts automatically on the first sandbox or start_server call. The first call can take extra seconds. Never ask the user to start it.",
-        ]
-      : sandbox === "blocked"
-        ? [
-            "",
-
-            `Sandbox: BLOCKED for this run. ${SANDBOX_BLOCKED_REASON} If the task involves building, running, or testing code, tell the user this FIRST before planning around it.`,
-          ]
-        : []),
-  ].join("\n");
+  ];
+  if (projectDir) {
+    lines.push(`For this task: the project's directory is ${projectDir}.`);
+  } else {
+    lines.push(NO_PROJECT_LINE);
+  }
+  if (codeExecutionAllowed) lines.push(...CODE_EXECUTION_PRIMER);
+  if (sandboxAllowed) {
+    lines.push(...SANDBOX_PRIMER[projectDir ? "available" : "blocked"]);
+  }
+  return lines.join("\n");
 }
 
 export function buildProjectMemoryContext(memoryText: string | null): string {

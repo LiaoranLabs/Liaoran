@@ -321,7 +321,7 @@ export async function runEvalCase(
         ? await resolveProjectDir(db, task.projectId)
         : null,
       codeExecutionAllowed: false,
-      sandbox: "none",
+      sandboxAllowed: false,
     }),
     runtimeContext: buildRuntimeContext({
       timezone,

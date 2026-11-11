@@ -734,7 +734,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const workspacePrimer = buildWorkspacePrimer({
       projectDir,
       codeExecutionAllowed,
-      sandbox: sandboxDir ? "available" : sandboxAllowed ? "blocked" : "none",
+      sandboxAllowed,
     });
 
     const hasMemory = Boolean(
