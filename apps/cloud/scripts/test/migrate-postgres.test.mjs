@@ -12,6 +12,7 @@ import {
   migratePostgres,
   migrationsDirectory,
 } from "../lib/postgres-migrations.mjs";
+import { createTestDatabase } from "../lib/postgres-test-database.mjs";
 
 const exec = promisify(execFile);
 const migrationEntries = JSON.parse(
@@ -24,27 +25,14 @@ const sql = (tag) =>
   readFile(new URL(`${tag}.sql`, migrationsDirectory), "utf8");
 
 async function fixture(run) {
-  // Only random disposable databases; never fall back to DATABASE_URL.
-  const adminUrl =
-    process.env.TEST_POSTGRES_ADMIN_URL ??
-    "postgres://liaoran:liaoran@host.docker.internal:5432/liaoran_test";
-  const name = `liaoran_test_${randomUUID().replaceAll("-", "")}`;
-  const url = new URL(adminUrl);
-  url.pathname = `/${name}`;
-  const connectionString = url.toString();
-  const admin = new pg.Client({ connectionString: adminUrl });
+  const { connectionString, drop } = await createTestDatabase();
   const client = new pg.Client({ connectionString });
-  let created = false;
   try {
-    await admin.connect();
-    await admin.query(`CREATE DATABASE "${name}"`);
-    created = true;
     await client.connect();
     return await run({ client, connectionString });
   } finally {
     await client.end();
-    if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
-    await admin.end();
+    await drop();
   }
 }
 

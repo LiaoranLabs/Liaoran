@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import * as schema from "../db/schema/tenant";
+import * as schema from "../db/schema/tenant.ts";
 
 import type { TenantDb as Db } from "../db";
 

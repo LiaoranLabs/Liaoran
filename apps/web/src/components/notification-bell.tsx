@@ -56,6 +56,7 @@ export function NotificationBell() {
   const groups = groupNotifications(rows);
 
   function onClickRow(n: Notification) {
+    dismiss.mutate(n.id);
     if (n.taskId) openTaskDetail(n.taskId);
   }
 
