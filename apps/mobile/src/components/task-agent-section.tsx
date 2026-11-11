@@ -404,12 +404,6 @@ export function TaskAgentActionSheet({
               onPress={handOverNow}
               disabled={run.isPending}
             />
-            <View className="h-px bg-border mx-4" />
-            <AgentActionRow
-              icon={RotateCw}
-              label={t("task.owner.menuSchedule")}
-              onPress={handOverSchedule}
-            />
             {TASK_EVENTS.map((event) => (
               <View key={event}>
                 <View className="h-px bg-border mx-4" />
@@ -420,6 +414,12 @@ export function TaskAgentActionSheet({
                 />
               </View>
             ))}
+            <View className="h-px bg-border mx-4" />
+            <AgentActionRow
+              icon={RotateCw}
+              label={t("task.owner.menuSchedule")}
+              onPress={handOverSchedule}
+            />
           </>
         ) : null}
       </View>

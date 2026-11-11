@@ -1409,13 +1409,6 @@ function TaskAgentCluster({
               >
                 {interp(t("task.detail.agent.run"), { name: buttonName })}
               </button>
-              <button
-                type="button"
-                onClick={handOverSchedule}
-                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
-              >
-                {t("task.owner.menuSchedule")}
-              </button>
               {TASK_EVENTS.map((event) => (
                 <button
                   key={event}
@@ -1426,6 +1419,13 @@ function TaskAgentCluster({
                   {t(TASK_EVENT_MENU_KEYS[event])}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={handOverSchedule}
+                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
+              >
+                {t("task.owner.menuSchedule")}
+              </button>
             </>
           ) : null}
         </PopoverContent>
