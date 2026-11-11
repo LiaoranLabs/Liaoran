@@ -12,6 +12,7 @@ import {
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
+import { buildTaskStatusPatch } from "@liaoran/shared/util/task-status-patch";
 import { CalendarCheck } from "lucide-react-native";
 import { useCallback, useMemo } from "react";
 import {
@@ -118,7 +119,10 @@ export default function Today() {
         task={item}
         onLongPress={onLongPress}
         animateCompleteExit={
-          !matchesStatus({ ...item, status: "done" }, filters.statuses)
+          !matchesStatus(
+            { ...item, ...buildTaskStatusPatch(item, "done") },
+            filters.statuses,
+          )
         }
         animateUncompleteExit={
           !matchesStatus({ ...item, status: "inbox" }, filters.statuses)

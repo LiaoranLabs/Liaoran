@@ -4,6 +4,7 @@ import {
   taskScheduleFromPicker,
 } from "../task-schedule.ts";
 import { deviceTimezone } from "../util/timezone.ts";
+import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
 import { syncTaskFromSource } from "../util/task-source.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -606,6 +607,64 @@ test("recurring completion queues a patch after the immutable create", async () 
   }
   await db.close();
 });
+
+test(
+  "overdue daily tasks advance one day per completion and remain open",
+  async (t) => {
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: new Date("2026-11-11T04:00:00Z"),
+    });
+    const db = createLocalDb({ adapter: createNodeSqliteTestAdapter() });
+    await db.restore();
+    const { client, canonicalBatches } = createQueuedClient(db);
+
+    try {
+      for (const time of [null, "09:00"]) {
+        const timezone = "Asia/Singapore";
+        const recurrence = { rule: "daily", strategy: "fluid" } as const;
+        let task = await createLocalTask(client, {
+          title: "Overdue daily task",
+          status: "next",
+          dueDate: taskDueDate("2026-11-09", time, timezone),
+          time,
+          timezone,
+          recurrence,
+        });
+
+        for (const day of ["2026-11-10", "2026-11-11", "2026-11-12"]) {
+          const patch = buildTaskStatusPatch(task, "done");
+          assert.equal(patch.status, "next");
+          assert.equal(
+            patch.dueDate?.toISOString(),
+            taskDueDate(day, time, timezone).toISOString(),
+          );
+
+          task = await updateLocalTask(client, task.id, { status: "done" });
+
+          assert.equal(task.status, "next");
+          assert.equal(task.dueDate?.toISOString(), patch.dueDate?.toISOString());
+          assert.equal(task.completedAt, null);
+          assert.equal(task.time, time);
+          assert.equal(task.timezone, timezone);
+          assert.deepEqual(task.recurrence, recurrence);
+          const change = canonicalBatches.at(-1)?.[0];
+          assert.equal(change?.op, "put");
+          if (change?.op === "put" && change.entity === "tasks") {
+            assert.equal(change.row.status, "next");
+            assert.equal(change.row.dueDate, patch.dueDate?.toISOString());
+            assert.equal(change.row.completedAt, null);
+          }
+        }
+
+        await db.restore();
+        assert.deepEqual(getLocalTask(client, task.id), task);
+      }
+    } finally {
+      await db.close();
+    }
+  },
+);
 
 test("project assignment preserves inbox status in one complete replacement Put", async () => {
   const adapter = createNodeSqliteTestAdapter();

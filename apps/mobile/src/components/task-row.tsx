@@ -11,6 +11,7 @@ import {
   contextNamesFromLabels,
   filterLabelsByKind,
 } from "@liaoran/shared/util/label-kind";
+import { buildTaskStatusPatch } from "@liaoran/shared/util/task-status-patch";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
 import {
@@ -574,6 +575,7 @@ const TaskRowContent = memo(function TaskRowContent({
     ? formatRecurrenceLabel(recurrence, t)
     : null;
   const rowDate = task.dueDate ?? null;
+  const dueTime = rowDate?.getTime();
   const rowDateClassName =
     rowDate == null
       ? "text-recurrence-foreground"
@@ -783,7 +785,10 @@ const TaskRowContent = memo(function TaskRowContent({
     side: SwipeActionSide,
   ): TaskStatus | null {
     if (side === "right") {
-      return rawStatus === "done" ? "inbox" : "done";
+      return (
+        buildTaskStatusPatch(task, rawStatus === "done" ? "inbox" : "done")
+          .status ?? null
+      );
     }
     if (rawStatus === "archived") return null;
     return "archived";
@@ -935,14 +940,7 @@ const TaskRowContent = memo(function TaskRowContent({
     setRowExiting(false);
     rowExitContentProgress.setValue(1);
     rowExitProgress.setValue(1);
-  }, [rowExitContentProgress, rowExitProgress, task.id]);
-
-  useEffect(() => {
-    rowExitInFlightRef.current = false;
-    setRowExiting(false);
-    rowExitContentProgress.setValue(1);
-    rowExitProgress.setValue(1);
-  }, [rowExitContentProgress, rowExitProgress, task.status]);
+  }, [dueTime, rowExitContentProgress, rowExitProgress, task.id, task.status]);
 
   useEffect(() => {
     if (swipeVisualStatus !== null && rawStatus === swipeVisualStatus) {

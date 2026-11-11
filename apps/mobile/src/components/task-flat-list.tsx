@@ -7,6 +7,7 @@ import {
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
+import { buildTaskStatusPatch } from "@liaoran/shared/util/task-status-patch";
 import { type LucideIcon } from "lucide-react-native";
 import { useCallback, useMemo } from "react";
 import { FlatList, Platform, View, type ListRenderItem } from "react-native";
@@ -132,7 +133,7 @@ export function TaskFlatList({
 
   const taskWouldRemainVisible = useCallback(
     (item: Task, status: Task["status"]): boolean => {
-      const next = { ...item, status };
+      const next = { ...item, ...buildTaskStatusPatch(item, status) };
       return (
         includeTask(next) &&
         matchesAllFilters(next, matchFilters, {
