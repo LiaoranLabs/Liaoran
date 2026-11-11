@@ -1,6 +1,7 @@
 import { recurringSchedulePatch } from "../task-schedule.ts";
 import type { Task, TaskStatus } from "../schemas/index";
 import { nextDueFromRecurrence } from "../recurrence.ts";
+import { getTaskEventTrigger } from "../task-events.ts";
 
 export type TaskStateValue =
   | "inbox"
@@ -18,6 +19,7 @@ export function getTaskStateValue(
   task: {
     status: TaskStatus;
     dueDate?: unknown;
+    trigger?: unknown;
   },
   options: { agentOwned?: boolean } = {},
 ): TaskStateValue {
@@ -30,7 +32,11 @@ export function getTaskStateValue(
   ) {
     return task.status;
   }
-  if (task.status === "next" && task.dueDate && options.agentOwned) {
+  if (
+    task.status === "next" &&
+    (task.dueDate || getTaskEventTrigger(task.trigger)) &&
+    options.agentOwned
+  ) {
     return "scheduled";
   }
   if (task.status === "inbox") return "inbox";
@@ -41,6 +47,7 @@ export function getTaskPillVariant(
   task: {
     status: TaskStatus;
     dueDate?: unknown;
+    trigger?: unknown;
   },
   options: { agentOwned?: boolean } = {},
 ): TaskPillVariant {

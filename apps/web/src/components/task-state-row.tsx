@@ -251,6 +251,7 @@ export function TaskStateRow({
       time: next.time,
       timezone: next.timezone,
       recurrence: next.dueDate ? next.recurrence : null,
+      trigger: next.trigger,
     });
   }
 
@@ -439,6 +440,7 @@ export function TaskStateRow({
           </label>
           <ScheduleCalendar
             value={scheduleDraft}
+            supportsTaskEvents={liaoranOwned}
             onChange={(next) => {
               scheduleDraftRef.current = next;
               scheduleDirtyRef.current = true;

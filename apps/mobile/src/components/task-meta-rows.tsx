@@ -1,7 +1,8 @@
 import {
-  formatTaskSchedule,
   taskScheduleFromPicker,
-  type TaskSchedule,
+  type TaskAutomationSchedule,
+  formatTaskAutomationSchedule,
+  hasTaskSchedule,
   type TaskScheduleChange,
   formatRecurrenceLabel,
   resolveChipHex,
@@ -125,7 +126,7 @@ export interface TaskMetaRowsProps {
   onEnergyChange: (next: EnergyLevel | null) => void;
 
   dueDate: Date | null;
-  schedule: TaskSchedule & { alarmEnabled?: boolean | null };
+  schedule: TaskAutomationSchedule & { alarmEnabled?: boolean | null };
   onScheduleChange: (next: TaskScheduleChange) => void;
   duePlaceholder?: string;
 
@@ -134,6 +135,7 @@ export interface TaskMetaRowsProps {
 
   recurrence: TaskRecurrence | null;
   supportsRecurrence?: boolean;
+  supportsTaskEvents?: boolean;
 
   contexts: string[];
   onContextsChange: (next: string[]) => void;
@@ -257,6 +259,7 @@ export function TaskMetaRows({
   onDueSheetOpenChange,
   recurrence,
   supportsRecurrence = true,
+  supportsTaskEvents = false,
   contexts,
   onContextsChange,
   labelNames,
@@ -328,8 +331,9 @@ export function TaskMetaRows({
     ? (ENERGY_OPTIONS.find((o) => o.value === energyLevel) ?? null)
     : null;
 
+  const hasSchedule = hasTaskSchedule({ ...schedule, dueDate });
   const dueChipLabel =
-    formatTaskSchedule({ ...schedule, dueDate }) ??
+    formatTaskAutomationSchedule({ ...schedule, dueDate }, t) ??
     duePlaceholder ??
     t("mobile.meta.addDue");
   const recurrenceLabel =
@@ -341,6 +345,7 @@ export function TaskMetaRows({
     onScheduleChange({
       ...taskScheduleFromPicker(null),
       recurrence: null,
+      trigger: null,
     });
   }
   const priorityChipNode = (
@@ -443,7 +448,7 @@ export function TaskMetaRows({
     <MetaChip
       icon={Calendar}
       label={dueChipLabel}
-      placeholder={dueDate == null}
+      placeholder={!hasSchedule}
       onPress={() => setDateOpen(true)}
       trailing={
         recurrenceLabel ? (
@@ -460,7 +465,7 @@ export function TaskMetaRows({
           </View>
         ) : undefined
       }
-      onClear={dueDate ? clearDueDate : undefined}
+      onClear={hasSchedule ? clearDueDate : undefined}
     />
   );
   const projectChipNode = (
@@ -501,6 +506,7 @@ export function TaskMetaRows({
         onCommitSchedule={onScheduleChange}
         recurrence={supportsRecurrence ? recurrence : null}
         supportsRecurrence={supportsRecurrence}
+        supportsTaskEvents={supportsTaskEvents}
         onClose={() => setDateOpen(false)}
       />
       <PriorityPickerSheet
@@ -550,7 +556,7 @@ export function TaskMetaRows({
 
   if (splitLabelContextRow && chipLayout === "grid") {
     const setChipNodes: ChipNode[] = [
-      ...(dueDate != null ? [{ key: "due", element: dueChipNode }] : []),
+      ...(hasSchedule ? [{ key: "due", element: dueChipNode }] : []),
       ...(projectId != null
         ? [{ key: "project", element: projectChipNode }]
         : []),
@@ -582,7 +588,7 @@ export function TaskMetaRows({
             </View>
           )}
           <View className="flex-row flex-wrap items-center gap-1">
-            {dueDate == null && (
+            {!hasSchedule && (
               <MetaToolbarButton
                 icon={Calendar}
                 label={duePlaceholder ?? t("mobile.meta.addDue")}

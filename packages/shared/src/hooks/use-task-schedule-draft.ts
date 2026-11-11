@@ -5,8 +5,10 @@ import {
   type SetStateAction,
 } from "react";
 import { taskScheduleFromPicker } from "../task-schedule.ts";
+import type { TaskTrigger } from "../schemas/index.ts";
 
 interface ScheduleDraft {
+  trigger?: TaskTrigger | null;
   dueDate: Date | null;
   time: string | null;
   timezone: string | null;

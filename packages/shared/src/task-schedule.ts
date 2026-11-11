@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import type { TaskRecurrence } from "./schemas/index.ts";
+import type { TaskRecurrence, TaskTrigger } from "./schemas/index.ts";
 import { deviceTimezone } from "./util/timezone.ts";
 import { formatLocalDate, formatLocalTime, isEndOfDay } from "./util/date.ts";
 
@@ -9,6 +9,10 @@ export interface TaskSchedule {
   timezone?: string | null;
 }
 
+export interface TaskAutomationSchedule extends TaskSchedule {
+  trigger?: TaskTrigger | null;
+}
+
 export interface TaskSchedulePatch {
   dueDate: Date | null;
   time: string | null;
@@ -16,6 +20,7 @@ export interface TaskSchedulePatch {
 }
 
 export interface TaskScheduleChange {
+  trigger?: TaskTrigger | null;
   dueDate: Date | null;
   time: string | null;
   timezone: string | null;

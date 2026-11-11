@@ -75,7 +75,8 @@ export const TaskAttachmentSchema = z.object({
 
 export const TaskTriggerSchema = z
   .object({
-    event: z.literal("task.created"),
+    event: z.enum(["task.created", "task.updated"]),
+    enabled: z.boolean().optional(),
   })
   .loose();
 export type TaskTrigger = z.infer<typeof TaskTriggerSchema>;

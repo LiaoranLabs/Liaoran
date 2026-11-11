@@ -25,6 +25,8 @@ import {
   requestBackofficeScheduleAction,
 } from "../lib/backoffice/schedules";
 import { errorMessage, log } from "../lib/log";
+import { getWorkLoopStatus, syncWorkLoopTask } from "../services/onboarding";
+import { getUserLanguagePreference } from "../services/user-language-preference";
 
 import { getTenantDb } from "../db";
 
@@ -206,5 +208,31 @@ backofficeRouter.delete(
     const db = await getTenantDb(requiredParam(c, "userId"), c.env);
     await purgeSandbox(c.env, db, requiredParam(c, "sandboxKey"));
     return c.json({ purged: true });
+  }),
+);
+
+async function withWorkLoop(
+  c: BackofficeContext,
+  run: typeof getWorkLoopStatus,
+): Promise<Response> {
+  const db = await getTenantDb(requiredParam(c, "userId"), c.env);
+  const locale = (await getUserLanguagePreference(db))?.locale ?? "en";
+  return c.json(await run(db, locale));
+}
+
+backofficeRouter.get(
+  "/users/:userId/work-loop",
+  withBackofficeAdmin((c) => withWorkLoop(c, getWorkLoopStatus)),
+);
+
+backofficeRouter.post(
+  "/users/:userId/work-loop/sync",
+  withBackofficeAdmin(async (c, actor) => {
+    const response = await withWorkLoop(c, syncWorkLoopTask);
+    log.info("backoffice", "work loop task synced", {
+      actorId: actor.userId,
+      userId: requiredParam(c, "userId"),
+    });
+    return response;
   }),
 );

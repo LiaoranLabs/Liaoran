@@ -1,4 +1,5 @@
 import { getTaskReminderTriggerAt } from "./task-reminders.ts";
+import { getTaskEventTrigger } from "./task-events.ts";
 import {
   recurringSchedulePatch,
   taskDueDate,
@@ -14,6 +15,7 @@ import {
   TaskPriority,
   TaskTimeSchema,
   TaskTimezoneSchema,
+  TaskTriggerSchema,
   type Task,
   type TaskRecurrence,
 } from "./schemas/index.ts";
@@ -74,6 +76,7 @@ export const TaskExportPayloadSchema = z
       time: TaskTimeSchema.nullable().optional(),
       timezone: TaskTimezoneSchema.nullable().optional(),
       recurrence: ExportedRecurrenceSchema.nullable(),
+      trigger: TaskTriggerSchema.nullable().optional(),
     }),
   })
   .superRefine((value, context) => {
@@ -302,6 +305,7 @@ function taskExportPayload(
         ? { time: task.time ?? null, timezone: task.timezone }
         : {}),
       recurrence: portableRecurrence(task.recurrence),
+      ...(task.trigger ? { trigger: task.trigger } : {}),
     },
   } satisfies TaskExportPayload;
 }
@@ -428,10 +432,13 @@ export function prepareTaskImport(
           )
         : { dueDate, time: null, timezone: null }),
       recurrence,
+      ...(schedule.trigger ? { trigger: schedule.trigger } : {}),
       assigneeId: parsed.owner === "liaoran" ? liaoranAgentId : null,
     },
     warnings,
-    sourceHadSchedule: parsed.task.dueDate !== null,
+    sourceHadSchedule:
+      parsed.task.dueDate !== null ||
+      !!getTaskEventTrigger(parsed.task.trigger),
   };
 }
 
@@ -441,8 +448,9 @@ export function unresolvedImportWarnings(
   dueDate: Date | null,
   recurrence: TaskRecurrence | null,
   now = new Date(),
-  schedule: TaskSchedule = {},
+  schedule: TaskSchedule & { trigger?: unknown } = {},
 ): TaskImportWarning[] {
+  if (getTaskEventTrigger(schedule.trigger)) return [];
   if (!sourceHadSchedule && !dueDate && !recurrence) return [];
   if (!isTaskScheduleInFuture(dueDate, now, schedule)) {
     return [

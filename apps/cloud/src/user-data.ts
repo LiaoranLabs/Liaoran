@@ -243,9 +243,11 @@ export class UserData extends DurableObject<Env> {
     userActivity = false,
   ): Promise<void> {
     await this.ensureSyncMetadataReady(userId);
+    if (userActivity) await this.touchUserActivityThrottled();
     if (execution.published > 0) {
       await this.fanoutSyncChanged(execution.head, execution.published);
     }
+    await this.scheduler.recordTaskEvents(userId, execution);
     await this.scheduler.reconcileChangedTasks(userId, execution.changed);
     const commentIds = [
       ...new Set(
@@ -263,7 +265,6 @@ export class UserData extends DurableObject<Env> {
         }),
       );
     }
-    if (userActivity) await this.touchUserActivityThrottled();
   }
   private async dispatchMentionedAgents(
     userId: string,

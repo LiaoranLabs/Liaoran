@@ -8,7 +8,17 @@ export const TaskSourceContentSchema = TaskSchema.pick({
   title: true,
   description: true,
   checklist: true,
-}).required();
+})
+  .required()
+  .extend(
+    TaskSchema.pick({
+      trigger: true,
+      dueDate: true,
+      time: true,
+      timezone: true,
+      recurrence: true,
+    }).shape,
+  );
 
 export type TaskSourceContent = z.infer<typeof TaskSourceContentSchema>;
 

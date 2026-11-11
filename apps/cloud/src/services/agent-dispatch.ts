@@ -3,6 +3,7 @@ import {
   SCHEDULED_RUN_FINISH_TOOL,
   SILENT_MARKER,
 } from "../agent/scheduled-automation";
+import type { TaskEvent } from "@liaoran/shared";
 import type { TenantDb } from "../db";
 import { requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
@@ -61,6 +62,16 @@ export function scheduledTriggeredBrief(params: {
     return `Scheduled recurring run: ${timing}. Read it with task_view and follow its instructions. Do not mark it done; the scheduler advances it after this run. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
   }
   return `Scheduled run: ${timing}. Read its description with task_view, do the work, and mark it done via task_update when finished — or leave a comment explaining a real blocker. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
+}
+
+export function taskEventTriggeredBrief(params: {
+  taskId: string;
+  event: TaskEvent;
+  sourcePositions: Record<string, number>;
+  count: number;
+}): string {
+  const sourceTaskIds = Object.keys(params.sourcePositions);
+  return `Task event automation: ${params.count} user-side ${params.event} event(s) triggered control task ${params.taskId}. Read that control task with task_view and follow its instructions for the affected tasks. Source task IDs (up to 200): ${JSON.stringify(sourceTaskIds)}. Read these tasks directly with task_view. Use tasks_list only when additional related-task context is needed. Never update, complete, reassign, or comment on the control task. ${SCHEDULED_OUTPUT_PROTOCOL}${BRIEF_WORKSPACE_SUFFIX}`;
 }
 
 export type AgentRunDispatchResult =

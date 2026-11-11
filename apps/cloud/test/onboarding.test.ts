@@ -10,7 +10,9 @@ import { listAgents } from "../src/services/agent";
 import { createComment } from "../src/services/comment";
 import {
   getOnboardingTaskSource,
+  getWorkLoopStatus,
   seedOnboardingTasks,
+  syncWorkLoopTask,
 } from "../src/services/onboarding";
 import { createTask, updateTask } from "../src/services/task";
 
@@ -60,6 +62,11 @@ describe("onboarding task sources", () => {
       title: translate("zh-CN", "onboarding.task.duty.title"),
       description: translate("zh-CN", "onboarding.task.duty.description"),
       checklist: null,
+      trigger: { event: "task.created", enabled: true },
+      dueDate: null,
+      time: null,
+      timezone: null,
+      recurrence: null,
     });
     const source = await getOnboardingTaskSource(db, guide.id, "en");
     expect(source?.title).toBe(translate("en", "onboarding.task.guide.title"));
@@ -88,6 +95,50 @@ describe("onboarding task sources", () => {
     for (const task of tasks) {
       expect(await getOnboardingTaskSource(secondDb, task.id, "en")).toBeNull();
     }
+  });
+});
+
+describe("work loop task sync", () => {
+  it("upgrades a legacy recurring work loop to the current source without touching its status", async () => {
+    const db = await createFreshTenantDb();
+    await seedOnboardingTasks(db, "en");
+    const [liaoran] = await listAgents(db, { persona: "liaoran" });
+    const [duty] = (await db.select().from(schema.tasks)).filter(
+      (task) => task.assigneeId === liaoran!.id,
+    );
+    await updateTask(db, duty!.id, {
+      trigger: null,
+      description: "Legacy hourly instructions",
+      dueDate: new Date(Date.now() + 60_000),
+      recurrence: { rule: "interval", intervalMinutes: 60, strategy: "fluid" },
+      status: "someday",
+    });
+
+    expect(await getWorkLoopStatus(db, "zh-CN")).toEqual({ status: "outdated" });
+    expect(await syncWorkLoopTask(db, "zh-CN")).toEqual({ status: "current" });
+    expect(await getWorkLoopStatus(db, "zh-CN")).toEqual({ status: "current" });
+
+    const [synced] = (await db.select().from(schema.tasks)).filter(
+      (task) => task.id === duty!.id,
+    );
+    expect(synced).toMatchObject({
+      title: translate("zh-CN", "onboarding.task.duty.title"),
+      description: translate("zh-CN", "onboarding.task.duty.description"),
+      status: "someday",
+      dueDate: null,
+      recurrence: null,
+      alarmEnabled: 0,
+    });
+    expect(JSON.parse(synced!.trigger ?? "null")).toEqual({
+      event: "task.created",
+      enabled: true,
+    });
+  });
+
+  it("reports a missing work loop without writing anything", async () => {
+    const db = await createFreshTenantDb();
+    expect(await syncWorkLoopTask(db, "en")).toEqual({ status: "missing" });
+    expect(await db.select().from(schema.tasks)).toEqual([]);
   });
 });
 
@@ -130,13 +181,10 @@ describe("onboarding task seeder", () => {
     "seeds a fresh $locale store with localized real tasks",
     async ({ locale, reviewCopy }) => {
       const db = await createFreshTenantDb();
-      const startedAt = Date.now();
-
       await expect(seedOnboardingTasks(db, locale)).resolves.toEqual({
         created: true,
       });
 
-      const finishedAt = Date.now();
       const tasks = await db.select().from(schema.tasks);
       const [liaoran] = await listAgents(db, { persona: "liaoran" });
 
@@ -177,19 +225,20 @@ describe("onboarding task seeder", () => {
         status: "next",
         kind: "user",
         assigneeId: liaoran?.id,
+        dueDate: null,
+        time: null,
+        timezone: null,
+        alarmEnabled: 0,
+        recurrence: null,
       });
       expect(duty?.title.trim()).not.toBe("");
-      expect(duty?.description).toContain("task_changes");
+      expect(duty?.description).toContain("task_view");
+      expect(duty?.description).not.toContain("task_changes");
       expect(duty?.description).not.toContain("<!-- liaoran:");
-      expect(JSON.parse(duty?.recurrence ?? "null")).toEqual({
-        rule: "interval",
-        intervalMinutes: 60,
-        strategy: "fluid",
+      expect(JSON.parse(duty?.trigger ?? "null")).toEqual({
+        event: "task.created",
+        enabled: true,
       });
-
-      const dueAt = new Date(duty?.dueDate ?? "invalid").getTime();
-      expect(dueAt).toBeGreaterThan(startedAt);
-      expect(dueAt).toBeLessThanOrEqual(finishedAt + 15 * 60 * 1000);
     },
   );
 

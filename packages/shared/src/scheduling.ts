@@ -13,6 +13,7 @@ export const ScheduleEventSchema = z.object({
   category: ScheduleCategorySchema,
   kind: z.enum([
     "task_reminder",
+    "task_event",
     "dispatch_retry",
     "push_receipt",
     "reminder_integrity",

@@ -13,6 +13,7 @@ import {
   TASK_EXPORT_KIND,
   TASK_EXPORT_VERSION,
   TaskImportExportError,
+  unresolvedImportWarnings,
   type TaskExportPayload,
 } from "./task-import-export.ts";
 
@@ -81,6 +82,26 @@ function encodeUnknown(value: unknown): string {
 }
 
 describe("task import and export", () => {
+  it("round trips an event schedule without requiring a due date", () => {
+    const trigger = { event: "task.updated", enabled: true } as const;
+    const exported = decodeTaskExport(encodeTaskExport(task({
+      dueDate: null,
+      recurrence: null,
+      trigger,
+    })));
+    const prepared = prepareTaskImport(exported, { liaoranAgentId: "recipient-agent" });
+    assert.deepEqual(prepared.input.trigger, trigger);
+    assert.equal(prepared.input.dueDate, null);
+    assert.equal(prepared.input.assigneeId, "recipient-agent");
+    assert.deepEqual(unresolvedImportWarnings(
+      prepared.warnings,
+      prepared.sourceHadSchedule,
+      null,
+      null,
+      new Date(),
+      { trigger },
+    ), []);
+  });
   it("keeps a future date-only hourly import at its first midnight trigger", () => {
     const timezone = "America/New_York";
     const dueDate = taskDueDate("2026-09-24", null, timezone);

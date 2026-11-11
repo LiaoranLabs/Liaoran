@@ -1,8 +1,9 @@
 import {
   changeTaskRecurrence,
   taskScheduleFromPicker,
-  formatTaskSchedule,
-  type TaskSchedule,
+  type TaskAutomationSchedule,
+  formatTaskAutomationSchedule,
+  hasTaskSchedule,
   formatRecurrenceLabel,
   sortProjectsByOrder,
   type TaskRecurrence,
@@ -162,10 +163,11 @@ export interface MetaChipStripProps {
   projects: Project[];
 
   dueDate: Date | null;
-  schedule: TaskSchedule;
+  schedule: TaskAutomationSchedule;
   onScheduleChange: (next: ScheduleChange) => void;
 
   recurrence: TaskRecurrence | null;
+  supportsTaskEvents?: boolean;
 
   projectId: string | null;
   sectionId: string | null;
@@ -195,6 +197,7 @@ export function MetaChipStrip({
   schedule,
   onScheduleChange,
   recurrence,
+  supportsTaskEvents = false,
   projectId,
   sectionId,
   onPlacementChange,
@@ -225,11 +228,13 @@ export function MetaChipStrip({
   );
   const priorityChip = priority ? PRIORITY_DISPLAY[priority] : null;
   const energyChip = energyLevel ? ENERGY_DISPLAY[energyLevel] : null;
+  const hasSchedule = hasTaskSchedule({ ...schedule, dueDate });
 
   function clearDueDate() {
     onScheduleChange({
       ...taskScheduleFromPicker(null),
       recurrence: null,
+      trigger: null,
     });
   }
 
@@ -239,16 +244,16 @@ export function MetaChipStrip({
         <ChipPopover
           icon={Calendar}
           label={
-            dueDate
-              ? formatTaskSchedule({ ...schedule, dueDate })!
-              : t("mobile.meta.addDue")
+            formatTaskAutomationSchedule({ ...schedule, dueDate }, t) ??
+            t("mobile.meta.addDue")
           }
-          placeholder={dueDate == null}
-          onClear={dueDate ? clearDueDate : undefined}
+          placeholder={!hasSchedule}
+          onClear={hasSchedule ? clearDueDate : undefined}
           contentClassName="w-64 p-3"
           content={
             <ScheduleCalendar
               value={{ ...schedule, dueDate, recurrence }}
+              supportsTaskEvents={supportsTaskEvents}
               onChange={onScheduleChange}
             />
           }
@@ -316,6 +321,7 @@ export function MetaChipStrip({
             content={
               <ScheduleCalendar
                 value={{ ...schedule, dueDate, recurrence }}
+                supportsTaskEvents={supportsTaskEvents}
                 onChange={onScheduleChange}
               />
             }

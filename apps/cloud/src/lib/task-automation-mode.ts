@@ -1,4 +1,5 @@
 import { deriveStableEntityId } from "./stable-entity-id";
+import { getTaskEventTrigger } from "@liaoran/shared/task-events";
 
 const WORK_LOOP_TASK_SEED = "onboarding-work-loop";
 const workLoopTaskIds = new Map<string, Promise<string>>();
@@ -24,8 +25,12 @@ export async function isQuietTaskAssistant(task: {
   id?: string | null;
   assigneeId?: string | null;
   recurrence?: unknown;
+  trigger?: unknown;
 }): Promise<boolean> {
-  return task.recurrence != null && isWorkLoopTask(task);
+  return (
+    !!getTaskEventTrigger(task.trigger) ||
+    (task.recurrence != null && isWorkLoopTask(task))
+  );
 }
 
 export async function shouldUseQuietTaskAssistantLifecycle(

@@ -13,7 +13,7 @@ import {
   type TaskPriority,
   type TaskRecurrence,
 } from "@liaoran/shared";
-import { findSecretaryAgent } from "@liaoran/shared/agent/display-name";
+import { findSecretaryAgent, isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { randomUUID } from "@liaoran/shared/util/uuid";
 import {
@@ -404,6 +404,7 @@ export default function CaptureRoute() {
       setAssigneeId(input.assigneeId ?? null);
       setSchedule({
         dueDate: input.dueDate ?? null,
+        trigger: input.trigger ?? null,
         time: input.time ?? null,
         timezone: input.timezone ?? null,
       });
@@ -674,6 +675,7 @@ export default function CaptureRoute() {
             setRecurrence(next.recurrence);
           }}
           recurrence={recurrence}
+          supportsTaskEvents={isLiaoranOwned(assigneeId, agentsQuery.data ?? [])}
           contexts={contexts}
           onContextsChange={setContexts}
           labelNames={labelNames}

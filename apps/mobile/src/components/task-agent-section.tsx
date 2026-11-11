@@ -3,6 +3,7 @@ import {
   agentRunAwaitsComment,
   findActiveAgentRun,
   isAwaitingReviewTask,
+  taskIdleStatusKey,
   type Task,
 } from "@liaoran/shared";
 import {
@@ -432,7 +433,7 @@ export function TaskAutomationLine({
     return (
       <View className="mx-4 mt-2">
         <Text className="text-muted-foreground text-xs">
-          {t("task.owner.unscheduled")}
+          {t(taskIdleStatusKey(task))}
         </Text>
       </View>
     );

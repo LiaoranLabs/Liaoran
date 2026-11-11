@@ -107,6 +107,15 @@ export const en: TranslationDictionary = {
   "backoffice.override.save": "Set",
   "backoffice.override.saving": "Saving…",
   "backoffice.override.failed": "Could not set plan.",
+  "backoffice.workLoop.title": "Organize task",
+  "backoffice.workLoop.status": "Version",
+  "backoffice.workLoop.missing": "Not found",
+  "backoffice.workLoop.outdated": "Outdated",
+  "backoffice.workLoop.current": "Up to date",
+  "backoffice.workLoop.sync": "Sync to latest",
+  "backoffice.workLoop.syncing": "Syncing…",
+  "backoffice.workLoop.confirm": "Replace this user's organize task title, description and schedule with the latest version? Their edits to these fields will be lost.",
+  "backoffice.workLoop.failed": "Could not sync the organize task.",
   "backoffice.source.subscription": "Subscription",
   "backoffice.source.baselineOverride": "Baseline override",
   "backoffice.loadFailed": "Backoffice data could not be loaded.",
@@ -692,22 +701,22 @@ export const en: TranslationDictionary = {
   "inbox.empty": "Nothing in your inbox. Capture anything that's on your mind.",
   "inbox.empty.title": "Your inbox is clear",
   "inbox.empty.description":
-    "When something grabs your attention, capture it here without organizing it yet. Once your recurring Liaoran task is active, it can pick up new captures on its next check.",
+    "When something grabs your attention, capture it here without organizing it yet. Once your Liaoran task assistant is active, creating a task triggers it to pick up the new capture.",
   "inbox.empty.hint": "Press I from anywhere to jump back to your inbox.",
   "inbox.placeholder": "Capture a thought, task, or idea…",
   "onboarding.task.guide.title": "Get started with Liaoran",
   "onboarding.task.guide.description":
-    "Liaoran works from ordinary tasks: assigning a task makes it its responsibility, and its execution time and recurrence decide when it returns. This walkthrough sets up an hourly task assistant that catches new work, handles useful legwork, and marks anything it changes for your review. You stay in control: edit its instructions or schedule, or move it to Someday to stop it.",
+    "Liaoran works from ordinary tasks: assigning a task makes it its responsibility, and its trigger decides when it runs. This walkthrough sets up a task assistant that runs when you create a task, handles useful legwork, and marks anything it changes for your review. You stay in control: edit its instructions or trigger, or move it to Someday to pause it.",
   "onboarding.task.guide.step1":
     "Capture 3\u20135 things on your mind with the box above (rough is fine \u2014 don't organize yet)",
   "onboarding.task.guide.step2":
-    "Open \u201c{dutyTitle}\u201d in Next to review its instructions and Hourly schedule \u2014 its first run is shown under Next run, and it stays quiet when there is nothing useful to do",
+    "Open \u201c{dutyTitle}\u201d in Next to review its instructions and the When a task is created trigger \u2014 new captures trigger it automatically, and it stays quiet when there is nothing useful to do",
   "onboarding.task.guide.step3":
     "When Liaoran marks a task for review, open it to accept what fits or adjust what doesn't",
   "onboarding.task.guide.step4": "Done with all of it? Mark this task complete",
   "onboarding.task.duty.title": "Keep my tasks organized and moving",
   "onboarding.task.duty.description":
-    "This is Liaoran's recurring task assistant. While active, it wakes every hour, catches new work, keeps time-sensitive tasks visible, and does legwork on one clear goal when there is a reason to. Changes and deliverables are left on the task they belong to and marked for review; when nothing needs attention, the run ends quietly. Edit this description to change the behavior, or the execution time and recurrence to change the frequency. Moving this task to Someday stops it and clears its recurrence.\n\nOn every run, in order:\n\n1. **Catch up** — read the Today snapshot at the top of the message, then call task_changes. Call tasks_list({ view: \"available\", limit: 200 }) only when the changes show new or edited tasks, or when the snapshot isn't enough to judge a time risk. Read only relevant candidates with task_view.\n2. **Triage new captures** — organize only what the user's words clearly support. Use task_update for an evident status, project, section, context, priority, or date; never invent intent, urgency, or a deadline. Leave an ambiguous capture in Inbox unchanged.\n3. **Protect the user's time** — start from the snapshot's overdue and due-today items, and notice what is due soon, blocked, or waiting past an explicit follow-up date. Surface a real risk once, when it first appears; do not manufacture urgency or repeat a risk you already raised.\n4. **Do legwork only for a fresh reason** — a new capture with clear intent, a user change or reply, a newly emerging time risk, or a clear unfinished next step from your last run. Pick at most one such human-owned task, read its task, project, attachments, and constraints, then do the work the user should not have to: research with web_search and fetch_url, compare options, recommend a concrete solution, draft the document, or turn a vague goal into an actionable plan. Never redo a deliverable already attached. If the task has a project, write the deliverable in its workspace and attach_to_task; otherwise put a concise result on the task. With no fresh reason, skip this step.\n5. **Respect ownership and consequences** — do not complete, reassign, or change the deadline of a human-owned task without explicit evidence. Never send or publish externally, purchase, delete, make commitments, or change accounts and permissions without the user's explicit approval.\n6. **Report only value** — use task_comment on the target task only for a useful result, an urgent risk, or one decision you need before continuing; ask at most one focused question and never repeat an unanswered one. Otherwise finish silently. Use memory_save only for a preference the user stated explicitly or confirmed repeatedly.",
+    "This is Liaoran's task assistant. While active, it runs when you create a task, catches new work, checks time-sensitive tasks during that run, and does legwork on one clear goal when there is a reason to. Changes and deliverables are left on the task they belong to and marked for review; when nothing needs attention, the run ends quietly. Edit this description to change the behavior, or its trigger to change when it runs. Moving this task to Someday pauses it.\n\nOn every run, in order:\n\n1. **Read new captures** — use task_view on each task ID supplied by the task-creation trigger. These tasks are the work for this run. Refer to the Today snapshot and linked project, parent-task, or dependency context only when they affect a new capture. Call tasks_list only when specific related-task context is missing.\n2. **Triage new captures** — organize only what the user's words clearly support. Use task_update for an evident status, project, section, context, priority, or date; never invent intent, urgency, or a deadline. Leave an ambiguous capture in Inbox unchanged.\n3. **Protect the user's time** — start from the snapshot's overdue and due-today items, and notice what is due soon, blocked, or waiting past an explicit follow-up date. Surface a real risk once, when it first appears; do not manufacture urgency or repeat a risk you already raised.\n4. **Do legwork only for a fresh reason** — a new capture with clear intent, a user change or reply, a newly emerging time risk, or a clear unfinished next step from your last run. Pick at most one such human-owned task, read its task, project, attachments, and constraints, then do the work the user should not have to: research with web_search and fetch_url, compare options, recommend a concrete solution, draft the document, or turn a vague goal into an actionable plan. Never redo a deliverable already attached. If the task has a project, write the deliverable in its workspace and attach_to_task; otherwise put a concise result on the task. With no fresh reason, skip this step.\n5. **Respect ownership and consequences** — do not complete, reassign, or change the deadline of a human-owned task without explicit evidence. Never send or publish externally, purchase, delete, make commitments, or change accounts and permissions without the user's explicit approval.\n6. **Report only value** — use task_comment on the target task only for a useful result, an urgent risk, or one decision you need before continuing; ask at most one focused question and never repeat an unanswered one. Otherwise finish silently. Use memory_save only for a preference the user stated explicitly or confirmed repeatedly.",
   "inbox.attention.staleCaptures": "{count} items > 7 days old",
 
   "labels.rename.title": "Rename",
@@ -795,7 +804,7 @@ export const en: TranslationDictionary = {
   "task.source.sync": "Sync with source",
   "task.source.syncing": "Syncing…",
   "task.source.syncConfirm":
-    "Replace this task's title, description and checklist with the latest source content? Status, schedule, ownership and history will be preserved.",
+    "Replace this task's title, description, checklist and built-in schedule with the latest source content? Status, ownership and history will be preserved.",
   "task.source.syncSuccess": "Task content synced with its source.",
   "task.source.syncFailed": "Couldn't sync task content with its source.",
   "task.liaoran.openTerminal": "View Liaoran activity",
@@ -859,6 +868,11 @@ export const en: TranslationDictionary = {
   "task.detail.waitingSave": "Set waiting",
   "task.detail.waitingClear": "Clear",
   "task.detail.scheduleFor": "Schedule for",
+  "task.trigger.label": "Trigger",
+  "task.trigger.scheduled": "Scheduled time",
+  "task.trigger.created": "When a task is created",
+  "task.trigger.updated": "When a task is updated",
+  "task.trigger.waiting": "Waiting for a task event",
   "task.detail.reviewLater": "Future",
   "task.detail.clearTime": "Clear time",
   "task.detail.clearRecurrence": "Clear repeat",

@@ -528,6 +528,7 @@ function TaskDetailMetadata({
       onDueSheetOpenChange={setDueSheetOpen}
       recurrence={supportsDueRecurrence ? (task.recurrence ?? null) : null}
       supportsRecurrence={supportsDueRecurrence}
+      supportsTaskEvents={liaoranOwned}
       contexts={taskContexts}
       onContextsChange={(names) => {
         void syncTaskLabels(task.id, names, "context");

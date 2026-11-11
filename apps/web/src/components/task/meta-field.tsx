@@ -1,6 +1,6 @@
 import {
-  formatTaskSchedule,
-  type TaskSchedule,
+  type TaskAutomationSchedule,
+  formatTaskAutomationSchedule,
   formatRecurrenceLabel,
   type TaskRecurrence,
 } from "@liaoran/shared";
@@ -132,20 +132,22 @@ export function MetaSelect({
 
 interface DateFieldProps {
   labelKey: TranslationKey;
-  schedule: TaskSchedule;
+  schedule: TaskAutomationSchedule;
   recurrence?: TaskRecurrence | null;
   supportsRecurrence: boolean;
+  supportsTaskEvents?: boolean;
   onChange: (next: ScheduleChange) => void;
   defaultOpen?: boolean;
 }
 
-type ScheduleDraft = TaskSchedule & { recurrence?: TaskRecurrence | null };
+type ScheduleDraft = TaskAutomationSchedule & { recurrence?: TaskRecurrence | null };
 
 export function DateField({
   labelKey,
   schedule,
   recurrence,
   supportsRecurrence,
+  supportsTaskEvents,
   onChange,
   defaultOpen = false,
 }: DateFieldProps) {
@@ -159,7 +161,7 @@ export function DateField({
   const dirtyRef = useRef(false);
   const pendingCommitRef = useRef(false);
   const openRef = useRef(defaultOpen);
-  const display = formatTaskSchedule(schedule);
+  const display = formatTaskAutomationSchedule(schedule, t);
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
@@ -173,6 +175,7 @@ export function DateField({
       time: next.time ?? null,
       timezone: next.timezone ?? null,
       recurrence: next.dueDate ? (next.recurrence ?? null) : null,
+      trigger: next.trigger,
     });
   }
 
@@ -236,6 +239,7 @@ export function DateField({
             value={draft}
             onChange={changeDraft}
             supportsRecurrence={supportsRecurrence}
+            supportsTaskEvents={supportsTaskEvents}
           />
         </PopoverContent>
       </Popover>

@@ -89,9 +89,9 @@ const TASK_AUTOMATION_OUTPUT_CONTRACT = [
 ].join("\n");
 
 const QUIET_TASK_ASSISTANT_CONTRACT = [
-  "## Recurring Task Assistant Control Contract",
-  "These additional rules apply to the built-in recurring task assistant:",
-  "- The attached recurring task is a scheduler control task. Never update, complete, reassign, or comment on that control task; the scheduler advances its execution time and recurrence after this run settles.",
+  "## Task Assistant Control Contract",
+  "These additional rules apply to task assistants driven by a recurring schedule or task events:",
+  "- The attached task is a scheduler control task. Never update, complete, reassign, or comment on that control task; the scheduler manages its future runs.",
   "- Do not post routine progress, empty-result, or completion comments. Never call task_comment merely to say there were no changes, no Inbox items, or no replies.",
   "- You may ask at most one focused clarification, only on a different relevant target task via task_comment and only when that decision is essential for useful work. End this run immediately after posting it; never wait, park the run, or enter discussion.",
   "- If an unavailable plan feature blocks the intended work, use an ungated alternative only when it remains genuinely useful. Otherwise just finish the run. At most one concise, actionable limitation or upgrade note may be posted on the relevant target task; never post it on the control task and never wait for a reply.",

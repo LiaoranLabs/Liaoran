@@ -44,6 +44,7 @@ const KIND_LABELS: Record<ScheduleEvent["kind"], TranslationKey> = {
   push_receipt: "backoffice.schedules.kind.pushReceipt",
   reminder_integrity: "backoffice.schedules.kind.reminderIntegrity",
   agent_schedule: "backoffice.schedules.kind.agentSchedule",
+  task_event: "task.trigger.label",
 };
 const ACTION_LABELS: Record<ScheduleAction, TranslationKey> = {
   wake: "backoffice.schedules.wake",

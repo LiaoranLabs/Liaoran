@@ -2,6 +2,7 @@ import type { ScheduleCategory, ScheduleEvent } from "@liaoran/shared";
 
 export const USER_SCHEDULES = {
   taskReminder: { kind: "task_reminder", category: "task" },
+  taskEvent: { kind: "task_event", category: "task" },
   dispatchRetry: { kind: "dispatch_retry", category: "task" },
   pushReceipt: { kind: "push_receipt", category: "delivery" },
   reminderIntegrity: { kind: "reminder_integrity", category: "maintenance" },

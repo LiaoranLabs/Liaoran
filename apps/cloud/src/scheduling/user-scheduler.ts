@@ -6,6 +6,7 @@ import {
   nextRecurrenceOccurrenceAfter,
   REMINDER_DELIVERY_GRACE_MS,
   TaskRecurrenceSchema,
+  isTaskEventControlActive,
   type ScheduleEvent,
   type SchedulerState,
   type SyncEntityRef,
@@ -14,7 +15,7 @@ import {
 } from "@liaoran/shared";
 import { skipRecurringTask } from "../services/recurring-task-decision";
 
-import type { TenantDb } from "../db";
+import type { EntityWriteEffects, TenantDb } from "../db";
 import type { PostgresStore } from "../db/postgres";
 import {
   resolvePlanQuota,
@@ -30,6 +31,7 @@ import {
 import { getAgentUser } from "../services/agent";
 import {
   scheduledTriggeredBrief,
+  taskEventTriggeredBrief,
   startAgentExecutionRun,
 } from "../services/agent-dispatch";
 import { createComment } from "../services/comment";
@@ -40,6 +42,16 @@ import {
 import { createTaskReminderNotification } from "../services/notification";
 import * as taskService from "../services/task";
 import { USER_SCHEDULES } from "./definitions";
+import {
+  TASK_EVENT_PAGE_SIZE,
+  TaskEventQueue,
+  readTaskEventChanges,
+  type QueuedTaskEvent,
+  type TaskEventTarget,
+} from "./task-events";
+import { readOrCreateSyncGeneration } from "../sync/state";
+import { isNotNull } from "drizzle-orm";
+import * as schema from "../db/schema/tenant";
 import {
   PushReceiptQueue,
   pushReceiptKey,
@@ -62,6 +74,7 @@ const NON_STALL_DECLINE_REASONS = new Set([
   "task_has_active_task",
 ]);
 const REMINDER_INTEGRITY_THROTTLE_MS = 60 * 60 * 1000;
+const TASK_EVENT_INACTIVE_RETRY_MS = 60 * 60 * 1000;
 const ALARM_TIME_BUDGET_MS = 20000;
 const AUTO_DISPATCH_TIMEOUT_MS = 10000;
 const ALARM_WATCHDOG_MS = 2 * 60000;
@@ -198,6 +211,8 @@ interface SchedulerHost {
 }
 export class UserScheduler {
   private readonly receipts: PushReceiptQueue;
+  private readonly taskEvents: TaskEventQueue;
+  private taskEventRecording: Promise<void> = Promise.resolve();
   private readonly dispatches = new Map<string, Promise<AutoDispatchResult>>();
   private watchdogAt: number | null = null;
   private reminderIntegrityRepairRunning = false;
@@ -209,6 +224,7 @@ export class UserScheduler {
     private readonly host: SchedulerHost,
   ) {
     this.receipts = new PushReceiptQueue(ctx.storage);
+    this.taskEvents = new TaskEventQueue(ctx.storage);
   }
   private get database(): PostgresStore {
     return this.host.database();
@@ -224,6 +240,60 @@ export class UserScheduler {
   }
   async getUserId(): Promise<string | undefined> {
     return this.ctx.storage.get<string>(REMINDER_USER_KEY);
+  }
+  recordTaskEvents(userId: string, execution: EntityWriteEffects): Promise<void> {
+    if (!execution.changed.some((ref) => ref.entity === "tasks")) {
+      return Promise.resolve();
+    }
+    const record = async () => {
+      await this.ctx.storage.put(REMINDER_USER_KEY, userId);
+      const generation = await readOrCreateSyncGeneration(this.database.sql);
+      let since = await this.taskEvents.cursor(generation);
+      if (since === null) {
+        await this.taskEvents.enqueue(
+          generation, execution.head, [], [], new Date(),
+        );
+        await this.rearmAlarm();
+        return;
+      }
+      let targets: TaskEventTarget[] | undefined;
+      let queued = false;
+      while (since < execution.head) {
+        const changes = await readTaskEventChanges(
+          this.database.sql,
+          since,
+          execution.head,
+        );
+        const head = changes.length === TASK_EVENT_PAGE_SIZE
+          ? changes.at(-1)!.position
+          : execution.head;
+        if (changes.length) targets ??= await this.loadTaskEventTargets(userId);
+        if (
+          await this.taskEvents.enqueue(
+            generation, head, changes, targets ?? [], new Date(),
+          )
+        )
+          queued = true;
+        since = head;
+      }
+      if (queued) await this.rearmAlarm();
+    };
+    const pending = this.taskEventRecording.then(record);
+    this.taskEventRecording = pending.catch(() => undefined);
+    return pending;
+  }
+  private loadTaskEventTargets(userId: string): Promise<TaskEventTarget[]> {
+    return this.host
+      .tenantDb(userId)
+      .select({
+        id: schema.tasks.id,
+        title: schema.tasks.title,
+        status: schema.tasks.status,
+        assigneeId: schema.tasks.assigneeId,
+        trigger: schema.tasks.trigger,
+      })
+      .from(schema.tasks)
+      .where(isNotNull(schema.tasks.trigger));
   }
   async reconcileTask(
     userId: string,
@@ -250,6 +320,7 @@ export class UserScheduler {
         repairedAt,
         owner,
         retryAt,
+        taskEvents,
       ] = await Promise.all([
         this.getAlarmIso(),
         this.listReminders(),
@@ -258,8 +329,18 @@ export class UserScheduler {
         this.ctx.storage.get<number>(REMINDER_INTEGRITY_REPAIR_AT_KEY),
         this.ctx.storage.get<string>(REMINDER_USER_KEY),
         this.ctx.storage.get<number>(REMINDER_INTEGRITY_RETRY_AT_KEY),
+        this.taskEvents.list(),
       ]);
       const events: ScheduleEvent[] = [
+        ...taskEvents.map((entry): ScheduleEvent => ({
+          id: `taskEvent:${entry.taskId}`,
+          ...USER_SCHEDULES.taskEvent,
+          scheduledAt: entry.readyAt,
+          targetId: entry.taskId,
+          title: entry.title,
+          callback: entry.event,
+          intervalSeconds: null,
+        })),
         ...reminders.map((reminder): ScheduleEvent => ({
           id: reminderKey(reminder.source, reminder.taskId),
           ...USER_SCHEDULES.taskReminder,
@@ -704,13 +785,14 @@ export class UserScheduler {
   private async rearmAlarm(
     options: { integrityDueAt?: number } = {},
   ): Promise<ReminderState> {
-    const [reminders, cappedDispatches, receipts, repairedAt, retryAt] =
+    const [reminders, cappedDispatches, receipts, repairedAt, retryAt, taskEvents] =
       await Promise.all([
         this.listReminders(),
         this.listCappedDispatches(),
         this.receipts.list(),
         this.ctx.storage.get<number>(REMINDER_INTEGRITY_REPAIR_AT_KEY),
         this.ctx.storage.get<number>(REMINDER_INTEGRITY_RETRY_AT_KEY),
+        this.taskEvents.list(),
       ]);
     const integrityAt =
       options.integrityDueAt ??
@@ -722,6 +804,7 @@ export class UserScheduler {
       reminders[0] ? Date.parse(reminderReadyAt(reminders[0])) : undefined,
       cappedDispatches[0] ? Date.parse(cappedDispatches[0].retryAt) : undefined,
       receipts[0] ? Date.parse(receipts[0].checkAfterAt) : undefined,
+      taskEvents[0] ? Date.parse(taskEvents[0].readyAt) : undefined,
       integrityAt,
       this.watchdogAt,
     ].filter((at): at is number => at != null);
@@ -776,6 +859,7 @@ export class UserScheduler {
       now: Date;
       quietScheduledAutomation?: boolean;
       triggerAt: string;
+      taskEvent?: boolean;
     },
   ): Promise<AutoDispatchResult> {
     try {
@@ -804,14 +888,14 @@ export class UserScheduler {
         };
       }
       if (
-        await skipRecurringTask({
+        !params.taskEvent && (await skipRecurringTask({
           env: this.env,
           db,
           taskId: params.taskId,
           agentId: params.agentId,
           triggerAt: params.triggerAt,
           now: params.now,
-        })
+        }))
       )
         return { ok: true, skipped: true };
       const result = await startAgentExecutionRun(this.env, db, {
@@ -891,10 +975,11 @@ export class UserScheduler {
     acknowledge: () => Promise<void>,
   ): Promise<AutoDispatchResult | "timeout"> {
     const { task } = params;
-    if (this.dispatches.has(task.id) || Date.now() >= deadline)
-      return "timeout";
-    // Register before the first external await so another wake cannot start this task again.
-    const dispatchPromise = (async (): Promise<AutoDispatchResult> => {
+    return this.runExclusiveDispatch(
+      task.id,
+      deadline,
+      { triggerAt: params.triggerAt },
+      async () => {
       const quietScheduledAutomation = await isQuietTaskAssistant(task);
       const result = await this.dispatchAutoAgentRun(db, userId, {
         taskId: task.id,
@@ -911,11 +996,23 @@ export class UserScheduler {
       });
       if (result.ok) await acknowledge();
       return result;
-    })();
-    this.dispatches.set(task.id, dispatchPromise);
+      },
+    );
+  }
+  private async runExclusiveDispatch(
+    taskId: string,
+    deadline: number,
+    logContext: Record<string, unknown>,
+    run: () => Promise<AutoDispatchResult>,
+  ): Promise<AutoDispatchResult | "timeout"> {
+    if (this.dispatches.has(taskId) || Date.now() >= deadline)
+      return "timeout";
+    // Register before the first external await so another wake cannot start this task again.
+    const dispatchPromise = run();
+    this.dispatches.set(taskId, dispatchPromise);
     const settled = dispatchPromise.finally(() => {
-      if (this.dispatches.get(task.id) === dispatchPromise)
-        this.dispatches.delete(task.id);
+      if (this.dispatches.get(taskId) === dispatchPromise)
+        this.dispatches.delete(taskId);
     });
     const result = await this.raceAutoDispatch(settled, deadline);
     if (result === "timeout") {
@@ -924,15 +1021,15 @@ export class UserScheduler {
           .then(async (outcome) => {
             if (!outcome.ok)
               log.info("user-data", "late scheduled dispatch declined", {
-                taskId: task.id,
-                triggerAt: params.triggerAt,
+                taskId,
+                ...logContext,
                 reason: outcome.reason,
               });
             await this.rearmAlarm();
           })
           .catch(async (error) => {
             log.warn("user-data", "late scheduled dispatch failed", {
-              taskId: task.id,
+              taskId,
               error: errorMessage(error),
             });
             await this.rearmAlarm();
@@ -1458,6 +1555,9 @@ export class UserScheduler {
     let userActivity: Promise<boolean> | undefined;
     const getUserIsActive = () =>
       (userActivity ??= this.scheduledAutomationUserIsActive(userId, now));
+    const taskEvents = await this.fireDueTaskEvents(
+      db, userId, now, getUserIsActive, deadline,
+    );
     const reminders = await this.fireDueReminders(
       db,
       userId,
@@ -1480,12 +1580,78 @@ export class UserScheduler {
     if (includeMaintenance)
       await this.runReminderIntegrityRepairIfDue(now, false, deadline);
     return {
-      fired: reminders.fired + capped.fired,
+      fired: reminders.fired + capped.fired + taskEvents,
       skipped: reminders.skipped,
       alarm: await this.getAlarmIso(),
     };
   }
 
+  private async fireDueTaskEvents(
+    db: TenantDb,
+    userId: string,
+    now: Date,
+    userIsActive: () => Promise<boolean>,
+    deadline: number,
+  ): Promise<number> {
+    const entries = await this.taskEvents.claimDue(now);
+    let fired = 0;
+    for (const entry of entries) {
+      if (Date.now() >= deadline) break;
+      const outcome = await this.runExclusiveDispatch(
+        entry.taskId,
+        deadline,
+        { event: entry.event },
+        () => this.dispatchTaskEvent(db, userId, entry, now, userIsActive),
+      );
+      if (outcome !== "timeout" && outcome.ok && !outcome.skipped) fired++;
+    }
+    return fired;
+  }
+
+  private async dispatchTaskEvent(
+    db: TenantDb,
+    userId: string,
+    entry: QueuedTaskEvent,
+    now: Date,
+    userIsActive: () => Promise<boolean>,
+  ): Promise<AutoDispatchResult> {
+    const task = await taskService.getTask(db, entry.taskId);
+    if (
+      !task ||
+      task.deletedAt ||
+      task.purgedAt ||
+      task.assigneeId !== entry.agentId ||
+      !isTaskEventControlActive(task, entry.event)
+    ) {
+      await this.taskEvents.settle(entry);
+      return { ok: true, skipped: true };
+    }
+    if (!(await userIsActive())) {
+      await this.taskEvents.settle(
+        entry,
+        new Date(now.getTime() + TASK_EVENT_INACTIVE_RETRY_MS),
+      );
+      return { ok: true, skipped: true };
+    }
+    const result = await this.dispatchAutoAgentRun(db, userId, {
+      taskId: entry.taskId,
+      agentId: entry.agentId,
+      triggerAt: now.toISOString(),
+      now,
+      taskEvent: true,
+      quietScheduledAutomation: true,
+      brief: taskEventTriggeredBrief(entry),
+    });
+    if (result.ok) {
+      await this.taskEvents.settle(entry);
+    } else {
+      await this.taskEvents.settle(
+        entry,
+        result.retryAt ?? new Date(Date.now() + ALARM_RETRY_FLOOR_MS),
+      );
+    }
+    return result;
+  }
   private schedulePushFanout(
     db: TenantDb,
     userId: string,

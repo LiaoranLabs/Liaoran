@@ -61,6 +61,35 @@ async function pendingChanges(
 const NOW = "2026-07-13T00:00:00.000Z";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
 
+test("event schedules preserve their trigger through local updates, sync and restore", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  try {
+    const task = await createLocalTask(client, {
+      title: "Triage new tasks",
+      status: "next",
+      assigneeId: "agent",
+      trigger: { event: "task.created", enabled: true },
+    });
+    const trigger = { event: "task.updated", enabled: true } as const;
+    const updated = await updateLocalTask(client, task.id, { trigger });
+    assert.deepEqual(updated.trigger, trigger);
+    assert.equal(updated.dueDate, null);
+    assert.equal(updated.recurrence, null);
+    const row = db.getEntityRow("tasks", [task.id]);
+    assert.ok(row?.trigger);
+    assert.deepEqual(JSON.parse(row.trigger), trigger);
+    const pending = await readReplicaOutbox(adapter);
+    assert.ok(pending.some((entry) => JSON.stringify(entry.payload).includes("task.updated")));
+    await db.restore();
+    assert.deepEqual(getLocalTask(client, task.id)?.trigger, trigger);
+  } finally {
+    await db.close();
+  }
+});
+
 test("task alarm settings survive persistence and sync, and clearing the clock disables them", async () => {
   const adapter = createNodeSqliteTestAdapter();
   const db = createLocalDb({ adapter });
@@ -129,7 +158,6 @@ test("syncing upstream content preserves task state, metadata and other tasks", 
         // Even if future responses include these, syncing must stay content-only.
         status: "next",
         assigneeId: "default-agent",
-        recurrence: null,
       };
       let requests = 0;
       const api = {
@@ -154,6 +182,50 @@ test("syncing upstream content preserves task state, metadata and other tasks", 
       assert.equal(requests, 2);
     }
     assert.deepEqual(db.getEntityRow("tasks", [other.id]), otherBefore);
+  } finally {
+    await adapter.close();
+  }
+});
+
+test("a source with a built-in schedule replaces the task's schedule but keeps its state", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createLocalDb({ adapter });
+  await db.restore();
+  const { client } = createQueuedClient(db);
+  try {
+    const task = await createLocalTask(client, {
+      title: "Hourly assistant",
+      status: "someday",
+      assigneeId: "agent",
+      dueDate: new Date("2035-06-02T09:00:00Z"),
+      time: "09:00",
+      timezone: "UTC",
+      recurrence: { rule: "interval", intervalMinutes: 60, strategy: "fluid" },
+    });
+    const trigger = { event: "task.created", enabled: true } as const;
+    const api = {
+      async get<T>(): Promise<T> {
+        return {
+          source: {
+            title: "Event assistant",
+            description: "Runs when a task is created",
+            checklist: null,
+            trigger,
+            dueDate: null,
+            time: null,
+            timezone: null,
+            recurrence: null,
+          },
+        } as T;
+      },
+    };
+    const synced = await syncTaskFromSource(client, api, task.id);
+    assert.deepEqual(synced.trigger, trigger);
+    assert.equal(synced.dueDate, null);
+    assert.equal(synced.time, null);
+    assert.equal(synced.recurrence, null);
+    assert.equal(synced.status, "someday");
+    assert.equal(synced.assigneeId, "agent");
   } finally {
     await adapter.close();
   }

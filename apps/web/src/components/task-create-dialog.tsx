@@ -15,6 +15,7 @@ import {
 import {
   findSecretaryAgent,
   getAgentDisplayName,
+  isLiaoranOwned,
 } from "@liaoran/shared/agent/display-name";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { Bot, FileText, Paperclip, X } from "lucide-react";
@@ -412,6 +413,7 @@ export function TaskCreateDialog() {
       setAssigneeId(input.assigneeId ?? null);
       setSchedule({
         dueDate: input.dueDate ?? null,
+        trigger: input.trigger ?? null,
         time: input.time ?? null,
         timezone: input.timezone ?? null,
       });
@@ -498,6 +500,7 @@ export function TaskCreateDialog() {
                 setRecurrence(next.recurrence);
               }}
               recurrence={recurrence}
+              supportsTaskEvents={isLiaoranOwned(assigneeId, agentsQuery.data ?? [])}
               projectId={projectId}
               sectionId={sectionId}
               onPlacementChange={setPlacement}

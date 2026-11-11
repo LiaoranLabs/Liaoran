@@ -58,6 +58,11 @@ describe("task source route", () => {
         title: translate("zh-CN", "onboarding.task.duty.title"),
         description: translate("zh-CN", "onboarding.task.duty.description"),
         checklist: null,
+        trigger: { event: "task.created", enabled: true },
+        dueDate: null,
+        time: null,
+        timezone: null,
+        recurrence: null,
       },
     });
     await setUserLanguagePreference(f.db, "zh-CN");
@@ -66,6 +71,11 @@ describe("task source route", () => {
         title: translate("zh-CN", "onboarding.task.duty.title"),
         description: translate("zh-CN", "onboarding.task.duty.description"),
         checklist: null,
+        trigger: { event: "task.created", enabled: true },
+        dueDate: null,
+        time: null,
+        timezone: null,
+        recurrence: null,
       },
     });
   });

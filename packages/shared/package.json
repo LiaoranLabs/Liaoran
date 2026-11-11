@@ -16,6 +16,7 @@
     "./assets/*": "./assets/*",
     "./task-reminders": "./src/task-reminders.ts",
     "./task-schedule": "./src/task-schedule.ts",
+    "./task-events": "./src/task-events.ts",
     "./styles/*": "./src/styles/*",
     "./theme": "./src/theme.ts",
     "./util/*": "./src/util/*.ts",

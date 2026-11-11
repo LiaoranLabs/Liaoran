@@ -28,6 +28,7 @@ export * from "./task-import-export";
 export * from "./util/task-pill-variant";
 export * from "./task-reminders";
 export * from "./task-schedule";
+export * from "./task-events";
 export * from "./task-snapshot";
 export * from "./util/timezone";
 export * from "./comments/author-hydration";

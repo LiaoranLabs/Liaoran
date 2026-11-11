@@ -20,6 +20,7 @@ import { writeTaskWithContextLabels } from "./label";
 import { runEntityWrite, type EntityWriteDb, type TenantDb as Db } from "../db";
 
 export interface CreateTaskParams {
+  trigger?: TaskTrigger | null;
   id?: string;
   title: string;
   status?: string;
@@ -245,6 +246,9 @@ export async function createTask(
             startDate: toIsoOrNull(params.startDate),
             reviewAt: null,
             recurrence: toJsonString(recurrence),
+            trigger: toJsonString(
+              params.trigger && TaskTriggerSchema.parse(params.trigger),
+            ),
             attachments: toJsonString(params.attachments),
             checklist: toJsonString(params.checklist),
             projectId: params.projectId ?? null,
@@ -380,6 +384,7 @@ export async function listOpenTaskSnapshotRows(db: Db) {
 }
 
 export interface UpdateTaskParams {
+  trigger?: TaskTrigger | null;
   title?: string;
   status?: string;
   description?: string | null;
@@ -456,6 +461,10 @@ export async function updateTask(
     updates.startDate = toIsoOrNull(params.startDate);
   if (params.recurrence !== undefined)
     updates.recurrence = toJsonString(params.recurrence);
+  if (params.trigger !== undefined)
+    updates.trigger = toJsonString(
+      params.trigger && TaskTriggerSchema.parse(params.trigger),
+    );
   if (params.time !== undefined)
     updates.time =
       params.time === null ? null : TaskTimeSchema.parse(params.time);

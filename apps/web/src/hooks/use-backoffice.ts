@@ -5,6 +5,7 @@ import {
   BackofficeSetPlanRequestSchema,
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
+  BackofficeWorkLoopResponseSchema,
   type BackofficeSetPlanRequest,
   type BackofficeScheduleActionRequest,
   type BackofficeSchedulesQuery,
@@ -164,6 +165,39 @@ export function useSetBackofficeUserPlan() {
     onSuccess: (data, variables) => {
       queryClient.setQueryData(userDetailQueryKey(variables.userId), data);
       queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
+    },
+  });
+}
+
+function workLoopQueryKey(userId: string) {
+  return [...userDetailQueryKey(userId), "work-loop"] as const;
+}
+
+function workLoopPath(userId: string) {
+  return `/backoffice/users/${encodeURIComponent(userId)}/work-loop`;
+}
+
+export function useBackofficeWorkLoop(userId: string) {
+  const session = useProtectedSession();
+  return useQuery({
+    queryKey: workLoopQueryKey(userId),
+    queryFn: async ({ signal }) =>
+      BackofficeWorkLoopResponseSchema.parse(
+        await api.get(workLoopPath(userId), signal),
+      ),
+    enabled: session.user.admin === true && Boolean(userId),
+  });
+}
+
+export function useSyncBackofficeWorkLoop(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      BackofficeWorkLoopResponseSchema.parse(
+        await api.post(`${workLoopPath(userId)}/sync`),
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(workLoopQueryKey(userId), data);
     },
   });
 }

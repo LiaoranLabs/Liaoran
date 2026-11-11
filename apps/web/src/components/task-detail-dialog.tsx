@@ -3,6 +3,7 @@ import {
   composerWakeRunOptions,
   findActiveAgentRun,
   formatLocalDateTime,
+  taskIdleStatusKey,
   resolveCommentComposerWake,
   type Task,
   type TaskStatus,
@@ -655,6 +656,7 @@ function TaskMetaGrid({
           }
           recurrence={isSomeday ? null : (task.recurrence ?? null)}
           supportsRecurrence={!isSomeday}
+          supportsTaskEvents={liaoranOwnsDate}
         />
         <TaskAutomationLine task={task} liaoranOwned={liaoranOwnsDate} />
       </div>
@@ -1449,7 +1451,7 @@ function TaskAutomationLine({
   if (!task.dueDate) {
     return (
       <div className="mt-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        {t("task.owner.unscheduled")}
+        {t(taskIdleStatusKey(task))}
       </div>
     );
   }

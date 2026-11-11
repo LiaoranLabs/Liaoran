@@ -169,3 +169,10 @@ export type BackofficeScheduleActionRequest = z.infer<
 export const BackofficeScheduleActionResponseSchema = z.object({
   accepted: z.literal(true),
 });
+
+export const BackofficeWorkLoopResponseSchema = z.object({
+  status: z.enum(["missing", "outdated", "current"]),
+});
+export type BackofficeWorkLoopResponse = z.infer<
+  typeof BackofficeWorkLoopResponseSchema
+>;

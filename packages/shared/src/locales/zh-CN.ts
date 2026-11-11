@@ -104,6 +104,15 @@ export const zhCN: TranslationDictionary = {
   "backoffice.override.save": "设置",
   "backoffice.override.saving": "保存中…",
   "backoffice.override.failed": "无法设置套餐。",
+  "backoffice.workLoop.title": "整理任务",
+  "backoffice.workLoop.status": "版本",
+  "backoffice.workLoop.missing": "未找到",
+  "backoffice.workLoop.outdated": "旧版本",
+  "backoffice.workLoop.current": "最新",
+  "backoffice.workLoop.sync": "同步到最新",
+  "backoffice.workLoop.syncing": "同步中…",
+  "backoffice.workLoop.confirm": "用最新版本替换该用户整理任务的标题、描述和调度？用户对这些字段的修改将丢失。",
+  "backoffice.workLoop.failed": "整理任务同步失败。",
   "backoffice.source.subscription": "订阅",
   "backoffice.source.baselineOverride": "基础覆盖",
   "backoffice.loadFailed": "无法加载后台数据。",
@@ -666,22 +675,22 @@ export const zhCN: TranslationDictionary = {
   "inbox.empty": "收件箱是空的。把你想到的事情捕获进来。",
   "inbox.empty.title": "收件箱已清空",
   "inbox.empty.description":
-    "当某件事占据你的注意力，先把它捕获到这里，不急着分类。启用了然的循环任务后，它会在下一次检查时处理新捕获。",
+    "当某件事占据你的注意力，先把它捕获到这里，不急着分类。启用了然的任务助手后，创建任务就会触发它处理新捕获。",
   "inbox.empty.hint": "在任意页面按 I 回到收件箱。",
   "inbox.placeholder": "记录一个想法、任务或主意…",
   "onboarding.task.guide.title": "开始使用了然",
   "onboarding.task.guide.description":
-    "了然也通过普通任务工作：把任务指派给它，就代表交由它负责；执行时间和周期决定它何时回来。下面的步骤会帮你启用一条每小时运行的任务助手：它会留意新事项、替你做费时的前期工作，并把改动标记为待复核。你始终掌控：可以修改它的说明和周期，也可以移到「将来/也许」来停止它。",
+    "了然也通过普通任务工作：把任务指派给它，就代表交由它负责；触发条件决定它何时运行。下面的步骤会帮你启用一条在创建任务时运行的任务助手：它会接住新事项、替你做费时的前期工作，并把改动标记为待复核。你始终掌控：可以修改它的说明和触发条件，也可以移到「将来/也许」来暂停它。",
   "onboarding.task.guide.step1":
     "用上方输入框，把现在占着你脑子的事捕捉 3\u20135 条（想到什么写什么，不用整理）",
   "onboarding.task.guide.step2":
-    "在「下一步」中打开「{dutyTitle}」，确认它的说明和「每小时」周期——首次执行时间会显示在「下次处理」，无事可做时保持安静",
+    "在「下一步」中打开「{dutyTitle}」，确认它的说明和「任意任务创建时」触发条件——新捕获会自动触发处理，无事可做时保持安静",
   "onboarding.task.guide.step3":
     "了然把任务标记为待复核后，打开任务验收：合适的接受，不合适的改掉",
   "onboarding.task.guide.step4": "都做完了，把这条任务标记完成",
   "onboarding.task.duty.title": "帮我打理任务，推进重要事项",
   "onboarding.task.duty.description":
-    '这是了然的循环任务助手。启用后，它每小时醒来一次，接住新事项，留意有时效的任务，并在有理由时替你推进一个意图清晰的目标。改动和产出会留在对应任务下并标记为待复核；没有需要处理的事就安静结束。修改本说明可以调整做法，修改执行时间和周期可以调整频率。移到「将来/也许」会停止任务并清除周期。\n\n每轮按顺序执行：\n\n1. **对齐变化** ——先看消息开头的今日概况，再调用 task_changes。只有变化中出现新建或改动的任务，或概况不足以判断时间风险时，才调用 tasks_list({ view: "available", limit: 200 })。只对相关候选使用 task_view。\n2. **整理新捕获** ——只整理用户原话能明确支持的信息。可以用 task_update 设置有明确依据的状态、项目、分组、情境、优先级或日期；不要猜测意图、紧迫性或截止日期。意图不清的任务原样留在收件箱。\n3. **守住时间** ——从概况里的逾期和今日到期事项入手，再留意即将到期、受阻，或超过明确跟进日期的事项。真实风险在首次出现时提醒一次；不制造紧迫感，也不重复已经提过的风险。\n4. **有新理由才代劳** ——新理由指：意图清晰的新捕获、用户的改动或回复、新出现的时间风险，或上轮留下的清晰未完成步骤。最多选一个这样的、由用户负责的任务，先读完它的任务、项目、附件和约束，再替用户做不必亲自耗时处理的工作：用 web_search 和 fetch_url 调研，对比方案，推荐具体解法，起草文档，或把模糊目标拆成可执行的计划。不要重做已经挂在任务下的产出。任务属于项目时，把产出写入工作区并用 attach_to_task 挂回任务；否则把简洁结果留在任务下。没有新理由就跳过这一步。\n5. **尊重归属与后果** ——没有明确依据时，不完成、改指派或改动由用户负责任务的截止日期。没有用户明确授权，永远不向外发送或发布、购买、删除、作出承诺，也不更改账号和权限。\n6. **只汇报价值** ——只有产出了有用结果、发现紧急风险，或继续前必须先得到一个决定时，才用 task_comment 在目标任务下留言；最多问一个聚焦问题，不要重复尚未回答的问题。否则安静结束。只有用户明确表达或多次确认的偏好才能用 memory_save 保存。',
+    '这是了然的任务助手。启用后，创建任务就会触发它接住新事项，在这一轮处理时留意有时效的任务，并在有理由时替你推进一个意图清晰的目标。改动和产出会留在对应任务下并标记为待复核；没有需要处理的事就安静结束。修改本说明可以调整做法，修改触发条件可以调整运行时机。移到「将来/也许」会暂停任务。\n\n每轮按顺序执行：\n\n1. **读取新捕获** ——直接用 task_view 读取任务创建事件里提供的每个任务 ID，本轮围绕这些任务处理。只有在影响新捕获的判断时，才参考今日概况及相关项目、父任务或依赖；仅在缺少具体关联任务的上下文时调用 tasks_list。\n2. **整理新捕获** ——只整理用户原话能明确支持的信息。可以用 task_update 设置有明确依据的状态、项目、分组、情境、优先级或日期；不要猜测意图、紧迫性或截止日期。意图不清的任务原样留在收件箱。\n3. **守住时间** ——从概况里的逾期和今日到期事项入手，再留意即将到期、受阻，或超过明确跟进日期的事项。真实风险在首次出现时提醒一次；不制造紧迫感，也不重复已经提过的风险。\n4. **有新理由才代劳** ——新理由指：意图清晰的新捕获、用户的改动或回复、新出现的时间风险，或上轮留下的清晰未完成步骤。最多选一个这样的、由用户负责的任务，先读完它的任务、项目、附件和约束，再替用户做不必亲自耗时处理的工作：用 web_search 和 fetch_url 调研，对比方案，推荐具体解法，起草文档，或把模糊目标拆成可执行的计划。不要重做已经挂在任务下的产出。任务属于项目时，把产出写入工作区并用 attach_to_task 挂回任务；否则把简洁结果留在任务下。没有新理由就跳过这一步。\n5. **尊重归属与后果** ——没有明确依据时，不完成、改指派或改动由用户负责任务的截止日期。没有用户明确授权，永远不向外发送或发布、购买、删除、作出承诺，也不更改账号和权限。\n6. **只汇报价值** ——只有产出了有用结果、发现紧急风险，或继续前必须先得到一个决定时，才用 task_comment 在目标任务下留言；最多问一个聚焦问题，不要重复尚未回答的问题。否则安静结束。只有用户明确表达或多次确认的偏好才能用 memory_save 保存。',
   "inbox.attention.staleCaptures": "{count} 个超过 7 天",
 
   "labels.rename.title": "重命名",
@@ -766,7 +775,7 @@ export const zhCN: TranslationDictionary = {
   "task.source.sync": "同步更新",
   "task.source.syncing": "同步中…",
   "task.source.syncConfirm":
-    "用上游最新内容替换此任务的标题、描述和检查清单？当前状态、执行计划、归属及历史记录会保留。",
+    "用上游最新内容替换此任务的标题、描述、检查清单和内置执行计划？当前状态、归属及历史记录会保留。",
   "task.source.syncSuccess": "已同步上游任务内容。",
   "task.source.syncFailed": "无法同步上游任务内容。",
   "task.liaoran.openTerminal": "查看了然活动",
@@ -829,6 +838,11 @@ export const zhCN: TranslationDictionary = {
   "task.detail.waitingSave": "设为等待",
   "task.detail.waitingClear": "清除",
   "task.detail.scheduleFor": "安排到",
+  "task.trigger.label": "触发条件",
+  "task.trigger.scheduled": "指定时间",
+  "task.trigger.created": "任意任务创建时",
+  "task.trigger.updated": "任意任务更新时",
+  "task.trigger.waiting": "等待任务事件触发",
   "task.detail.reviewLater": "将来",
   "task.detail.clearTime": "清除时间",
   "task.detail.clearRecurrence": "清除重复",

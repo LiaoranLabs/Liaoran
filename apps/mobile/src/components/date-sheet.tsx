@@ -4,7 +4,10 @@ import {
   taskScheduleFromPicker,
   taskSchedulePickerDate,
   taskScheduleTime,
-  type TaskSchedule,
+  type TaskAutomationSchedule,
+  type TaskTrigger,
+  getTaskEventTrigger,
+  taskEventScheduleChange,
   type TaskScheduleChange,
   formatRecurrenceLabel,
   HOURLY_RECURRENCE,
@@ -46,6 +49,7 @@ import {
   View,
 } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
+import { TaskEventPicker } from "./task-event-picker";
 import { TaskAlarmSwitch } from "./task-alarm-switch";
 import { Icon as UiIcon } from "./ui/icon";
 import { formatTaskDatePickerDate } from "@liaoran/shared/util/date-display";
@@ -72,11 +76,12 @@ const webDatePickerStyles = StyleSheet.create({
 interface DateSheetProps {
   open: boolean;
   value: Date | null;
-  schedule: TaskSchedule & { alarmEnabled?: boolean | null };
+  schedule: TaskAutomationSchedule & { alarmEnabled?: boolean | null };
   onCommitSchedule: (next: TaskScheduleChange) => void;
 
   recurrence?: TaskRecurrence | null;
   supportsRecurrence?: boolean;
+  supportsTaskEvents?: boolean;
   onClose: () => void;
 }
 
@@ -539,6 +544,7 @@ function ThemedDateSheet({
   onCommitSchedule,
   recurrence,
   supportsRecurrence = true,
+  supportsTaskEvents = false,
   onClose,
   theme,
 }: DateSheetProps & { theme?: Theme }) {
@@ -562,6 +568,8 @@ function ThemedDateSheet({
     time: string | null;
     alarmEnabled: boolean;
     alarmDirty: boolean;
+    trigger: TaskTrigger | null;
+    triggerDirty: boolean;
   }>(() => ({
     forOpen: open,
     time: initialTime,
@@ -571,6 +579,8 @@ function ThemedDateSheet({
     recurrenceDirty: false,
     alarmEnabled: schedule.alarmEnabled ?? false,
     alarmDirty: false,
+    trigger: getTaskEventTrigger(schedule.trigger),
+    triggerDirty: false,
   }));
 
   if (disclosureState.open !== open) {
@@ -586,9 +596,15 @@ function ThemedDateSheet({
       recurrenceDirty: false,
       alarmEnabled: schedule.alarmEnabled ?? false,
       alarmDirty: false,
+      trigger: getTaskEventTrigger(schedule.trigger),
+      triggerDirty: false,
     });
   }
   const draftValue = draftState.value;
+  const activeTrigger = draftState.trigger;
+  const canConfigureTaskEvents =
+    supportsTaskEvents || !!getTaskEventTrigger(schedule.trigger);
+  const clearTrigger = canConfigureTaskEvents ? { trigger: null } : {};
   const today = endOfDay(new Date());
 
   const draftRef = useRef(draftState);
@@ -612,7 +628,9 @@ function ThemedDateSheet({
     const d = draftRef.current;
     const hasOverride = !!override && "value" in override;
     const finalValue = hasOverride ? (override.value ?? null) : d.value;
-    if (d.dateDirty || hasOverride || (d.alarmDirty && !schedule.timezone)) {
+    if (d.trigger) {
+      if (d.triggerDirty) onCommitSchedule(taskEventScheduleChange(d.trigger.event));
+    } else if (d.dateDirty || hasOverride || (d.alarmDirty && !schedule.timezone)) {
       const time = hasOverride
         ? taskScheduleTime({ dueDate: finalValue })
         : d.time;
@@ -620,12 +638,16 @@ function ThemedDateSheet({
         ...taskScheduleFromPicker(finalValue, timezone, time),
         recurrence: finalValue ? d.recurrence : null,
         alarmEnabled: !!finalValue && time != null && d.alarmEnabled,
+        ...clearTrigger,
       });
     } else if (d.recurrenceDirty || d.alarmDirty) {
       onCommitSchedule({
         ...changeTaskRecurrence({ ...schedule, dueDate: rawValue }, d.recurrence),
         alarmEnabled: d.alarmEnabled,
+        ...clearTrigger,
       });
+    } else if (d.triggerDirty) {
+      onCommitSchedule(taskEventScheduleChange(null));
     }
     onClose();
   }
@@ -797,7 +819,20 @@ function ThemedDateSheet({
         </Pressable>
       </View>
 
-      <ScrollView
+      {canConfigureTaskEvents && (
+        <TaskEventPicker
+          value={activeTrigger?.event ?? null}
+          onChange={(event) => {
+            setDraftState((draft) => ({
+              ...draft,
+              trigger: event ? { event, enabled: true } : null,
+              triggerDirty: true,
+            }));
+            setOpenSection(null);
+          }}
+        />
+      )}
+      {!activeTrigger && <ScrollView
         ref={scrollRef}
         style={{ flexShrink: 1 }}
         keyboardShouldPersistTaps="handled"
@@ -968,7 +1003,7 @@ function ThemedDateSheet({
             )}
           </View>
         )}
-      </ScrollView>
+      </ScrollView>}
     </BottomSheet>
   );
 }
