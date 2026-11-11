@@ -710,7 +710,7 @@ export const en: TranslationDictionary = {
   "onboarding.task.guide.step1":
     "Capture 3\u20135 things on your mind with the box above (rough is fine \u2014 don't organize yet)",
   "onboarding.task.guide.step2":
-    "Open \u201c{dutyTitle}\u201d in Next to review its instructions and the When a task is created trigger \u2014 new captures trigger it automatically, and it stays quiet when there is nothing useful to do",
+    "Open \u201c{dutyTitle}\u201d in Next to review its instructions and the \u201cOn new tasks\u201d trigger \u2014 new captures trigger it automatically, and it stays quiet when there is nothing useful to do",
   "onboarding.task.guide.step3":
     "When Liaoran marks a task for review, open it to accept what fits or adjust what doesn't",
   "onboarding.task.guide.step4": "Done with all of it? Mark this task complete",
@@ -870,9 +870,9 @@ export const en: TranslationDictionary = {
   "task.detail.scheduleFor": "Schedule for",
   "task.trigger.label": "Trigger",
   "task.trigger.scheduled": "Scheduled time",
-  "task.trigger.created": "When a task is created",
-  "task.trigger.updated": "When a task is updated",
-  "task.trigger.waiting": "Waiting for a task event",
+  "task.trigger.created": "On new tasks",
+  "task.trigger.updated": "On task edits",
+  "task.trigger.waiting": "Waiting for new tasks or edits",
   "task.detail.reviewLater": "Future",
   "task.detail.clearTime": "Clear time",
   "task.detail.clearRecurrence": "Clear repeat",
@@ -947,6 +947,8 @@ export const en: TranslationDictionary = {
   "task.detail.agent.run": "Run {name} Now",
   "task.detail.agent.lastRun": "Last run",
   "task.owner.menuSchedule": "Schedule…",
+  "task.owner.menuOnCreated": "Run on new tasks",
+  "task.owner.menuOnUpdated": "Run on task edits",
   "task.owner.takeBack": "Unassign",
   "task.owner.takeBackConfirm": "Stop the current run and unassign?",
   "task.detail.nextRunAt": "Next run",

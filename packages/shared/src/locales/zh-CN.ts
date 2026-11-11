@@ -684,7 +684,7 @@ export const zhCN: TranslationDictionary = {
   "onboarding.task.guide.step1":
     "用上方输入框，把现在占着你脑子的事捕捉 3\u20135 条（想到什么写什么，不用整理）",
   "onboarding.task.guide.step2":
-    "在「下一步」中打开「{dutyTitle}」，确认它的说明和「任意任务创建时」触发条件——新捕获会自动触发处理，无事可做时保持安静",
+    "在「下一步」中打开「{dutyTitle}」，确认它的说明和「有新任务时」触发条件——新捕获会自动触发处理，无事可做时保持安静",
   "onboarding.task.guide.step3":
     "了然把任务标记为待复核后，打开任务验收：合适的接受，不合适的改掉",
   "onboarding.task.guide.step4": "都做完了，把这条任务标记完成",
@@ -840,9 +840,9 @@ export const zhCN: TranslationDictionary = {
   "task.detail.scheduleFor": "安排到",
   "task.trigger.label": "触发条件",
   "task.trigger.scheduled": "指定时间",
-  "task.trigger.created": "任意任务创建时",
-  "task.trigger.updated": "任意任务更新时",
-  "task.trigger.waiting": "等待任务事件触发",
+  "task.trigger.created": "有新任务时",
+  "task.trigger.updated": "任务被修改时",
+  "task.trigger.waiting": "等待新任务或修改",
   "task.detail.reviewLater": "将来",
   "task.detail.clearTime": "清除时间",
   "task.detail.clearRecurrence": "清除重复",
@@ -915,6 +915,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.agent.run": "了然一下",
   "task.detail.agent.lastRun": "上次处理",
   "task.owner.menuSchedule": "定时执行…",
+  "task.owner.menuOnCreated": "新任务时执行",
+  "task.owner.menuOnUpdated": "修改任务时执行",
   "task.owner.takeBack": "取消指派",
   "task.owner.takeBackConfirm": "停止当前运行并取消指派？",
   "task.detail.nextRunAt": "下次处理",

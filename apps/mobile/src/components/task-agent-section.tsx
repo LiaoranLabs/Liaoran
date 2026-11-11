@@ -3,8 +3,12 @@ import {
   agentRunAwaitsComment,
   findActiveAgentRun,
   isAwaitingReviewTask,
+  taskEventScheduleChange,
   taskIdleStatusKey,
+  TASK_EVENTS,
+  TASK_EVENT_MENU_KEYS,
   type Task,
+  type TaskEvent,
 } from "@liaoran/shared";
 import {
   findSecretaryAgent,
@@ -22,6 +26,7 @@ import {
   Square,
   UserRound,
   XCircle,
+  Zap,
   type LucideIcon,
 } from "lucide-react-native";
 import { useCallback, useRef } from "react";
@@ -327,6 +332,12 @@ export function TaskAgentActionSheet({
     if (Platform.OS !== "ios") setTimeout(flushSchedule, 0);
   }
 
+  function handOverOnEvent(event: TaskEvent) {
+    if (!secretary) return;
+    onPatch({ assigneeId: secretary.id, ...taskEventScheduleChange(event) });
+    onClose();
+  }
+
   function runAssignee() {
     if (!assignee || !isBound || run.isPending) return;
     dispatchRun(assignee.id);
@@ -399,6 +410,16 @@ export function TaskAgentActionSheet({
               label={t("task.owner.menuSchedule")}
               onPress={handOverSchedule}
             />
+            {TASK_EVENTS.map((event) => (
+              <View key={event}>
+                <View className="h-px bg-border mx-4" />
+                <AgentActionRow
+                  icon={Zap}
+                  label={t(TASK_EVENT_MENU_KEYS[event])}
+                  onPress={() => handOverOnEvent(event)}
+                />
+              </View>
+            ))}
           </>
         ) : null}
       </View>

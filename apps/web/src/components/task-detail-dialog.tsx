@@ -3,7 +3,11 @@ import {
   composerWakeRunOptions,
   findActiveAgentRun,
   formatLocalDateTime,
+  taskEventScheduleChange,
   taskIdleStatusKey,
+  TASK_EVENTS,
+  TASK_EVENT_MENU_KEYS,
+  type TaskEvent,
   resolveCommentComposerWake,
   type Task,
   type TaskStatus,
@@ -1335,6 +1339,12 @@ function TaskAgentCluster({
     onSchedule();
   }
 
+  function handOverOnEvent(event: TaskEvent) {
+    if (!secretary) return;
+    patch({ assigneeId: secretary.id, ...taskEventScheduleChange(event) });
+    setPickerOpen(false);
+  }
+
   function takeBack() {
     if (activeRun) {
       if (!window.confirm(t("task.owner.takeBackConfirm"))) return;
@@ -1406,6 +1416,16 @@ function TaskAgentCluster({
               >
                 {t("task.owner.menuSchedule")}
               </button>
+              {TASK_EVENTS.map((event) => (
+                <button
+                  key={event}
+                  type="button"
+                  onClick={() => handOverOnEvent(event)}
+                  className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
+                >
+                  {t(TASK_EVENT_MENU_KEYS[event])}
+                </button>
+              ))}
             </>
           ) : null}
         </PopoverContent>

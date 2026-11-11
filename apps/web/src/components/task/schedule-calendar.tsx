@@ -6,17 +6,24 @@ import {
   type TaskRecurrence,
   type TaskAutomationSchedule,
   type TaskScheduleChange,
-  type TaskEvent,
   getTaskEventTrigger,
   taskEventScheduleChange,
   TASK_EVENTS,
   TASK_EVENT_LABEL_KEYS,
 } from "@liaoran/shared";
-import { useId } from "react";
+import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 
 export type ScheduleChange = TaskScheduleChange;
+
+const TRIGGER_OPTIONS = [
+  { event: null, label: "task.trigger.scheduled" },
+  ...TASK_EVENTS.map((event) => ({
+    event,
+    label: TASK_EVENT_LABEL_KEYS[event],
+  })),
+] as const;
 
 interface ScheduleCalendarProps {
   value: TaskAutomationSchedule & { recurrence?: TaskRecurrence | null };
@@ -32,7 +39,6 @@ export function ScheduleCalendar({
   supportsTaskEvents = false,
 }: ScheduleCalendarProps) {
   const { t } = useI18n();
-  const triggerId = useId();
   const trigger = getTaskEventTrigger(value.trigger);
   const schedule = taskScheduleForDevice(value);
   const { time, timezone } = schedule;
@@ -56,32 +62,34 @@ export function ScheduleCalendar({
   return (
     <div className="space-y-3">
       {(supportsTaskEvents || trigger) && (
-        <div className="space-y-1.5">
-          <label
-            htmlFor={triggerId}
-            className="block text-xs text-muted-foreground"
-          >
+        <div
+          role="radiogroup"
+          aria-label={t("task.trigger.label")}
+          className="space-y-1"
+        >
+          <div className="text-xs text-muted-foreground">
             {t("task.trigger.label")}
-          </label>
-          <select
-            id={triggerId}
-            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-            value={trigger?.event ?? ""}
-            onChange={(event) =>
-              onChange(
-                taskEventScheduleChange(
-                  (event.target.value || null) as TaskEvent | null,
-                ),
-              )
-            }
-          >
-            <option value="">{t("task.trigger.scheduled")}</option>
-            {TASK_EVENTS.map((event) => (
-              <option key={event} value={event}>
-                {t(TASK_EVENT_LABEL_KEYS[event])}
-              </option>
-            ))}
-          </select>
+          </div>
+          {TRIGGER_OPTIONS.map(({ event, label }) => {
+            const selected = (trigger?.event ?? null) === event;
+            return (
+              <button
+                key={event ?? "scheduled"}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onChange(taskEventScheduleChange(event))}
+                className={cn(
+                  "flex h-7 w-full items-center rounded-md px-2 text-left text-xs transition-colors",
+                  selected
+                    ? "bg-primary/10 text-primary"
+                    : "text-foreground hover:bg-accent/40",
+                )}
+              >
+                {t(label)}
+              </button>
+            );
+          })}
         </div>
       )}
       {!trigger && (

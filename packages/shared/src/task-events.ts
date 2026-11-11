@@ -23,6 +23,11 @@ export const TASK_EVENT_LABEL_KEYS = {
   "task.updated": "task.trigger.updated",
 } as const satisfies Record<TaskEvent, TranslationKey>;
 
+export const TASK_EVENT_MENU_KEYS = {
+  "task.created": "task.owner.menuOnCreated",
+  "task.updated": "task.owner.menuOnUpdated",
+} as const satisfies Record<TaskEvent, TranslationKey>;
+
 export function getTaskEventTrigger(value: unknown): TaskTrigger | null {
   if (typeof value === "string") {
     try {

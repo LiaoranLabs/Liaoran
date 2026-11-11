@@ -947,6 +947,8 @@ export const messageKeys = [
   "task.detail.agent.run",
   "task.detail.agent.lastRun",
   "task.owner.menuSchedule",
+  "task.owner.menuOnCreated",
+  "task.owner.menuOnUpdated",
   "task.owner.takeBack",
   "task.owner.takeBackConfirm",
   "task.detail.nextRunAt",
