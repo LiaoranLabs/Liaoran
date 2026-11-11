@@ -235,7 +235,6 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
-| `BRAVE_SEARCH_API_KEY`                  | optional                                           | secret (prod) / `.dev.vars`  | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.                                                                                                                                             |
 | `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.                                                                                                                                            |
 | `STRIPE_WEBHOOK_SECRET`                 | for paid billing                                   | secret                       | Signing secret for `/api/billing/stripe/webhook`.                                                                                                                                                                              |
 | `STRIPE_PRICE_LOOKUP_KEYS_JSON`         | for paid billing                                   | `wrangler.jsonc` `vars`      | JSON map from paid plan and billing interval to Stripe Price lookup key, e.g. `{"pro":{"monthly":"liaoran_pro_monthly","yearly":"liaoran_pro_yearly"},"max":{"monthly":"liaoran_max_monthly","yearly":"liaoran_max_yearly"}}`. |
@@ -309,7 +308,8 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
   OpenRouter reasoning signatures survive tool calls.
 - Cloudflare uses a token with **Account > Workers AI > Read**, the `default` AI
   Gateway and disabled response caching. Third-party models require Unified Billing
-  credits. There is no native `AI` binding or fallback to a global `CF_API_TOKEN`.
+  credits. Model inference uses HTTP without falling back to a global `CF_API_TOKEN`;
+  the separate `AI` binding is used only for web search.
 - Billing always uses the configured channel and model's official price. Legacy
   providers (`workers-ai`, `openai-compatible`, `typesafe`, `openai`, `claude`,
   `ollama`), flat JSON, `pricingProvider` and `pricingModel` are rejected. The retired
@@ -492,18 +492,20 @@ Control new detail rows with `AI_USAGE_DETAIL_MODE`:
 
 | Value | Details stored |
 | --- | --- |
-| `all` | All priced and unpriced calls; the default while verifying billing. |
-| `unpriced` | Only calls with `pricing.status = 'unknown'`; successful calculations, including known zero costs, are omitted. |
-| `off` | No new per-call detail rows. |
+| `all` | All priced and unpriced model calls; the default while verifying billing. |
+| `unpriced` | Only model calls with `pricing.status = 'unknown'`; successful model calculations, including known zero costs, are omitted. |
+| `off` | No new model-call detail rows. |
 
 For local development, set `AI_USAGE_DETAIL_MODE=unpriced` (or `off`) in
 `apps/cloud/.dev.vars` and restart the Worker. For production, update the value
 in `wrangler.jsonc` `vars` and deploy. Missing or invalid values use `all`.
 All modes calculate costs and immediately update run settlement, credits
-and period totals in one PostgreSQL transaction. With `off`, no new `ai_usage_costs`
+and period totals in one PostgreSQL transaction. With `off`, no new model-call `ai_usage_costs`
 rows are inserted. A period summary is created on its first use. Existing details
-remain stored. This covers agent steps, subagents, context compaction and
-model-check requests.
+remain stored. This covers agent steps, subagents, context compaction,
+model-check requests and web searches. Search billing records are always retained
+in `ai_usage_costs` to make settlement idempotent, independently of the model
+detail mode.
 Switching back to `all` records subsequent calls, not earlier omitted details.
 The setting does not suppress console output: `SQL_LOG=0` controls SQL traces,
 while pricing warnings continue to report unknown costs even in `off` mode.
@@ -566,18 +568,38 @@ and then the step fails with `billing_config_invalid`; the run does not complete
 successfully. Retained unknown costs require explicit reconciliation. Disabling
 per-call details does not disable either pricing check.
 
-### `BRAVE_SEARCH_API_KEY` — agent web search + fetch
+### Agent web search
 
-The agent ships two paired read-only tools: `web_search` (Brave) and `web_fetch` (plain `fetch()` against any http/https URL). The fetch tool needs no secret. The search tool needs a Brave subscription token:
+`web_search` uses [Cloudflare Web Search API](https://developers.cloudflare.com/web-search/how-to-use/)
+through the Workers AI `AI` binding and the `default` AI Gateway. The provider is
+fixed to `ceramic`; Agents can choose the query and 1–10 results, with 5 by default.
+The model provider in `AI_PROVIDER` is independent of the search provider.
 
-1. Sign up at <https://api.search.brave.com/app/dashboard> and create a subscription (the free tier covers 2k queries/month — plenty for personal use).
-2. Copy the **Subscription Token**.
-3. Dev: add `BRAVE_SEARCH_API_KEY=<token>` to `apps/cloud/.dev.vars`. Prod: `pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY` and paste the token.
-4. Enable the tools on the agents that should use them: open Settings → Agents → the agent → Tools, check `web_search` and/or `web_fetch`, save. Tools are per-agent — an unchecked agent can't call the tool even with the key configured.
+The `AI` binding is declared in `wrangler.jsonc`; no search-provider secret is
+required. Fund the Cloudflare account's AI Gateway balance, or configure a Ceramic
+provider key on the gateway. Local searches use the remote binding and are billed
+to the Cloudflare account used by Wrangler. Enable `web_search` in the Agent's tools.
+Missing bindings and upstream errors return a tool error without a search charge.
 
-Until the secret is set, `web_search` answers `web_search is not configured.` instead of throwing — the rest of the agent run keeps making progress. The API key never leaves the worker.
+Each successful search, including a response with no matches, costs $0.00025
+($0.25 per 1,000 requests, per [Cloudflare's provider pricing](https://developers.cloudflare.com/web-search/providers/)).
+The cost is recorded on the current Agent Run and billing period, then converted
+into Credits using that run's multiplier and cumulative rounding. With the current
+1.2 multiplier, a search adds $0.0003 in Credits before cumulative rounding. Search
+calls add no model tokens or AI run count. Parent and sub-agent searches use the
+same run ledger. Reading search results in a later model step remains ordinary
+model-token usage.
 
-`web_fetch` follows redirects, strips script/style noise out of HTML, decodes common entities, and caps the body at ~15k chars so a single fetch can't blow out the inference context. JS-rendered SPAs and paywalled pages come back as mostly-empty shells; if those become important in practice, upgrade to the Cloudflare Browser Rendering binding for headless Chromium rendering.
+Search costs reuse `ai_usage_costs`. The row ID includes the Cloudflare request
+ID; its insertion, run totals and period charges commit in one transaction, so
+repeated receipts do not charge twice. Search records include the provider,
+request ID, request count, unit price and cost, and remain stored even when model
+usage details are set to `off` or `unpriced`. No database migration is required.
+Only successfully parsed responses are charged; transport and provider errors
+have no application charge. There are no automatic search retries.
+
+Search returns titles, URLs and bounded snippets. Use `fetch_url` to read a page,
+or the browser tool when it requires JavaScript or interaction.
 
 ### Stripe billing
 
@@ -783,8 +805,6 @@ pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
 # With keep_vars=true, older deployments may retain the removed CF_ACCOUNT_ID
 # binding. Delete that legacy variable once in the Cloudflare dashboard.
-# Optional — only needed for the agent's web_search tool.
-pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY
 # Optional — only needed for the /backoffice operator UI and APIs.
 pnpm --dir apps/cloud exec wrangler secret put BACKOFFICE_ADMIN_EMAILS
 # Required for paid Stripe billing.

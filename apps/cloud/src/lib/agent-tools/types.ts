@@ -2,6 +2,7 @@ import type { Workspace } from "@cloudflare/computer";
 import type { ThinkWorkspace } from "@cloudflare/think";
 import type { WorkspaceFileAccess } from "../../agent/workspace-files";
 import type { Tool, ToolSet } from "ai";
+import type { WebSearchSource } from "agents/websearch";
 import type { PostgresBinding, TenantDb } from "../../db";
 import type { PostedTaskComment } from "../../services/agent-question-settlement";
 
@@ -32,7 +33,7 @@ export interface ToolDeps {
   projectId?: string;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
 
-  braveSearchApiKey: string | null;
+  webSearch: WebSearchSource | null;
 
   noteCommentIntent?: (comment: PostedTaskComment) => void | Promise<void>;
 

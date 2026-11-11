@@ -13,6 +13,7 @@ import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
 import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
+import { createBilledWebSearch } from "../lib/billing/web-search-usage";
 import type { BillingPlanFeatures } from "../lib/billing/config";
 import { resolvePlanFeaturesOrNull } from "../lib/billing/plan-features";
 
@@ -150,9 +151,7 @@ export class LiaoranSubAgent extends Think<Env> {
       linkCommentsToRun: false,
       broadcast: (event) =>
         broadcastToUser(this.env.UserData, meta.userId, event),
-      braveSearchApiKey:
-        (this.env as { BRAVE_SEARCH_API_KEY?: string }).BRAVE_SEARCH_API_KEY ??
-        null,
+      webSearch: createBilledWebSearch(this.env, db, meta.parentAgentTaskId),
     };
 
     const system = [

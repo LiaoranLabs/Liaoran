@@ -278,6 +278,7 @@ export interface RecordAiUsageInput {
   usage: NormalizedAiUsage;
   now?: Date;
   logTag?: string;
+  receiptId?: string;
 }
 
 /** Task totals, period charges and optional details commit together. */
@@ -338,6 +339,15 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
       });
       if (!task)
         throw new Error(`AI usage task does not exist: ${agentTaskId}`);
+      const recorded = await recordAiUsageCost({
+        env,
+        db,
+        agentTaskId,
+        receiptId: input.receiptId,
+        pricing: usage.pricing,
+        createdAt: now.toISOString(),
+      });
+      if (!recorded) return { creditsDelta: 0 };
       const multiplier = task.creditMultiplier ?? rules.costMultiplier;
       const settledCost = task.settledCost + usage.cost;
       // Round the cumulative settled cost so tiny responses share one rounding
@@ -382,26 +392,20 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
           cacheReadTokens: usage.cacheReadTokens,
-          runCount: creditsDelta > 0 ? 1 : 0,
+          runCount: Number(
+            usage.pricing?.kind !== "web_search" && creditsDelta > 0,
+          ),
         },
         allowance,
       );
-      await recordAiUsageCost({
-        env,
-        db,
-        agentTaskId,
-        pricing: usage.pricing,
-        createdAt: now.toISOString(),
-      });
       return { creditsDelta };
     });
   } catch (error) {
-    // Do not retry a delta when COMMIT may have succeeded: there is no per-call
-    // deduplication. Surface the error so its outcome can be checked first.
     // Only failures log the recovery payload, including when details are off.
     log.error(input.logTag ?? "billing", "AI usage transaction failed", error, {
       userId: db.userId,
       agentTaskId,
+      receiptId: input.receiptId,
       usage,
       occurredAt: now.toISOString(),
       period,

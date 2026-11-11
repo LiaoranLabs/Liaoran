@@ -23,7 +23,7 @@ const bareDeps = {
   agentName: null,
   agentTaskId: "at1",
   broadcast: async () => {},
-  braveSearchApiKey: null,
+  webSearch: null,
 } as unknown as ToolDeps;
 
 describe("buildToolSet optional-dep skipping", () => {

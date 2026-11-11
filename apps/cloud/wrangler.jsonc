@@ -6,6 +6,10 @@
   "compatibility_flags": ["nodejs_compat"],
 
   "keep_vars": true,
+  "ai": {
+    "binding": "AI",
+    "remote": true,
+  },
   "vars": {
     "EMAIL_FROM": "noreply@liaoran.com",
     "BETTER_AUTH_URL":"https://liaoran.com",

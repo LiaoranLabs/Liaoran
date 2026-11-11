@@ -100,7 +100,7 @@ describe("cloud tool input validation", () => {
       agentName: null,
       agentTaskId: "at1",
       broadcast: async () => {},
-      braveSearchApiKey: "k",
+      webSearch: null,
       sandbox: { blockedReason: "structural test" },
     } as unknown as ToolDeps);
     expect(Object.keys(tools).length).toBeGreaterThanOrEqual(15);

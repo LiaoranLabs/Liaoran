@@ -29,6 +29,8 @@ export interface CostTokens {
 }
 
 export interface AiUsageCost {
+  kind?: "web_search";
+  requests?: { count: number; unitCostUsd: number };
   mode?: AiMode;
   status: "calculated" | "unknown";
   method?: "reported" | "calculated";

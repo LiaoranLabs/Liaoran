@@ -7,24 +7,34 @@ export async function recordAiUsageCost(input: {
   env: Env;
   db: TenantDb;
   agentTaskId: string;
+  receiptId?: string;
   pricing?: AiUsageCost;
   createdAt: string;
-}): Promise<void> {
-  const { env, db, agentTaskId, pricing, createdAt } = input;
+}): Promise<boolean> {
+  const { env, db, agentTaskId, receiptId, pricing, createdAt } = input;
+  if (!pricing) {
+    if (receiptId) throw new Error("An AI usage receipt requires pricing");
+    return true;
+  }
   const mode = readAiUsageDetailMode(env);
   if (
-    !pricing ||
-    mode === "off" ||
-    (mode === "unpriced" && pricing.status !== "unknown")
+    !receiptId &&
+    (mode === "off" || (mode === "unpriced" && pricing.status !== "unknown"))
   )
-    return;
+    return true;
 
-  await db.insert(aiUsageCosts).values({
-    agentTaskId,
-    provider: pricing.provider,
-    model: pricing.model,
-    costUsd: pricing.totalUsd,
-    pricing,
-    createdAt,
-  });
+  const rows = await db
+    .insert(aiUsageCosts)
+    .values({
+      id: receiptId,
+      agentTaskId,
+      provider: pricing.provider,
+      model: pricing.model,
+      costUsd: pricing.totalUsd,
+      pricing,
+      createdAt,
+    })
+    .onConflictDoNothing({ target: [aiUsageCosts.tenantKey, aiUsageCosts.id] })
+    .returning({ id: aiUsageCosts.id });
+  return rows.length > 0;
 }

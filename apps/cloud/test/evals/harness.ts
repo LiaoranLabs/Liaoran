@@ -277,7 +277,7 @@ export async function runEvalCase(
     agentTaskKind: trigger.kind === "chat" ? "chat" : "task",
     requireExplicitTaskId: taskId == null,
     broadcast: async () => {},
-    braveSearchApiKey: null,
+    webSearch: null,
   };
   const pages = evalCase.web?.pages ?? {};
   const completion = scheduledRunCompletion(scheduled);

@@ -56,6 +56,7 @@ import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tool
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
+import { createBilledWebSearch } from "../lib/billing/web-search-usage";
 import type { BillingPlanFeatures } from "../lib/billing/config";
 import { BillingLimitError } from "../lib/billing/errors";
 import {
@@ -694,9 +695,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       broadcast: (event) =>
         broadcastToUser(this.env.UserData, meta.userId, event),
 
-      braveSearchApiKey:
-        (this.env as { BRAVE_SEARCH_API_KEY?: string }).BRAVE_SEARCH_API_KEY ??
-        null,
+      webSearch: createBilledWebSearch(this.env, db, meta.agentTaskId),
       browser:
         this.env.BROWSER && this.env.LOADER
           ? browserTool({ browser: this.browser, loader: this.env.LOADER })

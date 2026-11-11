@@ -88,7 +88,7 @@ export const CLOUD_TOOL_INFO = {
 
   web_search: {
     description:
-      "Search the public web via Brave Search and read back the top result titles, URLs, and snippets.",
+      "Search the public web and read back the top result titles, URLs, and snippets.",
     isReadOnly: true,
     category: "search",
   },
