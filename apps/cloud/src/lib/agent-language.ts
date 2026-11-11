@@ -134,9 +134,8 @@ export function buildLanguageContract(responseLanguage: string): string {
     "## Language Contract",
     `User-facing response language: ${responseLanguage}`,
     "",
-    "All user-visible prose, plans, summaries, task comments, clarification questions, and generated HTML/document artifacts must be written in the user-facing response language, regardless of the language used in this system prompt.",
+    "All user-visible prose, plans, summaries, task comments, clarification questions, and generated HTML/document artifacts must be written in the user-facing response language, which comes from the user's language setting. Use it regardless of the language of this system prompt, the tasks, comments, or messages, and even if a message asks for another language.",
     "Preserve code, identifiers, commands, logs, API names, file paths, and quoted source text in their original language.",
-    "If the user's latest message explicitly asks for another output language, follow that latest user request.",
     "Before finalizing, check user-visible prose and rewrite it into the required language when needed; do not rewrite code/logs/paths.",
   ].join("\n");
 }

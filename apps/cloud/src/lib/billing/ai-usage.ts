@@ -1,3 +1,7 @@
+import {
+  AI_CREDIT_QUOTA_EXHAUSTED_MESSAGE,
+  PURCHASED_CREDIT_DEBT_MESSAGE,
+} from "@liaoran/shared/agent/billing-block";
 import type { AiMode } from "../ai-config";
 import type { StepContext } from "@cloudflare/think";
 import { billingCreditBalance, type BillingPlanQuota } from "@liaoran/shared";
@@ -236,8 +240,8 @@ export async function assertCanStartAi(
     throw new BillingLimitError(
       "ai_credits_exhausted",
       purchased.debt > 0
-        ? "Purchased credit debt must be repaid"
-        : "AI credit quota exhausted",
+        ? PURCHASED_CREDIT_DEBT_MESSAGE
+        : AI_CREDIT_QUOTA_EXHAUSTED_MESSAGE,
       {
         userId,
         plan: entitlement.plan,

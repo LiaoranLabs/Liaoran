@@ -10,6 +10,8 @@ import {
   type TaskPriority,
 } from "@liaoran/shared";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import { isAiCreditBlock } from "@liaoran/shared/agent/billing-block";
+import { AiCreditBlock } from "./billing/ai-credit-block";
 import { withReplyMention } from "@liaoran/shared/util/agent-mentions";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { ChevronDown, Pencil } from "lucide-react-native";
@@ -375,15 +377,20 @@ function TaskDetailContent({
           />
         </Pressable>
 
-        {task.status === "blocked" && (
-          <BlockerReasonBanner
-            key={`${task.id}:${task.blockerReason ?? ""}`}
-            value={task.blockerReason}
-            onChange={(reason) =>
-              patch({ blockerReason: reason.length > 0 ? reason : null })
-            }
-          />
-        )}
+        {task.status === "blocked" &&
+          (isAiCreditBlock(task.blockerReason) ? (
+            <View className="mx-4 mt-3 mb-1">
+              <AiCreditBlock onOpenBilling={handleSave} />
+            </View>
+          ) : (
+            <BlockerReasonBanner
+              key={`${task.id}:${task.blockerReason ?? ""}`}
+              value={task.blockerReason}
+              onChange={(reason) =>
+                patch({ blockerReason: reason.length > 0 ? reason : null })
+              }
+            />
+          ))}
 
         <AgentActivityBanner
           task={task}

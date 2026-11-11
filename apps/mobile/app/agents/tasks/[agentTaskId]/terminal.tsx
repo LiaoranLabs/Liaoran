@@ -1,4 +1,6 @@
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
+import { isAiCreditBlockedRun } from "@liaoran/shared/agent/billing-block";
+import { AiCreditBlock } from "../../../../src/components/billing/ai-credit-block";
 import {
   buildRunView,
   runHeaderSegments,
@@ -145,6 +147,11 @@ function AgentTerminal({
     t("brand.agentName");
   const messages = chat.messages;
   const isStreaming = chat.isStreaming;
+  const creditBlocked = isAiCreditBlockedRun({
+    error: row?.error,
+    status: row?.status,
+    isStreaming,
+  });
 
   const stampCacheRef = useRef<Map<string, string>>(new Map());
 
@@ -312,26 +319,21 @@ function AgentTerminal({
               </View>
             ) : null}
             <LivePlan items={runView.plan} />
-            {!hasActivity ? (
-              <View className="px-4 py-12 items-center">
-                <Text className="text-muted-foreground text-sm text-center">
-                  {isStreaming
-                    ? "Waiting for activity…"
-                    : "No activity yet. Send a message to begin."}
-                </Text>
-              </View>
-            ) : (
-              runView.turns.map((turn, index) => (
-                <RunTurnRow
-                  key={turn.key}
-                  turn={turn}
-                  active={
-                    index === runView.turns.length - 1 &&
-                    (isStreaming || row?.status === "running")
-                  }
-                />
-              ))
-            )}
+            {!hasActivity
+              ? !creditBlocked && (
+                  <TerminalEmptyState isStreaming={isStreaming} />
+                )
+              : runView.turns.map((turn, index) => (
+                  <RunTurnRow
+                    key={turn.key}
+                    turn={turn}
+                    active={
+                      index === runView.turns.length - 1 &&
+                      (isStreaming || row?.status === "running")
+                    }
+                  />
+                ))}
+            {creditBlocked && <AiCreditBlock />}
             {isStreaming && hasActivity && (
               <View className="px-4 py-2 flex-row items-center gap-2">
                 <ActivityIndicator size="small" />
@@ -354,6 +356,17 @@ function AgentTerminal({
         />
       </View>
     </SafeAreaView>
+  );
+}
+
+function TerminalEmptyState({ isStreaming }: { isStreaming: boolean }) {
+  const { t } = useI18n();
+  return (
+    <View className="px-4 py-12 items-center">
+      <Text className="text-muted-foreground text-sm text-center">
+        {t(isStreaming ? "terminal.waiting" : "terminal.inputHint")}
+      </Text>
+    </View>
   );
 }
 

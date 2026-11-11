@@ -42,6 +42,12 @@ import { createTaskReminderNotification } from "../services/notification";
 import * as taskService from "../services/task";
 import { USER_SCHEDULES } from "./definitions";
 import {
+  defaultLocale,
+  formatTranslation,
+  translate,
+} from "@liaoran/shared/locales";
+import { getUserLanguagePreference } from "../services/user-language-preference";
+import {
   TASK_EVENT_PAGE_SIZE,
   TaskEventQueue,
   readTaskEventChanges,
@@ -208,6 +214,10 @@ interface SchedulerHost {
   touchUserActivity(): Promise<void>;
   notify(): void;
 }
+async function userLocale(db: TenantDb) {
+  return (await getUserLanguagePreference(db))?.locale ?? defaultLocale;
+}
+
 export class UserScheduler {
   private readonly receipts: PushReceiptQueue;
   private readonly taskEvents: TaskEventQueue;
@@ -1034,15 +1044,28 @@ export class UserScheduler {
       recurring: boolean;
     },
   ): Promise<void> {
-    await this.surfaceAutoRunDecline(db, {
-      taskId: params.taskId,
-      agentId: params.agentId,
-      triggerLabel: `Scheduled run at ${params.triggerAt}`,
+    const locale = await userLocale(db);
+    const detail = formatTranslation(locale, "scheduler.decline.detail", {
+      time: params.triggerAt,
       reason: params.reason,
       message: params.message,
-      resolutionHint: params.recurring
-        ? "unblock it to re-arm the schedule at the next occurrence"
-        : "unblock it and re-set its due date",
+    });
+    await taskService.updateTask(db, params.taskId, {
+      status: "blocked",
+      blockerReason: detail,
+    });
+    await createComment(db, {
+      taskId: params.taskId,
+      userId: params.agentId,
+      text: formatTranslation(locale, "scheduler.decline.comment", {
+        detail,
+        hint: translate(
+          locale,
+          params.recurring
+            ? "scheduler.decline.hintRecurring"
+            : "scheduler.decline.hintOnce",
+        ),
+      }),
     });
   }
   private async deferCappedDispatch(
@@ -1065,7 +1088,11 @@ export class UserScheduler {
     await createComment(db, {
       taskId: params.taskId,
       userId: params.agentId,
-      text: `⏳ Scheduled run at ${params.triggerAt} is waiting on the daily run cap (${params.message})\n\nI'll retry automatically once the cap resets (${retryAt}).`,
+      text: formatTranslation(
+        await userLocale(db),
+        "scheduler.capped.comment",
+        { time: params.triggerAt, message: params.message, retryAt },
+      ),
     });
   }
   private async fireDueCappedDispatches(
@@ -1189,28 +1216,6 @@ export class UserScheduler {
       });
     }
     return { fired, pushFanouts };
-  }
-  private async surfaceAutoRunDecline(
-    db: TenantDb,
-    params: {
-      taskId: string;
-      agentId: string;
-      triggerLabel: string;
-      reason: string;
-      message: string;
-      resolutionHint: string;
-    },
-  ): Promise<void> {
-    const detail = `${params.triggerLabel} could not start (${params.reason}): ${params.message}`;
-    await taskService.updateTask(db, params.taskId, {
-      status: "blocked",
-      blockerReason: detail,
-    });
-    await createComment(db, {
-      taskId: params.taskId,
-      userId: params.agentId,
-      text: `⚠️ ${detail}\n\nI marked this task blocked — once the cause is resolved, ${params.resolutionHint}.`,
-    });
   }
   private async consumeReminder(reminder: StoredReminder): Promise<void> {
     await this.ctx.storage.transaction(async (storage) => {

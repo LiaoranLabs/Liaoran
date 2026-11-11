@@ -12,6 +12,8 @@ import { localFirstClient } from "@/lib/local-first";
 import { queryClient } from "@/query-client";
 
 import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
+import { isAiCreditBlock } from "@liaoran/shared/agent/billing-block";
+import { AiCreditBlock } from "./billing/ai-credit-block";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   LoaderCircle,
@@ -666,6 +668,14 @@ export function BlockerBanner({
   }
 
   if (task.status !== "blocked") return null;
+
+  if (isAiCreditBlock(task.blockerReason)) {
+    return (
+      <div className="mx-6 mt-2">
+        <AiCreditBlock />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-6 mt-2 rounded-lg border border-danger-border bg-danger px-3 py-2 text-sm text-danger-foreground">

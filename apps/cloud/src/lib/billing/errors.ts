@@ -1,4 +1,5 @@
 import { BillingLimitCodeSchema, type BillingLimitCode } from "@liaoran/shared";
+import { AI_CREDITS_EXHAUSTED_MESSAGE } from "@liaoran/shared/agent/billing-block";
 import { BillingConfigError } from "./config";
 
 export interface BillingLimitHttpResponse {
@@ -93,7 +94,7 @@ export function billingLimitErrorToHttpResponse(
       return {
         status: 402,
         body: {
-          error: "This period's AI budget is exhausted. Add credits to keep going.",
+          error: AI_CREDITS_EXHAUSTED_MESSAGE,
           code: error.code,
           billingUrl,
         },

@@ -104,6 +104,11 @@ export const zhCN: TranslationDictionary = {
   "backoffice.override.save": "设置",
   "backoffice.override.saving": "保存中…",
   "backoffice.override.failed": "无法设置套餐。",
+  "scheduler.decline.detail": "{time} 的定时执行未能启动（{reason}）：{message}",
+  "scheduler.decline.comment": "⚠️ {detail}\n\n我已将此任务标记为受阻。问题解决后，{hint}。",
+  "scheduler.decline.hintRecurring": "解除受阻即可在下一次重复时重新排期",
+  "scheduler.decline.hintOnce": "请解除受阻并重新设置执行时间",
+  "scheduler.capped.comment": "⏳ {time} 的定时执行正在等待每日运行次数上限重置（{message}）\n\n上限重置后（{retryAt}）我会自动重试。",
   "backoffice.workLoop.title": "整理任务",
   "backoffice.workLoop.status": "版本",
   "backoffice.workLoop.missing": "未找到",
@@ -645,6 +650,8 @@ export const zhCN: TranslationDictionary = {
   "billing.nativeSubscription.customerCenterFailed": "无法打开订阅管理。",
   "billing.nativeSubscription.unavailable": "当前构建未配置原生订阅。",
   "billing.limit.aiCredits": "本周期 AI Credits 已用尽。可以充值，或在用量页面查看额度。",
+  "billing.creditBlock.title": "AI Credits 不足",
+  "billing.creditBlock.action": "查看额度",
   "billing.limit.featureNotInPlan":
     "当前套餐不包含该功能。打开计费页面升级套餐。",
   "billing.limit.taskCount":

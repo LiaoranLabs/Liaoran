@@ -21,3 +21,14 @@ export const dictionaries: Record<Locale, TranslationDictionary> = {
 export function translate(locale: Locale, key: TranslationKey) {
   return dictionaries[locale][key] ?? dictionaries[defaultLocale][key] ?? key;
 }
+
+export function formatTranslation(
+  locale: Locale,
+  key: TranslationKey,
+  values: Record<string, string>,
+) {
+  return Object.entries(values).reduce(
+    (text, [name, value]) => text.replaceAll(`{${name}}`, value),
+    translate(locale, key),
+  );
+}

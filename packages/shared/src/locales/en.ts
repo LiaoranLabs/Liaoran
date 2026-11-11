@@ -107,6 +107,11 @@ export const en: TranslationDictionary = {
   "backoffice.override.save": "Set",
   "backoffice.override.saving": "Saving…",
   "backoffice.override.failed": "Could not set plan.",
+  "scheduler.decline.detail": "Scheduled run at {time} could not start ({reason}): {message}",
+  "scheduler.decline.comment": "⚠️ {detail}\n\nI marked this task blocked — once the cause is resolved, {hint}.",
+  "scheduler.decline.hintRecurring": "unblock it to re-arm the schedule at the next occurrence",
+  "scheduler.decline.hintOnce": "unblock it and re-set its due date",
+  "scheduler.capped.comment": "⏳ Scheduled run at {time} is waiting on the daily run cap ({message})\n\nI'll retry automatically once the cap resets ({retryAt}).",
   "backoffice.workLoop.title": "Organize task",
   "backoffice.workLoop.status": "Version",
   "backoffice.workLoop.missing": "Not found",
@@ -670,6 +675,8 @@ export const en: TranslationDictionary = {
     "Native subscriptions are not configured for this build.",
   "billing.limit.aiCredits":
     "This period's AI Credits are exhausted. Add credits or review your plan in Usage and Plan.",
+  "billing.creditBlock.title": "Not enough AI Credits",
+  "billing.creditBlock.action": "View credits",
   "billing.limit.featureNotInPlan":
     "This feature is not included in your current plan. Open Billing to upgrade.",
   "billing.limit.taskCount":

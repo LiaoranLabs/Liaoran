@@ -1,4 +1,6 @@
 import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
+import { isAiCreditBlockedRun } from "@liaoran/shared/agent/billing-block";
+import { AiCreditBlock } from "../billing/ai-credit-block";
 import {
   Bot,
   Check,
@@ -311,7 +313,14 @@ export function RunFeed({
 }) {
   const { t } = useI18n();
 
+  const creditBlocked = isAiCreditBlockedRun({
+    error: errorText,
+    status,
+    isStreaming,
+  });
+
   if (!turns.some((turn) => turn.parts.length > 0)) {
+    if (creditBlocked) return <AiCreditBlock />;
     return (
       <div className="flex h-full min-h-28 items-center justify-center">
         <div className="text-center">
@@ -354,7 +363,12 @@ export function RunFeed({
           {t("terminal.completed")}
         </div>
       )}
-      {status === "failed" && (
+      {creditBlocked && (
+        <div className="mt-4">
+          <AiCreditBlock />
+        </div>
+      )}
+      {status === "failed" && !creditBlocked && (
         <div className="mt-4 border-t border-danger-border pt-3 text-xs text-priority-urgent">
           <p className="font-semibold">{t("terminal.failed")}</p>
           {errorText && (
