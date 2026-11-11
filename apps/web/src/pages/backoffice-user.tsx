@@ -175,18 +175,6 @@ function UserDetailBody({
               value={formatNumber(data.usage?.aiRunCount)}
             />
             <KeyValue
-              label={t("billing.aiDecisions")}
-              value={formatNumber(data.usage?.aiDecisionCount)}
-            />
-            <KeyValue
-              label={t("billing.aiDecisionCost")}
-              value={formatUsd(data.usage?.aiDecisionCost)}
-            />
-            <KeyValue
-              label={t("billing.aiDecisionCredits")}
-              value={formatCredits(data.usage?.aiDecisionCredits)}
-            />
-            <KeyValue
               label="Workspace"
               value={formatBytes(data.usage?.workspaceBytesSnapshot)}
             />

@@ -24,23 +24,6 @@ export async function getModelCatalog(
   return JSON.parse(await readBoundedText(response));
 }
 
-export const DECISION_TIMEOUT_MS = 5000;
-
-/** No retries: another successful inference attempt can incur another charge. */
-export async function postDecision(
-  url: string,
-  headers: Record<string, string>,
-  body: unknown,
-): Promise<unknown> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(DECISION_TIMEOUT_MS),
-    body: JSON.stringify(body),
-  });
-  return JSON.parse(await readBoundedText(response, 64 * 1024));
-}
-
 /** Bound response memory; callers also supply a request timeout. */
 export async function readBoundedText(
   response: Response,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const AiModeSchema = z.enum(["normal", "decision", "energy"]);
+export const AiModeSchema = z.enum(["normal", "energy"]);
 export type AiMode = z.infer<typeof AiModeSchema>;
 export const AiProviderSchema = z.enum(["cloudflare", "openrouter"]);
 export type AiProviderId = z.infer<typeof AiProviderSchema>;
@@ -20,9 +20,4 @@ export interface AiBinding {
 export interface ProviderModel {
   id: string;
   name: string;
-}
-
-export interface DecisionInput {
-  state: unknown;
-  questions: Record<string, unknown>;
 }

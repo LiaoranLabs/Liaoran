@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import type { AiUsageCost } from "../../lib/ai-provider/pricing/calculate";
-import type { DecisionDebugRecord } from "../../lib/decision";
 import {
   bigint,
   check,
@@ -612,7 +611,6 @@ export const syncBatchReceipts = pgTable(
   ],
 ).enableRLS();
 
-/** Decision attempts have their own idempotency key and never create Agent runs. */
 export const aiDecisions = pgTable(
   "ai_decisions",
   {
@@ -634,7 +632,7 @@ export const aiDecisions = pgTable(
       .notNull()
       .default("pending"),
     answer: jsonb("answer").$type<unknown>(),
-    debug: jsonb("debug").$type<DecisionDebugRecord>(),
+    debug: jsonb("debug").$type<Record<string, unknown>>(),
     costUsd: real("cost_usd"),
     creditsCharged: real("credits_charged"),
     reason: text("reason"),

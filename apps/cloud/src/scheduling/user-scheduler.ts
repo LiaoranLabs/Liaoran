@@ -13,7 +13,6 @@ import {
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
-import { skipRecurringTask } from "../services/recurring-task-decision";
 
 import type { EntityWriteEffects, TenantDb } from "../db";
 import type { PostgresStore } from "../db/postgres";
@@ -858,8 +857,6 @@ export class UserScheduler {
       brief: string;
       now: Date;
       quietScheduledAutomation?: boolean;
-      triggerAt: string;
-      taskEvent?: boolean;
     },
   ): Promise<AutoDispatchResult> {
     try {
@@ -887,17 +884,6 @@ export class UserScheduler {
           retryAt: resetAt,
         };
       }
-      if (
-        !params.taskEvent && (await skipRecurringTask({
-          env: this.env,
-          db,
-          taskId: params.taskId,
-          agentId: params.agentId,
-          triggerAt: params.triggerAt,
-          now: params.now,
-        }))
-      )
-        return { ok: true, skipped: true };
       const result = await startAgentExecutionRun(this.env, db, {
         userId,
         agentId: params.agentId,
@@ -984,7 +970,6 @@ export class UserScheduler {
       const result = await this.dispatchAutoAgentRun(db, userId, {
         taskId: task.id,
         agentId: params.agentId,
-        triggerAt: params.triggerAt,
         now: params.now,
         quietScheduledAutomation,
         brief: scheduledTriggeredBrief({
@@ -1185,7 +1170,7 @@ export class UserScheduler {
         continue;
       }
       if (raced.ok) {
-        if (!raced.skipped) fired++;
+        fired++;
         continue;
       }
       if (raced.retryAt) {
@@ -1447,8 +1432,7 @@ export class UserScheduler {
           }
           const dispatch = raced;
           if (dispatch.ok) {
-            if (dispatch.skipped) skipped++;
-            else fired++;
+            fired++;
             continue;
           }
           if (dispatch.retryAt) {
@@ -1636,9 +1620,7 @@ export class UserScheduler {
     const result = await this.dispatchAutoAgentRun(db, userId, {
       taskId: entry.taskId,
       agentId: entry.agentId,
-      triggerAt: now.toISOString(),
       now,
-      taskEvent: true,
       quietScheduledAutomation: true,
       brief: taskEventTriggeredBrief(entry),
     });

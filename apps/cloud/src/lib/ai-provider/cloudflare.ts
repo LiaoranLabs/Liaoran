@@ -6,23 +6,14 @@ import {
   unsupportedUsageReason,
 } from "./cloudflare-pricing.ts";
 import { compatibleChatConfig } from "./compatible-chat.ts";
-import { getModelCatalog, normalizeApiRoot, postDecision } from "./http.ts";
+import { getModelCatalog, normalizeApiRoot } from "./http.ts";
 import type {
   AiProviderAdapter,
-  DecisionModelSource,
   ModelPriceSource,
   UsageCostContext,
   UsageCostSource,
 } from "./provider.ts";
 import type { AiBinding, ProviderModel } from "./types.ts";
-
-const CLEF_MODEL = /^@cf\/cloudflare\/(clef|clef-flash)$/;
-
-function clefVariant(model: string): string {
-  const variant = CLEF_MODEL.exec(model)?.[1];
-  if (!variant) throw new Error(`${model} is not a Clef decision model`);
-  return variant;
-}
 
 const modelCatalogSchema = z.object({
   success: z.boolean(),
@@ -92,29 +83,6 @@ export class CloudflareProvider implements AiProviderAdapter {
     }
     return [...models.values()];
   }
-
-  readonly decisionModel: DecisionModelSource = {
-    supports: (model) => CLEF_MODEL.test(model),
-    evaluate: async (binding, input) => {
-      let raw = await postDecision(
-        `${binding.baseUrl}/run/${binding.model}`,
-        this.requestHeaders(binding),
-        { model: clefVariant(binding.model), ...input },
-      );
-      // /run may wrap { state: "Completed", result } in a standard REST envelope.
-      if (raw && typeof raw === "object" && "success" in raw) {
-        if (raw.success !== true || !("result" in raw))
-          throw new Error("Cloudflare decision request failed");
-        raw = raw.result;
-      }
-      if (raw && typeof raw === "object" && "state" in raw) {
-        if (raw.state !== "Completed" || !("result" in raw))
-          throw new Error("Cloudflare decision did not complete");
-        return raw.result;
-      }
-      return raw;
-    },
-  };
 
   async resolveCostSource({
     usage,

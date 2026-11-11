@@ -1,6 +1,4 @@
 import { AiModeSchema } from "../lib/ai-config";
-import { runAiDecision } from "../services/ai-decision";
-import { DecisionAnswerSchema } from "../lib/decision";
 import { getAgentByName } from "agents";
 import { generateText } from "ai";
 import { Hono } from "hono";
@@ -85,27 +83,6 @@ aiRouter.post("/test-model", (c) =>
 
     let agentTaskId: string | null = null;
     try {
-      if (mode === "decision") {
-        const decision = await runAiDecision({
-          env: c.env,
-          db,
-          taskId: `provider-test:${crypto.randomUUID()}`,
-          triggerAt: new Date().toISOString(),
-          state: {
-            tasks: [],
-            comments: [],
-            instructions:
-              "No outstanding work. Test the structured decision endpoint.",
-          },
-          test: true,
-        });
-        const answer = DecisionAnswerSchema.safeParse(decision.answer);
-        return c.json(
-          answer.success
-            ? { ok: true, mode, response: answer.data.choice }
-            : { ok: false, mode, error: "The decision model returned no valid answer" },
-        );
-      }
       const model = serverConfiguredModel(c.env, mode);
       await assertCanStartAi(c.env, user.id, db, new Date(), mode);
       const row = await agentTaskService.createAgentTask(db, {

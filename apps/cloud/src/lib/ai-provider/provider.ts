@@ -1,20 +1,10 @@
 import type { LanguageModel } from "ai";
 import type { AiTokenUsage } from "./pricing/calculate.ts";
 import type { ModelPricing, ResolvedModelPrice } from "./pricing/catalog.ts";
-import type {
-  AiBinding,
-  AiProviderId,
-  DecisionInput,
-  ProviderModel,
-} from "./types.ts";
+import type { AiBinding, AiProviderId, ProviderModel } from "./types.ts";
 
 export interface ModelPriceSource {
   readonly fetch: (binding: AiBinding) => Promise<ModelPricing>;
-}
-
-export interface DecisionModelSource {
-  supports(model: string): boolean;
-  evaluate(binding: AiBinding, input: DecisionInput): Promise<unknown>;
 }
 
 export interface UsageCostSource extends ResolvedModelPrice {
@@ -40,7 +30,6 @@ export interface AiProviderAdapter {
   ): Promise<ProviderModel[]>;
 
   readonly includesCacheWritesInNoCacheTokens: boolean;
-  readonly decisionModel?: DecisionModelSource;
   // Providers that report actual costs do not need synchronized model prices.
   readonly modelPrices?: ModelPriceSource;
   resolveCostSource(context: UsageCostContext): Promise<UsageCostSource>;

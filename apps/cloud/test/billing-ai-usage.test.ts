@@ -425,7 +425,16 @@ describe("billing AI usage", () => {
     });
   });
 
-  it.each(["null", "[]", '"decision"', "1", "true", '{"mode":"invalid"}', "{"])(
+  it.each([
+    "null",
+    "[]",
+    '"decision"',
+    "1",
+    "true",
+    '{"mode":"invalid"}',
+    '{"mode":"decision"}',
+    "{",
+  ])(
     "rejects invalid model test bodies before inference or billing: %s",
     async (body) => {
       const { db, token } = await createAuthedRouteFixture();

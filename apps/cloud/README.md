@@ -108,8 +108,9 @@ new migration for subsequent changes. Migration SQL must support transactions.
 **`0001_ai_usage.sql`** contains the subsequent schema changes: `ai_models`,
 `ai_usage_costs`, task markup, and soft deletion, including runtime grants and
 forced tenant isolation. Immediate AI billing reuses the existing settlement fields
-and needs no additional schema migration. `0002_ai_decisions.sql` adds decision
-and lets the cost detail table reference either a run or a decision.
+and needs no additional schema migration. `0002_ai_decisions.sql` added the
+historical decision accounting tables and cost-detail references; these remain
+for existing records.
 Fresh databases apply all migrations; existing databases apply the pending files.
 
 An untracked database matching the complete `0000_init` schema can be adopted
@@ -234,8 +235,6 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
-| `AI_DECISION_DEBUG` | optional, default off | `wrangler.jsonc` `vars` / `.dev.vars` | `1` saves full decision requests/responses/errors for replay. `0` or unset leaves `ai_decisions.debug` null on new decisions; accounting and decision results are still recorded. |
-| `AI_DECISION_SKIP_THRESHOLD` | optional, default `0.72` | `wrangler.jsonc` `vars` / `.dev.vars` | Minimum skip probability, from `0` to `1`, for recurring task decisions. Lower values skip more occurrences; higher values execute more. Invalid values reject the decision before inference. |
 | `BRAVE_SEARCH_API_KEY`                  | optional                                           | secret (prod) / `.dev.vars`  | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.                                                                                                                                             |
 | `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.                                                                                                                                            |
 | `STRIPE_WEBHOOK_SECRET`                 | for paid billing                                   | secret                       | Signing secret for `/api/billing/stripe/webhook`.                                                                                                                                                                              |
@@ -289,12 +288,6 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
     "baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai",
     "apiKey": "your-cloudflare-api-token"
   },
-  "decision": {
-    "provider": "cloudflare",
-    "model": "@cf/cloudflare/clef",
-    "baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai",
-    "apiKey": "your-cloudflare-api-token"
-  },
   "energy": {
     "provider": "openrouter",
     "model": "your-stronger-model",
@@ -304,9 +297,8 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
 ```
 
 - `normal` is required and handles Agents, sub-agents and compaction. Optional
-  `decision` handles recurring task decisions and only accepts a Cloudflare-hosted
-  Clef model (`@cf/cloudflare/clef` or `@cf/cloudflare/clef-flash`). Optional `energy`
-  is reserved for explicit model tests. Omit modes you do not use.
+  `energy` is reserved for explicit model tests. Omit modes you do not use.
+  The retired `decision` configuration field is ignored.
 - Every configured mode requires `provider`, `model` and a nonempty `apiKey`.
   Cloudflare also requires `baseUrl`, ending in `/accounts/YOUR_ACCOUNT_ID/ai`.
   OpenRouter defaults to `https://openrouter.ai/api/v1`; its custom root must end
@@ -314,8 +306,7 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
   credentials, query parameters or fragments.
 - Both providers use HTTP. Normal and energy share the Chat Completions adapter:
   Cloudflare appends `/v1/chat/completions`; OpenRouter appends `/chat/completions`.
-  OpenRouter reasoning signatures survive tool calls. Decision mode uses Cloudflare's
-  hosted decision-model API; see [Recurring task decisions](#recurring-task-decisions).
+  OpenRouter reasoning signatures survive tool calls.
 - Cloudflare uses a token with **Account > Workers AI > Read**, the `default` AI
   Gateway and disabled response caching. Third-party models require Unified Billing
   credits. There is no native `AI` binding or fallback to a global `CF_API_TOKEN`.
@@ -332,7 +323,7 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
   return 403.
 - Missing or invalid configuration makes dispatch return 503
   `provider_not_configured`. `POST /api/ai/test-model` accepts
-  `{ "mode": "normal|decision|energy" }`; an empty body or `{}` defaults to normal.
+  `{ "mode": "normal|energy" }`; an empty body or `{}` defaults to normal.
   Invalid JSON, non-object bodies and invalid modes return 400 before inference.
   Cloudflare requires usable prices before inference. OpenRouter requires a valid
   reported cost at settlement; missing or unpriceable costs fail the operation.
@@ -345,7 +336,7 @@ Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PR
 
 `src/lib/ai-provider/provider.ts` defines the `AiProviderAdapter` interface.
 `OpenRouterProvider` and `CloudflareProvider` implement API-root validation,
-authentication, chat-model creation, model discovery, decision requests and billing.
+authentication, chat-model creation, model discovery and billing.
 One exhaustive, typed registry in `ai-provider/index.ts` selects the implementation.
 The `ai-config.ts` reader validates the common configuration shape and modes;
 `ai-providers.ts` provides the application-facing model/dispatch helpers. Neither
@@ -356,8 +347,6 @@ lookups are passed per call, so credentials and request data stay isolated. The
 adapters have no Worker storage dependencies and also work in the Node pricing CLI.
 Shared OpenAI-compatible token/metadata handling stays in `compatible-chat.ts`;
 OpenRouter reasoning preservation and Cloudflare price formats have separate modules.
-`decision.ts` owns recurring task questions and answer validation; adapters own the wire format,
-response envelopes and bounded HTTP responses without inference retries.
 
 To add a provider, extend `AiProviderSchema` in `ai-provider/types.ts`, implement
 `AiProviderAdapter`, and register it in `ai-provider/index.ts`. Add protocol and
@@ -367,20 +356,18 @@ Pricing is part of this module and the adapter contract. The internal `pricing/`
 directory contains price schemas, pure calculations, synchronization and storage;
 `pricing/sync.ts` combines configured-target selection with source fetching.
 Shared bounded response reading lives in `http.ts` and has no pricing dependency.
-Decision identity hashing uses `canonicalSha256` from the shared `lib/hash.ts` module.
 
 ### AI usage cost calculation
 
 `src/lib/ai-provider/usage-cost.ts` provides the shared `resolveUsageCost` entry
-point for Agent and decision receipts: provider selection, token validation, cost
+point for Agent receipts: provider selection, token validation, cost
 resolution and unknown-cost audit metadata. `AiProviderAdapter` directly defines
 cost resolution and optional model-price synchronization. `usage-receipt.ts`
 adapts receipt metadata, and `pricing/calculate.ts` validates tokens and calculates
-costs independently of provider names. Task/decision settlement stays at its
-respective call site.
+costs independently of provider names. Agent settlement stays at its call site.
 
 Billing follows the configured provider in every mode, including task agents,
-subagents, context compaction, decisions, and `/api/ai/test-model`:
+subagents, context compaction and `/api/ai/test-model`:
 
 - **OpenRouter:** use the actual `usage.cost` returned by the provider, including
   the final SSE usage chunk. No price lookup or synchronization is needed.
@@ -481,7 +468,7 @@ fail settlement for both providers. Legacy token formats and embedded historical
 prices remain readable.
 
 With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one cost detail
-per Agent or decision call with a receipt. `pricing.method` distinguishes `reported`
+per Agent call with a receipt. `pricing.method` distinguishes `reported`
 OpenRouter costs from `calculated` Cloudflare costs. Both retain tokens, total USD,
 status, and request/provider metadata when supplied. Cloudflare calculations include
 `ai_models.id` as their version, rates and a USD breakdown. OpenRouter uses
@@ -489,12 +476,10 @@ status, and request/provider metadata when supplied. Cloudflare calculations inc
 `status: calculated` continues to mean a known cost for either method; `unknown`
 means settlement failed. Historical audit rows retain their original version
 hashes and embedded prices.
-Each detail references exactly one `agent_task_id` or `decision_id`. An Agent run
-can have multiple calls; a decision has at most one detail per tenant. When retained,
-the detail, run/decision settlement, and billing period totals commit together.
-`ai_decisions` records the decision result and charged totals. Pricing snapshots
-are stored only in `ai_usage_costs`; join its `decision_id` to the decision's `id`
-within the same tenant to inspect the rates, tokens and cost breakdown.
+Each new detail references an `agent_task_id`; a run can have multiple calls.
+The detail, run settlement and billing period totals commit together. Historical
+`ai_decisions`, their `decision_id` cost details and period charges remain stored;
+new executions do not create decision records or incur decision charges.
 `cost_usd = 0` means a known zero cost; `NULL` plus `pricing.status = 'unknown'`
 means unresolved cost. Unknown calls do not add invented dollars to task totals
 or credit charges. Price lookup failures retain the available per-call token
@@ -514,12 +499,11 @@ Control new detail rows with `AI_USAGE_DETAIL_MODE`:
 For local development, set `AI_USAGE_DETAIL_MODE=unpriced` (or `off`) in
 `apps/cloud/.dev.vars` and restart the Worker. For production, update the value
 in `wrangler.jsonc` `vars` and deploy. Missing or invalid values use `all`.
-All modes calculate costs and immediately update run/decision settlement, credits
+All modes calculate costs and immediately update run settlement, credits
 and period totals in one PostgreSQL transaction. With `off`, no new `ai_usage_costs`
-rows are inserted; decision audit records still exist. A period summary is created
-on its first use. Existing details remain stored.
-This covers agent steps, subagents, context compaction, model-check requests, and
-decisions (including decisions that skip the Agent run).
+rows are inserted. A period summary is created on its first use. Existing details
+remain stored. This covers agent steps, subagents, context compaction and
+model-check requests.
 Switching back to `all` records subsequent calls, not earlier omitted details.
 The setting does not suppress console output: `SQL_LOG=0` controls SQL traces,
 while pricing warnings continue to report unknown costs even in `off` mode.
@@ -639,7 +623,7 @@ The web billing usage page accepts USD $5–$1,000 in exact cents. USD $1 buys 1
 
 Apply PostgreSQL migration `0006_credits` **before** deploying this feature. It creates tenant wallets, top-up orders and the credit ledger together. Orders, wallet changes and usage debits use the tenant transaction lock; payment callbacks and return-page reconciliation share the same idempotent settlement.
 
-Plan allowance is consumed first. Purchased Credits never expire. Refunds and monetary disputes reverse the purchased balance automatically; a negative balance prevents new AI executions, including recurring-task decisions, until another purchase repays the debt. Failed refunds and won disputes restore their reversed amount. Normal AI usage remains capped at the available purchased balance.
+Plan allowance is consumed first. Purchased Credits never expire. Refunds and monetary disputes reverse the purchased balance automatically; a negative balance prevents new AI executions until another purchase repays the debt. Failed refunds and won disputes restore their reversed amount. Normal AI usage remains capped at the available purchased balance.
 
 With Stripe test keys, test a $5.25 purchase through the usage page and confirm 525 Credits arrive only after payment verification. Replay the webhook and reload the return URL to confirm no duplicate grant. Test a partial refund, a full refund after spending, and a dispute with a won outcome. Confirm failed/cancelled payment attempts grant nothing, and purchased Credits remain after a plan renewal. These checks require a configured Stripe test account; the automated route tests use provider mocks and a disposable PostgreSQL database.
 
@@ -851,220 +835,19 @@ Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is st
 - **Apple native iOS token audience.** Native iOS Sign in with Apple returns an identity token for the app bundle id, while web/RNW OAuth uses the Apple Service ID. Set both `APPLE_CLIENT_ID` and `APPLE_APP_BUNDLE_IDENTIFIER`; the Worker config accepts both audiences for Apple id-token sign-in.
 - **Cloudflare model list.** Hosted text models are loaded from the configured account's authenticated model-search API. Configured normal/energy third-party models are included because that API does not list them. A missing or invalid token is an error; there is no static fallback.
 
-### Recurring task decisions
+### Scheduled Agent execution
 
-`AI_PROVIDER.decision` must name a Cloudflare-hosted Clef decision model, alongside
-`normal`. Any other provider or model is rejected when the configuration is read,
-including the retired `typesafe/jev`:
+Task-creation and task-update triggers dispatch the assigned Agent when matching
+user changes arrive. Due dates and recurrence dispatch it when the scheduled
+occurrence is due. Both paths execute directly, subject to eligibility, active-run
+protection, billing limits and autonomous-run quotas.
 
-```json
-{
-  "provider": "cloudflare",
-  "model": "@cf/cloudflare/clef-flash",
-  "baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai",
-  "apiKey": "your-cloudflare-api-token"
-}
-```
+Scheduled Agent executions use `finish_scheduled_run` to end an occurrence after
+the work is handled or when nothing needs attention. The server stops inference
+and settles the run from that tool step. Results use `task_comment`; recurring
+tasks advance through the completion path.
 
-`clef-flash` is the recommended model: on the labeled cases below it is both more
-accurate and cheaper than `clef`, which refuses to skip even empty placeholder
-tasks. Output tokens are free on both (the models score schema options instead of
-generating text), so the input rate is the whole cost.
-
-| Model | Size | Context | Input price | Latency measured here (median/p95) | Vendor claim |
-| --- | --- | --- | --- | --- | --- |
-| `@cf/cloudflare/clef-flash` | 9B | 65,536 | $0.09 / M | 436 ms / 1056 ms | 39 / 122 ms |
-| `@cf/cloudflare/clef` | 27B | 65,536 | $0.24 / M | 593 ms / 1418 ms | 209 / 239 ms |
-
-Clef is addressed by model ID: the Worker posts `{ model, state, questions }` to
-`<baseUrl>/run/<model>`, where the body's `model` is the variant selector (`clef`
-or `clef-flash`), not the full ID. Its `{ state: "Completed", result }` response is
-unwrapped before validating the answer and token usage; incomplete inference outcomes
-fall back without retrying. The token requires **Account > Workers AI > Read**.
-Requests use the `default` AI Gateway with response caching disabled and require
-[Unified Billing credits](https://developers.cloudflare.com/ai-gateway/features/unified-billing/).
-See the [Cloudflare REST API](https://developers.cloudflare.com/ai-gateway/usage/rest-api/)
-and the [clef](https://developers.cloudflare.com/workers-ai/models/clef/) /
-[clef-flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/) models.
-
-Configuring `decision` enables conservative routing for every eligible scheduled
-Agent recurring task, including the built-in assistant. Every occurrence calls the
-decision model, including the first execution and unavailable change history.
-Messages, mentions, manual runs and one-off schedules
-keep using normal. Paused/ineligible tasks, active runs and billing or quota blocks
-remain subject to the scheduler's existing checks.
-
-Scheduled Agent executions have a `finish_scheduled_run` tool to end an occurrence
-without final assistant text. After the work is handled (or there is nothing to do),
-the model calls it once. The server stops inference and settles the run from that
-tool step, so recovery does not restart a completed occurrence while waiting for
-an empty closing response. Necessary results still use `task_comment`; recurrence
-advances through the existing completion path.
-
-The decision starts with `task.title` and `task.description`, its schedule,
-checklist, blockers and dependencies. Supporting context includes project/section
-descriptions, labels/contexts, the task's own conversation (including comments
-before the last completed run), parent/dependency/subtask records (including
-completed tasks), and the most recent execution's status, summary and error.
-The last completed run is supplied separately so a past success cannot hide a
-more recent failure. The full workspace task list and its derived due-task IDs
-are excluded from decision requests. Recent comments and optional change history
-are supporting evidence only when relevant to this task's requirements.
-
-The decision receives full task requirements and supporting records, without
-application-imposed input byte, row-count or text-excerpt limits. There is no
-truncation or alternate reduced request. Change history remains an optional bounded
-delta; a missing delta does not remove current task/comment data. Missing history
-does not mean nothing changed, and tasks needing a fresh check or deliverable should
-run even if local data is unchanged. An occurrence with no next date is also
-evaluated and must run.
-
-An occurrence is skipped only when the answer is `skip` and its skip probability
-is at least `AI_DECISION_SKIP_THRESHOLD` (default `0.72`). Set the value in
-`wrangler.jsonc` `vars` for deployment, or override it in `.dev.vars` for local
-development. For example, `AI_DECISION_SKIP_THRESHOLD=0.65` allows an answer with
-`skip: 0.6678` to pass the probability gate; the default `0.72` runs that occurrence.
-The threshold accepts a number or numeric string from `0` to `1`, inclusive.
-Empty, nonnumeric and out-of-range values fail before calling the model.
-Lower values skip more occurrences; higher values execute more. `run` and
-`uncertain` answers always execute, even at threshold `0`. This changes how the
-server uses model probabilities, not the probabilities the model returns.
-The probability-gate log records the threshold, skip probability and result.
-
-Confidence is not part of the gate: Clef derives it
-from the same distribution, so it adds no independent signal, and it never exceeded
-0.814 across the labeled cases — the retired Jev-era `confidence >= 0.95` condition
-made the gate unsatisfiable, so nothing was ever skipped.
-The input version and schedule are checked atomically before advancing. Skips do not advance
-the Agent cursor or consume an autonomous run. The current task's own change history
-is excluded before applying the byte limit; its current description is included
-once. Ineligible snapshots log `recurring task decision bypassed` with a reason,
-without creating an `ai_decisions` row. Input size alone never declines a valid
-high-confidence skip. Invalid snapshot data, a missing synchronization version
-or a changed snapshot still prevents advancing the schedule.
-
-Decision requests time out after 5 seconds with no retry. Transport failures and uncertain
-answers fall back to normal; missing prices, exhausted credits and unbillable receipts
-are errors. `ai_decisions` deduplicates by tenant/task/trigger and atomically settles
-receipts into billing periods and retained `ai_usage_costs` details, without the
-Agent run minimum charge. Missing/invalid usage produces an unknown-cost detail
-under `all` or `unpriced` and remains an error. A pending/failed attempt with no
-receipt has no cost detail and keeps its decision cost unknown.
-
-Decisions use the same billing policy as normal and energy: token usage ×
-Cloudflare's official rates. Clef is a hosted `@cf/...` model, so its price comes
-from the account's authenticated model-search API with `format=openrouter`, not from
-the public third-party catalog. Verify that endpoint returns both `prompt` and
-`completion` rates for the configured model before switching — a price that cannot
-be resolved makes every decision settle `unpriced` and raises `billing_config_invalid`:
-
-```bash
-curl -s -H "Authorization: Bearer $CLOUDFLARE_AUTH_TOKEN" \
-  "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/ai/models/search?format=openrouter&search=@cf/cloudflare/clef"
-```
-
-The returned upstream build ID remains in the audit record; billing uses the
-configured model ID. Prices are synchronized and versioned in `ai_models`.
-Unchanged prices do not insert rows; failed refreshes retain the last valid price.
-Missing or invalid usage is retained as an unpriced receipt and fails settlement.
-Replaying that trigger does not call the model again. Inference costs exclude
-account credit-purchase fees.
-
-Apply migrations through `0004_ai_decision_debug` before running this version.
-`AI_USAGE_DETAIL_MODE` controls detail retention for subsequent calls. Replace the
-AI_PROVIDER secret with the format above **before** deploying this version: a
-`decision` binding that is not a hosted Clef model fails the whole configuration,
-so normal and energy runs stop too. Then sync Cloudflare prices. Decisions recorded
-under the retired rules version are not reused; their next trigger runs the Agent
-instead of reusing an old answer, without a second inference charge.
-Never put credentials in vars.
-Monitor `ai-pricing` and `ai-decision` logs for sync failures, fallback/skip rates,
-latency and costs. Web and Mobile usage pages include decision totals.
-
-#### Capture, replay and evaluate decision requests
-
-Capture is **off by default**. Set `AI_DECISION_DEBUG=1` to enable it, or set `0`
-or leave it unset to disable it. This affects new decisions only: existing captures
-remain available, and enabling the flag cannot reconstruct requests that were not
-recorded. Toggling it does not change decision identity or cause another inference.
-It is independent of `AI_USAGE_DETAIL_MODE`; decisions, answers and accounting are
-recorded normally even when debug capture is off. Explicit CLI replay/eval commands
-always save their local experiment files, independently of this server flag.
-
-When enabled, `ai_decisions.debug` stores the exact provider/model/API root and structured input
-(full state and questions) before inference. Settlement stores the provider's
-unwrapped response; failed calls store their error. API keys stay in configuration.
-The input hash includes the saved questions, so prompt edits invalidate reuse of
-an earlier answer. The nullable column leaves old and uncaptured rows intact; an input hash
-cannot reconstruct a historical request.
-
-Use Node 24+ from the workspace root. `--local` reads `.dev.vars` and the local
-PostgreSQL configuration. Without it, use `AI_PROVIDER` and `DATABASE_URL` from
-the environment. Export needs only database access; replay/eval need only the AI
-configuration. Output files contain task content and are created with mode 0600.
-
-```bash
-# Export a newly captured decision, scoped to its tenant.
-pnpm --filter @liaoran/cloud ai:decision:debug export --local \
-  --tenant TENANT_ID --decision DECISION_ID --out /tmp/decision-request.json
-
-# Replay the same recorded state, questions and model using configured credentials.
-pnpm --filter @liaoran/cloud ai:decision:debug replay --local \
-  --request /tmp/decision-request.json --out /tmp/decision-original
-
-# Change questions while keeping the recorded state fixed.
-pnpm --filter @liaoran/cloud ai:decision:debug replay --local \
-  --request /tmp/decision-request.json \
-  --questions test/fixtures/decision/questions-v2.json \
-  --repeat 2 --out /tmp/decision-candidate
-
-# Compare candidate questions with the production question on labeled examples.
-pnpm --filter @liaoran/cloud ai:decision:debug eval --local \
-  --cases test/fixtures/decision/cases.json \
-  --questions test/fixtures/decision/questions.json \
-  --repeat 2 --out /tmp/decision-eval
-
-# Recompute routing comparisons offline; accepts multiple --results files.
-pnpm --filter @liaoran/cloud ai:decision:debug report \
-  --results /tmp/decision-eval/results.json --out /tmp/decision-report.json
-```
-
-Each attempt saves its request before calling the provider, then its response/error
-and latency. `results.json` collects attempts; `summary.json` compares model choice,
-a candidate skip threshold and current production thresholds. It counts unnecessary
-runs, missed runs and failures separately, with failure/uncertain falling back to
-run. These are model-policy comparisons; scheduler version, eligibility and billing
-checks are not simulated. `--questions` replaces replay questions; eval merges them
-into production questions (matching keys replace that question). Questions sent in
-the same request are not scored independently by Clef, so compare prompt variants
-by replacing `patrol` with one variant per run.
-
-Eval, replay and report all read `AI_DECISION_SKIP_THRESHOLD` from the same
-environment (`--local` includes `wrangler.jsonc` and `.dev.vars`). Experiment
-artifacts and production-policy summary rows include the effective `skipThreshold`.
-Report recomputes results with the current configuration, so you can compare
-thresholds without another model call:
-
-```bash
-AI_DECISION_SKIP_THRESHOLD=0.65 pnpm --filter @liaoran/cloud ai:decision:debug report \
-  --results /tmp/decision-eval/results.json --out /tmp/decision-report-065.json
-```
-
-Replay/eval make chargeable provider calls, but do not execute Agents, change task
-schedules or write application decision/billing records. They use the same adapter
-and five-second timeout as production, without automatic retries. Use a new output
-directory for each experiment; existing attempt files are never overwritten.
-An identical request can still produce different answers or upstream model builds.
-Export/replay reproduce the input, not a guarantee of identical output.
-
-`test/fixtures/decision/` holds the labeled recurring-task cases (`cases.json`,
-`validation-cases.json`, `holdout-cases.json`) and candidate question variants
-(`questions.json`, `questions-v2.json`). The labels are model-independent; the
-earlier Jev measurements taken against them were discarded with that model. Keep
-the holdout set out of any tuning round, and compare unnecessary runs against
-missed runs separately before changing the question or the skip thresholds.
-
-#### Evaluate agent behaviour
+### Evaluate agent behaviour
 
 The agent behaviour eval runs labeled scenarios against a real model with the
 agent's real tools and a seeded test database, then checks the outcome with

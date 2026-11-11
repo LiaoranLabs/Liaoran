@@ -32,13 +32,9 @@ const binding = z
       return z.NEVER;
     }
   });
-const decisionBinding = binding.refine((value) =>
-  Boolean(getAiProvider(value.provider).decisionModel?.supports(value.model)),
-);
 const configuration = z
   .object({
     normal: binding,
-    decision: decisionBinding.optional(),
     energy: binding.optional(),
   })
   .strict();
@@ -50,11 +46,12 @@ export function readAiConfiguration(
     const values = env as { AI_PROVIDER?: unknown } | null;
     const raw = values?.AI_PROVIDER;
     if (typeof raw !== "string") throw new Error();
-    return configuration.parse(JSON.parse(raw));
+    const { decision: _decision, ...modes } = JSON.parse(raw);
+    return configuration.parse(modes);
   } catch {
     // Configuration contains secrets; never include parser excerpts.
     throw new Error(
-      `AI_PROVIDER requires normal and optional decision/energy modes with ${AiProviderSchema.options.join(" or ")}, model, apiKey and a valid baseUrl; decision requires a hosted decision model (@cf/cloudflare/clef or @cf/cloudflare/clef-flash); legacy providers and pricingProvider/pricingModel fields are unsupported`,
+      `AI_PROVIDER requires normal and optional energy modes with ${AiProviderSchema.options.join(" or ")}, model, apiKey and a valid baseUrl; legacy providers and pricingProvider/pricingModel fields are unsupported`,
     );
   }
 }

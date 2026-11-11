@@ -103,39 +103,6 @@ test("fresh migration records every version and repeated execution does no DDL",
     );
   }));
 
-test("Decision export returns only the requested tenant's captured input and rejects legacy rows", () =>
-  fixture(async ({ client, connectionString }) => {
-    await migratePostgres({ connectionString });
-    const debug = {
-      request: { provider: "cloudflare", model: "@cf/cloudflare/clef", baseUrl: "https://example.com/client/v4/accounts/test/ai", input: { state: { task: { title: "Captured task" } }, questions: {} } },
-      response: { model: "clef-test", answers: {} },
-    };
-    await client.query(
-      `INSERT INTO ai_decisions (tenant_key, id, task_id, trigger_at, input_hash, rules_version, provider, model, debug)
-       VALUES ('owner', 'captured', 'task', '2026-09-26T00:00:00Z', 'hash', 'v4', 'cloudflare', '@cf/cloudflare/clef', $1),
-              ('other', 'captured', 'task', '2026-09-26T00:00:00Z', 'hash', 'v4', 'cloudflare', '@cf/cloudflare/clef', '{"request":{"secret":"other tenant"}}'),
-              ('owner', 'legacy', 'old-task', '2026-09-26T00:00:00Z', 'hash', 'v4', 'cloudflare', '@cf/cloudflare/clef', NULL)`,
-      [JSON.stringify(debug)],
-    );
-    const path = await mkdtemp(join(tmpdir(), "liaoran-decision-export-"));
-    const cli = fileURLToPath(new URL("../ai-decision-debug.ts", import.meta.url));
-    const output = join(path, "decision.json");
-    const run = (tenant, id, file) => exec(process.execPath, [cli, "export", "--tenant", tenant, "--decision", id, "--out", file], {
-      env: { ...process.env, DATABASE_URL: connectionString, AI_PROVIDER: "" },
-    });
-    try {
-      await run("owner", "captured", output);
-      const exported = JSON.parse(await readFile(output, "utf8"));
-      assert.deepEqual(exported.request, debug.request);
-      assert.deepEqual(exported.response, debug.response);
-      assert.equal(exported.decision.id, "captured");
-      await assert.rejects(run("missing", "captured", join(path, "missing.json")), /Decision not found/);
-      await assert.rejects(run("owner", "legacy", join(path, "legacy.json")), /No request was captured/);
-    } finally {
-      await rm(path, { recursive: true, force: true });
-    }
-  }));
-
 test("enforces one owner and one cost per decision within each tenant", () =>
   fixture(async ({ client, connectionString }) => {
     await migratePostgres({ connectionString });

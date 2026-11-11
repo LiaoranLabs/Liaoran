@@ -17,19 +17,6 @@ export const partnerCatalog = {
     "Cached input tokens (per 1M)": 0,
   },
 };
-export const clefModel = "@cf/cloudflare/clef";
-export const clefInputPrice = 0.24;
-export const clefSearch = {
-  success: true,
-  result: {
-    data: [
-      {
-        id: `workers-ai/${clefModel}`,
-        pricing: { prompt: String(clefInputPrice / 1_000_000), completion: "0" },
-      },
-    ],
-  },
-};
 /** Test database price records, using the same versioned repository as sync. */
 export async function seedModelPrice(
   provider: "cloudflare" | "openrouter",

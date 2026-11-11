@@ -385,7 +385,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
       await recordAiUsageCost({
         env,
         db,
-        owner: { agentTaskId },
+        agentTaskId,
         pricing: usage.pricing,
         createdAt: now.toISOString(),
       });

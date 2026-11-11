@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateText } from "ai";
-import { readAiConfiguration, requireAiBinding } from "../src/lib/ai-config";
+import {
+  AiModeSchema,
+  readAiConfiguration,
+  requireAiBinding,
+} from "../src/lib/ai-config";
+import { readPricingTargets } from "../src/lib/ai-provider/pricing/sync";
 import {
   applyServerProviderProjection,
   listModels,
@@ -8,7 +13,7 @@ import {
   requireDispatchBinding,
   serverConfiguredModel,
 } from "../src/lib/ai-providers";
-import { clefModel, cloudflareBinding } from "./ai-fixtures";
+import { cloudflareBinding } from "./ai-fixtures";
 
 const providerEnv = (normal: Record<string, unknown>) => ({
   AI_PROVIDER: JSON.stringify({ normal }),
@@ -21,11 +26,10 @@ const openrouter = {
 afterEach(() => vi.restoreAllMocks());
 
 describe("server-enforced HTTP providers", () => {
-  it("normalizes defaults and keeps all three modes independent", () => {
+  it("normalizes defaults and keeps normal and energy modes independent", () => {
     const env = {
       AI_PROVIDER: JSON.stringify({
         normal: openrouter,
-        decision: { ...cloudflareBinding, model: clefModel },
         energy: {
           ...cloudflareBinding,
           model: "openai/gpt-4.1",
@@ -37,10 +41,37 @@ describe("server-enforced HTTP providers", () => {
     expect(requireAiBinding(env, "energy").baseUrl).toBe(
       cloudflareBinding.baseUrl,
     );
-    expect(readAiProviderDefault(env, "decision")).toEqual({
+    expect(readAiProviderDefault(env, "energy")).toEqual({
       provider: "cloudflare",
-      model: clefModel,
+      model: "openai/gpt-4.1",
     });
+  });
+  it.each([
+    null,
+    {},
+    { ...cloudflareBinding, model: "retired-model" },
+    { provider: "retired" },
+  ])(
+    "ignores the retired decision binding without changing runtime or pricing modes: %j",
+    (decision) => {
+      const current = { normal: openrouter, energy: cloudflareBinding };
+      const env = { AI_PROVIDER: JSON.stringify({ ...current, decision }) };
+      expect(readAiConfiguration(env)).toEqual(
+        readAiConfiguration({ AI_PROVIDER: JSON.stringify(current) }),
+      );
+      expect(requireDispatchBinding(env)).toEqual({
+        ok: true,
+        provider: openrouter.provider,
+        model: openrouter.model,
+      });
+      expect(readPricingTargets(env)).toEqual([
+        { provider: cloudflareBinding.provider, model: cloudflareBinding.model },
+      ]);
+    },
+  );
+  it("exposes only normal and energy modes and rejects decision requests", () => {
+    expect(AiModeSchema.options).toEqual(["normal", "energy"]);
+    expect(AiModeSchema.safeParse("decision").success).toBe(false);
   });
   it.each([
     "typesafe",

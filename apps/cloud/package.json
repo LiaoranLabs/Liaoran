@@ -18,7 +18,6 @@
     "db:migrate:local": "node scripts/migrate-postgres.mjs --local",
     "ai:pricing:sync": "node scripts/sync-ai-pricing.ts",
     "ai:pricing:sync:local": "node scripts/sync-ai-pricing.ts --local",
-    "ai:decision:debug": "node scripts/ai-decision-debug.ts",
     "test": "node --test scripts/test/*.test.mjs && vitest run",
     "test:migrations": "node --test scripts/test/migrate-postgres.test.mjs",
     "test:watch": "vitest",
