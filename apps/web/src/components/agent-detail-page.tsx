@@ -1,6 +1,6 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import {
   ArrowLeft,
-  Bot,
   CheckCircle2,
   ExternalLink,
   Loader2,
@@ -347,7 +347,7 @@ function AgentDetailContent({ agent }: { agent: AgentSummary }) {
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
-        <Bot className="h-5 w-5 text-primary" />
+        <LiaoranIcon className="h-5 w-5 text-primary" />
         <h1 className="text-xl font-semibold">{agentDisplayName}</h1>
         {config?.persona && (
           <Badge variant="secondary" className="text-xs">

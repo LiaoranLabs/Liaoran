@@ -1,10 +1,11 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import {
   applyComposerTrigger,
   detectComposerTrigger,
   filterComposerCandidates,
   type ComposerTrigger,
 } from "@liaoran/shared/util/composer-triggers";
-import { Bot, SquareSlash } from "lucide-react";
+import { SquareSlash } from "lucide-react";
 import {
   useCallback,
   useMemo,
@@ -131,7 +132,7 @@ export function ComposerSuggestionsPopup({
   suggestions: ReturnType<typeof useComposerSuggestions>;
 }) {
   if (!suggestions.open) return null;
-  const Icon = suggestions.kind === "mention" ? Bot : SquareSlash;
+  const Icon = suggestions.kind === "mention" ? LiaoranIcon : SquareSlash;
   return (
     <div className="absolute bottom-full left-0 z-30 mb-1 w-72 max-w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
       {suggestions.candidates.map((candidate, index) => (

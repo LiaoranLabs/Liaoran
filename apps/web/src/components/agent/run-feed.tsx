@@ -1,8 +1,8 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
 import { isAiCreditBlockedRun } from "@liaoran/shared/agent/billing-block";
 import { AiCreditBlock } from "../billing/ai-credit-block";
 import {
-  Bot,
   Check,
   ChevronDown,
   ChevronRight,
@@ -90,7 +90,7 @@ const MessageBubble = memo(function MessageBubble({
     <div
       className={`mt-4 flex ${isUser ? "justify-end" : "items-start gap-2.5"}`}
     >
-      {!isUser && <Bot className="mt-1 size-4 shrink-0 text-tool-muted" />}
+      {!isUser && <LiaoranIcon className="mt-1 size-4 shrink-0 text-tool-muted" />}
       <div className={`min-w-0 ${isUser ? "max-w-[85%]" : "flex-1"}`}>
         <div
           className={`mb-1 flex items-center gap-2 ${isUser ? "justify-end" : ""}`}

@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "../src/components/logo-mark";
 import { useTaskScheduleDraft } from "@liaoran/shared/hooks/use-task-schedule-draft";
 import {
   createLocalTask,
@@ -27,7 +28,6 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
-  Bot,
   FileText,
   Folder,
   Minus,
@@ -646,7 +646,7 @@ export default function CaptureRoute() {
         {imported?.owner === "liaoran" && (
           <View className="mx-4 mb-2 rounded-md border border-info-border bg-info px-3 py-2.5">
             <View className="flex-row items-center gap-2">
-              <UiIcon as={Bot} className="text-info-foreground" size={16} />
+              <UiIcon as={LiaoranIcon} className="text-info-foreground" size={16} />
               <Text className="text-sm font-medium text-info-foreground">
                 {t("task.automation.assignedToLiaoran")}
               </Text>

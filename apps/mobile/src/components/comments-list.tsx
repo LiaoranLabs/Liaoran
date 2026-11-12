@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "./logo-mark";
 import {
   composerWakeRunOptions,
   formatLocalDate,
@@ -21,7 +22,6 @@ import {
 } from "@liaoran/shared/util/composer-triggers";
 import { router } from "expo-router";
 import {
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -224,6 +224,7 @@ export const CommentsList = memo(function CommentsList({
               className="px-4 py-3.5 border-b border-hairline"
             >
               <View className="mb-1.5 flex-row items-center gap-2">
+                {c.author?.isBot ? <LiaoranIcon size={18} /> : null}
                 <Text className="text-foreground text-base font-medium">
                   {c.author?.isBot && c.author?.name
                     ? localizeDefaultAgentName(
@@ -457,7 +458,7 @@ export function CommentComposerBar({
               }`}
             >
               <UiIcon
-                as={trigger?.kind === "mention" ? Bot : SquareSlash}
+                as={trigger?.kind === "mention" ? LiaoranIcon : SquareSlash}
                 className="text-muted-foreground"
                 size={14}
               />

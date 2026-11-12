@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "./logo-mark";
 import {
   hasTaskSort,
   sortProjectsByOrder,
@@ -13,7 +14,6 @@ import {
   Battery,
   BatteryMedium,
   BookOpen,
-  Bot,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -137,7 +137,7 @@ const OWNER_TRIGGER_LABEL_KEYS = {
 const OWNER_TRIGGER_ICONS = {
   all: Users,
   mine: User,
-  liaoran: Bot,
+  liaoran: LiaoranIcon,
 } satisfies Record<TaskFilters["owner"], LucideIcon>;
 
 interface FilterableListHeaderProps {
@@ -608,7 +608,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       key: "liaoran",
       label: t("filters.owner.liaoran"),
       selected: filters.owner === "liaoran",
-      icon: Bot,
+      icon: LiaoranIcon,
       selectionRole: "radio",
       onPress: () => selectOwner("liaoran"),
     },

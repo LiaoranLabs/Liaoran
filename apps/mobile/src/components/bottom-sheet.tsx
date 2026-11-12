@@ -1,3 +1,4 @@
+import { USE_NATIVE_DRIVER } from "../lib/animation";
 import { useEffect, useRef } from "react";
 import { vars } from "nativewind";
 import {
@@ -103,7 +104,7 @@ function ThemedBottomSheet({
           Animated.timing(translateY, {
             toValue: sheetHeightRef.current,
             duration: 200,
-            useNativeDriver: true,
+            useNativeDriver: USE_NATIVE_DRIVER,
           }).start(() => {
             translateY.setValue(0);
             onCloseRef.current();
@@ -111,7 +112,7 @@ function ThemedBottomSheet({
         } else {
           Animated.spring(translateY, {
             toValue: 0,
-            useNativeDriver: true,
+            useNativeDriver: USE_NATIVE_DRIVER,
           }).start();
         }
       },

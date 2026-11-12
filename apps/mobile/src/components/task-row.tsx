@@ -1,3 +1,5 @@
+import { USE_NATIVE_DRIVER } from "../lib/animation";
+import { LiaoranIcon } from "./logo-mark";
 import type { Task, TaskPriority, TaskStatus } from "@liaoran/shared";
 import {
   formatDueDate,
@@ -21,7 +23,6 @@ import {
   Battery,
   BellRing,
   BatteryMedium,
-  Bot,
   Calendar,
   Check,
   ChevronDown,
@@ -611,7 +612,7 @@ const TaskRowContent = memo(function TaskRowContent({
       listener: createSwipeActionRevealGestureListener(
         setSwipeActionRevealState,
       ),
-      useNativeDriver: true,
+      useNativeDriver: USE_NATIVE_DRIVER,
     },
   );
   const rowExitHeight =
@@ -640,7 +641,7 @@ const TaskRowContent = memo(function TaskRowContent({
       toValue: 0,
       friction: 8,
       tension: 90,
-      useNativeDriver: true,
+      useNativeDriver: USE_NATIVE_DRIVER,
     }).start(({ finished }) => {
       if (finished) onComplete?.();
     });
@@ -723,13 +724,13 @@ const TaskRowContent = memo(function TaskRowContent({
         toValue: 1.03,
         duration: 80,
         easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(armPulseScale, {
         toValue: 1,
         duration: 110,
         easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
     ]).start();
   }
@@ -818,7 +819,7 @@ const TaskRowContent = memo(function TaskRowContent({
         toValue: 0,
         duration: TASK_ROW_EXIT_CONTENT_MS,
         easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(rowExitProgress, {
         toValue: 0,
@@ -868,7 +869,7 @@ const TaskRowContent = memo(function TaskRowContent({
     Animated.timing(swipeTranslateX, {
       toValue: side === "right" ? SWIPE_OPEN_TRAVEL : -SWIPE_OPEN_TRAVEL,
       duration: SWIPE_SETTLE_MS,
-      useNativeDriver: true,
+      useNativeDriver: USE_NATIVE_DRIVER,
     }).start();
 
     const publishReveal = (rect: ActiveSwipeReveal["rect"]) =>
@@ -1103,7 +1104,7 @@ const TaskRowContent = memo(function TaskRowContent({
             )}
             {assignee && (
               <View className="flex-row items-center gap-1">
-                <UiIcon as={Bot} className="text-muted-foreground" size={16} />
+                <UiIcon as={LiaoranIcon} className="text-muted-foreground" size={16} />
                 <Text className="text-sm text-muted-foreground">
                   {assignee.name}
                 </Text>

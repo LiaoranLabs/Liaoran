@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import {
   AGENT_TASK_STATUS_LABEL_KEYS,
   composerWakeRunOptions,
@@ -31,7 +32,6 @@ import { useNextRunCountdown } from "@/components/task/next-run-countdown";
 import { toggleMarkdownTaskCheckboxAtLine } from "@liaoran/shared/util/markdown-checkboxes";
 import { toast } from "sonner";
 import {
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -900,7 +900,11 @@ function TaskCommentsThread({ task }: { task: Task }) {
                         />
                       ) : null}
                       <AvatarFallback className="bg-background text-xs font-semibold uppercase text-muted-foreground">
-                        {authorInitials}
+                        {c.author?.isBot ? (
+                          <LiaoranIcon className="size-4" />
+                        ) : (
+                          authorInitials
+                        )}
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
@@ -1374,7 +1378,7 @@ function TaskAgentCluster({
             />
           }
         >
-          <Bot className="h-3.5 w-3.5" />
+          <LiaoranIcon className="h-3.5 w-3.5" />
           <span>{buttonName}</span>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 p-2">

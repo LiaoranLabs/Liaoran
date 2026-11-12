@@ -1,5 +1,22 @@
 import LogoSvg from "../../../../logo.svg?react";
+import type { LucideProps } from "lucide-react";
+import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
+
+export const LiaoranIcon = forwardRef<SVGSVGElement, LucideProps>(
+  function LiaoranIcon({ size = 24, "aria-label": label, ...props }, ref) {
+    return (
+      <LogoSvg
+        ref={ref}
+        width={size}
+        height={size}
+        aria-label={label}
+        aria-hidden={label ? undefined : true}
+        {...props}
+      />
+    );
+  },
+);
 
 type LogoMarkTone = "full" | "mono" | "muted";
 
@@ -10,34 +27,16 @@ interface LogoMarkProps {
 }
 
 export function LogoMark({ className, label, tone = "full" }: LogoMarkProps) {
-  const accessibilityProps = label
-    ? { "aria-label": label, role: "img" as const }
-    : { "aria-hidden": true as const };
-
-  if (tone !== "full") {
-    return (
-      <span
-        {...accessibilityProps}
-        className={cn(
-          "inline-flex shrink-0 [&_path]:!fill-current [&_svg]:block [&_svg]:size-full",
-          tone === "muted" ? "text-muted-foreground" : "text-current",
-          className,
-        )}
-      >
-        <LogoSvg aria-hidden="true" />
-      </span>
-    );
-  }
-
   return (
-    <span
-      {...accessibilityProps}
+    <LiaoranIcon
+      aria-label={label}
+      role={label ? "img" : undefined}
       className={cn(
-        "inline-flex shrink-0 [&_svg]:block [&_svg]:size-full",
+        "block shrink-0",
+        tone !== "full" && "[&_path]:!fill-current",
+        tone === "muted" && "text-muted-foreground",
         className,
       )}
-    >
-      <LogoSvg aria-hidden="true" />
-    </span>
+    />
   );
 }

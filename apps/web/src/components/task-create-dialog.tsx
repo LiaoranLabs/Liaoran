@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import { useTaskScheduleDraft } from "@liaoran/shared/hooks/use-task-schedule-draft";
 import {
   decodeTaskExport,
@@ -18,7 +19,7 @@ import {
   isLiaoranOwned,
 } from "@liaoran/shared/agent/display-name";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
-import { Bot, FileText, Paperclip, X } from "lucide-react";
+import { FileText, Paperclip, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,7 @@ function TaskAssigneeChip({
           : "border-dashed border-border bg-transparent text-muted-foreground hover:bg-accent/30",
       )}
     >
-      <Bot className="size-4" />
+      <LiaoranIcon className="size-4" />
       <span>{name}</span>
       {assigned && <X aria-hidden="true" className="size-3.5" />}
     </button>
@@ -542,7 +543,7 @@ export function TaskCreateDialog() {
               className="rounded-md border border-success-border bg-success px-3 py-2 text-sm text-success-foreground"
             >
               <div className="flex items-center gap-2">
-                <Bot className="size-4" />
+                <LiaoranIcon className="size-4" />
                 {t("task.automation.assignedToLiaoran")}
               </div>
               {importWarnings.map((warning) => (

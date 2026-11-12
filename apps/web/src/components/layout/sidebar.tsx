@@ -1,5 +1,5 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import {
-  Bot,
   Box,
   Calendar,
   CalendarCheck,
@@ -292,7 +292,7 @@ function AgentRow({
         )}
       >
         <span className="relative shrink-0">
-          <Bot className="h-4 w-4" />
+          <LiaoranIcon className="h-4 w-4" />
           {working && (
             <span
               title={t("agentTask.status.running")}

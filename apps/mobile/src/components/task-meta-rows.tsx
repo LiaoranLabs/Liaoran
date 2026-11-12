@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "./logo-mark";
 import {
   taskScheduleFromPicker,
   type TaskAutomationSchedule,
@@ -16,7 +17,6 @@ import {
   AtSign,
   Battery,
   BatteryMedium,
-  Bot,
   Calendar,
   Check,
   ChevronDown,
@@ -487,7 +487,7 @@ export function TaskMetaRows({
 
   const assigneeChipNode = (
     <MetaChip
-      icon={Bot}
+      icon={LiaoranIcon}
       label={assigneeName ?? "—"}
       onPress={handleAssigneePress}
       onClear={
@@ -640,7 +640,7 @@ export function TaskMetaRows({
             {toolbarExtras}
             {showAssignee && assigneeId == null && secretary && (
               <MetaToolbarButton
-                icon={Bot}
+                icon={LiaoranIcon}
                 label={secretaryName ?? secretary.name}
                 onPress={handleAssigneePress}
               />

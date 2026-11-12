@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { formatRecurrenceLabel, resolveChipHex } from "@liaoran/shared";
 import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
@@ -12,7 +13,7 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Hourglass, AtSign, Bot, Calendar, RotateCw, Tag } from "lucide-react";
+import { Hourglass, AtSign, Calendar, RotateCw, Tag } from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
@@ -234,7 +235,7 @@ export function KanbanCard({
           {task.energyLevel && <EnergyChip value={task.energyLevel} />}
           {assignee && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Bot className="size-3" />
+              <LiaoranIcon className="size-3" />
               <span className="max-w-32 truncate">{assignee.name}</span>
             </span>
           )}

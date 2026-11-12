@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDashed,
-  MessageCircle,
   Repeat2,
 } from "lucide-react-native";
 import {
@@ -22,6 +21,7 @@ import { useI18n } from "../lib/i18n";
 import { AgentToolRow } from "./agent-tool-row";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
+import { LiaoranIcon } from "./logo-mark";
 
 function Timestamp({ ts }: { ts: string }) {
   return (
@@ -63,7 +63,7 @@ const RunMessageRow = memo(function RunMessageRow({
       {!isUser && (
         <View className="mt-1">
           <UiIcon
-            as={MessageCircle}
+            as={LiaoranIcon}
             className="text-muted-foreground"
             size={14}
           />

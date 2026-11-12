@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import {
   FILTER_NONE_ID,
   type TaskOwnerFilter,
@@ -7,7 +8,6 @@ import {
   Archive,
   AtSign,
   BookOpen,
-  Bot,
   CheckCircle2,
   ChevronsUp,
   Circle,
@@ -88,7 +88,7 @@ const STATUS_ICON: Record<TaskStatus, LucideIcon> = {
 const OWNER_OPTIONS = [
   { value: "all", labelKey: "filters.owner.all", icon: Users },
   { value: "mine", labelKey: "filters.owner.mine", icon: User },
-  { value: "liaoran", labelKey: "filters.owner.liaoran", icon: Bot },
+  { value: "liaoran", labelKey: "filters.owner.liaoran", icon: LiaoranIcon },
 ] satisfies Array<{
   value: TaskOwnerFilter;
   labelKey: TranslationKey;

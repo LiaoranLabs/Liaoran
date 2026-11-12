@@ -1,3 +1,4 @@
+import { LiaoranIcon } from "@/components/logo-mark";
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { formatRecurrenceLabel } from "@liaoran/shared";
 import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
@@ -13,7 +14,6 @@ import {
   Archive,
   AtSign,
   BellRing,
-  Bot,
   Calendar,
   Check,
   Folder,
@@ -348,7 +348,7 @@ export function TaskItem({
             )}
             {assignee && (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
-                <Bot className="size-3" />
+                <LiaoranIcon className="size-3" />
                 {assignee.name}
               </span>
             )}
