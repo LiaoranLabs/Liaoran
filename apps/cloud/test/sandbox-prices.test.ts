@@ -1,27 +1,15 @@
-import { readFile } from "node:fs/promises";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestDatabase } from "../scripts/lib/postgres-test-database.mjs";
-import { migratePostgres } from "../scripts/lib/postgres-migrations.mjs";
+import { env } from "cloudflare:test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PostgresStore } from "../src/db/postgres";
+import containers from "./fixtures/sandbox-pricing/containers.mdx?raw";
+import durableObjects from "./fixtures/sandbox-pricing/durable-objects.mdx?raw";
 import {
   fetchSandboxRates, parseSandboxRates, SANDBOX_BASELINE_PRICE, SANDBOX_PRICE_SOURCES,
 } from "../src/lib/billing/sandbox-pricing";
 import { readLatestModelPrice, saveModelPrice } from "../src/lib/ai-provider/pricing/repository";
 import { resolveSandboxPrice, syncSandboxPrices } from "../src/lib/billing/sandbox-prices";
 
-const containers = await readFile(new URL("fixtures/sandbox-pricing/containers.mdx", import.meta.url), "utf8");
-const durableObjects = await readFile(new URL("fixtures/sandbox-pricing/durable-objects.mdx", import.meta.url), "utf8");
-let database: Awaited<ReturnType<typeof createTestDatabase>>;
-let env: Pick<Env, "HYPERDRIVE">;
-let store: PostgresStore;
-
-beforeAll(async () => {
-  database = await createTestDatabase();
-  await migratePostgres({ connectionString: database.connectionString });
-  env = { HYPERDRIVE: { connectionString: database.connectionString } as Hyperdrive };
-  store = new PostgresStore(env.HYPERDRIVE);
-});
-afterAll(async () => { await database?.drop(); });
+const store = new PostgresStore(env.HYPERDRIVE);
 afterEach(() => { vi.unstubAllGlobals(); });
 
 function source(cpu = "0.000020") {

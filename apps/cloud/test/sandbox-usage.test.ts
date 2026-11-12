@@ -1,6 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestDatabase } from "../scripts/lib/postgres-test-database.mjs";
-import { migratePostgres } from "../scripts/lib/postgres-migrations.mjs";
+import { env as testEnv } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
 import { createGlobalDb, createTenantDb } from "../src/db";
 import { PostgresStore } from "../src/db/postgres";
 import * as globalSchema from "../src/db/schema/global";
@@ -11,16 +10,9 @@ import { asBillingLimitError, billingLimitErrorToHttpResponse } from "../src/lib
 import { recordSandboxUsage } from "../src/lib/billing/sandbox-usage";
 import { SANDBOX_BASELINE_PRICE } from "../src/lib/billing/sandbox-pricing";
 
-let database: Awaited<ReturnType<typeof createTestDatabase>>;
-beforeAll(async () => {
-  database = await createTestDatabase();
-  await migratePostgres({ connectionString: database.connectionString });
-});
-afterAll(async () => { await database?.drop(); });
-
 async function fixture(credits = 1) {
   const userId = crypto.randomUUID();
-  const postgres = { connectionString: database.connectionString };
+  const postgres = testEnv.HYPERDRIVE;
   const now = new Date();
   await createGlobalDb(postgres).insert(globalSchema.user).values({
     id: userId, name: "Sandbox test", email: `${userId}@test.local`, createdAt: now, updatedAt: now,

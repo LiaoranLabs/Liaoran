@@ -1,7 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { env as testEnv } from "cloudflare:test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDatabase } from "../scripts/lib/postgres-test-database.mjs";
-import { migratePostgres } from "../scripts/lib/postgres-migrations.mjs";
 import { createGlobalDb, createTenantDb } from "../src/db";
 import { PostgresStore } from "../src/db/postgres";
 import * as globalSchema from "../src/db/schema/global";
@@ -12,23 +11,18 @@ import { createTaskDispatcher } from "../src/services/agent-dispatch";
 import { markAgentTaskRunning } from "../src/services/agent-task";
 import { createTask } from "../src/services/task";
 
-const runtime = vi.hoisted(() => ({
+const runtime = {
   startTask: vi.fn(),
   lookupError: null as Error | null,
-}));
-vi.mock("agents", () => ({
-  getAgentByName: async () => {
+};
+const LiaoranTaskAgent = {
+  idFromName: (name: string) => name,
+  get: () => {
     if (runtime.lookupError) throw runtime.lookupError;
-    return { startTask: runtime.startTask };
+    return { __unsafe_ensureInitialized: async () => {}, startTask: runtime.startTask };
   },
-}));
+};
 
-let database: Awaited<ReturnType<typeof createTestDatabase>>;
-beforeAll(async () => {
-  database = await createTestDatabase();
-  await migratePostgres({ connectionString: database.connectionString });
-});
-afterAll(async () => { await database?.drop(); });
 beforeEach(() => {
   runtime.lookupError = null;
   runtime.startTask.mockReset().mockResolvedValue({ accepted: true });
@@ -36,7 +30,7 @@ beforeEach(() => {
 
 async function fixture(credits = 1) {
   const userId = crypto.randomUUID();
-  const postgres = { connectionString: database.connectionString };
+  const postgres = testEnv.HYPERDRIVE;
   const now = new Date();
   await createGlobalDb(postgres).insert(globalSchema.user).values({
     id: userId, name: "Dispatch test", email: `${userId}@test.local`, createdAt: now, updatedAt: now,
@@ -55,7 +49,7 @@ async function fixture(credits = 1) {
     AI_PROVIDER: JSON.stringify({ normal: { provider: "openrouter", model: "test", apiKey: "test" } }),
     BILLING_PLAN_QUOTAS_JSON: { free: quota, pro: quota, max: quota },
     AI_CREDIT_RULES_JSON: { costMultiplier: 1.2, minimumUsdPerRun: 0, roundingDecimalPlaces: 6 },
-    LiaoranTaskAgent: {},
+    LiaoranTaskAgent,
   } as unknown as Env;
   const deps = {
     db, userId, agentId, agentTaskId: "source-run", taskId: "source-task",

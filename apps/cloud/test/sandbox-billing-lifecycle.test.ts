@@ -50,7 +50,8 @@ vi.mock("../src/agent/sandbox/processes", () => ({
 vi.mock("../src/agent/sandbox/exec", () => ({ execStream: (...args: unknown[]) => { fake.exec(...args); return new ReadableStream(); } }));
 vi.mock("../src/agent/sandbox/terminal", () => ({ openTerminal: async () => new Response("terminal") }));
 
-import { Sandbox } from "../src/agent/sandbox/do";
+vi.resetModules();
+const { Sandbox } = await import("../src/agent/sandbox/do");
 
 function fixture() {
   const values = new Map<string, unknown>();

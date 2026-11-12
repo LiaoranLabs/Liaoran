@@ -1,7 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { env as testEnv } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
 import { asSchema } from "ai";
-import { createTestDatabase } from "../scripts/lib/postgres-test-database.mjs";
-import { migratePostgres } from "../scripts/lib/postgres-migrations.mjs";
 import { createGlobalDb, createTenantDb } from "../src/db";
 import { PostgresStore } from "../src/db/postgres";
 import * as globalSchema from "../src/db/schema/global";
@@ -11,20 +10,9 @@ import type { ToolDeps } from "../src/lib/agent-tools/types";
 import { recordAiUsage } from "../src/lib/billing/ai-usage";
 import { createBilledWebSearch } from "../src/lib/billing/web-search-usage";
 
-let database: Awaited<ReturnType<typeof createTestDatabase>>;
-
-beforeAll(async () => {
-  database = await createTestDatabase();
-  await migratePostgres({ connectionString: database.connectionString });
-});
-
-afterAll(async () => {
-  await database?.drop();
-});
-
 async function fixture(options: { credits?: number; mode?: string } = {}) {
   const userId = crypto.randomUUID();
-  const postgres = { connectionString: database.connectionString };
+  const postgres = testEnv.HYPERDRIVE;
   const global = createGlobalDb(postgres);
   const now = new Date();
   await global.insert(globalSchema.user).values({
