@@ -58,6 +58,50 @@ describe("sortTasksByDueOrCreatedDesc", () => {
 });
 
 describe("sortTasksByManualOrder", () => {
+  it("pins pending reviews while preserving scoped order and restores it after review", () => {
+    const scope = "filters";
+    const touchedAt = new Date("2026-05-04T10:00:00Z");
+    const rows = [
+      {
+        ...task("regular-1", "2026-05-01T09:00:00Z"),
+        orderNums: { [scope]: 100 },
+      },
+      {
+        ...task("pending-2", "2026-05-03T09:00:00Z"),
+        orderNums: { [scope]: 400 },
+        agentLastRunId: "run-2",
+        agentLastTouchedAt: touchedAt,
+        agentReviewedAt: null,
+      },
+      {
+        ...task("regular-2", "2026-05-02T09:00:00Z"),
+        orderNums: { [scope]: 200 },
+        agentLastRunId: "run-reviewed",
+        agentLastTouchedAt: touchedAt,
+        agentReviewedAt: touchedAt,
+      },
+      {
+        ...task("pending-1", "2026-05-04T09:00:00Z"),
+        orderNums: { [scope]: 300 },
+        agentLastRunId: "run-1",
+        agentLastTouchedAt: touchedAt,
+        agentReviewedAt: new Date("2026-05-03T10:00:00Z"),
+      },
+    ];
+
+    assert.deepEqual(
+      sortTasksByManualOrder(rows, scope).map((row) => row.id),
+      ["pending-1", "pending-2", "regular-1", "regular-2"],
+    );
+    assert.deepEqual(
+      sortTasksByManualOrder(
+        rows.map((row) => ({ ...row, agentReviewedAt: touchedAt })),
+        scope,
+      ).map((row) => row.id),
+      ["regular-1", "regular-2", "pending-1", "pending-2"],
+    );
+  });
+
   it("uses the requested dynamic order scope", () => {
     const rows = [
       {

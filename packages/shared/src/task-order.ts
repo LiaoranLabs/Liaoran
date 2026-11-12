@@ -2,8 +2,10 @@ import { getPositionBetween, POSITION_GAP } from "./constants.ts";
 import type { Task } from "./schemas/index.ts";
 import { FILTER_NONE_ID } from "./task-filter-predicates.ts";
 import { projectIdsToCreateProject } from "./task-filters.ts";
+import { pinAwaitingReview, type TaskReviewFields } from "./task-review.ts";
 
-type TaskOrderFields = Pick<Task, "id" | "createdAt" | "dueDate">;
+type TaskOrderFields = Pick<Task, "id" | "createdAt" | "dueDate"> &
+  TaskReviewFields;
 type ManualOrderFields = TaskOrderFields & Pick<Task, "orderNums">;
 
 export const taskOrderScope = {
@@ -158,7 +160,9 @@ export function sortTasksByManualOrder<T extends ManualOrderFields>(
   tasks: readonly T[],
   scope: string,
 ): T[] {
-  return keyedTasksByManualOrder(tasks, scope).map((k) => k.task);
+  return pinAwaitingReview(
+    keyedTasksByManualOrder(tasks, scope).map((k) => k.task),
+  );
 }
 
 export interface KeyedTask<T extends ManualOrderFields> {

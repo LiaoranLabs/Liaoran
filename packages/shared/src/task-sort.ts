@@ -1,4 +1,5 @@
 import type { TranslationKey } from "./locales/index";
+import { pinAwaitingReview, type TaskReviewFields } from "./task-review.ts";
 
 export type TaskSortKey =
   "priority" | "due" | "status" | "energy" | "updated" | "created" | "title";
@@ -16,7 +17,7 @@ export const TASK_SORT_OPTIONS: Array<{
   { key: "title", labelKey: "task.sort.title" },
 ];
 
-type TaskSortFields = {
+type TaskSortFields = TaskReviewFields & {
   id: string;
   title: string;
   status: string;
@@ -125,12 +126,13 @@ export function sortTasksByKeys<T extends TaskSortFields>(
   keys: readonly TaskSortKey[] | undefined,
 ): T[] {
   const activeKeys = keys ?? [];
-  if (activeKeys.length === 0) return [...tasks];
-  return [...tasks].sort((a, b) => {
+  if (activeKeys.length === 0) return pinAwaitingReview(tasks);
+  const sorted = [...tasks].sort((a, b) => {
     for (const key of activeKeys) {
       const result = compareByKey(key, a, b);
       if (result !== 0) return result;
     }
     return compareTitle(a, b) || a.id.localeCompare(b.id);
   });
+  return pinAwaitingReview(sorted);
 }

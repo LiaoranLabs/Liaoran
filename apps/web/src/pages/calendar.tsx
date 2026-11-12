@@ -1,4 +1,5 @@
 import {
+  pinAwaitingReview,
   taskCalendarDate,
   recurringSchedulePatch,
   calendarOverdueDropPatch,
@@ -157,7 +158,9 @@ function sortDayTasksByManualOrder(tasks: Task[], scope: string): Task[] {
     task,
     key: taskOrderValue(task, scope) ?? (idx + 1) * POSITION_GAP,
   }));
-  return keyed.sort((a, b) => a.key - b.key).map((k) => k.task);
+  return pinAwaitingReview(
+    keyed.sort((a, b) => a.key - b.key).map((k) => k.task),
+  );
 }
 
 function keyDayTasks(tasks: Task[], scope: string): Map<string, number> {
@@ -398,7 +401,7 @@ function buildAgenda(
   return {
     overdue: sortTasksByManualOrder(overdue, taskOrderScope.calendarOverdue()),
     days,
-    someday,
+    someday: pinAwaitingReview(someday),
   };
 }
 

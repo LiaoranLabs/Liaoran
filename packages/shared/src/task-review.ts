@@ -1,10 +1,12 @@
 import type { TranslationKey } from "./locales/schema";
 
-export function isAwaitingReviewTask(task: {
+export interface TaskReviewFields {
   agentLastRunId?: string | null;
   agentLastTouchedAt?: Date | string | null;
   agentReviewedAt?: Date | string | null;
-}): boolean {
+}
+
+export function isAwaitingReviewTask(task: TaskReviewFields): boolean {
   if (!task.agentLastRunId) return false;
   if (!task.agentReviewedAt) return true;
   if (!task.agentLastTouchedAt) return false;
@@ -14,11 +16,22 @@ export function isAwaitingReviewTask(task: {
   );
 }
 
-export function isAgentLastToucher(task: {
-  agentLastRunId?: string | null;
-  agentLastTouchedAt?: Date | string | null;
-  updatedAt?: Date | string | null;
-}): boolean {
+export function pinAwaitingReview<T extends TaskReviewFields>(
+  tasks: readonly T[],
+): T[] {
+  const pending: T[] = [];
+  const rest: T[] = [];
+  for (const task of tasks) {
+    (isAwaitingReviewTask(task) ? pending : rest).push(task);
+  }
+  return [...pending, ...rest];
+}
+
+export function isAgentLastToucher(
+  task: Pick<TaskReviewFields, "agentLastRunId" | "agentLastTouchedAt"> & {
+    updatedAt?: Date | string | null;
+  },
+): boolean {
   if (!task.agentLastRunId || !task.agentLastTouchedAt || !task.updatedAt) {
     return false;
   }

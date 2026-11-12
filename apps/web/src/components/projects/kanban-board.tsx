@@ -1,8 +1,10 @@
 import {
   getPositionBetween,
+  pinAwaitingReview,
   POSITION_GAP,
   type Section,
   type Task,
+  type TaskReviewFields,
 } from "@liaoran/shared";
 import {
   DragDropProvider,
@@ -40,7 +42,8 @@ function columnIdForSection(sectionId: string | null): string {
   return sectionId ? `col:${sectionId}` : UNSORTED_COLUMN_ID;
 }
 
-type KanbanTaskOrderFields = Pick<Task, "id" | "createdAt" | "orderNums">;
+type KanbanTaskOrderFields = Pick<Task, "id" | "createdAt" | "orderNums"> &
+  TaskReviewFields;
 
 function timeValue(value: Date | string | null | undefined): number {
   if (!value) return Number.NEGATIVE_INFINITY;
@@ -89,14 +92,16 @@ function sortKanbanTasksByScopedOrder<T extends KanbanTaskOrderFields>(
     baseline.map((task, index) => [task.id, index]),
   );
   const keyById = scopedOrderKeyById(baseline, scope);
-  return tasks
-    .map((task) => ({
-      task,
-      index: baselineIndexById.get(task.id) ?? Number.POSITIVE_INFINITY,
-      key: keyById.get(task.id) ?? Number.POSITIVE_INFINITY,
-    }))
-    .sort((a, b) => a.key - b.key || a.index - b.index)
-    .map((entry) => entry.task);
+  return pinAwaitingReview(
+    tasks
+      .map((task) => ({
+        task,
+        index: baselineIndexById.get(task.id) ?? Number.POSITIVE_INFINITY,
+        key: keyById.get(task.id) ?? Number.POSITIVE_INFINITY,
+      }))
+      .sort((a, b) => a.key - b.key || a.index - b.index)
+      .map((entry) => entry.task),
+  );
 }
 
 function orderNumAfterLastKanbanTask<T extends KanbanTaskOrderFields>(
