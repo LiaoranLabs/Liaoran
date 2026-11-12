@@ -1,0 +1,229 @@
+import type { AiUsageCost } from "../../lib/ai-provider/pricing/calculate";
+import { calculateAiCredits, type AiCreditRules } from "../../lib/billing/config";
+import {
+  SANDBOX_BASELINE_PRICE,
+  SANDBOX_MODEL,
+  type SandboxPriceSnapshot,
+} from "../../lib/billing/sandbox-pricing";
+
+const SPEC = { vcpu: 0.25, diskGb: 4, durableObjectGb: 0.128, estimatedCpuShare: 0.1 };
+export const SANDBOX_BILLING_INTERVAL_MS = 60_000;
+export const SANDBOX_IDLE_TIMEOUT_MS = 10 * 60_000;
+const USAGE_KEY = "liaoran:sandbox-usage";
+
+export interface CpuSample {
+  bootId: string;
+  seconds: number;
+}
+
+export interface SandboxUsageWindow {
+  sessionId: string;
+  from: number;
+  to: number;
+  cpuSeconds: number;
+  cpuSource: "measured" | "estimated";
+  costBefore: number;
+  rules: AiCreditRules;
+  price?: SandboxPriceSnapshot;
+}
+
+interface UsageState {
+  sessionId: string;
+  through: number;
+  observedAt: number;
+  activityAt: number;
+  cpu: CpuSample | null;
+  lastCpu: CpuSample | null;
+  bootId?: string;
+  cost: number;
+  rules: AiCreditRules;
+  price?: SandboxPriceSnapshot;
+  pending?: SandboxUsageWindow;
+  end?: { at: number; cpu: CpuSample | null };
+}
+
+export function parseCpuSample(output: string): CpuSample | null {
+  const [bootId] = output.trim().split("\n");
+  const usage = /^usage_usec\s+(\d+)$/m.exec(output)?.[1];
+  if (!bootId || usage == null) return null;
+  const seconds = Number(usage) / 1_000_000;
+  return Number.isFinite(seconds) ? { bootId, seconds } : null;
+}
+
+function measureWindow(window: SandboxUsageWindow) {
+  const seconds = (window.to - window.from) / 1000;
+  if (
+    !Number.isFinite(seconds) || seconds <= 0 ||
+    !Number.isFinite(window.cpuSeconds) || window.cpuSeconds < 0
+  )
+    throw new RangeError("Invalid sandbox usage window");
+  const cpuSeconds = Math.min(window.cpuSeconds, seconds * SPEC.vcpu);
+  const { rates } = window.price ?? SANDBOX_BASELINE_PRICE;
+  const totalUsd = cpuSeconds * rates.cpu + seconds * (
+    rates.memory + SPEC.diskGb * rates.disk + SPEC.durableObjectGb * rates.durableObject
+  );
+  return { seconds, cpuSeconds, totalUsd };
+}
+
+export function priceSandboxUsage(
+  key: string,
+  window: SandboxUsageWindow,
+): AiUsageCost {
+  const { seconds, cpuSeconds, totalUsd } = measureWindow(window);
+  const { version, rates } = window.price ?? SANDBOX_BASELINE_PRICE;
+  const rules = { ...window.rules, minimumUsdPerRun: 0 };
+  const credits = Number((
+    calculateAiCredits(window.costBefore + totalUsd, rules) -
+    calculateAiCredits(window.costBefore, rules)
+  ).toFixed(6));
+  return {
+    kind: "sandbox",
+    status: "calculated",
+    method: "estimated",
+    provider: "cloudflare",
+    model: SANDBOX_MODEL,
+    version,
+    source: "cloudflare",
+    totalUsd,
+    sandbox: {
+      key,
+      sessionId: window.sessionId,
+      from: window.from,
+      to: window.to,
+      cpuSeconds,
+      cpuSource: window.cpuSource,
+      memoryGibSeconds: seconds,
+      diskGbSeconds: seconds * SPEC.diskGb,
+      durableObjectGbSeconds: seconds * SPEC.durableObjectGb,
+      rates,
+      costMultiplier: rules.costMultiplier,
+      credits,
+    },
+  };
+}
+
+export class SandboxUsageMeter {
+  private serial: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private readonly storage: Pick<DurableObjectStorage, "get" | "put">,
+    private readonly rules: () => AiCreditRules,
+    private readonly settle: (window: SandboxUsageWindow) => Promise<void>,
+    private readonly price: () => Promise<SandboxPriceSnapshot>,
+  ) {}
+
+  private enqueue<T>(run: () => Promise<T>): Promise<T> {
+    const next = this.serial.then(run);
+    this.serial = next.catch(() => {});
+    return next;
+  }
+
+  private async save(state: UsageState | null) {
+    await this.storage.put(USAGE_KEY, state);
+  }
+
+  private async flush(state: UsageState) {
+    if (!state.pending) return;
+    await this.settle(state.pending);
+    state.cost += measureWindow(state.pending).totalUsd;
+    state.through = state.pending.to;
+    delete state.pending;
+    await this.save(state);
+  }
+
+  private async charge(state: UsageState, at: number, cpu: CpuSample | null) {
+    await this.flush(state);
+    if (at <= state.through) return;
+    const measured = cpu && state.cpu &&
+      cpu.bootId === state.cpu.bootId && cpu.seconds >= state.cpu.seconds;
+    state.pending = {
+      sessionId: state.sessionId,
+      from: state.through,
+      to: at,
+      cpuSeconds: measured
+        ? cpu.seconds - state.cpu!.seconds
+        : (at - state.through) / 1000 * SPEC.vcpu * SPEC.estimatedCpuShare,
+      cpuSource: measured ? "measured" : "estimated",
+      costBefore: state.cost,
+      rules: state.rules,
+      price: state.price ?? SANDBOX_BASELINE_PRICE,
+    };
+    state.cpu = cpu;
+    await this.save(state);
+    await this.flush(state);
+  }
+
+  private async finish(state: UsageState) {
+    await this.charge(state, state.end!.at, state.end!.cpu);
+    await this.save(null);
+  }
+
+  active() {
+    return this.enqueue(async () => !!(await this.storage.get(USAGE_KEY)));
+  }
+
+  touch(now: number) {
+    return this.enqueue(async () => {
+      const state = await this.storage.get<UsageState | null>(USAGE_KEY);
+      if (state && !state.end) {
+        state.activityAt = now;
+        await this.save(state);
+      }
+    });
+  }
+
+  update(now: number, cpu: CpuSample | null, activity = false, startedAt = now) {
+    return this.enqueue(async () => {
+      let state = await this.storage.get<UsageState | null>(USAGE_KEY);
+      if (state?.end) {
+        await this.finish(state);
+        state = null;
+      }
+      if (state && now < state.observedAt) return;
+      if (state && cpu && state.bootId && cpu.bootId !== state.bootId) {
+        state.end = { at: state.observedAt, cpu: state.lastCpu };
+        await this.save(state);
+        await this.finish(state);
+        state = null;
+        startedAt = now;
+      }
+      state ??= {
+        sessionId: crypto.randomUUID(),
+        through: startedAt,
+        observedAt: now,
+        activityAt: now,
+        cpu,
+        lastCpu: cpu,
+        bootId: cpu?.bootId,
+        cost: 0,
+        rules: this.rules(),
+        price: await this.price(),
+      };
+      state.observedAt = now;
+      state.lastCpu = cpu;
+      state.bootId ??= cpu?.bootId;
+      if (activity) state.activityAt = now;
+      await this.save(state);
+      await this.flush(state);
+      if (now - state.through >= SANDBOX_BILLING_INTERVAL_MS) {
+        await this.charge(state, now, cpu);
+        state.price = await this.price();
+        await this.save(state);
+      }
+      return state.activityAt;
+    });
+  }
+
+  close(now?: number, cpu: CpuSample | null = null) {
+    return this.enqueue(async () => {
+      const state = await this.storage.get<UsageState | null>(USAGE_KEY);
+      if (!state) return;
+      state.end ??= {
+        at: now ?? state.observedAt,
+        cpu: now == null ? state.lastCpu : cpu,
+      };
+      await this.save(state);
+      await this.finish(state);
+    });
+  }
+}

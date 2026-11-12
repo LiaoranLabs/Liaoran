@@ -101,7 +101,10 @@ import { errorMessage, log } from "../lib/log";
 import { deriveStableEntityId } from "../lib/stable-entity-id";
 import { AGENT_SCHEDULES } from "../scheduling/definitions";
 import * as agentService from "../services/agent";
-import { commentTriggeredBrief } from "../services/agent-dispatch";
+import {
+  commentTriggeredBrief,
+  createTaskDispatcher,
+} from "../services/agent-dispatch";
 import {
   ensureTaskQuestionComment,
   resolvePersistedTaskComments,
@@ -696,6 +699,11 @@ export class LiaoranTaskAgent extends Think<Env> {
         broadcastToUser(this.env.UserData, meta.userId, event),
 
       webSearch: createBilledWebSearch(this.env, db, meta.agentTaskId),
+      dispatchTask: createTaskDispatcher(this.env, db, {
+        userId: meta.userId,
+        agentId: meta.agentId,
+        responseLanguage: meta.responseLanguage,
+      }),
       browser:
         this.env.BROWSER && this.env.LOADER
           ? browserTool({ browser: this.browser, loader: this.env.LOADER })

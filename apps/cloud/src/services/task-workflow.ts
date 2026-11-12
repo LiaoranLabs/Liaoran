@@ -215,7 +215,14 @@ async function evaluateQueueGates(
   return { ok: true, taskId: "" };
 }
 
-export async function queueAgentTaskForTask(
+export function queueAgentTaskForTask(
+  db: Db,
+  params: Parameters<typeof claimAgentTaskForTask>[1],
+): Promise<QueueAgentTaskResult> {
+  return db.sqlTransaction(() => claimAgentTaskForTask(db, params));
+}
+
+async function claimAgentTaskForTask(
   db: Db,
   params: {
     taskId: string;

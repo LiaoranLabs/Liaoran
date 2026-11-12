@@ -42,6 +42,7 @@ import {
 } from "../src/agent/sandbox/registry";
 import {
   agentSandboxEnabled,
+  createSandboxToolDeps,
   ensureWorkbenchReady,
 } from "../src/agent/sandbox/tool-deps";
 import {
@@ -176,5 +177,11 @@ describe("ensureWorkbenchReady restore branches", () => {
     await seed(key);
     await ensureWorkbenchReady(input(key));
     expect((await getSandboxRow(db, key))?.backupJson).toBe(backupJson);
+  });
+
+  it("preserves a credit block instead of describing it as a capacity failure", async () => {
+    fake.prepareError = new Error("AI credit quota exhausted");
+    const deps = createSandboxToolDeps({ ...input("wb-blocked"), projectDir: "/workspace" });
+    await expect(deps.getExec()).rejects.toMatchObject({ code: "ai_credits_exhausted" });
   });
 });

@@ -393,15 +393,15 @@ PostgreSQL stores price history in **one table, `ai_models`**:
 | Column | Meaning |
 | --- | --- |
 | `id` | Unique price record ID, retained as the usage pricing version |
-| `provider`, `model` | Configured channel and model |
-| `pricing` | Prices in USD per million tokens |
+| `provider`, `model` | Configured channel and model, or `cloudflare` / `sandbox/basic` |
+| `pricing` | Model prices in USD per million tokens, or `{ kind: "sandbox", rates }` in USD per resource-second |
 | `source` | `cloudflare` for new prices; historical sources remain readable |
 | `fetched_at` | When the upstream lookup started |
 | `created_at` | When this price version was inserted |
 
 The latest record is selected by `created_at DESC, id DESC` using a matching index.
 Sync compares normalized pricing with the latest row under a PostgreSQL transaction
-lock. Identical prices cause no row writes. A -> B -> A creates three historical
+lock. Identical model prices cause no row writes. A -> B -> A creates three historical
 records, so the latest row always represents the latest observed price. OpenRouter
 prices are no longer fetched or inserted; existing price history remains available
 for audit. There is no full catalog bootstrap, current-version pointer,
@@ -439,9 +439,10 @@ pnpm --dir apps/cloud db:migrate
 pnpm --dir apps/cloud ai:pricing:sync
 ```
 
-The CLI validates the complete `AI_PROVIDER` configuration and synchronizes only
-Cloudflare modes. With only OpenRouter configured it exits without connecting to
-PostgreSQL or fetching prices. Cloudflare third-party catalogs are public; hosted
+The CLI validates the complete `AI_PROVIDER` configuration, synchronizes configured
+Cloudflare modes, and always synchronizes Sandbox resource quotes. With only
+OpenRouter configured, it skips model catalogs and still updates Sandbox prices in
+PostgreSQL. Cloudflare third-party catalogs are public; hosted
 model prices require the configured token. Production mode reads environment
 variables, and never loads `.dev.vars`. The database login must support
 `SET ROLE liaoran_app`. Success is printed only after commit, including whether a
@@ -476,7 +477,8 @@ status, and request/provider metadata when supplied. Cloudflare calculations inc
 `status: calculated` continues to mean a known cost for either method; `unknown`
 means settlement failed. Historical audit rows retain their original version
 hashes and embedded prices.
-Each new detail references an `agent_task_id`; a run can have multiple calls.
+Model and search details reference an `agent_task_id`; a run can have multiple calls.
+Sandbox details belong to the user's container session and have no Agent Task owner.
 The detail, run settlement and billing period totals commit together. Historical
 `ai_decisions`, their `decision_id` cost details and period charges remain stored;
 new executions do not create decision records or incur decision charges.
@@ -503,7 +505,7 @@ All modes calculate costs and immediately update run settlement, credits
 and period totals in one PostgreSQL transaction. With `off`, no new model-call `ai_usage_costs`
 rows are inserted. A period summary is created on its first use. Existing details
 remain stored. This covers agent steps, subagents, context compaction,
-model-check requests and web searches. Search billing records are always retained
+model-check requests, web searches and Sandbox runtime. Search and Sandbox billing records are always retained
 in `ai_usage_costs` to make settlement idempotent, independently of the model
 detail mode.
 Switching back to `all` records subsequent calls, not earlier omitted details.
@@ -600,6 +602,64 @@ have no application charge. There are no automatic search retries.
 
 Search returns titles, URLs and bounded snippets. Use `fetch_url` to read a page,
 or the browser tool when it requires JavaScript or interaction.
+
+### Sandbox billing
+
+Sandbox runtime consumes the same plan allowance and purchased Credits as AI and
+search. The shared per-user container is metered once, including overlapping Agent
+commands, background services, terminal sessions and idle runtime. Failed commands
+still consume resources. Billing checkpoints run every minute; stopping settles
+the remaining partial interval. Insufficient Credits block startup and stop an
+already running container at the next checkpoint, after saving its workspace.
+Settlement failures also stop compute and retain pending charges for retry.
+Idle containers stop after ten minutes; active commands and terminals stay active.
+
+The `basic` instance has 0.25 vCPU, 1 GiB memory and 4 GB disk. Rates follow
+[Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/):
+$0.000020/vCPU-second, $0.0000025/GiB-second memory and $0.00000007/GB-second disk.
+CPU uses the container's cgroup counter when available; otherwise it estimates 10%
+of allocated CPU. Memory and disk use observed running time. The active Sandbox
+Durable Object is estimated at 0.128 GB using
+[DO duration pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+of $12.50/million GB-seconds. These are estimates before shared account allowances;
+network, backups and other infrastructure costs are excluded.
+
+The existing hourly Worker cron refreshes Sandbox quotes independently of model
+pricing. It reads the Containers pricing table and Durable Objects compute table
+from the official `cloudflare/cloudflare-docs` production sources. Downloads are
+bounded and timed out; missing, ambiguous or changed units fail validation and
+leave the last valid quote available. Failures are logged under `sandbox-pricing`.
+
+Sandbox quotes reuse `ai_models` with provider `cloudflare`, model `sandbox/basic`
+and `pricing.kind = 'sandbox'`. The existing price repository and index handle
+versioning and lookups; resource rates remain separate from token units in JSON.
+Changed rates append a version; unchanged Sandbox rates only update `fetched_at`.
+A transaction lock and source-fetch timestamps prevent duplicate or out-of-order
+updates. An empty Sandbox catalog is initialized on first use; if the source is
+unavailable, the existing November 12, 2026 quote remains available as the baseline.
+Each billing interval persists
+its quote version and rates before settlement. Updated quotes apply from the next
+interval; pending retries, partial stop charges and historical receipts keep their
+original quote. Older persisted intervals without a snapshot retain the original
+fixed rates. Neither periodic updates nor deployment reprice historical usage.
+
+Costs use the existing credit multiplier and cumulative rounding per container
+session, without the model per-run minimum. At the current 1.2 multiplier, one hour
+at 10% CPU costs about 2.11 displayed Credits. Internal billing values remain USD;
+the UI displays 100 Credits per dollar.
+
+`ai_usage_costs` retains `pricing.kind = 'sandbox'`, `method = 'estimated'`, resource
+quantities, rates, CPU measurement source, session ID, interval and Credits charged,
+even with model details disabled. The existing ledger receipt and period/purchased
+credit updates commit together, preventing duplicate charges after retries.
+Sandbox adds no model tokens or AI run count. Apply migration
+`0009_sandbox_usage` before deploying; it permits Sandbox receipts without a task
+or historical decision owner and grants updates only to `ai_models.fetched_at`
+for Sandbox refresh timestamps. It creates no price or usage tables.
+
+Local development does not invoke Worker Cron Triggers automatically. Initialize
+or refresh local prices with `pnpm --dir apps/cloud ai:pricing:sync:local`; this
+updates Sandbox quotes even when every configured model uses OpenRouter.
 
 ### Stripe billing
 

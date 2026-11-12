@@ -457,7 +457,7 @@ export const aiUsageCosts = pgTable(
     uniqueIndex("ai_usage_costs_decision_idx").on(t.tenantKey, t.decisionId),
     check(
       "ai_usage_costs_owner_check",
-      sql`(${t.agentTaskId} IS NOT NULL) <> (${t.decisionId} IS NOT NULL)`,
+      sql`CASE WHEN ${t.pricing}->>'kind' = 'sandbox' THEN ${t.agentTaskId} IS NULL AND ${t.decisionId} IS NULL ELSE (${t.agentTaskId} IS NOT NULL) <> (${t.decisionId} IS NOT NULL) END`,
     ),
   ],
 ).enableRLS();

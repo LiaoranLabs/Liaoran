@@ -10,6 +10,7 @@ export async function execStream(
   command: string,
   options: { cwd: string; timeout?: number },
   synchronize?: () => Promise<void>,
+  settled?: () => void,
 ) {
   const timeout = Math.max(1, Math.min(options.timeout ?? 300_000, 600_000));
   const process = await container.exec(
@@ -59,7 +60,10 @@ export async function execStream(
         await writer.close();
       } catch {}
     })
-    .finally(() => clearTimeout(timer));
+    .finally(() => {
+      clearTimeout(timer);
+      settled?.();
+    });
   return events.readable;
 }
 

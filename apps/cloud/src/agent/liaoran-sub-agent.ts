@@ -21,6 +21,7 @@ import { broadcastToUser } from "../lib/broadcast";
 
 import { getTenantDb, type TenantDb } from "../db";
 import * as agentTaskService from "../services/agent-task";
+import { createTaskDispatcher } from "../services/agent-dispatch";
 import {
   isPlanGateOpen,
   PLAN_GATED_TOOLS,
@@ -152,6 +153,11 @@ export class LiaoranSubAgent extends Think<Env> {
       broadcast: (event) =>
         broadcastToUser(this.env.UserData, meta.userId, event),
       webSearch: createBilledWebSearch(this.env, db, meta.parentAgentTaskId),
+      dispatchTask: createTaskDispatcher(this.env, db, {
+        userId: meta.userId,
+        agentId: meta.agentId,
+        responseLanguage: meta.responseLanguage,
+      }),
     };
 
     const system = [

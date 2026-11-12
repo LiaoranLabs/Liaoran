@@ -1,6 +1,6 @@
 // Global authentication, billing, and push-registration tables.
 import { sql } from "drizzle-orm";
-import type { ModelPricing } from "../../lib/ai-provider/pricing/catalog";
+import type { CatalogPricing } from "../../lib/ai-provider/pricing/catalog";
 import {
   boolean,
   index,
@@ -22,7 +22,7 @@ export const aiModels = pgTable(
       .default(sql`gen_random_uuid()::text`),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
-    pricing: jsonb("pricing").$type<ModelPricing>().notNull(),
+    pricing: jsonb("pricing").$type<CatalogPricing>().notNull(),
     source: text("source").notNull(),
     fetchedAt: text("fetched_at").notNull(),
     createdAt: text("created_at")

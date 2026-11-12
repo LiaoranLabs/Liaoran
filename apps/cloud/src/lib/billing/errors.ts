@@ -1,5 +1,8 @@
 import { BillingLimitCodeSchema, type BillingLimitCode } from "@liaoran/shared";
-import { AI_CREDITS_EXHAUSTED_MESSAGE } from "@liaoran/shared/agent/billing-block";
+import {
+  AI_CREDITS_EXHAUSTED_MESSAGE,
+  isAiCreditBlock,
+} from "@liaoran/shared/agent/billing-block";
 import { BillingConfigError } from "./config";
 
 export interface BillingLimitHttpResponse {
@@ -63,6 +66,8 @@ export function asBillingLimitError(error: unknown): BillingLimitError | null {
   if (typeof error !== "object" || error === null) return null;
 
   const record = error as Record<string, unknown>;
+  if (typeof record.message === "string" && isAiCreditBlock(record.message))
+    return new BillingLimitError("ai_credits_exhausted", record.message);
   const parsedCode = BillingLimitCodeSchema.safeParse(record.code);
   if (!parsedCode.success) return null;
 

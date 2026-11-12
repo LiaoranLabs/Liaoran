@@ -278,6 +278,11 @@ export async function runEvalCase(
     requireExplicitTaskId: taskId == null,
     broadcast: async () => {},
     webSearch: null,
+    dispatchTask: async () => ({
+      ok: false,
+      reason: "dispatch_unavailable",
+      message: "Task execution is unavailable in evals.",
+    }),
   };
   const pages = evalCase.web?.pages ?? {};
   const completion = scheduledRunCompletion(scheduled);

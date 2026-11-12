@@ -12,7 +12,7 @@ import { snapshotSandbox } from "../agent/sandbox/snapshot";
 import { ensureWorkbenchReady } from "../agent/sandbox/tool-deps";
 import type { TenantDb } from "../db";
 import {
-  BillingLimitError,
+  asBillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
@@ -25,27 +25,6 @@ import {
 
 export const sandboxRouter = new Hono<{ Bindings: RouteEnv }>();
 
-async function assertSandboxPlanFeature(
-  c: RouteCtx,
-  userId: string,
-): Promise<Response | null> {
-  try {
-    await assertCanUseBillingFeature({
-      env: c.env,
-      postgres: c.env.HYPERDRIVE,
-      userId,
-      feature: "sandbox",
-    });
-    return null;
-  } catch (error) {
-    if (error instanceof BillingLimitError) {
-      const r = billingLimitErrorToHttpResponse(error);
-      return c.json(r.body, r.status);
-    }
-    throw error;
-  }
-}
-
 type SandboxHandler = (
   c: RouteCtx,
   user: { id: string },
@@ -56,11 +35,21 @@ type SandboxHandler = (
 function route(handler: SandboxHandler, opts: { revives: boolean }) {
   return (c: RouteCtx) =>
     withAuthedTenantDb(c, async (user, db) => {
-      if (opts.revives) {
-        const blocked = await assertSandboxPlanFeature(c, user.id);
-        if (blocked) return blocked;
+      try {
+        if (opts.revives)
+          await assertCanUseBillingFeature({
+            env: c.env,
+            postgres: c.env.HYPERDRIVE,
+            userId: user.id,
+            feature: "sandbox",
+          });
+        return await handler(c, user, db, await sandboxKeyForUser(user.id));
+      } catch (error) {
+        const billing = asBillingLimitError(error);
+        if (!billing) throw error;
+        const response = billingLimitErrorToHttpResponse(billing);
+        return c.json(response.body, response.status);
       }
-      return handler(c, user, db, await sandboxKeyForUser(user.id));
     });
 }
 

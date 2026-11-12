@@ -165,18 +165,16 @@ export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {
   };
 }
 
-export async function assertCanStartAi(
+export async function assertCanSpendCredits(
   env: Pick<
     Env,
     | "HYPERDRIVE"
     | "BILLING_PLAN_QUOTAS_JSON"
     | "AI_CREDIT_RULES_JSON"
-    | "AI_PROVIDER"
   >,
   userId: string,
   db: TenantDb,
   now = new Date(),
-  mode: AiMode = "normal",
 ): Promise<AiStartContext> {
   let entitlement: ResolvedUserEntitlement;
   try {
@@ -255,6 +253,17 @@ export async function assertCanStartAi(
     );
   }
 
+  return { entitlement, quota, usage };
+}
+
+export async function assertCanStartAi(
+  env: Parameters<typeof assertCanSpendCredits>[0] & Pick<Env, "AI_PROVIDER">,
+  userId: string,
+  db: TenantDb,
+  now = new Date(),
+  mode: AiMode = "normal",
+): Promise<AiStartContext> {
+  const context = await assertCanSpendCredits(env, userId, db, now);
   let pricing;
   try {
     pricing = await checkModelPricing(env, mode);
@@ -268,7 +277,7 @@ export async function assertCanStartAi(
   if (pricing.reason !== undefined)
     throw modelPricingBillingError(pricing, { userId });
 
-  return { entitlement, quota, usage };
+  return context;
 }
 
 export interface RecordAiUsageInput {
@@ -301,36 +310,9 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
   // Resolve the billing period before opening the tenant transaction.
   let period: UsagePeriod | undefined;
   try {
-    const entitlement = await resolveUserEntitlement(
-      env.HYPERDRIVE,
-      db.userId,
-      now,
-    );
-    const allowance = resolvePlanQuota(env, entitlement).aiCredits;
-    if (now >= entitlement.period.start) {
-      period = entitlement.period;
-    } else {
-      // A delayed response can arrive after another request advanced the
-      // entitlement. Use its original period, never the new month's allowance.
-      const [historical] = await db
-        .select()
-        .from(schema.usagePeriods)
-        .where(
-          and(
-            lte(schema.usagePeriods.periodStart, now.toISOString()),
-            gt(schema.usagePeriods.periodEnd, now.toISOString()),
-          ),
-        )
-        .orderBy(desc(schema.usagePeriods.periodStart))
-        .limit(1);
-      if (!historical)
-        throw new Error("AI usage has no billing period for its timestamp");
-      period = {
-        start: new Date(historical.periodStart),
-        end: new Date(historical.periodEnd),
-      };
-    }
-    const chargePeriod = period;
+    const { period: chargePeriod, allowance } =
+      await resolveCreditUsagePeriod(env, db, now);
+    period = chargePeriod;
     return await db.sqlTransaction(async () => {
       // The tenant transaction lock serializes concurrent parent/sub-agent calls.
       // Late responses continue to bill soft-deleted tasks.
@@ -393,7 +375,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
           outputTokens: usage.outputTokens,
           cacheReadTokens: usage.cacheReadTokens,
           runCount: Number(
-            usage.pricing?.kind !== "web_search" && creditsDelta > 0,
+            !usage.pricing?.kind && creditsDelta > 0,
           ),
         },
         allowance,
@@ -413,4 +395,41 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
     });
     throw error;
   }
+}
+
+export async function resolveCreditUsagePeriod(
+  env: Pick<Env, "HYPERDRIVE" | "BILLING_PLAN_QUOTAS_JSON">,
+  db: TenantDb,
+  now: Date,
+): Promise<{ period: UsagePeriod; allowance: number }> {
+  const entitlement = await resolveUserEntitlement(
+    env.HYPERDRIVE,
+    db.userId,
+    now,
+  );
+  const allowance = resolvePlanQuota(env, entitlement).aiCredits;
+  if (now >= entitlement.period.start)
+    return { period: entitlement.period, allowance };
+  // A delayed response can arrive after another request advanced the
+  // entitlement. Use its original period, never the new month's allowance.
+  const [historical] = await db
+    .select()
+    .from(schema.usagePeriods)
+    .where(
+      and(
+        lte(schema.usagePeriods.periodStart, now.toISOString()),
+        gt(schema.usagePeriods.periodEnd, now.toISOString()),
+      ),
+    )
+    .orderBy(desc(schema.usagePeriods.periodStart))
+    .limit(1);
+  if (!historical)
+    throw new Error("AI usage has no billing period for its timestamp");
+  return {
+    period: {
+      start: new Date(historical.periodStart),
+      end: new Date(historical.periodEnd),
+    },
+    allowance,
+  };
 }

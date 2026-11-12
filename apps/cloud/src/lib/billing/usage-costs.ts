@@ -6,7 +6,7 @@ import { readAiUsageDetailMode } from "./config";
 export async function recordAiUsageCost(input: {
   env: Env;
   db: TenantDb;
-  agentTaskId: string;
+  agentTaskId?: string;
   receiptId?: string;
   pricing?: AiUsageCost;
   createdAt: string;

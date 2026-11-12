@@ -12,6 +12,7 @@ import {
   readPricingTargets,
 } from "../src/lib/ai-provider/pricing/sync.ts";
 import type { AiProviderEnvironment } from "../src/lib/ai-provider/types.ts";
+import { SANDBOX_MODEL, saveSandboxRates } from "../src/lib/billing/sandbox-pricing.ts";
 import { connectionStringFor } from "./lib/postgres-connection.mjs";
 
 async function main(): Promise<void> {
@@ -19,14 +20,16 @@ async function main(): Promise<void> {
   if (args.length === 1 && args[0] === "--help") {
     console.log(`Usage: pnpm --dir apps/cloud ai:pricing:sync [--local]
 
-Fetch Cloudflare prices for configured AI_PROVIDER modes and commit changes to ai_models.
+Fetch configured Cloudflare model prices and Sandbox resource prices into ai_models.
 Cloudflare uses its official API and public model catalog.
 OpenRouter uses reported usage.cost and needs no price synchronization.
+Sandbox prices are synchronized even when only OpenRouter or no model is configured.
 By default, DATABASE_URL must point to the target database.
 --local uses the local database and loads provider configuration from .dev.vars.
 Both modes validate the complete AI_PROVIDER configuration, including apiKey.
 Hosted Cloudflare model prices use the account baseUrl and apiKey from that configuration.
-Unchanged prices do not write any rows. No deployment is needed.`);
+Unchanged model prices do not write rows; Sandbox refreshes update fetched_at.
+No deployment is needed.`);
     return;
   }
   if (args.some((arg) => arg !== "--local"))
@@ -50,13 +53,11 @@ Unchanged prices do not write any rows. No deployment is needed.`);
     );
     pricingEnv = { ...config.config.vars, ...local, ...process.env };
   }
-  const targets = readPricingTargets(pricingEnv);
-  if (!targets.length) {
+  const targets = pricingEnv.AI_PROVIDER?.trim() ? readPricingTargets(pricingEnv) : [];
+  if (!targets.length)
     console.log(
-      "No Cloudflare models configured; no prices to synchronize.",
+      "No Cloudflare models configured; synchronizing Sandbox prices only.",
     );
-    return;
-  }
   const client = new pg.Client({
     connectionString: await connectionStringFor(args.includes("--local")),
     connectionTimeoutMillis: 10_000,
@@ -117,7 +118,17 @@ Unchanged prices do not write any rows. No deployment is needed.`);
         );
       }
     }
-    if (failures) throw new Error(`${failures} model price sources failed`);
+    try {
+      console.log(`Fetching prices for cloudflare/${SANDBOX_MODEL}...`);
+      const result = await saveSandboxRates(store);
+      console.log(
+        `Source: ${result.row.source}; version: ${result.row.id}; ${result.inserted ? "inserted" : "unchanged"}`,
+      );
+    } catch (error) {
+      failures++;
+      console.error(`Sandbox price sync failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (failures) throw new Error(`${failures} price sources failed`);
   } finally {
     await client.end();
   }
@@ -127,7 +138,7 @@ try {
   await main();
 } catch (error) {
   console.error(
-    `Model price sync failed: ${error instanceof Error ? error.message : String(error)}`,
+    `Price sync failed: ${error instanceof Error ? error.message : String(error)}`,
   );
   process.exitCode = 1;
 }

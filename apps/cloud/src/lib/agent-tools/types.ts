@@ -5,6 +5,7 @@ import type { Tool, ToolSet } from "ai";
 import type { WebSearchSource } from "agents/websearch";
 import type { PostgresBinding, TenantDb } from "../../db";
 import type { PostedTaskComment } from "../../services/agent-question-settlement";
+import type { AgentRunDispatchResult } from "../../services/agent-dispatch";
 
 export interface ToolDeps {
   db: TenantDb;
@@ -34,6 +35,10 @@ export interface ToolDeps {
   broadcast: (event: Record<string, unknown>) => Promise<void>;
 
   webSearch: WebSearchSource | null;
+  dispatchTask: (
+    taskId: string,
+    context?: string,
+  ) => Promise<AgentRunDispatchResult>;
 
   noteCommentIntent?: (comment: PostedTaskComment) => void | Promise<void>;
 

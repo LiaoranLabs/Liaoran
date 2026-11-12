@@ -18,6 +18,7 @@ import type { Workspace } from "@cloudflare/computer";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { UserComputer } from "./user-computer";
 import { getUserSandbox } from "./sandbox/provision";
+import { SANDBOX_INSTANCE } from "../lib/billing/sandbox-pricing";
 import { WorkspaceStorage, pullWorkspace } from "./sandbox/workspace";
 import { SANDBOX_LOCAL_DIR, SANDBOX_LOCAL_PATHS } from "./sandbox/staging";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
@@ -143,7 +144,7 @@ export class UserWorkspace extends Agent<Env> {
       backend = new ProjectContainerBackend({
         id: key,
         name: "sandbox",
-        instance: "basic",
+        instance: SANDBOX_INSTANCE,
         container: () => signalFreeContainer(getUserSandbox(this.env, key)),
         workspace: {
           binding: "UserWorkspace",

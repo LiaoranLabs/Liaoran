@@ -29,11 +29,25 @@ export interface CostTokens {
 }
 
 export interface AiUsageCost {
-  kind?: "web_search";
+  kind?: "web_search" | "sandbox";
+  sandbox?: {
+    key: string;
+    sessionId: string;
+    from: number;
+    to: number;
+    cpuSeconds: number;
+    cpuSource: "measured" | "estimated";
+    memoryGibSeconds: number;
+    diskGbSeconds: number;
+    durableObjectGbSeconds: number;
+    rates: { cpu: number; memory: number; disk: number; durableObject: number };
+    costMultiplier: number;
+    credits: number;
+  };
   requests?: { count: number; unitCostUsd: number };
   mode?: AiMode;
   status: "calculated" | "unknown";
-  method?: "reported" | "calculated";
+  method?: "reported" | "calculated" | "estimated";
   provider: string;
   model: string;
   version: string | null;

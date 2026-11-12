@@ -1,4 +1,9 @@
-import { modelPricingSchema, type ModelPricing } from "./catalog.ts";
+import type { z } from "zod";
+import {
+  modelPricingSchema,
+  type CatalogPricing,
+  type ModelPricing,
+} from "./catalog.ts";
 import type { ModelPriceUpdate, PricingTarget } from "./sync.ts";
 import type { AiProviderId } from "../types.ts";
 
@@ -12,19 +17,23 @@ export interface PricingStore {
   };
   transaction<T>(run: () => Promise<T>): Promise<T>;
 }
-export interface StoredModelPrice extends PricingTarget {
+export interface StoredPrice<P extends CatalogPricing = CatalogPricing>
+  extends PricingTarget {
   id: string;
-  pricing: ModelPricing;
+  pricing: P;
   source: AiProviderId;
   fetchedAt: string;
   createdAt: string;
 }
-export async function readLatestModelPrice(
+export type StoredModelPrice = StoredPrice<ModelPricing>;
+
+export async function readLatestPrice<P extends CatalogPricing>(
   store: PricingStore,
   target: PricingTarget & { source: AiProviderId },
-): Promise<StoredModelPrice | undefined> {
+  schema: z.ZodType<P>,
+): Promise<StoredPrice<P> | undefined> {
   const [row] = await store.sql.exec<
-    StoredModelPrice & Record<string, unknown>
+    StoredPrice & Record<string, unknown>
   >(
     `SELECT id, provider, model, pricing, source, fetched_at AS "fetchedAt", created_at AS "createdAt"
      FROM ai_models WHERE provider = $1 AND model = $2
@@ -34,14 +43,16 @@ export async function readLatestModelPrice(
   );
   // Old sources and obsolete formats stay in history, but cannot price new calls.
   if (!row || row.source !== target.source) return undefined;
-  const pricing = modelPricingSchema.safeParse(row.pricing);
+  const pricing = schema.safeParse(row.pricing);
   return pricing.success ? { ...row, pricing: pricing.data } : undefined;
 }
-export async function saveModelPrice(
+export async function savePrice<P extends CatalogPricing>(
   store: PricingStore,
-  update: ModelPriceUpdate,
-): Promise<{ row: StoredModelPrice; inserted: boolean }> {
-  const pricing = modelPricingSchema.parse(update.pricing);
+  update: Omit<ModelPriceUpdate, "pricing"> & { pricing: P },
+  schema: z.ZodType<P>,
+  options: { refreshFetchedAt?: boolean } = {},
+): Promise<{ row: StoredPrice<P>; inserted: boolean }> {
+  const pricing = schema.parse(update.pricing);
   return store.transaction(async () => {
     await store.sql.exec(
       "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
@@ -49,7 +60,7 @@ export async function saveModelPrice(
     );
     // Compare only with the latest row. A -> B -> A must append a new A.
     const [row] = await store.sql.exec<
-      StoredModelPrice & Record<string, unknown>
+      StoredPrice<P> & Record<string, unknown>
     >(
       `INSERT INTO ai_models (provider, model, source, pricing, fetched_at)
        SELECT $1, $2, $3, $4::jsonb, $5
@@ -67,8 +78,26 @@ export async function saveModelPrice(
       update.fetchedAt,
     );
     if (row) return { row, inserted: true };
-    const latest = await readLatestModelPrice(store, update);
+    const latest = await readLatestPrice(store, update, schema);
     if (!latest) throw new Error("Missing model price after synchronization");
+    if (options.refreshFetchedAt && latest.fetchedAt < update.fetchedAt) {
+      await store.sql.exec(
+        "UPDATE ai_models SET fetched_at = $2 WHERE id = $1",
+        latest.id, update.fetchedAt,
+      );
+      latest.fetchedAt = update.fetchedAt;
+    }
     return { row: latest, inserted: false };
   });
+}
+
+export function readLatestModelPrice(
+  store: PricingStore,
+  target: PricingTarget & { source: AiProviderId },
+) {
+  return readLatestPrice(store, target, modelPricingSchema);
+}
+
+export function saveModelPrice(store: PricingStore, update: ModelPriceUpdate) {
+  return savePrice(store, update, modelPricingSchema);
 }

@@ -9,6 +9,7 @@ import { Type, type Static } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
+import { asBillingLimitError } from "../billing/errors";
 
 const OUTPUT_CAP_BYTES = 64 * 1024;
 const MAX_TIMEOUT_MS = 10 * 60_000;
@@ -116,6 +117,8 @@ export function createSandboxTool(deps: ToolDeps) {
         else if (event.type === "error") error = event.error;
       }
     } catch (e) {
+      const billing = asBillingLimitError(e);
+      if (billing) throw billing;
       error = abort.signal.aborted
         ? `timed out after ${Math.round(timeoutMs / 1000)}s — the sandbox never reported completion; the process may still be running`
         : e instanceof Error

@@ -2,6 +2,7 @@ import type { Sandbox } from "./do";
 import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
 import type { TenantDb } from "../../db";
 import type { SandboxExecDeps } from "../../lib/agent-tools/types";
+import { asBillingLimitError } from "../../lib/billing/errors";
 import { getUserSandbox, sandboxKeyForUser } from "./provision";
 import {
   getSandboxRow,
@@ -38,6 +39,8 @@ export async function ensureWorkbenchReady(
 }
 
 function describeProvisionFailure(e: unknown): Error {
+  const billing = asBillingLimitError(e);
+  if (billing) return billing;
   const message = e instanceof Error ? e.message : String(e);
   return new Error(
     `sandbox unavailable (capacity or provisioning failure): ${message}. ` +

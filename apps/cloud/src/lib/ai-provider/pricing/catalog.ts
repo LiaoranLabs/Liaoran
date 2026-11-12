@@ -52,6 +52,19 @@ export const modelPricingSchema = z
   .object({ endpoints: z.array(endpointPriceSchema) })
   .strict();
 export type ModelPricing = z.infer<typeof modelPricingSchema>;
+export const sandboxRatesSchema = z.object({
+  cpu: rate,
+  memory: rate,
+  disk: rate,
+  durableObject: rate,
+}).strict();
+export type SandboxRates = z.infer<typeof sandboxRatesSchema>;
+export const sandboxPricingSchema = z.object({
+  kind: z.literal("sandbox"),
+  rates: sandboxRatesSchema,
+}).strict();
+export const catalogPricingSchema = z.union([modelPricingSchema, sandboxPricingSchema]);
+export type CatalogPricing = z.infer<typeof catalogPricingSchema>;
 export type EndpointPrice = z.infer<typeof endpointPriceSchema>;
 export type PricingSource = AiProviderId | "unknown";
 

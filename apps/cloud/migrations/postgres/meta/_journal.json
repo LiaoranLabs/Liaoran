@@ -64,6 +64,13 @@
       "when": 1794285078122,
       "tag": "0008_sandbox_per_user",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794419967674,
+      "tag": "0009_sandbox_usage",
+      "breakpoints": true
     }
   ]
 }

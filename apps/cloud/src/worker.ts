@@ -5,6 +5,7 @@ import { isAgentRuntimePath } from "./lib/agent-runtime-path";
 import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
 import { syncConfiguredModelPrices } from "./lib/ai-provider/pricing/store";
+import { syncSandboxPrices } from "./lib/billing/sandbox-prices";
 import { pruneAuthRateLimits } from "./lib/auth-rate-limit";
 
 import { getTenantDb } from "./db";
@@ -206,10 +207,14 @@ export { app };
 export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {
-    await Promise.all([
+    const results = await Promise.allSettled([
       pruneAuthRateLimits(env.HYPERDRIVE),
       env.AI_PROVIDER?.trim() ? syncConfiguredModelPrices(env) : null,
+      syncSandboxPrices(env),
     ]);
+    const failures = results.filter((result) => result.status === "rejected");
+    if (failures.length)
+      throw new AggregateError(failures.map((result) => result.reason), "Scheduled maintenance failed");
   },
 } satisfies ExportedHandler<Env>;
 

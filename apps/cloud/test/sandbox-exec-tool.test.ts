@@ -24,6 +24,20 @@ function depsWith(events: object[], broadcasts: unknown[] = []) {
 }
 
 describe("exec tool", () => {
+  it("propagates Sandbox credit exhaustion as a billing block", async () => {
+    const tool = createSandboxTool({
+      agentTaskId: "run-1",
+      broadcast: async () => {},
+      sandbox: {
+        getExec: async () => ({
+          execStream: async () => { throw new Error("AI credit quota exhausted"); },
+        }),
+      },
+    } as never)!;
+    await expect(tool.execute!({ command: "ls" }, {} as never))
+      .rejects.toMatchObject({ code: "ai_credits_exhausted" });
+  });
+
   it("returns the blocked reason as data when no workbench exists", async () => {
     // Cost control: tools never provision — the stub only reports.
     const tool = createSandboxTool({

@@ -5,7 +5,17 @@ import { DurableObject } from "cloudflare:workers";
 import type { UserWorkspace } from "../user-workspace";
 import { getTenantDb } from "../../db";
 import { broadcastToUser } from "../../lib/broadcast";
-import { errorMessage } from "../../lib/log";
+import { errorMessage, log } from "../../lib/log";
+import { assertCanSpendCredits } from "../../lib/billing/ai-usage";
+import { readAiCreditRules } from "../../lib/billing/config";
+import { recordSandboxUsage } from "../../lib/billing/sandbox-usage";
+import { resolveSandboxPrice } from "../../lib/billing/sandbox-prices";
+import {
+  parseCpuSample,
+  SandboxUsageMeter,
+  SANDBOX_BILLING_INTERVAL_MS,
+  SANDBOX_IDLE_TIMEOUT_MS,
+} from "./usage";
 import { recordSnapshot } from "./snapshot";
 import type { SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
 import {
@@ -28,7 +38,6 @@ import { openTerminal } from "./terminal";
 import { SANDBOX_LOCAL_DIR, SANDBOX_STATE_DIR } from "./staging";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 
-const IDLE_TIMEOUT_MS = 10 * 60_000;
 const CONFIG_KEY = "liaoran:sandbox-workspace";
 const READY_MARKER = `${SANDBOX_STATE_DIR}/.ready`;
 interface SandboxConfiguration {
@@ -48,6 +57,29 @@ export class Sandbox extends withWorkspaceContainer(
   private readonly starting = new Map<string, Promise<unknown>>();
   private stopping: Promise<void> | null = null;
   private booting = false;
+  private executions = 0;
+  private monitoring: Promise<void> | null = null;
+  private readonly usage = new SandboxUsageMeter(
+    this.ctx.storage,
+    () => readAiCreditRules(this.env),
+    async (window) => {
+      const { userId, sandboxKey } = await this.configuration();
+      await recordSandboxUsage(
+        this.env,
+        await getTenantDb(userId, this.env),
+        sandboxKey,
+        window,
+      );
+    },
+    () => resolveSandboxPrice(this.env),
+  );
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      if (await this.usage.active()) await this.scheduleBilling();
+    });
+  }
 
   private get container(): Container {
     if (!this.ctx.container)
@@ -91,14 +123,105 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   private async ensureRunning() {
+    if (this.stopping) throw new Error("Sandbox is stopping");
     const config = await this.configuration();
     const owner = await this.workspaceOwner();
-    await owner.syncSandbox(config.sandboxKey);
-    await this.container.setInactivityTimeout(IDLE_TIMEOUT_MS);
+    try {
+      if (this.container.running) await this.sampleUsage(true);
+      else await this.usage.close();
+      await this.assertCredits();
+      const startedAt = Date.now();
+      try {
+        await owner.syncSandbox(config.sandboxKey);
+      } finally {
+        if (this.container.running) await this.sampleUsage(true, startedAt);
+      }
+      await this.container.setInactivityTimeout(SANDBOX_IDLE_TIMEOUT_MS);
+    } catch (error) {
+      if (this.container.running)
+        this.ctx.waitUntil(this.stop().catch((failure) =>
+          log.error("sandbox", "stop after billing failure failed", failure),
+        ));
+      throw error;
+    }
     return owner;
   }
 
+  private async assertCredits() {
+    const { userId } = await this.configuration();
+    await assertCanSpendCredits(this.env, userId, await getTenantDb(userId, this.env));
+  }
+
+  private async cpuSample() {
+    if (!this.container.running) return null;
+    return capture(
+      this.container,
+      ["sh", "-c", "cat /proc/sys/kernel/random/boot_id; cat /sys/fs/cgroup/cpu.stat"],
+      { signal: AbortSignal.timeout(2000) },
+    ).then(parseCpuSample, () => null);
+  }
+
+  private async scheduleBilling() {
+    if ((await this.ctx.storage.getAlarm()) == null)
+      await this.ctx.storage.setAlarm(Date.now() + SANDBOX_BILLING_INTERVAL_MS);
+  }
+
+  private async sampleUsage(activity = false, startedAt?: number) {
+    const cpu = await this.cpuSample();
+    if (!this.container.running) {
+      await this.usage.close();
+      return;
+    }
+    const lastActivity = await this.usage.update(
+      Date.now(), cpu, activity, startedAt,
+    );
+    await this.scheduleBilling();
+    this.watchContainer();
+    return lastActivity;
+  }
+
+  private watchContainer() {
+    if (this.monitoring) return;
+    const monitor = this.container.monitor();
+    this.monitoring = monitor.catch(() => {})
+      .then(async () => {
+        if (!this.container.running) await this.usage.close(Date.now());
+      })
+      .catch((error) => log.error("sandbox", "final usage settlement failed", error))
+      .finally(() => { this.monitoring = null; });
+    this.ctx.waitUntil(this.monitoring);
+  }
+
+  async alarm() {
+    try {
+      if (this.stopping) {
+        await this.stopping;
+        return;
+      }
+      if (!this.container.running) {
+        await this.usage.close();
+        return;
+      }
+      const activityAt = await this.sampleUsage();
+      if (
+        !this.executions && !this.starting.size && activityAt != null &&
+        Date.now() - activityAt >= SANDBOX_IDLE_TIMEOUT_MS
+      ) {
+        await this.stop();
+        return;
+      }
+      await this.assertCredits();
+    } catch (error) {
+      log.error("sandbox", "usage checkpoint failed", error);
+      if (this.container.running) await this.stop();
+      else throw error;
+    } finally {
+      if (await this.usage.active()) await this.scheduleBilling();
+    }
+  }
+
   private async syncWorkspace() {
+    if (!this.container.running || this.stopping) return;
     const config = await this.configuration();
     await (await this.workspaceOwner()).syncSandbox(config.sandboxKey);
   }
@@ -118,14 +241,17 @@ export class Sandbox extends withWorkspaceContainer(
 
   private async snapshotAndDestroy() {
     const { userId, sandboxKey } = await this.configuration();
-    if (this.container.running)
-      await recordSnapshot(
-        this.env,
-        await getTenantDb(userId, this.env),
-        sandboxKey,
-        (ttl) => this.createBackup({ ttl }),
-      );
-    await this.destroy();
+    try {
+      if (this.container.running)
+        await recordSnapshot(
+          this.env,
+          await getTenantDb(userId, this.env),
+          sandboxKey,
+          (ttl) => this.createBackup({ ttl }),
+        );
+    } finally {
+      await this.destroyContainer();
+    }
   }
 
   private async isWorkspaceReady() {
@@ -187,31 +313,43 @@ export class Sandbox extends withWorkspaceContainer(
     ]);
   }
 
-  async destroy() {
+  destroy() {
+    this.stopping ??= this.destroyContainer().finally(() => {
+      this.stopping = null;
+    });
+    return this.stopping;
+  }
+
+  private async destroyContainer() {
     this.starting.clear();
     const config = await this.configuration().catch(() => null);
     const running = this.container.running;
     try {
-      if (config && running) await this.syncWorkspace();
+      if (config && running)
+        await (await this.workspaceOwner()).syncSandbox(config.sandboxKey);
     } finally {
       try {
         if (config)
           await (await this.workspaceOwner()).closeSandbox(config.sandboxKey);
       } finally {
-        await this.container.destroy();
-        if (config && running) this.broadcastStatus(config.userId, "stopped");
+        const cpu = await this.cpuSample();
+        try {
+          await this.usage.close(running ? Date.now() : undefined, cpu);
+        } finally {
+          await this.container.destroy();
+          if (await this.usage.active()) await this.scheduleBilling();
+          else await this.ctx.storage.deleteAlarm();
+          if (config && running) this.broadcastStatus(config.userId, "stopped");
+        }
       }
     }
   }
 
   async purge() {
-    try {
-      await this.destroy();
-    } finally {
-      this.config = null;
-      await this.ctx.storage.deleteAlarm();
-      await this.ctx.storage.deleteAll();
-    }
+    await this.destroy();
+    this.config = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
   }
 
   async execStream(
@@ -219,27 +357,40 @@ export class Sandbox extends withWorkspaceContainer(
     options?: { cwd?: string; timeout?: number },
   ) {
     await this.ensureRunning();
-    return execStream(
-      this.container,
-      command,
-      {
-        ...options,
-        cwd: options?.cwd ?? WORKSPACE_ROOT,
-      },
-      () => this.syncWorkspace(),
-    );
+    this.executions++;
+    try {
+      return await execStream(
+        this.container,
+        command,
+        {
+          ...options,
+          cwd: options?.cwd ?? WORKSPACE_ROOT,
+        },
+        () => this.syncWorkspace(),
+        () => {
+          this.executions--;
+          this.ctx.waitUntil(this.usage.touch(Date.now()));
+        },
+      );
+    } catch (error) {
+      this.executions--;
+      throw error;
+    }
   }
 
   async fetch(request: Request) {
     await this.ensureRunning();
     return openTerminal(this.container, request, {
       cwd: WORKSPACE_ROOT,
-      synchronize: () => this.syncWorkspace(),
+      synchronize: async () => {
+        await this.usage.touch(Date.now());
+        await this.syncWorkspace();
+      },
     });
   }
 
   async createBackup(options: { ttl: number }): Promise<Backup> {
-    await this.ensureRunning();
+    if (!this.stopping) await this.ensureRunning();
     if (!(await this.isWorkspaceReady()))
       throw new Error("Sandbox dependencies are not restored");
     await capture(this.container, ["mkdir", "-p", SANDBOX_LOCAL_DIR]);

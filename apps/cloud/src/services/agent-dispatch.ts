@@ -78,6 +78,20 @@ export type AgentRunDispatchResult =
   | { ok: true; agentTaskId: string }
   | { ok: false; reason: string; message: string };
 
+export function createTaskDispatcher(
+  env: Env,
+  db: TenantDb,
+  actor: { userId: string; agentId: string; responseLanguage?: string },
+) {
+  return (taskId: string, context?: string): Promise<AgentRunDispatchResult> => {
+    const note = context?.trim();
+    const brief = manualRunBrief(taskId) + (note
+      ? `\n\nAssignment context:\n${clampChars(note, BRIEF_COMMENT_MAX_CHARS)}`
+      : "");
+    return startAgentExecutionRun(env, db, { ...actor, taskId, brief });
+  };
+}
+
 export async function startAgentExecutionRun(
   env: Env,
   db: TenantDb,
@@ -130,8 +144,8 @@ export async function startAgentExecutionRun(
 
   const agentTaskId = result.taskId;
 
-  const stub = await getAgentByName(env.LiaoranTaskAgent, agentTaskId);
   try {
+    const stub = await getAgentByName(env.LiaoranTaskAgent, agentTaskId);
     await stub.startTask({
       dispatchId: params.triggerCommentId ?? undefined,
       userId: params.userId,
