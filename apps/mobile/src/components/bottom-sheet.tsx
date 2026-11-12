@@ -1,5 +1,5 @@
 import { USE_NATIVE_DRIVER } from "../lib/animation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { vars } from "nativewind";
 import {
   Animated,
@@ -73,7 +73,7 @@ function ThemedBottomSheet({
   const { width } = useWindowDimensions();
   const useNativeSheet = nativeSheet && Platform.OS === "ios";
   const maxHeight = `${Math.round(maxHeightRatio * 100)}%` as const;
-  const translateY = useRef(new Animated.Value(0)).current;
+  const [translateY] = useState(() => new Animated.Value(0));
   const sheetHeightRef = useRef(0);
   const themeStyle = theme ? vars(theme.nativeVars) : undefined;
   const keyboardBehavior: "height" | "padding" | undefined =
@@ -92,7 +92,7 @@ function ThemedBottomSheet({
     if (open) translateY.setValue(0);
   }, [open, translateY]);
 
-  const panResponder = useRef(
+  const [panResponder] = useState(() =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
@@ -117,7 +117,7 @@ function ThemedBottomSheet({
         }
       },
     }),
-  ).current;
+  );
 
   return (
     <Modal
