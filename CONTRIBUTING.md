@@ -1,7 +1,21 @@
 # Contributing
 
-License selection is pending. Discuss substantial contributions with the
-maintainers before starting work.
+Contributions are governed by section 7 of the
+[Liaoran Community License 1.0](LICENSE). Read the terms before submitting a
+contribution and discuss substantial changes with the maintainers first.
+
+You keep ownership of your contribution. By intentionally submitting it for
+inclusion, you confirm that you have the necessary rights and grant the Licensor
+the copyright and patent permissions described in the license. These include
+commercial sublicensing and offering future releases under different terms.
+Existing compliant grants under a released license version remain in effect.
+
+Identify third-party material and its license. Contributions made on behalf of
+an employer or another rights holder require that party's authorization.
+These submission terms apply to new contributions; rights in earlier
+contributions must be established separately. Maintainers must confirm these
+rights before incorporating external contributions. This is not a copyright
+assignment. See [LICENSING.md](LICENSING.md) for the licensing summary.
 
 Follow [README.md](README.md) for setup and package commands. The supported apps
 are `apps/cloud`, `apps/web` and `apps/mobile`. The former server and desktop apps

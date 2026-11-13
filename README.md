@@ -106,8 +106,17 @@ Web analytics are disabled unless both `VITE_POSTHOG_KEY` and
 local environment file to configure your own PostHog project. Vite exposes these
 values to the browser, so use a public project token, never a personal API key.
 
-License selection is pending. See [CONTRIBUTING.md](CONTRIBUTING.md) for working
-rules and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+## License
+
+Liaoran uses the [Liaoran Community License 1.0](LICENSE), a source-available
+license with commercial restrictions. Personal use, enterprise internal use and
+non-commercial community forks are permitted. Competitive paid hosting and
+commercial derivative distribution, including white-label web and mobile apps,
+require a separate commercial license from Rillwell Technology Pte. Ltd.
+
+See [LICENSING.md](LICENSING.md) for permitted-use examples,
+[CONTRIBUTING.md](CONTRIBUTING.md) for contribution terms, and
+[SECURITY.md](SECURITY.md) for private vulnerability reporting.
 
 ## Root Commands
 

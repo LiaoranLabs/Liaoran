@@ -2,6 +2,7 @@
   "name": "liaoran",
   "version": "1.0.1",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "packageManager": "pnpm@10.32.1",
   "scripts": {
     "assets:logo": "node scripts/generate-logo-assets.cjs",

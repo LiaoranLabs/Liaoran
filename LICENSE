@@ -1,0 +1,178 @@
+Liaoran Community License
+Version 1.0, 14 November 2026
+
+Copyright (c) 2026 Rillwell Technology Pte. Ltd. and other copyright holders.
+Licensor: Rillwell Technology Pte. Ltd.
+Licensing contact: hello@liaoran.com
+Custom license identifier: LicenseRef-Liaoran-Community-1.0
+
+This is a source-available license with commercial-use restrictions. It is
+not the Apache License 2.0 or an OSI-approved open-source license.
+
+1. Scope and definitions
+
+"Software" means the first-party Liaoran code and documentation supplied
+with this License, including copies and modifications, to the extent that
+the Licensor owns or is authorized to license those materials. Components
+expressly supplied under another license keep that license. This License
+does not replace third-party licenses or grant rights the Licensor does
+not hold. Branding is addressed separately in section 5.
+
+"You" means the individual or organization exercising these permissions.
+
+"Internal Use" means using the Software for your own personal activities
+or an organization's internal operations. An organization's employees,
+contractors and controlled affiliates may use it on that organization's
+behalf. Offering the Software's functionality to external customers as a
+product or service is not Internal Use. Using the Software internally to
+produce work for a customer does not, by itself, become an external service.
+
+"Commercial Offering" means providing the Software or its functionality
+to third parties in exchange for fees, subscriptions, usage charges or
+advertising revenue, or as part of a paid product or service. It includes
+free tiers used to promote a paid offering. Internal Use is excluded.
+
+"Competitive Hosted Service" means a Commercial Offering that gives
+external users remote access to substantial Liaoran functionality, such
+as task and project management, AI agents or workspace automation.
+
+"Distribution" means providing a copy of the Software or a modification
+to another person, including through downloads, containers, application
+stores or bundled products. Remote access to a hosted service is covered
+separately, whether or not a copy is distributed.
+
+2. Community permissions
+
+Subject to this License, the Licensor gives you worldwide, non-exclusive,
+royalty-free permission to use, run, inspect, copy and modify the Software
+for the following purposes:
+
+  a. Personal, educational, research and Internal Use, including Internal
+     Use by commercial organizations.
+  b. Non-commercial hosted deployments.
+  c. Non-commercial Distribution of the Software and modified versions,
+     including community forks, subject to section 4.
+  d. Paid installation, customization, maintenance, training and support
+     for a customer's Internal Use, where the customer controls its own
+     deployment and service accounts. This does not authorize operating
+     a Competitive Hosted Service for external customers.
+
+These permissions cover both single-user and multi-user deployments.
+Internal Use includes distributing internal builds to authorized internal users.
+You do not have to publish modifications made for personal or Internal Use.
+
+3. Uses requiring a separate commercial license
+
+You must obtain a separate written commercial license from the Licensor
+before doing either of the following:
+
+  a. Operating a Competitive Hosted Service using the Software, whether
+     the Software is modified or unmodified, and whether the service
+     uses shared or dedicated infrastructure for each customer.
+  b. Distributing the Software or a modified version as a Commercial
+     Offering, including a rebranded, white-label, bundled, web, desktop,
+     iOS or Android product. A free download with paid features,
+     subscriptions or advertising is included.
+
+Publishing your source code or retaining Liaoran branding does not remove
+these requirements. A request for authorization is not itself a license.
+Any separate commercial agreement governs only the uses it authorizes.
+
+Independent software that communicates through APIs without incorporating
+the Software is outside this License. Your own data and content, including
+work produced using the Software, are not covered merely because the
+Software was used to create them. This does not license copied Software
+code or third-party material included in that content.
+
+4. Conditions of permitted Distribution
+
+When distributing the Software under the community permissions, you must:
+
+  a. Include this License and preserve applicable copyright, attribution
+     and third-party license notices.
+  b. Clearly identify modifications and distinguish a community fork
+     from an official Liaoran release.
+  c. Give recipients these community permissions in your modifications,
+     to the extent you can grant them, and do not claim permissions
+     beyond the rights available under this License.
+
+You keep the rights you hold in your modifications. Recipients receive
+permissions in the original Software from the Licensor and in your
+modifications from you under these community terms. Publishing a fork does
+not, by itself, submit a contribution under section 7. All rights not
+expressly granted remain with the relevant copyright holders.
+
+5. Branding and official services
+
+Liaoran names, logos, application icons and other brand assets are reserved
+and are not included in the general copyright permission in section 2.
+You may display the supplied branding within a permitted deployment and
+use the name truthfully to describe the Software's origin.
+
+You may not imply official endorsement or use Liaoran branding to identify
+your own publicly distributed product without separate written permission.
+A non-commercial community fork may use its own name and artwork; that
+change alone does not require a commercial license. Distribution as a
+Commercial Offering remains subject to section 3.
+
+This License does not grant access to official Liaoran services, accounts,
+credentials, application-store identities or infrastructure. Third-party
+names and graphics remain subject to their owners' rights.
+
+6. Patent permission
+
+For uses permitted by this License, each contributor grants a worldwide,
+non-exclusive, royalty-free patent license limited to patent claims that
+the contributor can license and that are necessarily practiced by their
+contribution alone or together with the Software to which it was submitted.
+This does not license unrelated patents or authorize uses outside this
+License. If you file a patent claim alleging that the Software or a
+contribution infringes your patents, the patent permission granted to you
+here ends when you file that claim.
+
+7. Contributions
+
+By intentionally submitting a contribution for inclusion after these terms
+have been introduced, you confirm that you have the authority to grant the
+following rights. You retain ownership of your contribution and grant the
+Licensor a worldwide, perpetual, non-exclusive, royalty-free, irrevocable
+copyright license, with sublicensing rights, to use, reproduce, modify and
+distribute it under this License or other terms, including proprietary
+commercial licenses and future community licenses with different terms.
+For these purposes, you also give the Licensor a worldwide, non-exclusive,
+royalty-free patent license, with sublicensing rights, covering patent
+claims you can license that are necessarily practiced by your contribution
+alone or combined with the Software to which it was submitted. This grant
+covers the Licensor's use and licensing of your contribution under those
+other terms, as well as under this community license. The patent-claim
+termination condition in section 6 also applies to this patent grant.
+
+Identify third-party material and its license when submitting it. Material
+clearly marked as not being a contribution is excluded. This section does
+not obtain missing permissions for earlier contributions or change the
+terms of third-party material. A separate signed contribution agreement
+governs to the extent that it addresses the same contribution rights.
+
+8. License versions and termination
+
+The Licensor may publish future releases under different license terms.
+Those changes do not retroactively cancel permissions already granted
+under this version for compliant use of material received under it.
+
+Uses outside the community permissions require separate authorization.
+For other breaches, your permissions under this License terminate if you
+do not remedy the breach within 30 days after receiving written notice
+from the Licensor. Termination does not cancel the permissions of other
+recipients who remain in compliance. Patent termination is governed by
+section 6; separate commercial agreements retain their own terms.
+
+9. Warranty and liability
+
+THE SOFTWARE IS SUPPLIED AS IS. TO THE EXTENT THE LAW ALLOWS, THE LICENSOR
+AND CONTRIBUTORS GIVE NO WARRANTIES ABOUT ITS QUALITY, MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE OR FREEDOM FROM INFRINGEMENT.
+
+TO THE EXTENT THE LAW ALLOWS, THE LICENSOR AND CONTRIBUTORS ARE NOT LIABLE
+FOR LOSS OF DATA, PROFITS OR SERVICE, OR OTHER DAMAGES ARISING FROM THE
+SOFTWARE OR THIS LICENSE, EVEN IF ADVISED THAT SUCH LOSSES COULD OCCUR.
+MANDATORY RIGHTS AND LIABILITIES THAT CANNOT LAWFULLY BE EXCLUDED REMAIN.
