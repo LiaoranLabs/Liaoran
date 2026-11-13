@@ -1,6 +1,6 @@
 # Mobile development
 
-The app uses Expo SDK 58, React Native 0.88.0, and React 19.3.0.
+The app uses Expo SDK 58, React Native 0.88.1, and React 19.3.0.
 Use Node.js 22.13+, 24.3+, or 26+. Follow the repository working rules when
 refreshing local dependencies; do not run `pnpm install` in this workspace.
 
@@ -102,9 +102,10 @@ RevenueCat customer profiles. Final cleanup uses an explicit content-table list.
 recharge orders, credit balances and transactions, usage and cost records,
 subscriptions, entitlements, billing events and agreement acceptance evidence.
 The original user ID remains as an inaccessible account record with its name,
-sign-in email, avatar, DO locator and login bindings cleared. A separate
-`account:registration` preference retains every account’s registered email,
-regardless of payment history, linked to its `account_deletions` marker.
+sign-in email, avatar, DO locator and login bindings cleared. Deletion lifecycle
+fields on the `user` record retain the registered email and deletion status,
+regardless of payment history. The retained email is separate from the released
+sign-in email.
 The original sign-in email can be registered again.
 The scheduled Worker retries failed cleanup and notification
 delivery. Configure production email delivery and Apple's signing credentials

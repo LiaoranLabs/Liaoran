@@ -30,15 +30,35 @@ apps/cloud/worker-configuration.d.ts
 
 # Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.*.example
 prod.env
+dot.env
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+credentials.json
+service-account*.json
+serviceAccount*.json
 
 # Database
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.dump
+*.dump.gz
+*.sql.gz
 
 # Vite
 vite.config.ts.timestamp-*
@@ -68,6 +88,10 @@ Thumbs.db
 docs/superpowers
 apps/server/workspaces/
 apps/server/.agent-templates
+/apps/server/
+/apps/desktop/
+/server/
+/desktop/
 
 workspaces/
 .omx/
@@ -88,3 +112,8 @@ apps/mobile/build-*.tar.gz
 TODOS.md
 DESIGN.md
 *.ipa
+*.aab
+*.apk
+*.apks
+*.xcarchive/
+*.dSYM/

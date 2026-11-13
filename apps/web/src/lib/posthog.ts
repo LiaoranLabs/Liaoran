@@ -1,10 +1,10 @@
 import type { PostHog } from "posthog-js";
 
-const POSTHOG_KEY = "REDACTED_POSTHOG_PROJECT_TOKEN";
-const POSTHOG_HOST = "https://phevent.liaoran.com";
+const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY?.trim() ?? "";
+const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST?.trim() ?? "";
 
 function isPostHogDisabled() {
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined" || !POSTHOG_KEY || !POSTHOG_HOST) return true;
   if (window.localStorage?.getItem("liaoran:posthog") === "1") return false;
   const host = window.location.hostname;
   return (

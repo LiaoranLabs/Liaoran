@@ -23,7 +23,10 @@ Authenticate Wrangler with `pnpm --dir apps/cloud exec wrangler login` when need
 then restart `pnpm dev` after changing the binding or provider configuration.
 See [Cloudflare remote bindings](https://developers.cloudflare.com/workers/local-development/#remote-bindings).
 
-Log in by typing a display name on the local sign-in screen. The page slugs the name (e.g. `zweb` → `zweb@local.liaoran.com`) and uses `liaoran-local-auth` as the password — first submit auto-creates the Better-Auth user, subsequent ones sign in.
+With `IS_DEV=1`, log in using an email address and verification code `000000`.
+No verification email is sent in this mode. Accept the displayed registration
+agreement before continuing. Production email delivery requires its own setup
+and does not use the development code.
 
 ### Hyperdrive / Postgres connection
 

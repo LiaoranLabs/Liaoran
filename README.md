@@ -64,7 +64,7 @@ pnpm --dir apps/cloud db:init:local
 pnpm dev
 ```
 
-The initializer applies `apps/cloud/migrations/postgres/0000_init.sql` atomically.
+The initializer applies the PostgreSQL migration chain atomically to a fresh database.
 Local PostgreSQL defaults to `host.docker.internal:5432/liaoran`; the database
 must already exist. Override the local URL with
 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` when needed.
@@ -83,9 +83,31 @@ In a container or dev-proxy environment, the browser may see the Worker as
 origin in the browser address bar, or Better Auth cookies will be scoped to the
 wrong host.
 
-The local sign-in page accepts a display name. The page slugs it into a local
-email such as `zweb@local.liaoran.com` and uses the development password
-`liaoran-local-auth`.
+With `IS_DEV=1`, sign in with an email address and the development verification
+code `000000`. No email is sent in this mode. Registration and sign-in require
+accepting the displayed terms, privacy policy and AI processing disclosure.
+
+## Deployment configuration
+
+The checked-in app identifiers, EAS project ID, Firebase client configuration,
+Cloudflare resource names and service URLs describe the official Liaoran apps.
+Use your own resources and credentials when deploying a separate instance.
+Configure `apps/cloud/wrangler.jsonc`, OAuth callback origins and billing products
+for your deployment. See the cloud and mobile READMEs for platform setup.
+
+Set `LIAORAN_CLOUD_URL` to your API origin and `EAS_PROJECT_ID` to your Expo project
+when building a separate mobile app. `GOOGLE_SERVICES_JSON` accepts the path to
+your Android Firebase client configuration. The Firebase client configuration is
+not a server service-account credential; keep service-account keys and store
+signing credentials outside Git.
+
+Web analytics are disabled unless both `VITE_POSTHOG_KEY` and
+`VITE_POSTHOG_HOST` are configured. Copy `apps/web/.env.example` to an ignored
+local environment file to configure your own PostHog project. Vite exposes these
+values to the browser, so use a public project token, never a personal API key.
+
+License selection is pending. See [CONTRIBUTING.md](CONTRIBUTING.md) for working
+rules and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
 
 ## Root Commands
 
