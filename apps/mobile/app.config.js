@@ -46,6 +46,18 @@ module.exports = {
     },
     plugins: [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          image: path.join(__dirname, "assets/icon.png"),
+          imageWidth: 96,
+          resizeMode: "contain",
+          backgroundColor: "#ffffff",
+          dark: {
+            backgroundColor: "#0f1011",
+          },
+        },
+      ],
       "expo-secure-store",
       "expo-notifications",
       "expo-apple-authentication",

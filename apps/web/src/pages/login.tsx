@@ -347,6 +347,14 @@ export default function LoginPage() {
           <div className="flex justify-center py-4 text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
           </div>
+        ) : socialPending ? (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"
+          >
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            <span>{t("login.signingIn")}</span>
+          </div>
         ) : step === "verify" ? (
           <form onSubmit={handleVerify} className="flex flex-col gap-3">
             <div>

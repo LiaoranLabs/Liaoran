@@ -221,6 +221,7 @@ export default function Login() {
   }
 
   async function startWebOAuthSignIn(provider: string) {
+    Keyboard.dismiss();
     setActiveAuth(provider);
     setSubmitFailure(null);
     try {
@@ -256,6 +257,7 @@ export default function Login() {
   }
 
   async function startNativeApple() {
+    Keyboard.dismiss();
     setActiveAuth("apple");
     setSubmitFailure(null);
     try {
@@ -343,11 +345,13 @@ export default function Login() {
             <View
               testID="login-submit-loading"
               accessibilityRole="progressbar"
-              accessibilityLabel="signing in"
+              accessibilityLabel={t("login.signingIn")}
               className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-2"
             >
               <ActivityIndicator size="small" />
-              <Text className="text-muted-foreground text-sm">signing in…</Text>
+              <Text className="text-muted-foreground text-sm">
+                {t("login.signingIn")}
+              </Text>
             </View>
           )}
           {showAuthModesError && (
@@ -384,7 +388,7 @@ export default function Login() {
           ) : null}
 
           {authModes?.emailAuth && (
-            <View className="w-full">
+            <View className={submitting ? "hidden" : "w-full"}>
               <EmailAuthForm
                 devVerificationCode={authModes.devVerificationCode}
                 agreement={agreement}
@@ -447,7 +451,7 @@ export default function Login() {
               })}
             </Animated.View>
           ) : null}
-          {authModes && emailAuthStep === "email" ? (
+          {authModes && !submitting && emailAuthStep === "email" ? (
             <RegistrationAgreementField gate={agreement} />
           ) : null}
         </View>
