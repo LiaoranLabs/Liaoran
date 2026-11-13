@@ -2,6 +2,7 @@ export * from "./schemas/index";
 export * from "./backoffice";
 export * from "./scheduling";
 export * from "./auth";
+export * from "./privacy";
 export * from "./billing/format";
 export * from "./billing/plan-catalog";
 export * from "./billing/plan-quotas";

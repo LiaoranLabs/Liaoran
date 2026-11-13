@@ -71,6 +71,13 @@
       "when": 1794419967674,
       "tag": "0009_sandbox_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794502003007,
+      "tag": "0010_privacy_and_account_deletion",
+      "breakpoints": true
     }
   ]
 }

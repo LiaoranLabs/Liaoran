@@ -10,6 +10,7 @@ import { ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import type { ReactNode } from "react";
+import { AccountStatusBadge } from "@/components/backoffice/account-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -313,6 +314,7 @@ function BackofficeTable({
                   <Badge variant="outline">{item.effectivePlan}</Badge>
                 </div>
                 <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
+                  <AccountStatusBadge deletion={item.user.deletion} />
                   <span>{item.subscription?.provider ?? "none"}</span>
                   <span>{formatCredits(item.usage?.aiCreditsUsed)}</span>
                 </div>
@@ -336,6 +338,7 @@ function UserCell({ item }: { item: BackofficeUserListItem }) {
     <>
       <div className="min-w-0 px-3 py-2">
         <div className="truncate font-medium">{item.user.email}</div>
+        <AccountStatusBadge deletion={item.user.deletion} />
         <div className="truncate text-xs text-muted-foreground">
           {item.user.name || item.user.id}
         </div>

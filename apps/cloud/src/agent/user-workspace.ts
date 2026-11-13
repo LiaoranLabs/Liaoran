@@ -33,6 +33,7 @@ import {
 } from "../lib/billing/workspace-quota";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
+import { assertAccountAvailable } from "../lib/account-state";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import { assertAbsolutePath } from "./workspace-paths";
 import type {
@@ -616,7 +617,7 @@ export class UserWorkspace extends Agent<Env> {
 
   wipe(): Promise<{ wiped: true }> {
     const run = this.sandboxSync.then(() =>
-      this.runWorkspaceMutation(async () => {
+      this.enqueueWorkspaceMutation(async () => {
         log.info("UserWorkspace", "wipe", { userId: this.name });
         await Promise.all(
           [...this.sandboxBackends.values()].map((backend) => backend.close()),
@@ -634,18 +635,28 @@ export class UserWorkspace extends Agent<Env> {
     return run;
   }
 
+  async purgeForAccountDeletion(userId: string): Promise<void> {
+    if (this.name !== userId) throw new Error("Invalid workspace owner");
+    await this.wipe();
+    await this.destroy();
+  }
+
   private runWorkspaceMutation<T>(
     operation: () => Promise<T>,
     change?: WorkspaceChangeEvent,
   ): Promise<T> {
-    const apply = async () => {
+    return this.enqueueWorkspaceMutation(async () => {
+      await assertAccountAvailable(this.env.HYPERDRIVE, this.name);
       const result = await operation();
       if (change) {
         this.ctx.waitUntil(this.broadcastChange(change));
         if (change.entryType !== "directory") this.refreshUsageSnapshotSoon();
       }
       return result;
-    };
+    });
+  }
+
+  private enqueueWorkspaceMutation<T>(apply: () => Promise<T>): Promise<T> {
     const result = this.workspaceMutationQueue.then(apply, apply);
     this.workspaceMutationQueue = result.then(
       () => undefined,

@@ -3,6 +3,12 @@ import { Client, types } from "pg";
 import { tracePostgresQuery } from "../lib/sql-log";
 
 export type PostgresBinding = Pick<Hyperdrive, "connectionString">;
+export class DeletedAccountError extends Error {
+  constructor() {
+    super("Account has been deleted");
+    this.name = "DeletedAccountError";
+  }
+}
 export type SqlRow = Record<string, unknown>;
 export type PostgresRows<Row> = Row[] & {
   rowsWritten: number;
@@ -127,6 +133,11 @@ export class PostgresStore {
                   pg_advisory_xact_lock(hashtextextended($1, 0))`,
           [this.tenantKey],
         );
+        const deleted = await client.query(
+          `SELECT 1 FROM "user" WHERE id = $1 AND deleted_at IS NOT NULL`,
+          [this.tenantKey],
+        );
+        if (deleted.rows.length) throw new DeletedAccountError();
       }
       // Assimilate lazy query thenables before leaving the session context.
       const result = await sessions.run(

@@ -1,6 +1,113 @@
 import type { TranslationDictionary } from "./schema.ts";
 
 export const zhCN: TranslationDictionary = {
+  "email.accountDeletion.subject": "了然账号注销",
+  "email.accountDeletion.body":
+    "账号已注销，任务、对话和文件等个人内容已清理。注册邮箱和删除状态会保留，必要账务及协议确认记录也会保留，用于账号管理、对账和审计。Apple 或 Google 商店订阅仍需在相应商店中单独取消。",
+  "legal.privacy.intro":
+    "{operator} 运营 Liaoran（了然）。本政策说明我们如何处理你的个人数据。联系邮箱：{support}。",
+  "legal.privacy.data.title": "我们处理的数据",
+  "legal.privacy.data.body":
+    "为提供账号、任务管理和同步服务，我们处理你的账号标识、登录提供商提供的姓名与邮箱、任务、项目、对话、附件、工作区文件和偏好。为提供通知、计费和维护服务，我们还处理设备推送标识、订阅与用量记录，以及必要的服务日志。摄像头和你选择的照片或文件仅在使用相关功能时访问。",
+  "legal.privacy.ai.title": "AI 数据共享",
+  "legal.privacy.ai.body":
+    "我们在注册或登录页一并展示服务条款、隐私政策和 AI 数据处理说明，并请你明确确认。经你同意后，我们将完成请求所需的任务内容、对话、相关附件、工作区上下文和记忆发送给 {providers} 处理并生成结果，后台自动任务同样适用。请勿提供你无权分享的个人信息。",
+  "legal.privacy.providers.title": "服务提供商",
+  "legal.privacy.providers.body":
+    "Cloudflare 提供云基础设施、文件与数据处理服务。Apple、Google、RevenueCat 和 Stripe 按你实际使用的平台处理登录、订阅或付款。我们不接收完整银行卡资料。你主动连接的外部工具可能收到完成操作所需的数据，受相应服务提供商政策约束。",
+  "legal.privacy.retention.title": "保留和删除",
+  "legal.privacy.retention.body":
+    "账号使用期间，我们保留提供服务所需的数据。你可在 App 设置或网页删除入口申请注销。申请后账号访问和推送注册会被停用。数据会保留 30 天以便你改变主意，期间重新登录即可撤销注销。30 天后，后台会清理任务、对话、文件、其他偏好和登录凭据，并移除账号资料中的姓名、头像及工作区定位信息，失败的清理会重试；有可用邮箱时会发送完成通知。商店订阅需在商店单独取消。\n\n无论是否有充值或订阅记录，注销后我们都会保留原账号标识、注册邮箱和删除状态，用于账号管理、防滥用和审计。用于对账、退款、争议处理和审计的必要充值、订阅、积分余额、交易流水、费用、协议确认及支付服务商客户记录也会保留。这些记录会限制访问，仅在上述目的或适用义务仍有需要时保留，不会恢复账号访问或占用登录邮箱。服务提供商可能按其保留规则保存必要交易记录和基础设施恢复备份。\n\n删除记录用于防止旧会话恢复访问。完成通知发送至注册邮箱；发送失败时在清理完成后重试 7 天。该邮箱随删除记录按上文说明保留。",
+  "legal.privacy.choices.title": "你的选择",
+  "legal.privacy.choices.body":
+    "你可以编辑或删除内容、导出本地数据、管理系统权限或注销账号。如需访问、更正或删除个人数据，或了解处理进度与保留期限，请联系 {support}。",
+  "legal.privacy.security.title": "安全和跨境处理",
+  "legal.privacy.security.body":
+    "我们使用身份验证、访问控制和加密连接保护数据。服务提供商可能在你所在地区以外处理数据。请保护登录凭据，并在共享设备上退出登录。",
+  "legal.privacy.updates.title": "政策更新",
+  "legal.privacy.updates.body":
+    "我们会在此更新政策；AI 服务商变更时需要重新取得你的同意。",
+  "legal.terms.intro":
+    "Liaoran 由 {operator} 提供。使用服务即表示你接受这些条款。联系邮箱：{support}。",
+  "legal.terms.use.title": "使用服务",
+  "legal.terms.use.body":
+    "请保护账号，合法使用服务，并仅上传或分享你有权处理的内容。不得利用服务实施欺诈、骚扰、仇恨、儿童性剥削、暴力伤害、侵犯隐私或其他违法行为。你保留内容的权利，并授权我们和必要的服务提供商为提供服务而处理内容。",
+  "legal.terms.ai.title": "AI 功能",
+  "legal.terms.ai.body":
+    "AI 可能提供不准确或不完整的信息。你应核实重要结果，并在对外发布或采取重要行动前自行审查。AI 输出不构成医疗、法律或财务专业意见。你可在应用内举报不当 AI 内容。",
+  "legal.terms.billing.title": "订阅和付款",
+  "legal.terms.billing.body":
+    "购买前显示的商店价格、计费周期和权益适用。订阅会自动续费，除非按相应商店或付款平台的规则取消。可在 Apple 或 Google 账号管理商店订阅，在应用内恢复可恢复的购买。删除 Liaoran 账号不会自动取消商店订阅。退款按购买平台规则及适用法律处理。",
+  "legal.terms.changes.title": "账号和服务变更",
+  "legal.terms.changes.body":
+    "你可随时申请删除账号。我们可限制违反条款的使用，并在合理情况下通知你重要服务变更。服务可用性受维护、网络和第三方服务影响。适用法律赋予你的消费者权利不受本条款限制。\n\n个人数据处理方式请参阅{privacyLink}。",
+  "legal.eyebrow": "法律信息",
+  "legal.documents": "法律文件",
+  "legal.effectiveDate": "生效日期 {date}",
+  "legal.contents": "目录",
+  "legal.onThisPage": "本页内容",
+  "legal.contact": "联系我们",
+  "legal.privacy.nav": "隐私政策",
+  "legal.terms.nav": "服务条款",
+  "legal.delete.title": "删除账号",
+  "legal.delete.warning":
+    "删除账号会清理你的任务、对话、附件和工作区文件，等待期结束后无法恢复。注册邮箱、删除状态以及必要账务和审计记录会保留。商店订阅必须单独取消。申请后，账号将停止访问，后台会清理个人内容并向可用邮箱发送完成通知。",
+  "legal.delete.subscriptionsTitle": "1. 取消商店订阅",
+  "legal.delete.subscriptionsBody":
+    "删除账号不会取消 Apple 或 Google Play 订阅。",
+  "legal.delete.actionTitle": "2. 永久删除账号",
+  "legal.delete.signIn": "登录{appName}后返回此页面",
+  "legal.delete.support":
+    "无法登录或需要帮助？请发送账号注销请求至 {support}。",
+  "login.agreement.accept":
+    "我已阅读并同意《{terms}》和《{privacy}》，并允许由 {providers} 进行 AI 处理。",
+  "login.agreement.title": "请阅读并同意",
+  "login.agreement.review": "继续前请阅读《{terms}》和《{privacy}》。",
+  "login.agreement.continue": "同意并继续",
+  "privacy.title": "隐私与账号",
+  "privacy.policy": "隐私政策",
+  "privacy.terms": "服务条款",
+  "privacy.contact": "联系客服",
+  "privacy.ai.description":
+    "为了完成你的请求，了然会将相关任务、对话、附件、工作区上下文和记忆发送给 {providers}。后台自动任务也适用。",
+  "account.delete.title": "删除账号",
+  "account.delete.body":
+    "账号将在 30 天后注销，任务、对话、附件和工作区文件会永久清理，注册邮箱、删除状态以及必要账务和审计记录会保留。期间重新登录即可撤销申请。请先导出需要保留的数据。",
+  "account.delete.subscription":
+    "删除账号不会自动取消 Apple 或 Google 订阅。请在原购买商店管理订阅，以停止后续扣费。",
+  "account.delete.confirmation": "输入 DELETE 确认",
+  "account.delete.action": "永久删除账号",
+  "account.delete.accepted": "注销申请已提交",
+  "account.delete.acceptedBody":
+    "账号访问已停止。个人内容将在 30 天后清理，期间重新登录即可撤销申请。注册邮箱、删除状态以及必要账务和审计记录会保留。我们会向可用邮箱发送完成通知。",
+  "account.delete.failed": "无法提交注销申请",
+  "account.delete.manage": "管理商店订阅",
+  "report.title": "举报 AI 内容",
+  "report.description":
+    "向了然团队举报不当或有害的 AI 内容。举报将包含所选内容和你的原因。",
+  "report.reason.harmful": "危险或有害内容",
+  "report.reason.sexual": "色情内容",
+  "report.reason.hate": "仇恨或骚扰",
+  "report.reason.misleading": "误导性内容",
+  "report.reason.other": "其他",
+  "report.details": "补充说明（可选）",
+  "report.submit": "提交举报",
+  "report.received": "举报已收到，谢谢。",
+  "report.failed": "无法提交举报，请重试。",
+  "billing.nativeSubscription.restore": "恢复购买",
+  "billing.nativeSubscription.restored": "已恢复购买并刷新套餐。",
+  "billing.nativeSubscription.restoreFailed": "无法恢复购买",
+  "billing.nativeSubscription.monthlyTerms":
+    "每月扣费 {price}，自动续费，直到你在商店账号中取消。",
+  "billing.nativeSubscription.yearlyTerms":
+    "每年扣费 {price}，自动续费，直到你在商店账号中取消。",
+  "billing.nativeSubscription.priceUnavailable": "暂时无法获取商店价格",
+  "attachment.attach": "添加附件",
+  "attachment.camera": "相机",
+  "attachment.photos": "照片",
+  "attachment.files": "文件",
+  "attachment.cameraDenied": "未获得相机权限",
+  "attachment.cameraSettings": "请在系统设置中允许相机权限后拍摄照片。",
   "common.language": "语言",
   "common.loading": "加载中…",
   "common.cancel": "取消",
@@ -38,6 +145,21 @@ export const zhCN: TranslationDictionary = {
   "sidebar.resize": "调整侧边栏宽度",
 
   "backoffice.title": "后台用户",
+  "backoffice.accountStatus": "账号状态",
+  "backoffice.accountStatus.active": "正常",
+  "backoffice.accountStatus.pending": "待删除",
+  "backoffice.accountStatus.deleting": "清理中",
+  "backoffice.accountStatus.deleted": "已删除",
+  "backoffice.deletion.requestedAt": "申请注销时间",
+  "backoffice.deletion.purgeAfter": "计划清理时间",
+  "backoffice.deletion.processingAt": "开始清理时间",
+  "backoffice.deletion.completedAt": "注销完成时间",
+  "backoffice.deletion.deleteNow": "立即删除",
+  "backoffice.deletion.confirm":
+    "确定提前开始删除 {email} 吗？此操作无法撤销，将清理任务、对话、文件及 DO 数据，保留注册邮箱归档和必要账务记录。",
+  "backoffice.deletion.processing": "删除中…",
+  "backoffice.deletion.accepted": "已启动清理，状态将自动更新。",
+  "backoffice.deletion.failed": "无法启动清理，请刷新账号状态后重试。",
   "backoffice.description": "查找用户、核对订阅状态，并查看用量。",
   "backoffice.searchPlaceholder": "搜索邮箱、姓名或用户 ID",
   "backoffice.filter.all": "全部",
@@ -104,11 +226,14 @@ export const zhCN: TranslationDictionary = {
   "backoffice.override.save": "设置",
   "backoffice.override.saving": "保存中…",
   "backoffice.override.failed": "无法设置套餐。",
-  "scheduler.decline.detail": "{time} 的定时执行未能启动（{reason}）：{message}",
-  "scheduler.decline.comment": "⚠️ {detail}\n\n我已将此任务标记为受阻。问题解决后，{hint}。",
+  "scheduler.decline.detail":
+    "{time} 的定时执行未能启动（{reason}）：{message}",
+  "scheduler.decline.comment":
+    "⚠️ {detail}\n\n我已将此任务标记为受阻。问题解决后，{hint}。",
   "scheduler.decline.hintRecurring": "解除受阻即可在下一次重复时重新排期",
   "scheduler.decline.hintOnce": "请解除受阻并重新设置执行时间",
-  "scheduler.capped.comment": "⏳ {time} 的定时执行正在等待每日运行次数上限重置（{message}）\n\n上限重置后（{retryAt}）我会自动重试。",
+  "scheduler.capped.comment":
+    "⏳ {time} 的定时执行正在等待每日运行次数上限重置（{message}）\n\n上限重置后（{retryAt}）我会自动重试。",
   "backoffice.workLoop.title": "整理任务",
   "backoffice.workLoop.status": "版本",
   "backoffice.workLoop.missing": "未找到",
@@ -116,7 +241,8 @@ export const zhCN: TranslationDictionary = {
   "backoffice.workLoop.current": "最新",
   "backoffice.workLoop.sync": "同步到最新",
   "backoffice.workLoop.syncing": "同步中…",
-  "backoffice.workLoop.confirm": "用最新版本替换该用户整理任务的标题、描述和调度？用户对这些字段的修改将丢失。",
+  "backoffice.workLoop.confirm":
+    "用最新版本替换该用户整理任务的标题、描述和调度？用户对这些字段的修改将丢失。",
   "backoffice.workLoop.failed": "整理任务同步失败。",
   "backoffice.source.subscription": "订阅",
   "backoffice.source.baselineOverride": "基础覆盖",
@@ -566,8 +692,7 @@ export const zhCN: TranslationDictionary = {
   "billing.upgradeNow": "立即升级",
   "billing.backToBilling": "返回账单",
   "billing.usagePageTitle": "用量明细",
-  "billing.usagePageDescription":
-    "当前周期的 AI 用量、存储和 token 明细。",
+  "billing.usagePageDescription": "当前周期的 AI 用量、存储和 token 明细。",
   "billing.creditsSection": "AI Credits",
   "billing.addCredits": "增加 Credits",
   "billing.topup.pending": "支付处理中，正在确认 Credits 到账。",
@@ -581,14 +706,14 @@ export const zhCN: TranslationDictionary = {
   "billing.credits.details": "用量明细",
   "billing.catalog.topupNote": "不够用？随时可以充值，已购 Credits 永不过期。",
   "billing.topup.title": "充值 AI Credits",
-  "billing.topup.description": "购买的 Credits 永不过期，会在套餐当期额度用完后使用。",
+  "billing.topup.description":
+    "购买的 Credits 永不过期，会在套餐当期额度用完后使用。",
   "billing.topup.customAmount": "自定义金额（美元）",
   "billing.topup.range": "{min}–{max} 美元，最多两位小数",
   "billing.topup.receive": "可获得 {credits}",
   "billing.topup.pay": "支付 {amount}",
   "billing.topup.success": "充值成功，Credits 已到账。",
   "billing.topup.cancelled": "已取消支付。",
-  "billing.topup.webOnly": "请在网页端充值。",
   "billing.aiUsageAndCredits": "AI 用量和 Credits",
   "billing.aiUsageSummary": "本周期已使用 {used} / {limit}。",
   "billing.workspaceUsage": "工作区存储",
@@ -649,7 +774,8 @@ export const zhCN: TranslationDictionary = {
     "此订阅是在另一个应用商店购买的。请使用原购买设备和商店账号来取消、撤回取消、升级或降级套餐。",
   "billing.nativeSubscription.customerCenterFailed": "无法打开订阅管理。",
   "billing.nativeSubscription.unavailable": "当前构建未配置原生订阅。",
-  "billing.limit.aiCredits": "本周期 AI Credits 已用尽。可以充值，或在用量页面查看额度。",
+  "billing.limit.aiCredits":
+    "本周期 AI Credits 已用尽。可以充值，或在用量页面查看额度。",
   "billing.creditBlock.title": "AI Credits 不足",
   "billing.creditBlock.action": "查看额度",
   "billing.limit.featureNotInPlan":
@@ -694,7 +820,7 @@ export const zhCN: TranslationDictionary = {
   "onboarding.task.guide.step4": "都做完了，把这条任务标记完成",
   "onboarding.task.duty.title": "帮我打理任务，推进重要事项",
   "onboarding.task.duty.description":
-    '这是了然的任务助手。启用后，创建任务就会触发它接住新事项，在这一轮处理时留意有时效的任务，并在有理由时替你推进一个意图清晰的目标。改动和产出会留在对应任务下并标记为待复核；没有需要处理的事就安静结束。修改本说明可以调整做法，修改触发条件可以调整运行时机。移到「将来/也许」会暂停任务。\n\n每轮按顺序执行：\n\n1. **读取新捕获** ——直接用 task_view 读取任务创建事件里提供的每个任务 ID，本轮围绕这些任务处理。只有在影响新捕获的判断时，才参考今日概况及相关项目、父任务或依赖；仅在缺少具体关联任务的上下文时调用 tasks_list。\n2. **整理新捕获** ——只整理用户原话能明确支持的信息。可以用 task_update 设置有明确依据的状态、项目、分组、情境、优先级或日期；不要猜测意图、紧迫性或截止日期。意图不清的任务原样留在收件箱。\n3. **守住时间** ——从概况里的逾期和今日到期事项入手，再留意即将到期、受阻，或超过明确跟进日期的事项。真实风险在首次出现时提醒一次；不制造紧迫感，也不重复已经提过的风险。\n4. **有新理由才代劳** ——新理由指：意图清晰的新捕获、用户的改动或回复、新出现的时间风险，或上轮留下的清晰未完成步骤。最多选一个这样的、由用户负责的任务，先读完它的任务、项目、附件和约束，再替用户做不必亲自耗时处理的工作：用 web_search 和 fetch_url 调研，对比方案，推荐具体解法，起草文档，或把模糊目标拆成可执行的计划。不要重做已经挂在任务下的产出。任务属于项目时，把产出写入工作区并用 attach_to_task 挂回任务；否则把简洁结果留在任务下。没有新理由就跳过这一步。\n5. **尊重归属与后果** ——没有明确依据时，不完成、改指派或改动由用户负责任务的截止日期。没有用户明确授权，永远不向外发送或发布、购买、删除、作出承诺，也不更改账号和权限。\n6. **只汇报价值** ——只有产出了有用结果、发现紧急风险，或继续前必须先得到一个决定时，才用 task_comment 在目标任务下留言；最多问一个聚焦问题，不要重复尚未回答的问题。否则安静结束。只有用户明确表达或多次确认的偏好才能用 memory_save 保存。',
+    "这是了然的任务助手。启用后，创建任务就会触发它接住新事项，在这一轮处理时留意有时效的任务，并在有理由时替你推进一个意图清晰的目标。改动和产出会留在对应任务下并标记为待复核；没有需要处理的事就安静结束。修改本说明可以调整做法，修改触发条件可以调整运行时机。移到「将来/也许」会暂停任务。\n\n每轮按顺序执行：\n\n1. **读取新捕获** ——直接用 task_view 读取任务创建事件里提供的每个任务 ID，本轮围绕这些任务处理。只有在影响新捕获的判断时，才参考今日概况及相关项目、父任务或依赖；仅在缺少具体关联任务的上下文时调用 tasks_list。\n2. **整理新捕获** ——只整理用户原话能明确支持的信息。可以用 task_update 设置有明确依据的状态、项目、分组、情境、优先级或日期；不要猜测意图、紧迫性或截止日期。意图不清的任务原样留在收件箱。\n3. **守住时间** ——从概况里的逾期和今日到期事项入手，再留意即将到期、受阻，或超过明确跟进日期的事项。真实风险在首次出现时提醒一次；不制造紧迫感，也不重复已经提过的风险。\n4. **有新理由才代劳** ——新理由指：意图清晰的新捕获、用户的改动或回复、新出现的时间风险，或上轮留下的清晰未完成步骤。最多选一个这样的、由用户负责的任务，先读完它的任务、项目、附件和约束，再替用户做不必亲自耗时处理的工作：用 web_search 和 fetch_url 调研，对比方案，推荐具体解法，起草文档，或把模糊目标拆成可执行的计划。不要重做已经挂在任务下的产出。任务属于项目时，把产出写入工作区并用 attach_to_task 挂回任务；否则把简洁结果留在任务下。没有新理由就跳过这一步。\n5. **尊重归属与后果** ——没有明确依据时，不完成、改指派或改动由用户负责任务的截止日期。没有用户明确授权，永远不向外发送或发布、购买、删除、作出承诺，也不更改账号和权限。\n6. **只汇报价值** ——只有产出了有用结果、发现紧急风险，或继续前必须先得到一个决定时，才用 task_comment 在目标任务下留言；最多问一个聚焦问题，不要重复尚未回答的问题。否则安静结束。只有用户明确表达或多次确认的偏好才能用 memory_save 保存。",
   "inbox.attention.staleCaptures": "{count} 个超过 7 天",
 
   "labels.rename.title": "重命名",
@@ -825,8 +951,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.deleted.title": "任务已删除",
   "task.detail.deleted.description": "这条任务已被删除，无法再打开。",
   "task.detail.missing.title": "找不到任务",
-  "task.detail.missing.description":
-    "任务可能已被删除，或尚未同步到当前设备。",
+  "task.detail.missing.description": "任务可能已被删除，或尚未同步到当前设备。",
   "task.detail.close": "关闭",
   "task.detail.status": "状态",
   "task.detail.state.inbox": "收件箱",

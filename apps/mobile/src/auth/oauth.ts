@@ -105,12 +105,15 @@ export function consumeRememberedOAuthCallback(): CallbackData | null {
 export function buildOAuthLauncherURL(
   provider: string,
   callbackURL = NATIVE_REDIRECT,
+  agreementVersion?: string,
 ): string {
   const loginUrl = new URL(
     `/oauth/start/${encodeURIComponent(provider)}`,
     CLOUD_URL,
   );
   loginUrl.searchParams.set("callbackURL", callbackURL);
+  if (agreementVersion)
+    loginUrl.searchParams.set("agreementVersion", agreementVersion);
 
   const errorCallbackURL = new URL(callbackURL);
   errorCallbackURL.searchParams.set("provider", provider);
@@ -137,9 +140,10 @@ export async function fetchCookieAccessToken(): Promise<string | null> {
 
 export async function startWebLoginFlow(
   provider: string,
+  agreementVersion?: string,
 ): Promise<CallbackData | null> {
   const result = await WebBrowser.openAuthSessionAsync(
-    buildOAuthLauncherURL(provider),
+    buildOAuthLauncherURL(provider, NATIVE_REDIRECT, agreementVersion),
     NATIVE_REDIRECT,
   );
   const direct =

@@ -1,5 +1,8 @@
 import { ArrowLeft, ShieldAlert } from "lucide-react";
+import { accountDeletionStatus } from "@liaoran/shared";
 import { Link, useParams } from "react-router";
+import { AccountStatusBadge } from "@/components/backoffice/account-status-badge";
+import { AccountDeletionControl } from "@/components/backoffice/account-deletion-control";
 import { BackofficeSchedules } from "@/components/backoffice/backoffice-schedules";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -81,6 +84,7 @@ function UserDetailBody({
           {data.user.email}
         </h1>
         <Badge>{data.entitlement.effectivePlan}</Badge>
+        <AccountStatusBadge deletion={data.user.deletion} />
         <Badge variant="secondary">
           {t(SOURCES[data.entitlement.effectiveSource])}
         </Badge>
@@ -95,6 +99,42 @@ function UserDetailBody({
         <div className="rounded-lg border p-3">
           <DetailSection title={t("backoffice.drawer.identity")}>
             <KeyValue label="User ID" value={data.user.id} />
+            <KeyValue
+              label={t("backoffice.accountStatus")}
+              value={<AccountStatusBadge deletion={data.user.deletion} />}
+            />
+            {data.user.deletion && (
+              <>
+                <KeyValue
+                  label={t("backoffice.deletion.requestedAt")}
+                  value={formatDate(data.user.deletion.requestedAt)}
+                />
+                <KeyValue
+                  label={t("backoffice.deletion.purgeAfter")}
+                  value={formatDate(data.user.deletion.purgeAfter)}
+                />
+                {data.user.deletion.processingAt && (
+                  <KeyValue
+                    label={t("backoffice.deletion.processingAt")}
+                    value={formatDate(data.user.deletion.processingAt)}
+                  />
+                )}
+                {data.user.deletion.completedAt && (
+                  <KeyValue
+                    label={t("backoffice.deletion.completedAt")}
+                    value={formatDate(data.user.deletion.completedAt)}
+                  />
+                )}
+              </>
+            )}
+            {data.user.deletion && !data.user.deletion.completedAt && (
+              <AccountDeletionControl
+                key={data.user.id}
+                userId={data.user.id}
+                email={data.user.email}
+                processing={Boolean(data.user.deletion.processingAt)}
+              />
+            )}
             <KeyValue
               label="DO id"
               value={
@@ -140,11 +180,13 @@ function UserDetailBody({
                 value="none"
               />
             ) : null}
-            <PlanOverrideControl
-              key={`${data.user.id}:${data.entitlement.baselinePlan}`}
-              userId={data.user.id}
-              currentPlan={data.entitlement.baselinePlan}
-            />
+            {!data.user.deletion && (
+              <PlanOverrideControl
+                key={`${data.user.id}:${data.entitlement.baselinePlan}`}
+                userId={data.user.id}
+                currentPlan={data.entitlement.baselinePlan}
+              />
+            )}
           </DetailSection>
         </div>
 
@@ -211,15 +253,27 @@ function UserDetailBody({
           </div>
         ) : null}
 
-        <div className="rounded-lg border p-3">
-          <DetailSection title={t("backoffice.workLoop.title")}>
-            <WorkLoopControl userId={data.user.id} />
-          </DetailSection>
-        </div>
-
-        <div className="rounded-lg border p-3 lg:col-span-2 xl:col-span-3">
-          <BackofficeSchedules key={data.user.id} userId={data.user.id} />
-        </div>
+        {["active", "pending"].includes(
+          accountDeletionStatus(data.user.deletion),
+        ) && (
+          <>
+            <div className="rounded-lg border p-3">
+              <DetailSection title={t("backoffice.workLoop.title")}>
+                <WorkLoopControl
+                  userId={data.user.id}
+                  readOnly={Boolean(data.user.deletion)}
+                />
+              </DetailSection>
+            </div>
+            <div className="rounded-lg border p-3 lg:col-span-2 xl:col-span-3">
+              <BackofficeSchedules
+                key={data.user.id}
+                userId={data.user.id}
+                readOnly={Boolean(data.user.deletion)}
+              />
+            </div>
+          </>
+        )}
       </div>
     </>
   );
@@ -247,12 +301,20 @@ function WorkLoopStatus({
     );
   }
   if (isError) {
-    return <span className="text-destructive">{t("backoffice.loadFailed")}</span>;
+    return (
+      <span className="text-destructive">{t("backoffice.loadFailed")}</span>
+    );
   }
   return <Skeleton className="h-5 w-20" />;
 }
 
-function WorkLoopControl({ userId }: { userId: string }) {
+function WorkLoopControl({
+  userId,
+  readOnly,
+}: {
+  userId: string;
+  readOnly: boolean;
+}) {
   const { t } = useI18n();
   const workLoop = useBackofficeWorkLoop(userId);
   const sync = useSyncBackofficeWorkLoop(userId);
@@ -276,7 +338,7 @@ function WorkLoopControl({ userId }: { userId: string }) {
           type="button"
           size="sm"
           variant="outline"
-          disabled={status !== "outdated" || sync.isPending}
+          disabled={readOnly || status !== "outdated" || sync.isPending}
           onClick={onSync}
         >
           {sync.isPending

@@ -1,4 +1,5 @@
 import type { AuthEnv, AuthedUser } from "./auth-server";
+import { assertAccountAvailable } from "./account-state";
 import {
   type AccessTokenClaims,
   getAccessTokenFromHeaders,
@@ -25,20 +26,22 @@ export async function resolveAuth(
   const accessToken = getAccessTokenFromHeaders(headers);
   if (!accessToken) throw new UnauthenticatedError();
 
+  let claims: AccessTokenClaims;
   try {
-    const claims = await verifyAccessToken(env, accessToken);
-    return {
-      user: {
-        id: claims.userId,
-        email: claims.email,
-        name: claims.name,
-      },
-      sessionId: claims.sessionId,
-      accessTokenClaims: claims,
-    };
+    claims = await verifyAccessToken(env, accessToken);
   } catch {
     throw new UnauthenticatedError();
   }
+  await assertAccountAvailable(env.HYPERDRIVE, claims.userId);
+  return {
+    user: {
+      id: claims.userId,
+      email: claims.email,
+      name: claims.name,
+    },
+    sessionId: claims.sessionId,
+    accessTokenClaims: claims,
+  };
 }
 
 export async function getAuthedUser(

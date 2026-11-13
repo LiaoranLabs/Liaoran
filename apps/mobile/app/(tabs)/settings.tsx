@@ -1,7 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Sharing from "expo-sharing";
 import { router } from "expo-router";
-import { isInternalAuthEmail, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import {
+  DEFAULT_LEGAL_CONFIG,
+  isInternalAuthEmail,
+  LIAORAN_COMMUNITY_LINKS,
+} from "@liaoran/shared";
 import { SANDBOX_STATUS_LABEL_KEYS } from "@liaoran/shared/agent/sandbox-tools";
 import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
 import {
@@ -10,12 +14,16 @@ import {
   CreditCard,
   Database,
   Download,
+  FileText,
   Folder,
   FolderTree,
   Languages,
+  LifeBuoy,
   Mail,
   Palette,
   Sparkles,
+  Shield,
+  Trash2,
   User,
   type LucideIcon,
 } from "lucide-react-native";
@@ -42,6 +50,7 @@ import { CLOUD_URL } from "../../src/lib/env";
 import { useSandboxStatus } from "@liaoran/shared/hooks/use-sandbox";
 import { queryClient } from "../../src/query-client";
 import { useI18n } from "../../src/lib/i18n";
+import { openLegalDocument } from "../../src/lib/legal";
 import { useSettingsMenu } from "../../src/lib/settings-navigation";
 import {
   exportOfflineSqlite,
@@ -228,7 +237,7 @@ async function handleSignOut(): Promise<void> {
 
 export default function Settings() {
   const qc = useQueryClient();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { openSettings, settingsPath } = useSettingsMenu();
   const [isResyncing, setIsResyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -340,6 +349,35 @@ export default function Settings() {
             label={t("settings.billing.open")}
             onPress={() => openSettings("/settings/billing")}
             selected={settingsPath === "/settings/billing"}
+          />
+        </Section>
+
+        <Section title={t("privacy.title")}>
+          <NavRow
+            icon={Shield}
+            label={t("privacy.policy")}
+            onPress={() => void openLegalDocument("privacy", locale)}
+          />
+          <NavRow
+            icon={FileText}
+            label={t("privacy.terms")}
+            onPress={() => void openLegalDocument("terms", locale)}
+          />
+          <NavRow
+            icon={LifeBuoy}
+            label={t("privacy.contact")}
+            value={DEFAULT_LEGAL_CONFIG.supportEmail}
+            onPress={() =>
+              void Linking.openURL(
+                `mailto:${DEFAULT_LEGAL_CONFIG.supportEmail}`,
+              )
+            }
+          />
+          <NavRow
+            icon={Trash2}
+            label={t("account.delete.title")}
+            onPress={() => openSettings("/settings/delete-account")}
+            selected={settingsPath === "/settings/delete-account"}
           />
         </Section>
 

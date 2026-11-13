@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { RegistrationAgreementGate } from "@liaoran/shared/hooks/use-registration-agreement";
 import { useI18n } from "../lib/i18n";
 import { singleLineInputStyle } from "../styles/text-metrics";
 import { getMutedPlaceholderTextColor } from "../styles/themes/placeholders";
@@ -20,11 +21,6 @@ import { sendLoginOtp, verifyLoginOtp } from "./email-auth";
 
 export type EmailAuthStep = EmailOtpStep;
 
-const emailOtpClient: EmailOtpClient = {
-  sendOtp: sendLoginOtp,
-  verifyOtp: verifyLoginOtp,
-};
-
 const INPUT_CLASS =
   "bg-card border border-border rounded-xl px-4 text-foreground";
 const INPUT_METRICS = singleLineInputStyle({ height: 48, fontSize: 16 });
@@ -32,10 +28,12 @@ const INPUT_METRICS = singleLineInputStyle({ height: 48, fontSize: 16 });
 export function EmailAuthForm({
   devVerificationCode,
   onStepChange,
+  agreement,
 }: {
   devVerificationCode?: string;
 
   onStepChange?: (step: EmailAuthStep) => void;
+  agreement: RegistrationAgreementGate;
 }) {
   const { t } = useI18n();
   const {
@@ -52,7 +50,11 @@ export function EmailAuthForm({
     resendCode,
     backToEmail,
   } = useEmailOtpLogin({
-    client: emailOtpClient,
+    client: {
+      sendOtp: sendLoginOtp,
+      verifyOtp: (email, code) =>
+        verifyLoginOtp(email, code, agreement.agreement?.version),
+    } satisfies EmailOtpClient,
     devVerificationCode,
     onSignedIn: () => router.replace(POST_LOGIN_ROUTE),
     onStepChange,
@@ -110,7 +112,7 @@ export function EmailAuthForm({
             </Text>
           ) : null}
           <Pressable
-            onPress={submitVerify}
+            onPress={() => agreement.run(submitVerify)}
             disabled={busy || !code.trim()}
             className="h-12 bg-primary rounded-xl px-4 items-center justify-center"
           >
@@ -150,7 +152,7 @@ export function EmailAuthForm({
             )}
           </ThemeConsumer>
           <Pressable
-            onPress={submitEmail}
+            onPress={() => agreement.run(submitEmail)}
             disabled={busy || !email.trim()}
             className="h-12 bg-primary rounded-xl px-4 items-center justify-center"
           >

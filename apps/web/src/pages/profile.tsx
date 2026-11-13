@@ -1,7 +1,9 @@
 import {
   createBillingFormatters,
+  DEFAULT_LEGAL_CONFIG,
   formatPlanIncludes,
   isInternalAuthEmail,
+  legalDocumentPath,
   LIAORAN_COMMUNITY_LINKS,
   type BillingPlan,
 } from "@liaoran/shared";
@@ -10,11 +12,15 @@ import {
   Database,
   Download,
   ExternalLink,
+  FileText,
   Fingerprint,
+  LifeBuoy,
   Languages,
   Mail,
   Palette,
   RefreshCw,
+  Shield,
+  Trash2,
   User,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -256,18 +262,65 @@ export default function ProfilePage() {
 
       <Card className="w-full">
         <CardHeader>
+          <CardTitle>{t("privacy.title")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="flex flex-wrap gap-3">
+            <ExternalLinkButton
+              href={legalDocumentPath("privacy", locale)}
+              icon={<Shield className="size-4" />}
+              label={t("privacy.policy")}
+            />
+            <ExternalLinkButton
+              href={legalDocumentPath("terms", locale)}
+              icon={<FileText className="size-4" />}
+              label={t("privacy.terms")}
+            />
+            <ExternalLinkButton
+              href={`mailto:${DEFAULT_LEGAL_CONFIG.supportEmail}`}
+              icon={<LifeBuoy className="size-4" />}
+              label={t("privacy.contact")}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+            <div className="min-w-0 max-w-md space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                {t("account.delete.title")}
+              </p>
+              <p className="text-xs leading-5 text-muted-foreground">
+                {t("account.delete.body")} {t("account.delete.subscription")}
+              </p>
+            </div>
+            <Button
+              render={
+                <a
+                  href={legalDocumentPath("delete-account", locale)}
+                  aria-label={t("account.delete.title")}
+                />
+              }
+              variant="destructive"
+            >
+              <Trash2 className="size-4" />
+              {t("account.delete.title")}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="w-full">
+        <CardHeader>
           <CardTitle>{t("settings.community")}</CardTitle>
           <CardDescription>
             {t("settings.communityDescription")}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
-          <CommunityLinkButton
+          <ExternalLinkButton
             href={LIAORAN_COMMUNITY_LINKS.x}
             icon={<XBrandIcon className="size-4" />}
             label={t("settings.community.x")}
           />
-          <CommunityLinkButton
+          <ExternalLinkButton
             href={LIAORAN_COMMUNITY_LINKS.discord}
             icon={<DiscordBrandIcon className="size-4" />}
             label={t("settings.community.discord")}
@@ -331,7 +384,7 @@ function ProfileSettingRow({
   );
 }
 
-function CommunityLinkButton({
+function ExternalLinkButton({
   href,
   icon,
   label,

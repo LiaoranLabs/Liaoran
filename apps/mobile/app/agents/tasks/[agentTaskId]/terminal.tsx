@@ -53,6 +53,7 @@ import {
 import { Icon as UiIcon } from "../../../../src/components/ui/icon";
 import { useI18n } from "../../../../src/lib/i18n";
 import { safeBack } from "../../../../src/lib/navigation";
+import { ReportAiRunButton } from "../../../../src/components/report-ai-content";
 import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
 import { useAutoAckTaskOnMount } from "../../../../src/lib/use-agent-review";
 import { cn } from "../../../../src/lib/utils";
@@ -284,6 +285,7 @@ function AgentTerminal({
           }}
         >
           <View className="mx-auto w-full max-w-3xl pb-3">
+            <ReportAiRunButton agentTaskId={agentTaskId} messages={messages} />
             {chat.hasEarlier && (
               <Pressable
                 onPress={() => void handleLoadEarlier()}

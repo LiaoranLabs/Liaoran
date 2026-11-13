@@ -1,14 +1,23 @@
-import { INTERNAL_AUTH_EMAIL_DOMAIN } from "@liaoran/shared";
+import {
+  INTERNAL_AUTH_EMAIL_DOMAIN,
+  PRIVACY_POLICY_VERSION,
+} from "@liaoran/shared";
 import { getPreferredLocale } from "@liaoran/shared/locales";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware, getIp } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getIp,
+  getOAuthState,
+} from "better-auth/api";
 import { bearer, emailOTP } from "better-auth/plugins";
 import { and, eq } from "drizzle-orm";
 import type { PostgresBinding } from "../db";
 import { createGlobalDb } from "../db";
 import * as schema from "../db/schema/global";
 import { RESPONSE_LANGUAGE_HEADER } from "./agent-language";
+import { reactivateAccount } from "./account-state";
 import { verificationOtpEmail } from "./auth-emails";
 import { allowOtpSend, OTP_SEND_PATHS } from "./auth-rate-limit";
 import { assertBetterAuthNewSessionIsEnabled } from "./backoffice/admin";
@@ -17,7 +26,22 @@ import { isEmailConfigured, sendEmail } from "./email";
 import { log } from "./log";
 import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
+import { acceptRegistrationAgreement } from "../services/ai-consent";
+
 export const DEV_VERIFICATION_OTP = "000000";
+
+const AGREEMENT_SIGN_IN_PATHS = new Set([
+  "/sign-in/email-otp",
+  "/sign-in/social",
+]);
+
+function agreementVersionOf(body: unknown): unknown {
+  const value = body as {
+    agreementVersion?: unknown;
+    additionalData?: { agreementVersion?: unknown };
+  } | null;
+  return value?.agreementVersion ?? value?.additionalData?.agreementVersion;
+}
 
 export type AuthEnv = Pick<
   Env,
@@ -142,7 +166,7 @@ type SocialAuthProviderConfig = {
   ) => BetterAuthSocialProviderExtraConfig;
 };
 
-const APPLE_AUTH_ORIGIN = "https://appleid.apple.com";
+export const APPLE_AUTH_ORIGIN = "https://appleid.apple.com";
 const APPLE_CLIENT_SECRET_LIFETIME_SECONDS = 60 * 60 * 24 * 175;
 
 let appleClientSecretCache:
@@ -559,6 +583,17 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
     },
 
     databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            if (!(await reactivateAccount(env.HYPERDRIVE, session.userId)))
+              throw new APIError("UNAUTHORIZED", {
+                code: "ACCOUNT_UNAVAILABLE",
+                message: "Account is unavailable",
+              });
+          },
+        },
+      },
       user: {
         create: {
           before: async (user) => {
@@ -603,6 +638,15 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
 
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (
+          AGREEMENT_SIGN_IN_PATHS.has(ctx.path) &&
+          agreementVersionOf(ctx.body) !== PRIVACY_POLICY_VERSION
+        )
+          throw new APIError("BAD_REQUEST", {
+            code: "AGREEMENT_REQUIRED",
+            message:
+              "Please review and agree to the current terms and AI data processing before continuing.",
+          });
         if (!OTP_SEND_PATHS.has(ctx.path) || !sendsOtpEmail(env)) return;
         const email = ctx.body?.email ?? ctx.body?.newEmail;
         if (typeof email !== "string") return;
@@ -626,6 +670,20 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
         const userId = newSession?.user?.id;
         if (userId) {
           await assertBetterAuthNewSessionIsEnabled(env.HYPERDRIVE, userId);
+          if (
+            AGREEMENT_SIGN_IN_PATHS.has(ctx.path) ||
+            ctx.path.startsWith("/callback/")
+          ) {
+            const version =
+              agreementVersionOf(ctx.body) ??
+              (await getOAuthState())?.agreementVersion;
+            if (typeof version === "string")
+              await acceptRegistrationAgreement(
+                env.HYPERDRIVE,
+                userId,
+                version,
+              );
+          }
         }
         const headers = ctx.context?.responseHeaders;
         if (!headers) return;

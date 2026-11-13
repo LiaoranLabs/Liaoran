@@ -1,4 +1,5 @@
 import { cors } from "hono/cors";
+import { createMiddleware } from "hono/factory";
 import { originOf, trustedFrontendOrigins } from "./origin";
 
 type CorsEnv = {
@@ -31,4 +32,15 @@ export const corsMiddleware = cors({
   allowMethods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   credentials: true,
   maxAge: 600,
+});
+
+export const trustedOriginMiddleware = createMiddleware(async (c, next) => {
+  const origin = c.req.header("origin");
+  if (
+    c.req.method !== "GET" &&
+    origin &&
+    !getAllowedCorsOrigin(origin, c.req.url, c.env as CorsEnv)
+  )
+    return c.json({ error: "Untrusted origin" }, 403);
+  await next();
 });

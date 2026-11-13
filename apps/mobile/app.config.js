@@ -29,8 +29,6 @@ module.exports = {
           "Take photos to attach to tasks and conversations with your agents.",
         NSPhotoLibraryUsageDescription:
           "Pick images from your library to attach to tasks.",
-        NSMicrophoneUsageDescription:
-          "Used by the camera when recording video to attach to a task.",
       },
     },
     android: {
@@ -57,8 +55,7 @@ module.exports = {
           photosPermission: "Pick images from your library to attach to tasks.",
           cameraPermission:
             "Take photos to attach to tasks and conversations with your agents.",
-          microphonePermission:
-            "Used by the camera when recording video to attach to a task.",
+          microphonePermission: false,
         },
       ],
     ],

@@ -10,6 +10,7 @@ const EXCLUDED_ROUTES = [
   "/auth/callback",
   "/health",
   "/login",
+  "/legal",
   "/oauth",
   "/s",
   "/signin",

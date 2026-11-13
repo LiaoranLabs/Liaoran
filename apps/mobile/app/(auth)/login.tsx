@@ -50,6 +50,12 @@ import { SocialProviderLogo } from "../../src/auth/social-provider-logo";
 import { APP_VERSION } from "../../src/lib/app-version";
 import { useI18n } from "../../src/lib/i18n";
 import Logo from "../../../../logo.svg";
+import {
+  RegistrationAgreementField,
+  RegistrationAgreementPrompt,
+} from "../../src/components/registration-agreement";
+import { useRegistrationAgreement } from "@liaoran/shared/hooks/use-registration-agreement";
+import { agreementStorage } from "../../src/lib/agreement-preference";
 
 type SocialProviderButtonStyles = ReturnType<
   typeof getSocialProviderButtonStyles
@@ -151,6 +157,10 @@ export default function Login() {
   });
 
   const [activeAuth, setActiveAuth] = useState<string | null>(null);
+  const agreement = useRegistrationAgreement(
+    authModes?.agreement,
+    agreementStorage,
+  );
   const [emailAuthStep, setEmailAuthStep] = useState<EmailAuthStep>("email");
 
   const socialVisibility = useSharedValue(1);
@@ -202,11 +212,22 @@ export default function Login() {
     if (webLoginRedirect) window.location.replace(webLoginRedirect);
   }, [webLoginRedirect]);
 
-  async function handleWebOAuthSignIn(provider: string) {
+  function handleWebOAuthSignIn(provider: string) {
+    agreement.run(() => startWebOAuthSignIn(provider));
+  }
+
+  function handleNativeAppleSignIn() {
+    agreement.run(startNativeApple);
+  }
+
+  async function startWebOAuthSignIn(provider: string) {
     setActiveAuth(provider);
     setSubmitFailure(null);
     try {
-      const result = await startWebLoginFlow(provider);
+      const result = await startWebLoginFlow(
+        provider,
+        authModes?.agreement?.version,
+      );
       if (result?.kind === "success") {
         router.replace(POST_LOGIN_ROUTE);
         return;
@@ -234,11 +255,11 @@ export default function Login() {
     }
   }
 
-  async function handleNativeAppleSignIn() {
+  async function startNativeApple() {
     setActiveAuth("apple");
     setSubmitFailure(null);
     try {
-      await startNativeAppleSignIn();
+      await startNativeAppleSignIn(authModes?.agreement?.version);
       router.replace(POST_LOGIN_ROUTE);
     } catch (e) {
       const reason = normalizeAuthFailure(
@@ -252,10 +273,10 @@ export default function Login() {
 
   function handleRetryAppleSignIn() {
     if (shouldUseNativeAppleSignIn("apple", { nativeAppleAvailable })) {
-      void handleNativeAppleSignIn();
+      handleNativeAppleSignIn();
       return;
     }
-    void handleWebOAuthSignIn("apple");
+    handleWebOAuthSignIn("apple");
   }
 
   function handleEmailStepChange(step: EmailAuthStep) {
@@ -366,6 +387,7 @@ export default function Login() {
             <View className="w-full">
               <EmailAuthForm
                 devVerificationCode={authModes.devVerificationCode}
+                agreement={agreement}
                 onStepChange={handleEmailStepChange}
               />
             </View>
@@ -401,9 +423,7 @@ export default function Login() {
                         AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
                       }
                       cornerRadius={12}
-                      onPress={() => {
-                        void handleNativeAppleSignIn();
-                      }}
+                      onPress={handleNativeAppleSignIn}
                       style={{
                         width: "100%",
                         height: 48,
@@ -421,14 +441,18 @@ export default function Login() {
                     provider={provider}
                     label={label}
                     buttonStyles={buttonStyles}
-                    onPress={() => void handleWebOAuthSignIn(provider)}
+                    onPress={() => handleWebOAuthSignIn(provider)}
                   />
                 );
               })}
             </Animated.View>
           ) : null}
+          {authModes && emailAuthStep === "email" ? (
+            <RegistrationAgreementField gate={agreement} />
+          ) : null}
         </View>
       </KeyboardAwareScrollView>
+      <RegistrationAgreementPrompt gate={agreement} />
       <View pointerEvents="none" className="absolute bottom-6 right-6">
         <Text className="text-muted-foreground text-xs opacity-60">
           {APP_VERSION}

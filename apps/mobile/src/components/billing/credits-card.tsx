@@ -29,15 +29,17 @@ export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
         <Text className="text-foreground text-base font-semibold">
           {t("billing.creditsSection")}
         </Text>
-        <Pressable
-          disabled={!canTopup}
-          onPress={() => setTopupOpen((open) => !open)}
-          className={`rounded-xl border border-border px-3 py-2 ${canTopup ? "active:opacity-70" : "opacity-45"}`}
-        >
-          <Text className="text-foreground text-sm font-semibold">
-            {t("billing.addCredits")}
-          </Text>
-        </Pressable>
+        {Platform.OS === "web" ? (
+          <Pressable
+            disabled={!canTopup}
+            onPress={() => setTopupOpen((open) => !open)}
+            className={`rounded-xl border border-border px-3 py-2 ${canTopup ? "active:opacity-70" : "opacity-45"}`}
+          >
+            <Text className="text-foreground text-sm font-semibold">
+              {t("billing.addCredits")}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       <Text className="text-foreground text-2xl font-semibold mt-3">
         {t("billing.credits.available").replace(
@@ -90,11 +92,6 @@ export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
               : t("billing.overLimit.body")}
           </Text>
         </View>
-      ) : null}
-      {Platform.OS !== "web" ? (
-        <Text className="text-muted-foreground text-xs mt-3">
-          {t("billing.topup.webOnly")}
-        </Text>
       ) : null}
       {canTopup && topupOpen ? (
         <CreditTopupPanel formatters={formatters} />

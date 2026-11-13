@@ -8,6 +8,7 @@ import { DurableObject } from "cloudflare:workers";
 import { createTenantDb, type EntityWriteEffects, type TenantDb } from "./db";
 import { PostgresStore } from "./db/postgres";
 import { errorMessage, log } from "./lib/log";
+import { isAccountAvailable } from "./lib/account-state";
 import { USER_ACTIVITY_PREFERENCE_KEY } from "./lib/user-activity";
 import { listAgents } from "./services/agent";
 import {
@@ -44,6 +45,7 @@ import {
 } from "./sync/user-data";
 export const SYNC_USER_ID_HEADER = "x-liaoran-user-id";
 const OWNER_USER_KEY = "identity:userId";
+const ACCOUNT_DELETING_KEY = "account:deleting";
 const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
 const ACTIVITY_TOUCH_THROTTLE_MS = 5 * 60 * 1000;
 type CommentDelivery =
@@ -93,7 +95,26 @@ export class UserData extends DurableObject<Env> {
     return this.scheduler.requestScheduleAction(userId, action);
   }
   async alarm(): Promise<void> {
+    if (await this.ctx.storage.get(ACCOUNT_DELETING_KEY)) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     await this.scheduler.alarm();
+  }
+  async pauseForAccountDeletion(userId: string): Promise<void> {
+    this.assertOwnerUserId(userId);
+    await this.ctx.storage.put(ACCOUNT_DELETING_KEY, true);
+    await this.ctx.storage.deleteAlarm();
+    for (const socket of this.ctx.getWebSockets())
+      socket.close(1000, "Account deleted");
+  }
+  async finishAccountDeletion(userId: string): Promise<void> {
+    this.assertOwnerUserId(userId);
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put(ACCOUNT_DELETING_KEY, true);
+    this.databaseStore = null;
+    this.syncMetadataReady = false;
   }
   async repairActiveUserReminders(userId: string): Promise<void> {
     await this.ensureSyncMetadataReady(userId);
@@ -185,7 +206,8 @@ export class UserData extends DurableObject<Env> {
     );
     if (
       !share ||
-      !this.ctx.id.equals(this.env.UserData.idFromName(share.ownerUserId))
+      !this.ctx.id.equals(this.env.UserData.idFromName(share.ownerUserId)) ||
+      !(await isAccountAvailable(this.env.HYPERDRIVE, share.ownerUserId))
     ) {
       return null;
     }
@@ -445,6 +467,7 @@ export class UserData extends DurableObject<Env> {
     return Response.json({ error: "auth required" }, { status: 401 });
   }
   private async ensureDatabase(userId?: string): Promise<boolean> {
+    if (await this.ctx.storage.get(ACCOUNT_DELETING_KEY)) return false;
     if (userId !== undefined) this.assertOwnerUserId(userId);
     if (this.databaseStore) return true;
     let owner =

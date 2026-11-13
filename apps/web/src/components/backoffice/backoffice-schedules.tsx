@@ -53,13 +53,17 @@ const ACTION_LABELS: Record<ScheduleAction, TranslationKey> = {
 
 interface BackofficeSchedulesProps {
   userId: string;
+  readOnly?: boolean;
 }
 
-export function BackofficeSchedules({ userId }: BackofficeSchedulesProps) {
-  return <UserSchedules key={userId} userId={userId} />;
+export function BackofficeSchedules({
+  userId,
+  readOnly,
+}: BackofficeSchedulesProps) {
+  return <UserSchedules key={userId} userId={userId} readOnly={readOnly} />;
 }
 
-function UserSchedules({ userId }: BackofficeSchedulesProps) {
+function UserSchedules({ userId, readOnly }: BackofficeSchedulesProps) {
   const { t } = useI18n();
   const [category, setCategory] = useState<ScheduleFilter>("all");
   const [pagination, setPagination] = useState<{
@@ -77,7 +81,7 @@ function UserSchedules({ userId }: BackofficeSchedulesProps) {
     category === "all" || category === "runtime" || category === "maintenance";
 
   async function confirmAction(): Promise<void> {
-    if (!action || mutation.isPending) return;
+    if (!action || readOnly || mutation.isPending) return;
     try {
       await mutation.mutateAsync({ userId, action });
       setAction(null);
@@ -123,7 +127,7 @@ function UserSchedules({ userId }: BackofficeSchedulesProps) {
           <Button
             size="sm"
             variant="outline"
-            disabled={mutation.isPending}
+            disabled={readOnly || mutation.isPending}
             onClick={() => setAction("wake")}
           >
             {t(ACTION_LABELS.wake)}
@@ -131,7 +135,7 @@ function UserSchedules({ userId }: BackofficeSchedulesProps) {
           <Button
             size="sm"
             variant="outline"
-            disabled={mutation.isPending}
+            disabled={readOnly || mutation.isPending}
             onClick={() => setAction("reconcile")}
           >
             {t(ACTION_LABELS.reconcile)}

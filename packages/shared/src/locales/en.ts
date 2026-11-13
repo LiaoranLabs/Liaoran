@@ -1,6 +1,116 @@
 import type { TranslationDictionary } from "./schema.ts";
 
 export const en: TranslationDictionary = {
+  "email.accountDeletion.subject": "Liaoran account deletion",
+  "email.accountDeletion.body":
+    "Your account has been closed and its tasks, conversations and files have been removed. Your registration email and deletion status are retained, along with necessary billing and agreement records for account administration, accounting and audit. Store subscriptions must be cancelled separately in your Apple or Google account.",
+  "legal.privacy.intro":
+    "{operator} operates Liaoran. This policy explains how we handle personal data. Contact: {support}.",
+  "legal.privacy.data.title": "Data we process",
+  "legal.privacy.data.body":
+    "We process account identifiers, names and email addresses supplied by your sign-in provider, tasks, projects, conversations, attachments, workspace files and preferences to provide account access, task management and synchronization. Device push identifiers, subscription and usage records, and necessary service logs support notifications, billing and maintenance. Camera access and selected photos or files are used when you choose those features.",
+  "legal.privacy.ai.title": "AI data sharing",
+  "legal.privacy.ai.body":
+    "Our registration and sign-in screen presents the Terms of Service, Privacy Policy and AI data processing disclosure together for your explicit agreement. With your permission, task content, conversations, relevant attachments, workspace context and memories needed for your request are sent to {providers} for processing and response generation, including for background automations. Do not provide personal information you are not entitled to share.",
+  "legal.privacy.providers.title": "Service providers",
+  "legal.privacy.providers.body":
+    "Cloudflare provides cloud infrastructure, file and data processing. Apple, Google, RevenueCat and Stripe process sign-in, subscriptions or payments depending on the services you use. We do not receive full payment card details. External tools you choose to connect may receive data needed for an operation under their providers’ policies.",
+  "legal.privacy.retention.title": "Retention and deletion",
+  "legal.privacy.retention.body":
+    "We retain data needed to provide the service while your account is in use. Request account deletion in App settings or through our web deletion page. Account access and push registrations are disabled after the request. Your data is kept for 30 days in case you change your mind; signing in again during that period cancels the deletion. After 30 days, background cleanup removes tasks, conversations, files, other preferences and sign-in credentials, and clears your name, avatar and workspace locator from the account profile, retrying failures. We send completion confirmation when a deliverable email address is available. Cancel store subscriptions separately.\n\nWe retain the account identifier, registered email and deletion status for every deleted account, regardless of recharge or subscription history, for account administration, abuse prevention and audit. Necessary recharge, subscription, credit balance, transaction, cost and agreement acceptance records, along with payment-provider customer records, are retained for accounting, refunds, disputes and audit. Access is restricted, and these records are retained only while needed for the stated purposes or applicable obligations. They do not reactivate your account or reserve your sign-in email address. Providers may retain necessary transaction records and infrastructure recovery backups under their retention policies.\n\nThe deletion record prevents old sessions from restoring access. The completion notice is sent to your registration email address; failed delivery is retried for seven days after completion. That address is retained with the deletion record as described above.",
+  "legal.privacy.choices.title": "Your choices",
+  "legal.privacy.choices.body":
+    "You can edit or delete content, export local data, manage device permissions or delete your account. To access, correct or delete personal data, or ask about processing progress and retention periods, contact {support}.",
+  "legal.privacy.security.title": "Security and international processing",
+  "legal.privacy.security.body":
+    "We use authentication, access controls and encrypted connections to protect data. Service providers may process data outside your region. Protect your credentials and sign out on shared devices.",
+  "legal.privacy.updates.title": "Policy changes",
+  "legal.privacy.updates.body":
+    "We update this page when the policy changes and request fresh consent when AI providers change.",
+  "legal.terms.intro":
+    "Liaoran is provided by {operator}. By using the service you accept these terms. Contact: {support}.",
+  "legal.terms.use.title": "Using the service",
+  "legal.terms.use.body":
+    "Protect your account, use the service lawfully, and upload or share only content you are entitled to process. Do not use the service for fraud, harassment, hate, child sexual exploitation, violent harm, privacy violations or other unlawful activity. You retain rights to your content and authorize us and necessary service providers to process it to provide the service.",
+  "legal.terms.ai.title": "AI features",
+  "legal.terms.ai.body":
+    "AI may produce inaccurate or incomplete information. Verify important results and review content before publishing or taking consequential actions. AI output is not professional medical, legal or financial advice. Report inappropriate AI content through the in-app reporting feature.",
+  "legal.terms.billing.title": "Subscriptions and payments",
+  "legal.terms.billing.body":
+    "The store price, billing period and benefits shown before purchase apply. Subscriptions renew automatically unless cancelled under the relevant store or payment provider’s rules. Manage store subscriptions in your Apple or Google account and restore restorable purchases in the app. Deleting your Liaoran account does not automatically cancel store subscriptions. Refunds follow the purchase platform’s rules and applicable law.",
+  "legal.terms.changes.title": "Accounts and service changes",
+  "legal.terms.changes.body":
+    "You can request account deletion at any time. We may restrict use that violates these terms and provide reasonable notice of material service changes where practicable. Availability depends on maintenance, networks and third-party services. These terms do not limit your statutory consumer rights.\n\nSee our {privacyLink} for personal data processing.",
+  "legal.eyebrow": "Legal",
+  "legal.documents": "Legal documents",
+  "legal.effectiveDate": "Effective {date}",
+  "legal.contents": "Contents",
+  "legal.onThisPage": "On this page",
+  "legal.contact": "Contact",
+  "legal.privacy.nav": "Privacy",
+  "legal.terms.nav": "Terms",
+  "legal.delete.title": "Delete your account",
+  "legal.delete.warning":
+    "Deleting your account removes your tasks, conversations, attachments and workspace files and cannot be undone after the waiting period. Your registration email, deletion status and necessary billing and audit records are retained. Cancel store subscriptions separately. Access stops after your request; background cleanup removes personal content and sends confirmation to your available email.",
+  "legal.delete.subscriptionsTitle": "1. Cancel store subscriptions",
+  "legal.delete.subscriptionsBody":
+    "Deleting your account does not cancel Apple or Google Play subscriptions.",
+  "legal.delete.actionTitle": "2. Permanently delete account",
+  "legal.delete.signIn": "Sign in to {appName}, then return to this page",
+  "legal.delete.support":
+    "Unable to sign in or need help? Send an account deletion request to {support}.",
+  "login.agreement.accept":
+    "I agree to the {terms} and {privacy}, and allow AI processing by {providers}.",
+  "login.agreement.title": "Review and agree",
+  "login.agreement.review":
+    "Please read the {terms} and {privacy} before continuing.",
+  "login.agreement.continue": "Agree and continue",
+  "privacy.title": "Privacy & account",
+  "privacy.policy": "Privacy Policy",
+  "privacy.terms": "Terms of Service",
+  "privacy.contact": "Contact support",
+  "privacy.ai.description":
+    "To answer your requests, Liaoran sends relevant tasks, conversations, attachments, workspace context and memories to {providers}. This also applies to background automations.",
+  "account.delete.title": "Delete account",
+  "account.delete.body":
+    "Your account will be closed and your tasks, conversations, attachments and workspace files permanently removed after 30 days. Your registration email, deletion status and necessary billing and audit records are retained. Signing in again before then cancels the request. Export anything you want to keep before continuing.",
+  "account.delete.subscription":
+    "Deleting your account does not cancel Apple or Google subscriptions. Manage them in the original store to stop future charges.",
+  "account.delete.confirmation": "Type DELETE to confirm",
+  "account.delete.action": "Permanently delete account",
+  "account.delete.accepted": "Deletion requested",
+  "account.delete.acceptedBody":
+    "Account access has stopped. Your personal content will be removed after 30 days; sign in again before then to cancel. Your registration email, deletion status and necessary billing and audit records are retained. We will send confirmation to your available email address.",
+  "account.delete.failed": "Could not request account deletion",
+  "account.delete.manage": "Manage store subscriptions",
+  "report.title": "Report AI content",
+  "report.description":
+    "Report inappropriate or harmful AI content to the Liaoran team. The selected content and your reason will be included.",
+  "report.reason.harmful": "Dangerous or harmful",
+  "report.reason.sexual": "Sexual content",
+  "report.reason.hate": "Hate or harassment",
+  "report.reason.misleading": "Misleading content",
+  "report.reason.other": "Other",
+  "report.details": "Additional details (optional)",
+  "report.submit": "Submit report",
+  "report.received": "Report received. Thank you.",
+  "report.failed": "Could not submit your report. Please try again.",
+  "billing.nativeSubscription.restore": "Restore purchases",
+  "billing.nativeSubscription.restored":
+    "Purchases restored. Your plan has been refreshed.",
+  "billing.nativeSubscription.restoreFailed": "Could not restore purchases",
+  "billing.nativeSubscription.monthlyTerms":
+    "Billed {price} each month. Renews automatically until cancelled in your store account.",
+  "billing.nativeSubscription.yearlyTerms":
+    "Billed {price} each year. Renews automatically until cancelled in your store account.",
+  "billing.nativeSubscription.priceUnavailable": "Store price unavailable",
+  "attachment.attach": "Attach",
+  "attachment.camera": "Camera",
+  "attachment.photos": "Photos",
+  "attachment.files": "Files",
+  "attachment.cameraDenied": "Camera access denied",
+  "attachment.cameraSettings":
+    "Enable camera access in Settings to capture photos.",
   "common.language": "Language",
   "common.loading": "Loading…",
   "common.cancel": "Cancel",
@@ -38,6 +148,23 @@ export const en: TranslationDictionary = {
   "sidebar.resize": "Resize sidebar",
 
   "backoffice.title": "Backoffice users",
+  "backoffice.accountStatus": "Account status",
+  "backoffice.accountStatus.active": "Active",
+  "backoffice.accountStatus.pending": "Pending deletion",
+  "backoffice.accountStatus.deleting": "Deleting",
+  "backoffice.accountStatus.deleted": "Deleted",
+  "backoffice.deletion.requestedAt": "Deletion requested",
+  "backoffice.deletion.purgeAfter": "Scheduled cleanup",
+  "backoffice.deletion.processingAt": "Cleanup started",
+  "backoffice.deletion.completedAt": "Deletion completed",
+  "backoffice.deletion.deleteNow": "Delete now",
+  "backoffice.deletion.confirm":
+    "Start deleting {email} now, before the waiting period ends? This cannot be undone. Tasks, conversations, files and DO data will be cleared. The registered email archive and necessary financial records will be retained.",
+  "backoffice.deletion.processing": "Deleting…",
+  "backoffice.deletion.accepted":
+    "Cleanup has been started. The status will update automatically.",
+  "backoffice.deletion.failed":
+    "Could not start cleanup. Refresh the account status and try again.",
   "backoffice.description":
     "Find users, inspect subscription truth, and review usage.",
   "backoffice.searchPlaceholder": "Search email, name, or user ID",
@@ -107,11 +234,15 @@ export const en: TranslationDictionary = {
   "backoffice.override.save": "Set",
   "backoffice.override.saving": "Saving…",
   "backoffice.override.failed": "Could not set plan.",
-  "scheduler.decline.detail": "Scheduled run at {time} could not start ({reason}): {message}",
-  "scheduler.decline.comment": "⚠️ {detail}\n\nI marked this task blocked — once the cause is resolved, {hint}.",
-  "scheduler.decline.hintRecurring": "unblock it to re-arm the schedule at the next occurrence",
+  "scheduler.decline.detail":
+    "Scheduled run at {time} could not start ({reason}): {message}",
+  "scheduler.decline.comment":
+    "⚠️ {detail}\n\nI marked this task blocked — once the cause is resolved, {hint}.",
+  "scheduler.decline.hintRecurring":
+    "unblock it to re-arm the schedule at the next occurrence",
   "scheduler.decline.hintOnce": "unblock it and re-set its due date",
-  "scheduler.capped.comment": "⏳ Scheduled run at {time} is waiting on the daily run cap ({message})\n\nI'll retry automatically once the cap resets ({retryAt}).",
+  "scheduler.capped.comment":
+    "⏳ Scheduled run at {time} is waiting on the daily run cap ({message})\n\nI'll retry automatically once the cap resets ({retryAt}).",
   "backoffice.workLoop.title": "Organize task",
   "backoffice.workLoop.status": "Version",
   "backoffice.workLoop.missing": "Not found",
@@ -119,7 +250,8 @@ export const en: TranslationDictionary = {
   "backoffice.workLoop.current": "Up to date",
   "backoffice.workLoop.sync": "Sync to latest",
   "backoffice.workLoop.syncing": "Syncing…",
-  "backoffice.workLoop.confirm": "Replace this user's organize task title, description and schedule with the latest version? Their edits to these fields will be lost.",
+  "backoffice.workLoop.confirm":
+    "Replace this user's organize task title, description and schedule with the latest version? Their edits to these fields will be lost.",
   "backoffice.workLoop.failed": "Could not sync the organize task.",
   "backoffice.source.subscription": "Subscription",
   "backoffice.source.baselineOverride": "Baseline override",
@@ -528,7 +660,8 @@ export const en: TranslationDictionary = {
   "mobile.date.alarm.snooze": "Snooze 5 minutes",
   "mobile.date.alarm.unsupported": "Requires iOS 26 or later",
   "mobile.date.alarm.update": "Update the app to use alarms",
-  "mobile.date.alarm.permission": "Allow Liaoran to use notifications and alarms in system settings.",
+  "mobile.date.alarm.permission":
+    "Allow Liaoran to use notifications and alarms in system settings.",
   "mobile.date.alarm.future": "Choose a future time.",
   "mobile.date.alarm.failed": "Alarm could not be set",
   "mobile.date.alarm.retry": "Could not schedule the alarm. Please try again.",
@@ -589,15 +722,20 @@ export const en: TranslationDictionary = {
   "billing.creditsSection": "AI Credits",
   "billing.addCredits": "Add Credits",
   "billing.topup.pending": "Payment processing. Confirming your Credits.",
-  "billing.topup.verifyFailed": "Unable to confirm your payment. Refresh to try again.",
-  "billing.topup.reversed": "This purchase was refunded or disputed. Your balance has been updated.",
-  "billing.creditsDebt": "Outstanding balance: {amount}. Add Credits to resume AI execution.",
+  "billing.topup.verifyFailed":
+    "Unable to confirm your payment. Refresh to try again.",
+  "billing.topup.reversed":
+    "This purchase was refunded or disputed. Your balance has been updated.",
+  "billing.creditsDebt":
+    "Outstanding balance: {amount}. Add Credits to resume AI execution.",
   "billing.planIncludes": "Includes {credits} per month · resets {date}",
   "billing.credits.available": "{amount} available",
-  "billing.credits.planLine": "Plan · {remaining} of {total} left · resets {date}",
+  "billing.credits.planLine":
+    "Plan · {remaining} of {total} left · resets {date}",
   "billing.credits.purchasedLine": "Purchased · {amount} · never expire",
   "billing.credits.details": "Usage details",
-  "billing.catalog.topupNote": "Need more? Add credits anytime — purchased credits never expire.",
+  "billing.catalog.topupNote":
+    "Need more? Add credits anytime — purchased credits never expire.",
   "billing.topup.title": "Add AI Credits",
   "billing.topup.description":
     "Purchased credits never expire and are used after your plan's allowance for the period.",
@@ -607,7 +745,6 @@ export const en: TranslationDictionary = {
   "billing.topup.pay": "Pay {amount}",
   "billing.topup.success": "Payment confirmed. Credits have been added.",
   "billing.topup.cancelled": "Checkout cancelled.",
-  "billing.topup.webOnly": "Add credits from the web app.",
   "billing.aiUsageAndCredits": "AI usage and Credits",
   "billing.aiUsageSummary": "{used} of {limit} used this period.",
   "billing.workspaceUsage": "Workspace storage",
@@ -929,7 +1066,8 @@ export const en: TranslationDictionary = {
   "task.detail.none": "None",
   "task.detail.titlePlaceholder": "Task title",
   "task.detail.selectTask": "Select a task",
-  "task.detail.selectTaskHint": "Choose a task from the list to view its details.",
+  "task.detail.selectTaskHint":
+    "Choose a task from the list to view its details.",
   "task.detail.description": "Description",
   "task.detail.descriptionPlaceholder": "What does done look like?",
   "task.detail.noDescription": "Add a description…",

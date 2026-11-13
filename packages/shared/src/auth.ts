@@ -1,3 +1,4 @@
+import type { RegistrationAgreement } from "./privacy.ts";
 export const INTERNAL_AUTH_EMAIL_DOMAIN = "identity.invalid";
 
 export type AuthFailureReason = "apple_email_unavailable" | "oauth_failed";
@@ -71,7 +72,8 @@ export function classifyAuthEmailError(
 }
 
 export type AuthEmailErrorKey =
-  "login.error.invalidCode" | "login.error.rateLimited";
+  | "login.error.invalidCode"
+  | "login.error.rateLimited";
 
 export function isInternalAuthEmail(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -81,6 +83,7 @@ export function isInternalAuthEmail(value: unknown): value is string {
 }
 
 export interface AuthModes {
+  agreement?: RegistrationAgreement;
   emailAuth: boolean;
   socialProviders: string[];
 

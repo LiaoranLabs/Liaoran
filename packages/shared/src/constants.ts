@@ -14,6 +14,11 @@ export function getPositionBetween(
 
 export const DAY_MS = 86_400_000;
 
+export const STORE_SUBSCRIPTION_URLS = {
+  apple: "https://apps.apple.com/account/subscriptions",
+  googlePlay: "https://play.google.com/store/account/subscriptions",
+} as const;
+
 export const LIAORAN_COMMUNITY_LINKS = {
   x: "https://x.com/LiaoranLabs",
   discord: "https://discord.gg/3FKswCTzFp",

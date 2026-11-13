@@ -1,3 +1,4 @@
+import { PRIVACY_POLICY_VERSION } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 import { buildSocialProviders } from "../src/lib/auth-server";
 import { getAuthModes, getConfiguredSocialProviders } from "../src/routes/auth";
@@ -44,6 +45,7 @@ describe("getAuthModes", () => {
     });
 
     expect(modes).toEqual({
+      agreement: { version: PRIVACY_POLICY_VERSION, providers: ["Cloudflare"] },
       emailAuth: true,
       socialProviders: ["google"],
       googleClientId: "google-client",

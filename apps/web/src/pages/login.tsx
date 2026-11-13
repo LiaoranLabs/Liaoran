@@ -1,3 +1,7 @@
+import {
+  RegistrationAgreementField,
+  RegistrationAgreementPrompt,
+} from "@/components/auth/registration-agreement";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +42,8 @@ import {
   useEmailOtpLogin,
   type EmailOtpClient,
 } from "@liaoran/shared/hooks/use-email-otp-login";
+import { useRegistrationAgreement } from "@liaoran/shared/hooks/use-registration-agreement";
+import { agreementStorage } from "@/lib/agreement-preference";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -65,7 +71,7 @@ const SOCIAL_PROVIDER_BUTTONS = LOGIN_SOCIAL_PROVIDERS.map((provider) => ({
   ...SOCIAL_BUTTON_STYLES[provider],
 }));
 
-const webEmailOtpClient: EmailOtpClient = {
+const webEmailOtpClient = (agreementVersion?: string): EmailOtpClient => ({
   async sendOtp(email) {
     const result = await emailOtp.sendVerificationOtp({
       email,
@@ -74,10 +80,14 @@ const webEmailOtpClient: EmailOtpClient = {
     if (result.error) throw result.error;
   },
   async verifyOtp(email, otp) {
-    const result = await signIn.emailOtp({ email, otp });
+    const result = await signIn.emailOtp({
+      email,
+      otp,
+      agreementVersion,
+    });
     if (result.error) throw result.error;
   },
-};
+});
 
 async function fetchAuthModes(): Promise<AuthModes | null> {
   try {
@@ -191,6 +201,10 @@ export default function LoginPage() {
     staleTime: AUTH_MODES_STALE_TIME_MS,
   });
   const modes = authModes ?? null;
+  const agreement = useRegistrationAgreement(
+    modes?.agreement,
+    agreementStorage,
+  );
   const socialProviderButtons =
     modes === null
       ? []
@@ -213,7 +227,7 @@ export default function LoginPage() {
     backToEmail,
     clearMessages,
   } = useEmailOtpLogin({
-    client: webEmailOtpClient,
+    client: webEmailOtpClient(modes?.agreement?.version),
     devVerificationCode: modes?.devVerificationCode,
     onSignedIn: () => finish(),
   });
@@ -228,16 +242,22 @@ export default function LoginPage() {
 
   function handleEmail(e: React.FormEvent) {
     e.preventDefault();
-    setAuthFailure(null);
-    submitEmail();
+    agreement.run(() => {
+      setAuthFailure(null);
+      submitEmail();
+    });
   }
 
   function handleVerify(e: React.FormEvent) {
     e.preventDefault();
-    submitVerify();
+    agreement.run(submitVerify);
   }
 
-  async function handleSocial(provider: SocialAuthProvider) {
+  function handleSocial(provider: SocialAuthProvider) {
+    agreement.run(() => startSocial(provider));
+  }
+
+  async function startSocial(provider: SocialAuthProvider) {
     clearMessages();
     setAuthFailure(null);
     setSocialPending(true);
@@ -260,6 +280,7 @@ export default function LoginPage() {
     try {
       const result = await signIn.social({
         provider,
+        additionalData: { agreementVersion: modes?.agreement?.version },
         callbackURL,
         errorCallbackURL,
       });
@@ -444,6 +465,12 @@ export default function LoginPage() {
               </div>
             ) : null}
 
+            {modes.emailAuth || socialProviderButtons.length > 0 ? (
+              <div className="pt-1">
+                <RegistrationAgreementField gate={agreement} />
+              </div>
+            ) : null}
+
             {!modes.emailAuth && socialProviderButtons.length === 0 ? (
               <p className="text-center text-sm text-muted-foreground">
                 {t("login.failed")}
@@ -473,6 +500,7 @@ export default function LoginPage() {
           </div>
         )}
       </div>
+      <RegistrationAgreementPrompt gate={agreement} />
       <div className="pointer-events-none absolute bottom-4 right-4 text-[11px] text-muted-foreground/60 sm:bottom-6 sm:right-6">
         {APP_VERSION}
       </div>

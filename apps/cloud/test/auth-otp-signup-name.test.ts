@@ -1,3 +1,4 @@
+import { PRIVACY_POLICY_VERSION } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 import { createAuth, DEV_VERIFICATION_OTP } from "../src/lib/auth-server";
 import { routeEnv } from "./billing-helpers";
@@ -42,6 +43,7 @@ describe("email OTP signup", () => {
         body: JSON.stringify({
           email: "zhang.san@example.com",
           otp: DEV_VERIFICATION_OTP,
+          agreementVersion: PRIVACY_POLICY_VERSION,
         }),
       }),
     );

@@ -54,6 +54,7 @@ import { typeboxSchema } from "../lib/agent-tools/schema";
 import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
 import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
 import { serverConfiguredModel } from "../lib/ai-providers";
+import { assertAccountAvailable } from "../lib/account-state";
 import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import { createBilledWebSearch } from "../lib/billing/web-search-usage";
@@ -411,6 +412,7 @@ export class LiaoranTaskAgent extends Think<Env> {
               throw new Error("Compaction requires task billing context");
             const db =
               this.turnDb ?? (await getTenantDb(meta.userId, this.env));
+            await assertCanStartAi(this.env, meta.userId, db);
             const result = await generateText({
               model: this.resolveModel(),
               prompt,
@@ -1172,6 +1174,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     accepted: true;
   }> {
     const { dispatchId, ...rest } = input;
+    await assertAccountAvailable(this.env.HYPERDRIVE, input.userId);
     const meta: TaskMeta = { ...rest, startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
 
@@ -1314,6 +1317,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   async startChat(
     input: Omit<TaskMeta, "startedAt" | "brief">,
   ): Promise<{ accepted: true }> {
+    await assertAccountAvailable(this.env.HYPERDRIVE, input.userId);
     const meta: TaskMeta = { ...input, brief: "", startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
 

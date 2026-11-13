@@ -59,6 +59,28 @@ export const user = pgTable(
       withTimezone: true,
       mode: "date",
     }).notNull(),
+    deletionRequestedAt: timestamp("deletion_requested_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    deletionPurgeAfter: timestamp("deletion_purge_after", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+    deletionProcessingAt: timestamp("deletion_processing_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    deletionEmail: text("deletion_email"),
+    deletionNotifiedAt: timestamp("deletion_notified_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    deletionAttemptedAt: timestamp("deletion_attempted_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
   },
   (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
 );
@@ -175,6 +197,31 @@ export const authRateLimits = pgTable("auth_rate_limits", {
     mode: "date",
   }).notNull(),
 });
+
+export const contentReports = pgTable(
+  "content_reports",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    commentId: text("comment_id"),
+    agentTaskId: text("agent_task_id"),
+    reason: text("reason").notNull(),
+    details: text("details").notNull(),
+    content: text("content").notNull(),
+    status: text("status").notNull().default("open"),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: "date" }),
+  },
+  (t) => [
+    index("content_reports_user_created_idx").on(t.userId, t.createdAt),
+    index("content_reports_status_created_idx").on(t.status, t.createdAt),
+  ],
+);
 
 export const userEntitlements = pgTable("user_entitlements", {
   userId: text("user_id")

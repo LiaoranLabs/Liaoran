@@ -15,10 +15,12 @@ export async function sendLoginOtp(email: string): Promise<void> {
 export async function verifyLoginOtp(
   email: string,
   otp: string,
+  agreementVersion?: string,
 ): Promise<void> {
   const res = await api.post<SessionResponse>("/auth/sign-in/email-otp", {
     email,
     otp,
+    agreementVersion,
   });
   if (!res.token) {
     throw new Error("Auth response did not include a session token");

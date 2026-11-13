@@ -53,6 +53,71 @@ function billingConfig() {
   };
 }
 
+test("store products use localized full prices and reject mismatched billing periods", async () => {
+  const revenueCat = loadRevenueCat({
+    purchasesModule: {
+      default: {
+        setLogHandler: () => {},
+        setLogLevel: async () => {},
+        configure: () => {},
+        getOfferings: async () => ({
+          current: {
+            availablePackages: [
+              {
+                identifier: "liaoran_pro_yearly",
+                product: {
+                  identifier: "pro-year",
+                  priceString: "S$129.98",
+                  subscriptionPeriod: "P1Y",
+                },
+              },
+              {
+                identifier: "liaoran_max_monthly",
+                product: {
+                  identifier: "wrong-year",
+                  priceString: "S$259.98",
+                  subscriptionPeriod: "P1Y",
+                },
+              },
+            ],
+          },
+        }),
+      },
+      LOG_LEVEL: { DEBUG: "debug" },
+    },
+  });
+  assert.deepEqual(
+    JSON.parse(
+      JSON.stringify(await revenueCat.loadRevenueCatProducts(billingConfig())),
+    ),
+    {
+      liaoran_pro_yearly: {
+        packageIdentifier: "liaoran_pro_yearly",
+        productIdentifier: "pro-year",
+        priceString: "S$129.98",
+        interval: "yearly",
+      },
+    },
+  );
+});
+
+test("restore purchases works before the backend has recognized a paid plan", async () => {
+  const calls = [];
+  const revenueCat = loadRevenueCat({
+    purchasesModule: {
+      default: {
+        setLogHandler: () => {},
+        setLogLevel: async () => {},
+        configure: (input) => calls.push(input.appUserID),
+        restorePurchases: async () => calls.push("restore"),
+      },
+      LOG_LEVEL: { DEBUG: "debug" },
+    },
+  });
+  await revenueCat.restoreRevenueCatPurchases(billingConfig());
+  assert.deepEqual(calls, ["user-1", "restore"]);
+});
+
 test("purchases a selected RevenueCat custom package from the current offering", async () => {
   const packageToBuy = { identifier: "liaoran_max_yearly" };
   const purchaseCalls = [];

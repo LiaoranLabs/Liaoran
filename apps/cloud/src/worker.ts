@@ -1,4 +1,6 @@
 import { routeAgentRequest } from "agents";
+import { AiConsentRequiredError } from "@liaoran/shared";
+import { HTTPException } from "hono/http-exception";
 import type { Context, Next } from "hono";
 import { Hono } from "hono";
 import { isAgentRuntimePath } from "./lib/agent-runtime-path";
@@ -24,6 +26,11 @@ import { sandboxRouter } from "./routes/sandbox";
 import { syncRouter } from "./routes/sync";
 import { tasksRouter } from "./routes/tasks";
 import { usersRouter } from "./routes/users";
+import { privacyRouter } from "./routes/privacy";
+import { legalRouter } from "./routes/legal";
+import { processAccountDeletions } from "./services/account-deletion";
+import { BackofficeHttpError } from "./lib/backoffice/admin";
+import { DeletedAccountError } from "./db/postgres";
 import { workspaceRouter } from "./routes/workspace";
 import { workspaceSharesRouter } from "./routes/workspace-shares";
 import * as agentTaskService from "./services/agent-task";
@@ -68,6 +75,14 @@ function blockLocalFirstEntityRoutes(
 }
 
 app.onError((err, c) => {
+  if (err instanceof DeletedAccountError)
+    return c.json({ error: err.message }, 401);
+  if (err instanceof BackofficeHttpError)
+    return c.json({ error: err.message }, err.status);
+  if (err instanceof HTTPException)
+    return c.json({ error: err.message }, err.status);
+  if (err instanceof AiConsentRequiredError)
+    return c.json({ error: err.message, code: "ai_consent_required" }, 403);
   const url = new URL(c.req.url);
   log.error("worker", "unhandled error", err, {
     path: url.pathname,
@@ -106,6 +121,8 @@ app.route("/api/ai", aiRouter);
 app.route("/api/backoffice", backofficeRouter);
 app.route("/api/billing", billingRouter);
 app.route("/api/users", usersRouter);
+app.route("/api/account", privacyRouter);
+app.route("/legal", legalRouter);
 app.route("/api/workspace", workspaceRouter);
 app.route("/api/agents", agentsRouter);
 app.route("/api/mobile", mobileRouter);
@@ -209,12 +226,16 @@ export default {
   async scheduled(_controller, env) {
     const results = await Promise.allSettled([
       pruneAuthRateLimits(env.HYPERDRIVE),
+      processAccountDeletions(env),
       env.AI_PROVIDER?.trim() ? syncConfiguredModelPrices(env) : null,
       syncSandboxPrices(env),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
-      throw new AggregateError(failures.map((result) => result.reason), "Scheduled maintenance failed");
+      throw new AggregateError(
+        failures.map((result) => result.reason),
+        "Scheduled maintenance failed",
+      );
   },
 } satisfies ExportedHandler<Env>;
 

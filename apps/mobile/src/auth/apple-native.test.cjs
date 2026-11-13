@@ -139,3 +139,15 @@ test("native Apple sign-in rejects credentials without identityToken", async () 
   );
   assert.deepEqual(applied, []);
 });
+
+test("native Apple sign-in carries the displayed agreement version", async () => {
+  const posts = [];
+  const apple = loadAppleNative({
+    apiPost: async (...args) => {
+      posts.push(args);
+      return { token: "session-token" };
+    },
+  });
+  await apple.startNativeAppleSignIn("current-policy");
+  assert.equal(posts[0][1].additionalData.agreementVersion, "current-policy");
+});

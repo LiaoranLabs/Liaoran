@@ -1,4 +1,7 @@
 import {
+  ACCOUNT_DELETION_CONFIRMATION,
+  BackofficeDeleteAccountRequestSchema,
+  BackofficeDeleteAccountResponseSchema,
   BackofficeScheduleActionRequestSchema,
   BackofficeScheduleActionResponseSchema,
   BackofficeSchedulesResponseSchema,
@@ -142,6 +145,31 @@ export function useBackofficeUserDetail(userId: string | null | undefined) {
       return BackofficeUserDetailResponseSchema.parse(response);
     },
     enabled: session.user.admin === true && Boolean(userId),
+    refetchInterval: (query) => {
+      const deletion = query.state.data?.user.deletion;
+      return deletion &&
+        !deletion.completedAt &&
+        (deletion.processingAt || Date.parse(deletion.purgeAfter) <= Date.now())
+        ? 3_000
+        : false;
+    },
+  });
+}
+
+export function useDeleteBackofficeAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) =>
+      BackofficeDeleteAccountResponseSchema.parse(
+        await api.post(
+          `/backoffice/users/${encodeURIComponent(userId)}/deletion`,
+          BackofficeDeleteAccountRequestSchema.parse({
+            confirmation: ACCOUNT_DELETION_CONFIRMATION,
+          }),
+        ),
+      ),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey }),
   });
 }
 

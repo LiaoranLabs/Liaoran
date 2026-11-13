@@ -1,9 +1,11 @@
 import {
+  BackofficeDeleteAccountRequestSchema,
   BackofficeScheduleActionRequestSchema,
   BackofficeSchedulesQuerySchema,
   BackofficeSetPlanRequestSchema,
   BackofficeUserListQuerySchema,
 } from "@liaoran/shared";
+import { eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { PostgresBinding } from "../db";
@@ -27,8 +29,14 @@ import {
 import { errorMessage, log } from "../lib/log";
 import { getWorkLoopStatus, syncWorkLoopTask } from "../services/onboarding";
 import { getUserLanguagePreference } from "../services/user-language-preference";
+import {
+  expediteAccountDeletion,
+  processAccountDeletion,
+} from "../services/account-deletion";
+import { trustedOriginMiddleware } from "../lib/cors";
 
-import { getTenantDb } from "../db";
+import { createGlobalDb, getTenantDb } from "../db";
+import { contentReports } from "../db/schema/global";
 
 type BackofficeBindings = { Bindings: Env };
 type BackofficeContext = Context<BackofficeBindings>;
@@ -176,6 +184,32 @@ backofficeRouter.get(
 );
 
 backofficeRouter.post(
+  "/users/:userId/deletion",
+  trustedOriginMiddleware,
+  withBackofficeAdmin(async (c, actor) => {
+    const body = await parseOr422(c, async () =>
+      BackofficeDeleteAccountRequestSchema.parse(await c.req.json()),
+    );
+    if (isResponse(body)) return body;
+    const userId = requiredParam(c, "userId");
+    await expediteAccountDeletion(c.env, userId);
+    const audit = { actorId: actor.userId, userId };
+    log.info("backoffice", "early account deletion accepted", audit);
+    c.executionCtx.waitUntil(
+      processAccountDeletion(c.env, userId).catch((error) => {
+        log.error(
+          "backoffice",
+          "early account deletion will retry",
+          error,
+          audit,
+        );
+      }),
+    );
+    return c.json({ accepted: true }, 202);
+  }),
+);
+
+backofficeRouter.post(
   "/users/:userId/entitlement-override",
   withBackofficeAdmin(async (c) => {
     const body = await parseOr422(c, async () =>
@@ -234,5 +268,32 @@ backofficeRouter.post(
       userId: requiredParam(c, "userId"),
     });
     return response;
+  }),
+);
+
+backofficeRouter.get(
+  "/reports",
+  withBackofficeAdmin(async (c) =>
+    c.json(
+      await createGlobalDb(postgres(c))
+        .select()
+        .from(contentReports)
+        .where(eq(contentReports.status, "open"))
+        .orderBy(contentReports.createdAt)
+        .limit(100),
+    ),
+  ),
+);
+
+backofficeRouter.post(
+  "/reports/:id/review",
+  trustedOriginMiddleware,
+  withBackofficeAdmin(async (c) => {
+    const [row] = await createGlobalDb(postgres(c))
+      .update(contentReports)
+      .set({ status: "reviewed", reviewedAt: new Date() })
+      .where(eq(contentReports.id, requiredParam(c, "id")))
+      .returning({ id: contentReports.id });
+    return row ? c.json(row) : c.json({ error: "Report not found" }, 404);
   }),
 );

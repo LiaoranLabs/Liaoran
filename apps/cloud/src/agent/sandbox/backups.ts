@@ -12,9 +12,13 @@ const BACKUP_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export class BackupGoneError extends Error {}
 
+export function backupObjectKeys(id: string): string[] {
+  return BACKUP_ID.test(id) ? [`backups/${id}.tar.zst`, metaKey(id)] : [];
+}
+
 export async function deleteBackup(bucket: R2Bucket, id: string) {
-  if (!BACKUP_ID.test(id)) return;
-  await bucket.delete([`backups/${id}.tar.zst`, metaKey(id)]).catch(() => {});
+  const keys = backupObjectKeys(id);
+  if (keys.length) await bucket.delete(keys).catch(() => {});
 }
 
 export async function saveBackup(

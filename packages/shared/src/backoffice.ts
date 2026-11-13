@@ -5,6 +5,7 @@ import {
   BillingSubscriptionSummarySchema,
 } from "./billing/usage.ts";
 import { SchedulerStateSchema } from "./scheduling.ts";
+import { AccountDeletionInputSchema } from "./privacy.ts";
 
 export const BackofficeEntitlementSourceSchema = z.enum([
   "subscription",
@@ -37,6 +38,33 @@ export type BackofficeUserListQuery = z.infer<
   typeof BackofficeUserListQuerySchema
 >;
 
+export const BackofficeAccountDeletionSchema = z.object({
+  requestedAt: z.iso.datetime(),
+  purgeAfter: z.iso.datetime(),
+  processingAt: z.iso.datetime().nullable(),
+  completedAt: z.iso.datetime().nullable(),
+});
+export type BackofficeAccountDeletion = z.infer<
+  typeof BackofficeAccountDeletionSchema
+>;
+
+export function accountDeletionStatus(
+  deletion: BackofficeAccountDeletion | null,
+) {
+  if (!deletion) return "active";
+  if (deletion.completedAt) return "deleted";
+  return deletion.processingAt ? "deleting" : "pending";
+}
+
+export const BackofficeDeleteAccountRequestSchema =
+  AccountDeletionInputSchema.pick({
+    confirmation: true,
+  }).strict();
+
+export const BackofficeDeleteAccountResponseSchema = z.object({
+  accepted: z.literal(true),
+});
+
 export const BackofficeUserSummarySchema = z
   .object({
     id: z.string(),
@@ -47,6 +75,7 @@ export const BackofficeUserSummarySchema = z
     doId: z.string().nullable().optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    deletion: BackofficeAccountDeletionSchema.nullable().default(null),
   })
   .strict();
 

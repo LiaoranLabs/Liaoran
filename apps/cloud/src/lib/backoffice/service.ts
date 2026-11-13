@@ -106,6 +106,17 @@ function userSummary(user: UserRow) {
     doId: user.doId ?? null,
     createdAt: iso(user.createdAt),
     updatedAt: iso(user.updatedAt),
+    deletion:
+      user.deletionRequestedAt && user.deletionPurgeAfter
+        ? {
+            requestedAt: iso(user.deletionRequestedAt),
+            purgeAfter: iso(user.deletionPurgeAfter),
+            processingAt: user.deletionProcessingAt
+              ? iso(user.deletionProcessingAt)
+              : null,
+            completedAt: user.deletedAt ? iso(user.deletedAt) : null,
+          }
+        : null,
   };
 }
 

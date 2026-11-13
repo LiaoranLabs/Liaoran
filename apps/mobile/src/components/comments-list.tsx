@@ -56,6 +56,7 @@ import { useI18n } from "../lib/i18n";
 import type { CommentDraft } from "../lib/comment-draft";
 import { singleLineInputStyle } from "../styles/text-metrics";
 import { MarkdownViewer } from "./markdown-viewer";
+import { ReportAiContentButton } from "./report-ai-content";
 import { Icon as UiIcon } from "./ui/icon";
 
 const COMPOSER_INPUT_STYLE = singleLineInputStyle({
@@ -266,6 +267,9 @@ export const CommentsList = memo(function CommentsList({
                   {c.text}
                 </Text>
               )}
+              {c.author?.isBot ? (
+                <ReportAiContentButton commentId={c.id} />
+              ) : null}
             </View>
           );
         })
@@ -505,7 +509,6 @@ export function CommentComposerBar({
           placeholder={removeDesktopShortcutHint(t("task.detail.addComment"))}
           className="min-w-0 flex-1 rounded-full border border-border bg-card px-3.5 text-foreground"
           multiline={false}
-
           style={COMPOSER_INPUT_STYLE}
         />
         <Pressable

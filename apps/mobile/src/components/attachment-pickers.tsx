@@ -19,6 +19,7 @@ import {
 import type { UploadAsset } from "../lib/use-task-attachments";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
+import { useI18n } from "../lib/i18n";
 
 function defaultPhotoName(asset: ImagePicker.ImagePickerAsset): string {
   if (asset.fileName) return asset.fileName;
@@ -57,14 +58,6 @@ async function pickDocuments(): Promise<UploadAsset[]> {
 }
 
 async function pickFromLibrary(): Promise<UploadAsset[]> {
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) {
-    Alert.alert(
-      "Photo library access denied",
-      "Enable photo access in Settings to attach images.",
-    );
-    return [];
-  }
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images", "videos"],
     allowsMultipleSelection: true,
@@ -74,13 +67,13 @@ async function pickFromLibrary(): Promise<UploadAsset[]> {
   return result.assets.map(imageAssetToUpload);
 }
 
-async function takePhoto(): Promise<UploadAsset[]> {
+async function takePhoto(
+  deniedTitle: string,
+  deniedMessage: string,
+): Promise<UploadAsset[]> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) {
-    Alert.alert(
-      "Camera access denied",
-      "Enable camera access in Settings to capture photos.",
-    );
+    Alert.alert(deniedTitle, deniedMessage);
     return [];
   }
   const result = await ImagePicker.launchCameraAsync({
@@ -110,6 +103,7 @@ export function AttachmentPickerButton({
   iconOnly,
   inlineLabel,
 }: AttachmentPickerButtonProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
 
   const pendingRef = useRef<(() => Promise<UploadAsset[]>) | null>(null);
@@ -137,7 +131,7 @@ export function AttachmentPickerButton({
         onPress={() => setOpen(true)}
         disabled={!!pending}
         hitSlop={6}
-        accessibilityLabel={inlineLabel ?? "Attach"}
+        accessibilityLabel={inlineLabel ?? t("attachment.attach")}
         className={
           inlineLabel
             ? "flex-row items-center gap-1 active:opacity-70"
@@ -160,7 +154,9 @@ export function AttachmentPickerButton({
           <Text className="text-muted-foreground text-sm">{inlineLabel}</Text>
         ) : (
           !iconOnly && (
-            <Text className="text-muted-foreground text-sm">Attach</Text>
+            <Text className="text-muted-foreground text-sm">
+              {t("attachment.attach")}
+            </Text>
           )
         )}
       </Pressable>
@@ -173,17 +169,24 @@ export function AttachmentPickerButton({
         <View className="py-2">
           <PickerRow
             icon={Camera}
-            label="Camera"
-            onPress={() => handle(takePhoto)}
+            label={t("attachment.camera")}
+            onPress={() =>
+              handle(() =>
+                takePhoto(
+                  t("attachment.cameraDenied"),
+                  t("attachment.cameraSettings"),
+                ),
+              )
+            }
           />
           <PickerRow
             icon={ImagePlus}
-            label="Photos"
+            label={t("attachment.photos")}
             onPress={() => handle(pickFromLibrary)}
           />
           <PickerRow
             icon={Upload}
-            label="Files"
+            label={t("attachment.files")}
             onPress={() => handle(pickDocuments)}
           />
         </View>

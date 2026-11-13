@@ -49,6 +49,52 @@ export const REVENUECAT_PACKAGE_OPTIONS = [
 export type RevenueCatPackageIdentifier =
   (typeof REVENUECAT_PACKAGE_OPTIONS)[number]["identifier"];
 
+export interface NativeSubscriptionProduct {
+  packageIdentifier: RevenueCatPackageIdentifier;
+  productIdentifier: string;
+  priceString: string;
+  interval: BillingInterval;
+}
+
+export async function loadRevenueCatProducts(
+  config: RevenueCatBillingConfigResponse,
+): Promise<
+  Partial<Record<RevenueCatPackageIdentifier, NativeSubscriptionProduct>>
+> {
+  const Purchases = await configureRevenueCat(config);
+  const offerings = await Purchases.getOfferings();
+  const packagesById = new Map(
+    offerings.current?.availablePackages.map((pkg) => [pkg.identifier, pkg]) ??
+      [],
+  );
+  const result: Partial<
+    Record<RevenueCatPackageIdentifier, NativeSubscriptionProduct>
+  > = {};
+  for (const option of REVENUECAT_PACKAGE_OPTIONS) {
+    const pkg = packagesById.get(option.identifier);
+    if (
+      !pkg ||
+      pkg.product.subscriptionPeriod !==
+        (option.interval === "yearly" ? "P1Y" : "P1M")
+    )
+      continue;
+    result[option.identifier] = {
+      packageIdentifier: option.identifier,
+      productIdentifier: pkg.product.identifier,
+      priceString: pkg.product.priceString,
+      interval: option.interval,
+    };
+  }
+  return result;
+}
+
+export async function restoreRevenueCatPurchases(
+  config: RevenueCatBillingConfigResponse,
+): Promise<void> {
+  const Purchases = await configureRevenueCat(config);
+  await Purchases.restorePurchases();
+}
+
 let modulePromise: Promise<RevenueCatModule> | null = null;
 let uiModulePromise: Promise<RevenueCatUIModule> | null = null;
 let configured: {

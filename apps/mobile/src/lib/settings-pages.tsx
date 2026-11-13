@@ -9,6 +9,7 @@ const Billing = lazy(() => import("../screens/settings/billing"));
 const BillingUsage = lazy(() => import("../screens/settings/billing-usage"));
 const Theme = lazy(() => import("../screens/settings/theme"));
 const Language = lazy(() => import("../screens/settings/language"));
+const DeleteAccount = lazy(() => import("../screens/settings/delete-account"));
 
 interface SettingsPageDefinition {
   sectionPath: string;
@@ -17,6 +18,11 @@ interface SettingsPageDefinition {
 }
 
 export const SETTINGS_PAGES = {
+  "/settings/delete-account": {
+    sectionPath: "/settings/delete-account",
+    parameters: [],
+    render: () => <DeleteAccount />,
+  },
   "/workspace": {
     sectionPath: "/workspace",
     parameters: ["dir"],

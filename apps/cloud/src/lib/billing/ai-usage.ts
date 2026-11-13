@@ -3,6 +3,7 @@ import {
   PURCHASED_CREDIT_DEBT_MESSAGE,
 } from "@liaoran/shared/agent/billing-block";
 import type { AiMode } from "../ai-config";
+import { assertAiConsent } from "../../services/ai-consent";
 import type { StepContext } from "@cloudflare/think";
 import { billingCreditBalance, type BillingPlanQuota } from "@liaoran/shared";
 import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
@@ -168,9 +169,7 @@ export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {
 export async function assertCanSpendCredits(
   env: Pick<
     Env,
-    | "HYPERDRIVE"
-    | "BILLING_PLAN_QUOTAS_JSON"
-    | "AI_CREDIT_RULES_JSON"
+    "HYPERDRIVE" | "BILLING_PLAN_QUOTAS_JSON" | "AI_CREDIT_RULES_JSON"
   >,
   userId: string,
   db: TenantDb,
@@ -263,6 +262,7 @@ export async function assertCanStartAi(
   now = new Date(),
   mode: AiMode = "normal",
 ): Promise<AiStartContext> {
+  await assertAiConsent(env.HYPERDRIVE, userId);
   const context = await assertCanSpendCredits(env, userId, db, now);
   let pricing;
   try {
@@ -310,8 +310,11 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
   // Resolve the billing period before opening the tenant transaction.
   let period: UsagePeriod | undefined;
   try {
-    const { period: chargePeriod, allowance } =
-      await resolveCreditUsagePeriod(env, db, now);
+    const { period: chargePeriod, allowance } = await resolveCreditUsagePeriod(
+      env,
+      db,
+      now,
+    );
     period = chargePeriod;
     return await db.sqlTransaction(async () => {
       // The tenant transaction lock serializes concurrent parent/sub-agent calls.
@@ -374,9 +377,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<{
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
           cacheReadTokens: usage.cacheReadTokens,
-          runCount: Number(
-            !usage.pricing?.kind && creditsDelta > 0,
-          ),
+          runCount: Number(!usage.pricing?.kind && creditsDelta > 0),
         },
         allowance,
       );

@@ -74,3 +74,54 @@ build or device runtime.
 
 The shared reorder-list export uses the library's legacy gesture builder type
 for compatibility with Gesture Handler 3.
+
+## Store release privacy and billing
+
+Deploy the cloud migration `0010_privacy_and_account_deletion` before releasing
+these clients. The public store URLs are `https://liaoran.com/legal/privacy`,
+`https://liaoran.com/legal/terms`, and
+`https://liaoran.com/legal/delete-account`. Append `?locale=zh-CN` for Chinese.
+They are served by the cloud Worker and remain accessible without installing
+the app. The operator is Rillwell Technology Pte. Ltd.; support uses
+`hello@liaoran.com`, and the disclosed AI provider is Cloudflare.
+
+Registration and sign-in present the Terms of Service, Privacy Policy and AI
+processing disclosure together. Users explicitly confirm once on that screen;
+successful authentication records the agreement version and acceptance time in
+`user_preferences` under `account:agreement`. There is no separate AI permission
+screen or AI switch. OAuth carries the version through the provider state;
+refreshing a session does not record acceptance. Gateway and credential changes
+do not require a new agreement. Material changes to AI recipients or data
+handling require updating `PRIVACY_POLICY_VERSION` and the published policy.
+`LEGAL_CONFIG_JSON` configures `operator`, `supportEmail` and `aiProviders`.
+
+Account deletion disables access and push registrations immediately, then
+cleans up task data, agent runs, workspaces and sandbox backups after the grace
+period. Active Stripe subscriptions are cancelled without deleting Stripe or
+RevenueCat customer profiles. Final cleanup uses an explicit content-table list. It retains
+recharge orders, credit balances and transactions, usage and cost records,
+subscriptions, entitlements, billing events and agreement acceptance evidence.
+The original user ID remains as an inaccessible account record with its name,
+sign-in email, avatar, DO locator and login bindings cleared. A separate
+`account:registration` preference retains every account’s registered email,
+regardless of payment history, linked to its `account_deletions` marker.
+The original sign-in email can be registered again.
+The scheduled Worker retries failed cleanup and notification
+delivery. Configure production email delivery and Apple's signing credentials
+(`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`) so native Apple users can
+reauthorize and revoke their grant during deletion. Store subscriptions still
+need to be cancelled in the original store.
+
+Authorized backoffice administrators can review open AI reports with
+`GET /api/account/reports`, mark a report reviewed with
+`POST /api/account/reports/:id/review`, and inspect deletion processing with
+`GET /api/account/deletions`. Reports contain user content and must be handled
+through authenticated administrative access.
+
+Configure the four subscription packages in RevenueCat's current offering and
+the corresponding products in both stores. Native prices and renewal periods
+come from store products, and Restore purchases is available on the free plan.
+Use TestFlight and Google Play internal testing to validate actual purchases,
+restoration, Apple authorization revocation, and native data cleanup before
+submitting the release. Local JavaScript exports and type checks do not verify
+store credentials, native binaries, or store-side product configuration.

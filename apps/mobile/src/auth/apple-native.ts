@@ -35,7 +35,9 @@ export async function isNativeAppleSignInAvailable(): Promise<boolean> {
   }
 }
 
-export async function startNativeAppleSignIn(): Promise<NativeAppleSignInResponse> {
+export async function startNativeAppleSignIn(
+  agreementVersion?: string,
+): Promise<NativeAppleSignInResponse> {
   const credential = await AppleAuthentication.signInAsync({
     requestedScopes: [
       AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
@@ -49,6 +51,7 @@ export async function startNativeAppleSignIn(): Promise<NativeAppleSignInRespons
     "/auth/sign-in/social",
     {
       provider: "apple",
+      ...(agreementVersion ? { additionalData: { agreementVersion } } : {}),
       idToken: {
         token: credential.identityToken,
         user: appleUserFromCredential(credential),

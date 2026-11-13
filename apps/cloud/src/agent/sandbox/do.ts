@@ -6,6 +6,7 @@ import type { UserWorkspace } from "../user-workspace";
 import { getTenantDb } from "../../db";
 import { broadcastToUser } from "../../lib/broadcast";
 import { errorMessage, log } from "../../lib/log";
+import { assertAccountAvailable } from "../../lib/account-state";
 import { assertCanSpendCredits } from "../../lib/billing/ai-usage";
 import { readAiCreditRules } from "../../lib/billing/config";
 import { recordSandboxUsage } from "../../lib/billing/sandbox-usage";
@@ -139,9 +140,11 @@ export class Sandbox extends withWorkspaceContainer(
       await this.container.setInactivityTimeout(SANDBOX_IDLE_TIMEOUT_MS);
     } catch (error) {
       if (this.container.running)
-        this.ctx.waitUntil(this.stop().catch((failure) =>
-          log.error("sandbox", "stop after billing failure failed", failure),
-        ));
+        this.ctx.waitUntil(
+          this.stop().catch((failure) =>
+            log.error("sandbox", "stop after billing failure failed", failure),
+          ),
+        );
       throw error;
     }
     return owner;
@@ -149,14 +152,23 @@ export class Sandbox extends withWorkspaceContainer(
 
   private async assertCredits() {
     const { userId } = await this.configuration();
-    await assertCanSpendCredits(this.env, userId, await getTenantDb(userId, this.env));
+    await assertAccountAvailable(this.env.HYPERDRIVE, userId);
+    await assertCanSpendCredits(
+      this.env,
+      userId,
+      await getTenantDb(userId, this.env),
+    );
   }
 
   private async cpuSample() {
     if (!this.container.running) return null;
     return capture(
       this.container,
-      ["sh", "-c", "cat /proc/sys/kernel/random/boot_id; cat /sys/fs/cgroup/cpu.stat"],
+      [
+        "sh",
+        "-c",
+        "cat /proc/sys/kernel/random/boot_id; cat /sys/fs/cgroup/cpu.stat",
+      ],
       { signal: AbortSignal.timeout(2000) },
     ).then(parseCpuSample, () => null);
   }
@@ -173,7 +185,10 @@ export class Sandbox extends withWorkspaceContainer(
       return;
     }
     const lastActivity = await this.usage.update(
-      Date.now(), cpu, activity, startedAt,
+      Date.now(),
+      cpu,
+      activity,
+      startedAt,
     );
     await this.scheduleBilling();
     this.watchContainer();
@@ -183,12 +198,17 @@ export class Sandbox extends withWorkspaceContainer(
   private watchContainer() {
     if (this.monitoring) return;
     const monitor = this.container.monitor();
-    this.monitoring = monitor.catch(() => {})
+    this.monitoring = monitor
+      .catch(() => {})
       .then(async () => {
         if (!this.container.running) await this.usage.close(Date.now());
       })
-      .catch((error) => log.error("sandbox", "final usage settlement failed", error))
-      .finally(() => { this.monitoring = null; });
+      .catch((error) =>
+        log.error("sandbox", "final usage settlement failed", error),
+      )
+      .finally(() => {
+        this.monitoring = null;
+      });
     this.ctx.waitUntil(this.monitoring);
   }
 
@@ -204,7 +224,9 @@ export class Sandbox extends withWorkspaceContainer(
       }
       const activityAt = await this.sampleUsage();
       if (
-        !this.executions && !this.starting.size && activityAt != null &&
+        !this.executions &&
+        !this.starting.size &&
+        activityAt != null &&
         Date.now() - activityAt >= SANDBOX_IDLE_TIMEOUT_MS
       ) {
         await this.stop();
@@ -313,23 +335,23 @@ export class Sandbox extends withWorkspaceContainer(
     ]);
   }
 
-  destroy() {
-    this.stopping ??= this.destroyContainer().finally(() => {
+  destroy(discardWorkspace = false) {
+    this.stopping ??= this.destroyContainer(discardWorkspace).finally(() => {
       this.stopping = null;
     });
     return this.stopping;
   }
 
-  private async destroyContainer() {
+  private async destroyContainer(discardWorkspace = false) {
     this.starting.clear();
     const config = await this.configuration().catch(() => null);
     const running = this.container.running;
     try {
-      if (config && running)
+      if (config && running && !discardWorkspace)
         await (await this.workspaceOwner()).syncSandbox(config.sandboxKey);
     } finally {
       try {
-        if (config)
+        if (config && !discardWorkspace)
           await (await this.workspaceOwner()).closeSandbox(config.sandboxKey);
       } finally {
         const cpu = await this.cpuSample();
@@ -345,8 +367,12 @@ export class Sandbox extends withWorkspaceContainer(
     }
   }
 
-  async purge() {
-    await this.destroy();
+  async purge(options: { discardWorkspace?: boolean } = {}) {
+    if (options.discardWorkspace) {
+      await Promise.allSettled([...this.starting.values()]);
+      await this.stopping?.catch(() => undefined);
+    }
+    await this.destroy(options.discardWorkspace);
     this.config = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();

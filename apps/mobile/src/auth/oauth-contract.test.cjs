@@ -263,3 +263,16 @@ test("RNW callback can fetch a cookie-backed access JWT", async () => {
   assert.equal(calls[0][1].credentials, "include");
   assert.equal(calls[0][1].headers["x-liaoran-locale"], "zh-CN");
 });
+
+test("OAuth launcher carries the agreement version into the browser flow", async () => {
+  const launches = [];
+  const oauth = loadOauth({
+    openAuthSessionAsync: async (...args) => {
+      launches.push(args);
+      return { type: "cancel" };
+    },
+  });
+  await oauth.startWebLoginFlow("google", "current-policy");
+  const url = new URL(launches[0][0]);
+  assert.equal(url.searchParams.get("agreementVersion"), "current-policy");
+});
