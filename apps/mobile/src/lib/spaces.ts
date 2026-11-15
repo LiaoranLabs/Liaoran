@@ -152,7 +152,7 @@ export function switchMobileSpace(
       setGlobalProjectIds([]);
       await setSelectedSpace(space);
       assertAccount();
-      router.replace("/(tabs)/inbox");
+      router.dismissTo("/(tabs)/inbox");
       lease.release();
       await bindOfflineUser(previous.userId!);
     } catch (error) {

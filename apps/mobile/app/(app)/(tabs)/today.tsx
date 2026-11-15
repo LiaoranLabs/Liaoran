@@ -1,4 +1,4 @@
-import { useSpaceSnapshot } from "../../src/stores/space-store";
+import { useSpaceSnapshot } from "../../../src/stores/space-store";
 import {
   getSectionFilterProjectId,
   groupOverdueVsToday,
@@ -27,38 +27,38 @@ import {
 import {
   EMPTY_STATE_LIST_CONTAINER_CLASS,
   EmptyState,
-} from "../../src/components/empty-state";
+} from "../../../src/components/empty-state";
 import {
   FilterableListHeader,
   FilterableListSearchRow,
-} from "../../src/components/filterable-list-header";
+} from "../../../src/components/filterable-list-header";
 import {
   FlatReorderableTaskList,
   sectionReorderWrite,
   type FlatReorderContext,
   type FlatReorderItem,
   type FlatReorderWrite,
-} from "../../src/components/flat-reorderable-task-list";
-import { RowSeparator } from "../../src/components/reorderable-task-common";
-import { taskSwipeHandlers } from "../../src/components/task-list-common";
-import { TaskListSectionHeader } from "../../src/components/task-list-section-header";
-import { TaskRow } from "../../src/components/task-row";
-import { Icon as UiIcon } from "../../src/components/ui/icon";
-import { UndoToast } from "../../src/components/undo-toast";
+} from "../../../src/components/flat-reorderable-task-list";
+import { RowSeparator } from "../../../src/components/reorderable-task-common";
+import { taskSwipeHandlers } from "../../../src/components/task-list-common";
+import { TaskListSectionHeader } from "../../../src/components/task-list-section-header";
+import { TaskRow } from "../../../src/components/task-row";
+import { Icon as UiIcon } from "../../../src/components/ui/icon";
+import { UndoToast } from "../../../src/components/undo-toast";
 import {
   isDefaultFilters,
   matchesAllFilters,
   matchesStatus,
-} from "../../src/lib/task-filters";
-import { formatCopy } from "../../src/lib/i18n-format";
-import { useI18n } from "../../src/lib/i18n";
-import { cn } from "../../src/lib/utils";
-import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
-import { useAgents } from "../../src/lib/use-agents";
-import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
-import { useFilters } from "../../src/stores/filter-store";
-import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
-import { useSections } from "../../src/hooks/use-sections";
+} from "../../../src/lib/task-filters";
+import { formatCopy } from "../../../src/lib/i18n-format";
+import { useI18n } from "../../../src/lib/i18n";
+import { cn } from "../../../src/lib/utils";
+import { useHiddenSearchRowList } from "../../../src/lib/use-hidden-search-row-list";
+import { useAgents } from "../../../src/lib/use-agents";
+import { useUndoableDelete } from "../../../src/lib/use-undoable-delete";
+import { useFilters } from "../../../src/stores/filter-store";
+import { useTaskListRefresh } from "../../../src/lib/use-task-list-refresh";
+import { useSections } from "../../../src/hooks/use-sections";
 
 const FILTER_KEY = "today";
 const OVERDUE_ISO = "__overdue__";

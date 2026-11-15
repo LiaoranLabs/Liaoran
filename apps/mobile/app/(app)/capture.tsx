@@ -1,4 +1,4 @@
-import { LiaoranIcon } from "../src/components/logo-mark";
+import { LiaoranIcon } from "../../src/components/logo-mark";
 import { useTaskScheduleDraft } from "@liaoran/shared/hooks/use-task-schedule-draft";
 import {
   createLocalTask,
@@ -52,25 +52,25 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AttachmentPickerButton } from "../src/components/attachment-pickers";
-import { TaskMetaRows } from "../src/components/task-meta-rows";
-import { Icon as UiIcon } from "../src/components/ui/icon";
-import { useI18n } from "../src/lib/i18n";
-import { useAgents } from "../src/lib/use-agents";
-import { useSpaceLocalFirstClient } from "../src/lib/local-first";
-import { useSpaceSnapshot } from "../src/stores/space-store";
-import { humanOwnerPatch } from "../src/lib/task-owner";
-import { safeBack } from "../src/lib/navigation";
-import { cn } from "../src/lib/utils";
-import { MULTILINE_INPUT_ALIGN_TOP } from "../src/styles/text-metrics";
-import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
-import { getMutedPlaceholderTextColor } from "../src/styles/themes/placeholders";
-import { ThemeConsumer } from "../src/styles/themes/theme-provider";
+import { AttachmentPickerButton } from "../../src/components/attachment-pickers";
+import { TaskMetaRows } from "../../src/components/task-meta-rows";
+import { Icon as UiIcon } from "../../src/components/ui/icon";
+import { useI18n } from "../../src/lib/i18n";
+import { useAgents } from "../../src/lib/use-agents";
+import { useSpaceLocalFirstClient } from "../../src/lib/local-first";
+import { useSpaceSnapshot } from "../../src/stores/space-store";
+import { humanOwnerPatch } from "../../src/lib/task-owner";
+import { safeBack } from "../../src/lib/navigation";
+import { cn } from "../../src/lib/utils";
+import { MULTILINE_INPUT_ALIGN_TOP } from "../../src/styles/text-metrics";
+import { PRIORITY_CLASSES, TONE_CLASSES } from "../../src/styles/themes/classes";
+import { getMutedPlaceholderTextColor } from "../../src/styles/themes/placeholders";
+import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import {
   useUploadTaskAttachments,
   type UploadAsset,
-} from "../src/lib/use-task-attachments";
-import type { TranslationKey } from "../src/locales";
+} from "../../src/lib/use-task-attachments";
+import type { TranslationKey } from "../../src/locales";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 

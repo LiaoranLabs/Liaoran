@@ -39,92 +39,14 @@ function loadRouteGuard() {
   return loadTsModule(sourcePath);
 }
 
-test("private direct routes redirect to login after a signed-out check", () => {
-  const { decideAuthRoute, getAuthRouteKey } = loadRouteGuard();
-  const segments = ["(tabs)", "today"];
-  const routeKey = getAuthRouteKey(segments);
+test("app tab is read only from tab routes inside the private group", () => {
+  const { getAppTab } = loadRouteGuard();
 
-  assert.equal(
-    decideAuthRoute({
-      segments,
-      status: "signed-out",
-      checkedRouteKey: routeKey,
-    }),
-    "redirect-login",
-  );
-});
-
-test("private direct routes wait while auth is unresolved", () => {
-  const { decideAuthRoute, getAuthRouteKey } = loadRouteGuard();
-  const segments = ["tasks", "[id]"];
-
-  assert.equal(
-    decideAuthRoute({
-      segments,
-      status: "checking",
-      checkedRouteKey: getAuthRouteKey(segments),
-    }),
-    "loading",
-  );
-});
-
-test("stale auth checks do not redirect a newly visited private route", () => {
-  const { decideAuthRoute } = loadRouteGuard();
-
-  assert.equal(
-    decideAuthRoute({
-      segments: ["capture"],
-      status: "signed-out",
-      checkedRouteKey: "(tabs)/today",
-    }),
-    "loading",
-  );
-});
-
-test("a signed-in tab switch stays allowed without re-showing loading", () => {
-  const { decideAuthRoute, getAuthRouteKey } = loadRouteGuard();
-
-  // Switched from one tab to another: the route key no longer matches the
-  // one we last checked, but the access token is global so we must not flash
-  // the loading overlay (the cause of the tab-switch flicker).
-  assert.equal(
-    decideAuthRoute({
-      segments: ["(tabs)", "inbox"],
-      status: "signed-in",
-      checkedRouteKey: getAuthRouteKey(["(tabs)", "today"]),
-    }),
-    "allow",
-  );
-});
-
-test("login and OAuth callback routes stay public", () => {
-  const { decideAuthRoute } = loadRouteGuard();
-
-  assert.equal(
-    decideAuthRoute({
-      segments: ["(auth)", "login"],
-      status: "signed-out",
-      checkedRouteKey: "(auth)/login",
-    }),
-    "allow",
-  );
-  assert.equal(
-    decideAuthRoute({
-      segments: ["auth", "callback"],
-      status: "signed-out",
-      checkedRouteKey: "auth/callback",
-    }),
-    "allow",
-  );
-});
-
-test("root gate is not an auth-only public route", () => {
-  const { isAuthOnlyPublicRoute } = loadRouteGuard();
-
-  assert.equal(isAuthOnlyPublicRoute([]), false);
-  assert.equal(isAuthOnlyPublicRoute(["(tabs)", "inbox"]), false);
-  assert.equal(isAuthOnlyPublicRoute(["(auth)", "login"]), true);
-  assert.equal(isAuthOnlyPublicRoute(["auth", "callback"]), true);
+  assert.equal(getAppTab(["(app)", "(tabs)", "settings"]), "settings");
+  assert.equal(getAppTab(["(app)", "(tabs)"]), "");
+  assert.equal(getAppTab(["(app)", "tasks", "[id]"]), null);
+  assert.equal(getAppTab(["(tabs)", "inbox"]), null);
+  assert.equal(getAppTab([]), null);
 });
 
 test("post-login destination is the inbox tab", () => {

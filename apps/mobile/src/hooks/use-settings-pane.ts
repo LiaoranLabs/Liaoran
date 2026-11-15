@@ -38,7 +38,6 @@ export function useSettingsPane(wide: boolean) {
     }),
     [],
   );
-  const clear = useCallback(() => setEntries([]), []);
   const open = useCallback(
     (href: SettingsHref) => {
       if (!wide) {
@@ -101,5 +100,5 @@ export function useSettingsPane(wide: boolean) {
   );
   const root = entries[0]?.location.pathname ?? null;
   const sectionPath = root ? SETTINGS_PAGES[root].sectionPath : null;
-  return { entries, sectionPath, open, clear, back, navigationFor };
+  return { entries, sectionPath, open, back, navigationFor };
 }

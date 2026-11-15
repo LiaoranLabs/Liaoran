@@ -49,6 +49,11 @@ export function useSpaceSnapshot(): MobileSpaceSnapshot {
   );
 }
 
+export function useSpaceEpoch(): number {
+  const epoch = () => getSpaceSnapshot().epoch;
+  return useSyncExternalStore(subscribeSpace, epoch, epoch);
+}
+
 export function organizationSpaceId(
   snapshot: MobileSpaceSnapshot = current,
 ): string | undefined {
@@ -115,7 +120,8 @@ export async function bindSpaceAccount(userId: string): Promise<void> {
 }
 
 export async function setSelectedSpace(space: SpaceSummary): Promise<void> {
-  if (!current.userId) throw new Error("Sign in before switching accounts or teams");
+  if (!current.userId)
+    throw new Error("Sign in before switching accounts or teams");
   const userId = current.userId;
   await storage.setItemAsync(
     selectionKey(userId),

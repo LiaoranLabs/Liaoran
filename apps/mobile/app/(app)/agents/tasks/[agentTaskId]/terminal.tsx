@@ -1,6 +1,6 @@
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { isAiCreditBlockedRun } from "@liaoran/shared/agent/billing-block";
-import { AiCreditBlock } from "../../../../src/components/billing/ai-credit-block";
+import { AiCreditBlock } from "../../../../../src/components/billing/ai-credit-block";
 import {
   buildRunView,
   runHeaderSegments,
@@ -44,28 +44,28 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useSpaceSnapshot } from "../../../../src/stores/space-store";
-import { tokens } from "../../../../src/auth/tokens";
-import { multilineInputStyle } from "../../../../src/styles/text-metrics";
+import { useSpaceSnapshot } from "../../../../../src/stores/space-store";
+import { tokens } from "../../../../../src/auth/tokens";
+import { multilineInputStyle } from "../../../../../src/styles/text-metrics";
 import {
   LivePlan,
   RunTurnRow,
-} from "../../../../src/components/agent-terminal-feed";
-import { Icon as UiIcon } from "../../../../src/components/ui/icon";
-import { useI18n } from "../../../../src/lib/i18n";
-import { safeBack } from "../../../../src/lib/navigation";
-import { ReportAiRunButton } from "../../../../src/components/report-ai-content";
-import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
-import { useAutoAckTaskOnMount } from "../../../../src/lib/use-agent-review";
-import { cn } from "../../../../src/lib/utils";
+} from "../../../../../src/components/agent-terminal-feed";
+import { Icon as UiIcon } from "../../../../../src/components/ui/icon";
+import { useI18n } from "../../../../../src/lib/i18n";
+import { safeBack } from "../../../../../src/lib/navigation";
+import { ReportAiRunButton } from "../../../../../src/components/report-ai-content";
+import { useAgentTaskChat } from "../../../../../src/lib/use-agent-task-chat";
+import { useAutoAckTaskOnMount } from "../../../../../src/lib/use-agent-review";
+import { cn } from "../../../../../src/lib/utils";
 import {
   TONE_CLASSES,
   type TokenClassNames,
-} from "../../../../src/styles/themes/classes";
+} from "../../../../../src/styles/themes/classes";
 import {
   useAgentTaskDetail,
   useStopAgentTask,
-} from "../../../../src/lib/use-agents";
+} from "../../../../../src/lib/use-agents";
 
 interface StatusBadge {
   Icon: LucideIcon;

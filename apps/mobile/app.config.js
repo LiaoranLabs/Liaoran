@@ -23,6 +23,7 @@ module.exports = {
 
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
+        UIViewControllerBasedStatusBarAppearance: true,
         NSAlarmKitUsageDescription:
           "Ring an alarm at the time you choose for a task.",
         NSCameraUsageDescription:

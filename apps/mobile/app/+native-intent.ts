@@ -9,23 +9,27 @@ const OAUTH_CALLBACK_ROUTE = "auth/callback";
 
 export function redirectSystemPath({
   path,
-}: RedirectSystemPathOptions): string {
+  initial,
+}: RedirectSystemPathOptions): string | null {
   try {
-    return normalizeLiaoranSystemPath(path) ?? path;
+    return normalizeLiaoranSystemPath(path, initial);
   } catch {
     return "/";
   }
 }
 
-function normalizeLiaoranSystemPath(rawPath: string): string | null {
+function normalizeLiaoranSystemPath(
+  rawPath: string,
+  initial: boolean,
+): string | null {
   let url: URL;
   try {
     url = new URL(rawPath);
   } catch {
-    return null;
+    return rawPath;
   }
 
-  if (url.protocol !== APP_PROTOCOL) return null;
+  if (url.protocol !== APP_PROTOCOL) return rawPath;
 
   const route = [url.hostname, url.pathname.replace(/^\/+/, "")]
     .filter(Boolean)
@@ -33,7 +37,7 @@ function normalizeLiaoranSystemPath(rawPath: string): string | null {
 
   if (!route) return "/";
   if (route === DEV_CLIENT_ROUTE) return "/";
-  if (route === OAUTH_CALLBACK_ROUTE) return "/";
+  if (route === OAUTH_CALLBACK_ROUTE) return initial ? "/" : null;
 
   return `/${route}${url.search}${url.hash}`;
 }

@@ -1,9 +1,9 @@
 import { useSegments } from "expo-router";
+import { getAppTab } from "../auth/route-guard";
 import type { TranslationKey } from "@liaoran/shared";
 import { ListTodo, Settings, type LucideIcon } from "lucide-react-native";
 import {
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -21,7 +21,6 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { isPublicAuthRoute } from "../auth/route-guard";
 import { useAndroidBack } from "../hooks/use-android-back";
 import { useSettingsPane } from "../hooks/use-settings-pane";
 import { useI18n } from "../lib/i18n";
@@ -36,7 +35,7 @@ const SPLIT_MIN_WIDTH = 600;
 export function TaskWorkspace({ children }: { children: ReactNode }) {
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const segments: readonly string[] = useSegments();
+  const tab = getAppTab(useSegments());
   const [taskId, setTaskId] = useState<string | null>(null);
   const selectedTaskIdRef = useRef<string | null>(null);
   const wide =
@@ -45,9 +44,8 @@ export function TaskWorkspace({ children }: { children: ReactNode }) {
   const settings = useSettingsPane(wide);
   const settingsPath = settings.sectionPath;
   const detailRef = useRef<TaskDetailHandle>(null);
-  const publicRoute = isPublicAuthRoute(segments);
-  const tabsVisible = segments[0] === "(tabs)";
-  const settingsVisible = tabsVisible && segments[1] === "settings";
+  const tabsVisible = tab !== null;
+  const settingsVisible = tab === "settings";
   const taskListVisible = tabsVisible && !settingsVisible;
   const split = tabsVisible && wide;
   const settingsOverlay = settingsVisible && !split && settingsPath !== null;
@@ -56,30 +54,20 @@ export function TaskWorkspace({ children }: { children: ReactNode }) {
     selectedTaskIdRef.current = null;
     setTaskId(null);
   }, []);
-  const openTask = useCallback(
-    (nextId: string) => {
-      if (nextId === selectedTaskIdRef.current) return;
-      detailRef.current?.save();
-      Keyboard.dismiss();
-      selectedTaskIdRef.current = nextId;
-      setTaskId(nextId);
-    },
-    [],
-  );
+  const openTask = useCallback((nextId: string) => {
+    if (nextId === selectedTaskIdRef.current) return;
+    detailRef.current?.save();
+    Keyboard.dismiss();
+    selectedTaskIdRef.current = nextId;
+    setTaskId(nextId);
+  }, []);
   const openSettings = settings.open;
-  const clearSettings = settings.clear;
   const backSettings = settings.back;
   const navigation = useMemo(() => ({ taskId, openTask }), [taskId, openTask]);
   const settingsMenu = useMemo(
     () => ({ settingsPath, openSettings }),
     [settingsPath, openSettings],
   );
-
-  useEffect(() => {
-    if (!publicRoute) return;
-    closeTask();
-    clearSettings();
-  }, [clearSettings, closeTask, publicRoute]);
 
   const saveAndCloseTask = useCallback(() => {
     detailRef.current?.save();

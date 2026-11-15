@@ -36,35 +36,35 @@ import {
   Text,
   View,
 } from "react-native";
-import { personalApi } from "../../src/api/client";
-import { useSpaceApi } from "../../src/lib/space-api";
+import { personalApi } from "../../../src/api/client";
+import { useSpaceApi } from "../../../src/lib/space-api";
 import { ApiError } from "@liaoran/shared/http";
-import { getPostSignOutDestination } from "../../src/auth/route-guard";
+import { getPostSignOutDestination } from "../../../src/auth/route-guard";
 import {
   readAccessTokenIdentity,
   signOutAndClearLocalSession,
-} from "../../src/auth/session";
-import { confirmDestructive, showAlert } from "../../src/lib/alerts";
-import { APP_VERSION } from "../../src/lib/app-version";
-import { CLOUD_URL } from "../../src/lib/env";
+} from "../../../src/auth/session";
+import { confirmDestructive, showAlert } from "../../../src/lib/alerts";
+import { APP_VERSION } from "../../../src/lib/app-version";
+import { CLOUD_URL } from "../../../src/lib/env";
 import { useSandboxStatus } from "@liaoran/shared/hooks/use-sandbox";
-import { queryClient } from "../../src/query-client";
-import { useI18n } from "../../src/lib/i18n";
-import { openLegalDocument } from "../../src/lib/legal";
-import { useSettingsMenu } from "../../src/lib/settings-navigation";
-import { useSpaces } from "../../src/lib/spaces";
+import { queryClient } from "../../../src/query-client";
+import { useI18n } from "../../../src/lib/i18n";
+import { openLegalDocument } from "../../../src/lib/legal";
+import { useSettingsMenu } from "../../../src/lib/settings-navigation";
+import { useSpaces } from "../../../src/lib/spaces";
 import {
   exportOfflineSqlite,
   resyncOfflineData,
-} from "../../src/offline/runtime";
+} from "../../../src/offline/runtime";
 import {
   DiscordBrandIcon,
   XBrandIcon,
-} from "../../src/components/community-brand-icons";
-import { Icon as UiIcon } from "../../src/components/ui/icon";
-import { AccountNameRow } from "../../src/components/account-name-row";
-import { SpaceSwitcher } from "../../src/components/space-switcher";
-import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
+} from "../../../src/components/community-brand-icons";
+import { Icon as UiIcon } from "../../../src/components/ui/icon";
+import { AccountNameRow } from "../../../src/components/account-name-row";
+import { SpaceSwitcher } from "../../../src/components/space-switcher";
+import { ThemeConsumer } from "../../../src/styles/themes/theme-provider";
 
 const SETTINGS_MAX_WIDTH = 640;
 

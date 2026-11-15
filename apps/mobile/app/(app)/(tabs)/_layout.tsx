@@ -7,11 +7,11 @@ import {
   Settings as SettingsIcon,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LiquidTabBar } from "../../src/components/liquid-tab-bar";
-import { SyncStatusBar } from "../../src/components/sync-status-bar";
-import { useI18n } from "../../src/lib/i18n";
-import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
-import type { Theme } from "../../src/styles/themes/colors";
+import { LiquidTabBar } from "../../../src/components/liquid-tab-bar";
+import { SyncStatusBar } from "../../../src/components/sync-status-bar";
+import { useI18n } from "../../../src/lib/i18n";
+import { ThemeConsumer } from "../../../src/styles/themes/theme-provider";
+import type { Theme } from "../../../src/styles/themes/colors";
 
 export default function TabsLayout() {
   return (

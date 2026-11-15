@@ -47,16 +47,28 @@ test("native intent preserves task detail paths from both scheme URL forms", () 
   );
 });
 
-test("native intent keeps OAuth callback links out of Expo Router routes", () => {
+test("warm OAuth callback links leave navigation to the active auth session", () => {
   const { redirectSystemPath } = loadNativeIntent();
 
-  assert.equal(
-    redirectSystemPath({
-      path: "liaoran://auth/callback?token=secret&userId=user",
-      initial: false,
-    }),
-    "/",
-  );
+  for (const path of [
+    "liaoran://auth/callback?token=secret&userId=user",
+    "liaoran:///auth/callback?token=secret&userId=user",
+    "liaoran://auth/callback?error=access_denied&provider=google",
+    "liaoran:///auth/callback?error=email_not_found&provider=apple",
+  ]) {
+    assert.equal(redirectSystemPath({ path, initial: false }), null);
+  }
+});
+
+test("cold OAuth callback links retain the app root destination", () => {
+  const { redirectSystemPath } = loadNativeIntent();
+
+  for (const path of [
+    "liaoran://auth/callback?token=secret&userId=user",
+    "liaoran:///auth/callback?error=access_denied&provider=google",
+  ]) {
+    assert.equal(redirectSystemPath({ path, initial: true }), "/");
+  }
 });
 
 test("native intent leaves development-client URLs untouched", () => {

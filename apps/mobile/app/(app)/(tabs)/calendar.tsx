@@ -1,4 +1,4 @@
-import { useSpaceSnapshot } from "../../src/stores/space-store";
+import { useSpaceSnapshot } from "../../../src/stores/space-store";
 import {
   calendarOverdueDropPatch,
   taskCalendarDate,
@@ -34,43 +34,43 @@ import {
 import {
   FilterableListHeader,
   FilterableListSearchRow,
-} from "../../src/components/filterable-list-header";
+} from "../../../src/components/filterable-list-header";
 import {
   FlatReorderableTaskList,
   sectionReorderWrite,
   type FlatReorderContext,
   type FlatReorderItem,
   type FlatReorderWrite,
-} from "../../src/components/flat-reorderable-task-list";
-import { RowSeparator } from "../../src/components/reorderable-task-common";
-import { taskSwipeHandlers } from "../../src/components/task-list-common";
-import { Icon as UiIcon } from "../../src/components/ui/icon";
-import { TaskListSectionHeader } from "../../src/components/task-list-section-header";
-import { TaskRow } from "../../src/components/task-row";
-import { UndoToast } from "../../src/components/undo-toast";
+} from "../../../src/components/flat-reorderable-task-list";
+import { RowSeparator } from "../../../src/components/reorderable-task-common";
+import { taskSwipeHandlers } from "../../../src/components/task-list-common";
+import { Icon as UiIcon } from "../../../src/components/ui/icon";
+import { TaskListSectionHeader } from "../../../src/components/task-list-section-header";
+import { TaskRow } from "../../../src/components/task-row";
+import { UndoToast } from "../../../src/components/undo-toast";
 import {
   addDays,
   groupTasksByDay,
   type DaySection,
-} from "../../src/lib/agenda";
+} from "../../../src/lib/agenda";
 import {
   isOverdueEligibleTask,
   matchesAllFilters,
   matchesStatus,
   projectIdsToCreateProject,
-} from "../../src/lib/task-filters";
-import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
-import { captureRoute } from "../../src/lib/capture-route";
-import { formatCopy } from "../../src/lib/i18n-format";
-import { useI18n } from "../../src/lib/i18n";
-import { cn } from "../../src/lib/utils";
-import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
-import { useAgents } from "../../src/lib/use-agents";
-import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
-import { useFilters } from "../../src/stores/filter-store";
-import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
-import { useSections } from "../../src/hooks/use-sections";
-import { useToday } from "../../src/hooks/use-today";
+} from "../../../src/lib/task-filters";
+import { coerceTaskDate, taskDateTime } from "../../../src/lib/task-dates";
+import { captureRoute } from "../../../src/lib/capture-route";
+import { formatCopy } from "../../../src/lib/i18n-format";
+import { useI18n } from "../../../src/lib/i18n";
+import { cn } from "../../../src/lib/utils";
+import { useHiddenSearchRowList } from "../../../src/lib/use-hidden-search-row-list";
+import { useAgents } from "../../../src/lib/use-agents";
+import { useUndoableDelete } from "../../../src/lib/use-undoable-delete";
+import { useFilters } from "../../../src/stores/filter-store";
+import { useTaskListRefresh } from "../../../src/lib/use-task-list-refresh";
+import { useSections } from "../../../src/hooks/use-sections";
+import { useToday } from "../../../src/hooks/use-today";
 
 const FILTER_KEY = "calendar";
 const INITIAL_WINDOW = 30;

@@ -1,6 +1,6 @@
 import { ListTodo } from "lucide-react-native";
-import { TaskFlatList } from "../../src/components/task-flat-list";
-import { useI18n } from "../../src/lib/i18n";
+import { TaskFlatList } from "../../../src/components/task-flat-list";
+import { useI18n } from "../../../src/lib/i18n";
 
 const FILTER_KEY = "tasks";
 

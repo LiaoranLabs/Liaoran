@@ -26,7 +26,7 @@ function loadSpaceTransition(pendingCount, role = "editor", options = {}) {
   const mod = { exports: {} };
   vm.runInNewContext(source, { module: mod, exports: mod.exports, require: (request) => {
     if (request === "@tanstack/react-query") return {};
-    if (request === "expo-router") return { router: { replace: () => calls.push("navigate") } };
+    if (request === "expo-router") return { router: { dismissTo: () => calls.push("navigate") } };
     if (request === "../api/client") return {
       pauseApiRequests: () => ({ release: () => {}, waitForDrain: async () => {} }),
       personalApi,

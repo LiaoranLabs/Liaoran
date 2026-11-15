@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef } from "react";
-import { useTaskWorkspace } from "../../src/lib/task-workspace";
+import { useTaskWorkspace } from "../../../src/lib/task-workspace";
 
 export default function TaskDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
