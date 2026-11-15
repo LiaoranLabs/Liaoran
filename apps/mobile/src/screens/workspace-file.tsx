@@ -1,6 +1,5 @@
 import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
-import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
 import {
   classifyFilePreview,
@@ -9,14 +8,11 @@ import {
 } from "@liaoran/shared/files/file-preview";
 import {
   Code2,
-  Copy,
   ExternalLink,
   Eye,
   File,
-  Link2,
   Share2,
   Trash2,
-  Unlink,
   X,
 } from "lucide-react-native";
 import {
@@ -31,7 +27,6 @@ import {
   Alert,
   Platform,
   Pressable,
-  Share,
   ScrollView,
   Text,
   View,
@@ -50,6 +45,7 @@ import {
 } from "../stores/space-store";
 import { tokens } from "../auth/tokens";
 import { FilePreviewFrame } from "../components/file-preview-frame";
+import { WorkspaceFileShareButton } from "../components/workspace-file-share-button";
 import { AuthenticatedImage } from "../components/authenticated-image";
 import { MarkdownViewer } from "../components/markdown-viewer";
 import { SvgFilePreview } from "../components/svg-file-preview";
@@ -57,13 +53,9 @@ import { Icon as UiIcon } from "../components/ui/icon";
 import { CLOUD_URL } from "../lib/env";
 import {
   useDeleteWorkspaceFile,
-  useShareWorkspaceFile,
-  useStopSharingWorkspaceFile,
   useWorkspaceFile,
-  useWorkspaceFileShareStatus,
 } from "../lib/use-workspace-files";
 import { useSettingsNavigation } from "../lib/settings-navigation";
-import { useI18n } from "../lib/i18n";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -133,13 +125,9 @@ function parentDir(path: string): string {
 export default function WorkspaceFileView({ path }: { path: string }) {
   const scope = useSpaceSnapshot();
   const { back: safeBack } = useSettingsNavigation();
-  const { t } = useI18n();
 
   const { data, isLoading, error } = useWorkspaceFile(path);
   const del = useDeleteWorkspaceFile();
-  const share = useShareWorkspaceFile();
-  const stopSharing = useStopSharingWorkspaceFile();
-  const shareStatus = useWorkspaceFileShareStatus(path);
 
   const { data: projects = [] } = useProjects(true);
   const displayPath = useMemo(
@@ -226,67 +214,6 @@ export default function WorkspaceFileView({ path }: { path: string }) {
                 ),
             },
           ),
-      },
-    ]);
-  }
-
-  async function handleCreateShareLink() {
-    if (!path || share.isPending) return;
-    try {
-      await share.mutateAsync(path);
-    } catch (error) {
-      Alert.alert(
-        t("workspace.shareFailed"),
-        error instanceof Error ? error.message : String(error),
-      );
-    } finally {
-      share.reset();
-    }
-  }
-
-  async function handleCopyShareLink() {
-    const shareUrl = shareStatus.data?.share?.url;
-    if (!shareUrl) return;
-    try {
-      await Clipboard.setStringAsync(shareUrl);
-      Alert.alert(t("workspace.shareCopied"));
-    } catch (error) {
-      Alert.alert(
-        t("workspace.shareFailed"),
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }
-
-  async function handleShareLink() {
-    const shareUrl = shareStatus.data?.share?.url;
-    if (!shareUrl) return;
-    try {
-      await Share.share({
-        message: shareUrl,
-        title: basename(path),
-        url: shareUrl,
-      });
-    } catch (error) {
-      Alert.alert(
-        t("workspace.shareFailed"),
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }
-
-  function handleStopSharing() {
-    if (!path || stopSharing.isPending) return;
-    Alert.alert(t("workspace.stopSharing"), t("workspace.stopSharingConfirm"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("workspace.stopSharing"),
-        style: "destructive",
-        onPress: () =>
-          stopSharing.mutate(path, {
-            onSuccess: () => Alert.alert(t("workspace.stoppedSharing")),
-            onError: () => Alert.alert(t("workspace.stopSharingFailed")),
-          }),
       },
     ]);
   }
@@ -379,6 +306,13 @@ export default function WorkspaceFileView({ path }: { path: string }) {
           {basename(path)}
         </Text>
         <View className="flex-row items-center gap-4">
+          {stat?.type === "file" ? (
+            <WorkspaceFileShareButton
+              key={path}
+              path={path}
+              fileName={basename(path)}
+            />
+          ) : null}
           <Pressable
             onPress={handleDelete}
             hitSlop={8}
@@ -451,155 +385,6 @@ export default function WorkspaceFileView({ path }: { path: string }) {
           </View>
         )}
       </View>
-
-      {data?.stat.type === "file" && (
-        <View className="border-b border-border px-4 py-3">
-          {shareStatus.isLoading ? (
-            <View className="flex-row items-center gap-2 rounded-lg border border-border bg-card px-3 py-3">
-              <ActivityIndicator size="small" />
-              <Text className="text-sm text-muted-foreground">
-                {t("common.loading")}
-              </Text>
-            </View>
-          ) : shareStatus.isError && !shareStatus.data ? (
-            <View className="flex-row items-center gap-3 rounded-lg border border-border bg-card px-3 py-3">
-              <UiIcon as={Link2} className="text-muted-foreground" size={16} />
-              <Text className="flex-1 text-sm text-muted-foreground">
-                {t("workspace.shareStatus.unavailable")}
-              </Text>
-              <Pressable
-                onPress={() => void shareStatus.refetch()}
-                className="rounded-md border border-border px-3 py-2 active:bg-muted"
-                accessibilityRole="button"
-                accessibilityLabel={t("workspace.shareStatus.retry")}
-              >
-                <Text className="text-sm font-medium text-foreground">
-                  {t("workspace.shareStatus.retry")}
-                </Text>
-              </Pressable>
-            </View>
-          ) : shareStatus.data?.share ? (
-            <View className="rounded-lg border border-border bg-card px-3 py-3">
-              <View className="flex-row items-start gap-2">
-                <View className="flex-1 rounded-md bg-muted px-3 py-2.5">
-                  <Text
-                    selectable
-                    className="text-xs text-foreground"
-                    style={{
-                      fontFamily: "Menlo, Courier New, monospace",
-                      lineHeight: 16,
-                    }}
-                  >
-                    {shareStatus.data.share.url}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={handleStopSharing}
-                  disabled={share.isPending || stopSharing.isPending}
-                  className="flex-row items-center gap-1 rounded-md px-2 py-1.5 active:bg-destructive/10 disabled:opacity-50"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("workspace.stopSharing")}
-                  accessibilityState={{
-                    disabled: share.isPending || stopSharing.isPending,
-                  }}
-                >
-                  {stopSharing.isPending && stopSharing.variables === path ? (
-                    <ActivityIndicator size="small" />
-                  ) : (
-                    <UiIcon
-                      as={Unlink}
-                      className="text-destructive"
-                      size={14}
-                    />
-                  )}
-                  <Text className="text-xs font-medium text-destructive">
-                    {t("workspace.stopSharing")}
-                  </Text>
-                </Pressable>
-              </View>
-
-              <Text className="mt-2 text-xs text-muted-foreground">
-                {t("workspace.shareSecurityHint")}
-              </Text>
-
-              <View className="mt-3 flex-row gap-2">
-                <Pressable
-                  onPress={() => void handleCopyShareLink()}
-                  disabled={stopSharing.isPending}
-                  className="flex-1 flex-row items-center justify-center gap-2 rounded-md bg-primary px-3 py-2.5 active:opacity-80 disabled:opacity-50"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("workspace.copyShareLink")}
-                  accessibilityState={{ disabled: stopSharing.isPending }}
-                >
-                  <UiIcon
-                    as={Copy}
-                    className="text-primary-foreground"
-                    size={15}
-                  />
-                  <Text className="text-sm font-medium text-primary-foreground">
-                    {t("workspace.copyShareLink")}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void handleShareLink()}
-                  disabled={stopSharing.isPending}
-                  className="flex-1 flex-row items-center justify-center gap-2 rounded-md border border-border px-3 py-2.5 active:bg-muted disabled:opacity-50"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("workspace.shareAction")}
-                  accessibilityState={{ disabled: stopSharing.isPending }}
-                >
-                  <UiIcon as={Share2} className="text-foreground" size={15} />
-                  <Text className="text-sm font-medium text-foreground">
-                    {t("workspace.shareAction")}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : shareStatus.data ? (
-            <View className="flex-row items-center gap-3 rounded-lg border border-border bg-card px-3 py-3">
-              <View className="flex-1 flex-row items-center gap-2">
-                <UiIcon
-                  as={Link2}
-                  className="text-muted-foreground"
-                  size={16}
-                />
-                <Text className="text-sm text-muted-foreground">
-                  {t("workspace.shareStatus.notShared")}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => void handleCreateShareLink()}
-                disabled={share.isPending || stopSharing.isPending}
-                className="flex-row items-center gap-2 rounded-md bg-primary px-3 py-2.5 active:opacity-80 disabled:opacity-50"
-                accessibilityRole="button"
-                accessibilityLabel={
-                  share.isPending
-                    ? t("workspace.sharePreparing")
-                    : t("workspace.shareCreate")
-                }
-                accessibilityState={{
-                  disabled: share.isPending || stopSharing.isPending,
-                }}
-              >
-                {share.isPending && share.variables === path ? (
-                  <ActivityIndicator size="small" />
-                ) : (
-                  <UiIcon
-                    as={Link2}
-                    className="text-primary-foreground"
-                    size={15}
-                  />
-                )}
-                <Text className="text-sm font-medium text-primary-foreground">
-                  {share.isPending
-                    ? t("workspace.sharePreparing")
-                    : t("workspace.shareCreate")}
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-      )}
 
       {kind === "image" ? (
         authHeaders == null ? (

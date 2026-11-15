@@ -37,8 +37,9 @@ const roleInput = z
   .strict();
 
 export const organizationsRouter = new Hono<{ Bindings: RouteEnv }>();
-organizationsRouter.use("*", bodyLimit({ maxSize: 8 * 1024 }));
-organizationsRouter.use("*", trustedOriginMiddleware);
+const organizationBodyLimit = bodyLimit({ maxSize: 8 * 1024 });
+for (const path of ["/organizations/*", "/organization-invitations/*"])
+  organizationsRouter.use(path, organizationBodyLimit, trustedOriginMiddleware);
 
 organizationsRouter.get("/spaces", (c) =>
   withAuthedUser(c, async (user) =>
