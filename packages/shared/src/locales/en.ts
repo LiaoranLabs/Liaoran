@@ -380,7 +380,14 @@ export const en: TranslationDictionary = {
 
   "login.logoAlt": "Liaoran logo",
   "login.title": "Liaoran, Get Things Done",
-  "login.signingIn": "Entering…",
+  "login.signingIn": "Signing in…",
+  "login.redirectingToProvider":
+    "Connecting to your sign-in provider. You’ll return here automatically.",
+  "login.waitingForCallback":
+    "Complete sign-in in the window that opened. We’ll continue automatically.",
+  "login.completingSignIn": "Finishing sign-in…",
+  "login.completingSignInDescription":
+    "Preparing your account. You’ll be redirected automatically.",
   "login.failed": "Could not start your local session.",
   "login.error.appleEmailUnavailable.title": "Apple sign-in wasn't completed",
   "login.error.appleEmailUnavailable.body":

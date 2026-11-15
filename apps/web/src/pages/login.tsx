@@ -2,6 +2,7 @@ import {
   RegistrationAgreementField,
   RegistrationAgreementPrompt,
 } from "@/components/auth/registration-agreement";
+import { AuthProgress } from "@/components/auth/auth-progress";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,6 +165,13 @@ export default function LoginPage() {
   const { t } = useI18n();
 
   const [socialPending, setSocialPending] = useState(false);
+  useEffect(() => {
+    function restoreLogin(event: PageTransitionEvent) {
+      if (event.persisted) setSocialPending(false);
+    }
+    window.addEventListener("pageshow", restoreLogin);
+    return () => window.removeEventListener("pageshow", restoreLogin);
+  }, []);
   const [authFailure, setAuthFailure] = useState<SocialAuthFailure | null>(
     () => {
       const failure = parseSocialAuthFailure(location.search);
@@ -233,7 +241,6 @@ export default function LoginPage() {
   });
   const error = errorKey ? t(errorKey) : "";
   const notice = noticeKey ? t(noticeKey) : "";
-  const loading = busy || socialPending;
 
   function finish() {
     clearAccessSession();
@@ -302,12 +309,14 @@ export default function LoginPage() {
     }
   }
 
-  const submitting = loading ? (
+  const submitting = busy ? (
     <>
       <Loader2 className="size-4 animate-spin" />
       {t("login.signingIn")}
     </>
   ) : null;
+
+  if (socialPending) return <AuthProgress />;
 
   return (
     <div className="relative flex min-h-svh justify-center bg-background px-4">
@@ -347,14 +356,6 @@ export default function LoginPage() {
           <div className="flex justify-center py-4 text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
           </div>
-        ) : socialPending ? (
-          <div
-            role="status"
-            className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"
-          >
-            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-            <span>{t("login.signingIn")}</span>
-          </div>
         ) : step === "verify" ? (
           <form onSubmit={handleVerify} className="flex flex-col gap-3">
             <div>
@@ -386,7 +387,7 @@ export default function LoginPage() {
             ) : null}
             <Button
               type="submit"
-              disabled={loading || !code.trim()}
+              disabled={busy || !code.trim()}
               className="h-11 w-full"
             >
               {submitting ?? t("login.verify.submit")}
@@ -423,7 +424,7 @@ export default function LoginPage() {
                 />
                 <Button
                   type="submit"
-                  disabled={loading || !email.trim()}
+                  disabled={busy || !email.trim()}
                   className="h-11 w-full"
                 >
                   {submitting ?? t("login.continue")}
@@ -447,7 +448,7 @@ export default function LoginPage() {
                       type="button"
                       variant="outline"
                       data-provider={provider}
-                      disabled={loading}
+                      disabled={busy}
                       onClick={() => handleSocial(provider)}
                       className={cn(
                         "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",

@@ -1,3 +1,6 @@
+import { LOCALE_HEADER } from "@liaoran/shared/locales";
+import { SPACE_HEADER } from "@liaoran/shared/organizations";
+import { TIMEZONE_HEADER } from "@liaoran/shared/util/timezone";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { originOf, trustedFrontendOrigins } from "./origin";
@@ -30,6 +33,19 @@ export const corsMiddleware = cors({
   origin: (origin, c) =>
     getAllowedCorsOrigin(origin, c.req.url, c.env as CorsEnv),
   allowMethods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowHeaders: [
+    "Accept",
+    "Accept-Language",
+    "Authorization",
+    "Content-Type",
+    SPACE_HEADER,
+    LOCALE_HEADER,
+    TIMEZONE_HEADER,
+    "Range",
+    "If-Range",
+    "If-None-Match",
+    "If-Modified-Since",
+  ],
   credentials: true,
   maxAge: 600,
 });

@@ -25,7 +25,7 @@ export function UpgradeSheet({
           {description}
         </Text>
       </View>
-      <View className="flex-row justify-end gap-2 px-4 pb-6 pt-4">
+      <View className="flex-row justify-end gap-2 p-4">
         <Pressable
           onPress={onClose}
           className="h-10 items-center justify-center rounded-md border border-border px-4 active:opacity-80"

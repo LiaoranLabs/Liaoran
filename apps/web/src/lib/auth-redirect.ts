@@ -1,3 +1,5 @@
+import { isSafeInternalHref } from "./internal-href";
+
 export type AuthRedirectState = {
   redirectTo?: string;
 };
@@ -19,15 +21,7 @@ export function getPostAuthDestination(state: unknown) {
 
   const redirectTo = (state as AuthRedirectState).redirectTo;
 
-  if (typeof redirectTo !== "string") {
-    return "/inbox";
-  }
-
-  if (!redirectTo.startsWith("/") || redirectTo.startsWith("//")) {
-    return "/inbox";
-  }
-
-  return redirectTo;
+  return isSafeInternalHref(redirectTo) ? redirectTo : "/inbox";
 }
 
 const NATIVE_CALLBACK_URL = "liaoran://auth/callback";

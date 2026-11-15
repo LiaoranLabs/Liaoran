@@ -90,7 +90,7 @@ function NameEditor({
   };
   return (
     <BottomSheet open onClose={close} maxHeightRatio={0.75}>
-      <View className="gap-4 p-4 pb-6">
+      <View className="gap-4 p-4">
         <Text
           accessibilityRole="header"
           className="text-foreground text-lg font-semibold"

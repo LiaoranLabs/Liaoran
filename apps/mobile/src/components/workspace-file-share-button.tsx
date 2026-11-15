@@ -93,7 +93,7 @@ export function WorkspaceFileShareButton({
         </View>
         <ScrollView
           style={{ flexShrink: 1, minHeight: 0 }}
-          contentContainerClassName="gap-4 p-4 pb-6"
+          contentContainerClassName="gap-4 p-4"
         >
           <FileShareOptions
             status={shareStatus}

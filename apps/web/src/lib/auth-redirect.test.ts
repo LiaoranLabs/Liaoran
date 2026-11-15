@@ -18,6 +18,18 @@ describe("auth redirect helpers", () => {
     expect(getPostAuthDestination({ redirectTo: "/filters" })).toBe("/filters");
   });
 
+  it.each([
+    "/\\evil.example",
+    "/%5cevil.example",
+    "/%2fevil.example",
+    "/%252fevil.example",
+    "/%09/evil.example",
+    "/\n/evil.example",
+  ])("rejects disguised external post-auth destinations: %s", (redirectTo) => {
+    expect(getPostAuthDestination({ redirectTo })).toBe("/inbox");
+    expect(getSocialAuthCallbackURL({ redirectTo }, "desktop")).toBe("/inbox");
+  });
+
   it("falls back to inbox for direct login entry or invalid state", () => {
     expect(getPostAuthDestination(undefined)).toBe("/inbox");
     expect(getPostAuthDestination({})).toBe("/inbox");

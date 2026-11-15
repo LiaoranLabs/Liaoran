@@ -15,10 +15,10 @@ import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { Navigate, Outlet, useLocation } from "react-router";
 
-function LoadingScreen() {
+export function RouteFallback() {
   return (
     <div className="flex h-screen items-center justify-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      <div className="size-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
     </div>
   );
 }
@@ -89,7 +89,7 @@ function ProtectedRoute() {
     sessionUserAdmin,
   ]);
 
-  if (isPending) return <LoadingScreen />;
+  if (isPending) return <RouteFallback />;
   if (!session) {
     const cachedSession = readCachedSession();
     const offlineFallback = hasSessionError && cachedSession !== null;
@@ -124,7 +124,7 @@ function ProtectedRoute() {
         </button>
       </div>
     );
-  if (offlineBoundUserId !== session.user.id) return <LoadingScreen />;
+  if (offlineBoundUserId !== session.user.id) return <RouteFallback />;
 
   return (
     <ProtectedSessionProvider session={session}>
@@ -137,7 +137,7 @@ function GuestRoute() {
   const { session, isPending } = useAccessSession();
   const location = useLocation();
 
-  if (isPending) return <LoadingScreen />;
+  if (isPending) return <RouteFallback />;
   if (session)
     return <Navigate to={getPostAuthDestination(location.state)} replace />;
 

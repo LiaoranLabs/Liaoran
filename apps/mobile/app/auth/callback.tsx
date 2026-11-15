@@ -1,8 +1,10 @@
 import { normalizeAuthFailure, type AuthFailureReason } from "@liaoran/shared";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { AuthErrorAlert } from "../../src/auth/auth-error-alert";
+import { AuthProgress } from "../../src/auth/auth-progress";
 import { completeOAuthCallback } from "../../src/auth/oauth-callback";
 import { buildOAuthLauncherURL, startWebLoginFlow } from "../../src/auth/oauth";
 import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
@@ -70,20 +72,21 @@ export default function AuthCallback() {
   }
 
   return (
-    <View className="flex-1 items-center justify-center bg-background px-6">
-      {failure ? (
-        <View className="w-full max-w-sm">
-          <AuthErrorAlert
-            failure={failure.reason}
-            provider={failure.provider}
-            retrying={retrying}
-            onRetryApple={() => void retryAppleSignIn()}
-            onReturnToLogin={returnToLogin}
-          />
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      {failure && !retrying ? (
+        <View className="flex-1 items-center justify-center px-6">
+          <View className="w-full max-w-sm">
+            <AuthErrorAlert
+              failure={failure.reason}
+              provider={failure.provider}
+              onRetryApple={() => void retryAppleSignIn()}
+              onReturnToLogin={returnToLogin}
+            />
+          </View>
         </View>
       ) : (
-        <ActivityIndicator />
+        <AuthProgress waitingForCallback={retrying} />
       )}
-    </View>
+    </SafeAreaView>
   );
 }

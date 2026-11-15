@@ -850,7 +850,15 @@ classes still own coordination and agent/workspace storage.
 
 ### Deploy
 
-Follow the [Cloudflare runtime migration steps](./CLOUDFLARE-UPGRADE.md) before deploying the upgraded agent and Sandbox runtime.
+Apply PostgreSQL migrations through `0011_organizations` before deploying the
+Worker. Review the [organization migration requirements](./ORGANIZATIONS.md#migration-and-verification)
+and the Durable Object migration tags in `wrangler.jsonc`. Keep existing tags
+and persistent resources when updating the Worker.
+
+Deploy the Worker and Web together, complete the Worker rollout, then release
+RNW, iOS and Android clients. Older Workers ignore team selection, so do not
+mix pre-team and team-aware Worker versions or roll back to a pre-team API
+while team-aware clients are active.
 
 ```bash
 export CLOUDFLARE_ACCOUNT_ID="your-account-id"
@@ -877,7 +885,8 @@ pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_SECRET_API_KEY
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 
-# initialize or upgrade PostgreSQL; DATABASE_URL must be set
+# inspect and apply PostgreSQL migrations; DATABASE_URL must be set
+pnpm --dir apps/cloud db:migrate --status
 pnpm --dir apps/cloud db:migrate
 
 # build apps/web and deploy the worker

@@ -1,11 +1,7 @@
 import Markdown, { type Components } from "react-markdown";
-import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
-
-function isInternal(href: string | undefined): href is string {
-  return typeof href === "string" && href.startsWith("/");
-}
+import { MarkdownLink } from "./markdown-link";
 
 type InlineMarkdownProps = {
   content: string;
@@ -23,29 +19,15 @@ function preserveInlineBlockMarkers(content: string): string {
 
 const components: Components = {
   p: ({ className, ...props }) => <span className={className} {...props} />,
-  a: ({ className, onClick, href, ...props }) => {
-    const linkClass = cn(
-      "text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary/60",
-      className,
-    );
-    const stop = (e: React.MouseEvent<HTMLAnchorElement>) => {
-      e.stopPropagation();
-      onClick?.(e);
-    };
-    if (isInternal(href)) {
-      return <Link to={href} className={linkClass} onClick={stop} {...props} />;
-    }
-    return (
-      <a
-        href={href}
-        className={linkClass}
-        target="_blank"
-        rel="noreferrer"
-        onClick={stop}
-        {...props}
-      />
-    );
-  },
+  a: ({ className, ...props }) => (
+    <MarkdownLink
+      {...props}
+      className={cn(
+        "text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary/60",
+        className,
+      )}
+    />
+  ),
   code: ({ className, ...props }) => (
     <code
       className={cn(

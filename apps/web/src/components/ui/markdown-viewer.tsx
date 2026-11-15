@@ -1,13 +1,9 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
-import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import type { MarkdownHrefResolver } from "@/lib/markdown-links";
 import { cn } from "@/lib/utils";
-
-function isInternalHref(href: string | undefined): href is string {
-  return typeof href === "string" && href.startsWith("/");
-}
+import { MarkdownLink } from "./markdown-link";
 
 type MarkdownViewerProps = {
   content: string;
@@ -178,39 +174,13 @@ function createComponents(
     hr: ({ className, ...props }) => (
       <hr className={cn(theme.rule, className)} {...props} />
     ),
-    a: ({ className, onClick, href, children, ...props }) => {
-      const resolvedHref = href ? (resolveHref?.(href) ?? href) : href;
-      const linkClass = cn(theme.link, className);
-
-      const stop = (e: React.MouseEvent<HTMLAnchorElement>) => {
-        e.stopPropagation();
-        onClick?.(e);
-      };
-      if (isInternalHref(resolvedHref)) {
-        return (
-          <Link
-            to={resolvedHref}
-            className={linkClass}
-            onClick={stop}
-            {...props}
-          >
-            {children}
-          </Link>
-        );
-      }
-      return (
-        <a
-          href={resolvedHref}
-          className={linkClass}
-          target="_blank"
-          rel="noreferrer"
-          onClick={stop}
-          {...props}
-        >
-          {children}
-        </a>
-      );
-    },
+    a: ({ className, href, ...props }) => (
+      <MarkdownLink
+        {...props}
+        href={href ? (resolveHref?.(href) ?? href) : href}
+        className={cn(theme.link, className)}
+      />
+    ),
     table: ({ className, ...props }) => (
       <div className={theme.tableWrapper}>
         <table className={cn(theme.table, className)} {...props} />

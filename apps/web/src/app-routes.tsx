@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
-import { GuestRoute, ProtectedRoute } from "./router";
+import { GuestRoute, ProtectedRoute, RouteFallback } from "./router";
 
 const ProtectedAppShell = lazy(() =>
   import("./components/layout/protected-app-shell").then((module) => ({
@@ -30,14 +30,6 @@ const BillingUsagePage = lazy(() => import("./pages/billing-usage"));
 const BackofficePage = lazy(() => import("./pages/backoffice"));
 const BackofficeUserPage = lazy(() => import("./pages/backoffice-user"));
 const WorkspacePage = lazy(() => import("./pages/workspace"));
-
-export function RouteFallback() {
-  return (
-    <div className="flex h-screen items-center justify-center">
-      <div className="size-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-    </div>
-  );
-}
 
 export function AppRoutes() {
   return (

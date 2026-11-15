@@ -65,11 +65,10 @@ export function RegistrationAgreementField({
         accessibilityState={{ checked: gate.accepted }}
         accessibilityLabel={label}
         onPress={() => gate.setAccepted(!gate.accepted)}
-        hitSlop={12}
-        className="pt-0.5"
+        className="-m-3 p-3"
       >
         <View
-          className={`h-5 w-5 items-center justify-center rounded border ${gate.accepted ? "bg-primary border-primary" : "border-border"}`}
+          className={`mt-0.5 h-5 w-5 items-center justify-center rounded border ${gate.accepted ? "bg-primary border-primary" : "border-border"}`}
         >
           {gate.accepted ? <Check size={14} color="white" /> : null}
         </View>
@@ -113,18 +112,18 @@ export function RegistrationAgreementPrompt({
           <Pressable
             accessibilityRole="button"
             onPress={gate.acceptAndContinue}
-            className="min-h-12 items-center justify-center rounded-xl bg-primary px-4 py-3"
+            className="h-12 items-center justify-center rounded-xl bg-primary px-4"
           >
-            <Text className="text-primary-foreground font-semibold">
+            <Text className="text-primary-foreground text-base font-semibold">
               {t("login.agreement.continue")}
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={gate.dismiss}
-            className="min-h-12 items-center justify-center rounded-xl border border-border px-4 py-3"
+            className="h-12 items-center justify-center rounded-xl border border-border px-4"
           >
-            <Text className="text-foreground font-medium">
+            <Text className="text-foreground text-base font-medium">
               {t("common.cancel")}
             </Text>
           </Pressable>

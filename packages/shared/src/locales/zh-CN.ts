@@ -370,7 +370,14 @@ export const zhCN: TranslationDictionary = {
 
   "login.logoAlt": "了然标志",
   "login.title": "了然，让事情更简单",
-  "login.signingIn": "进入中…",
+  "login.signingIn": "正在登录…",
+  "login.redirectingToProvider":
+    "正在连接登录服务，授权完成后会自动返回。",
+  "login.waitingForCallback":
+    "请在打开的窗口中完成授权，随后会自动继续。",
+  "login.completingSignIn": "正在完成登录…",
+  "login.completingSignInDescription":
+    "正在准备你的账号，完成后会自动进入。",
   "login.failed": "无法启动本地会话。",
   "login.error.appleEmailUnavailable.title": "Apple 登录未完成",
   "login.error.appleEmailUnavailable.body":

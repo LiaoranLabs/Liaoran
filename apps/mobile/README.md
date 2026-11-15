@@ -77,8 +77,9 @@ for compatibility with Gesture Handler 3.
 
 ## Store release privacy and billing
 
-Deploy the cloud migration `0010_privacy_and_account_deletion` before releasing
-these clients. The public store URLs are `https://liaoran.com/legal/privacy`,
+Apply the cloud migration chain through `0011_organizations`, then complete the
+updated Worker/Web rollout before releasing these clients. This includes
+`0010_privacy_and_account_deletion`. The public store URLs are `https://liaoran.com/legal/privacy`,
 `https://liaoran.com/legal/terms`, and
 `https://liaoran.com/legal/delete-account`. Append `?locale=zh-CN` for Chinese.
 They are served by the cloud Worker and remain accessible without installing
@@ -126,3 +127,53 @@ Use TestFlight and Google Play internal testing to validate actual purchases,
 restoration, Apple authorization revocation, and native data cleanup before
 submitting the release. Local JavaScript exports and type checks do not verify
 store credentials, native binaries, or store-side product configuration.
+
+## Production release
+
+The public release version is `1.1.0`, defined in the repository root
+`package.json`. Web and the Expo app config read that version. Production EAS
+builds increment `ios.buildNumber` and `android.versionCode` remotely; do not
+reset those values for a new release.
+
+Use a release shell with the intended production `DATABASE_URL` and Cloudflare
+credentials. From the repository root, inspect and apply migrations before
+deploying the Worker/Web:
+
+```sh
+pnpm --dir apps/cloud db:migrate --status
+pnpm --dir apps/cloud db:migrate
+pnpm --dir apps/cloud run build:web
+pnpm --dir apps/cloud exec wrangler deploy
+```
+
+The explicit Wrangler command deploys the generated Web assets with the Worker
+and builds the configured Sandbox container image. It bypasses the package's
+`predeploy` type-generation hook. Complete the Worker rollout before publishing
+the RNW frontend:
+
+```sh
+pnpm --dir apps/mobile run deploy:rnw
+```
+
+This RNW command clears Metro's export cache and writes the required isolation
+headers, SPA redirects and browser app assets. Keep `--clear` when exporting
+manually so the embedded Expo manifest uses the release version.
+
+From `apps/mobile`, build the signed native releases:
+
+```sh
+npx eas-cli@latest build --profile production --platform all
+```
+
+The production profile targets `https://liaoran.com`, produces a store iOS build
+and an Android App Bundle, and keeps the iOS source-build configuration. Validate
+the resulting builds in TestFlight and Google Play internal testing, including
+team invitations and switching, offline edits, attachments, purchases and
+restoration, before selecting the builds for public release. Submission uploads
+binaries; store metadata, screenshots, review and production rollout remain in
+the respective store consoles. See [Expo Build](https://docs.expo.dev/build/setup/)
+and [Expo Submit](https://docs.expo.dev/deploy/submit-to-app-stores).
+
+RNW can still fall back to an in-memory replica when browser persistence fails;
+unsynchronized edits in that replica can be lost on refresh. This accepted
+limitation remains unchanged for `1.1.0`.

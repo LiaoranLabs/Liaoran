@@ -94,7 +94,7 @@ export function SpaceSwitcher({
         onClose={() => setOpen(false)}
         maxHeightRatio={0.7}
       >
-        <ScrollView contentContainerClassName="p-4 pb-8 gap-2">
+        <ScrollView contentContainerClassName="p-4 gap-2">
           <Text
             accessibilityRole="header"
             className="text-lg font-semibold text-foreground mb-2"

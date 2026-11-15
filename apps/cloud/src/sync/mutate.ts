@@ -36,20 +36,23 @@ export const SyncMutationRequestSchema = z
   .object({
     batchId: z.string().min(1).max(200),
     transactions: z
-      .array(
-        z
-          .object({
-            clientId: z.string().min(1).max(200),
-            clientTxId: z.string().min(1).max(200),
-            modelName: z.string(),
-            modelId: z.string().min(1).max(2048),
-            action: z.enum(["INSERT", "UPDATE", "DELETE"]),
-            payload: z.record(z.string(), scalar),
-          })
-          .strict(),
-      )
+      .array(z.unknown())
       .min(1)
-      .max(10_000),
+      .max(10_000)
+      .pipe(
+        z.array(
+          z
+            .object({
+              clientId: z.string().min(1).max(200),
+              clientTxId: z.string().min(1).max(200),
+              modelName: z.string(),
+              modelId: z.string().min(1).max(2048),
+              action: z.enum(["INSERT", "UPDATE", "DELETE"]),
+              payload: z.record(z.string(), scalar),
+            })
+            .strict(),
+        ),
+      ),
   })
   .strict();
 export type SyncMutationResult = MutateResult & { generation: string };
