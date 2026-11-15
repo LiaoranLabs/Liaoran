@@ -30,6 +30,7 @@ interface BottomSheetProps {
 
 const DISMISS_DISTANCE = 100;
 const DISMISS_VELOCITY = 0.6;
+const BOTTOM_CONTENT_SPACING = 24;
 
 export function BottomSheet({
   open,
@@ -151,7 +152,8 @@ function ThemedBottomSheet({
             style={[
               useNativeSheet ? styles.root : styles.sheet,
               {
-                paddingBottom: insets.bottom,
+                paddingBottom:
+                  insets.bottom + (fullHeight ? 0 : BOTTOM_CONTENT_SPACING),
                 backgroundColor: theme?.colors.background,
               },
               !useNativeSheet && {
