@@ -11,11 +11,23 @@ import { useTaskReminderNotificationObserver } from "../lib/task-reminder-notifi
 import { useAgents } from "../lib/use-agents";
 import { useTaskAlarmScheduling } from "../lib/task-alarms";
 import { useWsConnection } from "../lib/use-ws";
-import { bootOffline, stopOffline } from "./runtime";
+import {
+  bootOffline,
+  getOfflineSession,
+  offlineRuntime,
+  stopOffline,
+} from "./runtime";
+import {
+  useSpaces,
+  switchMobileSpace,
+  shouldRebindSpaceRuntime,
+} from "../lib/spaces";
+import { updateSelectedSpace, useSpaceSnapshot } from "../stores/space-store";
 
 export default function OfflineShell() {
   return (
     <OfflineBootLayer>
+      <SpacesBridge />
       <RealtimeBridge />
       <TaskReminderBridge />
       <PushRegistrationBridge />
@@ -26,8 +38,14 @@ export default function OfflineShell() {
 
 function OfflineBootLayer({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
+  const { epoch, switching } = useSpaceSnapshot();
   useEffect(() => {
+    if (switching) {
+      setReady(false);
+      return;
+    }
     let cancelled = false;
+    const session = getOfflineSession();
     void bootOffline()
       .catch(() => undefined)
       .finally(() => {
@@ -35,10 +53,11 @@ function OfflineBootLayer({ children }: { children: ReactNode }) {
       });
     return () => {
       cancelled = true;
-      void stopOffline().catch(() => undefined);
+      if (session === getOfflineSession())
+        void stopOffline().catch(() => undefined);
     };
-  }, []);
-  if (!ready) {
+  }, [epoch, switching]);
+  if (!ready || switching) {
     return <RuntimeLoadingOverlay />;
   }
   return <>{children}</>;
@@ -66,5 +85,39 @@ function PushRegistrationBridge() {
         void syncLocalTaskReminders().catch(() => undefined);
       });
   }, []);
+  return null;
+}
+
+function SpacesBridge() {
+  const { userId, space, switching } = useSpaceSnapshot();
+  const { data, dataUpdatedAt, isSuccess, isFetching } = useSpaces(true);
+  useEffect(() => {
+    if (!data || !space || switching || !isSuccess || isFetching) return;
+    const current = data.spaces.find((entry) => entry.id === space.id);
+    if (current) {
+      if (
+        shouldRebindSpaceRuntime(
+          space,
+          current,
+          offlineRuntime.status.getSnapshot().permissionDenied,
+        )
+      ) {
+        void switchMobileSpace(current, {
+          clearCurrent: current.role === "viewer",
+          rebind: true,
+        }).catch(() => undefined);
+        return;
+      }
+      updateSelectedSpace(current);
+      return;
+    }
+    const personal = data.spaces.find(
+      (entry) => entry.kind === "personal" && entry.id === userId,
+    );
+    if (personal)
+      void switchMobileSpace(personal, { clearCurrent: true }).catch(
+        () => undefined,
+      );
+  }, [data, dataUpdatedAt, isSuccess, isFetching, space, switching, userId]);
   return null;
 }

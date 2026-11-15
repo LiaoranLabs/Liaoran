@@ -13,20 +13,12 @@ import {
   type TranslationKey,
 } from "@liaoran/shared/locales";
 import { Hono } from "hono";
+import { escapeHtml } from "../lib/html";
 import {
   getRegistrationAgreement,
   readLegalConfig,
 } from "../services/ai-consent";
 
-function escapeLegalHtml(value: string): string {
-  return value.replace(
-    /[&<>"']/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        character
-      ]!,
-  );
-}
 
 const legalDocuments = {
   privacy: {
@@ -130,7 +122,7 @@ legalRouter.get("/:document{privacy|terms|delete-account}", (c) => {
   );
   const alternateLocale = locale === "en" ? "zh-CN" : "en";
   const document = c.req.param("document") as LegalDocument;
-  const e = escapeLegalHtml;
+  const e = escapeHtml;
   const t = (key: TranslationKey) => e(translate(locale, key));
   const support = `<a href="mailto:${e(config.supportEmail)}">${e(config.supportEmail)}</a>`;
   const values: Record<string, string> = {

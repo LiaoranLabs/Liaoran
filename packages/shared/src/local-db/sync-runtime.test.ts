@@ -502,6 +502,133 @@ test("a mutation protocol upgrade pauses the SDK without discarding or retrying 
   assert.equal(db.listProjects()[0]?.name, "Keep offline");
 });
 
+test("losing write permission pauses delivery, keeps reading remote updates and preserves edits through a replica reopen", async (t) => {
+  const server = fakeSyncServer([put("Base")]);
+  const { db, runtime, adapter } = client(server);
+  t.after(() => db.close());
+  await runtime.start();
+  const post = server.api.post;
+  let writable = false;
+  const attempts: unknown[] = [];
+  server.api.post = async <T>(path: string, body?: unknown) => {
+    attempts.push(structuredClone(body));
+    if (!writable)
+      throw new ApiError("Your role does not allow this action", 403, {
+        code: "space_permission_denied",
+      });
+    return post<T>(path, body);
+  };
+  await runtime.enqueueChanges([put("Keep edit"), put("Keep create", PROJECT_2)]);
+  const queued = await readReplicaOutbox(adapter);
+  await runtime.pull();
+  await eventually(() => runtime.status.getSnapshot().permissionDenied);
+  await runtime.pull();
+  runtime.notifyWsConnected();
+  runtime.requestDrain();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(attempts.length, 1);
+  assert.equal(runtime.status.takeFailedOps().length, 0);
+  assert.equal(runtime.status.getSnapshot().pendingCount, 2);
+  await assert.rejects(runtime.enqueueChanges([put("Blocked new edit")]), (error: unknown) =>
+    error instanceof ApiError && error.status === 403);
+  server.append({ op: "put", entity: "labels", row: labelRow("viewer-read") });
+  await runtime.pull();
+  await eventually(() => db.listLabels().some(({ name }) => name === "viewer-read"));
+  assert.equal(attempts.length, 1);
+  assert.equal(runtime.status.getSnapshot().permissionDenied, true);
+  await db.close();
+  await db.restore();
+  assert.deepEqual(await readReplicaOutbox(adapter), queued);
+  assert.deepEqual(db.listProjects().map(({ name }) => name).sort(), ["Keep create", "Keep edit"]);
+  writable = true;
+  await runtime.start();
+  await runtime.pull();
+  await eventually(() => db.getPendingOperationCount() === 0);
+  assert.equal(runtime.status.getSnapshot().permissionDenied, false);
+  assert.deepEqual(attempts[1], attempts[0]);
+  assert.deepEqual(db.listProjects().map(({ name }) => name).sort(), ["Keep create", "Keep edit"]);
+});
+
+for (const fatal of [
+  { status: 426, code: "SYNC_UPGRADE_REQUIRED" },
+  { status: 403, code: "space_access_denied" },
+] as const) {
+  test("a suspended outbox still stops on a later " + fatal.status + " " + fatal.code, async (t) => {
+    const server = fakeSyncServer([put("Base")]);
+    const { db, runtime } = client(server);
+    t.after(() => db.close());
+    await runtime.start();
+    server.api.post = async () => {
+      throw new ApiError("Your role does not allow this action", 403, {
+        code: "space_permission_denied",
+      });
+    };
+    await runtime.enqueueChanges([put("Queued edit")]);
+    await runtime.pull();
+    await eventually(() => runtime.status.getSnapshot().permissionDenied);
+    let reads = 0;
+    server.api.get = async () => {
+      reads++;
+      throw new ApiError("fatal", fatal.status, { code: fatal.code });
+    };
+    await runtime.pull();
+    runtime.reconcile();
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    assert.equal(reads, 1);
+    assert.equal(runtime.status.getSnapshot().upgradeRequired, fatal.status === 426);
+    assert.equal(db.getPendingOperationCount(), 1);
+  });
+}
+
+for (const phase of ["bootstrap", "deltas"] as const) {
+  test("a permission denial during " + phase + " retains the pending outbox until an explicit resume", async (t) => {
+    const { db, runtime, adapter, server } = client(fakeSyncServer([put("Base")]));
+    t.after(() => db.close());
+    if (phase === "deltas") {
+      await runtime.start();
+      runtime.stop();
+    }
+    await db.restore();
+    await runtime.enqueueChanges([put("Offline work")]);
+    const queued = await readReplicaOutbox(adapter);
+    const stream = server.api.getStream!;
+    const get = server.api.get;
+    let allowed = false;
+    let calls = 0;
+    const denied = () => {
+      calls++;
+      if (!allowed)
+        throw new ApiError("Membership required", 403, { code: "space_access_denied" });
+    };
+    if (phase === "bootstrap") {
+      server.api.getStream = async (path, signal) => {
+        denied();
+        return stream(path, signal);
+      };
+    } else {
+      server.api.get = async <T>(path: string) => {
+        denied();
+        return get<T>(path);
+      };
+    }
+    await runtime.start();
+    await eventually(() => runtime.status.getSnapshot().permissionDenied);
+    await db.restore();
+    assert.deepEqual(await readReplicaOutbox(adapter), queued);
+    assert.equal(db.listProjects()[0]?.name, "Offline work");
+    assert.equal(runtime.status.takeFailedOps().length, 0);
+    await runtime.pull();
+    runtime.reconcile();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(calls, 1);
+    allowed = true;
+    await runtime.start();
+    await runtime.pull();
+    await eventually(() => db.getPendingOperationCount() === 0);
+    assert.equal(db.listProjects()[0]?.name, "Offline work");
+  });
+}
+
 for (const httpStatus of [400, 409, 413, 422]) {
   test(
     "permanent HTTP " +

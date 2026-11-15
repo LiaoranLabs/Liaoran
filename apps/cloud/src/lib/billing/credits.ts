@@ -165,7 +165,9 @@ export async function reconcileCreditTopup(input: {
   sessionId?: string;
   paymentFailed?: boolean;
 }) {
-  const store = new PostgresStore(input.postgres, input.userId);
+  const store = new PostgresStore(input.postgres, input.userId, {
+    allowDeletedTenant: true,
+  });
   return store.transaction(async () => {
     const [order] = await store.sql.exec<TopupRow>(
       `SELECT * FROM credit_topups WHERE id = $1

@@ -1,3 +1,4 @@
+import { useSpaceSnapshot } from "../stores/space-store";
 import {
   ArrowLeft,
   ChevronRight,
@@ -51,6 +52,8 @@ function dirSegments(dir: string): string[] {
 }
 
 export default function WorkspaceScreen({ dir = "/" }: { dir?: string }) {
+  const { space } = useSpaceSnapshot();
+  const readOnly = space?.role === "viewer";
   const { push, setParams, back: safeBack } = useSettingsNavigation();
   function navigateToDir(nextDir: string) {
     setParams({ dir: nextDir });
@@ -222,7 +225,9 @@ export default function WorkspaceScreen({ dir = "/" }: { dir?: string }) {
             <Pressable
               key={entry.path}
               onPress={() => handleEntryPress(entry)}
-              onLongPress={() => handleEntryDelete(entry)}
+              onLongPress={
+                readOnly ? undefined : () => handleEntryDelete(entry)
+              }
               className="flex-row items-center px-4 py-3 border-b border-hairline active:bg-muted"
             >
               {entry.type === "directory" ? (
@@ -249,7 +254,7 @@ export default function WorkspaceScreen({ dir = "/" }: { dir?: string }) {
                 onPress={() => handleEntryDelete(entry)}
                 hitSlop={8}
                 className="ml-2 p-1"
-                disabled={del.isPending}
+                disabled={readOnly || del.isPending}
               >
                 <UiIcon
                   as={Trash2}

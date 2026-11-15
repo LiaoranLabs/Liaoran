@@ -1,6 +1,8 @@
 import { LiaoranIcon } from "@/components/logo-mark";
 import {
   FILTER_NONE_ID,
+  ownerFilterForSpace,
+  TaskOwnerFilter as TaskOwnerFilterSchema,
   type TaskOwnerFilter,
   type TaskStatus,
 } from "@liaoran/shared";
@@ -11,6 +13,7 @@ import {
   CheckCircle2,
   ChevronsUp,
   Circle,
+  CircleDashed,
   Folder,
   FolderX,
   LoaderCircle,
@@ -27,16 +30,24 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { useI18n } from "@/lib/i18n";
+import { useCurrentSpace } from "@/hooks/use-spaces";
+import { useTaskOwnerMembers } from "@/hooks/use-task-owners";
+import { useProtectedSession } from "@/lib/session-context";
+import {
+  taskOwnerFilterOptions,
+  type OwnerFilterOption,
+} from "@/lib/task-owner-filter";
 import { PRIORITY_DISPLAY } from "@/lib/task-meta-display";
 import {
   type FilterAxis,
@@ -85,19 +96,12 @@ const STATUS_ICON: Record<TaskStatus, LucideIcon> = {
   archived: Archive,
 };
 
-const OWNER_OPTIONS = [
-  { value: "all", labelKey: "filters.owner.all", icon: Users },
-  { value: "mine", labelKey: "filters.owner.mine", icon: User },
-  { value: "liaoran", labelKey: "filters.owner.liaoran", icon: LiaoranIcon },
-] satisfies Array<{
-  value: TaskOwnerFilter;
-  labelKey: TranslationKey;
-  icon: LucideIcon;
-}>;
-
-function isTaskOwnerFilter(value: string | null): value is TaskOwnerFilter {
-  return value === "all" || value === "mine" || value === "liaoran";
-}
+const OWNER_ICON: Record<OwnerFilterOption["icon"], LucideIcon> = {
+  all: Users,
+  unassigned: CircleDashed,
+  person: User,
+  agent: LiaoranIcon,
+};
 
 function TaskOwnerSelect({
   value,
@@ -109,41 +113,72 @@ function TaskOwnerSelect({
   onChange: (value: TaskOwnerFilter) => void;
 }) {
   const { t } = useI18n();
-  const selected =
-    OWNER_OPTIONS.find((option) => option.value === value) ?? OWNER_OPTIONS[0];
-  const SelectedIcon = selected.icon;
+  const { isOrganization } = useCurrentSpace();
+  const { user } = useProtectedSession();
+  const members = useTaskOwnerMembers();
+  const { options, selected } = taskOwnerFilterOptions({
+    organization: isOrganization,
+    owner: value,
+    members: members.data ?? [],
+    currentUserId: user.id,
+    currentUserName:
+      user.name || user.email || t("task.owner.membersUnavailable"),
+    translate: t,
+    loading: members.isPending,
+  });
+  const SelectedIcon = OWNER_ICON[selected.icon];
 
   return (
     <Select
-      value={value}
+      value={selected.value}
       onValueChange={(next) => {
-        if (isTaskOwnerFilter(next)) onChange(next);
+        const parsed = TaskOwnerFilterSchema.safeParse(next);
+        if (parsed.success)
+          onChange(ownerFilterForSpace(parsed.data, isOrganization));
+      }}
+      onOpenChange={(open) => {
+        if (open && isOrganization) void members.refetch();
       }}
     >
       <SelectTrigger
         aria-label={t("filters.owner.title")}
         className={cn(
           "h-8 max-w-48 rounded-md px-2.5 text-xs",
-          active && "border-primary/40 bg-primary/10 text-foreground",
+          active &&
+            selected.value !== "all" &&
+            "border-primary/40 bg-primary/10 text-foreground",
         )}
       >
         <SelectValue>
           <span className="flex items-center gap-1.5 truncate">
             <SelectedIcon className="size-3.5" />
-            {t(value === "all" ? "filters.owner.title" : selected.labelKey)}
+            {selected.value === "all"
+              ? t("filters.owner.title")
+              : selected.label}
           </span>
         </SelectValue>
       </SelectTrigger>
       <SelectContent align="start">
-        {OWNER_OPTIONS.map((option) => {
-          const Icon = option.icon;
+        {options.map((option) => {
+          const Icon = OWNER_ICON[option.icon];
           return (
-            <SelectItem key={option.value} value={option.value}>
-              <Icon className="size-3.5 text-muted-foreground" />
-              {t(option.labelKey)}
-            </SelectItem>
+            <Fragment key={option.value}>
+              {option.value === "liaoran" ||
+              (isOrganization && option.value === "mine") ? (
+                <SelectSeparator />
+              ) : null}
+              <SelectItem value={option.value} disabled={option.disabled}>
+                <Icon className="size-3.5 text-muted-foreground" />
+                {option.label}
+              </SelectItem>
+            </Fragment>
           );
         })}
+        {isOrganization && members.isError ? (
+          <p role="alert" className="px-2 py-1 text-xs text-muted-foreground">
+            {t("spaces.loadFailed")}
+          </p>
+        ) : null}
       </SelectContent>
     </Select>
   );

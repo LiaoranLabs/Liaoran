@@ -10,13 +10,17 @@ import {
 } from "@liaoran/shared/agent/sandbox-tools";
 import { useSandboxActions, useSandboxStatus } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
+import { scopedHeaders } from "@/api/client";
+import { isSpaceReadOnly } from "@/lib/space-session";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 function snapshotSandbox() {
+  if (isSpaceReadOnly()) return;
   const url = `/api${SANDBOX_API}/snapshot`;
-  if (navigator.sendBeacon?.(url)) return;
   void fetch(url, {
     method: "POST",
     credentials: "include",
+    headers: scopedHeaders(),
     keepalive: true,
   }).catch(() => {});
 }
@@ -30,6 +34,7 @@ export function WorkbenchPage({
   backTo: string;
   backLabel: string;
 }) {
+  const { canWrite } = useCurrentSpace();
   const { t } = useI18n();
   const navigate = useNavigate();
   const status = useSandboxStatus();
@@ -47,6 +52,13 @@ export function WorkbenchPage({
   const sandboxStatus = s?.status ?? "none";
   const stopping = sandboxStatus === "stopping" || stop.isPending;
   const busy = stopping || sandboxStatus === "starting";
+
+  if (!canWrite)
+    return (
+      <p className="p-6 text-sm text-muted-foreground">
+        {t("spaces.readOnly")}
+      </p>
+    );
 
   return (
     <div className="flex h-full min-h-0 flex-col">

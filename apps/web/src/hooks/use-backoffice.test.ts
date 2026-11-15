@@ -5,14 +5,16 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "@/api/client";
+import { personalApi as api } from "@/api/client";
 import {
   backofficeSchedulesQueryOptions,
   useBackofficeScheduleAction,
   useBackofficeSchedules,
 } from "./use-backoffice";
 
-vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn() } }));
+vi.mock("@/api/client", () => ({
+  personalApi: { get: vi.fn(), post: vi.fn() },
+}));
 vi.mock("@/lib/session-context", () => ({
   useProtectedSession: () => ({ user: { admin: true } }),
 }));

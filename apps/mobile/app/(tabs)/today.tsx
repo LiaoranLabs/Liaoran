@@ -1,3 +1,4 @@
+import { useSpaceSnapshot } from "../../src/stores/space-store";
 import {
   getSectionFilterProjectId,
   groupOverdueVsToday,
@@ -85,6 +86,11 @@ function sortTodayTasks(
 
 export default function Today() {
   const { t } = useI18n();
+  const snapshot = useSpaceSnapshot();
+  const currentUserId =
+    snapshot.space?.kind === "organization"
+      ? (snapshot.userId ?? undefined)
+      : undefined;
   const [filters, setFilters] = useFilters(FILTER_KEY);
   const listRefresh = useTaskListRefresh();
   const hiddenSearchRowList = useHiddenSearchRowList<
@@ -150,6 +156,7 @@ export default function Today() {
       if (
         !matchesAllFilters(task, filters, {
           agents,
+          currentUserId,
           projectsById,
           sectionsById,
         })
@@ -186,7 +193,16 @@ export default function Today() {
       });
     }
     return next;
-  }, [agents, allTasks, pendingId, filters, projectsById, sectionsById, t]);
+  }, [
+    agents,
+    currentUserId,
+    allTasks,
+    pendingId,
+    filters,
+    projectsById,
+    sectionsById,
+    t,
+  ]);
 
   const canReorder = Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 

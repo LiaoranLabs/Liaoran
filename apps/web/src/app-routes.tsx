@@ -21,6 +21,7 @@ const SkillsPage = lazy(() => import("./pages/skills"));
 const SandboxPage = lazy(() => import("./pages/sandbox"));
 const SandboxDetailPage = lazy(() => import("./pages/sandbox-detail"));
 const ProfilePage = lazy(() => import("./pages/profile"));
+const SpacesPage = lazy(() => import("./pages/spaces"));
 const ProjectsPage = lazy(() => import("./pages/projects"));
 const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
 const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
@@ -63,6 +64,7 @@ export function AppRoutes() {
               element={<SandboxDetailPage />}
             />
             <Route path="/settings/profile" element={<ProfilePage />} />
+            <Route path="/settings/spaces" element={<SpacesPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route
               path="/projects/:projectId"

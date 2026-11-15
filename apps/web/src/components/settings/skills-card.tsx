@@ -1,3 +1,4 @@
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import { FolderUp, RefreshCw, Sparkles, Upload } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/workspace-skills";
 
 export function SkillsCard() {
+  const { canWrite } = useCurrentSpace();
   const { t } = useI18n();
   const qc = useQueryClient();
   const skills = useWorkspaceSkills();
@@ -61,6 +63,7 @@ export function SkillsCard() {
   }, []);
 
   function submitUpload(files: WorkspaceUploadFile[]) {
+    if (!canWrite) return;
     if (files.length === 0 || upload.isPending) return;
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
@@ -165,7 +168,7 @@ export function SkillsCard() {
               variant="outline"
               size="sm"
               onClick={() => pickOrUpgrade(() => fileInputRef.current?.click())}
-              disabled={upload.isPending}
+              disabled={!canWrite || upload.isPending}
             >
               <Upload className="size-4" />
               {t("settings.skills.uploadFile")}
@@ -176,7 +179,7 @@ export function SkillsCard() {
               onClick={() =>
                 pickOrUpgrade(() => directoryInputRef.current?.click())
               }
-              disabled={upload.isPending}
+              disabled={!canWrite || upload.isPending}
             >
               <FolderUp className="size-4" />
               {t("settings.skills.uploadDirectory")}

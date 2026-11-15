@@ -27,7 +27,20 @@ vi.mock("@liaoran/shared/hooks/use-tasks", () => ({
   useTasks: hooks.useTasks,
 }));
 
+vi.mock("@/hooks/use-spaces", () => ({
+  useCurrentSpace: () => ({ isOrganization: false }),
+}));
+
+vi.mock("@/lib/session-context", () => ({
+  useProtectedSession: () => ({ user: { id: "user-1" } }),
+}));
+
+vi.mock("@/lib/space-session", () => ({
+  assertSpaceWritable: vi.fn(),
+}));
+
 vi.mock("@/api/client", () => ({
+  scopedHeaders: () => ({}),
   api: {
     delete: vi.fn(),
     get: vi.fn(),

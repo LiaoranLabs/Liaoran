@@ -13,6 +13,11 @@ import {
   Text,
   View,
 } from "react-native";
+import {
+  getSpaceHeaders,
+  scopedUrl,
+  useSpaceSnapshot,
+} from "../stores/space-store";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
 import {
@@ -80,6 +85,7 @@ export function taskHasAttachments(task: Task): boolean {
 
 export function TaskAttachmentsSection({ task }: { task: Task }) {
   const { t } = useI18n();
+  const scope = useSpaceSnapshot();
   const items = readAttachments(task.attachments);
   const deleteAttachment = useDeleteTaskAttachment();
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -96,8 +102,10 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
 
   const imageHeaders = useMemo(
     () =>
-      accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-    [accessToken],
+      accessToken
+        ? { Authorization: `Bearer ${accessToken}`, ...getSpaceHeaders(scope) }
+        : undefined,
+    [accessToken, scope],
   );
 
   const sorted = useMemo(
@@ -226,7 +234,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
                 size={14}
               />
             </Pressable>
-            {att.id && (
+            {att.id && scope.space?.role !== "viewer" && (
               <Pressable
                 accessibilityLabel={`Remove ${displayTitle}`}
                 disabled={deleteAttachment.isPending}
@@ -258,6 +266,8 @@ export function TaskAttachmentPickerChip({
   inlineLabel?: string;
 }) {
   const upload = useUploadTaskAttachments();
+  const { space } = useSpaceSnapshot();
+  if (space?.role === "viewer") return null;
 
   return (
     <AttachmentPickerButton

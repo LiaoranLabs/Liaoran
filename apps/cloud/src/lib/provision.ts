@@ -6,6 +6,7 @@ import * as globalSchema from "../db/schema/global";
 import * as agentService from "../services/agent";
 import { seedOnboardingTasks } from "../services/onboarding";
 import { createDefaultFreeEntitlement } from "./billing/entitlements";
+import { assertAccountAvailable } from "./account-state";
 import { log } from "./log";
 import { DEFAULT_PERSONAS } from "./personas";
 import { deriveStableEntityId } from "./stable-entity-id";
@@ -30,6 +31,7 @@ export async function provisionUser(
     .insert(globalSchema.user)
     .values({
       id: input.userId,
+      kind: "person",
       email: input.email,
       name: input.name,
       emailVerified: false,
@@ -38,6 +40,8 @@ export async function provisionUser(
       updatedAt: now,
     })
     .onConflictDoNothing();
+
+  await assertAccountAvailable(env.HYPERDRIVE, input.userId);
 
   await db
     .update(globalSchema.user)
@@ -55,7 +59,6 @@ export async function provisionUser(
     const tenantDb = await getTenantDb(input.userId, env);
     await agentService.upsertHumanAgent(tenantDb, {
       id: input.userId,
-      name: input.name,
     });
     const liaoran = DEFAULT_PERSONAS.liaoran;
     const existing = await agentService.listAgents(tenantDb, {

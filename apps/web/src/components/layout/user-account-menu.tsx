@@ -5,9 +5,11 @@ import {
   ChevronRight,
   CreditCard,
   LogOut,
+  Mail,
   PlugZap,
   Sparkles,
   User,
+  Building2,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -18,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
+import { useCurrentSpace, useSpaces } from "@/hooks/use-spaces";
 import { clearAccessSession } from "@/lib/access-session";
 import { signOut } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -46,6 +49,8 @@ async function handleSignOut() {
 export function UserAccountMenu() {
   const session = useProtectedSession();
   const billingUsage = useBillingUsage();
+  const { space, isOrganization } = useCurrentSpace();
+  const { data: spaces } = useSpaces();
   const { t } = useI18n();
   const displayName = session.user.name?.trim() || t("brand.displayName");
   const initial = displayName[0]?.toUpperCase();
@@ -75,7 +80,7 @@ export function UserAccountMenu() {
             {displayName}
           </span>
           <span className="block truncate text-xs leading-4 text-muted-foreground">
-            {planLabel}
+            {isOrganization ? `${space?.name} · ${planLabel}` : planLabel}
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -104,12 +109,25 @@ export function UserAccountMenu() {
                 {displayName}
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {planLabel}
+                {isOrganization ? `${space?.name} · ${planLabel}` : planLabel}
               </p>
             </div>
           </div>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem render={<Link to="/settings/spaces" />}>
+          <Building2 className="size-4" />
+          {t("spaces.manageSpaces")}
+        </DropdownMenuItem>
+        {spaces?.invitations.length ? (
+          <DropdownMenuItem render={<Link to="/settings/spaces#invitations" />}>
+            <Mail className="size-4" />
+            {t("spaces.invitations")}
+            <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+              {spaces.invitations.length}
+            </span>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem render={<Link to="/settings/billing" />}>
           <CreditCard
             className={cn("size-4", plan === "free" && "text-primary")}

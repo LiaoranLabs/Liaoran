@@ -138,7 +138,7 @@ async function readAgentPage(
   cursor: Cursor | null,
 ): Promise<BackofficeSchedulesResponse["agentRuns"]> {
   try {
-    const db = await getTenantDb(userId, env);
+    const db = await getTenantDb(userId, env, { allowDeletedTenant: true });
     const rows = await db
       .select({
         id: agentTasks.id,

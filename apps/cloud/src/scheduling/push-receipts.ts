@@ -34,8 +34,9 @@ export class PushReceiptQueue {
 
   async store(receipts: PendingTaskReminderPushReceipt[]): Promise<void> {
     await Promise.all(
-      receipts.map(({ receiptId, token, deviceId, claimId, checkAfterAt }) =>
+      receipts.map(({ receiptId, token, deviceId, claimId, checkAfterAt, ownerUserId }) =>
         this.storage.put(pushReceiptKey(receiptId), {
+          ...(ownerUserId ? { ownerUserId } : {}),
           receiptId,
           token,
           deviceId,

@@ -40,6 +40,7 @@ import {
 } from "../services/mobile-push";
 import { createTaskReminderNotification } from "../services/notification";
 import * as taskService from "../services/task";
+import { TASK_OWNER_CANCELLATION_RETRY_AT_KEY } from "../services/task-owner-handoff";
 import { USER_SCHEDULES } from "./definitions";
 import {
   defaultLocale,
@@ -239,10 +240,15 @@ export class UserScheduler {
     return this.host.database();
   }
   async restoreAlarm(): Promise<void> {
-    const [alarm, userId] = await Promise.all([
+    const [alarm, userId, cancellationAt] = await Promise.all([
       this.ctx.storage.getAlarm(),
       this.getUserId(),
+      this.ctx.storage.get<number>(TASK_OWNER_CANCELLATION_RETRY_AT_KEY),
     ]);
+    if (cancellationAt != null && (alarm == null || alarm > cancellationAt)) {
+      await this.ctx.storage.setAlarm(Math.max(Date.now(), cancellationAt));
+      return;
+    }
     // Constructor recovery performs only DO storage I/O.
     if (alarm == null && userId)
       await this.ctx.storage.setAlarm(Date.now() + ALARM_RETRY_FLOOR_MS);
@@ -794,7 +800,7 @@ export class UserScheduler {
   private async rearmAlarm(
     options: { integrityDueAt?: number } = {},
   ): Promise<ReminderState> {
-    const [reminders, cappedDispatches, receipts, repairedAt, retryAt, taskEvents] =
+    const [reminders, cappedDispatches, receipts, repairedAt, retryAt, taskEvents, cancellationAt] =
       await Promise.all([
         this.listReminders(),
         this.listCappedDispatches(),
@@ -802,6 +808,7 @@ export class UserScheduler {
         this.ctx.storage.get<number>(REMINDER_INTEGRITY_REPAIR_AT_KEY),
         this.ctx.storage.get<number>(REMINDER_INTEGRITY_RETRY_AT_KEY),
         this.taskEvents.list(),
+        this.ctx.storage.get<number>(TASK_OWNER_CANCELLATION_RETRY_AT_KEY),
       ]);
     const integrityAt =
       options.integrityDueAt ??
@@ -816,6 +823,7 @@ export class UserScheduler {
       taskEvents[0] ? Date.parse(taskEvents[0].readyAt) : undefined,
       integrityAt,
       this.watchdogAt,
+      cancellationAt,
     ].filter((at): at is number => at != null);
     if (candidates.length === 0) {
       await this.ctx.storage.deleteAlarm();

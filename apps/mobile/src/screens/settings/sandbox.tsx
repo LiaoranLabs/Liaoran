@@ -16,7 +16,8 @@ import {
   useSandboxActions,
   useSandboxStatus,
 } from "@liaoran/shared/hooks/use-sandbox";
-import { api } from "../../api/client";
+import { useSpaceApi } from "../../lib/space-api";
+import { useSpaceSnapshot } from "../../stores/space-store";
 import { queryClient } from "../../query-client";
 import { confirmDestructive } from "../../lib/alerts";
 import { useI18n } from "../../lib/i18n";
@@ -55,6 +56,9 @@ function ActionButton({
 }
 
 export default function SandboxSettingsScreen() {
+  const api = useSpaceApi();
+  const { space } = useSpaceSnapshot();
+  const readOnly = space?.role === "viewer";
   const { back: safeBack } = useSettingsNavigation();
   const { t } = useI18n();
   const status = useSandboxStatus({ api, queryClient });
@@ -113,14 +117,18 @@ export default function SandboxSettingsScreen() {
                         ? SANDBOX_STATUS_LABEL_KEYS.stopping
                         : "sandbox.panel.stop",
                     )}
-                    disabled={stopping || sandboxStatus === "starting"}
+                    disabled={
+                      readOnly || stopping || sandboxStatus === "starting"
+                    }
                     onPress={() => stop.mutate()}
                   />
                 )}
                 <ActionButton
                   label={t("sandbox.settings.purge")}
                   destructive
-                  disabled={purge.isPending || sandboxStatus !== "stopped"}
+                  disabled={
+                    readOnly || purge.isPending || sandboxStatus !== "stopped"
+                  }
                   onPress={() =>
                     confirmDestructive({
                       title: t("sandbox.settings.purge"),

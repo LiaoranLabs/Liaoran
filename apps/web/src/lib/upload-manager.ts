@@ -1,5 +1,7 @@
 import { extractErrorMessage } from "@liaoran/shared";
 import { queryClient } from "@/query-client";
+import { scopedHeaders } from "@/api/client";
+import { assertSpaceWritable } from "@/lib/space-session";
 
 export interface UploadJob {
   id: string;
@@ -89,6 +91,7 @@ export function hasActiveUploads(): boolean {
 }
 
 export function enqueueUploadBatch(input: UploadBatchInput): void {
+  assertSpaceWritable();
   const batch: Batch = {
     pending: input.items.length,
     written: 0,
@@ -184,6 +187,8 @@ function xhrSend(
     xhr.open(input.method, input.url);
     xhr.withCredentials = input.withCredentials;
     xhr.setRequestHeader("Content-Type", input.contentType);
+    for (const [name, value] of Object.entries(scopedHeaders()))
+      xhr.setRequestHeader(name, value);
 
     let lastLoaded = 0;
     xhr.upload.onprogress = (e) => {

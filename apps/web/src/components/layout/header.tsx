@@ -8,15 +8,19 @@ import {
 } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useI18n } from "@/lib/i18n";
-import { Menu } from "lucide-react";
+import { Mail, Menu } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link } from "react-router";
 import { NotificationBell } from "@/components/notification-bell";
 import { SyncStatusIndicator } from "@/components/sync-status-indicator";
+import { SpaceSwitcher } from "./space-switcher";
+import { useSpaces } from "@/hooks/use-spaces";
 
 export function Header() {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const { t } = useI18n();
+  const { data: spaces } = useSpaces();
+  const invitationCount = spaces?.invitations.length ?? 0;
 
   return (
     <header
@@ -46,6 +50,20 @@ export function Header() {
             {t("brand.displayName")}
           </span>
         </Link>
+        <SpaceSwitcher />
+        {invitationCount > 0 ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            render={<Link to="/settings/spaces#invitations" />}
+          >
+            <Mail className="size-4" />
+            {t("spaces.invitations")}
+            <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+              {invitationCount}
+            </span>
+          </Button>
+        ) : null}
       </div>
       <div
         className="flex items-center gap-2"

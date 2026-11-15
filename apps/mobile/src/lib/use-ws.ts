@@ -14,6 +14,14 @@ import {
   workspaceFileShareKeyPrefix,
 } from "./use-workspace-files";
 import { resolveWsAuthDecision } from "./ws-auth";
+import {
+  getSpaceSnapshot,
+  isCurrentSpace,
+  scopedUrl,
+  subscribeSpace,
+} from "../stores/space-store";
+import { refreshUserProfileQueries } from "./user-profile-cache";
+import { refreshUserProfileIdentity } from "./user-profile";
 
 let ws: WebSocket | null = null;
 let wsSubscriberCount = 0;
@@ -23,6 +31,19 @@ let forceRefreshNextConnect = false;
 let requestGateSnapshot = getApiRequestGateSnapshot();
 
 function handleMessage(msg: WsServerMessage) {
+  if (msg.type === "user.updated") {
+    const scope = getSpaceSnapshot();
+    const ownIdentity = scope.userId === msg.userId;
+    void refreshUserProfileQueries(
+      queryClient,
+      () => isCurrentSpace(scope),
+      ownIdentity,
+    )
+      .then((current) => {
+        if (current && ownIdentity) void refreshUserProfileIdentity(msg.userId);
+      })
+      .catch(() => undefined);
+  }
   if (msg.type === "sync.changed") {
     offlineRuntime.reconcile({
       remoteHead: msg.head,
@@ -62,7 +83,9 @@ function handleMessage(msg: WsServerMessage) {
 function buildWsUrl(token: string): string {
   const http = new URL(CLOUD_URL);
   const scheme = http.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${http.host}/ws?token=${encodeURIComponent(token)}`;
+  return scopedUrl(
+    `${scheme}//${http.host}/ws?token=${encodeURIComponent(token)}`,
+  );
 }
 
 function hasLiveSocket() {
@@ -195,6 +218,17 @@ subscribeApiRequestGate((snapshot: ApiRequestGateSnapshot) => {
     return;
   }
   if (wasPaused && wsSubscriberCount > 0) void connect();
+});
+
+let socketScope = "";
+subscribeSpace(() => {
+  const { userId, space, epoch, switching } = getSpaceSnapshot();
+  const scope = JSON.stringify([userId, space?.id, epoch, switching]);
+  if (scope === socketScope) return;
+  socketScope = scope;
+  clearReconnectTimer();
+  closeSocket();
+  if (wsSubscriberCount > 0 && !requestGateSnapshot.paused) void connect();
 });
 
 export function useWsConnection() {

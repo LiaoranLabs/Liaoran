@@ -33,6 +33,9 @@ import { BackofficeHttpError } from "./lib/backoffice/admin";
 import { DeletedAccountError } from "./db/postgres";
 import { workspaceRouter } from "./routes/workspace";
 import { workspaceSharesRouter } from "./routes/workspace-shares";
+import { organizationsRouter } from "./routes/organizations";
+import { processOrganizationDeletions } from "./services/organization";
+import { assertTenantRequestAllowed, assertTenantWritable, resolveTenantContext, TenantAccessError, tenantContextForUser } from "./lib/tenant-context";
 import * as agentTaskService from "./services/agent-task";
 
 export { LiaoranTaskAgent } from "./agent/liaoran-task-agent";
@@ -75,6 +78,7 @@ function blockLocalFirstEntityRoutes(
 }
 
 app.onError((err, c) => {
+  if (err instanceof TenantAccessError) return err.getResponse();
   if (err instanceof DeletedAccountError)
     return c.json({ error: err.message }, 401);
   if (err instanceof BackofficeHttpError)
@@ -116,6 +120,7 @@ app.get("/api/app-config", (c) => c.json({ isDev: c.env.IS_DEV === "1" }));
 app.route("/", authRouter);
 app.route("/", meRouter);
 app.route("/s", workspaceSharesRouter);
+app.route("/api", organizationsRouter);
 
 app.route("/api/ai", aiRouter);
 app.route("/api/backoffice", backofficeRouter);
@@ -151,6 +156,8 @@ app.all("/agents/*", async (c) => {
   }
 
   const match = TASK_AGENT_PATH.exec(pathname);
+  const workspaceMatch = USER_WORKSPACE_PATH.exec(pathname);
+  if (!match && !workspaceMatch) return c.text("Not found", 404);
   if (match) {
     const agentTaskId = match[1];
 
@@ -163,7 +170,9 @@ app.all("/agents/*", async (c) => {
     let exists = false;
     try {
       const auth = await resolveAuth(c.env, authHeaders);
-      const db = await getTenantDb(auth.user.id, c.env);
+      const context = await resolveTenantContext(c.env, new Request(c.req.raw, { headers: authHeaders }), auth.user);
+      assertTenantRequestAllowed(context, c.req.raw);
+      const db = await getTenantDb(context.tenantId, c.env);
       exists = !!(await agentTaskService.getAgentTask(db, agentTaskId));
     } catch (e) {
       if (e instanceof UnauthenticatedError) {
@@ -174,8 +183,10 @@ app.all("/agents/*", async (c) => {
     if (!exists) return c.text("agent_task not found", 404);
   }
 
-  const workspaceMatch = USER_WORKSPACE_PATH.exec(pathname);
-  if (workspaceMatch && workspaceMatch[2] !== "callback") {
+  const workspaceCallback = workspaceMatch &&
+    pathname === `/agents/user-workspace/${workspaceMatch[1]}/callback` &&
+    c.req.method === "GET" && !c.req.header("upgrade");
+  if (workspaceMatch && !workspaceCallback) {
     let userId: string;
     try {
       userId = decodeURIComponent(workspaceMatch[1] ?? "");
@@ -184,7 +195,7 @@ app.all("/agents/*", async (c) => {
     }
     try {
       const user = await getAuthedUser(c.env, c.req.raw.headers);
-      if (user.id !== userId) return c.text("Not found", 404);
+      assertTenantWritable(await tenantContextForUser(c.env.HYPERDRIVE, user, userId));
     } catch (e) {
       if (e instanceof UnauthenticatedError) {
         return c.json({ error: e.message }, 401);
@@ -227,6 +238,7 @@ export default {
     const results = await Promise.allSettled([
       pruneAuthRateLimits(env.HYPERDRIVE),
       processAccountDeletions(env),
+      processOrganizationDeletions(env),
       env.AI_PROVIDER?.trim() ? syncConfiguredModelPrices(env) : null,
       syncSandboxPrices(env),
     ]);

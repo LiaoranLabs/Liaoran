@@ -62,7 +62,8 @@ import {
   getOrCreateCurrentUsagePeriod,
   refreshWorkspaceUsageSnapshot,
 } from "../lib/billing/usage-periods";
-import { withAuthedTenantDb, withAuthedUser } from "../lib/with-auth";
+import { withAuthedTenantDb } from "../lib/with-auth";
+import { assertTenantOwner } from "../lib/tenant-context";
 
 type UsagePeriodRow = Awaited<ReturnType<typeof getOrCreateCurrentUsagePeriod>>;
 
@@ -161,24 +162,24 @@ billingRouter.get("/plans", (c) => {
 });
 
 billingRouter.get("/usage", (c) =>
-  withAuthedTenantDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db, space) => {
     try {
       const now = new Date();
       let entitlement: ResolvedUserEntitlement;
       try {
         entitlement = await resolveUserEntitlement(
           c.env.HYPERDRIVE,
-          user.id,
+          db.userId,
           now,
         );
       } catch (error) {
-        throw entitlementBillingError(user.id, error);
+        throw entitlementBillingError(db.userId, error);
       }
 
       const quotas = resolvePlanQuota(c.env, entitlement);
       const planFeatures = getPlanFeatures(c.env, entitlement.plan);
 
-      const workspace = await getAgentByName(c.env.UserWorkspace, user.id);
+      const workspace = await getAgentByName(c.env.UserWorkspace, db.userId);
       const info = await workspace.getWorkspaceInfo();
       await refreshWorkspaceUsageSnapshot(
         db,
@@ -188,19 +189,20 @@ billingRouter.get("/usage", (c) =>
       );
 
       const usage = await getOrCreateCurrentUsagePeriod(db, entitlement.period);
-      const stripeBillingConfigured = hasStripeBillingConfig(c.env);
+      const stripeBillingConfigured =
+        hasStripeBillingConfig(c.env) && space.role === "owner";
       const [stripeCustomerId, subscription, purchasedCredits] =
         await Promise.all([
           stripeBillingConfigured
             ? findBillingProviderCustomerId({
                 postgres: c.env.HYPERDRIVE,
-                userId: user.id,
+                userId: db.userId,
                 provider: "stripe",
               })
             : Promise.resolve(null),
           resolveBillingSubscriptionSummary({
             postgres: c.env.HYPERDRIVE,
-            userId: user.id,
+            userId: db.userId,
           }),
           readPurchasedCreditBalance(db),
         ]);
@@ -241,7 +243,8 @@ billingRouter.get("/usage", (c) =>
 );
 
 billingRouter.post("/checkout", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db, space) => {
+    assertTenantOwner(space);
     let body: unknown;
     try {
       body = await c.req.json();
@@ -257,7 +260,7 @@ billingRouter.post("/checkout", (c) =>
     const now = new Date();
     const entitlement = await resolveUserEntitlement(
       c.env.HYPERDRIVE,
-      user.id,
+      db.userId,
       now,
     );
     if (entitlement.plan !== "free") {
@@ -267,11 +270,11 @@ billingRouter.post("/checkout", (c) =>
     const config = readStripeBillingConfig(c.env);
     const stripeCustomerId = await findBillingProviderCustomerId({
       postgres: c.env.HYPERDRIVE,
-      userId: user.id,
+      userId: db.userId,
       provider: "stripe",
     });
     const url = await createStripeCheckoutSession(config, {
-      userId: user.id,
+      userId: db.userId,
       userEmail: getStripeCheckoutEmail(user.email),
       plan: parsed.data.plan,
       interval: parsed.data.interval,
@@ -283,7 +286,8 @@ billingRouter.post("/checkout", (c) =>
 );
 
 billingRouter.post("/credits/checkout", (c) =>
-  withAuthedTenantDb(c, async (user, db) => {
+  withAuthedTenantDb(c, async (user, db, space) => {
+    assertTenantOwner(space);
     const parsed = BillingCreditCheckoutRequestSchema.safeParse(
       await c.req.json().catch(() => null),
     );
@@ -292,7 +296,7 @@ billingRouter.post("/credits/checkout", (c) =>
     const config = readStripeBillingConfig(c.env);
     const stripeCustomerId = await findBillingProviderCustomerId({
       postgres: c.env.HYPERDRIVE,
-      userId: user.id,
+      userId: db.userId,
       provider: "stripe",
     });
     return creditTopupResponse(c, () =>
@@ -308,7 +312,8 @@ billingRouter.post("/credits/checkout", (c) =>
 );
 
 billingRouter.post("/credits/topups/:id/reconcile", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db, space) => {
+    assertTenantOwner(space);
     const parsed = BillingCreditCheckoutRequestSchema.shape.requestId.safeParse(
       c.req.param("id"),
     );
@@ -318,7 +323,7 @@ billingRouter.post("/credits/topups/:id/reconcile", (c) =>
       reconcileCreditTopup({
         postgres: c.env.HYPERDRIVE,
         config: readStripeBillingConfig(c.env),
-        userId: user.id,
+        userId: db.userId,
         topupId: parsed.data,
       }),
     );
@@ -326,11 +331,12 @@ billingRouter.post("/credits/topups/:id/reconcile", (c) =>
 );
 
 billingRouter.post("/portal", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db, space) => {
+    assertTenantOwner(space);
     const config = readStripeBillingConfig(c.env);
     const stripeCustomerId = await findBillingProviderCustomerId({
       postgres: c.env.HYPERDRIVE,
-      userId: user.id,
+      userId: db.userId,
       provider: "stripe",
     });
     if (!stripeCustomerId) {
@@ -346,18 +352,25 @@ billingRouter.post("/portal", (c) =>
 );
 
 billingRouter.get("/revenuecat/config", (c) =>
-  withAuthedUser(c, async (user) =>
-    c.json(resolveRevenueCatBillingConfigResponse(c.env, user.id)),
+  withAuthedTenantDb(c, async (user, db, space) =>
+    c.json(
+      space.kind === "organization"
+        ? { available: false, appUserId: db.userId, platformApiKeys: { ios: null, android: null } }
+        : resolveRevenueCatBillingConfigResponse(c.env, db.userId),
+    ),
   ),
 );
 
 billingRouter.post("/revenuecat/sync", (c) =>
-  withAuthedUser(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db, space) => {
+    assertTenantOwner(space);
+    if (space.kind === "organization")
+      return c.json({ error: "Team subscriptions are managed separately", code: "organization_billing_web" }, 409);
     const config = readRevenueCatServerBillingConfig(c.env);
     await syncRevenueCatSubscriber({
       postgres: c.env.HYPERDRIVE,
       config,
-      userId: user.id,
+      userId: db.userId,
     });
     return c.json({ synced: true } satisfies RevenueCatBillingSyncResponse);
   }),

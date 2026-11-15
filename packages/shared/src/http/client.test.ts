@@ -3,6 +3,72 @@ import assert from "node:assert/strict";
 import { createHttpClient } from "./client.ts";
 
 describe("createHttpClient", () => {
+  it("keeps the captured space when configuration and auth retry headers change", async () => {
+    const headers = new Headers({ "X-Liaoran-Space": "org-a" });
+    const requests: Array<string | null> = [];
+    let token = "expired";
+    const client = createHttpClient({
+      baseUrl: "https://api.test",
+      headers,
+      requestInterceptor: (init) => ({
+        ...init,
+        headers: {
+          ...init.headers,
+          "X-Liaoran-Space": "org-b",
+          Authorization: token,
+        },
+      }),
+      on401: () => {
+        token = "fresh";
+        return true;
+      },
+      fetchImpl: async (_input, init) => {
+        requests.push(new Headers(init?.headers).get("X-Liaoran-Space"));
+        return Response.json({}, { status: token === "expired" ? 401 : 200 });
+      },
+    });
+    headers.set("X-Liaoran-Space", "org-c");
+    await client.post("/sync/mutate", {});
+    assert.deepEqual(requests, ["org-a", "org-a"]);
+  });
+
+  it("rejects writes after a role downgrade during authentication refresh", async () => {
+    let readOnly = false;
+    let requests = 0;
+    const client = createHttpClient({
+      baseUrl: "https://api.test",
+      readOnly: () => readOnly,
+      on401: () => {
+        readOnly = true;
+        return true;
+      },
+      fetchImpl: async () => {
+        requests++;
+        return Response.json({}, { status: 401 });
+      },
+    });
+    await assert.rejects(client.patch("/tasks/task", { title: "change" }), {
+      status: 403,
+    });
+    assert.equal(requests, 1);
+  });
+
+  it("allows reads and blocks every mutation in a viewer space", async () => {
+    const requests: string[] = [];
+    const client = createHttpClient({
+      baseUrl: "https://api.test",
+      readOnly: true,
+      fetchImpl: async (_input, init) => {
+        requests.push(init?.method ?? "GET");
+        return Response.json({});
+      },
+    });
+    await client.get("/tasks");
+    for (const send of [client.post, client.patch, client.put, client.delete])
+      await assert.rejects(send("/tasks", {}), { status: 403 });
+    assert.deepEqual(requests, ["GET"]);
+  });
+
   it("sends requests with signals that do not implement throwIfAborted", async () => {
     const controller = new AbortController();
     Object.defineProperty(controller.signal, "throwIfAborted", {

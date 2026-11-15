@@ -73,6 +73,7 @@ class Replica implements SyncClient {
   private outbox: Transaction[] = [];
   private listeners = new Set<(event: SyncClientEvent) => void>();
   private running = false;
+  private outboxSuspended = false;
   private epoch = 0;
   private localTail: Promise<unknown> = Promise.resolve();
   private startFlight: Promise<void> | null = null;
@@ -285,6 +286,9 @@ class Replica implements SyncClient {
     }, delay);
     (this.timer as unknown as { unref?: () => void }).unref?.();
   }
+  setOutboxSuspended(suspended: boolean): void {
+    this.outboxSuspended = suspended;
+  }
   syncNow(): Promise<void> {
     if (!this.running) return Promise.resolve();
     this.syncRequested = true;
@@ -314,19 +318,21 @@ class Replica implements SyncClient {
       this.check(epoch);
       await this.pull(epoch);
       this.check(epoch);
-      await this.sendPending(epoch);
-      this.check(epoch);
-      // An accepted receipt is confirmed only once its canonical cursor is installed.
-      if (this.outbox.some((tx) => tx.state === "awaitingSync"))
-        await this.pull(epoch);
-      this.check(epoch);
+      if (!this.outboxSuspended) {
+        await this.sendPending(epoch);
+        this.check(epoch);
+        // An accepted receipt is confirmed only once its canonical cursor is installed.
+        if (this.outbox.some((tx) => tx.state === "awaitingSync"))
+          await this.pull(epoch);
+        this.check(epoch);
+      }
       this.retryDelay = 1000;
       this.emit({ type: "syncComplete", lastSyncId: this.meta.lastSyncId });
       // Edits can be committed while a request is in flight. Their debounce may
       // already have fired into this pass, so arrange another send if needed.
-      if (this.outbox.some((tx) => needsSubmission(tx, this.meta)))
-        this.schedule();
-      else if (this.outbox.length) this.schedule(this.retryDelay);
+      const outbox = this.outboxSuspended ? [] : this.outbox;
+      if (outbox.some((tx) => needsSubmission(tx, this.meta))) this.schedule();
+      else if (outbox.length) this.schedule(this.retryDelay);
       else if ((this.options.reconcileIntervalMs ?? 300_000) > 0)
         this.schedule(this.options.reconcileIntervalMs ?? 300_000);
     } catch (error) {

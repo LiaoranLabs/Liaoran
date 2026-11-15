@@ -81,9 +81,16 @@ function UserDetailBody({
     <>
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold tracking-normal">
-          {data.user.email}
+          {data.user.email || data.user.name || data.user.id}
         </h1>
         <Badge>{data.entitlement.effectivePlan}</Badge>
+        <Badge variant="outline">
+          {t(
+            data.user.kind === "organization"
+              ? "spaces.organization"
+              : "spaces.personal",
+          )}
+        </Badge>
         <AccountStatusBadge deletion={data.user.deletion} />
         <Badge variant="secondary">
           {t(SOURCES[data.entitlement.effectiveSource])}
@@ -96,60 +103,7 @@ function UserDetailBody({
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <div className="rounded-lg border p-3">
-          <DetailSection title={t("backoffice.drawer.identity")}>
-            <KeyValue label="User ID" value={data.user.id} />
-            <KeyValue
-              label={t("backoffice.accountStatus")}
-              value={<AccountStatusBadge deletion={data.user.deletion} />}
-            />
-            {data.user.deletion && (
-              <>
-                <KeyValue
-                  label={t("backoffice.deletion.requestedAt")}
-                  value={formatDate(data.user.deletion.requestedAt)}
-                />
-                <KeyValue
-                  label={t("backoffice.deletion.purgeAfter")}
-                  value={formatDate(data.user.deletion.purgeAfter)}
-                />
-                {data.user.deletion.processingAt && (
-                  <KeyValue
-                    label={t("backoffice.deletion.processingAt")}
-                    value={formatDate(data.user.deletion.processingAt)}
-                  />
-                )}
-                {data.user.deletion.completedAt && (
-                  <KeyValue
-                    label={t("backoffice.deletion.completedAt")}
-                    value={formatDate(data.user.deletion.completedAt)}
-                  />
-                )}
-              </>
-            )}
-            {data.user.deletion && !data.user.deletion.completedAt && (
-              <AccountDeletionControl
-                key={data.user.id}
-                userId={data.user.id}
-                email={data.user.email}
-                processing={Boolean(data.user.deletion.processingAt)}
-              />
-            )}
-            <KeyValue
-              label="DO id"
-              value={
-                <code className="break-all font-mono text-xs">
-                  {data.user.doId ?? "-"}
-                </code>
-              }
-            />
-            <KeyValue label="Created" value={formatDate(data.user.createdAt)} />
-            <KeyValue
-              label="Last access"
-              value={formatDate(data.user.updatedAt)}
-            />
-          </DetailSection>
-        </div>
+        <AccountIdentityCard user={data.user} />
 
         <div className="rounded-lg border p-3">
           <DetailSection title={t("backoffice.drawer.entitlement")}>
@@ -284,6 +238,70 @@ const WORK_LOOP_STATUS_KEYS = {
   outdated: "backoffice.workLoop.outdated",
   current: "backoffice.workLoop.current",
 } as const;
+
+function AccountIdentityCard({
+  user,
+}: {
+  user: NonNullable<ReturnType<typeof useBackofficeUserDetail>["data"]>["user"];
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-lg border p-3">
+      <DetailSection title={t("backoffice.drawer.identity")}>
+        <KeyValue label="User ID" value={user.id} />
+        {user.ownerUserId ? (
+          <KeyValue label={t("spaces.owner")} value={user.ownerUserId} />
+        ) : null}
+        <KeyValue
+          label={t("backoffice.accountStatus")}
+          value={<AccountStatusBadge deletion={user.deletion} />}
+        />
+        {user.deletion && (
+          <>
+            <KeyValue
+              label={t("backoffice.deletion.requestedAt")}
+              value={formatDate(user.deletion.requestedAt)}
+            />
+            <KeyValue
+              label={t("backoffice.deletion.purgeAfter")}
+              value={formatDate(user.deletion.purgeAfter)}
+            />
+            {user.deletion.processingAt && (
+              <KeyValue
+                label={t("backoffice.deletion.processingAt")}
+                value={formatDate(user.deletion.processingAt)}
+              />
+            )}
+            {user.deletion.completedAt && (
+              <KeyValue
+                label={t("backoffice.deletion.completedAt")}
+                value={formatDate(user.deletion.completedAt)}
+              />
+            )}
+          </>
+        )}
+        {user.deletion && !user.deletion.completedAt && (
+          <AccountDeletionControl
+            key={user.id}
+            userId={user.id}
+            email={user.email || user.name || user.id}
+            processing={Boolean(user.deletion.processingAt)}
+          />
+        )}
+        <KeyValue
+          label="DO id"
+          value={
+            <code className="break-all font-mono text-xs">
+              {user.doId ?? "-"}
+            </code>
+          }
+        />
+        <KeyValue label="Created" value={formatDate(user.createdAt)} />
+        <KeyValue label="Last access" value={formatDate(user.updatedAt)} />
+      </DetailSection>
+    </div>
+  );
+}
 
 function WorkLoopStatus({
   status,

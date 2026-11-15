@@ -24,7 +24,6 @@ import {
   Sparkles,
   Shield,
   Trash2,
-  User,
   type LucideIcon,
 } from "lucide-react-native";
 import { Children, useEffect, useState, type ReactNode } from "react";
@@ -37,7 +36,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { api } from "../../src/api/client";
+import { personalApi } from "../../src/api/client";
+import { useSpaceApi } from "../../src/lib/space-api";
 import { ApiError } from "@liaoran/shared/http";
 import { getPostSignOutDestination } from "../../src/auth/route-guard";
 import {
@@ -52,6 +52,7 @@ import { queryClient } from "../../src/query-client";
 import { useI18n } from "../../src/lib/i18n";
 import { openLegalDocument } from "../../src/lib/legal";
 import { useSettingsMenu } from "../../src/lib/settings-navigation";
+import { useSpaces } from "../../src/lib/spaces";
 import {
   exportOfflineSqlite,
   resyncOfflineData,
@@ -61,6 +62,8 @@ import {
   XBrandIcon,
 } from "../../src/components/community-brand-icons";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
+import { AccountNameRow } from "../../src/components/account-name-row";
+import { SpaceSwitcher } from "../../src/components/space-switcher";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
 const SETTINGS_MAX_WIDTH = 640;
@@ -199,6 +202,7 @@ function ThemeSummaryRow() {
 function SandboxSummaryRow() {
   const { t } = useI18n();
   const { openSettings, settingsPath } = useSettingsMenu();
+  const api = useSpaceApi();
   const status = useSandboxStatus({ api, queryClient }).data?.status ?? "none";
   return (
     <NavRow
@@ -225,6 +229,23 @@ function LanguageSummaryRow() {
   );
 }
 
+function PendingInvitationsRow() {
+  const { t } = useI18n();
+  const { openSettings, settingsPath } = useSettingsMenu();
+  const { data } = useSpaces();
+  const count = data?.invitations.length ?? 0;
+  if (!count) return null;
+  return (
+    <NavRow
+      icon={Mail}
+      label={t("spaces.invitations")}
+      value={String(count)}
+      onPress={() => openSettings("/settings/organizations")}
+      selected={settingsPath === "/settings/organizations"}
+    />
+  );
+}
+
 async function handleSignOut(): Promise<void> {
   await signOutAndClearLocalSession();
   const destination = getPostSignOutDestination(Platform.OS);
@@ -243,7 +264,7 @@ export default function Settings() {
   const [isExporting, setIsExporting] = useState(false);
   const { data: me, error: meError } = useQuery({
     queryKey: ["me"],
-    queryFn: () => api.get<Me>("/users/me"),
+    queryFn: () => personalApi.get<Me>("/users/me"),
     retry: false,
   });
 
@@ -330,11 +351,7 @@ export default function Settings() {
         </View>
 
         <Section title={t("settings.account")}>
-          <Row
-            icon={User}
-            label={t("auth.name")}
-            value={account?.name ?? "—"}
-          />
+          <AccountNameRow key={account?.id ?? "loading"} account={account} />
           <Row
             icon={Mail}
             label={t("auth.email")}
@@ -344,6 +361,8 @@ export default function Settings() {
                 : (account?.email ?? "—")
             }
           />
+          <SpaceSwitcher />
+          <PendingInvitationsRow />
           <NavRow
             icon={CreditCard}
             label={t("settings.billing.open")}

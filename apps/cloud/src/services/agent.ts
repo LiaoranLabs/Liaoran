@@ -98,7 +98,6 @@ export async function listAgents(db: Db, filters: ListAgentsFilters = {}) {
 
 export interface UpsertHumanAgentParams {
   id: string;
-  name: string;
 }
 
 export async function upsertHumanAgent(
@@ -106,24 +105,15 @@ export async function upsertHumanAgent(
   params: UpsertHumanAgentParams,
 ): Promise<void> {
   const now = isoNow();
-  const name = params.name.trim() || "User";
-  await db
-    .insert(schema.agents)
-    .values({
-      id: params.id,
-      name,
-      avatarUrl: null,
-      botConfig: null,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [schema.agents.tenantKey, schema.agents.id],
-      set: {
-        name,
-        updatedAt: now,
-      },
-    });
+  await db.sqlTransaction((sql) => sql.exec(
+    `INSERT INTO agents (id, name, avatar_url, bot_config, created_at, updated_at)
+     SELECT u.id, coalesce(nullif(btrim(u.name), ''), 'User'), NULL, NULL, $2, $2
+     FROM "user" u WHERE u.id = $1 AND u.kind = 'person'
+       AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL
+     ON CONFLICT (tenant_key, id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at
+     WHERE agents.bot_config IS NULL`,
+    params.id, now,
+  ));
 }
 
 export async function getAgent(db: Db, id: string) {

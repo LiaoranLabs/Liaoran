@@ -6,7 +6,7 @@ import {
   updateLocalTask,
   type Task,
 } from "@liaoran/shared";
-import { localFirstClient } from "../lib/local-first";
+import { getScopedLocalFirstClient } from "../lib/local-first";
 import { DEFAULT_OPEN_STATUSES, type TaskFilters } from "../lib/task-filters";
 
 export function filtersForDefaultCheck(
@@ -43,6 +43,7 @@ export function taskSwipeHandlers(
   item: Task,
   queue: (id: string, run: () => void) => void,
 ) {
+  const localFirstClient = getScopedLocalFirstClient();
   return {
     onComplete: () =>
       void updateLocalTask(localFirstClient, item.id, { status: "done" }),

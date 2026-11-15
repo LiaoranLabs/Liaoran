@@ -23,6 +23,10 @@ import { getTenantDb, type TenantDb } from "../db";
 import * as agentTaskService from "../services/agent-task";
 import { createTaskDispatcher } from "../services/agent-dispatch";
 import {
+  assertAgentTaskNotHandedOff,
+  TaskOwnerHandoffError,
+} from "../services/task-owner-handoff";
+import {
   isPlanGateOpen,
   PLAN_GATED_TOOLS,
   planGateLabel,
@@ -107,7 +111,12 @@ export class LiaoranSubAgent extends Think<Env> {
 
     const [[db, model, parentRow], userStub, planFeatures, nativeWorkspace] =
       await Promise.all([
-        getTenantDb(meta.userId, this.env).then(async (tenantDb) => {
+        getTenantDb(meta.userId, this.env, {
+          agentTaskId: meta.parentAgentTaskId,
+        }).then(async (tenantDb) => {
+          await tenantDb.sqlTransaction((sql) =>
+            assertAgentTaskNotHandedOff(sql, meta.parentAgentTaskId),
+          );
           const row = await agentTaskService.getAgentTask(
             tenantDb,
             meta.parentAgentTaskId,
@@ -187,7 +196,20 @@ export class LiaoranSubAgent extends Think<Env> {
     };
   }
 
-  override beforeToolCall(ctx: ToolCallContext): ToolCallDecision | void {
+  override async beforeToolCall(ctx: ToolCallContext): Promise<ToolCallDecision | void> {
+    const meta = this.subMeta ?? await this.ctx.storage.get<SubTaskInput>(SUB_META_KEY);
+    if (meta) {
+      const db = this.subDb ?? await getTenantDb(meta.userId, this.env);
+      try {
+        await db.sqlTransaction((sql) =>
+          assertAgentTaskNotHandedOff(sql, meta.parentAgentTaskId),
+        );
+      } catch (error) {
+        if (!(error instanceof TaskOwnerHandoffError)) throw error;
+        this.cancelAllChats();
+        return { action: "block", reason: error.message };
+      }
+    }
     const feature = PLAN_GATED_TOOLS[ctx.toolName];
     if (!feature || this.turnPlanFeatures?.[feature]) return;
     return {

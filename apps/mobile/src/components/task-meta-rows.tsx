@@ -9,6 +9,7 @@ import {
   resolveChipHex,
 } from "@liaoran/shared";
 import type { Task, TaskPriority, TaskRecurrence } from "@liaoran/shared";
+import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
@@ -29,17 +30,21 @@ import {
   Plus,
   RotateCw,
   Tag,
+  UserRound,
   X,
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
 import { useMemo, useState, type ReactNode } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import {
   findSecretaryAgent,
   getAgentDisplayName,
 } from "@liaoran/shared/agent/display-name";
 import { useAgents } from "../lib/use-agents";
+import { useOrganizationPeople } from "../lib/use-organization-people";
+import { useSpaceSnapshot } from "../stores/space-store";
+import { TaskOwnerOptions } from "./task-owner-options";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
 import { BottomSheet } from "./bottom-sheet";
@@ -286,21 +291,46 @@ export function TaskMetaRows({
   const [labelOpen, setLabelOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
 
-  const showAssignee = onAssigneeChange != null;
+  const { space } = useSpaceSnapshot();
+  const organization = space?.kind === "organization";
+  const [ownerOpen, setOwnerOpen] = useState(false);
+  const people = useOrganizationPeople();
+  const showAssignee = onAssigneeChange != null || onAssigneePress != null;
   const { data: agents } = useAgents();
   const secretary = findSecretaryAgent(agents ?? []);
   const secretaryName = secretary
     ? getAgentDisplayName(secretary, t("brand.agentName"))
     : null;
   const assigneeName = useMemo(() => {
-    if (!showAssignee || assigneeId == null) return null;
+    if (!showAssignee) return null;
+    if (assigneeId == null)
+      return organization ? t("task.owner.unassigned") : null;
+    const person = people.data?.find((member) => member.id === assigneeId);
+    if (person) return person.name;
     const assignee = agents?.find((a) => a.id === assigneeId);
-    return assignee ? getAgentDisplayName(assignee, t("brand.agentName")) : "—";
-  }, [showAssignee, assigneeId, agents, t]);
+    return assignee
+      ? getAgentDisplayName(assignee, t("brand.agentName"))
+      : organization && people.isSuccess
+        ? t("task.owner.membersUnavailable")
+        : "—";
+  }, [
+    showAssignee,
+    assigneeId,
+    agents,
+    organization,
+    people.data,
+    people.isSuccess,
+    t,
+  ]);
 
   function handleAssigneePress() {
+    if (space?.role === "viewer") return;
     if (onAssigneePress) {
       onAssigneePress();
+      return;
+    }
+    if (organization) {
+      setOwnerOpen(true);
       return;
     }
     onAssigneeChange?.(assigneeId != null ? null : (secretary?.id ?? null));
@@ -487,11 +517,15 @@ export function TaskMetaRows({
 
   const assigneeChipNode = (
     <MetaChip
-      icon={LiaoranIcon}
+      icon={
+        organization && !isLiaoranOwned(assigneeId, agents ?? [])
+          ? UserRound
+          : LiaoranIcon
+      }
       label={assigneeName ?? "—"}
       onPress={handleAssigneePress}
       onClear={
-        !onAssigneePress && onAssigneeChange
+        space?.role !== "viewer" && !onAssigneePress && onAssigneeChange
           ? () => onAssigneeChange(null)
           : undefined
       }
@@ -499,6 +533,25 @@ export function TaskMetaRows({
   );
   const pickerSheets = (
     <>
+      {organization && showAssignee ? (
+        <BottomSheet
+          open={ownerOpen}
+          onClose={() => setOwnerOpen(false)}
+          maxHeightRatio={0.7}
+        >
+          <ScrollView contentContainerClassName="py-3">
+            <TaskOwnerOptions
+              active={ownerOpen}
+              assigneeId={assigneeId ?? null}
+              includeBots
+              onSelect={(id) => {
+                onAssigneeChange?.(id);
+                setOwnerOpen(false);
+              }}
+            />
+          </ScrollView>
+        </BottomSheet>
+      ) : null}
       <DateSheet
         open={dateOpen}
         value={dueDate}
@@ -571,7 +624,7 @@ export function TaskMetaRows({
       ...(energyLevel != null
         ? [{ key: "energy", element: energyChipNode }]
         : []),
-      ...(showAssignee && assigneeId != null
+      ...(showAssignee && (organization || assigneeId != null)
         ? [{ key: "assignee", element: assigneeChipNode }]
         : []),
     ];
@@ -638,13 +691,16 @@ export function TaskMetaRows({
               />
             )}
             {toolbarExtras}
-            {showAssignee && assigneeId == null && secretary && (
-              <MetaToolbarButton
-                icon={LiaoranIcon}
-                label={secretaryName ?? secretary.name}
-                onPress={handleAssigneePress}
-              />
-            )}
+            {!organization &&
+              showAssignee &&
+              assigneeId == null &&
+              secretary && (
+                <MetaToolbarButton
+                  icon={LiaoranIcon}
+                  label={secretaryName ?? secretary.name}
+                  onPress={handleAssigneePress}
+                />
+              )}
           </View>
         </View>
 

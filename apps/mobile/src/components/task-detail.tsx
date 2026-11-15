@@ -1,3 +1,4 @@
+import { useSpaceSnapshot } from "../stores/space-store";
 import {
   DESCRIPTION_INPUT_MIN_HEIGHT,
   useTaskDetailEditor,
@@ -21,6 +22,7 @@ import {
   Keyboard,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -176,17 +178,21 @@ export function TaskDetail({
   onClose,
   ref,
 }: TaskDetailProps) {
+  const { space } = useSpaceSnapshot();
+  const readOnly = space?.role === "viewer";
   const editor = useTaskDetailEditor(taskId, ref, onClose);
   return (
     <TaskDetailFrame
       modal={modal}
       visible={visible}
-      onClose={editor.handleSave}
+      onClose={readOnly ? onClose : editor.handleSave}
     >
       {editor.isLoading ? (
         <View className="flex-1 bg-background items-center justify-center">
           <ActivityIndicator />
         </View>
+      ) : editor.task && readOnly ? (
+        <ReadOnlyTask task={editor.task} editor={editor} onClose={onClose} />
       ) : editor.task ? (
         <TaskDetailContent
           task={editor.task}
@@ -317,7 +323,6 @@ function TaskDetailContent({
         style={taskDetailStyles.fill}
         contentContainerStyle={taskDetailStyles.scrollContent}
         keyboardShouldPersistTaps="handled"
-
         keyboardDismissMode="interactive"
       >
         <View
@@ -602,9 +607,7 @@ function TaskDescription({ editor }: { editor: TaskDetailEditor }) {
           }
           onFocus={() => setDescriptionOpen(true)}
           onChangeText={setDescriptionDraft}
-
           onBlur={() => endDescriptionEditRef.current()}
-
           onContentSizeChange={(event) => {
             const nextHeight = Math.max(
               DESCRIPTION_INPUT_MIN_HEIGHT,
@@ -713,5 +716,52 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
         }}
       />
     </View>
+  );
+}
+
+function ReadOnlyTask({
+  task,
+  editor,
+  onClose,
+}: {
+  task: Task;
+  editor: TaskDetailEditor;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <ScrollView
+      className="flex-1 bg-background"
+      contentContainerClassName="pb-8"
+    >
+      <View className="flex-row items-center justify-between border-b border-border p-4">
+        <Text className="text-muted-foreground text-sm">
+          {t("spaces.readOnly")}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onClose}
+          className="min-h-11 justify-center px-3"
+        >
+          <Text className="text-foreground">{t("task.detail.close")}</Text>
+        </Pressable>
+      </View>
+      <View className="gap-4 p-4">
+        <Text selectable className="text-foreground text-2xl font-semibold">
+          {task.title}
+        </Text>
+        {task.description ? (
+          <MarkdownViewer
+            text={task.description}
+            textClassName="text-foreground text-base leading-6"
+          />
+        ) : null}
+      </View>
+      <View pointerEvents="none">
+        <TaskDetailMetadata task={task} editor={editor} />
+      </View>
+      <TaskAttachmentsSection task={task} />
+      <CommentsList task={task} />
+    </ScrollView>
   );
 }

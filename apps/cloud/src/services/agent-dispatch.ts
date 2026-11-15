@@ -9,7 +9,7 @@ import { requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import { log } from "../lib/log";
 import * as agentService from "./agent";
-import { failAgentTaskIfPending } from "./agent-task";
+import { failAgentTaskIfPending, setInitiatingUser } from "./agent-task";
 import { queueAgentTaskForTask } from "./task-workflow";
 
 export const BRIEF_WORKSPACE_SUFFIX =
@@ -97,6 +97,7 @@ export async function startAgentExecutionRun(
   db: TenantDb,
   params: {
     userId: string;
+    initiatedByUserId?: string;
     agentId: string;
     taskId: string;
     brief: string;
@@ -143,12 +144,15 @@ export async function startAgentExecutionRun(
   }
 
   const agentTaskId = result.taskId;
+  if (params.initiatedByUserId)
+    await setInitiatingUser(db, agentTaskId, params.initiatedByUserId);
 
   try {
     const stub = await getAgentByName(env.LiaoranTaskAgent, agentTaskId);
     await stub.startTask({
       dispatchId: params.triggerCommentId ?? undefined,
       userId: params.userId,
+      initiatedByUserId: params.initiatedByUserId,
       agentId: params.agentId,
       agentTaskId,
       taskId: params.taskId,

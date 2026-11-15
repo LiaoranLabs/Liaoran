@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import type { CatalogPricing } from "../../lib/ai-provider/pricing/catalog";
 import {
   boolean,
+  type AnyPgColumn,
+  check,
   index,
   integer,
   jsonb,
@@ -45,7 +47,9 @@ export const user = pgTable(
   "user",
   {
     id: text("id").primaryKey(),
-    email: text("email").notNull().unique(),
+    kind: text("kind").$type<"person" | "organization">().notNull().default("person"),
+    email: text("email").unique(),
+    ownerUserId: text("owner_user_id").references((): AnyPgColumn => user.id),
     emailVerified: boolean("email_verified").notNull().default(false),
     name: text("name").notNull(),
     image: text("image"),
@@ -81,8 +85,63 @@ export const user = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    deletionCompletedAt: timestamp("deletion_completed_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
   },
-  (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
+  (table) => [
+    uniqueIndex("user_do_id_idx").on(table.doId),
+    index("user_owner_idx").on(table.ownerUserId),
+    check(
+      "user_identity_check",
+      sql`(${table.kind} = 'person' AND ${table.email} IS NOT NULL AND ${table.ownerUserId} IS NULL) OR (${table.kind} = 'organization' AND ${table.email} IS NULL AND ${table.ownerUserId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const organizationMembers = pgTable(
+  "organization_members",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.userId] }),
+    index("organization_members_user_idx").on(t.userId),
+    check("organization_members_role_check", sql`${t.role} IN ('editor', 'viewer')`),
+  ],
+);
+
+export const organizationInvitations = pgTable(
+  "organization_invitations",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    invitedBy: text("invited_by").notNull().references(() => user.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "date" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (t) => [
+    index("organization_invitations_email_idx").on(t.email),
+    index("organization_invitations_organization_idx").on(t.organizationId),
+    uniqueIndex("organization_invitations_pending_idx")
+      .on(t.organizationId, t.email)
+      .where(sql`${t.acceptedAt} IS NULL AND ${t.revokedAt} IS NULL`),
+    check("organization_invitations_role_check", sql`${t.role} IN ('editor', 'viewer')`),
+  ],
 );
 
 export const pushInstallations = pgTable(

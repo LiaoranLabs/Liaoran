@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { PostgresBinding } from "../../db";
 import { createGlobalDb } from "../../db";
 
@@ -38,7 +38,10 @@ export async function getCanonicalUserEmail(
 ): Promise<string | null> {
   const db = createGlobalDb(postgres, { schema: globalSchema });
   const row = await db.query.user.findFirst({
-    where: eq(globalSchema.user.id, userId),
+    where: and(
+      eq(globalSchema.user.id, userId),
+      eq(globalSchema.user.kind, "person"),
+    ),
     columns: { email: true },
   });
   return row?.email ?? null;
@@ -72,8 +75,3 @@ export async function requireBackofficeAdmin(
     sessionId: auth.sessionId,
   };
 }
-
-export async function assertBetterAuthNewSessionIsEnabled(
-  _postgres: PostgresBinding,
-  _userId: string,
-): Promise<void> {}

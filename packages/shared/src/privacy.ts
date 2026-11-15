@@ -65,6 +65,7 @@ export const CONTENT_REPORT_REASONS = [
 
 export const ContentReportInputSchema = z
   .object({
+    spaceId: z.string().trim().min(1).max(200).optional(),
     commentId: z.uuid().optional(),
     agentTaskId: z.uuid().optional(),
     reason: z.enum(CONTENT_REPORT_REASONS),

@@ -14,6 +14,21 @@ import {
 } from "./backoffice.ts";
 
 describe("backoffice read-only contract", () => {
+  it("represents organizations without a login email", () => {
+    const organization = BackofficeUserSummarySchema.parse({
+      id: "organization-1",
+      kind: "organization",
+      ownerUserId: "person-1",
+      email: null,
+      name: "Team",
+      image: null,
+      createdAt: "2026-06-01T00:00:00.000Z",
+      updatedAt: "2026-06-02T00:00:00.000Z",
+    });
+    assert.equal(organization.kind, "organization");
+    assert.equal(organization.email, null);
+    assert.equal(organization.ownerUserId, "person-1");
+  });
   it("does not expose edit-only filters or override sources", () => {
     assert.equal(
       BackofficeEntitlementSourceSchema.safeParse(

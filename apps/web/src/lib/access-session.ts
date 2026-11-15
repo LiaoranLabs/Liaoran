@@ -36,7 +36,9 @@ function decodeBase64Url(value: string): string {
     normalized.length + ((4 - (normalized.length % 4)) % 4),
     "=",
   );
-  return atob(padded);
+  return new TextDecoder().decode(
+    Uint8Array.from(atob(padded), (character) => character.charCodeAt(0)),
+  );
 }
 
 function readAccessTokenSession(token: string): ProtectedSession | null {

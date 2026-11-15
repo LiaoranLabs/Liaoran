@@ -1,3 +1,4 @@
+import { useSpaceSnapshot } from "../stores/space-store";
 import { USE_NATIVE_DRIVER } from "../lib/animation";
 import { LiaoranIcon } from "./logo-mark";
 import type { Task, TaskPriority, TaskStatus } from "@liaoran/shared";
@@ -34,6 +35,7 @@ import {
   RotateCw,
   Tag,
   Trash2,
+  UserRound,
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
@@ -53,6 +55,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type ViewInstance,
   type LayoutChangeEvent,
@@ -65,6 +68,7 @@ import {
   type PanGestureHandlerEventPayload,
   type PanGestureHandlerStateChangeEvent,
 } from "react-native-gesture-handler";
+import { useOrganizationPeople } from "../lib/use-organization-people";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 import { playImpact } from "../lib/haptics";
 import { useI18n } from "../lib/i18n";
@@ -77,10 +81,6 @@ import {
   TASK_STATUS_CLASSES,
   TONE_CLASSES,
 } from "../styles/themes/classes";
-import {
-  inlineBadgeLineStyle,
-  inlineTextBadgeStyle,
-} from "../styles/text-metrics";
 import { InlineMarkdown } from "./inline-markdown";
 import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
 import { RUN_INDICATOR_ICONS } from "./agent-run-indicator";
@@ -140,12 +140,6 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   done: "task.status.done",
   archived: "task.status.archived",
 };
-
-const INLINE_STATUS_PILL_STYLE = inlineTextBadgeStyle(5.5);
-const TITLE_LINE_STYLE = inlineBadgeLineStyle({
-  iosPullUp: -8,
-  androidDescenderRoom: 6,
-});
 
 const ACTION_PANE_WIDTH = 96;
 
@@ -457,10 +451,17 @@ function renderSwipeActionReveal(
 }
 
 export function TaskRow(props: TaskRowProps) {
+  const { space } = useSpaceSnapshot();
+  const readOnly = space?.role === "viewer";
   const { openTask, taskId } = useTaskWorkspace();
   return (
     <TaskRowContent
       {...props}
+      onComplete={readOnly ? undefined : props.onComplete}
+      onUncomplete={readOnly ? undefined : props.onUncomplete}
+      onArchive={readOnly ? undefined : props.onArchive}
+      onDelete={readOnly ? undefined : props.onDelete}
+      onLongPress={readOnly ? undefined : props.onLongPress}
       openTask={openTask}
       selected={taskId === props.task.id}
     />
@@ -482,6 +483,8 @@ const TaskRowContent = memo(function TaskRowContent({
   openTask,
   selected,
 }: TaskRowProps & { openTask: (taskId: string) => void; selected: boolean }) {
+  const { fontScale } = useWindowDimensions();
+  const titleLineHeight = 24 * fontScale;
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
 
   const armPulseScale = useRef(new Animated.Value(1)).current;
@@ -531,6 +534,7 @@ const TaskRowContent = memo(function TaskRowContent({
   });
 
   const { data: agents } = useAgents();
+  const { data: members } = useOrganizationPeople();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const { data: projects } = useProjects(true);
   const { data: sections } = useSections(task.projectId ?? null, {
@@ -566,9 +570,10 @@ const TaskRowContent = memo(function TaskRowContent({
   const assignee = useMemo(
     () =>
       task.assigneeId
-        ? agents?.find((a) => a.id === task.assigneeId)
+        ? (members?.find((member) => member.id === task.assigneeId) ??
+          agents?.find((a) => a.id === task.assigneeId))
         : undefined,
-    [task.assigneeId, agents],
+    [task.assigneeId, agents, members],
   );
   const activeAgentTask = activeAgentTaskIds?.get(task.id) ?? null;
   const recurrence = status === "someday" ? null : task.recurrence;
@@ -969,10 +974,13 @@ const TaskRowContent = memo(function TaskRowContent({
   const rowContent = useMemo(
     () => (
       <>
-        <Text style={TITLE_LINE_STYLE}>
+        <View className="flex-row items-start gap-2">
           <View
-            className={cn("rounded px-2.5 py-1", statusClasses.bg)}
-            style={INLINE_STATUS_PILL_STYLE}
+            className={cn(
+              "max-w-[45%] shrink-0 justify-center rounded px-2.5",
+              statusClasses.bg,
+            )}
+            style={{ minHeight: titleLineHeight }}
           >
             <Text
               className={cn(
@@ -983,16 +991,17 @@ const TaskRowContent = memo(function TaskRowContent({
               {t(STATUS_LABEL_KEYS[status])}
             </Text>
           </View>
-          {"  "}
-          <InlineMarkdown
-            content={task.title}
-            className={
-              isClosed
-                ? "text-muted-foreground text-lg leading-6 line-through"
-                : "text-foreground text-lg leading-6"
-            }
-          />
-        </Text>
+          <View className="min-w-0 flex-1">
+            <InlineMarkdown
+              content={task.title}
+              className={
+                isClosed
+                  ? "text-muted-foreground text-lg leading-6 line-through"
+                  : "text-foreground text-lg leading-6"
+              }
+            />
+          </View>
+        </View>
 
         {hasMeta && (
           <View className="mt-2 flex-row flex-wrap items-center gap-2">
@@ -1104,7 +1113,15 @@ const TaskRowContent = memo(function TaskRowContent({
             )}
             {assignee && (
               <View className="flex-row items-center gap-1">
-                <UiIcon as={LiaoranIcon} className="text-muted-foreground" size={16} />
+                <UiIcon
+                  as={
+                    "botConfig" in assignee && assignee.botConfig
+                      ? LiaoranIcon
+                      : UserRound
+                  }
+                  className="text-muted-foreground"
+                  size={16}
+                />
                 <Text className="text-sm text-muted-foreground">
                   {assignee.name}
                 </Text>
@@ -1134,6 +1151,7 @@ const TaskRowContent = memo(function TaskRowContent({
       </>
     ),
     [
+      titleLineHeight,
       status,
       statusClasses,
       t,
@@ -1189,7 +1207,6 @@ const TaskRowContent = memo(function TaskRowContent({
           <PanGestureHandler
             {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
             failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
-
             touchAction="pan-y"
             onGestureEvent={handleSwipeGesture}
             onHandlerStateChange={handleSwipeStateChange}

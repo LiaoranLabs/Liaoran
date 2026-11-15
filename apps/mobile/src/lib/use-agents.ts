@@ -2,7 +2,7 @@ import type { AgentTaskStatus } from "@liaoran/shared";
 import type { BotConfig } from "@liaoran/shared";
 import type { AgentRunRequestBody } from "@liaoran/shared/agent/run-request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { useSpaceApi } from "./space-api";
 
 export interface AgentSummary {
   id: string;
@@ -34,9 +34,11 @@ export interface ActiveAgentTaskRef {
 
 export interface UseAgentsOptions {
   includeHumans?: boolean;
+  enabled?: boolean;
 }
 
 export function useAgents(options: UseAgentsOptions = {}) {
+  const api = useSpaceApi();
   const includeHumans = options.includeHumans === true;
   return useQuery({
     queryKey: includeHumans ? ["agents", { includeHumans }] : ["agents"],
@@ -44,11 +46,13 @@ export function useAgents(options: UseAgentsOptions = {}) {
       api.get<AgentSummary[]>(
         includeHumans ? "/agents?includeHumans=1" : "/agents",
       ),
+    enabled: options.enabled ?? true,
     staleTime: 5 * 60_000,
   });
 }
 
 export function useActiveAgentTaskIds() {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["agent-tasks", "active"],
     queryFn: async () => {
@@ -65,6 +69,7 @@ export function useActiveAgentTaskIds() {
 }
 
 export function useAgentTasks(taskId: string | null | undefined) {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["agent-tasks", { taskId }],
     queryFn: () => api.get<AgentTaskRow[]>(`/agents/tasks?taskId=${taskId}`),
@@ -79,6 +84,7 @@ export interface AgentTaskDetail extends AgentTaskRow {
 }
 
 export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["agent-task", agentTaskId],
     queryFn: () => api.get<AgentTaskDetail>(`/agents/tasks/${agentTaskId}`),
@@ -87,6 +93,7 @@ export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
 }
 
 export function useRunAgent() {
+  const api = useSpaceApi();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -105,6 +112,7 @@ export function useRunAgent() {
 }
 
 export function useStopAgentTask() {
+  const api = useSpaceApi();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({

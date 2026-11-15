@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { assertSpaceWritable } from "./space-session";
 
 interface MutationOptions<TResult> {
   onSuccess?: (result: TResult) => void;
@@ -19,6 +20,7 @@ export function useLocalMutation<TVars, TResult = void>(config: {
   const [isPending, setIsPending] = useState(false);
 
   const exec = async (vars: TVars): Promise<TResult> => {
+    assertSpaceWritable();
     setIsPending(true);
     try {
       return await config.run(vars);

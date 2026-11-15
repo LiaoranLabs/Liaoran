@@ -1,10 +1,10 @@
 import { useTaskSource } from "@liaoran/shared/hooks/use-task-source";
 import { RefreshCw } from "lucide-react-native";
 import { Pressable, Text } from "react-native";
-import { api } from "../api/client";
+import { useSpaceApi } from "../lib/space-api";
 import { confirmDestructive, showAlert } from "../lib/alerts";
 import { useI18n } from "../lib/i18n";
-import { localFirstClient } from "../lib/local-first";
+import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { queryClient } from "../query-client";
 import { Icon } from "./ui/icon";
 
@@ -17,6 +17,8 @@ export function TaskSourceSyncButton({
   disabled: boolean;
   onBeforeSync: () => void;
 }) {
+  const api = useSpaceApi();
+  const localFirstClient = useSpaceLocalFirstClient();
   const { t, locale } = useI18n();
   const { source, sync } = useTaskSource({
     taskId,

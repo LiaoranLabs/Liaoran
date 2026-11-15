@@ -1,3 +1,4 @@
+import { isSpaceReadOnly } from "@/lib/space-session";
 import {
   isAwaitingReviewTask,
   refreshLocalData,
@@ -50,6 +51,7 @@ export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
   const ack = useAckAgentReview();
   const ackedRef = useRef<string | null>(null);
   useEffect(() => {
+    if (isSpaceReadOnly()) return;
     if (!taskId) return;
     if (ackedRef.current === taskId) return;
     ackedRef.current = taskId;

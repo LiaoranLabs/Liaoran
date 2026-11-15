@@ -12,7 +12,10 @@ vi.mock("@/stores/ui", () => ({
 
 import { queryClient } from "@/query-client";
 import { accessSessionQuery, getAccessSession } from "@/lib/access-session";
+import { pinSpaceActor } from "@/lib/space-session";
 import { api } from "./client";
+
+pinSpaceActor("user-1");
 
 function tokenResponse() {
   const expiresAt = Math.floor(Date.now() / 1000) + 600;

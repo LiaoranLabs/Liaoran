@@ -8,6 +8,7 @@ import {
   SYNC_UPGRADE_REQUIRED_ERROR,
   type CanonicalEntityChange,
 } from "../sync/oplog.ts";
+import { SPACE_PERMISSION_DENIED_ERROR_CODE } from "../organizations.ts";
 import type { LocalDb } from "./types.ts";
 
 export interface LocalFirstSyncRuntime {
@@ -41,6 +42,7 @@ export function createLocalFirstSyncRuntime({
 }: LocalFirstSyncRuntimeDeps): LocalFirstSyncRuntime {
   const status = createSyncStatusStore();
   let active = false;
+  let writesSuspended = false;
   let epoch = 0;
   let startPromise: Promise<void> | null = null;
   db.configureSync(api, { localPushDelayMs, reconcileIntervalMs });
@@ -65,16 +67,26 @@ export function createLocalFirstSyncRuntime({
           isOnline: event.state === "connected" || event.state === "connecting",
         });
         break;
-      case "syncError":
+      case "syncError": {
+        const error = event.error instanceof ApiError ? event.error : null;
+        const writeDenied =
+          error?.status === 403 &&
+          (error.body as { code?: unknown } | null)?.code ===
+            SPACE_PERMISSION_DENIED_ERROR_CODE;
+        if (writeDenied) {
+          writesSuspended = true;
+          db.getSyncClient().setOutboxSuspended(true);
+        }
         status.update({
           isSyncing: false,
           isOnline: false,
-          upgradeRequired:
-            event.error instanceof ApiError && event.error.status === 426,
+          upgradeRequired: error?.status === 426,
+          permissionDenied: writesSuspended || error?.status === 403,
         });
-        if (event.error instanceof ApiError && event.error.status === 426)
+        if (!writeDenied && error && [403, 426].includes(error.status))
           runtime.stop();
         break;
+      }
       case "mutationRejected":
         status.recordFailedOp(event, event.error, now());
         break;
@@ -92,8 +104,12 @@ export function createLocalFirstSyncRuntime({
     status,
     async start() {
       if (status.getSnapshot().upgradeRequired) return;
-      if (active) return startPromise ?? undefined;
+      if (active && !writesSuspended) return startPromise ?? undefined;
+      if (active) runtime.stop();
       active = true;
+      writesSuspended = false;
+      db.getSyncClient().setOutboxSuspended(false);
+      status.update({ permissionDenied: false });
       const current = ++epoch;
       startPromise = (async () => {
         await db.resumeSync();
@@ -118,18 +134,24 @@ export function createLocalFirstSyncRuntime({
     },
     async clear() {
       runtime.stop();
+      writesSuspended = false;
       await db.clear();
       status.update({
         pendingCount: 0,
         isSyncing: false,
         lastSyncedAt: null,
         upgradeRequired: false,
+        permissionDenied: false,
       });
       status.takeFailedOps();
     },
     async enqueueChanges(changes) {
       if (status.getSnapshot().upgradeRequired)
         throw new Error(SYNC_UPGRADE_REQUIRED_ERROR);
+      if (status.getSnapshot().permissionDenied)
+        throw new ApiError("This team is read-only.", 403, {
+          code: "space_read_only",
+        });
       const queued = await db.enqueueLocalChanges(changes);
       updatePending();
       // The engine schedules durable outbox work after its configured batch delay.

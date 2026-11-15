@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 export function ProjectCreateDialog({
   open,
@@ -22,6 +23,7 @@ export function ProjectCreateDialog({
   onOpenChange: (open: boolean) => void;
   onCreated?: (projectId: string) => void;
 }) {
+  const { canWrite } = useCurrentSpace();
   const { t } = useI18n();
   const create = useCreateProject();
 
@@ -59,7 +61,7 @@ export function ProjectCreateDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open && canWrite} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("project.create.title")}</DialogTitle>

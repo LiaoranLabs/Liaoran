@@ -11,6 +11,7 @@ export interface SyncStatusSnapshot {
   lastSyncedAt: number | null;
 
   upgradeRequired: boolean;
+  permissionDenied: boolean;
 
   failedOps: readonly FailedOp[];
 }
@@ -31,6 +32,7 @@ export function createSyncStatusStore(): SyncStatusStore {
     isSyncing: false,
     lastSyncedAt: null,
     upgradeRequired: false,
+    permissionDenied: false,
     failedOps: [],
   };
   const listeners = new Set<() => void>();
@@ -56,7 +58,8 @@ export function createSyncStatusStore(): SyncStatusStore {
         next.pendingCount === snapshot.pendingCount &&
         next.isSyncing === snapshot.isSyncing &&
         next.lastSyncedAt === snapshot.lastSyncedAt &&
-        next.upgradeRequired === snapshot.upgradeRequired
+        next.upgradeRequired === snapshot.upgradeRequired &&
+        next.permissionDenied === snapshot.permissionDenied
       ) {
         return;
       }

@@ -68,7 +68,7 @@ function consentFixture() {
       },
     },
     "../lib/account-state": {
-      assertAccountAvailable: async (_, userId) => {
+      assertTenantAvailable: async (_, userId) => {
         calls.push(userId);
         if (userId === "deleted") throw new Error("Account is unavailable");
       },
@@ -270,6 +270,7 @@ test("missing and deleted accounts cannot use an otherwise valid session", async
 });
 
 function deletionFixture({
+  kind = "person",
   failProvider = false,
   failSubscriptionUpdate = false,
   failEmail = false,
@@ -305,11 +306,12 @@ function deletionFixture({
     [
       "account",
       "billingSubscriptions",
+      "organizationMembers",
       "user",
       "session",
       "pushInstallations",
       "contentReports",
-    ].map((name) => [name, { name, userId: `${name}.user_id` }]),
+    ].map((name) => [name, { name, userId: `${name}.user_id`, organizationId: `${name}.organization_id` }]),
   );
   const tenant = Object.fromEntries(
     [
@@ -373,6 +375,7 @@ function deletionFixture({
     sql = {
       exec: async (sql, parameter, notified) => {
         state.calls.push(sql);
+        if (sql.startsWith('SELECT kind FROM "user"')) return [{ kind }];
         if (
           sql.startsWith('UPDATE "user" SET deletion_processing_at = now()')
         ) {
@@ -441,6 +444,9 @@ function deletionFixture({
       },
       "drizzle-orm": operators,
       "../db": { createGlobalDb: () => db, getTenantDb: async () => db },
+      "./organization": {
+        processOrganizationDeletion: async () => state.calls.push("organization-purge"),
+      },
       "../db/postgres": { PostgresStore: Store },
       "../db/schema/global": tables,
       "../db/schema/tenant": tenant,
@@ -487,6 +493,27 @@ function deletionFixture({
   );
   return { state, env, service };
 }
+
+test("organization deletion dispatches to organization cleanup without personal notifications", async () => {
+  const { service, state, env } = deletionFixture({ kind: "organization" });
+  await service.processAccountDeletion(env, "org_team");
+  assert.ok(state.calls.includes("organization-purge"));
+  assert.equal(state.calls.includes("email"), false);
+  assert.equal(state.anonymized, false);
+  assert.equal(state.calls.includes("pause"), false);
+});
+
+test("organization resource cleanup preserves its identity and financial tables", async () => {
+  const { service, state, env } = deletionFixture({ kind: "organization" });
+  await service.purgeOrganizationResources(env, "org_team");
+  assert.ok(state.calls.includes("pause"));
+  assert.ok(state.calls.includes("finish"));
+  assert.ok(state.calls.some((statement) => statement.startsWith("DELETE FROM organization_members WHERE organization_id")));
+  assert.equal(state.anonymized, false);
+  assert.equal(state.calls.includes("email"), false);
+  for (const table of ["user_entitlements", "billing_subscriptions", "credit_wallets", "credit_topups", "credit_transactions", "session", "account"])
+    assert.equal(state.calls.some((statement) => statement.startsWith(`DELETE FROM "${table}"`)), false, table);
+});
 
 test("failed subscription cancellation keeps the account queued and retries remaining work", async () => {
   const { service, state, env } = deletionFixture({ failProvider: true });
@@ -594,8 +621,9 @@ test("confirmation delivery stops retrying after seven days and keeps the addres
   assert.equal(state.calls.includes("workspace"), false);
 });
 
-function routeFixture({ comment = null } = {}) {
+function routeFixture({ comment = null, allowedSpaceIds = ["alice"] } = {}) {
   const writes = [];
+  const reads = [];
   let deletionRequests = 0;
   const tenantQuery = {
     innerJoin: () => tenantQuery,
@@ -616,6 +644,10 @@ function routeFixture({ comment = null } = {}) {
     agents: {},
     "drizzle-orm": { ...operators, gte: () => null, sql: () => null },
     "../db": {
+      getTenantDb: async (spaceId) => {
+        reads.push(spaceId);
+        return { select: () => ({ from: () => tenantQuery }) };
+      },
       createGlobalDb: () => ({
         select: () => ({ from: () => globalQuery }),
         insert: () => ({ values: async (row) => writes.push(row) }),
@@ -630,9 +662,22 @@ function routeFixture({ comment = null } = {}) {
       processAccountDeletion: async () => {},
     },
     "../lib/with-auth": {
-      withAuthedUser: (_, run) => run({ id: "alice" }),
-      withAuthedTenantDb: (_, run) =>
-        run({ id: "alice" }, { select: () => ({ from: () => tenantQuery }) }),
+      withAuthedUser: async (c, run) => {
+        try {
+          return await run({ id: "alice" });
+        } catch (error) {
+          if (error.status) return c.json({ error: error.message }, error.status);
+          throw error;
+        }
+      },
+    },
+    "../lib/tenant-context": {
+      tenantContextForUser: async (_, user, tenantId) => {
+        if (!allowedSpaceIds.includes(tenantId))
+          throw Object.assign(new Error("Space access denied"), { status: 403 });
+        return { actorUserId: user.id, tenantId, role: "viewer" };
+      },
+      requestedTenantId: (request) => request.headers.get("X-Liaoran-Space"),
     },
     "../lib/backoffice/admin": {},
     "../lib/cors": cors(),
@@ -651,6 +696,7 @@ function routeFixture({ comment = null } = {}) {
     post: (...args) => request("POST", ...args),
     put: (...args) => request("PUT", ...args),
     writes,
+    reads,
     deletionRequests: () => deletionRequests,
   };
 }
@@ -819,4 +865,24 @@ test("report endpoints reject unavailable targets and preserve the server's AI c
   );
   assert.equal(owned.writes[0].content, "actual AI reply");
   assert.equal(owned.writes[0].userId, "alice");
+});
+
+test("viewers report organization content as themselves and revoked members cannot read it", async () => {
+  const input = {
+    spaceId: "org_team",
+    commentId: "570ce623-63da-4144-938f-4cce04cc27aa",
+    reason: "harmful",
+  };
+  const fixture = routeFixture({
+    comment: { text: "organization AI reply", agentTaskId: null },
+    allowedSpaceIds: ["alice", "org_team"],
+  });
+  assert.equal((await fixture.post("/reports", input)).status, 201);
+  assert.deepEqual(fixture.reads, ["org_team"]);
+  assert.equal(fixture.writes[0].userId, "alice");
+  assert.equal(fixture.writes[0].content, "organization AI reply");
+  const revoked = routeFixture();
+  assert.equal((await revoked.post("/reports", input)).status, 403);
+  assert.deepEqual(revoked.reads, []);
+  assert.deepEqual(revoked.writes, []);
 });

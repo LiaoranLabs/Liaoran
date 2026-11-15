@@ -23,7 +23,7 @@ import {
   useQueryClient,
   useQuery,
 } from "@tanstack/react-query";
-import { api } from "@/api/client";
+import { personalApi as api } from "@/api/client";
 import { useProtectedSession } from "@/lib/session-context";
 
 export const backofficeUsersQueryKey = ["backoffice", "users"] as const;

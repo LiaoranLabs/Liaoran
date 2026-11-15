@@ -1,3 +1,4 @@
+import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
@@ -37,10 +38,16 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { spaceRequestHeaders } from "@liaoran/shared/organizations";
 import {
   projectNameById,
   workspaceDisplayPath,
 } from "@liaoran/shared/files/workspace-display";
+import {
+  getSpaceHeaders,
+  scopedUrl,
+  useSpaceSnapshot,
+} from "../stores/space-store";
 import { tokens } from "../auth/tokens";
 import { FilePreviewFrame } from "../components/file-preview-frame";
 import { AuthenticatedImage } from "../components/authenticated-image";
@@ -78,7 +85,14 @@ async function downloadToCache(opts: {
 }): Promise<string> {
   const safeName =
     basename(opts.path).replace(/[^a-zA-Z0-9._-]/g, "_") || "file";
-  const localUri = `${FileSystem.cacheDirectory ?? ""}${safeName}`;
+  const cacheKey = (
+    await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      `${opts.bytesUrl}:${opts.accessToken}`,
+    )
+  ).slice(0, 24);
+  const localUri = `${FileSystem.cacheDirectory ?? ""}${cacheKey}-${safeName}`;
+  const spaceId = new URL(opts.bytesUrl).searchParams.get("spaceId");
   if (opts.expectedSize != null) {
     const info = await FileSystem.getInfoAsync(localUri);
     if (info.exists && !info.isDirectory && info.size === opts.expectedSize) {
@@ -89,7 +103,12 @@ async function downloadToCache(opts: {
   const resumable = FileSystem.createDownloadResumable(
     opts.bytesUrl,
     localUri,
-    { headers: { Authorization: `Bearer ${opts.accessToken}` } },
+    {
+      headers: {
+        Authorization: `Bearer ${opts.accessToken}`,
+        ...spaceRequestHeaders(spaceId),
+      },
+    },
     (p) => {
       const total =
         p.totalBytesExpectedToWrite > 0
@@ -112,6 +131,7 @@ function parentDir(path: string): string {
 }
 
 export default function WorkspaceFileView({ path }: { path: string }) {
+  const scope = useSpaceSnapshot();
   const { back: safeBack } = useSettingsNavigation();
   const { t } = useI18n();
 
@@ -157,11 +177,15 @@ export default function WorkspaceFileView({ path }: { path: string }) {
   const kind = classifyFilePreview(path, stat?.mimeType, {
     platform: Platform.OS === "web" ? "web" : "mobile",
   });
-  const bytesUrl = `${CLOUD_URL}/api/workspace/file/bytes?path=${encodeURIComponent(path)}`;
+  const bytesUrl = scopedUrl(
+    `${CLOUD_URL}/api/workspace/file/bytes?path=${encodeURIComponent(path)}&version=${encodeURIComponent(String(stat?.updatedAt ?? ""))}`,
+  );
   const authHeaders = useMemo(
     () =>
-      accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-    [accessToken],
+      accessToken
+        ? { Authorization: `Bearer ${accessToken}`, ...getSpaceHeaders(scope) }
+        : undefined,
+    [accessToken, scope],
   );
   const currentImagePreviewState =
     imagePreviewState?.path === path ? imagePreviewState : null;
@@ -688,7 +712,6 @@ export default function WorkspaceFileView({ path }: { path: string }) {
           style={{ flex: 1 }}
           javaScriptEnabled
           domStorageEnabled={false}
-
           onOpenExternalUrl={(url) => {
             void import("expo-linking").then((m) => m.openURL(url));
           }}

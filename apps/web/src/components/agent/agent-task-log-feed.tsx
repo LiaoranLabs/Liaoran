@@ -17,8 +17,10 @@ import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import { buildRunView } from "@liaoran/shared/agent/run-view";
 import { LivePlan, RunFeed, RunHeader } from "./run-feed";
 import { useTerminalScroll } from "./use-terminal-scroll";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 export function AgentTaskLogFeed({ agentTaskId }: { agentTaskId: string }) {
+  const { canWrite } = useCurrentSpace();
   const { t } = useI18n();
   const {
     messages,
@@ -203,7 +205,7 @@ export function AgentTaskLogFeed({ agentTaskId }: { agentTaskId: string }) {
                   stopChat();
                   stop.mutate({ agentTaskId, taskId: taskId ?? null });
                 }}
-                disabled={stop.isPending}
+                disabled={stop.isPending || !canWrite}
               >
                 <Square className="h-3 w-3" />
                 {stop.isPending ? t("terminal.stopping") : stopLabel}
@@ -214,14 +216,20 @@ export function AgentTaskLogFeed({ agentTaskId }: { agentTaskId: string }) {
               {t("terminal.chatAgainHint")}
             </p>
           )}
-          <TerminalMessageInput
-            key={agentTaskId}
-            isActive={isActive}
-            onSend={(text) => {
-              scrollToBottom();
-              void sendMessage({ text });
-            }}
-          />
+          {canWrite ? (
+            <TerminalMessageInput
+              key={agentTaskId}
+              isActive={isActive}
+              onSend={(text) => {
+                scrollToBottom();
+                void sendMessage({ text });
+              }}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("spaces.readOnly")}
+            </p>
+          )}
         </div>
       </div>
     </div>

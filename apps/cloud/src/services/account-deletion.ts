@@ -6,7 +6,7 @@ import { getAgentByName } from "agents";
 import { and, eq, getTableName, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { createGlobalDb, getTenantDb } from "../db";
-import { PostgresStore } from "../db/postgres";
+import { PostgresStore, type PostgresSql } from "../db/postgres";
 import * as global from "../db/schema/global";
 import * as tenant from "../db/schema/tenant";
 import { getSandboxRow, listSandboxes } from "../agent/sandbox/registry";
@@ -22,6 +22,7 @@ import { log } from "../lib/log";
 import { envString } from "../lib/billing/config";
 import { translate } from "@liaoran/shared/locales";
 import { AGREEMENT_PREFERENCE_KEY } from "./ai-consent";
+import { processOrganizationDeletion } from "./organization";
 
 const retainedTenantTables = new Set<unknown>([
   tenant.usagePeriods,
@@ -154,16 +155,35 @@ async function revokeAppleAuthorization(
   }
 }
 
+async function assertNoOwnedOrganizations(sql: PostgresSql, userId: string): Promise<void> {
+  const owned = await sql.exec(
+    `SELECT id FROM "user" WHERE kind = 'organization' AND owner_user_id = $1
+     AND deletion_requested_at IS NULL AND deleted_at IS NULL LIMIT 1`,
+    userId,
+  );
+  if (owned.length)
+    throw new HTTPException(409, {
+      message: "Transfer ownership or delete your teams before deleting your account",
+    });
+}
+
 export async function requestAccountDeletion(
   env: Env,
   userId: string,
   appleAuthorizationCode?: string,
 ): Promise<void> {
+  await assertNoOwnedOrganizations(new PostgresStore(env.HYPERDRIVE).sql, userId);
   await revokeAppleAuthorization(env, userId, appleAuthorizationCode);
   const store = new PostgresStore(env.HYPERDRIVE);
   await store.transaction(async () => {
+    const [person] = await store.sql.exec(
+      `SELECT id FROM "user" WHERE id = $1 AND kind = 'person' FOR UPDATE`,
+      userId,
+    );
+    if (!person) throw new HTTPException(404, { message: "Personal account not found" });
+    await assertNoOwnedOrganizations(store.sql, userId);
     await store.sql.exec(
-      `UPDATE "user" SET deletion_requested_at = now(), deletion_purge_after = now() + make_interval(days => $3), deletion_email = CASE WHEN lower(email) LIKE '%@' || $2 THEN NULL ELSE email END WHERE id = $1 AND deletion_requested_at IS NULL`,
+      `UPDATE "user" SET deletion_requested_at = now(), deletion_purge_after = now() + make_interval(days => $3), deletion_email = CASE WHEN lower(email) LIKE '%@' || $2 THEN NULL ELSE email END WHERE id = $1 AND kind = 'person' AND deletion_requested_at IS NULL`,
       userId,
       INTERNAL_AUTH_EMAIL_DOMAIN,
       ACCOUNT_DELETION_GRACE_DAYS,
@@ -231,8 +251,16 @@ export async function processAccountDeletion(
   userId: string,
 ): Promise<void> {
   const store = new PostgresStore(env.HYPERDRIVE);
+  const [account] = await store.sql.exec<{ kind: string }>(
+    `SELECT kind FROM "user" WHERE id = $1`,
+    userId,
+  );
+  if (account?.kind === "organization") {
+    await processOrganizationDeletion(env, userId);
+    return;
+  }
   const [request] = await store.sql.exec(
-    `UPDATE "user" SET deletion_processing_at = now(), deletion_attempted_at = now() WHERE id = $1 AND ${DELETION_CLAIMABLE} RETURNING deleted_at, deletion_email`,
+    `UPDATE "user" SET deletion_processing_at = now(), deletion_attempted_at = now() WHERE id = $1 AND kind = 'person' AND ${DELETION_CLAIMABLE} RETURNING deleted_at, deletion_email`,
     userId,
   );
   if (!request) return;
@@ -259,10 +287,14 @@ export async function processAccountDeletion(
   }
 }
 
-async function purgeAccountData(env: Env, userId: string): Promise<void> {
+export async function purgeOrganizationResources(env: Env, organizationId: string): Promise<void> {
+  await purgeAccountData(env, organizationId, true);
+}
+
+async function purgeAccountData(env: Env, userId: string, organization = false): Promise<void> {
   const globalDb = createGlobalDb(env.HYPERDRIVE);
-  const db = await getTenantDb(userId, env);
-  const store = new PostgresStore(env.HYPERDRIVE, userId);
+  const db = await getTenantDb(userId, env, { allowDeletedTenant: true });
+  const store = new PostgresStore(env.HYPERDRIVE, userId, { allowDeletedTenant: true });
   await env.UserData.getByName(userId).pauseForAccountDeletion(userId);
   const runs = await db
     .select({ id: tenant.agentTasks.id })
@@ -311,6 +343,16 @@ async function purgeAccountData(env: Env, userId: string): Promise<void> {
       .where(eq(global.billingSubscriptions.id, subscription.id));
   }
   await env.UserData.getByName(userId).finishAccountDeletion(userId);
+  if (!organization) {
+    const memberships = await globalDb
+      .select({ organizationId: global.organizationMembers.organizationId })
+      .from(global.organizationMembers)
+      .where(eq(global.organizationMembers.userId, userId));
+    for (const membership of memberships) {
+      const organizationDb = await getTenantDb(membership.organizationId, env, { allowDeletedTenant: true });
+      await organizationDb.delete(tenant.agents).where(eq(tenant.agents.id, userId));
+    }
+  }
   await store.transaction(async () => {
     for (const table of accountContentTables)
       await store.sql.exec(
@@ -322,6 +364,12 @@ async function purgeAccountData(env: Env, userId: string): Promise<void> {
       userId,
       AGREEMENT_PREFERENCE_KEY,
     );
+    if (organization) {
+      await store.sql.exec(`DELETE FROM organization_members WHERE organization_id = $1`, userId);
+      await store.sql.exec(`DELETE FROM organization_invitations WHERE organization_id = $1`, userId);
+      return;
+    }
+    await store.sql.exec(`DELETE FROM organization_members WHERE user_id = $1`, userId);
     for (const [table, column] of [
       [global.account, "user_id"],
       [global.session, "user_id"],
@@ -345,7 +393,7 @@ export async function processAccountDeletions(env: Env): Promise<void> {
   const requests = await createGlobalDb(env.HYPERDRIVE)
     .select({ userId: global.user.id })
     .from(global.user)
-    .where(sql.raw(DELETION_CLAIMABLE))
+    .where(and(eq(global.user.kind, "person"), sql.raw(DELETION_CLAIMABLE)))
     .orderBy(
       sql`${global.user.deletionAttemptedAt} ASC NULLS FIRST`,
       global.user.deletionRequestedAt,

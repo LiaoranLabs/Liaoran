@@ -6,6 +6,7 @@ import {
   legalDocumentPath,
   LIAORAN_COMMUNITY_LINKS,
   type BillingPlan,
+  type BillingUsageResponse,
 } from "@liaoran/shared";
 import {
   CreditCard,
@@ -32,6 +33,7 @@ import {
 } from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ProfileNameField } from "@/components/settings/profile-name-field";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,12 +47,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import { APP_VERSION, CLOUD_DISPLAY_NAME } from "@/lib/app-metadata";
 import { useI18n } from "@/lib/i18n";
 import { useProtectedSession } from "@/lib/session-context";
 import {
   exportOfflineSqlite,
   resetOfflineCacheForReload,
+  switchOfflineSpace,
 } from "@/offline/runtime";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
@@ -61,7 +65,7 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
 
 export default function ProfilePage() {
   const session = useProtectedSession();
-  const billingUsage = useBillingUsage();
+  const billingUsage = useBillingUsage({ personal: true });
   const { t, locale } = useI18n();
   const [isResyncing, setIsResyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -144,11 +148,7 @@ export default function ProfilePage() {
           <CardDescription>{t("profile.description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <ProfileField
-            icon={<User className="size-4" />}
-            label={t("profile.name")}
-            value={displayName}
-          />
+          <ProfileNameField key={user.id} />
           <ProfileField
             icon={<Mail className="size-4" />}
             label={t("profile.email")}
@@ -162,31 +162,7 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      <Card className="w-full">
-        <CardHeader>
-          <CardTitle>{t("profile.planAndCredits")}</CardTitle>
-          <CardDescription>
-            {billingUsage.data
-              ? `${planLabel} · ${formatPlanIncludes(
-                  t("billing.planIncludes"),
-                  billingUsage.data,
-                  createBillingFormatters(locale),
-                )}`
-              : planLabel}
-          </CardDescription>
-          <CardAction>
-            <Button render={<Link to="/settings/billing" />} variant="outline">
-              <CreditCard className="size-4" />
-              {t("profile.openBilling")}
-            </Button>
-          </CardAction>
-        </CardHeader>
-        {billingUsage.data ? (
-          <CardContent>
-            <CreditsMeter usage={billingUsage.data} />
-          </CardContent>
-        ) : null}
-      </Card>
+      <PersonalBillingCard usage={billingUsage.data} planLabel={planLabel} />
 
       <Card className="w-full">
         <CardHeader>
@@ -381,6 +357,68 @@ function ProfileSettingRow({
       </div>
       {children}
     </div>
+  );
+}
+
+function PersonalBillingCard({
+  usage,
+  planLabel,
+}: {
+  usage?: BillingUsageResponse;
+  planLabel: string;
+}) {
+  const { t, locale } = useI18n();
+  const { user } = useProtectedSession();
+  const { isOrganization } = useCurrentSpace();
+  return (
+    <Card className="w-full">
+      <CardHeader>
+        <CardTitle>{t("profile.planAndCredits")}</CardTitle>
+        <CardDescription>
+          {usage
+            ? `${planLabel} · ${formatPlanIncludes(
+                t("billing.planIncludes"),
+                usage,
+                createBillingFormatters(locale),
+              )}`
+            : planLabel}
+        </CardDescription>
+        <CardAction>
+          <Button
+            render={
+              isOrganization ? undefined : <Link to="/settings/billing" />
+            }
+            variant="outline"
+            onClick={
+              isOrganization
+                ? () => {
+                    void switchOfflineSpace(
+                      user.id,
+                      user.id,
+                      false,
+                      "/settings/billing",
+                    ).catch((error) =>
+                      toast.error(
+                        error instanceof Error
+                          ? error.message
+                          : t("spaces.switchFailed"),
+                      ),
+                    );
+                  }
+                : undefined
+            }
+          >
+            <CreditCard className="size-4" />
+            {t("profile.openBilling")}
+          </Button>
+        </CardAction>
+      </CardHeader>
+      {usage ? (
+        <CardContent>
+          <CreditsMeter usage={usage} />
+        </CardContent>
+      ) : null}
+    </Card>
   );
 }
 

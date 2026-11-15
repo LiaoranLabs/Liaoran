@@ -19,7 +19,7 @@ import {
   inlineDispositionFor,
 } from "../lib/content-disposition";
 import { log } from "../lib/log";
-import { withAuthedTenantDb, withAuthedUser } from "../lib/with-auth";
+import { withAuthedTenantDb } from "../lib/with-auth";
 import { removeWorkspacePath } from "../lib/workspace-delete";
 import { parseByteRange } from "../lib/workspace-file-stream";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
@@ -38,24 +38,24 @@ function assertAbsolute(path: string | undefined | null): path is string {
 }
 
 workspaceRouter.get("/files", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const dir = c.req.query("dir") ?? "/";
     if (!assertAbsolute(dir)) {
       return c.json({ error: "dir must be an absolute path" }, 400);
     }
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
     const entries = await stub.readDir(dir);
     return c.json({ dir, entries });
   }),
 );
 
 workspaceRouter.get("/file", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
     }
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
     const stat = await stub.stat(path);
     if (!stat) return c.json({ error: "Not found" }, 404);
 
@@ -66,12 +66,12 @@ workspaceRouter.get("/file", (c) =>
 );
 
 workspaceRouter.get("/file/bytes", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
     }
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
 
     const stat = await stub.stat(path).catch(() => null);
     if (stat?.type !== "file") return c.json({ error: "Not found" }, 404);
@@ -226,9 +226,9 @@ function parseShareListLimit(value: string | undefined): number | null {
 }
 
 workspaceRouter.post("/file/share", (c) =>
-  withAuthedUser(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
-    const target = await resolveShareTarget(c, user.id, body.path);
+    const target = await resolveShareTarget(c, db.userId, body.path);
     if (!target.ok) return target.error;
     const { path, workspace, userDataId, userData, shareInput } = target;
     const share = await userData.createWorkspaceFileShare(shareInput);
@@ -236,7 +236,7 @@ workspaceRouter.post("/file/share", (c) =>
     if (!currentStat || currentStat.type !== "file") {
       try {
         await userData.revokeWorkspaceFileShare({
-          ownerUserId: user.id,
+          ownerUserId: db.userId,
           id: share.id,
         });
       } catch (error) {
@@ -247,7 +247,7 @@ workspaceRouter.post("/file/share", (c) =>
       return c.json({ error: "File changed while sharing" }, 409);
     }
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "workspace.file-share-changed",
         path,
       }),
@@ -258,8 +258,8 @@ workspaceRouter.post("/file/share", (c) =>
 );
 
 workspaceRouter.get("/file/share", (c) =>
-  withAuthedUser(c, async (user) => {
-    const target = await resolveShareTarget(c, user.id, c.req.query("path"));
+  withAuthedTenantDb(c, async (user, db) => {
+    const target = await resolveShareTarget(c, db.userId, c.req.query("path"));
     if (!target.ok) return target.error;
     const { path, userDataId, userData, shareInput } = target;
 
@@ -273,7 +273,7 @@ workspaceRouter.get("/file/share", (c) =>
 );
 
 workspaceRouter.get("/file/shares", (c) =>
-  withAuthedUser(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const limit = parseShareListLimit(c.req.query("limit"));
     if (limit === null) {
       return c.json(
@@ -288,9 +288,9 @@ workspaceRouter.get("/file/shares", (c) =>
       return c.json({ error: "invalid cursor" }, 400);
     }
 
-    const userDataId = c.env.UserData.idFromName(user.id);
+    const userDataId = c.env.UserData.idFromName(db.userId);
     const userData = c.env.UserData.get(userDataId);
-    const workspace = await getAgentByName(c.env.UserWorkspace, user.id);
+    const workspace = await getAgentByName(c.env.UserWorkspace, db.userId);
     const shares: Array<{
       id: string;
       path: string;
@@ -299,7 +299,7 @@ workspaceRouter.get("/file/shares", (c) =>
     }> = [];
     const missingShareIds: string[] = [];
     const page = await userData.listWorkspaceFileShares({
-      ownerUserId: user.id,
+      ownerUserId: db.userId,
       limit,
       ...(cursor ? { cursor } : {}),
     });
@@ -325,7 +325,7 @@ workspaceRouter.get("/file/shares", (c) =>
     if (missingShareIds.length > 0) {
       try {
         await userData.revokeWorkspaceFileSharesById({
-          ownerUserId: user.id,
+          ownerUserId: db.userId,
           ids: [...new Set(missingShareIds)],
         });
       } catch (error) {
@@ -345,19 +345,19 @@ workspaceRouter.get("/file/shares", (c) =>
 );
 
 workspaceRouter.delete("/file/share", (c) =>
-  withAuthedUser(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       id?: unknown;
       path?: unknown;
     };
-    const userData = c.env.UserData.get(c.env.UserData.idFromName(user.id));
+    const userData = c.env.UserData.get(c.env.UserData.idFromName(db.userId));
     if (typeof body.id === "string") {
       await userData.revokeWorkspaceFileShare({
-        ownerUserId: user.id,
+        ownerUserId: db.userId,
         id: body.id,
       });
       c.executionCtx.waitUntil(
-        broadcastToUser(c.env.UserData, user.id, {
+        broadcastToUser(c.env.UserData, db.userId, {
           type: "workspace.file-share-changed",
         }),
       );
@@ -371,11 +371,11 @@ workspaceRouter.delete("/file/share", (c) =>
     }
     const path = normalizeWorkspacePath(body.path);
     await userData.revokeWorkspaceFileShares({
-      ownerUserId: user.id,
+      ownerUserId: db.userId,
       path,
     });
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "workspace.file-share-changed",
         path,
       }),
@@ -385,7 +385,7 @@ workspaceRouter.delete("/file/share", (c) =>
 );
 
 workspaceRouter.put("/file/bytes", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
@@ -425,7 +425,7 @@ workspaceRouter.put("/file/bytes", (c) =>
     }
     const mimeType = c.req.header("content-type") || undefined;
 
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
 
     let target: string | null;
     try {
@@ -445,13 +445,13 @@ workspaceRouter.put("/file/bytes", (c) =>
 );
 
 workspaceRouter.delete("/file", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const path = c.req.query("path");
     if (!assertAbsolute(path)) {
       return c.json({ error: "path must be an absolute path" }, 400);
     }
     const recursive = c.req.query("recursive") === "true";
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
     try {
       await removeWorkspacePath(stub, path, { recursive, force: true });
     } catch (err) {
@@ -463,7 +463,7 @@ workspaceRouter.delete("/file", (c) =>
 );
 
 workspaceRouter.post("/mkdir", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       path?: unknown;
       recursive?: unknown;
@@ -473,7 +473,7 @@ workspaceRouter.post("/mkdir", (c) =>
       return c.json({ error: "path must be an absolute path" }, 400);
     }
     const recursive = body.recursive !== false;
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
     try {
       await stub.mkdir(path, { recursive });
     } catch (err) {
@@ -485,7 +485,7 @@ workspaceRouter.post("/mkdir", (c) =>
 );
 
 workspaceRouter.post("/mv", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       src?: unknown;
       dest?: unknown;
@@ -505,7 +505,7 @@ workspaceRouter.post("/mv", (c) =>
     if (dest.startsWith(`${src}/`)) {
       return c.json({ error: "cannot move a directory under itself" }, 400);
     }
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
     try {
       await stub.mv(src, dest);
     } catch (err) {
@@ -582,12 +582,12 @@ const GLOB_LIMIT = 500;
 const GLOB_META = /[*?[\]]/;
 
 workspaceRouter.get("/glob", (c) =>
-  withAuthedTenantDb(c, async (user) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const pattern = c.req.query("pattern");
     if (!pattern) {
       return c.json({ error: "pattern query required" }, 400);
     }
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
 
     let candidates: string[];
     if (GLOB_META.test(pattern)) {

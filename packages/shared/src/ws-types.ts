@@ -11,6 +11,7 @@ export type WsClientMessage =
 
 export type WsServerMessage =
   | { type: "sync.changed"; head: number; opCount: number; generation?: string }
+  | { type: "user.updated"; userId: string }
   | { type: "task.created"; task: Task }
   | { type: "task.updated"; task: Partial<Task> & { id: string } }
   | {

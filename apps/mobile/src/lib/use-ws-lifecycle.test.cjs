@@ -48,6 +48,7 @@ function loadUseWs({ gate, resolveWsAuthDecision }) {
   const timers = [];
   const reconciles = [];
   const invalidations = [];
+  const identityRefreshes = [];
   let cleanup = () => undefined;
 
   class FakeWebSocket {
@@ -118,6 +119,19 @@ function loadUseWs({ gate, resolveWsAuthDecision }) {
             workspaceFileShareKey: (path) => ["workspace-file-share", path],
           };
         }
+        if (request === "../stores/space-store")
+          return {
+            getSpaceSnapshot: () => ({ userId: "user-1" }),
+            isCurrentSpace: () => true,
+            scopedUrl: (url) => url,
+            subscribeSpace: () => () => undefined,
+          };
+        if (request === "./user-profile-cache") return { refreshUserProfileQueries: async (client, isCurrent) => {
+          if (!isCurrent()) return false;
+          for (const family of ["me", "profile", "users", "agents", "comments", "spaces", "organization", "organization-people"]) client.invalidateQueries({ queryKey: [family] });
+          return true;
+        } };
+        if (request === "./user-profile") return { refreshUserProfileIdentity: async (userId) => { identityRefreshes.push(userId); } };
         if (request === "./ws-auth") return { resolveWsAuthDecision };
         return require(request);
       },
@@ -129,6 +143,7 @@ function loadUseWs({ gate, resolveWsAuthDecision }) {
     ...mod.exports,
     cleanup: () => cleanup(),
     invalidations,
+    identityRefreshes,
     reconciles,
     sockets,
     timers,
@@ -231,5 +246,21 @@ test("an auth lookup from the A epoch cannot create a socket after B resumes", a
   assert.equal(authCalls, 2);
   assert.equal(realtime.sockets.length, 1);
   assert.match(realtime.sockets[0].url, /token=token-B/);
+  realtime.cleanup();
+});
+
+test("profile websocket events refresh member names and only renew the current actor's identity", async () => {
+  const gate = loadRequestGate();
+  const realtime = loadUseWs({ gate, resolveWsAuthDecision: async () => ({ type: "connect", token: "token-A" }) });
+  realtime.useWsConnection();
+  await flush();
+  realtime.sockets[0].onmessage({ data: JSON.stringify({ type: "user.updated", userId: "other-member" }) });
+  await flush();
+  assert.ok(realtime.invalidations.some((key) => key[0] === "organization-people"));
+  assert.ok(realtime.invalidations.some((key) => key[0] === "comments"));
+  assert.equal(realtime.identityRefreshes.length, 0);
+  realtime.sockets[0].onmessage({ data: JSON.stringify({ type: "user.updated", userId: "user-1" }) });
+  await flush();
+  assert.deepEqual(realtime.identityRefreshes, ["user-1"]);
   realtime.cleanup();
 });

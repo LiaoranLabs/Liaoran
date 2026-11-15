@@ -10,7 +10,8 @@ import {
   type PlanQuotasResponse,
 } from "@liaoran/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "@/api/client";
+import { api, personalApi } from "@/api/client";
+import { pageSpaceId } from "@/lib/space-session";
 
 export function usePlanQuotas() {
   return useQuery({
@@ -20,11 +21,15 @@ export function usePlanQuotas() {
   });
 }
 
-export function useBillingUsage() {
+export function useBillingUsage(options?: { personal?: boolean }) {
+  const client = options?.personal ? personalApi : api;
   return useQuery({
-    queryKey: ["billing-usage"],
+    queryKey: [
+      "billing-usage",
+      options?.personal ? "personal" : (pageSpaceId ?? "personal"),
+    ],
     queryFn: async (): Promise<BillingUsageResponse> => {
-      const response = await api.get<BillingUsageResponse>("/billing/usage");
+      const response = await client.get<BillingUsageResponse>("/billing/usage");
       return BillingUsageResponseSchema.parse(response);
     },
     staleTime: 30_000,

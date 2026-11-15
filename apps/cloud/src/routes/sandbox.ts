@@ -17,6 +17,7 @@ import {
 } from "../lib/billing/errors";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { log } from "../lib/log";
+import { ACTOR_USER_ID_HEADER, assertTenantWritable } from "../lib/tenant-context";
 import {
   type RouteCtx,
   type RouteEnv,
@@ -34,16 +35,18 @@ type SandboxHandler = (
 
 function route(handler: SandboxHandler, opts: { revives: boolean }) {
   return (c: RouteCtx) =>
-    withAuthedTenantDb(c, async (user, db) => {
+    withAuthedTenantDb(c, async (user, db, space) => {
       try {
-        if (opts.revives)
+        if (opts.revives) {
+          assertTenantWritable(space);
           await assertCanUseBillingFeature({
             env: c.env,
             postgres: c.env.HYPERDRIVE,
-            userId: user.id,
+            userId: db.userId,
             feature: "sandbox",
           });
-        return await handler(c, user, db, await sandboxKeyForUser(user.id));
+        }
+        return await handler(c, user, db, await sandboxKeyForUser(db.userId));
       } catch (error) {
         const billing = asBillingLimitError(error);
         if (!billing) throw error;
@@ -54,13 +57,13 @@ function route(handler: SandboxHandler, opts: { revives: boolean }) {
 }
 
 const ready = (c: RouteCtx, user: { id: string }, db: TenantDb) =>
-  ensureWorkbenchReady({ env: c.env, db, userId: user.id });
+  ensureWorkbenchReady({ env: c.env, db, userId: db.userId });
 
 sandboxRouter.get(
   "/",
   route(
     async (c, user, db, sandboxKey) => {
-      c.executionCtx.waitUntil(sweepUserSandboxes(c.env, db, user.id));
+      c.executionCtx.waitUntil(sweepUserSandboxes(c.env, db, db.userId));
       const row = await getSandboxRow(db, sandboxKey);
       return c.json({
         status: row ? await sandboxRunState(c.env, sandboxKey) : "none",
@@ -110,8 +113,11 @@ sandboxRouter.post(
 sandboxRouter.get(
   "/terminal",
   route(
-    async (c, user, db, sandboxKey) =>
-      (await ready(c, user, db)).fetch(c.req.raw),
+    async (c, user, db, sandboxKey) => {
+      const headers = new Headers(c.req.raw.headers);
+      headers.set(ACTOR_USER_ID_HEADER, user.id);
+      return (await ready(c, user, db)).fetch(new Request(c.req.raw, { headers }));
+    },
     { revives: true },
   ),
 );

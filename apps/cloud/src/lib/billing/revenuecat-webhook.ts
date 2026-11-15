@@ -5,6 +5,7 @@ import {
 } from "@liaoran/shared";
 import { z } from "zod";
 import type { PostgresBinding } from "../../db";
+import { PostgresStore } from "../../db/postgres";
 
 import { log } from "../log";
 import { BillingConfigError } from "./config";
@@ -28,6 +29,8 @@ const RevenueCatWebhookPayloadSchema = z.object({
     app_user_id: z.string().nullish().catch(null),
     original_app_user_id: z.string().nullish().catch(null),
     aliases: z.array(z.string()).catch([]),
+    transferred_from: z.array(z.string()).catch([]),
+    transferred_to: z.array(z.string()).catch([]),
     environment: z.string().nullish().catch(null),
     event_timestamp_ms: z.number().finite().nullish().catch(null),
   }),
@@ -333,6 +336,10 @@ export async function syncRevenueCatSubscriber(input: {
   now?: Date;
   fetcher?: typeof fetch;
 }): Promise<void> {
+  const [identity] = await new PostgresStore(input.postgres).sql.exec<{
+    kind: string;
+  }>(`SELECT kind FROM "user" WHERE id = $1`, input.userId);
+  if (identity?.kind !== "person") return;
   const customerInfo = await fetchRevenueCatSubscriber({
     config: input.config,
     appUserId: input.userId,
@@ -414,8 +421,15 @@ export async function processRevenueCatWebhookEvent(input: {
     return { processed: false };
   }
 
-  const userId = userIdFromWebhook(input.payload);
-  if (userId) {
+  const userIds =
+    input.payload.event.type === "TRANSFER"
+      ? [
+          ...input.payload.event.transferred_from,
+          ...input.payload.event.transferred_to,
+        ]
+      : [userIdFromWebhook(input.payload)];
+  for (const userId of new Set(userIds)) {
+    if (!userId) continue;
     await syncRevenueCatSubscriber({
       postgres: input.postgres,
       config: input.config,

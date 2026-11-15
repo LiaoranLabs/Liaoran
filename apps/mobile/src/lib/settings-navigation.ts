@@ -34,8 +34,12 @@ export function useSettingsMenu(): SettingsMenuNavigation {
   return menu;
 }
 
+export function pushSettingsRoute(href: SettingsHref): void {
+  router.push(href);
+}
+
 const routeNavigation: SettingsNavigation = {
-  push: (href) => router.push(href),
+  push: pushSettingsRoute,
   back: safeBack,
   setParams: (params) => router.setParams(params),
 };

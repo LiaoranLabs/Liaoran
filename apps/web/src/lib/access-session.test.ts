@@ -6,7 +6,11 @@ vi.hoisted(() => {
 
 vi.mock("./access-token-request", () => ({ requestAccessToken: vi.fn() }));
 
-import { focusManager, onlineManager, QueryObserver } from "@tanstack/react-query";
+import {
+  focusManager,
+  onlineManager,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { queryClient } from "@/query-client";
 import { requestAccessToken } from "./access-token-request";
 import {
@@ -60,6 +64,18 @@ describe("access session lifecycle", () => {
 
     await Promise.all([getAccessSession(true), getAccessSession(true)]);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves Unicode display names when refreshing the access session", async () => {
+    const expiresAt = Math.floor(Date.now() / 1000) + 600;
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ sub: "user-1", name: "林晓 🌱", exp: expiresAt }),
+    );
+    const payload = btoa(String.fromCharCode(...bytes));
+    request.mockResolvedValueOnce(
+      Response.json({ token: `header.${payload}.signature`, expiresAt }),
+    );
+    expect((await getAccessSession(true)).session?.user.name).toBe("林晓 🌱");
   });
 
   it("renews thirty seconds before expiry while the app is open", async () => {
@@ -134,7 +150,10 @@ describe("access session lifecycle", () => {
   it("cancels an old refresh when signing out so it cannot restore the session", async () => {
     let finish!: (response: Response) => void;
     request.mockImplementationOnce(
-      () => new Promise((resolve) => { finish = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
     );
     const pending = getAccessSession();
     const cancelled = expect(pending).rejects.toBeDefined();
@@ -144,7 +163,9 @@ describe("access session lifecycle", () => {
     expect(signal.aborted).toBe(true);
     finish(tokenResponse());
     await cancelled;
-    expect(queryClient.getQueryData(accessSessionQuery.queryKey)).toBeUndefined();
+    expect(
+      queryClient.getQueryData(accessSessionQuery.queryKey),
+    ).toBeUndefined();
 
     request.mockResolvedValueOnce(tokenResponse("user-2"));
     expect((await getAccessSession()).session?.user.id).toBe("user-2");

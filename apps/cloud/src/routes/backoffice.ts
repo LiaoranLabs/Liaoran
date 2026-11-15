@@ -231,7 +231,9 @@ backofficeRouter.post(
 backofficeRouter.get(
   "/users/:userId/sandboxes",
   withBackofficeAdmin(async (c) => {
-    const db = await getTenantDb(requiredParam(c, "userId"), c.env);
+    const db = await getTenantDb(requiredParam(c, "userId"), c.env, {
+      allowDeletedTenant: true,
+    });
     return c.json(await listSandboxes(db));
   }),
 );
@@ -249,7 +251,9 @@ async function withWorkLoop(
   c: BackofficeContext,
   run: typeof getWorkLoopStatus,
 ): Promise<Response> {
-  const db = await getTenantDb(requiredParam(c, "userId"), c.env);
+  const db = await getTenantDb(requiredParam(c, "userId"), c.env, {
+    allowDeletedTenant: c.req.method === "GET",
+  });
   const locale = (await getUserLanguagePreference(db))?.locale ?? "en";
   return c.json(await run(db, locale));
 }

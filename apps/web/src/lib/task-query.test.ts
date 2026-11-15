@@ -140,6 +140,26 @@ describe("filterTaskQueryTasks", () => {
     ]);
   });
 
+  it("restricts organization Mine to the actual current member", () => {
+    const tasks = [
+      makeTask({ id: "mine", assigneeId: "member-a" }),
+      makeTask({ id: "other-member", assigneeId: "member-b" }),
+      makeTask({ id: "unassigned", assigneeId: null }),
+      makeTask({ id: "bot", assigneeId: "liaoran" }),
+    ];
+    const result = filterTaskQueryTasks(
+      tasks,
+      { owner: "mine" },
+      {
+        projects: [],
+        sections: [],
+        currentUserId: "member-a",
+        agents: [{ id: "liaoran", botConfig: { persona: "liaoran" } }],
+      },
+    );
+    expect(result.map((task) => task.id)).toEqual(["mine"]);
+  });
+
   it("keeps current and legacy bot assignees in Liaoran's tasks", () => {
     const tasks = [
       makeTask({ id: "unassigned", assigneeId: null }),
@@ -164,5 +184,32 @@ describe("filterTaskQueryTasks", () => {
       "current-bot",
       "legacy-bot",
     ]);
+  });
+
+  it("queries an exact organization member or unassigned tasks", () => {
+    const tasks = [
+      makeTask({ id: "mine", assigneeId: "person-a" }),
+      makeTask({ id: "other", assigneeId: "person-b" }),
+      makeTask({ id: "unassigned", assigneeId: null }),
+      makeTask({ id: "bot", assigneeId: "bot" }),
+    ];
+    const context = { projects: [], sections: [], currentUserId: "person-a" };
+    expect(
+      filterTaskQueryTasks(tasks, { owner: "member:person-b" }, context).map(
+        (task) => task.id,
+      ),
+    ).toEqual(["other"]);
+    expect(
+      filterTaskQueryTasks(tasks, { owner: "unassigned" }, context).map(
+        (task) => task.id,
+      ),
+    ).toEqual(["unassigned"]);
+    expect(
+      filterTaskQueryTasks(
+        tasks,
+        { owner: "member:person-b" },
+        { projects: [], sections: [] },
+      ),
+    ).toEqual(tasks);
   });
 });

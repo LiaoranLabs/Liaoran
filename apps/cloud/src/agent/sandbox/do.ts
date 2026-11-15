@@ -6,7 +6,8 @@ import type { UserWorkspace } from "../user-workspace";
 import { getTenantDb } from "../../db";
 import { broadcastToUser } from "../../lib/broadcast";
 import { errorMessage, log } from "../../lib/log";
-import { assertAccountAvailable } from "../../lib/account-state";
+import { assertTenantAvailable } from "../../lib/account-state";
+import { ACTOR_USER_ID_HEADER, assertTenantWritable, getTenantContextById } from "../../lib/tenant-context";
 import { assertCanSpendCredits } from "../../lib/billing/ai-usage";
 import { readAiCreditRules } from "../../lib/billing/config";
 import { recordSandboxUsage } from "../../lib/billing/sandbox-usage";
@@ -67,7 +68,7 @@ export class Sandbox extends withWorkspaceContainer(
       const { userId, sandboxKey } = await this.configuration();
       await recordSandboxUsage(
         this.env,
-        await getTenantDb(userId, this.env),
+        await getTenantDb(userId, this.env, { allowDeletedTenant: true }),
         sandboxKey,
         window,
       );
@@ -152,7 +153,7 @@ export class Sandbox extends withWorkspaceContainer(
 
   private async assertCredits() {
     const { userId } = await this.configuration();
-    await assertAccountAvailable(this.env.HYPERDRIVE, userId);
+    await assertTenantAvailable(this.env.HYPERDRIVE, userId);
     await assertCanSpendCredits(
       this.env,
       userId,
@@ -405,9 +406,17 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   async fetch(request: Request) {
+    const actorUserId = request.headers.get(ACTOR_USER_ID_HEADER);
+    if (!actorUserId) return new Response("Authentication required", { status: 401 });
+    const { userId } = await this.configuration();
+    const authorize = async () => {
+      assertTenantWritable(await getTenantContextById(this.env.HYPERDRIVE, actorUserId, userId));
+    };
+    await authorize();
     await this.ensureRunning();
     return openTerminal(this.container, request, {
       cwd: WORKSPACE_ROOT,
+      authorize,
       synchronize: async () => {
         await this.usage.touch(Date.now());
         await this.syncWorkspace();

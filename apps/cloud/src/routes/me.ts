@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { getAuthedUser } from "../lib/auth";
 import type { RouteEnv } from "../lib/with-auth";
+import { ACTOR_USER_ID_HEADER, resolveTenantContext } from "../lib/tenant-context";
 import { SYNC_USER_ID_HEADER } from "../user-data";
 
 export const meRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -24,9 +25,10 @@ meRouter.get("/ws", async (c) => {
   } catch {
     return c.text("auth required", 401);
   }
-  const id = c.env.UserData.idFromName(user.id);
-  const stub = c.env.UserData.get(id);
+  const context = await resolveTenantContext(c.env, c.req.raw, user);
+  const stub = c.env.UserData.get(c.env.UserData.idFromName(context.tenantId));
   const request = new Request("http://user-data/connect", c.req.raw);
-  request.headers.set(SYNC_USER_ID_HEADER, user.id);
+  request.headers.set(SYNC_USER_ID_HEADER, context.tenantId);
+  request.headers.set(ACTOR_USER_ID_HEADER, user.id);
   return stub.fetch(request);
 });

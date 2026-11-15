@@ -8,7 +8,8 @@ import { DurableObject } from "cloudflare:workers";
 import { createTenantDb, type EntityWriteEffects, type TenantDb } from "./db";
 import { PostgresStore } from "./db/postgres";
 import { errorMessage, log } from "./lib/log";
-import { isAccountAvailable } from "./lib/account-state";
+import { isTenantAvailable } from "./lib/account-state";
+import { ACTOR_USER_ID_HEADER, assertTenantWritable, getTenantContextById, TenantAccessError } from "./lib/tenant-context";
 import { USER_ACTIVITY_PREFERENCE_KEY } from "./lib/user-activity";
 import { listAgents } from "./services/agent";
 import {
@@ -17,6 +18,11 @@ import {
 } from "./services/agent-dispatch";
 import { getComment } from "./services/comment";
 import { listActiveTasksForTask } from "./services/task-workflow";
+import {
+  drainTaskOwnerCancellations,
+  TASK_OWNER_CANCELLATION_PENDING,
+  TASK_OWNER_CANCELLATION_RETRY_AT_KEY,
+} from "./services/task-owner-handoff";
 import { UserScheduler } from "./scheduling/user-scheduler";
 import {
   createWorkspaceFileShare,
@@ -48,6 +54,7 @@ const OWNER_USER_KEY = "identity:userId";
 const ACCOUNT_DELETING_KEY = "account:deleting";
 const MENTION_DISPATCHED_PREFIX = "mentionDispatched:";
 const ACTIVITY_TOUCH_THROTTLE_MS = 5 * 60 * 1000;
+const AGENT_CONNECTION_PREFIX = "agentConnection:";
 type CommentDelivery =
   true | { agentTaskId: string } | { handledTextHash: string };
 
@@ -71,6 +78,7 @@ export class UserData extends DurableObject<Env> {
     return this.databaseStore;
   }
   private lastActivityTouchMs = 0;
+  private taskOwnerCancellation: Promise<void> | null = null;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.scheduler = new UserScheduler(ctx, env, {
@@ -100,6 +108,11 @@ export class UserData extends DurableObject<Env> {
       return;
     }
     await this.scheduler.alarm();
+    const userId = await this.ctx.storage.get<string>(OWNER_USER_KEY);
+    if (userId) {
+      await this.requireDatabase(userId);
+      await this.cancelHandedOffTaskRuns(userId);
+    }
   }
   async pauseForAccountDeletion(userId: string): Promise<void> {
     this.assertOwnerUserId(userId);
@@ -207,7 +220,7 @@ export class UserData extends DurableObject<Env> {
     if (
       !share ||
       !this.ctx.id.equals(this.env.UserData.idFromName(share.ownerUserId)) ||
-      !(await isAccountAvailable(this.env.HYPERDRIVE, share.ownerUserId))
+      !(await isTenantAvailable(this.env.HYPERDRIVE, share.ownerUserId))
     ) {
       return null;
     }
@@ -265,6 +278,12 @@ export class UserData extends DurableObject<Env> {
     userActivity = false,
   ): Promise<void> {
     await this.ensureSyncMetadataReady(userId);
+    if (
+      execution.changed.some((ref) => ref.entity === "tasks") &&
+      await this.armTaskOwnerCancellationRetry()
+    ) {
+      this.ctx.waitUntil(this.cancelHandedOffTaskRuns(userId));
+    }
     if (userActivity) await this.touchUserActivityThrottled();
     if (execution.published > 0) {
       await this.fanoutSyncChanged(execution.head, execution.published);
@@ -288,6 +307,49 @@ export class UserData extends DurableObject<Env> {
       );
     }
   }
+  private async armTaskOwnerCancellationRetry(): Promise<boolean> {
+    const [pending] = await this.database.sql.exec(
+      `SELECT id FROM agent_tasks WHERE status = 'stopped' AND error = $1 LIMIT 1`,
+      TASK_OWNER_CANCELLATION_PENDING,
+    );
+    if (!pending) {
+      await this.ctx.storage.delete(TASK_OWNER_CANCELLATION_RETRY_AT_KEY);
+      return false;
+    }
+    const at = Date.now() + 60_000;
+    await this.ctx.storage.put(TASK_OWNER_CANCELLATION_RETRY_AT_KEY, at);
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm == null || alarm > at) await this.ctx.storage.setAlarm(at);
+    return true;
+  }
+  private cancelHandedOffTaskRuns(userId: string): Promise<void> {
+    this.taskOwnerCancellation ??= (async () => {
+      try {
+        const result = await drainTaskOwnerCancellations(
+          this.createInternalTenantDb(userId),
+          async (agentTaskId) => {
+            const agent = await getAgentByName(this.env.LiaoranTaskAgent, agentTaskId);
+            await agent.abort({ retryCleanup: true });
+          },
+        );
+        for (const error of result.failures)
+          log.warn("user-data", "task owner cancellation failed", {
+            userId,
+            error: errorMessage(error),
+          });
+      } catch (error) {
+        log.warn("user-data", "task owner cancellation failed", {
+          userId,
+          error: errorMessage(error),
+        });
+      } finally {
+        await this.armTaskOwnerCancellationRetry();
+      }
+    })().finally(() => {
+      this.taskOwnerCancellation = null;
+    });
+    return this.taskOwnerCancellation;
+  }
   private async dispatchMentionedAgents(
     userId: string,
     commentIds: readonly string[],
@@ -299,6 +361,7 @@ export class UserData extends DurableObject<Env> {
           name: string;
         }[]
       | null = null;
+    const writableAuthors = new Map<string, boolean>();
     for (const commentId of commentIds) {
       const comment = (await getComment(db, commentId)) as {
         id: string;
@@ -306,13 +369,18 @@ export class UserData extends DurableObject<Env> {
         userId: string;
         text: string;
       } | null;
-      if (
-        !comment ||
-        (comment.userId !== userId &&
-          comment.userId !== PENDING_COMMENT_AUTHOR_ID)
-      ) {
-        continue;
+      if (!comment) continue;
+      const initiatedByUserId = comment.userId === PENDING_COMMENT_AUTHOR_ID ? userId : comment.userId;
+      if (!writableAuthors.has(initiatedByUserId)) {
+        try {
+          assertTenantWritable(await getTenantContextById(this.env.HYPERDRIVE, initiatedByUserId, userId));
+          writableAuthors.set(initiatedByUserId, true);
+        } catch (error) {
+          if (!(error instanceof TenantAccessError)) throw error;
+          writableAuthors.set(initiatedByUserId, false);
+        }
       }
+      if (!writableAuthors.get(initiatedByUserId)) continue;
       const markerKey = `${MENTION_DISPATCHED_PREFIX}${comment.id}`;
       const delivery = await this.ctx.storage.get<CommentDelivery>(markerKey);
       if (delivery === true) continue;
@@ -358,6 +426,7 @@ export class UserData extends DurableObject<Env> {
       }
       const dispatch = await startAgentExecutionRun(this.env, db, {
         userId,
+        initiatedByUserId,
         agentId: mentioned.id,
         taskId: comment.taskId,
         triggerCommentId: comment.id,
@@ -421,11 +490,19 @@ export class UserData extends DurableObject<Env> {
     }
     const userId = this.getSyncUserId(request);
     if (!userId) return this.syncUnauthorized();
+    const actorUserId = request.headers.get(ACTOR_USER_ID_HEADER) || userId;
+    try {
+      await getTenantContextById(this.env.HYPERDRIVE, actorUserId, userId);
+    } catch (error) {
+      if (error instanceof TenantAccessError) return error.getResponse();
+      throw error;
+    }
     await this.ensureSyncMetadataReady(userId);
     this.ctx.waitUntil(this.scheduler.repairActiveUserReminders(userId));
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
-    this.ctx.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server, [actorUserId]);
+    server.serializeAttachment({ actorUserId, tenantId: userId });
     server.send(
       JSON.stringify({
         type: "sync.changed",
@@ -437,11 +514,59 @@ export class UserData extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
   private sendToSockets(body: string): void {
-    for (const ws of this.ctx.getWebSockets()) {
+    this.ctx.waitUntil(this.sendAuthorized(body));
+  }
+  private async sendAuthorized(body: string): Promise<void> {
+    const sockets = this.ctx.getWebSockets();
+    if (!sockets.length || !(await this.ensureDatabase())) return;
+    const tenantId = this.database.tenantKey!;
+    const identities = sockets.map((socket) => {
+      const attachment = socket.deserializeAttachment() as { actorUserId?: string } | null;
+      return { socket, actorUserId: attachment?.actorUserId || tenantId };
+    });
+    const allowed = await new PostgresStore(this.env.HYPERDRIVE).sql.exec<{ id: string }>(
+      `SELECT u.id FROM "user" u WHERE u.id = ANY($1::text[]) AND u.kind = 'person'
+       AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL
+       AND (u.id = $2 OR EXISTS (
+         SELECT 1 FROM organization_members m JOIN "user" o ON o.id = m.organization_id
+         WHERE m.user_id = u.id AND m.organization_id = $2 AND o.kind = 'organization'
+           AND o.deletion_requested_at IS NULL AND o.deleted_at IS NULL
+       ))`,
+      [...new Set(identities.map(({ actorUserId }) => actorUserId))],
+      tenantId,
+    );
+    const authorized = new Set(allowed.map(({ id }) => id));
+    for (const { socket: ws, actorUserId } of identities) {
+      if (!authorized.has(actorUserId)) {
+        ws.close(1008, "Space access changed");
+        continue;
+      }
       try {
         ws.send(body);
       } catch {}
     }
+  }
+  async disconnectMember(actorUserId?: string): Promise<void> {
+    for (const socket of actorUserId ? this.ctx.getWebSockets(actorUserId) : this.ctx.getWebSockets())
+      socket.close(1008, "Space access changed");
+    const connections = await this.ctx.storage.list<string>({
+      prefix: actorUserId ? `${AGENT_CONNECTION_PREFIX}${encodeURIComponent(actorUserId)}:` : AGENT_CONNECTION_PREFIX,
+    });
+    await Promise.all([...new Set(connections.values())].map(async (agentTaskId) => {
+      const agent = await getAgentByName(this.env.LiaoranTaskAgent, agentTaskId);
+      await agent.disconnectMember(actorUserId);
+    }));
+    if (connections.size) await this.ctx.storage.delete([...connections.keys()]);
+  }
+  async registerAgentConnection(tenantId: string, agentTaskId: string, actorUserId: string): Promise<void> {
+    this.assertOwnerUserId(tenantId);
+    await getTenantContextById(this.env.HYPERDRIVE, actorUserId, tenantId);
+    await this.requireDatabase(tenantId);
+    await this.ctx.storage.put(`${AGENT_CONNECTION_PREFIX}${encodeURIComponent(actorUserId)}:${agentTaskId}`, agentTaskId);
+  }
+  async unregisterAgentConnection(tenantId: string, agentTaskId: string, actorUserId: string): Promise<void> {
+    this.assertOwnerUserId(tenantId);
+    await this.ctx.storage.delete(`${AGENT_CONNECTION_PREFIX}${encodeURIComponent(actorUserId)}:${agentTaskId}`);
   }
   async broadcast(event: Record<string, unknown>): Promise<void> {
     this.sendToSockets(JSON.stringify(event));
@@ -478,7 +603,7 @@ export class UserData extends DurableObject<Env> {
       // Reverse lookup is only for a cold, ID-routed DO (for example a public share).
       const [row] = await new PostgresStore(this.env.HYPERDRIVE).sql.exec<{
         id: string;
-      }>('SELECT id FROM "user" WHERE do_id = $1', this.ctx.id.toString());
+      }>(`SELECT id FROM "user" WHERE do_id = $1 LIMIT 1`, this.ctx.id.toString());
       owner = row?.id;
     }
     if (!owner) return false;

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { ownerFilterForSpace } from "@liaoran/shared";
+import { getSpaceSnapshot, subscribeSpace } from "./space-store";
 import { DEFAULT_TASK_FILTERS, type TaskFilters } from "../lib/task-filters";
 import {
   getGlobalProjectIds,
@@ -20,11 +22,32 @@ const DEFAULT_SHARED_FILTERS: SharedFilters = {
 };
 
 let state: SharedFilters = DEFAULT_SHARED_FILTERS;
-// Calendar starts with Me and keeps its owner selection separate from other lists.
-const owners: Record<"calendar" | "lists", TaskFilters["owner"]> = {
-  calendar: "mine",
-  lists: DEFAULT_TASK_FILTERS.owner,
-};
+type OwnerBucket = "calendar" | "lists";
+const owners = new Map<string, Record<OwnerBucket, TaskFilters["owner"]>>();
+
+function ownerScope(): string {
+  const { userId, space } = getSpaceSnapshot();
+  return JSON.stringify([userId, space?.kind, space?.id]);
+}
+
+function ownerPreferences(): Record<OwnerBucket, TaskFilters["owner"]> {
+  const key = ownerScope();
+  let preferences = owners.get(key);
+  if (!preferences) {
+    preferences = { calendar: "mine", lists: DEFAULT_TASK_FILTERS.owner };
+    owners.set(key, preferences);
+  }
+  return preferences;
+}
+
+function validOwner(value: unknown, bucket: OwnerBucket): TaskFilters["owner"] {
+  const owner = ownerFilterForSpace(
+    value,
+    getSpaceSnapshot().space?.kind === "organization",
+  );
+  if (owner === value) return owner;
+  return bucket === "calendar" ? "mine" : DEFAULT_TASK_FILTERS.owner;
+}
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -33,9 +56,8 @@ function notify() {
 
 export function getFilters(key: string): TaskFilters {
   return {
-    ...DEFAULT_SHARED_FILTERS,
     ...state,
-    owner: owners[key === "calendar" ? "calendar" : "lists"],
+    owner: ownerPreferences()[key === "calendar" ? "calendar" : "lists"],
     projectIds: getGlobalProjectIds(),
   };
 }
@@ -47,7 +69,8 @@ export function setFilters(key: string, next: FiltersUpdater): void {
   const resolved = typeof next === "function" ? next(prev) : next;
   const { projectIds, owner, ...sharedPart } = resolved;
   state = { ...DEFAULT_SHARED_FILTERS, ...sharedPart };
-  owners[key === "calendar" ? "calendar" : "lists"] = owner;
+  const bucket = key === "calendar" ? "calendar" : "lists";
+  ownerPreferences()[bucket] = validOwner(owner, bucket);
 
   setGlobalProjectIds(projectIds);
   notify();
@@ -57,17 +80,25 @@ export function useFilters(
   key: string,
 ): [TaskFilters, (next: FiltersUpdater) => void] {
   const [value, setLocal] = useState<TaskFilters>(() => getFilters(key));
+  const scope = ownerScope();
 
   useEffect(() => {
     setLocal(getFilters(key));
     const listener = () => setLocal(getFilters(key));
     listeners.add(listener);
     const unsubProject = subscribeGlobalProject(listener);
+    const unsubSpace = subscribeSpace(listener);
     return () => {
       listeners.delete(listener);
       unsubProject();
+      unsubSpace();
     };
   }, [key]);
 
-  return [value, (next) => setFilters(key, next)];
+  return [
+    value,
+    (next) => {
+      if (ownerScope() === scope) setFilters(key, next);
+    },
+  ];
 }

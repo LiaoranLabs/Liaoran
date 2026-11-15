@@ -22,6 +22,7 @@ import {
   Tag,
   Terminal,
   Trash2,
+  UserRound,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
@@ -29,6 +30,8 @@ import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useAckAgentReview } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
+import { useCurrentSpace } from "@/hooks/use-spaces";
+import { useTaskOwnerLabel } from "@/hooks/use-task-owners";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { taskAttentionMarker } from "@/lib/diagnostics";
@@ -134,6 +137,8 @@ export function TaskItem({
     includeArchived: true,
   });
   const { data: agents = [] } = useAgents();
+  const { isOrganization } = useCurrentSpace();
+  const owner = useTaskOwnerLabel(task.assigneeId, agents);
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const activeAgentRun = activeAgentTaskIds?.get(task.id) ?? null;
   const activeAgentTaskId = activeAgentRun?.id ?? null;
@@ -171,7 +176,8 @@ export function TaskItem({
     priority !== null ||
     energy !== null ||
     !!projectScopeLabel ||
-    !!assignee;
+    !!assignee ||
+    isOrganization;
 
   const awaitingReview = isAwaitingReviewTask(task);
   const reviewStripeClass = awaitingReview ? "border-l-2 border-review" : "";
@@ -346,10 +352,14 @@ export function TaskItem({
             {projectScopeLabel && (
               <ProjectScopeChip label={projectScopeLabel} />
             )}
-            {assignee && (
+            {(assignee || isOrganization) && (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
-                <LiaoranIcon className="size-3" />
-                {assignee.name}
+                {isOrganization && !owner.isBot ? (
+                  <UserRound className="size-3" />
+                ) : (
+                  <LiaoranIcon className="size-3" />
+                )}
+                {isOrganization ? owner.label : assignee?.name}
               </span>
             )}
             {activeAgentTaskId && agentPill && (

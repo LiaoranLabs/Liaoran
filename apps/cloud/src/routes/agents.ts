@@ -91,7 +91,7 @@ agentsRouter.get("/tasks", (c) =>
 
     const accessibleIds = await agentService.listAccessibleAgentIds(
       db,
-      user.id,
+      db.userId,
     );
 
     const statusFilter =
@@ -219,7 +219,8 @@ agentsRouter.post("/:agentId/run", (c) =>
     let result;
     try {
       result = await startAgentExecutionRun(c.env, db, {
-        userId: user.id,
+        userId: db.userId,
+        initiatedByUserId: user.id,
         agentId,
         taskId,
         brief,
@@ -292,7 +293,7 @@ agentsRouter.post("/:agentId/chats", (c) =>
     }
 
     try {
-      await assertCanStartAi(c.env, user.id, db);
+      await assertCanStartAi(c.env, db.userId, db);
     } catch (error) {
       if (error instanceof BillingLimitError) {
         const response = billingLimitErrorToHttpResponse(error);
@@ -303,6 +304,7 @@ agentsRouter.post("/:agentId/chats", (c) =>
 
     const row = await agentTaskService.createAgentTask(db, {
       agentId,
+      initiatedByUserId: user.id,
       taskId: null,
       kind: "chat",
     });
@@ -312,7 +314,8 @@ agentsRouter.post("/:agentId/chats", (c) =>
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, row.id);
     await stub.startChat({
-      userId: user.id,
+      userId: db.userId,
+      initiatedByUserId: user.id,
       agentId,
       agentTaskId: row.id,
       taskId: null,
@@ -347,7 +350,7 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
       summary: row.summary ?? undefined,
     });
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "agent.chat-ended",
         agentId: row.agentId,
         agentTaskId,
@@ -417,7 +420,7 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
     }
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "agent.task-deleted",
         agentId: row.agentId,
         agentTaskId,

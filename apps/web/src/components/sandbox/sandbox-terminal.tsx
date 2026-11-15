@@ -9,6 +9,7 @@ import {
 } from "@liaoran/shared/agent/sandbox-tools";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
+import { scopedUrl } from "@/api/client";
 
 type ConnectionPhase = "connecting" | "open" | "closed";
 
@@ -26,7 +27,7 @@ function connectTerminal(
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("cols", String(terminal.cols));
     url.searchParams.set("rows", String(terminal.rows));
-    const connection = new WebSocket(url);
+    const connection = new WebSocket(scopedUrl(url.toString()));
     socket = connection;
     connection.binaryType = "arraybuffer";
     connection.onopen = () => {

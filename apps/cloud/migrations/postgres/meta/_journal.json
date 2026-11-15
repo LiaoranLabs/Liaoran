@@ -78,6 +78,13 @@
       "when": 1794502003007,
       "tag": "0010_privacy_and_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794662637058,
+      "tag": "0011_organizations",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ const TOKEN_COLUMNS = `id, token, platform, device_id AS "deviceId",
   created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 export type DevicePushTokenRow = {
+  ownerUserId?: string;
   id: string;
   token: string;
   platform: PushPlatform;
@@ -116,12 +117,23 @@ export async function listActiveDevicePushTokens(
   userId: string,
 ): Promise<DevicePushTokenRow[]> {
   const rows = await new PostgresStore(binding).sql.exec<DevicePushTokenRow>(
-    `SELECT ${TOKEN_COLUMNS} FROM push_installations
-     WHERE owner_user_id = $1 AND revoked_at IS NULL
-     ORDER BY last_seen_at DESC, device_id`,
+    `SELECT ${TOKEN_COLUMNS}, owner_user_id AS "ownerUserId" FROM push_installations
+     WHERE revoked_at IS NULL AND owner_user_id IN (
+       SELECT u.id FROM "user" u
+       WHERE u.kind = 'person' AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL
+         AND (u.id = $1 OR EXISTS (
+           SELECT 1 FROM organization_members m JOIN "user" o ON o.id = m.organization_id
+           WHERE m.user_id = u.id AND o.id = $1 AND o.kind = 'organization'
+             AND o.deletion_requested_at IS NULL AND o.deleted_at IS NULL
+         ))
+     ) ORDER BY last_seen_at DESC, device_id`,
     userId,
   );
-  return rows.map(serializeToken);
+  return rows.map((row) => {
+    if (row.ownerUserId !== userId) return serializeToken(row);
+    const { ownerUserId: _, ...personalToken } = row;
+    return serializeToken(personalToken);
+  });
 }
 
 export async function revokeDevicePushToken(

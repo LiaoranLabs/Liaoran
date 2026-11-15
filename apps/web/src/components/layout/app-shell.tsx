@@ -13,21 +13,23 @@ import { useUiStore } from "@/stores/ui";
 import { Header } from "./header";
 import { getShortcutAction, type ShortcutAction } from "./app-shell.shortcuts";
 import { Sidebar } from "./sidebar";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 export function AppShell() {
+  const { canWrite } = useCurrentSpace();
   const navigate = useNavigate();
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const openShortcuts = useUiStore((s) => s.openShortcuts);
   useWsConnection();
 
-  useI18n();
+  const { t } = useI18n();
 
   useEffect(() => {
     function runShortcutAction(action: ShortcutAction) {
       if (action.type === "navigate") {
         navigate(action.to);
       } else if (action.type === "open-quick-add") {
-        openQuickAdd();
+        if (canWrite) openQuickAdd();
       } else if (action.type === "open-shortcuts") {
         openShortcuts();
       } else if (action.type === "toggle-command") {
@@ -49,12 +51,20 @@ export function AppShell() {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [navigate, openQuickAdd, openShortcuts]);
+  }, [navigate, openQuickAdd, openShortcuts, canWrite]);
 
   return (
     <TooltipProvider>
       <div className="flex h-screen flex-col">
         <Header />
+        {!canWrite ? (
+          <p
+            role="status"
+            className="border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground"
+          >
+            {t("spaces.readOnly")}
+          </p>
+        ) : null}
         <div className="flex min-w-0 flex-1 overflow-hidden">
           <Sidebar />
           <main className="min-w-0 flex-1 overflow-auto">

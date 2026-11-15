@@ -4,7 +4,8 @@ import {
   parseSkillMarkdownSummary,
   skillFallbackNameFromPath,
 } from "@liaoran/shared/files/workspace-skills";
-import { api } from "../api/client";
+import type { HttpClient } from "@liaoran/shared/http";
+import { useSpaceApi } from "./space-api";
 import type { WorkspaceFileEntry } from "./use-workspace-files";
 
 interface ListResponse {
@@ -27,13 +28,14 @@ export interface WorkspaceSkill {
 }
 
 export function useWorkspaceSkills() {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["workspace-skills"],
-    queryFn: listWorkspaceSkills,
+    queryFn: () => listWorkspaceSkills(api),
   });
 }
 
-async function listWorkspaceSkills(): Promise<WorkspaceSkill[]> {
+async function listWorkspaceSkills(api: HttpClient): Promise<WorkspaceSkill[]> {
   const root = await api
     .get<ListResponse>(
       `/workspace/files?dir=${encodeURIComponent(WORKSPACE_SKILLS_DIR)}`,

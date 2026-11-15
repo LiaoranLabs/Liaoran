@@ -7,6 +7,7 @@ import type {
 } from "./schemas/index";
 import {
   BuiltInTaskFilterKey as BuiltInTaskFilterKeySchema,
+  TaskOwnerFilter as TaskOwnerFilterSchema,
   isOpenStatus,
   isTerminalStatus,
   OPEN_TASK_STATUSES,
@@ -80,6 +81,7 @@ export interface TaskFilterOwnerAgent {
 
 export interface ApplyTaskFiltersOptions extends TaskSearchOptions {
   agents?: readonly TaskFilterOwnerAgent[];
+  currentUserId?: string;
 }
 
 export const DEFAULT_OPEN_TASK_STATUSES = OPEN_TASK_STATUSES;
@@ -168,12 +170,42 @@ export function matchesTaskProjects(
   return projectIds.includes(task.projectId);
 }
 
+export function taskOwnerForMember(memberId: string): `member:${string}` {
+  return `member:${memberId}`;
+}
+
+export function taskOwnerMemberId(owner: TaskOwnerFilter): string | null {
+  return owner.startsWith("member:") ? owner.slice(7) : null;
+}
+
+export function ownerFilterForSpace(
+  value: unknown,
+  organization: boolean,
+): TaskOwnerFilter {
+  const parsed = TaskOwnerFilterSchema.safeParse(value);
+  if (!parsed.success) return "all";
+  const owner = parsed.data;
+  if (
+    !organization &&
+    (owner === "unassigned" || taskOwnerMemberId(owner) !== null)
+  )
+    return "all";
+  return owner;
+}
+
 export function matchesTaskOwner(
   task: Task,
   owner: TaskOwnerFilter,
   agents?: readonly TaskFilterOwnerAgent[],
+  currentUserId?: string,
 ): boolean {
   if (owner === "all") return true;
+  if (owner === "unassigned") return task.assigneeId == null;
+  const memberId = taskOwnerMemberId(owner);
+  if (memberId !== null) return task.assigneeId === memberId;
+  if (owner === "mine" && currentUserId !== undefined)
+    return task.assigneeId === currentUserId;
+  if (agents === undefined && currentUserId !== undefined) return false;
   const liaoranOwned =
     agents === undefined
       ? task.assigneeId != null
@@ -258,7 +290,7 @@ export function matchesAllTaskFilters(
     matchesTaskProjects(task, filters.projectIds) &&
     matchesSectionFilter(task, filters.sectionIds, filters.projectIds) &&
     matchesTaskPriority(task, filters.priorities) &&
-    matchesTaskOwner(task, filters.owner, options.agents) &&
+    matchesTaskOwner(task, filters.owner, options.agents, options.currentUserId) &&
     matchesTaskEnergy(task, filters.energyLevels) &&
     matchesTaskContexts(task, filters.contexts) &&
     matchesTaskLabels(task, filters.labels) &&

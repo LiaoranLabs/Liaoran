@@ -30,6 +30,7 @@ import type { WorkspaceFileShareResponse } from "@/hooks/use-workspace-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { copyToClipboard } from "@/lib/workspace-paths";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import {
   formatSize,
   iconForFile,
@@ -220,6 +221,7 @@ export function FileViewer({
 }) {
   const { t } = useI18n();
   const Icon = iconForFile(path.split("/").pop() ?? "");
+  const { canWrite } = useCurrentSpace();
 
   const stat = query.data?.stat;
   const declaredKind = classifyFilePreview(path, stat?.mimeType, {
@@ -302,7 +304,7 @@ export function FileViewer({
         <span className="shrink-0 text-muted-foreground">
           {formatSize(query.data?.stat.size ?? 0)}
         </span>
-        {onDelete && (
+        {onDelete && canWrite && (
           <Button
             type="button"
             variant="ghost"
@@ -327,8 +329,8 @@ export function FileViewer({
       </div>
       <FileSharingBar
         shareQuery={shareQuery}
-        onShare={onShare}
-        onStopSharing={onStopSharing}
+        onShare={canWrite ? onShare : undefined}
+        onStopSharing={canWrite ? onStopSharing : undefined}
         sharing={sharing}
         stoppingSharing={stoppingSharing}
       />

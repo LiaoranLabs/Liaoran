@@ -1,6 +1,7 @@
 import {
   applyTaskFilterState,
   DEFAULT_TASK_FILTER_STATE,
+  ownerFilterForSpace,
   type Task,
   type TaskFilterState,
   type TaskOwnerFilter,
@@ -22,6 +23,10 @@ import {
   useTaskOverridesStore,
 } from "@/stores/task-overrides";
 import { useAgents } from "@/hooks/use-agents";
+import { useCurrentSpace } from "@/hooks/use-spaces";
+import { useProtectedSession } from "@/lib/session-context";
+import { getRequestSpaceId } from "@/lib/space-session";
+import { taskFilterScopeKey } from "@/lib/task-owner-filter";
 
 export interface UseTaskFiltersOptions {
   pageKey: string;
@@ -55,11 +60,25 @@ export function useTaskFilters(
   options: UseTaskFiltersOptions,
 ): UseTaskFiltersResult {
   const { pageKey, tasks, defaults: userDefaults } = options;
+  const { isOrganization } = useCurrentSpace();
+  const { user } = useProtectedSession();
+  const storageKey = taskFilterScopeKey(
+    user.id,
+    getRequestSpaceId() ?? user.id,
+    pageKey,
+  );
 
   const defaults = useMemo<TaskFilterState>(
-    () => ({ ...DEFAULT_TASK_FILTER_STATE, ...userDefaults }),
+    () => ({
+      ...DEFAULT_TASK_FILTER_STATE,
+      ...userDefaults,
+      owner: ownerFilterForSpace(
+        userDefaults?.owner ?? DEFAULT_TASK_FILTER_STATE.owner,
+        isOrganization,
+      ),
+    }),
 
-    [JSON.stringify(userDefaults)],
+    [JSON.stringify(userDefaults), isOrganization],
   );
 
   const scope = options.lockedScope;
@@ -75,19 +94,29 @@ export function useTaskFilters(
   );
 
   const subscribe = useCallback(
-    (fn: () => void) => subscribeFilters(pageKey, fn),
-    [pageKey],
+    (fn: () => void) => subscribeFilters(storageKey, fn),
+    [storageKey],
   );
   const getSnapshot = useCallback(
-    () => getFilters(pageKey, defaults),
-    [pageKey, defaults],
+    () => getFilters(storageKey, defaults),
+    [storageKey, defaults],
   );
-  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const storedState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const state = useMemo(() => {
+    const owner = ownerFilterForSpace(storedState.owner, isOrganization);
+    return owner === storedState.owner
+      ? storedState
+      : { ...storedState, owner };
+  }, [storedState, isOrganization]);
 
   const commit = useCallback(
     (patch: Partial<TaskFilterState>) =>
-      setFilters(pageKey, defaults, (prev) => ({ ...prev, ...patch })),
-    [pageKey, defaults],
+      setFilters(storageKey, defaults, (prev) => ({
+        ...prev,
+        ...patch,
+        owner: ownerFilterForSpace(patch.owner ?? prev.owner, isOrganization),
+      })),
+    [storageKey, defaults, isOrganization],
   );
 
   const projects = useLocalDbSelector((db) => db.listProjects());
@@ -103,6 +132,7 @@ export function useTaskFilters(
     return m;
   }, [sections]);
   const { data: ownerAgents } = useAgents();
+  const currentUserId = isOrganization ? user.id : undefined;
 
   const overrides = useTaskOverridesStore((s) => s.overrides);
   const effectiveTasks = useMemo(
@@ -115,6 +145,7 @@ export function useTaskFilters(
         projectsById,
         sectionsById,
         agents: ownerAgents,
+        currentUserId,
       }),
     [
       effectiveTasks,
@@ -123,6 +154,7 @@ export function useTaskFilters(
       projectsById,
       sectionsById,
       ownerAgents,
+      currentUserId,
     ],
   );
 
@@ -154,7 +186,7 @@ export function useTaskFilters(
     setSectionIds: (sectionIds) => commit({ sectionIds }),
     setSortKeys: (sortKeys) => commit({ sortKeys }),
     projects,
-    clearAll: () => resetFilters(pageKey),
+    clearAll: () => resetFilters(storageKey),
     isFiltered,
     filtered,
   };

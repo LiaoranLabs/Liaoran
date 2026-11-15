@@ -14,7 +14,10 @@ import {
   type TaskPriority,
   type TaskRecurrence,
 } from "@liaoran/shared";
-import { findSecretaryAgent, isLiaoranOwned } from "@liaoran/shared/agent/display-name";
+import {
+  findSecretaryAgent,
+  isLiaoranOwned,
+} from "@liaoran/shared/agent/display-name";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { randomUUID } from "@liaoran/shared/util/uuid";
 import {
@@ -54,7 +57,9 @@ import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 import { useI18n } from "../src/lib/i18n";
 import { useAgents } from "../src/lib/use-agents";
-import { localFirstClient } from "../src/lib/local-first";
+import { useSpaceLocalFirstClient } from "../src/lib/local-first";
+import { useSpaceSnapshot } from "../src/stores/space-store";
+import { humanOwnerPatch } from "../src/lib/task-owner";
 import { safeBack } from "../src/lib/navigation";
 import { cn } from "../src/lib/utils";
 import { MULTILINE_INPUT_ALIGN_TOP } from "../src/styles/text-metrics";
@@ -229,6 +234,9 @@ function parseProjectId(value: string | string[] | undefined): string | null {
 }
 
 export default function CaptureRoute() {
+  const localFirstClient = useSpaceLocalFirstClient();
+  const { space, userId } = useSpaceSnapshot();
+  const organization = space?.kind === "organization";
   const { t } = useI18n();
   const params = useLocalSearchParams<{
     dueDate?: string;
@@ -240,7 +248,9 @@ export default function CaptureRoute() {
 
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
+  const [assigneeId, setAssigneeId] = useState<string | null>(
+    organization ? userId : null,
+  );
   const inputRef = useRef<TextInputInstance>(null);
   const lastParsedProjectKeyRef = useRef<string | null>(null);
   const importGenerationRef = useRef(0);
@@ -401,7 +411,7 @@ export default function CaptureRoute() {
       });
       setText(input.title);
       setDescription(input.description ?? "");
-      setAssigneeId(input.assigneeId ?? null);
+      setAssigneeId(input.assigneeId ?? (organization ? userId : null));
       setSchedule({
         dueDate: input.dueDate ?? null,
         trigger: input.trigger ?? null,
@@ -508,7 +518,7 @@ export default function CaptureRoute() {
           ...(projectId && { projectId }),
           ...(sectionId && { sectionId }),
           ...(energyLevel && { energyLevel }),
-          ...(assigneeId && { assigneeId }),
+          assigneeId,
           ...(capturedContexts.length > 0 && { contexts: capturedContexts }),
           ...(capturedLabelNames.length > 0 && {
             labelNames: capturedLabelNames,
@@ -646,7 +656,11 @@ export default function CaptureRoute() {
         {imported?.owner === "liaoran" && (
           <View className="mx-4 mb-2 rounded-md border border-info-border bg-info px-3 py-2.5">
             <View className="flex-row items-center gap-2">
-              <UiIcon as={LiaoranIcon} className="text-info-foreground" size={16} />
+              <UiIcon
+                as={LiaoranIcon}
+                className="text-info-foreground"
+                size={16}
+              />
               <Text className="text-sm font-medium text-info-foreground">
                 {t("task.automation.assignedToLiaoran")}
               </Text>
@@ -675,14 +689,32 @@ export default function CaptureRoute() {
             setRecurrence(next.recurrence);
           }}
           recurrence={recurrence}
-          supportsTaskEvents={isLiaoranOwned(assigneeId, agentsQuery.data ?? [])}
+          supportsTaskEvents={isLiaoranOwned(
+            assigneeId,
+            agentsQuery.data ?? [],
+          )}
           contexts={contexts}
           onContextsChange={setContexts}
           labelNames={labelNames}
           onLabelNamesChange={setLabelNames}
           assigneeId={assigneeId}
           onAssigneeChange={
-            imported?.owner === "liaoran" ? undefined : setAssigneeId
+            imported?.owner === "liaoran"
+              ? undefined
+              : (next) => {
+                  if (
+                    organization &&
+                    isLiaoranOwned(assigneeId, agentsQuery.data ?? []) &&
+                    !isLiaoranOwned(next, agentsQuery.data ?? [])
+                  ) {
+                    const patch = humanOwnerPatch(next, true);
+                    setSchedule({
+                      ...schedule,
+                      trigger: patch.trigger ?? null,
+                    });
+                  }
+                  setAssigneeId(next);
+                }
           }
           splitLabelContextRow
           chipLayout="grid"

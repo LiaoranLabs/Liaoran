@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Task } from "./schemas/index.ts";
+import { TaskOwnerFilter, TaskQueryInput } from "./schemas/index.ts";
 import { taskDueDate } from "./task-schedule.ts";
 import {
   DEFAULT_OPEN_TASK_STATUSES,
@@ -11,6 +12,8 @@ import {
   matchesAllTaskFilters,
   matchesTaskContexts,
   matchesTaskOwner,
+  taskOwnerForMember,
+  taskOwnerMemberId,
   overdueDropDueDate,
   rescheduleDateForTodayBucket,
   type MobileTaskFilterState,
@@ -277,6 +280,33 @@ describe("task owner filter", () => {
     );
   });
 
+  it("matches only the current member in an organization", () => {
+    const own = task({ id: "own", assigneeId: "human" });
+    const others = [
+      task({ id: "other", assigneeId: "other-member" }),
+      task({ id: "unassigned", assigneeId: null }),
+      task({ id: "removed", assigneeId: "missing" }),
+      task({ id: "automation", assigneeId: "liaoran" }),
+    ];
+    assert.equal(matchesTaskOwner(own, "mine", agents, "human"), true);
+    for (const other of others)
+      assert.equal(matchesTaskOwner(other, "mine", agents, "human"), false);
+    assert.deepEqual(
+      applyTaskFilterState(
+        [own, ...others],
+        {},
+        filters({ owner: "mine" }),
+        new Date(),
+        { agents, currentUserId: "human" },
+      ).map((row) => row.id),
+      ["own"],
+    );
+    assert.equal(matchesTaskOwner(others[0]!, "all", agents, "human"), true);
+    assert.equal(matchesTaskOwner(others[3]!, "liaoran", agents, "human"), true);
+    assert.equal(matchesTaskOwner(own, "liaoran", undefined, "human"), false);
+    assert.equal(matchesTaskOwner(others[0]!, "liaoran", undefined, "human"), false);
+  });
+
   it("does not let a past agent run change human ownership", () => {
     assert.equal(
       matchesTaskOwner(
@@ -286,6 +316,44 @@ describe("task owner filter", () => {
       ),
       true,
     );
+  });
+
+  it("filters a selected member independently from the current person and bot metadata", () => {
+    const selected = taskOwnerForMember("other-member");
+    const own = task({ id: "own", assigneeId: "human" });
+    const other = task({ id: "other", assigneeId: "other-member" });
+    const unassigned = task({ id: "unassigned", assigneeId: null });
+    const bot = task({ id: "bot", assigneeId: "liaoran" });
+    assert.equal(taskOwnerMemberId(selected), "other-member");
+    assert.equal(taskOwnerMemberId("mine"), null);
+    assert.equal(matchesTaskOwner(other, selected, undefined, "human"), true);
+    for (const candidate of [own, unassigned, bot])
+      assert.equal(matchesTaskOwner(candidate, selected, agents, "human"), false);
+    assert.deepEqual(
+      applyTaskFilterState([own, other, unassigned, bot], {}, filters({ owner: selected }), new Date(), { agents, currentUserId: "human" }).map((row) => row.id),
+      ["other"],
+    );
+    assert.equal(matchesTaskOwner(task({ assigneeId: "all" }), taskOwnerForMember("all")), true);
+  });
+
+  it("filters unassigned tasks without treating another member as unassigned", () => {
+    assert.equal(matchesTaskOwner(task({ assigneeId: null }), "unassigned", agents, "human"), true);
+    for (const id of ["human", "other-member", "missing", "liaoran"])
+      assert.equal(matchesTaskOwner(task({ assigneeId: id }), "unassigned", agents, "human"), false);
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: "unassigned" })), false);
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: taskOwnerForMember("human") })), false);
+  });
+
+  it("round-trips member selections through stored state and task query validation", () => {
+    for (const owner of ["all", "mine", "liaoran", "unassigned", taskOwnerForMember("member:opaque-id")]) {
+      const restored = TaskOwnerFilter.parse(JSON.parse(JSON.stringify(owner)));
+      assert.equal(restored, owner);
+      assert.equal(TaskQueryInput.parse({ owner }).owner, owner);
+    }
+    for (const owner of ["unknown", "member:", `member:${"x".repeat(201)}`, "member:bad\0id", null, 1]) {
+      assert.equal(TaskOwnerFilter.safeParse(owner).success, false);
+      assert.equal(TaskQueryInput.safeParse({ owner }).success, false);
+    }
   });
 
   it("treats only all as the default owner mode", () => {

@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { log } from "../lib/log";
 import * as taskService from "./task";
 import { commitAgentSyncCursor } from "./task-changes";
+import { TASK_OWNER_CANCELLATION_REASONS } from "./task-owner-handoff";
 
 import { type TenantDb as Db } from "../db";
 
@@ -10,6 +11,7 @@ const isoNow = () => new Date().toISOString();
 
 export interface CreateAgentTaskParams {
   agentId: string;
+  initiatedByUserId?: string | null;
   taskId?: string | null;
   kind?: string;
   triggerCommentId?: string | null;
@@ -21,6 +23,7 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
     .insert(schema.agentTasks)
     .values({
       agentId: params.agentId,
+      initiatedByUserId: params.initiatedByUserId ?? null,
       taskId: params.taskId ?? null,
       kind: params.kind ?? "task",
       triggerCommentId: params.triggerCommentId ?? null,
@@ -28,6 +31,13 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
     })
     .returning();
   return row;
+}
+
+export async function setInitiatingUser(db: Db, id: string, userId: string) {
+  await db
+    .update(schema.agentTasks)
+    .set({ initiatedByUserId: userId })
+    .where(eq(schema.agentTasks.id, id));
 }
 
 export async function getAgentTask(
@@ -54,7 +64,7 @@ export async function setSummaryIfNull(db: Db, id: string, summary: string) {
   const [updated] = await db
     .update(schema.agentTasks)
     .set({ summary })
-    .where(and(whereAgentTask(id), isNull(schema.agentTasks.summary)))
+    .where(and(whereMutableAgentTask(id), isNull(schema.agentTasks.summary)))
     .returning();
   return updated ?? null;
 }
@@ -79,7 +89,7 @@ export async function markAgentTaskDiscussing(
         ? { turnCount: sql`coalesce(${schema.agentTasks.turnCount}, 0) + 1` }
         : {}),
     })
-    .where(whereAgentTask(id, options.expectedStatus))
+    .where(whereMutableAgentTask(id, options.expectedStatus))
     .returning();
   return updated ?? null;
 }
@@ -89,6 +99,16 @@ function whereAgentTask(id: string, expectedStatus?: "pending" | "running") {
     eq(schema.agentTasks.id, id),
     isNull(schema.agentTasks.deletedAt),
     expectedStatus ? eq(schema.agentTasks.status, expectedStatus) : undefined,
+  );
+}
+
+function whereMutableAgentTask(id: string, expectedStatus?: "pending" | "running") {
+  return and(
+    whereAgentTask(id, expectedStatus),
+    or(
+      isNull(schema.agentTasks.error),
+      notInArray(schema.agentTasks.error, TASK_OWNER_CANCELLATION_REASONS),
+    ),
   );
 }
 
@@ -113,7 +133,7 @@ export async function markAgentTaskRunning(db: Db, id: string) {
       completedAt: null,
       error: null,
     })
-    .where(whereAgentTask(id))
+    .where(whereMutableAgentTask(id))
     .returning();
   if (!updated) return null;
 
@@ -164,7 +184,7 @@ export async function completeAgentTask(
         ? { turnCount: sql`coalesce(${schema.agentTasks.turnCount}, 0) + 1` }
         : {}),
     })
-    .where(whereAgentTask(id, options.expectedStatus))
+    .where(whereMutableAgentTask(id, options.expectedStatus))
     .returning({ id: schema.agentTasks.id });
   if (updated.length === 0) return false;
   await updateAgentTaskTerminalSideEffects(db, id, {
@@ -194,7 +214,7 @@ export async function stopAgentTask(db: Db, id: string) {
   const [updated] = await db
     .update(schema.agentTasks)
     .set({ status: "stopped", error: null, completedAt })
-    .where(whereAgentTask(id))
+    .where(whereMutableAgentTask(id))
     .returning({ id: schema.agentTasks.id });
   if (!updated) return;
   await updateAgentTaskTerminalSideEffects(db, id, {
@@ -229,7 +249,7 @@ async function failAgentTaskIfStatus(
   const updated = await db
     .update(schema.agentTasks)
     .set({ status: "failed", error, completedAt })
-    .where(whereAgentTask(id, expectedStatus))
+    .where(whereMutableAgentTask(id, expectedStatus))
     .returning({ id: schema.agentTasks.id });
   if (updated.length === 0) return false;
   await updateAgentTaskTerminalSideEffects(db, id, {
@@ -249,14 +269,15 @@ export async function failAgentTask(db: Db, id: string, error: string) {
       error,
       completedAt,
     })
-    .where(whereAgentTask(id))
+    .where(whereMutableAgentTask(id))
     .returning({ id: schema.agentTasks.id });
-  if (!updated) return;
+  if (!updated) return false;
   await updateAgentTaskTerminalSideEffects(db, id, {
     status: "failed",
     error,
     completedAt,
   });
+  return true;
 }
 
 async function updateAgentTaskTerminalSideEffects(

@@ -16,6 +16,7 @@ import { and, eq, isNull, notInArray } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { toIsoOrNull } from "../lib/dates";
 import { writeTaskWithContextLabels } from "./label";
+import { resolveTaskAssignee } from "./task-assignee";
 
 import { runEntityWrite, type EntityWriteDb, type TenantDb as Db } from "../db";
 
@@ -204,6 +205,7 @@ export function isUniqueConstraintError(error: unknown): boolean {
 
 export interface CreateTaskOptions {
   actor?: "human" | "agent";
+  actorUserId?: string;
 
   agentTaskId?: string;
 }
@@ -217,6 +219,10 @@ export async function createTask(
   const status = params.status ?? "inbox";
   const contexts = normalizeContextsForStorage(params.contexts);
   const recurrence = status === "someday" ? null : params.recurrence;
+  const defaultAssignee = params.assigneeId === undefined && options.actorUserId
+    ? await db.sqlTransaction((sql) => resolveTaskAssignee(sql, db.userId, undefined, options.actorUserId))
+    : null;
+  const assigneeId = defaultAssignee ? defaultAssignee.assigneeId : params.assigneeId ?? null;
   const reviewStamp =
     options.actor === "agent" && options.agentTaskId
       ? agentReviewStamp(options.agentTaskId)
@@ -224,6 +230,11 @@ export async function createTask(
   try {
     await writeTaskWithContextLabels(db, id, contexts ?? [], {
       entity: "tasks",
+      afterWrite: defaultAssignee ? undefined : () => db.sqlTransaction(async (sql) => {
+        const assignee = await resolveTaskAssignee(sql, db.userId, assigneeId);
+        if (assignee.human)
+          await sql.exec(`UPDATE tasks SET trigger_spec = NULL WHERE id = $1`, id);
+      }),
       statement: (tx) =>
         tx
           .insert(schema.tasks)
@@ -246,16 +257,18 @@ export async function createTask(
             startDate: toIsoOrNull(params.startDate),
             reviewAt: null,
             recurrence: toJsonString(recurrence),
-            trigger: toJsonString(
-              params.trigger && TaskTriggerSchema.parse(params.trigger),
-            ),
+            trigger: defaultAssignee?.human
+              ? null
+              : toJsonString(
+                  params.trigger && TaskTriggerSchema.parse(params.trigger),
+                ),
             attachments: toJsonString(params.attachments),
             checklist: toJsonString(params.checklist),
             projectId: params.projectId ?? null,
             sectionId: params.sectionId ?? null,
             orderNums: toJsonString(params.orderNums),
             parentTaskId: params.parentTaskId ?? null,
-            assigneeId: params.assigneeId ?? null,
+            assigneeId,
           })
           .returning({ id: schema.tasks.id }),
     });
@@ -416,6 +429,7 @@ export interface UpdateTaskOptions {
   actor?: "human" | "agent";
 
   agentTaskId?: string;
+  expectedAssigneeId?: string;
 }
 export async function updateTask(
   db: Db,
@@ -581,11 +595,24 @@ export async function updateTask(
 
   const taskWrite = {
     entity: "tasks",
+    afterWrite: async (rows: Record<string, unknown>[]) => {
+      if (!rows.length || params.assigneeId === undefined) return;
+      await db.sqlTransaction(async (sql) => {
+        const assignee = await resolveTaskAssignee(sql, db.userId, params.assigneeId);
+        if (assignee.human)
+          await sql.exec(`UPDATE tasks SET trigger_spec = NULL WHERE id = $1`, id);
+      });
+    },
     statement: (tx: EntityWriteDb) =>
       tx
         .update(schema.tasks)
         .set(updates)
-        .where(eq(schema.tasks.id, id))
+        .where(and(
+          eq(schema.tasks.id, id),
+          options.expectedAssigneeId === undefined
+            ? undefined
+            : eq(schema.tasks.assigneeId, options.expectedAssigneeId),
+        ))
         .returning(),
   } as const;
   const rows =

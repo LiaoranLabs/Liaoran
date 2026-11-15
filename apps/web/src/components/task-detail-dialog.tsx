@@ -6,8 +6,6 @@ import {
   formatLocalDateTime,
   taskEventScheduleChange,
   taskIdleStatusKey,
-  TASK_EVENTS,
-  TASK_EVENT_MENU_KEYS,
   type TaskEvent,
   resolveCommentComposerWake,
   type Task,
@@ -74,6 +72,14 @@ import {
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { scopedUrl } from "@/api/client";
+import { useCurrentSpace } from "@/hooks/use-spaces";
+import { useTaskOwnerLabel } from "@/hooks/use-task-owners";
+import {
+  TaskMemberOwnerOptions,
+  TaskOwnerButton,
+  TaskAgentOwnerActions,
+} from "@/components/task/organization-owner-picker";
 import {
   RUN_INDICATOR_TONE_CLASSES,
   RunIndicatorIcon,
@@ -220,6 +226,7 @@ function TaskDetailBody({
   taskId: string;
   onClose: () => void;
 }) {
+  const { canWrite } = useCurrentSpace();
   const { t } = useI18n();
   const { data: task, isLoading, isDeleted } = useTask(taskId);
   const update = useUpdateTask();
@@ -324,7 +331,9 @@ function TaskDetailBody({
         </div>
       </div>
 
-      <TaskStateRow task={task} patch={patch} onClose={onClose} />
+      <fieldset disabled={!canWrite} className="m-0 min-w-0 border-0 p-0">
+        <TaskStateRow task={task} patch={patch} onClose={onClose} />
+      </fieldset>
       <BlockerBanner task={task} patch={patch} />
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -346,7 +355,10 @@ function TaskDetailBody({
         </main>
 
         <aside className="min-h-0 overflow-y-auto border-t border-border bg-background/50 px-5 py-5 lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0 xl:w-96">
-          <div className="flex flex-col gap-5">
+          <fieldset
+            disabled={!canWrite}
+            className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0"
+          >
             <SidebarSection title={t("task.detail.organize")}>
               <TaskMetaGrid
                 task={task}
@@ -369,7 +381,7 @@ function TaskDetailBody({
                 hideTitle
               />
             </SidebarSection>
-          </div>
+          </fieldset>
         </aside>
       </div>
     </div>
@@ -417,6 +429,7 @@ function TaskTitleField({
   task: Task;
   onSave: (title: string) => void;
 }) {
+  const { canWrite } = useCurrentSpace();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(task.title);
 
@@ -458,10 +471,10 @@ function TaskTitleField({
   return (
     <div
       role="button"
-      tabIndex={0}
-      onClick={() => setEditing(true)}
+      tabIndex={canWrite ? 0 : -1}
+      onClick={() => canWrite && setEditing(true)}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (canWrite && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           setEditing(true);
         }
@@ -481,6 +494,7 @@ function TaskDescriptionField({
   onSave: (description: string | null) => void;
 }) {
   const { t } = useI18n();
+  const { canWrite } = useCurrentSpace();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(task.description ?? "");
 
@@ -506,7 +520,7 @@ function TaskDescriptionField({
         {!editing && hasDescription && (
           <button
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={() => canWrite && setEditing(true)}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             aria-label={t("common.edit")}
           >
@@ -546,7 +560,7 @@ function TaskDescriptionField({
                   description,
                   sourceLine,
                 );
-                if (next !== null) onSave(next);
+                if (canWrite && next !== null) onSave(next);
               }}
             />
           ) : (
@@ -558,7 +572,7 @@ function TaskDescriptionField({
       ) : (
         <button
           type="button"
-          onClick={() => setEditing(true)}
+          onClick={() => canWrite && setEditing(true)}
           className="flex min-h-12 w-full items-center gap-2 rounded-lg border border-dashed border-border bg-background/40 px-4 py-3 text-left text-sm text-muted-foreground hover:bg-accent/30"
         >
           <Plus className="h-3 w-3" />
@@ -701,6 +715,7 @@ function TaskMetaGrid({
 }
 
 function TaskCommentsThread({ task }: { task: Task }) {
+  const { canWrite } = useCurrentSpace();
   const { t, locale } = useI18n();
   const taskId = task.id;
   const { data: comments = [] } = useComments(taskId);
@@ -962,6 +977,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
           <ComposerSuggestionsPopup suggestions={suggestions} />
           <Textarea
             id={COMPOSER_TEXTAREA_ID}
+            disabled={!canWrite}
             ref={textareaRef}
             value={text}
             onChange={(e) => {
@@ -992,7 +1008,12 @@ function TaskCommentsThread({ task }: { task: Task }) {
           <Button
             size="sm"
             onClick={submit}
-            disabled={!text.trim() || create.isPending || agentActionPending}
+            disabled={
+              !canWrite ||
+              !text.trim() ||
+              create.isPending ||
+              agentActionPending
+            }
             className="gap-1.5"
           >
             {agentActionPending ? (
@@ -1090,6 +1111,7 @@ function TaskAttachmentsSection({
   onUploadFiles: (files: FileList | File[]) => void;
   uploadPending: boolean;
 }) {
+  const { canWrite } = useCurrentSpace();
   const { t, locale } = useI18n();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1163,7 +1185,7 @@ function TaskAttachmentsSection({
         />
         <button
           type="button"
-          disabled={uploadPending}
+          disabled={uploadPending || !canWrite}
           onClick={() => fileInputRef.current?.click()}
           title={t("task.detail.attachments.upload")}
           className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-accent/40 disabled:opacity-50"
@@ -1201,9 +1223,11 @@ function TaskAttachmentsSection({
             const displayTitle = att.title || fallbackTitle;
             const imagePath = resolveAttachmentImagePreviewPath(att, "web");
             const imageSrc = imagePath
-              ? attachmentImageBytesUrl(imagePath, {
-                  version: att.updatedAt ?? att.createdAt,
-                })
+              ? scopedUrl(
+                  attachmentImageBytesUrl(imagePath, {
+                    version: att.updatedAt ?? att.createdAt,
+                  }),
+                )
               : null;
             const byline =
               att.source === "manual_upload"
@@ -1252,7 +1276,7 @@ function TaskAttachmentsSection({
                 {att.id && (
                   <button
                     type="button"
-                    disabled={deleteAttachment.isPending}
+                    disabled={deleteAttachment.isPending || !canWrite}
                     onClick={() => removeAttachment(att)}
                     title={t("task.detail.attachments.delete")}
                     aria-label={t("task.detail.attachments.delete")}
@@ -1294,12 +1318,16 @@ function TaskAgentCluster({
   onSchedule: () => void;
 }) {
   const { t } = useI18n();
+  const { canWrite, isOrganization } = useCurrentSpace();
   const { data: agents = [] } = useAgents();
-  const { data: agentTasks = [] } = useAgentTasks(task.id);
+  const owner = useTaskOwnerLabel(task.assigneeId, agents);
+  const agentTasksQuery = useAgentTasks(task.id);
+  const agentTasks = agentTasksQuery.data ?? [];
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [pickerOpen, setPickerOpen] = useState(false);
   const stop = useStopAgentTask();
+  const controlsDisabled = !canWrite || stop.isPending;
 
   const assignee = agents.find((a) => a.id === task.assigneeId);
   const secretary = findSecretaryAgent(agents);
@@ -1308,11 +1336,13 @@ function TaskAgentCluster({
   const activeRun = findActiveAgentRun(agentTasks);
   const indicator = activeRun ? agentRunIndicator(activeRun.status) : null;
   const brandName = t("brand.agentName");
-  const buttonName = getAgentDisplayName(assignee ?? secretary, brandName);
+  const runName = getAgentDisplayName(assignee ?? secretary, brandName);
+  const buttonName = isOrganization ? owner.label : runName;
   const isBound = !!(
     assignee?.botConfig?.provider && assignee?.botConfig?.model
   );
   function dispatchRun(agentId: string, mode?: "handover") {
+    if (!canWrite) return;
     run.mutate(
       { agentId, taskId: task.id, mode },
       {
@@ -1330,26 +1360,31 @@ function TaskAgentCluster({
   }
 
   function handOverNow() {
-    if (!secretary) return;
+    if (!canWrite || !secretary) return;
     patch({ assigneeId: secretary.id });
     setPickerOpen(false);
     dispatchRun(secretary.id, "handover");
   }
 
   function handOverSchedule() {
-    if (!secretary) return;
+    if (!canWrite || !secretary) return;
     patch({ assigneeId: secretary.id });
     setPickerOpen(false);
     onSchedule();
   }
 
   function handOverOnEvent(event: TaskEvent) {
-    if (!secretary) return;
+    if (!canWrite || !secretary) return;
     patch({ assigneeId: secretary.id, ...taskEventScheduleChange(event) });
     setPickerOpen(false);
   }
 
   function takeBack() {
+    if (!canWrite) return;
+    if (isOrganization) {
+      void assignMember(null);
+      return;
+    }
     if (activeRun) {
       if (!window.confirm(t("task.owner.takeBackConfirm"))) return;
       stop.mutate({ agentTaskId: activeRun.id, taskId: task.id });
@@ -1358,80 +1393,80 @@ function TaskAgentCluster({
     setPickerOpen(false);
   }
 
+  async function assignMember(assigneeId: string | null) {
+    if (controlsDisabled) return;
+    if (assigneeId === task.assigneeId) {
+      setPickerOpen(false);
+      return;
+    }
+    try {
+      const fresh = await agentTasksQuery.refetch();
+      if (fresh.isError || !fresh.data)
+        throw fresh.error ?? new Error(t("spaces.actionFailed"));
+      const currentRun = findActiveAgentRun(fresh.data);
+      if (currentRun) {
+        if (!window.confirm(t("task.owner.assignConfirm"))) return;
+        await stop.mutateAsync({ agentTaskId: currentRun.id, taskId: task.id });
+      }
+      patch({
+        assigneeId,
+        ...(liaoranOwned || task.trigger != null ? { trigger: null } : {}),
+      });
+      setPickerOpen(false);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t("spaces.actionFailed"),
+      );
+    }
+  }
+
   const blockedReason =
     liaoranOwned && !isBound ? t("task.detail.liaoran.dispatchUnbound") : null;
 
   return (
     <div className="flex items-center gap-1.5">
-      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+      <Popover
+        open={pickerOpen}
+        onOpenChange={(next) => {
+          setPickerOpen(next);
+          if (next && isOrganization) void agentTasksQuery.refetch();
+        }}
+      >
         <PopoverTrigger
           render={
-            <button
-              type="button"
-              className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition",
-
-                liaoranOwned
-                  ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
-                  : "border-dashed border-border bg-transparent text-muted-foreground hover:bg-accent/30",
-              )}
+            <TaskOwnerButton
+              label={buttonName}
+              isBot={owner.isBot}
+              highlighted={liaoranOwned}
+              organization={isOrganization}
+              disabled={controlsDisabled}
             />
           }
-        >
-          <LiaoranIcon className="h-3.5 w-3.5" />
-          <span>{buttonName}</span>
-        </PopoverTrigger>
+        />
         <PopoverContent align="end" className="w-72 p-2">
-          {liaoranOwned ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setPickerOpen(false);
-                  handleRun();
-                }}
-                disabled={!!blockedReason || run.isPending}
-                title={blockedReason ?? undefined}
-                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {interp(t("task.detail.agent.run"), { name: buttonName })}
-              </button>
-              <button
-                type="button"
-                onClick={takeBack}
-                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
-              >
-                {t("task.owner.takeBack")}
-              </button>
-            </>
-          ) : secretary ? (
-            <>
-              <button
-                type="button"
-                onClick={handOverNow}
-                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
-              >
-                {interp(t("task.detail.agent.run"), { name: buttonName })}
-              </button>
-              {TASK_EVENTS.map((event) => (
-                <button
-                  key={event}
-                  type="button"
-                  onClick={() => handOverOnEvent(event)}
-                  className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
-                >
-                  {t(TASK_EVENT_MENU_KEYS[event])}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={handOverSchedule}
-                className="w-full rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent/40"
-              >
-                {t("task.owner.menuSchedule")}
-              </button>
-            </>
+          {isOrganization ? (
+            <div className="mb-1 border-b border-border pb-1">
+              <TaskMemberOwnerOptions
+                taskId={task.id}
+                assigneeId={task.assigneeId}
+                disabled={controlsDisabled}
+                onSelect={(id) => void assignMember(id)}
+              />
+            </div>
           ) : null}
+          <TaskAgentOwnerActions
+            assignedToBot={liaoranOwned}
+            hasSecretary={Boolean(secretary)}
+            disabled={controlsDisabled}
+            runPending={run.isPending}
+            blockedReason={blockedReason}
+            runName={runName}
+            onRun={() => { setPickerOpen(false); handleRun(); }}
+            onUnassign={takeBack}
+            onHandover={handOverNow}
+            onSchedule={handOverSchedule}
+            onEvent={handOverOnEvent}
+          />
         </PopoverContent>
       </Popover>
       {activeRun && indicator ? (

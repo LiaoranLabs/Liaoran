@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free",
@@ -24,6 +25,7 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
 };
 
 export default function BillingPage() {
+  const { space, isOrganization, canManage } = useCurrentSpace();
   const { t, locale } = useI18n();
   const usage = useBillingUsage();
 
@@ -35,7 +37,9 @@ export default function BillingPage() {
             {t("billing.title")}
           </h1>
           <p className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground">
-            {t("billing.description")}
+            {isOrganization
+              ? `${space?.name} · ${t("spaces.independentBilling")}`
+              : t("billing.description")}
           </p>
         </div>
         {usage.data ? (
@@ -45,7 +49,13 @@ export default function BillingPage() {
         ) : null}
       </header>
 
-      <CreditTopupReturn />
+      {isOrganization && !canManage ? (
+        <p className="text-sm text-muted-foreground">
+          {t("spaces.ownerRequired")}
+        </p>
+      ) : (
+        <CreditTopupReturn />
+      )}
       {usage.isLoading ? (
         <BillingSkeleton />
       ) : usage.isError ? (
@@ -71,6 +81,8 @@ function BillingContent({
   usage: BillingUsageResponse;
   locale: string;
 }) {
+  const { isOrganization, canManage } = useCurrentSpace();
+  const canPurchase = !isOrganization || canManage;
   const { t } = useI18n();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const subscriptionNotice = subscriptionStatusNotice(
@@ -85,8 +97,8 @@ function BillingContent({
   const billingPlansRequested = useUiStore((s) => s.billingPlansRequested);
   const consumeBillingPlans = useUiStore((s) => s.consumeBillingPlans);
   useEffect(() => {
-    if (consumeBillingPlans()) setPlansOpen(true);
-  }, [billingPlansRequested, consumeBillingPlans]);
+    if (consumeBillingPlans() && canPurchase) setPlansOpen(true);
+  }, [billingPlansRequested, consumeBillingPlans, canPurchase]);
   const planActions = usePlanCatalogActions(usage);
   const catalogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -103,6 +115,7 @@ function BillingContent({
       variant="outline"
       size="sm"
       aria-expanded={plansOpen}
+      disabled={!canPurchase}
       onClick={() => setPlansOpen((open) => !open)}
     >
       {t("billing.managePlan")}
@@ -141,7 +154,7 @@ function BillingContent({
             action={currentPlanActions}
           />
         </div>
-        {plansOpen ? (
+        {plansOpen && canPurchase ? (
           <div ref={catalogRef} className="scroll-mt-6">
             <PlanCatalog
               actions={planActions}

@@ -1,8 +1,9 @@
 import { getTaskReminderTriggerAt } from "@liaoran/shared";
-import { and, desc, eq, inArray, isNull, ne, notExists, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notExists, notInArray, or } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { agentIsRunnable } from "./agent";
 import { updateTask } from "./task";
+import { TASK_OWNER_CANCELLATION_REASONS } from "./task-owner-handoff";
 
 import { type TenantDb as Db } from "../db";
 
@@ -85,7 +86,7 @@ async function supersedeParkedRunsForTask(
 
 export async function rollRecurrenceAfterExecutionRun(
   db: Db,
-  params: { taskId: string },
+  params: { taskId: string; agentId?: string },
 ): Promise<Awaited<ReturnType<typeof updateTask>> | null> {
   const [task] = await db
     .select({
@@ -95,11 +96,13 @@ export async function rollRecurrenceAfterExecutionRun(
       time: schema.tasks.time,
       timezone: schema.tasks.timezone,
       recurrence: schema.tasks.recurrence,
+      assigneeId: schema.tasks.assigneeId,
     })
     .from(schema.tasks)
     .where(eq(schema.tasks.id, params.taskId))
     .limit(1);
   if (!task?.recurrence) return null;
+  if (params.agentId && task.assigneeId !== params.agentId) return null;
   if (
     !task.dueDate ||
     getTaskReminderTriggerAt(new Date(task.dueDate), task).getTime() >
@@ -109,7 +112,9 @@ export async function rollRecurrenceAfterExecutionRun(
   }
   if (!["inbox", "next", "in_progress"].includes(task.status)) return null;
 
-  return updateTask(db, params.taskId, { status: "done" });
+  return updateTask(db, params.taskId, { status: "done" }, {
+    expectedAssigneeId: params.agentId,
+  });
 }
 
 export async function listActiveTasksForTask(
@@ -381,6 +386,10 @@ async function claimAgentTaskForTask(
         isNull(schema.agentTasks.deletedAt),
         eq(schema.agentTasks.agentId, params.agentId),
         eq(schema.agentTasks.kind, kind),
+        or(
+          isNull(schema.agentTasks.error),
+          notInArray(schema.agentTasks.error, TASK_OWNER_CANCELLATION_REASONS),
+        ),
       ),
     )
     .orderBy(desc(schema.agentTasks.createdAt))

@@ -10,6 +10,11 @@ import {
 } from "@liaoran/shared";
 import { AlertTriangle, ChevronRight } from "lucide-react-native";
 import { useRef, useState } from "react";
+import * as WebBrowser from "expo-web-browser";
+import {
+  canManageSpaceBilling,
+  useSpaceSnapshot,
+} from "../../stores/space-store";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useI18n } from "../../lib/i18n";
 import { useStartCreditCheckout } from "../../lib/use-billing";
@@ -18,22 +23,25 @@ import { Icon as UiIcon } from "../ui/icon";
 
 export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
   const { t, locale } = useI18n();
+  const { space } = useSpaceSnapshot();
   const { push } = useSettingsNavigation();
   const formatters = createBillingFormatters(locale);
   const { balance, segments, showPurchased, alert } = billingCreditMeter(usage);
   const [topupOpen, setTopupOpen] = useState(false);
-  const canTopup = Platform.OS === "web" && usage.billing.checkoutAvailable;
+  const canTopup =
+    canManageSpaceBilling() &&
+    (Platform.OS === "web" || space?.kind === "organization") &&
+    usage.billing.checkoutAvailable;
   return (
     <View className="rounded-xl border border-border bg-card p-4">
       <View className="flex-row items-center justify-between gap-3">
         <Text className="text-foreground text-base font-semibold">
           {t("billing.creditsSection")}
         </Text>
-        {Platform.OS === "web" ? (
+        {canTopup ? (
           <Pressable
-            disabled={!canTopup}
             onPress={() => setTopupOpen((open) => !open)}
-            className={`rounded-xl border border-border px-3 py-2 ${canTopup ? "active:opacity-70" : "opacity-45"}`}
+            className="rounded-xl border border-border px-3 py-2 active:opacity-70"
           >
             <Text className="text-foreground text-sm font-semibold">
               {t("billing.addCredits")}
@@ -136,7 +144,10 @@ function CreditTopupPanel({ formatters }: { formatters: BillingFormatters }) {
     if (request.current?.amountCents !== amountCents)
       request.current = { amountCents, requestId: crypto.randomUUID() };
     checkout.mutate(request.current, {
-      onSuccess: ({ url }) => window.location.assign(url),
+      onSuccess: ({ url }) => {
+        if (Platform.OS === "web") window.location.assign(url);
+        else void WebBrowser.openBrowserAsync(url);
+      },
     });
   };
   const disabled = amountCents === null || checkout.isPending;

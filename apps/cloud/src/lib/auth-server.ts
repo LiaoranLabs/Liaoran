@@ -3,7 +3,12 @@ import {
   PRIVACY_POLICY_VERSION,
 } from "@liaoran/shared";
 import { getPreferredLocale } from "@liaoran/shared/locales";
-import { betterAuth } from "better-auth";
+import {
+  betterAuth,
+  type BetterAuthOptions,
+  type DBAdapter,
+  type DBTransactionAdapter,
+} from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import {
   APIError,
@@ -20,7 +25,6 @@ import { RESPONSE_LANGUAGE_HEADER } from "./agent-language";
 import { reactivateAccount } from "./account-state";
 import { verificationOtpEmail } from "./auth-emails";
 import { allowOtpSend, OTP_SEND_PATHS } from "./auth-rate-limit";
-import { assertBetterAuthNewSessionIsEnabled } from "./backoffice/admin";
 import { base64UrlEncodeBytes, base64UrlEncodeJson } from "./base64url";
 import { isEmailConfigured, sendEmail } from "./email";
 import { log } from "./log";
@@ -212,10 +216,11 @@ export async function findStoredAppleEmail(
       and(
         eq(schema.account.providerId, "apple"),
         eq(schema.account.accountId, accountId),
+        eq(schema.user.kind, "person"),
       ),
     )
     .limit(1);
-  return row?.email;
+  return row?.email ?? undefined;
 }
 
 export async function mapAppleProfileToUser(
@@ -562,24 +567,114 @@ export async function buildSocialProviders(
 
 type BackgroundTask = (promise: Promise<unknown>) => void;
 
+export function personAuthAdapter<T extends DBAdapter | DBTransactionAdapter>(
+  adapter: T,
+): T {
+  const personWhere = {
+    field: "kind",
+    value: "person",
+    operator: "eq" as const,
+    connector: "AND" as const,
+  };
+  const scoped = <P extends { model: string; select?: string[] }>(
+    input: P,
+  ): P => {
+    const field =
+      input.model === "user"
+        ? "kind"
+        : input.model === "session"
+          ? "userId"
+          : null;
+    return field && input.select
+      ? { ...input, select: [...new Set([...input.select, field])] }
+      : input;
+  };
+  const person = (value: unknown) =>
+    (value as { kind?: unknown } | null)?.kind === "person";
+  const personSession = async (value: unknown): Promise<boolean> => {
+    const userId = (value as { userId?: unknown } | null)?.userId;
+    return (
+      typeof userId === "string" &&
+      Boolean(
+        await adapter.findOne({
+          model: "user",
+          where: [{ field: "id", value: userId }, personWhere],
+          select: ["id"],
+        }),
+      )
+    );
+  };
+  const guarded = {
+    ...adapter,
+    findOne: async <R>(
+      input: Parameters<DBAdapter["findOne"]>[0],
+    ): Promise<R | null> => {
+      const result = await adapter.findOne<R>(scoped(input));
+      if (result && input.model === "user" && !person(result)) return null;
+      return result &&
+        input.model === "session" &&
+        !(await personSession(result))
+        ? null
+        : result;
+    },
+    findMany: async <R>(
+      input: Parameters<DBAdapter["findMany"]>[0],
+    ): Promise<R[]> => {
+      const results = await adapter.findMany<R>(scoped(input));
+      if (input.model === "user") return results.filter(person);
+      if (input.model !== "session") return results;
+      const allowed = await Promise.all(results.map(personSession));
+      return results.filter((_, index) => allowed[index]);
+    },
+  };
+  return (
+    "transaction" in adapter
+      ? {
+          ...guarded,
+          transaction: <R>(
+            run: (transaction: DBTransactionAdapter) => Promise<R>,
+          ) =>
+            adapter.transaction((transaction) =>
+              run(personAuthAdapter(transaction)),
+            ),
+        }
+      : guarded
+  ) as T;
+}
+
 export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
   const db = createGlobalDb(env.HYPERDRIVE, { schema });
   const crossSubDomainCookies = getCrossSubDomainCookieConfig(env);
   return betterAuth({
-    database: drizzleAdapter(db, {
-      provider: "pg",
-      schema: {
-        user: schema.user,
-        session: schema.session,
-        account: schema.account,
-        verification: schema.verification,
-      },
-    }),
+    database: (options: BetterAuthOptions) =>
+      personAuthAdapter(
+        drizzleAdapter(db, {
+          provider: "pg",
+          schema: {
+            user: schema.user,
+            session: schema.session,
+            account: schema.account,
+            verification: schema.verification,
+          },
+        })(options),
+      ),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: getAuthBaseURL(env),
+    disabledPaths: ["/update-user"],
     session: {
       expiresIn: 60 * 60 * 24 * 400,
       updateAge: 60 * 60 * 24,
+    },
+    user: {
+      additionalFields: {
+        kind: {
+          type: "string",
+          required: true,
+          defaultValue: "person",
+          input: false,
+          returned: false,
+        },
+      },
     },
 
     databaseHooks: {
@@ -597,10 +692,15 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
       user: {
         create: {
           before: async (user) => {
-            if (user.name?.trim()) return;
-            const localPart = user.email.split("@")[0].trim();
-            if (!localPart) return;
-            return { data: { ...user, name: localPart } };
+            return {
+              data: {
+                ...user,
+                kind: "person",
+                name: user.name?.trim()
+                  ? user.name
+                  : user.email.split("@")[0].trim(),
+              },
+            };
           },
         },
       },
@@ -669,7 +769,6 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
         const token = newSession?.session?.token;
         const userId = newSession?.user?.id;
         if (userId) {
-          await assertBetterAuthNewSessionIsEnabled(env.HYPERDRIVE, userId);
           if (
             AGREEMENT_SIGN_IN_PATHS.has(ctx.path) ||
             ctx.path.startsWith("/callback/")

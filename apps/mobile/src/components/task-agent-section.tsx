@@ -34,10 +34,13 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
+import { TaskHumanOwnerOptions } from "./task-human-owner-options";
+import { useSpaceSnapshot } from "../stores/space-store";
 import { Icon as UiIcon } from "./ui/icon";
 import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
 import { confirmDestructive, showAlert } from "../lib/alerts";
@@ -274,6 +277,8 @@ export function TaskAgentActionSheet({
   const run = useRunAgent();
   const stop = useStopAgentTask();
   const pendingScheduleRef = useRef(false);
+  const scope = useSpaceSnapshot();
+  const organization = scope.space?.kind === "organization";
 
   const assignee = agents.find((agent) => agent.id === task.assigneeId);
   const secretary = findSecretaryAgent(agents);
@@ -373,9 +378,17 @@ export function TaskAgentActionSheet({
       open={open}
       onClose={onClose}
       onDismiss={flushSchedule}
-      maxHeightRatio={0.5}
+      maxHeightRatio={organization ? 0.75 : 0.5}
     >
-      <View className="py-2">
+      <ScrollView contentContainerClassName="py-2">
+        {organization ? (
+          <TaskHumanOwnerOptions
+            task={task}
+            active={open}
+            onPatch={onPatch}
+            onClose={onClose}
+          />
+        ) : null}
         {liaoranOwned ? (
           <>
             <AgentActionRow
@@ -386,13 +399,17 @@ export function TaskAgentActionSheet({
               onPress={runAssignee}
               disabled={!isBound || run.isPending}
             />
-            <View className="h-px bg-border mx-4" />
-            <AgentActionRow
-              icon={UserRound}
-              label={t("task.owner.takeBack")}
-              onPress={takeBack}
-              disabled={stop.isPending}
-            />
+            {!organization ? (
+              <>
+                <View className="h-px bg-border mx-4" />
+                <AgentActionRow
+                  icon={UserRound}
+                  label={t("task.owner.takeBack")}
+                  onPress={takeBack}
+                  disabled={stop.isPending}
+                />
+              </>
+            ) : null}
           </>
         ) : secretary ? (
           <>
@@ -422,7 +439,7 @@ export function TaskAgentActionSheet({
             />
           </>
         ) : null}
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }

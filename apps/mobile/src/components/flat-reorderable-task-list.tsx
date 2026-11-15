@@ -26,7 +26,7 @@ import {
   type ReorderableListRenderItemInfo,
 } from "react-native-reorderable-list";
 import { startOfDay } from "../lib/agenda";
-import { localFirstClient } from "../lib/local-first";
+import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { coerceTaskDate } from "../lib/task-dates";
 import {
   REORDERABLE_LIST_CONTENT_STYLE,
@@ -141,6 +141,7 @@ export function FlatReorderableTaskList({
   onContentSizeChange,
   onListLayout,
 }: FlatReorderableTaskListProps) {
+  const localFirstClient = useSpaceLocalFirstClient();
   const [preview, setPreview] = useState<FlatReorderItem[] | null>(null);
   const pendingRef = useRef<{ taskId: string; write: FlatReorderWrite } | null>(
     null,
@@ -191,7 +192,7 @@ export function FlatReorderableTaskList({
       pendingRef.current = { taskId: moved.task.id, write: result };
       void updateLocalTask(localFirstClient, moved.task.id, result.update);
     },
-    [effective, onReorderTask],
+    [effective, onReorderTask, localFirstClient],
   );
 
   const renderItem = useCallback(

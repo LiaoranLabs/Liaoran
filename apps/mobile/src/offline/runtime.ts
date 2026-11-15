@@ -2,7 +2,12 @@ import { createLocalDb, createLocalFirstSyncRuntime } from "@liaoran/shared";
 import { File, Paths } from "expo-file-system";
 import { AppState, Platform } from "react-native";
 
-import { api } from "../api/client";
+import { apiForSpace } from "../api/client";
+import {
+  bindSpaceAccount,
+  canWriteSpace,
+  getSpaceSnapshot,
+} from "../stores/space-store";
 import {
   createExpoSqliteAdapter,
   retainOnlyReplicaDatabase,
@@ -11,9 +16,16 @@ import {
 const SQLITE_MIME_TYPE = "application/vnd.sqlite3";
 let activeUserId: string | null = null;
 let suspendedUserId: string | null = null;
+let activeSpaceId: string | null = null;
+let activeSpaceEpoch = -1;
+let suspendedSpaceId: string | null = null;
 
-function localDbName(userId: string): string {
-  return `liaoran-local-db-${encodeURIComponent(userId)}-v1.sqlite3`;
+function localDbName(userId: string, spaceId = activeSpaceId): string {
+  const scope =
+    spaceId && spaceId !== userId
+      ? `-space-${encodeURIComponent(spaceId)}`
+      : "";
+  return `liaoran-local-db-${encodeURIComponent(userId)}${scope}-v1.sqlite3`;
 }
 
 const REPLICA_WEB_LOCK = "liaoran-offline-replica";
@@ -93,10 +105,32 @@ export const localDb = createLocalDb({
   adapter: sqliteAdapter,
 });
 
-export const offlineRuntime = createLocalFirstSyncRuntime({
-  api,
+let scopedRuntime = createLocalFirstSyncRuntime({
+  api: apiForSpace(getSpaceSnapshot()),
   db: localDb,
 });
+
+export const offlineRuntime: typeof scopedRuntime = {
+  get status() {
+    return scopedRuntime.status;
+  },
+  pull: () => scopedRuntime.pull(),
+  enqueueChanges: (changes) => {
+    if (!canWriteSpace())
+      return Promise.reject(new Error("This team is read-only"));
+    return scopedRuntime.enqueueChanges(changes);
+  },
+  requestDrain: () => scopedRuntime.requestDrain(),
+  reconcile: (options) => scopedRuntime.reconcile(options),
+  notifyWsConnected: () => scopedRuntime.notifyWsConnected(),
+  start: () => scopedRuntime.start(),
+  stop: () => scopedRuntime.stop(),
+  clear: () => scopedRuntime.clear(),
+};
+
+export function getOfflineSession(): number {
+  return bootSession;
+}
 
 let bootPromise: Promise<void> | null = null;
 let bootSession = 0;
@@ -117,7 +151,10 @@ export function bootOffline(): Promise<void> {
     }
     if (session !== bootSession) return;
 
-    await retainOnlyReplicaDatabase(bootDbName).catch(() => undefined);
+    await retainOnlyReplicaDatabase(
+      bootDbName,
+      `liaoran-local-db-${encodeURIComponent(activeUserId!)}-`,
+    ).catch(() => undefined);
     if (session !== bootSession) return;
     await offlineRuntime.start();
 
@@ -145,16 +182,34 @@ export async function stopOffline(): Promise<void> {
   appStateSubscription?.remove();
   appStateSubscription = null;
   offlineRuntime.stop();
+  await localDb.pauseSync();
   await localDb.close().catch(() => undefined);
 }
 
 export async function bindOfflineUser(userId: string): Promise<void> {
   if (!userId) throw new Error("Offline replica user is required");
-  if (activeUserId !== userId) {
+  await bindSpaceAccount(userId);
+  const snapshot = getSpaceSnapshot();
+  if (snapshot.userId !== userId)
+    throw new Error("The signed-in account has changed");
+  const spaceId = snapshot.space?.id ?? userId;
+  if (
+    activeUserId !== userId ||
+    activeSpaceId !== spaceId ||
+    activeSpaceEpoch !== snapshot.epoch
+  ) {
     await stopOffline();
+    await localDb.unload();
     activeUserId = userId;
+    activeSpaceId = spaceId;
+    activeSpaceEpoch = snapshot.epoch;
+    scopedRuntime = createLocalFirstSyncRuntime({
+      api: apiForSpace(snapshot),
+      db: localDb,
+    });
   }
   suspendedUserId = null;
+  suspendedSpaceId = null;
   await bootOffline();
 }
 
@@ -173,6 +228,8 @@ export async function suspendOfflineUser(): Promise<{
   await localDb.unload();
   activeUserId = null;
   suspendedUserId = userId;
+  suspendedSpaceId = activeSpaceId;
+  activeSpaceId = null;
   return { userId, wasActive: true };
 }
 
@@ -195,6 +252,7 @@ export async function clearOfflineState(options?: {
     }
 
     activeUserId = userId;
+    activeSpaceId = suspendedSpaceId;
     let cleared = false;
     try {
       await offlineRuntime.clear();
@@ -210,7 +268,9 @@ export async function clearOfflineState(options?: {
   await offlineRuntime.clear();
   await localDb.unload();
   activeUserId = null;
+  activeSpaceId = null;
   suspendedUserId = null;
+  suspendedSpaceId = null;
 }
 
 export async function resyncOfflineData(): Promise<void> {

@@ -8,6 +8,11 @@ import { PostgresStore } from "../db/postgres";
 import { getAuthedUser } from "../lib/auth";
 import { errorMessage, log } from "../lib/log";
 import type { RouteEnv } from "../lib/with-auth";
+import {
+  assertTenantRequestAllowed,
+  resolveTenantContext,
+  type TenantContext,
+} from "../lib/tenant-context";
 import { ensureSyncMetadata } from "../sync/metadata";
 import {
   executeEntityMutation,
@@ -56,7 +61,7 @@ async function readMutationBody(request: Request): Promise<unknown> {
 
 async function withSyncDatabase(
   c: Context<{ Bindings: RouteEnv }>,
-  run: (userId: string, storage: PostgresStore) => Promise<Response>,
+  run: (tenantId: string, storage: PostgresStore, context: TenantContext) => Promise<Response>,
 ): Promise<Response> {
   let user: Awaited<ReturnType<typeof getAuthedUser>>;
   try {
@@ -73,10 +78,12 @@ async function withSyncDatabase(
       SYNC_UPGRADE_REQUIRED_STATUS,
     );
   }
-  const storage = new PostgresStore(c.env.HYPERDRIVE, user.id);
   try {
+    const context = await resolveTenantContext(c.env, c.req.raw, user);
+    assertTenantRequestAllowed(context, c.req.raw);
+    const storage = new PostgresStore(c.env.HYPERDRIVE, context.tenantId);
     await ensureSyncMetadata(storage);
-    return await run(user.id, storage);
+    return await run(context.tenantId, storage, context);
   } catch (error) {
     if (error instanceof EntityMutationRejectedError) {
       return c.json({ error: error.message, code: error.code }, error.status);
@@ -86,7 +93,7 @@ async function withSyncDatabase(
 }
 
 syncRouter.post("/mutate", (c) =>
-  withSyncDatabase(c, async (userId, storage) => {
+  withSyncDatabase(c, async (userId, storage, context) => {
     let body: ReturnType<typeof SyncMutationRequestSchema.parse>;
     try {
       body = SyncMutationRequestSchema.parse(await readMutationBody(c.req.raw));
@@ -104,7 +111,7 @@ syncRouter.post("/mutate", (c) =>
       });
       return c.json({ error: message }, status);
     }
-    const execution = await executeEntityMutation({ storage, request: body });
+    const execution = await executeEntityMutation({ storage, request: body, actorUserId: context.actorUserId });
     const stub = c.env.UserData.get(c.env.UserData.idFromName(userId));
     await stub.afterEntityWrite(
       userId,

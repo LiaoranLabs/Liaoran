@@ -107,6 +107,8 @@ function loadSession({
     module: mod,
     exports: mod.exports,
     require: (request) => {
+      if (request === "../stores/space-store")
+        return { clearSpaceAccount: () => undefined };
       if (request === "./jwt") return require("./jwt.ts");
       if (request === "../api/client") {
         return {
@@ -688,4 +690,17 @@ test("push revocation failure cannot prevent local sign-out cleanup", async () =
   assert.ok(calls.includes("signout.remote"));
   assert.ok(calls.includes("tokens.clear"));
   assert.ok(calls.includes("offline.clear"));
+});
+
+test("the access-token identity fallback preserves Unicode names after token installation", async () => {
+  const parts = accessJwt("user-1", "session-1").split(".");
+  const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  payload.name = "张三 Alice 🌱";
+  payload.email = "person@example.com";
+  parts[1] = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const session = loadSession();
+  await session.applyAccessToken(parts.join("."));
+  const identity = await session.readAccessTokenIdentity();
+  assert.equal(identity.name, payload.name);
+  assert.equal(identity.id, "user-1");
 });

@@ -14,6 +14,7 @@ export interface ToolDeps {
   workspace: WorkspaceFileAccess;
   nativeWorkspace?: ThinkWorkspace;
   userId: string;
+  actorUserId?: string;
 
   userName: string | null;
   userTimezone?: string | null;

@@ -1,6 +1,6 @@
 import { createLocalSection } from "@liaoran/shared";
 import { useCallback, useState } from "react";
-import { localFirstClient } from "../lib/local-first";
+import { useSpaceLocalFirstClient } from "../lib/local-first";
 
 export {
   useAllSections,
@@ -16,16 +16,20 @@ interface CreateSectionData {
 }
 
 export function useCreateSection() {
+  const localFirstClient = useSpaceLocalFirstClient();
   const [isPending, setIsPending] = useState(false);
 
-  const mutateAsync = useCallback(async (data: CreateSectionData) => {
-    setIsPending(true);
-    try {
-      return await createLocalSection(localFirstClient, data);
-    } finally {
-      setIsPending(false);
-    }
-  }, []);
+  const mutateAsync = useCallback(
+    async (data: CreateSectionData) => {
+      setIsPending(true);
+      try {
+        return await createLocalSection(localFirstClient, data);
+      } finally {
+        setIsPending(false);
+      }
+    },
+    [localFirstClient],
+  );
 
   return { mutateAsync, isPending };
 }

@@ -20,13 +20,17 @@ import {
 } from "@tanstack/react-query";
 import { localFirstClient } from "@/lib/local-first";
 import { queryClient } from "@/query-client";
-import { api } from "@/api/client";
+import { api, scopedHeaders } from "@/api/client";
+import { assertSpaceWritable } from "@/lib/space-session";
 import { useLocalMutation } from "@/lib/local-mutation";
 import { filterTaskQueryTasks } from "@/lib/task-query";
 import { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useAllSections } from "@liaoran/shared/hooks/use-sections";
 import { useAgents } from "@/hooks/use-agents";
+import { useCurrentSpace } from "@/hooks/use-spaces";
+import { useProtectedSession } from "@/lib/session-context";
+import { taskCreateInputForSpace } from "@/lib/task-create-input";
 
 export { useTasks, useTask };
 
@@ -106,6 +110,8 @@ export function useTaskQuery(
   input: TaskQueryInput,
   options?: { enabled?: boolean },
 ) {
+  const { isOrganization } = useCurrentSpace();
+  const { user } = useProtectedSession();
   const enabled = options?.enabled ?? true;
   const {
     data: tasks = [],
@@ -127,6 +133,7 @@ export function useTaskQuery(
     projects,
     sections,
     agents: ownerAgents,
+    currentUserId: isOrganization ? user.id : undefined,
   });
   const total = filtered.length;
   const offset = input.offset ?? 0;
@@ -142,19 +149,6 @@ export function useTaskQuery(
   return { data: result, isLoading, isError };
 }
 
-interface CaptureTaskInput {
-  raw: string;
-  id: string;
-}
-
-export const useCaptureTask = () =>
-  useLocalMutation<string, Task>({
-    run: async (raw) => {
-      return createLocalTask(localFirstClient, { title: raw });
-    },
-    errorToast: "Couldn't capture task.",
-  });
-
 export interface CreateTaskBody {
   title: string;
   status?: TaskStatus;
@@ -168,6 +162,8 @@ export interface CreateTaskBody {
   projectId?: string | null;
   sectionId?: string | null;
   assigneeId?: string | null;
+  trigger?: Task["trigger"];
+  alarmEnabled?: boolean;
   orderNums?: Record<string, number> | null;
 
   contexts?: string[];
@@ -175,30 +171,19 @@ export interface CreateTaskBody {
   recurrence?: TaskRecurrence | null;
 }
 
-export const useCreateTask = () =>
-  useLocalMutation<CreateTaskBody, Task>({
+export const useCreateTask = () => {
+  const { isOrganization } = useCurrentSpace();
+  const { user } = useProtectedSession();
+  return useLocalMutation<CreateTaskBody, Task>({
     run: async (body) => {
-      return createLocalTask(localFirstClient, {
-        title: body.title,
-        status: body.status,
-        description: body.description,
-        priority: body.priority,
-        energyLevel: body.energyLevel,
-        dueDate: body.dueDate ? new Date(body.dueDate) : null,
-        time: body.time,
-        timezone: body.timezone,
-        startDate: body.startDate ? new Date(body.startDate) : null,
-        contexts: body.contexts,
-        labelNames: body.labelNames,
-        projectId: body.projectId,
-        sectionId: body.sectionId,
-        assigneeId: body.assigneeId,
-        orderNums: body.orderNums,
-        recurrence: body.recurrence,
-      });
+      return createLocalTask(
+        localFirstClient,
+        taskCreateInputForSpace(body, isOrganization ? user.id : undefined),
+      );
     },
     errorToast: "Couldn't create task.",
   });
+};
 
 export const useUpdateTask = () =>
   useLocalMutation<{ taskId: string } & Partial<Task>, Task>({
@@ -225,10 +210,12 @@ export function useUploadTaskAttachments() {
       files: File[];
     }): Promise<Task> => {
       const form = new FormData();
+      assertSpaceWritable();
       for (const file of files) form.append("files", file, file.name);
       const res = await fetch(`/api/tasks/${taskId}/attachments`, {
         method: "POST",
         credentials: "include",
+        headers: scopedHeaders(),
         body: form,
       });
       if (!res.ok) {

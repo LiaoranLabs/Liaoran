@@ -1,3 +1,4 @@
+import { useSpaceSnapshot } from "../../src/stores/space-store";
 import {
   calendarOverdueDropPatch,
   taskCalendarDate,
@@ -148,6 +149,11 @@ function calendarReorderWrite(
 
 export default function Calendar() {
   const { t } = useI18n();
+  const snapshot = useSpaceSnapshot();
+  const currentUserId =
+    snapshot.space?.kind === "organization"
+      ? (snapshot.userId ?? undefined)
+      : undefined;
   const today = useToday();
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [filters, setFilters] = useFilters(FILTER_KEY);
@@ -187,6 +193,7 @@ export default function Calendar() {
       if (
         !matchesAllFilters(t, filters, {
           agents,
+          currentUserId,
           projectsById,
           sectionsById,
         })
@@ -265,6 +272,7 @@ export default function Calendar() {
   }, [
     allTasks,
     agents,
+    currentUserId,
     today,
     windowDays,
     pendingId,

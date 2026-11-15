@@ -8,7 +8,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { PostgresStore, type PostgresBinding } from "../db/postgres";
 import { envString } from "../lib/billing/config";
-import { assertAccountAvailable } from "../lib/account-state";
+import { assertTenantAvailable } from "../lib/account-state";
 
 export const AGREEMENT_PREFERENCE_KEY = "account:agreement";
 const ConsentPreferenceSchema = z.object({
@@ -74,7 +74,7 @@ export async function assertAiConsent(
   postgres: PostgresBinding,
   userId: string,
 ): Promise<void> {
-  await assertAccountAvailable(postgres, userId);
+  await assertTenantAvailable(postgres, userId);
   if (!(await hasAcceptedAgreement(postgres, userId)))
     throw new AiConsentRequiredError();
 }

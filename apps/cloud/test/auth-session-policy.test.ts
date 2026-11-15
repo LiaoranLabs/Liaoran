@@ -24,6 +24,7 @@ describe("persistent login sessions", () => {
     vi.setSystemTime(new Date("2026-10-22T10:00:00Z"));
     store.user.splice(0, store.user.length, {
       id: "user-1",
+      kind: "person",
       email: "user@example.com",
       name: "User",
       emailVerified: true,
@@ -59,10 +60,11 @@ describe("persistent login sessions", () => {
 
   it("extends an existing seven-day session without rotating its stored credential", async () => {
     const auth = await setupAuth();
-    const { response: session, headers: responseHeaders } = await auth.api.getSession({
-      headers,
-      returnHeaders: true,
-    });
+    const { response: session, headers: responseHeaders } =
+      await auth.api.getSession({
+        headers,
+        returnHeaders: true,
+      });
 
     expect(session?.user.id).toBe("user-1");
     expect(new Date(session!.session.expiresAt).getTime()).toBeGreaterThan(

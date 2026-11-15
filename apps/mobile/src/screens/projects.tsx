@@ -1,3 +1,4 @@
+import { useSpaceSnapshot } from "../stores/space-store";
 import {
   createLocalProject,
   deleteLocalProject,
@@ -39,7 +40,7 @@ import {
   useReorderPanGesture,
 } from "../components/reorderable-task-common";
 import { Icon as UiIcon } from "../components/ui/icon";
-import { localFirstClient } from "../lib/local-first";
+import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { singleLineInputStyle } from "../styles/text-metrics";
 import { useSettingsNavigation } from "../lib/settings-navigation";
 
@@ -57,9 +58,11 @@ function ProjectRow({
   onLongPress: () => void;
   onDelete: (project: Project) => void;
 }) {
+  const { space } = useSpaceSnapshot();
+  const readOnly = space?.role === "viewer";
   return (
     <Pressable
-      onLongPress={onLongPress}
+      onLongPress={readOnly ? undefined : onLongPress}
       delayLongPress={PROJECT_ROW_LONG_PRESS_MS}
       style={{ height: ROW_H }}
       className="border-b border-border bg-background"
@@ -74,6 +77,7 @@ function ProjectRow({
           {project.name}
         </Text>
         <Pressable
+          disabled={readOnly}
           onPress={() => onDelete(project)}
           hitSlop={8}
           accessibilityLabel={`Delete ${project.name}`}
@@ -87,6 +91,8 @@ function ProjectRow({
 }
 
 export default function ManageProjects() {
+  const { space } = useSpaceSnapshot();
+  const localFirstClient = useSpaceLocalFirstClient();
   const { back: safeBack } = useSettingsNavigation();
   const { data: liveProjects = [] } = useProjects(true);
   const sorted = useMemo(
@@ -134,22 +140,25 @@ export default function ManageProjects() {
     }
   }
 
-  const handleDelete = useCallback((project: Project) => {
-    Alert.alert(
-      `Delete "${project.name}"?`,
-      "This soft-deletes the project. Tasks stay in the database but no longer show under it.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void deleteLocalProject(localFirstClient, project.id);
+  const handleDelete = useCallback(
+    (project: Project) => {
+      Alert.alert(
+        `Delete "${project.name}"?`,
+        "This soft-deletes the project. Tasks stay in the database but no longer show under it.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Delete",
+            style: "destructive",
+            onPress: () => {
+              void deleteLocalProject(localFirstClient, project.id);
+            },
           },
-        },
-      ],
-    );
-  }, []);
+        ],
+      );
+    },
+    [localFirstClient],
+  );
 
   const handleReorder = useCallback(
     ({ from, to }: ReorderableListReorderEvent) => {
@@ -168,7 +177,7 @@ export default function ManageProjects() {
         orderNum: newOrderNum,
       });
     },
-    [effective],
+    [effective, localFirstClient],
   );
 
   const renderItem = useCallback(
@@ -206,7 +215,7 @@ export default function ManageProjects() {
           Projects
         </Text>
         <View className="absolute right-2 top-0 bottom-2 justify-center items-end">
-          {!adding && (
+          {!adding && space?.role !== "viewer" && (
             <Pressable
               onPress={() => {
                 setAdding(true);

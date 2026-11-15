@@ -1,5 +1,5 @@
 import { persistUserLanguagePreference as persistViaApi } from "@liaoran/shared/http";
-import { api } from "../api/client";
+import { personalApi as api } from "../api/client";
 import type { Locale } from "../locales";
 
 export function persistUserLanguagePreference(locale: Locale): Promise<void> {

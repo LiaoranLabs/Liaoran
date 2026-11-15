@@ -31,7 +31,7 @@ import NativeReorderableList, {
   type ReorderableListProps,
 } from "react-native-reorderable-list";
 import { playImpact } from "../lib/haptics";
-import { localFirstClient } from "../lib/local-first";
+import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
 
 export const ReorderableList = NativeReorderableList as <T>(
@@ -78,6 +78,7 @@ export function RowSeparator() {
 }
 
 export function useTaskReorder(tasks: Task[], orderScope: string) {
+  const localFirstClient = useSpaceLocalFirstClient();
   const [previewOrder, setPreviewOrder] = useState<Task[] | null>(null);
   const pendingRef = useRef<{ taskId: string; orderNum: number } | null>(null);
   const effective = previewOrder ?? tasks;
@@ -103,7 +104,7 @@ export function useTaskReorder(tasks: Task[], orderScope: string) {
       pendingRef.current = { taskId: write.taskId, orderNum: write.orderNum };
       void updateLocalTask(localFirstClient, write.taskId, write.patch);
     },
-    [effective, orderScope],
+    [effective, orderScope, localFirstClient],
   );
 
   return { effective, onReorder };

@@ -6,8 +6,15 @@ import {
   workspaceUploadWirePath,
   type WorkspaceUploadConflict,
 } from "@liaoran/shared/files/workspace-upload";
+import {
+  getSpaceHeaders,
+  assertCurrentSpace,
+  isCurrentSpace,
+  canWriteSpace,
+  useSpaceSnapshot,
+} from "../stores/space-store";
 import { tokens } from "../auth/tokens";
-import { api } from "../api/client";
+import { useSpaceApi } from "./space-api";
 import { CLOUD_URL } from "./env";
 import type { ProjectFileEntry } from "./use-project-files";
 
@@ -49,6 +56,7 @@ export const workspaceFileShareKey = (path: string) =>
   [...workspaceFileShareKeyPrefix, path] as const;
 
 export function useWorkspaceFiles(dir: string) {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["workspace-files", dir],
     queryFn: () =>
@@ -57,6 +65,7 @@ export function useWorkspaceFiles(dir: string) {
 }
 
 export function useWorkspaceFile(path: string | null) {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["workspace-file", path],
     queryFn: () =>
@@ -68,6 +77,7 @@ export function useWorkspaceFile(path: string | null) {
 }
 
 export function useDeleteWorkspaceFile() {
+  const api = useSpaceApi();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ path, recursive }: { path: string; recursive?: boolean }) =>
@@ -85,6 +95,7 @@ export function useDeleteWorkspaceFile() {
 }
 
 export function useShareWorkspaceFile() {
+  const api = useSpaceApi();
   const qc = useQueryClient();
   return useMutation({
     gcTime: 0,
@@ -100,6 +111,7 @@ export function useShareWorkspaceFile() {
 }
 
 export function useWorkspaceFileShareStatus(path: string | null) {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: workspaceFileShareKey(path ?? ""),
     queryFn: () =>
@@ -111,17 +123,12 @@ export function useWorkspaceFileShareStatus(path: string | null) {
   });
 }
 
-export function revokeWorkspaceFileShare(input: {
-  id?: string;
-  path?: string;
-}) {
-  return api.delete<{ ok: true }>("/workspace/file/share", input);
-}
-
 export function useStopSharingWorkspaceFile() {
+  const api = useSpaceApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (path: string) => revokeWorkspaceFileShare({ path }),
+    mutationFn: (path: string) =>
+      api.delete<{ ok: true }>("/workspace/file/share", { path }),
     onSuccess: (_data, path) => {
       qc.setQueryData<WorkspaceFileShareStatus>(workspaceFileShareKey(path), {
         path,
@@ -132,6 +139,7 @@ export function useStopSharingWorkspaceFile() {
 }
 
 export function useUploadWorkspaceFiles() {
+  const scope = useSpaceSnapshot();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -148,14 +156,17 @@ export function useUploadWorkspaceFiles() {
       skipped: Array<{ path: string; reason: "exists" }>;
       conflict: WorkspaceUploadConflict;
     }> => {
+      if (!canWriteSpace()) throw new Error("This space is read-only");
       const accessToken = await tokens.getAccessToken();
       if (!accessToken) throw new Error("Not signed in");
 
+      assertCurrentSpace(scope);
       const written: Array<{ path: string; size: number }> = [];
       const skipped: Array<{ path: string; reason: "exists" }> = [];
       const base = dir.replace(/\/+$/, "");
 
       for (const file of files) {
+        assertCurrentSpace(scope);
         const target = `${base}/${file.relativePath.replace(/^\/+/, "")}`;
         const res = await FileSystem.uploadAsync(
           `${CLOUD_URL}${workspaceUploadWirePath(target, conflict)}`,
@@ -165,6 +176,7 @@ export function useUploadWorkspaceFiles() {
             uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
             headers: {
               Authorization: `Bearer ${accessToken}`,
+              ...getSpaceHeaders(scope),
               Origin: "liaoran://",
               "Content-Type": file.mimeType || "application/octet-stream",
             },
@@ -186,6 +198,7 @@ export function useUploadWorkspaceFiles() {
       return { ok: true, written, skipped, conflict };
     },
     onSuccess: (data, vars) => {
+      if (!isCurrentSpace(scope)) return;
       qc.invalidateQueries({ queryKey: ["workspace-files", vars.dir] });
       qc.invalidateQueries({ queryKey: ["workspace-skills"] });
       if (data.written.length > 0) {

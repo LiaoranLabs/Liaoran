@@ -37,6 +37,7 @@ import {
   ThemeProvider,
 } from "../src/styles/themes/theme-provider";
 import type { Theme } from "../src/styles/themes/colors";
+import { useSpaceSnapshot } from "../src/stores/space-store";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -61,9 +62,10 @@ function AuthRouteGate() {
   useAccessTokenRenewal(!publicRoute && auth.status === "signed-in");
 
   useEffect(
-    () => subscribeSessionInvalidation(() => {
-      setAuth({ status: "signed-out", routeKey });
-    }),
+    () =>
+      subscribeSessionInvalidation(() => {
+        setAuth({ status: "signed-out", routeKey });
+      }),
     [routeKey],
   );
 
@@ -137,6 +139,7 @@ export default function RootLayout() {
 const SHEET_CORNER_RADIUS = 24;
 
 function ThemedRootLayout({ theme }: { theme: Theme }) {
+  const space = useSpaceSnapshot();
   const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
   return (
@@ -153,7 +156,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
             <QueryClientProvider client={queryClient}>
               <LocalFirstProvider value={localFirstContext}>
                 <AuthRouteGate />
-                <TaskWorkspace>
+                <TaskWorkspace key={`workspace:${space.epoch}`}>
                   <Stack
                     screenOptions={{
                       headerShown: false,
@@ -178,11 +181,12 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                     />
                   </Stack>
                 </TaskWorkspace>
-                <ProtectedRuntimeMount />
+                <ProtectedRuntimeMount key={`runtime:${space.epoch}`} />
               </LocalFirstProvider>
             </QueryClientProvider>
           </KeyboardProvider>
         </SafeAreaProvider>
+        {space.switching ? <RuntimeLoadingOverlay /> : null}
         <TaskSwipeRevealOverlay />
       </View>
     </GestureHandlerRootView>

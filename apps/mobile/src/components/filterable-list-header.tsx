@@ -21,6 +21,7 @@ import {
   ChevronUp,
   ChevronsUp,
   Circle,
+  CircleDashed,
   Clock,
   Folder,
   FolderX,
@@ -43,6 +44,7 @@ import {
 } from "lucide-react-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   Platform,
   Pressable,
@@ -70,15 +72,30 @@ import {
   shouldShowSectionFilter,
 } from "@liaoran/shared";
 import { filterLabelledOptions } from "../lib/filter-options";
+import {
+  ownerFilterOptions,
+  ownerFilterPresentation,
+  type OwnerFilterIcon,
+  type OwnerFilterGroup,
+} from "../lib/owner-filter";
+import { useOrganizationPeople } from "../lib/use-organization-people";
+import { useSpaceSnapshot } from "../stores/space-store";
 import type { TranslationKey } from "../locales";
 import { searchInputStyles } from "../styles/search-input";
 import { BottomSheet } from "./bottom-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
+import { SpaceSwitcher } from "./space-switcher";
 import { Icon as UiIcon } from "./ui/icon";
 
 type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
 type SheetKind =
-  "project" | "section" | "status" | "priority" | "energy" | "owner" | "sort";
+  | "project"
+  | "section"
+  | "status"
+  | "priority"
+  | "energy"
+  | "owner"
+  | "sort";
 type SelectActionRow = {
   key: string;
   label: string;
@@ -86,6 +103,9 @@ type SelectActionRow = {
   icon?: LucideIcon;
   order?: number;
   selectionRole?: "checkbox" | "radio";
+  disabled?: boolean;
+  separatorAfter?: boolean;
+  ownerGroup?: OwnerFilterGroup;
   onPress: () => void;
 };
 interface SheetAction {
@@ -128,17 +148,12 @@ const SORT_ICON = {
   title: Type,
 } satisfies Record<TaskSortKey, LucideIcon>;
 
-const OWNER_TRIGGER_LABEL_KEYS = {
-  all: "filters.owner.title",
-  mine: "filters.owner.mine",
-  liaoran: "filters.owner.liaoran",
-} satisfies Record<TaskFilters["owner"], TranslationKey>;
-
 const OWNER_TRIGGER_ICONS = {
   all: Users,
-  mine: User,
+  unassigned: CircleDashed,
+  human: User,
   liaoran: LiaoranIcon,
-} satisfies Record<TaskFilters["owner"], LucideIcon>;
+} satisfies Record<OwnerFilterIcon, LucideIcon>;
 
 interface FilterableListHeaderProps {
   title: string;
@@ -167,8 +182,6 @@ interface FilterChipConfig extends Omit<SelectChipProps, "active"> {
   visible?: boolean;
 }
 
-const CHECKED_ACCESSIBILITY_STATE = { checked: true };
-const UNCHECKED_ACCESSIBILITY_STATE = { checked: false };
 const EMPTY_SECTIONS: Section[] = [];
 
 function SelectChip({ label, icon, active = false, onPress }: SelectChipProps) {
@@ -215,13 +228,10 @@ function SelectActionListItem({ item }: { item: SelectActionRow }) {
   return (
     <Pressable
       onPress={item.onPress}
+      disabled={item.disabled}
       accessibilityRole={isRadio ? "radio" : "checkbox"}
-      accessibilityState={
-        item.selected
-          ? CHECKED_ACCESSIBILITY_STATE
-          : UNCHECKED_ACCESSIBILITY_STATE
-      }
-      className="flex-row items-center px-4 py-3 active:bg-muted"
+      accessibilityState={{ checked: item.selected, disabled: !!item.disabled }}
+      className={`flex-row items-center px-4 py-3 active:bg-muted ${item.disabled ? "opacity-50" : ""}`}
     >
       <CheckboxIndicator checked={item.selected} radio={isRadio} />
       {Icon ? (
@@ -444,6 +454,14 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   onFiltersChange,
 }: FilterableListHeaderProps) {
   const { t } = useI18n();
+  const { space, userId } = useSpaceSnapshot();
+  const organization = space?.kind === "organization";
+  const people = useOrganizationPeople();
+  const ownerPresentation = ownerFilterPresentation(
+    filters.owner,
+    people.data ?? [],
+    t,
+  );
   const [sheet, setSheet] = useState<SheetKind | null>(null);
   const [sheetQuery, setSheetQuery] = useState("");
   const [labelSheet, setLabelSheet] = useState<"context" | "label" | null>(
@@ -481,6 +499,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   }
 
   function openSheet(next: SheetKind) {
+    if (next === "owner" && organization) void people.refetch();
     setSheetQuery("");
     setSheet(next);
   }
@@ -587,32 +606,27 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     })),
   ];
 
-  const ownerRows: SelectActionRow[] = [
-    {
-      key: "all",
-      label: t("filters.owner.all"),
-      selected: filters.owner === "all",
-      icon: Users,
-      selectionRole: "radio",
-      onPress: () => selectOwner("all"),
-    },
-    {
-      key: "mine",
-      label: t("filters.owner.mine"),
-      selected: filters.owner === "mine",
-      icon: User,
-      selectionRole: "radio",
-      onPress: () => selectOwner("mine"),
-    },
-    {
-      key: "liaoran",
-      label: t("filters.owner.liaoran"),
-      selected: filters.owner === "liaoran",
-      icon: LiaoranIcon,
-      selectionRole: "radio",
-      onPress: () => selectOwner("liaoran"),
-    },
-  ];
+  const ownerOptions = useMemo(
+    () => ownerFilterOptions(organization, people.data ?? [], userId, t),
+    [organization, people.data, userId, t],
+  );
+  const ownerRows: SelectActionRow[] = ownerOptions.map((option) => ({
+    key: option.owner,
+    label: option.label,
+    selected: filters.owner === option.owner,
+    icon: OWNER_TRIGGER_ICONS[option.icon],
+    selectionRole: "radio",
+    ownerGroup: option.group,
+    onPress: () => selectOwner(option.owner),
+  }));
+  const matchingOwnerRows = filterLabelledOptions(
+    ownerRows,
+    sheet === "owner" ? sheetQuery : "",
+  );
+  const filteredOwnerRows = matchingOwnerRows.map((row, index) => ({
+    ...row,
+    separatorAfter: row.ownerGroup !== matchingOwnerRows[index + 1]?.ownerGroup,
+  }));
 
   const sortRows: SelectActionRow[] = TASK_SORT_OPTIONS.map((option) => ({
     key: option.key,
@@ -693,7 +707,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     },
     owner: {
       title: t("filters.owner.title"),
-      rows: ownerRows,
+      rows: filteredOwnerRows,
       action: null,
     },
     sort: {
@@ -746,8 +760,8 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     },
     {
       key: "owner",
-      icon: OWNER_TRIGGER_ICONS[filters.owner],
-      label: t(OWNER_TRIGGER_LABEL_KEYS[filters.owner]),
+      icon: OWNER_TRIGGER_ICONS[ownerPresentation.icon],
+      label: ownerPresentation.label,
       selected: filters.owner !== DEFAULT_TASK_FILTERS.owner,
       onPress: () => openSheet("owner"),
     },
@@ -783,14 +797,18 @@ export const FilterableListHeader = memo(function FilterableListHeader({
 
   return (
     <View className="border-b border-hairline bg-background">
-      <View className="px-4 pb-2 items-center justify-center">
+      <View className="flex-row items-center px-4 pb-2">
+        <View className="w-[30%] max-w-40 items-start">
+          <SpaceSwitcher variant="compact" />
+        </View>
         <Text
-          className="text-foreground text-2xl font-semibold text-center"
+          className="min-w-0 flex-1 text-foreground text-2xl font-semibold text-center"
           numberOfLines={1}
           ellipsizeMode="tail"
         >
           {title}
         </Text>
+        <View className="w-[30%] max-w-40" />
       </View>
 
       <ScrollView
@@ -853,7 +871,9 @@ export const FilterableListHeader = memo(function FilterableListHeader({
             </Pressable>
           </View>
         </View>
-        {(sheet === "project" || sheet === "section") && (
+        {(sheet === "project" ||
+          sheet === "section" ||
+          (sheet === "owner" && organization)) && (
           <View className="border-b border-border px-4 py-3">
             <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted px-3">
               <UiIcon as={Search} className="text-muted-foreground" size={16} />
@@ -863,7 +883,9 @@ export const FilterableListHeader = memo(function FilterableListHeader({
                 placeholder={
                   sheet === "project"
                     ? t("mobile.filters.projectSearchPlaceholder")
-                    : t("mobile.filters.sectionSearchPlaceholder")
+                    : sheet === "section"
+                      ? t("mobile.filters.sectionSearchPlaceholder")
+                      : t("task.owner.members")
                 }
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -886,6 +908,15 @@ export const FilterableListHeader = memo(function FilterableListHeader({
             </View>
           </View>
         )}
+        {sheet === "owner" && organization ? (
+          <OwnerFilterRosterStatus
+            loading={people.isFetching}
+            error={people.isError}
+            onRetry={() => {
+              void people.refetch();
+            }}
+          />
+        ) : null}
         <FlatList
           style={{ flexShrink: 1 }}
           data={activeSheetRows}
@@ -898,8 +929,18 @@ export const FilterableListHeader = memo(function FilterableListHeader({
               </Text>
             </View>
           }
-          ItemSeparatorComponent={() => (
-            <View className="h-px bg-border mx-4" />
+          ItemSeparatorComponent={({
+            leadingItem,
+          }: {
+            leadingItem: SelectActionRow;
+          }) => (
+            <View
+              className={
+                sheet === "owner" && leadingItem.separatorAfter
+                  ? "my-2 h-px bg-border mx-4"
+                  : "h-px bg-border mx-4"
+              }
+            />
           )}
         />
       </BottomSheet>
@@ -925,3 +966,28 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     </View>
   );
 });
+
+function OwnerFilterRosterStatus({
+  loading,
+  error,
+  onRetry,
+}: {
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  if (loading) return <ActivityIndicator className="py-3" />;
+  if (!error) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onRetry}
+      className="min-h-11 justify-center px-4 py-3"
+    >
+      <Text className="text-destructive text-sm">
+        {t("spaces.loadFailed")} · {t("spaces.retry")}
+      </Text>
+    </Pressable>
+  );
+}

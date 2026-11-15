@@ -59,6 +59,7 @@ import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { cn } from "@/lib/utils";
 import { useUiStore, type ProjectView } from "@/stores/ui";
 import { UserAccountMenu } from "./user-account-menu";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -256,6 +257,7 @@ function AgentRow({
   active: boolean;
   working: boolean;
 }) {
+  const { canWrite } = useCurrentSpace();
   const { t } = useI18n();
   const startChat = useStartAgentChat();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
@@ -305,7 +307,7 @@ function AgentRow({
       <button
         type="button"
         onClick={handleChat}
-        disabled={startChat.isPending}
+        disabled={startChat.isPending || !canWrite}
         title={t("sidebar.chatWithAgent").replace("{name}", displayName)}
         className="rounded p-1 text-muted-foreground transition hover:bg-accent/60 hover:text-foreground disabled:cursor-wait"
       >
@@ -320,6 +322,7 @@ function AgentRow({
 }
 
 export function Sidebar() {
+  const { canWrite } = useCurrentSpace();
   const { pathname } = useLocation();
   const { projectId } = useParams<{ projectId?: string }>();
 
@@ -507,6 +510,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={openQuickAdd}
+              disabled={!canWrite}
               className="mb-2 flex w-full items-center gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-medium text-primary shadow-sm transition-colors hover:border-primary/50 hover:bg-primary/15"
             >
               <Plus className="h-4 w-4" />
@@ -588,6 +592,7 @@ export function Sidebar() {
                       variant="ghost"
                       size="icon-xs"
                       onClick={() => setCreateOpen(true)}
+                      disabled={!canWrite}
                     />
                   }
                 >

@@ -1,6 +1,10 @@
 export interface HttpClientConfig {
   baseUrl: string;
 
+  headers?: HeadersInit;
+
+  readOnly?: boolean | (() => boolean);
+
   fetchImpl?: typeof fetch;
 
   requestInterceptor?: (

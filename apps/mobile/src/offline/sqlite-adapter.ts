@@ -106,6 +106,7 @@ function replicaRegistryStorage(): Storage | null {
 
 export async function retainOnlyReplicaDatabase(
   currentName: string,
+  retainedPrefix?: string,
 ): Promise<void> {
   if (Platform.OS !== "web") return;
   const storage = replicaRegistryStorage();
@@ -120,10 +121,24 @@ export async function retainOnlyReplicaDatabase(
     ? names.filter((name): name is string => typeof name === "string")
     : [];
   for (const name of known) {
-    if (name === currentName) continue;
+    if (
+      name === currentName ||
+      (retainedPrefix && name.startsWith(retainedPrefix))
+    )
+      continue;
     await SQLite.deleteDatabaseAsync(name).catch(() => undefined);
   }
   try {
-    storage.setItem(REPLICA_REGISTRY_KEY, JSON.stringify([currentName]));
+    storage.setItem(
+      REPLICA_REGISTRY_KEY,
+      JSON.stringify([
+        ...new Set([
+          ...known.filter(
+            (name) => retainedPrefix && name.startsWith(retainedPrefix),
+          ),
+          currentName,
+        ]),
+      ]),
+    );
   } catch {}
 }

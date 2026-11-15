@@ -200,3 +200,22 @@ test("retainOnlyReplicaDatabase is a no-op on native platforms", async () => {
 
   assert.deepEqual(deleted, []);
 });
+
+test("web space switches preserve the personal and organization replicas for the same account", async () => {
+  const names = [
+    "liaoran-local-db-user-1-v1.sqlite3",
+    "liaoran-local-db-user-1-space-org_a-v1.sqlite3",
+    "liaoran-local-db-user-2-space-org_b-v1.sqlite3",
+  ];
+  const deleted = [];
+  const storage = fakeLocalStorage({ "liaoran-replica-db-registry": JSON.stringify(names) });
+  const { retainOnlyReplicaDatabase } = loadSqliteAdapter({}, {
+    platform: "web",
+    globals: { localStorage: storage },
+    sqliteModule: { deleteDatabaseAsync: async (name) => deleted.push(name) },
+  });
+  const current = "liaoran-local-db-user-1-space-org_c-v1.sqlite3";
+  await retainOnlyReplicaDatabase(current, "liaoran-local-db-user-1-");
+  assert.deepEqual(deleted, [names[2]]);
+  assert.deepEqual(JSON.parse(storage.getItem("liaoran-replica-db-registry")), [...names.slice(0, 2), current]);
+});

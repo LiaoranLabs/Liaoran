@@ -44,6 +44,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { useSpaceSnapshot } from "../../../../src/stores/space-store";
 import { tokens } from "../../../../src/auth/tokens";
 import { multilineInputStyle } from "../../../../src/styles/text-metrics";
 import {
@@ -362,11 +363,18 @@ function AgentTerminal({
 }
 
 function TerminalEmptyState({ isStreaming }: { isStreaming: boolean }) {
+  const { space } = useSpaceSnapshot();
   const { t } = useI18n();
   return (
     <View className="px-4 py-12 items-center">
       <Text className="text-muted-foreground text-sm text-center">
-        {t(isStreaming ? "terminal.waiting" : "terminal.inputHint")}
+        {t(
+          space?.role === "viewer"
+            ? "spaces.readOnly"
+            : isStreaming
+              ? "terminal.waiting"
+              : "terminal.inputHint",
+        )}
       </Text>
     </View>
   );
@@ -392,7 +400,8 @@ function AgentTerminalHeader({
   const statusKey = status ? agentTaskStatusLabelKey(status) : null;
   const wsLabel = WS_LABELS[readyState];
   const isActive = status === "running" || status === "pending";
-  const canStop = isActive || isWaitingReply;
+  const { space } = useSpaceSnapshot();
+  const canStop = space?.role !== "viewer" && (isActive || isWaitingReply);
 
   return (
     <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
@@ -502,6 +511,7 @@ function TerminalMessageInput({
   const { t } = useI18n();
   const [draft, setDraft] = useState("");
   const insets = useSafeAreaInsets();
+  const { space } = useSpaceSnapshot();
 
   function handleSend() {
     const text = draft.trim();
@@ -510,6 +520,12 @@ function TerminalMessageInput({
     setDraft("");
   }
 
+  if (space?.role === "viewer")
+    return (
+      <Text className="border-t border-border p-4 text-center text-muted-foreground text-sm">
+        {t("spaces.readOnly")}
+      </Text>
+    );
   return (
     <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
       <JumpToLatest visible={isAwayFromBottom} onPress={onJumpToLatest} />

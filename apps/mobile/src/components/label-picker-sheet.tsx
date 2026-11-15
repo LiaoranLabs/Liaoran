@@ -24,7 +24,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { localFirstClient } from "../lib/local-first";
+import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { singleLineInputStyle } from "../styles/text-metrics";
 import { formatCopy } from "../lib/i18n-format";
 import { useI18n } from "../lib/i18n";
@@ -148,6 +148,7 @@ export function LabelPickerSheet({
   allowManageLabels = true,
   showSearch = true,
 }: LabelPickerSheetProps) {
+  const localFirstClient = useSpaceLocalFirstClient();
   const { t } = useI18n();
 
   const { data: labelsData } = useLabels(kind);

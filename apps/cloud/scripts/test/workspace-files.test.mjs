@@ -13,6 +13,14 @@ registerHooks({
       };
     if (
       context.parentURL?.endsWith("/agent/user-workspace.ts") &&
+      name.endsWith("/account-state")
+    )
+      return {
+        url: "data:text/javascript,export async function assertTenantAvailable() {}",
+        shortCircuit: true,
+      };
+    if (
+      context.parentURL?.endsWith("/agent/user-workspace.ts") &&
       name.endsWith("/billing/usage-periods")
     )
       return {

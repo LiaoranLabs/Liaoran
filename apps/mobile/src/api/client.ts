@@ -4,6 +4,11 @@ import { deviceTimezone, TIMEZONE_HEADER } from "@liaoran/shared/util/timezone";
 import { refreshAccessToken } from "../auth/access-token";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
+import {
+  getSpaceHeaders,
+  getSpaceSnapshot,
+  type MobileSpaceSnapshot,
+} from "../stores/space-store";
 import { getStoredLocalePreference } from "../lib/locale-preference";
 import {
   pauseApiRequests,
@@ -17,9 +22,12 @@ import {
 function createRawApi(
   signal: AbortSignal,
   refreshOnUnauthorized: boolean,
+  scope: MobileSpaceSnapshot | null,
 ): HttpClient {
   return createHttpClient({
     baseUrl: `${CLOUD_URL}/api`,
+    headers: scope ? getSpaceHeaders(scope) : {},
+    readOnly: scope?.space?.role === "viewer",
     fetchImpl: (input, init) => {
       throwIfAborted(signal);
       return fetch(input, { ...init, signal });
@@ -29,6 +37,9 @@ function createRawApi(
         tokens.getAccessToken(),
         getStoredLocalePreference(),
       ]);
+      if (scope?.userId && scope.userId !== getSpaceSnapshot().userId) {
+        throw new Error("The signed-in account has changed");
+      }
       return {
         ...init,
         headers: {
@@ -47,20 +58,23 @@ function createRawApi(
 function wrapApi(
   run: <T>(request: (signal: AbortSignal) => Promise<T>) => Promise<T>,
   refreshOnUnauthorized: boolean,
+  getScope: () => MobileSpaceSnapshot | null = getSpaceSnapshot,
 ): HttpClient {
   const withApi = <T>(
     signal: AbortSignal | undefined,
     request: (rawApi: HttpClient, signal: AbortSignal) => Promise<T>,
-  ) =>
-    runApiRequestWithSignal(
+  ) => {
+    const scope = getScope();
+    return runApiRequestWithSignal(
       (requestSignal) =>
         request(
-          createRawApi(requestSignal, refreshOnUnauthorized),
+          createRawApi(requestSignal, refreshOnUnauthorized, scope),
           requestSignal,
         ),
       signal,
       run,
     );
+  };
   return {
     get: <T>(path: string, signal?: AbortSignal) =>
       withApi(signal, (rawApi, requestSignal) =>
@@ -74,17 +88,23 @@ function wrapApi(
         return rawApi.getText(path, requestSignal);
       });
     },
-    getStream: (path, signal) =>
-      runApiStreamRequest(
+    getStream: (path, signal) => {
+      const scope = getScope();
+      return runApiStreamRequest(
         async (requestSignal) => {
-          const rawApi = createRawApi(requestSignal, refreshOnUnauthorized);
+          const rawApi = createRawApi(
+            requestSignal,
+            refreshOnUnauthorized,
+            scope,
+          );
           if (!rawApi.getStream)
             throw new Error("HTTP streaming is unavailable");
           return rawApi.getStream(path, requestSignal);
         },
         signal,
         run,
-      ),
+      );
+    },
     post: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
       withApi(signal, (rawApi, requestSignal) =>
         rawApi.post<T>(path, data, requestSignal),
@@ -106,10 +126,24 @@ function wrapApi(
 
 export const api: HttpClient = wrapApi(runApiRequest, true);
 
-export const apiWithoutAuthRefresh: HttpClient = wrapApi(runApiRequest, false);
+export const personalApi: HttpClient = wrapApi(runApiRequest, true, () => null);
+
+export const apiWithoutAuthRefresh: HttpClient = wrapApi(
+  runApiRequest,
+  false,
+  () => null,
+);
+
+export function apiForSpace(scope: MobileSpaceSnapshot): HttpClient {
+  return wrapApi(runApiRequest, true, () => scope);
+}
 
 export function apiForAuthTransition(lease: ApiRequestPauseLease): HttpClient {
-  return wrapApi((request) => lease.run(request), false);
+  return wrapApi(
+    (request) => lease.run(request),
+    false,
+    () => null,
+  );
 }
 
 export { pauseApiRequests, waitForApiRequestsResumed };

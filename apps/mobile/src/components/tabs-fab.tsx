@@ -1,4 +1,5 @@
 import { router, useSegments } from "expo-router";
+import { useSpaceSnapshot } from "../stores/space-store";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRoute } from "../lib/capture-route";
 import {
@@ -36,13 +37,18 @@ function fabRouteForTab(
 }
 
 export function TabsFab() {
+  const { space, switching } = useSpaceSnapshot();
   const segments = useSegments();
   const currentProjectIds = useGlobalProjectIds();
   const insets = useSafeAreaInsets();
 
   const inTabs = segments[0] === "(tabs)";
   const activeTab = inTabs ? segments[segments.length - 1] : undefined;
-  const visible = inTabs && TABS_WITH_FAB.has(activeTab ?? "");
+  const visible =
+    inTabs &&
+    !switching &&
+    space?.role !== "viewer" &&
+    TABS_WITH_FAB.has(activeTab ?? "");
 
   return (
     <Fab

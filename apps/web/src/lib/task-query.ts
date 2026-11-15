@@ -1,6 +1,7 @@
 import {
   applyTaskFilterState,
   DEFAULT_TASK_FILTER_STATE,
+  ownerFilterForSpace,
   sortTasksByKeys,
   type Task,
   type TaskFilterOwnerAgent,
@@ -11,12 +12,13 @@ interface TaskQueryContext {
   projects: Array<{ id: string; name: string }>;
   sections: Array<{ id: string; title: string }>;
   agents?: readonly TaskFilterOwnerAgent[];
+  currentUserId?: string;
 }
 
 export function filterTaskQueryTasks(
   tasks: Task[],
   input: TaskQueryInput,
-  { projects, sections, agents }: TaskQueryContext,
+  { projects, sections, agents, currentUserId }: TaskQueryContext,
 ): Task[] {
   const projectsById = new Map(
     projects.map((project) => [project.id, project]),
@@ -33,14 +35,17 @@ export function filterTaskQueryTasks(
       priorities: input.priorities ?? [],
       projectIds: input.projectIds ?? [],
       sectionIds: [],
-      owner: input.owner ?? DEFAULT_TASK_FILTER_STATE.owner,
+      owner: ownerFilterForSpace(
+        input.owner ?? DEFAULT_TASK_FILTER_STATE.owner,
+        currentUserId !== undefined,
+      ),
       energyLevels: input.energyLevels ?? [],
       labels: input.labels ?? [],
       contexts: input.contexts ?? [],
       sortKeys: [],
     },
     new Date(),
-    { projectsById, sectionsById, agents },
+    { projectsById, sectionsById, agents, currentUserId },
   );
 
   return sortTasksByKeys(

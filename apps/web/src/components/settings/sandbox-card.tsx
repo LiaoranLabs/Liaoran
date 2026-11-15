@@ -1,3 +1,4 @@
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import { Box, ChevronRight, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ function SandboxActions({
 }) {
   const { t } = useI18n();
   const { stop, purge } = useSandboxActions();
+  const { canWrite } = useCurrentSpace();
   const stopping = sandboxStatus === "stopping" || stop.isPending;
   return (
     <>
@@ -52,7 +54,7 @@ function SandboxActions({
         <Button
           size="sm"
           variant="ghost"
-          disabled={stopping || sandboxStatus === "starting"}
+          disabled={!canWrite || stopping || sandboxStatus === "starting"}
           onClick={() => stop.mutate()}
         >
           {t(
@@ -67,7 +69,7 @@ function SandboxActions({
           size="sm"
           variant="ghost"
           className="text-destructive"
-          disabled={purge.isPending || sandboxStatus !== "stopped"}
+          disabled={!canWrite || purge.isPending || sandboxStatus !== "stopped"}
           title={
             sandboxStatus === "stopped"
               ? undefined

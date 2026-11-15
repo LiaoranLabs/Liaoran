@@ -32,7 +32,7 @@ import {
   workspaceEntryDisplayName,
 } from "@liaoran/shared/files/workspace-display";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { api, scopedUrl } from "@/api/client";
 import { FileViewer } from "@/components/projects/project-file-viewer";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import {
@@ -63,6 +63,7 @@ import {
   workspaceFileSharesKey,
 } from "@/hooks/use-workspace-files";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { createWorkspaceMarkdownHrefResolver } from "@/lib/markdown-links";
@@ -99,7 +100,9 @@ const ROOT = "/";
 const UPLOAD_CONFLICTS = WORKSPACE_UPLOAD_CONFLICTS;
 
 function bytesUrlFor(path: string): string {
-  return `/api/workspace/file/bytes?path=${encodeURIComponent(path)}`;
+  return scopedUrl(
+    `/api/workspace/file/bytes?path=${encodeURIComponent(path)}`,
+  );
 }
 
 function dragHasUploadFiles(e: React.DragEvent): boolean {
@@ -175,6 +178,7 @@ function buildTree(
 
 export default function WorkspacePage() {
   const { t } = useI18n();
+  const { canWrite } = useCurrentSpace();
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -308,7 +312,7 @@ export default function WorkspacePage() {
     useState<WorkspaceUploadConflict>("overwrite");
 
   function handleNewFolder() {
-    if (sharedOnly || mkdir.isPending) return;
+    if (!canWrite || sharedOnly || mkdir.isPending) return;
     const raw = window.prompt(
       t("workspace.newFolder.prompt").replace("{dir}", uploadDir),
     );
@@ -339,7 +343,7 @@ export default function WorkspacePage() {
   }
 
   async function handleMove(src: string, dest: string) {
-    if (src === dest) return;
+    if (!canWrite || src === dest) return;
     try {
       await mv.mutateAsync({ src, dest });
 
@@ -356,7 +360,7 @@ export default function WorkspacePage() {
   }
 
   function handleDelete(node: ArboristNode) {
-    if (del.isPending) return;
+    if (!canWrite || del.isPending) return;
     const isDir = node.type === "directory";
     const confirmMsg = isDir
       ? t("workspace.deleteDirConfirm").replace("{name}", node.name)
@@ -389,7 +393,7 @@ export default function WorkspacePage() {
   }
 
   function handleUpload(files: File[]) {
-    if (sharedOnly || files.length === 0) return;
+    if (!canWrite || sharedOnly || files.length === 0) return;
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
       billingUsage.data
@@ -512,7 +516,7 @@ export default function WorkspacePage() {
   }
 
   function handleShare(path: string) {
-    if (share.isPending || stopSharing.isPending) return;
+    if (!canWrite || share.isPending || stopSharing.isPending) return;
     share.mutate(path, {
       onError: () => toast.error(t("workspace.shareFailed")),
       onSettled: () => share.reset(),
@@ -520,7 +524,7 @@ export default function WorkspacePage() {
   }
 
   function handleStopSharing(path: string) {
-    if (stopSharing.isPending) return;
+    if (!canWrite || stopSharing.isPending) return;
     if (!window.confirm(t("workspace.stopSharingConfirm"))) return;
     stopSharing.mutate(path, {
       onSuccess: () => {
@@ -626,11 +630,11 @@ export default function WorkspacePage() {
   return (
     <div
       className="relative flex h-full min-h-0 flex-col"
-      onDragEnter={sharedOnly ? undefined : handleUploadDragEnter}
-      onDragOver={sharedOnly ? undefined : preventUploadDragOver}
-      onDragLeave={sharedOnly ? undefined : handleUploadDragLeave}
+      onDragEnter={!canWrite || sharedOnly ? undefined : handleUploadDragEnter}
+      onDragOver={!canWrite || sharedOnly ? undefined : preventUploadDragOver}
+      onDragLeave={!canWrite || sharedOnly ? undefined : handleUploadDragLeave}
       onDrop={
-        sharedOnly
+        !canWrite || sharedOnly
           ? undefined
           : (event) => {
               void handleUploadDrop(event);
@@ -698,7 +702,7 @@ export default function WorkspacePage() {
             variant="outline"
             size="sm"
             onClick={handleNewFolder}
-            disabled={sharedOnly || mkdir.isPending}
+            disabled={!canWrite || sharedOnly || mkdir.isPending}
             title={t("workspace.newFolder")}
           >
             {mkdir.isPending ? (
@@ -715,7 +719,7 @@ export default function WorkspacePage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={sharedOnly}
+                  disabled={!canWrite || sharedOnly}
                 />
               }
             >
@@ -755,7 +759,7 @@ export default function WorkspacePage() {
             ref={fileInputRef}
             type="file"
             multiple
-            disabled={sharedOnly}
+            disabled={!canWrite || sharedOnly}
             className="hidden"
             aria-label={t("workspace.uploadFile")}
             onChange={(e) => {
@@ -770,7 +774,7 @@ export default function WorkspacePage() {
             ref={setDirectoryInputRef}
             type="file"
             multiple
-            disabled={sharedOnly}
+            disabled={!canWrite || sharedOnly}
             className="hidden"
             aria-label={t("workspace.uploadFolder")}
             onChange={(e) => {
@@ -893,7 +897,7 @@ export default function WorkspacePage() {
               sharing={share.isPending}
               stoppingSharing={stopSharing.isPending}
               onDelete={() => {
-                if (del.isPending) return;
+                if (!canWrite || del.isPending) return;
                 if (!window.confirm(t("workspace.deleteConfirm"))) return;
                 del.mutate(
                   { path: selectedPathInView },
@@ -938,6 +942,7 @@ function WorkspaceTree({
   onDelete,
   onDownload,
 }: WorkspaceTreeProps) {
+  const { canWrite } = useCurrentSpace();
   const containerRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<TreeApi<ArboristNode> | undefined>(undefined);
   const syncingOpenStateRef = useRef(false);
@@ -987,8 +992,8 @@ function WorkspaceTree({
             onSelectFile(node.data.id);
           }
         }}
-        disableDrag={sharedOnly}
-        disableEdit={sharedOnly}
+        disableDrag={!canWrite || sharedOnly}
+        disableEdit={!canWrite || sharedOnly}
         onRename={({ id, name }) => {
           const dest = `${stripTrailingSlash(dirOf(id))}/${name}`;
           if (dest !== id) onMove(id, dest);
@@ -1004,6 +1009,7 @@ function WorkspaceTree({
           );
         }}
         disableDrop={({ parentNode, dragNodes }) =>
+          !canWrite ||
           sharedOnly ||
           dragNodes.some(
             (n) =>
@@ -1044,6 +1050,7 @@ function WorkspaceRow({
   onDownload: (node: ArboristNode) => void;
 }) {
   const { t } = useI18n();
+  const { canWrite } = useCurrentSpace();
   const isDir = node.data.type === "directory";
   const isSelected = node.data.id === selectedPath;
   const isFocusedDir = isDir && focusedDir === node.data.id;
@@ -1109,7 +1116,7 @@ function WorkspaceRow({
             <Download className="h-3 w-3" />
           </RowButton>
         )}
-        {(!sharedOnly || !isDir) && (
+        {canWrite && (!sharedOnly || !isDir) && (
           <RowButton
             label={isDir ? t("workspace.deleteDir") : t("workspace.delete")}
             destructive

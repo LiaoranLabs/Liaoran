@@ -4,12 +4,25 @@ import { getAbortReason, throwIfAborted } from "../util/abort.ts";
 
 export function createHttpClient(config: HttpClientConfig): HttpClient {
   const fetchImpl = config.fetchImpl ?? fetch;
+  const scopedHeaders = new Headers(config.headers);
 
   async function fetchResponse(
     path: string,
     init: RequestInit,
   ): Promise<Response> {
     const fetchOnce = async (): Promise<Response> => {
+      const readOnly =
+        typeof config.readOnly === "function"
+          ? config.readOnly()
+          : config.readOnly;
+      if (
+        readOnly &&
+        !["GET", "HEAD", "OPTIONS"].includes(init.method ?? "GET")
+      ) {
+        throw new ApiError("This team is read-only.", 403, {
+          code: "space_read_only",
+        });
+      }
       throwIfAborted(init.signal);
       const initial: RequestInit = {
         ...init,
@@ -19,7 +32,12 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         ? await config.requestInterceptor(initial)
         : initial;
       throwIfAborted(init.signal);
-      return fetchImpl(`${config.baseUrl}${path}`, finalInit);
+      const headers = new Headers(finalInit.headers);
+      scopedHeaders.forEach((value, name) => headers.set(name, value));
+      return fetchImpl(`${config.baseUrl}${path}`, {
+        ...finalInit,
+        headers: Object.fromEntries(headers),
+      });
     };
 
     let res = await fetchOnce();

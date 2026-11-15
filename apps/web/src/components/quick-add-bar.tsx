@@ -8,13 +8,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { localFirstClient } from "@/lib/local-first";
 import { useProjects } from "@/hooks/use-projects";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import { useI18n } from "@/lib/i18n";
+import { useProtectedSession } from "@/lib/session-context";
+import { taskCreateInputForSpace } from "@/lib/task-create-input";
 import { randomUUID } from "@/lib/uuid";
 import { useUiStore } from "@/stores/ui";
 
 export function QuickAddBar() {
   const { t } = useI18n();
   const requestTaskListFocus = useUiStore((s) => s.requestTaskListFocus);
+  const { isOrganization } = useCurrentSpace();
+  const { user } = useProtectedSession();
   const [value, setValue] = useState("");
 
   const { data: allProjects = [] } = useProjects(true);
@@ -30,6 +35,11 @@ export function QuickAddBar() {
     }
     return map;
   }, [allProjects]);
+
+  const knownProjectsLower = useMemo(
+    () => new Set(projectIdByName.keys()),
+    [projectIdByName],
+  );
 
   const parsed = useMemo(
     () => parseTaskInput(value, { knownProjects: knownProjectNames }),
@@ -54,26 +64,32 @@ export function QuickAddBar() {
 
     void (async () => {
       try {
-        await createLocalTask(localFirstClient, {
-          id,
-          title,
-          status: "inbox",
-          ...(parsed.dueDate && { dueDate: parsed.dueDate }),
-          ...(parsed.priority && { priority: parsed.priority }),
-          ...(resolvedProjectId && { projectId: resolvedProjectId }),
-          ...(parsed.contextNames.length > 0 && {
-            contexts: parsed.contextNames,
-          }),
-          ...(parsed.labelNames.length > 0 && {
-            labelNames: parsed.labelNames,
-          }),
-          ...(parsed.recurrence && {
-            recurrence: {
-              rule: parsed.recurrence,
-              strategy: "fluid" as const,
+        await createLocalTask(
+          localFirstClient,
+          taskCreateInputForSpace(
+            {
+              id,
+              title,
+              status: "inbox",
+              ...(parsed.dueDate && { dueDate: parsed.dueDate }),
+              ...(parsed.priority && { priority: parsed.priority }),
+              ...(resolvedProjectId && { projectId: resolvedProjectId }),
+              ...(parsed.contextNames.length > 0 && {
+                contexts: parsed.contextNames,
+              }),
+              ...(parsed.labelNames.length > 0 && {
+                labelNames: parsed.labelNames,
+              }),
+              ...(parsed.recurrence && {
+                recurrence: {
+                  rule: parsed.recurrence,
+                  strategy: "fluid" as const,
+                },
+              }),
             },
-          }),
-        });
+            isOrganization ? user.id : undefined,
+          ),
+        );
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Couldn't save task");
         return;
@@ -102,7 +118,7 @@ export function QuickAddBar() {
       </div>
       <ParsedTokenChips
         tokens={parsed.tokens}
-        knownProjectsLower={new Set(projectIdByName.keys())}
+        knownProjectsLower={knownProjectsLower}
         className="px-1"
       />
     </form>

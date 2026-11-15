@@ -106,7 +106,7 @@ const Parameters = Type.Object({
   assigneeId: Type.Optional(
     Type.Union([Type.String(), Type.Null()], {
       description:
-        "Route this task to a public agent (UUID) without dispatching a run. Pass null to clear.",
+        "Assign to an active organization member or an agent by id without dispatching a run. Pass null to clear. Human assignments preserve reminders and recurrence.",
     }),
   ),
   isFocusedToday: Type.Optional(

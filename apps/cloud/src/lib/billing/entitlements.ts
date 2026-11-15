@@ -98,7 +98,7 @@ function resolveActivePeriod(
   };
 }
 
-function parseBillingPlan(row: UserEntitlementRow): BillingPlan {
+function parseBillingPlan(row: Pick<UserEntitlementRow, "userId" | "plan">): BillingPlan {
   const result = BillingPlanSchema.safeParse(row.plan);
   if (!result.success) {
     throw new BillingConfigError(
@@ -115,7 +115,7 @@ export interface EntitlementOverride {
 }
 
 export function parseEntitlementOverride(
-  row: UserEntitlementRow,
+  row: Pick<UserEntitlementRow, "userId" | "overrideJson">,
 ): EntitlementOverride {
   if (row.overrideJson == null) {
     return { plan: null, quota: null };
@@ -170,13 +170,10 @@ function serializeEntitlementOverride(
   return Object.keys(value).length > 0 ? JSON.stringify(value) : null;
 }
 
-function normalizeEntitlement(
-  row: UserEntitlementRow,
-): ResolvedUserEntitlement {
-  const currentPeriodStart = row.currentPeriodStart;
-  const currentPeriodEnd = row.currentPeriodEnd;
+export function resolveEntitlementPlan(
+  row: Pick<UserEntitlementRow, "userId" | "plan" | "overrideJson">,
+): Pick<ResolvedUserEntitlement, "plan" | "planOverride" | "quotaOverride"> {
   const override = parseEntitlementOverride(row);
-
   const basePlan = parseBillingPlan(row);
   const plan =
     override.plan && PLAN_RANK[override.plan] > PLAN_RANK[basePlan]
@@ -184,12 +181,22 @@ function normalizeEntitlement(
       : basePlan;
 
   return {
-    userId: row.userId,
     plan,
     planOverride: override.plan,
+    quotaOverride: override.quota,
+  };
+}
+
+function normalizeEntitlement(
+  row: UserEntitlementRow,
+): ResolvedUserEntitlement {
+  const currentPeriodStart = row.currentPeriodStart;
+  const currentPeriodEnd = row.currentPeriodEnd;
+  return {
+    userId: row.userId,
+    ...resolveEntitlementPlan(row),
     currentPeriodStart,
     currentPeriodEnd,
-    quotaOverride: override.quota,
     period: {
       start: currentPeriodStart,
       end: currentPeriodEnd,

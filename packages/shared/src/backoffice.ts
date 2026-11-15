@@ -68,7 +68,9 @@ export const BackofficeDeleteAccountResponseSchema = z.object({
 export const BackofficeUserSummarySchema = z
   .object({
     id: z.string(),
-    email: z.string(),
+    kind: z.enum(["person", "organization"]).default("person"),
+    ownerUserId: z.string().nullable().default(null),
+    email: z.string().nullable(),
     name: z.string(),
     image: z.string().nullable(),
 

@@ -8,8 +8,8 @@ import {
 import { useComments as useLocalComments } from "@liaoran/shared/hooks/use-comments";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
-import { api } from "../api/client";
-import { localFirstClient } from "./local-first";
+import { personalApi as api } from "../api/client";
+import { useSpaceLocalFirstClient } from "./local-first";
 import { useAgents } from "./use-agents";
 
 interface CurrentUser {
@@ -53,6 +53,7 @@ export function useComments(taskId: string | null | undefined) {
 }
 
 export function useCreateComment() {
+  const localFirstClient = useSpaceLocalFirstClient();
   const { data: me } = useCurrentUser();
   const [isPending, setIsPending] = useState(false);
   const userId = me?.id ?? PENDING_COMMENT_AUTHOR_ID;
@@ -80,7 +81,7 @@ export function useCreateComment() {
         setIsPending(false);
       }
     },
-    [author, userId],
+    [author, userId, localFirstClient],
   );
 
   const mutate = useCallback(

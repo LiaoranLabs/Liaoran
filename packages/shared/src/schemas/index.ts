@@ -182,7 +182,17 @@ export const TaskQuerySort = z.enum([
   "updated-desc",
 ]);
 
-export const TaskOwnerFilter = z.enum(["all", "mine", "liaoran"]);
+export const TaskOwnerFilter = z.union([
+  z.enum(["all", "mine", "liaoran", "unassigned"]),
+  z.custom<`member:${string}`>(
+    (value) =>
+      typeof value === "string" &&
+      value.startsWith("member:") &&
+      value.length > 7 &&
+      value.length <= 207 &&
+      !value.includes("\0"),
+  ),
+]);
 export type TaskOwnerFilter = z.infer<typeof TaskOwnerFilter>;
 
 export const TaskQueryInput = z.object({

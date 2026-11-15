@@ -1,9 +1,4 @@
-import {
-  Platform,
-  type StyleProp,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
+import { Platform, type TextStyle } from "react-native";
 
 export function singleLineInputStyle(options: {
   height: number;
@@ -36,30 +31,4 @@ export function multilineInputStyle(options: {
     textAlignVertical: options.align ?? "top",
     ...(Platform.OS === "android" ? { includeFontPadding: false } : null),
   };
-}
-
-export function inlineTextBadgeStyle(
-  baselineNudge: number,
-): StyleProp<ViewStyle> {
-  if (Platform.OS === "web") {
-    return {
-      verticalAlign: "middle",
-      transform: [{ translateY: -2 }],
-    } as unknown as StyleProp<ViewStyle>;
-  }
-  return { transform: [{ translateY: baselineNudge }] };
-}
-
-export function inlineBadgeLineStyle(options: {
-  iosPullUp: number;
-  androidDescenderRoom: number;
-}): StyleProp<TextStyle> | undefined {
-  if (Platform.OS === "ios") return { marginTop: options.iosPullUp };
-  if (Platform.OS === "android") {
-    return {
-      paddingBottom: options.androidDescenderRoom,
-      marginBottom: -options.androidDescenderRoom,
-    };
-  }
-  return undefined;
 }

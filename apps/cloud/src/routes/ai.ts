@@ -84,7 +84,7 @@ aiRouter.post("/test-model", (c) =>
     let agentTaskId: string | null = null;
     try {
       const model = serverConfiguredModel(c.env, mode);
-      await assertCanStartAi(c.env, user.id, db, new Date(), mode);
+      await assertCanStartAi(c.env, db.userId, db, new Date(), mode);
       const row = await agentTaskService.createAgentTask(db, {
         agentId: "system",
         taskId: null,
@@ -160,17 +160,17 @@ aiRouter.post("/test-model", (c) =>
 );
 
 aiRouter.get("/mcp-servers", (c) =>
-  withAuthedTenantDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const stub = (await getAgentByName(
       c.env.UserWorkspace,
-      user.id,
+      db.userId,
     )) as unknown as UserWorkspace;
     return c.json(await stub.getUserMcpState());
   }),
 );
 
 aiRouter.post("/mcp-servers", (c) =>
-  withAuthedTenantDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       name?: string;
       url?: string;
@@ -187,7 +187,7 @@ aiRouter.post("/mcp-servers", (c) =>
       await assertCanUseBillingFeature({
         env: c.env,
         postgres: c.env.HYPERDRIVE,
-        userId: user.id,
+        userId: db.userId,
         feature: "mcpAccess",
       });
     } catch (error) {
@@ -200,7 +200,7 @@ aiRouter.post("/mcp-servers", (c) =>
 
     const stub = (await getAgentByName(
       c.env.UserWorkspace,
-      user.id,
+      db.userId,
     )) as unknown as UserWorkspace;
     try {
       const result = await stub.connectMcpServer({
@@ -224,10 +224,10 @@ aiRouter.post("/mcp-servers", (c) =>
 );
 
 aiRouter.post("/mcp-servers/:id/refresh", (c) =>
-  withAuthedTenantDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const stub = (await getAgentByName(
       c.env.UserWorkspace,
-      user.id,
+      db.userId,
     )) as unknown as UserWorkspace;
     const result = await stub.refreshMcpServer(c.req.param("id"));
     return c.json(result, result.ok ? 200 : 404);
@@ -235,10 +235,10 @@ aiRouter.post("/mcp-servers/:id/refresh", (c) =>
 );
 
 aiRouter.delete("/mcp-servers/:id", (c) =>
-  withAuthedTenantDb(c, async (user, _db) => {
+  withAuthedTenantDb(c, async (user, db) => {
     const stub = (await getAgentByName(
       c.env.UserWorkspace,
-      user.id,
+      db.userId,
     )) as unknown as UserWorkspace;
     return c.json(await stub.removeUserMcpServer(c.req.param("id")));
   }),

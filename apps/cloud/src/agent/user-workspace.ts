@@ -33,7 +33,7 @@ import {
 } from "../lib/billing/workspace-quota";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
-import { assertAccountAvailable } from "../lib/account-state";
+import { assertTenantAvailable } from "../lib/account-state";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import { assertAbsolutePath } from "./workspace-paths";
 import type {
@@ -646,7 +646,7 @@ export class UserWorkspace extends Agent<Env> {
     change?: WorkspaceChangeEvent,
   ): Promise<T> {
     return this.enqueueWorkspaceMutation(async () => {
-      await assertAccountAvailable(this.env.HYPERDRIVE, this.name);
+      await assertTenantAvailable(this.env.HYPERDRIVE, this.name);
       const result = await operation();
       if (change) {
         this.ctx.waitUntil(this.broadcastChange(change));

@@ -16,7 +16,7 @@ import type { ReplyRequest } from "../components/comments-list";
 import { buildStatusPatch } from "../components/status-picker-sheet.helpers";
 import { useAgents, useRunAgent } from "../lib/use-agents";
 import { useComments, useCreateComment } from "../lib/use-comments";
-import { localFirstClient } from "../lib/local-first";
+import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { createCommentDraft } from "../lib/comment-draft";
 
 export const DESCRIPTION_INPUT_MIN_HEIGHT = 72;
@@ -31,6 +31,7 @@ export function useTaskDetailEditor(
   ref: Ref<TaskDetailHandle> | undefined,
   onClose: () => void,
 ) {
+  const localFirstClient = useSpaceLocalFirstClient();
   const { data: task, isLoading, isDeleted } = useTask(taskId);
   const [agentActionOpen, setAgentActionOpen] = useState(false);
   const [dueSheetOpen, setDueSheetOpen] = useState(false);
@@ -109,9 +110,11 @@ export function useTaskDetailEditor(
     const pending = pendingDescriptionRef.current;
     if (pending !== null && pending !== lastFlushedDescriptionRef.current) {
       lastFlushedDescriptionRef.current = pending;
-      void updateLocalTask(localFirstClient, taskId, { description: pending });
+      void updateLocalTask(localFirstClient, taskId, {
+        description: pending,
+      }).catch(() => undefined);
     }
-  }, [taskId]);
+  }, [taskId, localFirstClient]);
 
   useEffect(() => () => flushPendingDescription(), [flushPendingDescription]);
 

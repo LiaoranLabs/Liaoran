@@ -17,7 +17,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../../api/client";
+import { personalApi as api } from "../../api/client";
 import { signOutAndClearLocalSession } from "../../auth/session";
 import { openLegalDocument } from "../../lib/legal";
 import { Icon } from "../../components/ui/icon";

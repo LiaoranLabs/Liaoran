@@ -75,8 +75,8 @@ export class PostgresStore {
   constructor(
     private readonly binding: PostgresBinding,
     readonly tenantKey?: string,
+    private readonly options: { allowDeletedTenant?: boolean } = {},
   ) {
-    // Tenant identity is the application's user ID, never a Durable Object ID.
     if (tenantKey !== undefined && (!tenantKey || tenantKey.includes("\0")))
       throw new Error("Invalid PostgreSQL tenant key");
   }
@@ -133,11 +133,14 @@ export class PostgresStore {
                   pg_advisory_xact_lock(hashtextextended($1, 0))`,
           [this.tenantKey],
         );
-        const deleted = await client.query(
-          `SELECT 1 FROM "user" WHERE id = $1 AND deleted_at IS NOT NULL`,
-          [this.tenantKey],
-        );
-        if (deleted.rows.length) throw new DeletedAccountError();
+        if (!this.options.allowDeletedTenant) {
+          const deleted = await client.query(
+            `SELECT 1 FROM "user" WHERE id = $1
+             AND (deleted_at IS NOT NULL OR (kind = 'organization' AND deletion_requested_at IS NOT NULL))`,
+            [this.tenantKey],
+          );
+          if (deleted.rows.length) throw new DeletedAccountError();
+        }
       }
       // Assimilate lazy query thenables before leaving the session context.
       const result = await sessions.run(

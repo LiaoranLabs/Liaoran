@@ -1,4 +1,5 @@
 import {
+  PENDING_COMMENT_AUTHOR_ID,
   CanonicalEntityChangeSchema,
   SYNC_ENTITY_COLUMNS,
   SYNC_PRIMARY_KEYS,
@@ -18,6 +19,8 @@ import {
 import { z } from "zod";
 import type { PostgresStore } from "../db/postgres";
 import { EntityMutationRejectedError } from "./errors";
+import { resolveTaskAssignee, TaskAssigneeError } from "../services/task-assignee";
+import { captureTaskRunOwners, stopHandedOffTaskRuns } from "../services/task-owner-handoff";
 import { createSyncModels, TenantSyncStorage } from "./engine-adapter";
 import {
   assertCanonicalSize,
@@ -79,7 +82,7 @@ function invalid(
   throw new EntityMutationRejectedError(message, status, code);
 }
 
-async function hashRequest(request: MutateInput) {
+async function hashRequest(request: MutateInput, actorUserId?: string) {
   const input = JSON.stringify(
     request.transactions.map((tx) => ({
       ...tx,
@@ -90,7 +93,7 @@ async function hashRequest(request: MutateInput) {
   );
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(input),
+    new TextEncoder().encode(actorUserId ? JSON.stringify([actorUserId, input]) : input),
   );
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -101,6 +104,7 @@ async function hashRequest(request: MutateInput) {
 async function prepareTransaction(
   storage: PostgresStore,
   tx: TransactionInput,
+  actorUserId?: string,
 ) {
   let ref: SyncEntityRef;
   try {
@@ -140,6 +144,17 @@ async function prepareTransaction(
   )
     invalid("PostgreSQL text cannot contain NUL", "invalid_mutation_text");
   const previous = await readCanonicalRow(storage.sql, ref.entity, ref.key);
+  if (actorUserId && tx.action !== "DELETE") {
+    if (allowed.has("revBy")) payload.revBy = actorUserId;
+    if (ref.entity === "comments") {
+      if (tx.action === "INSERT") payload.userId = actorUserId;
+      else if (payload.userId !== undefined && payload.userId !== previous?.userId) {
+        if (payload.userId === PENDING_COMMENT_AUTHOR_ID && previous?.userId === actorUserId)
+          payload.userId = actorUserId;
+        else invalid("Comment author cannot change", "invalid_comment_author");
+      }
+    }
+  }
   if (tx.action === "DELETE") {
     if (!previous)
       return { skipSyncId: BigInt(await getEntitySyncHead(storage.sql)) };
@@ -150,6 +165,21 @@ async function prepareTransaction(
   }
   if (tx.action === "UPDATE" && !previous)
     invalid("Entity no longer exists", "entity_missing", 409);
+  if (ref.entity === "tasks" && (tx.action === "INSERT" || payload.assigneeId !== undefined)) {
+    try {
+      const assignee = await resolveTaskAssignee(
+        storage.sql,
+        storage.tenantKey!,
+        payload.assigneeId as string | null | undefined,
+        tx.action === "INSERT" ? actorUserId : undefined,
+      );
+      payload.assigneeId = assignee.assigneeId;
+      if (assignee.human) payload.trigger = null;
+    } catch (error) {
+      if (error instanceof TaskAssigneeError) invalid(error.message, error.code);
+      throw error;
+    }
+  }
   const row = { ...(tx.action === "UPDATE" ? previous : {}), ...payload };
   keys.forEach((key, index) => {
     row[key] = ref.key[index]!;
@@ -183,6 +213,7 @@ async function prepareTransaction(
 export async function executeEntityMutation(params: {
   storage: PostgresStore;
   request: MutateInput;
+  actorUserId?: string;
 }) {
   const parsed = SyncMutationRequestSchema.safeParse(params.request);
   if (!parsed.success)
@@ -201,7 +232,10 @@ export async function executeEntityMutation(params: {
     );
   if ([clientId, request.batchId, ...txIds].some((id) => id.includes("\0")))
     invalid("Invalid mutation identity", "invalid_mutation_identity", 400);
-  const payloadHash = await hashRequest(request);
+  const payloadHash = await hashRequest(
+    request,
+    params.actorUserId !== params.storage.tenantKey ? params.actorUserId : undefined,
+  );
   try {
     return await params.storage.transaction(async () => {
       const { storage } = params;
@@ -275,14 +309,21 @@ export async function executeEntityMutation(params: {
           "mutation_identity_conflict",
           409,
         );
+      const taskOwners = await captureTaskRunOwners(
+        storage.sql,
+        request.transactions
+          .filter((tx) => tx.modelName === "tasks")
+          .map((tx) => tx.modelId),
+      );
       const { changes } = await applyMutationBatch(
         new TenantSyncStorage(storage),
         createSyncModels(storage),
         request,
         {
-          beforeTransaction: (tx) => prepareTransaction(storage, tx),
+          beforeTransaction: (tx) => prepareTransaction(storage, tx, params.actorUserId),
         },
       );
+      await stopHandedOffTaskRuns(storage.sql, taskOwners);
       const changed = changes.map((change) => {
         const entity = syncModelName(change.modelName);
         return SyncEntityRefSchema.parse({

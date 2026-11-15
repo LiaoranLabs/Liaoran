@@ -4,8 +4,11 @@ import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { applySandboxStatusEvent } from "@liaoran/shared/hooks/use-sandbox";
 import { invalidateAccessSession } from "@/lib/access-session";
+import { PROFILE_QUERY_PREFIXES } from "@/lib/profile-cache";
 import { resolveWsAuthDecision } from "@/lib/ws-auth";
 import { offlineRuntime } from "@/offline/runtime";
+import { scopedUrl } from "@/api/client";
+import { isSpaceTransitioning } from "@/lib/space-session";
 import {
   workspaceFileShareKey,
   workspaceFileShareKeyPrefix,
@@ -49,6 +52,21 @@ export function invalidateByType(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
   const { type } = msg;
+  if (type === "user.updated") {
+    return queryClient
+      .cancelQueries({
+        predicate: (query) =>
+          PROFILE_QUERY_PREFIXES.includes(String(query.queryKey[0])),
+      })
+      .then(async () => {
+        if (isSpaceTransitioning()) return;
+        await Promise.all(
+          PROFILE_QUERY_PREFIXES.map((key) =>
+            queryClient.invalidateQueries({ queryKey: [key] }),
+          ),
+        );
+      });
+  }
   if (type === "workspace.files-changed") {
     queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
     queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
@@ -123,6 +141,7 @@ export function useWsConnection() {
   const connect = useCallback(() => {
     if (
       !active.current ||
+      isSpaceTransitioning() ||
       connecting.current ||
       ws?.readyState === WebSocket.OPEN ||
       ws?.readyState === WebSocket.CONNECTING
@@ -133,7 +152,7 @@ export function useWsConnection() {
     connecting.current = true;
     void resolveWsAuthDecision()
       .then((decision) => {
-        if (!active.current) return;
+        if (!active.current || isSpaceTransitioning()) return;
         if (decision === "stop") return;
         if (decision === "retry") {
           reconnectTimer.current = setTimeout(connect, 5000);
@@ -141,7 +160,9 @@ export function useWsConnection() {
         }
 
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+        const socket = new WebSocket(
+          scopedUrl(`${protocol}//${window.location.host}/ws`),
+        );
         ws = socket;
 
         socket.onopen = () => {

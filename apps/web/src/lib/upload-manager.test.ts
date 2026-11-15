@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/api/client", () => ({ scopedHeaders: () => ({}) }));
+vi.mock("@/lib/space-session", () => ({ assertSpaceWritable: vi.fn() }));
+
 class FakeXMLHttpRequest {
   static sent: FakeXMLHttpRequest[] = [];
 

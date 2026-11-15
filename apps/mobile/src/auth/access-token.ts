@@ -63,7 +63,8 @@ async function requestAccessToken(
   signal?: AbortSignal,
 ): Promise<string | null> {
   throwIfAborted(signal);
-  if (typeof fetch !== "function") throw new Error("Token refresh is unavailable");
+  if (typeof fetch !== "function")
+    throw new Error("Token refresh is unavailable");
   const locale = await getStoredLocalePreference();
   const response = await fetch(`${CLOUD_URL}/api/auth/access-token`, {
     method: "POST",
@@ -123,6 +124,10 @@ export function refreshAccessToken(signal?: AbortSignal): Promise<boolean> {
     refreshAccessTokenPromise = refresh;
   }
   return refreshAccessTokenPromise;
+}
+
+export async function waitForCurrentAccessTokenRefresh(): Promise<void> {
+  await refreshAccessTokenPromise?.catch(() => false);
 }
 
 export async function signOutSession(): Promise<void> {

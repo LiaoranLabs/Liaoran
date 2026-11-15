@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   defaultContextOverflowClassifier,
   Session,
@@ -24,7 +25,7 @@ import {
   type AgentHistoryPage,
 } from "@liaoran/shared/agent/history";
 import { Type } from "@sinclair/typebox";
-import { getAgentByName, type AgentToolRunStatus } from "agents";
+import { getAgentByName, type AgentToolRunStatus, type Connection, type ConnectionContext } from "agents";
 import { createCompactFunction } from "agents/sessions";
 import type { ContextConfig } from "agents/context";
 import { Browser, browserRun } from "agents/browser";
@@ -54,7 +55,9 @@ import { typeboxSchema } from "../lib/agent-tools/schema";
 import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
 import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
 import { serverConfiguredModel } from "../lib/ai-providers";
-import { assertAccountAvailable } from "../lib/account-state";
+import { assertTenantAvailable } from "../lib/account-state";
+import { resolveAuth } from "../lib/auth";
+import { assertTenantRequestAllowed, getTenantContextById, TenantAccessError, tenantContextForUser } from "../lib/tenant-context";
 import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import { createBilledWebSearch } from "../lib/billing/web-search-usage";
@@ -103,6 +106,10 @@ import { deriveStableEntityId } from "../lib/stable-entity-id";
 import { AGENT_SCHEDULES } from "../scheduling/definitions";
 import * as agentService from "../services/agent";
 import {
+  assertAgentTaskNotHandedOff,
+  TaskOwnerHandoffError,
+} from "../services/task-owner-handoff";
+import {
   commentTriggeredBrief,
   createTaskDispatcher,
 } from "../services/agent-dispatch";
@@ -139,6 +146,7 @@ import type { UserWorkspace } from "./user-workspace";
 
 export interface TaskMeta {
   userId: string;
+  initiatedByUserId?: string;
   agentId: string;
   agentTaskId: string;
 
@@ -217,6 +225,7 @@ function latestUserMessageId(
 }
 
 export class LiaoranTaskAgent extends Think<Env> {
+  private readonly messageActor = new AsyncLocalStorage<string>();
   private workspaceOwner: DurableObjectStub<UserWorkspace> | null = null;
   override workspace = getWorkspace(() => this.getWorkspaceOwner());
   private codeTools: ToolSet = {};
@@ -234,6 +243,84 @@ export class LiaoranTaskAgent extends Think<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.lifecycle.use(this.browser);
+    const onConnect = this.onConnect.bind(this);
+    this.onConnect = async (connection: Connection, context: ConnectionContext) => {
+      const access = await this.authorizeRequest(context.request);
+      connection.setState({ ...(connection.state as Record<string, unknown> | null), liaoranAccess: { actorUserId: access.actorUserId, tenantId: access.tenantId } });
+      await this.env.UserData.get(this.env.UserData.idFromName(access.tenantId)).registerAgentConnection(access.tenantId, this.name, access.actorUserId);
+      await onConnect(connection, context);
+    };
+    const onClose = this.onClose.bind(this);
+    this.onClose = async (connection, code, reason, wasClean) => {
+      await onClose(connection, code, reason, wasClean);
+      const identity = (connection.state as { liaoranAccess?: { actorUserId: string; tenantId: string } } | null)?.liaoranAccess;
+      if (!identity) return;
+      const others = [...this.getConnections<{ liaoranAccess?: { actorUserId: string } }>()].some((other) => other.id !== connection.id && other.state?.liaoranAccess?.actorUserId === identity.actorUserId);
+      if (!others) await this.env.UserData.get(this.env.UserData.idFromName(identity.tenantId)).unregisterAgentConnection(identity.tenantId, this.name, identity.actorUserId);
+    };
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    try {
+      if (new URL(request.url).searchParams.get("__agents_transport") === "capnweb")
+        return Response.json({ error: "Unsupported agent transport" }, { status: 400 });
+      const access = await this.authorizeRequest(request);
+      return await this.messageActor.run(access.actorUserId, () => super.fetch(request));
+    } catch (error) {
+      if (error instanceof TenantAccessError) return error.getResponse();
+      throw error;
+    }
+  }
+
+  private async authorizeRequest(request: Request) {
+    const headers = new Headers(request.headers);
+    const token = new URL(request.url).searchParams.get("token");
+    if (token && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`);
+    const auth = await resolveAuth(this.env, headers);
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) throw new TenantAccessError(404, "agent_task_missing", "Agent task not found");
+    const context = await tenantContextForUser(this.env.HYPERDRIVE, auth.user, meta.userId);
+    assertTenantRequestAllowed(context, request);
+    return context;
+  }
+
+  async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
+    const connection = [...this.getConnections<{ liaoranAccess?: { actorUserId: string; tenantId: string } }>()].find((candidate) => candidate === ws);
+    const identity = connection?.state?.liaoranAccess;
+    if (!identity) {
+      ws.close(1008, "Authentication required");
+      return;
+    }
+    try {
+      const context = await getTenantContextById(this.env.HYPERDRIVE, identity.actorUserId, identity.tenantId);
+      if (context.role === "viewer") {
+        let type: unknown;
+        if (typeof message === "string") {
+          try { type = JSON.parse(message)?.type; } catch {}
+        }
+        if (type !== "stream-resume-request" && type !== "stream-resume-ack") {
+          ws.close(1008, "Read-only space");
+          return;
+        }
+      }
+      await this.messageActor.run(identity.actorUserId, () => this.lifecycle.webSocketMessage(ws, message));
+    } catch (error) {
+      if (error instanceof TenantAccessError) {
+        ws.close(1008, "Space access changed");
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async disconnectMember(actorUserId?: string): Promise<void> {
+    for (const connection of this.getConnections<{ liaoranAccess?: { actorUserId: string } }>())
+      if (!actorUserId || connection.state?.liaoranAccess?.actorUserId === actorUserId)
+        connection.close(1008, "Space access changed");
+  }
+
+  private getRunDb(meta: TaskMeta): Promise<TenantDb> {
+    return getTenantDb(meta.userId, this.env, { agentTaskId: meta.agentTaskId });
   }
 
   private async getWorkspaceOwner(): Promise<DurableObjectStub<UserWorkspace>> {
@@ -378,10 +465,12 @@ export class LiaoranTaskAgent extends Think<Env> {
         meta && typeof meta === "object"
           ? (meta as Record<string, unknown>)
           : {};
+      const actorUserId = message.role === "user" ? this.messageActor?.getStore() : undefined;
       const stamped = {
         ...message,
         metadata: {
           ...existing,
+          ...(actorUserId ? { actorUserId } : {}),
           createdAt:
             typeof existing.createdAt === "string"
               ? existing.createdAt
@@ -410,8 +499,7 @@ export class LiaoranTaskAgent extends Think<Env> {
             const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
             if (!meta)
               throw new Error("Compaction requires task billing context");
-            const db =
-              this.turnDb ?? (await getTenantDb(meta.userId, this.env));
+            const db = this.turnDb ?? (await this.getRunDb(meta));
             await assertCanStartAi(this.env, meta.userId, db);
             const result = await generateText({
               model: this.resolveModel(),
@@ -463,7 +551,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   } | null> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta?.taskId) return null;
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     const task = await taskService.getTask(db, meta.taskId).catch(() => null);
     if (!task?.projectId) return null;
     const project = await projectService
@@ -495,7 +583,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const title = text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
 
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     await agentTaskService.setSummaryIfNull(db, meta.agentTaskId, title);
   }
 
@@ -513,8 +601,11 @@ export class LiaoranTaskAgent extends Think<Env> {
       throw new Error("LiaoranTaskAgent.beforeTurn ran before startTask");
     }
 
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     this.turnDb = db;
+    await db.sqlTransaction((sql) =>
+      assertAgentTaskNotHandedOff(sql, meta.agentTaskId),
+    );
 
     try {
       await assertCanStartAi(this.env, meta.userId, db);
@@ -686,6 +777,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       workspace: userStub,
       nativeWorkspace,
       userId: meta.userId,
+      actorUserId: meta.initiatedByUserId,
       userName: userRow?.name ?? null,
       agentId: meta.agentId,
       agentName: agent?.name ?? null,
@@ -966,6 +1058,19 @@ export class LiaoranTaskAgent extends Think<Env> {
   override async beforeToolCall(
     ctx: ToolCallContext,
   ): Promise<ToolCallDecision | void> {
+    const meta = this.turnMeta ?? await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (meta) {
+      const db = this.turnDb ?? (await this.getRunDb(meta));
+      try {
+        await db.sqlTransaction((sql) =>
+          assertAgentTaskNotHandedOff(sql, meta.agentTaskId),
+        );
+      } catch (error) {
+        if (!(error instanceof TaskOwnerHandoffError)) throw error;
+        this.cancelAllChats();
+        return { action: "block", reason: error.message };
+      }
+    }
     const feature = PLAN_GATED_TOOLS[ctx.toolName];
     if (!feature || this.turnPlanFeatures?.[feature]) return;
 
@@ -1057,7 +1162,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   ): Promise<boolean> {
     const meta = this.turnMeta;
     if (!meta) return false;
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
 
     const preferChinese =
       normalizeResponseLanguage(meta.responseLanguage) ===
@@ -1112,26 +1217,28 @@ export class LiaoranTaskAgent extends Think<Env> {
     return true;
   }
 
-  async abort(): Promise<{ aborted: true }> {
+  async abort(options: { retryCleanup?: boolean } = {}): Promise<{ aborted: true }> {
     this.cancelAllChats();
-
+    let drainError: unknown;
     try {
       const queued = await this.listSubmissions({
         status: ["pending", "running"],
       });
       for (const sub of queued) {
         await this.cancelSubmission(sub.submissionId, "stopped by user").catch(
-          () => {},
+          (error) => { drainError ??= error; },
         );
       }
     } catch (err) {
+      drainError = err;
       log.warn("LiaoranTaskAgent", "abort: submission drain failed", {
         agentTaskId: this.name,
         error: err instanceof Error ? err.message : String(err),
       });
     }
 
-    await this.releaseSubAgents("live");
+    await this.releaseSubAgents("live", options.retryCleanup);
+    if (drainError && options.retryCleanup) throw drainError;
     log.info("LiaoranTaskAgent", "abort", { agentTaskId: this.name });
     return { aborted: true };
   }
@@ -1141,7 +1248,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   ): Promise<ChatRecoveryOptions | void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return { persist: true, continue: false };
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (isRunLive(row?.status)) {
       return;
@@ -1174,7 +1281,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     accepted: true;
   }> {
     const { dispatchId, ...rest } = input;
-    await assertAccountAvailable(this.env.HYPERDRIVE, input.userId);
+    await assertTenantAvailable(this.env.HYPERDRIVE, input.userId);
     const meta: TaskMeta = { ...rest, startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
 
@@ -1219,7 +1326,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   async diagnoseStuckPending(): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "pending") return;
 
@@ -1317,7 +1424,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   async startChat(
     input: Omit<TaskMeta, "startedAt" | "brief">,
   ): Promise<{ accepted: true }> {
-    await assertAccountAvailable(this.env.HYPERDRIVE, input.userId);
+    await assertTenantAvailable(this.env.HYPERDRIVE, input.userId);
     const meta: TaskMeta = { ...input, brief: "", startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
 
@@ -1348,7 +1455,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     } catch {}
   }
 
-  private async releaseSubAgents(scope: SubAgentReapScope): Promise<void> {
+  private async releaseSubAgents(scope: SubAgentReapScope, retryCleanup = false): Promise<void> {
     try {
       const rows = this.sql`
         SELECT run_id, status FROM cf_agent_tool_runs
@@ -1373,12 +1480,14 @@ export class LiaoranTaskAgent extends Think<Env> {
           failedCount: failed.length,
           error: errorMessage((failed[0] as PromiseRejectedResult).reason),
         });
+        if (retryCleanup) throw (failed[0] as PromiseRejectedResult).reason;
       }
     } catch (err) {
       log.warn("LiaoranTaskAgent", "sub-agent release failed", {
         agentTaskId: this.name,
         error: errorMessage(err),
       });
+      if (retryCleanup) throw err;
     }
   }
 
@@ -1421,7 +1530,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId, {
       includeDeleted: true,
     });
@@ -1464,7 +1573,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId, {
       includeDeleted: true,
     });
@@ -1498,7 +1607,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     meta: TaskMeta,
     err: unknown,
   ): Promise<void> {
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!isRunLive(row?.status)) {
       return;
@@ -1511,7 +1620,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       error,
       cause: errorCauseDetail(err),
     });
-    await agentTaskService.failAgentTask(db, meta.agentTaskId, error);
+    if (!await agentTaskService.failAgentTask(db, meta.agentTaskId, error)) return;
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.failed",
@@ -1629,6 +1738,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       this.ctx.waitUntil(
         rollRecurrenceAfterExecutionRun(db, {
           taskId,
+          agentId: meta.agentId,
         })
           .then((updated) => {
             if (!updated) return;
@@ -1693,7 +1803,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   override async onStepFinish(ctx: StepContext): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
-    const db = this.turnDb ?? (await getTenantDb(meta.userId, this.env));
+    const db = this.turnDb ?? (await this.getRunDb(meta));
     await persistStepUsage(
       db,
       meta.agentTaskId,
@@ -1716,7 +1826,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const db = await getTenantDb(meta.userId, this.env);
+    const db = await this.getRunDb(meta);
 
     if (result.status === "aborted") {
       await this.releaseSubAgents("live");
@@ -1728,11 +1838,12 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (result.status === "error") {
       await this.releaseSubAgents("live");
       this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
-      await agentTaskService.failAgentTask(
+      const failed = await agentTaskService.failAgentTask(
         db,
         meta.agentTaskId,
         result.error ?? "unknown error",
       );
+      if (!failed) return;
       log.warn("LiaoranTaskAgent", "turn errored", {
         agentTaskId: meta.agentTaskId,
         error: result.error,

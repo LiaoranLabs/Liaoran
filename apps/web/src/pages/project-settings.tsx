@@ -19,6 +19,7 @@ import {
   useUpdateProject,
 } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 function SettingsLoading() {
   return (
@@ -31,6 +32,7 @@ function SettingsLoading() {
 }
 
 export default function ProjectSettingsPage() {
+  const { canWrite } = useCurrentSpace();
   const { projectId } = useParams<{ projectId: string }>();
   const { t } = useI18n();
   const { data: project, isLoading } = useProject(projectId ?? "");
@@ -93,6 +95,7 @@ export default function ProjectSettingsPage() {
             </Label>
             <Input
               id="project-name"
+              disabled={!canWrite}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t("projectSettings.projectNamePlaceholder")}
@@ -104,6 +107,7 @@ export default function ProjectSettingsPage() {
             </Label>
             <Textarea
               id="project-description"
+              disabled={!canWrite}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t("projectSettings.descriptionPlaceholder")}
@@ -112,7 +116,7 @@ export default function ProjectSettingsPage() {
           </div>
           <div className="flex justify-end">
             <Button
-              disabled={!dirty || updateProject.isPending}
+              disabled={!canWrite || !dirty || updateProject.isPending}
               onClick={() =>
                 updateProject.mutate({
                   projectId,
@@ -147,7 +151,7 @@ export default function ProjectSettingsPage() {
             <Button
               variant="destructive"
               size="sm"
-              disabled={deleteProject.isPending}
+              disabled={deleteProject.isPending || !canWrite}
               onClick={() => {
                 if (
                   !window.confirm(

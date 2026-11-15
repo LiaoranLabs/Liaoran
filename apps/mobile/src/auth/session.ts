@@ -29,6 +29,7 @@ import {
   isCurrentAuthTransition,
 } from "./auth-transition";
 import { tokens } from "./tokens";
+import { clearSpaceAccount } from "../stores/space-store";
 import { decodeJwtObject } from "./jwt";
 
 const LAST_USER_KEY = "liaoran-offline-last-user";
@@ -428,6 +429,7 @@ export async function applySession(sessionToken: string): Promise<void> {
         return false;
       }
       if (!isCurrentAuthTransition(generation)) return false;
+      clearSpaceAccount();
       await tokens.clear();
       if (!isCurrentAuthTransition(generation)) return false;
       await tokens.setSessionToken(sessionToken);
@@ -477,6 +479,7 @@ export async function clearLocalSessionData(): Promise<void> {
         SecureStore.deleteItemAsync(LAST_USER_KEY),
         clearOfflineState({ clearSuspendedUserId }),
       ]);
+      clearSpaceAccount();
       const failure = results.find(
         (result): result is PromiseRejectedResult =>
           result.status === "rejected",

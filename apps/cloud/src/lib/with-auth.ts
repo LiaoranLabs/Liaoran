@@ -4,6 +4,11 @@ import type { AuthedUser } from "./auth-server";
 import { BackofficeHttpError } from "./backoffice/admin";
 
 import { type TenantDb, getTenantDb } from "../db";
+import {
+  assertTenantRequestAllowed,
+  resolveTenantContext,
+  type TenantContext,
+} from "./tenant-context";
 
 export type RouteEnv = Env;
 
@@ -38,10 +43,12 @@ export async function withAuthedUser<E extends RouteEnv>(
 
 export async function withAuthedTenantDb<E extends RouteEnv>(
   c: RouteCtx<E>,
-  fn: (user: AuthedUser, db: TenantDb) => Promise<Response>,
+  fn: (user: AuthedUser, db: TenantDb, context: TenantContext) => Promise<Response>,
 ): Promise<Response> {
   return withResolvedAuth(c, async (auth) => {
-    const db = await getTenantDb(auth.user.id, c.env);
-    return await fn(auth.user, db);
+    const context = await resolveTenantContext(c.env, c.req.raw, auth.user);
+    assertTenantRequestAllowed(context, c.req.raw);
+    const db = await getTenantDb(context.tenantId, c.env);
+    return await fn(auth.user, db, context);
   });
 }

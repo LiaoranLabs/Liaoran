@@ -3,7 +3,11 @@ import { killWhileRunning } from "./processes.ts";
 export async function openTerminal(
   container: Container,
   request: Request,
-  options: { cwd: string; synchronize: () => Promise<void> },
+  options: {
+    cwd: string;
+    synchronize: () => Promise<void>;
+    authorize: () => Promise<void>;
+  },
 ): Promise<Response> {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response("Expected a WebSocket upgrade", { status: 426 });
@@ -12,6 +16,7 @@ export async function openTerminal(
   const session = url.searchParams.get("session") ?? "user";
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(session))
     return new Response("Invalid session", { status: 400 });
+  await options.authorize();
   const process = await container.exec(
     ["tmux", "-u", "new-session", "-A", "-s", session],
     {
@@ -27,45 +32,71 @@ export async function openTerminal(
   server.binaryType = "arraybuffer";
   server.accept();
   const input = process.stdin!.getWriter();
+  const disconnect = killWhileRunning(process);
+  let accessRevoked = false;
+  const rejectAccess = () => {
+    accessRevoked = true;
+    clearInterval(interval);
+    if (server.readyState === WebSocket.OPEN)
+      server.close(1008, "Space access revoked");
+    disconnect();
+  };
+  let pendingAuthorization: Promise<void> | undefined;
+  const authorize = () =>
+    (pendingAuthorization ??= options
+      .authorize()
+      .catch((error) => {
+        rejectAccess();
+        throw error;
+      })
+      .finally(() => {
+        pendingAuthorization = undefined;
+      }));
   let pendingSync: Promise<void> | undefined;
   const synchronize = () =>
-    (pendingSync ??= (options?.synchronize() ?? Promise.resolve()).finally(
+    (pendingSync ??= authorize().then(options.synchronize).finally(
       () => {
         pendingSync = undefined;
       },
     ));
-  const interval = options
-    ? setInterval(() => {
-        void synchronize().catch(() => {
-          if (server.readyState === WebSocket.OPEN)
-            server.close(1011, "Workspace synchronization failed");
-        });
-      }, 2000)
-    : undefined;
+  const interval = setInterval(() => {
+    void synchronize().catch(() => {
+      if (server.readyState === WebSocket.OPEN)
+        server.close(1011, "Workspace synchronization failed");
+    });
+  }, 2000);
   server.addEventListener("message", (event) => {
-    if (typeof event.data === "string") {
-      try {
-        const { cols, rows } = JSON.parse(event.data);
-        if (
-          Number.isInteger(cols) &&
-          Number.isInteger(rows) &&
-          cols > 0 &&
-          rows > 0 &&
-          cols <= 500 &&
-          rows <= 500
-        )
-          process.resize(cols, rows);
-      } catch {}
-    } else {
-      input.write(new Uint8Array(event.data)).catch(() => {});
-    }
+    void authorize()
+      .then(async () => {
+        if (server.readyState !== WebSocket.OPEN) return;
+        if (typeof event.data === "string") {
+          try {
+            const { cols, rows } = JSON.parse(event.data);
+            if (
+              Number.isInteger(cols) &&
+              Number.isInteger(rows) &&
+              cols > 0 &&
+              rows > 0 &&
+              cols <= 500 &&
+              rows <= 500
+            )
+              await process.resize(cols, rows);
+          } catch {}
+        } else {
+          await input.write(new Uint8Array(event.data));
+        }
+      })
+      .catch(rejectAccess);
   });
-  const disconnect = killWhileRunning(process);
   server.addEventListener("close", disconnect);
   server.addEventListener("error", disconnect);
   const forward = async () => {
     try {
-      for await (const bytes of process.stdout!) server.send(bytes);
+      for await (const bytes of process.stdout!) {
+        await authorize();
+        if (server.readyState !== WebSocket.OPEN) break;
+        server.send(bytes);
+      }
       await process.exitCode;
       server.close(1000, "Terminal closed");
     } catch {
@@ -75,7 +106,7 @@ export async function openTerminal(
       clearInterval(interval);
       disconnect();
       try {
-        await synchronize();
+        if (!accessRevoked) await synchronize();
       } finally {
         input.releaseLock();
       }

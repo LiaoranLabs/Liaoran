@@ -100,23 +100,27 @@ function parseDateBound(value: string | undefined): Date | null {
 function userSummary(user: UserRow) {
   return {
     id: user.id,
+    kind: user.kind,
+    ownerUserId: user.ownerUserId,
     email: user.email,
     name: user.name,
     image: user.image,
     doId: user.doId ?? null,
     createdAt: iso(user.createdAt),
     updatedAt: iso(user.updatedAt),
-    deletion:
-      user.deletionRequestedAt && user.deletionPurgeAfter
-        ? {
-            requestedAt: iso(user.deletionRequestedAt),
-            purgeAfter: iso(user.deletionPurgeAfter),
-            processingAt: user.deletionProcessingAt
-              ? iso(user.deletionProcessingAt)
+    deletion: user.deletionRequestedAt
+      ? {
+          requestedAt: iso(user.deletionRequestedAt),
+          purgeAfter: iso(user.deletionPurgeAfter ?? user.deletionRequestedAt),
+          processingAt: user.deletionProcessingAt
+            ? iso(user.deletionProcessingAt)
+            : null,
+          completedAt:
+            user.deletionCompletedAt || user.deletedAt
+              ? iso(user.deletionCompletedAt ?? user.deletedAt!)
               : null,
-            completedAt: user.deletedAt ? iso(user.deletedAt) : null,
-          }
-        : null,
+        }
+      : null,
   };
 }
 

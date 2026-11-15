@@ -2,8 +2,15 @@ import { refreshLocalData, type Task } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Platform } from "react-native";
 import { tokens } from "../auth/tokens";
-import { api } from "../api/client";
-import { localFirstClient } from "./local-first";
+import { useSpaceApi } from "./space-api";
+import {
+  canWriteSpace,
+  assertCurrentSpace,
+  isCurrentSpace,
+  getSpaceHeaders,
+  useSpaceSnapshot,
+} from "../stores/space-store";
+import { useSpaceLocalFirstClient } from "./local-first";
 import { CLOUD_URL } from "./env";
 import {
   createTaskAttachmentFormData,
@@ -27,9 +34,12 @@ interface DeleteAttachmentVars {
 }
 
 export function useUploadTaskAttachments() {
+  const localFirstClient = useSpaceLocalFirstClient();
   const queryClient = useQueryClient();
+  const scope = useSpaceSnapshot();
   return useMutation<AttachmentUploadResult, Error, UploadVars>({
     mutationFn: async ({ taskId, assets }) => {
+      if (!canWriteSpace()) throw new Error("This space is read-only");
       const accessToken = await tokens.getAccessToken();
       if (!accessToken) throw new Error("Not signed in");
 
@@ -38,10 +48,12 @@ export function useUploadTaskAttachments() {
         Platform.OS === "web" ? "web" : "native",
       );
 
+      assertCurrentSpace(scope);
       const res = await fetch(`${CLOUD_URL}/api/tasks/${taskId}/attachments`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${accessToken}`,
+          ...getSpaceHeaders(scope),
           ...(Platform.OS === "web" ? {} : { Origin: "liaoran://" }),
         },
         body: form,
@@ -56,6 +68,7 @@ export function useUploadTaskAttachments() {
       return { task };
     },
     onSuccess: async () => {
+      if (!isCurrentSpace(scope)) return;
       await refreshLocalData(localFirstClient);
       queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
     },
@@ -63,13 +76,17 @@ export function useUploadTaskAttachments() {
 }
 
 export function useDeleteTaskAttachment() {
+  const localFirstClient = useSpaceLocalFirstClient();
   const queryClient = useQueryClient();
+  const api = useSpaceApi();
+  const scope = useSpaceSnapshot();
   return useMutation<Task, Error, DeleteAttachmentVars>({
     mutationFn: ({ taskId, attachmentId }) =>
       api.delete<Task>(
         `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
     onSuccess: async () => {
+      if (!isCurrentSpace(scope)) return;
       await refreshLocalData(localFirstClient);
       queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
     },

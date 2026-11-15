@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -26,6 +26,57 @@ function setupQueryClient() {
 }
 
 describe("workspace websocket query invalidation", () => {
+  it("refreshes profile identity and member names after a user update", async () => {
+    const { invalidate, queryClient } = setupQueryClient();
+    await invalidateByType(
+      { type: "user.updated", userId: "person-a" },
+      queryClient,
+    );
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+      [
+        ["access-session"],
+        ["users"],
+        ["agents"],
+        ["comments"],
+        ["spaces"],
+        ["organization"],
+      ],
+    );
+  });
+
+  it("cancels a pre-rename initial roster response before refreshing names", async () => {
+    const queryClient = new QueryClient();
+    const key = ["users", "task-owners", "org"];
+    let resolveOld!: (value: Array<{ id: string; name: string }>) => void;
+    const queryFn = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockResolvedValue([{ id: "person-a", name: "New name" }]);
+    const observer = new QueryObserver(queryClient, { queryKey: key, queryFn });
+    const unsubscribe = observer.subscribe(() => undefined);
+    const pending = observer.refetch();
+    try {
+      await invalidateByType(
+        { type: "user.updated", userId: "person-a" },
+        queryClient,
+      );
+      resolveOld([{ id: "person-a", name: "Old name" }]);
+      await pending;
+      expect(queryFn).toHaveBeenCalledTimes(2);
+      expect(queryClient.getQueryData(key)).toEqual([
+        { id: "person-a", name: "New name" },
+      ]);
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
   it("does not synchronize the server-backed share list for file changes", () => {
     const { invalidate, queryClient } = setupQueryClient();
     const cachedShares = queryClient.getQueryData(workspaceFileSharesKey);

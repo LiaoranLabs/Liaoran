@@ -41,6 +41,9 @@ import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
+import { useCurrentSpace } from "@/hooks/use-spaces";
+import { useProtectedSession } from "@/lib/session-context";
+import { OrganizationOwnerChip } from "@/components/task/organization-owner-picker";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -104,6 +107,8 @@ function TaskAssigneeChip({
 }
 
 export function TaskCreateDialog() {
+  const { canWrite, isOrganization } = useCurrentSpace();
+  const { user } = useProtectedSession();
   const { t } = useI18n();
   const open = useUiStore((s) => s.quickAddOpen);
   const close = useUiStore((s) => s.closeQuickAdd);
@@ -132,7 +137,9 @@ export function TaskCreateDialog() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
+  const [assigneeId, setAssigneeId] = useState<string | null>(() =>
+    isOrganization ? user.id : null,
+  );
   const { schedule, setSchedule, dueDate, setDueDate } =
     useTaskScheduleDraft(null);
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
@@ -241,7 +248,7 @@ export function TaskCreateDialog() {
     }
     setTitle("");
     setDescription("");
-    setAssigneeId(null);
+    setAssigneeId(isOrganization ? user.id : null);
     setDueDate(null);
     setRecurrence(null);
     setPriority(null);
@@ -258,7 +265,7 @@ export function TaskCreateDialog() {
     importGenerationRef.current += 1;
     setSaving(false);
     setTaskImport({ importing: false, imported: null });
-  }, [open, setDueDate, captureContext]);
+  }, [open, setDueDate, captureContext, isOrganization, user.id]);
 
   const submitting = saving || importing;
   const savedTitle = imported ? title.trim() : parsed.title.trim();
@@ -312,7 +319,7 @@ export function TaskCreateDialog() {
         recurrence,
         contexts: contexts.length > 0 ? contexts : undefined,
         labelNames: labelNames.length > 0 ? labelNames : undefined,
-        ...(assigneeId ? { assigneeId } : {}),
+        ...(isOrganization || assigneeId ? { assigneeId } : {}),
       });
 
       if (attachments.length > 0 && task?.id) {
@@ -411,7 +418,7 @@ export function TaskCreateDialog() {
       });
       setTitle(input.title);
       setDescription(input.description ?? "");
-      setAssigneeId(input.assigneeId ?? null);
+      setAssigneeId(input.assigneeId ?? (isOrganization ? user.id : null));
       setSchedule({
         dueDate: input.dueDate ?? null,
         trigger: input.trigger ?? null,
@@ -444,7 +451,7 @@ export function TaskCreateDialog() {
 
   return (
     <Dialog
-      open={open}
+      open={open && canWrite}
       onOpenChange={(v) => !v && !submittingRef.current && close()}
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-xl">
@@ -501,7 +508,10 @@ export function TaskCreateDialog() {
                 setRecurrence(next.recurrence);
               }}
               recurrence={recurrence}
-              supportsTaskEvents={isLiaoranOwned(assigneeId, agentsQuery.data ?? [])}
+              supportsTaskEvents={isLiaoranOwned(
+                assigneeId,
+                agentsQuery.data ?? [],
+              )}
               projectId={projectId}
               sectionId={sectionId}
               onPlacementChange={setPlacement}
@@ -514,7 +524,18 @@ export function TaskCreateDialog() {
               contexts={contexts}
               onContextsChange={setContexts}
               extraChips={
-                !imported && secretary ? (
+                !imported && isOrganization ? (
+                  <OrganizationOwnerChip
+                    assigneeId={assigneeId}
+                    agents={agentsQuery.data ?? []}
+                    disabled={submitting || !canWrite}
+                    onChange={(id) => {
+                      if (!isLiaoranOwned(id, agentsQuery.data ?? []))
+                        setSchedule({ ...schedule, trigger: null });
+                      setAssigneeId(id);
+                    }}
+                  />
+                ) : !imported && secretary ? (
                   <TaskAssigneeChip
                     assigned={assigneeId != null}
                     disabled={submitting}

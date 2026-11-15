@@ -1,4 +1,8 @@
 import { router } from "expo-router";
+import type { SpaceSummary, SpacesResponse } from "@liaoran/shared";
+import { personalApi } from "../api/client";
+import { getSpaceSnapshot } from "../stores/space-store";
+import { taskReminderNavigation } from "./task-reminder-navigation";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import {
@@ -64,16 +68,37 @@ export async function ensureNotificationPermission(
   return requested.status === "granted";
 }
 
-const REMINDER_INBOX_URL = "/(tabs)/inbox";
+let lastHandledResponseId: string | null = null;
+let redirectVersion = 0;
 
-function getReminderUrl(request: NotificationRequest): string | null {
+async function redirectTaskReminder(
+  request: NotificationRequest,
+): Promise<boolean> {
   const data = request.content.data;
-  if (!data || data.type !== "task_reminder") return null;
-
-  if (typeof data.taskId === "string" && data.taskId) {
-    return `/tasks/${data.taskId}`;
-  }
-  return REMINDER_INBOX_URL;
+  if (!data || data.type !== "task_reminder") return false;
+  const { userId } = getSpaceSnapshot();
+  if (!userId) return false;
+  const version = ++redirectVersion;
+  const stale = () =>
+    version !== redirectVersion || getSpaceSnapshot().userId !== userId;
+  const spaces: SpaceSummary[] =
+    typeof data.spaceId === "string" && data.spaceId && data.spaceId !== userId
+      ? (await personalApi.get<SpacesResponse>("/spaces")).spaces
+      : [{ id: userId, kind: "personal", name: "", role: "owner" }];
+  if (stale()) return false;
+  const target = taskReminderNavigation(data, spaces, userId);
+  if (!target) return false;
+  const current = getSpaceSnapshot().space;
+  const clearCurrent =
+    (current?.id === data.spaceId && target.unavailable) ||
+    (current?.id === target.space.id &&
+      current.role !== "viewer" &&
+      target.space.role === "viewer");
+  const { switchMobileSpace } = await import("./spaces");
+  await switchMobileSpace(target.space, { clearCurrent });
+  if (stale() || getSpaceSnapshot().space?.id !== target.space.id) return false;
+  router.push(target.url);
+  return true;
 }
 
 function isLocalTaskReminderRequest(request: NotificationRequest): boolean {
@@ -108,17 +133,20 @@ export function useTaskReminderNotificationObserver(): void {
     let cancelled = false;
 
     function redirect(request: NotificationRequest) {
-      const url = getReminderUrl(request);
-      if (url) router.push(url);
+      void redirectTaskReminder(request)
+        .then((navigated) => {
+          if (navigated) lastHandledResponseId = request.identifier;
+        })
+        .catch(() => undefined);
     }
 
     void loadNotifications().then((notifications) => {
       if (!notifications || cancelled) return;
 
       const lastResponse = notifications.getLastNotificationResponse();
-      if (lastResponse?.notification) {
-        redirect(lastResponse.notification.request);
-      }
+      const lastRequest = lastResponse?.notification?.request;
+      if (lastRequest && lastRequest.identifier !== lastHandledResponseId)
+        redirect(lastRequest);
 
       subscription = notifications.addNotificationResponseReceivedListener(
         (response) => redirect(response.notification.request),

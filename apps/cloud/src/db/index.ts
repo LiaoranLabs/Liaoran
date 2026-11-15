@@ -9,6 +9,11 @@ import { getTableName, type DrizzleConfig } from "drizzle-orm";
 import type { AnyPgTable } from "drizzle-orm/pg-core";
 import { drizzle as pgDrizzle } from "drizzle-orm/pg-proxy";
 import { instrumentPostgresForSqlLog } from "../lib/sql-log";
+import {
+  assertAgentTaskNotHandedOff,
+  captureTaskRunOwners,
+  stopHandedOffTaskRuns,
+} from "../services/task-owner-handoff";
 import { ensureSyncMetadata } from "../sync/metadata";
 import { entityRefFromRow, getEntitySyncHead } from "../sync/state";
 import { publishEntityStates } from "../sync/user-data";
@@ -127,6 +132,7 @@ export class TenantDb {
   constructor(
     private readonly store: PostgresStore,
     private readonly afterCommit: AfterEntityCommit,
+    private readonly agentTaskId?: string,
   ) {
     if (!store.tenantKey) throw new Error("Tenant database requires a user ID");
     const db = pgDrizzle(
@@ -146,8 +152,8 @@ export class TenantDb {
     this.delete = writes.delete;
   }
 
-  sqlTransaction<T>(run: () => PromiseLike<T>): Promise<T> {
-    return this.store.transaction(async () => await run());
+  sqlTransaction<T>(run: (sql: PostgresSql) => PromiseLike<T>): Promise<T> {
+    return this.store.transaction(async () => await run(this.store.sql));
   }
 
   async syncTransaction<T>(
@@ -166,7 +172,12 @@ export class TenantDb {
       throw new Error("Sync operations must use an entity sync transaction");
     }
     const execution = await this.store.transaction(async () => {
+      if (this.agentTaskId)
+        await assertAgentTaskNotHandedOff(this.store.sql, this.agentTaskId);
       await ensureSyncMetadata(this.store);
+      const taskOwners = entries.some((entry) => entry.entity === "tasks")
+        ? await captureTaskRunOwners(this.store.sql)
+        : [];
       const affected = new Map<string, SyncEntityRef>();
       const results: EntityRows[] = [];
       function record(raw: {
@@ -236,6 +247,7 @@ export class TenantDb {
         if (entry.afterWrite) await entry.afterWrite(rows);
         results.push(rows);
       }
+      await stopHandedOffTaskRuns(this.store.sql, taskOwners);
       const changed = [...affected.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([, ref]) => ref);
@@ -259,20 +271,25 @@ export class TenantDb {
 export function createTenantDb(
   store: PostgresStore,
   afterCommit: AfterEntityCommit,
+  agentTaskId?: string,
 ): TenantDb {
-  return new TenantDb(store, afterCommit);
+  return new TenantDb(store, afterCommit, agentTaskId);
 }
 
 export async function getTenantDb(
   userId: string,
   env: DatabaseEnv,
+  options: { allowDeletedTenant?: boolean; agentTaskId?: string } = {},
 ): Promise<TenantDb> {
   instrumentPostgresForSqlLog(env);
-  return createTenantDb(new PostgresStore(env.HYPERDRIVE, userId), (effects) =>
-    env.UserData.get(env.UserData.idFromName(userId)).afterEntityWrite(
-      userId,
-      effects,
-    ),
+  return createTenantDb(
+    new PostgresStore(env.HYPERDRIVE, userId, options),
+    (effects) =>
+      env.UserData.get(env.UserData.idFromName(userId)).afterEntityWrite(
+        userId,
+        effects,
+      ),
+    options.agentTaskId,
   );
 }
 

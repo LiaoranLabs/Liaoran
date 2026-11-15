@@ -128,12 +128,24 @@ function readAccessTokenSession(session: unknown): AccessTokenSession | null {
   const value = session as
     | {
         session?: { id?: unknown; token?: unknown };
-        user?: { id?: unknown; email?: unknown; name?: unknown };
+        user?: {
+          id?: unknown;
+          email?: unknown;
+          name?: unknown;
+          kind?: unknown;
+        };
       }
     | null
     | undefined;
   const userId = value?.user?.id;
   if (typeof userId !== "string" || !userId) return null;
+  const email = value?.user?.email;
+  if (
+    typeof email !== "string" ||
+    !email ||
+    (value?.user?.kind !== undefined && value.user.kind !== "person")
+  )
+    return null;
   const rawToken = value?.session?.token;
   const rawId = value?.session?.id;
   const sessionToken =
@@ -144,7 +156,7 @@ function readAccessTokenSession(session: unknown): AccessTokenSession | null {
       sessionToken ?? (typeof rawId === "string" && rawId ? rawId : userId),
     user: {
       id: userId,
-      email: typeof value?.user?.email === "string" ? value.user.email : "",
+      email,
       name: typeof value?.user?.name === "string" ? value.user.name : "",
     },
   };

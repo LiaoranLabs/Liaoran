@@ -7,14 +7,15 @@ import { zValidator } from "@hono/zod-validator";
 import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { createGlobalDb } from "../db";
+import { createGlobalDb, getTenantDb } from "../db";
 import * as global from "../db/schema/global";
 import * as tenant from "../db/schema/tenant";
 import {
   accountDeletionInfo,
   requestAccountDeletion,
 } from "../services/account-deletion";
-import { withAuthedTenantDb, withAuthedUser } from "../lib/with-auth";
+import { withAuthedUser } from "../lib/with-auth";
+import { requestedTenantId, tenantContextForUser } from "../lib/tenant-context";
 import { trustedOriginMiddleware } from "../lib/cors";
 
 export const privacyRouter = new Hono<{ Bindings: Env }>();
@@ -45,8 +46,14 @@ privacyRouter.post(
   "/reports",
   zValidator("json", ContentReportInputSchema),
   (c) =>
-    withAuthedTenantDb(c, async (user, db) => {
+    withAuthedUser(c, async (user) => {
       const input = c.req.valid("json");
+      const context = await tenantContextForUser(
+        c.env.HYPERDRIVE,
+        user,
+        input.spaceId ?? requestedTenantId(c.req.raw) ?? user.id,
+      );
+      const db = await getTenantDb(context.tenantId, c.env);
       let content: string;
       let agentTaskId = input.agentTaskId;
       if (input.commentId) {

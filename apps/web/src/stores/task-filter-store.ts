@@ -1,4 +1,7 @@
-import type { TaskFilterState } from "@liaoran/shared";
+import {
+  TaskOwnerFilter as TaskOwnerFilterSchema,
+  type TaskFilterState,
+} from "@liaoran/shared";
 
 const states = new Map<string, TaskFilterState>();
 const listeners = new Map<string, Set<() => void>>();
@@ -24,7 +27,8 @@ export function setFilters(
 ): void {
   const prev = getFilters(key, defaults);
   const resolved = typeof next === "function" ? next(prev) : next;
-  states.set(key, resolved);
+  const owner = TaskOwnerFilterSchema.safeParse(resolved.owner);
+  states.set(key, { ...resolved, owner: owner.success ? owner.data : "all" });
   notify(key);
 }
 

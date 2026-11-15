@@ -49,7 +49,11 @@ function fakeWebLocks(initiallyHeld) {
   };
 }
 
-function loadRuntime(startAttempts, extraGlobals = {}, fileWrite = async () => {}) {
+function loadRuntime(
+  startAttempts,
+  extraGlobals = {},
+  fileWrite = async () => {},
+) {
   const source = readFileSync(
     resolve(mobileRoot, "src/offline/runtime.ts"),
     "utf8",
@@ -61,8 +65,14 @@ function loadRuntime(startAttempts, extraGlobals = {}, fileWrite = async () => {
     },
   });
   const calls = [];
+  const boundApis = [];
+  let selectedEpoch = 0;
+  let selectedSpace = null;
+  let selectedUserId = null;
+  let databaseName = null;
   const localDb = {
     close: async () => calls.push("db.close"),
+    pauseSync: async () => undefined,
     unload: async () => calls.push("db.unload"),
     flush: async () => undefined,
   };
@@ -95,7 +105,7 @@ function loadRuntime(startAttempts, extraGlobals = {}, fileWrite = async () => {
         if (request === "@liaoran/shared") {
           return {
             createLocalDb: () => localDb,
-            createLocalFirstSyncRuntime: () => offlineRuntime,
+            createLocalFirstSyncRuntime: ({ api }) => { boundApis.push(api); return offlineRuntime; },
           };
         }
         if (request === "expo-file-system") {
@@ -120,12 +130,19 @@ function loadRuntime(startAttempts, extraGlobals = {}, fileWrite = async () => {
             },
           };
         }
-        if (request === "../api/client") return { api: {} };
+        if (request === "../api/client") return { apiForSpace: (scope) => ({ scope, readOnly: scope.space?.role === "viewer" }) };
+        if (request === "../stores/space-store")
+          return {
+            bindSpaceAccount: async (userId) => { selectedUserId = userId; },
+            getSpaceSnapshot: () => ({ userId: selectedUserId, space: selectedSpace, epoch: selectedEpoch, switching: false }),
+            canWriteSpace: () => true,
+          };
         if (request === "./sqlite-adapter") {
           return {
-            createExpoSqliteAdapter: () => ({
-              exportDatabase: async () => Uint8Array.of(1, 2, 3),
-            }),
+            createExpoSqliteAdapter: (params) => {
+              databaseName = params.databaseName;
+              return { exportDatabase: async () => Uint8Array.of(1, 2, 3) };
+            },
             retainOnlyReplicaDatabase: async () => undefined,
           };
         }
@@ -134,11 +151,11 @@ function loadRuntime(startAttempts, extraGlobals = {}, fileWrite = async () => {
     },
     { filename: "runtime.ts" },
   );
-  return { ...mod.exports, calls };
+  return { ...mod.exports, calls, boundApis, getDatabaseName: () => databaseName(), setSpace: (space) => { selectedSpace = space; selectedEpoch++; } };
 }
 
 async function flush() {
-  for (let index = 0; index < 16; index += 1) await Promise.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
 }
 
 test("a native SQLite export waits until the file is written", async () => {
@@ -263,4 +280,39 @@ test("a queued tab boots its replica when the owner releases the lock", async ()
   );
   attempt.resolve();
   await flush();
+});
+
+
+test("organization replicas keep separate databases while preserving the existing personal database name", async () => {
+  const attempts = [deferred(), deferred(), deferred()];
+  for (const attempt of attempts) attempt.resolve();
+  const runtime = loadRuntime([...attempts]);
+  await runtime.bindOfflineUser("user-A");
+  assert.equal(runtime.getDatabaseName(), "liaoran-local-db-user-A-v1.sqlite3");
+  runtime.setSpace({ id: "org_team", kind: "organization", name: "Team", role: "editor" });
+  await runtime.bindOfflineUser("user-A");
+  assert.equal(runtime.getDatabaseName(), "liaoran-local-db-user-A-space-org_team-v1.sqlite3");
+  runtime.setSpace(null);
+  await runtime.bindOfflineUser("user-A");
+  assert.equal(runtime.getDatabaseName(), "liaoran-local-db-user-A-v1.sqlite3");
+  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 3);
+});
+
+test("role transitions and explicit recovery rebuild the immutable API while keeping the same actor and replica", async () => {
+  const attempts = [deferred(), deferred(), deferred(), deferred()];
+  for (const attempt of attempts) attempt.resolve();
+  const runtime = loadRuntime([...attempts]);
+  for (const role of ["viewer", "editor", "owner", "owner"]) {
+    runtime.setSpace({ id: "org_team", kind: "organization", name: "Team", role });
+    await runtime.bindOfflineUser("user-A");
+    assert.equal(runtime.getDatabaseName(), "liaoran-local-db-user-A-space-org_team-v1.sqlite3");
+  }
+  const replicas = runtime.boundApis.filter((api) => api.scope.userId === "user-A");
+  assert.equal(replicas.length, 4);
+  assert.deepEqual(replicas.map((api) => api.readOnly), [true, false, false, false]);
+  assert.equal(replicas[0].scope.space.role, "viewer");
+  assert.notEqual(replicas[0], replicas[1]);
+  assert.notEqual(replicas[2], replicas[3]);
+  assert.ok(replicas.every((api) => api.scope.space.id === "org_team"));
+  assert.equal(runtime.calls.filter((call) => call === "runtime.start").length, 4);
 });

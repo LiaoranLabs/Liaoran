@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, extractErrorMessage } from "@liaoran/shared";
-import { api } from "@/api/client";
+import { api, scopedHeaders } from "@/api/client";
+import { assertSpaceWritable } from "@/lib/space-session";
 import {
   getUploadRelativePath,
   workspaceUploadUrl,
@@ -216,6 +217,7 @@ export function useUploadWorkspaceFiles() {
       conflict: WorkspaceUploadConflict;
     }> => {
       const written: Array<{ path: string; size: number }> = [];
+      assertSpaceWritable();
       const skipped: Array<{ path: string; reason: "exists" }> = [];
 
       for (const file of files) {
@@ -224,6 +226,7 @@ export function useUploadWorkspaceFiles() {
           method: "PUT",
           credentials: "include",
           headers: {
+            ...scopedHeaders(),
             "Content-Type": file.type || "application/octet-stream",
           },
           body: file,

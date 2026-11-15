@@ -19,7 +19,7 @@ notificationsRouter.post("/dismiss-all", (c) =>
     await notificationService.dismissAll(db);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "notification.changed",
       }),
     );
@@ -31,7 +31,7 @@ notificationsRouter.post("/:id/dismiss", (c) =>
   withAuthedTenantDb(c, async (user, db) => {
     await notificationService.dismiss(db, c.req.param("id"));
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "notification.changed",
       }),
     );

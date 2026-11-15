@@ -1,5 +1,6 @@
 import type { AuthEnv, AuthedUser } from "./auth-server";
-import { assertAccountAvailable } from "./account-state";
+import { HTTPException } from "hono/http-exception";
+import { getAvailableAccount } from "./account-state";
 import {
   type AccessTokenClaims,
   getAccessTokenFromHeaders,
@@ -32,13 +33,10 @@ export async function resolveAuth(
   } catch {
     throw new UnauthenticatedError();
   }
-  await assertAccountAvailable(env.HYPERDRIVE, claims.userId);
+  const user = await getAvailableAccount(env.HYPERDRIVE, claims.userId);
+  if (!user) throw new HTTPException(401, { message: "Account is unavailable" });
   return {
-    user: {
-      id: claims.userId,
-      email: claims.email,
-      name: claims.name,
-    },
+    user,
     sessionId: claims.sessionId,
     accessTokenClaims: claims,
   };

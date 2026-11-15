@@ -12,7 +12,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { api } from "../api/client";
+import { personalApi } from "../api/client";
+import { getSpaceSnapshot } from "../stores/space-store";
 import { useI18n } from "../lib/i18n";
 import { showAlert } from "../lib/alerts";
 import { BottomSheet } from "./bottom-sheet";
@@ -62,11 +63,19 @@ export function ReportAiContentButton({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const reportedContent = useRef<string | undefined>(undefined);
+  const reportScope = useRef<{
+    userId: string | null;
+    spaceId: string | undefined;
+  } | null>(null);
   async function submit() {
     setPending(true);
     setFailed(false);
     try {
-      await api.post("/account/reports", {
+      const scope = reportScope.current;
+      if (!scope?.userId || scope.userId !== getSpaceSnapshot().userId)
+        throw new Error("The signed-in account has changed");
+      await personalApi.post("/account/reports", {
+        spaceId: scope.spaceId,
         commentId,
         agentTaskId,
         content: reportedContent.current,
@@ -88,6 +97,11 @@ export function ReportAiContentButton({
         accessibilityLabel={t("report.title")}
         accessibilityRole="button"
         onPress={() => {
+          const snapshot = getSpaceSnapshot();
+          reportScope.current = {
+            userId: snapshot.userId,
+            spaceId: snapshot.space?.id,
+          };
           reportedContent.current = getContent?.().slice(-20_000);
           setOpen(true);
         }}

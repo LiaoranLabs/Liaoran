@@ -59,7 +59,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     const projectDir = projectId
       ? await projectWorkspaceService.resolveProjectDir(db, projectId)
       : null;
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
 
     const now = new Date().toISOString();
     const existing = Array.isArray(task.attachments)
@@ -151,7 +151,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     if (!updated) return c.json({ error: "Not found" }, 404);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "task.updated",
         task: updated,
       }),
@@ -184,7 +184,7 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
     if (!updated) return c.json({ error: "Not found" }, 404);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserData, user.id, {
+      broadcastToUser(c.env.UserData, db.userId, {
         type: "task.updated",
         task: updated,
       }),
@@ -209,7 +209,7 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
       : null;
     if (reviewedTask) {
       c.executionCtx.waitUntil(
-        broadcastToUser(c.env.UserData, user.id, {
+        broadcastToUser(c.env.UserData, db.userId, {
           type: "task.updated",
           task: reviewedTask,
         }),

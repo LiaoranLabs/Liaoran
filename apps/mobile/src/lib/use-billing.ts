@@ -5,9 +5,10 @@ import {
   type BillingUsageResponse,
 } from "@liaoran/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { useSpaceApi } from "./space-api";
 
 export function useBillingUsage() {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["billing-usage"],
     queryFn: async (): Promise<BillingUsageResponse> => {
@@ -19,6 +20,7 @@ export function useBillingUsage() {
 }
 
 export function useStartCreditCheckout() {
+  const api = useSpaceApi();
   return useMutation({
     mutationFn: async (input: BillingCreditCheckoutRequest) =>
       BillingCreditCheckoutResponseSchema.parse(

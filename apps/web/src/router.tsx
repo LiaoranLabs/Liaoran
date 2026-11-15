@@ -12,6 +12,7 @@ import {
 } from "@/lib/session-context";
 import { bindOfflineSession, clearOfflineState } from "@/offline/runtime";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { Navigate, Outlet, useLocation } from "react-router";
 
 function LoadingScreen() {
@@ -35,11 +36,13 @@ function sessionFromCache(session: CachedSession): ProtectedSession {
 }
 
 function ProtectedRoute() {
+  const { t } = useI18n();
   const { session, isPending, error } = useAccessSession();
   const location = useLocation();
   const [offlineBoundUserId, setOfflineBoundUserId] = useState<string | null>(
     null,
   );
+  const [bindError, setBindError] = useState<string | null>(null);
   const sessionUserId = session?.user?.id ?? null;
   const sessionUserName = session?.user?.name ?? null;
   const sessionUserEmail = session?.user?.email ?? null;
@@ -64,7 +67,10 @@ function ProtectedRoute() {
         if (!cancelled) {
           setOfflineBoundUserId(sessionUserId);
         }
-      })();
+      })().catch((error: unknown) => {
+        if (!cancelled)
+          setBindError(error instanceof Error ? error.message : String(error));
+      });
       return () => {
         cancelled = true;
       };
@@ -109,6 +115,15 @@ function ProtectedRoute() {
     );
   }
 
+  if (bindError)
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 p-6">
+        <p role="alert">{bindError}</p>
+        <button type="button" onClick={() => window.location.reload()}>
+          {t("spaces.retry")}
+        </button>
+      </div>
+    );
   if (offlineBoundUserId !== session.user.id) return <LoadingScreen />;
 
   return (

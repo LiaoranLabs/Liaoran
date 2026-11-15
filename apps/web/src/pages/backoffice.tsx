@@ -309,12 +309,19 @@ function BackofficeTable({
               >
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate font-medium">
-                    {item.user.email}
+                    {item.user.email || item.user.name || item.user.id}
                   </span>
                   <Badge variant="outline">{item.effectivePlan}</Badge>
                 </div>
                 <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
                   <AccountStatusBadge deletion={item.user.deletion} />
+                  <span>
+                    {t(
+                      item.user.kind === "organization"
+                        ? "spaces.organization"
+                        : "spaces.personal",
+                    )}
+                  </span>
                   <span>{item.subscription?.provider ?? "none"}</span>
                   <span>{formatCredits(item.usage?.aiCreditsUsed)}</span>
                 </div>
@@ -334,10 +341,20 @@ function BackofficeTable({
 }
 
 function UserCell({ item }: { item: BackofficeUserListItem }) {
+  const { t } = useI18n();
   return (
     <>
       <div className="min-w-0 px-3 py-2">
-        <div className="truncate font-medium">{item.user.email}</div>
+        <div className="truncate font-medium">
+          {item.user.email || item.user.name || item.user.id}
+        </div>
+        <Badge variant="outline">
+          {t(
+            item.user.kind === "organization"
+              ? "spaces.organization"
+              : "spaces.personal",
+          )}
+        </Badge>
         <AccountStatusBadge deletion={item.user.deletion} />
         <div className="truncate text-xs text-muted-foreground">
           {item.user.name || item.user.id}

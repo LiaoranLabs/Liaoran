@@ -25,6 +25,7 @@ export interface TaskReminderPushMessage {
   sound: "default";
   data: {
     type: "task_reminder";
+    spaceId?: string;
 
     taskId: string;
     url: string;
@@ -53,6 +54,7 @@ export interface SendTaskReminderPushOptions {
 }
 
 export interface PendingTaskReminderPushReceipt {
+  ownerUserId?: string;
   receiptId: string;
   token: string;
   deviceId: string;
@@ -156,8 +158,10 @@ export async function sendTaskReminderPushNotifications(
       notification,
       task?.description,
     );
+    if (message && row.ownerUserId && row.ownerUserId !== options.userId)
+      message.data.spaceId = options.userId;
     return message
-      ? [{ message, deviceId: row.deviceId, claimId: row.claimId }]
+      ? [{ message, deviceId: row.deviceId, claimId: row.claimId, ownerUserId: row.ownerUserId ?? options.userId }]
       : [];
   });
   const messages = deliveries.map((delivery) => delivery.message);
@@ -202,7 +206,7 @@ export async function sendTaskReminderPushNotifications(
         if (!delivery) return;
         const token = delivery.message.to;
         if (ticket.details?.error === "DeviceNotRegistered") {
-          await revokeDevicePushToken(options.postgres, options.userId, {
+          await revokeDevicePushToken(options.postgres, delivery.ownerUserId, {
             token,
             deviceId: delivery.deviceId,
             claimId: delivery.claimId,
@@ -211,6 +215,7 @@ export async function sendTaskReminderPushNotifications(
         }
         if (ticket.status === "ok" && typeof ticket.id === "string") {
           receipts.push({
+            ...(delivery.ownerUserId !== options.userId ? { ownerUserId: delivery.ownerUserId } : {}),
             receiptId: ticket.id,
             token,
             deviceId: delivery.deviceId,
@@ -278,7 +283,7 @@ export async function checkTaskReminderPushReceipts(
         if (receipt.details?.error === "DeviceNotRegistered") {
           await revokeDevicePushToken(
             options.postgres,
-            options.userId,
+            pending.ownerUserId ?? options.userId,
             pending,
           );
           return;

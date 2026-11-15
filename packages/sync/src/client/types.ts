@@ -89,6 +89,7 @@ export interface SyncClient {
   start(): Promise<void>;
   stop(): Promise<void>;
   syncNow(): Promise<void>;
+  setOutboxSuspended(suspended: boolean): void;
   mutateAtomic(
     operations: readonly AtomicModelMutation[],
   ): Promise<Transaction[]>;

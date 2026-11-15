@@ -1,3 +1,4 @@
+import { useSpaceSnapshot } from "../stores/space-store";
 import {
   getSectionFilterProjectId,
   hasTaskSort,
@@ -64,6 +65,11 @@ export function TaskFlatList({
   showStatusFilter = true,
 }: TaskFlatListProps) {
   const { t } = useI18n();
+  const snapshot = useSpaceSnapshot();
+  const currentUserId =
+    snapshot.space?.kind === "organization"
+      ? (snapshot.userId ?? undefined)
+      : undefined;
   const [filters, setFilters] = useFilters(filterKey);
   const listRefresh = useTaskListRefresh();
   const hiddenSearchRowList = useHiddenSearchRowList<FlatList<Task>>(
@@ -108,6 +114,7 @@ export function TaskFlatList({
       if (!includeTask(task)) return false;
       return matchesAllFilters(task, matchFilters, {
         agents,
+        currentUserId,
         projectsById,
         sectionsById,
       });
@@ -122,6 +129,7 @@ export function TaskFlatList({
   }, [
     allTasks,
     agents,
+    currentUserId,
     filters,
     includeTask,
     matchFilters,
@@ -138,12 +146,20 @@ export function TaskFlatList({
         includeTask(next) &&
         matchesAllFilters(next, matchFilters, {
           agents,
+          currentUserId,
           projectsById,
           sectionsById,
         })
       );
     },
-    [agents, includeTask, matchFilters, projectsById, sectionsById],
+    [
+      agents,
+      currentUserId,
+      includeTask,
+      matchFilters,
+      projectsById,
+      sectionsById,
+    ],
   );
 
   const renderTaskRow = useCallback(

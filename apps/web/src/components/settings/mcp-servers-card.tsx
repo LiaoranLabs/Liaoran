@@ -1,3 +1,4 @@
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import { PlugZap, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
@@ -26,6 +27,7 @@ import { isMcpOAuthCompleteMessage, openMcpOAuthPopup } from "@/lib/mcp-oauth";
 type HeaderRow = { id: string; name: string; value: string };
 
 export function McpServersCard() {
+  const { canWrite } = useCurrentSpace();
   const { t } = useI18n();
   const mcp = useMcpServers();
   const add = useAddMcpServer();
@@ -61,6 +63,7 @@ export function McpServersCard() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!canWrite) return;
     if (mcpBlocked) {
       setUpgradePrompt(t("billing.limit.featureNotInPlan"));
       return;
@@ -151,84 +154,89 @@ export function McpServersCard() {
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <form onSubmit={submit} className="space-y-3 rounded-md border p-3">
-          <div className="grid gap-3 md:grid-cols-[180px_1fr_auto]">
-            <div className="space-y-1.5">
-              <Label htmlFor="mcp-name">{t("settings.mcp.name")}</Label>
-              <Input
-                id="mcp-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="GitHub"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="mcp-url">{t("settings.mcp.url")}</Label>
-              <Input
-                id="mcp-url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://mcp.example.com/mcp"
-              />
-            </div>
-            <Button
-              type="submit"
-              className="self-end"
-              disabled={!name.trim() || !url.trim() || add.isPending}
-            >
-              <Plus className="size-4" />
-              {t("settings.mcp.add")}
-            </Button>
-          </div>
-
-          {headers.length > 0 && (
-            <div className="space-y-2">
-              {headers.map((header) => (
-                <div
-                  key={header.id}
-                  className="grid gap-2 md:grid-cols-[180px_1fr_auto]"
-                >
-                  <Input
-                    value={header.name}
-                    onChange={(e) =>
-                      updateHeader(header.id, { name: e.target.value })
-                    }
-                    placeholder="Authorization"
-                  />
-                  <Input
-                    value={header.value}
-                    onChange={(e) =>
-                      updateHeader(header.id, { value: e.target.value })
-                    }
-                    placeholder="Bearer ..."
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() =>
-                      setHeaders((rows) =>
-                        rows.filter((row) => row.id !== header.id),
-                      )
-                    }
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="px-0"
-            onClick={addHeaderRow}
+        <form onSubmit={submit}>
+          <fieldset
+            disabled={!canWrite}
+            className="space-y-3 rounded-md border p-3"
           >
-            {t("settings.mcp.addHeader")}
-          </Button>
-          {error && <p className="text-xs text-destructive">{error}</p>}
+            <div className="grid gap-3 md:grid-cols-[180px_1fr_auto]">
+              <div className="space-y-1.5">
+                <Label htmlFor="mcp-name">{t("settings.mcp.name")}</Label>
+                <Input
+                  id="mcp-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="GitHub"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="mcp-url">{t("settings.mcp.url")}</Label>
+                <Input
+                  id="mcp-url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://mcp.example.com/mcp"
+                />
+              </div>
+              <Button
+                type="submit"
+                className="self-end"
+                disabled={!name.trim() || !url.trim() || add.isPending}
+              >
+                <Plus className="size-4" />
+                {t("settings.mcp.add")}
+              </Button>
+            </div>
+
+            {headers.length > 0 && (
+              <div className="space-y-2">
+                {headers.map((header) => (
+                  <div
+                    key={header.id}
+                    className="grid gap-2 md:grid-cols-[180px_1fr_auto]"
+                  >
+                    <Input
+                      value={header.name}
+                      onChange={(e) =>
+                        updateHeader(header.id, { name: e.target.value })
+                      }
+                      placeholder="Authorization"
+                    />
+                    <Input
+                      value={header.value}
+                      onChange={(e) =>
+                        updateHeader(header.id, { value: e.target.value })
+                      }
+                      placeholder="Bearer ..."
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() =>
+                        setHeaders((rows) =>
+                          rows.filter((row) => row.id !== header.id),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="px-0"
+              onClick={addHeaderRow}
+            >
+              {t("settings.mcp.addHeader")}
+            </Button>
+            {error && <p className="text-xs text-destructive">{error}</p>}
+          </fieldset>
         </form>
 
         {mcp.isLoading ? (
@@ -272,6 +280,7 @@ export function McpServersCard() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={!canWrite}
                     onClick={() => startMcpOAuthPopup(server.authUrl!)}
                   >
                     {t("settings.mcp.authorize")}
@@ -282,7 +291,7 @@ export function McpServersCard() {
                   variant="ghost"
                   size="icon"
                   onClick={() => refresh.mutate(server.id)}
-                  disabled={refresh.isPending}
+                  disabled={!canWrite || refresh.isPending}
                   title={t("settings.mcp.refresh")}
                 >
                   <RefreshCw className="size-4" />
@@ -292,7 +301,7 @@ export function McpServersCard() {
                   variant="ghost"
                   size="icon"
                   onClick={() => del.mutate(server.id)}
-                  disabled={del.isPending}
+                  disabled={!canWrite || del.isPending}
                   title={t("settings.mcp.delete")}
                 >
                   <Trash2 className="size-4" />

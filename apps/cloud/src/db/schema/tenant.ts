@@ -21,7 +21,6 @@ const timestamp = (name: string) => text(name);
 
 const isoNow = sql`to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
-// Every tenant key contains user.id; Durable Object IDs are routing metadata only.
 const tenantKey = () =>
   text("tenant_key")
     .notNull()
@@ -391,6 +390,7 @@ export const agentTasks = pgTable(
     tenantKey: tenantKey(),
     id: uuid("id").notNull(),
     agentId: text("agent_id").notNull(),
+    initiatedByUserId: text("initiated_by_user_id"),
     taskId: text("task_id"),
     kind: text("kind").notNull().default("task"),
     triggerCommentId: text("trigger_comment_id"),

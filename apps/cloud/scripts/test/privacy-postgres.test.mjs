@@ -60,8 +60,8 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
     }
     const globalStore = new PostgresStore(binding);
     const createGlobalDb = () => database(globalStore, global);
-    const getTenantDb = async (userId) =>
-      database(new PostgresStore(binding, userId), tenant);
+    const getTenantDb = async (userId, _env, options = {}) =>
+      database(new PostgresStore(binding, userId, options), tenant);
     const accountState = load("cloud/src/lib/account-state.ts", {
       "@liaoran/shared": shared,
       "../db/postgres": { PostgresStore },
@@ -173,9 +173,16 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
         const response = await send("/sign-in/email-otp", {
           ...input,
           agreementVersion: shared.PRIVACY_POLICY_VERSION,
+          kind: "organization",
+          ownerUserId: "untrusted-owner",
         });
         assert.equal(response.status, 200);
         const session = await response.json();
+        const [identity] = await globalStore.sql.exec(
+          `SELECT kind, owner_user_id FROM "user" WHERE id = $1`,
+          session.user.id,
+        );
+        assert.deepEqual(identity, { kind: "person", owner_user_id: null });
         await consent.assertAiConsent(binding, session.user.id);
         const preferences = new PostgresStore(binding, session.user.id);
         const before = (
@@ -198,6 +205,33 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
         );
       },
     );
+    await t.test("the unused authentication profile endpoint cannot bypass display-name validation or fanout", async () => {
+      const [person] = await globalStore.sql.exec(`SELECT id, name FROM "user" WHERE email = 'registration@example.com'`);
+      const [session] = await globalStore.sql.exec(`SELECT token FROM session WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, person.id);
+      const organizationId = crypto.randomUUID();
+      await globalStore.sql.exec(
+        `INSERT INTO "user" (id, kind, email, name, owner_user_id, created_at, updated_at)
+         VALUES ($1, 'organization', NULL, 'Profile guard team', $2, now(), now())`,
+        organizationId, person.id,
+      );
+      await globalStore.sql.exec(`INSERT INTO organization_members (organization_id, user_id, role, created_at) VALUES ($1, $2, 'editor', now())`, organizationId, person.id);
+      for (const tenantId of [person.id, organizationId])
+        await new PostgresStore(binding, tenantId).sql.exec(`INSERT INTO agents (id, name, bot_config) VALUES ($1, $2, NULL)`, person.id, person.name);
+      for (const suffix of ["", "/", "?source=direct"]) {
+        const response = await auth.handler(new Request(`http://auth.test/api/auth/update-user${suffix}`, {
+          method: "POST", headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json", Origin: "http://auth.test" },
+          body: JSON.stringify({ name: "Bypass\nname" }),
+        }));
+        assert.equal(response.status, 404);
+      }
+      assert.equal((await accountState.getAvailableAccount(binding, person.id)).name, person.name);
+      for (const tenantId of [person.id, organizationId]) {
+        const [agent] = await new PostgresStore(binding, tenantId).sql.exec(`SELECT name FROM agents WHERE id = $1`, person.id);
+        assert.equal(agent.name, person.name);
+      }
+      const current = await auth.api.getSession({ headers: new Headers({ Authorization: `Bearer ${session.token}` }) });
+      assert.equal(current.user.name, person.name);
+    });
     await t.test(
       "sign-in cannot restore a deletion that is claimed or completed",
       async () => {
@@ -246,6 +280,191 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
             1,
           );
         }
+      },
+    );
+    await t.test(
+      "organizations remain tenants without becoming authentication principals",
+      async () => {
+        const [owner] = await globalStore.sql.exec(
+          `SELECT id FROM "user" WHERE email = 'registration@example.com'`,
+        );
+        const organizationId = "auth-boundary-organization";
+        await globalStore.sql.exec(
+          `INSERT INTO "user" (id, kind, owner_user_id, name, email, created_at, updated_at) VALUES ($1, 'organization', $2, 'Team', NULL, now(), now())`,
+          organizationId,
+          owner.id,
+        );
+        assert.equal(
+          await accountState.isAccountAvailable(binding, organizationId),
+          false,
+        );
+        assert.equal(
+          await accountState.isTenantAvailable(binding, organizationId),
+          true,
+        );
+        assert.equal(
+          await accountState.reactivateAccount(binding, organizationId),
+          false,
+        );
+        const context = await auth.$context;
+        assert.equal(
+          await context.adapter.findOne({
+            model: "user",
+            where: [{ field: "id", value: organizationId }],
+            select: ["id"],
+          }),
+          null,
+        );
+        assert.equal(
+          await context.adapter.findOne({
+            model: "user",
+            where: [{ field: "id", value: organizationId, connector: "OR" }],
+            select: ["id"],
+          }),
+          null,
+        );
+        assert.equal(
+          (
+            await context.adapter.findOne({
+              model: "user",
+              where: [{ field: "id", value: owner.id, connector: "OR" }],
+              select: ["id"],
+            })
+          ).id,
+          owner.id,
+        );
+        assert.deepEqual(
+          await context.adapter.findMany({
+            model: "user",
+            where: [{ field: "id", value: organizationId, connector: "OR" }],
+            select: ["id"],
+          }),
+          [],
+        );
+        await assert.rejects(
+          () => context.internalAdapter.createSession(organizationId),
+          /Account is unavailable/,
+        );
+        const forbiddenToken = "forbidden-organization-session";
+        await globalStore.sql.exec(
+          `INSERT INTO session (id, user_id, token, expires_at, created_at, updated_at) VALUES ($1, $2, $3, now() + interval '1 day', now() - interval '2 days', now() - interval '2 days')`,
+          "forbidden-org-session",
+          organizationId,
+          forbiddenToken,
+        );
+        assert.equal(
+          await auth.api.getSession({
+            headers: new Headers({ Authorization: `Bearer ${forbiddenToken}` }),
+          }),
+          null,
+        );
+        const [stored] = await globalStore.sql.exec(
+          `SELECT updated_at FROM session WHERE id = 'forbidden-org-session'`,
+        );
+        assert.ok(
+          new Date(stored.updated_at).getTime() < Date.now() - 86_400_000,
+        );
+        const accessTokens = load("cloud/src/lib/access-token.ts", {
+          "./base64url": load("cloud/src/lib/base64url.ts"),
+          "./hmac-key": load("cloud/src/lib/hmac-key.ts"),
+        });
+        const tokenEnv = {
+          HYPERDRIVE: binding,
+          BETTER_AUTH_SECRET: "test-organization-access-token-secret",
+        };
+        const organizationToken = await accessTokens.signAccessToken(tokenEnv, {
+          userId: organizationId,
+          sessionId: "forbidden-org-session",
+        });
+        const apiAuth = load("cloud/src/lib/auth.ts", {
+          "./account-state": accountState,
+          "./access-token": accessTokens,
+        });
+        await assert.rejects(
+          () =>
+            apiAuth.resolveAuth(
+              tokenEnv,
+              new Headers({ authorization: `Bearer ${organizationToken}` }),
+            ),
+          (error) => error.status === 401,
+        );
+        const { authRouter } = load("cloud/src/routes/auth.ts", {
+          "../lib/access-token": accessTokens,
+          "../lib/auth-server": {
+            createAuth: async () => auth,
+            MOBILE_WEB_ORIGIN: "https://m.liaoran.com",
+            SOCIAL_AUTH_PROVIDERS: [],
+          },
+          "../lib/backoffice/admin": {
+            parseAdminEmailAllowlist: () => new Set(),
+          },
+          "@liaoran/shared/locales": {},
+          "../db": {},
+          "../lib/provision": {
+            ensureLoginProvisioned: async () => {
+              throw new Error(
+                "An organization must never be login-provisioned",
+              );
+            },
+          },
+          "../lib/user-activity": {},
+          "../services/user-language-preference": {},
+          "../services/user-timezone-preference": {},
+          "../services/ai-consent": consent,
+        });
+        const organizationHeaders = {
+          authorization: `Bearer ${forbiddenToken}`,
+        };
+        const execution = { waitUntil() {}, passThroughOnException() {} };
+        assert.equal(
+          (
+            await authRouter.request(
+              "http://auth.test/api/auth/access-token",
+              { method: "POST", headers: organizationHeaders },
+              { ...tokenEnv, IS_DEV: "1" },
+              execution,
+            )
+          ).status,
+          401,
+        );
+        assert.equal(
+          (
+            await authRouter.request(
+              "http://auth.test/oauth/finish?callbackURL=liaoran://auth/callback",
+              { headers: organizationHeaders },
+              { ...tokenEnv, IS_DEV: "1" },
+              execution,
+            )
+          ).status,
+          401,
+        );
+        const detail = await backoffice.getBackofficeUserDetail({
+          postgres: binding,
+          env: {},
+          userId: organizationId,
+        });
+        assert.equal(detail.user.kind, "organization");
+        assert.equal(detail.user.email, null);
+        assert.equal(detail.user.ownerUserId, owner.id);
+        await globalStore.sql.exec(
+          `UPDATE "user" SET deletion_requested_at = now(), deletion_purge_after = now() WHERE id = $1`,
+          organizationId,
+        );
+        assert.equal(
+          await accountState.isTenantAvailable(binding, organizationId),
+          false,
+        );
+        assert.equal(
+          await accountState.reactivateAccount(binding, organizationId),
+          false,
+        );
+        const pending = await backoffice.getBackofficeUserDetail({
+          postgres: binding,
+          env: {},
+          userId: organizationId,
+        });
+        assert.ok(pending.user.deletion.requestedAt);
+        assert.equal(pending.user.deletion.completedAt, null);
       },
     );
     for (const userId of ["privacy-alice", "privacy-bob"]) {
@@ -394,6 +613,7 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
         "../lib/base64url": {},
         "../lib/billing/config": { envString: () => undefined },
         "./ai-consent": consent,
+        "./organization": { processOrganizationDeletion: async () => {} },
         "../lib/log": { log: { error: () => {} } },
         "../lib/email": {
           sendEmail: async (_, { to }) => {
@@ -784,66 +1004,77 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
       },
     );
     await t.test(
-      "pending deletion accounts retain read access to DO diagnostics",
+      "pending deletion people and organizations retain read access to DO diagnostics",
       async () => {
-        const userId = "privacy-returning";
-        await globalStore.sql.exec(
-          `UPDATE "user" SET deletion_processing_at = NULL WHERE id = $1`,
-          userId,
-        );
-        const runId = crypto.randomUUID();
-        await new PostgresStore(binding, userId).sql.exec(
-          `INSERT INTO agent_tasks(id, agent_id, status) VALUES ($1, 'test-agent', 'running')`,
-          runId,
-        );
-        const alarmAt = new Date(Date.now() + 60_000).toISOString();
-        const diagnostics = load("cloud/src/lib/backoffice/schedules.ts", {
-          "@liaoran/shared": load("../packages/shared/src/scheduling.ts"),
-          "../../db": { createGlobalDb, getTenantDb },
-          "../../db/schema/global": global,
-          "../../db/schema/tenant": tenant,
-          "../../scheduling/definitions": {
-            agentScheduleCategory: () => "runtime",
-          },
-          "../log": { log: { warn: () => {} } },
-          "./admin": {},
-          agents: {
-            getAgentByName: async (_, id) => {
-              assert.equal(id, runId);
-              return {
-                debugAlarmState: async () => ({
-                  alarm: alarmAt,
-                  schedules: [],
-                }),
-              };
+        for (const userId of [
+          "privacy-returning",
+          "auth-boundary-organization",
+        ]) {
+          await globalStore.sql.exec(
+            `UPDATE "user" SET deletion_processing_at = NULL WHERE id = $1`,
+            userId,
+          );
+          const runId = crypto.randomUUID();
+          await new PostgresStore(binding, userId, {
+            allowDeletedTenant: true,
+          }).sql.exec(
+            `INSERT INTO agent_tasks(id, agent_id, status) VALUES ($1, 'test-agent', 'running')`,
+            runId,
+          );
+          const alarmAt = new Date(Date.now() + 60_000).toISOString();
+          const diagnostics = load("cloud/src/lib/backoffice/schedules.ts", {
+            "@liaoran/shared": load("../packages/shared/src/scheduling.ts"),
+            "../../db": { createGlobalDb, getTenantDb },
+            "../../db/schema/global": global,
+            "../../db/schema/tenant": tenant,
+            "../../scheduling/definitions": {
+              agentScheduleCategory: () => "runtime",
             },
-          },
-        });
-        const state = await diagnostics.getBackofficeSchedules({
-          env: {
-            ...env,
-            UserData: {
-              idFromName: (id) => id,
-              get: (id) => {
-                assert.equal(id, userId);
+            "../log": { log: { warn: () => {} } },
+            "./admin": {},
+            agents: {
+              getAgentByName: async (_, id) => {
+                assert.equal(id, runId);
                 return {
-                  getSchedulerState: async () => ({
-                    alarmAt,
-                    events: [],
-                    error: null,
+                  debugAlarmState: async () => ({
+                    alarm: alarmAt,
+                    schedules: [],
                   }),
                 };
               },
             },
-          },
-          userId,
-          query: { scope: "active", limit: 10 },
-        });
-        assert.equal(state.user.alarmAt, alarmAt);
-        assert.equal(state.user.error, null);
-        assert.equal(state.agentRuns.error, null);
-        assert.equal(state.agentRuns.items[0].id, runId);
-        assert.equal(state.agentRuns.items[0].alarmAt, alarmAt);
+          });
+          const state = await diagnostics.getBackofficeSchedules({
+            env: {
+              ...env,
+              UserData: {
+                idFromName: (id) => id,
+                get: (id) => {
+                  assert.equal(id, userId);
+                  return {
+                    getSchedulerState: async () => ({
+                      alarmAt,
+                      events: [],
+                      error: null,
+                    }),
+                  };
+                },
+              },
+            },
+            userId,
+            query: { scope: "active", limit: 10 },
+          });
+          assert.equal(state.user.alarmAt, alarmAt);
+          assert.equal(state.user.error, null);
+          assert.equal(state.agentRuns.error, null);
+          assert.equal(state.agentRuns.items[0].id, runId);
+          assert.equal(state.agentRuns.items[0].alarmAt, alarmAt);
+          if (userId === "auth-boundary-organization")
+            await assert.rejects(
+              () => new PostgresStore(binding, userId).sql.exec("SELECT 1"),
+              /deleted/,
+            );
+        }
       },
     );
     await t.test(

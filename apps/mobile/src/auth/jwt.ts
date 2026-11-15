@@ -1,11 +1,20 @@
 import { ACCESS_TOKEN_REFRESH_MARGIN_MS } from "@liaoran/shared/util/access-token-refresh";
 
-export function decodeJwtObject(segment: string): Record<string, unknown> | null {
+export function decodeJwtObject(
+  segment: string,
+): Record<string, unknown> | null {
   if (typeof globalThis.atob !== "function") return null;
   try {
     const base64 = segment.replace(/-/g, "+").replace(/_/g, "/");
     const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-    const value = JSON.parse(globalThis.atob(padded)) as unknown;
+    const bytes = globalThis.atob(padded);
+    const json = decodeURIComponent(
+      Array.from(
+        bytes,
+        (byte) => `%${byte.charCodeAt(0).toString(16).padStart(2, "0")}`,
+      ).join(""),
+    );
+    const value = JSON.parse(json) as unknown;
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : null;

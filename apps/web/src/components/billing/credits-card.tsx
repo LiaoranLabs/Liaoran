@@ -10,8 +10,10 @@ import { CreditTopupDialog } from "@/components/billing/credit-topup-dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 
 export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
+  const { isOrganization, canManage } = useCurrentSpace();
   const { t } = useI18n();
   const [topupOpen, setTopupOpen] = useState(false);
   return (
@@ -23,7 +25,9 @@ export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
         <Button
           type="button"
           variant="outline"
-          disabled={!usage.billing.checkoutAvailable}
+          disabled={
+            !usage.billing.checkoutAvailable || (isOrganization && !canManage)
+          }
           onClick={() => setTopupOpen(true)}
         >
           {t("billing.addCredits")}

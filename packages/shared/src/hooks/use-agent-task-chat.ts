@@ -11,6 +11,7 @@ import {
   type AgentHistoryPage,
 } from "../agent/history.ts";
 import type { HttpClient } from "../http/types.ts";
+import { spaceRequestHeaders } from "../organizations.ts";
 
 const INERT_AGENT_NAME = "__inert__";
 
@@ -22,6 +23,8 @@ export interface AgentTaskChatAuth {
   host: string;
 
   protocol: "ws" | "wss";
+
+  spaceId?: string;
 }
 
 export interface UseAgentTaskChatOptions {
@@ -30,6 +33,8 @@ export interface UseAgentTaskChatOptions {
   auth?: AgentTaskChatAuth;
   api: Pick<HttpClient, "get">;
   cacheScope: string;
+
+  spaceId?: string;
 }
 
 export function useAgentTaskChat({
@@ -37,16 +42,27 @@ export function useAgentTaskChat({
   auth,
   api,
   cacheScope,
+  spaceId: selectedSpaceId,
 }: UseAgentTaskChatOptions) {
+  const spaceId = auth?.spaceId ?? selectedSpaceId;
   const queryClient = useQueryClient();
   const queryKey = useMemo(
-    () => ["agent-terminal-history", auth?.host ?? "same-origin", cacheScope, agentTaskId],
-    [auth?.host, cacheScope, agentTaskId],
+    () => [
+      "agent-terminal-history",
+      auth?.host ?? "same-origin",
+      cacheScope,
+      spaceId ?? "personal",
+      agentTaskId,
+    ],
+    [auth?.host, cacheScope, spaceId, agentTaskId],
   );
   const knownIds = useMemo(
-    () => new Set(
-      queryClient.getQueryData<AgentHistoryPage>(queryKey)?.messages.map((message) => message.id),
-    ),
+    () =>
+      new Set(
+        queryClient
+          .getQueryData<AgentHistoryPage>(queryKey)
+          ?.messages.map((message) => message.id),
+      ),
     [queryClient, queryKey],
   );
   const history = useQuery({
@@ -63,7 +79,8 @@ export function useAgentTaskChat({
     },
   });
   useEffect(() => {
-    for (const message of history.data?.messages ?? []) knownIds.add(message.id);
+    for (const message of history.data?.messages ?? [])
+      knownIds.add(message.id);
   }, [history.data, knownIds]);
   const onMessage = useCallback(
     (event: MessageEvent) => {
@@ -86,15 +103,25 @@ export function useAgentTaskChat({
     name: agentTaskId ?? INERT_AGENT_NAME,
     host: auth?.host,
     protocol,
-    query: auth ? { token: auth.token } : undefined,
+    query: auth
+      ? { token: auth.token, ...(spaceId ? { spaceId } : {}) }
+      : spaceId
+        ? { spaceId }
+        : undefined,
     enabled: !!agentTaskId,
     onIdentityChange: noopIdentityChange,
     onMessage,
   });
 
   const headers = useMemo<Record<string, string> | undefined>(
-    () => (auth ? { Authorization: `Bearer ${auth.token}` } : undefined),
-    [auth?.token],
+    () =>
+      auth || spaceId
+        ? {
+            ...spaceRequestHeaders(spaceId),
+            ...(auth ? { Authorization: `Bearer ${auth.token}` } : {}),
+          }
+        : undefined,
+    [auth?.token, spaceId],
   );
   const initialMessages = useMemo(
     () =>
@@ -131,7 +158,8 @@ export function useAgentTaskChat({
   });
 
   const messages = useMemo(
-    () => mergeLiveHistory(history.data, chat.messages, chat.isStreaming, knownIds),
+    () =>
+      mergeLiveHistory(history.data, chat.messages, chat.isStreaming, knownIds),
     [history.data, chat.messages, chat.isStreaming, knownIds],
   );
 

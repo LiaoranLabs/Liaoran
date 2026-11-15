@@ -55,7 +55,7 @@ const Parameters = Type.Object({
   assigneeId: Type.Optional(
     Type.String({
       description:
-        "Assign the new task to an agent by id (your own id to schedule yourself follow-up work). Combined with a datetime dueDate, the run starts automatically at that time.",
+        "Assign to an active organization member or an agent by id. Agent assignments with a datetime dueDate run automatically; human assignments remain human tasks.",
     }),
   ),
   parentTaskId: Type.Optional(
@@ -124,12 +124,12 @@ export function createTaskCreateTool(deps: ToolDeps) {
           status: args.status ?? "inbox",
           ...schedule.schedule,
           recurrence,
-          assigneeId: args.assigneeId ?? null,
+          assigneeId: args.assigneeId,
           projectId,
           parentTaskId,
         },
 
-        { actor: "agent", agentTaskId: deps.agentTaskId },
+        { actor: "agent", agentTaskId: deps.agentTaskId, actorUserId: deps.actorUserId },
       );
 
       await deps.broadcast({ type: "task.created", task });

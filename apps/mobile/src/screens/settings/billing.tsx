@@ -38,7 +38,11 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../../api/client";
+import { useSpaceApi } from "../../lib/space-api";
+import {
+  canManageSpaceBilling,
+  useSpaceSnapshot,
+} from "../../stores/space-store";
 import { CreditsCard } from "../../components/billing/credits-card";
 import { consumeBillingPlans } from "../../stores/billing-ui";
 import { Icon as UiIcon } from "../../components/ui/icon";
@@ -128,6 +132,9 @@ export default function BillingSettingsScreen() {
 }
 
 function BillingContent({ usage }: { usage: BillingUsageResponse }) {
+  const { space } = useSpaceSnapshot();
+  const organization = space?.kind === "organization";
+  const canManage = canManageSpaceBilling();
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const checkout = useStartBillingCheckout();
@@ -136,6 +143,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   const nativeProducts = useQuery({
     queryKey: ["billing-store-products", revenueCatConfig.data?.appUserId],
     enabled:
+      !organization &&
       isNativeRevenueCatPlatform() &&
       isRevenueCatConfiguredForCurrentPlatform(revenueCatConfig.data),
     queryFn: () => loadRevenueCatProducts(revenueCatConfig.data!),
@@ -149,8 +157,10 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   useEffect(() => {
     if (consumeBillingPlans()) setPlansOpen(true);
   }, []);
-  const supportsStripeRedirect = Platform.OS === "web";
-  const supportsNativeSubscription = isNativeRevenueCatPlatform();
+  const supportsStripeRedirect =
+    canManage && (Platform.OS === "web" || organization);
+  const supportsNativeSubscription =
+    canManage && !organization && isNativeRevenueCatPlatform();
   const revenueCatConfiguredForCurrentPlatform =
     isRevenueCatConfiguredForCurrentPlatform(revenueCatConfig.data);
   const stripeManagedOnNative =
@@ -205,6 +215,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   }
 
   async function redirectToPortal() {
+    if (!canManage) return;
     try {
       const { url } = await portal.mutateAsync();
       await WebBrowser.openBrowserAsync(url);
@@ -228,6 +239,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
     ) => Promise<{ sync: boolean }>;
     onSynced?: () => void;
   }) {
+    if (organization || !canManage) return;
     const config = revenueCatConfig.data;
     if (!config || !isRevenueCatConfiguredForCurrentPlatform(config)) {
       Alert.alert(t("billing.nativeSubscription.unavailable"));
@@ -325,6 +337,19 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   return (
     <ScrollView className="flex-1">
       <View className="px-4 pt-5 pb-10 gap-4">
+        {organization ? (
+          <View className="gap-2 rounded-xl border border-border bg-card p-4">
+            <Text className="text-foreground font-semibold">{space.name}</Text>
+            <Text className="text-muted-foreground text-sm">
+              {t("spaces.independentBilling")}
+            </Text>
+            {!canManage ? (
+              <Text className="text-muted-foreground text-sm">
+                {t("spaces.ownerRequired")}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         <PlanSummaryCard
           plan={usage.entitlement.plan}
           cancellationPending={cancellationPending}
@@ -914,6 +939,7 @@ function ActionButton({
 }
 
 function usePlanQuotas() {
+  const api = useSpaceApi();
   return useQuery({
     queryKey: ["billing-plans"],
     queryFn: () => api.get<PlanQuotasResponse>("/billing/plans"),
@@ -922,6 +948,7 @@ function usePlanQuotas() {
 }
 
 function useStartBillingCheckout() {
+  const api = useSpaceApi();
   return useMutation({
     mutationFn: async (input: BillingCheckoutRequest) => {
       const response = await api.post("/billing/checkout", input);
@@ -931,6 +958,7 @@ function useStartBillingCheckout() {
 }
 
 function useOpenBillingPortal() {
+  const api = useSpaceApi();
   return useMutation({
     mutationFn: async () => {
       const response = await api.post("/billing/portal");
@@ -940,9 +968,11 @@ function useOpenBillingPortal() {
 }
 
 function useRevenueCatBillingConfig() {
+  const api = useSpaceApi();
+  const { space } = useSpaceSnapshot();
   return useQuery({
     queryKey: ["billing-revenuecat-config"],
-    enabled: isNativeRevenueCatPlatform(),
+    enabled: isNativeRevenueCatPlatform() && space?.kind !== "organization",
     queryFn: async (): Promise<RevenueCatBillingConfigResponse> => {
       const response = await api.get<RevenueCatBillingConfigResponse>(
         "/billing/revenuecat/config",
@@ -954,6 +984,7 @@ function useRevenueCatBillingConfig() {
 }
 
 function useSyncRevenueCatBilling() {
+  const api = useSpaceApi();
   return useMutation({
     mutationFn: async () => {
       const response = await api.post("/billing/revenuecat/sync");
