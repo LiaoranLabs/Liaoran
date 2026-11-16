@@ -1,4 +1,5 @@
 import type { TranslationKey } from "../locales/schema.ts";
+import { ORGANIZATION_LIMITS } from "../organizations.ts";
 import { formatQuotaBytes, type BillingFormatters } from "./format.ts";
 import type { BillingPlan } from "./usage.ts";
 
@@ -22,6 +23,12 @@ const PLAN_CARD_QUOTA_FIELD: Partial<
   "landing.plans.max.uploadSize": "maxFileBytes",
   "landing.plans.max.dailyAutoRuns": "agentAutoRunsPerDay",
 };
+
+const PLAN_CARD_TEAM_COUNT_KEYS = new Set<TranslationKey>([
+  "landing.plans.free.teamCount",
+  "landing.plans.pro.teamCount",
+  "landing.plans.max.teamCount",
+]);
 
 export function formatPlanQuota(
   quotas: PlanQuotasResponse | undefined,
@@ -58,6 +65,11 @@ export function formatPlanCardFeature(
   formatters: BillingFormatters,
   unlimitedLabel: string,
 ): string {
+  if (PLAN_CARD_TEAM_COUNT_KEYS.has(featureKey))
+    return translated.replace(
+      "{count}",
+      formatters.integer(ORGANIZATION_LIMITS[plan]),
+    );
   const field = PLAN_CARD_QUOTA_FIELD[featureKey];
   if (!field) return translated;
   const quota = formatPlanQuota(

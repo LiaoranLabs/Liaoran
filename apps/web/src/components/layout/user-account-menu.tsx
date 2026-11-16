@@ -117,7 +117,7 @@ export function UserAccountMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<Link to="/settings/spaces" />}>
           <Building2 className="size-4" />
-          {t("spaces.manageSpaces")}
+          {t("spaces.title")}
         </DropdownMenuItem>
         {spaces?.invitations.length ? (
           <DropdownMenuItem render={<Link to="/settings/spaces#invitations" />}>

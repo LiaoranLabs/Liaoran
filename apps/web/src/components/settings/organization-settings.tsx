@@ -9,8 +9,16 @@ import {
 } from "@liaoran/shared";
 import { personalApi } from "@/api/client";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatApiError } from "@/lib/billing-errors";
 import { useI18n } from "@/lib/i18n";
 import { useProtectedSession } from "@/lib/session-context";
 import { switchOfflineSpace } from "@/offline/runtime";
@@ -42,9 +50,7 @@ export function OrganizationSettings({ space }: { space: SpaceSummary }) {
       toast.error(
         isOrganizationLimitError(error)
           ? t("spaces.teamTransferLimit")
-          : error instanceof Error
-            ? error.message
-            : t("spaces.actionFailed"),
+          : formatApiError(error, t("spaces.actionFailed")),
       );
     } finally {
       setBusy(false);
@@ -63,81 +69,115 @@ export function OrganizationSettings({ space }: { space: SpaceSummary }) {
       else await personalApi.post(`${base}/leave`);
       await switchOfflineSpace(user.id, user.id, true);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("spaces.actionFailed"),
-      );
+      toast.error(formatApiError(error, t("spaces.actionFailed")));
       setBusy(false);
     }
   }
 
   return (
-    <section className="space-y-6 rounded-xl border border-border bg-card p-5">
-      <div>
-        <h2 className="text-lg font-medium">{space.name}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+    <section className="space-y-6">
+      <header className="space-y-1">
+        <h2 className="text-lg font-semibold">{space.name}</h2>
+        <p className="text-sm text-muted-foreground">
           {t("spaces.sharedDescription")}
         </p>
-      </div>
-      {space.role === "owner" ? (
-        <form
-          className="flex items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void action(() => personalApi.patch(base, { name: name.trim() }));
-          }}
-        >
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <Label htmlFor="organization-name">{t("spaces.name")}</Label>
-            <Input
-              id="organization-name"
-              value={name}
-              maxLength={100}
-              required
-              disabled={busy}
-              onChange={(event) => setName(event.target.value)}
+      </header>
+
+      <Card>
+        <CardContent>
+          {query.isLoading ? (
+            <p role="status" className="text-muted-foreground">
+              {t("common.loading")}
+            </p>
+          ) : query.isError ? (
+            <div role="alert" className="space-y-2">
+              <p>{t("spaces.loadFailed")}</p>
+              <Button variant="outline" onClick={() => void query.refetch()}>
+                {t("spaces.retry")}
+              </Button>
+            </div>
+          ) : query.data ? (
+            <OrganizationMembers
+              detail={query.data}
+              busy={busy}
+              onAction={action}
             />
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("spaces.organizationSettings")}</CardTitle>
+          <CardDescription>{t("spaces.independentBilling")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {space.role === "owner" ? (
+            <form
+              className="flex items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void action(() =>
+                  personalApi.patch(base, { name: name.trim() }),
+                );
+              }}
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Label htmlFor="organization-name">{t("spaces.name")}</Label>
+                <Input
+                  id="organization-name"
+                  value={name}
+                  maxLength={100}
+                  required
+                  disabled={busy}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={busy || !name.trim() || name.trim() === space.name}
+              >
+                {t("spaces.save")}
+              </Button>
+            </form>
+          ) : null}
+          <Button variant="outline" render={<Link to="/settings/billing" />}>
+            {t("profile.openBilling")}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="border-destructive/30">
+        <CardHeader>
+          <CardTitle className="text-destructive">
+            {t("spaces.dangerZone")}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">
+                {t(space.role === "owner" ? "spaces.delete" : "spaces.leave")}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  space.role === "owner"
+                    ? "spaces.deleteDescription"
+                    : "spaces.leaveDescription",
+                )}
+              </p>
+            </div>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={busy}
+              onClick={() => void leaveOrDelete()}
+            >
+              {t(space.role === "owner" ? "spaces.delete" : "spaces.leave")}
+            </Button>
           </div>
-          <Button
-            type="submit"
-            disabled={busy || !name.trim() || name.trim() === space.name}
-          >
-            {t("spaces.save")}
-          </Button>
-        </form>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/50 p-3">
-        <p className="text-sm text-muted-foreground">
-          {t("spaces.independentBilling")}
-        </p>
-        <Button variant="outline" render={<Link to="/settings/billing" />}>
-          {t("profile.openBilling")}
-        </Button>
-      </div>
-      {query.isLoading ? (
-        <p role="status">{t("common.loading")}</p>
-      ) : query.isError ? (
-        <div role="alert" className="space-y-2">
-          <p>{t("spaces.loadFailed")}</p>
-          <Button variant="outline" onClick={() => void query.refetch()}>
-            {t("spaces.retry")}
-          </Button>
-        </div>
-      ) : query.data ? (
-        <OrganizationMembers
-          detail={query.data}
-          busy={busy}
-          onAction={action}
-        />
-      ) : null}
-      <div className="border-t border-border pt-4">
-        <Button
-          variant="destructive"
-          disabled={busy}
-          onClick={() => void leaveOrDelete()}
-        >
-          {t(space.role === "owner" ? "spaces.delete" : "spaces.leave")}
-        </Button>
-      </div>
+        </CardContent>
+      </Card>
     </section>
   );
 }

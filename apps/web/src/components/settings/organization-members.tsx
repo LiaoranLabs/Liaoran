@@ -52,7 +52,7 @@ export function OrganizationMembers({
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <h2 className="font-medium">{t("spaces.members")}</h2>
+        <h3 className="font-medium">{t("spaces.members")}</h3>
         <ul className="divide-y divide-border rounded-lg border border-border">
           {detail.members.map((member) => (
             <li
@@ -111,7 +111,7 @@ export function OrganizationMembers({
       </div>
       {owner ? (
         <form onSubmit={(event) => void invite(event)} className="space-y-3">
-          <h2 className="font-medium">{t("spaces.invite")}</h2>
+          <h3 className="font-medium">{t("spaces.invite")}</h3>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1 space-y-1.5">
               <Label htmlFor="organization-invite-email">
@@ -157,7 +157,7 @@ export function OrganizationMembers({
       ) : null}
       {owner && detail.invitations.length ? (
         <div className="space-y-3">
-          <h2 className="font-medium">{t("spaces.invitations")}</h2>
+          <h3 className="font-medium">{t("spaces.pendingInvitations")}</h3>
           <ul className="divide-y divide-border rounded-lg border border-border">
             {detail.invitations.map((invitation) => (
               <li

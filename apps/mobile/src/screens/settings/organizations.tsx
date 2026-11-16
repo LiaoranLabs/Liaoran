@@ -1,7 +1,6 @@
 import {
   isOrganizationLimitError,
   nextPlanEntry,
-  ORGANIZATION_LIMITS,
   type OrganizationDetail,
   type OrganizationInvitation,
   type OrganizationMember,
@@ -10,7 +9,13 @@ import {
   type SpacesResponse,
 } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Building2, Check, UserRound } from "lucide-react-native";
+import {
+  ArrowLeft,
+  Building2,
+  Check,
+  Plus,
+  UserRound,
+} from "lucide-react-native";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -22,6 +27,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { personalApi } from "../../api/client";
+import { BottomSheet } from "../../components/bottom-sheet";
 import { Icon } from "../../components/ui/icon";
 import { confirmDestructive, showAlert } from "../../lib/alerts";
 import { formatCopy } from "../../lib/i18n-format";
@@ -86,10 +92,7 @@ export default function OrganizationsSettingsScreen() {
   const spaces = useSpaces();
   const creation = spaces.data?.organizationCreation;
   const creationBlocked = creation?.allowed === false;
-  const teamLimitsDescription = formatCopy(
-    t("spaces.teamLimitsDescription"),
-    ORGANIZATION_LIMITS,
-  );
+  const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("editor");
@@ -118,24 +121,15 @@ export default function OrganizationsSettingsScreen() {
         qc.invalidateQueries({ queryKey: ["organization-people"] }),
       ]);
     },
-    onError: async (error) => {
+    onError: (error) => {
       if (getSpaceSnapshot().userId !== userId) return;
-      const limitReached = isOrganizationLimitError(error);
-      const availability = limitReached
-        ? (await spaces.refetch()).data?.organizationCreation
-        : undefined;
-      if (getSpaceSnapshot().userId !== userId) return;
+      if (isOrganizationLimitError(error)) {
+        void spaces.refetch();
+        return;
+      }
       showAlert(
-        t(limitReached ? "spaces.teamLimitReached" : "spaces.actionFailed"),
-        limitReached
-          ? availability
-            ? formatCopy(t("spaces.teamLimitDescription"), {
-                count: availability.limit,
-              })
-            : teamLimitsDescription
-          : error instanceof Error
-            ? error.message
-            : undefined,
+        t("spaces.actionFailed"),
+        error instanceof Error ? error.message : undefined,
       );
     },
   });
@@ -207,7 +201,14 @@ export default function OrganizationsSettingsScreen() {
         >
           {t("spaces.title")}
         </Text>
-        <View className="w-6" />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("spaces.create")}
+          onPress={() => setCreateOpen(true)}
+          hitSlop={8}
+        >
+          <Icon as={Plus} className="text-foreground" size={22} />
+        </Pressable>
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -240,7 +241,7 @@ export default function OrganizationsSettingsScreen() {
           </Card>
         ) : null}
 
-        <Card title={t("spaces.switchSpace")}>
+        <Card title={t("spaces.yourTeams")}>
           {spaces.isLoading ? <ActivityIndicator /> : null}
           {spaces.data?.spaces.map((entry) => (
             <Pressable
@@ -286,46 +287,17 @@ export default function OrganizationsSettingsScreen() {
 
         {organizationId ? (
           <>
-            <Card title={t("spaces.organizationSettings")}>
+            <View className="gap-1 px-1 pt-2">
+              <Text
+                accessibilityRole="header"
+                className="text-lg font-semibold text-foreground"
+              >
+                {space?.name}
+              </Text>
               <Text className="text-muted-foreground text-sm">
                 {t("spaces.sharedDescription")}
               </Text>
-              <Text className="text-muted-foreground text-sm">
-                {t("spaces.independentBilling")}
-              </Text>
-              {owner ? (
-                <>
-                  <TextInput
-                    accessibilityLabel={t("spaces.name")}
-                    value={organizationName}
-                    onChangeText={setOrganizationName}
-                    maxLength={100}
-                    className="min-h-11 rounded-lg border border-border px-3 text-foreground"
-                    editable={!busy}
-                  />
-                  <Action
-                    label={t("spaces.save")}
-                    disabled={
-                      busy ||
-                      !organizationName.trim() ||
-                      organizationName.trim() === space?.name
-                    }
-                    onPress={() =>
-                      run(async () => {
-                        await personalApi.patch(
-                          `/organizations/${organizationId}`,
-                          { name: organizationName.trim() },
-                        );
-                      })
-                    }
-                  />
-                </>
-              ) : (
-                <Text className="text-foreground font-medium">
-                  {space?.name}
-                </Text>
-              )}
-            </Card>
+            </View>
             <Card title={t("spaces.members")}>
               <Text className="text-muted-foreground text-sm">
                 {t("spaces.roleDescription")}
@@ -394,77 +366,122 @@ export default function OrganizationsSettingsScreen() {
                   ) : null}
                 </View>
               ))}
-            </Card>
-            {owner ? (
-              <Card title={t("spaces.invite")}>
-                <TextInput
-                  accessibilityLabel={t("spaces.email")}
-                  placeholder={t("spaces.emailPlaceholder")}
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  textContentType="emailAddress"
-                  editable={!busy}
-                  className="min-h-11 rounded-lg border border-border px-3 text-foreground"
-                />
-                <View className="flex-row gap-2">
-                  {(["editor", "viewer"] as const).map((next) => (
-                    <Pressable
-                      key={next}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: role === next }}
-                      onPress={() => setRole(next)}
-                      className={`flex-1 min-h-11 items-center justify-center rounded-lg border px-3 ${role === next ? "border-primary bg-primary/10" : "border-border"}`}
+              {owner ? (
+                <View className="gap-3 border-t border-border pt-3">
+                  <Text className="font-medium text-foreground">
+                    {t("spaces.invite")}
+                  </Text>
+                  <TextInput
+                    accessibilityLabel={t("spaces.email")}
+                    placeholder={t("spaces.emailPlaceholder")}
+                    value={email}
+                    onChangeText={setEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType="emailAddress"
+                    editable={!busy}
+                    className="min-h-11 rounded-lg border border-border px-3 text-foreground"
+                  />
+                  <View className="flex-row gap-2">
+                    {(["editor", "viewer"] as const).map((next) => (
+                      <Pressable
+                        key={next}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: role === next }}
+                        onPress={() => setRole(next)}
+                        className={`flex-1 min-h-11 items-center justify-center rounded-lg border px-3 ${role === next ? "border-primary bg-primary/10" : "border-border"}`}
+                      >
+                        <Text className="text-foreground">
+                          {t(`spaces.${next}`)}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Action
+                    label={t("spaces.invite")}
+                    disabled={
+                      busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+                    }
+                    onPress={() =>
+                      run(async () => {
+                        await personalApi.post(
+                          `/organizations/${organizationId}/invitations`,
+                          { email: email.trim(), role },
+                        );
+                        setEmail("");
+                        showAlert(t("spaces.inviteSuccess"));
+                      })
+                    }
+                  />
+                  {detail.data?.invitations.map((invitation) => (
+                    <View
+                      key={invitation.id}
+                      className="gap-2 border-t border-border pt-3"
                     >
                       <Text className="text-foreground">
-                        {t(`spaces.${next}`)}
+                        {invitation.email}
                       </Text>
-                    </Pressable>
+                      <Text className="text-muted-foreground text-xs">
+                        {t(`spaces.${invitation.role}`)} · {t("spaces.pending")}
+                      </Text>
+                      <Action
+                        label={t("spaces.revoke")}
+                        disabled={busy}
+                        onPress={() =>
+                          run(async () => {
+                            await personalApi.delete(
+                              `/organizations/${organizationId}/invitations/${invitation.id}`,
+                            );
+                          })
+                        }
+                      />
+                    </View>
                   ))}
                 </View>
-                <Action
-                  label={t("spaces.invite")}
-                  disabled={
-                    busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-                  }
-                  onPress={() =>
-                    run(async () => {
-                      await personalApi.post(
-                        `/organizations/${organizationId}/invitations`,
-                        { email: email.trim(), role },
-                      );
-                      setEmail("");
-                      showAlert(t("spaces.inviteSuccess"));
-                    })
-                  }
-                />
-                {detail.data?.invitations.map((invitation) => (
-                  <View
-                    key={invitation.id}
-                    className="gap-2 border-t border-border pt-3"
-                  >
-                    <Text className="text-foreground">{invitation.email}</Text>
-                    <Text className="text-muted-foreground text-xs">
-                      {t(`spaces.${invitation.role}`)} · {t("spaces.pending")}
-                    </Text>
-                    <Action
-                      label={t("spaces.revoke")}
-                      disabled={busy}
-                      onPress={() =>
-                        run(async () => {
-                          await personalApi.delete(
-                            `/organizations/${organizationId}/invitations/${invitation.id}`,
-                          );
-                        })
-                      }
-                    />
-                  </View>
-                ))}
-              </Card>
-            ) : null}
-            <Card title={owner ? t("spaces.delete") : t("spaces.leave")}>
+              ) : null}
+            </Card>
+            <Card title={t("spaces.organizationSettings")}>
+              <Text className="text-muted-foreground text-sm">
+                {t("spaces.independentBilling")}
+              </Text>
+              {owner ? (
+                <>
+                  <TextInput
+                    accessibilityLabel={t("spaces.name")}
+                    value={organizationName}
+                    onChangeText={setOrganizationName}
+                    maxLength={100}
+                    className="min-h-11 rounded-lg border border-border px-3 text-foreground"
+                    editable={!busy}
+                  />
+                  <Action
+                    label={t("spaces.save")}
+                    disabled={
+                      busy ||
+                      !organizationName.trim() ||
+                      organizationName.trim() === space?.name
+                    }
+                    onPress={() =>
+                      run(async () => {
+                        await personalApi.patch(
+                          `/organizations/${organizationId}`,
+                          { name: organizationName.trim() },
+                        );
+                      })
+                    }
+                  />
+                </>
+              ) : null}
+            </Card>
+            <Card title={t("spaces.dangerZone")}>
+              <Text className="text-muted-foreground text-sm">
+                {t(
+                  owner
+                    ? "spaces.deleteDescription"
+                    : "spaces.leaveDescription",
+                )}
+              </Text>
               <Action
                 destructive
                 disabled={busy}
@@ -492,24 +509,24 @@ export default function OrganizationsSettingsScreen() {
             </Card>
           </>
         ) : null}
-
-        <Card title={t("spaces.create")}>
-          {creation ? (
-            <Text className="text-muted-foreground text-sm">
-              {formatCopy(t("spaces.teamOwnershipUsage"), {
-                count: creation.ownedCount,
-                limit: creation.limit,
-              })}
-            </Text>
-          ) : null}
-          <Text className="text-muted-foreground text-sm">
-            {teamLimitsDescription}
+      </ScrollView>
+      <BottomSheet
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        maxHeightRatio={0.75}
+      >
+        <View className="gap-3 p-4">
+          <Text
+            accessibilityRole="header"
+            className="text-lg font-semibold text-foreground"
+          >
+            {creationBlocked
+              ? t("spaces.teamLimitReached")
+              : t("spaces.create")}
           </Text>
+
           {creationBlocked ? (
             <>
-              <Text className="font-medium text-foreground">
-                {t("spaces.teamLimitReached")}
-              </Text>
               <Text className="text-muted-foreground text-sm">
                 {formatCopy(t("spaces.teamLimitDescription"), {
                   count: creation.limit,
@@ -521,6 +538,7 @@ export default function OrganizationsSettingsScreen() {
                   disabled={busy}
                   onPress={() =>
                     run(async () => {
+                      setCreateOpen(false);
                       if (!(await openPersonalBilling(userId)))
                         throw new Error(t("billing.checkoutUnavailable"));
                     })
@@ -552,14 +570,15 @@ export default function OrganizationsSettingsScreen() {
                       organization: SpaceSummary;
                     }>("/organizations", { name: name.trim() });
                     setName("");
+                    setCreateOpen(false);
                     await switchMobileSpace(result.organization);
                   })
                 }
               />
             </>
           )}
-        </Card>
-      </ScrollView>
+        </View>
+      </BottomSheet>
     </SafeAreaView>
   );
 }
