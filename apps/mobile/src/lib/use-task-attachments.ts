@@ -1,5 +1,6 @@
 import { refreshLocalData, type Task } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { fetch as uploadFetch } from "expo/fetch";
 import { Platform } from "react-native";
 import { tokens } from "../auth/tokens";
 import { useSpaceApi } from "./space-api";
@@ -49,15 +50,18 @@ export function useUploadTaskAttachments() {
       );
 
       assertCurrentSpace(scope);
-      const res = await fetch(`${CLOUD_URL}/api/tasks/${taskId}/attachments`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          ...getSpaceHeaders(scope),
-          ...(Platform.OS === "web" ? {} : { Origin: "liaoran://" }),
+      const res = await uploadFetch(
+        `${CLOUD_URL}/api/tasks/${taskId}/attachments`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            ...getSpaceHeaders(scope),
+            ...(Platform.OS === "web" ? {} : { Origin: "liaoran://" }),
+          },
+          body: form,
         },
-        body: form,
-      });
+      );
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as {
           error?: string;

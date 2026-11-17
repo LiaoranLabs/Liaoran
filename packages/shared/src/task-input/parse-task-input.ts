@@ -331,7 +331,9 @@ function findProjectFuzzy(
   return null;
 }
 
-const DATE_LEAD_RE = /(\s+|^)(by|due|on|at)\s+$/i;
+const DATE_LEAD_WORDS = "by|due|on|at";
+const DATE_LEAD_RE = new RegExp(`(\\s+|^)(${DATE_LEAD_WORDS})\\s+$`, "i");
+const DATE_PREFIX_RE = new RegExp(`^(?:${DATE_LEAD_WORDS}|from)\\s+`, "i");
 
 type ParsedDate = ReturnType<typeof parseChronoDates>[number];
 
@@ -340,9 +342,7 @@ function findDate(
   refDate: Date,
   dates: ParsedDate[],
 ): Match | null {
-  const all = [...dates];
-  if (all.length === 0) return null;
-  all.sort((a, b) => b.text.length - a.text.length);
+  const all = [...dates].sort((a, b) => b.text.length - a.text.length);
 
   let picked: { r: (typeof all)[number]; date: Date; hasTime: boolean } | null =
     null;
@@ -383,15 +383,15 @@ function formatDateDisplay(d: Date, hasTime: boolean): string {
 }
 
 function formatDateTitle(result: ParsedDate): string {
-  const prefix = /^(?:by|due|on|at|from)\s+/i.exec(result.text)?.[0] ?? "";
+  const prefix = DATE_PREFIX_RE.exec(result.text)?.[0] ?? "";
   const start = formatDateDisplay(
     result.start.date(),
     result.start.isCertain("hour"),
   );
   const end = result.end
-    ? formatDateDisplay(result.end.date(), result.end.isCertain("hour"))
-    : null;
-  return `${prefix}${start}${end ? ` – ${end}` : ""}`;
+    ? ` – ${formatDateDisplay(result.end.date(), result.end.isCertain("hour"))}`
+    : "";
+  return `${prefix}${start}${end}`;
 }
 
 function replaceSpans(

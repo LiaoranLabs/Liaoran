@@ -1,3 +1,5 @@
+import { File as NativeFile } from "expo-file-system";
+
 export interface TaskAttachmentUploadAsset {
   uri: string;
   name: string;
@@ -54,11 +56,12 @@ async function prepareTaskAttachmentPart(
     };
   }
 
+  const file = new NativeFile(asset.uri);
   return {
     value: {
-      uri: asset.uri,
-      name: asset.name || "file",
-      type: asset.mimeType || "application/octet-stream",
+      name: asset.name || file.name || "file",
+      type: asset.mimeType || file.type || "application/octet-stream",
+      bytes: () => file.bytes(),
     } as unknown as Blob,
   };
 }
