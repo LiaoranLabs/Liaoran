@@ -9,6 +9,7 @@ import { AppRoutes } from "./app-routes";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { AppThemeProvider } from "./components/theme-provider";
 import { getMobileWebAuthCallbackFallbackURL } from "./lib/auth-redirect";
+import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 import { I18nProvider } from "./lib/i18n";
 import { initPostHog } from "./lib/posthog";
 import { bootOffline } from "./offline/runtime";
@@ -16,15 +17,16 @@ import { queryClient } from "./query-client";
 import { retireServiceWorkers } from "./service-worker-retirement";
 import "@liaoran/shared/styles/globals.css";
 
-const mobileWebAuthCallbackFallbackURL = getMobileWebAuthCallbackFallbackURL({
-  origin: window.location.origin,
-  pathname: window.location.pathname,
-  search: window.location.search,
-  userAgent: window.navigator.userAgent,
-});
+const mobileWebRedirectURL =
+  getMobileWebAuthCallbackFallbackURL({
+    origin: window.location.origin,
+    pathname: window.location.pathname,
+    search: window.location.search,
+    viewportWidth: window.innerWidth,
+  }) ?? getMobileWebRedirectUrl(window.location.href, window.innerWidth);
 
-if (mobileWebAuthCallbackFallbackURL) {
-  window.location.replace(mobileWebAuthCallbackFallbackURL);
+if (mobileWebRedirectURL) {
+  window.location.replace(mobileWebRedirectURL);
 } else {
   void retireServiceWorkers().catch(() => undefined);
   initPostHog();

@@ -32,7 +32,15 @@ function loadRevenueCat({
       // Match the SDKs' transpiled ES-module exports. TypeScript 6 enables
       // interop by default; an unmarked mock would be wrapped in default again.
       if (request === "react-native-purchases") {
-        return { ...purchasesModule, __esModule: true };
+        return {
+          ...purchasesModule,
+          default: {
+            invalidateCustomerInfoCache: async () => {},
+            getCustomerInfo: async () => ({ activeSubscriptions: [] }),
+            ...purchasesModule?.default,
+          },
+          __esModule: true,
+        };
       }
       if (request === "react-native-purchases-ui") {
         return { ...purchasesUiModule, __esModule: true };
@@ -49,7 +57,7 @@ function billingConfig() {
   return {
     available: true,
     appUserId: "user-1",
-    platformApiKeys: { ios: "test_public_key", android: "test_public_key" },
+    platformApiKeys: { ios: "appl_public_key", android: "test_public_key" },
   };
 }
 
@@ -119,7 +127,10 @@ test("restore purchases works before the backend has recognized a paid plan", as
 });
 
 test("purchases a selected RevenueCat custom package from the current offering", async () => {
-  const packageToBuy = { identifier: "liaoran_max_yearly" };
+  const packageToBuy = {
+    identifier: "liaoran_max_yearly",
+    product: { subscriptionPeriod: "P1Y" },
+  };
   const purchaseCalls = [];
   const revenueCat = loadRevenueCat({
     purchasesModule: {
@@ -214,7 +225,10 @@ test("detects whether RevenueCat is configured for the current platform", () => 
 });
 
 test("purchases a selected Android RevenueCat package mapped through the offering", async () => {
-  const packageToBuy = { identifier: "liaoran_max_yearly" };
+  const packageToBuy = {
+    identifier: "liaoran_max_yearly",
+    product: { subscriptionPeriod: "P1Y" },
+  };
   const purchaseCalls = [];
   const revenueCat = loadRevenueCat({
     platform: "android",
@@ -250,7 +264,10 @@ test("purchases a selected Android RevenueCat package mapped through the offerin
 });
 
 test("passes the current product id for Android RevenueCat plan changes", async () => {
-  const packageToBuy = { identifier: "liaoran_max_monthly" };
+  const packageToBuy = {
+    identifier: "liaoran_max_monthly",
+    product: { subscriptionPeriod: "P1M" },
+  };
   const purchaseCalls = [];
   const revenueCat = loadRevenueCat({
     platform: "android",
@@ -301,7 +318,10 @@ test("does not sync when the user cancels a RevenueCat package purchase", async 
         configure: () => {},
         getOfferings: async () => ({
           current: {
-            availablePackages: [{ identifier: "liaoran_pro_monthly" }],
+            availablePackages: [{
+              identifier: "liaoran_pro_monthly",
+              product: { subscriptionPeriod: "P1M" },
+            }],
           },
         }),
         purchasePackage: async () => {
@@ -320,4 +340,158 @@ test("does not sync when the user cancels a RevenueCat package purchase", async 
   );
 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: false });
+});
+
+test("rejects a changed offering with the wrong renewal period before charging", async () => {
+  for (const platform of ["ios", "android"]) {
+    let purchaseCalls = 0;
+    const revenueCat = loadRevenueCat({
+      platform,
+      purchasesModule: {
+        default: {
+          setLogHandler: () => {},
+          setLogLevel: async () => {},
+          configure: () => {},
+          getOfferings: async () => ({
+            current: {
+              availablePackages: [{
+                identifier: "liaoran_pro_monthly",
+                product: { subscriptionPeriod: "P1Y" },
+              }],
+            },
+          }),
+          purchasePackage: async () => { purchaseCalls += 1; },
+        },
+        LOG_LEVEL: { DEBUG: "debug" },
+      },
+    });
+    await assert.rejects(
+      revenueCat.purchaseRevenueCatPackage(billingConfig(), "liaoran_pro_monthly"),
+      /must use a P1M subscription/,
+    );
+    assert.equal(purchaseCalls, 0);
+  }
+});
+
+
+test("blocks cross-group purchases while a legacy App Store Max subscription is active", async () => {
+  for (const legacyId of ["liaoran_max_monthly", "liaoran_max_yearly"]) {
+    let purchaseCalls = 0;
+    const calls = [];
+    const revenueCat = loadRevenueCat({
+      purchasesModule: {
+        default: {
+          setLogHandler: () => {},
+          setLogLevel: async () => {},
+          configure: () => {},
+          getOfferings: async () => ({
+            current: {
+              availablePackages: [{
+                identifier: "liaoran_pro_monthly",
+                product: { identifier: "liaoran_pro_monthly", subscriptionPeriod: "P1M" },
+              }],
+            },
+          }),
+          invalidateCustomerInfoCache: async () => { calls.push("invalidate"); },
+          getCustomerInfo: async () => {
+            calls.push("refresh");
+            return { activeSubscriptions: [legacyId] };
+          },
+          purchasePackage: async () => { purchaseCalls += 1; },
+        },
+        LOG_LEVEL: { DEBUG: "debug" },
+      },
+    });
+    await assert.rejects(
+      revenueCat.purchaseRevenueCatPackage(billingConfig(), "liaoran_pro_monthly"),
+      (error) => error instanceof revenueCat.LegacyAppStoreSubscriptionError,
+    );
+    assert.deepEqual(calls, ["invalidate", "refresh"]);
+    assert.equal(purchaseCalls, 0);
+  }
+});
+
+test("rejects a retired Apple product if an offering still points at the old group", async () => {
+  let purchaseCalls = 0;
+  const revenueCat = loadRevenueCat({
+    purchasesModule: {
+      default: {
+        setLogHandler: () => {},
+        setLogLevel: async () => {},
+        configure: () => {},
+        getOfferings: async () => ({
+          current: {
+            availablePackages: [{
+              identifier: "liaoran_max_monthly",
+              product: { identifier: "liaoran_max_monthly", subscriptionPeriod: "P1M" },
+            }],
+          },
+        }),
+        purchasePackage: async () => { purchaseCalls += 1; },
+      },
+      LOG_LEVEL: { DEBUG: "debug" },
+    },
+  });
+  await assert.rejects(
+    revenueCat.purchaseRevenueCatPackage(billingConfig(), "liaoran_max_monthly"),
+    /no longer available/,
+  );
+  assert.equal(purchaseCalls, 0);
+});
+
+test("uses replacement Max products while preserving expired legacy purchase history", async () => {
+  for (const [packageId, productId, period] of [
+    ["liaoran_max_monthly", "liaoran_max_monthly_v2", "P1M"],
+    ["liaoran_max_yearly", "liaoran_max_yearly_v2", "P1Y"],
+  ]) {
+    const selected = { identifier: packageId, product: { identifier: productId, subscriptionPeriod: period } };
+    const purchases = [];
+    const revenueCat = loadRevenueCat({
+      purchasesModule: {
+        default: {
+          setLogHandler: () => {},
+          setLogLevel: async () => {},
+          configure: () => {},
+          getOfferings: async () => ({ current: { availablePackages: [selected] } }),
+          getCustomerInfo: async () => ({
+            activeSubscriptions: ["liaoran_pro_monthly"],
+            allPurchasedProductIdentifiers: ["liaoran_max_monthly", "liaoran_pro_monthly"],
+          }),
+          purchasePackage: async (...args) => { purchases.push(args); },
+        },
+        LOG_LEVEL: { DEBUG: "debug" },
+      },
+    });
+    const result = await revenueCat.purchaseRevenueCatPackage(billingConfig(), packageId);
+    assert.equal(result.purchased, true);
+    assert.deepEqual(purchases, [[selected, null, null]]);
+  }
+});
+
+test("keeps RevenueCat Test Store purchases separate from retired App Store products", async () => {
+  let purchaseCalls = 0;
+  const revenueCat = loadRevenueCat({
+    purchasesModule: {
+      default: {
+        setLogHandler: () => {},
+        setLogLevel: async () => {},
+        configure: () => {},
+        getOfferings: async () => ({
+          current: {
+            availablePackages: [{
+              identifier: "liaoran_max_monthly",
+              product: { identifier: "liaoran_max_monthly", subscriptionPeriod: "P1M" },
+            }],
+          },
+        }),
+        getCustomerInfo: async () => { throw new Error("App Store check must not run"); },
+        purchasePackage: async () => { purchaseCalls += 1; },
+      },
+      LOG_LEVEL: { DEBUG: "debug" },
+    },
+  });
+  const config = billingConfig();
+  config.platformApiKeys.ios = "test_public_key";
+  assert.equal((await revenueCat.purchaseRevenueCatPackage(config, "liaoran_max_monthly")).purchased, true);
+  assert.equal(purchaseCalls, 1);
 });

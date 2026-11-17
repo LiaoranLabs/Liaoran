@@ -54,6 +54,22 @@ export type BillingSubscriptionSummary = z.infer<
   typeof BillingSubscriptionSummarySchema
 >;
 
+export const ACTIVE_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set([
+  "active",
+  "trialing",
+  "grace",
+]);
+
+export function activeBillingSubscription(
+  subscription: BillingSubscriptionSummary | null | undefined,
+): BillingSubscriptionSummary | null {
+  return subscription &&
+    subscription.plan !== "free" &&
+    ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status)
+    ? subscription
+    : null;
+}
+
 export const BillingFeatureFlagsSchema = z.object({
   skills: z.boolean(),
   mcpAccess: z.boolean(),

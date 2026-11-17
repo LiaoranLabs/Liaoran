@@ -1,36 +1,39 @@
-import { isMobileUserAgent } from "./auth-redirect";
+import {
+  APEX_WEB_ORIGIN,
+  isMobileViewport,
+  MOBILE_WEB_ORIGIN,
+} from "./mobile-redirect";
 
-const APEX_HOST = "liaoran.com";
-const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
+const APEX_HOST = new URL(APEX_WEB_ORIGIN).hostname;
 
 type LandingCtaInput = {
   isSignedIn: boolean;
   hostname?: string;
-  userAgent?: string;
+  viewportWidth?: number;
 };
 
 function currentHostname(): string {
   return typeof window === "undefined" ? "" : window.location.hostname;
 }
 
-function currentUserAgent(): string {
-  return typeof navigator === "undefined" ? "" : navigator.userAgent;
+function currentViewportWidth(): number {
+  return typeof window === "undefined" ? 0 : window.innerWidth;
 }
 
 export function isMobileApexVisitor({
   hostname = currentHostname(),
-  userAgent = currentUserAgent(),
+  viewportWidth = currentViewportWidth(),
 }: Omit<LandingCtaInput, "isSignedIn"> = {}): boolean {
-  return hostname === APEX_HOST && isMobileUserAgent(userAgent);
+  return hostname === APEX_HOST && isMobileViewport(viewportWidth);
 }
 
 export function getLandingCtaHref({
   isSignedIn,
   hostname,
-  userAgent,
+  viewportWidth,
 }: LandingCtaInput): string {
   if (!isSignedIn) return "/login";
-  if (isMobileApexVisitor({ hostname, userAgent })) {
+  if (isMobileApexVisitor({ hostname, viewportWidth })) {
     return `${MOBILE_WEB_ORIGIN}/`;
   }
   return "/today";

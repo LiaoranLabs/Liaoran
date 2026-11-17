@@ -1,6 +1,7 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { lazy, Suspense, useEffect } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 import { GuestRoute, ProtectedRoute, RouteFallback } from "./router";
+import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 
 const ProtectedAppShell = lazy(() =>
   import("./components/layout/protected-app-shell").then((module) => ({
@@ -32,6 +33,18 @@ const BackofficeUserPage = lazy(() => import("./pages/backoffice-user"));
 const WorkspacePage = lazy(() => import("./pages/workspace"));
 
 export function AppRoutes() {
+  const location = useLocation();
+  const redirectUrl = getMobileWebRedirectUrl(
+    `${window.location.origin}${location.pathname}${location.search}${location.hash}`,
+    window.innerWidth,
+  );
+
+  useEffect(() => {
+    if (redirectUrl) window.location.replace(redirectUrl);
+  }, [redirectUrl]);
+
+  if (redirectUrl) return <RouteFallback />;
+
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>

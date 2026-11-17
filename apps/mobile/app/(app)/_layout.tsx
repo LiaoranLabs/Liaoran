@@ -1,8 +1,8 @@
 import { Redirect, Stack } from "expo-router";
 import { Fragment, lazy, Suspense } from "react";
-import { AuthProgress } from "../../src/auth/auth-progress";
 import { ROOT_LOGIN_ROUTE } from "../../src/auth/route-guard";
 import { useAppAuthStatus } from "../../src/auth/use-app-auth-status";
+import { LaunchScreen } from "../../src/components/launch-screen";
 import { RuntimeLoadingOverlay } from "../../src/components/runtime-loading-overlay";
 import { TaskWorkspace } from "../../src/components/task-workspace";
 import { useSpaceEpoch } from "../../src/stores/space-store";
@@ -26,7 +26,7 @@ function ThemedAppLayout({ theme }: { theme: Theme }) {
   const status = useAppAuthStatus();
   const epoch = useSpaceEpoch();
   const bg = theme.colors.background;
-  if (status === "checking") return <AuthProgress />;
+  if (status === "checking") return <LaunchScreen />;
   if (status === "signed-out") return <Redirect href={ROOT_LOGIN_ROUTE} />;
   return (
     <Fragment key={epoch}>

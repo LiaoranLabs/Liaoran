@@ -1,4 +1,5 @@
 import {
+  activeBillingSubscription,
   BillingCheckoutRequestSchema,
   billingCreditBalance,
   BillingCreditCheckoutRequestSchema,
@@ -257,13 +258,11 @@ billingRouter.post("/checkout", (c) =>
       return c.json({ error: "Invalid checkout request" }, 400);
     }
 
-    const now = new Date();
-    const entitlement = await resolveUserEntitlement(
-      c.env.HYPERDRIVE,
-      db.userId,
-      now,
-    );
-    if (entitlement.plan !== "free") {
+    const subscription = await resolveBillingSubscriptionSummary({
+      postgres: c.env.HYPERDRIVE,
+      userId: db.userId,
+    });
+    if (activeBillingSubscription(subscription)) {
       return c.json({ error: "A paid subscription is already active" }, 409);
     }
 

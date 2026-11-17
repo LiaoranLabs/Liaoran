@@ -178,6 +178,7 @@ export const messageKeys = [
 
   "brand.displayName",
   "brand.agentName",
+  "brand.tagline",
   "brand.documentTitle",
 
   "header.toggleSidebar",
@@ -806,6 +807,7 @@ export const messageKeys = [
   "billing.nativeSubscription.customerCenter",
   "billing.nativeSubscription.purchaseFailed",
   "billing.nativeSubscription.productChangeUnavailable",
+  "billing.nativeSubscription.legacySubscriptionNotice",
   "billing.nativeSubscription.originalStoreNotice",
   "billing.nativeSubscription.customerCenterFailed",
   "billing.nativeSubscription.unavailable",

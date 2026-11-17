@@ -1,8 +1,9 @@
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { Platform } from "react-native";
 import { resolveInitialAccessToken } from "../src/auth/bootstrap";
 import { decideRootAuthDestination } from "../src/auth/route-guard";
+import { LaunchScreen } from "../src/components/launch-screen";
 
 export default function Index() {
   const [accessToken, setAccessToken] = useState<string | null | undefined>(
@@ -36,11 +37,7 @@ export default function Index() {
   }, [externalHref]);
 
   if (destination.type === "loading" || destination.type === "external") {
-    return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <ActivityIndicator />
-      </View>
-    );
+    return <LaunchScreen />;
   }
 
   return <Redirect href={destination.href} />;

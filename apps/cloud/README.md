@@ -236,6 +236,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
 | `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. Global and tenant data use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
+| `APP_REVIEW_LOGIN_CODES_JSON` | optional App Store / Google Play reviewer access | secret | JSON map containing only `reviewer-3@example.test` and `reviewer-1@example.test`, with independently generated six-digit login codes. Keep actual values in Cloudflare secrets and the stores' private review instructions. |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
 | `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.                                                                                                                                            |
@@ -764,8 +765,8 @@ Mobile billing uses RevenueCat for App Store and Play Billing purchases. Revenue
    - iOS App Store products:
      - `liaoran_pro_monthly` -> `liaoran_pro`
      - `liaoran_pro_yearly` -> `liaoran_pro`
-     - `liaoran_max_monthly` -> `liaoran_max`
-     - `liaoran_max_yearly` -> `liaoran_max`
+     - `liaoran_max_monthly_v2` -> `liaoran_max` (current); retain `liaoran_max_monthly` for legacy purchases
+     - `liaoran_max_yearly_v2` -> `liaoran_max` (current); retain `liaoran_max_yearly` for legacy purchases
    - Google Play products/base plans:
      - `liaoran_pro:monthly-auto` -> `liaoran_pro`
      - `liaoran_pro:yearly-auto` -> `liaoran_pro`
@@ -774,8 +775,10 @@ Mobile billing uses RevenueCat for App Store and Play Billing purchases. Revenue
 5. Create the default offering with four custom packages. The package identifiers are the stable IDs used by the mobile code; each package maps to equivalent iOS and Android store products in RevenueCat:
    - `liaoran_pro_monthly`: iOS `liaoran_pro_monthly`, Android `liaoran_pro:monthly-auto`
    - `liaoran_pro_yearly`: iOS `liaoran_pro_yearly`, Android `liaoran_pro:yearly-auto`
-   - `liaoran_max_monthly`: iOS `liaoran_max_monthly`, Android `liaoran_max:monthly-auto`
-   - `liaoran_max_yearly`: iOS `liaoran_max_yearly`, Android `liaoran_max:yearly-auto`
+   - `liaoran_max_monthly`: iOS `liaoran_max_monthly_v2`, Android `liaoran_max:monthly-auto`
+   - `liaoran_max_yearly`: iOS `liaoran_max_yearly_v2`, Android `liaoran_max:yearly-auto`
+
+   The App Store products share subscription group `22147647` (`Liaoran Membership`): Max monthly/yearly are level 1 and Pro monthly/yearly are level 2. Retired Max products in group `22147790` are removed from sale but keep their entitlement associations. The Worker resolves plans from entitlement IDs, so new store product IDs require no change to `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON`. See the mobile README for the 2026-11-16 migration and remaining release checks.
 
    Liaoran renders its own Pro/Max monthly/yearly purchase buttons, so RevenueCat Paywalls are not required. Do not use the Google Play `product:base-plan` strings as package identifiers in code; they belong in the RevenueCat Offering's product mapping and in RevenueCat subscriber snapshots.
 
@@ -800,6 +803,34 @@ The mobile screen uses these SDK entry points:
 - `Purchases.getOfferings()` plus `Purchases.purchasePackage(...)` for the selected custom package; entitlement truth comes from the Worker via `/api/billing/revenuecat/sync`.
 - `Purchases.restorePurchases()` for restore.
 - `RevenueCatUI.presentCustomerCenter()` for subscription management after a user has purchased or needs store-side subscription help.
+
+
+#### Store reviewer sign-in
+
+The production email OTP flow supports two reserved reviewer accounts:
+`reviewer-3@example.test` and `reviewer-1@example.test`. Configure their
+independently generated six-digit login codes in the server-only
+`APP_REVIEW_LOGIN_CODES_JSON` secret. Never commit the actual values. This
+feature is disabled if the secret is absent or malformed, and cannot be used
+for an email in `BACKOFFICE_ADMIN_EMAILS`.
+
+Reviewers use the existing email sign-in form: request a code, then enter the
+reusable code supplied in the store's private review information. No mailbox
+access is required. A fresh challenge is still required for each sign-in;
+challenges expire after ten minutes, permit three wrong attempts, and are
+consumed after successful sign-in. Existing OTP send rate limits remain in
+force. All other accounts keep random emailed codes. Review credentials are
+not returned by `/api/auth-modes` or written to production OTP logs, and cannot
+be used to reset passwords, verify email changes, or replace development login.
+
+After sign-in, use the backoffice to grant each isolated demo account Max
+feature access without adding a paid store subscription. Populate representative
+sample content and verify both accounts can sign out and repeat sign-in before
+saving credentials in App Store Connect and Google Play Console. Account
+creation and production validation are separate from the local in-memory tests.
+
+The focused checks run without starting a Worker runtime:
+`node --test scripts/test/review-accounts.test.mjs` and `tsc --noEmit`.
 
 #### RevenueCat deployment checklist
 
@@ -917,6 +948,19 @@ LIAORAN_CLOUD_URL=https://liaoran.example.com pnpm --dir apps/mobile run deploy:
 ```
 
 Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is static and still talks to the Cloud Worker for auth and data. `https://m.liaoran.com` is trusted by default for the production API, including RNW OAuth completion. When `BETTER_AUTH_URL` is under `liaoran.com`, Better-Auth cookies are issued for the `liaoran.com` root domain so logged-in users redirected from `https://liaoran.com` can restore their session on `https://m.liaoran.com`. If you also use a raw Pages URL or another custom domain, set `BETTER_AUTH_TRUSTED_ORIGINS=https://liaoran-mobile.pages.dev` on the Cloud Worker. Multiple frontend origins are comma-separated.
+
+Production Web selects RNW using the browser's CSS viewport width: below 1024px
+enters `https://m.liaoran.com`, while 1024px and wider keep the desktop Web app.
+The browser checks before initializing the desktop offline runtime and again on
+client-side navigation, including after email OTP login. Paths, query parameters
+and fragments are preserved. The Worker does not redirect based on User-Agent.
+The apex landing page, login, legal pages, share links, APIs and assets remain
+excluded; the signed-in landing button and social-login callback use the same
+width threshold. Explicit native-app OAuth callbacks take priority. Local
+development and direct visits to `m.liaoran.com` are not redirected. Window resize
+alone does not switch apps; the next page entry or in-app navigation checks the
+current width. Deploy the Worker and generated Web assets together for this rule
+to replace the previous server-side User-Agent routing.
 
 ### Pitfalls
 

@@ -143,7 +143,6 @@ test("mounted organization middleware leaves attachment, workspace and sync requ
   const dependencies = {
     "@liaoran/shared": { AiConsentRequiredError: class extends Error {} },
     "./lib/cors": { corsMiddleware: async (_, next) => next() },
-    "./lib/mobile-redirect": { getMobileWebRedirectUrl: () => null },
     "./lib/sql-log": { instrumentPostgresForSqlLog() {} },
     "./lib/log": { log: { error() {} } },
     "./lib/backoffice/admin": { BackofficeHttpError: class extends Error {} },

@@ -1,14 +1,13 @@
 import { isSafeInternalHref } from "./internal-href";
+import {
+  APEX_WEB_ORIGIN,
+  isMobileViewport,
+  MOBILE_WEB_ORIGIN,
+} from "./mobile-redirect";
 
 export type AuthRedirectState = {
   redirectTo?: string;
 };
-
-const APEX_WEB_ORIGIN = "https://liaoran.com";
-const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
-
-const MOBILE_USER_AGENT =
-  /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
 
 export function getRequestedPath(pathname: string, search = "", hash = "") {
   return `${pathname}${search}${hash}`;
@@ -35,20 +34,15 @@ function getTrustedLoginCallbackURL(search: string): string | null {
   return null;
 }
 
-export function isMobileUserAgent(
-  userAgent: string | null | undefined,
-): boolean {
-  return !!userAgent && MOBILE_USER_AGENT.test(userAgent);
-}
-
 export function getSocialAuthCallbackURL(
   state: unknown,
-  userAgent: string,
+  viewportWidth: number,
   search = "",
+  origin = APEX_WEB_ORIGIN,
 ): string {
   const explicitCallbackURL = getTrustedLoginCallbackURL(search);
   if (explicitCallbackURL) return explicitCallbackURL;
-  return isMobileUserAgent(userAgent)
+  return origin === APEX_WEB_ORIGIN && isMobileViewport(viewportWidth)
     ? MOBILE_WEB_CALLBACK_URL
     : getPostAuthDestination(state);
 }
@@ -57,19 +51,19 @@ export function getMobileWebAuthCallbackFallbackURL({
   origin,
   pathname,
   search = "",
-  userAgent,
+  viewportWidth,
 }: {
   origin: string;
   pathname: string;
   search?: string;
-  userAgent: string;
+  viewportWidth: number;
 }): string | null {
   if (origin !== APEX_WEB_ORIGIN) return null;
   if (pathname !== "/auth/callback" && pathname !== "/auth/callback/") {
     return null;
   }
 
-  return isMobileUserAgent(userAgent)
+  return isMobileViewport(viewportWidth)
     ? `${MOBILE_WEB_CALLBACK_URL}${search}`
     : null;
 }

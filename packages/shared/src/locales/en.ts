@@ -124,6 +124,7 @@ export const en: TranslationDictionary = {
 
   "brand.displayName": "Liaoran",
   "brand.agentName": "Liaoran",
+  "brand.tagline": "Get Things Done",
   "brand.documentTitle": "Liaoran - Get Things Done · 了然 - 让事情更简单",
 
   "header.toggleSidebar": "Toggle sidebar",
@@ -822,6 +823,8 @@ export const en: TranslationDictionary = {
     "Could not complete the purchase.",
   "billing.nativeSubscription.productChangeUnavailable":
     "Could not identify the current app-store subscription. Open your app store subscription settings to change plans.",
+  "billing.nativeSubscription.legacySubscriptionNotice":
+    "Your existing Max subscription is still active. Manage it in the App Store and wait for it to expire before buying another plan, so you are not charged twice.",
   "billing.nativeSubscription.originalStoreNotice":
     "This subscription was purchased through a different app store. Use the original device and store account to cancel, resume, upgrade, or downgrade it.",
   "billing.nativeSubscription.customerCenterFailed":

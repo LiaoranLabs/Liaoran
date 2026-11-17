@@ -2,7 +2,6 @@ import {
   INTERNAL_AUTH_EMAIL_DOMAIN,
   PRIVACY_POLICY_VERSION,
 } from "@liaoran/shared";
-import { getPreferredLocale } from "@liaoran/shared/locales";
 import {
   betterAuth,
   type BetterAuthOptions,
@@ -21,18 +20,18 @@ import { and, eq } from "drizzle-orm";
 import type { PostgresBinding } from "../db";
 import { createGlobalDb } from "../db";
 import * as schema from "../db/schema/global";
-import { RESPONSE_LANGUAGE_HEADER } from "./agent-language";
 import { reactivateAccount } from "./account-state";
-import { verificationOtpEmail } from "./auth-emails";
 import { allowOtpSend, OTP_SEND_PATHS } from "./auth-rate-limit";
 import { base64UrlEncodeBytes, base64UrlEncodeJson } from "./base64url";
-import { isEmailConfigured, sendEmail } from "./email";
+import { isEmailConfigured } from "./email";
+import { createEmailOtpOptions, sendsOtpEmail } from "./auth-email-otp";
+import { reviewLoginCode, type ReviewAccountEnv } from "./review-accounts";
 import { log } from "./log";
 import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
 import { acceptRegistrationAgreement } from "../services/ai-consent";
 
-export const DEV_VERIFICATION_OTP = "000000";
+export { DEV_VERIFICATION_OTP } from "./auth-email-otp";
 
 const AGREEMENT_SIGN_IN_PATHS = new Set([
   "/sign-in/email-otp",
@@ -50,7 +49,7 @@ function agreementVersionOf(body: unknown): unknown {
 export type AuthEnv = Pick<
   Env,
   "HYPERDRIVE" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "IS_DEV"
-> & {
+> & ReviewAccountEnv & {
   BETTER_AUTH_COOKIE_DOMAIN?: string;
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
   SEND_EMAIL?: SendEmail;
@@ -708,30 +707,7 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
 
     plugins: [
       bearer(),
-      emailOTP({
-        otpLength: 6,
-        expiresIn: 600,
-
-        ...(emailUsesDevOtp(env)
-          ? { generateOTP: () => DEV_VERIFICATION_OTP }
-          : {}),
-        sendVerificationOTP: async ({ email, otp }, ctx) => {
-          if (!sendsOtpEmail(env)) {
-            log.info("auth", "verification OTP not sent", { email, otp });
-            return;
-          }
-
-          const locale = getPreferredLocale(
-            ctx?.headers?.get(RESPONSE_LANGUAGE_HEADER) ??
-              ctx?.headers?.get("accept-language"),
-          );
-          const { subject, html } = verificationOtpEmail(otp, locale);
-
-          const send = sendEmail(env, { to: email, subject, html });
-          if (waitUntil) waitUntil(send);
-          else await send;
-        },
-      }),
+      emailOTP(createEmailOtpOptions(env, waitUntil)),
     ],
 
     trustedOrigins: (request) => getTrustedAuthOrigins(request, env),
@@ -747,9 +723,13 @@ export async function createAuth(env: AuthEnv, waitUntil?: BackgroundTask) {
             message:
               "Please review and agree to the current terms and AI data processing before continuing.",
           });
-        if (!OTP_SEND_PATHS.has(ctx.path) || !sendsOtpEmail(env)) return;
+        if (!OTP_SEND_PATHS.has(ctx.path)) return;
         const email = ctx.body?.email ?? ctx.body?.newEmail;
         if (typeof email !== "string") return;
+        const reviewSignIn =
+          ctx.path === "/email-otp/send-verification-otp" &&
+          reviewLoginCode(env, { email, type: ctx.body?.type }) !== undefined;
+        if (!sendsOtpEmail(env) && !reviewSignIn) return;
         const allowed = await allowOtpSend(env.HYPERDRIVE, {
           email,
           ip: getIp(
@@ -814,10 +794,6 @@ export function isEmailAuthEnabled(env: AuthEnv): boolean {
 
 export function emailUsesDevOtp(env: AuthEnv): boolean {
   return env.IS_DEV === "1";
-}
-
-function sendsOtpEmail(env: AuthEnv): boolean {
-  return !emailUsesDevOtp(env) && isEmailConfigured(env);
 }
 
 export type AuthedUser = { id: string; email: string; name: string };

@@ -1,4 +1,5 @@
 import {
+  ACTIVE_SUBSCRIPTION_STATUSES,
   BillingPlanSchema,
   type BillingPlan,
   type BillingSubscriptionSummary,
@@ -15,8 +16,6 @@ import {
 } from "./entitlements";
 
 export type BillingProvider = "stripe" | "apple" | "revenuecat";
-
-const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "grace"]);
 
 export interface BillingSubscriptionInput {
   postgres: PostgresBinding;

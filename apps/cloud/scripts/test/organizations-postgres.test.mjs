@@ -284,7 +284,6 @@ test("organization spaces enforce membership, ownership and independent billing"
         "./lib/agent-runtime-path": load("cloud/src/lib/agent-runtime-path.ts"),
         "./lib/auth": auth,
         "./lib/cors": { corsMiddleware: async (_, next) => next() },
-        "./lib/mobile-redirect": { getMobileWebRedirectUrl: () => null },
         "./lib/sql-log": { instrumentPostgresForSqlLog() {} },
         "./lib/log": { log: { error() {} } },
         "./lib/backoffice/admin": { BackofficeHttpError: class extends Error {} },

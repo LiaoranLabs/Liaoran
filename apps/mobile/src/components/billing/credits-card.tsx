@@ -17,6 +17,7 @@ import {
 } from "../../stores/space-store";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useI18n } from "../../lib/i18n";
+import { supportsStripeBilling } from "../../lib/billing-policy";
 import { useStartCreditCheckout } from "../../lib/use-billing";
 import { useSettingsNavigation } from "../../lib/settings-navigation";
 import { Icon as UiIcon } from "../ui/icon";
@@ -30,7 +31,7 @@ export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
   const [topupOpen, setTopupOpen] = useState(false);
   const canTopup =
     canManageSpaceBilling() &&
-    (Platform.OS === "web" || space?.kind === "organization") &&
+    supportsStripeBilling(Platform.OS, space?.kind === "organization") &&
     usage.billing.checkoutAvailable;
   return (
     <View className="rounded-xl border border-border bg-card p-4">

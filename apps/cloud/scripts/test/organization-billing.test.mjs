@@ -15,7 +15,7 @@ function load(path, dependencies) {
   return module.exports;
 }
 
-function fixture(kind = "organization", role = "owner") {
+function fixture(kind = "organization", role = "owner", { subscription = null, entitlementPlan = "free" } = {}) {
   const calls = [];
   const actor = { id: "real-user", email: "owner@example.com", name: "Owner" };
   const tenantId = kind === "organization" ? "org_team" : actor.id;
@@ -35,7 +35,7 @@ function fixture(kind = "organization", role = "owner") {
       CreditTopupError: class extends Error {},
       startCreditCheckout: record("credits", { url: "https://checkout.example/credits" }),
     },
-    "../lib/billing/entitlements": { resolveUserEntitlement: record("entitlement", { plan: "free" }) },
+    "../lib/billing/entitlements": { resolveUserEntitlement: record("entitlement", { plan: entitlementPlan }) },
     "../lib/billing/errors": {}, "../lib/billing/plan-features": {},
     "../lib/billing/revenuecat-config": {
       readRevenueCatServerBillingConfig: () => ({}),
@@ -48,7 +48,10 @@ function fixture(kind = "organization", role = "owner") {
     "../lib/billing/stripe-client": { createStripeCheckoutSession: record("checkout", "https://checkout.example/subscription") },
     "../lib/billing/stripe-config": { readStripeBillingConfig: () => ({}) },
     "../lib/billing/stripe-webhook": {},
-    "../lib/billing/subscriptions": { findBillingProviderCustomerId: record("customer", null) },
+    "../lib/billing/subscriptions": {
+      findBillingProviderCustomerId: record("customer", null),
+      resolveBillingSubscriptionSummary: record("subscription", subscription),
+    },
     "../lib/billing/usage-periods": {},
   });
   const request = (path, body, method = "POST") => billingRouter.request(path, {
@@ -61,7 +64,7 @@ function fixture(kind = "organization", role = "owner") {
 test("organization checkout charges its own payer and uses the real owner's email", async () => {
   const { request, calls, tenantId, actor } = fixture();
   assert.equal((await request("/checkout", { plan: "pro" })).status, 200);
-  assert.equal(calls.find((call) => call.kind === "entitlement").args[1], tenantId);
+  assert.equal(calls.find((call) => call.kind === "subscription").args[0].userId, tenantId);
   assert.equal(calls.find((call) => call.kind === "customer").args[0].userId, tenantId);
   const checkout = calls.find((call) => call.kind === "checkout").args[1];
   assert.equal(checkout.userId, tenantId);
@@ -105,6 +108,30 @@ test("personal billing retains its Stripe and RevenueCat identities", async () =
   assert.equal((await request("/revenuecat/sync")).status, 200);
   assert.equal(calls.find((call) => call.kind === "revenuecat-sync").args[0].userId, actor.id);
 });
+
+test("manual plan grants do not prevent starting a paid subscription", async () => {
+  const { request } = fixture("personal", "owner", { entitlementPlan: "max" });
+  assert.equal((await request("/checkout", { plan: "pro" })).status, 200);
+});
+
+for (const status of ["expired", "canceled", "refunded"]) {
+  test(`${status} subscribers can start a new subscription`, async () => {
+    const { request } = fixture("personal", "owner", {
+      subscription: { provider: "revenuecat", plan: "pro", status },
+    });
+    assert.equal((await request("/checkout", { plan: "max" })).status, 200);
+  });
+}
+
+for (const status of ["active", "trialing", "grace"]) {
+  test(`${status} subscribers cannot create duplicate subscriptions`, async () => {
+    const { request, calls } = fixture("personal", "owner", {
+      subscription: { provider: "stripe", plan: "pro", status, cancelAtPeriodEnd: true },
+    });
+    assert.equal((await request("/checkout", { plan: "max" })).status, 409);
+    assert.equal(calls.some((call) => call.kind === "checkout"), false);
+  });
+}
 
 
 test("organization reminder delivery and receipt cleanup retain each real device owner", async () => {

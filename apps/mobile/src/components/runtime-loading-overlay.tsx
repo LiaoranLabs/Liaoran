@@ -1,12 +1,10 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { LaunchScreen } from "./launch-screen";
 
 export function RuntimeLoadingOverlay() {
   return (
-    <View
-      className="items-center justify-center bg-background"
-      style={styles.overlay}
-    >
-      <ActivityIndicator />
+    <View className="bg-background" style={styles.overlay}>
+      <LaunchScreen />
     </View>
   );
 }

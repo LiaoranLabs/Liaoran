@@ -1,4 +1,5 @@
 import {
+  activeBillingSubscription,
   PLAN_RANK,
   type BillingCheckoutRequest,
   type BillingPlan,
@@ -19,11 +20,10 @@ export function usePlanCatalogActions(
   const checkout = useStartBillingCheckout();
   const portal = useOpenBillingPortal();
   const checkoutBusy = checkout.isPending || portal.isPending;
-  const cancellationPending =
-    usage.billing.subscription?.cancelAtPeriodEnd === true;
+  const subscription = activeBillingSubscription(usage.billing.subscription);
+  const cancellationPending = subscription?.cancelAtPeriodEnd === true;
   const canSwitchPlanOnWeb =
-    usage.entitlement.plan === "free" ||
-    usage.billing.subscription?.provider === "stripe";
+    !subscription || subscription.provider === "stripe";
 
   async function redirectToCheckout(input: BillingCheckoutRequest) {
     try {
@@ -48,20 +48,20 @@ export function usePlanCatalogActions(
   }
 
   const actionLabelFor = (plan: BillingPlan) =>
-    PLAN_RANK[plan] < PLAN_RANK[usage.entitlement.plan]
+    PLAN_RANK[plan] < PLAN_RANK[subscription?.plan ?? "free"]
       ? "billing.downgradePlan"
       : "billing.upgradePlan";
 
   const planActionFor = (plan: Exclude<BillingPlan, "free">): PlanAction => {
-    if (usage.entitlement.plan === "free") {
+    if (!subscription) {
       return {
-        disabled: checkoutBusy,
+        disabled: checkoutBusy || !usage.billing.checkoutAvailable,
         primary: true,
         onClick: ({ interval }) => void redirectToCheckout({ plan, interval }),
       };
     }
 
-    if (usage.entitlement.plan === plan) {
+    if (subscription.plan === plan) {
       if (!canSwitchPlanOnWeb) {
         return {
           disabled: true,
@@ -71,7 +71,7 @@ export function usePlanCatalogActions(
 
       if (cancellationPending) {
         return {
-          disabled: checkoutBusy,
+          disabled: checkoutBusy || !usage.billing.portalAvailable,
           labelKey: "billing.resumeSubscription",
           primary: true,
           onClick: () => void redirectToPortal(),
@@ -79,7 +79,7 @@ export function usePlanCatalogActions(
       }
 
       return {
-        disabled: checkoutBusy,
+        disabled: checkoutBusy || !usage.billing.portalAvailable,
         labelKey: "billing.cancelSubscription",
         onClick: () => void redirectToPortal(),
       };
@@ -93,8 +93,8 @@ export function usePlanCatalogActions(
     }
 
     return {
-      disabled: checkoutBusy,
-      primary: PLAN_RANK[plan] > PLAN_RANK[usage.entitlement.plan],
+      disabled: checkoutBusy || !usage.billing.portalAvailable,
+      primary: PLAN_RANK[plan] > PLAN_RANK[subscription.plan],
       labelKey: actionLabelFor(plan),
       onClick: () => void redirectToPortal(),
     };

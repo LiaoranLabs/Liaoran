@@ -12,7 +12,6 @@ import { pruneAuthRateLimits } from "./lib/auth-rate-limit";
 
 import { getTenantDb } from "./db";
 import { log } from "./lib/log";
-import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 import { instrumentPostgresForSqlLog } from "./lib/sql-log";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
@@ -100,15 +99,6 @@ app.use("*", corsMiddleware);
 app.use("*", async (c, next) => {
   instrumentPostgresForSqlLog(c.env);
   return next();
-});
-
-app.use("*", async (c, next) => {
-  const redirectUrl = getMobileWebRedirectUrl(c.req.raw);
-  if (!redirectUrl) return next();
-  const response = c.redirect(redirectUrl, 302);
-  response.headers.set("Cache-Control", "private, no-store");
-  response.headers.set("Vary", "User-Agent, Accept, Sec-Fetch-Dest");
-  return response;
 });
 
 app.get("/health", (c) =>

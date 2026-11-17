@@ -209,7 +209,7 @@ describe("Stripe billing", () => {
     ).toBe("liaoran_max_yearly");
   });
 
-  it("rejects checkout when the user already has a paid entitlement", async () => {
+  it("rejects checkout when the user already has a paid subscription", async () => {
     const { userId, token } = await createStripeBillingFixture();
     const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     const now = new Date();
@@ -223,6 +223,21 @@ describe("Stripe billing", () => {
         updatedAt: now,
       })
       .where(eq(globalSchema.userEntitlements.userId, userId));
+    await db.insert(globalSchema.billingSubscriptions).values({
+      id: `stripe:sub_checkout_${userId}`,
+      userId,
+      provider: "stripe",
+      providerCustomerId: "cus_checkout",
+      providerSubscriptionId: `sub_checkout_${userId}`,
+      providerProductId: "liaoran_pro_monthly",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: now,
+      currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+      environment: "test",
+      createdAt: now,
+      updatedAt: now,
+    });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 

@@ -7,7 +7,10 @@ import { Platform } from "react-native";
 
 type RevenueCatModule = typeof import("react-native-purchases");
 type RevenueCatUIModule = typeof import("react-native-purchases-ui");
-type RevenueCatOfferingPackage = { identifier: string };
+type RevenueCatOfferingPackage = {
+  identifier: string;
+  product: { identifier: string; subscriptionPeriod: string | null };
+};
 type RevenueCatOfferings = {
   current?: {
     availablePackages?: RevenueCatOfferingPackage[];
@@ -46,6 +49,18 @@ export const REVENUECAT_PACKAGE_OPTIONS = [
   labelKey: string;
 }>;
 
+const LEGACY_APP_STORE_MAX_PRODUCTS = new Set([
+  "liaoran_max_monthly",
+  "liaoran_max_yearly",
+]);
+
+export class LegacyAppStoreSubscriptionError extends Error {
+  constructor() {
+    super("Manage the existing App Store subscription before starting a new one.");
+    this.name = "LegacyAppStoreSubscriptionError";
+  }
+}
+
 export type RevenueCatPackageIdentifier =
   (typeof REVENUECAT_PACKAGE_OPTIONS)[number]["identifier"];
 
@@ -74,8 +89,7 @@ export async function loadRevenueCatProducts(
     const pkg = packagesById.get(option.identifier);
     if (
       !pkg ||
-      pkg.product.subscriptionPeriod !==
-        (option.interval === "yearly" ? "P1Y" : "P1M")
+      pkg.product.subscriptionPeriod !== subscriptionPeriodOf(option.interval)
     )
       continue;
     result[option.identifier] = {
@@ -208,6 +222,10 @@ function isUserCancelledPurchase(error: unknown): boolean {
   );
 }
 
+function subscriptionPeriodOf(interval: string | undefined): "P1Y" | "P1M" {
+  return interval === "yearly" ? "P1Y" : "P1M";
+}
+
 function findOfferingPackage(
   offerings: RevenueCatOfferings,
   packageIdentifier: RevenueCatPackageIdentifier,
@@ -220,6 +238,15 @@ function findOfferingPackage(
       `RevenueCat package "${packageIdentifier}" is not configured in the current offering.`,
     );
   }
+  const option = REVENUECAT_PACKAGE_OPTIONS.find(
+    (candidate) => candidate.identifier === packageIdentifier,
+  );
+  const expectedPeriod = subscriptionPeriodOf(option?.interval);
+  if (selected.product.subscriptionPeriod !== expectedPeriod) {
+    throw new Error(
+      `RevenueCat package "${packageIdentifier}" must use a ${expectedPeriod} subscription.`,
+    );
+  }
   return selected;
 }
 
@@ -229,8 +256,30 @@ export async function purchaseRevenueCatPackage(
   oldProductIdentifier: string | null = null,
 ): Promise<{ purchased: boolean }> {
   const Purchases = await configureRevenueCat(config);
-  const offerings = (await Purchases.getOfferings()) as RevenueCatOfferings;
+  const appStore =
+    Platform.OS === "ios" &&
+    config.platformApiKeys.ios?.startsWith("appl_") === true;
+  const [offerings, customerInfo] = await Promise.all([
+    Purchases.getOfferings() as Promise<RevenueCatOfferings>,
+    appStore
+      ? Purchases.invalidateCustomerInfoCache().then(() =>
+          Purchases.getCustomerInfo(),
+        )
+      : null,
+  ]);
   const selectedPackage = findOfferingPackage(offerings, packageIdentifier);
+  if (customerInfo) {
+    if (LEGACY_APP_STORE_MAX_PRODUCTS.has(selectedPackage.product.identifier)) {
+      throw new Error("This subscription is no longer available for new purchases.");
+    }
+    if (
+      customerInfo.activeSubscriptions.some((productId) =>
+        LEGACY_APP_STORE_MAX_PRODUCTS.has(productId),
+      )
+    ) {
+      throw new LegacyAppStoreSubscriptionError();
+    }
+  }
   const productChangeInfo =
     Platform.OS === "android" && oldProductIdentifier
       ? {

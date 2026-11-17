@@ -89,7 +89,7 @@ describe("social auth failure helpers", () => {
     expect(
       getSocialAuthCallbackURL(
         restoreSocialAuthRedirectState(undefined, failure!),
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+        1440,
       ),
     ).toBe("/projects/p-1?view=board#today");
   });

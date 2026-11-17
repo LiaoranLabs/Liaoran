@@ -121,6 +121,7 @@ export const zhCN: TranslationDictionary = {
 
   "brand.displayName": "了然",
   "brand.agentName": "了然",
+  "brand.tagline": "让事情更简单",
   "brand.documentTitle": "了然 - 让事情更简单 · Liaoran - Get Things Done",
 
   "header.toggleSidebar": "切换侧边栏",
@@ -788,6 +789,8 @@ export const zhCN: TranslationDictionary = {
   "billing.nativeSubscription.purchaseFailed": "无法完成购买。",
   "billing.nativeSubscription.productChangeUnavailable":
     "无法识别当前应用商店订阅。请打开应用商店订阅设置修改套餐。",
+  "billing.nativeSubscription.legacySubscriptionNotice":
+    "你原有的 Max 订阅仍在生效。请先在 App Store 管理该订阅，待其到期后再购买其他套餐，避免重复收费。",
   "billing.nativeSubscription.originalStoreNotice":
     "此订阅是在另一个应用商店购买的。请使用原购买设备和商店账号来取消、撤回取消、升级或降级套餐。",
   "billing.nativeSubscription.customerCenterFailed": "无法打开订阅管理。",

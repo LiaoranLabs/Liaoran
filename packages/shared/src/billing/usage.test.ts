@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  activeBillingSubscription,
   BILLING_UNLIMITED_QUOTA,
   BillingCheckoutRequestSchema,
   BillingCreditCheckoutRequestSchema,
@@ -9,7 +10,39 @@ import {
   isUnlimitedBillingQuota,
   parseCreditTopupAmount,
   billingCreditBalance,
+  type BillingSubscriptionSummary,
 } from "./usage.ts";
+
+describe("billing subscription purchase eligibility", () => {
+  const subscription: BillingSubscriptionSummary = {
+    provider: "stripe",
+    plan: "pro",
+    status: "active",
+    cancelAtPeriodEnd: false,
+    currentPeriodEnd: "2026-12-16T00:00:00Z",
+    providerProductId: "pro-monthly",
+    providerStore: null,
+  };
+
+  it("lets expired, canceled and refunded subscribers purchase again", () => {
+    for (const status of ["expired", "canceled", "refunded"]) {
+      assert.equal(activeBillingSubscription({ ...subscription, status }), null);
+    }
+    assert.equal(activeBillingSubscription(null), null);
+    assert.equal(activeBillingSubscription(undefined), null);
+    assert.equal(
+      activeBillingSubscription({ ...subscription, plan: "free" }),
+      null,
+    );
+  });
+
+  it("keeps paid subscriptions in trials, grace and scheduled cancellation manageable", () => {
+    for (const status of ["active", "trialing", "grace"]) {
+      const paid = { ...subscription, status, cancelAtPeriodEnd: true };
+      assert.equal(activeBillingSubscription(paid), paid);
+    }
+  });
+});
 
 describe("billing checkout request", () => {
   it("defaults older checkout requests to monthly", () => {

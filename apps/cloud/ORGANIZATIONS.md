@@ -56,6 +56,8 @@ Organizations have their own subscriptions, entitlements, purchased-credit walle
 
 Organization purchases and subscription management use Stripe. Personal mobile subscriptions continue using RevenueCat. RevenueCat configuration, restoration and subscriber synchronization are unavailable in organization context, preventing store purchase restoration from combining personal and organization subscriptions.
 
+The iOS client exposes organization plans, balances and usage for viewing, but hides organization checkout, credit purchases and Stripe management entry points while regional payment eligibility is being verified. Existing paid organizations remain usable. Web and Android organization clients retain their Stripe purchase flows. Native product availability only gates actual RevenueCat checkout, so it cannot disable Android organization Stripe checkout.
+
 Only the owner can initiate checkout, reconcile a purchase or open the billing portal. Provider metadata contains the immutable tenant `user.id`, so asynchronous webhooks settle the correct personal or organization account without relying on a browser's selected space. Existing `user_id` columns in entitlement and subscription tables continue referencing `user.id`. The actual owner supplies the checkout contact email; the organization account has no authentication email.
 
 ## Client lifecycle

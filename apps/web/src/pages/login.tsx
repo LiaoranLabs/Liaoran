@@ -275,8 +275,9 @@ export default function LoginPage() {
     const redirectTo = getPostAuthDestination(redirectState);
     const callbackURL = getSocialAuthCallbackURL(
       redirectState,
-      window.navigator.userAgent,
+      window.innerWidth,
       location.search,
+      window.location.origin,
     );
     const errorCallbackURL = getSocialAuthErrorCallbackURL(
       window.location.origin,
