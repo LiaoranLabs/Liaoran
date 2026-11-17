@@ -105,21 +105,21 @@ describe("parseTaskInput — priority", () => {
 });
 
 describe("parseTaskInput — English dates", () => {
-  it("keeps the parsed date phrase in the title", () => {
+  it("replaces the parsed date phrase with its resolved date and time", () => {
     const out = summary("Call mom tomorrow 3pm #personal @phone p1");
-    expect(out.title).toBe("Call mom tomorrow 3pm");
+    expect(out.title).toBe("Call mom 2026-05-20 15:00");
     expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
   });
 
   it("parses 'tomorrow 3pm' with explicit time", () => {
     const out = summary("Call mom tomorrow 3pm");
-    expect(out.title).toBe("Call mom tomorrow 3pm");
+    expect(out.title).toBe("Call mom 2026-05-20 15:00");
     expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
   });
 
   it("zeros the time when no time was given", () => {
     const out = summary("Plan trip in 3 weeks");
-    expect(out.title).toBe("Plan trip in 3 weeks");
+    expect(out.title).toBe("Plan trip 2026-06-09");
     expectLocalDate(out.due, {
       year: 2026,
       month: 6,
@@ -131,9 +131,9 @@ describe("parseTaskInput — English dates", () => {
 
   it("keeps leading date prepositions in the title", () => {
     expect(summary("Submit expense report by friday").title).toBe(
-      "Submit expense report by friday",
+      "Submit expense report by 2026-05-22",
     );
-    expect(summary("Meet team on monday").title).toBe("Meet team on monday");
+    expect(summary("Meet team on monday").title).toBe("Meet team on 2026-05-25");
   });
 
   it("returns null when no date phrase is present", () => {
@@ -190,7 +190,7 @@ describe("parseTaskInput — English recurrence", () => {
 describe("parseTaskInput — Chinese", () => {
   it("parses Chinese dates via chrono.zh", () => {
     const out = summary("给妈妈打电话 明天下午三点");
-    expect(out.title).toBe("给妈妈打电话 明天下午三点");
+    expect(out.title).toBe("给妈妈打电话 2026-05-20 15:00");
     expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
   });
 
@@ -214,7 +214,7 @@ describe("parseTaskInput — Chinese", () => {
 
   it("handles mixed Chinese + English tokens", () => {
     const out = parseTaskInput("买牛奶 明天 #购物 @超市 p1", { refDate: REF });
-    expect(out.title).toBe("买牛奶 明天");
+    expect(out.title).toBe("买牛奶 2026-05-20");
     expect(out.labelNames).toEqual(["购物"]);
     expect(out.contextNames).toEqual(["超市"]);
     expect(out.priority).toBe("urgent");
@@ -261,23 +261,16 @@ describe("parseTaskInput — Chinese", () => {
   });
 });
 
-describe("parseTaskInput — title strips metadata except dates", () => {
-  // The capture screen saves `parsed.title` as `task.title` and stores
-  // labels/contexts/priority/recurrence in their own fields. Dates are
-  // parsed into `dueDate` but intentionally remain in the title. The
-  // task list and detail screens read those fields directly — they
-  // never re-parse the title. These cases pin the strip behaviour so
-  // a regression here would otherwise only surface as "the user's
-  // #label is now visible as plain text in their title".
+describe("parseTaskInput — title strips metadata and resolves dates", () => {
   const cases: { input: string; expected: string }[] = [
     {
       input: "Call mom tomorrow 3pm #personal @phone p1",
-      expected: "Call mom tomorrow 3pm",
+      expected: "Call mom 2026-05-20 15:00",
     },
-    { input: "买牛奶 明天 #购物 @超市 p1", expected: "买牛奶 明天" },
+    { input: "买牛奶 明天 #购物 @超市 p1", expected: "买牛奶 2026-05-20" },
     {
       input: "Plan trip in 3 weeks #vacation @planning @research",
-      expected: "Plan trip in 3 weeks",
+      expected: "Plan trip 2026-06-09",
     },
     { input: "团队站会 每周一 #工作", expected: "团队站会" },
     { input: "  #only-tags  @here  p2  ", expected: "" },
@@ -304,7 +297,7 @@ describe("parseTaskInput — +project", () => {
     const out = parseTaskInput("+Work meeting tomorrow", { refDate: REF });
     expect(out.projectName).toBe("Work");
     // The project name stays in the title — only the marker is stripped.
-    expect(out.title).toBe("Work meeting tomorrow");
+    expect(out.title).toBe("Work meeting 2026-05-20");
     expectLocalDate(out.dueDate, {
       year: 2026,
       month: 5,
@@ -431,7 +424,7 @@ describe("parseTaskInput — fuzzy project match", () => {
       hour: 23,
       minute: 59,
     });
-    expect(out.title).toBe("ship the Work doc tomorrow");
+    expect(out.title).toBe("ship the Work doc 2026-05-20");
   });
 });
 
@@ -464,7 +457,7 @@ describe("parseTaskInput — new-name detection (capture autocreate)", () => {
 describe("parseTaskInput — combined cases", () => {
   it("handles the full canonical Todoist-style input", () => {
     const out = summary("Call mom tomorrow 3pm #personal @phone p1");
-    expect(out.title).toBe("Call mom tomorrow 3pm");
+    expect(out.title).toBe("Call mom 2026-05-20 15:00");
     expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
     expect(out.priority).toBe("urgent");
     expect(out.labels).toEqual(["personal"]);
@@ -496,21 +489,81 @@ describe("parseTaskInput — combined cases", () => {
 });
 
 describe("parseTaskInput — past dates never auto-attach", () => {
-  it("drops an explicit past reference and keeps it in the title", () => {
+  it("resolves a past reference in the title without attaching a due date", () => {
     const out = parseTaskInput("write minutes yesterday", { refDate: REF });
     expect(out.dueDate).toBeNull();
     expect(out.tokens).toEqual([]);
-    expect(out.title).toBe("write minutes yesterday");
+    expect(out.title).toBe("write minutes 2026-05-18");
   });
 
-  it("drops a Chinese past reference", () => {
+  it("resolves a Chinese past reference without attaching a due date", () => {
     const out = parseTaskInput("补记 昨天", { refDate: REF });
     expect(out.dueDate).toBeNull();
-    expect(out.title).toBe("补记 昨天");
+    expect(out.title).toBe("补记 2026-05-18");
   });
 
   it("keeps 'today' valid for the rest of the day (end-of-day sentinel)", () => {
     const out = parseTaskInput("pay rent today", { refDate: REF });
+    expect(out.title).toBe("pay rent 2026-05-19");
+    expectLocalDate(out.dueDate, {
+      year: 2026,
+      month: 5,
+      day: 19,
+      hour: 23,
+      minute: 59,
+    });
+  });
+});
+
+describe("parseTaskInput — explicit title dates", () => {
+  for (const [input, expected] of [
+    ["Review last day", "Review 2026-05-18"],
+    ["Review today at 9am", "Review 2026-05-19 09:00"],
+    ["Review last week", "Review 2026-05-12"],
+    ["Plan next week", "Plan 2026-05-26"],
+    ["Plan in 2 days", "Plan 2026-05-21"],
+    ["Finish today and send tomorrow", "Finish 2026-05-19 and send 2026-05-20"],
+    ["今天整理，明天提交", "2026-05-19整理，2026-05-20提交"],
+    ["Meet tomorrow from 2pm to 3pm", "Meet 2026-05-20 14:00 – 2026-05-20 15:00"],
+    ["Submit on 2026-05-20", "Submit on 2026-05-20"],
+  ]) {
+    it(`resolves '${input}' as '${expected}'`, () => {
+      expect(parseTaskInput(input, { refDate: REF }).title).toBe(expected);
+    });
+  }
+
+  it("does not invent a clock time for date-only phrases across year boundaries", () => {
+    const out = parseTaskInput("Submit tomorrow", {
+      refDate: new Date("2026-12-31T23:30:00"),
+    });
+    expect(out.title).toBe("Submit 2027-01-01");
+    expectLocalDate(out.dueDate, {
+      year: 2027,
+      month: 1,
+      day: 1,
+      hour: 23,
+      minute: 59,
+    });
+  });
+
+  it("leaves date-like metadata names intact without using them as due dates", () => {
+    const out = parseTaskInput("Review #tomorrow @today +Yesterday", {
+      refDate: REF,
+    });
+    expect(out.title).toBe("Review Yesterday");
+    expect(out.labelNames).toEqual(["tomorrow"]);
+    expect(out.contextNames).toEqual(["today"]);
+    expect(out.projectName).toBe("Yesterday");
+    expect(out.dueDate).toBeNull();
+  });
+
+  it("preserves date-like known project names while resolving other dates", () => {
+    const out = parseTaskInput("Finish Tomorrow today", {
+      refDate: REF,
+      knownProjects: ["Tomorrow"],
+    });
+    expect(out.title).toBe("Finish Tomorrow 2026-05-19");
+    expect(out.projectName).toBe("Tomorrow");
     expectLocalDate(out.dueDate, {
       year: 2026,
       month: 5,

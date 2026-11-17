@@ -333,8 +333,14 @@ function findProjectFuzzy(
 
 const DATE_LEAD_RE = /(\s+|^)(by|due|on|at)\s+$/i;
 
-function findDate(input: string, refDate: Date): Match | null {
-  const all = parseChronoDates(input, refDate);
+type ParsedDate = ReturnType<typeof parseChronoDates>[number];
+
+function findDate(
+  input: string,
+  refDate: Date,
+  dates: ParsedDate[],
+): Match | null {
+  const all = [...dates];
   if (all.length === 0) return null;
   all.sort((a, b) => b.text.length - a.text.length);
 
@@ -364,7 +370,7 @@ function findDate(input: string, refDate: Date): Match | null {
       text: input.slice(start, end),
       start,
       end,
-      display: formatDateDisplay(date, refDate, hasExplicitTime),
+      display: formatDateDisplay(date, hasExplicitTime),
     },
     apply: (out) => {
       out.dueDate = date;
@@ -372,19 +378,30 @@ function findDate(input: string, refDate: Date): Match | null {
   };
 }
 
-function formatDateDisplay(d: Date, ref: Date, hasTime: boolean): string {
-  void ref;
+function formatDateDisplay(d: Date, hasTime: boolean): string {
   return hasTime ? formatLocalDateTime(d) : formatLocalDate(d);
 }
 
-function stripSpans(
+function formatDateTitle(result: ParsedDate): string {
+  const prefix = /^(?:by|due|on|at|from)\s+/i.exec(result.text)?.[0] ?? "";
+  const start = formatDateDisplay(
+    result.start.date(),
+    result.start.isCertain("hour"),
+  );
+  const end = result.end
+    ? formatDateDisplay(result.end.date(), result.end.isCertain("hour"))
+    : null;
+  return `${prefix}${start}${end ? ` – ${end}` : ""}`;
+}
+
+function replaceSpans(
   input: string,
-  spans: { start: number; end: number }[],
+  spans: { start: number; end: number; replacement?: string }[],
 ): string {
   const sorted = [...spans].sort((a, b) => b.start - a.start);
   let out = input;
   for (const s of sorted) {
-    out = `${out.slice(0, s.start)}${out.slice(s.end)}`;
+    out = `${out.slice(0, s.start)}${s.replacement ?? ""}${out.slice(s.end)}`;
   }
   return out.replace(/\s+/g, " ").trim();
 }
@@ -428,12 +445,13 @@ export function parseTaskInput(
     if (fuzzy) matches.push(fuzzy);
   }
 
-  const inputForDate = recurrence
-    ? `${input.slice(0, recurrence.start)}${" ".repeat(
-        recurrence.end - recurrence.start,
-      )}${input.slice(recurrence.end)}`
-    : input;
-  const date = findDate(inputForDate, refDate);
+  const inputForDate = matches.reduce(
+    (text, { token }) =>
+      `${text.slice(0, token.start)}${" ".repeat(token.end - token.start)}${text.slice(token.end)}`,
+    input,
+  );
+  const dates = parseChronoDates(inputForDate, refDate);
+  const date = findDate(inputForDate, refDate, dates);
   if (date) matches.push(date);
 
   matches.sort((a, b) => a.start - b.start);
@@ -445,9 +463,13 @@ export function parseTaskInput(
   if (out.recurrence && !out.dueDate && recurrence) {
     out.dueDate = recurrenceAnchorDate(recurrence, refDate);
   }
-  out.title = stripSpans(
-    input,
-    matches.filter((m) => m.token.kind !== "date"),
-  );
+  out.title = replaceSpans(input, [
+    ...matches.filter((m) => m.token.kind !== "date"),
+    ...dates.map((result) => ({
+      start: result.index,
+      end: result.index + result.text.length,
+      replacement: formatDateTitle(result),
+    })),
+  ]);
   return out;
 }
