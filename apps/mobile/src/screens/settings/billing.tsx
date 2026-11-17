@@ -4,6 +4,7 @@ import {
   createBillingFormatters,
   formatPlanCardFeature,
   formatPlanIncludes,
+  isPlanUpgrade,
   PLAN_CATALOG,
   PLAN_RANK,
   RevenueCatBillingConfigResponseSchema,
@@ -576,7 +577,7 @@ function PlanCatalog({
           nativeCheckout={nativeCheckout}
           key={plan.id}
           plan={plan}
-          current={plan.id === currentPlan}
+          currentPlan={currentPlan}
           subscriptionPlan={subscriptionPlan}
           cancellationPending={cancellationPending}
           checkoutAvailable={checkoutAvailable}
@@ -609,7 +610,7 @@ function PlanCatalogCard({
   nativeProducts,
   nativeCheckout,
   plan,
-  current,
+  currentPlan,
   subscriptionPlan,
   cancellationPending,
   checkoutAvailable,
@@ -628,7 +629,7 @@ function PlanCatalogCard({
   >;
   nativeCheckout: boolean;
   plan: PlanCatalogEntry;
-  current: boolean;
+  currentPlan: BillingPlan;
   subscriptionPlan: BillingPlan;
   cancellationPending: boolean;
   checkoutAvailable: boolean;
@@ -643,6 +644,8 @@ function PlanCatalogCard({
   onSelectPlan: (plan: PaidBillingPlan) => void;
 }) {
   const { t, locale } = useI18n();
+  const current = plan.id === currentPlan;
+  const isUpgrade = isPlanUpgrade(currentPlan, plan.id);
   const nativeProduct =
     plan.id === "free"
       ? undefined
@@ -678,7 +681,7 @@ function PlanCatalogCard({
   const managedExternally =
     manageLabelKey === "billing.manageInWeb" ||
     manageLabelKey === "billing.manageInOriginalStore";
-  const actionLabelKey = actionLabelFor(subscriptionPlan, plan.id);
+  const actionLabelKey = actionLabelFor(currentPlan, plan.id);
   return (
     <View className="rounded-xl border border-border bg-card p-4">
       <View>
@@ -788,10 +791,7 @@ function PlanCatalogCard({
                     : t(managedExternally ? manageLabelKey : actionLabelKey)
                 }
                 variant={
-                  !managedExternally &&
-                  PLAN_RANK[plan.id] > PLAN_RANK[subscriptionPlan]
-                    ? "primary"
-                    : "outline"
+                  !managedExternally && isUpgrade ? "primary" : "outline"
                 }
                 disabled={
                   checkoutPending ||
@@ -819,6 +819,7 @@ function PlanCatalogCard({
                 label={
                   checkoutPending ? t("billing.redirecting") : t(actionLabelKey)
                 }
+                variant={isUpgrade ? "primary" : "outline"}
                 disabled={
                   !checkoutAvailable || checkoutPending || nativeUnavailable
                 }

@@ -84,6 +84,13 @@ export const PLAN_RANK = Object.fromEntries(
   PLAN_CATALOG.map((plan, index) => [plan.id, index]),
 ) as Record<BillingPlan, number>;
 
+export function isPlanUpgrade(
+  current: BillingPlan,
+  target: BillingPlan,
+): boolean {
+  return PLAN_RANK[target] > PLAN_RANK[current];
+}
+
 export function nextPlanEntry(plan: BillingPlan): PlanCatalogEntry | undefined {
   return PLAN_CATALOG[PLAN_RANK[plan] + 1];
 }

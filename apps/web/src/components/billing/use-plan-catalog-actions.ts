@@ -1,5 +1,6 @@
 import {
   activeBillingSubscription,
+  isPlanUpgrade,
   PLAN_RANK,
   type BillingCheckoutRequest,
   type BillingPlan,
@@ -21,6 +22,7 @@ export function usePlanCatalogActions(
   const portal = useOpenBillingPortal();
   const checkoutBusy = checkout.isPending || portal.isPending;
   const subscription = activeBillingSubscription(usage.billing.subscription);
+  const currentPlan = usage.entitlement.plan;
   const cancellationPending = subscription?.cancelAtPeriodEnd === true;
   const canSwitchPlanOnWeb =
     !subscription || subscription.provider === "stripe";
@@ -48,7 +50,7 @@ export function usePlanCatalogActions(
   }
 
   const actionLabelFor = (plan: BillingPlan) =>
-    PLAN_RANK[plan] < PLAN_RANK[subscription?.plan ?? "free"]
+    PLAN_RANK[plan] < PLAN_RANK[currentPlan]
       ? "billing.downgradePlan"
       : "billing.upgradePlan";
 
@@ -56,7 +58,8 @@ export function usePlanCatalogActions(
     if (!subscription) {
       return {
         disabled: checkoutBusy || !usage.billing.checkoutAvailable,
-        primary: true,
+        primary: isPlanUpgrade(currentPlan, plan),
+        labelKey: actionLabelFor(plan),
         onClick: ({ interval }) => void redirectToCheckout({ plan, interval }),
       };
     }
@@ -94,7 +97,7 @@ export function usePlanCatalogActions(
 
     return {
       disabled: checkoutBusy || !usage.billing.portalAvailable,
-      primary: PLAN_RANK[plan] > PLAN_RANK[subscription.plan],
+      primary: isPlanUpgrade(currentPlan, plan),
       labelKey: actionLabelFor(plan),
       onClick: () => void redirectToPortal(),
     };
@@ -102,7 +105,7 @@ export function usePlanCatalogActions(
 
   return {
     free:
-      usage.entitlement.plan === "free"
+      currentPlan === "free"
         ? {
             href: "/today",
             disabled: true,
