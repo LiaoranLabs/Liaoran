@@ -139,7 +139,6 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   const organization = space?.kind === "organization";
   const canManage = canManageSpaceBilling();
   const { t, locale } = useI18n();
-  const queryClient = useQueryClient();
   const checkout = useStartBillingCheckout();
   const portal = useOpenBillingPortal();
   const revenueCatConfig = useRevenueCatBillingConfig();
@@ -232,11 +231,6 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
     }
   }
 
-  async function syncRevenueCatBilling() {
-    await revenueCatSync.mutateAsync();
-    await queryClient.invalidateQueries({ queryKey: ["billing-usage"] });
-  }
-
   async function runNativeAction(input: {
     failedTitle: string;
     run: (
@@ -254,7 +248,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
     try {
       const { sync } = await input.run(config);
       if (sync) {
-        await syncRevenueCatBilling();
+        await revenueCatSync.mutateAsync();
         input.onSynced?.();
       }
     } catch (error) {
@@ -1016,10 +1010,13 @@ function useRevenueCatBillingConfig() {
 
 function useSyncRevenueCatBilling() {
   const api = useSpaceApi();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       const response = await api.post("/billing/revenuecat/sync");
       return RevenueCatBillingSyncResponseSchema.parse(response);
     },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["billing-usage"] }),
   });
 }
