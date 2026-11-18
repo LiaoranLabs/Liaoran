@@ -175,7 +175,9 @@ async function main() {
     throw new Error(`Missing source logo: ${sourceLogo}`);
   }
   copySvgAssets();
-  await generatePngAssets();
+  if (!process.argv.includes("--svg-only")) {
+    await generatePngAssets();
+  }
 }
 
 main().catch((error) => {

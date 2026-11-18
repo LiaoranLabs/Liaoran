@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node ../../scripts/generate-logo-assets.cjs && vite",
-    "build": "node ../../scripts/generate-logo-assets.cjs && vite build",
+    "dev": "node ../../scripts/generate-logo-assets.cjs --svg-only && vite",
+    "build": "node ../../scripts/generate-logo-assets.cjs --svg-only && vite build",
     "lint": "tsc -b --force",
     "preview": "vite preview",
     "test": "node --test src/**/*.test.cjs && vitest run --passWithNoTests"
