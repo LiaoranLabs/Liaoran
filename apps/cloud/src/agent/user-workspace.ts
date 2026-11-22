@@ -637,8 +637,11 @@ export class UserWorkspace extends Agent<Env> {
 
   async purgeForAccountDeletion(userId: string): Promise<void> {
     if (this.name !== userId) throw new Error("Invalid workspace owner");
+    await this.lifecycle.disableAlarms();
+    for (const socket of this.ctx.getWebSockets())
+      socket.close(1000, "Account deleted");
+    await this.lifecycle.dispose();
     await this.wipe();
-    await this.destroy();
   }
 
   private runWorkspaceMutation<T>(

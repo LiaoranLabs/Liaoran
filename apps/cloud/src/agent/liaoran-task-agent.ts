@@ -227,6 +227,7 @@ function latestUserMessageId(
 export class LiaoranTaskAgent extends Think<Env> {
   private readonly messageActor = new AsyncLocalStorage<string>();
   private workspaceOwner: DurableObjectStub<UserWorkspace> | null = null;
+  private purgedForAccountDeletion = false;
   override workspace = getWorkspace(() => this.getWorkspaceOwner());
   private codeTools: ToolSet = {};
   private readonly computer = createComputerWorkspace(
@@ -1516,6 +1517,17 @@ export class LiaoranTaskAgent extends Think<Env> {
       { idempotent: true },
     );
     return { wiped: true };
+  }
+
+  async purgeForAccountDeletion(): Promise<void> {
+    if (this.purgedForAccountDeletion) return;
+    await this.lifecycle.disableAlarms();
+    await this.disconnectMember();
+    await this.abort();
+    await this.releaseSubAgents("all");
+    await this.lifecycle.dispose();
+    await this.ctx.storage.deleteAll();
+    this.purgedForAccountDeletion = true;
   }
 
   async gcDestroy(): Promise<void> {

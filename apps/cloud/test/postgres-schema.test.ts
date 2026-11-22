@@ -74,10 +74,8 @@ describe("PostgreSQL schema", () => {
     expect(tables).toEqual(
       expect.arrayContaining([
         "account",
-        "billing_provider_events",
         "billing_subscriptions",
         "credit_topups",
-        "credit_transactions",
         "credit_wallets",
         "push_installations",
         "session",
@@ -93,6 +91,9 @@ describe("PostgreSQL schema", () => {
         "workspace_file_shares",
       ]),
     );
+    expect(tables).not.toContain("billing_provider_events");
+    expect(tables).not.toContain("ai_decisions");
+    expect(tables).not.toContain("credit_transactions");
     expect(tables).not.toContain("user_usage_snapshots");
     expect(tables).not.toContain("sync_ops");
     expect(tables).not.toContain("sync_meta");
@@ -116,11 +117,14 @@ describe("PostgreSQL schema", () => {
       "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'user_entitlements'",
     );
     expect(entitlementColumns).toContain("override_json");
+    expect(entitlementColumns).toContain("stripe_customer_id");
+    expect(entitlementColumns).not.toContain("plan");
     expect(entitlementColumns).not.toContain("quota_override_json");
     const usageColumns = await selectNames(
       "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'usage_periods'",
     );
     expect(usageColumns).not.toContain("control_snapshot_synced_at");
+    expect(usageColumns).not.toContain("ai_decision_count");
 
     expect(
       await selectNames(

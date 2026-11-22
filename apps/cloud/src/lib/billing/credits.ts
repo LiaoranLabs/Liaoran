@@ -26,26 +26,15 @@ async function changeWallet(
   store: PostgresStore,
   delta: number,
   granted: number,
-  kind: string,
-  topupId: string,
 ) {
-  const [wallet] = await store.sql.exec<{ balance: string }>(
+  await store.sql.exec(
     `INSERT INTO credit_wallets (balance, granted)
     VALUES ($1, $2) ON CONFLICT (tenant_key) DO UPDATE SET
     balance = credit_wallets.balance + EXCLUDED.balance,
     granted = credit_wallets.granted + EXCLUDED.granted,
-    updated_at = to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') RETURNING balance`,
+    updated_at = to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
     delta,
     granted,
-  );
-  await store.sql.exec(
-    `INSERT INTO credit_transactions (id, topup_id, kind, amount, balance)
-    VALUES ($1, $2, $3, $4, $5)`,
-    crypto.randomUUID(),
-    topupId,
-    kind,
-    delta,
-    wallet.balance,
   );
 }
 
@@ -65,7 +54,6 @@ export async function readPurchasedCreditBalance(
 /** Caller owns the tenant transaction, which also commits the AI receipt. */
 export async function debitPurchasedCredits(
   db: TenantDb,
-  periodId: string,
   amount: number,
 ): Promise<void> {
   if (amount <= 0) return;
@@ -79,12 +67,6 @@ export async function debitPurchasedCredits(
     .returning();
   if (!wallet || wallet.balance < 0)
     throw new Error("Purchased credit debit exceeds available balance");
-  await db.insert(schema.creditTransactions).values({
-    periodId,
-    kind: "usage",
-    amount: -amount,
-    balance: wallet.balance,
-  });
 }
 
 export async function startCreditCheckout(input: {
@@ -248,13 +230,7 @@ export async function reconcileCreditTopup(input: {
     }
     const delta = (appliedCents - order.applied_cents) / 100;
     if (delta !== 0 || granted !== 0)
-      await changeWallet(
-        store,
-        delta,
-        granted,
-        !order.paid_at ? "purchase" : delta < 0 ? "reversal" : "restoration",
-        order.id,
-      );
+      await changeWallet(store, delta, granted);
     await store.sql.exec(
       `UPDATE credit_topups SET checkout_session_id = $2,
       payment_intent_id = coalesce($3, payment_intent_id), status = $4, applied_cents = $5,

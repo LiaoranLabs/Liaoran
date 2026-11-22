@@ -118,7 +118,7 @@ export async function incrementAiUsagePeriod(
             ).toFixed(6),
           )
         : 0;
-    await debitPurchasedCredits(db, current.id, purchased);
+    await debitPurchasedCredits(db, purchased);
     await db
       .update(schema.usagePeriods)
       .set({

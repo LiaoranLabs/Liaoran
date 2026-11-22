@@ -28,6 +28,8 @@ function load(path, dependencies = {}, fallback = require) {
 
 function fixture() {
   let authenticated = 0;
+  const pending = [];
+  let finishCleanup;
   const origins = load("../../src/lib/origin.ts");
   const cors = load("../../src/lib/cors.ts", { "./origin": origins });
   const { organizationsRouter } = load("../../src/routes/organizations.ts", {
@@ -37,6 +39,7 @@ function fixture() {
     },
     "../lib/broadcast": { broadcastToUser: async () => undefined },
     "../lib/cors": cors,
+    "../lib/log": { log: { error() {} } },
     "../lib/with-auth": {
       withAuthedUser: async (context, run) => {
         authenticated++;
@@ -50,18 +53,33 @@ function fixture() {
         name,
         role: "owner",
       }),
+      requestOrganizationDeletion: async () => "accepted",
+      processOrganizationDeletion: () => new Promise((resolve) => { finishCleanup = resolve; }),
     },
   });
   return {
     router: organizationsRouter,
     authenticated: () => authenticated,
+    pending,
+    finishCleanup: () => finishCleanup(),
     request: (path, init) =>
       organizationsRouter.fetch(
         new Request(`https://liaoran.test${path}`, init),
         { BETTER_AUTH_URL: "https://liaoran.test" },
+        { waitUntil: (promise) => pending.push(promise) },
       ),
   };
 }
+
+test("organization deletion returns an accepted response while cleanup is pending", async () => {
+  const app = fixture();
+  const response = await app.request("/organizations/org_test", { method: "DELETE" });
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.equal(app.pending.length, 1);
+  app.finishCleanup();
+  await Promise.all(app.pending);
+});
 
 test("organization mutations reject an untrusted origin before authentication", async () => {
   const app = fixture();

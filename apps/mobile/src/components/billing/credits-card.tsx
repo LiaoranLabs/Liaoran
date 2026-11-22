@@ -11,28 +11,24 @@ import {
 import { AlertTriangle, ChevronRight } from "lucide-react-native";
 import { useRef, useState } from "react";
 import * as WebBrowser from "expo-web-browser";
-import {
-  canManageSpaceBilling,
-  useSpaceSnapshot,
-} from "../../stores/space-store";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useI18n } from "../../lib/i18n";
-import { supportsStripeBilling } from "../../lib/billing-policy";
 import { useStartCreditCheckout } from "../../lib/use-billing";
 import { useSettingsNavigation } from "../../lib/settings-navigation";
 import { Icon as UiIcon } from "../ui/icon";
 
-export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
+export function CreditsCard({
+  usage,
+  canTopup,
+}: {
+  usage: BillingUsageResponse;
+  canTopup: boolean;
+}) {
   const { t, locale } = useI18n();
-  const { space } = useSpaceSnapshot();
   const { push } = useSettingsNavigation();
   const formatters = createBillingFormatters(locale);
   const { balance, segments, showPurchased, alert } = billingCreditMeter(usage);
   const [topupOpen, setTopupOpen] = useState(false);
-  const canTopup =
-    canManageSpaceBilling() &&
-    supportsStripeBilling(Platform.OS, space?.kind === "organization") &&
-    usage.billing.checkoutAvailable;
   return (
     <View className="rounded-xl border border-border bg-card p-4">
       <View className="flex-row items-center justify-between gap-3">

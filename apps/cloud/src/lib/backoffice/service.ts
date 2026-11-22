@@ -6,7 +6,6 @@ import {
   type BackofficeUserListResponse,
   type BackofficeUserSortBy,
   type BillingPlan,
-  type BillingSubscriptionSummary,
 } from "@liaoran/shared";
 import { and, desc, eq, gte, ilike, inArray, lt, lte, or } from "drizzle-orm";
 import type { PostgresBinding } from "../../db";
@@ -17,7 +16,6 @@ import * as globalSchema from "../../db/schema/global";
 import { setUserEntitlementPlanOverride } from "../billing/entitlements";
 import {
   type BillingSubscriptionRow,
-  selectActivePaidSubscriptionSummaries,
   selectBillingSubscriptionSummary,
 } from "../billing/subscriptions";
 import { BackofficeHttpError } from "./admin";
@@ -33,10 +31,6 @@ type ListCursor = {
 type UserCandidate = {
   user: UserRow;
   sortValue: Date | null;
-};
-type SubscriptionPreloads = {
-  activeByUserId: Map<string, BillingSubscriptionSummary[]>;
-  selectedByUserId: Map<string, BillingSubscriptionSummary>;
 };
 
 function iso(value: Date): string {
@@ -190,20 +184,17 @@ async function latestUsageByUser(
   return new Map(rows.map((row) => [row.userId, row]));
 }
 
-async function subscriptionPreloadsByUser(
+async function subscriptionsByUser(
   db: ReturnType<typeof createGlobalDb<typeof globalSchema>>,
   userIds: string[],
-): Promise<SubscriptionPreloads> {
-  const activeByUserId = new Map<string, BillingSubscriptionSummary[]>();
-  const selectedByUserId = new Map<string, BillingSubscriptionSummary>();
-  if (userIds.length === 0) {
-    return { activeByUserId, selectedByUserId };
-  }
+): Promise<Map<string, BillingSubscriptionRow[]>> {
+  const rowsByUserId = new Map<string, BillingSubscriptionRow[]>();
+  if (userIds.length === 0) return rowsByUserId;
 
   const rows = await db.query.billingSubscriptions.findMany({
     where: inArray(globalSchema.billingSubscriptions.userId, userIds),
+    columns: { rawStatusJson: false },
   });
-  const rowsByUserId = new Map<string, BillingSubscriptionRow[]>();
   for (const row of rows) {
     const current = rowsByUserId.get(row.userId);
     if (current) {
@@ -213,13 +204,7 @@ async function subscriptionPreloadsByUser(
     }
   }
 
-  for (const [userId, userRows] of rowsByUserId) {
-    const selected = selectBillingSubscriptionSummary(userRows);
-    if (selected) selectedByUserId.set(userId, selected);
-    activeByUserId.set(userId, selectActivePaidSubscriptionSummaries(userRows));
-  }
-
-  return { activeByUserId, selectedByUserId };
+  return rowsByUserId;
 }
 
 async function buildListItem(input: {
@@ -227,8 +212,7 @@ async function buildListItem(input: {
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   user: UserRow;
   usage: UsageRow | null;
-  subscription: BillingSubscriptionSummary | null;
-  activeSubscriptions: BillingSubscriptionSummary[];
+  subscriptions: readonly BillingSubscriptionRow[];
   now: Date;
 }): Promise<BackofficeUserListItem> {
   const entitlement = await resolveBackofficeEffectiveEntitlement({
@@ -236,14 +220,14 @@ async function buildListItem(input: {
     env: input.env,
     userId: input.user.id,
     now: input.now,
-    activeSubscriptions: input.activeSubscriptions,
+    subscriptions: input.subscriptions,
   });
 
   return {
     user: userSummary(input.user),
     effectivePlan: entitlement.effectivePlan,
     effectiveSource: entitlement.effectiveSource,
-    subscription: input.subscription,
+    subscription: selectBillingSubscriptionSummary(input.subscriptions, input.now),
     usage: usageSummary(input.usage ?? undefined),
     updatedAt: iso(input.user.updatedAt),
   };
@@ -349,7 +333,7 @@ export async function listBackofficeUsers(input: {
     const userIds = candidates.map((candidate) => candidate.user.id);
     const [usageByUserId, subscriptionPreloads] = await Promise.all([
       latestUsageByUser(input.postgres, userIds),
-      subscriptionPreloadsByUser(db, userIds),
+      subscriptionsByUser(db, userIds),
     ]);
 
     for (const [index, candidate] of candidates.entries()) {
@@ -358,10 +342,7 @@ export async function listBackofficeUsers(input: {
         env: input.env,
         user: candidate.user,
         usage: usageByUserId.get(candidate.user.id) ?? null,
-        subscription:
-          subscriptionPreloads.selectedByUserId.get(candidate.user.id) ?? null,
-        activeSubscriptions:
-          subscriptionPreloads.activeByUserId.get(candidate.user.id) ?? [],
+        subscriptions: subscriptionPreloads.get(candidate.user.id) ?? [],
         now,
       };
       const item = await buildListItem(itemInput);

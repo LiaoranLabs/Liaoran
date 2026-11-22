@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { DrizzleConfig } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pg-proxy";
 import { Client, types } from "pg";
 import { tracePostgresQuery } from "../lib/sql-log";
 
@@ -156,4 +158,22 @@ export class PostgresStore {
       await client.end();
     }
   }
+}
+
+export type GlobalDatabase = PostgresBinding | PostgresStore;
+
+/** Global tables are shared; callers must enforce authentication/authorization. */
+export function createGlobalDb<
+  Schema extends Record<string, unknown> = Record<string, never>,
+>(binding: GlobalDatabase, config?: DrizzleConfig<Schema>) {
+  const store = binding instanceof PostgresStore ? binding : new PostgresStore(binding);
+  return drizzle<Schema>(
+    async (sql, params, method) => ({
+      rows:
+        method === "execute"
+          ? await store.sql.exec(sql, ...params)
+          : await store.sql.raw(sql, params),
+    }),
+    config,
+  );
 }

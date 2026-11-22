@@ -112,8 +112,8 @@ new migration for subsequent changes. Migration SQL must support transactions.
 `ai_usage_costs`, task markup, and soft deletion, including runtime grants and
 forced tenant isolation. Immediate AI billing reuses the existing settlement fields
 and needs no additional schema migration. `0002_ai_decisions.sql` added the
-historical decision accounting tables and cost-detail references; these remain
-for existing records.
+decision accounting table and cost-detail references;
+`0012_billing_lifecycles.sql` removes them.
 Fresh databases apply all migrations; existing databases apply the pending files.
 
 An untracked database matching the complete `0000_init` schema can be adopted
@@ -483,9 +483,7 @@ means settlement failed. Historical audit rows retain their original version
 hashes and embedded prices.
 Model and search details reference an `agent_task_id`; a run can have multiple calls.
 Sandbox details belong to the user's container session and have no Agent Task owner.
-The detail, run settlement and billing period totals commit together. Historical
-`ai_decisions`, their `decision_id` cost details and period charges remain stored;
-new executions do not create decision records or incur decision charges.
+The detail, run settlement and billing period totals commit together.
 `cost_usd = 0` means a known zero cost; `NULL` plus `pricing.status = 'unknown'`
 means unresolved cost. Unknown calls do not add invented dollars to task totals
 or credit charges. Price lookup failures retain the available per-call token
@@ -658,7 +656,7 @@ even with model details disabled. The existing ledger receipt and period/purchas
 credit updates commit together, preventing duplicate charges after retries.
 Sandbox adds no model tokens or AI run count. Apply migration
 `0009_sandbox_usage` before deploying; it permits Sandbox receipts without a task
-or historical decision owner and grants updates only to `ai_models.fetched_at`
+owner and grants updates only to `ai_models.fetched_at`
 for Sandbox refresh timestamps. It creates no price or usage tables.
 
 Local development does not invoke Worker Cron Triggers automatically. Initialize
@@ -667,53 +665,75 @@ updates Sandbox quotes even when every configured model uses OpenRouter.
 
 ### Stripe billing
 
-Paid billing uses Stripe Checkout for plan upgrades, Stripe Billing Portal for customer self-service, and a signed webhook to write provider-specific state into `billing_subscriptions`. The Worker then recomputes the final user plan in `user_entitlements`.
+Paid billing uses Stripe Checkout for plan upgrades and Stripe Billing Portal for customer self-service. Each account has one Stripe Customer, created before its first subscription checkout and stored in `user_entitlements.stripe_customer_id`. A signed webhook tells the Worker that a customer changed; the Worker then lists that customer's subscriptions from Stripe and stores one row per subscription in `billing_subscriptions`. The plan is derived from those rows on every read, together with any administrative grant in `user_entitlements.override_json`.
 
-1. In Stripe, create one recurring Price for each paid plan interval and set the Price lookup keys to match `STRIPE_PRICE_LOOKUP_KEYS_JSON` (`liaoran_pro_monthly`, `liaoran_pro_yearly`, `liaoran_max_monthly`, and `liaoran_max_yearly` by default). Keep these lookup keys stable; the Worker resolves the active Price at checkout time.
-2. Enable/configure Stripe Billing Portal for the account. Portal sessions will return to `STRIPE_PORTAL_RETURN_URL`.
-3. Register the webhook endpoint at `${BETTER_AUTH_URL}/api/billing/stripe/webhook` and subscribe only to the events listed below.
-4. Copy the endpoint signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in dev via `.dev.vars`; set them in production with `wrangler secret put`.
-5. Keep price lookup keys and success/cancel/portal return URLs in `wrangler.jsonc` vars unless deploying a different environment.
+1. In Stripe, create one recurring Price for each paid plan interval and set the Price lookup keys to match `STRIPE_PRICE_LOOKUP_KEYS_JSON` (`liaoran_pro_monthly`, `liaoran_pro_yearly`, `liaoran_max_monthly`, and `liaoran_max_yearly` by default). Keep these lookup keys stable; the Worker resolves the active Price at checkout time, and reads a subscription's plan and billing interval from its Price lookup key. The billing page shows the billing cycle, Monthly or Yearly, for a Stripe subscription whose Price has one of these keys. For a store subscription the Worker reports no interval, because RevenueCat's subscriber data does not state the billing period; the mobile app takes it from the store product the customer bought, when that product is in the current offering.
+2. In **Settings → Billing → Customer portal**, turn on *Switch plan* and add the Pro and Max products with all four Prices, and keep *Cancel subscription* on. Stripe keeps a separate portal configuration for live mode and for each sandbox, so repeat this in each. Portal sessions will return to `STRIPE_PORTAL_RETURN_URL`.
+3. In **Settings → Checkout and Payment Links**, turn on *Limit customers to one subscription*. Stripe then sends a customer who already subscribes to the portal instead of charging twice. The Worker also expires a customer's earlier open subscription Checkout Sessions whenever a new one starts.
+4. Register the webhook endpoint at `${BETTER_AUTH_URL}/api/billing/stripe/webhook` and subscribe only to the events listed below.
+5. Copy the endpoint signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in dev via `.dev.vars`; set them in production with `wrangler secret put`.
+6. Keep price lookup keys and success/cancel/portal return URLs in `wrangler.jsonc` vars unless deploying a different environment.
 
 Checkout and Portal remain unavailable in `/api/billing/usage` until all required Stripe config is present. This prevents a user from starting a paid checkout path that cannot be reconciled by webhook.
 
+#### Stripe portal pages
+
+A subscriber's buttons on the billing page send the chosen action to `POST /api/billing/portal`, and the Worker opens the portal page for that action, so the customer does not choose again inside Stripe.
+
+| Button | Where it is | Request body | Portal page |
+| --- | --- | --- | --- |
+| Upgrade, Downgrade | Another plan's card in the plan list | `{"flow":"update","plan":"max","interval":"yearly"}` | Confirmation of the switch to that plan at the billing cycle selected above the cards |
+| Switch to monthly, Switch to yearly | The current plan's card in the plan list, when the other billing cycle is selected | `{"flow":"update","plan":"pro","interval":"yearly"}` | Confirmation of the same plan on the other billing cycle |
+| Cancel subscription | Plan summary card at the top of the page | `{"flow":"cancel"}` | Cancellation of the subscription |
+| Resume subscription, Payment & invoices | Plan summary card at the top of the page | none | Portal home, with payment methods and invoices |
+
+The cards in the plan list never carry Cancel or Resume. While a Stripe cancellation is scheduled, the page offers Resume and hides Change plan.
+
+Stripe has no portal page for resuming a subscription, so that button opens the home page, where the customer can renew it. The Worker also opens the home page when the customer does not have exactly one active subscription, and when Stripe answers the page request with HTTP 400. The log line `Stripe portal flow unavailable` then gives Stripe's reason. Stripe requires the target Price to be in the portal's product list (step 2 above), so check that first.
+
 #### Stripe webhook events
 
-In Stripe Dashboard, open **Developers → Webhooks → Add endpoint**, set the endpoint URL to `${BETTER_AUTH_URL}/api/billing/stripe/webhook`, then choose these events:
+In Stripe Dashboard, open **Developers → Webhooks → Add endpoint**, set the endpoint URL to `${BETTER_AUTH_URL}/api/billing/stripe/webhook`, then choose these snapshot events. The endpoint rejects thin events (the `v1.`-prefixed types) with HTTP 400.
 
 | Event                           | Why Liaoran needs it                                                                                                                                                             |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checkout.session.completed`    | Connects a completed Checkout Session back to the Liaoran `user_id` from `client_reference_id`, retrieves the created subscription, and makes the paid plan visible immediately. Paid credit top-up sessions (`mode=payment`) grant purchased credits. |
+| `checkout.session.completed`    | Syncs the session's customer so the paid plan is visible immediately. A customer the Worker has not stored yet is linked through `client_reference_id`. Paid credit top-up sessions (`mode=payment`) grant purchased credits. |
 | `checkout.session.async_payment_succeeded` | Grants purchased credits for top-up sessions whose payment method settles after Checkout completes. |
 | `checkout.session.async_payment_failed` | Records failed top-ups without granting Credits. |
 | `checkout.session.expired` | Records expired checkout sessions without granting Credits. |
 | `refund.created`, `refund.updated`, `refund.failed`, `charge.refunded` | Reconciles the latest refund state and reverses or restores the purchased balance exactly once. |
 | `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed` | Reverses disputed purchases and restores the balance if a dispute is won. |
-| `customer.subscription.created` | Records subscriptions created by Checkout or Stripe-side admin actions into `billing_subscriptions`.                                                                             |
-| `customer.subscription.updated` | Reconciles renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes.                                                   |
-| `customer.subscription.deleted` | Reconciles canceled or expired subscriptions so `user_entitlements` can fall back to the best remaining active subscription or Free.                                             |
+| `customer.subscription.created` | Syncs the customer after Checkout or a Stripe-side admin action creates a subscription.                                                                                          |
+| `customer.subscription.updated` | Syncs the customer after renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes.                                     |
+| `customer.subscription.deleted` | Syncs the customer after cancellation or expiry so the plan falls back to the best remaining active subscription or Free.                                                        |
 
-Do not add broad `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The current Worker ignores unknown event types after idempotency recording, so extra events only add noise and PostgreSQL writes without improving entitlement accuracy. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
+Subscription events are signals: the handler ignores the event payload and refetches the customer's subscriptions, so retries and out-of-order deliveries converge on the current state. Do not add broad `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The Worker ignores unknown event types, so extra events only add noise. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
 
-For local Stripe CLI testing, forward the same endpoint:
+For local testing, the Stripe CLI stands in for the registered endpoint:
 
 ```bash
-stripe listen --forward-to http://localhost:8787/api/billing/stripe/webhook
+pnpm --dir apps/cloud stripe:listen
 ```
 
-Copy the printed `whsec_...` value into `apps/cloud/.dev.vars` as `STRIPE_WEBHOOK_SECRET`.
+The script forwards the snapshot events in the table above, and nothing else, to `http://localhost:8787/api/billing/stripe/webhook`, so the local Worker receives what the registered endpoint receives. Change the table and the script's `--events` list together. Copy the printed `whsec_...` value into `apps/cloud/.dev.vars` as `STRIPE_WEBHOOK_SECRET`. When a delivery returns HTTP 400, the Worker log line `rejected Stripe webhook` gives the reason.
+
+The billing page also calls `POST /api/billing/stripe/sync` when the customer comes back from Stripe Checkout or the portal, so a purchase, plan change or cancellation shows without waiting for the webhook. The web page syncs when it loads after leaving for Stripe in the same tab (a `sessionStorage` flag) or with `checkout=success` in the address, which it then removes; the mobile app syncs when it returns to the foreground.
 
 #### Custom Credit top-ups
 
 The web billing usage page accepts USD $5–$1,000 in exact cents. USD $1 buys 100 displayed Credits; accounting continues to use USD-equivalent units. Purchases are available on every plan and do not change subscription features. Mobile displays the same balance without a checkout entry.
 
-Apply PostgreSQL migration `0006_credits` **before** deploying this feature. It creates tenant wallets, top-up orders and the credit ledger together. Orders, wallet changes and usage debits use the tenant transaction lock; payment callbacks and return-page reconciliation share the same idempotent settlement.
+Apply PostgreSQL migration `0006_credits` **before** deploying this feature. It creates tenant wallets and top-up orders together. The wallet holds the balance, each top-up order holds its purchase, refund and dispute state, and each usage period totals the purchased Credits it consumed; `0012_billing_lifecycles` removes the per-change credit ledger that `0006_credits` also created. Orders, wallet changes and usage debits use the tenant transaction lock; payment callbacks and return-page reconciliation share the same idempotent settlement.
 
 Plan allowance is consumed first. Purchased Credits never expire. Refunds and monetary disputes reverse the purchased balance automatically; a negative balance prevents new AI executions until another purchase repays the debt. Failed refunds and won disputes restore their reversed amount. Normal AI usage remains capped at the available purchased balance.
 
 With Stripe test keys, test a $5.25 purchase through the usage page and confirm 525 Credits arrive only after payment verification. Replay the webhook and reload the return URL to confirm no duplicate grant. Test a partial refund, a full refund after spending, and a dispute with a won outcome. Confirm failed/cancelled payment attempts grant nothing, and purchased Credits remain after a plan renewal. These checks require a configured Stripe test account; the automated route tests use provider mocks and a disposable PostgreSQL database.
 
 #### Billing deployment checklist
+
+Apply migration `0012_billing_lifecycles` and deploy the billing Worker together. It adds `user_entitlements.stripe_customer_id` and the subscription columns `store`, `cancel_at_period_end`, `lifetime` and `reconciled_at`, and backfills the customer, store and cancellation state from existing subscription rows. It also drops `user_entitlements.plan`, the `billing_provider_events`, `ai_decisions` and `credit_transactions` tables, `ai_usage_costs.decision_id` together with the cost details only a decision owned, and the `usage_periods.ai_decision_*` columns. The previous Worker still reads and writes these, so billing and AI usage accounting fail between the migration and the deploy.
+
+Provider subscription dates determine paid access. Existing usage windows retain their recorded dates, and later windows advance monthly. The hourly Worker reconciles active subscriptions near their recorded expiry.
 
 Before deploying paid billing to a new environment:
 
@@ -741,16 +761,16 @@ After deploy:
 2. Start a test-mode Checkout for Pro or Max. The Worker should create the Checkout Session with the user's id as `client_reference_id`.
 3. Complete the Checkout and confirm the Stripe webhook returns HTTP 200.
 4. Confirm `billing_subscriptions` has a Stripe row for the user with `provider_customer_id`, `provider_subscription_id`, `provider_product_id`, `plan`, `status`, and `environment`.
-5. Confirm the user's `user_entitlements` row has the paid `plan` and matching billing period, with no provider-specific Stripe columns.
-6. Confirm `billing_provider_events` has a `stripe` row for the processed event id.
-7. Reload the billing page and confirm the Portal button appears after `provider_customer_id` is present.
+5. Confirm the user's `user_entitlements.stripe_customer_id` is the Stripe customer and `/api/billing/usage` reports the paid plan.
+6. Resend the event from the Stripe Dashboard and confirm it returns HTTP 200 and leaves a single subscription row.
+7. Reload the billing page and confirm the Payment & invoices button appears once `stripe_customer_id` is set.
 
 If Stripe config is missing or incomplete, checkout and portal actions stay
 disabled instead of exposing a broken upgrade path.
 
 ### RevenueCat mobile billing
 
-Mobile billing uses RevenueCat for App Store and Play Billing purchases. RevenueCat validates store receipts and sends webhook events; Liaoran uses PostgreSQL `user_entitlements` as the final entitlement source. Each RevenueCat sync writes one current snapshot row into `billing_subscriptions` with `provider = "revenuecat"` and `provider_subscription_id = <liaoran user id>`, then recomputes `user_entitlements`.
+Mobile billing uses RevenueCat for App Store and Play Billing purchases. RevenueCat validates store receipts and sends webhook events. Each RevenueCat sync writes one current snapshot row into `billing_subscriptions` with `provider = "revenuecat"` and `provider_subscription_id = <liaoran user id>`, including the store and whether the subscription will renew. The plan is derived from subscription rows on every read.
 
 1. Install the native SDK packages in the React Native app. In this pnpm monorepo the committed dependency update is equivalent to:
    ```bash
@@ -791,7 +811,11 @@ Mobile billing uses RevenueCat for App Store and Play Billing purchases. Revenue
 7. Create a RevenueCat v1 secret API key and set it as `REVENUECAT_SECRET_API_KEY`.
 8. In RevenueCat **Integrations → Webhooks**, add `${BETTER_AUTH_URL}/api/billing/revenuecat/webhook`. Configure an Authorization header and copy the exact value into `REVENUECAT_WEBHOOK_AUTHORIZATION`. Send both sandbox and production events.
 
-After webhook delivery, the Worker calls RevenueCat v1 `GET /subscribers/{app_user_id}` and grants access from `subscriber.entitlements` entries that match `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON`. It does not derive entitlement state directly from each webhook event. Webhook retries are idempotent through `billing_provider_events`.
+Sandbox purchases come from TestFlight, Google Play test tracks, the RevenueCat Test Store and App Review. RevenueCat decides whether they grant entitlements: **RevenueCat → Project settings → General → Sandbox Testing Access**. The Worker grants whatever entitlements RevenueCat reports and records the environment in `billing_subscriptions.environment`. Keep the default (*Anybody*) while only internal testers can install sandbox builds. Before opening a public TestFlight or Play test, switch to *Allowed App User IDs only* and list the tester and store-review accounts.
+
+TestFlight renews every subscription daily and stops after six renewals, so use it for a final purchase and restore check. For renewal, expiry, upgrade and downgrade behaviour, use the RevenueCat Test Store locally, or a development build signed in with a Sandbox Apple Account, where the renewal rate is adjustable.
+
+After webhook delivery, the Worker calls RevenueCat v1 `GET /subscribers/{app_user_id}` and grants access from `subscriber.entitlements` entries that match `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON`. It does not derive entitlement state directly from each webhook event. A retried webhook repeats the same lookup, and an older lookup cannot replace a newer snapshot.
 
 RevenueCat v2 API keys are useful for one-off project configuration audits, such as checking products, entitlements, offerings, or packages. Runtime subscriber sync intentionally stays on v1 because v1 returns the current entitlement map directly.
 
@@ -853,8 +877,8 @@ After deploy:
 1. Sign in on a native iOS/Android build and open Usage and Plan. `/api/billing/revenuecat/config` should return `available: true` for the platform.
 2. Buy a sandbox Pro or Max monthly/yearly package from the native billing buttons. The app calls `/api/billing/revenuecat/sync` after purchase so the plan can update before the webhook arrives.
 3. Confirm `billing_subscriptions` has a `revenuecat` row with `provider_customer_id`, `provider_subscription_id`, `provider_product_id`, `plan`, `status`, and `environment`.
-4. Confirm `user_entitlements.plan` matches the purchased plan.
-5. Trigger RevenueCat's test webhook or a sandbox renewal/cancellation and confirm `/api/billing/revenuecat/webhook` returns HTTP 200 and creates a `billing_provider_events` row.
+4. Confirm `/api/billing/usage` reports the purchased plan.
+5. Trigger RevenueCat's test webhook or a sandbox renewal/cancellation and confirm `/api/billing/revenuecat/webhook` returns HTTP 200 and updates the `billing_subscriptions` row.
 
 ## Deploying to Cloudflare
 

@@ -1,31 +1,15 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { createGlobalDb } from "../src/db";
-import * as globalSchema from "../src/db/schema/global";
 import { app } from "../src/worker";
 import { getSandboxRow, touchSandbox } from "../src/agent/sandbox/registry";
 import { sandboxKeyForUser } from "../src/agent/sandbox/provision";
 import { signAccessToken } from "../src/lib/access-token";
+import { setSubscriptionPlan } from "./billing-helpers";
 import { provisionTestUser } from "./user-fixture";
 
 async function fixture(plan: "free" | "max") {
   const { userId, db } = await provisionTestUser("Sandbox Route");
-  const postgres = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
-  const now = new Date();
-  await postgres
-    .insert(globalSchema.userEntitlements)
-    .values({
-      userId,
-      plan,
-      currentPeriodStart: now,
-      currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 3600_000),
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: globalSchema.userEntitlements.userId,
-      set: { plan },
-    });
+  await setSubscriptionPlan(userId, plan);
   const token = await signAccessToken(env, {
     userId,
     email: `${userId}@test.local`,

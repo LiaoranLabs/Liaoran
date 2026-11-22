@@ -20,6 +20,7 @@ import { base64UrlDecodeJson } from "../lib/base64url";
 import { sendEmail } from "../lib/email";
 import { log } from "../lib/log";
 import { envString } from "../lib/billing/config";
+import { closeStripeCheckouts } from "../lib/billing/stripe-subscriptions";
 import { translate } from "@liaoran/shared/locales";
 import { AGREEMENT_PREFERENCE_KEY } from "./ai-consent";
 import { processOrganizationDeletion } from "./organization";
@@ -28,7 +29,6 @@ const retainedTenantTables = new Set<unknown>([
   tenant.usagePeriods,
   tenant.creditWallets,
   tenant.creditTopups,
-  tenant.creditTransactions,
   tenant.aiUsageCosts,
   tenant.userPreferences,
 ]);
@@ -301,9 +301,7 @@ async function purgeAccountData(env: Env, userId: string, organization = false):
     .from(tenant.agentTasks);
   for (const run of runs) {
     const agent = await getAgentByName(env.LiaoranTaskAgent, run.id);
-    await agent.abort();
-    await agent.wipe();
-    await agent.gcDestroy();
+    await agent.purgeForAccountDeletion();
     await store.sql.exec(`DELETE FROM agent_tasks WHERE id = $1`, run.id);
   }
   await (
@@ -322,6 +320,7 @@ async function purgeAccountData(env: Env, userId: string, organization = false):
     );
     if (backupKeys.size) await env.BACKUP_BUCKET.delete([...backupKeys]);
   }
+  await closeStripeCheckouts(env, userId);
   const subscriptions = await globalDb
     .select()
     .from(global.billingSubscriptions)

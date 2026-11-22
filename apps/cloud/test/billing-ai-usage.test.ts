@@ -81,7 +81,6 @@ async function createBillingFixture(
   await postgres
     .update(globalSchema.userEntitlements)
     .set({
-      plan: "free",
       currentPeriodStart: PERIOD_START,
       currentPeriodEnd: PERIOD_END,
       overrideJson:
@@ -455,7 +454,6 @@ describe("billing AI usage", () => {
       expect(generateText).not.toHaveBeenCalled();
       expect(fetch).not.toHaveBeenCalled();
       expect(await db.select().from(userSchema.agentTasks)).toHaveLength(0);
-      expect(await db.select().from(userSchema.aiDecisions)).toHaveLength(0);
       expect(await db.select().from(userSchema.usagePeriods)).toHaveLength(0);
     },
   );
@@ -571,7 +569,7 @@ describe("billing AI usage", () => {
       error: expect.stringContaining("missing_cache_price"),
     });
     const [audit] = await db.select().from(userSchema.aiUsageCosts);
-    expect(audit).toMatchObject({ agentTaskId: task.id, decisionId: null });
+    expect(audit).toMatchObject({ agentTaskId: task.id });
     expect(audit.pricing).toMatchObject({
       status: "unknown",
       reason: "missing_cache_price",
@@ -840,11 +838,6 @@ describe("billing AI usage", () => {
     expect(await readOnlyUsagePeriod(db)).toMatchObject({
       aiPurchasedCreditsUsed: 0.0023,
     });
-    expect(
-      (await db.select().from(userSchema.creditTransactions)).filter(
-        (row) => row.kind === "usage",
-      ),
-    ).toHaveLength(1);
   });
 
   it("charges immediately while a task is running, independently of turn completion", async () => {

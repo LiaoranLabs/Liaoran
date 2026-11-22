@@ -1,25 +1,28 @@
 import {
   ACTIVE_SUBSCRIPTION_STATUSES,
-  BillingPlanSchema,
+  type BillingInterval,
   type BillingPlan,
   type BillingSubscriptionSummary,
 } from "@liaoran/shared";
-import { and, desc, eq, isNotNull, or } from "drizzle-orm";
+import { eq, lte } from "drizzle-orm";
 import type { PostgresBinding } from "../../db";
 import { createGlobalDb } from "../../db";
+import { PostgresStore } from "../../db/postgres";
 
 import * as globalSchema from "../../db/schema/global";
 import {
-  addOneMonth,
-  createDefaultFreeEntitlement,
-  PLAN_RANK,
-} from "./entitlements";
+  stripePriceForLookupKey,
+  type StripeBillingConfig,
+} from "./stripe-config";
+import {
+  isActivePaidSubscription,
+  isWithinPaidPeriod,
+  parseSubscriptionPlan,
+  selectActivePaidSubscription,
+} from "./subscription-state";
 
-export type BillingProvider = "stripe" | "apple" | "revenuecat";
-
-export interface BillingSubscriptionInput {
-  postgres: PostgresBinding;
-  provider: BillingProvider;
+export interface BillingSubscriptionSnapshot {
+  provider: "stripe" | "revenuecat";
   userId: string;
   providerCustomerId: string | null;
   providerSubscriptionId: string;
@@ -29,62 +32,29 @@ export interface BillingSubscriptionInput {
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   environment: string;
+  store?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  lifetime?: boolean;
+  observedAt: Date;
   rawStatusJson?: string | null;
-  preserveCurrentPeriod?: boolean;
-  now: Date;
 }
 
-export type BillingSubscriptionRow =
-  typeof globalSchema.billingSubscriptions.$inferSelect;
+export type BillingSubscriptionRow = Omit<
+  typeof globalSchema.billingSubscriptions.$inferSelect,
+  "rawStatusJson"
+>;
 
-function subscriptionId(
-  provider: BillingProvider,
-  providerSubscriptionId: string,
-) {
-  return `${provider}:${providerSubscriptionId}`;
-}
+type StripePrices = Pick<StripeBillingConfig, "priceLookupKeys"> | null;
 
-function parsePlan(value: string): BillingPlan {
-  const result = BillingPlanSchema.safeParse(value);
-  return result.success ? result.data : "free";
-}
-
-function isActivePaidSubscription(row: BillingSubscriptionRow): boolean {
+function billingInterval(
+  row: BillingSubscriptionRow,
+  stripePrices?: StripePrices,
+): BillingInterval | null {
+  if (row.provider !== "stripe" || !stripePrices) return null;
   return (
-    ACTIVE_SUBSCRIPTION_STATUSES.has(row.status) &&
-    parsePlan(row.plan) !== "free"
+    stripePriceForLookupKey(stripePrices, row.providerProductId)?.interval ??
+    null
   );
-}
-
-export function isBetterPlanSnapshot(
-  candidate: { plan: BillingPlan; currentPeriodEnd: Date },
-  current: { plan: BillingPlan; currentPeriodEnd: Date },
-): boolean {
-  if (PLAN_RANK[candidate.plan] !== PLAN_RANK[current.plan]) {
-    return PLAN_RANK[candidate.plan] > PLAN_RANK[current.plan];
-  }
-  return (
-    candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime()
-  );
-}
-
-function chooseBetterSubscription(
-  current: BillingSubscriptionRow | null,
-  candidate: BillingSubscriptionRow,
-): BillingSubscriptionRow {
-  if (!current) return candidate;
-  return isBetterPlanSnapshot(
-    {
-      plan: parsePlan(candidate.plan),
-      currentPeriodEnd: candidate.currentPeriodEnd,
-    },
-    {
-      plan: parsePlan(current.plan),
-      currentPeriodEnd: current.currentPeriodEnd,
-    },
-  )
-    ? candidate
-    : current;
 }
 
 function chooseLatestSubscription(
@@ -103,308 +73,103 @@ function chooseLatestSubscription(
     : current;
 }
 
-function cancelAtPeriodEnd(row: BillingSubscriptionRow): boolean {
-  if (!row.rawStatusJson) return false;
-  try {
-    const parsed = JSON.parse(row.rawStatusJson) as Record<string, unknown>;
-    const nestedSubscription =
-      typeof parsed.subscription === "object" && parsed.subscription !== null
-        ? (parsed.subscription as Record<string, unknown>)
-        : null;
-    const cancelAt =
-      typeof parsed.cancel_at === "number"
-        ? parsed.cancel_at
-        : typeof parsed.cancelAt === "number"
-          ? parsed.cancelAt
-          : typeof nestedSubscription?.cancel_at === "number"
-            ? nestedSubscription.cancel_at
-            : typeof nestedSubscription?.cancelAt === "number"
-              ? nestedSubscription.cancelAt
-              : null;
-    const endedAt =
-      parsed.ended_at ??
-      parsed.endedAt ??
-      nestedSubscription?.ended_at ??
-      nestedSubscription?.endedAt;
-    return (
-      parsed.cancel_at_period_end === true ||
-      parsed.cancelAtPeriodEnd === true ||
-      nestedSubscription?.cancel_at_period_end === true ||
-      nestedSubscription?.cancelAtPeriodEnd === true ||
-      (typeof cancelAt === "number" &&
-        Number.isFinite(cancelAt) &&
-        cancelAt > 0 &&
-        endedAt == null)
-    );
-  } catch {
-    return false;
-  }
-}
-
-function revenueCatProviderStore(row: BillingSubscriptionRow): string | null {
-  if (row.provider !== "revenuecat" || !row.rawStatusJson) return null;
-  try {
-    const parsed = JSON.parse(row.rawStatusJson) as Record<string, unknown>;
-    const selected =
-      typeof parsed.selected === "object" && parsed.selected !== null
-        ? (parsed.selected as Record<string, unknown>)
-        : null;
-    const selectedSubscription =
-      typeof selected?.subscription === "object" &&
-      selected.subscription !== null
-        ? (selected.subscription as Record<string, unknown>)
-        : null;
-    if (typeof selectedSubscription?.store === "string") {
-      return selectedSubscription.store;
-    }
-
-    const customerInfo =
-      typeof parsed.customer_info === "object" && parsed.customer_info !== null
-        ? (parsed.customer_info as Record<string, unknown>)
-        : null;
-    const subscriber =
-      typeof customerInfo?.subscriber === "object" &&
-      customerInfo.subscriber !== null
-        ? (customerInfo.subscriber as Record<string, unknown>)
-        : null;
-    const subscriptions =
-      typeof subscriber?.subscriptions === "object" &&
-      subscriber.subscriptions !== null
-        ? (subscriber.subscriptions as Record<string, unknown>)
-        : null;
-    const productSubscription =
-      row.providerProductId &&
-      typeof subscriptions?.[row.providerProductId] === "object" &&
-      subscriptions[row.providerProductId] !== null
-        ? (subscriptions[row.providerProductId] as Record<string, unknown>)
-        : null;
-    return typeof productSubscription?.store === "string"
-      ? productSubscription.store
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function toBillingSubscriptionSummary(
   row: BillingSubscriptionRow,
+  now: Date,
+  stripePrices?: StripePrices,
 ): BillingSubscriptionSummary {
+  const expired = ACTIVE_SUBSCRIPTION_STATUSES.has(row.status) && !isWithinPaidPeriod(row, now);
   return {
     provider: row.provider,
-    plan: parsePlan(row.plan),
-    status: row.status,
-    cancelAtPeriodEnd: cancelAtPeriodEnd(row),
+    plan: parseSubscriptionPlan(row.plan),
+    status: expired ? "expired" : row.status,
+    cancelAtPeriodEnd: row.cancelAtPeriodEnd,
     currentPeriodEnd: row.currentPeriodEnd.toISOString(),
+    interval: billingInterval(row, stripePrices),
+    lifetime: row.lifetime,
     providerProductId: row.providerProductId,
-    providerStore: revenueCatProviderStore(row),
+    providerStore: row.store,
   };
-}
-
-export function stripeBillingEnvironment(secretKey: string): "live" | "test" {
-  return secretKey.startsWith("sk_live_") ? "live" : "test";
-}
-
-export async function findBillingProviderCustomerId(input: {
-  postgres: PostgresBinding;
-  userId: string;
-  provider: BillingProvider;
-}): Promise<string | null> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  const row = await db.query.billingSubscriptions.findFirst({
-    where: and(
-      eq(globalSchema.billingSubscriptions.userId, input.userId),
-      eq(globalSchema.billingSubscriptions.provider, input.provider),
-      isNotNull(globalSchema.billingSubscriptions.providerCustomerId),
-    ),
-    orderBy: [desc(globalSchema.billingSubscriptions.updatedAt)],
-  });
-  return row?.providerCustomerId ?? null;
-}
-
-export async function findBillingSubscriptionUserId(input: {
-  postgres: PostgresBinding;
-  provider: BillingProvider;
-  providerSubscriptionId: string;
-  providerCustomerId: string | null;
-}): Promise<string | null> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  const row = await db.query.billingSubscriptions.findFirst({
-    where: and(
-      eq(globalSchema.billingSubscriptions.provider, input.provider),
-      input.providerCustomerId
-        ? or(
-            eq(
-              globalSchema.billingSubscriptions.providerSubscriptionId,
-              input.providerSubscriptionId,
-            ),
-            eq(
-              globalSchema.billingSubscriptions.providerCustomerId,
-              input.providerCustomerId,
-            ),
-          )
-        : eq(
-            globalSchema.billingSubscriptions.providerSubscriptionId,
-            input.providerSubscriptionId,
-          ),
-    ),
-  });
-  return row?.userId ?? null;
 }
 
 export function selectBillingSubscriptionSummary(
-  rows: BillingSubscriptionRow[],
+  rows: readonly BillingSubscriptionRow[],
+  now = new Date(),
+  stripePrices?: StripePrices,
 ): BillingSubscriptionSummary | null {
-  const selectedActive = rows
-    .filter(isActivePaidSubscription)
-    .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
   const selected =
-    selectedActive ??
+    selectActivePaidSubscription(rows, now) ??
     rows.reduce<BillingSubscriptionRow | null>(chooseLatestSubscription, null);
-  return selected ? toBillingSubscriptionSummary(selected) : null;
+  return selected
+    ? toBillingSubscriptionSummary(selected, now, stripePrices)
+    : null;
 }
 
 export function selectActivePaidSubscriptionSummaries(
-  rows: BillingSubscriptionRow[],
+  rows: readonly BillingSubscriptionRow[],
+  now = new Date(),
 ): BillingSubscriptionSummary[] {
   return rows
-    .filter(isActivePaidSubscription)
-    .map(toBillingSubscriptionSummary);
+    .filter((row) => isActivePaidSubscription(row, now))
+    .map((row) => toBillingSubscriptionSummary(row, now));
 }
 
-export async function resolveBillingSubscriptionSummary(input: {
-  postgres: PostgresBinding;
-  userId: string;
-}): Promise<BillingSubscriptionSummary | null> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  const rows = await db.query.billingSubscriptions.findMany({
-    where: eq(globalSchema.billingSubscriptions.userId, input.userId),
+export function readBillingSubscriptions(
+  postgres: PostgresBinding,
+  userId: string,
+): Promise<BillingSubscriptionRow[]> {
+  return createGlobalDb(postgres, { schema: globalSchema }).query.billingSubscriptions.findMany({
+    where: eq(globalSchema.billingSubscriptions.userId, userId),
+    columns: { rawStatusJson: false },
   });
-  return selectBillingSubscriptionSummary(rows);
 }
 
-export async function hasProcessedBillingProviderEvent(input: {
-  postgres: PostgresBinding;
-  provider: BillingProvider;
-  eventId: string;
-}): Promise<boolean> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  const row = await db.query.billingProviderEvents.findFirst({
-    where: and(
-      eq(globalSchema.billingProviderEvents.provider, input.provider),
-      eq(globalSchema.billingProviderEvents.eventId, input.eventId),
-    ),
-  });
-  return Boolean(row);
-}
-
-export async function markBillingProviderEventProcessed(input: {
-  postgres: PostgresBinding;
-  provider: BillingProvider;
-  eventId: string;
-  eventType: string;
-  now: Date;
-}): Promise<void> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  await db
-    .insert(globalSchema.billingProviderEvents)
-    .values({
-      provider: input.provider,
-      eventId: input.eventId,
-      eventType: input.eventType,
-      processedAt: input.now,
-      createdAt: input.now,
-    })
-    .onConflictDoNothing();
-}
-
-export async function upsertBillingSubscription(
-  input: BillingSubscriptionInput,
+export async function saveBillingSubscriptions(
+  postgres: PostgresBinding,
+  snapshots: readonly BillingSubscriptionSnapshot[],
 ): Promise<void> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  const existing = input.preserveCurrentPeriod
-    ? await db.query.billingSubscriptions.findFirst({
-        where: and(
-          eq(globalSchema.billingSubscriptions.provider, input.provider),
-          eq(
-            globalSchema.billingSubscriptions.providerSubscriptionId,
-            input.providerSubscriptionId,
-          ),
-        ),
-      })
-    : null;
-  const values = {
-    id: subscriptionId(input.provider, input.providerSubscriptionId),
-    userId: input.userId,
-    provider: input.provider,
-    providerCustomerId: input.providerCustomerId,
-    providerSubscriptionId: input.providerSubscriptionId,
-    providerProductId: input.providerProductId,
-    plan: input.plan,
-    status: input.status,
-    currentPeriodStart:
-      existing?.currentPeriodStart ?? input.currentPeriodStart,
-    currentPeriodEnd: existing?.currentPeriodEnd ?? input.currentPeriodEnd,
-    environment: input.environment,
-    rawStatusJson: input.rawStatusJson ?? null,
-    createdAt: input.now,
-    updatedAt: input.now,
-  };
-
-  await db
-    .insert(globalSchema.billingSubscriptions)
-    .values(values)
-    .onConflictDoUpdate({
-      target: [
-        globalSchema.billingSubscriptions.provider,
-        globalSchema.billingSubscriptions.providerSubscriptionId,
-      ],
-      set: {
-        userId: values.userId,
-        providerCustomerId: values.providerCustomerId,
-        providerProductId: values.providerProductId,
-        plan: values.plan,
-        status: values.status,
-        currentPeriodStart: values.currentPeriodStart,
-        currentPeriodEnd: values.currentPeriodEnd,
-        environment: values.environment,
-        rawStatusJson: values.rawStatusJson,
-        updatedAt: values.updatedAt,
-      },
-    });
-}
-
-export async function recomputeUserEntitlementFromBillingSubscriptions(input: {
-  postgres: PostgresBinding;
-  userId: string;
-  now: Date;
-}): Promise<void> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  await createDefaultFreeEntitlement(input.postgres, input.userId, input.now);
-  const existingEntitlement = await db.query.userEntitlements.findFirst({
-    where: eq(globalSchema.userEntitlements.userId, input.userId),
+  if (snapshots.length === 0) return;
+  const store = new PostgresStore(postgres);
+  const db = createGlobalDb(store, { schema: globalSchema });
+  const table = globalSchema.billingSubscriptions;
+  const rows = snapshots
+    .map((snapshot) => ({
+      snapshot,
+      id: `${snapshot.provider}:${snapshot.providerSubscriptionId}`,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  await store.transaction(async () => {
+    for (const { snapshot, id } of rows) {
+      await store.sql.exec("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", id);
+      const state = {
+        userId: snapshot.userId,
+        providerCustomerId: snapshot.providerCustomerId,
+        providerProductId: snapshot.providerProductId,
+        plan: snapshot.plan,
+        status: snapshot.status,
+        currentPeriodStart: snapshot.currentPeriodStart,
+        currentPeriodEnd: snapshot.currentPeriodEnd,
+        environment: snapshot.environment,
+        store: snapshot.store ?? null,
+        cancelAtPeriodEnd: snapshot.cancelAtPeriodEnd ?? false,
+        lifetime: snapshot.lifetime ?? false,
+        rawStatusJson: snapshot.rawStatusJson ?? null,
+        updatedAt: snapshot.observedAt,
+      };
+      await db
+        .insert(table)
+        .values({
+          ...state,
+          id,
+          provider: snapshot.provider,
+          providerSubscriptionId: snapshot.providerSubscriptionId,
+          createdAt: snapshot.observedAt,
+        })
+        .onConflictDoUpdate({
+          target: [table.provider, table.providerSubscriptionId],
+          set: state,
+          setWhere: lte(table.updatedAt, snapshot.observedAt),
+        });
+    }
   });
-  const rows = await db.query.billingSubscriptions.findMany({
-    where: eq(globalSchema.billingSubscriptions.userId, input.userId),
-  });
-  const selected = rows
-    .filter(isActivePaidSubscription)
-    .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
-  const currentPeriodStart =
-    selected?.currentPeriodStart ??
-    existingEntitlement?.currentPeriodStart ??
-    input.now;
-  const currentPeriodEnd =
-    selected?.currentPeriodEnd ??
-    existingEntitlement?.currentPeriodEnd ??
-    addOneMonth(currentPeriodStart);
-
-  await db
-    .update(globalSchema.userEntitlements)
-    .set({
-      plan: selected ? parsePlan(selected.plan) : "free",
-      currentPeriodStart,
-      currentPeriodEnd,
-      updatedAt: input.now,
-    })
-    .where(eq(globalSchema.userEntitlements.userId, input.userId));
 }

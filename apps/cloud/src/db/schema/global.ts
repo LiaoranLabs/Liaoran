@@ -282,30 +282,36 @@ export const contentReports = pgTable(
   ],
 );
 
-export const userEntitlements = pgTable("user_entitlements", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
-  plan: text("plan").notNull().default("free"),
-  currentPeriodStart: timestamp("current_period_start", {
-    withTimezone: true,
-    mode: "date",
-  }).notNull(),
-  currentPeriodEnd: timestamp("current_period_end", {
-    withTimezone: true,
-    mode: "date",
-  }).notNull(),
+export const userEntitlements = pgTable(
+  "user_entitlements",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    currentPeriodStart: timestamp("current_period_start", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    currentPeriodEnd: timestamp("current_period_end", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
 
-  overrideJson: text("override_json"),
-  createdAt: timestamp("created_at", {
-    withTimezone: true,
-    mode: "date",
-  }).notNull(),
-  updatedAt: timestamp("updated_at", {
-    withTimezone: true,
-    mode: "date",
-  }).notNull(),
-});
+    overrideJson: text("override_json"),
+    stripeCustomerId: text("stripe_customer_id"),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("user_entitlements_stripe_customer_idx").on(t.stripeCustomerId),
+  ],
+);
 
 export const billingSubscriptions = pgTable(
   "billing_subscriptions",
@@ -329,6 +335,13 @@ export const billingSubscriptions = pgTable(
       mode: "date",
     }).notNull(),
     environment: text("environment").notNull(),
+    store: text("store"),
+    cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+    lifetime: boolean("lifetime").notNull().default(false),
+    reconciledAt: timestamp("reconciled_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     rawStatusJson: text("raw_status_json"),
     createdAt: timestamp("created_at", {
       withTimezone: true,
@@ -347,27 +360,5 @@ export const billingSubscriptions = pgTable(
     index("billing_subscriptions_user_idx").on(t.userId),
     index("billing_subscriptions_provider_status_idx").on(t.provider, t.status),
     index("billing_subscriptions_period_end_idx").on(t.currentPeriodEnd),
-  ],
-);
-
-export const billingProviderEvents = pgTable(
-  "billing_provider_events",
-  {
-    provider: text("provider").notNull(),
-    eventId: text("event_id").notNull(),
-    eventType: text("event_type").notNull(),
-    processedAt: timestamp("processed_at", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-    createdAt: timestamp("created_at", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-  },
-  (t) => [
-    primaryKey({
-      columns: [t.provider, t.eventId],
-    }),
   ],
 );

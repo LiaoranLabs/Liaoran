@@ -2,9 +2,11 @@ import {
   BillingRedirectResponseSchema,
   BillingCreditCheckoutResponseSchema,
   BillingCreditTopupResponseSchema,
+  BillingSyncResponseSchema,
   type BillingCreditCheckoutRequest,
   BillingUsageResponseSchema,
   type BillingCheckoutRequest,
+  type BillingPortalRequest,
   type BillingRedirectResponse,
   type BillingUsageResponse,
   type PlanQuotasResponse,
@@ -12,6 +14,8 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, personalApi } from "@/api/client";
 import { pageSpaceId } from "@/lib/space-session";
+
+export const billingUsageQueryKey = ["billing-usage"] as const;
 
 export function usePlanQuotas() {
   return useQuery({
@@ -25,7 +29,7 @@ export function useBillingUsage(options?: { personal?: boolean }) {
   const client = options?.personal ? personalApi : api;
   return useQuery({
     queryKey: [
-      "billing-usage",
+      ...billingUsageQueryKey,
       options?.personal ? "personal" : (pageSpaceId ?? "personal"),
     ],
     queryFn: async (): Promise<BillingUsageResponse> => {
@@ -68,11 +72,19 @@ export async function reconcileCreditTopup(topupId: string) {
   );
 }
 
+export async function syncStripeBilling() {
+  return BillingSyncResponseSchema.parse(await api.post("/billing/stripe/sync"));
+}
+
 export function useOpenBillingPortal() {
   return useMutation({
-    mutationFn: async (): Promise<BillingRedirectResponse> => {
-      const response =
-        await api.post<BillingRedirectResponse>("/billing/portal");
+    mutationFn: async (
+      request: BillingPortalRequest | void,
+    ): Promise<BillingRedirectResponse> => {
+      const response = await api.post<BillingRedirectResponse>(
+        "/billing/portal",
+        request,
+      );
       return BillingRedirectResponseSchema.parse(response);
     },
   });

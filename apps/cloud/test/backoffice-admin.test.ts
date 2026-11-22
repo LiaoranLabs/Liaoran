@@ -18,12 +18,9 @@ import {
   setBackofficeUserPlanOverride,
 } from "../src/lib/backoffice/service";
 import { resolveUserEntitlement } from "../src/lib/billing/entitlements";
-import {
-  recomputeUserEntitlementFromBillingSubscriptions,
-  upsertBillingSubscription,
-} from "../src/lib/billing/subscriptions";
 
 import { provisionUser } from "../src/lib/provision";
+import { setSubscriptionPlan } from "./billing-helpers";
 
 const BILLING_ENV = {
   BILLING_PLAN_QUOTAS_JSON: JSON.stringify({
@@ -335,7 +332,6 @@ describe("backoffice user list", () => {
     await db.insert(globalSchema.userEntitlements).values(
       userIds.map((userId, index) => ({
         userId,
-        plan: index === 0 ? "pro" : "free",
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
         overrideJson: null,
@@ -362,7 +358,7 @@ describe("backoffice user list", () => {
     for (const [index, userId] of userIds.entries()) {
       const store = new PostgresStore(env.HYPERDRIVE, userId);
       await store.sql.exec(
-        "INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used, ai_run_count, workspace_bytes_snapshot, workspace_snapshot_at, updated_at, ai_decision_count, ai_decision_cost, ai_decision_credits, ai_cost) VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11)",
+        "INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used, ai_run_count, workspace_bytes_snapshot, workspace_snapshot_at, updated_at, ai_cost) VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)",
         crypto.randomUUID(),
         periodStart.toISOString(),
         periodEnd.toISOString(),
@@ -370,9 +366,6 @@ describe("backoffice user list", () => {
         index,
         100 + index,
         now.toISOString(),
-        index + 2,
-        0.000055398 * (index + 1),
-        0.000067 * (index + 1),
         0.07946663266240003 * (index + 1),
       );
       // A late settlement in an older period must not hide the latest period.
@@ -522,25 +515,7 @@ describe("backoffice user list", () => {
     });
 
     // A lower-plan subscription event lands afterwards (e.g. a renewal).
-    await upsertBillingSubscription({
-      postgres: env.HYPERDRIVE,
-      provider: "stripe",
-      userId,
-      providerCustomerId: "cus_grant",
-      providerSubscriptionId: `sub-${userId}`,
-      providerProductId: "prod_pro",
-      plan: "pro",
-      status: "active",
-      currentPeriodStart: now,
-      currentPeriodEnd: new Date("2026-07-28T00:00:00Z"),
-      environment: "test",
-      now,
-    });
-    await recomputeUserEntitlementFromBillingSubscriptions({
-      postgres: env.HYPERDRIVE,
-      userId,
-      now,
-    });
+    await setSubscriptionPlan(userId, "pro");
 
     const entitlement = await resolveUserEntitlement(
       env.HYPERDRIVE,
@@ -549,14 +524,6 @@ describe("backoffice user list", () => {
     );
     expect(entitlement.plan).toBe("max");
     expect(entitlement.planOverride).toBe("max");
-
-    // The stored plan column stays subscription-derived; the grant is
-    // applied at read time.
-    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
-    const row = await db.query.userEntitlements.findFirst({
-      where: eq(globalSchema.userEntitlements.userId, userId),
-    });
-    expect(row?.plan).toBe("pro");
   });
 
   it("does not demote an active paid subscriber below their subscription", async () => {
@@ -565,25 +532,7 @@ describe("backoffice user list", () => {
     );
     const now = new Date("2026-06-28T00:00:00Z");
 
-    await upsertBillingSubscription({
-      postgres: env.HYPERDRIVE,
-      provider: "stripe",
-      userId,
-      providerCustomerId: "cus_paid",
-      providerSubscriptionId: `sub-${userId}`,
-      providerProductId: "prod_pro",
-      plan: "pro",
-      status: "active",
-      currentPeriodStart: now,
-      currentPeriodEnd: new Date("2026-07-28T00:00:00Z"),
-      environment: "test",
-      now,
-    });
-    await recomputeUserEntitlementFromBillingSubscriptions({
-      postgres: env.HYPERDRIVE,
-      userId,
-      now,
-    });
+    await setSubscriptionPlan(userId, "pro");
 
     const response = await setBackofficeUserPlanOverride({
       postgres: env.HYPERDRIVE,

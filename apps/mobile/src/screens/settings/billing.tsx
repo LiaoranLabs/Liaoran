@@ -1,25 +1,33 @@
 import {
   activeBillingSubscription,
+  BILLING_INTERVAL_LABEL_KEYS,
+  BillingIntervalSchema,
+  billingPurchaseChannel,
   BillingRedirectResponseSchema,
+  canChangePlan,
   createBillingFormatters,
   formatPlanCardFeature,
-  formatPlanIncludes,
-  isPlanUpgrade,
   PLAN_CATALOG,
-  PLAN_RANK,
+  resolveManageAction,
+  resolvePlanAction,
   RevenueCatBillingConfigResponseSchema,
-  RevenueCatBillingSyncResponseSchema,
+  subscriptionFacts,
+  subscriptionNoticeKey,
   type BillingCheckoutRequest,
   type BillingInterval,
   type BillingPlan,
+  type BillingPortalRequest,
   type BillingUsageResponse,
   type PaidBillingPlan,
+  type PlanAction,
+  type PlanActionContext,
   type PlanCatalogEntry,
   type PlanQuotasResponse,
   type RevenueCatBillingConfigResponse,
+  type SubscriptionFact,
   type TranslationKey,
 } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
 import {
   AlertTriangle,
@@ -27,14 +35,15 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Gauge,
 } from "lucide-react-native";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   View,
@@ -48,21 +57,21 @@ import {
 import { CreditsCard } from "../../components/billing/credits-card";
 import { consumeBillingPlans } from "../../stores/billing-ui";
 import { Icon as UiIcon } from "../../components/ui/icon";
+import { showAlert } from "../../lib/alerts";
 import { useI18n } from "../../lib/i18n";
 import { useSettingsNavigation } from "../../lib/settings-navigation";
-import { useBillingUsage } from "../../lib/use-billing";
-import { supportsStripeBilling } from "../../lib/billing-policy";
+import { useBillingUsage, useSyncBilling } from "../../lib/use-billing";
 import { cn } from "../../lib/utils";
 import {
   LegacyAppStoreSubscriptionError,
   type RevenueCatPackageIdentifier,
   isRevenueCatConfiguredForCurrentPlatform,
-  isNativeRevenueCatPlatform,
   presentRevenueCatCustomerCenter,
   purchaseRevenueCatPackage,
   revenueCatPackageForPlan,
   loadRevenueCatProducts,
   restoreRevenueCatPurchases,
+  storeSubscriptionInterval,
   type NativeSubscriptionProduct,
 } from "../../lib/revenuecat";
 import { LegalLinks } from "../../components/legal-links";
@@ -72,23 +81,6 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
   pro: "Pro",
   max: "Max",
 };
-
-const REVENUECAT_NATIVE_STORE_PLATFORM = {
-  app_store: "ios",
-  play_store: "android",
-} as const;
-
-function actionLabelFor(
-  currentPlan: BillingPlan,
-  targetPlan: BillingPlan,
-): TranslationKey {
-  if (targetPlan === "free" && currentPlan !== "free") {
-    return "billing.cancelSubscription";
-  }
-  return PLAN_RANK[targetPlan] < PLAN_RANK[currentPlan]
-    ? "billing.downgradePlan"
-    : "billing.upgradePlan";
-}
 
 export default function BillingSettingsScreen() {
   const { back: safeBack } = useSettingsNavigation();
@@ -139,119 +131,95 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   const { space } = useSpaceSnapshot();
   const organization = space?.kind === "organization";
   const canManage = canManageSpaceBilling();
+  const platform =
+    Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "web";
+  const channel = billingPurchaseChannel({ platform, organization, canManage });
+  const nativeStore = channel === "store";
   const { t, locale } = useI18n();
   const checkout = useStartBillingCheckout();
   const portal = useOpenBillingPortal();
-  const revenueCatConfig = useRevenueCatBillingConfig();
+  const stripeSync = useSyncBilling("stripe");
+  const revenueCatConfig = useRevenueCatBillingConfig(nativeStore);
+  const storeAvailable = isRevenueCatConfiguredForCurrentPlatform(
+    revenueCatConfig.data,
+  );
   const nativeProducts = useQuery({
     queryKey: ["billing-store-products", revenueCatConfig.data?.appUserId],
-    enabled:
-      !organization &&
-      isNativeRevenueCatPlatform() &&
-      isRevenueCatConfiguredForCurrentPlatform(revenueCatConfig.data),
+    enabled: nativeStore && storeAvailable,
     queryFn: () => loadRevenueCatProducts(revenueCatConfig.data!),
     staleTime: 60_000,
   });
-  const revenueCatSync = useSyncRevenueCatBilling();
+  const revenueCatSync = useSyncBilling("revenuecat");
+  const summary = activeBillingSubscription(usage.billing.subscription);
+  const subscription = summary && {
+    ...summary,
+    interval:
+      summary.interval ??
+      storeSubscriptionInterval(nativeProducts.data, summary),
+  };
   const [nativeActionPending, setNativeActionPending] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
-  const [showYearly, setShowYearly] = useState(true);
+  const [chosenCycle, setCycle] = useState<BillingInterval | null>(null);
+  const cycle = chosenCycle ?? subscription?.interval ?? "yearly";
+  const actionContext: PlanActionContext = {
+    platform,
+    organization,
+    canManage,
+    storeAvailable,
+    usage: { ...usage, billing: { ...usage.billing, subscription } },
+  };
+  const changePlan = canChangePlan(actionContext);
+  const manage = resolveManageAction(actionContext);
+  const noticeKey = subscriptionNoticeKey(actionContext);
 
   useEffect(() => {
     if (consumeBillingPlans()) setPlansOpen(true);
   }, []);
-  const supportsStripeRedirect =
-    canManage && supportsStripeBilling(Platform.OS, organization);
-  const supportsNativeSubscription =
-    canManage && !organization && isNativeRevenueCatPlatform();
-  const canPurchase = supportsStripeRedirect || supportsNativeSubscription;
-  const subscription = activeBillingSubscription(usage.billing.subscription);
-  const subscriptionPlan = subscription?.plan ?? "free";
-  const revenueCatConfiguredForCurrentPlatform =
-    isRevenueCatConfiguredForCurrentPlatform(revenueCatConfig.data);
-  const stripeManagedOnNative =
-    !supportsStripeRedirect &&
-    subscription?.provider === "stripe";
-  const currentRevenueCatStore =
-    subscription?.provider === "revenuecat"
-      ? subscription.providerStore
-      : null;
-  const currentRevenueCatStorePlatform =
-    currentRevenueCatStore === "app_store" ||
-    currentRevenueCatStore === "play_store"
-      ? REVENUECAT_NATIVE_STORE_PLATFORM[currentRevenueCatStore]
-      : null;
-  const revenueCatManagedOnOtherStore =
-    !supportsStripeRedirect &&
-    subscription?.provider === "revenuecat" &&
-    currentRevenueCatStorePlatform != null &&
-    currentRevenueCatStorePlatform !== Platform.OS;
-  const managedOutsideCurrentNativeStore =
-    stripeManagedOnNative || revenueCatManagedOnOtherStore;
   const nativeBusy = nativeActionPending || revenueCatSync.isPending;
-  const billingInterval: BillingInterval = showYearly ? "yearly" : "monthly";
-  const cancellationPending = subscription?.cancelAtPeriodEnd === true;
-  const currentRevenueCatProductId =
-    subscription?.provider === "revenuecat"
-      ? subscription.providerProductId
-      : null;
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
-  const cancellationDescription =
-    cancellationPending && subscription
-      ? t("billing.subscriptionCancelsAt").replace(
-          "{date}",
-          formatters.date(subscription.currentPeriodEnd),
-        )
-      : null;
 
-  async function redirectToCheckout(
-    plan: PaidBillingPlan,
-    interval: BillingInterval,
+  async function openStripe(
+    start: () => Promise<{ url: string }>,
+    failedTitle: string,
   ) {
     try {
-      const { url } = await checkout.mutateAsync({ plan, interval });
+      const { url } = await start();
+      const returned = AppState.addEventListener("change", (state) => {
+        if (state !== "active") return;
+        returned.remove();
+        stripeSync.mutate();
+      });
       await WebBrowser.openBrowserAsync(url);
     } catch (error) {
-      Alert.alert(
-        t("billing.checkoutFailed"),
-        error instanceof Error ? error.message : undefined,
-      );
-    }
-  }
-
-  async function redirectToPortal() {
-    if (!supportsStripeRedirect) return;
-    try {
-      const { url } = await portal.mutateAsync();
-      await WebBrowser.openBrowserAsync(url);
-    } catch (error) {
-      Alert.alert(
-        t("billing.portalFailed"),
+      showAlert(
+        failedTitle,
         error instanceof Error ? error.message : undefined,
       );
     }
   }
 
   async function runNativeAction(input: {
-    failedTitle: string;
-    run: (
+    failedTitle?: string;
+    run?: (
       config: RevenueCatBillingConfigResponse,
-    ) => Promise<{ sync: boolean }>;
+    ) => Promise<{ purchased: boolean } | void>;
     onSynced?: () => void;
-  }) {
-    if (organization || !canManage) return;
+  } = {}) {
+    if (!nativeStore || nativeBusy) return;
     const config = revenueCatConfig.data;
     if (!config || !isRevenueCatConfiguredForCurrentPlatform(config)) {
-      Alert.alert(t("billing.nativeSubscription.unavailable"));
+      showAlert(t("billing.nativeSubscription.unavailable"));
       return;
     }
+    const syncFailedTitle = t("billing.nativeSubscription.syncFailed");
+    let failedTitle = input.failedTitle ?? syncFailedTitle;
     setNativeActionPending(true);
     try {
-      const { sync } = await input.run(config);
-      if (sync) {
-        await revenueCatSync.mutateAsync();
-        input.onSynced?.();
-      }
+      const result = await input.run?.(config);
+      if (result?.purchased === false) return;
+      failedTitle = syncFailedTitle;
+      await revenueCatSync.mutateAsync();
+      input.onSynced?.();
     } catch (error) {
       if (error instanceof LegacyAppStoreSubscriptionError) {
         Alert.alert(t("billing.nativeSubscription.legacySubscriptionNotice"), undefined, [
@@ -263,8 +231,8 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
         ]);
         return;
       }
-      Alert.alert(
-        input.failedTitle,
+      showAlert(
+        failedTitle,
         error instanceof Error ? error.message : undefined,
       );
     } finally {
@@ -272,80 +240,81 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
     }
   }
 
-  const purchaseNativePackage = (
-    packageIdentifier: RevenueCatPackageIdentifier,
-    oldProductIdentifier: string | null = null,
-  ) =>
-    runNativeAction({
-      failedTitle: t("billing.nativeSubscription.purchaseFailed"),
-      run: async (config) => ({
-        sync: (
-          await purchaseRevenueCatPackage(
-            config,
-            packageIdentifier,
-            oldProductIdentifier,
-          )
-        ).purchased,
-      }),
-    });
-
-  const purchaseNativePlan = (plan: PaidBillingPlan) => {
-    if (
-      Platform.OS === "android" &&
-      subscriptionPlan !== "free" &&
-      !currentRevenueCatProductId
-    ) {
-      Alert.alert(t("billing.nativeSubscription.productChangeUnavailable"));
-      return;
-    }
-
-    void purchaseNativePackage(
-      revenueCatPackageForPlan(plan, billingInterval),
-      subscriptionPlan === "free" ? null : currentRevenueCatProductId,
-    );
-  };
-
   const openNativeCustomerCenter = () =>
     runNativeAction({
       failedTitle: t("billing.nativeSubscription.customerCenterFailed"),
-      run: async (config) => {
-        await presentRevenueCatCustomerCenter(config);
-        return { sync: true };
-      },
+      run: presentRevenueCatCustomerCenter,
     });
 
-  const showStripeManagedOnWebNotice = () => {
-    Alert.alert(
-      t("billing.manageInWeb"),
-      t("billing.stripeSubscriptionMobileNotice"),
+  const openPortal = (request?: BillingPortalRequest) =>
+    void openStripe(
+      () => portal.mutateAsync(request),
+      t("billing.portalFailed"),
     );
+
+  const runPlanAction = (plan: PaidBillingPlan, action: PlanAction) => {
+    switch (action.kind) {
+      case "checkout":
+        void openStripe(
+          () => checkout.mutateAsync({ plan, interval: cycle }),
+          t("billing.checkoutFailed"),
+        );
+        break;
+      case "portalUpdate":
+        openPortal({ flow: "update", plan, interval: cycle });
+        break;
+      case "purchase":
+        void runNativeAction({
+          failedTitle: t("billing.nativeSubscription.purchaseFailed"),
+          run: (config) =>
+            purchaseRevenueCatPackage(
+              config,
+              revenueCatPackageForPlan(plan, cycle),
+              subscription?.providerProductId ?? null,
+            ),
+        });
+        break;
+      case "none":
+        if (action.noticeKey) {
+          showAlert(t(action.labelKey), t(action.noticeKey));
+        }
+        break;
+    }
   };
 
-  const showRevenueCatOtherStoreNotice = () => {
-    Alert.alert(
-      t("billing.manageInOriginalStore"),
-      t("billing.nativeSubscription.originalStoreNotice"),
-    );
+  const runManageAction = (action: PlanAction) => {
+    if (action.kind === "customerCenter") void openNativeCustomerCenter();
+    else if (action.kind === "portalCancel") openPortal({ flow: "cancel" });
+    else openPortal();
   };
-
-  const manageCurrentPaidPlan =
-    !subscription
-      ? undefined
-      : supportsStripeRedirect
-        ? usage.billing.portalAvailable
-          ? () => void redirectToPortal()
-          : undefined
-        : stripeManagedOnNative
-          ? showStripeManagedOnWebNotice
-          : revenueCatManagedOnOtherStore
-            ? showRevenueCatOtherStoreNotice
-            : supportsNativeSubscription &&
-                revenueCatConfiguredForCurrentPlatform
-              ? () => void openNativeCustomerCenter()
-              : undefined;
+  const busy = checkout.isPending || portal.isPending || nativeBusy;
+  const manageButton = manage ? (
+    <ActionButton
+      label={t(manage.labelKey)}
+      disabled={busy || manage.disabled}
+      variant={
+        manage.primary
+          ? "primary"
+          : manage.kind === "portalCancel"
+            ? "ghost"
+            : "outline"
+      }
+      onPress={() => runManageAction(manage)}
+    />
+  ) : null;
 
   return (
-    <ScrollView className="flex-1">
+    <ScrollView
+      className="flex-1"
+      refreshControl={
+        nativeStore && storeAvailable ? (
+          <RefreshControl
+            refreshing={revenueCatSync.isPending}
+            onRefresh={() => void runNativeAction()}
+          />
+        ) : undefined
+      }
+    >
       <View className="px-4 pt-5 pb-10 gap-4">
         {organization ? (
           <View className="gap-2 rounded-xl border border-border bg-card p-4">
@@ -362,90 +331,58 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
         ) : null}
         <PlanSummaryCard
           plan={usage.entitlement.plan}
-          cancellationPending={cancellationPending}
-          cancellationDescription={cancellationDescription}
-          includes={formatPlanIncludes(
-            t("billing.planIncludes"),
-            usage,
-            formatters,
-          )}
-          expanded={plansOpen}
-          onTogglePlans={
-            canPurchase ? () => setPlansOpen((open) => !open) : undefined
-          }
-        />
+          cancelling={subscription?.cancelAtPeriodEnd === true}
+          facts={subscriptionFacts(subscription, t, formatters)}
+          notice={noticeKey ? t(noticeKey) : null}
+        >
+          {manage?.primary ? manageButton : null}
+          {changePlan ? (
+            <ActionButton
+              label={t(
+                subscription ? "billing.changePlan" : "billing.upgradePlan",
+              )}
+              variant={manage?.primary ? "outline" : "primary"}
+              onPress={() => setPlansOpen((open) => !open)}
+            />
+          ) : null}
+          {channel === "stripe" && usage.billing.portalAvailable ? (
+            <ActionButton
+              label={t("billing.paymentAndInvoices")}
+              disabled={portal.isPending}
+              variant="outline"
+              onPress={() => openPortal()}
+            />
+          ) : null}
+          {manage?.primary ? null : manageButton}
+        </PlanSummaryCard>
 
-        {plansOpen && canPurchase ? (
+        {plansOpen && changePlan ? (
           <PlanCatalog
             nativeProducts={nativeProducts.data}
-            nativeCheckout={supportsNativeSubscription}
-            currentPlan={usage.entitlement.plan}
-            subscriptionPlan={subscriptionPlan}
-            cancellationPending={cancellationPending}
-            checkoutAvailable={
-              supportsStripeRedirect
-                ? !subscription
-                  ? usage.billing.checkoutAvailable
-                  : usage.billing.portalAvailable
-                : !managedOutsideCurrentNativeStore &&
-                  supportsNativeSubscription &&
-                  revenueCatConfiguredForCurrentPlatform
-            }
-            checkoutPending={
-              checkout.isPending || portal.isPending || nativeBusy
-            }
-            managePending={portal.isPending || nativeBusy}
-            manageLabelKey={
-              supportsStripeRedirect
-                ? "billing.manageBilling"
-                : stripeManagedOnNative
-                  ? "billing.manageInWeb"
-                  : revenueCatManagedOnOtherStore
-                    ? "billing.manageInOriginalStore"
-                    : "billing.nativeSubscription.customerCenter"
-            }
-            showYearly={showYearly}
-            onToggleYearly={() => setShowYearly((value) => !value)}
-            onManagePlan={manageCurrentPaidPlan}
-            onSelectPlan={(plan) => {
-              if (supportsStripeRedirect) {
-                if (!subscription) {
-                  void redirectToCheckout(plan, billingInterval);
-                  return;
-                }
-                void redirectToPortal();
-                return;
-              }
-              if (supportsNativeSubscription) {
-                if (stripeManagedOnNative) {
-                  showStripeManagedOnWebNotice();
-                  return;
-                }
-                if (revenueCatManagedOnOtherStore) {
-                  showRevenueCatOtherStoreNotice();
-                  return;
-                }
-                purchaseNativePlan(plan);
-              }
-            }}
+            nativeCheckout={nativeStore}
+            actionContext={actionContext}
+            pending={busy}
+            interval={cycle}
+            onIntervalChange={setCycle}
+            onPlanAction={runPlanAction}
           />
         ) : null}
 
-        <CreditsCard usage={usage} />
-        {supportsNativeSubscription ? (
+        <CreditsCard
+          usage={usage}
+          canTopup={channel === "stripe" && usage.billing.checkoutAvailable}
+        />
+        {nativeStore ? (
           <ActionButton
             label={t("billing.nativeSubscription.restore")}
-            disabled={nativeBusy || !revenueCatConfiguredForCurrentPlatform}
+            disabled={nativeBusy || !storeAvailable}
             variant="outline"
             onPress={() =>
               void runNativeAction({
                 failedTitle: t("billing.nativeSubscription.restoreFailed"),
-                run: async (config) => {
-                  await restoreRevenueCatPurchases(config);
-                  return { sync: true };
-                },
+                run: restoreRevenueCatPurchases,
                 onSynced: () =>
-                  Alert.alert(
+                  showAlert(
                     t("billing.nativeSubscription.restore"),
                     t("billing.nativeSubscription.restored"),
                   ),
@@ -468,65 +405,79 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
 
 function PlanSummaryCard({
   plan,
-  cancellationPending,
-  cancellationDescription,
-  includes,
-  expanded,
-  onTogglePlans,
+  cancelling,
+  facts,
+  notice,
+  children,
 }: {
   plan: BillingPlan;
-  cancellationPending: boolean;
-  cancellationDescription: string | null;
-  includes: string;
-  expanded: boolean;
-  onTogglePlans?: () => void;
+  cancelling: boolean;
+  facts: SubscriptionFact[];
+  notice: string | null;
+  children: ReactNode;
 }) {
   const { t } = useI18n();
   return (
-    <View className="rounded-xl border border-border bg-card p-4">
-      <View className="flex-row items-start gap-3">
-        <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-          <UiIcon as={Gauge} className="text-primary" size={20} />
-        </View>
-        <View className="flex-1">
-          <Text className="text-muted-foreground text-xs font-medium">
-            {t("billing.currentPlan")}
-          </Text>
-          <Text className="text-foreground text-2xl font-semibold mt-1">
+    <View className="gap-3 rounded-xl border border-border bg-card p-4">
+      <View className="gap-1">
+        <Text className="text-muted-foreground text-xs font-medium">
+          {t("billing.currentPlan")}
+        </Text>
+        <View className="flex-row flex-wrap items-center gap-2.5">
+          <Text className="text-foreground text-2xl font-semibold">
             {PLAN_LABELS[plan]}
           </Text>
-          {cancellationPending ? (
-            <View className="mt-2 self-start rounded-full border border-border px-2 py-1">
-              <Text className="text-muted-foreground text-xs font-medium">
-                {t("billing.cancellationScheduled")}
+          {plan === "free" ? null : (
+            <View
+              className={cn(
+                "rounded-full px-2 py-0.5",
+                cancelling ? "bg-warning" : "bg-success",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-medium",
+                  cancelling
+                    ? "text-warning-foreground"
+                    : "text-success-foreground",
+                )}
+              >
+                {t(
+                  cancelling
+                    ? "billing.cancellationScheduled"
+                    : "billing.activeBadge",
+                )}
               </Text>
             </View>
-          ) : null}
-          <Text className="text-muted-foreground text-sm mt-2">
-            {cancellationDescription ?? t("billing.description")}
-          </Text>
-          <Text className="text-foreground text-sm font-medium mt-2">
-            {includes}
-          </Text>
+          )}
         </View>
+        {plan === "free" ? (
+          <Text className="text-muted-foreground text-sm">
+            {t("billing.freePlanDescription")}
+          </Text>
+        ) : null}
       </View>
-      {onTogglePlans ? (
-        <View className="mt-4 flex-row flex-wrap gap-2">
-          <Pressable
-            onPress={onTogglePlans}
-            className="min-h-10 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2 active:opacity-80"
-          >
-            <Text className="text-foreground text-sm font-semibold">
-              {t("billing.managePlan")}
-            </Text>
-            <UiIcon
-              as={expanded ? ChevronUp : ChevronDown}
-              className="text-muted-foreground"
-              size={16}
-            />
-          </Pressable>
+      {facts.length > 0 ? (
+        <View>
+          {facts.map((fact) => (
+            <View
+              key={fact.label}
+              className="min-h-11 flex-row items-center justify-between gap-3 border-t border-border"
+            >
+              <Text className="text-muted-foreground text-sm">
+                {fact.label}
+              </Text>
+              <Text className="text-foreground text-sm font-medium">
+                {fact.value}
+              </Text>
+            </View>
+          ))}
         </View>
       ) : null}
+      {notice ? (
+        <Text className="text-muted-foreground text-sm">{notice}</Text>
+      ) : null}
+      <View className="gap-2">{children}</View>
     </View>
   );
 }
@@ -534,35 +485,24 @@ function PlanSummaryCard({
 function PlanCatalog({
   nativeProducts,
   nativeCheckout,
-  currentPlan,
-  subscriptionPlan,
-  cancellationPending,
-  checkoutAvailable,
-  checkoutPending,
-  managePending,
-  manageLabelKey,
-  showYearly,
-  onToggleYearly,
-  onManagePlan,
-  onSelectPlan,
+  actionContext,
+  pending,
+  interval,
+  onIntervalChange,
+  onPlanAction,
 }: {
   nativeProducts?: Partial<
     Record<RevenueCatPackageIdentifier, NativeSubscriptionProduct>
   >;
   nativeCheckout: boolean;
-  currentPlan: BillingPlan;
-  subscriptionPlan: BillingPlan;
-  cancellationPending: boolean;
-  checkoutAvailable: boolean;
-  checkoutPending: boolean;
-  managePending: boolean;
-  manageLabelKey: TranslationKey;
-  showYearly: boolean;
-  onToggleYearly: () => void;
-  onManagePlan?: () => void;
-  onSelectPlan: (plan: PaidBillingPlan) => void;
+  actionContext: PlanActionContext;
+  pending: boolean;
+  interval: BillingInterval;
+  onIntervalChange: (interval: BillingInterval) => void;
+  onPlanAction: (plan: PaidBillingPlan, action: PlanAction) => void;
 }) {
   const { t } = useI18n();
+  const currentPlan = actionContext.usage.entitlement.plan;
   const [collapsedPlans, setCollapsedPlans] = useState<
     Partial<Record<BillingPlan, boolean>>
   >({});
@@ -571,32 +511,37 @@ function PlanCatalog({
 
   return (
     <View className="gap-3">
-      {PLAN_CATALOG.map((plan) => (
-        <PlanCatalogCard
-          nativeProducts={nativeProducts}
-          nativeCheckout={nativeCheckout}
-          key={plan.id}
-          plan={plan}
-          currentPlan={currentPlan}
-          subscriptionPlan={subscriptionPlan}
-          cancellationPending={cancellationPending}
-          checkoutAvailable={checkoutAvailable}
-          checkoutPending={checkoutPending}
-          managePending={managePending}
-          manageLabelKey={manageLabelKey}
-          showYearly={showYearly}
-          collapsed={isPlanCollapsed(plan.id)}
-          onToggleCollapsed={() =>
-            setCollapsedPlans((previous) => ({
-              ...previous,
-              [plan.id]: !(previous[plan.id] ?? plan.id === currentPlan),
-            }))
-          }
-          onToggleYearly={onToggleYearly}
-          onManagePlan={onManagePlan}
-          onSelectPlan={onSelectPlan}
-        />
-      ))}
+      <BillingCycleToggle interval={interval} onChange={onIntervalChange} />
+      {PLAN_CATALOG.map((plan) => {
+        const paidPlan = plan.id === "free" ? null : plan.id;
+        const action = paidPlan
+          ? resolvePlanAction(actionContext, paidPlan, interval)
+          : null;
+        return (
+          <PlanCatalogCard
+            nativeProducts={nativeProducts}
+            nativeCheckout={nativeCheckout}
+            key={plan.id}
+            plan={plan}
+            currentPlan={currentPlan}
+            action={action}
+            pending={pending}
+            interval={interval}
+            collapsed={isPlanCollapsed(plan.id)}
+            onToggleCollapsed={() =>
+              setCollapsedPlans((previous) => ({
+                ...previous,
+                [plan.id]: !(previous[plan.id] ?? plan.id === currentPlan),
+              }))
+            }
+            onAction={
+              paidPlan && action && action.kind !== "current"
+                ? () => onPlanAction(paidPlan, action)
+                : undefined
+            }
+          />
+        );
+      })}
       {Platform.OS === "web" ? (
         <Text className="text-muted-foreground text-sm">
           {t("billing.catalog.topupNote")}
@@ -611,18 +556,12 @@ function PlanCatalogCard({
   nativeCheckout,
   plan,
   currentPlan,
-  subscriptionPlan,
-  cancellationPending,
-  checkoutAvailable,
-  checkoutPending,
-  managePending,
-  manageLabelKey,
-  showYearly,
+  action,
+  pending,
+  interval,
   collapsed,
   onToggleCollapsed,
-  onToggleYearly,
-  onManagePlan,
-  onSelectPlan,
+  onAction,
 }: {
   nativeProducts?: Partial<
     Record<RevenueCatPackageIdentifier, NativeSubscriptionProduct>
@@ -630,30 +569,21 @@ function PlanCatalogCard({
   nativeCheckout: boolean;
   plan: PlanCatalogEntry;
   currentPlan: BillingPlan;
-  subscriptionPlan: BillingPlan;
-  cancellationPending: boolean;
-  checkoutAvailable: boolean;
-  checkoutPending: boolean;
-  managePending: boolean;
-  manageLabelKey: TranslationKey;
-  showYearly: boolean;
+  action: PlanAction | null;
+  pending: boolean;
+  interval: BillingInterval;
   collapsed: boolean;
   onToggleCollapsed: () => void;
-  onToggleYearly: () => void;
-  onManagePlan?: () => void;
-  onSelectPlan: (plan: PaidBillingPlan) => void;
+  onAction?: () => void;
 }) {
   const { t, locale } = useI18n();
   const current = plan.id === currentPlan;
-  const isUpgrade = isPlanUpgrade(currentPlan, plan.id);
+  const showYearly = interval === "yearly";
   const nativeProduct =
     plan.id === "free"
       ? undefined
-      : nativeProducts?.[
-          revenueCatPackageForPlan(plan.id, showYearly ? "yearly" : "monthly")
-        ];
+      : nativeProducts?.[revenueCatPackageForPlan(plan.id, interval)];
   const nativePaidPlan = nativeCheckout && plan.id !== "free";
-  const nativeUnavailable = nativePaidPlan && !nativeProduct;
   const { data: quotas } = usePlanQuotas();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const featureLabel = (key: TranslationKey): string =>
@@ -671,17 +601,6 @@ function PlanCatalogCard({
     showYearly && plan.billingYearlyKey
       ? plan.billingYearlyKey
       : plan.billingKey;
-  const canSubscribe = subscriptionPlan === "free" && plan.id !== "free";
-  const canManageCurrentPaidPlan =
-    subscriptionPlan === plan.id && plan.id !== "free";
-  const canSwitchPaidPlan =
-    subscriptionPlan !== "free" &&
-    plan.id !== "free" &&
-    plan.id !== subscriptionPlan;
-  const managedExternally =
-    manageLabelKey === "billing.manageInWeb" ||
-    manageLabelKey === "billing.manageInOriginalStore";
-  const actionLabelKey = actionLabelFor(currentPlan, plan.id);
   return (
     <View className="rounded-xl border border-border bg-card p-4">
       <View>
@@ -696,13 +615,6 @@ function PlanCatalogCard({
               <View className="rounded-full border border-border px-2 py-1">
                 <Text className="text-muted-foreground text-sm font-normal">
                   {t("billing.currentPlan")}
-                </Text>
-              </View>
-            ) : null}
-            {current && cancellationPending ? (
-              <View className="rounded-full border border-border px-2 py-1">
-                <Text className="text-muted-foreground text-sm font-normal">
-                  {t("billing.cancellationScheduled")}
                 </Text>
               </View>
             ) : null}
@@ -721,25 +633,17 @@ function PlanCatalogCard({
             </Pressable>
           </View>
         </View>
-        <View className="mt-3 flex-row items-center justify-between gap-3">
-          <Text className="min-w-0 flex-1 text-foreground text-2xl font-semibold">
-            {nativePaidPlan
-              ? (nativeProduct?.priceString ??
-                t("billing.nativeSubscription.priceUnavailable"))
-              : t(priceKey)}
-            {plan.id !== "free" && !nativePaidPlan ? (
-              <Text className="text-muted-foreground text-sm font-normal">
-                {t("landing.plans.perMonthSuffix")} {t(billingKey)}
-              </Text>
-            ) : null}
-          </Text>
-          {plan.id !== "free" ? (
-            <BillingIntervalToggle
-              showYearly={showYearly}
-              onToggleYearly={onToggleYearly}
-            />
+        <Text className="mt-3 text-foreground text-2xl font-semibold">
+          {nativePaidPlan
+            ? (nativeProduct?.priceString ??
+              t("billing.nativeSubscription.priceUnavailable"))
+            : t(priceKey)}
+          {plan.id !== "free" && !nativePaidPlan ? (
+            <Text className="text-muted-foreground text-sm font-normal">
+              {t("landing.plans.perMonthSuffix")} {t(billingKey)}
+            </Text>
           ) : null}
-        </View>
+        </Text>
         {nativePaidPlan && nativeProduct ? (
           <Text className="text-muted-foreground text-sm mt-2 leading-5">
             {t(
@@ -755,135 +659,73 @@ function PlanCatalogCard({
           </Text>
         ) : null}
       </View>
-      {!collapsed ? (
-        <>
-          {canManageCurrentPaidPlan ? (
-            <View className="mt-5">
-              <ActionButton
-                label={
-                  managePending
-                    ? t("billing.redirecting")
-                    : managedExternally
-                      ? t(manageLabelKey)
-                      : t(
-                          cancellationPending
-                            ? "billing.resumeSubscription"
-                            : onManagePlan
-                              ? "billing.cancelSubscription"
-                              : manageLabelKey,
-                        )
-                }
-                variant={
-                  cancellationPending && !managedExternally
-                    ? "primary"
-                    : "outline"
-                }
-                disabled={managePending || !onManagePlan}
-                onPress={() => onManagePlan?.()}
-              />
-            </View>
-          ) : canSwitchPaidPlan ? (
-            <View className="mt-5">
-              <ActionButton
-                label={
-                  checkoutPending
-                    ? t("billing.redirecting")
-                    : t(managedExternally ? manageLabelKey : actionLabelKey)
-                }
-                variant={
-                  !managedExternally && isUpgrade ? "primary" : "outline"
-                }
-                disabled={
-                  checkoutPending ||
-                  (!checkoutAvailable && !onManagePlan) ||
-                  nativeUnavailable
-                }
-                onPress={() => {
-                  if (plan.id === "free") return;
-                  if (checkoutAvailable) {
-                    onSelectPlan(plan.id);
-                    return;
-                  }
-                  onManagePlan?.();
-                }}
-              />
-              {!checkoutAvailable && !onManagePlan ? (
-                <Text className="text-muted-foreground text-xs mt-3">
-                  {t("billing.checkoutUnavailable")}
-                </Text>
-              ) : null}
-            </View>
-          ) : canSubscribe ? (
-            <View className="mt-5">
-              <ActionButton
-                label={
-                  checkoutPending ? t("billing.redirecting") : t(actionLabelKey)
-                }
-                variant={isUpgrade ? "primary" : "outline"}
-                disabled={
-                  !checkoutAvailable || checkoutPending || nativeUnavailable
-                }
-                onPress={() => {
-                  if (plan.id !== "free") onSelectPlan(plan.id);
-                }}
-              />
-              {!checkoutAvailable ? (
-                <Text className="text-muted-foreground text-xs mt-3">
-                  {t("billing.checkoutUnavailable")}
-                </Text>
-              ) : null}
-            </View>
+      {action && onAction ? (
+        <View className="mt-5">
+          <ActionButton
+            label={pending ? t("billing.redirecting") : t(action.labelKey)}
+            variant={action.primary ? "primary" : "outline"}
+            disabled={
+              pending ||
+              action.disabled ||
+              (action.kind === "purchase" && !nativeProduct)
+            }
+            onPress={onAction}
+          />
+          {action.disabled && action.noticeKey ? (
+            <Text className="text-muted-foreground text-xs mt-3">
+              {t(action.noticeKey)}
+            </Text>
           ) : null}
-          <View className="mt-5 gap-3">
-            {(plan.inheritsKey
-              ? [plan.inheritsKey, ...plan.featureKeys]
-              : plan.featureKeys
-            ).map((key) => (
-              <FeatureBadgeRow key={key} label={featureLabel(key)} />
-            ))}
-          </View>
-        </>
+        </View>
+      ) : null}
+      {!collapsed ? (
+        <View className="mt-5 gap-3">
+          {(plan.inheritsKey
+            ? [plan.inheritsKey, ...plan.featureKeys]
+            : plan.featureKeys
+          ).map((key) => (
+            <FeatureBadgeRow key={key} label={featureLabel(key)} />
+          ))}
+        </View>
       ) : null}
     </View>
   );
 }
 
-function BillingIntervalToggle({
-  showYearly,
-  onToggleYearly,
+function BillingCycleToggle({
+  interval,
+  onChange,
 }: {
-  showYearly: boolean;
-  onToggleYearly: () => void;
+  interval: BillingInterval;
+  onChange: (interval: BillingInterval) => void;
 }) {
   const { t } = useI18n();
   return (
-    <Pressable
-      onPress={onToggleYearly}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: showYearly }}
-      className="flex-row items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 active:opacity-80"
-    >
-      <View
-        className={cn(
-          "h-4 w-4 items-center justify-center rounded border",
-          showYearly
-            ? "border-primary bg-primary"
-            : "border-border bg-background",
-        )}
-      >
-        {showYearly ? (
-          <UiIcon
-            as={Check}
-            className="text-primary-foreground"
-            size={11}
-            strokeWidth={3}
-          />
-        ) : null}
-      </View>
-      <Text className="text-muted-foreground text-sm font-normal">
-        {t("landing.plans.billedYearly")}
-      </Text>
-    </Pressable>
+    <View className="flex-row gap-1 rounded-xl bg-muted p-1">
+      {BillingIntervalSchema.options.map((option) => (
+        <Pressable
+          key={option}
+          onPress={() => onChange(option)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: option === interval }}
+          className={cn(
+            "min-h-10 flex-1 items-center justify-center rounded-lg active:opacity-80",
+            option === interval && "bg-background",
+          )}
+        >
+          <Text
+            className={cn(
+              "text-sm font-medium",
+              option === interval
+                ? "text-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            {t(BILLING_INTERVAL_LABEL_KEYS[option])}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -986,19 +828,18 @@ function useStartBillingCheckout() {
 function useOpenBillingPortal() {
   const api = useSpaceApi();
   return useMutation({
-    mutationFn: async () => {
-      const response = await api.post("/billing/portal");
+    mutationFn: async (request: BillingPortalRequest | void) => {
+      const response = await api.post("/billing/portal", request);
       return BillingRedirectResponseSchema.parse(response);
     },
   });
 }
 
-function useRevenueCatBillingConfig() {
+function useRevenueCatBillingConfig(enabled: boolean) {
   const api = useSpaceApi();
-  const { space } = useSpaceSnapshot();
   return useQuery({
     queryKey: ["billing-revenuecat-config"],
-    enabled: isNativeRevenueCatPlatform() && space?.kind !== "organization",
+    enabled,
     queryFn: async (): Promise<RevenueCatBillingConfigResponse> => {
       const response = await api.get<RevenueCatBillingConfigResponse>(
         "/billing/revenuecat/config",
@@ -1006,18 +847,5 @@ function useRevenueCatBillingConfig() {
       return RevenueCatBillingConfigResponseSchema.parse(response);
     },
     staleTime: 60_000,
-  });
-}
-
-function useSyncRevenueCatBilling() {
-  const api = useSpaceApi();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () => {
-      const response = await api.post("/billing/revenuecat/sync");
-      return RevenueCatBillingSyncResponseSchema.parse(response);
-    },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["billing-usage"] }),
   });
 }

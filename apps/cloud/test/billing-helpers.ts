@@ -43,6 +43,31 @@ export async function setQuotaOverride(
     .where(eq(globalSchema.userEntitlements.userId, userId));
 }
 
+export async function setSubscriptionPlan(
+  userId: string,
+  plan: "free" | "pro" | "max",
+): Promise<void> {
+  const table = globalSchema.billingSubscriptions;
+  const id = `fixture:${userId}`;
+  const now = new Date("2026-01-01T00:00:00.000Z");
+  await createGlobalDb(env.HYPERDRIVE, { schema: globalSchema })
+    .insert(table)
+    .values({
+      id,
+      userId,
+      provider: "stripe",
+      providerSubscriptionId: id,
+      plan,
+      status: "active",
+      currentPeriodStart: now,
+      currentPeriodEnd: new Date("2099-01-01T00:00:00.000Z"),
+      environment: "test",
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({ target: table.id, set: { plan } });
+}
+
 export function routeEnv(
   providerEnv: Record<string, string>,
   overrides: Partial<Env> = {},
@@ -88,7 +113,7 @@ export async function seedPurchasedCredits(
 ): Promise<void> {
   const db = await getTenantDb(userId, env);
   await db.sqlTransaction(async () => {
-    const [wallet] = await db
+    await db
       .insert(tenantSchema.creditWallets)
       .values({ balance: credits, granted: credits })
       .onConflictDoUpdate({
@@ -97,12 +122,6 @@ export async function seedPurchasedCredits(
           balance: sql`${tenantSchema.creditWallets.balance} + ${credits}`,
           granted: sql`${tenantSchema.creditWallets.granted} + ${credits}`,
         },
-      })
-      .returning();
-    await db.insert(tenantSchema.creditTransactions).values({
-      kind: "purchase",
-      amount: credits,
-      balance: wallet.balance,
-    });
+      });
   });
 }

@@ -1,11 +1,13 @@
 import {
   BillingPlanSchema,
+  PLAN_RANK,
   type BillingPlan,
   type BillingPlanQuota,
 } from "@liaoran/shared";
 import { and, eq } from "drizzle-orm";
-import type { PostgresBinding } from "../../db";
+import type { GlobalDatabase, PostgresBinding } from "../../db";
 import { createGlobalDb } from "../../db";
+import { PostgresStore } from "../../db/postgres";
 
 import * as globalSchema from "../../db/schema/global";
 import {
@@ -13,6 +15,11 @@ import {
   mergePlanQuotaOverride,
   readPlanQuotas,
 } from "./config";
+import {
+  type BillingSubscriptionAccess,
+  parseSubscriptionPlan,
+  selectActivePaidSubscription,
+} from "./subscription-state";
 
 export interface ResolvedUserEntitlement {
   userId: string;
@@ -21,6 +28,7 @@ export interface ResolvedUserEntitlement {
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   quotaOverride: Partial<BillingPlanQuota> | null;
+  stripeCustomerId: string | null;
   period: {
     start: Date;
     end: Date;
@@ -32,12 +40,6 @@ const ZERO_QUOTA: BillingPlanQuota = {
   workspaceBytes: 0,
   maxFileBytes: 0,
   agentAutoRunsPerDay: 0,
-};
-
-export const PLAN_RANK: Record<BillingPlan, number> = {
-  free: 0,
-  pro: 1,
-  max: 2,
 };
 
 export type UserEntitlementRow =
@@ -96,17 +98,6 @@ function resolveActivePeriod(
     currentPeriodEnd: nextEnd,
     advanced,
   };
-}
-
-function parseBillingPlan(row: Pick<UserEntitlementRow, "userId" | "plan">): BillingPlan {
-  const result = BillingPlanSchema.safeParse(row.plan);
-  if (!result.success) {
-    throw new BillingConfigError(
-      `Billing entitlement plan is invalid for user ${row.userId}`,
-      { cause: result.error },
-    );
-  }
-  return result.data;
 }
 
 export interface EntitlementOverride {
@@ -170,15 +161,15 @@ function serializeEntitlementOverride(
   return Object.keys(value).length > 0 ? JSON.stringify(value) : null;
 }
 
-export function resolveEntitlementPlan(
-  row: Pick<UserEntitlementRow, "userId" | "plan" | "overrideJson">,
+function resolveEntitlementPlan(
+  row: Pick<UserEntitlementRow, "userId" | "overrideJson">,
+  subscriptionPlan: BillingPlan,
 ): Pick<ResolvedUserEntitlement, "plan" | "planOverride" | "quotaOverride"> {
   const override = parseEntitlementOverride(row);
-  const basePlan = parseBillingPlan(row);
   const plan =
-    override.plan && PLAN_RANK[override.plan] > PLAN_RANK[basePlan]
+    override.plan && PLAN_RANK[override.plan] > PLAN_RANK[subscriptionPlan]
       ? override.plan
-      : basePlan;
+      : subscriptionPlan;
 
   return {
     plan,
@@ -189,14 +180,16 @@ export function resolveEntitlementPlan(
 
 function normalizeEntitlement(
   row: UserEntitlementRow,
+  subscriptionPlan: BillingPlan,
 ): ResolvedUserEntitlement {
   const currentPeriodStart = row.currentPeriodStart;
   const currentPeriodEnd = row.currentPeriodEnd;
   return {
     userId: row.userId,
-    ...resolveEntitlementPlan(row),
+    ...resolveEntitlementPlan(row, subscriptionPlan),
     currentPeriodStart,
     currentPeriodEnd,
+    stripeCustomerId: row.stripeCustomerId,
     period: {
       start: currentPeriodStart,
       end: currentPeriodEnd,
@@ -205,7 +198,7 @@ function normalizeEntitlement(
 }
 
 async function readEntitlementRow(
-  postgres: PostgresBinding,
+  postgres: GlobalDatabase,
   userId: string,
 ): Promise<UserEntitlementRow | undefined> {
   const db = createGlobalDb(postgres, { schema: globalSchema });
@@ -215,7 +208,7 @@ async function readEntitlementRow(
 }
 
 async function advanceExpiredEntitlementPeriod(
-  postgres: PostgresBinding,
+  postgres: GlobalDatabase,
   row: UserEntitlementRow,
   now: Date,
 ): Promise<EntitlementPeriodAdvanceResult> {
@@ -267,7 +260,7 @@ export async function advanceExpiredEntitlementPeriodForTest(
 }
 
 export async function createDefaultFreeEntitlement(
-  postgres: PostgresBinding,
+  postgres: GlobalDatabase,
   userId: string,
   now = new Date(),
 ): Promise<void> {
@@ -278,10 +271,8 @@ export async function createDefaultFreeEntitlement(
     .insert(globalSchema.userEntitlements)
     .values({
       userId,
-      plan: "free",
       currentPeriodStart: now,
       currentPeriodEnd: end,
-      overrideJson: null,
       createdAt: now,
       updatedAt: now,
     })
@@ -306,7 +297,6 @@ export async function setUserEntitlementPlanOverride(
     .insert(globalSchema.userEntitlements)
     .values({
       userId,
-      plan: "free",
       currentPeriodStart: now,
       currentPeriodEnd: end,
       overrideJson,
@@ -322,40 +312,95 @@ export async function setUserEntitlementPlanOverride(
     });
 }
 
-export async function resolveUserEntitlement(
+async function readEntitlementState(
+  postgres: GlobalDatabase,
+  userId: string,
+): Promise<{
+  row: UserEntitlementRow | undefined;
+  subscriptions: BillingSubscriptionAccess[];
+}> {
+  const { user, userEntitlements, billingSubscriptions } = globalSchema;
+  const rows = await createGlobalDb(postgres)
+    .select({
+      row: userEntitlements,
+      subscription: {
+        plan: billingSubscriptions.plan,
+        status: billingSubscriptions.status,
+        currentPeriodEnd: billingSubscriptions.currentPeriodEnd,
+        lifetime: billingSubscriptions.lifetime,
+      },
+    })
+    .from(user)
+    .leftJoin(userEntitlements, eq(userEntitlements.userId, user.id))
+    .leftJoin(billingSubscriptions, eq(billingSubscriptions.userId, user.id))
+    .where(eq(user.id, userId));
+  return {
+    row: rows[0]?.row ?? undefined,
+    subscriptions: rows.flatMap((entry) => entry.subscription ?? []),
+  };
+}
+
+function activeSubscriptionPlan(
+  subscriptions: readonly BillingSubscriptionAccess[],
+  now: Date,
+): BillingPlan {
+  return parseSubscriptionPlan(
+    selectActivePaidSubscription(subscriptions, now)?.plan ?? "free",
+  );
+}
+
+export async function resolveUserPlan(
+  store: PostgresStore,
+  userId: string,
+): Promise<BillingPlan> {
+  const { row, subscriptions } = await readEntitlementState(store, userId);
+  return resolveEntitlementPlan(
+    row ?? { userId, overrideJson: null },
+    activeSubscriptionPlan(subscriptions, new Date()),
+  ).plan;
+}
+
+export function resolveUserEntitlement(
   postgres: PostgresBinding,
   userId: string,
   now = new Date(),
+  options: { subscriptions?: readonly BillingSubscriptionAccess[] } = {},
 ): Promise<ResolvedUserEntitlement> {
-  for (;;) {
-    let row = await readEntitlementRow(postgres, userId);
+  const store = new PostgresStore(postgres);
+  return store.transaction(async () => {
+    const state = options.subscriptions
+      ? {
+          row: await readEntitlementRow(store, userId),
+          subscriptions: options.subscriptions,
+        }
+      : await readEntitlementState(store, userId);
+    const subscriptionPlan = activeSubscriptionPlan(state.subscriptions, now);
+    let row = state.row;
+    for (;;) {
+      if (!row) {
+        await createDefaultFreeEntitlement(store, userId, now);
+        row = await readEntitlementRow(store, userId);
+      }
 
-    if (!row) {
-      await createDefaultFreeEntitlement(postgres, userId, now);
-      row = await readEntitlementRow(postgres, userId);
-    }
+      if (!row) {
+        throw new BillingConfigError(
+          `Billing entitlement is unavailable for user ${userId}`,
+        );
+      }
 
-    if (!row) {
-      throw new BillingConfigError(
-        `Billing entitlement is unavailable for user ${userId}`,
+      const advanceResult = await advanceExpiredEntitlementPeriod(
+        store,
+        row,
+        now,
       );
+
+      if (advanceResult.status !== "stale") {
+        return normalizeEntitlement(advanceResult.row ?? row, subscriptionPlan);
+      }
+
+      row = await readEntitlementRow(store, userId);
     }
-
-    const entitlement = normalizeEntitlement(row);
-    const advanceResult = await advanceExpiredEntitlementPeriod(
-      postgres,
-      row,
-      now,
-    );
-
-    if (advanceResult.status === "stale") {
-      continue;
-    }
-
-    return advanceResult.status === "advanced" && advanceResult.row
-      ? normalizeEntitlement(advanceResult.row)
-      : entitlement;
-  }
+  });
 }
 
 export function resolvePlanQuota(

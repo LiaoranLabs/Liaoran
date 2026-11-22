@@ -20,9 +20,9 @@ export interface RevenueCatPublicBillingConfig {
   entitlementIds: Partial<Record<PaidBillingPlan, string>>;
 }
 
-export interface RevenueCatServerBillingConfig extends RevenueCatPublicBillingConfig {
+export interface RevenueCatServerBillingConfig {
+  entitlementIds: RevenueCatPublicBillingConfig["entitlementIds"];
   secretApiKey: string;
-  webhookAuthorization: string;
   apiBaseUrl: string;
   debugLogging: boolean;
 }
@@ -70,13 +70,10 @@ export function readRevenueCatPublicBillingConfig(
 export function readRevenueCatServerBillingConfig(
   env: unknown,
 ): RevenueCatServerBillingConfig {
+  const { entitlementIds } = readRevenueCatPublicBillingConfig(env);
   return {
-    ...readRevenueCatPublicBillingConfig(env),
+    entitlementIds,
     secretApiKey: requireEnvString(env, "REVENUECAT_SECRET_API_KEY"),
-    webhookAuthorization: requireEnvString(
-      env,
-      "REVENUECAT_WEBHOOK_AUTHORIZATION",
-    ),
     apiBaseUrl:
       envString(env, "REVENUECAT_API_BASE_URL") ??
       "https://api.revenuecat.com/v1",
@@ -113,14 +110,15 @@ export function resolveRevenueCatBillingConfigResponse(
   }
 }
 
-export function verifyRevenueCatWebhookAuthorization(input: {
-  actual: string | null | undefined;
-  expected: string;
-}): boolean {
-  if (!input.actual) return false;
+export function verifyRevenueCatWebhookAuthorization(
+  env: unknown,
+  authorization: string | undefined,
+): boolean {
+  if (!authorization) return false;
+  const expected = requireEnvString(env, "REVENUECAT_WEBHOOK_AUTHORIZATION");
   const encoder = new TextEncoder();
   return timingSafeEqual(
-    encoder.encode(input.actual),
-    encoder.encode(input.expected),
+    encoder.encode(authorization),
+    encoder.encode(expected),
   );
 }

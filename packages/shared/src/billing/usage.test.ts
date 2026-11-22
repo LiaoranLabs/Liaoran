@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   activeBillingSubscription,
+  BillingSubscriptionSummarySchema,
   BILLING_UNLIMITED_QUOTA,
   BillingCheckoutRequestSchema,
   BillingCreditCheckoutRequestSchema,
@@ -20,6 +21,8 @@ describe("billing subscription purchase eligibility", () => {
     status: "active",
     cancelAtPeriodEnd: false,
     currentPeriodEnd: "2026-12-16T00:00:00Z",
+    interval: "monthly",
+    lifetime: false,
     providerProductId: "pro-monthly",
     providerStore: null,
   };
@@ -33,6 +36,17 @@ describe("billing subscription purchase eligibility", () => {
     assert.equal(
       activeBillingSubscription({ ...subscription, plan: "free" }),
       null,
+    );
+  });
+
+  it("reads a summary from an older Worker as an unknown interval that is not lifetime", () => {
+    const { interval, lifetime, ...older } = subscription;
+    assert.equal(BillingSubscriptionSummarySchema.parse(older).interval, null);
+    assert.equal(BillingSubscriptionSummarySchema.parse(older).lifetime, false);
+    assert.equal(BillingSubscriptionSummarySchema.parse(subscription).interval, "monthly");
+    assert.equal(
+      BillingSubscriptionSummarySchema.safeParse({ ...subscription, interval: "weekly" }).success,
+      false,
     );
   });
 

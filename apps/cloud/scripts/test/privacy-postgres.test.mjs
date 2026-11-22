@@ -1,37 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import ts from "typescript";
 import { migratePostgres } from "../lib/postgres-migrations.mjs";
 import { createTestDatabase } from "../lib/postgres-test-database.mjs";
+import { createTestSourceLoader } from "../lib/test-source-loader.mjs";
 
 const require = createRequire(import.meta.url);
-const root = fileURLToPath(new URL("../../..", import.meta.url));
-function load(
-  file,
-  dependencies = {},
-  fetcher = () => {
-    throw new Error("Unexpected external request");
-  },
-) {
-  const output = ts.transpileModule(readFileSync(resolve(root, file), "utf8"), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  const module = { exports: {} };
-  new Function("exports", "module", "require", "fetch", output)(
-    module.exports,
-    module,
-    (name) => (name in dependencies ? dependencies[name] : require(name)),
-    fetcher,
-  );
-  return module.exports;
-}
+const load = createTestSourceLoader(fileURLToPath(new URL("../../..", import.meta.url)), () => {
+  throw new Error("Unexpected external request");
+});
 
 test("privacy migration, consent and account deletion preserve tenant isolation", async (t) => {
   const fixture = await createTestDatabase();
@@ -59,7 +37,7 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
       );
     }
     const globalStore = new PostgresStore(binding);
-    const createGlobalDb = () => database(globalStore, global);
+    const createGlobalDb = (_, config) => database(globalStore, config?.schema ?? global);
     const getTenantDb = async (userId, _env, options = {}) =>
       database(new PostgresStore(binding, userId, options), tenant);
     const accountState = load("cloud/src/lib/account-state.ts", {
@@ -519,7 +497,6 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
     const retainedTables = [
       "credit_wallets",
       "credit_topups",
-      "credit_transactions",
       "usage_periods",
       "ai_usage_costs",
     ];
@@ -539,10 +516,7 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
         `INSERT INTO credit_wallets(balance, granted, used) VALUES (12, 20, 8)`,
         `INSERT INTO credit_topups(id, amount_cents, checkout_session_id, payment_intent_id, status, applied_cents, paid_at) VALUES ('privacy-topup', 1000, 'cs_privacy', 'pi_privacy', 'paid', 1000, '2026-01-01T00:00:00.000Z')`,
         `INSERT INTO usage_periods(id, period_start, period_end, ai_credits_used) VALUES ('privacy-period', '2026-01-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z', 8)`,
-        `INSERT INTO credit_transactions(id, topup_id, kind, amount, balance) VALUES ('privacy-purchase', 'privacy-topup', 'purchase', 20, 20)`,
-        `INSERT INTO credit_transactions(id, period_id, kind, amount, balance) VALUES ('privacy-spend', 'privacy-period', 'usage', -8, 12)`,
         `INSERT INTO ai_usage_costs(id, provider, model, cost_usd, pricing) VALUES ('privacy-cost', 'cloudflare', 'sandbox', 0.25, '{"kind":"sandbox"}')`,
-        `INSERT INTO ai_decisions(id, task_id, trigger_at, input_hash, rules_version, provider, model, reason, debug) VALUES ('private-decision', 'private-task', '2026-01-01T00:00:00.000Z', 'private-hash', 'v1', 'cloudflare', 'test', 'private task context', '{"prompt":"private conversation"}')`,
         `INSERT INTO user_preferences(key, value) VALUES ('language', 'private preference')`,
       ])
         await aliceStore.sql.exec(statement);
@@ -557,10 +531,7 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
       `INSERT INTO billing_subscriptions(id, user_id, provider, provider_customer_id, provider_subscription_id, plan, status, current_period_start, current_period_end, environment, created_at, updated_at) VALUES ('privacy-subscription', 'privacy-alice', 'revenuecat', 'privacy-alice', 'privacy-store-subscription', 'pro', 'active', now(), now() + interval '1 month', 'production', now(), now())`,
     );
     await globalStore.sql.exec(
-      `INSERT INTO user_entitlements(user_id, plan, current_period_start, current_period_end, created_at, updated_at) VALUES ('privacy-alice', 'pro', now(), now() + interval '1 month', now(), now())`,
-    );
-    await globalStore.sql.exec(
-      `INSERT INTO billing_provider_events(provider, event_id, event_type, processed_at, created_at) VALUES ('revenuecat', 'privacy-payment', 'INITIAL_PURCHASE', now(), now())`,
+      `INSERT INTO user_entitlements(user_id, current_period_start, current_period_end, created_at, updated_at) VALUES ('privacy-alice', now(), now() + interval '1 month', now(), now())`,
     );
     await globalStore.sql.exec(
       `INSERT INTO content_reports(id, user_id, reason, details, content, created_at) VALUES ('privacy-report', 'privacy-alice', 'harmful', 'private report', 'private conversation', now())`,
@@ -577,9 +548,6 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
     const entitlementBefore = await globalStore.sql.exec(
       `SELECT * FROM user_entitlements WHERE user_id = 'privacy-alice'`,
     );
-    const eventBefore = await globalStore.sql.exec(
-      `SELECT * FROM billing_provider_events WHERE event_id = 'privacy-payment'`,
-    );
     const effects = [];
     const providerCalls = [];
     const userData = {
@@ -595,9 +563,8 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
         },
         agents: {
           getAgentByName: async () => ({
-            purgeForAccountDeletion: async () => effects.push("workspace"),
-            abort: async () => effects.push("abort"),
-            gcDestroy: async () => effects.push("destroy"),
+            purgeForAccountDeletion: async (ownerId) =>
+              effects.push(ownerId ? "workspace" : "purge-run"),
           }),
         },
         "../db": { createGlobalDb, getTenantDb },
@@ -861,21 +828,11 @@ test("privacy migration, consent and account deletion preserve tenant isolation"
           ),
           entitlementBefore,
         );
-        assert.deepEqual(
-          await globalStore.sql.exec(
-            `SELECT * FROM billing_provider_events WHERE event_id = 'privacy-payment'`,
-          ),
-          eventBefore,
-        );
         const preferences = await readTenantRows(
           "privacy-alice",
           "user_preferences",
         );
         assert.deepEqual(preferences, [agreementBefore]);
-        assert.equal(
-          (await readTenantRows("privacy-alice", "ai_decisions")).length,
-          0,
-        );
         for (const [table, owner] of [
           ["account", "user_id"],
           ["session", "user_id"],

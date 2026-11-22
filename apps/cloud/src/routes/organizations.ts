@@ -4,15 +4,17 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { broadcastToUser } from "../lib/broadcast";
 import { trustedOriginMiddleware } from "../lib/cors";
+import { log } from "../lib/log";
 import { withAuthedUser, type RouteEnv } from "../lib/with-auth";
 import {
   acceptOrganizationInvitation,
   createOrganization,
-  deleteOrganization,
   getOrganization,
   inviteOrganizationMember,
   listSpaces,
+  processOrganizationDeletion,
   removeOrganizationMember,
+  requestOrganizationDeletion,
   revokeOrganizationInvitation,
   updateOrganization,
   updateOrganizationMemberRole,
@@ -193,7 +195,15 @@ organizationsRouter.post("/organizations/:id/leave", (c) =>
 
 organizationsRouter.delete("/organizations/:id", (c) =>
   withAuthedUser(c, async (user) => {
-    await deleteOrganization(c.env, user.id, c.req.param("id"));
-    return c.json({ ok: true });
+    const organizationId = c.req.param("id");
+    const status = await requestOrganizationDeletion(c.env.HYPERDRIVE, user.id, organizationId);
+    if (status === "accepted") {
+      c.executionCtx.waitUntil(
+        processOrganizationDeletion(c.env, organizationId).catch((error) => {
+          log.error("organization-deletion", "cleanup will retry", error, { organizationId });
+        }),
+      );
+    }
+    return c.json({ ok: true }, status === "accepted" ? 202 : 200);
   }),
 );

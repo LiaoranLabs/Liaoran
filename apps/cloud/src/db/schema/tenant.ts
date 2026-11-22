@@ -279,12 +279,6 @@ export const usagePeriods = pgTable(
       .default(0),
     aiCost: real("ai_cost").notNull().default(0),
     aiRunCount: integer("ai_run_count").notNull().default(0),
-    aiDecisionCount: integer("ai_decision_count").notNull().default(0),
-    aiDecisionCost: real("ai_decision_cost").notNull().default(0),
-    aiDecisionMarkedUpCost: real("ai_decision_marked_up_cost")
-      .notNull()
-      .default(0),
-    aiDecisionCredits: real("ai_decision_credits").notNull().default(0),
     workspaceBytesSnapshot: bigint("workspace_bytes_snapshot", {
       mode: "number",
     })
@@ -350,24 +344,6 @@ export const creditTopups = pgTable(
       "credit_topups_amount_check",
       sql`${t.amountCents} between 500 and 100000`,
     ),
-  ],
-).enableRLS();
-
-export const creditTransactions = pgTable(
-  "credit_transactions",
-  {
-    tenantKey: tenantKey(),
-    id: uuid("id").notNull(),
-    topupId: text("topup_id"),
-    periodId: text("period_id"),
-    kind: text("kind").notNull(),
-    amount: creditAmount("amount"),
-    balance: creditAmount("balance"),
-    createdAt: timestamp("created_at").notNull().default(isoNow),
-  },
-  (t) => [
-    tenantPolicy(),
-    primaryKey({ columns: [t.tenantKey, t.id] }),
   ],
 ).enableRLS();
 
@@ -443,7 +419,6 @@ export const aiUsageCosts = pgTable(
     tenantKey: tenantKey(),
     id: uuid("id").notNull(),
     agentTaskId: text("agent_task_id"),
-    decisionId: text("decision_id"),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
     costUsd: real("cost_usd"),
@@ -454,10 +429,9 @@ export const aiUsageCosts = pgTable(
     tenantPolicy(),
     primaryKey({ columns: [t.tenantKey, t.id] }),
     index("ai_usage_costs_agent_task_idx").on(t.tenantKey, t.agentTaskId),
-    uniqueIndex("ai_usage_costs_decision_idx").on(t.tenantKey, t.decisionId),
     check(
       "ai_usage_costs_owner_check",
-      sql`CASE WHEN ${t.pricing}->>'kind' = 'sandbox' THEN ${t.agentTaskId} IS NULL AND ${t.decisionId} IS NULL ELSE (${t.agentTaskId} IS NOT NULL) <> (${t.decisionId} IS NOT NULL) END`,
+      sql`CASE WHEN ${t.pricing}->>'kind' = 'sandbox' THEN ${t.agentTaskId} IS NULL ELSE ${t.agentTaskId} IS NOT NULL END`,
     ),
   ],
 ).enableRLS();
@@ -608,44 +582,5 @@ export const syncBatchReceipts = pgTable(
       sql`cardinality(${t.operationIds}) > 0`,
     ),
     index("sync_batch_receipts_operations_idx").using("gin", t.operationIds),
-  ],
-).enableRLS();
-
-export const aiDecisions = pgTable(
-  "ai_decisions",
-  {
-    tenantKey: tenantKey(),
-    id: uuid("id").notNull(),
-    taskId: text("task_id").notNull(),
-    triggerAt: timestamp("trigger_at").notNull(),
-    inputHash: text("input_hash").notNull(),
-    rulesVersion: text("rules_version").notNull(),
-    provider: text("provider").notNull(),
-    model: text("model").notNull(),
-    responseModel: text("response_model"),
-    status: text("status")
-      .$type<"pending" | "completed" | "failed" | "unpriced">()
-      .notNull()
-      .default("pending"),
-    action: text("action")
-      .$type<"run" | "skip" | "test" | "pending" | "error">()
-      .notNull()
-      .default("pending"),
-    answer: jsonb("answer").$type<unknown>(),
-    debug: jsonb("debug").$type<Record<string, unknown>>(),
-    costUsd: real("cost_usd"),
-    creditsCharged: real("credits_charged"),
-    reason: text("reason"),
-    createdAt: timestamp("created_at").notNull().default(isoNow),
-    completedAt: timestamp("completed_at"),
-  },
-  (t) => [
-    tenantPolicy(),
-    primaryKey({ columns: [t.tenantKey, t.id] }),
-    uniqueIndex("ai_decisions_trigger_idx").on(
-      t.tenantKey,
-      t.taskId,
-      t.triggerAt,
-    ),
   ],
 ).enableRLS();

@@ -97,6 +97,7 @@ export const zhCN: TranslationDictionary = {
   "billing.nativeSubscription.restore": "恢复购买",
   "billing.nativeSubscription.restored": "已恢复购买并刷新套餐。",
   "billing.nativeSubscription.restoreFailed": "无法恢复购买",
+  "billing.nativeSubscription.syncFailed": "无法同步订阅状态",
   "billing.nativeSubscription.monthlyTerms":
     "每月扣费 {price}，自动续费，直到你在商店账号中取消。",
   "billing.nativeSubscription.yearlyTerms":
@@ -703,11 +704,18 @@ export const zhCN: TranslationDictionary = {
 
   "billing.title": "账单",
   "billing.description": "管理套餐、用量、付款信息和发票。",
-  "billing.planTitle": "{plan} 套餐",
   "billing.freePlanDescription": "所有用户都可免费使用。",
-  "billing.paidPlanDescription": "当前会员已生效。",
+  "billing.changePlan": "更换套餐",
+  "billing.paymentAndInvoices": "付款方式与发票",
+  "billing.billingCycle": "计费周期",
+  "billing.cycleMonthly": "按月",
+  "billing.cycleYearly": "按年",
+  "billing.renewsOn": "续费日期",
+  "billing.accessUntil": "有效期至",
+  "billing.billedThrough": "支付渠道",
+  "billing.switchToMonthly": "改为按月付费",
+  "billing.switchToYearly": "改为按年付费",
   "billing.activeBadge": "已生效",
-  "billing.managePlan": "管理套餐",
   "billing.upgradeNow": "立即升级",
   "billing.backToBilling": "返回账单",
   "billing.usagePageTitle": "用量明细",
@@ -760,10 +768,6 @@ export const zhCN: TranslationDictionary = {
     "本周期套餐额度已用完。充值、升级套餐或等待重置后即可继续使用 AI。",
   "billing.overLimit.badge": "已超限",
   "billing.upgrade.title": "用量与套餐",
-  "billing.manageBilling": "管理账单",
-  "billing.manageInMobileApp": "在手机端管理",
-  "billing.manageInWeb": "在 Web 端管理",
-  "billing.manageInOriginalStore": "在原购买平台管理",
   "billing.mobileSubscriptionWebNotice":
     "此订阅是在手机端购买的。请在手机应用或应用商店订阅设置中修改套餐。",
   "billing.stripeSubscriptionMobileNotice":
@@ -773,9 +777,6 @@ export const zhCN: TranslationDictionary = {
   "billing.cancelSubscription": "取消订阅",
   "billing.resumeSubscription": "撤回取消",
   "billing.cancellationScheduled": "已安排取消",
-  "billing.subscriptionActive":
-    "当前会员已生效。请通过账单管理页面调整该订阅。",
-  "billing.subscriptionCancelsAt": "订阅已取消，将在 {date} 前保持会员权益。",
   "billing.subscriptionCanceled": "订阅已结束，当前已回到免费套餐。",
   "billing.redirecting": "正在跳转…",
   "billing.checkoutFailed": "无法启动 Stripe Checkout。",

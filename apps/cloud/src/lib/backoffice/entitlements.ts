@@ -1,48 +1,33 @@
 import {
+  PLAN_RANK,
   type BackofficeEffectiveEntitlement,
   type BillingPlan,
   type BillingSubscriptionSummary,
 } from "@liaoran/shared";
-import { eq } from "drizzle-orm";
 import type { PostgresBinding } from "../../db";
-import { createGlobalDb } from "../../db";
-
-import * as globalSchema from "../../db/schema/global";
 import {
-  PLAN_RANK,
   resolvePlanQuota,
   resolveUserEntitlement,
 } from "../billing/entitlements";
-import { selectActivePaidSubscriptionSummaries } from "../billing/subscriptions";
-
-async function readActiveSubscriptions(input: {
-  postgres: PostgresBinding;
-  userId: string;
-}): Promise<BillingSubscriptionSummary[]> {
-  const db = createGlobalDb(input.postgres, { schema: globalSchema });
-  const rows = await db.query.billingSubscriptions.findMany({
-    where: eq(globalSchema.billingSubscriptions.userId, input.userId),
-  });
-  return selectActivePaidSubscriptionSummaries(rows);
-}
+import {
+  type BillingSubscriptionRow,
+  readBillingSubscriptions,
+  selectActivePaidSubscriptionSummaries,
+} from "../billing/subscriptions";
 
 export async function resolveBackofficeEffectiveEntitlement(input: {
   postgres: PostgresBinding;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   userId: string;
   now?: Date;
-  activeSubscriptions?: BillingSubscriptionSummary[];
+  subscriptions?: readonly BillingSubscriptionRow[];
 }): Promise<BackofficeEffectiveEntitlement> {
   const now = input.now ?? new Date();
-  const [baseline, activeSubscriptions] = await Promise.all([
-    resolveUserEntitlement(input.postgres, input.userId, now),
-    input.activeSubscriptions !== undefined
-      ? Promise.resolve(input.activeSubscriptions)
-      : readActiveSubscriptions({
-          postgres: input.postgres,
-          userId: input.userId,
-        }),
-  ]);
+  const subscriptions = input.subscriptions ?? await readBillingSubscriptions(input.postgres, input.userId);
+  const baseline = await resolveUserEntitlement(input.postgres, input.userId, now, {
+    subscriptions,
+  });
+  const activeSubscriptions = selectActivePaidSubscriptionSummaries(subscriptions, now);
 
   const quotas = resolvePlanQuota(input.env, {
     plan: baseline.plan,

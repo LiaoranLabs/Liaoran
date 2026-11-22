@@ -1,5 +1,5 @@
 import type { TranslationKey } from "../locales/schema";
-import type { BillingPlan } from "./usage";
+import type { BillingInterval, BillingPlan } from "./usage";
 
 export interface PlanCatalogEntry {
   id: BillingPlan;
@@ -80,16 +80,17 @@ export const PLAN_CATALOG: PlanCatalogEntry[] = [
   },
 ];
 
+export const BILLING_INTERVAL_LABEL_KEYS: Record<
+  BillingInterval,
+  TranslationKey
+> = {
+  monthly: "billing.cycleMonthly",
+  yearly: "billing.cycleYearly",
+};
+
 export const PLAN_RANK = Object.fromEntries(
   PLAN_CATALOG.map((plan, index) => [plan.id, index]),
 ) as Record<BillingPlan, number>;
-
-export function isPlanUpgrade(
-  current: BillingPlan,
-  target: BillingPlan,
-): boolean {
-  return PLAN_RANK[target] > PLAN_RANK[current];
-}
 
 export function nextPlanEntry(plan: BillingPlan): PlanCatalogEntry | undefined {
   return PLAN_CATALOG[PLAN_RANK[plan] + 1];

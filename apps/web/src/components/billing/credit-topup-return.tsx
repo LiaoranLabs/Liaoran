@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { reconcileCreditTopup } from "@/hooks/use-billing-usage";
+import {
+  billingUsageQueryKey,
+  reconcileCreditTopup,
+} from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 
 export function CreditTopupReturn() {
@@ -69,7 +72,7 @@ function TopupStatus({
     )
       toast(t("billing.topup.reversed"));
     else toast.error(t("billing.checkoutFailed"));
-    void client.invalidateQueries({ queryKey: ["billing-usage"] });
+    void client.invalidateQueries({ queryKey: billingUsageQueryKey });
     onFinished();
   }, [status.data, client, t, onFinished]);
   return (

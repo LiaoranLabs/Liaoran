@@ -100,8 +100,8 @@ Account deletion disables access and push registrations immediately, then
 cleans up task data, agent runs, workspaces and sandbox backups after the grace
 period. Active Stripe subscriptions are cancelled without deleting Stripe or
 RevenueCat customer profiles. Final cleanup uses an explicit content-table list. It retains
-recharge orders, credit balances and transactions, usage and cost records,
-subscriptions, entitlements, billing events and agreement acceptance evidence.
+recharge orders, credit balances, usage and cost records,
+subscriptions, entitlements and agreement acceptance evidence.
 The original user ID remains as an inaccessible account record with its name,
 sign-in email, avatar, DO locator and login bindings cleared. Deletion lifecycle
 fields on the `user` record retain the registered email and deletion status,

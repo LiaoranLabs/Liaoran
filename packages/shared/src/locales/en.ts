@@ -99,6 +99,7 @@ export const en: TranslationDictionary = {
   "billing.nativeSubscription.restored":
     "Purchases restored. Your plan has been refreshed.",
   "billing.nativeSubscription.restoreFailed": "Could not restore purchases",
+  "billing.nativeSubscription.syncFailed": "Could not refresh subscription status",
   "billing.nativeSubscription.monthlyTerms":
     "Billed {price} each month. Renews automatically until cancelled in your store account.",
   "billing.nativeSubscription.yearlyTerms":
@@ -728,11 +729,18 @@ export const en: TranslationDictionary = {
   "billing.title": "Billing",
   "billing.description":
     "Manage your plan, usage, payment details, and invoices.",
-  "billing.planTitle": "{plan} plan",
   "billing.freePlanDescription": "Free for all users.",
-  "billing.paidPlanDescription": "Your current membership is active.",
+  "billing.changePlan": "Change plan",
+  "billing.paymentAndInvoices": "Payment & invoices",
+  "billing.billingCycle": "Billing cycle",
+  "billing.cycleMonthly": "Monthly",
+  "billing.cycleYearly": "Yearly",
+  "billing.renewsOn": "Renews on",
+  "billing.accessUntil": "Access until",
+  "billing.billedThrough": "Billed through",
+  "billing.switchToMonthly": "Switch to monthly",
+  "billing.switchToYearly": "Switch to yearly",
   "billing.activeBadge": "Active",
-  "billing.managePlan": "Manage Plan",
   "billing.upgradeNow": "Upgrade now",
   "billing.backToBilling": "Back to billing",
   "billing.usagePageTitle": "Usage details",
@@ -791,23 +799,15 @@ export const en: TranslationDictionary = {
     "This period's plan credits are used up. Add credits, upgrade, or wait for the reset to keep using AI.",
   "billing.overLimit.badge": "Over limit",
   "billing.upgrade.title": "Usage and Plan",
-  "billing.manageBilling": "Manage billing",
-  "billing.manageInMobileApp": "Manage in mobile app",
-  "billing.manageInWeb": "Manage on web",
-  "billing.manageInOriginalStore": "Manage in original app store",
   "billing.mobileSubscriptionWebNotice":
     "This subscription was purchased on mobile. Manage plan changes from the mobile app or your app store subscription settings.",
   "billing.stripeSubscriptionMobileNotice":
     "This subscription was purchased on the web with Stripe. Open Liaoran in a web browser to cancel, resume, upgrade, or downgrade it.",
   "billing.upgradePlan": "Upgrade",
   "billing.downgradePlan": "Downgrade",
-  "billing.cancelSubscription": "Cancel Subscription",
-  "billing.resumeSubscription": "Resume Subscription",
+  "billing.cancelSubscription": "Cancel subscription",
+  "billing.resumeSubscription": "Resume subscription",
   "billing.cancellationScheduled": "Cancellation scheduled",
-  "billing.subscriptionActive":
-    "Your membership is active. Use the billing portal to manage this subscription.",
-  "billing.subscriptionCancelsAt":
-    "Your subscription is canceled and stays active until {date}.",
   "billing.subscriptionCanceled":
     "Your subscription has ended. You are on Free now.",
   "billing.redirecting": "Redirecting…",

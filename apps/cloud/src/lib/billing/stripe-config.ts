@@ -40,6 +40,10 @@ export interface StripeBillingConfig {
   apiBaseUrl: string;
 }
 
+export function stripeBillingEnvironment(secretKey: string): "live" | "test" {
+  return /^(sk|rk)_live_/.test(secretKey) ? "live" : "test";
+}
+
 export function readStripeBillingConfig(env: unknown): StripeBillingConfig {
   const checkoutSuccessUrl = requireEnvString(env, "STRIPE_CHECKOUT_SUCCESS_URL");
   return {
@@ -64,23 +68,26 @@ export function readStripeBillingConfig(env: unknown): StripeBillingConfig {
   };
 }
 
-export function hasStripeBillingConfig(env: unknown): boolean {
+export function findStripeBillingConfig(
+  env: unknown,
+): StripeBillingConfig | null {
   try {
-    readStripeBillingConfig(env);
-    return true;
+    return readStripeBillingConfig(env);
   } catch {
-    return false;
+    return null;
   }
 }
 
-export function planForStripeLookupKey(
+export function stripePriceForLookupKey(
   config: Pick<StripeBillingConfig, "priceLookupKeys">,
   lookupKey: string | null | undefined,
-): PaidBillingPlan | null {
+): { plan: PaidBillingPlan; interval: BillingInterval } | null {
   if (!lookupKey) return null;
   for (const plan of PaidBillingPlanSchema.options) {
     for (const interval of BillingIntervalSchema.options) {
-      if (config.priceLookupKeys[plan][interval] === lookupKey) return plan;
+      if (config.priceLookupKeys[plan][interval] === lookupKey) {
+        return { plan, interval };
+      }
     }
   }
   return null;

@@ -1,32 +1,17 @@
-import type { BillingPlan } from "@liaoran/shared";
 import type { PostgresBinding } from "../../db";
 import { log } from "../log";
 import { timingSafeEqual } from "../timing-safe-equal";
 import { CreditTopupError, reconcileCreditTopup } from "./credits";
-import { addOneMonth } from "./entitlements";
-import {
-  findStripeCreditPayment,
-  normalizeStripeSubscriptionForWebhook,
-  retrieveStripeSubscription,
-  type StripeSubscription,
-} from "./stripe-client";
+import { findStripeCreditPayment } from "./stripe-client";
 import type { StripeBillingConfig } from "./stripe-config";
-import { planForStripeLookupKey } from "./stripe-config";
-import {
-  findBillingSubscriptionUserId,
-  hasProcessedBillingProviderEvent,
-  markBillingProviderEventProcessed,
-  recomputeUserEntitlementFromBillingSubscriptions,
-  stripeBillingEnvironment,
-  upsertBillingSubscription,
-} from "./subscriptions";
+import { syncStripeCustomer } from "./stripe-subscriptions";
 
 const WEBHOOK_TOLERANCE_SECONDS = 300;
 
 interface StripeEvent {
   id: string;
   type: string;
-  data: { object: unknown; previous_attributes?: unknown };
+  data: { object: unknown };
 }
 
 function hexToBytes(hex: string): Uint8Array | null {
@@ -106,7 +91,7 @@ export async function constructStripeWebhookEvent(input: {
     typeof event.data !== "object" ||
     event.data == null
   ) {
-    throw new Error("Stripe webhook event payload is invalid");
+    throw new Error("Stripe webhook payload is not a snapshot event");
   }
   return event as StripeEvent;
 }
@@ -119,133 +104,24 @@ function stringField(
   return typeof value === "string" && value ? value : null;
 }
 
-function recordValue(value: unknown): Record<string, unknown> | null {
+function recordValue(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null
     ? (value as Record<string, unknown>)
-    : null;
+    : {};
 }
 
-function hasOwnField(record: Record<string, unknown>, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(record, key);
-}
-
-function numberField(
-  record: Record<string, unknown>,
-  key: string,
-): number | null {
-  const value = record[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function subscriptionItems(value: unknown): Array<Record<string, unknown>> {
-  const record = recordValue(value);
-  const data = Array.isArray(record?.data) ? record.data : [];
-  return data.flatMap((item) => {
-    const itemRecord = recordValue(item);
-    return itemRecord ? [itemRecord] : [];
-  });
-}
-
-function itemKey(item: Record<string, unknown>, index: number): string {
-  const id = item.id;
-  return typeof id === "string" && id ? id : String(index);
-}
-
-function isSubscriptionCycleUpdate(input: {
-  rawSubscription: unknown;
-  previousAttributes: unknown;
-}): boolean {
-  const subscription = recordValue(input.rawSubscription);
-  const previous = recordValue(input.previousAttributes);
-  if (!previous || !hasOwnField(previous, "latest_invoice")) {
-    return false;
-  }
-
-  const previousItems = subscriptionItems(previous.items);
-  if (previousItems.length === 0) return true;
-
-  const currentItems = subscriptionItems(subscription?.items);
-  const currentByKey = new Map(
-    currentItems.map((item, index) => [itemKey(item, index), item]),
-  );
-
-  return previousItems.every((previousItem, index) => {
-    const currentItem = currentByKey.get(itemKey(previousItem, index));
-    if (!currentItem) return false;
-
-    const previousStart = numberField(previousItem, "current_period_start");
-    const previousEnd = numberField(previousItem, "current_period_end");
-    const currentStart = numberField(currentItem, "current_period_start");
-    if (previousStart == null || previousEnd == null || currentStart == null) {
-      return false;
-    }
-
-    return currentStart === previousEnd && currentStart > previousStart;
-  });
-}
-
-function shouldPreserveSubscriptionUpdatedPeriod(input: {
-  rawSubscription: unknown;
-  previousAttributes: unknown;
-}): boolean {
-  return !isSubscriptionCycleUpdate(input);
-}
-
-function activePlanForSubscription(
-  config: StripeBillingConfig,
-  subscription: StripeSubscription,
-): BillingPlan {
-  const plan =
-    planForStripeLookupKey(config, subscription.priceLookupKey) ??
-    (subscription.metadata.plan === "pro" ||
-    subscription.metadata.plan === "max"
-      ? subscription.metadata.plan
-      : null);
-  return plan ?? "free";
-}
-
-async function upsertStripeSubscription(input: {
+interface StripeWebhookInput {
   postgres: PostgresBinding;
   config: StripeBillingConfig;
-  userId: string;
-  subscription: StripeSubscription;
-  rawStatusJson?: string | null;
-  preserveCurrentPeriod?: boolean;
-  now: Date;
-}): Promise<void> {
-  const currentPeriodStart = input.subscription.currentPeriodStart ?? input.now;
-  await upsertBillingSubscription({
-    postgres: input.postgres,
-    provider: "stripe",
-    userId: input.userId,
-    providerCustomerId: input.subscription.customerId,
-    providerSubscriptionId: input.subscription.id,
-    providerProductId:
-      input.subscription.priceLookupKey ?? input.subscription.priceId,
-    plan: activePlanForSubscription(input.config, input.subscription),
-    status: input.subscription.status,
-    currentPeriodStart,
-    currentPeriodEnd:
-      input.subscription.currentPeriodEnd ?? addOneMonth(currentPeriodStart),
-    environment: stripeBillingEnvironment(input.config.secretKey),
-    rawStatusJson: input.rawStatusJson ?? null,
-    preserveCurrentPeriod: input.preserveCurrentPeriod,
-    now: input.now,
-  });
-  await recomputeUserEntitlementFromBillingSubscriptions({
-    postgres: input.postgres,
-    userId: input.userId,
-    now: input.now,
-  });
 }
 
-async function processCreditCheckout(input: {
-  postgres: PostgresBinding;
-  config: StripeBillingConfig;
-  session: Record<string, unknown>;
-  paymentFailed?: boolean;
-}): Promise<void> {
-  const metadata = recordValue(input.session.metadata) ?? {};
+async function processCreditCheckout(
+  input: StripeWebhookInput & {
+    session: Record<string, unknown>;
+    paymentFailed?: boolean;
+  },
+): Promise<void> {
+  const metadata = recordValue(input.session.metadata);
   if (input.session.mode !== "payment" || metadata.kind !== "credits") return;
   const sessionId = stringField(input.session, "id"),
     userId = stringField(metadata, "userId"),
@@ -269,129 +145,48 @@ async function processCreditCheckout(input: {
   }
 }
 
-async function processCreditAdjustment(input: {
-  postgres: PostgresBinding;
-  config: StripeBillingConfig;
-  object: Record<string, unknown>;
-}) {
+async function processCreditAdjustment(
+  input: StripeWebhookInput & { object: Record<string, unknown> },
+): Promise<void> {
   const paymentIntentId = stringField(input.object, "payment_intent");
   if (!paymentIntentId) return;
   const session = await findStripeCreditPayment(input.config, paymentIntentId);
-  if (session)
-    await processCreditCheckout({
-      postgres: input.postgres,
-      config: input.config,
-      session: { ...session },
+  if (session) await processCreditCheckout({ ...input, session: { ...session } });
+}
+
+export async function processStripeWebhookEvent(
+  input: StripeWebhookInput & { event: StripeEvent },
+): Promise<void> {
+  const { postgres, config, event } = input;
+  const object = recordValue(event.data.object);
+  const syncCustomer = async () => {
+    const customerId = stringField(object, "customer");
+    if (!customerId) return;
+    await syncStripeCustomer({
+      postgres,
+      config,
+      customerId,
+      userIdHint:
+        stringField(object, "client_reference_id") ??
+        stringField(recordValue(object.metadata), "userId"),
     });
-}
+  };
 
-async function processCheckoutCompleted(input: {
-  postgres: PostgresBinding;
-  config: StripeBillingConfig;
-  session: Record<string, unknown>;
-  now: Date;
-}): Promise<void> {
-  if (input.session.mode === "payment") {
-    await processCreditCheckout(input);
-    return;
-  }
-  if (input.session.mode !== "subscription") return;
-  const userId =
-    stringField(input.session, "client_reference_id") ??
-    stringField(
-      (input.session.metadata as Record<string, unknown>) ?? {},
-      "userId",
-    );
-  const subscriptionId = stringField(input.session, "subscription");
-  if (!userId || !subscriptionId) return;
-
-  const subscription = await retrieveStripeSubscription(
-    input.config,
-    subscriptionId,
-  );
-  await upsertStripeSubscription({
-    postgres: input.postgres,
-    config: input.config,
-    userId,
-    subscription,
-    now: input.now,
-  });
-}
-
-async function processSubscriptionEvent(input: {
-  postgres: PostgresBinding;
-  config: StripeBillingConfig;
-  eventType: string;
-  rawSubscription: unknown;
-  previousAttributes?: unknown;
-  now: Date;
-}): Promise<void> {
-  const subscription = normalizeStripeSubscriptionForWebhook(
-    input.rawSubscription,
-  );
-  const userId =
-    subscription.metadata.userId ??
-    (await findBillingSubscriptionUserId({
-      postgres: input.postgres,
-      provider: "stripe",
-      providerSubscriptionId: subscription.id,
-      providerCustomerId: subscription.customerId,
-    }));
-  if (!userId) return;
-
-  await upsertStripeSubscription({
-    postgres: input.postgres,
-    config: input.config,
-    userId,
-    subscription,
-    rawStatusJson: JSON.stringify(input.rawSubscription),
-    preserveCurrentPeriod:
-      input.eventType === "customer.subscription.updated"
-        ? shouldPreserveSubscriptionUpdatedPeriod({
-            rawSubscription: input.rawSubscription,
-            previousAttributes: input.previousAttributes,
-          })
-        : false,
-    now: input.now,
-  });
-}
-
-export async function processStripeWebhookEvent(input: {
-  postgres: PostgresBinding;
-  config: StripeBillingConfig;
-  event: StripeEvent;
-  now?: Date;
-}): Promise<{ processed: boolean }> {
-  const now = input.now ?? new Date();
-  if (
-    await hasProcessedBillingProviderEvent({
-      postgres: input.postgres,
-      provider: "stripe",
-      eventId: input.event.id,
-    })
-  ) {
-    return { processed: false };
-  }
-
-  switch (input.event.type) {
+  switch (event.type) {
     case "checkout.session.completed":
-      await processCheckoutCompleted({
-        postgres: input.postgres,
-        config: input.config,
-        session: input.event.data.object as Record<string, unknown>,
-        now,
-      });
-      break;
     case "checkout.session.expired":
     case "checkout.session.async_payment_failed":
     case "checkout.session.async_payment_succeeded":
-      await processCreditCheckout({
-        postgres: input.postgres,
-        config: input.config,
-        session: input.event.data.object as Record<string, unknown>,
-        paymentFailed:
-          input.event.type === "checkout.session.async_payment_failed",
-      });
+      if (object.mode !== "subscription") {
+        await processCreditCheckout({
+          postgres,
+          config,
+          session: object,
+          paymentFailed: event.type === "checkout.session.async_payment_failed",
+        });
+      } else if (event.type === "checkout.session.completed") {
+        await syncCustomer();
+      }
       break;
     case "refund.created":
     case "refund.updated":
@@ -400,32 +195,12 @@ export async function processStripeWebhookEvent(input: {
     case "charge.dispute.created":
     case "charge.dispute.updated":
     case "charge.dispute.closed":
-      await processCreditAdjustment({
-        postgres: input.postgres,
-        config: input.config,
-        object: input.event.data.object as Record<string, unknown>,
-      });
+      await processCreditAdjustment({ postgres, config, object });
       break;
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
-      await processSubscriptionEvent({
-        postgres: input.postgres,
-        config: input.config,
-        eventType: input.event.type,
-        rawSubscription: input.event.data.object,
-        previousAttributes: input.event.data.previous_attributes,
-        now,
-      });
+      await syncCustomer();
       break;
   }
-
-  await markBillingProviderEventProcessed({
-    postgres: input.postgres,
-    provider: "stripe",
-    eventId: input.event.id,
-    eventType: input.event.type,
-    now,
-  });
-  return { processed: true };
 }

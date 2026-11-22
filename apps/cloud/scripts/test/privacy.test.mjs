@@ -1,31 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import ts from "typescript";
 import { BackofficeDeleteAccountRequestSchema } from "../../../../packages/shared/src/backoffice.ts";
+import { createTestSourceLoader } from "../lib/test-source-loader.mjs";
 
-const require = createRequire(import.meta.url);
-const root = fileURLToPath(new URL("../../..", import.meta.url));
-function load(file, dependencies = {}, fetcher = globalThis.fetch) {
-  const source = readFileSync(resolve(root, file), "utf8");
-  const output = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  const module = { exports: {} };
-  new Function("exports", "module", "require", "fetch", output)(
-    module.exports,
-    module,
-    (name) => (name in dependencies ? dependencies[name] : require(name)),
-    fetcher,
-  );
-  return module.exports;
-}
+const load = createTestSourceLoader(fileURLToPath(new URL("../../..", import.meta.url)));
 const shared = load("../packages/shared/src/privacy.ts");
 const cors = () =>
   load("cloud/src/lib/cors.ts", {
@@ -332,7 +311,6 @@ function deletionFixture({
       ["syncTenantState", "sync_tenant_state"],
       ["syncEntityChanges", "sync_entity_changes"],
       ["syncBatchReceipts", "sync_batch_receipts"],
-      ["aiDecisions", "ai_decisions"],
     ].map(([key, name]) => [key, { name, id: "id" }]),
   );
   function query(table) {
@@ -437,9 +415,7 @@ function deletionFixture({
                   state.calls.push("workspace"),
               }
             : {
-                abort: async () => state.calls.push("abort"),
-                wipe: async () => {},
-                gcDestroy: async () => state.calls.push("destroy"),
+                purgeForAccountDeletion: async () => state.calls.push("purge-run"),
               },
       },
       "drizzle-orm": operators,
@@ -472,6 +448,7 @@ function deletionFixture({
       },
       "../lib/log": { log: { error: () => {} } },
       "../lib/billing/config": { envString: () => undefined },
+      "../lib/billing/stripe-subscriptions": { closeStripeCheckouts: async () => {} },
       "./ai-consent": { AGREEMENT_PREFERENCE_KEY: "account:agreement" },
       "@liaoran/shared": {
         INTERNAL_AUTH_EMAIL_DOMAIN: "identity.invalid",
@@ -511,7 +488,7 @@ test("organization resource cleanup preserves its identity and financial tables"
   assert.ok(state.calls.some((statement) => statement.startsWith("DELETE FROM organization_members WHERE organization_id")));
   assert.equal(state.anonymized, false);
   assert.equal(state.calls.includes("email"), false);
-  for (const table of ["user_entitlements", "billing_subscriptions", "credit_wallets", "credit_topups", "credit_transactions", "session", "account"])
+  for (const table of ["user_entitlements", "billing_subscriptions", "credit_wallets", "credit_topups", "session", "account"])
     assert.equal(state.calls.some((statement) => statement.startsWith(`DELETE FROM "${table}"`)), false, table);
 });
 
@@ -528,7 +505,7 @@ test("failed subscription cancellation keeps the account queued and retries rema
   assert.ok(state.request.deletedAt);
   assert.ok(state.request.deletionNotifiedAt);
   assert.equal(state.request.deletionEmail, "alice@example.com");
-  assert.equal(state.calls.filter((call) => call === "destroy").length, 1);
+  assert.equal(state.calls.filter((call) => call === "purge-run").length, 1);
   assert.equal(state.subscriptions[0].status, "canceled");
   for (const call of state.providerCalls) {
     assert.equal(call.url, "https://api.stripe.com/v1/subscriptions/sub_alice");

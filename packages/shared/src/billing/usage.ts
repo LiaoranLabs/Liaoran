@@ -47,6 +47,8 @@ export const BillingSubscriptionSummarySchema = z.object({
   status: z.string(),
   cancelAtPeriodEnd: z.boolean(),
   currentPeriodEnd: z.string(),
+  interval: BillingIntervalSchema.nullable().default(null),
+  lifetime: z.boolean().default(false),
   providerProductId: z.string().nullable().default(null),
   providerStore: z.string().nullable().default(null),
 });
@@ -125,6 +127,12 @@ export const BillingCheckoutRequestSchema = z.object({
 export type BillingCheckoutRequest = z.infer<
   typeof BillingCheckoutRequestSchema
 >;
+
+export const BillingPortalRequestSchema = z.discriminatedUnion("flow", [
+  z.object({ flow: z.literal("cancel") }),
+  BillingCheckoutRequestSchema.extend({ flow: z.literal("update") }),
+]);
+export type BillingPortalRequest = z.infer<typeof BillingPortalRequestSchema>;
 
 export const BillingCreditCheckoutRequestSchema = z.object({
   amountCents: z
@@ -242,12 +250,10 @@ export type RevenueCatBillingConfigResponse = z.infer<
   typeof RevenueCatBillingConfigResponseSchema
 >;
 
-export const RevenueCatBillingSyncResponseSchema = z.object({
+export const BillingSyncResponseSchema = z.object({
   synced: z.boolean(),
 });
-export type RevenueCatBillingSyncResponse = z.infer<
-  typeof RevenueCatBillingSyncResponseSchema
->;
+export type BillingSyncResponse = z.infer<typeof BillingSyncResponseSchema>;
 
 export const BillingLimitCodeSchema = z.enum([
   "ai_credits_exhausted",

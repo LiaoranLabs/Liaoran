@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import pg from "pg";
@@ -12,7 +10,10 @@ import {
   migratePostgres,
   migrationsDirectory,
 } from "../lib/postgres-migrations.mjs";
-import { createTestDatabase } from "../lib/postgres-test-database.mjs";
+import {
+  createTestDatabase,
+  temporaryMigrations,
+} from "../lib/postgres-test-database.mjs";
 
 const exec = promisify(execFile);
 const migrationEntries = JSON.parse(
@@ -44,16 +45,6 @@ async function history(client) {
   ).rows;
 }
 
-async function temporaryMigrations(run) {
-  const path = await mkdtemp(join(tmpdir(), "liaoran-migrations-"));
-  try {
-    await cp(fileURLToPath(migrationsDirectory), path, { recursive: true });
-    await run(pathToFileURL(`${path}/`));
-  } finally {
-    await rm(path, { recursive: true, force: true });
-  }
-}
-
 test("fresh migration records every version and repeated execution does no DDL", () =>
   fixture(async ({ client, connectionString }) => {
     const first = await migratePostgres({ connectionString });
@@ -82,7 +73,7 @@ test("fresh migration records every version and repeated execution does no DDL",
     assert.deepEqual(
       (
         await client.query(
-          "SELECT table_name, is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('ai_decisions', 'ai_usage_costs') AND column_name = 'pricing'",
+          "SELECT table_name, is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'ai_usage_costs' AND column_name = 'pricing'",
         )
       ).rows,
       [{ table_name: "ai_usage_costs", is_nullable: "NO" }],
@@ -103,46 +94,42 @@ test("fresh migration records every version and repeated execution does no DDL",
     );
   }));
 
-test("enforces one owner and one cost per decision within each tenant", () =>
+test("requires an agent task for model costs and none for sandbox costs within each tenant", () =>
   fixture(async ({ client, connectionString }) => {
     await migratePostgres({ connectionString });
     await client.query(`
-      INSERT INTO ai_usage_costs (tenant_key, id, decision_id, provider, model, cost_usd, pricing)
-      VALUES ('existing', 'paid', 'paid', 'cloudflare', '@cf/cloudflare/clef', 0.0042, '{}'),
-             ('other', 'paid', 'paid', 'cloudflare', '@cf/cloudflare/clef', 0.042, '{}');
       INSERT INTO ai_usage_costs (tenant_key, id, agent_task_id, provider, model, cost_usd, pricing)
       VALUES ('existing', 'call-1', 'run', 'openrouter', 'model', 0.01, '{}'),
-             ('existing', 'call-2', 'run', 'openrouter', 'model', 0.02, '{}');
+             ('existing', 'call-2', 'run', 'openrouter', 'model', 0.02, '{}'),
+             ('other', 'call-1', 'run', 'openrouter', 'model', 0.03, '{}');
+      INSERT INTO ai_usage_costs (tenant_key, id, provider, model, cost_usd, pricing)
+      VALUES ('existing', 'sandbox-1', 'cloudflare', 'sandbox/basic', 0.001, '{"kind":"sandbox"}');
     `);
-    for (const [agentTaskId, decisionId, code] of [
-      [null, null, "23514"],
-      ["run", "paid", "23514"],
-      [null, "paid", "23505"],
+    for (const [agentTaskId, pricing] of [
+      [null, "{}"],
+      ["run", '{"kind":"sandbox"}'],
     ]) {
       await assert.rejects(
         client.query(
           `
-        INSERT INTO ai_usage_costs (tenant_key, id, agent_task_id, decision_id, provider, model, pricing)
-        VALUES ('existing', $1, $2, $3, 'cloudflare', '@cf/cloudflare/clef', '{}')
+        INSERT INTO ai_usage_costs (tenant_key, id, agent_task_id, provider, model, pricing)
+        VALUES ('existing', $1, $2, 'cloudflare', '@cf/cloudflare/clef', $3)
       `,
-          [randomUUID(), agentTaskId, decisionId],
+          [randomUUID(), agentTaskId, pricing],
         ),
-        { code },
+        { code: "23514" },
       );
     }
     await client.query(
       `BEGIN; SET LOCAL ROLE liaoran_app; SET LOCAL app.tenant_key = 'other'`,
     );
     assert.deepEqual(
-      (await client.query("SELECT tenant_key, decision_id FROM ai_usage_costs"))
-        .rows,
-      [{ tenant_key: "other", decision_id: "paid" }],
+      (await client.query("SELECT tenant_key, id FROM ai_usage_costs")).rows,
+      [{ tenant_key: "other", id: "call-1" }],
     );
     await client.query(`
       INSERT INTO ai_usage_costs (id, agent_task_id, provider, model, pricing)
-      VALUES ('call-1', 'same-run', 'cloudflare', 'model', '{}'), ('call-2', 'same-run', 'cloudflare', 'model', '{}');
-      INSERT INTO ai_usage_costs (id, decision_id, provider, model, pricing)
-      VALUES ('decision-new', 'new', 'cloudflare', '@cf/cloudflare/clef', '{}');
+      VALUES ('call-2', 'same-run', 'cloudflare', 'model', '{}'), ('call-3', 'same-run', 'cloudflare', 'model', '{}');
       COMMIT;
     `);
   }));
@@ -583,6 +570,11 @@ async function appendMigration(directory, statement) {
   await writeFile(new URL(`${followupTag}.sql`, directory), statement);
 }
 
+const droppedLater = new Set([
+  "billing_provider_events",
+  "billing_provider_events_provider_event_id_pk",
+]);
+
 for (const draftHistory of supersededHistories)
   test(`adopts completed draft history ${draftHistory.map((m) => m.tag).join(", ")} without changing business records`, () =>
     fixture(async ({ client, connectionString }) => {
@@ -616,7 +608,7 @@ for (const draftHistory of supersededHistories)
         ).rows.filter((row) =>
           objects.some((before) => before.oid === row.oid),
         ),
-        objects,
+        objects.filter((row) => !droppedLater.has(row.relname)),
       );
       assert.deepEqual(
         (await client.query("SELECT * FROM ai_models")).rows,

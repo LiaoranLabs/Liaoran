@@ -1,15 +1,15 @@
 import {
-  activeBillingSubscription,
   BillingCheckoutRequestSchema,
   billingCreditBalance,
   BillingCreditCheckoutRequestSchema,
   BillingPlanQuota,
+  BillingPortalRequestSchema,
   type BillingPurchasedCredits,
   type BillingRedirectResponse,
   BillingUsageResponse,
   isInternalAuthEmail,
   type PublicPlanLimits,
-  type RevenueCatBillingSyncResponse,
+  type BillingSyncResponse,
 } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono, type Context } from "hono";
@@ -44,25 +44,30 @@ import {
   syncRevenueCatSubscriber,
 } from "../lib/billing/revenuecat-webhook";
 import {
-  createStripeCheckoutSession,
-  createStripePortalSession,
-} from "../lib/billing/stripe-client";
-import {
-  hasStripeBillingConfig,
+  findStripeBillingConfig,
   readStripeBillingConfig,
 } from "../lib/billing/stripe-config";
+import {
+  readStripeCustomerId,
+  startStripePortal,
+  startSubscriptionCheckout,
+  SubscriptionCheckoutConflict,
+  syncStripeSubscriptions,
+} from "../lib/billing/stripe-subscriptions";
 import {
   constructStripeWebhookEvent,
   processStripeWebhookEvent,
 } from "../lib/billing/stripe-webhook";
 import {
-  findBillingProviderCustomerId,
-  resolveBillingSubscriptionSummary,
+  readBillingSubscriptions,
+  type BillingSubscriptionRow,
+  selectBillingSubscriptionSummary,
 } from "../lib/billing/subscriptions";
 import {
   getOrCreateCurrentUsagePeriod,
   refreshWorkspaceUsageSnapshot,
 } from "../lib/billing/usage-periods";
+import { errorMessage, log } from "../lib/log";
 import { withAuthedTenantDb } from "../lib/with-auth";
 import { assertTenantOwner } from "../lib/tenant-context";
 
@@ -80,7 +85,6 @@ function toBillingUsageResponse(input: {
   purchasedCredits: BillingPurchasedCredits;
   workspaceBytes: number;
   stripeBillingConfigured: boolean;
-  stripeCustomerId: string | null;
   subscription: BillingUsageResponse["billing"]["subscription"];
 }): BillingUsageResponse {
   return {
@@ -94,7 +98,8 @@ function toBillingUsageResponse(input: {
     billing: {
       checkoutAvailable: input.stripeBillingConfigured,
       portalAvailable:
-        input.stripeBillingConfigured && Boolean(input.stripeCustomerId),
+        input.stripeBillingConfigured &&
+        Boolean(input.entitlement.stripeCustomerId),
       subscription: input.subscription,
     },
     quotas: input.quotas,
@@ -167,11 +172,14 @@ billingRouter.get("/usage", (c) =>
     try {
       const now = new Date();
       let entitlement: ResolvedUserEntitlement;
+      let subscriptions: BillingSubscriptionRow[];
       try {
+        subscriptions = await readBillingSubscriptions(c.env.HYPERDRIVE, db.userId);
         entitlement = await resolveUserEntitlement(
           c.env.HYPERDRIVE,
           db.userId,
           now,
+          { subscriptions },
         );
       } catch (error) {
         throw entitlementBillingError(db.userId, error);
@@ -190,23 +198,15 @@ billingRouter.get("/usage", (c) =>
       );
 
       const usage = await getOrCreateCurrentUsagePeriod(db, entitlement.period);
+      const stripeConfig = findStripeBillingConfig(c.env);
       const stripeBillingConfigured =
-        hasStripeBillingConfig(c.env) && space.role === "owner";
-      const [stripeCustomerId, subscription, purchasedCredits] =
-        await Promise.all([
-          stripeBillingConfigured
-            ? findBillingProviderCustomerId({
-                postgres: c.env.HYPERDRIVE,
-                userId: db.userId,
-                provider: "stripe",
-              })
-            : Promise.resolve(null),
-          resolveBillingSubscriptionSummary({
-            postgres: c.env.HYPERDRIVE,
-            userId: db.userId,
-          }),
-          readPurchasedCreditBalance(db),
-        ]);
+        stripeConfig !== null && space.role === "owner";
+      const subscription = selectBillingSubscriptionSummary(
+        subscriptions,
+        now,
+        stripeConfig,
+      );
+      const purchasedCredits = await readPurchasedCreditBalance(db);
 
       return c.json(
         toBillingUsageResponse({
@@ -224,7 +224,6 @@ billingRouter.get("/usage", (c) =>
           purchasedCredits,
           workspaceBytes: info.totalBytes,
           stripeBillingConfigured,
-          stripeCustomerId,
           subscription,
         }),
       );
@@ -258,29 +257,19 @@ billingRouter.post("/checkout", (c) =>
       return c.json({ error: "Invalid checkout request" }, 400);
     }
 
-    const subscription = await resolveBillingSubscriptionSummary({
-      postgres: c.env.HYPERDRIVE,
-      userId: db.userId,
-    });
-    if (activeBillingSubscription(subscription)) {
-      return c.json({ error: "A paid subscription is already active" }, 409);
+    try {
+      const url = await startSubscriptionCheckout({
+        postgres: c.env.HYPERDRIVE,
+        config: readStripeBillingConfig(c.env),
+        userId: db.userId,
+        userEmail: getStripeCheckoutEmail(user.email),
+        ...parsed.data,
+      });
+      return c.json({ url } satisfies BillingRedirectResponse);
+    } catch (error) {
+      if (error instanceof SubscriptionCheckoutConflict) return c.json({ error: error.message }, 409);
+      throw error;
     }
-
-    const config = readStripeBillingConfig(c.env);
-    const stripeCustomerId = await findBillingProviderCustomerId({
-      postgres: c.env.HYPERDRIVE,
-      userId: db.userId,
-      provider: "stripe",
-    });
-    const url = await createStripeCheckoutSession(config, {
-      userId: db.userId,
-      userEmail: getStripeCheckoutEmail(user.email),
-      plan: parsed.data.plan,
-      interval: parsed.data.interval,
-      stripeCustomerId,
-    });
-
-    return c.json({ url } satisfies BillingRedirectResponse);
   }),
 );
 
@@ -293,11 +282,10 @@ billingRouter.post("/credits/checkout", (c) =>
     if (!parsed.success)
       return c.json({ error: "Invalid credit checkout request" }, 400);
     const config = readStripeBillingConfig(c.env);
-    const stripeCustomerId = await findBillingProviderCustomerId({
-      postgres: c.env.HYPERDRIVE,
-      userId: db.userId,
-      provider: "stripe",
-    });
+    const stripeCustomerId = await readStripeCustomerId(
+      c.env.HYPERDRIVE,
+      db.userId,
+    );
     return creditTopupResponse(c, () =>
       startCreditCheckout({
         db,
@@ -332,12 +320,17 @@ billingRouter.post("/credits/topups/:id/reconcile", (c) =>
 billingRouter.post("/portal", (c) =>
   withAuthedTenantDb(c, async (user, db, space) => {
     assertTenantOwner(space);
+    const parsed = BillingPortalRequestSchema.optional().safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!parsed.success) {
+      return c.json({ error: "Invalid portal request" }, 400);
+    }
     const config = readStripeBillingConfig(c.env);
-    const stripeCustomerId = await findBillingProviderCustomerId({
-      postgres: c.env.HYPERDRIVE,
-      userId: db.userId,
-      provider: "stripe",
-    });
+    const stripeCustomerId = await readStripeCustomerId(
+      c.env.HYPERDRIVE,
+      db.userId,
+    );
     if (!stripeCustomerId) {
       return c.json(
         { error: "No Stripe customer is linked to this user" },
@@ -345,8 +338,24 @@ billingRouter.post("/portal", (c) =>
       );
     }
 
-    const url = await createStripePortalSession(config, stripeCustomerId);
+    const url = await startStripePortal(config, stripeCustomerId, parsed.data);
     return c.json({ url } satisfies BillingRedirectResponse);
+  }),
+);
+
+billingRouter.post("/stripe/sync", (c) =>
+  withAuthedTenantDb(c, async (user, db, space) => {
+    assertTenantOwner(space);
+    const customerId = await readStripeCustomerId(c.env.HYPERDRIVE, db.userId);
+    if (customerId) {
+      await syncStripeSubscriptions({
+        postgres: c.env.HYPERDRIVE,
+        config: readStripeBillingConfig(c.env),
+        userId: db.userId,
+        customerId,
+      });
+    }
+    return c.json({ synced: true } satisfies BillingSyncResponse);
   }),
 );
 
@@ -371,17 +380,13 @@ billingRouter.post("/revenuecat/sync", (c) =>
       config,
       userId: db.userId,
     });
-    return c.json({ synced: true } satisfies RevenueCatBillingSyncResponse);
+    return c.json({ synced: true } satisfies BillingSyncResponse);
   }),
 );
 
 billingRouter.post("/revenuecat/webhook", async (c) => {
-  const config = readRevenueCatServerBillingConfig(c.env);
   if (
-    !verifyRevenueCatWebhookAuthorization({
-      actual: c.req.header("authorization"),
-      expected: config.webhookAuthorization,
-    })
+    !verifyRevenueCatWebhookAuthorization(c.env, c.req.header("authorization"))
   ) {
     return c.json({ error: "Invalid RevenueCat webhook authorization" }, 401);
   }
@@ -390,22 +395,16 @@ billingRouter.post("/revenuecat/webhook", async (c) => {
   try {
     payload = constructRevenueCatWebhookEvent(await c.req.json());
   } catch (error) {
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Invalid RevenueCat webhook",
-      },
-      400,
-    );
+    return c.json({ error: errorMessage(error) }, 400);
   }
 
-  const result = await processRevenueCatWebhookEvent({
+  await processRevenueCatWebhookEvent({
     postgres: c.env.HYPERDRIVE,
-    config,
+    config: readRevenueCatServerBillingConfig(c.env),
     payload,
   });
 
-  return c.json({ received: true, processed: result.processed });
+  return c.json({ received: true });
 });
 
 billingRouter.post("/stripe/webhook", async (c) => {
@@ -419,20 +418,16 @@ billingRouter.post("/stripe/webhook", async (c) => {
       secret: config.webhookSecret,
     });
   } catch (error) {
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Invalid Stripe webhook",
-      },
-      400,
-    );
+    const reason = errorMessage(error);
+    log.warn("billing", "rejected Stripe webhook", { reason });
+    return c.json({ error: reason }, 400);
   }
 
-  const result = await processStripeWebhookEvent({
+  await processStripeWebhookEvent({
     postgres: c.env.HYPERDRIVE,
     config,
     event,
   });
 
-  return c.json({ received: true, processed: result.processed });
+  return c.json({ received: true });
 });

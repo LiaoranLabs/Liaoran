@@ -5,6 +5,7 @@ export * from "./auth";
 export * from "./privacy";
 export * from "./profile";
 export * from "./billing/format";
+export * from "./billing/plan-actions";
 export * from "./billing/plan-catalog";
 export * from "./billing/plan-quotas";
 export * from "./billing/usage";

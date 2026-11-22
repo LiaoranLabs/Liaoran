@@ -1,5 +1,6 @@
 import {
   type BillingInterval,
+  type BillingSubscriptionSummary,
   type PaidBillingPlan,
   type RevenueCatBillingConfigResponse,
 } from "@liaoran/shared";
@@ -102,6 +103,23 @@ export async function loadRevenueCatProducts(
   return result;
 }
 
+export function storeSubscriptionInterval(
+  products:
+    | Partial<Record<RevenueCatPackageIdentifier, NativeSubscriptionProduct>>
+    | undefined,
+  subscription: Pick<
+    BillingSubscriptionSummary,
+    "provider" | "providerProductId"
+  > | null,
+): BillingInterval | null {
+  if (subscription?.provider !== "revenuecat") return null;
+  return (
+    Object.values(products ?? {}).find(
+      (product) => product.productIdentifier === subscription.providerProductId,
+    )?.interval ?? null
+  );
+}
+
 export async function restoreRevenueCatPurchases(
   config: RevenueCatBillingConfigResponse,
 ): Promise<void> {
@@ -116,10 +134,6 @@ let configured: {
   appUserId: string;
 } | null = null;
 let logHandlerInstalled = false;
-
-export function isNativeRevenueCatPlatform(): boolean {
-  return Platform.OS === "ios" || Platform.OS === "android";
-}
 
 export function revenueCatPackageForPlan(
   plan: PaidBillingPlan,

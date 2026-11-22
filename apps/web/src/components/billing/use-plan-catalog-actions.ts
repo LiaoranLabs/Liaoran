@@ -1,119 +1,120 @@
 import {
-  activeBillingSubscription,
-  isPlanUpgrade,
-  PLAN_RANK,
+  resolvePlanAction,
   type BillingCheckoutRequest,
-  type BillingPlan,
-  type BillingUsageResponse,
+  type BillingInterval,
+  type BillingPortalRequest,
+  type BillingRedirectResponse,
+  type PaidBillingPlan,
+  type PlanActionContext,
+  type PlanActionKind,
+  type TranslationKey,
 } from "@liaoran/shared";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
+  billingUsageQueryKey,
+  syncStripeBilling,
   useOpenBillingPortal,
   useStartBillingCheckout,
 } from "@/hooks/use-billing-usage";
+import { formatApiError } from "@/lib/billing-errors";
 import { useI18n } from "@/lib/i18n";
 import type { BillingPlanId, PlanAction } from "./plan-sections";
 
-export function usePlanCatalogActions(
-  usage: BillingUsageResponse,
-): Record<BillingPlanId, PlanAction> {
+const stripeReturnKey = "liaoran:stripe-return";
+
+function leaveForStripe(url: string) {
+  try {
+    sessionStorage.setItem(stripeReturnKey, "1");
+  } catch {}
+  window.location.assign(url);
+}
+
+function returnedFromStripe(): boolean {
+  try {
+    const pending = sessionStorage.getItem(stripeReturnKey) !== null;
+    sessionStorage.removeItem(stripeReturnKey);
+    return pending;
+  } catch {
+    return false;
+  }
+}
+
+export function useStripeReturnSync() {
+  const client = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const paid = searchParams.get("checkout") === "success";
+  useEffect(() => {
+    const returned = returnedFromStripe();
+    if (!returned && !paid) return;
+    void syncStripeBilling()
+      .catch(() => undefined)
+      .then(() => client.invalidateQueries({ queryKey: billingUsageQueryKey }));
+    if (paid)
+      setSearchParams(
+        (params) => {
+          const next = new URLSearchParams(params);
+          next.delete("checkout");
+          return next;
+        },
+        { replace: true },
+      );
+  }, [client, paid, setSearchParams]);
+}
+
+export function useBillingRedirect() {
   const { t } = useI18n();
   const checkout = useStartBillingCheckout();
   const portal = useOpenBillingPortal();
-  const checkoutBusy = checkout.isPending || portal.isPending;
-  const subscription = activeBillingSubscription(usage.billing.subscription);
-  const currentPlan = usage.entitlement.plan;
-  const cancellationPending = subscription?.cancelAtPeriodEnd === true;
-  const canSwitchPlanOnWeb =
-    !subscription || subscription.provider === "stripe";
 
-  async function redirectToCheckout(input: BillingCheckoutRequest) {
+  async function redirect(
+    start: () => Promise<BillingRedirectResponse>,
+    failedKey: TranslationKey,
+  ) {
     try {
-      const { url } = await checkout.mutateAsync(input);
-      window.location.assign(url);
+      leaveForStripe((await start()).url);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("billing.checkoutFailed"),
-      );
+      toast.error(formatApiError(error, t(failedKey)));
     }
   }
 
-  async function redirectToPortal() {
-    try {
-      const { url } = await portal.mutateAsync();
-      window.location.assign(url);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("billing.portalFailed"),
-      );
-    }
-  }
+  return {
+    pending: checkout.isPending || portal.isPending,
+    checkout: (input: BillingCheckoutRequest) =>
+      redirect(() => checkout.mutateAsync(input), "billing.checkoutFailed"),
+    portal: (request?: BillingPortalRequest) =>
+      redirect(() => portal.mutateAsync(request), "billing.portalFailed"),
+  };
+}
 
-  const actionLabelFor = (plan: BillingPlan) =>
-    PLAN_RANK[plan] < PLAN_RANK[currentPlan]
-      ? "billing.downgradePlan"
-      : "billing.upgradePlan";
+export function planCatalogActions(
+  context: PlanActionContext,
+  interval: BillingInterval,
+  redirect: ReturnType<typeof useBillingRedirect>,
+): Record<BillingPlanId, PlanAction> {
+  const currentPlan = context.usage.entitlement.plan;
 
-  const planActionFor = (plan: Exclude<BillingPlan, "free">): PlanAction => {
-    if (!subscription) {
-      return {
-        disabled: checkoutBusy || !usage.billing.checkoutAvailable,
-        primary: isPlanUpgrade(currentPlan, plan),
-        labelKey: actionLabelFor(plan),
-        onClick: ({ interval }) => void redirectToCheckout({ plan, interval }),
-      };
-    }
-
-    if (subscription.plan === plan) {
-      if (!canSwitchPlanOnWeb) {
-        return {
-          disabled: true,
-          labelKey: "billing.manageInMobileApp",
-        };
-      }
-
-      if (cancellationPending) {
-        return {
-          disabled: checkoutBusy || !usage.billing.portalAvailable,
-          labelKey: "billing.resumeSubscription",
-          primary: true,
-          onClick: () => void redirectToPortal(),
-        };
-      }
-
-      return {
-        disabled: checkoutBusy || !usage.billing.portalAvailable,
-        labelKey: "billing.cancelSubscription",
-        onClick: () => void redirectToPortal(),
-      };
-    }
-
-    if (!canSwitchPlanOnWeb) {
-      return {
-        disabled: true,
-        labelKey: "billing.manageInMobileApp",
-      };
-    }
-
+  const planActionFor = (plan: PaidBillingPlan): PlanAction => {
+    const action = resolvePlanAction(context, plan, interval);
+    const run: Partial<Record<PlanActionKind, () => void>> = {
+      checkout: () => void redirect.checkout({ plan, interval }),
+      portalUpdate: () =>
+        void redirect.portal({ flow: "update", plan, interval }),
+    };
     return {
-      disabled: checkoutBusy || !usage.billing.portalAvailable,
-      primary: isPlanUpgrade(currentPlan, plan),
-      labelKey: actionLabelFor(plan),
-      onClick: () => void redirectToPortal(),
+      current: plan === currentPlan,
+      hidden: action.kind === "current",
+      disabled: redirect.pending || action.disabled,
+      primary: action.primary,
+      labelKey: action.labelKey,
+      onClick: run[action.kind],
     };
   };
 
   return {
-    free:
-      currentPlan === "free"
-        ? {
-            href: "/today",
-            disabled: true,
-            labelKey: "billing.currentPlan",
-          }
-        : {
-            hidden: true,
-          },
+    free: { hidden: true, current: currentPlan === "free" },
     pro: planActionFor("pro"),
     max: planActionFor("max"),
   };

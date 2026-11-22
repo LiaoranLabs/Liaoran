@@ -1,5 +1,5 @@
 import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   PlanCards,
@@ -14,6 +14,8 @@ import {
 import { LanguageToggle } from "@/components/language-toggle";
 import { LogoMark } from "@/components/logo-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import type { TranslationKey } from "@/locales";
 import { useI18n } from "@/lib/i18n";
 import { getLandingCtaHref, isExternalHref } from "@/lib/landing-cta";
@@ -161,6 +163,8 @@ function LandingPlans({
   billingHref: string;
 }) {
   const { t } = useI18n();
+  const billedYearlyId = useId();
+  const [billedYearly, setBilledYearly] = useState(true);
   const actions: Record<BillingPlanId, PlanAction> = {
     free: { href: ctaHref },
     pro: { href: billingHref },
@@ -174,7 +178,25 @@ function LandingPlans({
           {t("landing.plans.title")}
         </h2>
 
-        <PlanCards actions={actions} className="mt-10" />
+        <div className="mt-10 space-y-4">
+          <div className="flex items-center justify-end gap-2">
+            <Switch
+              id={billedYearlyId}
+              checked={billedYearly}
+              onCheckedChange={(checked) => setBilledYearly(checked === true)}
+            />
+            <Label
+              htmlFor={billedYearlyId}
+              className="cursor-pointer text-sm font-normal text-muted-foreground"
+            >
+              {t("landing.plans.billedYearly")}
+            </Label>
+          </div>
+          <PlanCards
+            actions={actions}
+            interval={billedYearly ? "yearly" : "monthly"}
+          />
+        </div>
       </div>
     </section>
   );

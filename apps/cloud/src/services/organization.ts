@@ -9,7 +9,7 @@ import {
 import { formatTranslation, translate, type Locale } from "@liaoran/shared/locales";
 import { PostgresStore, type PostgresBinding, type PostgresSql, type SqlRow } from "../db/postgres";
 import type { AuthedUser } from "../lib/auth-server";
-import { addOneMonth, resolveEntitlementPlan } from "../lib/billing/entitlements";
+import { createDefaultFreeEntitlement, resolveUserPlan } from "../lib/billing/entitlements";
 import { sendEmail } from "../lib/email";
 import { escapeHtml } from "../lib/html";
 import { DEFAULT_PERSONAS } from "../lib/personas";
@@ -55,33 +55,35 @@ async function lockOrganizationOwnership(sql: PostgresSql, userIds: readonly str
     await sql.exec(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, `organization-owner:${userId}`);
 }
 
-async function organizationCreationAvailability(
-  sql: PostgresSql,
+function organizationCreationAvailability(
+  store: PostgresStore,
   ownerUserId: string,
 ): Promise<OrganizationCreationAvailability> {
-  const [owner] = await sql.exec<{ userId: string; plan: string | null; overrideJson: string | null; ownedCount: number }>(
-    `SELECT u.id AS "userId", e.plan, e.override_json AS "overrideJson",
-       (SELECT count(*)::integer FROM "user" o
-        WHERE o.kind = 'organization' AND o.owner_user_id = u.id
-          AND o.deletion_requested_at IS NULL AND o.deleted_at IS NULL) AS "ownedCount"
-     FROM "user" u LEFT JOIN user_entitlements e ON e.user_id = u.id
-     WHERE u.id = $1 AND u.kind = 'person'
-       AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL`,
-    ownerUserId,
-  );
-  if (!owner) throw new TenantAccessError(401, "account_unavailable", "Account is unavailable");
-  const { plan } = resolveEntitlementPlan({ ...owner, plan: owner.plan ?? "free" });
-  const limit = ORGANIZATION_LIMITS[plan];
-  return {
-    allowed: owner.ownedCount < limit,
-    plan,
-    ownedCount: owner.ownedCount,
-    limit,
-  };
+  return store.transaction(async () => {
+    const [owner] = await store.sql.exec<{ ownedCount: number }>(
+      `SELECT
+         (SELECT count(*)::integer FROM "user" o
+          WHERE o.kind = 'organization' AND o.owner_user_id = u.id
+            AND o.deletion_requested_at IS NULL AND o.deleted_at IS NULL) AS "ownedCount"
+       FROM "user" u
+       WHERE u.id = $1 AND u.kind = 'person'
+         AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL`,
+      ownerUserId,
+    );
+    if (!owner) throw new TenantAccessError(401, "account_unavailable", "Account is unavailable");
+    const plan = await resolveUserPlan(store, ownerUserId);
+    const limit = ORGANIZATION_LIMITS[plan];
+    return {
+      allowed: owner.ownedCount < limit,
+      plan,
+      ownedCount: owner.ownedCount,
+      limit,
+    };
+  });
 }
 
-async function assertCanOwnOrganization(sql: PostgresSql, ownerUserId: string): Promise<void> {
-  const availability = await organizationCreationAvailability(sql, ownerUserId);
+async function assertCanOwnOrganization(store: PostgresStore, ownerUserId: string): Promise<void> {
+  const availability = await organizationCreationAvailability(store, ownerUserId);
   if (!availability.allowed)
     throw new TenantAccessError(
       409,
@@ -161,7 +163,7 @@ export async function listSpaces(postgres: PostgresBinding, actor: AuthedUser) {
        AND i.expires_at > now() ORDER BY i.created_at DESC`,
     actor.id,
     ),
-    organizationCreationAvailability(store.sql, actor.id),
+    organizationCreationAvailability(store, actor.id),
   ]);
   return {
     spaces: [
@@ -186,7 +188,7 @@ export async function createOrganization(env: OrganizationEnv, actor: AuthedUser
       actor.id,
     );
     if (!owner) throw new TenantAccessError(401, "account_unavailable", "Account is unavailable");
-    await assertCanOwnOrganization(store.sql, actor.id);
+    await assertCanOwnOrganization(store, actor.id);
     await lockOrganization(store.sql, organizationId);
     await store.sql.exec(
       `INSERT INTO "user" (id, kind, email, name, owner_user_id, do_id, created_at, updated_at)
@@ -197,11 +199,7 @@ export async function createOrganization(env: OrganizationEnv, actor: AuthedUser
       `INSERT INTO organization_members (organization_id, user_id, role, created_at) VALUES ($1, $2, 'editor', $3)`,
       organizationId, actor.id, now,
     );
-    await store.sql.exec(
-      `INSERT INTO user_entitlements (user_id, plan, current_period_start, current_period_end, created_at, updated_at)
-       VALUES ($1, 'free', $2, $3, $2, $2)`,
-      organizationId, now, addOneMonth(now),
-    );
+    await createDefaultFreeEntitlement(store, organizationId, now);
     await seedMemberAgent(store.sql, organizationId, actor);
     const preset = DEFAULT_PERSONAS.liaoran;
     if (preset) {
@@ -374,7 +372,7 @@ export async function updateOrganizationMemberRole(
       return;
     }
     if (role === "owner") {
-      await assertCanOwnOrganization(store.sql, memberUserId);
+      await assertCanOwnOrganization(store, memberUserId);
       await store.sql.exec(`UPDATE organization_members SET role = 'editor' WHERE organization_id = $1 AND user_id = $2`, organizationId, organization.ownerUserId);
       await store.sql.exec(`UPDATE "user" SET owner_user_id = $2, updated_at = now() WHERE id = $1`, organizationId, memberUserId);
     }
@@ -428,17 +426,16 @@ export async function processOrganizationDeletion(env: Env, organizationId: stri
   }
 }
 
-export async function deleteOrganization(env: Env, actorUserId: string, organizationId: string): Promise<void> {
-  const store = new PostgresStore(env.HYPERDRIVE);
-  const completed = await store.transaction(async () => {
+export async function requestOrganizationDeletion(postgres: PostgresBinding, actorUserId: string, organizationId: string): Promise<"accepted" | "completed"> {
+  const store = new PostgresStore(postgres);
+  return store.transaction(async () => {
     await lockOrganization(store.sql, organizationId);
     const organization = await requireOrganization(store.sql, organizationId, actorUserId, { owner: true, allowDeleted: true });
-    if (organization.deletionCompletedAt) return true;
+    if (organization.deletionCompletedAt) return "completed";
     await store.sql.exec(`UPDATE "user" SET deletion_requested_at = coalesce(deletion_requested_at, now()), deletion_purge_after = coalesce(deletion_purge_after, now()), updated_at = now() WHERE id = $1`, organizationId);
     await store.sql.exec(`UPDATE organization_invitations SET revoked_at = now() WHERE organization_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL`, organizationId);
-    return false;
+    return "accepted";
   });
-  if (!completed) await processOrganizationDeletion(env, organizationId);
 }
 
 export async function processOrganizationDeletions(env: Env): Promise<void> {

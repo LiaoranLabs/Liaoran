@@ -8,9 +8,11 @@ import { Hono } from "hono";
 import ts from "typescript";
 import { migratePostgres } from "../lib/postgres-migrations.mjs";
 import { createTestDatabase } from "../lib/postgres-test-database.mjs";
+import { createTestSourceLoader } from "../lib/test-source-loader.mjs";
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("../../..", import.meta.url));
+const loadSource = createTestSourceLoader(root);
 
 function load(file, dependencies = {}, fallback = require) {
   const output = ts.transpileModule(readFileSync(resolve(root, file), "utf8"), {
@@ -30,7 +32,7 @@ test("organization spaces enforce membership, ownership and independent billing"
   try {
     await migratePostgres({ connectionString: fixture.connectionString });
     const binding = { connectionString: fixture.connectionString };
-    const { PostgresStore } = load("cloud/src/db/postgres.ts", {
+    const { PostgresStore, createGlobalDb } = load("cloud/src/db/postgres.ts", {
       "../lib/sql-log": { tracePostgresQuery: (_, __, ___, ____, run) => run() },
     });
     const sql = new PostgresStore(binding).sql;
@@ -63,17 +65,21 @@ test("organization spaces enforce membership, ownership and independent billing"
     const sharedOrganizations = load("../packages/shared/src/organizations.ts", {
       "./http/errors.ts": load("../packages/shared/src/http/errors.ts"),
     });
-    const billing = load("../packages/shared/src/billing/usage.ts", {
-      "../files/workspace-upload.ts": { WORKSPACE_MAX_BYTES: Number.MAX_SAFE_INTEGER },
-    });
+    const billing = {
+      ...load("../packages/shared/src/billing/usage.ts", {
+        "../files/workspace-upload.ts": { WORKSPACE_MAX_BYTES: Number.MAX_SAFE_INTEGER },
+      }),
+      ...load("../packages/shared/src/billing/plan-catalog.ts"),
+    };
     const billingConfig = load("cloud/src/lib/billing/config.ts", {
       "@liaoran/shared": billing,
       "@liaoran/shared/files/workspace-upload": { WORKSPACE_MAX_BYTES: Number.MAX_SAFE_INTEGER },
     });
-    const entitlements = load("cloud/src/lib/billing/entitlements.ts", {
+    const entitlements = loadSource("cloud/src/lib/billing/entitlements.ts", {
       "@liaoran/shared": billing,
       "./config": billingConfig,
-    }, () => ({}));
+      "../../db": { createGlobalDb },
+    });
     const disconnected = [];
     const emails = [];
     const purged = [];
@@ -137,11 +143,7 @@ test("organization spaces enforce membership, ownership and independent billing"
     }
 
     await t.test("creates a sessionless organization user with independent billing and default agents", async () => {
-      await sql.exec(
-        `INSERT INTO user_entitlements (user_id, plan, current_period_start, current_period_end, created_at, updated_at)
-         VALUES ($1, 'pro', now(), now() + interval '1 month', now(), now())`,
-        owner.id,
-      );
+      await plan(owner.id, "pro");
       shared = await organization.createOrganization(environment, owner, "Team");
       assert.equal(shared.role, "owner");
       assert.match(shared.id, /^org_/);
@@ -157,9 +159,9 @@ test("organization spaces enforce membership, ownership and independent billing"
       await assert.rejects(() => sql.exec(`UPDATE "user" SET email = NULL WHERE id = $1`, owner.id), /user_identity_check/);
       await assert.rejects(() => sql.exec(`UPDATE "user" SET email = 'organization@example.test' WHERE id = $1`, shared.id), /user_identity_check/);
       await assert.rejects(() => sql.exec(`UPDATE organization_members SET role = 'owner' WHERE organization_id = $1`, shared.id), /organization_members_role_check/);
-      const plans = await sql.exec(`SELECT user_id, plan FROM user_entitlements WHERE user_id = ANY($1::text[]) ORDER BY user_id`, [owner.id, shared.id]);
-      assert.equal(plans.find((row) => row.user_id === owner.id).plan, "pro");
-      assert.equal(plans.find((row) => row.user_id === shared.id).plan, "free");
+      assert.equal(await entitlements.resolveUserPlan(new PostgresStore(binding), owner.id), "pro");
+      assert.equal(await entitlements.resolveUserPlan(new PostgresStore(binding), shared.id), "free");
+      assert.equal((await sql.exec(`SELECT user_id FROM user_entitlements WHERE user_id = $1`, shared.id)).length, 1);
       assert.equal(await consent.hasAcceptedAgreement(binding, shared.id), true);
       const teamSql = new PostgresStore(binding, shared.id).sql;
       assert.equal((await teamSql.exec(`SELECT id FROM agents`)).length, 2);
@@ -186,6 +188,7 @@ test("organization spaces enforce membership, ownership and independent billing"
       const { organizationsRouter } = load("cloud/src/routes/organizations.ts", {
         "@liaoran/shared/locales": { getPreferredLocale: () => "en", LOCALE_HEADER: "X-Liaoran-Locale" },
         "../lib/broadcast": { broadcastToUser: async () => undefined },
+        "../lib/log": { log: { error() {} } },
         "../lib/cors": load("cloud/src/lib/cors.ts", { "./origin": origins }),
         "../lib/with-auth": wrappers,
         "../services/organization": organization,
@@ -564,7 +567,7 @@ test("organization spaces enforce membership, ownership and independent billing"
 
     await t.test("organization deletion immediately blocks access and retries cleanup while retaining billing", async () => {
       failPurge = true;
-      await assert.rejects(() => organization.deleteOrganization(environment, editor.id, shared.id), /temporary cleanup failure/);
+      assert.equal(await organization.requestOrganizationDeletion(binding, editor.id, shared.id), "accepted");
       await assert.rejects(() => context.getTenantContextById(binding, editor.id, shared.id), /no longer have access/);
       assert.equal((await organization.listSpaces(binding, editor)).spaces.some((space) => space.id === shared.id), false);
       const [pending] = await sql.exec(`SELECT deletion_requested_at, deleted_at, deletion_processing_at FROM "user" WHERE id = $1`, shared.id);
@@ -572,12 +575,16 @@ test("organization spaces enforce membership, ownership and independent billing"
       assert.equal(pending.deleted_at, null);
       assert.equal(pending.deletion_processing_at, null);
       assert.equal((await pushTokensForShared()).length, 0);
-      await organization.deleteOrganization(environment, editor.id, shared.id);
+      assert.equal(purged.includes(shared.id), false);
+      await assert.rejects(() => organization.processOrganizationDeletion(environment, shared.id), /temporary cleanup failure/);
+      assert.equal(await organization.requestOrganizationDeletion(binding, editor.id, shared.id), "accepted");
+      await organization.processOrganizationDeletion(environment, shared.id);
       const [record] = await sql.exec(`SELECT kind, deleted_at, deletion_completed_at FROM "user" WHERE id = $1`, shared.id);
       assert.ok(record.deleted_at);
       assert.ok(record.deletion_completed_at);
       assert.equal(purged.filter((id) => id === shared.id).length, 2);
       assert.equal(record.kind, "organization");
+      assert.equal(await organization.requestOrganizationDeletion(binding, editor.id, shared.id), "completed");
       assert.equal((await sql.exec(`SELECT user_id FROM user_entitlements WHERE user_id = $1`, shared.id)).length, 1);
     });
 
@@ -591,7 +598,8 @@ test("organization spaces enforce membership, ownership and independent billing"
       let release;
       purgeGate = new Promise((resolve) => { release = resolve; });
       const entered = new Promise((resolve) => { purgeEntered = resolve; });
-      const deleting = organization.deleteOrganization(environment, cleanupOwner.id, team.id);
+      await organization.requestOrganizationDeletion(binding, cleanupOwner.id, team.id);
+      const deleting = organization.processOrganizationDeletion(environment, team.id);
       try {
         await entered;
         await organization.processOrganizationDeletion(environment, team.id);
@@ -614,10 +622,16 @@ test("organization spaces enforce membership, ownership and independent billing"
     const availability = async (actor) => (await organization.listSpaces(binding, actor)).organizationCreation;
     async function plan(accountId, value, overrideJson = null) {
       await sql.exec(
-        `INSERT INTO user_entitlements (user_id, plan, override_json, current_period_start, current_period_end, created_at, updated_at)
-         VALUES ($1, $2, $3, now(), now() + interval '1 month', now(), now())
-         ON CONFLICT (user_id) DO UPDATE SET plan = excluded.plan, override_json = excluded.override_json, updated_at = now()`,
-        accountId, value, overrideJson,
+        `INSERT INTO user_entitlements (user_id, override_json, current_period_start, current_period_end, created_at, updated_at)
+         VALUES ($1, $2, now(), now() + interval '1 month', now(), now())
+         ON CONFLICT (user_id) DO UPDATE SET override_json = excluded.override_json, updated_at = now()`,
+        accountId, overrideJson,
+      );
+      await sql.exec(
+        `INSERT INTO billing_subscriptions (id, user_id, provider, provider_subscription_id, plan, status, current_period_start, current_period_end, environment, created_at, updated_at)
+         VALUES ($1, $2, 'stripe', $1, $3, 'active', now(), now() + interval '1 month', 'test', now(), now())
+         ON CONFLICT (id) DO UPDATE SET plan = excluded.plan, updated_at = now()`,
+        `plan:${accountId}`, accountId, value,
       );
     }
     async function join(organizationId, actor, role = "editor") {
@@ -644,7 +658,7 @@ test("organization spaces enforce membership, ownership and independent billing"
 
     await t.test("Pro owners can own five teams across all team plans and reject a sixth", async () => {
       const actor = await user("ProQuotaOwner");
-      await plan(actor.id, "pro");
+      await plan(actor.id, "free", JSON.stringify({ plan: "pro" }));
       await sql.exec(`INSERT INTO billing_subscriptions (id, user_id, provider, provider_subscription_id, plan, status, current_period_start, current_period_end, environment, created_at, updated_at) VALUES ($1, $2, 'stripe', $1, 'pro', 'canceled', now(), now() + interval '20 days', 'production', now(), now())`, crypto.randomUUID(), actor.id);
       for (const [index, teamPlan] of ["free", "pro", "max", "free", "max"].entries()) {
         assert.deepEqual(await availability(actor), { allowed: true, plan: "pro", ownedCount: index, limit: 5 });
@@ -707,7 +721,7 @@ test("organization spaces enforce membership, ownership and independent billing"
       assert.deepEqual(await availability(actor), { allowed: true, plan: "pro", ownedCount: 2, limit: 5 });
       await organization.updateOrganizationMemberRole(environment, giver.id, incoming.id, actor.id, "owner");
       assert.equal((await owned(actor)).length, 3);
-      assert.equal((await sql.exec(`SELECT plan FROM user_entitlements WHERE user_id = $1`, incoming.id))[0].plan, "max");
+      assert.equal(await entitlements.resolveUserPlan(new PostgresStore(binding), incoming.id), "max");
     });
 
     await t.test("missing personal entitlements use Free and pending or completed team deletions free ownership slots", async () => {

@@ -62,7 +62,10 @@ import {
   useWorkspaceGlob,
   workspaceFileSharesKey,
 } from "@/hooks/use-workspace-files";
-import { useBillingUsage } from "@/hooks/use-billing-usage";
+import {
+  billingUsageQueryKey,
+  useBillingUsage,
+} from "@/hooks/use-billing-usage";
 import { useCurrentSpace } from "@/hooks/use-spaces";
 import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
@@ -428,7 +431,7 @@ export default function WorkspacePage() {
           "workspace-files",
           dir,
         ]),
-        ["billing-usage"],
+        [...billingUsageQueryKey],
         [...workspaceFileSharesKey],
       ],
       messages: {

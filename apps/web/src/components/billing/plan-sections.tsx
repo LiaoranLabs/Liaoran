@@ -1,8 +1,11 @@
 import {
+  BILLING_INTERVAL_LABEL_KEYS,
+  BillingIntervalSchema,
   createBillingFormatters,
   formatPlanQuota,
   formatPlanCardFeature,
   PLAN_CATALOG,
+  type BillingInterval,
   type PlanCatalogEntry,
   type PublicPlanLimits,
 } from "@liaoran/shared";
@@ -12,10 +15,9 @@ import {
   Infinity as InfinityIcon,
   Minus,
 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import { usePlanQuotas } from "@/hooks/use-billing-usage";
 import type { TranslationKey } from "@/locales";
 import { useI18n } from "@/lib/i18n";
@@ -26,10 +28,11 @@ export type BillingPlanId = PlanCatalogEntry["id"];
 
 export type PlanAction = {
   href?: string;
-  onClick?: (input: { interval: "monthly" | "yearly" }) => void;
+  onClick?: () => void;
   disabled?: boolean;
   hidden?: boolean;
   primary?: boolean;
+  current?: boolean;
   labelKey?: TranslationKey;
 };
 
@@ -130,11 +133,9 @@ const defaultActionClassName =
 function PlanActionButton({
   action,
   fallbackLabelKey,
-  interval,
 }: {
   action: PlanAction;
   fallbackLabelKey: TranslationKey;
-  interval: "monthly" | "yearly";
 }) {
   const { t } = useI18n();
   if (action.hidden) return null;
@@ -152,7 +153,7 @@ function PlanActionButton({
         type="button"
         className={className}
         disabled={action.disabled}
-        onClick={() => action.onClick?.({ interval })}
+        onClick={action.onClick}
       >
         {label}
       </button>
@@ -184,39 +185,55 @@ function PlanActionButton({
 
 export function PlanCards({
   actions,
+  interval,
   className,
 }: {
   actions: Record<BillingPlanId, PlanAction>;
+  interval: BillingInterval;
   className?: string;
 }) {
-  const { t } = useI18n();
-  const billedYearlyId = useId();
-  const [billedYearly, setBilledYearly] = useState(true);
   return (
-    <div className={cn("space-y-4", className)}>
-      <div className="flex items-center justify-end gap-2">
-        <Switch
-          id={billedYearlyId}
-          checked={billedYearly}
-          onCheckedChange={(checked) => setBilledYearly(checked === true)}
+    <div className={cn("grid gap-4 md:grid-cols-3", className)}>
+      {PLAN_CATALOG.map((plan) => (
+        <PlanCard
+          key={plan.id}
+          plan={plan}
+          action={actions[plan.id]}
+          billedYearly={interval === "yearly"}
         />
-        <Label
-          htmlFor={billedYearlyId}
-          className="cursor-pointer text-sm font-normal text-muted-foreground"
+      ))}
+    </div>
+  );
+}
+
+function BillingCycleToggle({
+  interval,
+  onChange,
+}: {
+  interval: BillingInterval;
+  onChange: (interval: BillingInterval) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      role="group"
+      aria-label={t("billing.billingCycle")}
+      className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5"
+    >
+      {BillingIntervalSchema.options.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={option === interval}
+          onClick={() => onChange(option)}
+          className={cn(
+            "h-7 rounded-md px-3 text-[0.8rem] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            option === interval && "bg-background text-foreground shadow-sm",
+          )}
         >
-          {t("landing.plans.billedYearly")}
-        </Label>
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {PLAN_CATALOG.map((plan) => (
-          <PlanCard
-            key={plan.id}
-            plan={plan}
-            action={actions[plan.id]}
-            billedYearly={billedYearly}
-          />
-        ))}
-      </div>
+          {t(BILLING_INTERVAL_LABEL_KEYS[option])}
+        </button>
+      ))}
     </div>
   );
 }
@@ -253,12 +270,25 @@ function PlanCard({
       : plan.billingKey;
 
   return (
-    <article className="flex min-h-full flex-col rounded-lg border border-border bg-background p-5 text-foreground">
+    <article
+      className={cn(
+        "flex min-h-full flex-col rounded-lg border border-border bg-background p-5 text-foreground",
+        action.current && "border-primary ring-1 ring-primary",
+      )}
+    >
       <hgroup>
-        <h3 className="text-3xl font-semibold leading-none">
-          {t(plan.nameKey)}
-        </h3>
-        <div className="mt-4 flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-3xl font-semibold leading-none">
+            {t(plan.nameKey)}
+          </h3>
+          {action.current ? (
+            <Badge variant="outline">
+              <Check className="text-primary" />
+              {t("billing.currentPlan")}
+            </Badge>
+          ) : null}
+        </div>
+        <div className="mt-4 flex min-h-9 items-center justify-between gap-3">
           <p className="flex items-baseline gap-1 text-2xl font-semibold leading-none tabular-nums">
             {t(priceKey)}
             {hasInterval ? (
@@ -267,11 +297,7 @@ function PlanCard({
               </span>
             ) : null}
           </p>
-          <PlanActionButton
-            action={action}
-            fallbackLabelKey={plan.ctaKey}
-            interval={showYearly ? "yearly" : "monthly"}
-          />
+          <PlanActionButton action={action} fallbackLabelKey={plan.ctaKey} />
         </div>
       </hgroup>
 
@@ -406,9 +432,13 @@ export function PlanFeatureComparison({
 
 export function PlanCatalog({
   actions,
+  interval,
+  onIntervalChange,
   className,
 }: {
   actions: Record<BillingPlanId, PlanAction>;
+  interval: BillingInterval;
+  onIntervalChange: (interval: BillingInterval) => void;
   className?: string;
 }) {
   const { t } = useI18n();
@@ -416,7 +446,18 @@ export function PlanCatalog({
   return (
     <div className={cn("space-y-10", className)}>
       <div className="space-y-3">
-        <PlanCards actions={actions} />
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-foreground">
+              {t("billing.changePlan")}
+            </h2>
+            <BillingCycleToggle
+              interval={interval}
+              onChange={onIntervalChange}
+            />
+          </div>
+          <PlanCards actions={actions} interval={interval} />
+        </div>
         <p className="text-sm text-muted-foreground">
           {t("billing.catalog.topupNote")}
         </p>

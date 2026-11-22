@@ -5,7 +5,7 @@ import {
   type SyncEntityName,
   type SyncEntityRef,
 } from "@liaoran/shared";
-import { getTableName, type DrizzleConfig } from "drizzle-orm";
+import { getTableName } from "drizzle-orm";
 import type { AnyPgTable } from "drizzle-orm/pg-core";
 import { drizzle as pgDrizzle } from "drizzle-orm/pg-proxy";
 import { instrumentPostgresForSqlLog } from "../lib/sql-log";
@@ -17,31 +17,15 @@ import {
 import { ensureSyncMetadata } from "../sync/metadata";
 import { entityRefFromRow, getEntitySyncHead } from "../sync/state";
 import { publishEntityStates } from "../sync/user-data";
-import {
-  PostgresStore,
-  type PostgresBinding,
-  type PostgresSql,
-} from "./postgres";
+import { PostgresStore, type PostgresSql } from "./postgres";
 import * as tenantSchema from "./schema/tenant";
 
-export type { PostgresBinding } from "./postgres";
+export {
+  createGlobalDb,
+  type GlobalDatabase,
+  type PostgresBinding,
+} from "./postgres";
 export type DatabaseEnv = Pick<Env, "HYPERDRIVE" | "UserData">;
-
-/** Global tables are shared; callers must enforce authentication/authorization. */
-export function createGlobalDb<
-  Schema extends Record<string, unknown> = Record<string, never>,
->(binding: PostgresBinding, config?: DrizzleConfig<Schema>) {
-  const store = new PostgresStore(binding);
-  return pgDrizzle<Schema>(
-    async (sql, params, method) => ({
-      rows:
-        method === "execute"
-          ? await store.sql.exec(sql, ...params)
-          : await store.sql.raw(sql, params),
-    }),
-    config,
-  );
-}
 
 type BaseTenantDb = ReturnType<typeof pgDrizzle<typeof tenantSchema>>;
 export type EntityWriteDb = Pick<BaseTenantDb, "insert" | "update" | "delete">;

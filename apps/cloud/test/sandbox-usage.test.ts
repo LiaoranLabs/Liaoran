@@ -53,7 +53,7 @@ describe("Sandbox credit settlement", () => {
     const { details, periods, tasks } = await f.read();
     expect(tasks).toEqual([]);
     expect(details).toHaveLength(1);
-    expect(details[0]).toMatchObject({ agentTaskId: null, decisionId: null, provider: "cloudflare", model: "sandbox/basic", pricing: { kind: "sandbox", method: "estimated", sandbox: { credits: 0.000352 } } });
+    expect(details[0]).toMatchObject({ agentTaskId: null, provider: "cloudflare", model: "sandbox/basic", pricing: { kind: "sandbox", method: "estimated", sandbox: { credits: 0.000352 } } });
     expect(periods[0]).toMatchObject({ aiInputTokens: 0, aiOutputTokens: 0, aiCacheReadTokens: 0, aiRunCount: 0 });
     expect(periods[0].aiCreditsUsed).toBeCloseTo(0.000352, 9);
     expect(periods[0].aiCost).toBeCloseTo(0.0002928, 9);

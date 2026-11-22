@@ -459,6 +459,33 @@ for (const operation of ["write", "mkdir"]) {
   });
 }
 
+test("account deletion clears workspace storage and returns without aborting the RPC", async (t) => {
+  const { owner, storage } = ownerFixture(t);
+  const operations = [];
+  owner.lifecycle = {
+    disableAlarms: async () => operations.push("disable-alarms"),
+    dispose: async () => operations.push("dispose"),
+  };
+  owner.ctx.getWebSockets = () => [{ close: () => operations.push("close-socket") }];
+  owner.destroy = async () => {
+    throw new Error("destroyed");
+  };
+  storage.deleteAll = async () => operations.push("delete-storage");
+
+  await assert.rejects(
+    owner.purgeForAccountDeletion("other-user"),
+    /Invalid workspace owner/,
+  );
+  assert.deepEqual(operations, []);
+  await owner.purgeForAccountDeletion(owner.name);
+  assert.deepEqual(operations, [
+    "disable-alarms",
+    "close-socket",
+    "dispose",
+    "delete-storage",
+  ]);
+});
+
 test("native copy rejects a destination inside its source through a directory symlink", async (t) => {
   const { files } = fixture(t);
   await files.writeFile("/workspace/source/data.txt", "saved");

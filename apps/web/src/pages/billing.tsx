@@ -1,15 +1,25 @@
 import {
+  activeBillingSubscription,
+  canChangePlan,
   createBillingFormatters,
-  formatPlanIncludes,
+  resolveManageAction,
+  subscriptionFacts,
+  subscriptionNoticeKey,
+  type BillingInterval,
   type BillingPlan,
   type BillingUsageResponse,
+  type PlanActionContext,
 } from "@liaoran/shared";
-import { AlertTriangle } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AlertTriangle, ExternalLink } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CreditTopupReturn } from "@/components/billing/credit-topup-return";
 import { CreditsCard } from "@/components/billing/credits-card";
 import { PlanCatalog } from "@/components/billing/plan-sections";
-import { usePlanCatalogActions } from "@/components/billing/use-plan-catalog-actions";
+import {
+  planCatalogActions,
+  useBillingRedirect,
+  useStripeReturnSync,
+} from "@/components/billing/use-plan-catalog-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,25 +38,19 @@ export default function BillingPage() {
   const { space, isOrganization, canManage } = useCurrentSpace();
   const { t, locale } = useI18n();
   const usage = useBillingUsage();
+  useStripeReturnSync();
 
   return (
     <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-foreground">
-            {t("billing.title")}
-          </h1>
-          <p className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground">
-            {isOrganization
-              ? `${space?.name} · ${t("spaces.independentBilling")}`
-              : t("billing.description")}
-          </p>
-        </div>
-        {usage.data ? (
-          <Badge className="mt-1 h-6 px-2.5" variant="secondary">
-            {PLAN_LABELS[usage.data.entitlement.plan]}
-          </Badge>
-        ) : null}
+      <header className="border-b border-border pb-6">
+        <h1 className="text-2xl font-semibold text-foreground">
+          {t("billing.title")}
+        </h1>
+        <p className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground">
+          {isOrganization
+            ? `${space?.name} · ${t("spaces.independentBilling")}`
+            : t("billing.description")}
+        </p>
       </header>
 
       {isOrganization && !canManage ? (
@@ -82,24 +86,33 @@ function BillingContent({
   locale: string;
 }) {
   const { isOrganization, canManage } = useCurrentSpace();
-  const canPurchase = !isOrganization || canManage;
   const { t } = useI18n();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
-  const subscriptionNotice = subscriptionStatusNotice(
+  const context: PlanActionContext = {
+    platform: "web",
+    organization: isOrganization,
+    canManage,
+    storeAvailable: false,
     usage,
-    formatters.date,
-    t,
-  );
-  const cancellationPending =
-    usage.billing.subscription?.cancelAtPeriodEnd === true;
+  };
+  const plan = usage.entitlement.plan;
+  const subscription = activeBillingSubscription(usage.billing.subscription);
+  const cancelling = subscription?.cancelAtPeriodEnd === true;
+  const changePlan = canChangePlan(context);
+  const manage = resolveManageAction(context);
+  const noticeKey = subscriptionNoticeKey(context);
+  const facts = subscriptionFacts(subscription, t, formatters);
   const [plansOpen, setPlansOpen] = useState(false);
+  const [chosenCycle, setCycle] = useState<BillingInterval | null>(null);
+  const cycle = chosenCycle ?? subscription?.interval ?? "yearly";
 
   const billingPlansRequested = useUiStore((s) => s.billingPlansRequested);
   const consumeBillingPlans = useUiStore((s) => s.consumeBillingPlans);
   useEffect(() => {
-    if (consumeBillingPlans() && canPurchase) setPlansOpen(true);
-  }, [billingPlansRequested, consumeBillingPlans, canPurchase]);
-  const planActions = usePlanCatalogActions(usage);
+    if (consumeBillingPlans() && changePlan) setPlansOpen(true);
+  }, [billingPlansRequested, consumeBillingPlans, changePlan]);
+  const redirect = useBillingRedirect();
+  const planActions = planCatalogActions(context, cycle, redirect);
   const catalogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (plansOpen)
@@ -109,55 +122,124 @@ function BillingContent({
       });
   }, [plansOpen]);
 
-  const currentPlanActions = (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-expanded={plansOpen}
-      disabled={!canPurchase}
-      onClick={() => setPlansOpen((open) => !open)}
-    >
-      {t("billing.managePlan")}
-    </Button>
-  );
-
   return (
     <div className="space-y-8">
       <section className="space-y-4">
         <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <BillingPlanRow
-            title={t("billing.planTitle").replace(
-              "{plan}",
-              PLAN_LABELS[usage.entitlement.plan],
-            )}
-            description={
-              subscriptionNotice ??
-              (usage.entitlement.plan === "free"
-                ? t("billing.freePlanDescription")
-                : t("billing.paidPlanDescription"))
-            }
-            badge={
-              usage.entitlement.plan === "free"
-                ? undefined
-                : t(
-                    cancellationPending
-                      ? "billing.cancellationScheduled"
-                      : "billing.activeBadge",
-                  )
-            }
-            detail={formatPlanIncludes(
-              t("billing.planIncludes"),
-              usage,
-              formatters,
-            )}
-            action={currentPlanActions}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-xs font-medium text-muted-foreground">
+                {t("billing.currentPlan")}
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-3xl font-semibold text-foreground">
+                  {PLAN_LABELS[plan]}
+                </h2>
+                {plan === "free" ? null : (
+                  <Badge
+                    className={
+                      cancelling
+                        ? "bg-warning text-warning-foreground"
+                        : "bg-success text-success-foreground"
+                    }
+                  >
+                    {t(
+                      cancelling
+                        ? "billing.cancellationScheduled"
+                        : "billing.activeBadge",
+                    )}
+                  </Badge>
+                )}
+              </div>
+              {plan === "free" ? (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    usage.billing.subscription?.status === "canceled"
+                      ? "billing.subscriptionCanceled"
+                      : "billing.freePlanDescription",
+                  )}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {usage.billing.portalAvailable ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={redirect.pending}
+                  onClick={() => void redirect.portal()}
+                >
+                  {t("billing.paymentAndInvoices")}
+                  <ExternalLink
+                    data-icon="inline-end"
+                    className="text-muted-foreground"
+                  />
+                </Button>
+              ) : null}
+              {manage?.kind === "portal" ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={redirect.pending || manage.disabled}
+                  onClick={() => void redirect.portal()}
+                >
+                  {t(manage.labelKey)}
+                </Button>
+              ) : null}
+              {changePlan ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  aria-expanded={plansOpen}
+                  onClick={() => setPlansOpen((open) => !open)}
+                >
+                  {t(
+                    subscription ? "billing.changePlan" : "billing.upgradePlan",
+                  )}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          {facts.length > 0 ? (
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(12.5rem,100%),1fr))] border-t border-border">
+              {facts.map((fact) => (
+                <div key={fact.label} className="space-y-1 px-5 py-4">
+                  <dt className="text-xs text-muted-foreground">
+                    {fact.label}
+                  </dt>
+                  <dd className="text-sm font-medium tabular-nums text-foreground">
+                    {fact.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          {manage?.kind === "portalCancel" ? (
+            <div className="border-t border-border px-3 py-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-muted-foreground"
+                disabled={redirect.pending || manage.disabled}
+                onClick={() => void redirect.portal({ flow: "cancel" })}
+              >
+                {t(manage.labelKey)}
+              </Button>
+            </div>
+          ) : null}
+          {noticeKey ? (
+            <p className="border-t border-border px-5 py-3 text-pretty text-[0.8125rem] leading-5 text-muted-foreground">
+              {t(noticeKey)}
+            </p>
+          ) : null}
         </div>
-        {plansOpen && canPurchase ? (
+        {plansOpen && changePlan ? (
           <div ref={catalogRef} className="scroll-mt-6">
             <PlanCatalog
               actions={planActions}
+              interval={cycle}
+              onIntervalChange={setCycle}
               className="rounded-xl border border-border bg-card p-4"
             />
           </div>
@@ -165,36 +247,6 @@ function BillingContent({
       </section>
 
       <CreditsCard usage={usage} />
-    </div>
-  );
-}
-
-function BillingPlanRow({
-  title,
-  description,
-  detail,
-  badge,
-  action,
-}: {
-  title: string;
-  description: string;
-  detail: string;
-  badge?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="space-y-1 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-foreground">{title}</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          {badge ? <Badge variant="outline">{badge}</Badge> : null}
-          {action}
-        </div>
-      </div>
-      <p className="text-pretty text-sm leading-6 text-muted-foreground">
-        {description}
-      </p>
-      <p className="text-sm font-medium text-foreground">{detail}</p>
     </div>
   );
 }
@@ -245,31 +297,4 @@ function BillingSkeleton() {
       </div>
     </div>
   );
-}
-
-function subscriptionStatusNotice(
-  usage: BillingUsageResponse,
-  formatDate: (value: string) => string,
-  t: ReturnType<typeof useI18n>["t"],
-): string | null {
-  const subscription = usage.billing.subscription;
-  if (!subscription) return null;
-  if (subscription.cancelAtPeriodEnd) {
-    return t("billing.subscriptionCancelsAt").replace(
-      "{date}",
-      formatDate(subscription.currentPeriodEnd),
-    );
-  }
-  if (subscription.provider !== "stripe") {
-    return t("billing.mobileSubscriptionWebNotice");
-  }
-  if (
-    subscription.status === "canceled" ||
-    subscription.status === "cancelled"
-  ) {
-    return t("billing.subscriptionCanceled");
-  }
-  return usage.entitlement.plan !== "free"
-    ? t("billing.subscriptionActive")
-    : null;
 }

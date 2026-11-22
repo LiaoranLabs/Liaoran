@@ -146,7 +146,6 @@ async function createBillingUser(options: {
   await db
     .update(globalSchema.userEntitlements)
     .set({
-      plan: "free",
       currentPeriodStart: PERIOD_START,
       currentPeriodEnd: PERIOD_END,
       overrideJson: JSON.stringify({

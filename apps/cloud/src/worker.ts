@@ -7,6 +7,7 @@ import { isAgentRuntimePath } from "./lib/agent-runtime-path";
 import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
 import { syncConfiguredModelPrices } from "./lib/ai-provider/pricing/store";
+import { reconcileDueSubscriptions } from "./lib/billing/reconcile-subscriptions";
 import { syncSandboxPrices } from "./lib/billing/sandbox-prices";
 import { pruneAuthRateLimits } from "./lib/auth-rate-limit";
 
@@ -229,6 +230,7 @@ export default {
       pruneAuthRateLimits(env.HYPERDRIVE),
       processAccountDeletions(env),
       processOrganizationDeletions(env),
+      reconcileDueSubscriptions(env),
       env.AI_PROVIDER?.trim() ? syncConfiguredModelPrices(env) : null,
       syncSandboxPrices(env),
     ]);

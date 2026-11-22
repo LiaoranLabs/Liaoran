@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGlobalDb } from "../src/db";
 
 import * as globalSchema from "../src/db/schema/global";
+import { resolveUserEntitlement } from "../src/lib/billing/entitlements";
 import { billingRouter } from "../src/routes/billing";
 import {
   authedGet,
@@ -169,6 +170,7 @@ describe("RevenueCat billing", () => {
 
   it("syncs a RevenueCat webhook into billing subscriptions and entitlements", async () => {
     const { userId } = await createRevenueCatBillingFixture();
+    const before = await readEntitlement(userId);
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         expect(String(input)).toBe(
@@ -190,17 +192,9 @@ describe("RevenueCat billing", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      received: true,
-      processed: true,
-    });
+    await expect(response.json()).resolves.toEqual({ received: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    await expect(readEntitlement(userId)).resolves.toMatchObject({
-      plan: "max",
-      currentPeriodStart: new Date("2026-06-01T00:00:00Z"),
-      currentPeriodEnd: new Date("2026-07-01T00:00:00Z"),
-    });
-    await expect(readBillingSubscription(userId)).resolves.toMatchObject({
+    const subscribed = {
       provider: "revenuecat",
       providerCustomerId: userId,
       providerSubscriptionId: userId,
@@ -208,7 +202,24 @@ describe("RevenueCat billing", () => {
       plan: "max",
       status: "active",
       environment: "sandbox",
+      store: "app_store",
+      cancelAtPeriodEnd: false,
+      currentPeriodEnd: new Date("2026-07-01T00:00:00Z"),
+    };
+    await expect(
+      resolveUserEntitlement(
+        env.HYPERDRIVE,
+        userId,
+        new Date("2026-06-02T00:00:00Z"),
+      ),
+    ).resolves.toMatchObject({
+      plan: "max",
+      currentPeriodStart: before?.currentPeriodStart,
+      currentPeriodEnd: before?.currentPeriodEnd,
     });
+    await expect(readBillingSubscription(userId)).resolves.toMatchObject(
+      subscribed,
+    );
 
     const duplicate = await billingRouter.request(
       "https://example.test/revenuecat/webhook",
@@ -217,11 +228,11 @@ describe("RevenueCat billing", () => {
     );
 
     expect(duplicate.status).toBe(200);
-    await expect(duplicate.json()).resolves.toEqual({
-      received: true,
-      processed: false,
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(duplicate.json()).resolves.toEqual({ received: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(readBillingSubscription(userId)).resolves.toMatchObject(
+      subscribed,
+    );
   });
 
   it("logs safe RevenueCat subscriber diagnostics when debug logging is enabled", async () => {
@@ -292,15 +303,6 @@ describe("RevenueCat billing", () => {
       createdAt: now,
       updatedAt: now,
     });
-    await db
-      .update(globalSchema.userEntitlements)
-      .set({
-        plan: "pro",
-        currentPeriodStart: now,
-        currentPeriodEnd: new Date("2026-07-01T00:00:00Z"),
-        updatedAt: now,
-      })
-      .where(eq(globalSchema.userEntitlements.userId, userId));
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -324,9 +326,13 @@ describe("RevenueCat billing", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(readEntitlement(userId)).resolves.toMatchObject({
-      plan: "free",
-    });
+    await expect(
+      resolveUserEntitlement(
+        env.HYPERDRIVE,
+        userId,
+        new Date("2026-06-15T00:00:00Z"),
+      ),
+    ).resolves.toMatchObject({ plan: "free" });
     await expect(readBillingSubscription(userId)).resolves.toMatchObject({
       provider: "revenuecat",
       plan: "free",

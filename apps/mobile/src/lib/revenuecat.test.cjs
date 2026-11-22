@@ -109,6 +109,28 @@ test("store products use localized full prices and reject mismatched billing per
   );
 });
 
+test("a store subscription takes its billing interval from the offering product it bought", () => {
+  const { storeSubscriptionInterval } = loadRevenueCat();
+  const products = {
+    liaoran_pro_monthly: { productIdentifier: "liaoran_pro_monthly", interval: "monthly" },
+    liaoran_max_yearly: { productIdentifier: "liaoran_max_yearly_v2", interval: "yearly" },
+  };
+  const interval = (provider, providerProductId) =>
+    storeSubscriptionInterval(products, { provider, providerProductId });
+
+  assert.equal(interval("revenuecat", "liaoran_max_yearly_v2"), "yearly");
+  assert.equal(interval("revenuecat", "liaoran_pro_monthly"), "monthly");
+  assert.equal(interval("revenuecat", "liaoran_max_yearly"), null);
+  assert.equal(interval("revenuecat", "liaoran_pro"), null);
+  assert.equal(interval("revenuecat", null), null);
+  assert.equal(interval("stripe", "liaoran_pro_monthly"), null);
+  assert.equal(storeSubscriptionInterval(products, null), null);
+  assert.equal(
+    storeSubscriptionInterval(undefined, { provider: "revenuecat", providerProductId: "liaoran_pro_monthly" }),
+    null,
+  );
+});
+
 test("restore purchases works before the backend has recognized a paid plan", async () => {
   const calls = [];
   const revenueCat = loadRevenueCat({

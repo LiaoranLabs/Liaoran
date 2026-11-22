@@ -166,8 +166,8 @@ describe("billing usage periods", () => {
     });
 
     expect(row).toBeDefined();
-    expect(row?.plan).toBe("free");
     expect(row?.overrideJson).toBeNull();
+    expect(row?.stripeCustomerId).toBeNull();
     expect(row?.currentPeriodStart).toBeInstanceOf(Date);
     expect(row?.currentPeriodEnd).toBeInstanceOf(Date);
     expect(row?.currentPeriodEnd.getTime()).toBeGreaterThan(
@@ -203,7 +203,7 @@ describe("billing usage periods", () => {
     const row = await db.query.userEntitlements.findFirst({
       where: eq(globalSchema.userEntitlements.userId, userId),
     });
-    expect(row?.plan).toBe("free");
+    expect(row?.currentPeriodStart).toEqual(now);
   });
 
   it("advances expired entitlement periods by whole months", async () => {
@@ -214,7 +214,6 @@ describe("billing usage periods", () => {
     const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     await db.insert(globalSchema.userEntitlements).values({
       userId,
-      plan: "pro",
       currentPeriodStart: createdAt,
       currentPeriodEnd: new Date("2026-02-01T00:00:00.000Z"),
       overrideJson: null,
@@ -251,7 +250,6 @@ describe("billing usage periods", () => {
     const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     await db.insert(globalSchema.userEntitlements).values({
       userId,
-      plan: "free",
       currentPeriodStart: createdAt,
       currentPeriodEnd: new Date("2026-02-28T00:00:00.000Z"),
       overrideJson: null,
@@ -289,7 +287,6 @@ describe("billing usage periods", () => {
     const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     await db.insert(globalSchema.userEntitlements).values({
       userId,
-      plan: "free",
       currentPeriodStart: createdAt,
       currentPeriodEnd: new Date("2026-02-01T00:00:00.000Z"),
       overrideJson: null,
@@ -304,7 +301,7 @@ describe("billing usage periods", () => {
     await db
       .update(globalSchema.userEntitlements)
       .set({
-        plan: "pro",
+        overrideJson: '{"plan":"pro"}',
         currentPeriodStart: concurrentStart,
         currentPeriodEnd: concurrentEnd,
         updatedAt: new Date("2026-03-01T00:00:00.000Z"),
@@ -321,7 +318,7 @@ describe("billing usage periods", () => {
     const row = await db.query.userEntitlements.findFirst({
       where: eq(globalSchema.userEntitlements.userId, userId),
     });
-    expect(row?.plan).toBe("pro");
+    expect(row?.overrideJson).toBe('{"plan":"pro"}');
     expect(row?.currentPeriodStart).toEqual(concurrentStart);
     expect(row?.currentPeriodEnd).toEqual(concurrentEnd);
   });
@@ -334,10 +331,9 @@ describe("billing usage periods", () => {
     const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     await db.insert(globalSchema.userEntitlements).values({
       userId,
-      plan: "pro",
       currentPeriodStart: now,
       currentPeriodEnd: new Date("2026-07-01T00:00:00.000Z"),
-      overrideJson: JSON.stringify({ aiCredits: 4.5 }),
+      overrideJson: JSON.stringify({ plan: "pro", aiCredits: 4.5 }),
       createdAt: now,
       updatedAt: now,
     });
@@ -363,7 +359,6 @@ describe("billing usage periods", () => {
     const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
     await db.insert(globalSchema.userEntitlements).values({
       userId,
-      plan: "free",
       currentPeriodStart: now,
       currentPeriodEnd: new Date("2026-07-01T00:00:00.000Z"),
       overrideJson: "{",
@@ -953,14 +948,9 @@ describe("purchased credit consumption", () => {
       used: 2,
     });
     expect(await purchasedUsed(db)).toBe(2);
-    expect(
-      (await db.select().from(userSchema.creditTransactions)).filter(
-        (row) => row.kind === "usage",
-      ),
-    ).toHaveLength(2);
   });
 
-  it("rolls back the wallet, ledger and period together when settlement fails", async () => {
+  it("rolls back the wallet and period together when settlement fails", async () => {
     const db = await createUsageDb();
     await seedPurchasedCredits(db.userId, 5);
     await expect(
@@ -974,8 +964,5 @@ describe("purchased credit consumption", () => {
       used: 0,
     });
     expect(await db.select().from(userSchema.usagePeriods)).toHaveLength(0);
-    expect(await db.select().from(userSchema.creditTransactions)).toHaveLength(
-      1,
-    );
   });
 });

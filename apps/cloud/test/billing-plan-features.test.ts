@@ -16,6 +16,7 @@ import {
 
 import { getTenantDb, runEntityWrite } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
+import { setSubscriptionPlan } from "./billing-helpers";
 
 const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
 const PERIOD_END = new Date("2026-07-01T00:00:00.000Z");
@@ -34,13 +35,13 @@ async function provisionBillingUser(plan: "free" | "pro" | "max") {
   await postgres
     .update(globalSchema.userEntitlements)
     .set({
-      plan,
       currentPeriodStart: PERIOD_START,
       currentPeriodEnd: PERIOD_END,
       overrideJson: null,
       updatedAt: NOW,
     })
     .where(eq(globalSchema.userEntitlements.userId, userId));
+  await setSubscriptionPlan(userId, plan);
 
   return {
     userId,
