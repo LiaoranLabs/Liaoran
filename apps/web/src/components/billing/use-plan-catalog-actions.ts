@@ -64,6 +64,25 @@ export function useStripeReturnSync() {
   }, [client, paid, setSearchParams]);
 }
 
+const plansParam = "plans";
+
+export const billingPlansPath = `/settings/billing?${plansParam}=open`;
+
+export function usePlansOpen(): [boolean, (open: boolean) => void] {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setOpen = (open: boolean) =>
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params);
+        if (open) next.set(plansParam, "open");
+        else next.delete(plansParam);
+        return next;
+      },
+      { replace: true },
+    );
+  return [searchParams.get(plansParam) === "open", setOpen];
+}
+
 export function useBillingRedirect() {
   const { t } = useI18n();
   const checkout = useStartBillingCheckout();

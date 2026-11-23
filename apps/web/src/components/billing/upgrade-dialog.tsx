@@ -5,6 +5,7 @@ import {
 } from "@liaoran/shared";
 import { CircleCheck } from "lucide-react";
 import { Link } from "react-router";
+import { billingPlansPath } from "@/components/billing/use-plan-catalog-actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { useBillingUsage, usePlanQuotas } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
-import { useUiStore } from "@/stores/ui";
 
 export function UpgradeDialog({
   open,
@@ -29,7 +29,6 @@ export function UpgradeDialog({
   description: string;
 }) {
   const { t } = useI18n();
-  const requestBillingPlans = useUiStore((s) => s.requestBillingPlans);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -43,11 +42,8 @@ export function UpgradeDialog({
             {t("common.cancel")}
           </DialogClose>
           <Button
-            render={<Link to="/settings/billing" />}
-            onClick={() => {
-              requestBillingPlans();
-              onOpenChange(false);
-            }}
+            render={<Link to={billingPlansPath} />}
+            onClick={() => onOpenChange(false)}
           >
             {t("billing.upgradeNow")}
           </Button>

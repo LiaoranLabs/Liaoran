@@ -1,15 +1,14 @@
 import { Box } from "lucide-react";
 import { Link } from "react-router";
+import { billingPlansPath } from "@/components/billing/use-plan-catalog-actions";
 import { WorkbenchPage } from "@/components/sandbox/workbench-page";
 import { Button } from "@/components/ui/button";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
-import { useUiStore } from "@/stores/ui";
 
 export default function SandboxDetailPage() {
   const { t } = useI18n();
   const billingUsage = useBillingUsage();
-  const requestBillingPlans = useUiStore((s) => s.requestBillingPlans);
 
   if (billingUsage.data?.features.sandbox === false) {
     return (
@@ -19,11 +18,7 @@ export default function SandboxDetailPage() {
         <p className="text-xs text-muted-foreground">
           {t("billing.limit.featureNotInPlan")}
         </p>
-        <Button
-          size="sm"
-          render={<Link to="/settings/billing" />}
-          onClick={() => requestBillingPlans()}
-        >
+        <Button size="sm" render={<Link to={billingPlansPath} />}>
           {t("billing.upgradeNow")}
         </Button>
       </div>

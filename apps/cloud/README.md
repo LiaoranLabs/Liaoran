@@ -687,7 +687,7 @@ A subscriber's buttons on the billing page send the chosen action to `POST /api/
 | Cancel subscription | Plan summary card at the top of the page | `{"flow":"cancel"}` | Cancellation of the subscription |
 | Resume subscription, Payment & invoices | Plan summary card at the top of the page | none | Portal home, with payment methods and invoices |
 
-The cards in the plan list never carry Cancel or Resume. While a Stripe cancellation is scheduled, the page offers Resume and hides Change plan.
+The cards in the plan list never carry Cancel or Resume. While a Stripe cancellation is scheduled, the page offers Resume and hides Change plan. On web the plan list is open while the address carries `plans=open`, so **Upgrade now** elsewhere in the app links to `/settings/billing?plans=open`.
 
 Stripe has no portal page for resuming a subscription, so that button opens the home page, where the customer can renew it. The Worker also opens the home page when the customer does not have exactly one active subscription, and when Stripe answers the page request with HTTP 400. The log line `Stripe portal flow unavailable` then gives Stripe's reason. Stripe requires the target Price to be in the portal's product list (step 2 above), so check that first.
 

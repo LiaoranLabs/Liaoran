@@ -5,15 +5,10 @@ import {
   formatQuotaBytes,
   type BillingUsageResponse,
 } from "@liaoran/shared";
-import {
-  AlertTriangle,
-  ChevronLeft,
-  HardDrive,
-  Info,
-  Sparkles,
-} from "lucide-react";
+import { ChevronLeft, HardDrive, Info, Sparkles } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
+import { LoadFailed } from "@/components/billing/load-failed";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -50,14 +45,7 @@ export default function BillingUsagePage() {
       {usage.isLoading ? (
         <BillingUsageSkeleton />
       ) : usage.isError ? (
-        <LoadFailed
-          message={
-            usage.error instanceof Error
-              ? usage.error.message
-              : t("billing.loadFailedDescription")
-          }
-          onRetry={() => usage.refetch()}
-        />
+        <LoadFailed error={usage.error} onRetry={() => usage.refetch()} />
       ) : usage.data ? (
         <BillingUsageContent usage={usage.data} locale={locale} />
       ) : null}
@@ -254,39 +242,6 @@ function CompactMetric({ label, value }: { label: string; value: string }) {
       </div>
       <div className="mt-1 truncate text-sm font-medium text-foreground">
         {value}
-      </div>
-    </div>
-  );
-}
-
-function LoadFailed({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4">
-      <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-medium text-destructive">
-            {t("billing.loadFailed")}
-          </h2>
-          <p className="mt-1 text-sm leading-6 text-destructive/85">
-            {message}
-          </p>
-          <Button
-            type="button"
-            className="mt-3"
-            variant="outline"
-            onClick={onRetry}
-          >
-            {t("billing.retry")}
-          </Button>
-        </div>
       </div>
     </div>
   );
