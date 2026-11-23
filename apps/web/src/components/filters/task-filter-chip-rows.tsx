@@ -118,8 +118,10 @@ export function useTaskFilterChipRows({
 }): TaskFilterChipRowConfig[] {
   const { t } = useI18n();
 
-  return useMemo(
-    () => [
+  return useMemo(() => {
+    const selectedLabels = new Set(filters.user.labels);
+    const selectedContexts = new Set(filters.user.contexts);
+    return [
       {
         id: "labels",
         title: t("filters.section.labels"),
@@ -133,7 +135,7 @@ export function useTaskFilterChipRows({
           count: label.taskCount,
           icon: Tag,
           iconColor: label.color,
-          active: filters.user.labels.includes(label.name),
+          active: selectedLabels.has(label.name),
           onClick: () =>
             filters.setLabels(toggleSelected(filters.user.labels, label.name)),
           editLabel: onEdit ? t("labels.rename.action") : undefined,
@@ -155,7 +157,7 @@ export function useTaskFilterChipRows({
           count: context.taskCount,
           icon: AtSign,
           iconColor: context.color,
-          active: filters.user.contexts.includes(context.name),
+          active: selectedContexts.has(context.name),
           onClick: () =>
             filters.setContexts(
               toggleSelected(filters.user.contexts, context.name),
@@ -167,7 +169,6 @@ export function useTaskFilterChipRows({
             : undefined,
         })),
       },
-    ],
-    [contextLabels, filters, labels, onEdit, t],
-  );
+    ];
+  }, [contextLabels, filters, labels, onEdit, t]);
 }
