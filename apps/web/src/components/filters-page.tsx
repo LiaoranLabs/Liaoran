@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { LabelRenamePopover } from "./label-rename-popover";
+import { FilterChipRenamePopover } from "./filters/filter-chip-rename-popover";
 import { FilteredTaskListShell } from "./filters/filtered-task-list-view";
 import {
   taskFacetLabelsToChipOptions,
@@ -59,17 +59,17 @@ export function FiltersPage() {
   const facetQuery = useTaskQuery(facetQueryInput);
 
   const controller = useMemo(
-    () => ({ ...filters, filtered: taskQuery.data?.tasks ?? [] }),
-    [filters, taskQuery.data?.tasks],
+    () => ({ ...filters, filtered: taskQuery.data.tasks }),
+    [filters, taskQuery.data.tasks],
   );
 
   const labels = useMemo(
-    () => taskFacetLabelsToChipOptions(facetQuery.data?.facets?.labels),
-    [facetQuery.data?.facets?.labels],
+    () => taskFacetLabelsToChipOptions(facetQuery.data.facets?.labels),
+    [facetQuery.data.facets?.labels],
   );
   const contextLabels = useMemo(
-    () => taskFacetLabelsToChipOptions(facetQuery.data?.facets?.contexts),
-    [facetQuery.data?.facets?.contexts],
+    () => taskFacetLabelsToChipOptions(facetQuery.data.facets?.contexts),
+    [facetQuery.data.facets?.contexts],
   );
   const [renameTarget, setRenameTarget] = useState<
     (FilterChipEditTarget & { anchor: HTMLElement }) | null
@@ -90,55 +90,14 @@ export function FiltersPage() {
         isLoading={taskQuery.isLoading}
         hiddenAxes={["label", "context"]}
         chipRows={chipRows}
-        totalCount={taskQuery.data?.total}
+        totalCount={taskQuery.data.total}
         orderScope={taskOrderScopeForFilters(filters.user.projectIds)}
       />
       {renameTarget && (
-        <LabelRenamePopover
-          label={renameTarget}
-          anchor={renameTarget.anchor}
-          open={true}
-          onOpenChange={(open) => {
-            if (!open) setRenameTarget(null);
-          }}
-          onRenamed={(oldName, newName) => {
-            if (renameTarget.kind === "label") {
-              if (filters.user.labels.includes(oldName)) {
-                filters.setLabels(
-                  filters.user.labels.map((label) =>
-                    label === oldName ? newName : label,
-                  ),
-                );
-              }
-            }
-            if (renameTarget.kind === "context") {
-              if (filters.user.contexts.includes(oldName)) {
-                filters.setContexts(
-                  filters.user.contexts.map((context) =>
-                    context === oldName ? newName : context,
-                  ),
-                );
-              }
-            }
-          }}
-          onDeleted={(name) => {
-            if (renameTarget.kind === "label") {
-              const nextLabels = filters.user.labels.filter(
-                (label) => label !== name,
-              );
-              if (nextLabels.length !== filters.user.labels.length) {
-                filters.setLabels(nextLabels);
-              }
-            }
-            if (renameTarget.kind === "context") {
-              const nextContexts = filters.user.contexts.filter(
-                (context) => context !== name,
-              );
-              if (nextContexts.length !== filters.user.contexts.length) {
-                filters.setContexts(nextContexts);
-              }
-            }
-          }}
+        <FilterChipRenamePopover
+          target={renameTarget}
+          filters={filters}
+          onClose={() => setRenameTarget(null)}
         />
       )}
     </>

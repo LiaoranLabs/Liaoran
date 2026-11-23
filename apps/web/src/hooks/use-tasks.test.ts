@@ -121,6 +121,6 @@ describe("useTaskQuery", () => {
 
     const result = useTaskQuery({ projectIds: [], search: "roadmap" });
 
-    expect(result.data?.tasks.map((task) => task.id)).toEqual(["matched"]);
+    expect(result.data.tasks.map((task) => task.id)).toEqual(["matched"]);
   });
 });

@@ -106,13 +106,9 @@ function buildTaskFacets(
   };
 }
 
-export function useTaskQuery(
-  input: TaskQueryInput,
-  options?: { enabled?: boolean },
-) {
+export function useTaskQuery(input: TaskQueryInput) {
   const { isOrganization } = useCurrentSpace();
   const { user } = useProtectedSession();
-  const enabled = options?.enabled ?? true;
   const {
     data: tasks = [],
     isLoading,
@@ -126,9 +122,6 @@ export function useTaskQuery(
     includeArchived: true,
   });
   const { data: ownerAgents } = useAgents();
-  if (!enabled) {
-    return { data: undefined, isLoading: false, isError: false };
-  }
   const filtered = filterTaskQueryTasks(tasks, input, {
     projects,
     sections,
