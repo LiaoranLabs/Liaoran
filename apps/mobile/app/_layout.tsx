@@ -67,7 +67,13 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                     statusBarStyle: theme.statusBarStyle,
                     contentStyle: { backgroundColor: bg },
                   }}
-                />
+                >
+                  <Stack.Screen name="index" />
+                  <Stack.Screen
+                    name="(auth)/login"
+                    options={{ animation: "none" }}
+                  />
+                </Stack>
               </LocalFirstProvider>
             </QueryClientProvider>
           </KeyboardProvider>

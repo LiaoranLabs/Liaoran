@@ -329,8 +329,8 @@ export default function Login() {
           <Text className="text-foreground text-3xl font-semibold">
             {t("brand.displayName")}
           </Text>
-          <Text className="text-muted-foreground text-center text-sm font-medium">
-            {t("login.title")}
+          <Text className="text-muted-foreground text-center text-sm font-semibold">
+            {t("brand.tagline")}
           </Text>
         </Pressable>
 
