@@ -36,7 +36,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { ProfileNameField } from "@/components/settings/profile-name-field";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { CreditsMeter } from "@/components/billing/credits-card";
 import {
   Card,
@@ -267,18 +267,14 @@ export default function ProfilePage() {
                 {t("account.delete.body")} {t("account.delete.subscription")}
               </p>
             </div>
-            <Button
-              render={
-                <a
-                  href={legalDocumentPath("delete-account", locale)}
-                  aria-label={t("account.delete.title")}
-                />
-              }
+            <ButtonLink
+              href={legalDocumentPath("delete-account", locale)}
+              aria-label={t("account.delete.title")}
               variant="destructive"
             >
               <Trash2 className="size-4" />
               {t("account.delete.title")}
-            </Button>
+            </ButtonLink>
           </div>
         </CardContent>
       </Card>
@@ -370,6 +366,12 @@ function PersonalBillingCard({
   const { t, locale } = useI18n();
   const { user } = useProtectedSession();
   const { isOrganization } = useCurrentSpace();
+  const openBilling = (
+    <>
+      <CreditCard className="size-4" />
+      {t("profile.openBilling")}
+    </>
+  );
   return (
     <Card className="w-full">
       <CardHeader>
@@ -384,33 +386,34 @@ function PersonalBillingCard({
             : planLabel}
         </CardDescription>
         <CardAction>
-          <Button
-            render={
-              isOrganization ? undefined : <Link to="/settings/billing" />
-            }
-            variant="outline"
-            onClick={
-              isOrganization
-                ? () => {
-                    void switchOfflineSpace(
-                      user.id,
-                      user.id,
-                      false,
-                      "/settings/billing",
-                    ).catch((error) =>
-                      toast.error(
-                        error instanceof Error
-                          ? error.message
-                          : t("spaces.switchFailed"),
-                      ),
-                    );
-                  }
-                : undefined
-            }
-          >
-            <CreditCard className="size-4" />
-            {t("profile.openBilling")}
-          </Button>
+          {isOrganization ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                void switchOfflineSpace(
+                  user.id,
+                  user.id,
+                  false,
+                  "/settings/billing",
+                ).catch((error) =>
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : t("spaces.switchFailed"),
+                  ),
+                );
+              }}
+            >
+              {openBilling}
+            </Button>
+          ) : (
+            <ButtonLink
+              variant="outline"
+              render={<Link to="/settings/billing" />}
+            >
+              {openBilling}
+            </ButtonLink>
+          )}
         </CardAction>
       </CardHeader>
       {usage ? (
@@ -432,15 +435,16 @@ function ExternalLinkButton({
   label: string;
 }) {
   return (
-    <Button
-      render={
-        <a href={href} target="_blank" rel="noreferrer" aria-label={label} />
-      }
+    <ButtonLink
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={label}
       variant="outline"
     >
       {icon}
       <span>{label}</span>
       <ExternalLink className="size-3.5 text-muted-foreground" />
-    </Button>
+    </ButtonLink>
   );
 }

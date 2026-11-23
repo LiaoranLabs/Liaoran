@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, KanbanSquare, List, Settings, X } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/projects/kanban-board";
 import { TaskSortMenu } from "@/components/task-sort-menu";
 import { useSections } from "@/hooks/use-sections";
@@ -201,14 +201,14 @@ export default function ProjectDetailPage() {
             {t("project.view.list")}
           </button>
         </div>
-        <Button
+        <ButtonLink
           variant="ghost"
           size="sm"
           render={<Link to={`/projects/${projectId}/settings`} />}
         >
           <Settings className="h-4 w-4" />
           {t("projectSettings.title")}
-        </Button>
+        </ButtonLink>
       </div>
       <TaskFilterPanel
         filters={filters}
@@ -302,9 +302,7 @@ export default function ProjectDetailPage() {
               }
             }
           }}
-        >
-          <span className="sr-only" />
-        </LabelRenamePopover>
+        />
       )}
     </div>
   );

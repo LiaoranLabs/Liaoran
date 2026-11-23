@@ -2,7 +2,7 @@ import { Box } from "lucide-react";
 import { Link } from "react-router";
 import { billingPlansPath } from "@/components/billing/use-plan-catalog-actions";
 import { WorkbenchPage } from "@/components/sandbox/workbench-page";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 
@@ -18,9 +18,9 @@ export default function SandboxDetailPage() {
         <p className="text-xs text-muted-foreground">
           {t("billing.limit.featureNotInPlan")}
         </p>
-        <Button size="sm" render={<Link to={billingPlansPath} />}>
+        <ButtonLink size="sm" render={<Link to={billingPlansPath} />}>
           {t("billing.upgradeNow")}
-        </Button>
+        </ButtonLink>
       </div>
     );
   }

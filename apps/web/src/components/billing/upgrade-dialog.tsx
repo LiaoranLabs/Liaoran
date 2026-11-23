@@ -6,7 +6,7 @@ import {
 import { CircleCheck } from "lucide-react";
 import { Link } from "react-router";
 import { billingPlansPath } from "@/components/billing/use-plan-catalog-actions";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -41,12 +41,12 @@ export function UpgradeDialog({
           <DialogClose render={<Button variant="outline" />}>
             {t("common.cancel")}
           </DialogClose>
-          <Button
+          <ButtonLink
             render={<Link to={billingPlansPath} />}
             onClick={() => onOpenChange(false)}
           >
             {t("billing.upgradeNow")}
-          </Button>
+          </ButtonLink>
         </DialogFooter>
       </DialogContent>
     </Dialog>

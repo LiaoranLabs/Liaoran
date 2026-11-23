@@ -1,13 +1,8 @@
 import type { Label } from "@liaoran/shared";
-import type * as React from "react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import {
   getLabelClasses,
   LABEL_COLOR_OPTIONS,
@@ -22,7 +17,6 @@ import { cn } from "@/lib/utils";
 
 export function LabelRenamePopover({
   label,
-  children,
   open,
   onOpenChange,
   onRenamed,
@@ -30,7 +24,6 @@ export function LabelRenamePopover({
   anchor,
 }: {
   label: Pick<Label, "name" | "kind">;
-  children: React.ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRenamed?: (oldName: string, newName: string) => void;
@@ -108,7 +101,6 @@ export function LabelRenamePopover({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={children as React.ReactElement} />
       <PopoverContent align="start" anchor={anchor} className="w-72 p-3">
         <label className="mb-1 block text-xs font-medium text-muted-foreground">
           {t("labels.rename.title")}

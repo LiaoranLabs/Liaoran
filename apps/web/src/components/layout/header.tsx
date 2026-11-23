@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LogoMark } from "@/components/logo-mark";
 import {
@@ -52,7 +52,7 @@ export function Header() {
         </Link>
         <SpaceSwitcher />
         {invitationCount > 0 ? (
-          <Button
+          <ButtonLink
             variant="ghost"
             size="sm"
             render={<Link to="/settings/spaces#invitations" />}
@@ -62,7 +62,7 @@ export function Header() {
             <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
               {invitationCount}
             </span>
-          </Button>
+          </ButtonLink>
         ) : null}
       </div>
       <div

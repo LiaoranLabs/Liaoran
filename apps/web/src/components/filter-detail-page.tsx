@@ -1,6 +1,6 @@
 import { ArrowRight, Sparkles } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { FilteredTaskListView } from "@/components/filters/filtered-task-list-view";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
@@ -48,10 +48,10 @@ export function AwaitingReviewEmptyState() {
         <Sparkles className="h-4 w-4 text-success-foreground" />
         <span>{t("filters.toReview.empty.title")}</span>
       </div>
-      <Button render={<Link to="/inbox" />} size="sm" variant="outline">
+      <ButtonLink render={<Link to="/inbox" />} size="sm" variant="outline">
         {t("filters.toReview.empty.cta")}
         <ArrowRight className="ml-1 h-3 w-3" />
-      </Button>
+      </ButtonLink>
     </div>
   );
 }

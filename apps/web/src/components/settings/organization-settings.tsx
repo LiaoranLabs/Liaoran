@@ -8,7 +8,7 @@ import {
   type SpaceSummary,
 } from "@liaoran/shared";
 import { personalApi } from "@/api/client";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -141,9 +141,12 @@ export function OrganizationSettings({ space }: { space: SpaceSummary }) {
               </Button>
             </form>
           ) : null}
-          <Button variant="outline" render={<Link to="/settings/billing" />}>
+          <ButtonLink
+            variant="outline"
+            render={<Link to="/settings/billing" />}
+          >
             {t("profile.openBilling")}
-          </Button>
+          </ButtonLink>
         </CardContent>
       </Card>
 

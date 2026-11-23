@@ -1,6 +1,6 @@
 import { Wallet } from "lucide-react";
 import { Link } from "react-router";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 
@@ -19,7 +19,7 @@ export function AiCreditBlock() {
         {t("billing.creditBlock.title")}
       </p>
       <p className="mt-1 leading-6">{t("billing.limit.aiCredits")}</p>
-      <Button
+      <ButtonLink
         render={<Link to="/settings/billing" />}
         size="sm"
         className="mt-3"
@@ -29,7 +29,7 @@ export function AiCreditBlock() {
         }}
       >
         {t("billing.creditBlock.action")}
-      </Button>
+      </ButtonLink>
     </div>
   );
 }

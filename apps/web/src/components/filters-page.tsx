@@ -139,9 +139,7 @@ export function FiltersPage() {
               }
             }
           }}
-        >
-          <span className="sr-only" />
-        </LabelRenamePopover>
+        />
       )}
     </>
   );

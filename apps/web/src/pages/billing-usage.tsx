@@ -10,7 +10,7 @@ import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import { LoadFailed } from "@/components/billing/load-failed";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
@@ -24,7 +24,7 @@ export default function BillingUsagePage() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <Button
+          <ButtonLink
             render={<Link to="/settings/billing" />}
             variant="ghost"
             size="sm"
@@ -32,7 +32,7 @@ export default function BillingUsagePage() {
           >
             <ChevronLeft className="size-4" />
             {t("billing.backToBilling")}
-          </Button>
+          </ButtonLink>
           <h1 className="text-2xl font-semibold text-foreground">
             {t("billing.usagePageTitle")}
           </h1>
