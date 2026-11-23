@@ -165,6 +165,9 @@
 
   "observability": {
     "enabled": true,
+    "issues": {
+      "enabled": true,
+    },
     "logs": {
       "head_sampling_rate": 1,
     },

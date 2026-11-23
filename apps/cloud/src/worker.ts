@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { isAgentRuntimePath } from "./lib/agent-runtime-path";
 import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
+import { checkConfiguredModels } from "./lib/ai-provider/health";
 import { syncConfiguredModelPrices } from "./lib/ai-provider/pricing/store";
 import { reconcileDueSubscriptions } from "./lib/billing/reconcile-subscriptions";
 import { syncSandboxPrices } from "./lib/billing/sandbox-prices";
@@ -13,9 +14,11 @@ import { pruneAuthRateLimits } from "./lib/auth-rate-limit";
 
 import { getTenantDb } from "./db";
 import { log } from "./lib/log";
+import { runMaintenance } from "./lib/maintenance";
 import { instrumentPostgresForSqlLog } from "./lib/sql-log";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
+import { alertsRouter } from "./routes/alerts";
 import { authRouter } from "./routes/auth";
 import { backofficeRouter } from "./routes/backoffice";
 import { billingRouter } from "./routes/billing";
@@ -114,6 +117,7 @@ app.route("/s", workspaceSharesRouter);
 app.route("/api", organizationsRouter);
 
 app.route("/api/ai", aiRouter);
+app.route("/api/alerts", alertsRouter);
 app.route("/api/backoffice", backofficeRouter);
 app.route("/api/billing", billingRouter);
 app.route("/api/users", usersRouter);
@@ -226,20 +230,19 @@ export { app };
 export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {
-    const results = await Promise.allSettled([
-      pruneAuthRateLimits(env.HYPERDRIVE),
-      processAccountDeletions(env),
-      processOrganizationDeletions(env),
-      reconcileDueSubscriptions(env),
-      env.AI_PROVIDER?.trim() ? syncConfiguredModelPrices(env) : null,
-      syncSandboxPrices(env),
-    ]);
-    const failures = results.filter((result) => result.status === "rejected");
-    if (failures.length)
-      throw new AggregateError(
-        failures.map((result) => result.reason),
-        "Scheduled maintenance failed",
-      );
+    await runMaintenance({
+      "auth-rate-limits": pruneAuthRateLimits(env.HYPERDRIVE),
+      "account-deletions": processAccountDeletions(env),
+      "organization-deletions": processOrganizationDeletions(env),
+      "subscription-reconciliation": reconcileDueSubscriptions(env),
+      "model-prices": env.AI_PROVIDER?.trim()
+        ? syncConfiguredModelPrices(env)
+        : null,
+      "model-health": env.AI_PROVIDER?.trim()
+        ? checkConfiguredModels(env)
+        : null,
+      "sandbox-prices": syncSandboxPrices(env),
+    });
   },
 } satisfies ExportedHandler<Env>;
 

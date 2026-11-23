@@ -236,6 +236,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
 | `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. Global and tenant data use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
+| `ALERT_WEBHOOK_SECRET`                  | for admin alert emails                             | secret                       | Secret of the Cloudflare webhook destination that calls `/api/alerts/cloudflare`. Each alert is emailed to `BACKOFFICE_ADMIN_EMAILS`. See [Admin alerts](#admin-alerts).                                                       |
 | `APP_REVIEW_LOGIN_CODES_JSON` | optional App Store / Google Play reviewer access | secret | JSON map containing only `reviewer-3@example.test` and `reviewer-1@example.test`, with independently generated six-digit login codes. Keep actual values in Cloudflare secrets and the stores' private review instructions. |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
@@ -391,6 +392,15 @@ account and API key from that mode's configuration. Cloudflare third-party model
 including GPT-4.1, use the public
 [official model catalog](https://github.com/cloudflare/cloudflare-docs/tree/production/src/content/catalog-models).
 Prices come only from the configured provider; there is no fallback catalog or manual price override.
+
+The hourly run finishes every maintenance task and names the ones that failed: the
+exception reads `Scheduled maintenance failed: <tasks>`, and each failure is logged
+as a warning under the `maintenance` tag with its error. When Cloudflare stops listing
+a configured hosted model, for example after its deprecation date, `model-prices` fails
+every hour with `no exact model match` until `AI_PROVIDER` names a current model.
+The `model-health` task sends one small request to each configured model, so an
+outage, a revoked key or an exhausted quota fails the run too. See
+[Admin alerts](#admin-alerts) for how these failures reach an admin.
 
 PostgreSQL stores price history in **one table, `ai_models`**:
 
@@ -933,6 +943,8 @@ pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
 # binding. Delete that legacy variable once in the Cloudflare dashboard.
 # Optional — only needed for the /backoffice operator UI and APIs.
 pnpm --dir apps/cloud exec wrangler secret put BACKOFFICE_ADMIN_EMAILS
+# Optional — only needed for admin alert emails.
+pnpm --dir apps/cloud exec wrangler secret put ALERT_WEBHOOK_SECRET
 # Required for paid Stripe billing.
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_SECRET_KEY
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
@@ -958,6 +970,37 @@ After the first deploy:
 5. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
 
 Provider callbacks stay on the Cloud Worker. For RNW, `https://m.liaoran.com/auth/callback` is only the app callback passed through Better-Auth after the provider flow completes; do not add it to Google, GitHub, or Apple provider callback settings.
+
+### Admin alerts
+
+Cloudflare detects failures and decides when to alert; the Worker turns each alert
+into an email. `wrangler.jsonc` turns on
+[Workers Issues](https://developers.cloudflare.com/workers/observability/issues/),
+which records uncaught exceptions, failed invocations, `5xx` responses and error-level
+logs and groups repeats into one issue. A failed hourly run is one of them, so a
+configured model that stops answering raises
+`Scheduled maintenance failed: model-health`.
+
+One-time setup after deploying:
+
+1. Generate a secret and store it: `pnpm --dir apps/cloud exec wrangler secret put ALERT_WEBHOOK_SECRET`.
+   `BACKOFFICE_ADMIN_EMAILS` must already list the recipients.
+2. In the Cloudflare dashboard, open the Worker's **Issues** page, select
+   **Automations** > **Add automation**, and create a **Generic Webhook** destination
+   with the URL `${BETTER_AUTH_URL}/api/alerts/cloudflare` and the same secret.
+3. Add an automation with an occurrence threshold of 1 for that destination, and a
+   second one for recurrence after inactivity. Use an inactivity period longer than one
+   hour, otherwise an ongoing failure of the hourly run alerts again every hour.
+
+Cloudflare sends the secret in the `cf-webhook-auth` header. The route rejects any
+other caller, emails the alert text and its full payload to every address in
+`BACKOFFICE_ADMIN_EMAILS`, and answers `503` when no email could be sent, which shows
+up as a failed run in the automation's history. Sending an issue to the destination
+by hand from its page is the quickest end-to-end check.
+
+Limits: an automation alerts once per issue, so there is no reminder while a failure
+continues and no message when it ends. The model check runs hourly. The email leaves
+through this Worker, so it cannot report the Worker itself being unreachable.
 
 ### Deploy mobile RNW to Cloudflare Pages
 
