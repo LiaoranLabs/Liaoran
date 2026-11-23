@@ -1,5 +1,5 @@
 import type { Label } from "@liaoran/shared";
-import { useEffect, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent } from "@/components/ui/popover";
@@ -15,6 +15,15 @@ import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
+type LabelRenamePopoverProps = {
+  label: Pick<Label, "name" | "kind">;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRenamed?: (oldName: string, newName: string) => void;
+  onDeleted?: (name: string) => void;
+  anchor?: Element | null;
+};
+
 export function LabelRenamePopover({
   label,
   open,
@@ -22,16 +31,32 @@ export function LabelRenamePopover({
   onRenamed,
   onDeleted,
   anchor,
-}: {
-  label: Pick<Label, "name" | "kind">;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onRenamed?: (oldName: string, newName: string) => void;
-  onDeleted?: (name: string) => void;
+}: LabelRenamePopoverProps) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverContent align="start" anchor={anchor} className="w-72 p-3">
+        <LabelRenameForm
+          key={label.name}
+          label={label}
+          onClose={() => onOpenChange(false)}
+          onRenamed={onRenamed}
+          onDeleted={onDeleted}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
 
-  anchor?: Element | null;
+function LabelRenameForm({
+  label,
+  onClose,
+  onRenamed,
+  onDeleted,
+}: Pick<LabelRenamePopoverProps, "label" | "onRenamed" | "onDeleted"> & {
+  onClose: () => void;
 }) {
   const { t } = useI18n();
+  const inputId = useId();
   const rename = useRenameLabel();
   const del = useDeleteLabel();
   const setColor = useSetLabelColor();
@@ -50,30 +75,22 @@ export function LabelRenamePopover({
   const addPrefix = (name: string) =>
     isContext ? (name.startsWith("@") ? name : `@${name}`) : name;
 
-  const [value, setValue] = useState(stripPrefix(label.name));
+  const [value, setValue] = useState(() => stripPrefix(label.name));
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setValue(stripPrefix(label.name));
-      setError(null);
-      setConfirmingDelete(false);
-    }
-  }, [open, label.name]);
 
   async function submit() {
     const trimmed = value.trim();
     if (!trimmed) return;
     const newName = addPrefix(trimmed);
     if (newName === label.name) {
-      onOpenChange(false);
+      onClose();
       return;
     }
     try {
       await rename.mutateAsync({ oldName: label.name, newName });
       onRenamed?.(label.name, newName);
-      onOpenChange(false);
+      onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       if (message.includes("409") || message.includes("conflict")) {
@@ -92,7 +109,7 @@ export function LabelRenamePopover({
     try {
       await del.mutateAsync({ name: label.name });
       onDeleted?.(label.name);
-      onOpenChange(false);
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
       setConfirmingDelete(false);
@@ -100,89 +117,86 @@ export function LabelRenamePopover({
   }
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverContent align="start" anchor={anchor} className="w-72 p-3">
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
-          {t("labels.rename.title")}
-        </label>
-        <Input
-          autoFocus
-          value={value}
-          onChange={(e) => {
-            setValue(e.target.value);
-            setError(null);
-          }}
-          onKeyDown={(e) => {
-            if (isImeComposing(e)) return;
-            if (e.key === "Enter") {
-              e.preventDefault();
-              submit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              onOpenChange(false);
-            }
-          }}
-          placeholder={t("labels.rename.placeholder")}
-          className="h-8 text-sm"
-        />
-        {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
-        {!isContext && (
-          <>
-            <span className="mb-1.5 mt-3 block text-xs font-medium text-muted-foreground">
-              {t("labels.color.title")}
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {LABEL_COLOR_OPTIONS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-label={option}
-                  aria-pressed={option === color}
-                  onClick={() => handleColor(option)}
-                  className={cn(
-                    "h-6 w-6 rounded-full border transition-transform",
-                    getLabelClasses(option),
-                    option === color
-                      ? "ring-2 ring-ring ring-offset-1 ring-offset-background"
-                      : "hover:scale-110",
-                  )}
-                />
-              ))}
-            </div>
-          </>
-        )}
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <Button
-            type="button"
-            size="xs"
-            variant={confirmingDelete ? "destructive" : "ghost"}
-            onClick={handleDelete}
-            disabled={del.isPending}
-            className={
-              confirmingDelete
-                ? undefined
-                : "text-destructive hover:text-destructive"
-            }
-          >
-            {confirmingDelete
-              ? t("labels.delete.confirm")
-              : t("labels.delete.action")}
-          </Button>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button type="button" size="xs" onClick={submit}>
-              {t("common.save")}
-            </Button>
+    <>
+      <label
+        htmlFor={inputId}
+        className="mb-1 block text-xs font-medium text-muted-foreground"
+      >
+        {t("labels.rename.title")}
+      </label>
+      <Input
+        id={inputId}
+        autoFocus
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setError(null);
+        }}
+        onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          }
+        }}
+        placeholder={t("labels.rename.placeholder")}
+        className="h-8 text-sm"
+      />
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+      {!isContext && (
+        <>
+          <span className="mb-1.5 mt-3 block text-xs font-medium text-muted-foreground">
+            {t("labels.color.title")}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {LABEL_COLOR_OPTIONS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-label={option}
+                aria-pressed={option === color}
+                onClick={() => handleColor(option)}
+                className={cn(
+                  "h-6 w-6 rounded-full border transition-transform",
+                  getLabelClasses(option),
+                  option === color
+                    ? "ring-2 ring-ring ring-offset-1 ring-offset-background"
+                    : "hover:scale-110",
+                )}
+              />
+            ))}
           </div>
+        </>
+      )}
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          size="xs"
+          variant={confirmingDelete ? "destructive" : "ghost"}
+          onClick={handleDelete}
+          disabled={del.isPending}
+          className={
+            confirmingDelete
+              ? undefined
+              : "text-destructive hover:text-destructive"
+          }
+        >
+          {confirmingDelete
+            ? t("labels.delete.confirm")
+            : t("labels.delete.action")}
+        </Button>
+        <div className="flex gap-2">
+          <Button type="button" size="xs" variant="ghost" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="button" size="xs" onClick={submit}>
+            {t("common.save")}
+          </Button>
         </div>
-      </PopoverContent>
-    </Popover>
+      </div>
+    </>
   );
 }

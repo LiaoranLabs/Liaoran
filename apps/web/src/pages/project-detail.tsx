@@ -41,26 +41,29 @@ function resolveProjectView(
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  if (!projectId) return null;
+  return <ProjectDetailContent projectId={projectId} />;
+}
+
+function ProjectDetailContent({ projectId }: { projectId: string }) {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
-  const storedView = useUiStore((s) =>
-    projectId ? (s.projectViews[projectId] ?? "kanban") : "kanban",
-  );
+  const storedView = useUiStore((s) => s.projectViews[projectId] ?? "kanban");
   const view = resolveProjectView(searchParams, storedView);
   const [taskSortKeys, setTaskSortKeys] = useState<TaskSortKey[]>([]);
   const setProjectView = useUiStore((s) => s.setProjectView);
 
-  const { data: project, isLoading } = useProject(projectId ?? "");
+  const { data: project, isLoading } = useProject(projectId);
   const { data: projects = [] } = useProjects();
 
   const { data: tasks = [] } = useTasks({
-    projectId: projectId ?? undefined,
+    projectId,
     includeArchived: true,
   });
 
   const sectionFilter = searchParams.get("section");
 
-  const { data: sectionDefs = [] } = useSections(projectId ?? null, {
+  const { data: sectionDefs = [] } = useSections(projectId, {
     includeArchived: true,
   });
   const sectionTitle =
@@ -83,16 +86,16 @@ export default function ProjectDetailPage() {
   const filterDefaults = view === "kanban" ? kanbanDefaults : undefined;
 
   const filters = useTaskFilters({
-    pageKey: `project:${projectId ?? "all"}`,
+    pageKey: `project:${projectId}`,
     tasks,
-    lockedScope: projectId ? { projectId } : undefined,
+    lockedScope: { projectId },
     defaults: filterDefaults,
   });
 
   const facetQueryInput = useMemo(
     () => ({
       search: filters.user.search || undefined,
-      projectIds: projectId ? [projectId] : [],
+      projectIds: [projectId],
       statuses: filters.user.statuses,
       priorities: filters.user.priorities,
       owner: filters.user.owner,
@@ -111,7 +114,7 @@ export default function ProjectDetailPage() {
       projectId,
     ],
   );
-  const facetQuery = useTaskQuery(facetQueryInput, { enabled: !!projectId });
+  const facetQuery = useTaskQuery(facetQueryInput);
   const projectLabels = useMemo(
     () => taskFacetLabelsToChipOptions(facetQuery.data?.facets?.labels),
     [facetQuery.data?.facets?.labels],
@@ -139,10 +142,6 @@ export default function ProjectDetailPage() {
     onEdit: setRenameTarget,
   });
 
-  if (!projectId) {
-    return null;
-  }
-
   const listOrderScope = taskOrderScopeForFilters(
     [projectId],
     sectionFilter
@@ -154,7 +153,7 @@ export default function ProjectDetailPage() {
     const merged = new URLSearchParams(searchParams);
     merged.set("view", next);
     setSearchParams(merged, { replace: true });
-    if (projectId) setProjectView(projectId, next);
+    setProjectView(projectId, next);
   }
 
   return (

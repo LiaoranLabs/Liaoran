@@ -29,7 +29,6 @@ export function OrganizationSettings({ space }: { space: SpaceSummary }) {
   const { user } = useProtectedSession();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState(space.name);
   const base = `/organizations/${encodeURIComponent(space.id)}`;
   const query = useQuery({
     queryKey: ["organization", space.id],
@@ -70,6 +69,7 @@ export function OrganizationSettings({ space }: { space: SpaceSummary }) {
       await switchOfflineSpace(user.id, user.id, true);
     } catch (error) {
       toast.error(formatApiError(error, t("spaces.actionFailed")));
+    } finally {
       setBusy(false);
     }
   }
@@ -113,33 +113,14 @@ export function OrganizationSettings({ space }: { space: SpaceSummary }) {
         </CardHeader>
         <CardContent className="space-y-4">
           {space.role === "owner" ? (
-            <form
-              className="flex items-end gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void action(() =>
-                  personalApi.patch(base, { name: name.trim() }),
-                );
-              }}
-            >
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <Label htmlFor="organization-name">{t("spaces.name")}</Label>
-                <Input
-                  id="organization-name"
-                  value={name}
-                  maxLength={100}
-                  required
-                  disabled={busy}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </div>
-              <Button
-                type="submit"
-                disabled={busy || !name.trim() || name.trim() === space.name}
-              >
-                {t("spaces.save")}
-              </Button>
-            </form>
+            <OrganizationNameForm
+              key={space.name}
+              initialName={space.name}
+              busy={busy}
+              onSave={(name) =>
+                void action(() => personalApi.patch(base, { name }))
+              }
+            />
           ) : null}
           <ButtonLink
             variant="outline"
@@ -182,5 +163,46 @@ export function OrganizationSettings({ space }: { space: SpaceSummary }) {
         </CardContent>
       </Card>
     </section>
+  );
+}
+
+function OrganizationNameForm({
+  initialName,
+  busy,
+  onSave,
+}: {
+  initialName: string;
+  busy: boolean;
+  onSave: (name: string) => void;
+}) {
+  const { t } = useI18n();
+  const [name, setName] = useState(initialName);
+  const trimmed = name.trim();
+  return (
+    <form
+      className="flex items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave(trimmed);
+      }}
+    >
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Label htmlFor="organization-name">{t("spaces.name")}</Label>
+        <Input
+          id="organization-name"
+          value={name}
+          maxLength={100}
+          required
+          disabled={busy}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </div>
+      <Button
+        type="submit"
+        disabled={busy || !trimmed || trimmed === initialName}
+      >
+        {t("spaces.save")}
+      </Button>
+    </form>
   );
 }
