@@ -13,12 +13,12 @@ import { syncSandboxPrices } from "./lib/billing/sandbox-prices";
 import { pruneAuthRateLimits } from "./lib/auth-rate-limit";
 
 import { getTenantDb } from "./db";
+import { emailAdmins } from "./lib/admin-alerts";
 import { log } from "./lib/log";
 import { runMaintenance } from "./lib/maintenance";
 import { instrumentPostgresForSqlLog } from "./lib/sql-log";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
-import { alertsRouter } from "./routes/alerts";
 import { authRouter } from "./routes/auth";
 import { backofficeRouter } from "./routes/backoffice";
 import { billingRouter } from "./routes/billing";
@@ -117,7 +117,6 @@ app.route("/s", workspaceSharesRouter);
 app.route("/api", organizationsRouter);
 
 app.route("/api/ai", aiRouter);
-app.route("/api/alerts", alertsRouter);
 app.route("/api/backoffice", backofficeRouter);
 app.route("/api/billing", billingRouter);
 app.route("/api/users", usersRouter);
@@ -230,19 +229,26 @@ export { app };
 export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {
-    await runMaintenance({
-      "auth-rate-limits": pruneAuthRateLimits(env.HYPERDRIVE),
-      "account-deletions": processAccountDeletions(env),
-      "organization-deletions": processOrganizationDeletions(env),
-      "subscription-reconciliation": reconcileDueSubscriptions(env),
-      "model-prices": env.AI_PROVIDER?.trim()
-        ? syncConfiguredModelPrices(env)
-        : null,
-      "model-health": env.AI_PROVIDER?.trim()
-        ? checkConfiguredModels(env)
-        : null,
-      "sandbox-prices": syncSandboxPrices(env),
-    });
+    await runMaintenance(
+      {
+        "auth-rate-limits": pruneAuthRateLimits(env.HYPERDRIVE),
+        "account-deletions": processAccountDeletions(env),
+        "organization-deletions": processOrganizationDeletions(env),
+        "subscription-reconciliation": reconcileDueSubscriptions(env),
+        "model-prices": env.AI_PROVIDER?.trim()
+          ? syncConfiguredModelPrices(env)
+          : null,
+        "model-health": env.AI_PROVIDER?.trim()
+          ? checkConfiguredModels(env)
+          : null,
+        "sandbox-prices": syncSandboxPrices(env),
+      },
+      (subject, details) =>
+        emailAdmins(env, subject, [
+          ...details,
+          "This email repeats every hour until the run succeeds.",
+        ]),
+    );
   },
 } satisfies ExportedHandler<Env>;
 

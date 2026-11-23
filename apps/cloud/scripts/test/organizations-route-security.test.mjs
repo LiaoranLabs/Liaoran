@@ -167,7 +167,7 @@ test("mounted organization middleware leaves attachment, workspace and sync requ
     "./lib/tenant-context": { TenantAccessError: class extends Error {} },
     "./db/postgres": { DeletedAccountError: class extends Error {} },
   };
-  for (const route of ["agents", "ai", "alerts", "auth", "backoffice", "billing", "me", "mobile", "notifications", "sandbox", "sync", "tasks", "users", "privacy", "legal", "workspace", "workspace-shares", "organizations"])
+  for (const route of ["agents", "ai", "auth", "backoffice", "billing", "me", "mobile", "notifications", "sandbox", "sync", "tasks", "users", "privacy", "legal", "workspace", "workspace-shares", "organizations"])
     dependencies[`./routes/${route}`] = { [`${route.replace(/-([a-z])/g, (_, character) => character.toUpperCase())}Router`]: new Hono() };
   dependencies["./routes/organizations"].organizationsRouter = organizations.router;
   let reads = 0;

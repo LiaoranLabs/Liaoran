@@ -293,7 +293,7 @@ test("organization spaces enforce membership, ownership and independent billing"
         "./lib/tenant-context": context,
         "./db/postgres": { DeletedAccountError: class extends Error {} },
       };
-      for (const route of ["agents", "ai", "alerts", "auth", "backoffice", "billing", "me", "mobile", "notifications", "sandbox", "sync", "tasks", "users", "privacy", "legal", "workspace", "workspace-shares", "organizations"])
+      for (const route of ["agents", "ai", "auth", "backoffice", "billing", "me", "mobile", "notifications", "sandbox", "sync", "tasks", "users", "privacy", "legal", "workspace", "workspace-shares", "organizations"])
         workerDependencies[`./routes/${route}`] = { [`${route.replace(/-([a-z])/g, (_, character) => character.toUpperCase())}Router`]: new Hono() };
       const { app: worker } = load("cloud/src/worker.ts", workerDependencies, (name) => name === "hono" || name === "hono/http-exception" ? require(name) : {});
       const agentRequest = (actor, path, { method = "GET", upgrade } = {}) => worker.fetch(new Request(`https://liaoran.test${path}`, {
