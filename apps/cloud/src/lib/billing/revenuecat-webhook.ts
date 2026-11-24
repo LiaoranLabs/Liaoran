@@ -42,6 +42,7 @@ interface RevenueCatEntitlement {
   expires_date?: string | null;
   grace_period_expires_date?: string | null;
   product_identifier?: string | null;
+  product_plan_identifier?: string | null;
   purchase_date?: string | null;
 }
 
@@ -55,6 +56,7 @@ interface RevenueCatSubscription {
   ownership_type?: string | null;
   period_type?: string | null;
   price?: { amount?: number | null; currency?: string | null } | null;
+  product_plan_identifier?: string | null;
   purchase_date?: string | null;
   refunded_at?: string | null;
   store?: string | null;
@@ -130,6 +132,13 @@ function productSubscription(
   return subscriber?.subscriptions?.[productId] ?? null;
 }
 
+function storeProductId(
+  productId: string | null,
+  planId?: string | null,
+): string | null {
+  return productId && planId ? `${productId}:${planId}` : productId;
+}
+
 function chooseBetterSnapshot(
   current: RevenueCatPlanSnapshot | null,
   candidate: RevenueCatPlanSnapshot,
@@ -163,7 +172,10 @@ function subscriberPayments(
       return [
         {
           providerTransactionId: String(transactionId),
-          providerProductId: productId,
+          providerProductId: storeProductId(
+            productId,
+            subscription.product_plan_identifier,
+          ),
           periodStart,
           periodEnd,
           amount: subscription.price?.amount ?? null,
@@ -287,7 +299,10 @@ function activeSnapshotForSubscriber(input: {
 
       return chooseBetterSnapshot(selected, {
         plan,
-        productId,
+        productId: storeProductId(
+          productId,
+          entitlement.product_plan_identifier,
+        ),
         status,
         currentPeriodStart,
         currentPeriodEnd,
@@ -441,7 +456,8 @@ async function readRevenueCatBillingState(input: RevenueCatSyncInput): Promise<{
       currentPeriodEnd,
       environment,
       store: subscription?.store ?? null,
-      cancelAtPeriodEnd: Boolean(subscription?.unsubscribe_detected_at),
+      cancelAtPeriodEnd:
+        !pendingProductId && Boolean(subscription?.unsubscribe_detected_at),
       lifetime: selected?.lifetime,
       observedAt,
       rawStatusJson: JSON.stringify(customerInfo),

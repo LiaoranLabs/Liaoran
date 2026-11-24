@@ -240,13 +240,23 @@ function isUserCancelledPurchase(error: unknown): boolean {
   );
 }
 
-function isPendingPurchase(error: unknown, pendingCode: string): boolean {
+function hasErrorCode(error: unknown, code: string): boolean {
   return (
     typeof error === "object" &&
     error != null &&
     "code" in error &&
-    error.code === pendingCode
+    error.code === code
   );
+}
+
+function storeReason(error: unknown): string | null {
+  return typeof error === "object" &&
+    error != null &&
+    "underlyingErrorMessage" in error &&
+    typeof error.underlyingErrorMessage === "string" &&
+    error.underlyingErrorMessage !== ""
+    ? error.underlyingErrorMessage
+    : null;
 }
 
 function subscriptionPeriodOf(interval: string | undefined): "P1Y" | "P1M" {
@@ -275,6 +285,10 @@ function findOfferingPackage(
     );
   }
   return selected;
+}
+
+function playSubscriptionId(productIdentifier: string): string {
+  return productIdentifier.replace(/:.*/, "");
 }
 
 export async function purchaseRevenueCatPackage(
@@ -310,7 +324,10 @@ export async function purchaseRevenueCatPackage(
   }
   const productChangeInfo =
     Platform.OS === "android" && oldProductIdentifier
-      ? { oldProductIdentifier, replacementMode }
+      ? {
+          oldProductIdentifier: playSubscriptionId(oldProductIdentifier),
+          replacementMode,
+        }
       : null;
 
   try {
@@ -324,13 +341,14 @@ export async function purchaseRevenueCatPackage(
     if (isUserCancelledPurchase(error)) {
       return { purchased: false };
     }
-    if (
-      isPendingPurchase(
-        error,
-        Purchases.PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR,
-      )
-    ) {
+    const { PAYMENT_PENDING_ERROR, PURCHASE_INVALID_ERROR } =
+      Purchases.PURCHASES_ERROR_CODE;
+    if (hasErrorCode(error, PAYMENT_PENDING_ERROR)) {
       return { purchased: false, pending: true };
+    }
+    const reason = storeReason(error);
+    if (reason && hasErrorCode(error, PURCHASE_INVALID_ERROR)) {
+      throw new Error(reason, { cause: error });
     }
     throw error;
   }

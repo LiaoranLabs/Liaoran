@@ -51,8 +51,6 @@ export async function configureNotificationRuntime(
       description: "Task due date reminders",
       importance: notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-
-      sound: "default",
     });
     notificationChannelConfigured = true;
   }

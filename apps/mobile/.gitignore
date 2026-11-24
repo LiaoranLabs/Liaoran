@@ -3,6 +3,7 @@ node_modules/
 dist/
 /android/
 /ios/
+/modules/*/android/build/
 *.log
 *.tsbuildinfo
 .env*.local

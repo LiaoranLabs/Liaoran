@@ -268,6 +268,27 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(renewed.cancel_at_period_end, false);
   });
 
+  await t.test("a Google Play base plan is stored as part of the product, as the store SDK names it", async () => {
+    const userId = await user();
+    const at = (minutes) => new Date(now.getTime() + minutes * 60_000).toISOString();
+    await revenueCat.syncRevenueCatSubscriber({
+      postgres, config: revenueCatConfig, userId,
+      fetcher: async () => Response.json({
+        request_date_ms: now.getTime(),
+        subscriber: {
+          entitlements: { pro: { product_identifier: "pro", product_plan_identifier: "monthly", expires_date: at(5) } },
+          subscriptions: { pro: {
+            is_sandbox: true, store: "play_store", product_plan_identifier: "monthly", store_transaction_id: "GPA.2",
+            purchase_date: at(0), expires_date: at(5), price: { amount: 9, currency: "USD" },
+          } },
+        },
+      }),
+    });
+    assert.equal(await plan(userId), "pro");
+    assert.equal((await summary(userId)).providerProductId, "pro:monthly");
+    assert.deepEqual((await paymentRows(userId)).map((row) => [row.id, row.product]), [["GPA.2", "pro:monthly"]]);
+  });
+
   await t.test("a store plan change that waits for the renewal is read from RevenueCat API v2 and named by plan", async () => {
     const env = {
       REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON: { pro: "pro", max: "max" },
@@ -360,6 +381,34 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(await readPendingStoreProducts(env, [{ provider: "stripe", pendingProductId: "pro_monthly" }]), null);
     assert.equal(await readPendingStoreProducts(withoutV2, rows), null);
     assert.deepEqual(requests, []);
+  });
+
+  await t.test("a store plan change that waits for the renewal is not stored as a cancellation", async () => {
+    const userId = await user();
+    const answer = { observedAt: now.getTime(), waiting: [] };
+    const fetcher = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.startsWith("/v1/")) {
+        return subscriber(answer.observedAt, [
+          ["max", { is_sandbox: true, store: "play_store", unsubscribe_detected_at: now.toISOString() }],
+        ]);
+      }
+      if (pathname === "/v2/projects") return Response.json({ items: [{ id: "proj_test" }] });
+      return Response.json({ items: answer.waiting });
+    };
+    const cancelling = async (pending_changes) => {
+      Object.assign(answer, {
+        observedAt: answer.observedAt + 1,
+        waiting: [{ environment: "sandbox", gives_access: true, pending_changes }],
+      });
+      await revenueCat.syncRevenueCatSubscriber({
+        postgres, config: { ...revenueCatConfig, v2SecretApiKey: "waiting-v2" }, userId, fetcher,
+      });
+      return (await summary(userId)).cancelAtPeriodEnd;
+    };
+
+    assert.equal(await cancelling({ product: { store_identifier: "pro_monthly" } }), false);
+    assert.equal(await cancelling(null), true);
   });
 
   await t.test("with RevenueCat API v2 every store payment is recorded at the amount RevenueCat reports", async () => {

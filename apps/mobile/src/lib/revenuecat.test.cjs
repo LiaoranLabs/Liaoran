@@ -285,7 +285,7 @@ test("purchases a selected Android RevenueCat package mapped through the offerin
   assert.deepEqual(purchaseCalls, [[packageToBuy, null, null]]);
 });
 
-test("passes the current product id and the chosen replacement mode for Android plan changes only", async () => {
+test("passes the current Play subscription without its base plan and the chosen replacement mode for Android plan changes only", async () => {
   const packageToBuy = {
     identifier: "liaoran_max_monthly",
     product: { subscriptionPeriod: "P1M" },
@@ -330,7 +330,7 @@ test("passes the current product id and the chosen replacement mode for Android 
       (replacementMode) => [
         packageToBuy,
         null,
-        { oldProductIdentifier: "liaoran_pro:monthly-auto", replacementMode },
+        { oldProductIdentifier: "liaoran_pro", replacementMode },
       ],
     ),
   );
@@ -372,15 +372,18 @@ test("does not sync when the user cancels a RevenueCat package purchase", async 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: false });
 });
 
-test("reports a purchase the store holds for approval as pending, and other store errors as failures", async () => {
-  const purchaseWith = (code) =>
+test("reports a purchase the store holds for approval as pending, an invalid purchase with the store's own reason, and other store errors as failures", async () => {
+  const purchaseWith = (code, underlyingErrorMessage) =>
     loadRevenueCat({
       purchasesModule: {
         default: {
           setLogHandler: () => {},
           setLogLevel: async () => {},
           configure: () => {},
-          PURCHASES_ERROR_CODE: { PAYMENT_PENDING_ERROR: "20" },
+          PURCHASES_ERROR_CODE: {
+            PAYMENT_PENDING_ERROR: "20",
+            PURCHASE_INVALID_ERROR: "4",
+          },
           getOfferings: async () => ({
             current: {
               availablePackages: [{
@@ -390,7 +393,10 @@ test("reports a purchase the store holds for approval as pending, and other stor
             },
           }),
           purchasePackage: async () => {
-            throw Object.assign(new Error("store error"), { code });
+            throw Object.assign(new Error("store error"), {
+              code,
+              underlyingErrorMessage,
+            });
           },
         },
         LOG_LEVEL: { DEBUG: "debug" },
@@ -401,7 +407,14 @@ test("reports a purchase the store holds for approval as pending, and other stor
     purchased: false,
     pending: true,
   });
-  await assert.rejects(purchaseWith("2"), /store error/);
+  await assert.rejects(purchaseWith("2"), { message: "store error" });
+  await assert.rejects(purchaseWith("2", "The store is busy."), {
+    message: "store error",
+  });
+  await assert.rejects(purchaseWith("4", ""), { message: "store error" });
+  await assert.rejects(purchaseWith("4", "This build is not published."), {
+    message: "This build is not published.",
+  });
 });
 
 test("rejects a changed offering with the wrong renewal period before charging", async () => {

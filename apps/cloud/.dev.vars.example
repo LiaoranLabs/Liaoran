@@ -112,6 +112,10 @@ STRIPE_WEBHOOK_SECRET=
 # do not need per-environment payment config baked in.
 REVENUECAT_SECRET_API_KEY=
 REVENUECAT_WEBHOOK_AUTHORIZATION=
+# Optional V2 secret API key with read access to Customer information and
+# Project configuration. Shows a store plan change that waits for renewal
+# and records the amount of each store payment.
+# REVENUECAT_V2_SECRET_API_KEY=
 # Dev-only RevenueCat Test Store public key. Ignored unless IS_DEV=1.
 REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY
 REVENUECAT_IOS_PUBLIC_API_KEY=
