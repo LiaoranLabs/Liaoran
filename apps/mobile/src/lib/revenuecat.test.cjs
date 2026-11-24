@@ -285,49 +285,57 @@ test("purchases a selected Android RevenueCat package mapped through the offerin
   assert.deepEqual(purchaseCalls, [[packageToBuy, null, null]]);
 });
 
-test("passes the current product id for Android RevenueCat plan changes", async () => {
+test("passes the current product id and the chosen replacement mode for Android plan changes only", async () => {
   const packageToBuy = {
     identifier: "liaoran_max_monthly",
     product: { subscriptionPeriod: "P1M" },
   };
-  const purchaseCalls = [];
-  const revenueCat = loadRevenueCat({
-    platform: "android",
-    purchasesModule: {
-      default: {
-        setLogHandler: () => {},
-        setLogLevel: async () => {},
-        configure: () => {},
-        getOfferings: async () => ({
-          current: {
-            availablePackages: [packageToBuy],
+  const changesOn = async (platform, modes) => {
+    const purchaseCalls = [];
+    const revenueCat = loadRevenueCat({
+      platform,
+      purchasesModule: {
+        default: {
+          setLogHandler: () => {},
+          setLogLevel: async () => {},
+          configure: () => {},
+          getOfferings: async () => ({
+            current: {
+              availablePackages: [packageToBuy],
+            },
+          }),
+          purchasePackage: async (...args) => {
+            purchaseCalls.push(args);
+            return { customerInfo: {} };
           },
-        }),
-        purchasePackage: async (...args) => {
-          purchaseCalls.push(args);
-          return { customerInfo: {} };
         },
+        LOG_LEVEL: { DEBUG: "debug" },
       },
-      LOG_LEVEL: { DEBUG: "debug" },
-    },
-  });
+    });
+    for (const mode of modes) {
+      const result = await revenueCat.purchaseRevenueCatPackage(
+        billingConfig(),
+        "liaoran_max_monthly",
+        "liaoran_pro:monthly-auto",
+        mode,
+      );
+      assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: true });
+    }
+    return JSON.parse(JSON.stringify(purchaseCalls));
+  };
 
-  const result = await revenueCat.purchaseRevenueCatPackage(
-    billingConfig(),
-    "liaoran_max_monthly",
-    "liaoran_pro:monthly-auto",
+  assert.deepEqual(
+    await changesOn("android", [undefined, "CHARGE_FULL_PRICE", "DEFERRED"]),
+    ["WITHOUT_PRORATION", "CHARGE_FULL_PRICE", "DEFERRED"].map(
+      (replacementMode) => [
+        packageToBuy,
+        null,
+        { oldProductIdentifier: "liaoran_pro:monthly-auto", replacementMode },
+      ],
+    ),
   );
-
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: true });
-  assert.deepEqual(JSON.parse(JSON.stringify(purchaseCalls)), [
-    [
-      packageToBuy,
-      null,
-      {
-        oldProductIdentifier: "liaoran_pro:monthly-auto",
-        replacementMode: "WITHOUT_PRORATION",
-      },
-    ],
+  assert.deepEqual(await changesOn("ios", ["DEFERRED"]), [
+    [packageToBuy, null, null],
   ]);
 });
 
@@ -362,6 +370,38 @@ test("does not sync when the user cancels a RevenueCat package purchase", async 
   );
 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: false });
+});
+
+test("reports a purchase the store holds for approval as pending, and other store errors as failures", async () => {
+  const purchaseWith = (code) =>
+    loadRevenueCat({
+      purchasesModule: {
+        default: {
+          setLogHandler: () => {},
+          setLogLevel: async () => {},
+          configure: () => {},
+          PURCHASES_ERROR_CODE: { PAYMENT_PENDING_ERROR: "20" },
+          getOfferings: async () => ({
+            current: {
+              availablePackages: [{
+                identifier: "liaoran_pro_monthly",
+                product: { subscriptionPeriod: "P1M" },
+              }],
+            },
+          }),
+          purchasePackage: async () => {
+            throw Object.assign(new Error("store error"), { code });
+          },
+        },
+        LOG_LEVEL: { DEBUG: "debug" },
+      },
+    }).purchaseRevenueCatPackage(billingConfig(), "liaoran_pro_monthly");
+
+  assert.deepEqual(JSON.parse(JSON.stringify(await purchaseWith("20"))), {
+    purchased: false,
+    pending: true,
+  });
+  await assert.rejects(purchaseWith("2"), /store error/);
 });
 
 test("rejects a changed offering with the wrong renewal period before charging", async () => {

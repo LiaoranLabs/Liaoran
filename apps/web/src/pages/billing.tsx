@@ -20,6 +20,7 @@ import { PlanCatalog } from "@/components/billing/plan-sections";
 import {
   planCatalogActions,
   useBillingRedirect,
+  useKeepPlan,
   usePlansOpen,
   useStripeReturnSync,
 } from "@/components/billing/use-plan-catalog-actions";
@@ -151,6 +152,7 @@ function PlanSummaryCard({
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const { usage } = context;
   const manage = resolveManageAction(context);
+  const keepPlan = useKeepPlan();
   const noticeKey = subscriptionNoticeKey(context);
   const facts = subscriptionFacts(subscription, t, formatters);
 
@@ -178,12 +180,16 @@ function PlanSummaryCard({
               />
             </Button>
           ) : null}
-          {manage?.kind === "portal" ? (
+          {manage?.kind === "portal" || manage?.kind === "keepPlan" ? (
             <Button
               type="button"
               size="lg"
-              disabled={redirect.pending || manage.disabled}
-              onClick={() => void redirect.portal()}
+              disabled={redirect.pending || keepPlan.pending || manage.disabled}
+              onClick={
+                manage.kind === "keepPlan"
+                  ? keepPlan.run
+                  : () => void redirect.portal()
+              }
             >
               {t(manage.labelKey)}
             </Button>

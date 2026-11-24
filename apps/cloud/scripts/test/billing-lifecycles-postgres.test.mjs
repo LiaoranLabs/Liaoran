@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import pg from "pg";
 import { migratePostgres } from "../lib/postgres-migrations.mjs";
 import {
   createTestDatabase,
@@ -14,6 +15,10 @@ const load = createTestSourceLoader(root);
 const source = (path) => resolve(root, `cloud/src/${path}`);
 const billing = (path) => source(`lib/billing/${path}.ts`);
 const log = { info() {}, warn() {}, error() {} };
+const recording = (dependencies, warnings) => ({
+  ...dependencies,
+  [source("lib/log.ts")]: { log: { ...log, warn: (_tag, message) => warnings.push(message) }, errorMessage: String },
+});
 const day = 86_400_000;
 
 async function database(t, options) {
@@ -26,7 +31,7 @@ async function database(t, options) {
   });
   const dependencies = {
     [source("db/postgres.ts")]: { PostgresStore },
-    [source("lib/log.ts")]: { log },
+    [source("lib/log.ts")]: { log, errorMessage: String },
     [source("db/index.ts")]: { createGlobalDb },
   };
   return { postgres, dependencies, PostgresStore, sql: new PostgresStore(postgres).sql };
@@ -38,6 +43,8 @@ function fakeStripe() {
   const customers = [];
   const subscriptions = [];
   const sessions = [];
+  const schedules = [];
+  const invoices = [];
   const requests = [];
   const portal = { flowError: null };
   const fetcher = async (input, init = {}) => {
@@ -59,9 +66,12 @@ function fakeStripe() {
       assert.equal(url.searchParams.get("status"), "all");
       return Response.json({ has_more: false, data: subscriptions.filter((entry) => entry.customer === url.searchParams.get("customer")) });
     }
+    if (url.pathname === "/v1/invoices") {
+      assert.equal(url.searchParams.get("status"), "paid");
+      return Response.json({ has_more: false, data: invoices.filter((entry) => entry.customer === url.searchParams.get("customer")) });
+    }
     if (url.pathname === "/v1/prices") {
-      const lookup_key = url.searchParams.get("lookup_keys[]");
-      return Response.json({ data: [{ id: `price_${lookup_key}`, lookup_key }] });
+      return Response.json({ data: url.searchParams.getAll("lookup_keys[]").map((lookup_key) => ({ id: `price_${lookup_key}`, lookup_key })) });
     }
     if (url.pathname === "/v1/checkout/sessions" && method === "GET") {
       return Response.json({ has_more: false, data: sessions.filter((entry) =>
@@ -79,6 +89,16 @@ function fakeStripe() {
       session.status = "expired";
       return Response.json(session);
     }
+    const scheduled = /^\/v1\/subscription_schedules\/([^/]+)(\/release)?$/.exec(url.pathname);
+    if (scheduled) {
+      const schedule = schedules.find((entry) => entry.id === scheduled[1]);
+      if (scheduled[2]) {
+        if (!subscriptions.some((entry) => entry.schedule === schedule.id))
+          return Response.json({ error: { message: "schedule already released" } }, { status: 400 });
+        for (const entry of subscriptions) if (entry.schedule === schedule.id) entry.schedule = null;
+      }
+      return Response.json(schedule);
+    }
     if (url.pathname === "/v1/billing_portal/sessions") {
       const flow = body.get("flow_data[type]");
       if (flow && portal.flowError) return Response.json({ error: { message: "flow rejected" } }, { status: portal.flowError });
@@ -86,7 +106,7 @@ function fakeStripe() {
     }
     throw new Error(`Unexpected Stripe request: ${method} ${url.pathname}`);
   };
-  return { customers, subscriptions, sessions, requests, portal, fetcher };
+  return { customers, subscriptions, sessions, schedules, invoices, requests, portal, fetcher };
 }
 
 function stripeSubscription({ id, customer, status = "active", lookupKey = "pro_monthly", start, end, ...rest }) {
@@ -125,6 +145,12 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     selectBillingSubscriptionSummary(await readBillingSubscriptions(postgres, userId), at);
   const subscriptionRows = (userId) =>
     sql.exec(`SELECT * FROM billing_subscriptions WHERE user_id = $1 ORDER BY id`, userId);
+  const paymentRows = (userId) => sql.exec(
+    `SELECT provider_transaction_id AS id, provider_product_id AS product, amount::float8 AS amount, currency, environment, store,
+            period_start, period_end, refunded_at
+       FROM billing_subscription_payments WHERE user_id = $1 ORDER BY period_start, provider_transaction_id`,
+    userId,
+  );
   const customerOf = async (userId) =>
     (await sql.exec(`SELECT stripe_customer_id FROM user_entitlements WHERE user_id = $1`, userId))[0]?.stripe_customer_id ?? null;
 
@@ -242,6 +268,316 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(renewed.cancel_at_period_end, false);
   });
 
+  await t.test("a store plan change that waits for the renewal is read from RevenueCat API v2 and named by plan", async () => {
+    const env = {
+      REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON: { pro: "pro", max: "max" },
+      REVENUECAT_SECRET_API_KEY: "sk_v1",
+      REVENUECAT_V2_SECRET_API_KEY: "sk_v2",
+    };
+    const { readRevenueCatServerBillingConfig } = load(billing("revenuecat-config"), dependencies);
+    const { REVENUECAT_V2_SECRET_API_KEY: _, ...withoutV2 } = env;
+    assert.equal(readRevenueCatServerBillingConfig(withoutV2).v2SecretApiKey, null);
+    assert.equal(readRevenueCatServerBillingConfig(env).v2SecretApiKey, "sk_v2");
+
+    const userId = await user();
+    const warnings = [];
+    const requests = [];
+    const answer = { observedAt: now.getTime(), items: [], status: 200, catalogStatus: 200 };
+    const product = (store_identifier, duration) => ({ store_identifier, subscription: { duration } });
+    const fetcher = async (url, init) => {
+      const { pathname, search } = new URL(url);
+      requests.push([pathname + search, init.headers.Authorization]);
+      if (pathname.startsWith("/v1/")) return subscriber(answer.observedAt, [["max", { is_sandbox: true, store: "app_store" }]]);
+      if (pathname === "/v2/projects") return Response.json({ items: [{ id: "proj_test" }] }, { status: answer.catalogStatus });
+      if (pathname === "/v2/projects/proj_test/entitlements") {
+        return Response.json({ items: [
+          { lookup_key: "pro", products: { items: [product("pro_monthly", "P1M"), product("both_plans", "P1M"), product("pro_weekly", "P1W")] } },
+          { lookup_key: "max", products: { items: [product("max", "P1M"), product("max_yearly", "P1Y"), product("both_plans", "P1M")] } },
+          { lookup_key: "unmapped", products: { items: [product("unrelated", "P1M")] } },
+        ] });
+      }
+      return Response.json({ items: answer.items }, { status: answer.status });
+    };
+    const mocks = recording(dependencies, warnings);
+    const { syncRevenueCatSubscriber } = load(billing("revenuecat-webhook"), mocks);
+    const config = { ...revenueCatConfig, v2SecretApiKey: "test-v2" };
+    const synced = async (items, { status = 200, using = config } = {}) => {
+      Object.assign(answer, { observedAt: answer.observedAt + 1, items, status });
+      await syncRevenueCatSubscriber({ postgres, config: using, userId, fetcher });
+      return (await readBillingSubscriptions(postgres, userId))[0].pendingProductId;
+    };
+    const waiting = (environment, store_identifier, gives_access = true) =>
+      ({ environment, gives_access, pending_changes: { product: { store_identifier } } });
+    const subscriptions = [`/v2/projects/proj_test/customers/${userId}/subscriptions?limit=100`, "Bearer test-v2"];
+    const v1 = [`/v1/subscribers/${userId}`, "Bearer test"];
+
+    assert.equal(await synced([waiting("sandbox", "pro_monthly")]), "pro_monthly");
+    assert.deepEqual(requests, [
+      v1,
+      ["/v2/projects?limit=1", "Bearer test-v2"],
+      subscriptions,
+    ]);
+    requests.length = 0;
+    assert.equal(await synced([waiting("production", "pro_monthly")]), null);
+    assert.deepEqual(requests, [v1, subscriptions]);
+    assert.equal(await synced([waiting("sandbox", "pro_monthly", false)]), null);
+    assert.equal(await synced([waiting("sandbox", "max")]), null);
+    assert.equal(await synced([{ environment: "sandbox", gives_access: true, pending_changes: null }]), null);
+    assert.equal(await synced([waiting("production", "max_yearly"), waiting("sandbox", "pro_monthly")]), "pro_monthly");
+    assert.equal(await synced([], { status: 404 }), null);
+    assert.deepEqual(warnings, []);
+    assert.equal(await synced([], { status: 500 }), null);
+    assert.deepEqual(warnings, ["store state lookup failed"]);
+    assert.equal(await plan(userId), "max");
+    requests.length = 0;
+    assert.equal(await synced([waiting("sandbox", "pro_monthly")], { using: revenueCatConfig }), null);
+    assert.deepEqual(requests, [v1]);
+
+    assert.equal(await synced([waiting("sandbox", "pro_monthly")]), "pro_monthly");
+    const rows = await readBillingSubscriptions(postgres, userId);
+    const { readPendingStoreProducts } = load(billing("revenuecat-v2"), mocks, fetcher);
+    const pendingChange = async () =>
+      selectBillingSubscriptionSummary(rows, now, stripeConfig, await readPendingStoreProducts(env, rows)).pendingChange;
+    warnings.length = 0;
+    requests.length = 0;
+    answer.catalogStatus = 403;
+    assert.deepEqual(await pendingChange(), { plan: null, interval: null });
+    assert.deepEqual(warnings, ["store product catalog lookup failed"]);
+    answer.catalogStatus = 200;
+    assert.deepEqual(await pendingChange(), { plan: "pro", interval: "monthly" });
+    assert.deepEqual(requests.map(([path]) => path), [
+      "/v2/projects?limit=1",
+      "/v2/projects?limit=1",
+      "/v2/projects/proj_test/entitlements?expand=items.product&limit=100",
+    ]);
+    assert.deepEqual(Object.fromEntries(await readPendingStoreProducts(env, rows)), {
+      max: { plan: "max", interval: "monthly" },
+      max_yearly: { plan: "max", interval: "yearly" },
+      both_plans: { plan: "max", interval: "monthly" },
+      pro_monthly: { plan: "pro", interval: "monthly" },
+    });
+    requests.length = 0;
+    assert.equal(await readPendingStoreProducts(env, [{ provider: "stripe", pendingProductId: "pro_monthly" }]), null);
+    assert.equal(await readPendingStoreProducts(withoutV2, rows), null);
+    assert.deepEqual(requests, []);
+  });
+
+  await t.test("with RevenueCat API v2 every store payment is recorded at the amount RevenueCat reports", async () => {
+    const userId = await user();
+    const start = now.getTime();
+    const at = (minutes) => start + minutes * 60_000;
+    const iso = (minutes) => new Date(at(minutes)).toISOString();
+    const warnings = [];
+    const requests = [];
+    const held = (id, ends) => ({ id, environment: "sandbox", store: "app_store", gives_access: id === "sub_max", current_period_ends_at: ends });
+    const paid = (id, product, from, to, gross, values) => ({
+      id, product_store_identifier: product, purchased_at: at(from), expiration_date: at(to),
+      revenue_in_local_currency: gross == null ? null : { currency: "EUR", gross }, ...values,
+    });
+    const answer = {
+      observedAt: start,
+      status: 200,
+      latest: { is_sandbox: true, store: "app_store", store_transaction_id: "t3", purchase_date: iso(7), expires_date: iso(12), price: { amount: 24, currency: "EUR" } },
+      subscriptions: [
+        ...Array.from({ length: 8 }, (_, index) => held(`sub_filler_${index}`, at(-100 - index))),
+        held("sub_oldest", at(-20)), held("sub_old", at(-10)), held("sub_pro", at(7)), held("sub_max", at(12)),
+      ],
+      transactions: {
+        sub_old: [paid("t0", "pro", -15, -10, null, { revenue_in_usd: { currency: "USD", gross: 9 } }), paid("open", "pro", -10, 0, 1, { expiration_date: null })],
+        sub_pro: [paid("t2", "pro", 5, 7, 5.99), paid("t1", "pro", 0, 5, 12)],
+        sub_max: [paid("t3", "max", 7, 12, 24)],
+      },
+    };
+    const { syncRevenueCatSubscriber } = load(billing("revenuecat-webhook"), recording(dependencies, warnings));
+    const sync = async () => {
+      answer.observedAt += 1;
+      requests.length = 0;
+      await syncRevenueCatSubscriber({
+        postgres, userId,
+        config: { ...revenueCatConfig, v2SecretApiKey: "payments-v2" },
+        fetcher: async (url) => {
+          const { pathname } = new URL(url);
+          if (pathname.startsWith("/v1/")) return subscriber(answer.observedAt, [["max", answer.latest]]);
+          if (pathname === "/v2/projects") return Response.json({ items: [{ id: "proj_test" }] });
+          if (pathname.endsWith("/entitlements")) return Response.json({ items: [] });
+          if (pathname.endsWith("/customers/" + userId + "/subscriptions")) return Response.json({ items: answer.subscriptions });
+          const [, subscriptionId] = /\/subscriptions\/([^/]+)\/transactions$/.exec(pathname);
+          requests.push(subscriptionId);
+          return Response.json({ items: answer.transactions[subscriptionId] }, { status: answer.status });
+        },
+      });
+      const rows = await paymentRows(userId);
+      return rows.map((row) => [row.id, row.product, row.amount, row.currency, new Date(row.period_end).toISOString(), Boolean(row.refunded_at)]);
+    };
+    const versions = async () => Object.fromEntries((await sql.exec(
+      `SELECT provider_transaction_id AS id, xmin::text AS version FROM billing_subscription_payments WHERE user_id = $1`, userId,
+    )).map((row) => [row.id, row.version]));
+
+    const recorded = [
+      ["t0", "pro", 9, "USD", iso(-10), false],
+      ["t1", "pro", 12, "EUR", iso(5), false],
+      ["t2", "pro", 5.99, "EUR", iso(7), false],
+      ["t3", "max", 24, "EUR", iso(12), false],
+    ];
+    assert.deepEqual(await sync(), recorded);
+    assert.deepEqual([...requests].sort(), [
+      ...Array.from({ length: 6 }, (_, index) => `sub_filler_${index}`), "sub_max", "sub_old", "sub_oldest", "sub_pro",
+    ]);
+    assert.deepEqual((await paymentRows(userId)).map((row) => [row.environment, row.store]), Array(4).fill(["sandbox", "app_store"]));
+
+    const before = await versions();
+    assert.deepEqual(await sync(), recorded);
+    const after = await versions();
+    assert.deepEqual([after.t0, after.t1, after.t2], [before.t0, before.t1, before.t2]);
+
+    answer.transactions.sub_max = [paid("t3", "max", 7, 9, 12.5)];
+    answer.latest = { ...answer.latest, expires_date: iso(9), refunded_at: iso(9) };
+    assert.deepEqual((await sync()).at(-1), ["t3", "max", 12.5, "EUR", iso(9), true]);
+
+    answer.status = 500;
+    answer.latest = { ...answer.latest, expires_date: iso(10) };
+    assert.deepEqual((await sync()).at(-1), ["t3", "max", 12.5, "EUR", iso(10), true]);
+    assert.deepEqual(warnings, ["store state lookup failed"]);
+    assert.equal(await plan(userId), "max");
+  });
+
+  await t.test("each store transaction is recorded once with its price, and a refund marks it", async () => {
+    const userId = await user();
+    const start = now.getTime();
+    const at = (minutes) => new Date(start + minutes * 60_000).toISOString();
+    const period = (index, values) => ({
+      is_sandbox: true, store: "app_store", store_transaction_id: 2_000_000 + index,
+      purchase_date: at(index * 5), expires_date: at(index * 5 + 5), price: { amount: 24, currency: "EUR" }, ...values,
+    });
+    const sync = (observedAt, products) => revenueCat.syncRevenueCatSubscriber({
+      postgres, config: revenueCatConfig, userId, fetcher: async () => subscriber(observedAt, products),
+    });
+    await sync(start, [["max", period(0)], ["granted", { store: "promotional", purchase_date: at(0), expires_date: at(5) }]]);
+    await sync(start + 1, [["max", period(0)]]);
+    assert.deepEqual((await paymentRows(userId)).map((row) => row.id), ["2000000"]);
+    await sync(start + 2, [
+      ["max", period(1)],
+      ["pro", period(2, { is_sandbox: false, store: "play_store", store_transaction_id: "GPA.1", price: { amount: 12, currency: "USD" } })],
+    ]);
+    await sync(start + 3, [["max", period(1, { refunded_at: at(6) })]]);
+    const rows = await paymentRows(userId);
+    assert.deepEqual(rows.map((row) => [row.id, row.product, row.amount, row.currency, row.environment, row.store, Boolean(row.refunded_at)]), [
+      ["2000000", "max", 24, "EUR", "sandbox", "app_store", false],
+      ["2000001", "max", 24, "EUR", "sandbox", "app_store", true],
+      ["GPA.1", "pro", 12, "USD", "production", "play_store", false],
+    ]);
+    assert.deepEqual(rows.map((row) => new Date(row.period_end).toISOString()), [at(5), at(10), at(15)]);
+
+    const { getBackofficeUserDetail } = load(source("lib/backoffice/service.ts"), {
+      ...dependencies,
+      [source("lib/backoffice/admin.ts")]: { BackofficeHttpError: Error },
+      [source("lib/backoffice/entitlements.ts")]: { resolveBackofficeEffectiveEntitlement: async () => null },
+    });
+    const { subscriptionPayments } = await getBackofficeUserDetail({ postgres, env: {}, userId });
+    assert.deepEqual(subscriptionPayments.map((payment) => payment.transactionId), ["GPA.1", "2000001", "2000000"]);
+    assert.deepEqual(subscriptionPayments[1], {
+      provider: "revenuecat", transactionId: "2000001", productId: "max", periodStart: at(5), periodEnd: at(10),
+      amount: 24, currency: "EUR", environment: "sandbox", store: "app_store", refundedAt: at(6),
+    });
+  });
+
+  await t.test("a paid Stripe subscription invoice is read with the amount paid and the period it bought", () => {
+    const { normalizeStripeInvoice } = load(billing("stripe-client"));
+    const line = (amount, start, end, price) => ({ amount, period: { start, end }, pricing: { price_details: { price } } });
+    const invoice = (values) => normalizeStripeInvoice({
+      id: "in_1", status: "paid", billing_reason: "subscription_cycle", currency: "usd", amount_paid: 1999,
+      period_start: 10, period_end: 20, lines: { data: [line(1999, 100, 200, "price_pro")] }, ...values,
+    });
+    const read = (values) => {
+      const { periodStart, periodEnd, ...rest } = invoice(values);
+      return { ...rest, period: [periodStart.getTime() / 1000, periodEnd.getTime() / 1000] };
+    };
+    assert.deepEqual(read({}), { id: "in_1", amount: 19.99, currency: "USD", priceId: "price_pro", priceLookupKey: null, period: [100, 200] });
+    assert.equal(read({ currency: "jpy", amount_paid: 3000 }).amount, 3000);
+    assert.equal(read({ currency: "kwd", amount_paid: 2990 }).amount, 2.99);
+    assert.deepEqual(
+      read({
+        billing_reason: "subscription_update", amount_paid: 0,
+        lines: { data: [line(-1000, 150, 400, "price_pro"), line(500, 150, 160, "price_addon"), line(2000, 150, 200, "price_max")] },
+      }),
+      { id: "in_1", amount: 0, currency: "USD", priceId: "price_max", priceLookupKey: null, period: [150, 200] },
+    );
+    assert.deepEqual(read({ lines: { data: [line(-700, 150, 400, "price_pro")] } }).period, [150, 400]);
+    assert.deepEqual(read({ lines: { data: [] } }).period, [10, 20]);
+    assert.deepEqual(
+      [read({ lines: { data: [{ amount: 1999, period: { start: 1, end: 2 }, price: { id: "price_old", lookup_key: "pro_monthly" } }] } })]
+        .map((entry) => [entry.priceId, entry.priceLookupKey]),
+      [["price_old", "pro_monthly"]],
+    );
+    for (const values of [{ status: "open" }, { billing_reason: "manual" }, { amount_paid: undefined }, { currency: null }]) {
+      assert.equal(invoice(values), null, JSON.stringify(values));
+    }
+    assert.equal(normalizeStripeInvoice("in_unexpanded"), null);
+  });
+
+  await t.test("every paid Stripe invoice is recorded once with the amount paid, also one settled from account credit", async () => {
+    const stripe = fakeStripe();
+    const warnings = [];
+    const { processStripeWebhookEvent } = load(billing("stripe-webhook"), recording(dependencies, warnings), stripe.fetcher);
+    const userId = await user();
+    await sql.exec(`UPDATE user_entitlements SET stripe_customer_id = 'cus_invoiced' WHERE user_id = $1`, userId);
+    const deliver = (type) => processStripeWebhookEvent({
+      postgres, config: stripeConfig, event: { id: crypto.randomUUID(), type, data: { object: { customer: "cus_invoiced" } } },
+    });
+    const first = Math.floor(now.getTime() / 1000);
+    const month = 30 * 86_400;
+    const invoice = (id, amount_paid, lines, values) => ({
+      id, customer: "cus_invoiced", status: "paid", billing_reason: "subscription_cycle", currency: "usd", amount_paid,
+      lines: { data: lines.map(([amount, start, end, price]) => ({ amount, period: { start, end }, pricing: { price_details: { price } } })) },
+      ...values,
+    });
+    stripe.subscriptions.push(stripeSubscription({
+      id: "sub_invoiced", customer: "cus_invoiced", lookupKey: "max_monthly",
+      start: new Date(first * 1000), end: new Date((first + month) * 1000),
+    }));
+    stripe.invoices.push(
+      invoice("in_upgrade", 0, [[-1000, first + 60, first + month, "price_pro_yearly"], [2000, first + 60, first + month, "price_max_monthly"]], { billing_reason: "subscription_update" }),
+      invoice("in_first", 12_000, [[12_000, first, first + 12 * month, "price_pro_yearly"]], { billing_reason: "subscription_create" }),
+      invoice("in_draft", 0, [[2000, first + month, first + 2 * month, "price_max_monthly"]], { status: "draft" }),
+      invoice("in_other_customer", 500, [[500, first, first + month, "price_pro_monthly"]], { customer: "cus_other" }),
+      invoice("in_topup", 500, [[500, first, first, "price_credits"]], { billing_reason: "manual" }),
+    );
+    await deliver("invoice.paid");
+    await deliver("customer.subscription.updated");
+    const rows = async () => (await paymentRows(userId)).map((row) => [
+      row.id, row.product, row.amount, row.currency, row.environment, row.store,
+      new Date(row.period_start).getTime() / 1000 - first, new Date(row.period_end).getTime() / 1000 - first,
+    ]);
+    const recorded = [
+      ["in_first", "pro_yearly", 120, "USD", "test", null, 0, 12 * month],
+      ["in_upgrade", "max_monthly", 0, "USD", "test", null, 60, month],
+    ];
+    assert.deepEqual(await rows(), recorded);
+    assert.deepEqual(stripe.requests.map((request) => request.path), [
+      "/v1/subscriptions", "/v1/invoices", "/v1/prices", "/v1/subscriptions", "/v1/invoices",
+    ]);
+    assert.deepEqual(stripe.requests[2].query.getAll("lookup_keys[]"), ["pro_monthly", "pro_yearly", "max_monthly", "max_yearly"]);
+
+    stripe.invoices.push(invoice("in_renewal", 2000, [[2000, first + month, first + 2 * month, "price_max_monthly"]]));
+    stripe.invoices.splice(1, 1);
+    stripe.requests.length = 0;
+    await deliver("invoice.paid");
+    assert.deepEqual(await rows(), [...recorded, ["in_renewal", "max_monthly", 20, "USD", "test", null, month, 2 * month]]);
+    assert.deepEqual(stripe.requests.map((request) => request.path), ["/v1/subscriptions", "/v1/invoices"]);
+
+    stripe.invoices.length = 0;
+    stripe.invoices.push({ customer: "cus_invoiced", id: "in_unreadable" });
+    const failing = stripe.fetcher;
+    stripe.requests.length = 0;
+    const { syncStripeSubscriptions } = load(billing("stripe-subscriptions"), recording(dependencies, warnings), async (input, init) => new URL(input).pathname === "/v1/invoices"
+      ? Response.json({ error: { message: "invoices unavailable" } }, { status: 500 })
+      : failing(input, init));
+    await syncStripeSubscriptions({ postgres, config: stripeConfig, userId, customerId: "cus_invoiced" });
+    assert.deepEqual(warnings, ["Stripe invoices were not read"]);
+    assert.equal((await rows()).length, 3);
+    assert.equal(await plan(userId), "max");
+  });
+
   await t.test("Stripe subscriptions normalize both period shapes and scheduled cancellations", () => {
     const { normalizeStripeSubscription } = load(billing("stripe-client"));
     const start = 1_795_000_000;
@@ -294,7 +630,7 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     await deliver("customer.subscription.deleted", deleted);
     assert.equal(await plan(userId), "free");
     assert.equal((await subscriptionRows(userId)).length, 1);
-    assert.deepEqual(stripe.requests.map((request) => request.path), Array(4).fill("/v1/subscriptions"));
+    assert.deepEqual(stripe.requests.map((request) => request.path), Array(4).fill(["/v1/subscriptions", "/v1/invoices"]).flat());
   });
 
   await t.test("a completed Stripe checkout links its customer through the checkout reference", async () => {
@@ -462,6 +798,55 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(warnings.length, 1);
   });
 
+  await t.test("a plan change Stripe holds until the renewal is stored, reported and can be undone", async () => {
+    const stripe = fakeStripe();
+    const { syncStripeSubscriptions, keepStripePlan } = load(billing("stripe-subscriptions"), dependencies, stripe.fetcher);
+    const userId = await user();
+    const end = new Date(now.getTime() + 30 * day);
+    const renewal = Math.floor(end.getTime() / 1000);
+    const price = (lookupKey) => ({ id: `price_${lookupKey}`, lookup_key: lookupKey });
+    const next = { start_date: renewal, items: [{ price: price("pro_yearly") }] };
+    const schedule = {
+      id: "sub_sched_1",
+      current_phase: { end_date: renewal },
+      phases: [{ start_date: renewal - 30 * 86_400, items: [{ price: price("max_monthly") }] }, next],
+    };
+    stripe.schedules.push(schedule);
+    stripe.subscriptions.push(stripeSubscription({
+      id: "sub_scheduled", customer: "cus_scheduled", lookupKey: "max_monthly", start: now, end, schedule: schedule.id,
+    }));
+    const account = { postgres, config: stripeConfig, userId, customerId: "cus_scheduled" };
+    const synced = async () => {
+      await syncStripeSubscriptions(account);
+      const rows = await readBillingSubscriptions(postgres, userId);
+      return [rows[0].pendingProductId, selectBillingSubscriptionSummary(rows, new Date(), stripeConfig).pendingChange, await plan(userId)];
+    };
+
+    assert.deepEqual(await synced(), ["pro_yearly", { plan: "pro", interval: "yearly" }, "max"]);
+    assert.deepEqual(stripe.requests.map((request) => request.path), ["/v1/subscriptions", "/v1/invoices", "/v1/subscription_schedules/sub_sched_1"]);
+    assert.equal(stripe.requests[2].query.get("expand[]"), "phases.items.price");
+
+    next.items[0].price = "price_without_lookup_key";
+    assert.deepEqual(await synced(), ["price_without_lookup_key", { plan: null, interval: null }, "max"]);
+    next.items[0].price = price("max_monthly");
+    assert.deepEqual(await synced(), [null, null, "max"]);
+    schedule.current_phase = null;
+    next.items[0].price = price("pro_yearly");
+    assert.deepEqual(await synced(), [null, null, "max"]);
+    schedule.current_phase = { end_date: renewal };
+    assert.equal((await synced())[0], "pro_yearly");
+
+    stripe.requests.length = 0;
+    await keepStripePlan(account);
+    await keepStripePlan(account);
+    assert.deepEqual(
+      stripe.requests.filter((request) => request.method === "POST").map((request) => request.path),
+      ["/v1/subscription_schedules/sub_sched_1/release"],
+    );
+    const [row] = await readBillingSubscriptions(postgres, userId);
+    assert.deepEqual([row.pendingProductId, row.plan, row.status], [null, "max", "active"]);
+  });
+
   await t.test("a missed Stripe renewal is repaired by the scheduled sync", async () => {
     const stripe = fakeStripe();
     const userId = await user();
@@ -475,9 +860,56 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     const { reconcileDueSubscriptions } = load(billing("reconcile-subscriptions"), dependencies, stripe.fetcher);
     await reconcileDueSubscriptions(stripeEnv, now);
     await reconcileDueSubscriptions(stripeEnv, now);
-    assert.equal(stripe.requests.filter((request) => request.query.get("customer") === "cus_renewed").length, 1);
+    assert.deepEqual(
+      stripe.requests.filter((request) => request.query.get("customer") === "cus_renewed").map((request) => request.path),
+      ["/v1/subscriptions", "/v1/invoices"],
+    );
     assert.equal(await plan(userId), "pro");
     assert.equal((await summary(userId)).currentPeriodEnd, end.toISOString());
+  });
+
+  await t.test("a store plan change at renewal is read from RevenueCat once the recorded period has ended", async () => {
+    const userId = await user();
+    const failing = await user();
+    const ended = new Date(now.getTime() - 1000);
+    const lapsed = (id) => snapshot(id, {
+      provider: "revenuecat", providerSubscriptionId: id, providerProductId: "max", plan: "max",
+      currentPeriodStart: new Date(now.getTime() - 300_000), currentPeriodEnd: ended, observedAt: new Date(now.getTime() - 30_000),
+    });
+    await saveBillingSubscriptions(postgres, [lapsed(userId), lapsed(failing)]);
+    assert.equal(await plan(userId), "free");
+    const requests = [];
+    const { readCurrentBillingSubscriptions } = load(billing("reconcile-subscriptions"), dependencies, async (url) => {
+      const path = new URL(url).pathname;
+      requests.push(path);
+      if (path.endsWith(failing)) return Response.json({}, { status: 500 });
+      return Response.json({
+        request_date_ms: now.getTime(),
+        subscriber: {
+          entitlements: {
+            max: { product_identifier: "max", expires_date: ended.toISOString() },
+            pro: { product_identifier: "pro", purchase_date: ended.toISOString(), expires_date: new Date(now.getTime() + 300_000).toISOString() },
+          },
+          subscriptions: { max: { is_sandbox: true, store: "app_store" }, pro: { is_sandbox: true, store: "app_store" } },
+        },
+      });
+    });
+    const env = {
+      HYPERDRIVE: postgres, REVENUECAT_SECRET_API_KEY: "test", REVENUECAT_API_BASE_URL: "https://revenuecat.example.test/v1",
+      REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON: { pro: "pro", max: "max" },
+    };
+    const read = async (id, at = now) =>
+      (await readCurrentBillingSubscriptions(env, id, at)).map((row) => [row.plan, row.providerProductId]);
+
+    assert.deepEqual(await read(userId), [["pro", "pro"]]);
+    assert.deepEqual(await read(userId), [["pro", "pro"]]);
+    assert.equal(await plan(userId), "pro");
+    assert.deepEqual(await read(failing), [["max", "max"]]);
+    assert.deepEqual(await read(failing), [["max", "max"]]);
+    assert.deepEqual(requests, [`/v1/subscribers/${userId}`, `/v1/subscribers/${failing}`]);
+    await read(failing, new Date(now.getTime() + 61_000));
+    assert.equal(requests.length, 3);
+    assert.equal(await plan(failing), "free");
   });
 
   await t.test("account cleanup closes open checkouts and records subscriptions Stripe already created", async () => {
@@ -494,6 +926,49 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(stripe.sessions[0].status, "expired");
     assert.deepEqual((await subscriptionRows(userId)).map((row) => [row.provider_subscription_id, row.status]), [["sub_unrecorded", "active"]]);
   });
+});
+
+test("a sync keeps the plan while payments cannot be recorded and records them once they can", async (t) => {
+  const { postgres, dependencies, sql } = await database(t);
+  const owner = new pg.Client({ connectionString: postgres.connectionString });
+  await owner.connect();
+  try {
+    const warnings = [];
+    const { syncRevenueCatSubscriber } = load(billing("revenuecat-webhook"), {
+      ...dependencies,
+      [source("lib/log.ts")]: { log: { ...log, warn: (tag, message) => warnings.push([tag, message]) }, errorMessage: String },
+    });
+    await sql.exec(`INSERT INTO "user" (id, email, name, created_at, updated_at) VALUES ('payer', 'payer@example.test', 'Billing test', now(), now())`);
+    const start = Date.now();
+    const sync = (observedAt) => syncRevenueCatSubscriber({
+      postgres, userId: "payer",
+      config: { apiBaseUrl: "https://revenuecat.example.test/v1", secretApiKey: "test", entitlementIds: { pro: "pro", max: "max" } },
+      fetcher: async () => Response.json({
+        request_date_ms: observedAt,
+        subscriber: {
+          entitlements: { pro: { product_identifier: "pro_monthly", expires_date: new Date(start + day).toISOString() } },
+          subscriptions: { pro_monthly: {
+            is_sandbox: false, store: "app_store", store_transaction_id: "1000", price: { amount: 9.99, currency: "USD" },
+            purchase_date: new Date(start).toISOString(), expires_date: new Date(start + day).toISOString(),
+          } },
+        },
+      }),
+    });
+    const plans = async () => (await sql.exec(`SELECT plan FROM billing_subscriptions`)).map((row) => row.plan);
+
+    await owner.query(`ALTER TABLE billing_subscription_payments RENAME TO billing_subscription_payments_missing`);
+    await sync(start);
+    assert.deepEqual(await plans(), ["pro"]);
+    assert.deepEqual(warnings, [["billing", "subscription payments were not recorded"]]);
+
+    await owner.query(`ALTER TABLE billing_subscription_payments_missing RENAME TO billing_subscription_payments`);
+    await sync(start + 1);
+    assert.equal(warnings.length, 1);
+    const payments = await sql.exec(`SELECT provider_transaction_id AS id, amount::float8 AS amount, currency FROM billing_subscription_payments`);
+    assert.deepEqual(payments.map((row) => ({ ...row })), [{ id: "1000", amount: 9.99, currency: "USD" }]);
+  } finally {
+    await owner.end();
+  }
 });
 
 test("migration 0012 links Stripe customers, backfills subscription columns and removes decision records and the credit ledger", (t) =>

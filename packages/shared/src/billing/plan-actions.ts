@@ -3,6 +3,7 @@ import { PLAN_RANK } from "./plan-catalog.ts";
 import {
   activeBillingSubscription,
   type BillingInterval,
+  type BillingPlan,
   type BillingUsageResponse,
   type PaidBillingPlan,
 } from "./usage.ts";
@@ -11,11 +12,17 @@ export type BillingClientPlatform = "web" | "ios" | "android";
 
 export type BillingPurchaseChannel = "stripe" | "store";
 
+export type PlayReplacementMode =
+  | "CHARGE_FULL_PRICE"
+  | "DEFERRED"
+  | "WITHOUT_PRORATION";
+
 export type PlanActionKind =
   | "checkout"
   | "portal"
   | "portalUpdate"
   | "portalCancel"
+  | "keepPlan"
   | "purchase"
   | "customerCenter"
   | "current"
@@ -27,6 +34,8 @@ export interface PlanAction {
   primary: boolean;
   disabled: boolean;
   noticeKey?: TranslationKey;
+  replacementMode?: PlayReplacementMode;
+  atRenewal?: boolean;
 }
 
 export interface PlanActionContext {
@@ -101,7 +110,10 @@ export function canChangePlan(context: PlanActionContext): boolean {
   if (!billingPurchaseChannel(context) || subscriptionNoticeKey(context)) {
     return false;
   }
-  return !(subscription?.provider === "stripe" && subscription.cancelAtPeriodEnd);
+  return !(
+    subscription?.provider === "stripe" &&
+    (subscription.cancelAtPeriodEnd || subscription.pendingChange)
+  );
 }
 
 export function resolveManageAction(
@@ -116,8 +128,15 @@ export function resolveManageAction(
     primary: true,
   };
   if (channel === "stripe") {
-    return subscription.cancelAtPeriodEnd
-      ? available("portal", resume, billing.portalAvailable)
+    if (subscription.cancelAtPeriodEnd) {
+      return available("portal", resume, billing.portalAvailable);
+    }
+    return subscription.pendingChange
+      ? available(
+          "keepPlan",
+          { labelKey: "billing.keepPlan", primary: true },
+          billing.portalAvailable,
+        )
       : available(
           "portalCancel",
           { labelKey: "billing.cancelSubscription", primary: false },
@@ -131,6 +150,24 @@ export function resolveManageAction(
       : { labelKey: "billing.nativeSubscription.customerCenter", primary: false },
     context.storeAvailable,
   );
+}
+
+function storePlanChange(
+  platform: BillingClientPlatform,
+  currentPlan: BillingPlan,
+  plan: PaidBillingPlan,
+  interval: BillingInterval,
+): Pick<PlanAction, "replacementMode" | "atRenewal"> {
+  const step = PLAN_RANK[plan] - PLAN_RANK[currentPlan];
+  if (platform !== "android") return { atRenewal: step <= 0 };
+  if (step < 0) return { replacementMode: "DEFERRED", atRenewal: true };
+  return {
+    replacementMode:
+      step > 0 || interval === "yearly"
+        ? "CHARGE_FULL_PRICE"
+        : "WITHOUT_PRORATION",
+    atRenewal: false,
+  };
 }
 
 export function resolvePlanAction(
@@ -185,5 +222,9 @@ export function resolvePlanAction(
       noticeKey: "billing.nativeSubscription.productChangeUnavailable",
     };
   }
-  return available("purchase", change, context.storeAvailable);
+  return {
+    ...available("purchase", change, context.storeAvailable),
+    ...(subscription &&
+      storePlanChange(context.platform, subscription.plan, plan, interval)),
+  };
 }

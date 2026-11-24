@@ -2,6 +2,7 @@ import {
   type BillingInterval,
   type BillingSubscriptionSummary,
   type PaidBillingPlan,
+  type PlayReplacementMode,
   type RevenueCatBillingConfigResponse,
 } from "@liaoran/shared";
 import { Platform } from "react-native";
@@ -172,7 +173,10 @@ function installRevenueCatDevLogHandler(module: RevenueCatModule): void {
 
   module.default.setLogHandler((level, message) => {
     const formatted = `[RevenueCat] ${message}`;
-    if (message.includes("Purchase was cancelled")) {
+    if (
+      message.includes("Purchase was cancelled") ||
+      message.includes("payment is pending")
+    ) {
       console.info(formatted);
       return;
     }
@@ -236,6 +240,15 @@ function isUserCancelledPurchase(error: unknown): boolean {
   );
 }
 
+function isPendingPurchase(error: unknown, pendingCode: string): boolean {
+  return (
+    typeof error === "object" &&
+    error != null &&
+    "code" in error &&
+    error.code === pendingCode
+  );
+}
+
 function subscriptionPeriodOf(interval: string | undefined): "P1Y" | "P1M" {
   return interval === "yearly" ? "P1Y" : "P1M";
 }
@@ -268,7 +281,8 @@ export async function purchaseRevenueCatPackage(
   config: RevenueCatBillingConfigResponse,
   packageIdentifier: RevenueCatPackageIdentifier,
   oldProductIdentifier: string | null = null,
-): Promise<{ purchased: boolean }> {
+  replacementMode: PlayReplacementMode = "WITHOUT_PRORATION",
+): Promise<{ purchased: boolean; pending?: boolean }> {
   const Purchases = await configureRevenueCat(config);
   const appStore =
     Platform.OS === "ios" &&
@@ -296,10 +310,7 @@ export async function purchaseRevenueCatPackage(
   }
   const productChangeInfo =
     Platform.OS === "android" && oldProductIdentifier
-      ? {
-          oldProductIdentifier,
-          replacementMode: "WITHOUT_PRORATION",
-        }
+      ? { oldProductIdentifier, replacementMode }
       : null;
 
   try {
@@ -312,6 +323,14 @@ export async function purchaseRevenueCatPackage(
   } catch (error) {
     if (isUserCancelledPurchase(error)) {
       return { purchased: false };
+    }
+    if (
+      isPendingPurchase(
+        error,
+        Purchases.PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR,
+      )
+    ) {
+      return { purchased: false, pending: true };
     }
     throw error;
   }

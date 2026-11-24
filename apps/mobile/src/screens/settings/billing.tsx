@@ -60,7 +60,11 @@ import { Icon as UiIcon } from "../../components/ui/icon";
 import { showAlert } from "../../lib/alerts";
 import { useI18n } from "../../lib/i18n";
 import { useSettingsNavigation } from "../../lib/settings-navigation";
-import { useBillingUsage, useSyncBilling } from "../../lib/use-billing";
+import {
+  useBillingUsage,
+  useKeepBillingPlan,
+  useSyncBilling,
+} from "../../lib/use-billing";
 import { cn } from "../../lib/utils";
 import {
   LegacyAppStoreSubscriptionError,
@@ -139,6 +143,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   const checkout = useStartBillingCheckout();
   const portal = useOpenBillingPortal();
   const stripeSync = useSyncBilling("stripe");
+  const keepPlan = useKeepPlan();
   const revenueCatConfig = useRevenueCatBillingConfig(nativeStore);
   const storeAvailable = isRevenueCatConfiguredForCurrentPlatform(
     revenueCatConfig.data,
@@ -202,7 +207,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
     failedTitle?: string;
     run?: (
       config: RevenueCatBillingConfigResponse,
-    ) => Promise<{ purchased: boolean } | void>;
+    ) => Promise<{ purchased: boolean; pending?: boolean } | void>;
     onSynced?: () => void;
   } = {}) {
     if (!nativeStore || nativeBusy) return;
@@ -216,6 +221,12 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
     setNativeActionPending(true);
     try {
       const result = await input.run?.(config);
+      if (result?.pending) {
+        showAlert(
+          t("billing.nativeSubscription.purchasePending"),
+          t("billing.nativeSubscription.purchasePendingNotice"),
+        );
+      }
       if (result?.purchased === false) return;
       failedTitle = syncFailedTitle;
       await revenueCatSync.mutateAsync();
@@ -271,7 +282,16 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
               config,
               revenueCatPackageForPlan(plan, cycle),
               subscription?.providerProductId ?? null,
+              action.replacementMode,
             ),
+          onSynced: () => {
+            if (action.atRenewal) {
+              showAlert(
+                t(action.labelKey),
+                t("billing.nativeSubscription.changeAtRenewal"),
+              );
+            }
+          },
         });
         break;
       case "none":
@@ -285,9 +305,11 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
   const runManageAction = (action: PlanAction) => {
     if (action.kind === "customerCenter") void openNativeCustomerCenter();
     else if (action.kind === "portalCancel") openPortal({ flow: "cancel" });
+    else if (action.kind === "keepPlan") keepPlan.run();
     else openPortal();
   };
-  const busy = checkout.isPending || portal.isPending || nativeBusy;
+  const busy =
+    checkout.isPending || portal.isPending || keepPlan.pending || nativeBusy;
   const manageButton = manage ? (
     <ActionButton
       label={t(manage.labelKey)}
@@ -833,6 +855,22 @@ function useOpenBillingPortal() {
       return BillingRedirectResponseSchema.parse(response);
     },
   });
+}
+
+function useKeepPlan() {
+  const { t } = useI18n();
+  const keep = useKeepBillingPlan();
+  return {
+    pending: keep.isPending,
+    run: () =>
+      keep.mutate(undefined, {
+        onError: (error) =>
+          showAlert(
+            t("billing.keepPlanFailed"),
+            error instanceof Error ? error.message : undefined,
+          ),
+      }),
+  };
 }
 
 function useRevenueCatBillingConfig(enabled: boolean) {

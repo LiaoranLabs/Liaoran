@@ -236,6 +236,10 @@ export const en: TranslationDictionary = {
   "backoffice.override.save": "Set",
   "backoffice.override.saving": "Saving…",
   "backoffice.override.failed": "Could not set plan.",
+  "backoffice.payments.title": "Subscription history",
+  "backoffice.payments.empty": "No payments recorded.",
+  "backoffice.payments.total": "Payments: {count} · Total: {amount}",
+  "backoffice.payments.refunded": "Refunded",
   "scheduler.decline.detail":
     "Scheduled run at {time} could not start ({reason}): {message}",
   "scheduler.decline.comment":
@@ -737,6 +741,7 @@ export const en: TranslationDictionary = {
   "billing.cycleYearly": "Yearly",
   "billing.renewsOn": "Renews on",
   "billing.accessUntil": "Access until",
+  "billing.afterRenewal": "After renewal",
   "billing.billedThrough": "Billed through",
   "billing.switchToMonthly": "Switch to monthly",
   "billing.switchToYearly": "Switch to yearly",
@@ -807,6 +812,8 @@ export const en: TranslationDictionary = {
   "billing.downgradePlan": "Downgrade",
   "billing.cancelSubscription": "Cancel subscription",
   "billing.resumeSubscription": "Resume subscription",
+  "billing.keepPlan": "Keep current plan",
+  "billing.keepPlanFailed": "Could not keep the current plan.",
   "billing.cancellationScheduled": "Cancellation scheduled",
   "billing.subscriptionCanceled":
     "Your subscription has ended. You are on Free now.",
@@ -821,6 +828,11 @@ export const en: TranslationDictionary = {
   "billing.nativeSubscription.customerCenter": "Manage subscription",
   "billing.nativeSubscription.purchaseFailed":
     "Could not complete the purchase.",
+  "billing.nativeSubscription.purchasePending": "Purchase pending",
+  "billing.nativeSubscription.purchasePendingNotice":
+    "The store is waiting for approval or payment. Your plan updates after the purchase completes.",
+  "billing.nativeSubscription.changeAtRenewal":
+    "This change takes effect when your current billing period ends. Your plan stays the same until then.",
   "billing.nativeSubscription.productChangeUnavailable":
     "Could not identify the current app-store subscription. Open your app store subscription settings to change plans.",
   "billing.nativeSubscription.legacySubscriptionNotice":

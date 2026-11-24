@@ -23,6 +23,9 @@ async function clearBilling(client, commit) {
 
     const deleted = {
       billing_subscriptions: (await client.query(`DELETE FROM billing_subscriptions`)).rowCount,
+      billing_subscription_payments: (await client.query(
+        `DELETE FROM billing_subscription_payments WHERE environment NOT IN ('live', 'production')`,
+      )).rowCount,
     };
     for (const table of TENANT_TABLES) {
       await client.query(`ALTER TABLE "${table}" NO FORCE ROW LEVEL SECURITY`);

@@ -30,6 +30,7 @@ function subscription(
     lifetime: false,
     providerProductId: "liaoran_pro_monthly",
     providerStore: null,
+    pendingChange: null,
     ...values,
   };
 }
@@ -94,6 +95,10 @@ const changeable = (input: Input) => canChangePlan(context(input));
 const current = "current currentPlan secondary disabled -";
 const locked = "none upgradePlan secondary disabled -";
 const canceling = subscription({ cancelAtPeriodEnd: true });
+const changing = subscription({
+  plan: "max",
+  pendingChange: { plan: "pro", interval: "monthly" },
+});
 const appStore = subscription({
   provider: "revenuecat",
   providerStore: "app_store",
@@ -209,6 +214,46 @@ describe("plan actions", () => {
     );
   });
 
+  it("bills a Play plan change by its direction and knows which store changes wait for the renewal", () => {
+    const change = (
+      platform: "ios" | "android",
+      from: Partial<BillingSubscriptionSummary>,
+      plan: PaidBillingPlan,
+      interval: BillingInterval,
+      entitled?: BillingPlan,
+    ) => {
+      const store = platform === "ios" ? appStore : playStore;
+      const { kind, replacementMode, atRenewal } = resolvePlanAction(
+        context({ platform, plan: entitled, subscription: { ...store, ...from } }),
+        plan,
+        interval,
+      );
+      return `${kind} ${replacementMode ?? "-"} ${atRenewal ? "renewal" : "now"}`;
+    };
+    const proMonthly = { plan: "pro", interval: "monthly" } as const;
+    const proYearly = { plan: "pro", interval: "yearly" } as const;
+    const maxMonthly = { plan: "max", interval: "monthly" } as const;
+
+    assert.equal(change("android", proMonthly, "max", "monthly"), "purchase CHARGE_FULL_PRICE now");
+    assert.equal(change("android", proYearly, "max", "monthly"), "purchase CHARGE_FULL_PRICE now");
+    assert.equal(change("android", proMonthly, "pro", "yearly"), "purchase CHARGE_FULL_PRICE now");
+    assert.equal(change("android", proYearly, "pro", "monthly"), "purchase WITHOUT_PRORATION now");
+    assert.equal(change("android", maxMonthly, "pro", "monthly"), "purchase DEFERRED renewal");
+    assert.equal(change("android", maxMonthly, "pro", "yearly"), "purchase DEFERRED renewal");
+    assert.equal(change("android", { plan: "max", interval: null }, "pro", "monthly"), "purchase DEFERRED renewal");
+    assert.equal(change("android", proMonthly, "max", "monthly", "max"), "purchase CHARGE_FULL_PRICE now");
+
+    assert.equal(change("ios", proMonthly, "max", "yearly"), "purchase - now");
+    assert.equal(change("ios", maxMonthly, "pro", "monthly"), "purchase - renewal");
+    assert.equal(change("ios", proMonthly, "pro", "yearly"), "purchase - renewal");
+
+    for (const platform of ["ios", "android"] as const) {
+      const first = resolvePlanAction(context({ platform }), "pro", "monthly");
+      assert.equal(first.replacementMode, undefined);
+      assert.equal(first.atRenewal, undefined);
+    }
+  });
+
   it("locks plan changes where the space cannot purchase or the subscription is managed elsewhere", () => {
     assert.equal(action({ platform: "ios", organization: true }, "pro"), locked);
     assert.equal(action({ organization: true, canManage: false }, "max"), locked);
@@ -216,6 +261,7 @@ describe("plan actions", () => {
     assert.equal(action(team, "pro"), "none downgradePlan secondary disabled -");
     assert.equal(action(team, "max"), current);
     assert.equal(action({ subscription: canceling }, "max"), locked);
+    assert.equal(action({ subscription: changing }, "pro"), "none downgradePlan secondary disabled -");
     assert.equal(action({ subscription: appStore }, "max"), locked);
     assert.equal(action({ subscription: appStore }, "pro"), current);
     assert.equal(action({ platform: "ios", subscription: subscription() }, "max"), locked);
@@ -254,6 +300,23 @@ describe("subscription management", () => {
   it("offers cancel or resume in the Stripe portal and the store's own subscription screen", () => {
     assert.equal(manage({ subscription: subscription() }), "portalCancel cancelSubscription secondary enabled -");
     assert.equal(manage({ subscription: canceling }), "portal resumeSubscription primary enabled -");
+    assert.equal(manage({ subscription: changing }), "keepPlan keepPlan primary enabled -");
+    assert.equal(
+      manage({ subscription: { ...changing, pendingChange: { plan: null, interval: null } } }),
+      "keepPlan keepPlan primary enabled -",
+    );
+    assert.equal(
+      manage({ subscription: changing, portalAvailable: false }),
+      "keepPlan keepPlan primary disabled checkoutUnavailable",
+    );
+    assert.equal(
+      manage({ subscription: { ...changing, cancelAtPeriodEnd: true } }),
+      "portal resumeSubscription primary enabled -",
+    );
+    assert.equal(
+      manage({ platform: "android", organization: true, subscription: changing }),
+      "keepPlan keepPlan primary enabled -",
+    );
     assert.equal(
       manage({ subscription: subscription(), portalAvailable: false }),
       "portalCancel cancelSubscription secondary disabled checkoutUnavailable",
@@ -279,11 +342,17 @@ describe("subscription management", () => {
     assert.equal(manage({ organization: true, canManage: false, subscription: subscription() }), "-");
   });
 
-  it("allows plan changes unless a Stripe cancellation is scheduled", () => {
+  it("allows plan changes unless a Stripe cancellation or plan change is scheduled", () => {
     assert.equal(changeable({}), true);
     assert.equal(changeable({ platform: "ios" }), true);
     assert.equal(changeable({ subscription: subscription() }), true);
     assert.equal(changeable({ subscription: canceling }), false);
+    assert.equal(changeable({ subscription: changing }), false);
+    assert.equal(changeable({ subscription: { ...changing, pendingChange: { plan: null, interval: null } } }), false);
+    assert.equal(
+      changeable({ platform: "ios", subscription: { ...appStore, pendingChange: changing.pendingChange } }),
+      true,
+    );
     assert.equal(changeable({ platform: "ios", subscription: { ...appStore, cancelAtPeriodEnd: true } }), true);
     assert.equal(changeable({ platform: "ios", organization: true }), false);
     assert.equal(changeable({ organization: true, canManage: false }), false);

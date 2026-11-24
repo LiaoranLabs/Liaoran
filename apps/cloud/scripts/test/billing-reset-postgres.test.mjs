@@ -39,6 +39,13 @@ test("billing reset clears payment records and keeps grants and usage", async (t
   await subscription("sub_active", "payer", "stripe", "active", "test");
   await subscription("sub_old", "payer", "stripe", "canceled", "test");
   await subscription("subscriber", "subscriber", "revenuecat", "active", "sandbox");
+  const payment = (id, environment) => admin.query(
+    `INSERT INTO billing_subscription_payments (provider, provider_transaction_id, user_id, period_start, period_end, amount, currency, environment, created_at)
+     VALUES ('revenuecat', $1, 'subscriber', now(), now() + interval '1 month', 9.99, 'USD', $2, now())`,
+    [id, environment],
+  );
+  await payment("sandbox-payment", "sandbox");
+  await payment("production-payment", "production");
   await tenant.exec(`INSERT INTO credit_wallets (balance, granted) VALUES (5, 5)`);
   await tenant.exec(`INSERT INTO credit_topups (id, amount_cents, status) VALUES ('topup', 500, 'paid')`);
   await tenant.exec(`INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used) VALUES ('period', '2026-11-01', '2026-12-01', 3)`);
@@ -63,7 +70,7 @@ test("billing reset clears payment records and keeps grants and usage", async (t
   assert.deepEqual(preview, {
     database,
     applied: false,
-    deleted: { billing_subscriptions: 3, credit_topups: 1, credit_wallets: 1 },
+    deleted: { billing_subscriptions: 3, billing_subscription_payments: 1, credit_topups: 1, credit_wallets: 1 },
     entitlements: 1,
     stripeSubscriptions: 1,
     cancelsStripe: true,
@@ -93,7 +100,9 @@ test("billing reset clears payment records and keeps grants and usage", async (t
   assert.deepEqual(forced.map((row) => row.relname), TENANT_TABLES);
 
   const again = await reset({ confirm: database });
-  assert.deepEqual(Object.values(again.deleted), [0, 0, 0]);
+  assert.deepEqual(Object.values(again.deleted), [0, 0, 0, 0]);
+  const { rows: payments } = await admin.query(`SELECT provider_transaction_id AS id FROM billing_subscription_payments`);
+  assert.deepEqual(payments, [{ id: "production-payment" }]);
   assert.equal(again.entitlements, 0);
 
   await subscription("sub_unreachable", "payer", "stripe", "active", "test");

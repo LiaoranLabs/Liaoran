@@ -22,6 +22,7 @@ export interface StripeSubscription {
   itemId: string | null;
   priceId: string | null;
   priceLookupKey: string | null;
+  scheduleId: string | null;
   metadata: Record<string, string>;
   raw: Record<string, unknown>;
 }
@@ -109,6 +110,90 @@ function readMetadata(value: unknown): Record<string, string> {
   return out;
 }
 
+const ZERO_DECIMAL_CURRENCIES = new Set(
+  "bif clp djf gnf jpy kmf krw mga pyg rwf vnd vuv xaf xof xpf".split(" "),
+);
+const THREE_DECIMAL_CURRENCIES = new Set("bhd jod kwd omr tnd".split(" "));
+const PRICE_LOOKUP_TTL_MS = 600_000;
+const priceLookupKeys = new Map<
+  string,
+  { expiresAt: number; keys: ReadonlyMap<string, string> }
+>();
+
+export interface StripeInvoice {
+  id: string;
+  amount: number;
+  currency: string;
+  priceId: string | null;
+  priceLookupKey: string | null;
+  periodStart: Date;
+  periodEnd: Date;
+}
+
+interface StripeInvoiceLine {
+  amount?: unknown;
+  period?: { start?: unknown; end?: unknown } | null;
+  pricing?: { price_details?: { price?: unknown } | null } | null;
+  price?: { id?: unknown; lookup_key?: unknown } | null;
+}
+
+function linePeriodEdge(
+  lines: readonly StripeInvoiceLine[],
+  edge: "start" | "end",
+  fallback: unknown,
+): Date | null {
+  const values = lines
+    .map((line) => line.period?.[edge])
+    .filter((value): value is number => typeof value === "number");
+  if (values.length === 0) return unixSecondsToDate(fallback);
+  return unixSecondsToDate(
+    edge === "start" ? Math.min(...values) : Math.max(...values),
+  );
+}
+
+export function normalizeStripeInvoice(raw: unknown): StripeInvoice | null {
+  if (typeof raw !== "object" || raw == null) return null;
+  const invoice = raw as Record<string, unknown>;
+  const id = readString(invoice.id);
+  const currency = readString(invoice.currency);
+  const paid = invoice.amount_paid;
+  if (
+    invoice.status !== "paid" ||
+    !id ||
+    !currency ||
+    typeof paid !== "number" ||
+    !readString(invoice.billing_reason)?.startsWith("subscription")
+  ) {
+    return null;
+  }
+  const lines =
+    (invoice.lines as { data?: StripeInvoiceLine[] } | undefined)?.data ?? [];
+  const charged = lines
+    .filter((line) => typeof line.amount === "number" && line.amount > 0)
+    .sort((a, b) => Number(b.amount) - Number(a.amount));
+  const covered = charged.length > 0 ? charged : lines;
+  const periodStart = linePeriodEdge(covered, "start", invoice.period_start);
+  const periodEnd = linePeriodEdge(covered, "end", invoice.period_end);
+  if (!periodStart || !periodEnd || periodEnd < periodStart) return null;
+  const minorUnits = ZERO_DECIMAL_CURRENCIES.has(currency)
+    ? 1
+    : THREE_DECIMAL_CURRENCIES.has(currency)
+      ? 1000
+      : 100;
+  const [main] = charged;
+  return {
+    id,
+    amount: paid / minorUnits,
+    currency: currency.toUpperCase(),
+    priceId:
+      readString(main?.pricing?.price_details?.price) ??
+      readString(main?.price?.id),
+    priceLookupKey: readString(main?.price?.lookup_key),
+    periodStart,
+    periodEnd,
+  };
+}
+
 async function stripeRedirectUrl(
   config: StripeBillingConfig,
   path: string,
@@ -158,6 +243,7 @@ export function normalizeStripeSubscription(raw: unknown): StripeSubscription {
     itemId: readString(item?.id),
     priceId: readString(price?.id),
     priceLookupKey: readString(price?.lookup_key),
+    scheduleId: readString(record.schedule),
     metadata: readMetadata(record.metadata),
     raw: record,
   };
@@ -243,6 +329,89 @@ export async function listStripeSubscriptions(
   return subscriptions.map(normalizeStripeSubscription);
 }
 
+export async function listStripePaidInvoices(
+  config: StripeBillingConfig,
+  customerId: string,
+): Promise<StripeInvoice[]> {
+  const page = await stripeRequest<{ data?: unknown[] }>(
+    config,
+    `/v1/invoices?${new URLSearchParams({ customer: customerId, status: "paid", limit: "100" })}`,
+  );
+  return (page.data ?? []).flatMap(
+    (invoice) => normalizeStripeInvoice(invoice) ?? [],
+  );
+}
+
+export async function readStripePriceLookupKeys(
+  config: StripeBillingConfig,
+): Promise<ReadonlyMap<string, string>> {
+  const cached = priceLookupKeys.get(config.secretKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.keys;
+  const params = new URLSearchParams({ limit: "100" });
+  for (const prices of Object.values(config.priceLookupKeys)) {
+    for (const key of Object.values(prices)) params.append("lookup_keys[]", key);
+  }
+  const page = await stripeRequest<{
+    data?: Array<{ id?: unknown; lookup_key?: unknown }>;
+  }>(config, `/v1/prices?${params}`);
+  const keys = new Map(
+    (page.data ?? []).flatMap((price) => {
+      const id = readString(price.id);
+      const key = readString(price.lookup_key);
+      return id && key ? [[id, key] as const] : [];
+    }),
+  );
+  priceLookupKeys.set(config.secretKey, {
+    expiresAt: Date.now() + PRICE_LOOKUP_TTL_MS,
+    keys,
+  });
+  return keys;
+}
+
+export async function findStripeScheduledProduct(
+  config: StripeBillingConfig,
+  scheduleId: string,
+): Promise<string | null> {
+  const schedule = await stripeRequest<{
+    current_phase?: { end_date?: unknown } | null;
+    phases?: Array<{ start_date?: unknown; items?: Array<{ price?: unknown }> }>;
+  }>(
+    config,
+    `/v1/subscription_schedules/${encodeURIComponent(scheduleId)}?${new URLSearchParams({ "expand[]": "phases.items.price" })}`,
+  );
+  const currentEnd = schedule.current_phase?.end_date;
+  if (typeof currentEnd !== "number") return null;
+  const next = schedule.phases?.find(
+    (phase) =>
+      typeof phase.start_date === "number" && phase.start_date >= currentEnd,
+  );
+  const price = next?.items?.[0]?.price;
+  if (typeof price !== "object" || price == null) return readString(price);
+  const { id, lookup_key } = price as Record<string, unknown>;
+  return readString(lookup_key) ?? readString(id);
+}
+
+async function postUnlessRefused(
+  config: StripeBillingConfig,
+  path: string,
+): Promise<void> {
+  try {
+    await stripeRequest(config, path, formPost());
+  } catch (error) {
+    if (!(error instanceof StripeApiError) || error.status !== 400) throw error;
+  }
+}
+
+export function releaseStripeSchedule(
+  config: StripeBillingConfig,
+  scheduleId: string,
+): Promise<void> {
+  return postUnlessRefused(
+    config,
+    `/v1/subscription_schedules/${encodeURIComponent(scheduleId)}/release`,
+  );
+}
+
 export async function createStripeSubscriptionCheckout(
   config: StripeBillingConfig,
   input: {
@@ -288,15 +457,10 @@ export async function expireOpenStripeSubscriptionCheckouts(
   );
   for (const session of sessions) {
     if (session.mode !== "subscription") continue;
-    try {
-      await stripeRequest(
-        config,
-        `/v1/checkout/sessions/${encodeURIComponent(session.id)}/expire`,
-        formPost(),
-      );
-    } catch (error) {
-      if (!(error instanceof StripeApiError) || error.status !== 400) throw error;
-    }
+    await postUnlessRefused(
+      config,
+      `/v1/checkout/sessions/${encodeURIComponent(session.id)}/expire`,
+    );
   }
 }
 

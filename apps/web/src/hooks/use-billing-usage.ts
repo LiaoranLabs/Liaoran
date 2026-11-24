@@ -11,7 +11,7 @@ import {
   type BillingUsageResponse,
   type PlanQuotasResponse,
 } from "@liaoran/shared";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, personalApi } from "@/api/client";
 import { pageSpaceId } from "@/lib/space-session";
 
@@ -74,6 +74,18 @@ export async function reconcileCreditTopup(topupId: string) {
 
 export async function syncStripeBilling() {
   return BillingSyncResponseSchema.parse(await api.post("/billing/stripe/sync"));
+}
+
+export function useKeepBillingPlan() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      BillingSyncResponseSchema.parse(
+        await api.post("/billing/stripe/keep-plan"),
+      ),
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: billingUsageQueryKey }),
+  });
 }
 
 export function useOpenBillingPortal() {

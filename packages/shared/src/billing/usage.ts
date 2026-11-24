@@ -51,6 +51,13 @@ export const BillingSubscriptionSummarySchema = z.object({
   lifetime: z.boolean().default(false),
   providerProductId: z.string().nullable().default(null),
   providerStore: z.string().nullable().default(null),
+  pendingChange: z
+    .object({
+      plan: PaidBillingPlanSchema.nullable(),
+      interval: BillingIntervalSchema.nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 export type BillingSubscriptionSummary = z.infer<
   typeof BillingSubscriptionSummarySchema

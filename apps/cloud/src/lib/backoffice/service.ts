@@ -388,7 +388,7 @@ export async function getBackofficeUserDetail(input: {
   const now = input.now ?? new Date();
   const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const user = await getExistingUser(db, input.userId);
-  const [entitlement, usage] = await Promise.all([
+  const [entitlement, usage, payments] = await Promise.all([
     resolveBackofficeEffectiveEntitlement({
       postgres: input.postgres,
       env: input.env,
@@ -396,12 +396,28 @@ export async function getBackofficeUserDetail(input: {
       now,
     }),
     latestUsageByUser(input.postgres, [input.userId]),
+    db.query.billingSubscriptionPayments.findMany({
+      where: eq(globalSchema.billingSubscriptionPayments.userId, input.userId),
+      orderBy: desc(globalSchema.billingSubscriptionPayments.periodStart),
+    }),
   ]);
 
   return {
     user: userSummary(user),
     entitlement,
     usage: usageSummary(usage.get(input.userId)),
+    subscriptionPayments: payments.map((payment) => ({
+      provider: payment.provider,
+      transactionId: payment.providerTransactionId,
+      productId: payment.providerProductId,
+      periodStart: iso(payment.periodStart),
+      periodEnd: iso(payment.periodEnd),
+      amount: payment.amount,
+      currency: payment.currency,
+      environment: payment.environment,
+      store: payment.store,
+      refundedAt: payment.refundedAt ? iso(payment.refundedAt) : null,
+    })),
   };
 }
 

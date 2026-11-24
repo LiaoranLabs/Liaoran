@@ -25,6 +25,7 @@ describe("billing subscription purchase eligibility", () => {
     lifetime: false,
     providerProductId: "pro-monthly",
     providerStore: null,
+    pendingChange: null,
   };
 
   it("lets expired, canceled and refunded subscribers purchase again", () => {

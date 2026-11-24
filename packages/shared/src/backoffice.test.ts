@@ -11,6 +11,7 @@ import {
   BackofficeScheduleActionResponseSchema,
   BackofficeSchedulesQuerySchema,
   BackofficeSchedulesResponseSchema,
+  sumSubscriptionPayments,
 } from "./backoffice.ts";
 
 describe("backoffice read-only contract", () => {
@@ -116,6 +117,38 @@ describe("backoffice read-only contract", () => {
       }).success,
       false,
     );
+  });
+  it("totals subscription payments per environment and currency, without refunds", () => {
+    const payment = (values: object) => ({
+      provider: "revenuecat",
+      transactionId: "1",
+      productId: "pro_monthly",
+      periodStart: "2026-10-01T00:00:00.000Z",
+      periodEnd: "2026-11-01T00:00:00.000Z",
+      amount: 10,
+      currency: "USD",
+      environment: "production",
+      store: "app_store",
+      refundedAt: null,
+      ...values,
+    });
+    assert.deepEqual(
+      sumSubscriptionPayments([
+        payment({}),
+        payment({ amount: 20, provider: "stripe", environment: "live" }),
+        payment({ amount: 5 }),
+        payment({ amount: 7, refundedAt: "2026-10-02T00:00:00.000Z" }),
+        payment({ amount: null, currency: null }),
+        payment({ amount: 12, currency: "EUR", environment: "sandbox" }),
+        payment({ amount: 0, currency: "EUR", environment: "sandbox" }),
+      ]),
+      [
+        { environment: "production", currency: "USD", amount: 15, count: 2 },
+        { environment: "live", currency: "USD", amount: 20, count: 1 },
+        { environment: "sandbox", currency: "EUR", amount: 12, count: 2 },
+      ],
+    );
+    assert.deepEqual(sumSubscriptionPayments([]), []);
   });
 });
 

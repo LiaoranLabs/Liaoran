@@ -75,6 +75,7 @@ describe("subscription facts", () => {
     lifetime: false,
     providerProductId: "pro_yearly",
     providerStore: null,
+    pendingChange: null,
   };
   const facts = (values: Partial<BillingSubscriptionSummary> = {}) =>
     subscriptionFacts({ ...subscription, ...values }, t, formatters, now).map(
@@ -95,6 +96,17 @@ describe("subscription facts", () => {
   it("shows when access ends once cancellation is scheduled", () => {
     assert.deepEqual(facts({ cancelAtPeriodEnd: true }), [cycle, "accessUntil=date:2027-11-22", stripe]);
     assert.deepEqual(facts({ status: "grace", cancelAtPeriodEnd: true }), [cycle, "accessUntil=date:2027-11-22", stripe]);
+  });
+
+  it("names the plan that follows the renewal while a change is scheduled", () => {
+    assert.deepEqual(facts({ plan: "max", pendingChange: { plan: "pro", interval: "monthly" } }), [
+      cycle,
+      "renewsOn=date:2027-11-22",
+      "afterRenewal=landing.plans.pro.name · cycleMonthly",
+      stripe,
+    ]);
+    assert.deepEqual(facts({ pendingChange: { plan: null, interval: null } }), [cycle, "renewsOn=date:2027-11-22", stripe]);
+    assert.deepEqual(facts({ status: "expired", pendingChange: { plan: "pro", interval: "monthly" } }), []);
   });
 
   it("adds the time when the period ends today", () => {

@@ -1,5 +1,9 @@
 import { ArrowLeft, ShieldAlert } from "lucide-react";
-import { accountDeletionStatus } from "@liaoran/shared";
+import {
+  accountDeletionStatus,
+  sumSubscriptionPayments,
+  type BackofficeSubscriptionPayment,
+} from "@liaoran/shared";
 import { Link, useParams } from "react-router";
 import { AccountStatusBadge } from "@/components/backoffice/account-status-badge";
 import { AccountDeletionControl } from "@/components/backoffice/account-deletion-control";
@@ -19,6 +23,7 @@ import {
   formatDate,
   formatNumber,
   formatCredits,
+  formatMoney,
   formatUsd,
 } from "@/lib/backoffice-format";
 import {
@@ -207,6 +212,8 @@ function UserDetailBody({
           </div>
         ) : null}
 
+        <SubscriptionHistory payments={data.subscriptionPayments} />
+
         {["active", "pending"].includes(
           accountDeletionStatus(data.user.deletion),
         ) && (
@@ -230,6 +237,74 @@ function UserDetailBody({
         )}
       </div>
     </>
+  );
+}
+
+function SubscriptionHistory({
+  payments,
+}: {
+  payments: BackofficeSubscriptionPayment[];
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-lg border p-3 lg:col-span-2 xl:col-span-3">
+      <DetailSection title={t("backoffice.payments.title")}>
+        {payments.length === 0 ? (
+          <div className="text-sm text-muted-foreground">
+            {t("backoffice.payments.empty")}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {sumSubscriptionPayments(payments).map((total) => (
+              <div
+                key={`${total.environment}-${total.currency}`}
+                className="text-sm"
+              >
+                {t("backoffice.payments.total")
+                  .replace("{count}", String(total.count))
+                  .replace("{amount}", () =>
+                    formatMoney(total.amount, total.currency),
+                  )}
+                <span className="text-muted-foreground">
+                  {" / "}
+                  {total.environment}
+                </span>
+              </div>
+            ))}
+            {payments.map((payment) => (
+              <div
+                key={`${payment.provider}-${payment.transactionId}`}
+                className="flex items-start justify-between gap-3 rounded-md border p-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="break-words font-medium">
+                    {payment.productId ?? payment.provider}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {[payment.provider, payment.store, payment.environment]
+                      .filter(Boolean)
+                      .join(" / ")}
+                    {" / "}
+                    {formatDate(payment.periodStart)} -{" "}
+                    {formatDate(payment.periodEnd)}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className={payment.refundedAt ? "line-through" : ""}>
+                    {formatMoney(payment.amount, payment.currency)}
+                  </div>
+                  {payment.refundedAt ? (
+                    <Badge variant="outline">
+                      {t("backoffice.payments.refunded")}
+                    </Badge>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </DetailSection>
+    </div>
   );
 }
 

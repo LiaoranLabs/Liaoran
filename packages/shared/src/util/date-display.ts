@@ -1,4 +1,4 @@
-import { DAY_MS } from "../constants.ts";
+import { DAY_MS, HOUR_MS } from "../constants.ts";
 import type { Locale } from "../locales/schema.ts";
 import {
   formatLocalDate,
@@ -60,7 +60,6 @@ export function formatDateFieldValue(
 const RELATIVE_FORMATTERS = new Map<string, Intl.RelativeTimeFormat | null>();
 const ABSOLUTE_FORMATTERS = new Map<string, Intl.DateTimeFormat | null>();
 const MINUTE_MS = 60_000;
-const HOUR_MS = 3_600_000;
 
 function getCachedFormatter<T>(
   cache: Map<string, T | null>,

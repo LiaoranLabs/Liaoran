@@ -1,25 +1,39 @@
 import {
-  ACTIVE_SUBSCRIPTION_STATUSES,
   type BillingInterval,
   type BillingPlan,
   type BillingSubscriptionSummary,
+  type PaidBillingPlan,
 } from "@liaoran/shared";
-import { eq, lte } from "drizzle-orm";
+import { eq, lte, sql } from "drizzle-orm";
 import type { PostgresBinding } from "../../db";
 import { createGlobalDb } from "../../db";
 import { PostgresStore } from "../../db/postgres";
 
 import * as globalSchema from "../../db/schema/global";
+import { errorMessage, log } from "../log";
 import {
   stripePriceForLookupKey,
   type StripeBillingConfig,
 } from "./stripe-config";
 import {
   isActivePaidSubscription,
-  isWithinPaidPeriod,
+  isLapsedSubscription,
   parseSubscriptionPlan,
   selectActivePaidSubscription,
 } from "./subscription-state";
+
+export type BillingSubscriptionPayment = Omit<
+  typeof globalSchema.billingSubscriptionPayments.$inferSelect,
+  "provider" | "userId" | "createdAt"
+>;
+
+export interface BillingAccountPayments {
+  provider: BillingSubscriptionSnapshot["provider"];
+  userId: string;
+  observedAt: Date;
+  payments?: readonly BillingSubscriptionPayment[];
+  reportedPayments?: readonly BillingSubscriptionPayment[];
+}
 
 export interface BillingSubscriptionSnapshot {
   provider: "stripe" | "revenuecat";
@@ -27,6 +41,7 @@ export interface BillingSubscriptionSnapshot {
   providerCustomerId: string | null;
   providerSubscriptionId: string;
   providerProductId: string | null;
+  pendingProductId?: string | null;
   plan: BillingPlan;
   status: string;
   currentPeriodStart: Date;
@@ -45,16 +60,16 @@ export type BillingSubscriptionRow = Omit<
 >;
 
 type StripePrices = Pick<StripeBillingConfig, "priceLookupKeys"> | null;
+export type ProductPlan = { plan: PaidBillingPlan; interval: BillingInterval };
+type StoreProducts = ReadonlyMap<string, ProductPlan> | null;
 
-function billingInterval(
+function stripePrice(
   row: BillingSubscriptionRow,
+  productId: string | null,
   stripePrices?: StripePrices,
-): BillingInterval | null {
+): ProductPlan | null {
   if (row.provider !== "stripe" || !stripePrices) return null;
-  return (
-    stripePriceForLookupKey(stripePrices, row.providerProductId)?.interval ??
-    null
-  );
+  return stripePriceForLookupKey(stripePrices, productId);
 }
 
 function chooseLatestSubscription(
@@ -73,22 +88,37 @@ function chooseLatestSubscription(
     : current;
 }
 
+function pendingChange(
+  row: BillingSubscriptionRow,
+  stripePrices?: StripePrices,
+  storeProducts?: StoreProducts,
+): BillingSubscriptionSummary["pendingChange"] {
+  if (!row.pendingProductId) return null;
+  const next =
+    stripePrice(row, row.pendingProductId, stripePrices) ??
+    storeProducts?.get(row.pendingProductId);
+  return { plan: next?.plan ?? null, interval: next?.interval ?? null };
+}
+
 function toBillingSubscriptionSummary(
   row: BillingSubscriptionRow,
   now: Date,
   stripePrices?: StripePrices,
+  storeProducts?: StoreProducts,
 ): BillingSubscriptionSummary {
-  const expired = ACTIVE_SUBSCRIPTION_STATUSES.has(row.status) && !isWithinPaidPeriod(row, now);
+  const expired = isLapsedSubscription(row, now);
   return {
     provider: row.provider,
     plan: parseSubscriptionPlan(row.plan),
     status: expired ? "expired" : row.status,
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
     currentPeriodEnd: row.currentPeriodEnd.toISOString(),
-    interval: billingInterval(row, stripePrices),
+    interval:
+      stripePrice(row, row.providerProductId, stripePrices)?.interval ?? null,
     lifetime: row.lifetime,
     providerProductId: row.providerProductId,
     providerStore: row.store,
+    pendingChange: pendingChange(row, stripePrices, storeProducts),
   };
 }
 
@@ -96,12 +126,13 @@ export function selectBillingSubscriptionSummary(
   rows: readonly BillingSubscriptionRow[],
   now = new Date(),
   stripePrices?: StripePrices,
+  storeProducts?: StoreProducts,
 ): BillingSubscriptionSummary | null {
   const selected =
     selectActivePaidSubscription(rows, now) ??
     rows.reduce<BillingSubscriptionRow | null>(chooseLatestSubscription, null);
   return selected
-    ? toBillingSubscriptionSummary(selected, now, stripePrices)
+    ? toBillingSubscriptionSummary(selected, now, stripePrices, storeProducts)
     : null;
 }
 
@@ -127,9 +158,21 @@ export function readBillingSubscriptions(
 export async function saveBillingSubscriptions(
   postgres: PostgresBinding,
   snapshots: readonly BillingSubscriptionSnapshot[],
+  accounts: readonly BillingAccountPayments[] = [],
 ): Promise<void> {
-  if (snapshots.length === 0) return;
   const store = new PostgresStore(postgres);
+  if (snapshots.length > 0) await saveSubscriptionRows(store, snapshots);
+  await saveSubscriptionPayments(store, accounts).catch((error) =>
+    log.warn("billing", "subscription payments were not recorded", {
+      error: errorMessage(error),
+    }),
+  );
+}
+
+async function saveSubscriptionRows(
+  store: PostgresStore,
+  snapshots: readonly BillingSubscriptionSnapshot[],
+): Promise<void> {
   const db = createGlobalDb(store, { schema: globalSchema });
   const table = globalSchema.billingSubscriptions;
   const rows = snapshots
@@ -145,6 +188,10 @@ export async function saveBillingSubscriptions(
         userId: snapshot.userId,
         providerCustomerId: snapshot.providerCustomerId,
         providerProductId: snapshot.providerProductId,
+        pendingProductId:
+          snapshot.pendingProductId === snapshot.providerProductId
+            ? null
+            : (snapshot.pendingProductId ?? null),
         plan: snapshot.plan,
         status: snapshot.status,
         currentPeriodStart: snapshot.currentPeriodStart,
@@ -171,5 +218,67 @@ export async function saveBillingSubscriptions(
           setWhere: lte(table.updatedAt, snapshot.observedAt),
         });
     }
+  });
+}
+
+type PaymentList = "payments" | "reportedPayments";
+type PaymentColumn = keyof BillingSubscriptionPayment;
+
+function paymentRows(
+  accounts: readonly BillingAccountPayments[],
+  list: PaymentList,
+) {
+  const rows = accounts.flatMap((account) =>
+    (account[list] ?? []).map((payment) => ({
+      ...payment,
+      provider: account.provider,
+      userId: account.userId,
+      createdAt: account.observedAt,
+    })),
+  );
+  return [
+    ...new Map(
+      rows.map((row) => [`${row.provider}:${row.providerTransactionId}`, row]),
+    ).values(),
+  ];
+}
+
+async function saveSubscriptionPayments(
+  store: PostgresStore,
+  accounts: readonly BillingAccountPayments[],
+): Promise<void> {
+  const seen = paymentRows(accounts, "payments");
+  const reported = paymentRows(accounts, "reportedPayments");
+  if (seen.length + reported.length === 0) return;
+  const table = globalSchema.billingSubscriptionPayments;
+  const db = createGlobalDb(store);
+  const upsert = async (
+    rows: typeof seen,
+    columns: readonly PaymentColumn[],
+  ) => {
+    if (rows.length === 0) return;
+    const excluded = columns.map((column) =>
+      sql.raw(`excluded."${table[column].name}"`),
+    );
+    await db
+      .insert(table)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [table.provider, table.providerTransactionId],
+        set: Object.fromEntries(
+          columns.map((column, index) => [column, excluded[index]]),
+        ),
+        setWhere: sql`(${sql.join(columns.map((column) => table[column]), sql`, `)}) IS DISTINCT FROM (${sql.join(excluded, sql`, `)})`,
+      });
+  };
+  await store.transaction(async () => {
+    await upsert(seen, ["periodEnd", "refundedAt"]);
+    await upsert(reported, [
+      "providerProductId",
+      "periodStart",
+      "periodEnd",
+      "amount",
+      "currency",
+    ]);
   });
 }

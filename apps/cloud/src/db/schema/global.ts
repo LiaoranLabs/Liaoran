@@ -8,6 +8,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -324,6 +325,7 @@ export const billingSubscriptions = pgTable(
     providerCustomerId: text("provider_customer_id"),
     providerSubscriptionId: text("provider_subscription_id").notNull(),
     providerProductId: text("provider_product_id"),
+    pendingProductId: text("pending_product_id"),
     plan: text("plan").notNull(),
     status: text("status").notNull(),
     currentPeriodStart: timestamp("current_period_start", {
@@ -360,5 +362,41 @@ export const billingSubscriptions = pgTable(
     index("billing_subscriptions_user_idx").on(t.userId),
     index("billing_subscriptions_provider_status_idx").on(t.provider, t.status),
     index("billing_subscriptions_period_end_idx").on(t.currentPeriodEnd),
+  ],
+);
+
+export const billingSubscriptionPayments = pgTable(
+  "billing_subscription_payments",
+  {
+    provider: text("provider").notNull(),
+    providerTransactionId: text("provider_transaction_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    providerProductId: text("provider_product_id"),
+    periodStart: timestamp("period_start", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    periodEnd: timestamp("period_end", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    amount: numeric("amount", { precision: 20, scale: 6, mode: "number" }),
+    currency: text("currency"),
+    environment: text("environment").notNull(),
+    store: text("store"),
+    refundedAt: timestamp("refunded_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.provider, t.providerTransactionId] }),
+    index("billing_subscription_payments_user_idx").on(t.userId, t.periodStart),
   ],
 );

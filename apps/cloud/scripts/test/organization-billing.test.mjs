@@ -37,6 +37,7 @@ function fixture(kind = "organization", role = "owner", stripeCustomerId = null)
     },
     "../lib/billing/entitlements": {},
     "../lib/billing/errors": {}, "../lib/billing/plan-features": {},
+    "../lib/billing/reconcile-subscriptions": {},
     "../lib/billing/revenuecat-config": {
       readRevenueCatServerBillingConfig: () => ({}),
       resolveRevenueCatBillingConfigResponse: (_env, id) => {
@@ -45,6 +46,7 @@ function fixture(kind = "organization", role = "owner", stripeCustomerId = null)
       },
     },
     "../lib/billing/revenuecat-webhook": { syncRevenueCatSubscriber: record("revenuecat-sync") },
+    "../lib/billing/revenuecat-v2": {},
     "../lib/billing/stripe-client": {},
     "../lib/billing/stripe-config": { readStripeBillingConfig: () => ({}) },
     "../lib/billing/stripe-webhook": {},
@@ -54,6 +56,7 @@ function fixture(kind = "organization", role = "owner", stripeCustomerId = null)
       readStripeCustomerId: async () => stripeCustomerId,
       startStripePortal: record("portal", "https://billing.example/portal"),
       syncStripeSubscriptions: record("stripe-sync"),
+      keepStripePlan: record("stripe-keep-plan"),
       startSubscriptionCheckout: record("checkout", "https://checkout.example/subscription"),
     },
     "../lib/billing/usage-periods": {},
@@ -88,7 +91,7 @@ test("organization credit purchases use its own tenant database", async () => {
 for (const role of ["editor", "viewer"]) {
   test(`${role} cannot invoke organization billing management`, async () => {
     const { request, calls } = fixture("organization", role);
-    for (const path of ["/checkout", "/credits/checkout", "/credits/topups/test/reconcile", "/portal", "/stripe/sync", "/revenuecat/sync"])
+    for (const path of ["/checkout", "/credits/checkout", "/credits/topups/test/reconcile", "/portal", "/stripe/sync", "/stripe/keep-plan", "/revenuecat/sync"])
       assert.equal((await request(path, { plan: "pro" })).status, 403, path);
     assert.deepEqual(calls, []);
   });
@@ -212,6 +215,7 @@ function revenueCatFixture(identities) {
     "../log": { log: { info() {}, warn() {} } },
     "./config": { BillingConfigError: class extends Error {} },
     "./entitlements": { addOneMonth: (date) => new Date(date.getTime() + 30 * 86400000) },
+    "./revenuecat-v2": { fetchRevenueCatStoreState: async () => null },
     "./subscription-state": {},
     "./subscriptions": {
       saveBillingSubscriptions: async (_postgres, snapshots) => {

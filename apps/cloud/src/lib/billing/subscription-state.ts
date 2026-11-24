@@ -16,11 +16,20 @@ export function parseSubscriptionPlan(value: string): BillingPlan {
   return result.success ? result.data : "free";
 }
 
-export function isWithinPaidPeriod(
+function isWithinPaidPeriod(
   row: Pick<BillingSubscriptionAccess, "currentPeriodEnd" | "lifetime">,
   now: Date,
 ): boolean {
   return row.lifetime || row.currentPeriodEnd.getTime() > now.getTime();
+}
+
+export function isLapsedSubscription(
+  row: Pick<BillingSubscriptionAccess, "status" | "currentPeriodEnd" | "lifetime">,
+  now: Date,
+): boolean {
+  return (
+    ACTIVE_SUBSCRIPTION_STATUSES.has(row.status) && !isWithinPaidPeriod(row, now)
+  );
 }
 
 export function isActivePaidSubscription(

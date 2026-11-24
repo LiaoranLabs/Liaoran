@@ -7,13 +7,16 @@ import { z } from "zod";
 import type { PostgresBinding } from "../../db";
 import { PostgresStore } from "../../db/postgres";
 
-import { log } from "../log";
+import { errorMessage, log } from "../log";
 import { BillingConfigError } from "./config";
 import { addOneMonth } from "./entitlements";
 import type { RevenueCatServerBillingConfig } from "./revenuecat-config";
+import { fetchRevenueCatStoreState } from "./revenuecat-v2";
 import { isBetterPlanSnapshot } from "./subscription-state";
 import {
   saveBillingSubscriptions,
+  type BillingAccountPayments,
+  type BillingSubscriptionPayment,
   type BillingSubscriptionSnapshot,
 } from "./subscriptions";
 
@@ -51,6 +54,7 @@ interface RevenueCatSubscription {
   original_purchase_date?: string | null;
   ownership_type?: string | null;
   period_type?: string | null;
+  price?: { amount?: number | null; currency?: string | null } | null;
   purchase_date?: string | null;
   refunded_at?: string | null;
   store?: string | null;
@@ -146,6 +150,33 @@ function normalizeEnvironment(input: {
     : "production";
 }
 
+function subscriberPayments(
+  subscriber: RevenueCatSubscriberResponse["subscriber"],
+  eventEnvironment: string | null,
+): BillingSubscriptionPayment[] {
+  return Object.entries(subscriber?.subscriptions ?? {}).flatMap(
+    ([productId, subscription]) => {
+      const transactionId = subscription.store_transaction_id;
+      const periodStart = parseDateOrNull(subscription.purchase_date);
+      const periodEnd = parseDateOrNull(subscription.expires_date);
+      if (!transactionId || !periodStart || !periodEnd) return [];
+      return [
+        {
+          providerTransactionId: String(transactionId),
+          providerProductId: productId,
+          periodStart,
+          periodEnd,
+          amount: subscription.price?.amount ?? null,
+          currency: subscription.price?.currency ?? null,
+          environment: normalizeEnvironment({ eventEnvironment, subscription }),
+          store: subscription.store ?? null,
+          refundedAt: parseDateOrNull(subscription.refunded_at),
+        },
+      ];
+    },
+  );
+}
+
 function statusForInactiveSubscriber(
   subscriber: RevenueCatSubscriberResponse["subscriber"],
 ): string {
@@ -167,6 +198,7 @@ function logSubscriberSyncDiagnostics(input: {
   eventEnvironment: string | null;
   customerInfo: RevenueCatSubscriberResponse;
   selected: RevenueCatPlanSnapshot | null;
+  pendingProductId: string | null;
   inactiveStatus: string;
   environment: string;
 }): void {
@@ -191,6 +223,7 @@ function logSubscriberSyncDiagnostics(input: {
       selectedPlan: input.selected?.plan ?? null,
       selectedProductId: input.selected?.productId ?? null,
       selectedStatus: input.selected?.status ?? null,
+      pendingProductId: input.pendingProductId,
       inactiveStatus: input.inactiveStatus,
       environment: input.environment,
     });
@@ -339,17 +372,30 @@ function dateFromMillis(value: unknown): Date | null {
     : null;
 }
 
-async function readRevenueCatBillingSnapshot(input: RevenueCatSyncInput): Promise<BillingSubscriptionSnapshot | null> {
+async function readRevenueCatBillingState(input: RevenueCatSyncInput): Promise<{
+  snapshot: BillingSubscriptionSnapshot;
+  payments: BillingAccountPayments;
+} | null> {
   const [identity] = await new PostgresStore(input.postgres).sql.exec<{
     kind: string;
   }>(`SELECT kind FROM "user" WHERE id = $1`, input.userId);
   if (identity?.kind !== "person") return null;
   const requestedAt = new Date();
-  const customerInfo = await fetchRevenueCatSubscriber({
+  const lookup = {
     config: input.config,
     appUserId: input.userId,
     fetcher: input.fetcher,
-  });
+  };
+  const [customerInfo, storeState] = await Promise.all([
+    fetchRevenueCatSubscriber(lookup),
+    fetchRevenueCatStoreState(lookup).catch((error) => {
+      log.warn(REVENUECAT_LOG_TAG, "store state lookup failed", {
+        userId: input.userId,
+        error: errorMessage(error),
+      });
+      return null;
+    }),
+  ]);
   const observedAt = dateFromMillis(customerInfo.request_date_ms) ??
     parseDateOrNull(customerInfo.request_date) ?? requestedAt;
   const subscriber = customerInfo.subscriber;
@@ -365,37 +411,56 @@ async function readRevenueCatBillingSnapshot(input: RevenueCatSyncInput): Promis
   const currentPeriodEnd =
     selected?.currentPeriodEnd ?? addOneMonth(currentPeriodStart);
   const environment = normalizeEnvironment({ eventEnvironment, subscription });
+  const pendingProductId =
+    (selected &&
+      storeState?.pendingProducts.find(
+        (entry) => entry.environment === environment,
+      )?.productId) ??
+    null;
   logSubscriberSyncDiagnostics({
     config: input.config,
     userId: input.userId,
     eventEnvironment,
     customerInfo,
     selected,
+    pendingProductId,
     inactiveStatus,
     environment,
   });
   return {
-    provider: "revenuecat",
-    userId: input.userId,
-    providerCustomerId: subscriber?.original_app_user_id ?? input.userId,
-    providerSubscriptionId: input.userId,
-    providerProductId: selected?.productId ?? null,
-    plan: selected?.plan ?? ("free" satisfies BillingPlan),
-    status: selected?.status ?? inactiveStatus,
-    currentPeriodStart,
-    currentPeriodEnd,
-    environment,
-    store: subscription?.store ?? null,
-    cancelAtPeriodEnd: Boolean(subscription?.unsubscribe_detected_at),
-    lifetime: selected?.lifetime,
-    observedAt,
-    rawStatusJson: JSON.stringify(customerInfo),
+    snapshot: {
+      provider: "revenuecat",
+      userId: input.userId,
+      providerCustomerId: subscriber?.original_app_user_id ?? input.userId,
+      providerSubscriptionId: input.userId,
+      providerProductId: selected?.productId ?? null,
+      pendingProductId,
+      plan: selected?.plan ?? ("free" satisfies BillingPlan),
+      status: selected?.status ?? inactiveStatus,
+      currentPeriodStart,
+      currentPeriodEnd,
+      environment,
+      store: subscription?.store ?? null,
+      cancelAtPeriodEnd: Boolean(subscription?.unsubscribe_detected_at),
+      lifetime: selected?.lifetime,
+      observedAt,
+      rawStatusJson: JSON.stringify(customerInfo),
+    },
+    payments: {
+      provider: "revenuecat",
+      userId: input.userId,
+      observedAt,
+      payments: subscriberPayments(subscriber, eventEnvironment),
+      reportedPayments: storeState?.payments,
+    },
   };
 }
 
 export async function syncRevenueCatSubscriber(input: RevenueCatSyncInput): Promise<void> {
-  const snapshot = await readRevenueCatBillingSnapshot(input);
-  if (snapshot) await saveBillingSubscriptions(input.postgres, [snapshot]);
+  const state = await readRevenueCatBillingState(input);
+  if (state) {
+    await saveBillingSubscriptions(input.postgres, [state.snapshot], [state.payments]);
+  }
 }
 
 export async function processRevenueCatWebhookEvent(input: {
@@ -410,16 +475,19 @@ export async function processRevenueCatWebhookEvent(input: {
       ? [...event.transferred_from, ...event.transferred_to]
       : [userIdFromWebhook(input.payload)];
   const snapshots: BillingSubscriptionSnapshot[] = [];
+  const payments: BillingAccountPayments[] = [];
   for (const userId of new Set(userIds)) {
     if (!userId) continue;
-    const snapshot = await readRevenueCatBillingSnapshot({
+    const state = await readRevenueCatBillingState({
       postgres: input.postgres,
       config: input.config,
       userId,
       eventEnvironment: event.environment,
       fetcher: input.fetcher,
     });
-    if (snapshot) snapshots.push(snapshot);
+    if (!state) continue;
+    snapshots.push(state.snapshot);
+    payments.push(state.payments);
   }
-  await saveBillingSubscriptions(input.postgres, snapshots);
+  await saveBillingSubscriptions(input.postgres, snapshots, payments);
 }

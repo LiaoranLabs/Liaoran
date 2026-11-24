@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import {
   billingUsageQueryKey,
   syncStripeBilling,
+  useKeepBillingPlan,
   useOpenBillingPortal,
   useStartBillingCheckout,
 } from "@/hooks/use-billing-usage";
@@ -105,6 +106,19 @@ export function useBillingRedirect() {
       redirect(() => checkout.mutateAsync(input), "billing.checkoutFailed"),
     portal: (request?: BillingPortalRequest) =>
       redirect(() => portal.mutateAsync(request), "billing.portalFailed"),
+  };
+}
+
+export function useKeepPlan() {
+  const { t } = useI18n();
+  const keep = useKeepBillingPlan();
+  return {
+    pending: keep.isPending,
+    run: () =>
+      keep.mutate(undefined, {
+        onError: (error) =>
+          toast.error(formatApiError(error, t("billing.keepPlanFailed"))),
+      }),
   };
 }
 

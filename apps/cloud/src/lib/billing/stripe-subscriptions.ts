@@ -9,7 +9,7 @@ import { eq, sql } from "drizzle-orm";
 import { createGlobalDb, type PostgresBinding } from "../../db";
 import { user, userEntitlements } from "../../db/schema/global";
 import { isTenantAvailable } from "../account-state";
-import { log } from "../log";
+import { errorMessage, log } from "../log";
 import { envString } from "./config";
 import { createDefaultFreeEntitlement } from "./entitlements";
 import {
@@ -18,8 +18,13 @@ import {
   createStripeSubscriptionCheckout,
   expireOpenStripeSubscriptionCheckouts,
   findStripePriceIdByLookupKey,
+  findStripeScheduledProduct,
+  listStripePaidInvoices,
   listStripeSubscriptions,
+  readStripePriceLookupKeys,
+  releaseStripeSchedule,
   StripeApiError,
+  type StripeInvoice,
   type StripePortalFlow,
   type StripeSubscription,
 } from "./stripe-client";
@@ -36,6 +41,7 @@ import {
 import {
   readBillingSubscriptions,
   saveBillingSubscriptions,
+  type BillingSubscriptionPayment,
 } from "./subscriptions";
 
 export class SubscriptionCheckoutConflict extends Error {}
@@ -99,32 +105,98 @@ async function ensureStripeCustomer(
   );
 }
 
+async function stripeInvoicePayments(
+  config: StripeBillingConfig,
+  subscriptions: readonly StripeSubscription[],
+  invoices: readonly StripeInvoice[],
+): Promise<BillingSubscriptionPayment[]> {
+  const current = subscriptions.flatMap(({ priceId, priceLookupKey }) =>
+    priceId && priceLookupKey ? [[priceId, priceLookupKey] as const] : [],
+  );
+  const known = new Map(current);
+  const lookupKeys = invoices.some(
+    ({ priceId, priceLookupKey }) =>
+      priceId && !priceLookupKey && !known.has(priceId),
+  )
+    ? new Map([...(await readStripePriceLookupKeys(config)), ...current])
+    : known;
+  const environment = stripeBillingEnvironment(config.secretKey);
+  return invoices.map((invoice) => ({
+    providerTransactionId: invoice.id,
+    providerProductId:
+      invoice.priceLookupKey ??
+      lookupKeys.get(invoice.priceId ?? "") ??
+      invoice.priceId,
+    periodStart: invoice.periodStart,
+    periodEnd: invoice.periodEnd,
+    amount: invoice.amount,
+    currency: invoice.currency,
+    environment,
+    store: null,
+    refundedAt: null,
+  }));
+}
+
 export async function syncStripeSubscriptions(
   input: StripeAccount & { customerId: string },
 ): Promise<void> {
   const observedAt = new Date();
-  const subscriptions = await listStripeSubscriptions(
-    input.config,
-    input.customerId,
-  );
+  const unread = (error: unknown) => {
+    log.warn("billing", "Stripe invoices were not read", {
+      error: errorMessage(error),
+    });
+    return [];
+  };
+  const [subscriptions, invoices] = await Promise.all([
+    listStripeSubscriptions(input.config, input.customerId),
+    listStripePaidInvoices(input.config, input.customerId).catch(unread),
+  ]);
+  const [scheduledProducts, reportedPayments] = await Promise.all([
+    Promise.all(
+      subscriptions.map(({ scheduleId }) =>
+        scheduleId
+          ? findStripeScheduledProduct(input.config, scheduleId)
+          : null,
+      ),
+    ),
+    stripeInvoicePayments(input.config, subscriptions, invoices).catch(unread),
+  ]);
+  const environment = stripeBillingEnvironment(input.config.secretKey);
   await saveBillingSubscriptions(
     input.postgres,
-    subscriptions.map((subscription) => ({
+    subscriptions.map((subscription, index) => ({
       provider: "stripe",
       userId: input.userId,
       providerCustomerId: subscription.customerId,
       providerSubscriptionId: subscription.id,
       providerProductId: subscription.priceLookupKey ?? subscription.priceId,
+      pendingProductId: scheduledProducts[index],
       plan: subscriptionPlan(input.config, subscription),
       status: subscription.status,
       currentPeriodStart: subscription.currentPeriodStart,
       currentPeriodEnd: subscription.currentPeriodEnd,
-      environment: stripeBillingEnvironment(input.config.secretKey),
+      environment,
       cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
       observedAt,
       rawStatusJson: JSON.stringify(subscription.raw),
     })),
+    [{ provider: "stripe", userId: input.userId, observedAt, reportedPayments }],
   );
+}
+
+export async function keepStripePlan(
+  input: StripeAccount & { customerId: string },
+): Promise<void> {
+  const subscriptions = await listStripeSubscriptions(
+    input.config,
+    input.customerId,
+  );
+  await Promise.all(
+    subscriptions.map(({ scheduleId }) =>
+      scheduleId ? releaseStripeSchedule(input.config, scheduleId) : null,
+    ),
+  );
+  await syncStripeSubscriptions(input);
 }
 
 export async function syncStripeCustomer(input: {

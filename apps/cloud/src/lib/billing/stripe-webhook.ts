@@ -200,6 +200,7 @@ export async function processStripeWebhookEvent(
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
+    case "invoice.paid":
       await syncCustomer();
       break;
   }

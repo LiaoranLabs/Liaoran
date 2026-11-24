@@ -92,6 +92,20 @@
       "when": 1795271666427,
       "tag": "0012_billing_lifecycles",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795455389317,
+      "tag": "0013_subscription_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795495713049,
+      "tag": "0014_subscription_pending_change",
+      "breakpoints": true
     }
   ]
 }

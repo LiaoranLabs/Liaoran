@@ -228,6 +228,10 @@ export const zhCN: TranslationDictionary = {
   "backoffice.override.save": "设置",
   "backoffice.override.saving": "保存中…",
   "backoffice.override.failed": "无法设置套餐。",
+  "backoffice.payments.title": "订阅历史",
+  "backoffice.payments.empty": "暂无付款记录。",
+  "backoffice.payments.total": "付款 {count} 笔 · 合计 {amount}",
+  "backoffice.payments.refunded": "已退款",
   "scheduler.decline.detail":
     "{time} 的定时执行未能启动（{reason}）：{message}",
   "scheduler.decline.comment":
@@ -712,6 +716,7 @@ export const zhCN: TranslationDictionary = {
   "billing.cycleYearly": "按年",
   "billing.renewsOn": "续费日期",
   "billing.accessUntil": "有效期至",
+  "billing.afterRenewal": "续费后",
   "billing.billedThrough": "支付渠道",
   "billing.switchToMonthly": "改为按月付费",
   "billing.switchToYearly": "改为按年付费",
@@ -776,6 +781,8 @@ export const zhCN: TranslationDictionary = {
   "billing.downgradePlan": "降级",
   "billing.cancelSubscription": "取消订阅",
   "billing.resumeSubscription": "撤回取消",
+  "billing.keepPlan": "保留当前套餐",
+  "billing.keepPlanFailed": "无法保留当前套餐。",
   "billing.cancellationScheduled": "已安排取消",
   "billing.subscriptionCanceled": "订阅已结束，当前已回到免费套餐。",
   "billing.redirecting": "正在跳转…",
@@ -788,6 +795,11 @@ export const zhCN: TranslationDictionary = {
   "billing.nativeSubscription.maxYearly": "按年升级到 Max",
   "billing.nativeSubscription.customerCenter": "管理订阅",
   "billing.nativeSubscription.purchaseFailed": "无法完成购买。",
+  "billing.nativeSubscription.purchasePending": "购买待确认",
+  "billing.nativeSubscription.purchasePendingNotice":
+    "应用商店正在等待批准或付款，购买完成后套餐会更新。",
+  "billing.nativeSubscription.changeAtRenewal":
+    "此变更将在当前计费周期结束后生效，在此之前套餐保持不变。",
   "billing.nativeSubscription.productChangeUnavailable":
     "无法识别当前应用商店订阅。请打开应用商店订阅设置修改套餐。",
   "billing.nativeSubscription.legacySubscriptionNotice":

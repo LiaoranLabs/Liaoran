@@ -239,7 +239,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `APP_REVIEW_LOGIN_CODES_JSON` | optional App Store / Google Play reviewer access | secret | JSON map containing only `reviewer-3@example.test` and `reviewer-1@example.test`, with independently generated six-digit login codes. Keep actual values in Cloudflare secrets and the stores' private review instructions. |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
-| `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.                                                                                                                                            |
+| `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups. A restricted key also needs read and write access to Subscription schedules, which hold a plan change that waits for the renewal.                                                                                                                                            |
 | `STRIPE_WEBHOOK_SECRET`                 | for paid billing                                   | secret                       | Signing secret for `/api/billing/stripe/webhook`.                                                                                                                                                                              |
 | `STRIPE_PRICE_LOOKUP_KEYS_JSON`         | for paid billing                                   | `wrangler.jsonc` `vars`      | JSON map from paid plan and billing interval to Stripe Price lookup key, e.g. `{"pro":{"monthly":"liaoran_pro_monthly","yearly":"liaoran_pro_yearly"},"max":{"monthly":"liaoran_max_monthly","yearly":"liaoran_max_yearly"}}`. |
 | `STRIPE_CHECKOUT_SUCCESS_URL`           | for paid billing                                   | `wrangler.jsonc` `vars`      | Checkout success redirect.                                                                                                                                                                                                     |
@@ -249,6 +249,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `STRIPE_CREDITS_CANCEL_URL`             | optional                                           | `wrangler.jsonc` `vars`      | Credit top-up cancel redirect. Defaults to `/settings/billing?topup=cancelled` on the checkout success origin.                                                                                                           |
 | `REVENUECAT_SECRET_API_KEY`             | for mobile paid billing                            | secret                       | RevenueCat v1 secret API key used only by the Worker to fetch subscriber entitlement state.                                                                                                                                    |
 | `REVENUECAT_WEBHOOK_AUTHORIZATION`      | for mobile paid billing                            | secret                       | Exact Authorization header value configured in RevenueCat's webhook integration.                                                                                                                                               |
+| `REVENUECAT_V2_SECRET_API_KEY`          | optional, for store plan changes and amounts paid | secret                       | RevenueCat v2 secret API key of this project with read access to Customer information and Project configuration. Used to read the product a store subscription renews into, which plan that product belongs to, and the amount of each store payment. |
 | `REVENUECAT_TEST_PUBLIC_API_KEY`        | local RevenueCat Test Store                        | `.dev.vars`                  | Dev-only public SDK key used as the iOS/Android fallback when `IS_DEV=1`. Do not use it for release builds.                                                                                                                    |
 | `REVENUECAT_IOS_PUBLIC_API_KEY`         | for iOS subscriptions                              | Cloudflare var / `.dev.vars` | RevenueCat public iOS SDK key returned to authenticated native clients.                                                                                                                                                        |
 | `REVENUECAT_ANDROID_PUBLIC_API_KEY`     | for Android subscriptions                          | Cloudflare var / `.dev.vars` | RevenueCat public Android SDK key returned to authenticated native clients.                                                                                                                                                    |
@@ -672,12 +673,43 @@ Local development does not invoke Worker Cron Triggers automatically. Initialize
 or refresh local prices with `pnpm --dir apps/cloud ai:pricing:sync:local`; this
 updates Sandbox quotes even when every configured model uses OpenRouter.
 
+### Plan changes
+
+One rule applies wherever a customer pays. It follows Claude's own Pro and Max plans.
+
+- A move to a higher plan applies at once, and the customer keeps the value of the time already paid for.
+- A move to a lower plan is not refunded. The customer keeps the higher plan until the paid period ends, and the lower plan starts at that renewal.
+
+| Change | Web (Stripe) | iPhone (App Store) | Android (Google Play) |
+| --- | --- | --- | --- |
+| Higher plan | At once; Stripe invoices the prorated difference | At once; Apple refunds the unused part of the old plan | At once; Google charges the full new price and turns the unused value into extra days |
+| Lower plan | At the next renewal, no refund | At the next renewal, no refund | At the next renewal, no refund |
+| Monthly to yearly, same plan | At once; the portal delays only changes that decrease cost or shorten the billing period | At the next renewal | At once, charged like a higher plan |
+| Yearly to monthly, same plan | At the next renewal | At the next renewal | The paid year stays; the monthly price starts at the next renewal |
+
+What decides it: on the web, the customer portal settings in step 2 of [Stripe billing](#stripe-billing); on Android, the replacement mode the app sends with the purchase; on iPhone, Apple, from the products' levels in the subscription group. A plan's monthly and yearly App Store products share one level, as Apple advises for equal content, so Apple holds a switch between them until the renewal in both directions. That is the one case where the stores differ.
+
+`resolvePlanAction` (`packages/shared/src/billing/plan-actions.ts`) chooses the Play replacement mode, and the mobile app passes it to RevenueCat with the purchase:
+
+| Change on Android | Mode | Result |
+| --- | --- | --- |
+| Higher plan, or monthly to yearly on the same plan | `CHARGE_FULL_PRICE` | The new product starts at once at its full price; the unused value becomes extra days before the next renewal |
+| Lower plan | `DEFERRED` | The current plan stays until the paid period ends; the new product starts and is charged then |
+| Yearly to monthly on the same plan | `WITHOUT_PRORATION` | The paid year stays; the monthly price is charged from the next renewal |
+
+Each plan is one Play subscription with a monthly and a yearly base plan. Google accepts only `CHARGE_FULL_PRICE` and `WITHOUT_PRORATION` for a switch between base plans of one subscription and fails the purchase for any other mode, so keep a billing-cycle switch on those two. `CHARGE_PRORATED_PRICE` is valid only when the price per unit of time rises. `DEFERRED` needs Google's real-time developer notifications connected in RevenueCat (step 10 of [RevenueCat mobile billing](#revenuecat-mobile-billing)).
+
+A change that waits for the renewal leaves the plan in `billing_subscriptions` as it is until the provider reports the new one.
+
+- **Stripe.** Stripe holds the change in a subscription schedule. Each sync reads the schedule's next phase and stores its Price lookup key in `billing_subscriptions.pending_product_id`. Both billing pages then show the plan and billing cycle that follow the renewal under **After renewal**, and offer **Keep current plan** in place of Change plan and Cancel subscription, because Stripe's portal does not update or cancel a subscription while a change is scheduled. When the scheduled Price is not one of the configured lookup keys, the **After renewal** line is absent and **Keep current plan** is still offered. The button calls `POST /api/billing/stripe/keep-plan`, which releases the schedule and syncs, so the subscription renews unchanged and the usual buttons return.
+- **App Store and Google Play.** The mobile app says once, right after the store confirms the change, that it takes effect when the period ends. RevenueCat's v1 subscriber data does not report a pending product change, so when `REVENUECAT_V2_SECRET_API_KEY` is set, each RevenueCat sync also lists the customer's subscriptions through API v2 and stores the store identifier of `pending_changes.product` in `pending_product_id`. When the billing page is read, the Worker names that product's plan and billing cycle from the project's entitlements and their products, which it also reads through API v2 and keeps for ten minutes, and both billing pages show it under **After renewal**. Without the key, or when a lookup fails (logged as `store state lookup failed` or `store product catalog lookup failed`), the line is absent and the plan sync is unaffected. The customer undoes a store change in the store's own subscription settings.
+
 ### Stripe billing
 
 Paid billing uses Stripe Checkout for plan upgrades and Stripe Billing Portal for customer self-service. Each account has one Stripe Customer, created before its first subscription checkout and stored in `user_entitlements.stripe_customer_id`. A signed webhook tells the Worker that a customer changed; the Worker then lists that customer's subscriptions from Stripe and stores one row per subscription in `billing_subscriptions`. The plan is derived from those rows on every read, together with any administrative grant in `user_entitlements.override_json`.
 
 1. In Stripe, create one recurring Price for each paid plan interval and set the Price lookup keys to match `STRIPE_PRICE_LOOKUP_KEYS_JSON` (`liaoran_pro_monthly`, `liaoran_pro_yearly`, `liaoran_max_monthly`, and `liaoran_max_yearly` by default). Keep these lookup keys stable; the Worker resolves the active Price at checkout time, and reads a subscription's plan and billing interval from its Price lookup key. The billing page shows the billing cycle, Monthly or Yearly, for a Stripe subscription whose Price has one of these keys. For a store subscription the Worker reports no interval, because RevenueCat's subscriber data does not state the billing period; the mobile app takes it from the store product the customer bought, when that product is in the current offering.
-2. In **Settings → Billing → Customer portal**, turn on *Switch plan* and add the Pro and Max products with all four Prices, and keep *Cancel subscription* on. Stripe keeps a separate portal configuration for live mode and for each sandbox, so repeat this in each. Portal sessions will return to `STRIPE_PORTAL_RETURN_URL`.
+2. In **Settings → Billing → Customer portal**, turn on *Switch plan* and add the Pro and Max products with all four Prices, and keep *Cancel subscription* on. For the rule in [Plan changes](#plan-changes), under *When changes take effect* keep changes that add or increase cost on *Apply immediately* and set changes that only decrease cost, and changes that only shorten the billing period, to *Apply at the end of the billing period*; under *How changes are billed* choose *Prorate charges and credits* with *Invoice immediately*. Stripe delays a yearly-to-monthly switch only when both Prices belong to the same Product, so keep a plan's monthly and yearly Prices on one Product. Stripe keeps a separate portal configuration for live mode and for each sandbox, so repeat this in each. Portal sessions will return to `STRIPE_PORTAL_RETURN_URL`.
 3. In **Settings → Checkout and Payment Links**, turn on *Limit customers to one subscription*. Stripe then sends a customer who already subscribes to the portal instead of charging twice. The Worker also expires a customer's earlier open subscription Checkout Sessions whenever a new one starts.
 4. Register the webhook endpoint at `${BETTER_AUTH_URL}/api/billing/stripe/webhook` and subscribe only to the events listed below.
 5. Copy the endpoint signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in dev via `.dev.vars`; set them in production with `wrangler secret put`.
@@ -695,8 +727,9 @@ A subscriber's buttons on the billing page send the chosen action to `POST /api/
 | Switch to monthly, Switch to yearly | The current plan's card in the plan list, when the other billing cycle is selected | `{"flow":"update","plan":"pro","interval":"yearly"}` | Confirmation of the same plan on the other billing cycle |
 | Cancel subscription | Plan summary card at the top of the page | `{"flow":"cancel"}` | Cancellation of the subscription |
 | Resume subscription, Payment & invoices | Plan summary card at the top of the page | none | Portal home, with payment methods and invoices |
+| Keep current plan | Plan summary card, while a plan change is scheduled | none, sent to `POST /api/billing/stripe/keep-plan` | No portal page; the Worker releases the schedule |
 
-The cards in the plan list never carry Cancel or Resume. While a Stripe cancellation is scheduled, the page offers Resume and hides Change plan. On web the plan list is open while the address carries `plans=open`, so **Upgrade now** elsewhere in the app links to `/settings/billing?plans=open`.
+The cards in the plan list never carry Cancel or Resume. While a Stripe cancellation is scheduled, the page offers Resume and hides Change plan. While a plan change is scheduled, it offers Keep current plan and hides Change plan and Cancel subscription (see [Plan changes](#plan-changes)). On web the plan list is open while the address carries `plans=open`, so **Upgrade now** elsewhere in the app links to `/settings/billing?plans=open`.
 
 Stripe has no portal page for resuming a subscription, so that button opens the home page, where the customer can renew it. The Worker also opens the home page when the customer does not have exactly one active subscription, and when Stripe answers the page request with HTTP 400. The log line `Stripe portal flow unavailable` then gives Stripe's reason. Stripe requires the target Price to be in the portal's product list (step 2 above), so check that first.
 
@@ -715,8 +748,9 @@ In Stripe Dashboard, open **Developers → Webhooks → Add endpoint**, set the 
 | `customer.subscription.created` | Syncs the customer after Checkout or a Stripe-side admin action creates a subscription.                                                                                          |
 | `customer.subscription.updated` | Syncs the customer after renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes.                                     |
 | `customer.subscription.deleted` | Syncs the customer after cancellation or expiry so the plan falls back to the best remaining active subscription or Free.                                                        |
+| `invoice.paid` | Syncs the customer after an invoice is paid so the payment is recorded in the subscription payment history. Stripe collects a renewal about an hour after the new period starts, and sends no subscription event at that point. |
 
-Subscription events are signals: the handler ignores the event payload and refetches the customer's subscriptions, so retries and out-of-order deliveries converge on the current state. Do not add broad `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The Worker ignores unknown event types, so extra events only add noise. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
+Subscription events and `invoice.paid` are signals: the handler ignores the event payload and refetches the customer's subscriptions, so retries and out-of-order deliveries converge on the current state. Do not add other `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The Worker ignores unknown event types, so extra events only add noise. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
 
 For local testing, the Stripe CLI stands in for the registered endpoint:
 
@@ -738,9 +772,20 @@ Plan allowance is consumed first. Purchased Credits never expire. Refunds and mo
 
 With Stripe test keys, test a $5.25 purchase through the usage page and confirm 525 Credits arrive only after payment verification. Replay the webhook and reload the return URL to confirm no duplicate grant. Test a partial refund, a full refund after spending, and a dispute with a won outcome. Confirm failed/cancelled payment attempts grant nothing, and purchased Credits remain after a plan renewal. These checks require a configured Stripe test account; the automated route tests use provider mocks and a disposable PostgreSQL database.
 
+#### Subscription payment history
+
+Every subscription sync also records the payments it can see in `billing_subscription_payments`, one row per store transaction or Stripe invoice: the product, the paid period, the amount and currency the customer paid, the environment, and for store purchases the store and a refund time. The backoffice user page lists them under **Subscription history**, with a total per environment and currency that leaves out refunded payments.
+
+- **Store purchases.** RevenueCat's v1 subscriber data shows the latest transaction of each product at its store price, so without `REVENUECAT_V2_SECRET_API_KEY` a period is recorded only when a sync runs during it, and a payment that an App Store upgrade cut short stays at its full price although Apple refunds the unused part. With the key, each sync also lists the transactions of the customer's ten most recent subscriptions through API v2 (up to 100 each) and records every one at the gross revenue RevenueCat reports in the customer's currency, or in USD when it reports no local amount. That fills in periods no sync saw and lowers a payment cut short by an upgrade to the amount RevenueCat prorates for it. Refund marks still come from the v1 data. Transactions older than those lists are not backfilled.
+- **Stripe.** Each sync lists the customer's paid invoices (the newest 100) and records every subscription invoice with the amount Stripe collected (`amount_paid`), the period its charged lines cover and the Price lookup key of its largest charged line. An invoice that account credit settled, such as a plan change paid from the customer's balance, is recorded with 0 because nothing was charged; its credit is not a refund and is not recorded. Register `invoice.paid` so a renewal is recorded when Stripe collects it; without the event it is recorded at the next sync. A failed invoice lookup is logged as `Stripe invoices were not read` and does not block the plan update. Refunds of subscription invoices are not marked.
+
+A payment keeps the account that first recorded it. A failed write to this table is logged as `subscription payments were not recorded` and does not block the plan update.
+
 #### Billing deployment checklist
 
 Apply migration `0012_billing_lifecycles` and deploy the billing Worker together. It adds `user_entitlements.stripe_customer_id` and the subscription columns `store`, `cancel_at_period_end`, `lifetime` and `reconciled_at`, and backfills the customer, store and cancellation state from existing subscription rows. It also drops `user_entitlements.plan`, the `billing_provider_events`, `ai_decisions` and `credit_transactions` tables, `ai_usage_costs.decision_id` together with the cost details only a decision owned, and the `usage_periods.ai_decision_*` columns. The previous Worker still reads and writes these, so billing and AI usage accounting fail between the migration and the deploy.
+
+Migration `0013_subscription_payments` only adds the `billing_subscription_payments` table, and `0014_subscription_pending_change` only adds the nullable column `billing_subscriptions.pending_product_id`. Apply both before deploying. The column is part of every subscription write, so a Worker that runs without it cannot sync subscriptions or load the billing page.
 
 Provider subscription dates determine paid access. Existing usage windows retain their recorded dates, and later windows advance monthly. The hourly Worker reconciles active subscriptions near their recorded expiry.
 
@@ -818,7 +863,9 @@ Mobile billing uses RevenueCat for App Store and Play Billing purchases. Revenue
    - Local Test Store only: `REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY`
    - Local diagnostics only: `REVENUECAT_DEBUG=1`
 7. Create a RevenueCat v1 secret API key and set it as `REVENUECAT_SECRET_API_KEY`.
-8. In RevenueCat **Integrations → Webhooks**, add `${BETTER_AUTH_URL}/api/billing/revenuecat/webhook`. Configure an Authorization header and copy the exact value into `REVENUECAT_WEBHOOK_AUTHORIZATION`. Send both sandbox and production events.
+8. Optional, to show a plan change that waits for the renewal and to record the amount of each store payment: in RevenueCat **Project settings → API keys**, select **+ New**, choose version **V2**, grant read access to Customer information and to Project configuration, and generate the key. Set it as `REVENUECAT_V2_SECRET_API_KEY`. The Worker finds the project from the key (`project_configuration:projects:read`), lists the customer's subscriptions and their transactions (`customer_information:subscriptions:read`) and reads which products each entitlement contains (`project_configuration:entitlements:read`, `project_configuration:products:read`). A v1 key does not work with API v2.
+9. In RevenueCat **Integrations → Webhooks**, add `${BETTER_AUTH_URL}/api/billing/revenuecat/webhook`. Configure an Authorization header and copy the exact value into `REVENUECAT_WEBHOOK_AUTHORIZATION`. Send both sandbox and production events.
+10. For Android, connect Google's real-time developer notifications. In RevenueCat, open the project's Google Play app settings and click **Connect to Google** below the service credentials, then copy the generated Pub/Sub topic ID. In Google Play Console, open **Monetize with Play → Monetization setup**, paste it as the *Topic name* under *Real-time developer notifications*, choose *Subscriptions, voided purchases, and all one-time products* as the notification content, save, and send a test notification. RevenueCat requires these notifications for a deferred plan change, which is how a move to a lower plan works on Android (see [Plan changes](#plan-changes)).
 
 Sandbox purchases come from TestFlight, Google Play test tracks, the RevenueCat Test Store and App Review. RevenueCat decides whether they grant entitlements: **RevenueCat → Project settings → General → Sandbox Testing Access**. The Worker grants whatever entitlements RevenueCat reports and records the environment in `billing_subscriptions.environment`. Keep the default (*Anybody*) while only internal testers can install sandbox builds. Before opening a public TestFlight or Play test, switch to *Allowed App User IDs only* and list the tester and store-review accounts.
 
@@ -826,7 +873,7 @@ TestFlight renews every subscription daily and stops after six renewals, so use 
 
 After webhook delivery, the Worker calls RevenueCat v1 `GET /subscribers/{app_user_id}` and grants access from `subscriber.entitlements` entries that match `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON`. It does not derive entitlement state directly from each webhook event. A retried webhook repeats the same lookup, and an older lookup cannot replace a newer snapshot.
 
-RevenueCat v2 API keys are useful for one-off project configuration audits, such as checking products, entitlements, offerings, or packages. Runtime subscriber sync intentionally stays on v1 because v1 returns the current entitlement map directly.
+RevenueCat v2 API keys are useful for one-off project configuration audits, such as checking products, entitlements, offerings, or packages. Runtime subscriber sync intentionally stays on v1 because v1 returns the current entitlement map directly. The runtime uses of v2 are optional: the pending product change described in [Plan changes](#plan-changes) and the payment amounts described in [Subscription payment history](#subscription-payment-history).
 
 Native purchases require an Expo development build or App Store / Play build. Expo Go can preview the screen, but it cannot complete real store purchases. RNW/web keeps using Stripe; RevenueCat Web Billing is intentionally not enabled here.
 
@@ -879,6 +926,9 @@ pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 # REVENUECAT_ANDROID_PUBLIC_API_KEY=goog_...
 # REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}
 # REVENUECAT_DEBUG=1
+
+# Optional: show a store plan change that waits for the renewal.
+# pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_V2_SECRET_API_KEY
 ```
 
 After deploy:

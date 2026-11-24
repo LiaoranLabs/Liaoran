@@ -141,10 +141,52 @@ export type BackofficeSetPlanRequest = z.infer<
   typeof BackofficeSetPlanRequestSchema
 >;
 
+export const BackofficeSubscriptionPaymentSchema = z.object({
+  provider: z.string(),
+  transactionId: z.string(),
+  productId: z.string().nullable(),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+  amount: z.number().nullable(),
+  currency: z.string().nullable(),
+  environment: z.string(),
+  store: z.string().nullable(),
+  refundedAt: z.string().nullable(),
+});
+export type BackofficeSubscriptionPayment = z.infer<
+  typeof BackofficeSubscriptionPaymentSchema
+>;
+
+export interface BackofficeSubscriptionPaymentTotal {
+  environment: string;
+  currency: string;
+  amount: number;
+  count: number;
+}
+
+export function sumSubscriptionPayments(
+  payments: readonly BackofficeSubscriptionPayment[],
+): BackofficeSubscriptionPaymentTotal[] {
+  const totals = new Map<string, BackofficeSubscriptionPaymentTotal>();
+  for (const { environment, currency, amount, refundedAt } of payments) {
+    if (refundedAt || amount == null || !currency) continue;
+    const key = `${environment}:${currency}`;
+    const total = totals.get(key);
+    totals.set(key, {
+      environment,
+      currency,
+      amount: (total?.amount ?? 0) + amount,
+      count: (total?.count ?? 0) + 1,
+    });
+  }
+  return [...totals.values()];
+}
+
 export const BackofficeUserDetailResponseSchema = z.object({
   user: BackofficeUserSummarySchema,
   entitlement: BackofficeEffectiveEntitlementSchema,
   usage: BackofficeUsageSchema.nullable(),
+  subscriptionPayments: z.array(BackofficeSubscriptionPaymentSchema),
 });
 export type BackofficeUserDetailResponse = z.infer<
   typeof BackofficeUserDetailResponseSchema

@@ -1,6 +1,10 @@
 import type { TranslationKey } from "../locales/schema.ts";
 import { formatLocalDate, formatLocalDateTime } from "../util/date.ts";
-import { BILLING_INTERVAL_LABEL_KEYS } from "./plan-catalog.ts";
+import {
+  BILLING_INTERVAL_LABEL_KEYS,
+  PLAN_CATALOG,
+  PLAN_RANK,
+} from "./plan-catalog.ts";
 import {
   activeBillingSubscription,
   isUnlimitedBillingQuota,
@@ -146,6 +150,13 @@ export function subscriptionFacts(
     facts.push({
       label: t(ending ? "billing.accessUntil" : "billing.renewsOn"),
       value: (endsToday ? formatters.dateTime : formatters.date)(end),
+    });
+  }
+  const next = active.pendingChange;
+  if (next?.plan && next.interval) {
+    facts.push({
+      label: t("billing.afterRenewal"),
+      value: `${t(PLAN_CATALOG[PLAN_RANK[next.plan]].nameKey)} · ${t(BILLING_INTERVAL_LABEL_KEYS[next.interval])}`,
     });
   }
   const provider =

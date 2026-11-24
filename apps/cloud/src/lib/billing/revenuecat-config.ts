@@ -24,6 +24,7 @@ export interface RevenueCatServerBillingConfig {
   entitlementIds: RevenueCatPublicBillingConfig["entitlementIds"];
   secretApiKey: string;
   apiBaseUrl: string;
+  v2SecretApiKey: string | null;
   debugLogging: boolean;
 }
 
@@ -77,6 +78,7 @@ export function readRevenueCatServerBillingConfig(
     apiBaseUrl:
       envString(env, "REVENUECAT_API_BASE_URL") ??
       "https://api.revenuecat.com/v1",
+    v2SecretApiKey: envString(env, "REVENUECAT_V2_SECRET_API_KEY"),
     debugLogging: envString(env, "REVENUECAT_DEBUG") === "1",
   };
 }

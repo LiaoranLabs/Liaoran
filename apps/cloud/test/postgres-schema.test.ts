@@ -74,6 +74,7 @@ describe("PostgreSQL schema", () => {
     expect(tables).toEqual(
       expect.arrayContaining([
         "account",
+        "billing_subscription_payments",
         "billing_subscriptions",
         "credit_topups",
         "credit_wallets",

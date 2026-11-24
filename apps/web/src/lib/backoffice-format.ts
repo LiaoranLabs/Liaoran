@@ -28,6 +28,25 @@ export function formatUsd(value: number | null | undefined) {
   return billingFormatters.usd(value);
 }
 
+const moneyFormatters = new Map<string, Intl.NumberFormat>();
+
+export function formatMoney(
+  amount: number | null | undefined,
+  currency: string | null | undefined,
+) {
+  if (amount == null || !currency) return "-";
+  let formatter = moneyFormatters.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      currencyDisplay: "code",
+    });
+    moneyFormatters.set(currency, formatter);
+  }
+  return formatter.format(amount);
+}
+
 export function formatBytes(value: number | null | undefined) {
   if (value == null) return "-";
   if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)} GB`;
