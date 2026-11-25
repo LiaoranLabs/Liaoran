@@ -186,6 +186,7 @@ export const BackofficeUserDetailResponseSchema = z.object({
   user: BackofficeUserSummarySchema,
   entitlement: BackofficeEffectiveEntitlementSchema,
   usage: BackofficeUsageSchema.nullable(),
+  usageHistory: z.array(BackofficeUsageSchema),
   subscriptionPayments: z.array(BackofficeSubscriptionPaymentSchema),
 });
 export type BackofficeUserDetailResponse = z.infer<

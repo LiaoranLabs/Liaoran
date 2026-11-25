@@ -122,7 +122,7 @@ function stripeSubscription({ id, customer, status = "active", lookupKey = "pro_
 }
 
 test("billing lifecycles use disposable PostgreSQL", async (t) => {
-  const { postgres, dependencies, sql } = await database(t);
+  const { postgres, dependencies, sql, PostgresStore } = await database(t);
   const stripeEnv = {
     HYPERDRIVE: postgres,
     STRIPE_API_BASE_URL: "https://stripe.example.test",
@@ -168,22 +168,119 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     };
   }
 
-  await t.test("expired paid access falls back to another active plan without changing the usage period", async () => {
+  await t.test("expired paid access falls back to another active plan, and a plan in its grace period starts no new credit period", async () => {
     const userId = await user();
     const currentPeriodEnd = new Date(now.getTime() + day);
+    const graceEnd = new Date(now.getTime() + 3 * day);
     await saveBillingSubscriptions(postgres, [
       snapshot(userId, { provider: "stripe", providerSubscriptionId: "sub_max", plan: "max", currentPeriodEnd }),
-      snapshot(userId, { provider: "revenuecat", providerSubscriptionId: userId, plan: "pro", status: "grace", currentPeriodEnd: new Date(now.getTime() + 3 * day) }),
+      snapshot(userId, { provider: "revenuecat", providerSubscriptionId: userId, plan: "pro", status: "grace", currentPeriodEnd: graceEnd }),
     ]);
     const initial = await resolveUserEntitlement(postgres, userId, now);
     assert.equal(initial.plan, "max");
-    assert.notEqual(initial.period.end.toISOString(), currentPeriodEnd.toISOString());
+    assert.deepEqual([initial.currentPeriodStart, initial.currentPeriodEnd], [now, currentPeriodEnd]);
     const afterMax = await resolveUserEntitlement(postgres, userId, currentPeriodEnd);
     assert.equal(afterMax.plan, "pro");
+    assert.deepEqual(afterMax.currentPeriodEnd, graceEnd);
     assert.deepEqual(afterMax.period, initial.period);
     const expired = new Date(now.getTime() + 4 * day);
     assert.equal(await plan(userId, expired), "free");
     assert.equal((await summary(userId, expired)).status, "expired");
+  });
+
+  const utc = (text) => new Date(`${text}Z`);
+  const creditPeriod = async (userId, at) => {
+    const { currentPeriodStart, currentPeriodEnd } = await resolveUserEntitlement(postgres, userId, utc(at));
+    return [currentPeriodStart.toISOString().slice(0, 16), currentPeriodEnd.toISOString().slice(0, 16)];
+  };
+  const subscribed = (userId, start, end, values) => saveBillingSubscriptions(postgres, [snapshot(userId, {
+    provider: "revenuecat", providerSubscriptionId: userId, plan: "pro", currentPeriodStart: utc(start), currentPeriodEnd: utc(end), ...values,
+  })]);
+
+  await t.test("credits reset with the paid plan, and the free period continues from where the plan ended", async () => {
+    const userId = await user();
+    await subscribed(userId, "2031-01-20T10:00", "2031-02-20T10:00");
+    assert.deepEqual(await creditPeriod(userId, "2031-01-25T00:00"), ["2031-01-20T10:00", "2031-02-20T10:00"]);
+    assert.deepEqual(await creditPeriod(userId, "2031-02-20T10:03"), ["2031-01-20T10:00", "2031-02-20T10:00"]);
+    await subscribed(userId, "2031-02-20T10:07", "2031-03-20T10:00");
+    assert.deepEqual(await creditPeriod(userId, "2031-02-20T10:08"), ["2031-02-20T10:07", "2031-03-20T10:00"]);
+    assert.deepEqual(await creditPeriod(userId, "2031-01-25T00:00"), ["2031-02-20T10:07", "2031-03-20T10:00"]);
+    assert.deepEqual(await creditPeriod(userId, "2031-04-25T00:00"), ["2031-04-20T10:00", "2031-05-20T10:00"]);
+    assert.equal(await plan(userId, utc("2031-04-25T00:00")), "free");
+    const [stored] = await sql.exec(`SELECT current_period_start AS start FROM user_entitlements WHERE user_id = $1`, userId);
+    assert.equal(new Date(stored.start).toISOString(), "2031-04-20T10:00:00.000Z");
+  });
+
+  await t.test("a plan paid for more than a month resets credits every month on its billing day, and the last month ends with the plan", async () => {
+    const yearly = await user();
+    await subscribed(yearly, "2031-01-31T08:00", "2032-01-31T08:00");
+    assert.deepEqual(await creditPeriod(yearly, "2031-02-01T00:00"), ["2031-01-31T08:00", "2031-02-28T08:00"]);
+    assert.deepEqual(await creditPeriod(yearly, "2031-03-15T00:00"), ["2031-02-28T08:00", "2031-03-31T08:00"]);
+    assert.deepEqual(await creditPeriod(yearly, "2032-01-30T00:00"), ["2031-12-31T08:00", "2032-01-31T08:00"]);
+    const reportedLate = await user();
+    await subscribed(reportedLate, "2031-05-10T00:00", "2031-08-10T00:05");
+    assert.deepEqual(await creditPeriod(reportedLate, "2031-07-20T00:00"), ["2031-07-10T00:00", "2031-08-10T00:05"]);
+    const lifetime = await user();
+    await subscribed(lifetime, "2031-01-15T00:00", "2031-02-15T00:00", { lifetime: true });
+    assert.deepEqual(await creditPeriod(lifetime, "2033-06-20T00:00"), ["2033-06-15T00:00", "2033-07-15T00:00"]);
+  });
+
+  await t.test("a plan in its grace period gets new credits only once it is paid again", async () => {
+    const userId = await user();
+    await subscribed(userId, "2031-01-05T00:00", "2031-02-05T00:00");
+    assert.deepEqual(await creditPeriod(userId, "2031-01-06T00:00"), ["2031-01-05T00:00", "2031-02-05T00:00"]);
+    assert.deepEqual(await creditPeriod(userId, "2031-02-05T00:10"), ["2031-01-05T00:00", "2031-02-05T00:00"]);
+    await subscribed(userId, "2031-01-05T00:00", "2031-02-21T00:00", { status: "grace" });
+    assert.deepEqual(await creditPeriod(userId, "2031-02-06T00:00"), ["2031-01-05T00:00", "2031-02-21T00:00"]);
+    const { period } = await resolveUserEntitlement(postgres, userId, utc("2031-02-06T00:00"));
+    assert.deepEqual(period, { start: utc("2031-01-05T00:00"), end: utc("2031-02-05T00:00") });
+    await subscribed(userId, "2031-02-08T12:00", "2031-03-05T00:00");
+    assert.deepEqual(await creditPeriod(userId, "2031-02-08T12:01"), ["2031-02-08T12:00", "2031-03-05T00:00"]);
+  });
+
+  const tenantSchema = { [source("db/schema/tenant.ts")]: load(source("db/schema/tenant.ts")) };
+  const { createTenantDb } = load(source("db/index.ts"), {
+    ...tenantSchema,
+    "../lib/sql-log": { instrumentPostgresForSqlLog() {}, tracePostgresQuery: (_, __, ___, ____, execute) => execute() },
+  });
+  const usage = load(billing("usage-periods"), { ...dependencies, ...tenantSchema });
+  const tenantOf = (userId) => {
+    const tenant = new PostgresStore(postgres, userId);
+    return { tenant, db: createTenantDb(tenant, async () => {}) };
+  };
+
+  await t.test("a provider that moves the end of a period keeps its usage, and the backoffice reads the current period and lists each period", async () => {
+    const userId = await user();
+    const { tenant, db } = tenantOf(userId);
+    const spend = async (at) => {
+      const { period } = await resolveUserEntitlement(postgres, userId, utc(at));
+      await usage.incrementAiUsagePeriod(db, period, { credits: 2, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cost: 0, runCount: 1 }, 10);
+      return usage.getOrCreateCurrentUsagePeriod(db, period);
+    };
+    await subscribed(userId, "2031-06-01T00:00", "2031-07-01T00:00");
+    const first = await spend("2031-06-10T00:00");
+    await subscribed(userId, "2031-06-01T00:00", "2031-07-01T00:02");
+    const second = await spend("2031-07-01T00:01");
+    assert.deepEqual([second.id, second.aiCreditsUsed], [first.id, 4]);
+    assert.deepEqual(await creditPeriod(userId, "2031-07-01T00:01"), ["2031-06-01T00:00", "2031-07-01T00:02"]);
+    const { period } = await resolveUserEntitlement(postgres, userId, utc("2031-07-01T00:01"));
+    await usage.refreshWorkspaceUsageSnapshot(db, period, 7, utc("2031-07-01T00:01"));
+    await tenant.sql.exec(`INSERT INTO usage_periods (id, period_start, period_end, ai_credits_used) VALUES ('later', '2031-06-20T00:00:00.000Z', '2031-07-20T00:00:00.000Z', 9)`);
+    assert.deepEqual(
+      (await tenant.sql.exec(`SELECT id, period_end, ai_credits_used, workspace_bytes_snapshot AS bytes FROM usage_periods ORDER BY period_start`)).map(Object.values),
+      [[first.id, "2031-07-01T00:00:00.000Z", 4, 7], ["later", "2031-07-20T00:00:00.000Z", 9, 0]],
+    );
+    const { getBackofficeUserDetail } = load(source("lib/backoffice/service.ts"), {
+      ...dependencies,
+      [source("lib/backoffice/admin.ts")]: { BackofficeHttpError: Error },
+      [source("lib/backoffice/entitlements.ts")]: { resolveBackofficeEffectiveEntitlement: async () => null },
+    });
+    const detail = await getBackofficeUserDetail({ postgres, env: {}, userId });
+    assert.equal(detail.usage.aiCreditsUsed, 4);
+    assert.deepEqual(detail.usageHistory.map((period) => [period.periodStart, period.aiCreditsUsed, period.aiRunCount]), [
+      ["2031-06-20T00:00:00.000Z", 9, 0],
+      ["2031-06-01T00:00:00.000Z", 4, 2],
+    ]);
   });
 
   await t.test("inactive subscriptions never grant access and a plan grant does", async () => {
@@ -194,6 +291,45 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(await plan(userId), "free");
     await sql.exec(`UPDATE user_entitlements SET override_json = '{"plan":"pro"}' WHERE user_id = $1`, userId);
     assert.equal(await plan(userId), "pro");
+  });
+
+  await t.test("a caller's older copy of the subscription cannot move the credit period back", async () => {
+    const userId = await user();
+    await subscribed(userId, "2031-10-01T00:00", "2031-11-01T00:00");
+    assert.deepEqual(await creditPeriod(userId, "2031-10-02T00:00"), ["2031-10-01T00:00", "2031-11-01T00:00"]);
+    const outdated = await readBillingSubscriptions(postgres, userId);
+    await subscribed(userId, "2031-10-15T00:00", "2031-11-15T00:00", { plan: "max" });
+    assert.deepEqual(await creditPeriod(userId, "2031-10-16T00:00"), ["2031-10-15T00:00", "2031-11-15T00:00"]);
+    const fromOutdated = await resolveUserEntitlement(postgres, userId, utc("2031-10-16T00:00"), { subscriptions: outdated });
+    assert.deepEqual(fromOutdated.period, { start: utc("2031-10-15T00:00"), end: utc("2031-11-15T00:00") });
+    assert.deepEqual(await creditPeriod(userId, "2031-10-16T00:00"), ["2031-10-15T00:00", "2031-11-15T00:00"]);
+  });
+
+  await t.test("a charge that settles late goes to the credit period that covers its time", async () => {
+    const userId = await user();
+    const { tenant, db } = tenantOf(userId);
+    const { resolveCreditUsagePeriod } = load(billing("ai-usage"), {
+      ...dependencies,
+      ...tenantSchema,
+      ...Object.fromEntries([
+        source("services/ai-consent.ts"), source("services/agent-task.ts"), source("lib/ai-provider/pricing/store.ts"),
+        source("lib/ai-provider/usage-cost.ts"), billing("usage-costs"),
+      ].map((path) => [path, {}])),
+    });
+    const quota = (aiCredits) => ({
+      aiCredits, maxFileBytes: 1, maxTasks: null, maxProjects: null, skills: false, mcpAccess: false,
+      codeExecution: false, webAccess: false, customAgents: false, sandbox: false,
+    });
+    const env = { HYPERDRIVE: postgres, BILLING_PLAN_QUOTAS_JSON: { free: quota(1), pro: quota(2), max: quota(3) } };
+    const chargedTo = async (at) => (await resolveCreditUsagePeriod(env, db, utc(at))).period.start.toISOString().slice(0, 10);
+    await sql.exec(`UPDATE user_entitlements SET current_period_start = '2032-01-01T00:00:00Z', current_period_end = '2032-02-01T00:00:00Z' WHERE user_id = $1`, userId);
+    await tenant.sql.exec(`INSERT INTO usage_periods (id, period_start, period_end) VALUES
+      ('pro', '2031-12-01T00:00:00.000Z', '2032-01-01T00:00:00.000Z'), ('max', '2031-12-10T00:00:00.000Z', '2031-12-20T00:00:00.000Z')`);
+    assert.equal(await chargedTo("2031-12-15T00:00"), "2031-12-10");
+    assert.equal(await chargedTo("2031-12-25T00:00"), "2031-12-01");
+    await tenant.sql.exec(`UPDATE usage_periods SET period_end = '2031-12-09T00:00:00.000Z' WHERE id = 'pro'`);
+    assert.equal(await chargedTo("2031-12-25T00:00"), "2031-12-10");
+    assert.equal(await chargedTo("2032-01-15T00:00"), "2032-01-01");
   });
 
   function subscriber(observedAt, products) {

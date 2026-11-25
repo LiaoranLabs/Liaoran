@@ -183,8 +183,10 @@ stale logout requests and delayed Expo receipts. Reads always filter by the
 authenticated owner. SQL logs identify one `postgres` database and distinguish
 global/tenant access using `scope` and `tenantKey`; bind values are not logged.
 
-Backoffice reads the latest recorded billing period directly from `usage_periods`,
-in one batch per page of users, using the same `liaoran_app` role. Only the
+Backoffice reads the usage of the current credit period, or of the latest one
+before it when the current one has no usage yet, directly from `usage_periods`,
+in one batch per page of users, using the same `liaoran_app` role. The user page
+also lists the usage of that account's latest 24 credit periods under **Usage history**. Only the
 admin-authorized query sets `app.backoffice_usage_read` within a read-only
 transaction. Its SELECT policy applies only to usage, not to other tenant tables;
 the flag expires with the transaction. No duplicate `user_usage_snapshots` table
@@ -703,6 +705,19 @@ A change that waits for the renewal leaves the plan in `billing_subscriptions` a
 
 - **Stripe.** Stripe holds the change in a subscription schedule. Each sync reads the schedule's next phase and stores its Price lookup key in `billing_subscriptions.pending_product_id`. Both billing pages then show the plan and billing cycle that follow the renewal under **After renewal**, and offer **Keep current plan** in place of Change plan and Cancel subscription, because Stripe's portal does not update or cancel a subscription while a change is scheduled. When the scheduled Price is not one of the configured lookup keys, the **After renewal** line is absent and **Keep current plan** is still offered. The button calls `POST /api/billing/stripe/keep-plan`, which releases the schedule and syncs, so the subscription renews unchanged and the usual buttons return.
 - **App Store and Google Play.** The mobile app says once, right after the store confirms the change, that it takes effect when the period ends. RevenueCat's v1 subscriber data does not report a pending product change, so when `REVENUECAT_V2_SECRET_API_KEY` is set, each RevenueCat sync also lists the customer's subscriptions through API v2 and stores the store identifier of `pending_changes.product` in `pending_product_id`. When the billing page is read, the Worker names that product's plan and billing cycle from the project's entitlements and their products, which it also reads through API v2 and keeps for ten minutes, and both billing pages show it under **After renewal**. Without the key, or when a lookup fails (logged as `store state lookup failed` or `store product catalog lookup failed`), the line is absent and the plan sync is unaffected. While a Google Play change waits, RevenueCat's v1 data marks the current product as unsubscribed; a subscription with a pending product is stored as renewing, so the billing pages show **Renews on** and **After renewal**, and without the key they show it as ending. The customer undoes a store change in the store's own subscription settings.
+
+#### Credit period
+
+Plan Credits reset with the plan. Each time `resolveUserEntitlement` is read it moves the account's credit period (`user_entitlements.current_period_start` and `current_period_end`) to the paid plan's billing period, so **Renews on** and the **resets** date on the Credits line are the same day. The backoffice user page shows it as **Usage period**. No migration is involved: existing `usage_periods` rows stay as they are, and an account that already has a paid plan when this is deployed moves to the plan's period, with a new allowance, the first time it is read.
+
+- **Longer than a month.** A plan billed for more than a month, such as a yearly plan, gets one month of Credits at a time. The period restarts every month on the plan's billing day, and the last one ends with the plan. The number of periods is the plan period's length rounded to whole months, so a remainder shorter than half a month, such as the days Google Play adds on an upgrade, lengthens the last period, and a longer remainder is a period of its own.
+- **Plan changes.** On the web a higher plan keeps the billing period, so the usage already counted stays and the allowance rises. In a store a higher plan starts a new billing period, and with it a new credit period. A lower plan starts at the renewal with a new credit period.
+- **Grace period.** A store plan in its grace period keeps the credit period it had, and the pages show the end of the grace period as its end. New Credits start when the store reports the payment.
+- **After a paid period ends.** Until the provider reports a renewal, a grace period or the end of the plan, the credit period stays as it was, for at most a day. Only then does a free period start.
+- **No paid plan.** The period repeats monthly from where the last one ended. A plan grant from the backoffice does not change it.
+- **Stripe renewals.** Stripe opens the next billing period when it creates the renewal invoice and charges the card about an hour later. During that hour the new month's Credits are already available. If the charge fails the subscription becomes `past_due` and the account is on Free.
+
+A credit period is known by its start. Once it has started, the dates stored for it stay as they were, in `user_entitlements` and in the `usage_periods` row they key, so a provider that later moves the end of that period, as RevenueCat does for a Google Play renewal it has not confirmed yet, starts no new allowance. The resolved entitlement carries both: `period` is the stored pair that keys the usage row, and `currentPeriodEnd` is the end the plan reports now, which the pages show. The stored period only moves on subscription rows read in the same transaction, never on a caller's earlier copy. A charge that settles after its period ended goes to the period that covers its time, or else to the latest one that started before it.
 
 ### Stripe billing
 

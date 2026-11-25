@@ -127,6 +127,22 @@ export interface SubscriptionFact {
   value: string;
 }
 
+export function subscriptionEndFact(
+  active: BillingSubscriptionSummary,
+  t: (key: TranslationKey) => string,
+  formatters: Pick<BillingFormatters, "date" | "dateTime">,
+  now = new Date(),
+): SubscriptionFact | null {
+  const ending = active.cancelAtPeriodEnd;
+  if (active.lifetime || (!ending && active.status === "grace")) return null;
+  const end = active.currentPeriodEnd;
+  const endsToday = formatters.date(end) === formatters.date(now.toISOString());
+  return {
+    label: t(ending ? "billing.accessUntil" : "billing.renewsOn"),
+    value: (endsToday ? formatters.dateTime : formatters.date)(end),
+  };
+}
+
 export function subscriptionFacts(
   subscription: BillingSubscriptionSummary | null | undefined,
   t: (key: TranslationKey) => string,
@@ -142,16 +158,8 @@ export function subscriptionFacts(
       value: t(BILLING_INTERVAL_LABEL_KEYS[active.interval]),
     });
   }
-  const ending = active.cancelAtPeriodEnd;
-  if (!active.lifetime && (ending || active.status !== "grace")) {
-    const end = active.currentPeriodEnd;
-    const endsToday =
-      formatters.date(end) === formatters.date(now.toISOString());
-    facts.push({
-      label: t(ending ? "billing.accessUntil" : "billing.renewsOn"),
-      value: (endsToday ? formatters.dateTime : formatters.date)(end),
-    });
-  }
+  const end = subscriptionEndFact(active, t, formatters, now);
+  if (end) facts.push(end);
   const next = active.pendingChange;
   if (next?.plan && next.interval) {
     facts.push({

@@ -1,6 +1,7 @@
 import {
   ACTIVE_SUBSCRIPTION_STATUSES,
   BillingPlanSchema,
+  DAY_MS,
   PLAN_RANK,
   type BillingPlan,
 } from "@liaoran/shared";
@@ -8,7 +9,7 @@ import type { billingSubscriptions } from "../../db/schema/global";
 
 export type BillingSubscriptionAccess = Pick<
   typeof billingSubscriptions.$inferSelect,
-  "plan" | "status" | "currentPeriodEnd" | "lifetime"
+  "plan" | "status" | "currentPeriodStart" | "currentPeriodEnd" | "lifetime"
 >;
 
 export function parseSubscriptionPlan(value: string): BillingPlan {
@@ -29,6 +30,17 @@ export function isLapsedSubscription(
 ): boolean {
   return (
     ACTIVE_SUBSCRIPTION_STATUSES.has(row.status) && !isWithinPaidPeriod(row, now)
+  );
+}
+
+export function isRecentlyLapsedSubscription(
+  row: BillingSubscriptionAccess,
+  now: Date,
+): boolean {
+  return (
+    isLapsedSubscription(row, now) &&
+    parseSubscriptionPlan(row.plan) !== "free" &&
+    now.getTime() - row.currentPeriodEnd.getTime() < DAY_MS
   );
 }
 

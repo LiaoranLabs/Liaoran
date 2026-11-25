@@ -1,5 +1,6 @@
 import {
   BillingPlanSchema,
+  DAY_MS,
   PLAN_RANK,
   type BillingPlan,
   type BillingPlanQuota,
@@ -17,6 +18,7 @@ import {
 } from "./config";
 import {
   type BillingSubscriptionAccess,
+  isRecentlyLapsedSubscription,
   parseSubscriptionPlan,
   selectActivePaidSubscription,
 } from "./subscription-state";
@@ -47,25 +49,20 @@ export type UserEntitlementRow =
 
 type EntitlementPeriodAdvanceStatus = "current" | "advanced" | "stale";
 
-interface EntitlementPeriodAdvanceResult {
-  status: EntitlementPeriodAdvanceStatus;
-  row?: UserEntitlementRow;
-}
+type CreditPeriod = ResolvedUserEntitlement["period"];
 
-export function addOneMonth(date: Date): Date {
-  const targetMonth = date.getUTCMonth() + 1;
-  const targetYear = date.getUTCFullYear() + Math.floor(targetMonth / 12);
-  const normalizedTargetMonth = targetMonth % 12;
-  const targetMonthLastDay = new Date(
-    Date.UTC(targetYear, normalizedTargetMonth + 1, 0),
-  ).getUTCDate();
-  const targetDay = Math.min(date.getUTCDate(), targetMonthLastDay);
+const AVERAGE_MONTH_MS = 30.4375 * DAY_MS;
+
+function addMonths(date: Date, months: number): Date {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 
   return new Date(
     Date.UTC(
-      targetYear,
-      normalizedTargetMonth,
-      targetDay,
+      year,
+      month,
+      Math.min(date.getUTCDate(), lastDay),
       date.getUTCHours(),
       date.getUTCMinutes(),
       date.getUTCSeconds(),
@@ -74,30 +71,65 @@ export function addOneMonth(date: Date): Date {
   );
 }
 
-function resolveActivePeriod(
-  currentPeriodStart: Date,
-  currentPeriodEnd: Date,
-  now: Date,
-): {
-  currentPeriodStart: Date;
-  currentPeriodEnd: Date;
-  advanced: boolean;
-} {
-  let nextStart = currentPeriodStart;
-  let nextEnd = currentPeriodEnd;
-  let advanced = false;
+export function addOneMonth(date: Date): Date {
+  return addMonths(date, 1);
+}
 
-  while (nextEnd.getTime() <= now.getTime()) {
-    nextStart = nextEnd;
-    nextEnd = addOneMonth(nextEnd);
-    advanced = true;
+function nextMonthlyPeriod(period: CreditPeriod, now: Date): CreditPeriod {
+  let { start, end } = period;
+  while (end.getTime() <= now.getTime()) {
+    start = end;
+    end = addOneMonth(end);
   }
+  return { start, end };
+}
 
+function planCreditPeriod(
+  plan: Pick<
+    BillingSubscriptionAccess,
+    "currentPeriodStart" | "currentPeriodEnd" | "lifetime"
+  >,
+  now: Date,
+): CreditPeriod {
+  const start = plan.currentPeriodStart;
+  const months = plan.lifetime
+    ? Infinity
+    : Math.max(
+        1,
+        Math.round(
+          (plan.currentPeriodEnd.getTime() - start.getTime()) /
+            AVERAGE_MONTH_MS,
+        ),
+      );
+  let month = 0;
+  while (month + 1 < months && addMonths(start, month + 1) <= now) month += 1;
   return {
-    currentPeriodStart: nextStart,
-    currentPeriodEnd: nextEnd,
-    advanced,
+    start: addMonths(start, month),
+    end:
+      month + 1 < months ? addMonths(start, month + 1) : plan.currentPeriodEnd,
   };
+}
+
+function creditPeriod(
+  row: Pick<UserEntitlementRow, "currentPeriodStart" | "currentPeriodEnd">,
+  subscriptions: readonly BillingSubscriptionAccess[],
+  now: Date,
+): CreditPeriod {
+  const current = { start: row.currentPeriodStart, end: row.currentPeriodEnd };
+  if (now < current.start) return current;
+  const paid = selectActivePaidSubscription(subscriptions, now);
+  if (!paid) {
+    return subscriptions.some((subscription) =>
+      isRecentlyLapsedSubscription(subscription, now),
+    )
+      ? current
+      : nextMonthlyPeriod(current, now);
+  }
+  if (paid.status === "grace") {
+    return { start: current.start, end: paid.currentPeriodEnd };
+  }
+  const plan = planCreditPeriod(paid, now);
+  return plan.start <= now ? plan : current;
 }
 
 export interface EntitlementOverride {
@@ -181,18 +213,17 @@ function resolveEntitlementPlan(
 function normalizeEntitlement(
   row: UserEntitlementRow,
   subscriptionPlan: BillingPlan,
+  currentPeriodEnd = row.currentPeriodEnd,
 ): ResolvedUserEntitlement {
-  const currentPeriodStart = row.currentPeriodStart;
-  const currentPeriodEnd = row.currentPeriodEnd;
   return {
     userId: row.userId,
     ...resolveEntitlementPlan(row, subscriptionPlan),
-    currentPeriodStart,
+    currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd,
     stripeCustomerId: row.stripeCustomerId,
     period: {
-      start: currentPeriodStart,
-      end: currentPeriodEnd,
+      start: row.currentPeriodStart,
+      end: row.currentPeriodEnd,
     },
   };
 }
@@ -207,26 +238,22 @@ async function readEntitlementRow(
   });
 }
 
-async function advanceExpiredEntitlementPeriod(
+function isStoredPeriod(row: UserEntitlementRow, period: CreditPeriod): boolean {
+  return period.start.getTime() === row.currentPeriodStart.getTime();
+}
+
+async function saveEntitlementPeriod(
   postgres: GlobalDatabase,
   row: UserEntitlementRow,
+  period: CreditPeriod,
   now: Date,
-): Promise<EntitlementPeriodAdvanceResult> {
-  const activePeriod = resolveActivePeriod(
-    row.currentPeriodStart,
-    row.currentPeriodEnd,
-    now,
-  );
-  if (!activePeriod.advanced) {
-    return { status: "current", row };
-  }
-
+): Promise<UserEntitlementRow | undefined> {
   const db = createGlobalDb(postgres, { schema: globalSchema });
   const [updated] = await db
     .update(globalSchema.userEntitlements)
     .set({
-      currentPeriodStart: activePeriod.currentPeriodStart,
-      currentPeriodEnd: activePeriod.currentPeriodEnd,
+      currentPeriodStart: period.start,
+      currentPeriodEnd: period.end,
       updatedAt: now,
     })
     .where(
@@ -243,12 +270,7 @@ async function advanceExpiredEntitlementPeriod(
       ),
     )
     .returning();
-
-  if (!updated) {
-    return { status: "stale" };
-  }
-
-  return { status: "advanced", row: updated };
+  return updated;
 }
 
 export async function advanceExpiredEntitlementPeriodForTest(
@@ -256,7 +278,11 @@ export async function advanceExpiredEntitlementPeriodForTest(
   row: UserEntitlementRow,
   now: Date,
 ): Promise<EntitlementPeriodAdvanceStatus> {
-  return (await advanceExpiredEntitlementPeriod(postgres, row, now)).status;
+  const period = creditPeriod(row, [], now);
+  if (isStoredPeriod(row, period)) return "current";
+  return (await saveEntitlementPeriod(postgres, row, period, now))
+    ? "advanced"
+    : "stale";
 }
 
 export async function createDefaultFreeEntitlement(
@@ -312,13 +338,15 @@ export async function setUserEntitlementPlanOverride(
     });
 }
 
+interface EntitlementState {
+  row: UserEntitlementRow | undefined;
+  subscriptions: readonly BillingSubscriptionAccess[];
+}
+
 async function readEntitlementState(
   postgres: GlobalDatabase,
   userId: string,
-): Promise<{
-  row: UserEntitlementRow | undefined;
-  subscriptions: BillingSubscriptionAccess[];
-}> {
+): Promise<EntitlementState> {
   const { user, userEntitlements, billingSubscriptions } = globalSchema;
   const rows = await createGlobalDb(postgres)
     .select({
@@ -326,6 +354,7 @@ async function readEntitlementState(
       subscription: {
         plan: billingSubscriptions.plan,
         status: billingSubscriptions.status,
+        currentPeriodStart: billingSubscriptions.currentPeriodStart,
         currentPeriodEnd: billingSubscriptions.currentPeriodEnd,
         lifetime: billingSubscriptions.lifetime,
       },
@@ -368,15 +397,16 @@ export function resolveUserEntitlement(
 ): Promise<ResolvedUserEntitlement> {
   const store = new PostgresStore(postgres);
   return store.transaction(async () => {
-    const state = options.subscriptions
+    let state: EntitlementState = options.subscriptions
       ? {
           row: await readEntitlementRow(store, userId),
           subscriptions: options.subscriptions,
         }
       : await readEntitlementState(store, userId);
     const subscriptionPlan = activeSubscriptionPlan(state.subscriptions, now);
-    let row = state.row;
+    let stored = !options.subscriptions;
     for (;;) {
+      let { row } = state;
       if (!row) {
         await createDefaultFreeEntitlement(store, userId, now);
         row = await readEntitlementRow(store, userId);
@@ -388,17 +418,16 @@ export function resolveUserEntitlement(
         );
       }
 
-      const advanceResult = await advanceExpiredEntitlementPeriod(
-        store,
-        row,
-        now,
-      );
-
-      if (advanceResult.status !== "stale") {
-        return normalizeEntitlement(advanceResult.row ?? row, subscriptionPlan);
+      const period = creditPeriod(row, state.subscriptions, now);
+      if (isStoredPeriod(row, period)) {
+        return normalizeEntitlement(row, subscriptionPlan, period.end);
       }
+      const moved =
+        stored && (await saveEntitlementPeriod(store, row, period, now));
+      if (moved) return normalizeEntitlement(moved, subscriptionPlan);
 
-      row = await readEntitlementRow(store, userId);
+      state = await readEntitlementState(store, userId);
+      stored = true;
     }
   });
 }

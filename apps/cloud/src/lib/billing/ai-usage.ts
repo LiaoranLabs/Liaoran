@@ -6,7 +6,7 @@ import type { AiMode } from "../ai-config";
 import { assertAiConsent } from "../../services/ai-consent";
 import type { StepContext } from "@cloudflare/think";
 import { billingCreditBalance, type BillingPlanQuota } from "@liaoran/shared";
-import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
+import { desc, eq, gt, lte, sql } from "drizzle-orm";
 
 import type { TenantDb } from "../../db";
 import * as schema from "../../db/schema/tenant";
@@ -416,13 +416,11 @@ export async function resolveCreditUsagePeriod(
   const [historical] = await db
     .select()
     .from(schema.usagePeriods)
-    .where(
-      and(
-        lte(schema.usagePeriods.periodStart, now.toISOString()),
-        gt(schema.usagePeriods.periodEnd, now.toISOString()),
-      ),
+    .where(lte(schema.usagePeriods.periodStart, now.toISOString()))
+    .orderBy(
+      desc(gt(schema.usagePeriods.periodEnd, now.toISOString())),
+      desc(schema.usagePeriods.periodStart),
     )
-    .orderBy(desc(schema.usagePeriods.periodStart))
     .limit(1);
   if (!historical)
     throw new Error("AI usage has no billing period for its timestamp");

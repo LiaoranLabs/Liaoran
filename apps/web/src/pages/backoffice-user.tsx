@@ -1,8 +1,11 @@
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import {
   accountDeletionStatus,
+  subscriptionEndFact,
   sumSubscriptionPayments,
   type BackofficeSubscriptionPayment,
+  type BackofficeUsage,
+  type BillingSubscriptionSummary,
 } from "@liaoran/shared";
 import { Link, useParams } from "react-router";
 import { AccountStatusBadge } from "@/components/backoffice/account-status-badge";
@@ -114,7 +117,7 @@ function UserDetailBody({
           <DetailSection title={t("backoffice.drawer.entitlement")}>
             <KeyValue label="Baseline" value={data.entitlement.baselinePlan} />
             <KeyValue
-              label="Period"
+              label="Usage period"
               value={`${formatDate(data.entitlement.currentPeriodStart)} - ${formatDate(data.entitlement.currentPeriodEnd)}`}
             />
             <KeyValue
@@ -151,6 +154,9 @@ function UserDetailBody({
 
         <div className="rounded-lg border p-3">
           <DetailSection title={t("backoffice.drawer.usage")}>
+            {data.usage ? (
+              <KeyValue label="Period" value={usagePeriod(data.usage)} />
+            ) : null}
             <KeyValue
               label={t("billing.aiUsageAndCredits")}
               value={`${formatCredits(data.usage?.aiCreditsUsed)} / ${formatCredits(data.entitlement.quotas.aiCredits)}`}
@@ -199,11 +205,7 @@ function UserDetailBody({
                       {subscription.provider} / {subscription.plan}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {subscription.status} /{" "}
-                      {formatDate(subscription.currentPeriodEnd)}
-                      {subscription.providerStore
-                        ? ` / ${subscription.providerStore}`
-                        : ""}
+                      {subscriptionLine(subscription, t)}
                     </div>
                   </div>
                 ))}
@@ -211,6 +213,8 @@ function UserDetailBody({
             </DetailSection>
           </div>
         ) : null}
+
+        <UsageHistory periods={data.usageHistory} />
 
         <SubscriptionHistory payments={data.subscriptionPayments} />
 
@@ -237,6 +241,71 @@ function UserDetailBody({
         )}
       </div>
     </>
+  );
+}
+
+const DATE_TIMES = { date: formatDate, dateTime: formatDate };
+
+function subscriptionLine(
+  subscription: BillingSubscriptionSummary,
+  t: ReturnType<typeof useI18n>["t"],
+): string {
+  const end = subscriptionEndFact(subscription, t, DATE_TIMES);
+  return [
+    subscription.status,
+    end
+      ? `${end.label} ${end.value}`
+      : formatDate(subscription.currentPeriodEnd),
+    subscription.providerStore,
+  ]
+    .filter(Boolean)
+    .join(" / ");
+}
+
+function usagePeriod(usage: BackofficeUsage): string {
+  return `${formatDate(usage.periodStart)} - ${formatDate(usage.periodEnd)}`;
+}
+
+function UsageHistory({ periods }: { periods: BackofficeUsage[] }) {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-lg border p-3 lg:col-span-2 xl:col-span-3">
+      <DetailSection title={t("backoffice.usageHistory.title")}>
+        {periods.length === 0 ? (
+          <div className="text-sm text-muted-foreground">
+            {t("backoffice.usageHistory.empty")}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {periods.map((period) => (
+              <div
+                key={period.periodStart}
+                className="flex items-start justify-between gap-3 rounded-md border p-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="break-words font-medium">
+                    {usagePeriod(period)}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {[
+                      `AI runs ${formatNumber(period.aiRunCount)}`,
+                      `AI cost ${formatUsd(period.aiCost)}`,
+                      period.aiPurchasedCreditsUsed > 0 &&
+                        `Purchased ${formatCredits(period.aiPurchasedCreditsUsed)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" / ")}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right tabular-nums">
+                  {formatCredits(period.aiCreditsUsed)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </DetailSection>
+    </div>
   );
 }
 

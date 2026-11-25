@@ -284,6 +284,8 @@ export const messageKeys = [
   "backoffice.payments.empty",
   "backoffice.payments.total",
   "backoffice.payments.refunded",
+  "backoffice.usageHistory.title",
+  "backoffice.usageHistory.empty",
   "scheduler.decline.detail",
   "scheduler.decline.comment",
   "scheduler.decline.hintRecurring",

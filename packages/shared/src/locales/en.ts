@@ -240,6 +240,8 @@ export const en: TranslationDictionary = {
   "backoffice.payments.empty": "No payments recorded.",
   "backoffice.payments.total": "Payments: {count} · Total: {amount}",
   "backoffice.payments.refunded": "Refunded",
+  "backoffice.usageHistory.title": "Usage history",
+  "backoffice.usageHistory.empty": "No usage recorded.",
   "scheduler.decline.detail":
     "Scheduled run at {time} could not start ({reason}): {message}",
   "scheduler.decline.comment":

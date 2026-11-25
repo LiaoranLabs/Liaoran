@@ -10,7 +10,7 @@ import {
 import { and, desc, eq, gte, ilike, inArray, lt, lte, or } from "drizzle-orm";
 import type { PostgresBinding } from "../../db";
 import { createGlobalDb } from "../../db";
-import { PostgresStore } from "../../db/postgres";
+import { PostgresStore, type SqlRow } from "../../db/postgres";
 
 import * as globalSchema from "../../db/schema/global";
 import { setUserEntitlementPlanOverride } from "../billing/entitlements";
@@ -147,21 +147,7 @@ async function getExistingUser(
   return user;
 }
 
-async function latestUsageByUser(
-  postgres: PostgresBinding,
-  userIds: string[],
-): Promise<Map<string, UsageRow>> {
-  if (userIds.length === 0) return new Map();
-  const store = new PostgresStore(postgres);
-  const rows = await store.transaction(async () => {
-    // The admin guard authorizes this read; the flag only affects usage SELECTs
-    // and expires with this read-only transaction. All queries use liaoran_app.
-    await store.sql.exec("SET TRANSACTION READ ONLY");
-    await store.sql.exec("SET LOCAL app.backoffice_usage_read = 'on'");
-    return store.sql.exec<UsageRow>(
-      `SELECT DISTINCT ON (owner.id)
-       owner.id AS "userId",
-       usage.period_start AS "periodStart",
+const USAGE_FIELDS = `usage.period_start AS "periodStart",
        usage.period_end AS "periodEnd",
        usage.ai_credits_used AS "aiCreditsUsed",
        usage.ai_purchased_credits_used AS "aiPurchasedCreditsUsed",
@@ -172,16 +158,60 @@ async function latestUsageByUser(
        usage.ai_run_count AS "aiRunCount",
        usage.workspace_bytes_snapshot AS "workspaceBytesSnapshot",
        usage.workspace_snapshot_at AS "workspaceSnapshotAt",
-       usage.updated_at AS "updatedAt"
+       usage.updated_at AS "updatedAt"`;
+const USAGE_HISTORY_PERIODS = 24;
+
+function readUsage<Row extends SqlRow>(
+  postgres: PostgresBinding,
+  query: string,
+  users: string | string[],
+): Promise<Row[]> {
+  const store = new PostgresStore(postgres);
+  return store.transaction(async () => {
+    // The admin guard authorizes this read; the flag only affects usage SELECTs
+    // and expires with this read-only transaction. All queries use liaoran_app.
+    await store.sql.exec("SET TRANSACTION READ ONLY");
+    await store.sql.exec("SET LOCAL app.backoffice_usage_read = 'on'");
+    return store.sql.exec<Row>(query, users);
+  });
+}
+
+async function latestUsageByUser(
+  postgres: PostgresBinding,
+  userIds: string[],
+): Promise<Map<string, UsageRow>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await readUsage<UsageRow>(
+    postgres,
+    `SELECT DISTINCT ON (owner.id)
+       owner.id AS "userId",
+       ${USAGE_FIELDS}
      FROM "user" AS owner
      JOIN usage_periods AS usage ON usage.tenant_key = owner.id
+     LEFT JOIN user_entitlements AS entitlement ON entitlement.user_id = owner.id
      WHERE owner.id = ANY($1::text[])
+       AND (entitlement.user_id IS NULL
+         OR usage.period_start::timestamptz <= entitlement.current_period_start)
      ORDER BY owner.id, usage.period_start DESC, usage.period_end DESC,
               usage.updated_at DESC`,
-      userIds,
-    );
-  });
+    userIds,
+  );
   return new Map(rows.map((row) => [row.userId, row]));
+}
+
+function usageHistory(
+  postgres: PostgresBinding,
+  userId: string,
+): Promise<BackofficeUsage[]> {
+  return readUsage(
+    postgres,
+    `SELECT ${USAGE_FIELDS}
+     FROM usage_periods AS usage
+     WHERE usage.tenant_key = $1
+     ORDER BY usage.period_start DESC
+     LIMIT ${USAGE_HISTORY_PERIODS}`,
+    userId,
+  );
 }
 
 async function subscriptionsByUser(
@@ -388,7 +418,7 @@ export async function getBackofficeUserDetail(input: {
   const now = input.now ?? new Date();
   const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const user = await getExistingUser(db, input.userId);
-  const [entitlement, usage, payments] = await Promise.all([
+  const [entitlement, usage, periods, payments] = await Promise.all([
     resolveBackofficeEffectiveEntitlement({
       postgres: input.postgres,
       env: input.env,
@@ -396,6 +426,7 @@ export async function getBackofficeUserDetail(input: {
       now,
     }),
     latestUsageByUser(input.postgres, [input.userId]),
+    usageHistory(input.postgres, input.userId),
     db.query.billingSubscriptionPayments.findMany({
       where: eq(globalSchema.billingSubscriptionPayments.userId, input.userId),
       orderBy: desc(globalSchema.billingSubscriptionPayments.periodStart),
@@ -406,6 +437,7 @@ export async function getBackofficeUserDetail(input: {
     user: userSummary(user),
     entitlement,
     usage: usageSummary(usage.get(input.userId)),
+    usageHistory: periods,
     subscriptionPayments: payments.map((payment) => ({
       provider: payment.provider,
       transactionId: payment.providerTransactionId,

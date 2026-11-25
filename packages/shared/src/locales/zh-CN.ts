@@ -232,6 +232,8 @@ export const zhCN: TranslationDictionary = {
   "backoffice.payments.empty": "暂无付款记录。",
   "backoffice.payments.total": "付款 {count} 笔 · 合计 {amount}",
   "backoffice.payments.refunded": "已退款",
+  "backoffice.usageHistory.title": "用量历史",
+  "backoffice.usageHistory.empty": "暂无用量记录。",
   "scheduler.decline.detail":
     "{time} 的定时执行未能启动（{reason}）：{message}",
   "scheduler.decline.comment":
