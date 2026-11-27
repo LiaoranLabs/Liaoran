@@ -3,9 +3,10 @@
 This local Expo module is autolinked by development and release builds. An OTA
 update or Expo Go cannot add it. Build iOS with Xcode 26 or later; AlarmKit is
 available on iOS 26 and later. Older systems keep ordinary task notifications.
-Android uses `SCHEDULE_EXACT_ALARM`, a native receiver, and a media playback
-foreground service with Stop and Snooze actions. It does not require full-screen
-intent permission. Future Android alarms are restored after reboot and upgrade.
+Android uses `SCHEDULE_EXACT_ALARM`, a native receiver, and a foreground service
+with Stop and Snooze actions. On Android 14 and later, the service uses the
+`systemExempted` type. It does not require full-screen intent permission. Future
+Android alarms are restored after reboot and upgrade.
 
 Alarms are reconciled independently of push registration. Native stores retain
 acknowledged occurrences, so task syncs do not replay dismissed alarms. Changing

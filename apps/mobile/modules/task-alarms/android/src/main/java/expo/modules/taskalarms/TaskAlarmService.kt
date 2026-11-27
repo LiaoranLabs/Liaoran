@@ -6,15 +6,18 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import org.json.JSONObject
 
 class TaskAlarmService : Service() {
@@ -67,7 +70,12 @@ class TaskAlarmService : Service() {
       .addAction(0, alarm.getString("stopLabel"), action(currentId, TaskAlarmStore.STOP))
       .addAction(0, alarm.getString("snoozeLabel"), action(currentId, TaskAlarmStore.SNOOZE))
       .build()
-    startForeground(NOTIFICATION_ID, notification)
+    val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+    } else {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE
+    }
+    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
     if (player == null) {
       player = MediaPlayer().apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
