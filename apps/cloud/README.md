@@ -238,7 +238,7 @@ is needed; do not wipe Agent/UserWorkspace state just to initialize business tab
 | `APPLE_APP_BUNDLE_IDENTIFIER`           | for native iOS Apple signin                        | secret / dashboard var       | iOS bundle id. Added as an accepted Apple id-token audience alongside `APPLE_CLIENT_ID`; required when the mobile app uses native Sign in with Apple.                                                                          |
 | `IS_DEV`                                | dev only                                           | `.dev.vars`                  | Enables local-development behavior. Global and tenant data use the local PostgreSQL connection.                                                                                                                            |
 | `BACKOFFICE_ADMIN_EMAILS`               | backoffice admin access                            | secret / `.dev.vars`         | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs.                                                                                                                            |
-| `APP_REVIEW_LOGIN_CODES_JSON` | optional App Store / Google Play reviewer access | secret | JSON map containing only `reviewer-3@example.test` and `reviewer-1@example.test`, with independently generated six-digit login codes. Keep actual values in Cloudflare secrets and the stores' private review instructions. |
+| `APP_REVIEW_LOGIN_CODES_JSON` | optional App Store / Google Play reviewer access | secret | JSON object mapping dedicated lowercase reviewer email addresses to independently generated six-digit login codes. Store the addresses and codes in Cloudflare secrets and the stores' private review instructions. |
 | `AI_PROVIDER`                           | required for AI runs                               | secret (prod) / `.dev.vars`  | Server-enforced provider, model, and connection configuration. See below.                                                                                                                                                      |
 | `AI_USAGE_DETAIL_MODE` | optional | `wrangler.jsonc` `vars` / `.dev.vars` | `all` (default), `unpriced`, or `off`. Controls per-call cost detail persistence, independently of accounting and SQL logging. |
 | `STRIPE_SECRET_KEY`                     | for paid billing                                   | secret                       | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups. A restricted key also needs read and write access to Subscription schedules, which hold a plan change that waits for the renewal.                                                                                                                                            |
@@ -875,14 +875,14 @@ Mobile billing uses RevenueCat for App Store and Play Billing purchases. Revenue
    - `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}`
    - `REVENUECAT_IOS_PUBLIC_API_KEY=appl_...`
    - `REVENUECAT_ANDROID_PUBLIC_API_KEY=goog_...`
-   - Local Test Store only: `REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY`
+   - For local development, set `REVENUECAT_TEST_PUBLIC_API_KEY` to your Test Store SDK key.
    - Local diagnostics only: `REVENUECAT_DEBUG=1`
 7. Create a RevenueCat v1 secret API key and set it as `REVENUECAT_SECRET_API_KEY`.
 8. Optional, to show a plan change that waits for the renewal and to record the amount of each store payment: in RevenueCat **Project settings → API keys**, select **+ New**, choose version **V2**, grant read access to Customer information and to Project configuration, and generate the key. Set it as `REVENUECAT_V2_SECRET_API_KEY`. The Worker finds the project from the key (`project_configuration:projects:read`), lists the customer's subscriptions and their transactions (`customer_information:subscriptions:read`) and reads which products each entitlement contains (`project_configuration:entitlements:read`, `project_configuration:products:read`). A v1 key does not work with API v2.
 9. In RevenueCat **Integrations → Webhooks**, add `${BETTER_AUTH_URL}/api/billing/revenuecat/webhook`. Configure an Authorization header and copy the exact value into `REVENUECAT_WEBHOOK_AUTHORIZATION`. Send both sandbox and production events.
 10. For Android, connect Google's real-time developer notifications. In RevenueCat, open the project's Google Play app settings and click **Connect to Google** below the service credentials, then copy the generated Pub/Sub topic ID. In Google Play Console, open **Monetize with Play → Monetization setup**, paste it as the *Topic name* under *Real-time developer notifications*, choose *Subscriptions, voided purchases, and all one-time products* as the notification content, save, and send a test notification. RevenueCat requires these notifications for a deferred plan change, which is how a move to a lower plan works on Android (see [Plan changes](#plan-changes)).
 
-Sandbox purchases come from TestFlight, Google Play test tracks, the RevenueCat Test Store and App Review. RevenueCat decides whether they grant entitlements: **RevenueCat → Project settings → General → Sandbox Testing Access**. The Worker grants whatever entitlements RevenueCat reports and records the environment in `billing_subscriptions.environment`. Keep the default (*Anybody*) while only internal testers can install sandbox builds. Before opening a public TestFlight or Play test, switch to *Allowed App User IDs only* and list the tester and store-review accounts.
+Sandbox purchases come from TestFlight, Google Play test tracks, the RevenueCat Test Store and App Review. RevenueCat decides whether they grant entitlements: **RevenueCat → Project settings → General → Sandbox Testing Access**. The Worker grants whatever entitlements RevenueCat reports and records the environment in `billing_subscriptions.environment`. For a production project, set *Allowed App User IDs only* and list the tester and store-review accounts, or select *Nobody* when sandbox access is unnecessary. Use a separate RevenueCat project for local Test Store development.
 
 TestFlight renews every subscription daily and stops after six renewals, so use it for a final purchase and restore check. For renewal, expiry, upgrade and downgrade behaviour, use the RevenueCat Test Store locally, or a development build signed in with a Sandbox Apple Account, where the renewal rate is adjustable.
 
@@ -902,12 +902,12 @@ The mobile screen uses these SDK entry points:
 
 #### Store reviewer sign-in
 
-The production email OTP flow supports two reserved reviewer accounts:
-`reviewer-3@example.test` and `reviewer-1@example.test`. Configure their
-independently generated six-digit login codes in the server-only
-`APP_REVIEW_LOGIN_CODES_JSON` secret. Never commit the actual values. This
-feature is disabled if the secret is absent or malformed, and cannot be used
-for an email in `BACKOFFICE_ADMIN_EMAILS`.
+Configure dedicated reviewer accounts in the server-only
+`APP_REVIEW_LOGIN_CODES_JSON` secret. Use lowercase email addresses as keys and
+independently generated six-digit login codes as values. Store the addresses and
+codes in Cloudflare secrets and the stores' private review instructions. Use
+isolated demo accounts. The secret must be valid to enable reviewer login, and
+accounts listed in `BACKOFFICE_ADMIN_EMAILS` use the regular sign-in flow.
 
 Reviewers use the existing email sign-in form: request a code, then enter the
 reusable code supplied in the store's private review information. No mailbox
@@ -920,7 +920,7 @@ be used to reset passwords, verify email changes, or replace development login.
 
 After sign-in, use the backoffice to grant each isolated demo account Max
 feature access without adding a paid store subscription. Populate representative
-sample content and verify both accounts can sign out and repeat sign-in before
+sample content and verify each account can sign out and repeat sign-in before
 saving credentials in App Store Connect and Google Play Console. Account
 creation and production validation are separate from the local in-memory tests.
 
@@ -936,7 +936,7 @@ pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 
 # Public SDK keys and mapping vars can be set in the Cloudflare dashboard
 # or with wrangler vars. For local dev, put them in apps/cloud/.dev.vars.
-# REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY
+# REVENUECAT_TEST_PUBLIC_API_KEY=
 # REVENUECAT_IOS_PUBLIC_API_KEY=appl_...
 # REVENUECAT_ANDROID_PUBLIC_API_KEY=goog_...
 # REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}

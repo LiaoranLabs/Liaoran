@@ -19,33 +19,59 @@ function load(path, dependencies = {}) {
 }
 
 const review = load("../../src/lib/review-accounts.ts");
+const appleReviewer = "apple-reviewer@example.test";
+const playReviewer = "play-reviewer@example.test";
 const credentials = {
-  "reviewer-3@example.test": "573192",
-  "reviewer-1@example.test": "824619",
+  [appleReviewer]: "123456",
+  [playReviewer]: "654321",
 };
 const env = { APP_REVIEW_LOGIN_CODES_JSON: JSON.stringify(credentials) };
 
-test("review credentials are restricted to two exact non-administrative accounts", () => {
+test("only configured non-administrator reviewer accounts receive review codes", () => {
   for (const [email, code] of Object.entries(credentials)) {
+    const paddedEmail = ` ${email.toUpperCase()} `;
+    const adminEnv = { ...env, BACKOFFICE_ADMIN_EMAILS: email.toUpperCase() };
+
     assert.equal(review.reviewLoginCode(env, { email, type: "sign-in" }), code);
-    assert.equal(review.reviewLoginCode(env, { email: ` ${email.toUpperCase()} `, type: "sign-in" }), code);
-    assert.equal(review.reviewLoginCode({ ...env, BACKOFFICE_ADMIN_EMAILS: email }, { email, type: "sign-in" }), undefined);
+    assert.equal(review.reviewLoginCode(env, { email: paddedEmail, type: "sign-in" }), code);
+    assert.equal(review.reviewLoginCode(adminEnv, { email, type: "sign-in" }), undefined);
   }
-  for (const email of ["person@liaoran.com", "reviewer-2@example.test", "reviewer-4@example.test"]) {
-    assert.equal(review.reviewLoginCode(env, { email, type: "sign-in" }), undefined);
-  }
+  assert.equal(
+    review.reviewLoginCode(env, { email: "unconfigured-reviewer@example.test", type: "sign-in" }),
+    undefined,
+  );
 });
 
 test("review codes cannot verify email changes, reset passwords or replace the development OTP", () => {
   for (const type of ["email-verification", "forget-password", "change-email", "", undefined]) {
-    assert.equal(review.reviewLoginCode(env, { email: "reviewer-3@example.test", type }), undefined);
+    assert.equal(review.reviewLoginCode(env, { email: appleReviewer, type }), undefined);
   }
-  assert.equal(review.reviewLoginCode({ ...env, IS_DEV: "1" }, { email: "reviewer-3@example.test", type: "sign-in" }), undefined);
+  assert.equal(
+    review.reviewLoginCode({ ...env, IS_DEV: "1" }, { email: appleReviewer, type: "sign-in" }),
+    undefined,
+  );
 });
 
 test("missing or malformed secrets never enable reusable review login", () => {
-  for (const raw of [undefined, "", "invalid-json", "null", "[]", "123", "{}", JSON.stringify({ "reviewer-3@example.test": "000000" }), JSON.stringify({ "reviewer-3@example.test": 573192 }), JSON.stringify({ "reviewer-3@example.test": "57319" }), JSON.stringify({ "reviewer-3@example.test": "573192", "person@liaoran.com": "824619" })]) {
-    assert.equal(review.reviewLoginCode({ APP_REVIEW_LOGIN_CODES_JSON: raw }, { email: "reviewer-3@example.test", type: "sign-in" }), undefined);
+  const malformed = [
+    undefined,
+    "",
+    "invalid-json",
+    "null",
+    "[]",
+    "123",
+    "{}",
+    JSON.stringify({ [appleReviewer]: "000000" }),
+    JSON.stringify({ [appleReviewer]: 123456 }),
+    JSON.stringify({ [appleReviewer]: "12345" }),
+    JSON.stringify({ ...credentials, invalid: "123456" }),
+    JSON.stringify({ ...credentials, "UPPERCASE@example.test": "123456" }),
+  ];
+  for (const raw of malformed) {
+    assert.equal(
+      review.reviewLoginCode({ APP_REVIEW_LOGIN_CODES_JSON: raw }, { email: appleReviewer, type: "sign-in" }),
+      undefined,
+    );
   }
 });
 
@@ -81,7 +107,7 @@ function fixture(overrides = {}) {
   return { sent, logs, options, database, send, signIn };
 }
 
-test("both review accounts can repeat sign-in without mailbox delivery", async () => {
+test("configured reviewers can repeat sign-in without mailbox delivery", async () => {
   const f = fixture();
   for (const [email, code] of Object.entries(credentials)) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -101,7 +127,7 @@ test("both review accounts can repeat sign-in without mailbox delivery", async (
 
 test("wrong codes and expired challenges cannot authenticate a review account", async () => {
   const f = fixture();
-  const email = "reviewer-3@example.test";
+  const email = appleReviewer;
   assert.equal((await f.signIn(email, credentials[email])).status, 400);
   await f.send(email);
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -122,7 +148,7 @@ test("ordinary users retain random emailed OTPs and cannot use review credential
   assert.equal(f.sent.length, 1);
   const otp = f.sent[0].html;
   assert.match(otp, /^\d{6}$/);
-  for (const code of Object.values(credentials)) {
+  for (const code of Object.values(credentials).filter((code) => code !== otp)) {
     assert.equal((await f.signIn(email, code)).status, 400);
   }
   assert.equal((await f.signIn(email, otp)).status, 200);
@@ -130,7 +156,7 @@ test("ordinary users retain random emailed OTPs and cannot use review credential
 
 test("development continues using its development-only code", () => {
   const f = fixture({ IS_DEV: "1" });
-  assert.equal(f.options.generateOTP({ email: "reviewer-3@example.test", type: "sign-in" }), "000000");
+  assert.equal(f.options.generateOTP({ email: appleReviewer, type: "sign-in" }), "000000");
   assert.equal(f.options.generateOTP({ email: "ordinary@example.com", type: "sign-in" }), "000000");
   assert.equal(f.options.expiresIn, 600);
   assert.equal(f.options.allowedAttempts, 3);

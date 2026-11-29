@@ -36,6 +36,15 @@ credentials outside Git. Use placeholder values in configuration examples and
 your own cloud, authentication, analytics and billing resources for deployments.
 Preserve third-party copyright and license notices.
 
-Before publishing, scan the available Git history for credentials.
+For a public source release, archive the reviewed revision without Git history.
+Omit the official Android Firebase client configuration so builders supply
+their own project settings.
+
+```bash
+git archive --format=tar.gz --prefix=liaoran/ --output=../liaoran-source.tar.gz HEAD -- . ':(exclude)apps/mobile/google-services.json'
+```
+
+Scan the exported files for credentials before publishing. If publishing Git
+history separately, review the files and metadata across every published ref.
 
 Report security vulnerabilities privately using [SECURITY.md](SECURITY.md).

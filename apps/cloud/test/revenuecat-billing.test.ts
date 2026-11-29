@@ -18,7 +18,7 @@ const REVENUECAT_ENV = {
   IS_DEV: "1",
   REVENUECAT_SECRET_API_KEY: "sk_rc_liaoran",
   REVENUECAT_WEBHOOK_AUTHORIZATION: "Bearer rc_webhook_liaoran",
-  REVENUECAT_TEST_PUBLIC_API_KEY: "REDACTED_REVENUECAT_TEST_STORE_KEY",
+  REVENUECAT_TEST_PUBLIC_API_KEY: "test_fixture_public_key",
   REVENUECAT_IOS_PUBLIC_API_KEY: "appl_public_liaoran",
   REVENUECAT_ANDROID_PUBLIC_API_KEY: "goog_public_liaoran",
   REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON:
@@ -162,8 +162,8 @@ describe("RevenueCat billing", () => {
       available: true,
       appUserId: userId,
       platformApiKeys: {
-        ios: "REDACTED_REVENUECAT_TEST_STORE_KEY",
-        android: "REDACTED_REVENUECAT_TEST_STORE_KEY",
+        ios: "test_fixture_public_key",
+        android: "test_fixture_public_key",
       },
     });
   });

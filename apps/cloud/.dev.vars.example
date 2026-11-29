@@ -117,7 +117,7 @@ REVENUECAT_WEBHOOK_AUTHORIZATION=
 # and records the amount of each store payment.
 # REVENUECAT_V2_SECRET_API_KEY=
 # Dev-only RevenueCat Test Store public key. Ignored unless IS_DEV=1.
-REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY
+REVENUECAT_TEST_PUBLIC_API_KEY=
 REVENUECAT_IOS_PUBLIC_API_KEY=
 REVENUECAT_ANDROID_PUBLIC_API_KEY=
 # Map RevenueCat entitlement IDs to Liaoran paid plans.

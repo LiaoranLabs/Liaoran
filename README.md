@@ -89,17 +89,17 @@ accepting the displayed terms, privacy policy and AI processing disclosure.
 
 ## Deployment configuration
 
-The checked-in app identifiers, EAS project ID, Firebase client configuration,
-Cloudflare resource names and service URLs describe the official Liaoran apps.
+The app identifiers, EAS project ID, Cloudflare resource names and service URLs
+in this repository describe the official Liaoran apps.
 Use your own resources and credentials when deploying a separate instance.
 Configure `apps/cloud/wrangler.jsonc`, OAuth callback origins and billing products
 for your deployment. See the cloud and mobile READMEs for platform setup.
 
 Set `LIAORAN_CLOUD_URL` to your API origin and `EAS_PROJECT_ID` to your Expo project
-when building a separate mobile app. `GOOGLE_SERVICES_JSON` accepts the path to
-your Android Firebase client configuration. The Firebase client configuration is
-not a server service-account credential; keep service-account keys and store
-signing credentials outside Git.
+when building a separate mobile app. For Android notifications, set
+`GOOGLE_SERVICES_JSON` to the path of your own Firebase client configuration.
+Restrict the client key to the APIs your app uses. Keep service-account keys
+and store signing credentials outside Git.
 
 Web analytics are disabled unless both `VITE_POSTHOG_KEY` and
 `VITE_POSTHOG_HOST` are configured. Copy `apps/web/.env.example` to an ignored

@@ -6,3 +6,7 @@ License 1.0 in LICENSE. Liaoran branding is subject to section 5 of that license
 
 Third-party components retain their own copyright and license notices.
 This notice does not replace the notices required by those components.
+
+The Inter and Fraunces web fonts use the SIL Open Font License 1.1.
+Their copyright notices and license texts are in the Inter-OFL.txt and
+Fraunces-OFL.txt files under apps/web/public/fonts.
