@@ -6,6 +6,12 @@ import { AuthProgress } from "@/components/auth/auth-progress";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { SocialProviderLogo } from "@/components/auth/social-provider-logo";
 import {
   AppleBrandIcon,
@@ -41,6 +47,7 @@ import {
   type AuthModes,
   type LoginSocialProvider,
 } from "@liaoran/shared";
+import appStoreQrUrl from "@liaoran/shared/assets/stores/app-store-qr.svg?url";
 import {
   useEmailOtpLogin,
   type EmailOtpClient,
@@ -48,7 +55,7 @@ import {
 import { useRegistrationAgreement } from "@liaoran/shared/hooks/use-registration-agreement";
 import { agreementStorage } from "@/lib/agreement-preference";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
+import { AlertTriangle, ExternalLink, Loader2, QrCode } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -466,12 +473,10 @@ function SocialButtons({
   );
 }
 
-const LOGIN_LINKS = [
-  {
-    label: "App Store",
-    href: LIAORAN_APP_LINKS.appStore,
-    Icon: AppleBrandIcon,
-  },
+const appStoreSegmentClassName =
+  "inline-flex items-center transition-colors first:rounded-l-full last:rounded-r-full hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-expanded:bg-muted aria-expanded:text-foreground";
+
+const LOGIN_COMMUNITY_LINKS = [
   {
     label: "Discord",
     href: LIAORAN_COMMUNITY_LINKS.discord,
@@ -480,21 +485,70 @@ const LOGIN_LINKS = [
   { label: "X", href: LIAORAN_COMMUNITY_LINKS.x, Icon: XBrandIcon },
 ];
 
-function LoginLinks() {
+function LoginLinks({ showCommunity }: { showCommunity: boolean }) {
+  const { t } = useI18n();
+  const qrCaption = t("landing.download.qrCaption");
+
   return (
-    <div className="mt-3 flex items-center justify-center gap-4">
-      {LOGIN_LINKS.map(({ label, href, Icon }) => (
+    <div className="mt-8 flex flex-col items-center gap-4">
+      <div className="inline-flex h-9 items-stretch rounded-full border border-border text-xs font-medium text-muted-foreground">
         <a
-          key={label}
-          href={href}
+          href={LIAORAN_APP_LINKS.appStore}
           target="_blank"
           rel="noreferrer"
-          aria-label={label}
-          className="text-muted-foreground/70 hover:text-foreground"
+          className={cn(
+            appStoreSegmentClassName,
+            "gap-2 pl-4 pr-4 max-sm:rounded-r-full sm:pr-3",
+          )}
         >
-          <Icon className="size-5" />
+          <AppleBrandIcon className="size-3.5" />
+          {t("landing.hero.appStoreCta")}
         </a>
-      ))}
+        <Popover>
+          <PopoverTrigger
+            aria-label={qrCaption}
+            title={qrCaption}
+            className={cn(
+              appStoreSegmentClassName,
+              "hidden border-l border-border pl-2.5 pr-3 sm:inline-flex",
+            )}
+          >
+            <QrCode aria-hidden="true" className="size-3.5" />
+          </PopoverTrigger>
+          <PopoverContent
+            side="top"
+            sideOffset={8}
+            className="w-44 items-center gap-2 p-3 text-center"
+          >
+            <img
+              src={appStoreQrUrl}
+              width={144}
+              height={144}
+              alt=""
+              className="size-36 rounded-md bg-white p-2"
+            />
+            <PopoverTitle className="text-xs font-normal text-muted-foreground">
+              {qrCaption}
+            </PopoverTitle>
+          </PopoverContent>
+        </Popover>
+      </div>
+      {showCommunity ? (
+        <div className="flex items-center gap-4">
+          {LOGIN_COMMUNITY_LINKS.map(({ label, href, Icon }) => (
+            <a
+              key={label}
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={label}
+              className="text-muted-foreground/70 hover:text-foreground"
+            >
+              <Icon className="size-5" />
+            </a>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -551,8 +605,6 @@ function LoginOptions({
           {t("login.failed")}
         </p>
       )}
-
-      <LoginLinks />
     </div>
   );
 }
@@ -682,6 +734,7 @@ export default function LoginPage() {
         />
 
         {renderBody()}
+        <LoginLinks showCommunity={modes !== null && step !== "verify"} />
       </div>
       <RegistrationAgreementPrompt gate={agreement} />
       <div className="pointer-events-none absolute bottom-4 right-4 text-[11px] text-muted-foreground/60 sm:bottom-6 sm:right-6">

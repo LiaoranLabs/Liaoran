@@ -1,4 +1,5 @@
 import { LIAORAN_APP_LINKS, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import appStoreQrUrl from "@liaoran/shared/assets/stores/app-store-qr.svg?url";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
@@ -25,9 +26,6 @@ import "./landing.css";
 
 const inkButtonClassName =
   "inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-sm font-medium text-background transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
-
-const outlineButtonClassName =
-  "inline-flex h-11 items-center justify-center gap-2.5 rounded-full border border-border px-6 text-sm font-medium text-foreground transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 const quietLinkClassName =
   "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline";
@@ -145,15 +143,6 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
                 <span aria-hidden="true">→</span>
               </LandingActionLink>
               <a
-                href={LIAORAN_APP_LINKS.appStore}
-                target="_blank"
-                rel="noreferrer"
-                className={outlineButtonClassName}
-              >
-                <AppleBrandIcon className="size-4" />
-                {t("landing.hero.appStoreCta")}
-              </a>
-              <a
                 href="#compare"
                 className="text-sm font-medium text-foreground underline decoration-border decoration-1 underline-offset-[6px] transition-colors hover:decoration-foreground"
               >
@@ -163,6 +152,46 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
             </div>
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+function LandingDownload() {
+  const { t } = useI18n();
+
+  return (
+    <section id="download" className="scroll-mt-20 border-b border-border">
+      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[1fr_auto] lg:px-8">
+        <div>
+          <h2 className="landing-display text-balance text-5xl leading-tight text-foreground sm:text-6xl">
+            {t("landing.download.title")}
+          </h2>
+          <a
+            href={LIAORAN_APP_LINKS.appStore}
+            target="_blank"
+            rel="noreferrer"
+            className={`${inkButtonClassName} mt-10 h-14 gap-3 px-8 text-base`}
+          >
+            <AppleBrandIcon className="size-5" />
+            {t("landing.hero.appStoreCta")}
+          </a>
+        </div>
+        <a
+          href={LIAORAN_APP_LINKS.appStore}
+          target="_blank"
+          rel="noreferrer"
+          className="hidden w-fit flex-col items-center gap-4 rounded-3xl border border-border bg-card p-6 transition-transform duration-200 hover:-translate-y-0.5 sm:flex"
+        >
+          <img
+            src={appStoreQrUrl}
+            alt={t("landing.download.qrCaption")}
+            className="size-48 rounded-xl bg-white lg:size-56"
+          />
+          <span className="text-sm text-muted-foreground" aria-hidden="true">
+            {t("landing.download.qrCaption")}
+          </span>
+        </a>
       </div>
     </section>
   );
@@ -307,6 +336,7 @@ export default function LandingPage() {
         <LandingHero ctaHref={ctaHref} ctaLabelKey={ctaLabelKey} />
         <LandingPlans ctaHref={ctaHref} billingHref={billingHref} />
         <LandingComparison />
+        <LandingDownload />
       </main>
       <LandingFooter />
     </div>
