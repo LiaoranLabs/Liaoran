@@ -2,6 +2,7 @@ import {
   createBillingFormatters,
   DEFAULT_LEGAL_CONFIG,
   formatPlanIncludes,
+  hasIncludedCredits,
   isInternalAuthEmail,
   legalDocumentPath,
   LIAORAN_COMMUNITY_LINKS,
@@ -377,7 +378,7 @@ function PersonalBillingCard({
       <CardHeader>
         <CardTitle>{t("profile.planAndCredits")}</CardTitle>
         <CardDescription>
-          {usage
+          {usage && hasIncludedCredits(usage)
             ? `${planLabel} · ${formatPlanIncludes(
                 t("billing.planIncludes"),
                 usage,

@@ -3,6 +3,7 @@ import {
   formatBillingPeriod,
   formatBytes,
   formatQuotaBytes,
+  hasIncludedCredits,
   type BillingUsageResponse,
 } from "@liaoran/shared";
 import { ChevronLeft, HardDrive, Info, Sparkles } from "lucide-react";
@@ -71,6 +72,7 @@ function BillingUsageContent({
     t("billing.unlimited"),
   );
   const workspaceUsed = formatBytes(usage.usage.workspaceBytes, formatters);
+  const includedCredits = hasIncludedCredits(usage);
   const aiPercent = usagePercent(
     usage.usage.aiCreditsUsed,
     usage.quotas.aiCredits,
@@ -87,12 +89,15 @@ function BillingUsageContent({
           <UsageListRow
             icon={<Sparkles className="size-4" />}
             title={t("billing.aiUsageAndCredits")}
-            description={t("billing.aiUsageSummary")
+            description={t(
+              includedCredits
+                ? "billing.aiUsageSummary"
+                : "billing.aiUsageSummaryNoLimit",
+            )
               .replace("{used}", aiCreditUsed)
               .replace("{limit}", aiCreditLimit)}
-            percent={aiPercent}
+            percent={includedCredits ? aiPercent : undefined}
             overLimit={usage.overLimit.aiCredits}
-            detail={formatPercent(aiPercent)}
           />
           <UsageListRow
             className="border-t border-border"
@@ -103,7 +108,6 @@ function BillingUsageContent({
               .replace("{limit}", workspaceLimit)}
             percent={workspacePercent}
             overLimit={usage.overLimit.workspaceBytes}
-            detail={formatPercent(workspacePercent)}
           />
           <InfoGrid className="border-t border-border">
             <CompactMetric
@@ -162,15 +166,13 @@ function UsageListRow({
   description,
   percent,
   overLimit,
-  detail,
   className,
 }: {
   icon: ReactNode;
   title: string;
   description: string;
-  percent: number;
+  percent?: number;
   overLimit: boolean;
-  detail: string;
   className?: string;
 }) {
   const { t } = useI18n();
@@ -201,20 +203,22 @@ function UsageListRow({
           </p>
         </div>
       </div>
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-          <div
-            className={cn(
-              "h-full rounded-full",
-              overLimit ? "bg-destructive" : "bg-primary",
-            )}
-            style={{ width: `${Math.min(percent, 100)}%` }}
-          />
+      {percent === undefined ? null : (
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className={cn(
+                "h-full rounded-full",
+                overLimit ? "bg-destructive" : "bg-primary",
+              )}
+              style={{ width: `${Math.min(percent, 100)}%` }}
+            />
+          </div>
+          <span className="w-11 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
+            {formatPercent(percent)}
+          </span>
         </div>
-        <span className="w-11 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
-          {detail}
-        </span>
-      </div>
+      )}
     </div>
   );
 }

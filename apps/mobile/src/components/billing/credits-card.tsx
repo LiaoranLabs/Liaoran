@@ -27,7 +27,8 @@ export function CreditsCard({
   const { t, locale } = useI18n();
   const { push } = useSettingsNavigation();
   const formatters = createBillingFormatters(locale);
-  const { balance, segments, showPurchased, alert } = billingCreditMeter(usage);
+  const { balance, segments, showPlan, showPurchased, alertKey } =
+    billingCreditMeter(usage);
   const [topupOpen, setTopupOpen] = useState(false);
   return (
     <View className="rounded-xl border border-border bg-card p-4">
@@ -66,35 +67,34 @@ export function CreditsCard({
           style={{ width: `${segments.purchased}%` }}
         />
       </View>
-      <View className="mt-3 gap-1.5">
-        <Legend dotClassName="bg-primary">
-          {t("billing.credits.planLine")
-            .replace("{remaining}", formatters.credits(balance.planRemaining))
-            .replace("{total}", formatters.credits(usage.quotas.aiCredits))
-            .replace(
-              "{date}",
-              formatters.date(usage.entitlement.currentPeriodEnd),
-            )}
-        </Legend>
-        {showPurchased ? (
-          <Legend dotClassName="bg-emerald-500">
-            {t("billing.credits.purchasedLine").replace(
-              "{amount}",
-              formatters.credits(balance.purchasedRemaining),
-            )}
-          </Legend>
-        ) : null}
-      </View>
-      {alert ? (
+      {showPlan || showPurchased ? (
+        <View className="mt-3 gap-1.5">
+          {showPlan ? (
+            <Legend dotClassName="bg-primary">
+              {t("billing.credits.planLine")
+                .replace("{remaining}", formatters.credits(balance.planRemaining))
+                .replace("{total}", formatters.credits(usage.quotas.aiCredits))
+                .replace(
+                  "{date}",
+                  formatters.date(usage.entitlement.currentPeriodEnd),
+                )}
+            </Legend>
+          ) : null}
+          {showPurchased ? (
+            <Legend dotClassName="bg-emerald-500">
+              {t("billing.credits.purchasedLine").replace(
+                "{amount}",
+                formatters.credits(balance.purchasedRemaining),
+              )}
+            </Legend>
+          ) : null}
+        </View>
+      ) : null}
+      {alertKey ? (
         <View className="mt-3 flex-row items-start gap-2 rounded-lg bg-destructive/10 p-3">
           <UiIcon as={AlertTriangle} className="text-destructive" size={16} />
           <Text className="flex-1 text-destructive text-sm">
-            {alert === "debt"
-              ? t("billing.creditsDebt").replace(
-                  "{amount}",
-                  formatters.credits(balance.debt),
-                )
-              : t("billing.overLimit.body")}
+            {t(alertKey).replace("{amount}", formatters.credits(balance.debt))}
           </Text>
         </View>
       ) : null}

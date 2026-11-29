@@ -754,6 +754,7 @@ export const zhCN: TranslationDictionary = {
   "billing.topup.cancelled": "已取消支付。",
   "billing.aiUsageAndCredits": "AI 用量和 Credits",
   "billing.aiUsageSummary": "本周期已使用 {used} / {limit}。",
+  "billing.aiUsageSummaryNoLimit": "本周期已使用 {used}。",
   "billing.workspaceUsage": "工作区存储",
   "billing.workspaceUsageSummary": "已使用 {used} / {limit} 工作区存储。",
   "billing.unlimited": "不限",
@@ -777,6 +778,8 @@ export const zhCN: TranslationDictionary = {
   "billing.usedOfLimit": "上限 {limit}",
   "billing.overLimit.body":
     "本周期套餐额度已用完。充值、升级套餐或等待重置后即可继续使用 AI。",
+  "billing.overLimit.noIncludedCredits":
+    "当前套餐没有月度 Credits。充值 Credits 或升级套餐后可使用 AI。",
   "billing.overLimit.badge": "已超限",
   "billing.upgrade.title": "用量与套餐",
   "billing.mobileSubscriptionWebNotice":

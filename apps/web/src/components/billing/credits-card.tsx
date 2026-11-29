@@ -53,7 +53,8 @@ export function CreditsCard({ usage }: { usage: BillingUsageResponse }) {
 export function CreditsMeter({ usage }: { usage: BillingUsageResponse }) {
   const { t, locale } = useI18n();
   const formatters = createBillingFormatters(locale);
-  const { balance, segments, showPurchased, alert } = billingCreditMeter(usage);
+  const { balance, segments, showPlan, showPurchased, alertKey } =
+    billingCreditMeter(usage);
   return (
     <div className="space-y-4">
       <p className="text-2xl font-semibold tabular-nums text-foreground">
@@ -76,38 +77,37 @@ export function CreditsMeter({ usage }: { usage: BillingUsageResponse }) {
           style={{ width: `${segments.purchased}%` }}
         />
       </div>
-      <div className="space-y-1.5 text-sm text-muted-foreground">
-        <Legend className="bg-primary">
-          {t("billing.credits.planLine")
-            .replace("{remaining}", formatters.credits(balance.planRemaining))
-            .replace("{total}", formatters.credits(usage.quotas.aiCredits))
-            .replace(
-              "{date}",
-              formatters.date(usage.entitlement.currentPeriodEnd),
-            )}
-        </Legend>
-        {showPurchased ? (
-          <Legend className="bg-emerald-500">
-            {t("billing.credits.purchasedLine").replace(
-              "{amount}",
-              formatters.credits(balance.purchasedRemaining),
-            )}
-          </Legend>
-        ) : null}
-      </div>
-      {alert ? (
+      {showPlan || showPurchased ? (
+        <div className="space-y-1.5 text-sm text-muted-foreground">
+          {showPlan ? (
+            <Legend className="bg-primary">
+              {t("billing.credits.planLine")
+                .replace("{remaining}", formatters.credits(balance.planRemaining))
+                .replace("{total}", formatters.credits(usage.quotas.aiCredits))
+                .replace(
+                  "{date}",
+                  formatters.date(usage.entitlement.currentPeriodEnd),
+                )}
+            </Legend>
+          ) : null}
+          {showPurchased ? (
+            <Legend className="bg-emerald-500">
+              {t("billing.credits.purchasedLine").replace(
+                "{amount}",
+                formatters.credits(balance.purchasedRemaining),
+              )}
+            </Legend>
+          ) : null}
+        </div>
+      ) : null}
+      {alertKey ? (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>
-            {alert === "debt"
-              ? t("billing.creditsDebt").replace(
-                  "{amount}",
-                  formatters.credits(balance.debt),
-                )
-              : t("billing.overLimit.body")}
+            {t(alertKey).replace("{amount}", formatters.credits(balance.debt))}
           </span>
         </div>
       ) : null}

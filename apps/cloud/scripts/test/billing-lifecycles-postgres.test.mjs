@@ -137,7 +137,7 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     STRIPE_PORTAL_RETURN_URL: "https://app.example.test/billing",
   };
   const stripeConfig = load(billing("stripe-config"), dependencies).readStripeBillingConfig(stripeEnv);
-  const { resolveUserEntitlement, createDefaultFreeEntitlement } = load(billing("entitlements"), dependencies);
+  const { resolveUserEntitlement, createDefaultFreeEntitlement, resolvePlanQuota } = load(billing("entitlements"), dependencies);
   const { saveBillingSubscriptions, readBillingSubscriptions, selectBillingSubscriptionSummary } = load(billing("subscriptions"), dependencies);
   const now = new Date();
   const plan = async (userId, at = now) => (await resolveUserEntitlement(postgres, userId, at)).plan;
@@ -305,23 +305,76 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.deepEqual(await creditPeriod(userId, "2031-10-16T00:00"), ["2031-10-15T00:00", "2031-11-15T00:00"]);
   });
 
+  const { resolveCreditUsagePeriod, assertCanSpendCredits } = load(billing("ai-usage"), {
+    ...dependencies,
+    ...tenantSchema,
+    ...Object.fromEntries([
+      source("services/ai-consent.ts"), source("services/agent-task.ts"), source("lib/ai-provider/pricing/store.ts"),
+      source("lib/ai-provider/usage-cost.ts"), billing("usage-costs"),
+    ].map((path) => [path, {}])),
+  });
+  const quota = (aiCredits) => ({
+    aiCredits, maxFileBytes: 1, maxTasks: null, maxProjects: null, skills: false, mcpAccess: false,
+    codeExecution: false, webAccess: false, customAgents: false, sandbox: false,
+  });
+  const aiEnv = {
+    HYPERDRIVE: postgres,
+    BILLING_PLAN_QUOTAS_JSON: { free: quota(1), pro: quota(2), max: quota(3) },
+    AI_CREDIT_RULES_JSON: { minimumUsdPerRun: 0, roundingDecimalPlaces: 6 },
+  };
+
+  await t.test("Free teams have zero included Credits and can spend purchased Credits", async () => {
+    const ownerId = await user();
+    await saveBillingSubscriptions(postgres, [snapshot(ownerId, {
+      provider: "stripe", providerSubscriptionId: `owner:${ownerId}`, plan: "pro",
+      currentPeriodEnd: new Date(now.getTime() + day),
+    })]);
+    const teamId = crypto.randomUUID();
+    await sql.exec(
+      `INSERT INTO "user" (id, kind, name, owner_user_id, created_at, updated_at)
+       VALUES ($1, 'organization', 'Billing test team', $2, $3, $3)`,
+      teamId, ownerId, now,
+    );
+    const { tenant, db } = tenantOf(teamId);
+    const team = await resolveUserEntitlement(postgres, teamId, now, { subscriptions: [] });
+    assert.equal(resolvePlanQuota(aiEnv, team).aiCredits, 0);
+
+    const afterExpiry = new Date(now.getTime() + 2 * day);
+    const owner = await resolveUserEntitlement(postgres, ownerId, afterExpiry);
+    assert.equal(owner.plan, "free");
+    assert.equal(resolvePlanQuota(aiEnv, owner).aiCredits, 1);
+    await assert.rejects(() => assertCanSpendCredits(aiEnv, teamId, db, afterExpiry), {
+      code: "ai_credits_exhausted",
+    });
+
+    await tenant.sql.exec(`INSERT INTO credit_wallets (balance, granted) VALUES (0.5, 0.5)`);
+    assert.equal((await assertCanSpendCredits(aiEnv, teamId, db, afterExpiry)).quota.aiCredits, 0);
+    const { period, allowance } = await resolveCreditUsagePeriod(aiEnv, db, afterExpiry);
+    await usage.incrementAiUsagePeriod(db, period, {
+      credits: 0.25, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cost: 0, runCount: 1,
+    }, allowance);
+    const [wallet] = await tenant.sql.exec(`SELECT balance::float8 AS balance FROM credit_wallets`);
+    assert.equal(wallet.balance, 0.25);
+
+    await sql.exec(`UPDATE user_entitlements SET override_json = '{"aiCredits":0.75}' WHERE user_id = $1`, teamId);
+    const granted = await resolveUserEntitlement(postgres, teamId, afterExpiry);
+    assert.equal(resolvePlanQuota(aiEnv, granted).aiCredits, 0.75);
+    await sql.exec(`UPDATE user_entitlements SET override_json = NULL WHERE user_id = $1`, teamId);
+
+    await saveBillingSubscriptions(postgres, [snapshot(teamId, {
+      provider: "stripe", providerSubscriptionId: `team:${teamId}`, plan: "pro",
+      currentPeriodStart: afterExpiry, currentPeriodEnd: new Date(afterExpiry.getTime() + day),
+      observedAt: afterExpiry,
+    })]);
+    const subscriptions = await readBillingSubscriptions(postgres, teamId);
+    const paidTeam = await resolveUserEntitlement(postgres, teamId, afterExpiry, { subscriptions });
+    assert.equal(resolvePlanQuota(aiEnv, paidTeam).aiCredits, 2);
+  });
+
   await t.test("a charge that settles late goes to the credit period that covers its time", async () => {
     const userId = await user();
     const { tenant, db } = tenantOf(userId);
-    const { resolveCreditUsagePeriod } = load(billing("ai-usage"), {
-      ...dependencies,
-      ...tenantSchema,
-      ...Object.fromEntries([
-        source("services/ai-consent.ts"), source("services/agent-task.ts"), source("lib/ai-provider/pricing/store.ts"),
-        source("lib/ai-provider/usage-cost.ts"), billing("usage-costs"),
-      ].map((path) => [path, {}])),
-    });
-    const quota = (aiCredits) => ({
-      aiCredits, maxFileBytes: 1, maxTasks: null, maxProjects: null, skills: false, mcpAccess: false,
-      codeExecution: false, webAccess: false, customAgents: false, sandbox: false,
-    });
-    const env = { HYPERDRIVE: postgres, BILLING_PLAN_QUOTAS_JSON: { free: quota(1), pro: quota(2), max: quota(3) } };
-    const chargedTo = async (at) => (await resolveCreditUsagePeriod(env, db, utc(at))).period.start.toISOString().slice(0, 10);
+    const chargedTo = async (at) => (await resolveCreditUsagePeriod(aiEnv, db, utc(at))).period.start.toISOString().slice(0, 10);
     await sql.exec(`UPDATE user_entitlements SET current_period_start = '2032-01-01T00:00:00Z', current_period_end = '2032-02-01T00:00:00Z' WHERE user_id = $1`, userId);
     await tenant.sql.exec(`INSERT INTO usage_periods (id, period_start, period_end) VALUES
       ('pro', '2031-12-01T00:00:00.000Z', '2032-01-01T00:00:00.000Z'), ('max', '2031-12-10T00:00:00.000Z', '2031-12-20T00:00:00.000Z')`);

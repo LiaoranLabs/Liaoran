@@ -29,10 +29,7 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
   });
   const activeSubscriptions = selectActivePaidSubscriptionSummaries(subscriptions, now);
 
-  const quotas = resolvePlanQuota(input.env, {
-    plan: baseline.plan,
-    quotaOverride: baseline.quotaOverride,
-  });
+  const quotas = resolvePlanQuota(input.env, baseline);
   const source: BackofficeEffectiveEntitlement["effectiveSource"] =
     baseline.quotaOverride ||
     planOverrideIsEffective(baseline.planOverride, activeSubscriptions)

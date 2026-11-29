@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WORKSPACE_MAX_BYTES } from "../files/workspace-upload.ts";
+import type { TranslationKey } from "../locales/schema.ts";
 
 export const BillingPlanSchema = z.enum(["free", "pro", "max"]);
 export type BillingPlan = z.infer<typeof BillingPlanSchema>;
@@ -210,6 +211,30 @@ export function billingCreditBalance(usage: {
   };
 }
 
+export function organizationPlanQuota<Quota extends { aiCredits: number }>(
+  plan: BillingPlan,
+  quota: Quota,
+): Quota {
+  return plan === "free" ? { ...quota, aiCredits: 0 } : quota;
+}
+
+export function hasIncludedCredits(usage: {
+  quotas: { aiCredits: number };
+}): boolean {
+  return usage.quotas.aiCredits > 0;
+}
+
+function creditAlertKey(
+  usage: BillingUsageResponse,
+  debt: number,
+): TranslationKey | null {
+  if (debt > 0) return "billing.creditsDebt";
+  if (!usage.overLimit.aiCredits) return null;
+  return hasIncludedCredits(usage)
+    ? "billing.overLimit.body"
+    : "billing.overLimit.noIncludedCredits";
+}
+
 export function billingCreditMeter(usage: BillingUsageResponse) {
   const balance = billingCreditBalance(usage);
   const quota = usage.quotas.aiCredits;
@@ -222,15 +247,11 @@ export function billingCreditMeter(usage: BillingUsageResponse) {
       planRemaining: percent(balance.planRemaining),
       purchased: percent(balance.purchasedRemaining),
     },
+    showPlan: hasIncludedCredits(usage),
     showPurchased:
       usage.purchasedCredits.granted > 0 ||
       usage.purchasedCredits.remaining > 0,
-    alert:
-      balance.debt > 0
-        ? ("debt" as const)
-        : usage.overLimit.aiCredits
-          ? ("overLimit" as const)
-          : null,
+    alertKey: creditAlertKey(usage, balance.debt),
   };
 }
 

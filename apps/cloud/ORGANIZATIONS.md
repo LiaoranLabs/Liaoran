@@ -54,6 +54,8 @@ Agent execution stores the selected tenant and initiating user at dispatch. Spac
 
 Organizations have their own subscriptions, entitlements, purchased-credit wallets, usage periods and storage quotas. Personal plans cover personal resources only. Organization ownership transfer preserves the payer identity and existing financial records.
 
+Free teams have zero included monthly AI Credits. Teams spend their own purchased Credits, allowance from a paid team plan or Credits granted by an administrator.
+
 Organization purchases and subscription management use Stripe. Personal mobile subscriptions continue using RevenueCat. RevenueCat configuration, restoration and subscriber synchronization are unavailable in organization context, preventing store purchase restoration from combining personal and organization subscriptions.
 
 The iOS client exposes organization plans, balances and usage for viewing, but hides organization checkout, credit purchases and Stripe management entry points while regional payment eligibility is being verified. Existing paid organizations remain usable. Web and Android organization clients retain their Stripe purchase flows. Native product availability only gates actual RevenueCat checkout, so it cannot disable Android organization Stripe checkout.

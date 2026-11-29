@@ -1,6 +1,7 @@
 import {
   BillingPlanSchema,
   DAY_MS,
+  organizationPlanQuota,
   PLAN_RANK,
   type BillingPlan,
   type BillingPlanQuota,
@@ -23,8 +24,11 @@ import {
   selectActivePaidSubscription,
 } from "./subscription-state";
 
+type AccountKind = (typeof globalSchema.user.$inferSelect)["kind"];
+
 export interface ResolvedUserEntitlement {
   userId: string;
+  kind: AccountKind;
   plan: BillingPlan;
   planOverride: BillingPlan | null;
   currentPeriodStart: Date;
@@ -213,10 +217,12 @@ function resolveEntitlementPlan(
 function normalizeEntitlement(
   row: UserEntitlementRow,
   subscriptionPlan: BillingPlan,
+  kind: AccountKind,
   currentPeriodEnd = row.currentPeriodEnd,
 ): ResolvedUserEntitlement {
   return {
     userId: row.userId,
+    kind,
     ...resolveEntitlementPlan(row, subscriptionPlan),
     currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd,
@@ -339,6 +345,7 @@ export async function setUserEntitlementPlanOverride(
 }
 
 interface EntitlementState {
+  kind: AccountKind | undefined;
   row: UserEntitlementRow | undefined;
   subscriptions: readonly BillingSubscriptionAccess[];
 }
@@ -346,11 +353,29 @@ interface EntitlementState {
 async function readEntitlementState(
   postgres: GlobalDatabase,
   userId: string,
+  subscriptions?: readonly BillingSubscriptionAccess[],
 ): Promise<EntitlementState> {
   const { user, userEntitlements, billingSubscriptions } = globalSchema;
-  const rows = await createGlobalDb(postgres)
+  const db = createGlobalDb(postgres);
+  const account = { kind: user.kind, row: userEntitlements };
+  const entitlementJoin = eq(userEntitlements.userId, user.id);
+  const userFilter = eq(user.id, userId);
+  if (subscriptions) {
+    const [entry] = await db
+      .select(account)
+      .from(user)
+      .leftJoin(userEntitlements, entitlementJoin)
+      .where(userFilter);
+    return {
+      kind: entry?.kind,
+      row: entry?.row ?? undefined,
+      subscriptions,
+    };
+  }
+
+  const rows = await db
     .select({
-      row: userEntitlements,
+      ...account,
       subscription: {
         plan: billingSubscriptions.plan,
         status: billingSubscriptions.status,
@@ -360,10 +385,11 @@ async function readEntitlementState(
       },
     })
     .from(user)
-    .leftJoin(userEntitlements, eq(userEntitlements.userId, user.id))
+    .leftJoin(userEntitlements, entitlementJoin)
     .leftJoin(billingSubscriptions, eq(billingSubscriptions.userId, user.id))
-    .where(eq(user.id, userId));
+    .where(userFilter);
   return {
+    kind: rows[0]?.kind,
     row: rows[0]?.row ?? undefined,
     subscriptions: rows.flatMap((entry) => entry.subscription ?? []),
   };
@@ -397,22 +423,18 @@ export function resolveUserEntitlement(
 ): Promise<ResolvedUserEntitlement> {
   const store = new PostgresStore(postgres);
   return store.transaction(async () => {
-    let state: EntitlementState = options.subscriptions
-      ? {
-          row: await readEntitlementRow(store, userId),
-          subscriptions: options.subscriptions,
-        }
-      : await readEntitlementState(store, userId);
+    let state = await readEntitlementState(store, userId, options.subscriptions);
     const subscriptionPlan = activeSubscriptionPlan(state.subscriptions, now);
     let stored = !options.subscriptions;
     for (;;) {
+      const { kind } = state;
       let { row } = state;
       if (!row) {
         await createDefaultFreeEntitlement(store, userId, now);
         row = await readEntitlementRow(store, userId);
       }
 
-      if (!row) {
+      if (!row || !kind) {
         throw new BillingConfigError(
           `Billing entitlement is unavailable for user ${userId}`,
         );
@@ -420,11 +442,11 @@ export function resolveUserEntitlement(
 
       const period = creditPeriod(row, state.subscriptions, now);
       if (isStoredPeriod(row, period)) {
-        return normalizeEntitlement(row, subscriptionPlan, period.end);
+        return normalizeEntitlement(row, subscriptionPlan, kind, period.end);
       }
       const moved =
         stored && (await saveEntitlementPeriod(store, row, period, now));
-      if (moved) return normalizeEntitlement(moved, subscriptionPlan);
+      if (moved) return normalizeEntitlement(moved, subscriptionPlan, kind);
 
       state = await readEntitlementState(store, userId);
       stored = true;
@@ -434,11 +456,12 @@ export function resolveUserEntitlement(
 
 export function resolvePlanQuota(
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,
-  entitlement: Pick<ResolvedUserEntitlement, "plan" | "quotaOverride">,
+  entitlement: Pick<ResolvedUserEntitlement, "kind" | "plan" | "quotaOverride">,
 ): BillingPlanQuota {
-  const quotas = readPlanQuotas(env);
-  return mergePlanQuotaOverride(
-    quotas[entitlement.plan],
-    entitlement.quotaOverride,
-  );
+  const quota = readPlanQuotas(env)[entitlement.plan];
+  const baseQuota =
+    entitlement.kind === "organization"
+      ? organizationPlanQuota(entitlement.plan, quota)
+      : quota;
+  return mergePlanQuotaOverride(baseQuota, entitlement.quotaOverride);
 }

@@ -188,6 +188,7 @@ describe("billing usage periods", () => {
 
     expect(entitlement).toEqual({
       userId,
+      kind: "person",
       plan: "free",
       planOverride: null,
       currentPeriodStart: now,

@@ -9,6 +9,7 @@ import {
   type BillingPortalRequest,
   type BillingRedirectResponse,
   type BillingUsageResponse,
+  organizationPlanQuotas,
   type PlanQuotasResponse,
 } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,10 +18,11 @@ import { pageSpaceId } from "@/lib/space-session";
 
 export const billingUsageQueryKey = ["billing-usage"] as const;
 
-export function usePlanQuotas() {
+export function usePlanQuotas(organization = false) {
   return useQuery({
     queryKey: ["billing-plans"],
     queryFn: () => api.get<PlanQuotasResponse>("/billing/plans"),
+    select: organization ? organizationPlanQuotas : undefined,
     staleTime: 60_000,
   });
 }

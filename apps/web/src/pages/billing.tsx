@@ -133,6 +133,7 @@ function BillingContent({ usage }: { usage: BillingUsageResponse }) {
               actions={planActions}
               interval={cycle}
               onIntervalChange={setCycle}
+              organization={isOrganization}
               className="rounded-xl border border-border bg-card p-4"
             />
           </div>

@@ -1,7 +1,8 @@
 import type { TranslationKey } from "../locales/schema.ts";
 import { ORGANIZATION_LIMITS } from "../organizations.ts";
 import { formatQuotaBytes, type BillingFormatters } from "./format.ts";
-import type { BillingPlan } from "./usage.ts";
+import type { PlanCatalogEntry } from "./plan-catalog.ts";
+import { organizationPlanQuota, type BillingPlan } from "./usage.ts";
 
 export interface PublicPlanLimits {
   aiCredits: number;
@@ -30,6 +31,24 @@ const PLAN_CARD_TEAM_COUNT_KEYS = new Set<TranslationKey>([
   "landing.plans.max.teamCount",
 ]);
 
+export function organizationPlanQuotas(
+  quotas: PlanQuotasResponse,
+): PlanQuotasResponse {
+  return { ...quotas, free: organizationPlanQuota("free", quotas.free) };
+}
+
+export function planCardFeatureKeys(
+  plan: Pick<PlanCatalogEntry, "id" | "inheritsKey" | "featureKeys">,
+  quotas: PlanQuotasResponse | undefined,
+): TranslationKey[] {
+  const keys = plan.inheritsKey
+    ? [plan.inheritsKey, ...plan.featureKeys]
+    : plan.featureKeys;
+  return quotas?.[plan.id].aiCredits === 0
+    ? keys.filter((key) => PLAN_CARD_QUOTA_FIELD[key] !== "aiCredits")
+    : keys;
+}
+
 export function formatPlanQuota(
   quotas: PlanQuotasResponse | undefined,
   plan: BillingPlan,
@@ -40,9 +59,8 @@ export function formatPlanQuota(
   if (!quotas) return "…";
   const limits = quotas[plan];
   if (field === "aiCredits") {
-    return limits.aiCredits == null
-      ? "…"
-      : formatters.credits(limits.aiCredits);
+    if (limits.aiCredits == null) return "…";
+    return limits.aiCredits === 0 ? "—" : formatters.credits(limits.aiCredits);
   }
   if (field === "agentAutoRunsPerDay") {
     const cap = limits.agentAutoRunsPerDay;

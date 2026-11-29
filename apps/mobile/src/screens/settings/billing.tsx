@@ -7,7 +7,9 @@ import {
   canChangePlan,
   createBillingFormatters,
   formatPlanCardFeature,
+  organizationPlanQuotas,
   PLAN_CATALOG,
+  planCardFeatureKeys,
   resolveManageAction,
   resolvePlanAction,
   RevenueCatBillingConfigResponseSchema,
@@ -702,10 +704,7 @@ function PlanCatalogCard({
       ) : null}
       {!collapsed ? (
         <View className="mt-5 gap-3">
-          {(plan.inheritsKey
-            ? [plan.inheritsKey, ...plan.featureKeys]
-            : plan.featureKeys
-          ).map((key) => (
+          {planCardFeatureKeys(plan, quotas).map((key) => (
             <FeatureBadgeRow key={key} label={featureLabel(key)} />
           ))}
         </View>
@@ -830,9 +829,12 @@ function ActionButton({
 
 function usePlanQuotas() {
   const api = useSpaceApi();
+  const { space } = useSpaceSnapshot();
   return useQuery({
     queryKey: ["billing-plans"],
     queryFn: () => api.get<PlanQuotasResponse>("/billing/plans"),
+    select:
+      space?.kind === "organization" ? organizationPlanQuotas : undefined,
     staleTime: 60_000,
   });
 }

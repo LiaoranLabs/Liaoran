@@ -785,6 +785,7 @@ export const en: TranslationDictionary = {
   "billing.topup.cancelled": "Checkout cancelled.",
   "billing.aiUsageAndCredits": "AI usage and Credits",
   "billing.aiUsageSummary": "{used} of {limit} used this period.",
+  "billing.aiUsageSummaryNoLimit": "{used} used this period.",
   "billing.workspaceUsage": "Workspace storage",
   "billing.workspaceUsageSummary": "{used} of {limit} workspace storage used.",
   "billing.unlimited": "Unlimited",
@@ -808,6 +809,8 @@ export const en: TranslationDictionary = {
   "billing.usedOfLimit": "of {limit}",
   "billing.overLimit.body":
     "This period's plan credits are used up. Add credits, upgrade, or wait for the reset to keep using AI.",
+  "billing.overLimit.noIncludedCredits":
+    "This plan includes no monthly Credits. Add Credits or upgrade to use AI.",
   "billing.overLimit.badge": "Over limit",
   "billing.upgrade.title": "Usage and Plan",
   "billing.mobileSubscriptionWebNotice":

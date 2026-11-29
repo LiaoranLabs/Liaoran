@@ -3,6 +3,7 @@ import {
   formatBillingPeriod,
   formatBytes,
   formatQuotaBytes,
+  hasIncludedCredits,
   type BillingFormatters,
   type BillingUsageResponse,
 } from "@liaoran/shared";
@@ -83,6 +84,7 @@ function BillingUsageContent({
 }) {
   const { t } = useI18n();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
+  const includedCredits = hasIncludedCredits(usage);
   const aiPercent = usagePercent(
     usage.usage.aiCreditsUsed,
     usage.quotas.aiCredits,
@@ -102,11 +104,19 @@ function BillingUsageContent({
         <UsageCard
           icon={Sparkles}
           title={t("billing.aiUsageAndCredits")}
-          description={t("billing.aiUsageSummary")
+          description={t(
+            includedCredits
+              ? "billing.aiUsageSummary"
+              : "billing.aiUsageSummaryNoLimit",
+          )
             .replace("{used}", formatters.credits(usage.usage.aiCreditsUsed))
             .replace("{limit}", formatters.credits(usage.quotas.aiCredits))}
           used={formatters.credits(usage.usage.aiCreditsUsed)}
-          limit={formatters.credits(usage.quotas.aiCredits)}
+          limit={
+            includedCredits
+              ? formatters.credits(usage.quotas.aiCredits)
+              : undefined
+          }
           percent={aiPercent}
           overLimit={usage.overLimit.aiCredits}
         />
@@ -158,7 +168,7 @@ function UsageCard({
   title: string;
   description: string;
   used: string;
-  limit: string;
+  limit?: string;
   percent: number;
   overLimit: boolean;
 }) {
@@ -190,19 +200,25 @@ function UsageCard({
       </View>
       <View className="mt-4 flex-row items-end justify-between gap-3">
         <Text className="text-foreground text-2xl font-semibold">{used}</Text>
-        <Text className="text-muted-foreground text-sm mb-1">
-          {formatCopy(t("billing.usedOfLimit"), { limit })}
-        </Text>
+        {limit ? (
+          <Text className="text-muted-foreground text-sm mb-1">
+            {formatCopy(t("billing.usedOfLimit"), { limit })}
+          </Text>
+        ) : null}
       </View>
-      <View className="h-2 overflow-hidden rounded-full bg-muted mt-3">
-        <View
-          className={overLimit ? "h-full bg-destructive" : "h-full bg-primary"}
-          style={{ width: `${Math.min(percent, 100)}%` }}
-        />
-      </View>
+      {limit ? (
+        <View className="h-2 overflow-hidden rounded-full bg-muted mt-3">
+          <View
+            className={
+              overLimit ? "h-full bg-destructive" : "h-full bg-primary"
+            }
+            style={{ width: `${Math.min(percent, 100)}%` }}
+          />
+        </View>
+      ) : null}
       <View className="mt-2 flex-row items-center justify-between">
         <Text className="text-muted-foreground text-xs">
-          {formatPercent(percent)}
+          {limit ? formatPercent(percent) : null}
         </Text>
         {overLimit ? (
           <Text className="text-destructive text-xs font-medium">

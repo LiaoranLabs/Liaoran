@@ -4,6 +4,7 @@ import {
   createBillingFormatters,
   formatPlanQuota,
   formatPlanCardFeature,
+  planCardFeatureKeys,
   PLAN_CATALOG,
   type BillingInterval,
   type PlanCatalogEntry,
@@ -186,10 +187,12 @@ function PlanActionButton({
 export function PlanCards({
   actions,
   interval,
+  organization,
   className,
 }: {
   actions: Record<BillingPlanId, PlanAction>;
   interval: BillingInterval;
+  organization?: boolean;
   className?: string;
 }) {
   return (
@@ -200,6 +203,7 @@ export function PlanCards({
           plan={plan}
           action={actions[plan.id]}
           billedYearly={interval === "yearly"}
+          organization={organization}
         />
       ))}
     </div>
@@ -242,13 +246,15 @@ function PlanCard({
   plan,
   action,
   billedYearly,
+  organization,
 }: {
   plan: PlanCatalogEntry;
   action: PlanAction;
   billedYearly: boolean;
+  organization?: boolean;
 }) {
   const { t, locale } = useI18n();
-  const { data: quotas } = usePlanQuotas();
+  const { data: quotas } = usePlanQuotas(organization);
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
 
   const featureText = (featureKey: TranslationKey): string =>
@@ -306,10 +312,7 @@ function PlanCard({
       </p>
 
       <ul className="mt-6 flex flex-1 flex-col gap-4">
-        {(plan.inheritsKey
-          ? [plan.inheritsKey, ...plan.featureKeys]
-          : plan.featureKeys
-        ).map((featureKey) => (
+        {planCardFeatureKeys(plan, quotas).map((featureKey) => (
           <li key={featureKey} className="flex gap-3 text-sm leading-6">
             <CircleCheck
               className="mt-1 size-4 shrink-0 text-muted-foreground"
@@ -353,12 +356,14 @@ function CompareValue({ valueKey }: { valueKey: TranslationKey }) {
 export function PlanFeatureComparison({
   className,
   showNote = true,
+  organization,
 }: {
   className?: string;
   showNote?: boolean;
+  organization?: boolean;
 }) {
   const { t, locale } = useI18n();
-  const { data: quotas } = usePlanQuotas();
+  const { data: quotas } = usePlanQuotas(organization);
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
 
   return (
@@ -434,11 +439,13 @@ export function PlanCatalog({
   actions,
   interval,
   onIntervalChange,
+  organization,
   className,
 }: {
   actions: Record<BillingPlanId, PlanAction>;
   interval: BillingInterval;
   onIntervalChange: (interval: BillingInterval) => void;
+  organization?: boolean;
   className?: string;
 }) {
   const { t } = useI18n();
@@ -456,7 +463,11 @@ export function PlanCatalog({
               onChange={onIntervalChange}
             />
           </div>
-          <PlanCards actions={actions} interval={interval} />
+          <PlanCards
+            actions={actions}
+            interval={interval}
+            organization={organization}
+          />
         </div>
         <p className="text-sm text-muted-foreground">
           {t("billing.catalog.topupNote")}
@@ -466,7 +477,7 @@ export function PlanCatalog({
         <h2 className="text-2xl font-semibold text-foreground">
           {t("landing.compare.title")}
         </h2>
-        <PlanFeatureComparison />
+        <PlanFeatureComparison organization={organization} />
       </section>
     </div>
   );
