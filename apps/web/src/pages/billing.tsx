@@ -3,6 +3,7 @@ import {
   canChangePlan,
   createBillingFormatters,
   resolveManageAction,
+  STORE_SUBSCRIPTION_URLS,
   subscriptionFacts,
   subscriptionNoticeKey,
   type BillingInterval,
@@ -25,7 +26,7 @@ import {
   useStripeReturnSync,
 } from "@/components/billing/use-plan-catalog-actions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
@@ -36,6 +37,12 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
   pro: "Pro",
   max: "Max",
 };
+
+const STORE_MANAGEMENT_URLS = new Map([
+  ["app_store", STORE_SUBSCRIPTION_URLS.apple],
+  ["mac_app_store", STORE_SUBSCRIPTION_URLS.apple],
+  ["play_store", STORE_SUBSCRIPTION_URLS.googlePlay],
+]);
 
 export default function BillingPage() {
   const { space, isOrganization, canManage } = useCurrentSpace();
@@ -165,21 +172,11 @@ function PlanSummaryCard({
           ended={usage.billing.subscription?.status === "canceled"}
         />
         <div className="flex flex-wrap gap-2">
-          {usage.billing.portalAvailable ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              disabled={redirect.pending}
-              onClick={() => void redirect.portal()}
-            >
-              {t("billing.paymentAndInvoices")}
-              <ExternalLink
-                data-icon="inline-end"
-                className="text-muted-foreground"
-              />
-            </Button>
-          ) : null}
+          <BillingPaymentAction
+            context={context}
+            subscription={subscription}
+            redirect={redirect}
+          />
           {manage?.kind === "portal" || manage?.kind === "keepPlan" ? (
             <Button
               type="button"
@@ -228,6 +225,59 @@ function PlanSummaryCard({
         </p>
       ) : null}
     </div>
+  );
+}
+
+function BillingPaymentAction({
+  context,
+  subscription,
+  redirect,
+}: {
+  context: PlanActionContext;
+  subscription: BillingSubscriptionSummary | null;
+  redirect: ReturnType<typeof useBillingRedirect>;
+}) {
+  const { t } = useI18n();
+  if (!context.canManage) return null;
+
+  const icon = (
+    <ExternalLink
+      aria-hidden="true"
+      data-icon="inline-end"
+      className="text-muted-foreground"
+    />
+  );
+
+  if (subscription && subscription.provider !== "stripe") {
+    const url = STORE_MANAGEMENT_URLS.get(subscription.providerStore ?? "");
+    if (!url || subscription.lifetime) return null;
+
+    return (
+      <ButtonLink
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        variant="outline"
+        size="lg"
+      >
+        {t("billing.nativeSubscription.customerCenter")}
+        {icon}
+      </ButtonLink>
+    );
+  }
+
+  if (!context.usage.billing.portalAvailable) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="lg"
+      disabled={redirect.pending}
+      onClick={() => void redirect.portal()}
+    >
+      {t("billing.paymentAndInvoices")}
+      {icon}
+    </Button>
   );
 }
 
