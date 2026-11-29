@@ -20,6 +20,10 @@ export const STORE_SUBSCRIPTION_URLS = {
   googlePlay: "https://play.google.com/store/account/subscriptions",
 } as const;
 
+export const LIAORAN_APP_LINKS = {
+  appStore: "https://apps.apple.com/app/liaoran-get-things-done/id6772566021",
+} as const;
+
 export const LIAORAN_COMMUNITY_LINKS = {
   x: "https://x.com/LiaoranLabs",
   discord: "https://discord.gg/3FKswCTzFp",

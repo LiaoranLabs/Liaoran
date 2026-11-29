@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SocialProviderLogo } from "@/components/auth/social-provider-logo";
 import {
+  AppleBrandIcon,
   DiscordBrandIcon,
   XBrandIcon,
 } from "@/components/community-brand-icons";
@@ -31,6 +32,7 @@ import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
 import {
   AUTH_MODES_STALE_TIME_MS,
+  LIAORAN_APP_LINKS,
   LIAORAN_COMMUNITY_LINKS,
   LOGIN_SOCIAL_LABEL_KEYS,
   LOGIN_SOCIAL_PROVIDERS,
@@ -159,10 +161,9 @@ function AuthFailureAlert({
   );
 }
 
-export default function LoginPage() {
+function useSocialAuth(agreement: AuthModes["agreement"]) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useI18n();
 
   const [socialPending, setSocialPending] = useState(false);
   useEffect(() => {
@@ -202,70 +203,7 @@ export default function LoginPage() {
     navigate,
   ]);
 
-  const { data: authModes } = useQuery({
-    queryKey: ["auth-modes"],
-    queryFn: fetchAuthModes,
-    retry: false,
-    staleTime: AUTH_MODES_STALE_TIME_MS,
-  });
-  const modes = authModes ?? null;
-  const agreement = useRegistrationAgreement(
-    modes?.agreement,
-    agreementStorage,
-  );
-  const socialProviderButtons =
-    modes === null
-      ? []
-      : SOCIAL_PROVIDER_BUTTONS.filter(({ provider }) =>
-          modes.socialProviders.includes(provider),
-        );
-
-  const {
-    step,
-    email,
-    code,
-    busy,
-    errorKey,
-    noticeKey,
-    setEmail,
-    setCode,
-    submitEmail,
-    submitVerify,
-    resendCode,
-    backToEmail,
-    clearMessages,
-  } = useEmailOtpLogin({
-    client: webEmailOtpClient(modes?.agreement?.version),
-    devVerificationCode: modes?.devVerificationCode,
-    onSignedIn: () => finish(),
-  });
-  const error = errorKey ? t(errorKey) : "";
-  const notice = noticeKey ? t(noticeKey) : "";
-
-  function finish() {
-    clearAccessSession();
-    navigate(getPostAuthDestination(location.state), { replace: true });
-  }
-
-  function handleEmail(e: React.FormEvent) {
-    e.preventDefault();
-    agreement.run(() => {
-      setAuthFailure(null);
-      submitEmail();
-    });
-  }
-
-  function handleVerify(e: React.FormEvent) {
-    e.preventDefault();
-    agreement.run(submitVerify);
-  }
-
-  function handleSocial(provider: SocialAuthProvider) {
-    agreement.run(() => startSocial(provider));
-  }
-
   async function startSocial(provider: SocialAuthProvider) {
-    clearMessages();
     setAuthFailure(null);
     setSocialPending(true);
     const callbackFailure = parseSocialAuthFailure(location.search);
@@ -288,7 +226,7 @@ export default function LoginPage() {
     try {
       const result = await signIn.social({
         provider,
-        additionalData: { agreementVersion: modes?.agreement?.version },
+        additionalData: { agreementVersion: agreement?.version },
         callbackURL,
         errorCallbackURL,
       });
@@ -310,12 +248,413 @@ export default function LoginPage() {
     }
   }
 
-  const submitting = busy ? (
+  return {
+    socialPending,
+    authFailure,
+    clearAuthFailure: () => setAuthFailure(null),
+    startSocial,
+  };
+}
+
+function LoginMessage({
+  authFailure,
+  error,
+  notice,
+  onRetryApple,
+}: {
+  authFailure: SocialAuthFailure | null;
+  error: string;
+  notice: string;
+  onRetryApple: () => void;
+}) {
+  if (authFailure?.reason) {
+    return (
+      <AuthFailureAlert failure={authFailure} onRetryApple={onRetryApple} />
+    );
+  }
+  if (error) {
+    return (
+      <div
+        role="alert"
+        className="mb-4 rounded-md border border-danger-border bg-danger px-3 py-2 text-sm text-priority-urgent"
+      >
+        {error}
+      </div>
+    );
+  }
+  if (notice) {
+    return (
+      <div className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+        {notice}
+      </div>
+    );
+  }
+  return null;
+}
+
+function SubmitLabel({ busy, label }: { busy: boolean; label: string }) {
+  const { t } = useI18n();
+  if (!busy) return label;
+  return (
     <>
       <Loader2 className="size-4 animate-spin" />
       {t("login.signingIn")}
     </>
-  ) : null;
+  );
+}
+
+function VerifyForm({
+  email,
+  code,
+  busy,
+  devVerificationCode,
+  onCodeChange,
+  onSubmit,
+  onResend,
+  onBack,
+}: {
+  email: string;
+  code: string;
+  busy: boolean;
+  devVerificationCode: string | undefined;
+  onCodeChange: (code: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onResend: () => void;
+  onBack: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-3">
+      <div>
+        <p className="text-sm font-medium text-foreground">
+          {t("login.verify.title")}
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t("login.verify.sentTo").replace("{email}", email)}
+        </p>
+      </div>
+      <Input
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        placeholder={t("login.verify.placeholder")}
+        value={code}
+        onChange={(e) => onCodeChange(e.target.value)}
+        autoFocus
+        required
+        className="h-11 px-3.5"
+      />
+      {devVerificationCode ? (
+        <p className="text-xs text-muted-foreground">
+          {t("login.verify.devHint").replace("{code}", devVerificationCode)}
+        </p>
+      ) : null}
+      <Button
+        type="submit"
+        disabled={busy || !code.trim()}
+        className="h-11 w-full"
+      >
+        <SubmitLabel busy={busy} label={t("login.verify.submit")} />
+      </Button>
+      <div className="flex items-center justify-between text-xs">
+        <button
+          type="button"
+          onClick={onResend}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          {t("login.verify.resend")}
+        </button>
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          {t("login.verify.back")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function EmailForm({
+  email,
+  busy,
+  onEmailChange,
+  onSubmit,
+}: {
+  email: string;
+  busy: boolean;
+  onEmailChange: (email: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-3">
+      <Input
+        type="email"
+        autoComplete="email"
+        placeholder={t("login.email.placeholder")}
+        value={email}
+        onChange={(e) => onEmailChange(e.target.value)}
+        required
+        className="h-11 px-3.5"
+      />
+      <Button
+        type="submit"
+        disabled={busy || !email.trim()}
+        className="h-11 w-full"
+      >
+        <SubmitLabel busy={busy} label={t("login.continue")} />
+      </Button>
+    </form>
+  );
+}
+
+function SocialButtons({
+  buttons,
+  showDivider,
+  busy,
+  onSocial,
+}: {
+  buttons: typeof SOCIAL_PROVIDER_BUTTONS;
+  showDivider: boolean;
+  busy: boolean;
+  onSocial: (provider: SocialAuthProvider) => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <div className="flex flex-col gap-3">
+      {showDivider ? (
+        <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          {t("login.or")}
+          <span className="h-px flex-1 bg-border" />
+        </div>
+      ) : null}
+      {buttons.map(({ provider, labelKey, className, logoClassName }) => (
+        <Button
+          key={provider}
+          type="button"
+          variant="outline"
+          data-provider={provider}
+          disabled={busy}
+          onClick={() => onSocial(provider)}
+          className={cn(
+            "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",
+            className,
+          )}
+        >
+          <span className="grid w-56 grid-cols-[1.25rem_1fr] items-center gap-3 text-left">
+            <span
+              aria-hidden="true"
+              className="flex size-5 shrink-0 items-center justify-center"
+            >
+              <SocialProviderLogo
+                provider={provider}
+                data-testid={`oauth-logo-${provider}`}
+                className={logoClassName}
+              />
+            </span>
+            <span className="min-w-0 text-left">{t(labelKey)}</span>
+          </span>
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+const LOGIN_LINKS = [
+  {
+    label: "App Store",
+    href: LIAORAN_APP_LINKS.appStore,
+    Icon: AppleBrandIcon,
+  },
+  {
+    label: "Discord",
+    href: LIAORAN_COMMUNITY_LINKS.discord,
+    Icon: DiscordBrandIcon,
+  },
+  { label: "X", href: LIAORAN_COMMUNITY_LINKS.x, Icon: XBrandIcon },
+];
+
+function LoginLinks() {
+  return (
+    <div className="mt-3 flex items-center justify-center gap-4">
+      {LOGIN_LINKS.map(({ label, href, Icon }) => (
+        <a
+          key={label}
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={label}
+          className="text-muted-foreground/70 hover:text-foreground"
+        >
+          <Icon className="size-5" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function LoginOptions({
+  modes,
+  agreement,
+  email,
+  busy,
+  onEmailChange,
+  onEmailSubmit,
+  onSocial,
+}: {
+  modes: AuthModes;
+  agreement: ReturnType<typeof useRegistrationAgreement>;
+  email: string;
+  busy: boolean;
+  onEmailChange: (email: string) => void;
+  onEmailSubmit: (e: React.FormEvent) => void;
+  onSocial: (provider: SocialAuthProvider) => void;
+}) {
+  const { t } = useI18n();
+  const socialProviderButtons = SOCIAL_PROVIDER_BUTTONS.filter(({ provider }) =>
+    modes.socialProviders.includes(provider),
+  );
+  const hasSocial = socialProviderButtons.length > 0;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {modes.emailAuth ? (
+        <EmailForm
+          email={email}
+          busy={busy}
+          onEmailChange={onEmailChange}
+          onSubmit={onEmailSubmit}
+        />
+      ) : null}
+
+      {hasSocial ? (
+        <SocialButtons
+          buttons={socialProviderButtons}
+          showDivider={modes.emailAuth}
+          busy={busy}
+          onSocial={onSocial}
+        />
+      ) : null}
+
+      {modes.emailAuth || hasSocial ? (
+        <div className="pt-1">
+          <RegistrationAgreementField gate={agreement} />
+        </div>
+      ) : (
+        <p className="text-center text-sm text-muted-foreground">
+          {t("login.failed")}
+        </p>
+      )}
+
+      <LoginLinks />
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { t } = useI18n();
+
+  const { data: authModes } = useQuery({
+    queryKey: ["auth-modes"],
+    queryFn: fetchAuthModes,
+    retry: false,
+    staleTime: AUTH_MODES_STALE_TIME_MS,
+  });
+  const modes = authModes ?? null;
+  const agreement = useRegistrationAgreement(
+    modes?.agreement,
+    agreementStorage,
+  );
+  const { socialPending, authFailure, clearAuthFailure, startSocial } =
+    useSocialAuth(modes?.agreement);
+
+  const {
+    step,
+    email,
+    code,
+    busy,
+    errorKey,
+    noticeKey,
+    setEmail,
+    setCode,
+    submitEmail,
+    submitVerify,
+    resendCode,
+    backToEmail,
+    clearMessages,
+  } = useEmailOtpLogin({
+    client: webEmailOtpClient(modes?.agreement?.version),
+    devVerificationCode: modes?.devVerificationCode,
+    onSignedIn: () => finish(),
+  });
+
+  function finish() {
+    clearAccessSession();
+    navigate(getPostAuthDestination(location.state), { replace: true });
+  }
+
+  function handleEmail(e: React.FormEvent) {
+    e.preventDefault();
+    agreement.run(() => {
+      clearAuthFailure();
+      submitEmail();
+    });
+  }
+
+  function handleVerify(e: React.FormEvent) {
+    e.preventDefault();
+    agreement.run(submitVerify);
+  }
+
+  function handleSocial(provider: SocialAuthProvider) {
+    agreement.run(() => {
+      clearMessages();
+      return startSocial(provider);
+    });
+  }
+
+  function renderBody() {
+    if (modes === null) {
+      return (
+        <div className="flex justify-center py-4 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+        </div>
+      );
+    }
+    if (step === "verify") {
+      return (
+        <VerifyForm
+          email={email}
+          code={code}
+          busy={busy}
+          devVerificationCode={modes.devVerificationCode}
+          onCodeChange={setCode}
+          onSubmit={handleVerify}
+          onResend={resendCode}
+          onBack={backToEmail}
+        />
+      );
+    }
+    return (
+      <LoginOptions
+        modes={modes}
+        agreement={agreement}
+        email={email}
+        busy={busy}
+        onEmailChange={setEmail}
+        onEmailSubmit={handleEmail}
+        onSocial={handleSocial}
+      />
+    );
+  }
 
   if (socialPending) return <AuthProgress />;
 
@@ -335,180 +674,14 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {authFailure?.reason ? (
-          <AuthFailureAlert
-            failure={authFailure}
-            onRetryApple={() => void handleSocial("apple")}
-          />
-        ) : error ? (
-          <div
-            role="alert"
-            className="mb-4 rounded-md border border-danger-border bg-danger px-3 py-2 text-sm text-priority-urgent"
-          >
-            {error}
-          </div>
-        ) : notice ? (
-          <div className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
-            {notice}
-          </div>
-        ) : null}
+        <LoginMessage
+          authFailure={authFailure}
+          error={errorKey ? t(errorKey) : ""}
+          notice={noticeKey ? t(noticeKey) : ""}
+          onRetryApple={() => handleSocial("apple")}
+        />
 
-        {modes === null ? (
-          <div className="flex justify-center py-4 text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-          </div>
-        ) : step === "verify" ? (
-          <form onSubmit={handleVerify} className="flex flex-col gap-3">
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                {t("login.verify.title")}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {t("login.verify.sentTo").replace("{email}", email)}
-              </p>
-            </div>
-            <Input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder={t("login.verify.placeholder")}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              autoFocus
-              required
-              className="h-11 px-3.5"
-            />
-            {modes.devVerificationCode ? (
-              <p className="text-xs text-muted-foreground">
-                {t("login.verify.devHint").replace(
-                  "{code}",
-                  modes.devVerificationCode,
-                )}
-              </p>
-            ) : null}
-            <Button
-              type="submit"
-              disabled={busy || !code.trim()}
-              className="h-11 w-full"
-            >
-              {submitting ?? t("login.verify.submit")}
-            </Button>
-            <div className="flex items-center justify-between text-xs">
-              <button
-                type="button"
-                onClick={resendCode}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                {t("login.verify.resend")}
-              </button>
-              <button
-                type="button"
-                onClick={backToEmail}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                {t("login.verify.back")}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {modes.emailAuth ? (
-              <form onSubmit={handleEmail} className="flex flex-col gap-3">
-                <Input
-                  type="email"
-                  autoComplete="email"
-                  placeholder={t("login.email.placeholder")}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="h-11 px-3.5"
-                />
-                <Button
-                  type="submit"
-                  disabled={busy || !email.trim()}
-                  className="h-11 w-full"
-                >
-                  {submitting ?? t("login.continue")}
-                </Button>
-              </form>
-            ) : null}
-
-            {socialProviderButtons.length > 0 ? (
-              <div className="flex flex-col gap-3">
-                {modes.emailAuth ? (
-                  <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
-                    <span className="h-px flex-1 bg-border" />
-                    {t("login.or")}
-                    <span className="h-px flex-1 bg-border" />
-                  </div>
-                ) : null}
-                {socialProviderButtons.map(
-                  ({ provider, labelKey, className, logoClassName }) => (
-                    <Button
-                      key={provider}
-                      type="button"
-                      variant="outline"
-                      data-provider={provider}
-                      disabled={busy}
-                      onClick={() => handleSocial(provider)}
-                      className={cn(
-                        "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",
-                        className,
-                      )}
-                    >
-                      <span className="grid w-56 grid-cols-[1.25rem_1fr] items-center gap-3 text-left">
-                        <span
-                          aria-hidden="true"
-                          className="flex size-5 shrink-0 items-center justify-center"
-                        >
-                          <SocialProviderLogo
-                            provider={provider}
-                            data-testid={`oauth-logo-${provider}`}
-                            className={logoClassName}
-                          />
-                        </span>
-                        <span className="min-w-0 text-left">{t(labelKey)}</span>
-                      </span>
-                    </Button>
-                  ),
-                )}
-              </div>
-            ) : null}
-
-            {modes.emailAuth || socialProviderButtons.length > 0 ? (
-              <div className="pt-1">
-                <RegistrationAgreementField gate={agreement} />
-              </div>
-            ) : null}
-
-            {!modes.emailAuth && socialProviderButtons.length === 0 ? (
-              <p className="text-center text-sm text-muted-foreground">
-                {t("login.failed")}
-              </p>
-            ) : null}
-
-            <div className="mt-3 flex items-center justify-center gap-4">
-              <a
-                href={LIAORAN_COMMUNITY_LINKS.discord}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Discord"
-                className="text-muted-foreground/70 hover:text-foreground"
-              >
-                <DiscordBrandIcon className="size-5" />
-              </a>
-              <a
-                href={LIAORAN_COMMUNITY_LINKS.x}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="X"
-                className="text-muted-foreground/70 hover:text-foreground"
-              >
-                <XBrandIcon className="size-5" />
-              </a>
-            </div>
-          </div>
-        )}
+        {renderBody()}
       </div>
       <RegistrationAgreementPrompt gate={agreement} />
       <div className="pointer-events-none absolute bottom-4 right-4 text-[11px] text-muted-foreground/60 sm:bottom-6 sm:right-6">

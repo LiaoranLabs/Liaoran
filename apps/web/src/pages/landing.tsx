@@ -1,4 +1,4 @@
-import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import { LIAORAN_APP_LINKS, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
@@ -8,6 +8,7 @@ import {
   type PlanAction,
 } from "@/components/billing/plan-sections";
 import {
+  AppleBrandIcon,
   DiscordBrandIcon,
   XBrandIcon,
 } from "@/components/community-brand-icons";
@@ -24,6 +25,9 @@ import "./landing.css";
 
 const inkButtonClassName =
   "inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-sm font-medium text-background transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+const outlineButtonClassName =
+  "inline-flex h-11 items-center justify-center gap-2.5 rounded-full border border-border px-6 text-sm font-medium text-foreground transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 const quietLinkClassName =
   "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline";
@@ -141,6 +145,15 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
                 <span aria-hidden="true">→</span>
               </LandingActionLink>
               <a
+                href={LIAORAN_APP_LINKS.appStore}
+                target="_blank"
+                rel="noreferrer"
+                className={outlineButtonClassName}
+              >
+                <AppleBrandIcon className="size-4" />
+                {t("landing.hero.appStoreCta")}
+              </a>
+              <a
                 href="#compare"
                 className="text-sm font-medium text-foreground underline decoration-border decoration-1 underline-offset-[6px] transition-colors hover:decoration-foreground"
               >
@@ -236,6 +249,15 @@ function LandingFooter() {
           </a>
           <a href="#compare" className={quietLinkClassName}>
             {t("landing.nav.compare")}
+          </a>
+          <a
+            href={LIAORAN_APP_LINKS.appStore}
+            target="_blank"
+            rel="noreferrer"
+            className={quietIconLinkClassName}
+          >
+            <AppleBrandIcon className="size-3.5" />
+            {t("landing.nav.appStore")}
           </a>
           <a
             href={LIAORAN_COMMUNITY_LINKS.x}
