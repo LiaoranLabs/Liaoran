@@ -508,13 +508,13 @@ function ScheduleEvents({ events, category, observedAt }: ScheduleEventsProps) {
                         ) : null}
                       </td>
                       <td className="py-2">
-                        {event.title ? <div>{event.title}</div> : null}
                         {event.targetId ? (
                           <code className="break-all text-muted-foreground">
                             {event.targetId}
                           </code>
-                        ) : null}
-                        {!event.title && !event.targetId ? "—" : null}
+                        ) : (
+                          "—"
+                        )}
                       </td>
                     </tr>
                   ))}

@@ -110,7 +110,6 @@ async function readAgentSchedule(
           kind: "agent_schedule",
           scheduledAt: schedule.nextAt,
           targetId: row.id,
-          title: null,
           callback: schedule.callback,
           intervalSeconds: schedule.intervalSeconds,
         })),

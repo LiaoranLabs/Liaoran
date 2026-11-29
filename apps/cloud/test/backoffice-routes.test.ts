@@ -213,13 +213,13 @@ describe("backoffice routes", () => {
           expect.objectContaining({
             kind: "task_reminder",
             targetId: task.id,
-            title: "Scheduled reminder",
           }),
         ]),
         error: null,
       },
       agentRuns: { items: [], nextCursor: null, error: null },
     });
+    expect(JSON.stringify(body)).not.toContain("Scheduled reminder");
     for (const key of ["tables", "migrations", "rowCounts", "syncHeadSeq"]) {
       expect(body).not.toHaveProperty(key);
     }

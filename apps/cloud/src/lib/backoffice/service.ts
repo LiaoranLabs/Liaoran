@@ -91,11 +91,12 @@ function parseDateBound(value: string | undefined): Date | null {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
-function userSummary(user: UserRow) {
+function userSummary(user: UserRow, ownerEmails: Map<string, string | null>) {
   return {
     id: user.id,
     kind: user.kind,
     ownerUserId: user.ownerUserId,
+    ownerEmail: ownerEmails.get(user.ownerUserId ?? "") ?? null,
     email: user.email,
     name: user.name,
     image: user.image,
@@ -145,6 +146,19 @@ async function getExistingUser(
   });
   if (!user) throw new BackofficeHttpError(404, "user not found");
   return user;
+}
+
+async function ownerEmailsOf(
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>,
+  users: readonly UserRow[],
+): Promise<Map<string, string | null>> {
+  const ownerIds = users.flatMap((user) => user.ownerUserId ?? []);
+  if (!ownerIds.length) return new Map();
+  const owners = await db
+    .select({ id: globalSchema.user.id, email: globalSchema.user.email })
+    .from(globalSchema.user)
+    .where(inArray(globalSchema.user.id, ownerIds));
+  return new Map(owners.map((owner) => [owner.id, owner.email]));
 }
 
 const USAGE_FIELDS = `usage.period_start AS "periodStart",
@@ -241,6 +255,7 @@ async function buildListItem(input: {
   postgres: PostgresBinding;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   user: UserRow;
+  ownerEmails: Map<string, string | null>;
   usage: UsageRow | null;
   subscriptions: readonly BillingSubscriptionRow[];
   now: Date;
@@ -254,7 +269,7 @@ async function buildListItem(input: {
   });
 
   return {
-    user: userSummary(input.user),
+    user: userSummary(input.user, input.ownerEmails),
     effectivePlan: entitlement.effectivePlan,
     effectiveSource: entitlement.effectiveSource,
     subscription: selectBillingSubscriptionSummary(input.subscriptions, input.now),
@@ -361,16 +376,22 @@ export async function listBackofficeUsers(input: {
     });
 
     const userIds = candidates.map((candidate) => candidate.user.id);
-    const [usageByUserId, subscriptionPreloads] = await Promise.all([
-      latestUsageByUser(input.postgres, userIds),
-      subscriptionsByUser(db, userIds),
-    ]);
+    const [usageByUserId, subscriptionPreloads, ownerEmails] =
+      await Promise.all([
+        latestUsageByUser(input.postgres, userIds),
+        subscriptionsByUser(db, userIds),
+        ownerEmailsOf(
+          db,
+          candidates.map((candidate) => candidate.user),
+        ),
+      ]);
 
     for (const [index, candidate] of candidates.entries()) {
       const itemInput = {
         postgres: input.postgres,
         env: input.env,
         user: candidate.user,
+        ownerEmails,
         usage: usageByUserId.get(candidate.user.id) ?? null,
         subscriptions: subscriptionPreloads.get(candidate.user.id) ?? [],
         now,
@@ -418,6 +439,7 @@ export async function getBackofficeUserDetail(input: {
   const now = input.now ?? new Date();
   const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const user = await getExistingUser(db, input.userId);
+  const ownerEmails = await ownerEmailsOf(db, [user]);
   const [entitlement, usage, periods, payments] = await Promise.all([
     resolveBackofficeEffectiveEntitlement({
       postgres: input.postgres,
@@ -434,7 +456,7 @@ export async function getBackofficeUserDetail(input: {
   ]);
 
   return {
-    user: userSummary(user),
+    user: userSummary(user, ownerEmails),
     entitlement,
     usage: usageSummary(usage.get(input.userId)),
     usageHistory: periods,

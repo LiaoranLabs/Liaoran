@@ -322,6 +322,7 @@ function BackofficeTable({
                         : "spaces.personal",
                     )}
                   </span>
+                  <OwnerLabel user={item.user} />
                   <span>{item.subscription?.provider ?? "none"}</span>
                   <span>{formatCredits(item.usage?.aiCreditsUsed)}</span>
                 </div>
@@ -337,6 +338,22 @@ function BackofficeTable({
             ))}
       </div>
     </div>
+  );
+}
+
+function OwnerLabel({
+  user,
+  className,
+}: {
+  user: BackofficeUserListItem["user"];
+  className?: string;
+}) {
+  const { t } = useI18n();
+  if (!user.ownerUserId) return null;
+  return (
+    <span className={className}>
+      {t("spaces.owner")}: {user.ownerEmail ?? user.ownerUserId}
+    </span>
   );
 }
 
@@ -359,6 +376,10 @@ function UserCell({ item }: { item: BackofficeUserListItem }) {
         <div className="truncate text-xs text-muted-foreground">
           {item.user.name || item.user.id}
         </div>
+        <OwnerLabel
+          user={item.user}
+          className="block truncate text-xs text-muted-foreground"
+        />
         <div className="truncate font-mono text-[10px] text-muted-foreground">
           DO {item.user.doId ?? "—"}
         </div>

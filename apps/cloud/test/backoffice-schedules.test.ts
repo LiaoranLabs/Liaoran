@@ -211,7 +211,6 @@ describe("backoffice schedules aggregation", () => {
         kind: "agent_schedule",
         scheduledAt: CREATED_AT,
         targetId: "run",
-        title: null,
         callback,
         intervalSeconds: 60,
       })),

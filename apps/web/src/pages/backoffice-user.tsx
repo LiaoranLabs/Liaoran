@@ -394,7 +394,17 @@ function AccountIdentityCard({
       <DetailSection title={t("backoffice.drawer.identity")}>
         <KeyValue label="User ID" value={user.id} />
         {user.ownerUserId ? (
-          <KeyValue label={t("spaces.owner")} value={user.ownerUserId} />
+          <KeyValue
+            label={t("spaces.owner")}
+            value={
+              <Link
+                to={`/backoffice/users/${encodeURIComponent(user.ownerUserId)}`}
+                className="underline underline-offset-2"
+              >
+                {user.ownerEmail ?? user.ownerUserId}
+              </Link>
+            }
+          />
         ) : null}
         <KeyValue
           label={t("backoffice.accountStatus")}

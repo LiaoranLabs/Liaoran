@@ -70,6 +70,7 @@ export const BackofficeUserSummarySchema = z
     id: z.string(),
     kind: z.enum(["person", "organization"]).default("person"),
     ownerUserId: z.string().nullable().default(null),
+    ownerEmail: z.string().nullable().default(null),
     email: z.string().nullable(),
     name: z.string(),
     image: z.string().nullable(),

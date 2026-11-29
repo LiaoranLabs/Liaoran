@@ -21,7 +21,6 @@ export const ScheduleEventSchema = z.object({
   ]),
   scheduledAt: z.iso.datetime().nullable(),
   targetId: z.string().nullable(),
-  title: z.string().nullable(),
   callback: z.string().nullable(),
   intervalSeconds: z.number().positive().nullable(),
 });
