@@ -33,12 +33,12 @@ import {
   type SocialAuthProvider,
 } from "@/lib/auth-failure";
 import { APP_VERSION } from "@/lib/app-metadata";
+import { appStoreHref } from "@/lib/app-store-link";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
 import {
   AUTH_MODES_STALE_TIME_MS,
-  LIAORAN_APP_LINKS,
   LIAORAN_COMMUNITY_LINKS,
   LOGIN_SOCIAL_LABEL_KEYS,
   LOGIN_SOCIAL_PROVIDERS,
@@ -493,7 +493,7 @@ function LoginLinks({ showCommunity }: { showCommunity: boolean }) {
     <div className="mt-8 flex flex-col items-center gap-4">
       <div className="inline-flex h-9 items-stretch rounded-full border border-border text-xs font-medium text-muted-foreground">
         <a
-          href={LIAORAN_APP_LINKS.appStore}
+          href={appStoreHref}
           target="_blank"
           rel="noreferrer"
           className={cn(

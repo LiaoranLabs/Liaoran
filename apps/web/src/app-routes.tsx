@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { GuestRoute, ProtectedRoute, RouteFallback } from "./router";
+import { DOWNLOAD_PATH } from "./lib/app-store-link";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 
 const ProtectedAppShell = lazy(() =>
@@ -10,6 +11,7 @@ const ProtectedAppShell = lazy(() =>
 );
 const LandingPage = lazy(() => import("./pages/landing"));
 const LoginPage = lazy(() => import("./pages/login"));
+const DownloadPage = lazy(() => import("./pages/download"));
 const InboxPage = lazy(() => import("./pages/inbox"));
 const TodayPage = lazy(() => import("./pages/today"));
 const CalendarPage = lazy(() => import("./pages/calendar"));
@@ -49,6 +51,7 @@ export function AppRoutes() {
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path={DOWNLOAD_PATH} element={<DownloadPage />} />
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<LoginPage />} />
         </Route>

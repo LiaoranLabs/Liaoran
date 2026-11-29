@@ -440,6 +440,9 @@ export const en: TranslationDictionary = {
   "landing.hero.appStoreCta": "Download on the App Store",
   "landing.download.title": "Liaoran for iPhone and iPad",
   "landing.download.qrCaption": "Scan with your iPhone camera",
+  "download.browser.title": "Open in your browser to download",
+  "download.browser.body":
+    "If the App Store does not open, tap ··· in the top-right corner and choose Open in Default Browser.",
   "landing.plans.title": "Pricing",
   "landing.plans.billedYearly": "Billed yearly",
   "landing.plans.perMonthSuffix": "/mo",

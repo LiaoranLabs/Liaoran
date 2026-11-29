@@ -1,4 +1,4 @@
-import { LIAORAN_APP_LINKS, LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import appStoreQrUrl from "@liaoran/shared/assets/stores/app-store-qr.svg?url";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -19,6 +19,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { TranslationKey } from "@/locales";
+import { appStoreHref } from "@/lib/app-store-link";
 import { useI18n } from "@/lib/i18n";
 import { getLandingCtaHref, isExternalHref } from "@/lib/landing-cta";
 import { readCachedSession } from "@/lib/session-cache";
@@ -168,7 +169,7 @@ function LandingDownload() {
             {t("landing.download.title")}
           </h2>
           <a
-            href={LIAORAN_APP_LINKS.appStore}
+            href={appStoreHref}
             target="_blank"
             rel="noreferrer"
             className={`${inkButtonClassName} mt-10 h-14 gap-3 px-8 text-base`}
@@ -178,7 +179,7 @@ function LandingDownload() {
           </a>
         </div>
         <a
-          href={LIAORAN_APP_LINKS.appStore}
+          href={appStoreHref}
           target="_blank"
           rel="noreferrer"
           className="hidden w-fit flex-col items-center gap-4 rounded-3xl border border-border bg-card p-6 transition-transform duration-200 hover:-translate-y-0.5 sm:flex"
@@ -280,7 +281,7 @@ function LandingFooter() {
             {t("landing.nav.compare")}
           </a>
           <a
-            href={LIAORAN_APP_LINKS.appStore}
+            href={appStoreHref}
             target="_blank"
             rel="noreferrer"
             className={quietIconLinkClassName}

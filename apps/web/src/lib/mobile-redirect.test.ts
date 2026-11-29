@@ -36,7 +36,7 @@ describe("viewport-based RNW routing", () => {
 
   it("preserves landing, login, API, legal and shared routes without loops", () => {
     for (const path of [
-      "/", "/login", "/login/?native=1", "/auth/callback?token=example",
+      "/", "/download", "/login", "/login/?native=1", "/auth/callback?token=example",
       "/api/tasks", "/api/auth/access-token", "/legal/privacy", "/s/share-1",
       "/oauth/start/google", "/oauth/finish", "/signin/google",
       "/agents/user-workspace/user-1", "/artifacts/task-1/file", "/health",

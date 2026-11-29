@@ -7,6 +7,7 @@ const EXCLUDED_ROUTES = [
   "/api",
   "/artifacts",
   "/auth/callback",
+  "/download",
   "/health",
   "/login",
   "/legal",

@@ -428,6 +428,9 @@ export const zhCN: TranslationDictionary = {
   "landing.hero.appStoreCta": "在 App Store 下载",
   "landing.download.title": "了然 iPhone 与 iPad 版",
   "landing.download.qrCaption": "用 iPhone 相机扫码下载",
+  "download.browser.title": "请在浏览器中打开下载",
+  "download.browser.body":
+    "如果无法打开 App Store，请点击右上角的 ···，选择「在默认浏览器中打开」。",
   "landing.plans.title": "套餐",
   "landing.plans.billedYearly": "按年付费",
   "landing.plans.perMonthSuffix": "/月",

@@ -3,11 +3,12 @@ import "./lib/crypto-polyfill";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
+import { BrowserRouter, matchPath } from "react-router";
 
 import { AppRoutes } from "./app-routes";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { AppThemeProvider } from "./components/theme-provider";
+import { DOWNLOAD_PATH } from "./lib/app-store-link";
 import { getMobileWebAuthCallbackFallbackURL } from "./lib/auth-redirect";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 import { I18nProvider } from "./lib/i18n";
@@ -37,9 +38,13 @@ if (mobileWebRedirectURL) {
     window.location.reload();
   });
 
-  bootOffline()
-    .catch(() => undefined)
-    .finally(renderApp);
+  if (matchPath(DOWNLOAD_PATH, window.location.pathname)) {
+    renderApp();
+  } else {
+    void bootOffline()
+      .catch(() => undefined)
+      .finally(renderApp);
+  }
 }
 
 function renderApp() {

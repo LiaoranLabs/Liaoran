@@ -487,6 +487,8 @@ export const messageKeys = [
   "landing.hero.appStoreCta",
   "landing.download.title",
   "landing.download.qrCaption",
+  "download.browser.title",
+  "download.browser.body",
   "landing.plans.title",
   "landing.plans.billedYearly",
   "landing.plans.perMonthSuffix",
