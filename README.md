@@ -1,5 +1,9 @@
 # Liaoran
 
+English · [简体中文](README.zh-CN.md)
+
+[Official website](https://liaoran.com/) · [Download on the App Store](https://apps.apple.com/app/liaoran-get-things-done/id6772566021)
+
 Liaoran is a personal execution workspace for turning loose commitments into
 clear next actions, then delegating well-scoped work to AI agents when that is
 useful.
