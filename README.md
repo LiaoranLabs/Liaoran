@@ -2,24 +2,22 @@
 
 English · [简体中文](README.zh-CN.md)
 
-[Official website](https://liaoran.com/) · [Download on the App Store](https://apps.apple.com/app/liaoran-get-things-done/id6772566021)
+**A personal GTD workspace for deciding what to do next and delegating tasks
+to AI agents.**
 
-Liaoran is a personal execution workspace for turning loose commitments into
-clear next actions, then delegating well-scoped work to AI agents when that is
-useful.
+[Open Liaoran on the web](https://liaoran.com/) · [Download on the App Store](https://apps.apple.com/app/liaoran-get-things-done/id6772566021)
 
-The product loop is GTD-inspired, but the app is not a generic project
-management tool:
+Capture ideas and commitments in Inbox, then decide what to act on, add to a
+project, leave waiting, or keep for reference. Plan from Today and find tasks
+by project, label, or context. Delegate tasks with a clear outcome to AI agents
+that use project context, memory, and the tools you enable.
 
-1. Capture ideas, commitments, and tasks into Inbox.
-2. Clarify inbox items into outcomes, next actions, projects, waiting items, or
-   reference material.
-3. Focus from Today, filters, labels, contexts, and project views.
-4. Delegate bounded tasks to configured agents with project context, memory, and
-   enabled tools.
+## Project engineering
 
-Projects, labels, memory, workspaces, tool configuration, billing, and agent
-runs all support that loop.
+The main web app and API run together in a serverless deployment on Cloudflare
+Workers. Cloudflare Pages hosts the React Native Web build. Durable Objects
+coordinate real-time sync and scheduled work. R2 stores workspace files, and
+Hyperdrive connects the Worker to PostgreSQL.
 
 ## Repository Layout
 

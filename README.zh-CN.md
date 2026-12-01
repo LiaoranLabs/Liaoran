@@ -2,18 +2,15 @@
 
 [English](README.md) · 简体中文
 
-[官方网站](https://liaoran.com/) · [在 App Store 下载](https://apps.apple.com/app/liaoran-get-things-done/id6772566021)
+**个人 GTD 工作区，帮你整理待办、明确下一步，并把任务交给 AI 智能体。**
 
-Liaoran 是一个个人工作区，帮你梳理待办、明确下一步行动，并在合适时把范围清晰的任务交给 AI 智能体。
+[打开网页版](https://liaoran.com/) · [在 App Store 下载](https://apps.apple.com/app/liaoran-get-things-done/id6772566021)
 
-Liaoran 借鉴 GTD，围绕以下流程设计。
+把想法和承诺收进「收件箱」，再整理成下一步行动、项目、等待项或参考资料。从「今天」安排要做的事，也可以按项目、标签和情境筛选任务。把目标清楚的任务交给 AI 智能体，让它使用项目上下文、记忆和你启用的工具来完成。
 
-1. 把想法、承诺和任务收进「收件箱」。
-2. 整理收件箱，明确预期成果和下一步行动，或将事项归入项目、等待项和参考资料。
-3. 通过「今天」、筛选器、标签、情境和项目视图找到当前要做的事。
-4. 把范围明确的任务交给配置好的智能体，提供项目上下文、记忆和已启用的工具。
+## 项目工程
 
-项目、标签、记忆、工作区、工具配置、计费和智能体运行都服务于这套流程。
+主站 Web 应用和 API 采用 Serverless 架构，一起部署在 Cloudflare Workers。React Native Web 版本由 Cloudflare Pages 托管。Durable Objects 协调实时同步和定时任务，R2 存储工作区文件，Worker 通过 Hyperdrive 连接 PostgreSQL。
 
 ## 仓库结构
 
