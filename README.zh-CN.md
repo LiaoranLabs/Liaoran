@@ -1,5 +1,7 @@
 # Liaoran（了然）
 
+<img src="logo.svg" width="96" alt="Liaoran logo">
+
 [English](README.md) · 简体中文
 
 **个人 GTD 工作区，帮你整理待办、明确下一步，并把任务交给 AI 智能体。**
@@ -25,6 +27,8 @@ packages/
                计费辅助函数、翻译和主题注册表
   agent-core/  智能体运行类型、提示词类型注册和共享 Hooks
 ```
+
+Logo 的几何构造、浏览器演示和 SVG 导出见 [design/logo](design/logo/README.md)。
 
 ## 技术栈
 

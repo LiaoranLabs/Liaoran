@@ -1,5 +1,7 @@
 # Liaoran
 
+<img src="logo.svg" width="96" alt="Liaoran logo">
+
 English · [简体中文](README.zh-CN.md)
 
 **A personal GTD workspace for deciding what to do next and delegating tasks
@@ -32,6 +34,9 @@ packages/
               billing helpers, locales, and theme registry
   agent-core/ Agent run kinds, prompt kind registration, and shared hooks
 ```
+
+The geometric logo construction, browser demo, and SVG export are in
+[design/logo](design/logo/README.md).
 
 ## Stack
 

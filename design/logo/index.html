@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Liaoran Logo Geometry</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 15px/1.65 system-ui, sans-serif;
+      color: #183243;
+      background: #f5f4ef;
+      --line: #dbe2e6;
+      --muted: #536871;
+      --blue: #006cb8;
+      --seam: #703cb4;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 3px;
+    }
+    [hidden] { display: none !important; }
+    .page {
+      width: min(1180px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: clamp(30px, 6vw, 72px) 0 48px;
+    }
+    header { margin-bottom: 26px; }
+    h1 { margin: 0; font-size: clamp(28px, 4.3vw, 47px); line-height: 1.15; letter-spacing: -.04em; }
+    header p { max-width: 62ch; margin: 11px 0 0; color: var(--muted); }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(330px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 18px; }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .views { display: flex; flex-wrap: wrap; gap: 4px; }
+    .toolbar button {
+      min-height: 40px;
+      padding: 6px 13px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: inherit;
+    }
+    .toolbar button[aria-pressed="true"] { background: #e5f2fb; color: #005791; }
+    .toolbar button:hover { border-color: #a9bdcb; }
+    .toolbar #download { color: #005791; border-color: #bed6e5; }
+    .drawing {
+      display: grid;
+      place-items: center;
+      aspect-ratio: 1.06;
+      padding: clamp(12px, 3vw, 30px);
+    }
+    .drawing > svg { display: block; width: 100%; height: auto; max-height: 65vh; }
+    .drawing .clean-logo { width: min(72%, 475px); }
+    .drawing text {
+      font-family: system-ui, sans-serif;
+      font-weight: 650;
+      paint-order: stroke;
+      stroke: #fff;
+      stroke-linejoin: round;
+    }
+    .notes { padding: clamp(17px, 3vw, 25px); }
+    .notes h2 { margin: 0 0 8px; font-size: 1.25rem; line-height: 1.35; }
+    .notes h3 { margin: 21px 0 7px; font-size: 1rem; }
+    .notes p, .notes ol { margin: 0 0 12px; }
+    .notes ol { padding-left: 1.4em; }
+    .notes li + li { margin-top: 8px; }
+    .caption { color: var(--muted); font-size: .9rem; }
+    .formula { font-variant-numeric: tabular-nums; }
+    .equation { padding: 9px 12px; border-left: 3px solid var(--seam); background: #f7f3fc; }
+    .seam { color: var(--seam); }
+    .swatch {
+      display: inline-block;
+      width: .75em;
+      height: .75em;
+      margin-right: .34em;
+      border-radius: 50%;
+      background: var(--ink);
+    }
+    .route { overflow-wrap: anywhere; line-height: 1.8; }
+    details { margin-top: 14px; }
+    summary { cursor: pointer; color: #005791; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+    th, td { padding: 5px 8px; border-bottom: 1px solid #e6ebee; text-align: left; white-space: nowrap; }
+    thead th { background: #f3f7f9; color: #435d6b; font-weight: 600; }
+    tbody th { font-weight: 600; }
+    @media (max-width: 760px) {
+      .page { width: calc(100% - 28px); }
+      .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .toolbar button { padding-inline: 9px; }
+      .drawing { aspect-ratio: 1.08; }
+      .drawing .construction-drawing text { font-size: 24px; stroke-width: 4.6px; }
+    }
+  </style>
+  <script src="draw-logo.js" defer></script>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Liaoran Logo Geometry</h1>
+      <p>Build the mark from two concentric stars, two shared color edges, and five tangent arcs.</p>
+    </header>
+    <main class="layout">
+      <section class="card" aria-label="Logo drawing">
+        <div class="toolbar">
+          <div class="views" role="group" aria-label="Drawing view">
+            <button type="button" data-view="logo" aria-pressed="false">Logo</button>
+            <button type="button" data-view="construction" aria-pressed="true">Construction</button>
+            <button type="button" data-view="ratio" aria-pressed="false">Ratio</button>
+            <button type="button" data-view="round" aria-pressed="false">Fillets</button>
+          </div>
+          <button type="button" id="download">Download SVG</button>
+        </div>
+        <div id="drawing" class="drawing"></div>
+      </section>
+
+      <aside class="card notes" aria-label="Geometry notes">
+        <section data-panel="logo" hidden>
+          <h2>Two closed paths</h2>
+          <p>Each color follows part of the inner contour, then returns along the outer contour. The center star is transparent.</p>
+          <h3><span class="swatch" style="--ink:#006cb8"></span>Blue path</h3>
+          <p id="blue-route" class="route"></p>
+          <h3><span class="swatch" style="--ink:#ffb800"></span>Gold path</h3>
+          <p id="gold-route" class="route"></p>
+          <p class="caption">At W₁ through W₅, a tangent arc connects the two straight sections.</p>
+        </section>
+
+        <section data-panel="construction">
+          <h2>Rays and radii</h2>
+          <p>Both stars share center O. Angles start at 0° on the right and increase clockwise. Tips are 72° apart. Each valley lies halfway between two tip rays, offset by 36°.</p>
+          <p class="formula">The outer and inner tip radii are <strong id="outer-radius"></strong> and <strong id="inner-radius"></strong>. Each valley radius is half its star's tip radius.</p>
+          <p class="caption formula">For a ray at angle θ and distance d, x = Oₓ + d cos θ and y = Oᵧ + d sin θ.</p>
+          <div class="table-wrap">
+            <table aria-label="Radial angles from the center">
+              <thead><tr><th scope="col">Tips</th><th scope="col">Angle</th><th scope="col">Next valleys</th><th scope="col">Angle</th></tr></thead>
+              <tbody id="ray-angles"></tbody>
+            </table>
+          </div>
+          <h3>Where the colors meet</h3>
+          <p><strong class="seam">S</strong> is outer valley V₁. B → S → A′ is one straight line, and the colors share the edge S → A′ at a heading of <strong id="top-seam-angle"></strong>.</p>
+          <p><strong class="seam">T</strong> is outer valley V₃. D′ → T → C is one straight line, and the colors share the edge D′ → T at a heading of <strong id="lower-seam-angle"></strong>.</p>
+          <details>
+            <summary>Show all straight-edge headings</summary>
+            <p class="caption">Headings follow the arrows. Inner headings follow the straight sections on either side of each arc.</p>
+            <div class="table-wrap">
+              <table aria-label="Straight-edge headings">
+                <thead><tr><th scope="col">Outer edge</th><th scope="col">Heading</th><th scope="col">Inner edge</th><th scope="col">Heading</th></tr></thead>
+                <tbody id="edge-angles"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+
+        <section data-panel="ratio" hidden>
+          <h2>The shared edges set the ratio</h2>
+          <p>Let R and r be the outer and inner tip radii. B and A′ sit on opposite sides of the O–S axis, with both rays at 36° to the axis.</p>
+          <ol>
+            <li>B and A′ are R sin 36° and r sin 36° from the axis. Their projections along the axis are R cos 36° and r cos 36° from O.</li>
+            <li>Linear interpolation along B → A′ places the crossing at 2Rr cos 36° / (R + r) from O. Set this equal to R/2 so the crossing lands at the outer valley S.</li>
+          </ol>
+          <p class="equation formula"><strong>r/R = 1 / (4 cos 36° − 1) = 1/√5</strong></p>
+          <p>The diagonal-to-side ratio of a regular pentagon is 2 cos 36°, the golden ratio φ = (1 + √5)/2. The denominator is therefore 2φ − 1 = √5.</p>
+          <p class="caption">The lower join D′ → T → C follows the same geometry after rotation. Both joins use an inner radius of <strong id="ratio-percent"></strong> of the outer radius.</p>
+        </section>
+
+        <section data-panel="round" hidden>
+          <h2>How the lines meet the arc</h2>
+          <p>An inner tip has an angle of <strong id="tip-angle"></strong>. At valley W₁, the smaller angle between the two edges is <strong id="valley-angle"></strong>.</p>
+          <p class="formula">The two edges approach at +β and leave at −β, where β = atan((cos 36° − 1/2) / sin 36°). The circular arc sweeps 2β.</p>
+          <ol>
+            <li>Trim 1/16 of each adjoining edge from W₁. This is <strong id="tangent-distance"></strong> units along each edge and gives tangent points P and Q.</li>
+            <li>Draw perpendiculars to the edges at P and Q. Their intersection K is the circle center, with radius <strong id="corner-radius"></strong>.</li>
+            <li>Draw the short arc from P to Q through <strong id="arc-angle"></strong>. The arc shares the direction of its adjoining straight edge at each tangent point.</li>
+          </ol>
+          <p class="caption">The same construction applies at all five inner valleys. The five inner tips stay sharp.</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>
