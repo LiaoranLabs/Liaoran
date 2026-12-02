@@ -1,16 +1,22 @@
 import {
+  BackofficeAccountKindSchema,
+  BackofficeAccountStatusSchema,
+  BackofficeEntitlementSourceSchema,
+  BackofficeProviderFilterSchema,
+  BackofficeUsageFilterSchema,
+  BackofficeUserSortBySchema,
+  BillingPlanSchema,
   type BackofficeEntitlementSource,
   type BackofficeUserListItem,
-  type BackofficeUserListQuery,
   type BackofficeUserSortBy,
   type BillingPlan,
   type TranslationKey,
 } from "@liaoran/shared";
-import { ShieldAlert } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
 import { AccountStatusBadge } from "@/components/backoffice/account-status-badge";
+import { BackofficeShell } from "@/components/backoffice/backoffice-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +29,6 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  useBackofficeMe,
   useBackofficeUsers,
   useSetBackofficeUserPlan,
 } from "@/hooks/use-backoffice";
@@ -35,8 +40,7 @@ import {
 } from "@/lib/backoffice-format";
 
 const ALL = "all";
-const PLANS: BillingPlan[] = ["free", "pro", "max"];
-const SORT_OPTIONS: BackofficeUserSortBy[] = ["createdAt", "updatedAt"];
+const PLANS = BillingPlanSchema.options;
 export const SOURCES: Record<BackofficeEntitlementSource, TranslationKey> = {
   subscription: "backoffice.source.subscription",
   baseline_override: "backoffice.source.baselineOverride",
@@ -46,131 +50,225 @@ const SORT_LABELS: Record<BackofficeUserSortBy, TranslationKey> = {
   updatedAt: "backoffice.sort.updatedAt",
 };
 
-type FilterState = {
-  search: string;
-  plan: BillingPlan | typeof ALL;
-  provider: "stripe" | "revenuecat" | "none" | typeof ALL;
-  sortBy: BackofficeUserSortBy;
+type SelectFilter = {
+  param: "plan" | "provider" | "kind" | "status" | "source" | "usage";
+  label: TranslationKey;
+  options: readonly string[];
+  optionLabels?: Record<string, TranslationKey>;
 };
 
+const SELECT_FILTERS: SelectFilter[] = [
+  { param: "plan", label: "backoffice.filter.plan", options: PLANS },
+  {
+    param: "provider",
+    label: "backoffice.filter.provider",
+    options: BackofficeProviderFilterSchema.options,
+  },
+  {
+    param: "kind",
+    label: "backoffice.filter.kind",
+    options: BackofficeAccountKindSchema.options,
+    optionLabels: {
+      person: "spaces.personal",
+      organization: "spaces.organization",
+    },
+  },
+  {
+    param: "status",
+    label: "backoffice.filter.status",
+    options: BackofficeAccountStatusSchema.options,
+    optionLabels: {
+      active: "backoffice.accountStatus.active",
+      pending: "backoffice.accountStatus.pending",
+      deleting: "backoffice.accountStatus.deleting",
+      deleted: "backoffice.accountStatus.deleted",
+    },
+  },
+  {
+    param: "source",
+    label: "backoffice.filter.source",
+    options: BackofficeEntitlementSourceSchema.options,
+    optionLabels: SOURCES,
+  },
+  {
+    param: "usage",
+    label: "backoffice.filter.usage",
+    options: BackofficeUsageFilterSchema.options,
+    optionLabels: {
+      used: "backoffice.filter.usage.used",
+      unused: "backoffice.filter.usage.unused",
+    },
+  },
+];
+
+function option<T extends string>(
+  options: readonly T[],
+  value: string | null,
+): T | undefined {
+  return options.find((candidate) => candidate === value);
+}
+
+function dayBound(value: string | null, time: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(`${value}T${time}`);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
 export default function BackofficePage() {
+  return (
+    <BackofficeShell>
+      <Accounts />
+    </BackofficeShell>
+  );
+}
+
+function Accounts() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const me = useBackofficeMe();
-  const [filters, setFilters] = useState<FilterState>({
-    search: "",
-    plan: ALL,
-    provider: ALL,
-    sortBy: "createdAt",
+  const [params, setParams] = useSearchParams();
+  const users = useBackofficeUsers({
+    limit: 50,
+    search: params.get("q")?.trim() || undefined,
+    plan: option(PLANS, params.get("plan")),
+    provider: option(
+      BackofficeProviderFilterSchema.options,
+      params.get("provider"),
+    ),
+    kind: option(BackofficeAccountKindSchema.options, params.get("kind")),
+    status: option(BackofficeAccountStatusSchema.options, params.get("status")),
+    source: option(
+      BackofficeEntitlementSourceSchema.options,
+      params.get("source"),
+    ),
+    usage: option(BackofficeUsageFilterSchema.options, params.get("usage")),
+    sortBy:
+      option(BackofficeUserSortBySchema.options, params.get("sort")) ??
+      "createdAt",
+    createdFrom: dayBound(params.get("from"), "00:00:00"),
+    createdTo: dayBound(params.get("to"), "23:59:59.999"),
   });
-  const query = useMemo<BackofficeUserListQuery>(
-    () => ({
-      limit: 50,
-      search: filters.search.trim() || undefined,
-      plan: filters.plan === ALL ? undefined : filters.plan,
-      provider: filters.provider === ALL ? undefined : filters.provider,
-      sortBy: filters.sortBy,
-    }),
-    [filters],
-  );
-  const users = useBackofficeUsers(query);
+  const items = users.data?.pages.flatMap((page) => page.items) ?? [];
 
-  if (me.isLoading) {
-    return (
-      <div className="space-y-4 p-4">
-        <Skeleton className="h-8 w-72" />
-        <Skeleton className="h-96 w-full" />
-      </div>
-    );
-  }
-
-  if (me.isError || !me.data?.admin) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center p-6">
-        <div className="max-w-md rounded-lg border bg-muted/20 p-4 text-sm text-muted-foreground">
-          <ShieldAlert className="mb-3 h-5 w-5 text-destructive" />
-          {t("backoffice.forbidden")}
-        </div>
-      </div>
+  function setParam(name: string, value: string) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value && value !== ALL) next.set(name, value);
+        else next.delete(name);
+        return next;
+      },
+      { replace: true },
     );
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-3 lg:p-4">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-normal">
-          {t("backoffice.title")}
-        </h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          {t("backoffice.description")}
-        </p>
-      </header>
-
-      <BackofficeFilters filters={filters} onChange={setFilters} />
-
-      <div className="min-h-0 flex-1">
-        <BackofficeTable
-          items={users.data?.items ?? []}
-          loading={users.isLoading}
-          failed={users.isError}
-          onSelect={(userId) => navigate(`/backoffice/users/${userId}`)}
-        />
-      </div>
-    </div>
+    <>
+      <BackofficeFilters
+        params={params}
+        onChange={setParam}
+        onReset={() => setParams({}, { replace: true })}
+      />
+      <BackofficeTable
+        items={items}
+        loading={users.isLoading}
+        failed={users.isError}
+        onSelect={(userId) => navigate(`/backoffice/users/${userId}`)}
+      />
+      {users.isSuccess && (
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <span>
+            {t("backoffice.list.count").replace(
+              "{count}",
+              String(items.length),
+            )}
+          </span>
+          {users.hasNextPage && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={users.isFetchingNextPage}
+              onClick={() => void users.fetchNextPage()}
+            >
+              {t(
+                users.isFetchingNextPage
+                  ? "common.loading"
+                  : "backoffice.list.loadMore",
+              )}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
 function BackofficeFilters({
-  filters,
+  params,
   onChange,
+  onReset,
 }: {
-  filters: FilterState;
-  onChange: (filters: FilterState) => void;
+  params: URLSearchParams;
+  onChange: (name: string, value: string) => void;
+  onReset: () => void;
 }) {
   const { t } = useI18n();
   return (
-    <div className="grid gap-2 md:grid-cols-[minmax(220px,1fr)_repeat(3,minmax(130px,160px))]">
+    <div className="grid shrink-0 grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
       <Input
-        value={filters.search}
-        onChange={(event) =>
-          onChange({ ...filters, search: event.currentTarget.value })
-        }
+        value={params.get("q") ?? ""}
+        onChange={(event) => onChange("q", event.currentTarget.value)}
         aria-label={t("backoffice.searchPlaceholder")}
         placeholder={t("backoffice.searchPlaceholder")}
-        className="h-8"
+        className="col-span-2 h-8"
       />
-      <FilterSelect
-        label={t("backoffice.filter.plan")}
-        value={filters.plan}
-        onValueChange={(plan) =>
-          onChange({ ...filters, plan: plan as FilterState["plan"] })
-        }
-        options={PLANS}
-      />
-      <FilterSelect
-        label={t("backoffice.filter.provider")}
-        value={filters.provider}
-        onValueChange={(provider) =>
-          onChange({
-            ...filters,
-            provider: provider as FilterState["provider"],
-          })
-        }
-        options={["stripe", "revenuecat", "none"]}
-      />
+      {SELECT_FILTERS.map((filter) => (
+        <FilterSelect
+          key={filter.param}
+          label={t(filter.label)}
+          value={option(filter.options, params.get(filter.param)) ?? ALL}
+          onValueChange={(value) => onChange(filter.param, value)}
+          options={filter.options}
+          optionLabel={
+            filter.optionLabels &&
+            ((value) => t(filter.optionLabels![value]!))
+          }
+        />
+      ))}
       <FilterSelect
         label={t("backoffice.filter.sortBy")}
-        value={filters.sortBy}
-        onValueChange={(sortBy) =>
-          onChange({
-            ...filters,
-            sortBy: sortBy as FilterState["sortBy"],
-          })
+        value={
+          option(BackofficeUserSortBySchema.options, params.get("sort")) ??
+          "createdAt"
         }
-        options={SORT_OPTIONS}
-        optionLabel={(option) => t(SORT_LABELS[option as BackofficeUserSortBy])}
+        onValueChange={(value) => onChange("sort", value)}
+        options={BackofficeUserSortBySchema.options}
+        optionLabel={(value) => t(SORT_LABELS[value as BackofficeUserSortBy])}
         includeAll={false}
       />
+      {(
+        [
+          ["from", "backoffice.filter.createdFrom"],
+          ["to", "backoffice.filter.createdTo"],
+        ] as const
+      ).map(([name, label]) => (
+        <label
+          key={name}
+          className="flex items-center gap-2 text-xs text-muted-foreground"
+        >
+          <span className="shrink-0">{t(label)}</span>
+          <Input
+            type="date"
+            value={params.get(name) ?? ""}
+            onChange={(event) => onChange(name, event.currentTarget.value)}
+            className="h-8 min-w-0"
+          />
+        </label>
+      ))}
+      {params.size > 0 && (
+        <Button size="sm" variant="ghost" className="w-fit" onClick={onReset}>
+          {t("backoffice.filter.reset")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -185,12 +283,14 @@ function FilterSelect({
 }: {
   label: string;
   value: string;
-  options: string[];
+  options: readonly string[];
   optionLabel?: (value: string) => string;
   includeAll?: boolean;
   onValueChange: (value: string) => void;
 }) {
   const { t } = useI18n();
+  const text = (value: string) =>
+    optionLabel?.(value) ?? value.replace(/_/g, " ");
   return (
     <Select
       value={value}
@@ -203,8 +303,7 @@ function FilterSelect({
           {(selected) =>
             selected === ALL
               ? label
-              : (optionLabel?.(String(selected ?? "")) ??
-                String(selected ?? "").replace(/_/g, " "))
+              : `${label}: ${text(String(selected ?? ""))}`
           }
         </SelectValue>
       </SelectTrigger>
@@ -214,7 +313,7 @@ function FilterSelect({
         )}
         {options.map((option) => (
           <SelectItem key={option} value={option}>
-            {optionLabel?.(option) ?? option.replace(/_/g, " ")}
+            {text(option)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -241,12 +340,19 @@ function BackofficeTable({
       </div>
     );
   }
+  if (!loading && items.length === 0) {
+    return (
+      <div className="rounded-lg border p-4 text-sm text-muted-foreground">
+        {t("backoffice.list.empty")}
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-0 overflow-hidden rounded-lg border">
-      <div className="hidden h-full overflow-auto lg:block">
+    <div className="shrink-0 rounded-lg border">
+      <div className="hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[880px] text-left text-sm">
-          <thead className="sticky top-0 z-10 bg-muted text-xs uppercase text-muted-foreground">
+          <thead className="bg-muted text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">
                 {t("backoffice.column.user")}

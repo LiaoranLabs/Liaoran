@@ -1,4 +1,5 @@
 import {
+  type BackofficeAccountStatus,
   type BackofficeUsage,
   type BackofficeUserDetailResponse,
   type BackofficeUserListItem,
@@ -7,7 +8,21 @@ import {
   type BackofficeUserSortBy,
   type BillingPlan,
 } from "@liaoran/shared";
-import { and, desc, eq, gte, ilike, inArray, lt, lte, or } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQL,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { PostgresBinding } from "../../db";
 import { createGlobalDb } from "../../db";
 import { PostgresStore, type SqlRow } from "../../db/postgres";
@@ -290,7 +305,52 @@ function matchesListFilters(
       return false;
     }
   }
+  if (query.source && item.effectiveSource !== query.source) return false;
+  if (query.usage) {
+    const used = (item.usage?.aiRunCount ?? 0) > 0;
+    if (used !== (query.usage === "used")) return false;
+  }
   return true;
+}
+
+function accountStatusCondition(
+  status: BackofficeAccountStatus,
+): SQL | undefined {
+  const { user } = globalSchema;
+  if (status === "active") return isNull(user.deletionRequestedAt);
+  const completed = or(
+    isNotNull(user.deletionCompletedAt),
+    isNotNull(user.deletedAt),
+  );
+  if (status === "deleted") {
+    return and(isNotNull(user.deletionRequestedAt), completed);
+  }
+  return and(
+    isNotNull(user.deletionRequestedAt),
+    isNull(user.deletionCompletedAt),
+    isNull(user.deletedAt),
+    status === "deleting"
+      ? isNotNull(user.deletionProcessingAt)
+      : isNull(user.deletionProcessingAt),
+  );
+}
+
+function searchCondition(
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>,
+  search: string,
+): SQL | undefined {
+  const { user } = globalSchema;
+  const owner = alias(user, "owner");
+  const pattern = `%${search}%`;
+  return or(
+    ilike(user.email, pattern),
+    ilike(user.name, pattern),
+    ilike(user.id, pattern),
+    inArray(
+      user.ownerUserId,
+      db.select({ id: owner.id }).from(owner).where(ilike(owner.email, pattern)),
+    ),
+  );
 }
 
 async function fetchUsersByUserTimestamp(input: {
@@ -300,6 +360,8 @@ async function fetchUsersByUserTimestamp(input: {
   createdFrom: Date | null;
   createdTo: Date | null;
   search: string | undefined;
+  kind: BackofficeUserListQuery["kind"];
+  status: BackofficeUserListQuery["status"];
   batchSize: number;
 }): Promise<UserCandidate[]> {
   const sortColumn =
@@ -327,13 +389,9 @@ async function fetchUsersByUserTimestamp(input: {
       input.createdTo
         ? lte(globalSchema.user.createdAt, input.createdTo)
         : undefined,
-      input.search
-        ? or(
-            ilike(globalSchema.user.email, `%${input.search}%`),
-            ilike(globalSchema.user.name, `%${input.search}%`),
-            ilike(globalSchema.user.id, `%${input.search}%`),
-          )
-        : undefined,
+      input.search ? searchCondition(input.db, input.search) : undefined,
+      input.kind ? eq(globalSchema.user.kind, input.kind) : undefined,
+      input.status ? accountStatusCondition(input.status) : undefined,
     ),
     orderBy: [desc(sortColumn), desc(globalSchema.user.id)],
     limit: input.batchSize,
@@ -372,6 +430,8 @@ export async function listBackofficeUsers(input: {
       createdFrom,
       createdTo,
       search,
+      kind: input.query.kind,
+      status: input.query.status,
       batchSize,
     });
 

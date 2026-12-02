@@ -2,6 +2,8 @@ import {
   ACCOUNT_DELETION_CONFIRMATION,
   BackofficeDeleteAccountRequestSchema,
   BackofficeDeleteAccountResponseSchema,
+  BackofficeReportsResponseSchema,
+  BackofficeSandboxesResponseSchema,
   BackofficeScheduleActionRequestSchema,
   BackofficeScheduleActionResponseSchema,
   BackofficeSchedulesResponseSchema,
@@ -9,16 +11,17 @@ import {
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
   BackofficeWorkLoopResponseSchema,
+  type BackofficeReportStatus,
   type BackofficeSetPlanRequest,
   type BackofficeScheduleActionRequest,
   type BackofficeSchedulesQuery,
   type BackofficeMeResponse,
   type BackofficeUserDetailResponse,
   type BackofficeUserListQuery,
-  type BackofficeUserListResponse,
 } from "@liaoran/shared";
 import {
   queryOptions,
+  useInfiniteQuery,
   useMutation,
   useQueryClient,
   useQuery,
@@ -54,18 +57,47 @@ export function useBackofficeMe() {
   } as const;
 }
 
-export function useBackofficeUsers(query: BackofficeUserListQuery) {
+export function useBackofficeUsers(
+  query: Omit<BackofficeUserListQuery, "cursor">,
+) {
   const session = useProtectedSession();
-  return useQuery({
-    queryKey: [...backofficeUsersQueryKey, query],
-    queryFn: async (): Promise<BackofficeUserListResponse> => {
-      const response = await api.get<BackofficeUserListResponse>(
-        `/backoffice/users${backofficeQueryString(query)}`,
-      );
-      return BackofficeUserListResponseSchema.parse(response);
-    },
+  return useInfiniteQuery({
+    queryKey: [...backofficeUsersQueryKey, "list", query],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      BackofficeUserListResponseSchema.parse(
+        await api.get(
+          `/backoffice/users${backofficeQueryString({ ...query, cursor: pageParam })}`,
+          signal,
+        ),
+      ),
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: session.user.admin === true,
     staleTime: 15_000,
+  });
+}
+
+const backofficeReportsQueryKey = ["backoffice", "reports"] as const;
+
+export function useBackofficeReports(status: BackofficeReportStatus) {
+  const session = useProtectedSession();
+  return useQuery({
+    queryKey: [...backofficeReportsQueryKey, status],
+    queryFn: async ({ signal }) =>
+      BackofficeReportsResponseSchema.parse(
+        await api.get(`/backoffice/reports?status=${status}`, signal),
+      ),
+    enabled: session.user.admin === true,
+  });
+}
+
+export function useReviewBackofficeReport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reportId: string) =>
+      api.post(`/backoffice/reports/${encodeURIComponent(reportId)}/review`),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: backofficeReportsQueryKey }),
   });
 }
 
@@ -227,5 +259,35 @@ export function useSyncBackofficeWorkLoop(userId: string) {
     onSuccess: (data) => {
       queryClient.setQueryData(workLoopQueryKey(userId), data);
     },
+  });
+}
+
+function sandboxesQueryKey(userId: string) {
+  return [...userDetailQueryKey(userId), "sandboxes"] as const;
+}
+
+function sandboxesPath(userId: string) {
+  return `/backoffice/users/${encodeURIComponent(userId)}/sandboxes`;
+}
+
+export function useBackofficeSandboxes(userId: string) {
+  const session = useProtectedSession();
+  return useQuery({
+    queryKey: sandboxesQueryKey(userId),
+    queryFn: async ({ signal }) =>
+      BackofficeSandboxesResponseSchema.parse(
+        await api.get(sandboxesPath(userId), signal),
+      ),
+    enabled: session.user.admin === true && Boolean(userId),
+  });
+}
+
+export function usePurgeBackofficeSandbox(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sandboxKey: string) =>
+      api.delete(`${sandboxesPath(userId)}/${encodeURIComponent(sandboxKey)}`),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: sandboxesQueryKey(userId) }),
   });
 }

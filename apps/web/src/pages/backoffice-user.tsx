@@ -1,4 +1,4 @@
-import { ArrowLeft, ShieldAlert } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
   accountDeletionStatus,
   subscriptionEndFact,
@@ -10,12 +10,13 @@ import {
 import { Link, useParams } from "react-router";
 import { AccountStatusBadge } from "@/components/backoffice/account-status-badge";
 import { AccountDeletionControl } from "@/components/backoffice/account-deletion-control";
+import { BackofficeSandboxes } from "@/components/backoffice/backoffice-sandboxes";
 import { BackofficeSchedules } from "@/components/backoffice/backoffice-schedules";
+import { BackofficeShell } from "@/components/backoffice/backoffice-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  useBackofficeMe,
   useBackofficeUserDetail,
   useBackofficeWorkLoop,
   useSyncBackofficeWorkLoop,
@@ -39,28 +40,16 @@ import {
 export default function BackofficeUserPage() {
   const { t } = useI18n();
   const { userId } = useParams<{ userId: string }>();
-  const me = useBackofficeMe();
   const detail = useBackofficeUserDetail(userId ?? null);
 
-  if (me.isError || !me.data?.admin) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center p-6">
-        <div className="max-w-md rounded-lg border bg-muted/20 p-4 text-sm text-muted-foreground">
-          <ShieldAlert className="mb-3 h-5 w-5 text-destructive" />
-          {t("backoffice.forbidden")}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto p-3 lg:p-4">
+    <BackofficeShell>
       <Link
         to="/backoffice"
         className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        {t("backoffice.title")}
+        {t("backoffice.nav.accounts")}
       </Link>
 
       {detail.isLoading ? (
@@ -75,7 +64,7 @@ export default function BackofficeUserPage() {
       ) : (
         <UserDetailBody data={detail.data} />
       )}
-    </div>
+    </BackofficeShell>
   );
 }
 
@@ -225,6 +214,14 @@ function UserDetailBody({
             <div className="rounded-lg border p-3">
               <DetailSection title={t("backoffice.workLoop.title")}>
                 <WorkLoopControl
+                  userId={data.user.id}
+                  readOnly={Boolean(data.user.deletion)}
+                />
+              </DetailSection>
+            </div>
+            <div className="rounded-lg border p-3 lg:col-span-2">
+              <DetailSection title={t("backoffice.sandboxes.title")}>
+                <BackofficeSandboxes
                   userId={data.user.id}
                   readOnly={Boolean(data.user.deletion)}
                 />

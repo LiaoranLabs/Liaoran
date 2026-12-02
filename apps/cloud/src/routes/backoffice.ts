@@ -1,11 +1,12 @@
 import {
   BackofficeDeleteAccountRequestSchema,
+  BackofficeReportsQuerySchema,
   BackofficeScheduleActionRequestSchema,
   BackofficeSchedulesQuerySchema,
   BackofficeSetPlanRequestSchema,
   BackofficeUserListQuerySchema,
 } from "@liaoran/shared";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { PostgresBinding } from "../db";
@@ -36,7 +37,7 @@ import {
 import { trustedOriginMiddleware } from "../lib/cors";
 
 import { createGlobalDb, getTenantDb } from "../db";
-import { contentReports } from "../db/schema/global";
+import { contentReports, user } from "../db/schema/global";
 
 type BackofficeBindings = { Bindings: Env };
 type BackofficeContext = Context<BackofficeBindings>;
@@ -234,15 +235,30 @@ backofficeRouter.get(
     const db = await getTenantDb(requiredParam(c, "userId"), c.env, {
       allowDeletedTenant: true,
     });
-    return c.json(await listSandboxes(db));
+    return c.json(
+      (await listSandboxes(db)).map((sandbox) => ({
+        sandboxKey: sandbox.sandboxKey,
+        hasBackup: Boolean(sandbox.backupJson),
+        createdAt: sandbox.createdAt,
+        lastUsedAt: sandbox.lastUsedAt,
+      })),
+    );
   }),
 );
 
 backofficeRouter.delete(
   "/users/:userId/sandboxes/:sandboxKey",
-  withBackofficeAdmin(async (c) => {
-    const db = await getTenantDb(requiredParam(c, "userId"), c.env);
-    await purgeSandbox(c.env, db, requiredParam(c, "sandboxKey"));
+  trustedOriginMiddleware,
+  withBackofficeAdmin(async (c, actor) => {
+    const userId = requiredParam(c, "userId");
+    const sandboxKey = requiredParam(c, "sandboxKey");
+    const db = await getTenantDb(userId, c.env);
+    await purgeSandbox(c.env, db, sandboxKey);
+    log.info("backoffice", "sandbox purged", {
+      actorId: actor.userId,
+      userId,
+      sandboxKey,
+    });
     return c.json({ purged: true });
   }),
 );
@@ -277,27 +293,53 @@ backofficeRouter.post(
 
 backofficeRouter.get(
   "/reports",
-  withBackofficeAdmin(async (c) =>
-    c.json(
+  withBackofficeAdmin(async (c) => {
+    const query = await parseOr422(c, () =>
+      BackofficeReportsQuerySchema.parse(c.req.query()),
+    );
+    if (isResponse(query)) return query;
+    return c.json(
       await createGlobalDb(postgres(c))
-        .select()
+        .select({
+          id: contentReports.id,
+          userId: contentReports.userId,
+          userEmail: user.email,
+          commentId: contentReports.commentId,
+          agentTaskId: contentReports.agentTaskId,
+          reason: contentReports.reason,
+          details: contentReports.details,
+          content: contentReports.content,
+          status: contentReports.status,
+          createdAt: contentReports.createdAt,
+          reviewedAt: contentReports.reviewedAt,
+        })
         .from(contentReports)
-        .where(eq(contentReports.status, "open"))
-        .orderBy(contentReports.createdAt)
+        .leftJoin(user, eq(user.id, contentReports.userId))
+        .where(eq(contentReports.status, query.status))
+        .orderBy(
+          query.status === "open"
+            ? contentReports.createdAt
+            : desc(contentReports.reviewedAt),
+        )
         .limit(100),
-    ),
-  ),
+    );
+  }),
 );
 
 backofficeRouter.post(
   "/reports/:id/review",
   trustedOriginMiddleware,
-  withBackofficeAdmin(async (c) => {
+  withBackofficeAdmin(async (c, actor) => {
     const [row] = await createGlobalDb(postgres(c))
       .update(contentReports)
       .set({ status: "reviewed", reviewedAt: new Date() })
       .where(eq(contentReports.id, requiredParam(c, "id")))
       .returning({ id: contentReports.id });
-    return row ? c.json(row) : c.json({ error: "Report not found" }, 404);
+    if (!row) return c.json({ error: "Report not found" }, 404);
+    log.info("backoffice", "content report reviewed", {
+      actorId: actor.userId,
+      reportId: row.id,
+    });
+    return c.json(row);
   }),
 );

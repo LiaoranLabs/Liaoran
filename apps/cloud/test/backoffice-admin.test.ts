@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import {
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
+  type BackofficeUserListQuery,
 } from "@liaoran/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -264,6 +265,62 @@ describe("backoffice user list", () => {
       nameMatchId,
     );
     expect(idResponse.items.map((item) => item.user.id)).toContain(idMatchId);
+  });
+
+  it("filters by account type and status and finds teams by owner email", async () => {
+    const db = createGlobalDb(env.HYPERDRIVE, { schema: globalSchema });
+    const prefix = crypto.randomUUID();
+    const ownerId = `owner-${prefix}`;
+    const teamId = `team-${prefix}`;
+    const pendingId = `pending-${prefix}`;
+    const createdAt = new Date("2026-06-20T00:00:00Z");
+    const person = {
+      emailVerified: false,
+      image: null,
+      createdAt,
+      updatedAt: createdAt,
+    };
+    await db.insert(globalSchema.user).values([
+      { ...person, id: ownerId, email: `${prefix}@test.local`, name: "Owner" },
+      {
+        ...person,
+        id: pendingId,
+        email: `${prefix}+pending@test.local`,
+        name: "Pending",
+        deletionRequestedAt: createdAt,
+        deletionPurgeAfter: new Date("2026-07-20T00:00:00Z"),
+      },
+    ]);
+    await db.insert(globalSchema.user).values({
+      ...person,
+      id: teamId,
+      kind: "organization",
+      email: null,
+      ownerUserId: ownerId,
+      name: "Team",
+    });
+
+    const list = async (query: Partial<BackofficeUserListQuery>) =>
+      (
+        await listBackofficeUsers({
+          postgres: env.HYPERDRIVE,
+          env: BILLING_ENV,
+          query: { search: prefix, limit: 100, ...query },
+          now: new Date("2026-06-21T00:00:00Z"),
+        })
+      ).items
+        .map((item) => item.user.id)
+        .sort();
+
+    expect(await list({})).toEqual([ownerId, pendingId, teamId].sort());
+    expect(await list({ kind: "organization" })).toEqual([teamId]);
+    expect(await list({ status: "pending" })).toEqual([pendingId]);
+    expect(await list({ status: "active", kind: "person" })).toEqual([ownerId]);
+    expect(await list({ status: "deleted" })).toEqual([]);
+    expect(await list({ usage: "used" })).toEqual([]);
+    expect(await list({ source: "subscription", usage: "unused" })).toHaveLength(
+      3,
+    );
   });
 
   it("does not expose a derived last login time", async () => {

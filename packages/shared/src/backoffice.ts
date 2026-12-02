@@ -22,11 +22,40 @@ const BackofficeUserSortByQuerySchema = z.preprocess(
   BackofficeUserSortBySchema.optional(),
 );
 
+export const BackofficeAccountKindSchema = z.enum(["person", "organization"]);
+export type BackofficeAccountKind = z.infer<typeof BackofficeAccountKindSchema>;
+
+export const BackofficeAccountStatusSchema = z.enum([
+  "active",
+  "pending",
+  "deleting",
+  "deleted",
+]);
+export type BackofficeAccountStatus = z.infer<
+  typeof BackofficeAccountStatusSchema
+>;
+
+export const BackofficeProviderFilterSchema = z.enum([
+  "stripe",
+  "revenuecat",
+  "none",
+]);
+export type BackofficeProviderFilter = z.infer<
+  typeof BackofficeProviderFilterSchema
+>;
+
+export const BackofficeUsageFilterSchema = z.enum(["used", "unused"]);
+export type BackofficeUsageFilter = z.infer<typeof BackofficeUsageFilterSchema>;
+
 export const BackofficeUserListQuerySchema = z
   .object({
     search: z.string().trim().optional(),
     plan: BillingPlanSchema.optional(),
-    provider: z.enum(["stripe", "revenuecat", "none"]).optional(),
+    provider: BackofficeProviderFilterSchema.optional(),
+    kind: BackofficeAccountKindSchema.optional(),
+    status: BackofficeAccountStatusSchema.optional(),
+    source: BackofficeEntitlementSourceSchema.optional(),
+    usage: BackofficeUsageFilterSchema.optional(),
     sortBy: BackofficeUserSortByQuerySchema,
     createdFrom: z.string().datetime().optional(),
     createdTo: z.string().datetime().optional(),
@@ -50,7 +79,7 @@ export type BackofficeAccountDeletion = z.infer<
 
 export function accountDeletionStatus(
   deletion: BackofficeAccountDeletion | null,
-) {
+): BackofficeAccountStatus {
   if (!deletion) return "active";
   if (deletion.completedAt) return "deleted";
   return deletion.processingAt ? "deleting" : "pending";
@@ -68,7 +97,7 @@ export const BackofficeDeleteAccountResponseSchema = z.object({
 export const BackofficeUserSummarySchema = z
   .object({
     id: z.string(),
-    kind: z.enum(["person", "organization"]).default("person"),
+    kind: BackofficeAccountKindSchema.default("person"),
     ownerUserId: z.string().nullable().default(null),
     ownerEmail: z.string().nullable().default(null),
     email: z.string().nullable(),
@@ -248,3 +277,41 @@ export const BackofficeWorkLoopResponseSchema = z.object({
 export type BackofficeWorkLoopResponse = z.infer<
   typeof BackofficeWorkLoopResponseSchema
 >;
+
+export const BackofficeReportStatusSchema = z.enum(["open", "reviewed"]);
+export type BackofficeReportStatus = z.infer<
+  typeof BackofficeReportStatusSchema
+>;
+
+export const BackofficeReportsQuerySchema = z.strictObject({
+  status: BackofficeReportStatusSchema.default("open"),
+});
+
+export const BackofficeReportSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  userEmail: z.string().nullable(),
+  commentId: z.string().nullable(),
+  agentTaskId: z.string().nullable(),
+  reason: z.string(),
+  details: z.string(),
+  content: z.string(),
+  status: z.string(),
+  createdAt: z.string(),
+  reviewedAt: z.string().nullable(),
+});
+export type BackofficeReport = z.infer<typeof BackofficeReportSchema>;
+
+export const BackofficeReportsResponseSchema = z.array(BackofficeReportSchema);
+
+export const BackofficeSandboxSchema = z.object({
+  sandboxKey: z.string(),
+  hasBackup: z.boolean(),
+  createdAt: z.string(),
+  lastUsedAt: z.string(),
+});
+export type BackofficeSandbox = z.infer<typeof BackofficeSandboxSchema>;
+
+export const BackofficeSandboxesResponseSchema = z.array(
+  BackofficeSandboxSchema,
+);
