@@ -34,6 +34,7 @@ import {
   type BillingSubscriptionRow,
   selectBillingSubscriptionSummary,
 } from "../billing/subscriptions";
+import { mapConcurrent } from "../map-concurrent";
 import { BackofficeHttpError } from "./admin";
 import { resolveBackofficeEffectiveEntitlement } from "./entitlements";
 
@@ -190,6 +191,7 @@ const USAGE_FIELDS = `usage.period_start AS "periodStart",
        usage.workspace_snapshot_at AS "workspaceSnapshotAt",
        usage.updated_at AS "updatedAt"`;
 const USAGE_HISTORY_PERIODS = 24;
+const ENTITLEMENT_READ_CONCURRENCY = 6;
 
 function readUsage<Row extends SqlRow>(
   postgres: PostgresBinding,
@@ -442,12 +444,15 @@ export async function listBackofficeUsers(input: {
     status: input.query.status,
   };
   const { plan, provider, source, usage } = input.query;
+  const filtersBuiltItems = Boolean(plan || provider || source || usage);
+  const batchSize = filtersBuiltItems
+    ? Math.min(100, Math.max(limit * 2, 50))
+    : limit + 1;
   const totalPromise =
-    scanCursor || plan || provider || source || usage
+    scanCursor || filtersBuiltItems
       ? null
       : countUsers(db, filter).catch(() => null);
   const sortBy = input.query.sortBy ?? "createdAt";
-  const batchSize = Math.min(100, Math.max(limit * 2, 50));
 
   const items: BackofficeUserListItem[] = [];
   let lastReturnedCursor: ListCursor | null = null;
@@ -473,17 +478,23 @@ export async function listBackofficeUsers(input: {
         ),
       ]);
 
+    const built = await mapConcurrent(
+      candidates,
+      ENTITLEMENT_READ_CONCURRENCY,
+      (candidate) =>
+        buildListItem({
+          postgres: input.postgres,
+          env: input.env,
+          user: candidate.user,
+          ownerEmails,
+          usage: usageByUserId.get(candidate.user.id) ?? null,
+          subscriptions: subscriptionPreloads.get(candidate.user.id) ?? [],
+          now,
+        }),
+    );
+
     for (const [index, candidate] of candidates.entries()) {
-      const itemInput = {
-        postgres: input.postgres,
-        env: input.env,
-        user: candidate.user,
-        ownerEmails,
-        usage: usageByUserId.get(candidate.user.id) ?? null,
-        subscriptions: subscriptionPreloads.get(candidate.user.id) ?? [],
-        now,
-      };
-      const item = await buildListItem(itemInput);
+      const item = built[index];
       if (matchesListFilters(item, input.query)) {
         items.push(item);
         lastReturnedCursor = {
