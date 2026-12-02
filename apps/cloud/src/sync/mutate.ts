@@ -19,6 +19,7 @@ import {
 import { z } from "zod";
 import type { PostgresStore } from "../db/postgres";
 import { EntityMutationRejectedError } from "./errors";
+import { findProjectSection } from "../services/task-section";
 import { resolveTaskAssignee, TaskAssigneeError } from "../services/task-assignee";
 import { captureTaskRunOwners, stopHandedOffTaskRuns } from "../services/task-owner-handoff";
 import { createSyncModels, TenantSyncStorage } from "./engine-adapter";
@@ -182,6 +183,21 @@ async function prepareTransaction(
       if (error instanceof TaskAssigneeError) invalid(error.message, error.code);
       throw error;
     }
+  }
+  if (
+    ref.entity === "tasks" &&
+    (payload.projectId !== undefined || payload.sectionId !== undefined)
+  ) {
+    const placement = { ...previous, ...payload };
+    if (
+      typeof placement.sectionId === "string" &&
+      !(await findProjectSection(
+        storage.sql,
+        placement.projectId as string | null | undefined,
+        placement.sectionId,
+      ))
+    )
+      payload.sectionId = null;
   }
   const row = { ...(tx.action === "UPDATE" ? previous : {}), ...payload };
   keys.forEach((key, index) => {

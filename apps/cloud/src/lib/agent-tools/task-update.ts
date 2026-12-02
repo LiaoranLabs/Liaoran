@@ -173,6 +173,18 @@ function formatChangeValue(value: string): string {
     .replace(/\n/g, "\\n");
 }
 
+const SECTION_ERROR_GUIDANCE: Partial<
+  Record<taskService.TaskSectionError["code"], string>
+> = {
+  invalid_section: "Choose a section by sectionId or sectionTitle.",
+  section_project_required:
+    "Choose an existing project before setting a section.",
+  section_not_found:
+    "Use a sectionId from project_view for the destination project, or pass sectionTitle to create a section.",
+  ambiguous_section:
+    "Multiple active sections share that title. Choose a sectionId from project_view.",
+};
+
 export function createTaskUpdateTool(deps: ToolDeps) {
   return tool({
     description:
@@ -273,7 +285,10 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         });
       } catch (error) {
         if (error instanceof taskService.TaskSectionError)
-          return toolErr(error.code, error.message);
+          return toolErr(
+            error.code,
+            SECTION_ERROR_GUIDANCE[error.code] ?? error.message,
+          );
         throw error;
       }
       if (!updated) {
@@ -321,15 +336,11 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         note = `Done recorded. This is a recurring task, so completing it rolled the schedule forward — it's back in "next", now due ${dueStr}. That is the expected, successful outcome. Do NOT mark it done again.`;
       }
 
-      const changedFields = Object.keys(patch).map((field) =>
-        field === "sectionTitle" ? "sectionId" : field,
+      const changedFields = Object.keys(patch).filter(
+        (field) => field !== "sectionId" && field !== "sectionTitle",
       );
-      if (
-        (existing.sectionId ?? null) !== (updated.sectionId ?? null) &&
-        !changedFields.includes("sectionId")
-      ) {
+      if ((existing.sectionId ?? null) !== (updated.sectionId ?? null))
         changedFields.push("sectionId");
-      }
       const payload: TaskUpdateResult = {
         kind: "task_update",
         task: {

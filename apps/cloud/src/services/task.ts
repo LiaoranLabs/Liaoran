@@ -12,7 +12,8 @@ import {
   type TaskRecurrence,
   type TaskTrigger,
 } from "@liaoran/shared";
-import { and, eq, isNull, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
 import * as schema from "../db/schema/tenant";
 import { toIsoOrNull } from "../lib/dates";
 import { listLabelsForTasks, taskContextLabelWrites } from "./label";
@@ -24,6 +25,7 @@ import {
   normalizeSectionTitle,
 } from "./section";
 import { resolveTaskAssignee } from "./task-assignee";
+import { findProjectSection } from "./task-section";
 
 import {
   runEntitySyncTransaction,
@@ -239,6 +241,9 @@ export async function createTask(
     options.actor === "agent" && options.agentTaskId
       ? agentReviewStamp(options.agentTaskId)
       : {};
+  const sectionId = params.sectionId
+    ? await requireProjectSection(db, params.projectId, params.sectionId)
+    : null;
   try {
     const taskWrite = {
       entity: "tasks",
@@ -277,7 +282,7 @@ export async function createTask(
             attachments: toJsonString(params.attachments),
             checklist: toJsonString(params.checklist),
             projectId: params.projectId ?? null,
-            sectionId: params.sectionId ?? null,
+            sectionId,
             orderNums: toJsonString(params.orderNums),
             parentTaskId: params.parentTaskId ?? null,
             assigneeId,
@@ -447,70 +452,51 @@ export interface UpdateTaskOptions {
   expectedAssigneeId?: string;
 }
 
-export class TaskSectionError extends Error {
-  constructor(readonly code: string, message: string) {
-    super(message);
+const TASK_SECTION_ERRORS = {
+  invalid_section: "Choose a section by ID or by title, not both.",
+  section_project_required:
+    "A task needs an existing project before it can have a section.",
+  section_not_found: "That section is not an active section of the task's project.",
+  invalid_section_title: INVALID_SECTION_TITLE,
+  ambiguous_section: "More than one active section has that title.",
+} as const;
+
+export class TaskSectionError extends HTTPException {
+  constructor(readonly code: keyof typeof TASK_SECTION_ERRORS) {
+    super(422, { message: TASK_SECTION_ERRORS[code] });
   }
 }
 
-async function planTaskSectionChange(
+async function requireProjectSection(
   db: Db,
-  currentProjectId: string | null,
-  params: Pick<UpdateTaskParams, "projectId" | "sectionId" | "sectionTitle">,
+  projectId: string | null | undefined,
+  sectionId: string,
 ) {
-  const { sectionId, sectionTitle } = params;
-  const projectId =
-    params.projectId === undefined ? currentProjectId : params.projectId;
-  if (sectionId !== undefined && sectionTitle !== undefined) {
-    throw new TaskSectionError(
-      "invalid_section",
-      "Choose a section by sectionId or sectionTitle.",
-    );
-  }
-  if (sectionId === null) return { sectionId: null, writes: [] };
-  if (sectionId === undefined && sectionTitle === undefined) {
-    return {
-      sectionId:
-        projectId === null || projectId !== currentProjectId
-          ? null
-          : undefined,
-      writes: [],
-    };
-  }
-  if (!projectId || !(await getProjectById(db, projectId))) {
-    throw new TaskSectionError(
-      "section_project_required",
-      "Choose an existing project before setting a section.",
-    );
-  }
+  if (!projectId) throw new TaskSectionError("section_project_required");
+  const section = await db.sqlTransaction((tx) =>
+    findProjectSection(tx, projectId, sectionId),
+  );
+  if (!section || section.archived)
+    throw new TaskSectionError("section_not_found");
+  return section.id;
+}
 
-  const sections = await listProjectSections(db, projectId);
-  if (sectionTitle === undefined) {
-    const section = sections.find((row) => row.id === sectionId?.toLowerCase());
-    if (!section) {
-      throw new TaskSectionError(
-        "section_not_found",
-        "Use a sectionId from project_view for the destination project, or pass sectionTitle to create a section.",
-      );
-    }
-    return { sectionId: section.id, writes: [] };
-  }
-
+async function planSectionByTitle(
+  db: Db,
+  projectId: string | null,
+  sectionTitle: string,
+) {
+  if (!projectId) throw new TaskSectionError("section_project_required");
   const title = normalizeSectionTitle(sectionTitle);
-  if (title === null) {
-    throw new TaskSectionError("invalid_section_title", INVALID_SECTION_TITLE);
-  }
+  if (title === null) throw new TaskSectionError("invalid_section_title");
   const name = title.toLowerCase();
-  const [matchingSection, duplicate] = sections.filter(
+  const [match, duplicate] = (await listProjectSections(db, projectId)).filter(
     (section) => section.title.trim().toLowerCase() === name,
   );
-  if (duplicate) {
-    throw new TaskSectionError(
-      "ambiguous_section",
-      "Multiple active sections share that title. Choose a sectionId from project_view.",
-    );
-  }
-  if (matchingSection) return { sectionId: matchingSection.id, writes: [] };
+  if (duplicate) throw new TaskSectionError("ambiguous_section");
+  if (match) return { sectionId: match.id, writes: [] };
+  if (!(await getProjectById(db, projectId)))
+    throw new TaskSectionError("section_project_required");
 
   const id = crypto.randomUUID();
   return {
@@ -541,7 +527,7 @@ export async function updateTask(
     const [existing] = await db
       .select({ id: schema.tasks.id })
       .from(schema.tasks)
-      .where(eq(schema.tasks.id, id))
+      .where(and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)))
       .limit(1);
     if (!existing) return null;
   }
@@ -680,13 +666,17 @@ export async function updateTask(
     );
   }
 
-  const changesPlacement =
-    params.projectId !== undefined ||
-    params.sectionId !== undefined ||
-    params.sectionTitle !== undefined;
+  const { sectionId, sectionTitle } = params;
+  if (sectionId !== undefined && sectionTitle !== undefined)
+    throw new TaskSectionError("invalid_section");
+  const resolvesSection = sectionId != null || sectionTitle !== undefined;
+  if (sectionId === null) updates.sectionId = null;
+  else if (!resolvesSection && params.projectId !== undefined)
+    updates.sectionId = sql`CASE WHEN ${schema.tasks.projectId} = ${params.projectId} THEN ${schema.tasks.sectionId} END`;
+
   const taskWhere = and(
     eq(schema.tasks.id, id),
-    changesPlacement ? isNull(schema.tasks.deletedAt) : undefined,
+    isNull(schema.tasks.deletedAt),
     options.expectedAssigneeId === undefined
       ? undefined
       : eq(schema.tasks.assigneeId, options.expectedAssigneeId),
@@ -714,7 +704,7 @@ export async function updateTask(
       : taskContextLabelWrites(id, normalizeContextsForStorage(params.contexts));
   const [rows] = await runEntitySyncTransaction(
     db,
-    changesPlacement
+    resolvesSection
       ? async () => {
           const [current] = await db
             .select({ projectId: schema.tasks.projectId })
@@ -723,15 +713,21 @@ export async function updateTask(
             .limit(1);
           if (!current) return [taskWrite(updates)] as const;
 
-          const { sectionId, writes } = await planTaskSectionChange(
-            db,
-            current.projectId,
-            params,
-          );
+          const projectId =
+            params.projectId === undefined
+              ? current.projectId
+              : params.projectId;
+          const section =
+            sectionTitle === undefined
+              ? {
+                  sectionId: await requireProjectSection(db, projectId, sectionId!),
+                  writes: [],
+                }
+              : await planSectionByTitle(db, projectId, sectionTitle);
           return [
-            taskWrite(sectionId === undefined ? updates : { ...updates, sectionId }),
+            taskWrite({ ...updates, sectionId: section.sectionId }),
             ...labelWrites,
-            ...writes,
+            ...section.writes,
           ] as const;
         }
       : ([taskWrite(updates), ...labelWrites] as const),

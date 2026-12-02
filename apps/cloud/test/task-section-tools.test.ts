@@ -143,6 +143,13 @@ describe("GTD section tools", () => {
       sectionId: first.id,
       priority: "low",
     });
+    await expect(
+      createTask(db, {
+        title: "Misplaced",
+        projectId: otherProjectId,
+        sectionId: first.id,
+      }),
+    ).rejects.toMatchObject({ code: "section_not_found" });
 
     expect(
       await taskUpdate({ taskId: task.id, projectId: otherProjectId }, options),
