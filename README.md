@@ -4,8 +4,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-**A personal GTD workspace for deciding what to do next and delegating tasks
-to AI agents.**
+**Yet another to-do app with AI agents. Human-first. Serverless on Cloudflare.**
 
 [Open Liaoran on the web](https://liaoran.com/) · [Download on the App Store](https://apps.apple.com/app/liaoran-get-things-done/id6772566021)
 
@@ -15,6 +14,15 @@ by project, label, or context. Delegate tasks with a clear outcome to AI agents
 that use project context, memory, and the tools you enable.
 
 ![Liaoran's web command palette and mobile task capture](docs/screenshot/example.png)
+
+## Build your own agent workflows
+
+Assign a task to an AI agent and write its instructions in the task description.
+Set a trigger to run it when tasks are created or edited, or schedule a run for
+a specific time and repeat it when needed.
+
+Have an agent organize new Inbox items as you capture them, or schedule it to
+check Waiting every Monday and leave a note on tasks that need your follow-up.
 
 ## Project engineering
 
