@@ -32,7 +32,11 @@ import {
   KeyboardAwareScrollView,
   KeyboardStickyView,
 } from "react-native-keyboard-controller";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import {
   contextNamesFromLabels,
   filterLabelsByKind,
@@ -181,6 +185,7 @@ export function TaskDetail({
   const { space } = useSpaceSnapshot();
   const readOnly = space?.role === "viewer";
   const editor = useTaskDetailEditor(taskId, ref, onClose);
+  const { bottom } = useSafeAreaInsets();
   return (
     <TaskDetailFrame
       modal={modal}
@@ -198,6 +203,7 @@ export function TaskDetail({
           task={editor.task}
           editor={editor}
           visible={visible}
+          bottomInset={bottom}
         />
       ) : (
         <MissingTask isDeleted={editor.isDeleted} onClose={onClose} />
@@ -244,10 +250,12 @@ function TaskDetailContent({
   task,
   editor,
   visible,
+  bottomInset,
 }: {
   task: Task;
   editor: TaskDetailEditor;
   visible: boolean;
+  bottomInset: number;
 }) {
   const { t, locale } = useI18n();
   const [titleFocused, setTitleFocused] = useState(false);
@@ -458,7 +466,7 @@ function TaskDetailContent({
       </KeyboardAwareScrollView>
 
       {!descriptionOpen && !titleFocused && (
-        <KeyboardStickyView>
+        <KeyboardStickyView offset={{ closed: 0, opened: bottomInset }}>
           <CommentComposerBar
             task={task}
             draftStore={commentDraft}
@@ -662,6 +670,7 @@ function TaskDetailFrame({
       nativeSheet
       fullHeight
       maxHeightRatio={1}
+      avoidKeyboard={false}
       onClose={onClose}
     >
       <TaskDetailSafeAreaProvider style={taskDetailStyles.fill}>

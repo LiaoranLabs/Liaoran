@@ -25,6 +25,7 @@ interface BottomSheetProps {
   nativeSheet?: boolean;
   fullHeight?: boolean;
   maxHeightRatio?: number;
+  avoidKeyboard?: boolean;
   children: React.ReactNode;
 }
 
@@ -39,6 +40,7 @@ export function BottomSheet({
   nativeSheet,
   fullHeight,
   maxHeightRatio = 0.9,
+  avoidKeyboard,
   children,
 }: BottomSheetProps) {
   return (
@@ -51,6 +53,7 @@ export function BottomSheet({
           nativeSheet={nativeSheet}
           fullHeight={fullHeight}
           maxHeightRatio={maxHeightRatio}
+          avoidKeyboard={avoidKeyboard}
           theme={context?.theme}
         >
           {children}
@@ -67,6 +70,7 @@ function ThemedBottomSheet({
   nativeSheet = false,
   fullHeight = false,
   maxHeightRatio = 0.9,
+  avoidKeyboard = true,
   children,
   theme,
 }: BottomSheetProps & { theme?: Theme }) {
@@ -133,7 +137,11 @@ function ThemedBottomSheet({
       onDismiss={onDismiss}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView behavior={keyboardBehavior} style={styles.root}>
+      <KeyboardAvoidingView
+        behavior={keyboardBehavior}
+        enabled={avoidKeyboard}
+        style={styles.root}
+      >
         <View style={[styles.root, themeStyle]}>
           {!useNativeSheet && (
             <Pressable
