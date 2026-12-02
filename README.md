@@ -14,6 +14,8 @@ project, leave waiting, or keep for reference. Plan from Today and find tasks
 by project, label, or context. Delegate tasks with a clear outcome to AI agents
 that use project context, memory, and the tools you enable.
 
+![Liaoran's web command palette and mobile task capture](docs/screenshot/example.png)
+
 ## Project engineering
 
 The main web app and API run together in a serverless deployment on Cloudflare
@@ -36,7 +38,7 @@ packages/
 ```
 
 The geometric logo construction, browser demo, and SVG export are in
-[design/logo](design/logo/README.md).
+[docs/design/logo](docs/design/logo/README.md).
 
 ## Stack
 

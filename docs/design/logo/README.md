@@ -3,7 +3,7 @@
 <img src="liaoran-logo.svg" width="128" alt="Blue and gold Liaoran logo with a transparent star in the center">
 
 The geometric redraw follows the two-color outline and transparent star of the
-application mark. [Application logo](../../logo.svg)
+application mark. [Application logo](../../../logo.svg)
 
 Open the interactive demo locally in a browser to inspect the construction,
 straight-edge angles, proportions, and fillets. The demo can export the same SVG
@@ -12,7 +12,7 @@ as the JavaScript generator. [Browser demo](index.html)
 Regenerate the SVG from the repository root with Node.js.
 
 ```sh
-node design/logo/draw-logo.js > design/logo/liaoran-logo.svg
+node docs/design/logo/draw-logo.js > docs/design/logo/liaoran-logo.svg
 ```
 
 ## Star geometry

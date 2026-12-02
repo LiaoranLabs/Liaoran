@@ -10,6 +10,8 @@
 
 把想法和承诺收进「收件箱」，再整理成下一步行动、项目、等待项或参考资料。从「今天」安排要做的事，也可以按项目、标签和情境筛选任务。把目标清楚的任务交给 AI 智能体，让它使用项目上下文、记忆和你启用的工具来完成。
 
+![Liaoran 网页版的命令面板和移动端的任务录入界面](docs/screenshot/example.png)
+
 ## 项目工程
 
 主站 Web 应用和 API 采用 Serverless 架构，一起部署在 Cloudflare Workers。React Native Web 版本由 Cloudflare Pages 托管。Durable Objects 协调实时同步和定时任务，R2 存储工作区文件，Worker 通过 Hyperdrive 连接 PostgreSQL。
@@ -28,7 +30,7 @@ packages/
   agent-core/  智能体运行类型、提示词类型注册和共享 Hooks
 ```
 
-Logo 的几何构造、浏览器演示和 SVG 导出见 [design/logo](design/logo/README.md)。
+Logo 的几何构造、浏览器演示和 SVG 导出见 [docs/design/logo](docs/design/logo/README.md)。
 
 ## 技术栈
 

@@ -85,7 +85,6 @@ coverage/
 # OS
 Thumbs.db
 
-docs/superpowers
 apps/server/workspaces/
 apps/server/.agent-templates
 /apps/server/
@@ -105,7 +104,6 @@ linear.app/
 # silently dropped Expo Router route files (e.g. apps/mobile/app/tasks/[id].tsx)
 # from EAS uploads, because the `!` un-ignore re-includes the directory entry
 # but not files inside a directory whose basename was already ignored.
-/docs/
 /tasks/
 apps/mobile/build-*.tar.gz
 .claude
