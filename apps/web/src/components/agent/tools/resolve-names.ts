@@ -18,6 +18,11 @@ export function getProjectName(id: string | null | undefined): string | null {
   return getLocalProject(localFirstClient, id)?.name ?? null;
 }
 
+export function getSectionName(id: string | null | undefined): string | null {
+  if (!id) return null;
+  return localFirstClient.db.getEntityRow("sections", [id])?.title ?? null;
+}
+
 export function getAgentName(id: string | null | undefined): string | null {
   if (!id) return null;
   const agents = queryClient.getQueryData<AgentSummary[]>(["agents"]);

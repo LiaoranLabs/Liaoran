@@ -30,6 +30,7 @@ interface TaskRow {
   time?: string | null;
   timezone?: string | null;
   projectId?: string | null;
+  sectionId?: string | null;
   assigneeId?: string | null;
   blockerReason?: string | null;
   blockedBy?: string | null;
@@ -42,7 +43,7 @@ interface TaskRow {
 export function createTaskViewTool(deps: ToolDeps) {
   return tool({
     description:
-      "Read a GTD task by id. Returns title, status, priority, dates, description, attachments (files attached to this task, with their workspace paths), and recent comments. Defaults to the task you were assigned.",
+      "Read a GTD task by ID. Returns title, status, priority, dates, description, projectId, sectionId, attachments with workspace paths, and recent comments. Use project_view for the section title. Defaults to the task you were assigned.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
@@ -74,22 +75,25 @@ export function createTaskViewTool(deps: ToolDeps) {
         createdAt: string | Date;
       }>;
       const recent = comments.slice(-10);
-      const payloadComments: TaskViewResult["comments"] = [];
-      for (const c of recent) {
-        const who = await commentService
-          .getUserNameAndBotStatus(deps.db, c.userId)
-          .catch(() => null);
-
-        const author =
-          who?.name ??
+      const authorIds = [...new Set(recent.map((c) => c.userId))];
+      const authorNames = new Map(
+        await Promise.all(
+          authorIds.map(async (userId) => {
+            const who = await commentService
+              .getUserNameAndBotStatus(deps.db, userId)
+              .catch(() => null);
+            return [userId, who?.name] as const;
+          }),
+        ),
+      );
+      const payloadComments: TaskViewResult["comments"] = recent.map((c) => ({
+        author:
+          authorNames.get(c.userId) ??
           (c.userId === deps.userId ? deps.userName : null) ??
-          c.userId;
-        payloadComments.push({
-          author,
-          text: c.text,
-          createdAt: new Date(c.createdAt).toISOString(),
-        });
-      }
+          c.userId,
+        text: c.text,
+        createdAt: new Date(c.createdAt).toISOString(),
+      }));
 
       const payload: TaskViewResult = {
         kind: "task_view",
@@ -103,6 +107,7 @@ export function createTaskViewTool(deps: ToolDeps) {
           time: task.time ?? null,
           timezone: task.timezone ?? null,
           projectId: task.projectId ?? null,
+          sectionId: task.sectionId ?? null,
           assigneeId: task.assigneeId ?? null,
           blockerReason: task.blockerReason ?? null,
           blockedBy: task.blockedBy ?? null,

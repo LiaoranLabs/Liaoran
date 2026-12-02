@@ -14,7 +14,7 @@ export interface CloudToolInfo extends ToolInfo {
 export const CLOUD_TOOL_INFO = {
   tasks_list: {
     description:
-      "List GTD tasks across one or all projects, filtered by status / project / assignee.",
+      "List GTD tasks with their project and section IDs. Filter by status, project, section, or assignee.",
     isReadOnly: true,
     category: "gtd",
   },
@@ -26,7 +26,7 @@ export const CLOUD_TOOL_INFO = {
   },
   task_view: {
     description:
-      "Read a single task's full state, including attachments (files attached to the task with their workspace paths).",
+      "Read a task's details, project ID, section ID, and attachments with their workspace paths.",
     isReadOnly: true,
     category: "gtd",
   },
@@ -37,7 +37,7 @@ export const CLOUD_TOOL_INFO = {
   },
   task_update: {
     description:
-      "Update an existing task or move it to a project section by ID or title.",
+      "Update a task or move it to a section listed by project_view. Pass sectionTitle to find a section by title or create it if absent.",
     isReadOnly: false,
     category: "gtd",
   },
@@ -70,7 +70,7 @@ export const CLOUD_TOOL_INFO = {
   },
   project_view: {
     description:
-      "Read a project's metadata, active sections, task summary, and aggregated attachments.",
+      "Read project details and board sections in order, with a task count and a few task previews per section, unfinished first.",
     isReadOnly: true,
     category: "gtd",
   },

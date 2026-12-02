@@ -355,6 +355,7 @@ export async function getTask(db: Db, id: string) {
 export interface ListTasksParams {
   status?: string;
   projectId?: string;
+  sectionId?: string | null;
   assigneeId?: string;
   includeDeleted?: boolean;
 
@@ -373,6 +374,12 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
   if (params.status) conditions.push(eq(schema.tasks.status, params.status));
   if (params.projectId)
     conditions.push(eq(schema.tasks.projectId, params.projectId));
+  if (params.sectionId !== undefined)
+    conditions.push(
+      params.sectionId === null
+        ? isNull(schema.tasks.sectionId)
+        : eq(schema.tasks.sectionId, params.sectionId),
+    );
   if (params.assigneeId)
     conditions.push(eq(schema.tasks.assigneeId, params.assigneeId));
   const where = conditions.length > 1 ? and(...conditions) : conditions[0];

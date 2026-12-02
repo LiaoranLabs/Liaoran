@@ -9,9 +9,13 @@ import { readAttachments, type AttachmentLite } from "./attachments";
 import {
   toolOk,
   toolErr,
+  type ProjectTaskPreview,
   type ProjectViewResult,
 } from "@liaoran/shared/agent/tool-results";
 import type { ToolDeps } from "./types";
+
+const DEFAULT_PREVIEW_LIMIT = 5;
+const MAX_SECTION_PREVIEW = 5;
 
 const Parameters = Type.Object({
   projectId: Type.String({
@@ -22,7 +26,7 @@ const Parameters = Type.Object({
   taskPreviewLimit: Type.Optional(
     Type.Number({
       description:
-        "How many tasks to preview per status bucket. Defaults to 5.",
+        `Number of tasks to preview per status and per section. Defaults to ${DEFAULT_PREVIEW_LIMIT}. A section preview holds at most ${MAX_SECTION_PREVIEW} tasks. The section list and task counts are returned in full.`,
     }),
   ),
 });
@@ -31,18 +35,24 @@ interface TaskRow {
   id: string;
   title: string;
   status: string;
+  sectionId?: string | null;
   archivedAt?: string | Date | null;
   attachments?: unknown;
 }
 
-function isOpen(status: string): boolean {
-  return status !== "done" && status !== "archived";
+function taskPreview(task: TaskRow): ProjectTaskPreview {
+  return {
+    id: task.id,
+    title: task.title,
+    status: task.status,
+    sectionId: task.sectionId ?? null,
+  };
 }
 
 export function createProjectViewTool(deps: ToolDeps) {
   return tool({
     description:
-      "Read a project by ID. Returns its active sections with IDs and titles, project details, task counts and previews, and attachments annotated with their source task IDs.",
+      `Read a project overview. In data.sections, each active section has an ID, title, total task count across statuses, and up to ${MAX_SECTION_PREVIEW} task previews, with unfinished tasks first. Sections are in board order. Use tasks_list with projectId and sectionId to get more tasks or filter by status or assignee. Also returns project totals and attachments with source task IDs.`,
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const project = (await projectService.getProject(
@@ -67,16 +77,32 @@ export function createProjectViewTool(deps: ToolDeps) {
         listProjectSections(deps.db, args.projectId),
       ]);
 
+      const previewLimit = args.taskPreviewLimit ?? DEFAULT_PREVIEW_LIMIT;
+      const sectionPreviewLimit = Math.min(
+        MAX_SECTION_PREVIEW,
+        Math.max(0, previewLimit),
+      );
+
       const open: TaskRow[] = [];
       const done: TaskRow[] = [];
       const archived: TaskRow[] = [];
       for (const t of tasks) {
         if (t.status === "archived" || t.archivedAt) archived.push(t);
         else if (t.status === "done") done.push(t);
-        else if (isOpen(t.status)) open.push(t);
+        else open.push(t);
       }
 
-      const previewLimit = args.taskPreviewLimit ?? 5;
+      const unfinishedFirst = [...open, ...done, ...archived];
+      const sectionSummaries = sections.map((section) => {
+        const inSection = unfinishedFirst.filter(
+          (t) => t.sectionId === section.id,
+        );
+        return {
+          ...section,
+          taskCount: inSection.length,
+          tasks: inSection.slice(0, sectionPreviewLimit).map(taskPreview),
+        };
+      });
 
       const attachments: AttachmentLite[] = [];
       const taskContextById = new Map<string, string>();
@@ -106,23 +132,15 @@ export function createProjectViewTool(deps: ToolDeps) {
           archived: Boolean(project.archivedAt),
         },
         dir: projectDir,
-        sections,
+        sections: sectionSummaries,
         counts: {
           total: tasks.length,
           open: open.length,
           done: done.length,
           archived: archived.length,
         },
-        openPreview: open.slice(0, previewLimit).map((t) => ({
-          id: t.id,
-          title: t.title,
-          status: t.status,
-        })),
-        donePreview: done.slice(0, previewLimit).map((t) => ({
-          id: t.id,
-          title: t.title,
-          status: t.status,
-        })),
+        openPreview: open.slice(0, previewLimit).map(taskPreview),
+        donePreview: done.slice(0, previewLimit).map(taskPreview),
         attachments: unique.map((a) => ({
           label: a.title || a.path || a.uri || "(file)",
           taskId: a.id ? taskContextById.get(a.id) : undefined,

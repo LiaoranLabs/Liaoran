@@ -45,6 +45,12 @@ const Parameters = Type.Object({
         "Filter to one project. Omit to span all projects (and unrouted tasks).",
     }),
   ),
+  sectionId: Type.Optional(
+    Type.Union([Type.String(), Type.Null()], {
+      description:
+        "Filter by a section ID from project_view. Pass null for tasks without a section. Combine with projectId, status, or assigneeId.",
+    }),
+  ),
   assigneeId: Type.Optional(
     Type.String({
       description: "Filter to tasks assigned to this user/agent UUID.",
@@ -65,7 +71,7 @@ const MAX_LIMIT = 200;
 export function createTasksListTool(deps: ToolDeps) {
   return tool({
     description:
-      "List GTD tasks across one or all projects, filtered by status / project / assignee. Each row includes assigneeId: null is human-owned; a non-null id means it is assigned and should not be claimed by another automation. Results are newest activity first. Use to summarize the inbox, drive a weekly review, or find candidate work.",
+      "List GTD tasks filtered by status, project, section, or assignee. Use project_view for section IDs and totals, and view='all' to include done and archived tasks. Every row includes projectId and sectionId. A null assigneeId means human-owned. A non-null assigneeId indicates assigned work that another automation should leave alone. Results are newest activity first.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       const limit = Math.min(args.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
@@ -79,6 +85,7 @@ export function createTasksListTool(deps: ToolDeps) {
       const rows = await taskService.listTasks(deps.db, {
         status: effectiveStatus,
         projectId: args.projectId,
+        sectionId: args.sectionId,
         assigneeId: args.assigneeId,
         includeArchived: effectiveStatus === "archived" || view === "all",
       });
@@ -98,6 +105,7 @@ export function createTasksListTool(deps: ToolDeps) {
         title: string;
         status: string;
         projectId?: string | null;
+        sectionId?: string | null;
         assigneeId?: string | null;
         dueDate?: string | Date | null;
         priority?: string | null;
@@ -115,6 +123,7 @@ export function createTasksListTool(deps: ToolDeps) {
           ...(view ? { view } : {}),
           ...(effectiveStatus ? { status: effectiveStatus } : {}),
           ...(args.projectId ? { projectId: args.projectId } : {}),
+          ...(args.sectionId !== undefined ? { sectionId: args.sectionId } : {}),
           ...(args.assigneeId ? { assigneeId: args.assigneeId } : {}),
         },
         total: visibleRows.length,
@@ -125,6 +134,7 @@ export function createTasksListTool(deps: ToolDeps) {
           priority: t.priority ?? null,
           dueDate: iso(t.dueDate),
           projectId: t.projectId ?? null,
+          sectionId: t.sectionId ?? null,
           assigneeId: t.assigneeId ?? null,
           blockerReason: t.blockerReason ?? null,
           createdAt: iso(t.createdAt),

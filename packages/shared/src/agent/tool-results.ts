@@ -41,6 +41,7 @@ export interface TaskListItem {
 
   dueDate: string | null;
   projectId: string | null;
+  sectionId?: string | null;
   assigneeId: string | null;
   blockerReason: string | null;
   createdAt: string | null;
@@ -53,6 +54,7 @@ export interface TasksListResult {
     view?: string;
     status?: string;
     projectId?: string;
+    sectionId?: string | null;
     assigneeId?: string;
   };
 
@@ -121,6 +123,7 @@ export interface TaskViewResult {
     time?: string | null;
     timezone?: string | null;
     projectId: string | null;
+    sectionId?: string | null;
     assigneeId: string | null;
     blockerReason: string | null;
     blockedBy: string | null;
@@ -178,6 +181,13 @@ export interface TaskCommentResult {
   text: string;
 }
 
+export interface ProjectTaskPreview {
+  id: string;
+  title: string;
+  status: string;
+  sectionId?: string | null;
+}
+
 export interface ProjectViewResult {
   kind: "project_view";
   project: {
@@ -188,11 +198,17 @@ export interface ProjectViewResult {
   };
 
   dir: string | null;
-  sections?: Array<{ id: string; title: string; description: string | null }>;
+  sections?: Array<{
+    id: string;
+    title: string;
+    description: string | null;
+    taskCount?: number;
+    tasks?: ProjectTaskPreview[];
+  }>;
   counts: { total: number; open: number; done: number; archived: number };
 
-  openPreview: Array<{ id: string; title: string; status: string }>;
-  donePreview: Array<{ id: string; title: string; status: string }>;
+  openPreview: ProjectTaskPreview[];
+  donePreview: ProjectTaskPreview[];
   attachments: Array<{ label: string; taskId?: string }>;
 }
 

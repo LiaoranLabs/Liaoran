@@ -100,7 +100,7 @@ const Parameters = Type.Object({
   sectionId: Type.Optional(
     Type.Union([Type.String(), Type.Null()], {
       description:
-        "Existing section ID from the destination project's project_view result. Pass null to clear the section. Use sectionTitle to select or create a section by name.",
+        "Existing section ID from data.sections in the destination project's project_view result. Pass null to clear the section. Use sectionTitle to select or create a section by name.",
     }),
   ),
   sectionTitle: Type.Optional(

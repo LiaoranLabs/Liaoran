@@ -14,7 +14,12 @@ import {
   type TaskUpdateResult,
   type TaskViewResult,
 } from "@liaoran/shared/agent/tool-results";
-import { getAgentName, getProjectName, getTaskTitle } from "./resolve-names";
+import {
+  getAgentName,
+  getProjectName,
+  getSectionName,
+  getTaskTitle,
+} from "./resolve-names";
 
 function shortId(value: unknown): string {
   const id = typeof value === "string" ? value.trim() : "";
@@ -49,12 +54,12 @@ export function renderGtdToolResult(payload: GtdToolResult): ReactNode | null {
 function TaskToolRow({
   status,
   title,
-  meta,
+  meta = [],
   deleted,
 }: {
   status: string;
   title: string;
-  meta: string[];
+  meta?: string[];
   deleted?: boolean;
 }) {
   return (
@@ -74,8 +79,62 @@ function TaskToolRow({
   );
 }
 
+function withKeys<T>(items: T[], keyOf: (item: T) => string) {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const base = keyOf(item);
+    const repeat = seen.get(base) ?? 0;
+    seen.set(base, repeat + 1);
+    return { key: `${base}#${repeat}`, item };
+  });
+}
+
+function sectionLabel(sectionId: string): string {
+  return getSectionName(sectionId) ?? `section ${shortId(sectionId)}`;
+}
+
+function ProjectSections({
+  sections,
+}: {
+  sections: NonNullable<ProjectViewResult["sections"]>;
+}) {
+  return (
+    <div className="border-t border-tool-border px-3 py-2">
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-tool-muted">
+        Sections
+      </div>
+      {sections.length === 0 && (
+        <p className="text-xs text-tool-muted">No active sections.</p>
+      )}
+      <ul className="space-y-0.5">
+        {sections.map((section) => (
+          <li key={section.id} className="py-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs leading-5">
+              <span className="min-w-0 break-words text-tool-foreground">
+                {section.title}
+                {section.taskCount != null && (
+                  <span className="ml-2 text-tool-muted">
+                    {section.taskCount} task{section.taskCount === 1 ? "" : "s"}
+                  </span>
+                )}
+              </span>
+              <span className="font-mono text-tool-muted">
+                {shortId(section.id)}
+              </span>
+            </div>
+            {section.tasks?.map((task) => (
+              <TaskToolRow key={task.id} status={task.status} title={task.title} />
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function taskToolRowMeta(t: {
   projectId?: string | null;
+  sectionId?: string | null;
   dueDate?: string | null;
   priority?: string | null;
 }): string[] {
@@ -83,6 +142,7 @@ function taskToolRowMeta(t: {
     t.projectId
       ? (getProjectName(t.projectId) ?? t.projectId.slice(0, 8))
       : null,
+    t.sectionId ? sectionLabel(t.sectionId) : null,
     t.dueDate ? t.dueDate.slice(5, 10) : null,
     cleanFieldValue(t.priority),
   ].filter((v): v is string => Boolean(v));
@@ -175,6 +235,7 @@ function renderProjectViewPayload(p: ProjectViewResult): ReactNode {
           </div>
         </div>
       )}
+      {p.sections && <ProjectSections sections={p.sections} />}
       {previewSection("Open", p.openPreview, p.counts.open)}
       {previewSection("Done", p.donePreview, p.counts.done)}
       {p.attachments.length > 0 && (
@@ -183,9 +244,12 @@ function renderProjectViewPayload(p: ProjectViewResult): ReactNode {
             Attachments ({p.attachments.length})
           </div>
           <div className="space-y-0.5">
-            {p.attachments.map((a, i) => (
+            {withKeys(
+              p.attachments,
+              (a) => `${a.taskId ?? ""}:${a.label}`,
+            ).map(({ key, item: a }) => (
               <div
-                key={i}
+                key={key}
                 className="break-words text-xs leading-5 text-tool-foreground"
               >
                 {a.label}
@@ -239,6 +303,7 @@ function renderTaskViewPayload(p: TaskViewResult): ReactNode {
     "Project",
     t.projectId ? (getProjectName(t.projectId) ?? t.projectId) : null,
   );
+  push("Section", t.sectionId ? sectionLabel(t.sectionId) : null);
   push(
     "Assignee",
     t.assigneeId ? (getAgentName(t.assigneeId) ?? t.assigneeId) : null,
@@ -267,9 +332,12 @@ function renderTaskViewPayload(p: TaskViewResult): ReactNode {
             Attachments ({p.attachments.length})
           </div>
           <div className="space-y-0.5">
-            {p.attachments.map((a, i) => (
+            {withKeys(
+              p.attachments,
+              (a) => a.id ?? a.uri ?? a.path ?? a.title ?? "",
+            ).map(({ key, item: a }) => (
               <div
-                key={i}
+                key={key}
                 className="break-words text-xs leading-5 text-tool-foreground"
               >
                 {a.title || a.path || "(untitled)"}
@@ -290,8 +358,11 @@ function renderTaskViewPayload(p: TaskViewResult): ReactNode {
             </div>
           )}
           <div className="space-y-2">
-            {shownComments.map((c, i) => (
-              <div key={i}>
+            {withKeys(
+              shownComments,
+              (c) => `${c.createdAt}:${c.author}`,
+            ).map(({ key, item: c }) => (
+              <div key={key}>
                 <div className="text-xs text-tool-muted">
                   {c.author} · {c.createdAt.replace("T", " ").slice(0, 16)}
                 </div>
@@ -435,6 +506,13 @@ function renderTasksListPayload(payload: TasksListResult): ReactNode {
   const filterBits: string[] = [];
   if (payload.filters.view) filterBits.push(payload.filters.view);
   if (payload.filters.status) filterBits.push(payload.filters.status);
+  if (payload.filters.sectionId !== undefined) {
+    filterBits.push(
+      payload.filters.sectionId === null
+        ? "unsorted"
+        : sectionLabel(payload.filters.sectionId),
+    );
+  }
   const filterSummary =
     filterBits.length > 0 ? ` · ${filterBits.join(" / ")}` : "";
   return (
