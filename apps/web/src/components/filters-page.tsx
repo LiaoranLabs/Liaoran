@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { TaskStatus } from "@liaoran/shared";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { FilterChipRenamePopover } from "./filters/filter-chip-rename-popover";
 import { FilteredTaskListShell } from "./filters/filtered-task-list-view";
 import {
@@ -15,6 +17,22 @@ export function FiltersPage() {
   const { t } = useI18n();
 
   const filters = useTaskFilters({ pageKey: "filters", tasks: [] });
+  const { showOnlyStatus } = filters;
+  const [params, setParams] = useSearchParams();
+  const statusParam = params.get("status");
+  useEffect(() => {
+    if (statusParam === null) return;
+    const status = TaskStatus.safeParse(statusParam);
+    if (status.success) showOnlyStatus(status.data);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("status");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [statusParam, showOnlyStatus, setParams]);
 
   const queryInput = useMemo(
     () => ({

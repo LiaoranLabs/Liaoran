@@ -49,6 +49,7 @@ export interface UseTaskFiltersResult {
   setContexts: (contexts: string[]) => void;
   setSectionIds: (sectionIds: string[]) => void;
   setSortKeys: (sortKeys: TaskSortKey[]) => void;
+  showOnlyStatus: (status: TaskStatus) => void;
 
   projects: Array<{ id: string; name: string }>;
   clearAll: () => void;
@@ -119,6 +120,12 @@ export function useTaskFilters(
     [storageKey, defaults, isOrganization],
   );
 
+  const showOnlyStatus = useCallback(
+    (status: TaskStatus) =>
+      setFilters(storageKey, defaults, { ...defaults, statuses: [status] }),
+    [storageKey, defaults],
+  );
+
   const projects = useLocalDbSelector((db) => db.listProjects());
   const projectsById = useMemo(() => {
     const m = new Map<string, { id: string; name: string }>();
@@ -185,6 +192,7 @@ export function useTaskFilters(
     setContexts: (contexts) => commit({ contexts }),
     setSectionIds: (sectionIds) => commit({ sectionIds }),
     setSortKeys: (sortKeys) => commit({ sortKeys }),
+    showOnlyStatus,
     projects,
     clearAll: () => resetFilters(storageKey),
     isFiltered,
