@@ -313,6 +313,17 @@ describe("backoffice user list", () => {
         .sort();
 
     expect(await list({})).toEqual([ownerId, pendingId, teamId].sort());
+    const total = async (query: Partial<BackofficeUserListQuery>) =>
+      (
+        await listBackofficeUsers({
+          postgres: env.HYPERDRIVE,
+          env: BILLING_ENV,
+          query: { search: prefix, limit: 1, ...query },
+        })
+      ).total;
+    expect(await total({})).toBe(3);
+    expect(await total({ kind: "organization" })).toBe(1);
+    expect(await total({ usage: "unused" })).toBeNull();
     expect(await list({ kind: "organization" })).toEqual([teamId]);
     expect(await list({ status: "pending" })).toEqual([pendingId]);
     expect(await list({ status: "active", kind: "person" })).toEqual([ownerId]);

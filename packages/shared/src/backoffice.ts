@@ -47,22 +47,20 @@ export type BackofficeProviderFilter = z.infer<
 export const BackofficeUsageFilterSchema = z.enum(["used", "unused"]);
 export type BackofficeUsageFilter = z.infer<typeof BackofficeUsageFilterSchema>;
 
-export const BackofficeUserListQuerySchema = z
-  .object({
-    search: z.string().trim().optional(),
-    plan: BillingPlanSchema.optional(),
-    provider: BackofficeProviderFilterSchema.optional(),
-    kind: BackofficeAccountKindSchema.optional(),
-    status: BackofficeAccountStatusSchema.optional(),
-    source: BackofficeEntitlementSourceSchema.optional(),
-    usage: BackofficeUsageFilterSchema.optional(),
-    sortBy: BackofficeUserSortByQuerySchema,
-    createdFrom: z.string().datetime().optional(),
-    createdTo: z.string().datetime().optional(),
-    cursor: z.string().optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(50),
-  })
-  .strict();
+export const BackofficeUserListQuerySchema = z.strictObject({
+  search: z.string().trim().optional(),
+  plan: BillingPlanSchema.optional(),
+  provider: BackofficeProviderFilterSchema.optional(),
+  kind: BackofficeAccountKindSchema.optional(),
+  status: BackofficeAccountStatusSchema.optional(),
+  source: BackofficeEntitlementSourceSchema.optional(),
+  usage: BackofficeUsageFilterSchema.optional(),
+  sortBy: BackofficeUserSortByQuerySchema,
+  createdFrom: z.string().datetime().optional(),
+  createdTo: z.string().datetime().optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
 export type BackofficeUserListQuery = z.infer<
   typeof BackofficeUserListQuerySchema
 >;
@@ -94,22 +92,20 @@ export const BackofficeDeleteAccountResponseSchema = z.object({
   accepted: z.literal(true),
 });
 
-export const BackofficeUserSummarySchema = z
-  .object({
-    id: z.string(),
-    kind: BackofficeAccountKindSchema.default("person"),
-    ownerUserId: z.string().nullable().default(null),
-    ownerEmail: z.string().nullable().default(null),
-    email: z.string().nullable(),
-    name: z.string(),
-    image: z.string().nullable(),
+export const BackofficeUserSummarySchema = z.strictObject({
+  id: z.string(),
+  kind: BackofficeAccountKindSchema.default("person"),
+  ownerUserId: z.string().nullable().default(null),
+  ownerEmail: z.string().nullable().default(null),
+  email: z.string().nullable(),
+  name: z.string(),
+  image: z.string().nullable(),
 
-    doId: z.string().nullable().optional(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
-    deletion: BackofficeAccountDeletionSchema.nullable().default(null),
-  })
-  .strict();
+  doId: z.string().nullable().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  deletion: BackofficeAccountDeletionSchema.nullable().default(null),
+});
 
 export const BackofficeUsageSchema = z.object({
   periodStart: z.string().nullable(),
@@ -156,17 +152,16 @@ export type BackofficeUserListItem = z.infer<
 
 export const BackofficeUserListResponseSchema = z.object({
   items: z.array(BackofficeUserListItemSchema),
+  total: z.number().int().nonnegative().nullable().default(null),
   nextCursor: z.string().nullable(),
 });
 export type BackofficeUserListResponse = z.infer<
   typeof BackofficeUserListResponseSchema
 >;
 
-export const BackofficeSetPlanRequestSchema = z
-  .object({
-    plan: BillingPlanSchema,
-  })
-  .strict();
+export const BackofficeSetPlanRequestSchema = z.strictObject({
+  plan: BillingPlanSchema,
+});
 export type BackofficeSetPlanRequest = z.infer<
   typeof BackofficeSetPlanRequestSchema
 >;

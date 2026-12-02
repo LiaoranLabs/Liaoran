@@ -20,6 +20,7 @@ import {
   lt,
   lte,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -353,15 +354,44 @@ function searchCondition(
   );
 }
 
-async function fetchUsersByUserTimestamp(input: {
-  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>;
-  scanCursor: ListCursor | null;
-  sortBy: UserTimestampSortBy;
+type UserListFilter = {
   createdFrom: Date | null;
   createdTo: Date | null;
   search: string | undefined;
   kind: BackofficeUserListQuery["kind"];
   status: BackofficeUserListQuery["status"];
+};
+
+function userListCondition(
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>,
+  filter: UserListFilter,
+): SQL | undefined {
+  const { user } = globalSchema;
+  return and(
+    filter.createdFrom ? gte(user.createdAt, filter.createdFrom) : undefined,
+    filter.createdTo ? lte(user.createdAt, filter.createdTo) : undefined,
+    filter.search ? searchCondition(db, filter.search) : undefined,
+    filter.kind ? eq(user.kind, filter.kind) : undefined,
+    filter.status ? accountStatusCondition(filter.status) : undefined,
+  );
+}
+
+async function countUsers(
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>,
+  filter: UserListFilter,
+): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(globalSchema.user)
+    .where(userListCondition(db, filter));
+  return row?.count ?? 0;
+}
+
+async function fetchUsersByUserTimestamp(input: {
+  db: ReturnType<typeof createGlobalDb<typeof globalSchema>>;
+  scanCursor: ListCursor | null;
+  sortBy: UserTimestampSortBy;
+  filter: UserListFilter;
   batchSize: number;
 }): Promise<UserCandidate[]> {
   const sortColumn =
@@ -383,15 +413,7 @@ async function fetchUsersByUserTimestamp(input: {
             ? lt(sortColumn, input.scanCursor.sortValue)
             : undefined
         : undefined,
-      input.createdFrom
-        ? gte(globalSchema.user.createdAt, input.createdFrom)
-        : undefined,
-      input.createdTo
-        ? lte(globalSchema.user.createdAt, input.createdTo)
-        : undefined,
-      input.search ? searchCondition(input.db, input.search) : undefined,
-      input.kind ? eq(globalSchema.user.kind, input.kind) : undefined,
-      input.status ? accountStatusCondition(input.status) : undefined,
+      userListCondition(input.db, input.filter),
     ),
     orderBy: [desc(sortColumn), desc(globalSchema.user.id)],
     limit: input.batchSize,
@@ -412,9 +434,18 @@ export async function listBackofficeUsers(input: {
   const db = createGlobalDb(input.postgres, { schema: globalSchema });
   const limit = Math.max(1, Math.min(input.query.limit ?? 50, 100));
   let scanCursor = decodeCursor(input.query.cursor);
-  const createdFrom = parseDateBound(input.query.createdFrom);
-  const createdTo = parseDateBound(input.query.createdTo);
-  const search = input.query.search?.trim();
+  const filter: UserListFilter = {
+    createdFrom: parseDateBound(input.query.createdFrom),
+    createdTo: parseDateBound(input.query.createdTo),
+    search: input.query.search?.trim(),
+    kind: input.query.kind,
+    status: input.query.status,
+  };
+  const { plan, provider, source, usage } = input.query;
+  const totalPromise =
+    scanCursor || plan || provider || source || usage
+      ? null
+      : countUsers(db, filter).catch(() => null);
   const sortBy = input.query.sortBy ?? "createdAt";
   const batchSize = Math.min(100, Math.max(limit * 2, 50));
 
@@ -427,11 +458,7 @@ export async function listBackofficeUsers(input: {
       db,
       scanCursor,
       sortBy,
-      createdFrom,
-      createdTo,
-      search,
-      kind: input.query.kind,
-      status: input.query.status,
+      filter,
       batchSize,
     });
 
@@ -483,6 +510,7 @@ export async function listBackofficeUsers(input: {
 
   return {
     items,
+    total: await totalPromise,
     nextCursor:
       lastReturnedCursor && hasMoreRawCandidates
         ? encodeCursor(lastReturnedCursor, sortBy)
