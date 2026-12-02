@@ -123,6 +123,7 @@ async function prepareTransaction(
     return invalid("Invalid model or primary key", "invalid_mutation_key", 400);
   }
   const keys: readonly string[] = SYNC_PRIMARY_KEYS[ref.entity];
+  const keyIndexes = new Map(keys.map((key, index) => [key, index]));
   const allowed = new Set(
     SYNC_ENTITY_COLUMNS[ref.entity].map(({ property }) => property),
   );
@@ -135,9 +136,10 @@ async function prepareTransaction(
   for (const [field, value] of Object.entries(payload)) {
     if (!allowed.has(field))
       invalid("Unknown mutation field", "invalid_mutation_field");
+    const keyIndex = keyIndexes.get(field);
     if (
-      keys.includes(field) &&
-      (tx.action === "UPDATE" || value !== ref.key[keys.indexOf(field)])
+      keyIndex !== undefined &&
+      (tx.action === "UPDATE" || value !== ref.key[keyIndex])
     )
       invalid("Primary key cannot change", "invalid_mutation_field");
   }
@@ -258,18 +260,20 @@ export async function executeEntityMutation(params: {
   try {
     return await params.storage.transaction(async () => {
       const { storage } = params;
-      const generation = await readOrCreateSyncGeneration(storage.sql);
-      const receipt = await first<{
-        request_hash: string;
-        generation: string;
-        operation_ids: string[];
-        ack_position: number;
-      }>(
-        storage.sql,
-        "SELECT request_hash, generation, operation_ids, ack_position FROM sync_batch_receipts WHERE client_id = $1 AND batch_id = $2",
-        clientId,
-        request.batchId,
-      );
+      const [generation, receipt] = await Promise.all([
+        readOrCreateSyncGeneration(storage.sql),
+        first<{
+          request_hash: string;
+          generation: string;
+          operation_ids: string[];
+          ack_position: number;
+        }>(
+          storage.sql,
+          "SELECT request_hash, generation, operation_ids, ack_position FROM sync_batch_receipts WHERE client_id = $1 AND batch_id = $2",
+          clientId,
+          request.batchId,
+        ),
+      ]);
       if (receipt) {
         if (
           receipt.request_hash !== payloadHash ||
@@ -316,24 +320,26 @@ export async function executeEntityMutation(params: {
           changed,
         };
       }
-      const collision = await first(
-        storage.sql,
-        "SELECT batch_id FROM sync_batch_receipts WHERE client_id = $1 AND operation_ids && $2::text[] LIMIT 1",
-        clientId,
-        txIds,
-      );
+      const [collision, taskOwners] = await Promise.all([
+        first(
+          storage.sql,
+          "SELECT batch_id FROM sync_batch_receipts WHERE client_id = $1 AND operation_ids && $2::text[] LIMIT 1",
+          clientId,
+          txIds,
+        ),
+        captureTaskRunOwners(
+          storage.sql,
+          request.transactions
+            .filter((tx) => tx.modelName === "tasks")
+            .map((tx) => tx.modelId),
+        ),
+      ]);
       if (collision)
         invalid(
           "Transaction identity already used by another atomic group",
           "mutation_identity_conflict",
           409,
         );
-      const taskOwners = await captureTaskRunOwners(
-        storage.sql,
-        request.transactions
-          .filter((tx) => tx.modelName === "tasks")
-          .map((tx) => tx.modelId),
-      );
       const { changes } = await applyMutationBatch(
         new TenantSyncStorage(storage),
         createSyncModels(storage),
