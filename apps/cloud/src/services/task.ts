@@ -15,10 +15,22 @@ import {
 import { and, eq, isNull, notInArray } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 import { toIsoOrNull } from "../lib/dates";
-import { writeTaskWithContextLabels } from "./label";
+import { listLabelsForTasks, taskContextLabelWrites } from "./label";
+import { getProjectById } from "./project";
+import {
+  createSectionWrite,
+  INVALID_SECTION_TITLE,
+  listProjectSections,
+  normalizeSectionTitle,
+} from "./section";
 import { resolveTaskAssignee } from "./task-assignee";
 
-import { runEntityWrite, type EntityWriteDb, type TenantDb as Db } from "../db";
+import {
+  runEntitySyncTransaction,
+  runEntityWrite,
+  type EntityWriteDb,
+  type TenantDb as Db,
+} from "../db";
 
 export interface CreateTaskParams {
   trigger?: TaskTrigger | null;
@@ -228,14 +240,14 @@ export async function createTask(
       ? agentReviewStamp(options.agentTaskId)
       : {};
   try {
-    await writeTaskWithContextLabels(db, id, contexts ?? [], {
+    const taskWrite = {
       entity: "tasks",
       afterWrite: defaultAssignee ? undefined : () => db.sqlTransaction(async (sql) => {
         const assignee = await resolveTaskAssignee(sql, db.userId, assigneeId);
         if (assignee.human)
           await sql.exec(`UPDATE tasks SET trigger_spec = NULL WHERE id = $1`, id);
       }),
-      statement: (tx) =>
+      statement: (tx: EntityWriteDb) =>
         tx
           .insert(schema.tasks)
           .values({
@@ -271,7 +283,11 @@ export async function createTask(
             assigneeId,
           })
           .returning({ id: schema.tasks.id }),
-    });
+    } as const;
+    await runEntitySyncTransaction(db, [
+      taskWrite,
+      ...taskContextLabelWrites(id, contexts),
+    ] as const);
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       const existing = await getTask(db, id);
@@ -327,7 +343,6 @@ export async function getTask(db: Db, id: string) {
     .from(schema.tasks)
     .where(and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)));
   if (!row) return null;
-  const { listLabelsForTasks } = await import("./label");
   const labelsByTaskId = await listLabelsForTasks(db, [id]);
   return { ...toWireTask(row), labels: labelsByTaskId.get(id) ?? [] };
 }
@@ -363,7 +378,6 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
     .where(where)
     .orderBy(schema.tasks.createdAt);
 
-  const { listLabelsForTasks } = await import("./label");
   const labelsByTaskId = await listLabelsForTasks(
     db,
     rows.map((r: typeof schema.tasks.$inferSelect) => r.id),
@@ -416,6 +430,7 @@ export interface UpdateTaskParams {
   checklist?: Array<{ id: string; title: string; isCompleted: boolean }> | null;
   projectId?: string | null;
   sectionId?: string | null;
+  sectionTitle?: string;
   parentTaskId?: string | null;
   assigneeId?: string | null;
   blockerReason?: string | null;
@@ -431,6 +446,79 @@ export interface UpdateTaskOptions {
   agentTaskId?: string;
   expectedAssigneeId?: string;
 }
+
+export class TaskSectionError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+async function planTaskSectionChange(
+  db: Db,
+  currentProjectId: string | null,
+  params: Pick<UpdateTaskParams, "projectId" | "sectionId" | "sectionTitle">,
+) {
+  const { sectionId, sectionTitle } = params;
+  const projectId =
+    params.projectId === undefined ? currentProjectId : params.projectId;
+  if (sectionId !== undefined && sectionTitle !== undefined) {
+    throw new TaskSectionError(
+      "invalid_section",
+      "Choose a section by sectionId or sectionTitle.",
+    );
+  }
+  if (sectionId === null) return { sectionId: null, writes: [] };
+  if (sectionId === undefined && sectionTitle === undefined) {
+    return {
+      sectionId:
+        projectId === null || projectId !== currentProjectId
+          ? null
+          : undefined,
+      writes: [],
+    };
+  }
+  if (!projectId || !(await getProjectById(db, projectId))) {
+    throw new TaskSectionError(
+      "section_project_required",
+      "Choose an existing project before setting a section.",
+    );
+  }
+
+  const sections = await listProjectSections(db, projectId);
+  if (sectionTitle === undefined) {
+    const section = sections.find((row) => row.id === sectionId?.toLowerCase());
+    if (!section) {
+      throw new TaskSectionError(
+        "section_not_found",
+        "Use a sectionId from project_view for the destination project, or pass sectionTitle to create a section.",
+      );
+    }
+    return { sectionId: section.id, writes: [] };
+  }
+
+  const title = normalizeSectionTitle(sectionTitle);
+  if (title === null) {
+    throw new TaskSectionError("invalid_section_title", INVALID_SECTION_TITLE);
+  }
+  const name = title.toLowerCase();
+  const [matchingSection, duplicate] = sections.filter(
+    (section) => section.title.trim().toLowerCase() === name,
+  );
+  if (duplicate) {
+    throw new TaskSectionError(
+      "ambiguous_section",
+      "Multiple active sections share that title. Choose a sectionId from project_view.",
+    );
+  }
+  if (matchingSection) return { sectionId: matchingSection.id, writes: [] };
+
+  const id = crypto.randomUUID();
+  return {
+    sectionId: id,
+    writes: [createSectionWrite({ id, projectId, title })],
+  };
+}
+
 export async function updateTask(
   db: Db,
   id: string,
@@ -502,7 +590,6 @@ export async function updateTask(
     updates.recurrence = null;
   }
 
-  if (params.sectionId !== undefined) updates.sectionId = params.sectionId;
   if (params.parentTaskId !== undefined)
     updates.parentTaskId = params.parentTaskId;
   if (params.assigneeId !== undefined) updates.assigneeId = params.assigneeId;
@@ -593,7 +680,18 @@ export async function updateTask(
     );
   }
 
-  const taskWrite = {
+  const changesPlacement =
+    params.projectId !== undefined ||
+    params.sectionId !== undefined ||
+    params.sectionTitle !== undefined;
+  const taskWhere = and(
+    eq(schema.tasks.id, id),
+    changesPlacement ? isNull(schema.tasks.deletedAt) : undefined,
+    options.expectedAssigneeId === undefined
+      ? undefined
+      : eq(schema.tasks.assigneeId, options.expectedAssigneeId),
+  );
+  const taskWrite = (values: typeof updates) => ({
     entity: "tasks",
     afterWrite: async (rows: Record<string, unknown>[]) => {
       if (!rows.length || params.assigneeId === undefined) return;
@@ -606,24 +704,38 @@ export async function updateTask(
     statement: (tx: EntityWriteDb) =>
       tx
         .update(schema.tasks)
-        .set(updates)
-        .where(and(
-          eq(schema.tasks.id, id),
-          options.expectedAssigneeId === undefined
-            ? undefined
-            : eq(schema.tasks.assigneeId, options.expectedAssigneeId),
-        ))
+        .set(values)
+        .where(taskWhere)
         .returning(),
-  } as const;
-  const rows =
+  }) as const;
+  const labelWrites =
     params.contexts === undefined
-      ? await runEntityWrite(db, taskWrite)
-      : await writeTaskWithContextLabels(
-          db,
-          id,
-          normalizeContextsForStorage(params.contexts),
-          taskWrite,
-        );
+      ? []
+      : taskContextLabelWrites(id, normalizeContextsForStorage(params.contexts));
+  const [rows] = await runEntitySyncTransaction(
+    db,
+    changesPlacement
+      ? async () => {
+          const [current] = await db
+            .select({ projectId: schema.tasks.projectId })
+            .from(schema.tasks)
+            .where(taskWhere)
+            .limit(1);
+          if (!current) return [taskWrite(updates)] as const;
+
+          const { sectionId, writes } = await planTaskSectionChange(
+            db,
+            current.projectId,
+            params,
+          );
+          return [
+            taskWrite(sectionId === undefined ? updates : { ...updates, sectionId }),
+            ...labelWrites,
+            ...writes,
+          ] as const;
+        }
+      : ([taskWrite(updates), ...labelWrites] as const),
+  );
   const [row] = rows;
   return row ? getTask(db, id) : null;
 }

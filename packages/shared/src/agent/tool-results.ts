@@ -137,7 +137,7 @@ export interface TaskViewResult {
 
 export interface TaskUpdateResult {
   kind: "task_update";
-  task: { id: string; title: string; status: string };
+  task: { id: string; title: string; status: string; sectionId?: string | null };
   changes: Array<{
     field: string;
 
@@ -188,6 +188,7 @@ export interface ProjectViewResult {
   };
 
   dir: string | null;
+  sections?: Array<{ id: string; title: string; description: string | null }>;
   counts: { total: number; open: number; done: number; archived: number };
 
   openPreview: Array<{ id: string; title: string; status: string }>;

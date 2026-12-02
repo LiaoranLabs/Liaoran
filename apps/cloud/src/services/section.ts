@@ -1,9 +1,12 @@
-import { eq } from "drizzle-orm";
+import { SectionSchema } from "@liaoran/shared";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
 import * as schema from "../db/schema/tenant";
 
 import {
   runEntitySyncTransaction,
   runEntityWrite,
+  type EntityWriteDb,
   type TenantDb as Db,
 } from "../db";
 
@@ -23,10 +26,10 @@ export interface CreateSectionParams {
   orderNum?: number;
 }
 
-export async function createSection(db: Db, params: CreateSectionParams) {
-  const [row] = await runEntityWrite(db, {
+export function createSectionWrite(params: CreateSectionParams) {
+  return {
     entity: "sections",
-    statement: (tx) =>
+    statement: (tx: EntityWriteDb) =>
       tx
         .insert(schema.sections)
         .values({
@@ -37,8 +40,66 @@ export async function createSection(db: Db, params: CreateSectionParams) {
           orderNum: params.orderNum ?? null,
         })
         .returning(),
-  });
+  } as const;
+}
+
+export async function createSection(db: Db, params: CreateSectionParams) {
+  const [row] = await runEntityWrite(db, createSectionWrite(params));
   return row;
+}
+
+export function listProjectSections(db: Db, projectId: string) {
+  return db
+    .select({
+      id: schema.sections.id,
+      title: schema.sections.title,
+      description: schema.sections.description,
+    })
+    .from(schema.sections)
+    .where(
+      and(
+        eq(schema.sections.projectId, projectId),
+        isNull(schema.sections.archivedAt),
+        isNull(schema.sections.purgedAt),
+      ),
+    )
+    .orderBy(
+      sql`${schema.sections.orderNum} IS NULL`,
+      asc(schema.sections.orderNum),
+      asc(schema.sections.createdAt),
+      asc(schema.sections.id),
+    );
+}
+
+export async function updateSection(
+  db: Db,
+  id: string,
+  patch: { title?: string; description?: string | null },
+) {
+  if (!z.guid().safeParse(id).success) return null;
+  const [row] = await runEntityWrite(db, {
+    entity: "sections",
+    statement: (tx) =>
+      tx
+        .update(schema.sections)
+        .set({ ...patch, updatedAt: isoNow() })
+        .where(
+          and(
+            eq(schema.sections.id, id),
+            isNull(schema.sections.purgedAt),
+          ),
+        )
+        .returning(),
+  });
+  return row ?? null;
+}
+
+export const INVALID_SECTION_TITLE =
+  "A section title must contain 1 to 255 characters.";
+
+export function normalizeSectionTitle(title: string): string | null {
+  const parsed = SectionSchema.shape.title.safeParse(title.trim());
+  return parsed.success ? parsed.data : null;
 }
 
 export async function archiveSection(

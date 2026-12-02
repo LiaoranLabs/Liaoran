@@ -9,6 +9,7 @@ import { createMemoryRecallTool } from "./memory-recall";
 import { createMemorySaveTool } from "./memory-save";
 import { createProjectViewTool } from "./project-view";
 import { createProjectsListTool } from "./projects-list";
+import { createSectionUpdateTool } from "./section-update";
 import { createTaskAssignTool } from "./task-assign";
 import { createTaskChangesTool } from "./task-changes";
 import { createTaskCommentTool } from "./task-comment";
@@ -43,6 +44,7 @@ const ALL_BUILDERS = {
   memory_recall: createMemoryRecallTool,
   projects_list: createProjectsListTool,
   project_view: createProjectViewTool,
+  section_update: createSectionUpdateTool,
   web_search: createWebSearchTool,
   fetch_url: createFetchUrlTool,
   browser: (deps: ToolDeps) => deps.browser ?? null,

@@ -100,7 +100,15 @@ const Parameters = Type.Object({
   sectionId: Type.Optional(
     Type.Union([Type.String(), Type.Null()], {
       description:
-        "Move the task into a kanban section within its project (or null to detach).",
+        "Existing section ID from the destination project's project_view result. Pass null to clear the section. Use sectionTitle to select or create a section by name.",
+    }),
+  ),
+  sectionTitle: Type.Optional(
+    Type.String({
+      minLength: 1,
+      maxLength: 255,
+      description:
+        "Move the task to an active section by title, ignoring case and surrounding whitespace. Create the section if it is missing. Uses this task's project unless projectId is supplied. Choose either sectionTitle or sectionId.",
     }),
   ),
   assigneeId: Type.Optional(
@@ -168,7 +176,7 @@ function formatChangeValue(value: string): string {
 export function createTaskUpdateTool(deps: ToolDeps) {
   return tool({
     description:
-      "Update a GTD task — status, description, contexts, priority, due date, blocker reason, or move it between projects/sections. Use to mark a task done, move to in_progress, set a blocker, or process inbox items.",
+      "Update a GTD task's status, description, contexts, priority, due date, blocker reason, project, or section. Move to a section by ID or by title. A new section title creates the section in the destination project.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
@@ -242,6 +250,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       if (args.assigneeId !== undefined) patch.assigneeId = args.assigneeId;
       if (args.projectId !== undefined) patch.projectId = args.projectId;
       if (args.sectionId !== undefined) patch.sectionId = args.sectionId;
+      if (args.sectionTitle !== undefined) patch.sectionTitle = args.sectionTitle;
       if (args.isFocusedToday !== undefined)
         patch.isFocusedToday = args.isFocusedToday;
 
@@ -256,10 +265,17 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         );
       }
 
-      const updated = (await taskService.updateTask(deps.db, taskId, patch, {
-        actor: "agent",
-        agentTaskId: deps.agentTaskId,
-      })) as Record<string, unknown> | null;
+      let updated: Record<string, unknown> | null;
+      try {
+        updated = await taskService.updateTask(deps.db, taskId, patch, {
+          actor: "agent",
+          agentTaskId: deps.agentTaskId,
+        });
+      } catch (error) {
+        if (error instanceof taskService.TaskSectionError)
+          return toolErr(error.code, error.message);
+        throw error;
+      }
       if (!updated) {
         return toolErr("not_found", `Task ${taskId} not found.`);
       }
@@ -305,13 +321,23 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         note = `Done recorded. This is a recurring task, so completing it rolled the schedule forward — it's back in "next", now due ${dueStr}. That is the expected, successful outcome. Do NOT mark it done again.`;
       }
 
-      const changedFields = Object.keys(patch);
+      const changedFields = Object.keys(patch).map((field) =>
+        field === "sectionTitle" ? "sectionId" : field,
+      );
+      if (
+        (existing.sectionId ?? null) !== (updated.sectionId ?? null) &&
+        !changedFields.includes("sectionId")
+      ) {
+        changedFields.push("sectionId");
+      }
       const payload: TaskUpdateResult = {
         kind: "task_update",
         task: {
           id: taskId,
           title: (updated as { title?: string }).title ?? "",
           status: updatedStatus,
+          sectionId:
+            typeof updated.sectionId === "string" ? updated.sectionId : null,
         },
         changes: changedFields.map((field) => ({
           field,

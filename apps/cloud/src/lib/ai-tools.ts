@@ -37,7 +37,7 @@ export const CLOUD_TOOL_INFO = {
   },
   task_update: {
     description:
-      "Update fields on an existing task (status, priority, contexts, project, etc.).",
+      "Update an existing task or move it to a project section by ID or title.",
     isReadOnly: false,
     category: "gtd",
   },
@@ -70,8 +70,13 @@ export const CLOUD_TOOL_INFO = {
   },
   project_view: {
     description:
-      "Read a project's metadata, task summary, and aggregated attachments across all its tasks.",
+      "Read a project's metadata, active sections, task summary, and aggregated attachments.",
     isReadOnly: true,
+    category: "gtd",
+  },
+  section_update: {
+    description: "Rename a project section or change its description.",
+    isReadOnly: false,
     category: "gtd",
   },
 

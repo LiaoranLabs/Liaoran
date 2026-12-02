@@ -3,12 +3,7 @@ import { orphanLinkedLabel } from "@liaoran/shared/util/label-kind";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import * as schema from "../db/schema/tenant";
 
-import {
-  runEntitySyncTransaction,
-  type TenantDb as Db,
-  type EntitySyncStatement,
-  type EntityRows,
-} from "../db";
+import { type TenantDb as Db, type EntitySyncStatement } from "../db";
 
 const isoNow = () => new Date().toISOString();
 
@@ -130,12 +125,10 @@ function linkedLabelForWire(
   return label;
 }
 
-export async function writeTaskWithContextLabels<Result extends EntityRows>(
-  db: Db,
+export function taskContextLabelWrites(
   taskId: string,
   contexts: string[] | null | undefined,
-  taskWrite: EntitySyncStatement<Result>,
-): Promise<Result> {
+): EntitySyncStatement[] {
   const names = Array.from(
     new Set(
       (contexts ?? [])
@@ -145,7 +138,6 @@ export async function writeTaskWithContextLabels<Result extends EntityRows>(
   );
 
   const entries: EntitySyncStatement[] = [
-    taskWrite,
     {
       entity: "task_labels",
       statement: (tx) =>
@@ -222,11 +214,7 @@ export async function writeTaskWithContextLabels<Result extends EntityRows>(
     );
   }
 
-  const results = await runEntitySyncTransaction(
-    db,
-    entries as [EntitySyncStatement<Result>, ...EntitySyncStatement[]],
-  );
-  return results[0];
+  return entries;
 }
 
 export async function listUserLabelNames(

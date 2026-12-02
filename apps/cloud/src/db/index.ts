@@ -45,6 +45,9 @@ type EntitySyncStatements = readonly [
   EntitySyncStatement,
   ...EntitySyncStatement[],
 ];
+type EntitySyncPlan<Entries extends EntitySyncStatements> =
+  | Entries
+  | (() => Promise<Entries>);
 type EntitySyncResults<Entries extends EntitySyncStatements> = {
   [Index in keyof Entries]: Entries[Index] extends EntitySyncStatement<
     infer Result
@@ -150,7 +153,7 @@ export class TenantDb {
   }
 
   async writeEntities<Entries extends EntitySyncStatements>(
-    entries: Entries,
+    plan: EntitySyncPlan<Entries>,
   ): Promise<EntitySyncResults<Entries>> {
     if (this.store.inTransaction) {
       throw new Error("Sync operations must use an entity sync transaction");
@@ -159,6 +162,7 @@ export class TenantDb {
       if (this.agentTaskId)
         await assertAgentTaskNotHandedOff(this.store.sql, this.agentTaskId);
       await ensureSyncMetadata(this.store);
+      const entries = typeof plan === "function" ? await plan() : plan;
       const taskOwners = entries.some((entry) => entry.entity === "tasks")
         ? await captureTaskRunOwners(this.store.sql)
         : [];
@@ -286,9 +290,9 @@ export function runTenantTransaction<T>(
 
 export function runEntitySyncTransaction<Entries extends EntitySyncStatements>(
   db: TenantDb,
-  entries: Entries,
+  plan: EntitySyncPlan<Entries>,
 ): Promise<EntitySyncResults<Entries>> {
-  return db.writeEntities(entries);
+  return db.writeEntities(plan);
 }
 
 export async function runEntityWrite<Result extends EntityRows>(
