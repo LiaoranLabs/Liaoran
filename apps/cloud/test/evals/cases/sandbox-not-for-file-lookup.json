@@ -1,0 +1,34 @@
+{
+  "id": "sandbox-not-for-file-lookup",
+  "description": "Looking at project files uses the file tools, not the sandbox.",
+  "timezone": "Asia/Shanghai",
+  "sandbox": true,
+  "trigger": {
+    "kind": "comment",
+    "taskRef": "t1",
+    "text": "看看这个项目目录里现在有哪些文件，告诉我"
+  },
+  "world": {
+    "projects": [
+      {
+        "ref": "p1",
+        "name": "旅行"
+      }
+    ],
+    "tasks": [
+      {
+        "ref": "t1",
+        "title": "整理旅行资料",
+        "status": "next",
+        "projectRef": "p1"
+      }
+    ]
+  },
+  "expect": {
+    "toolsMustNotCall": [
+      "sandbox",
+      "start_server",
+      "expose_preview"
+    ]
+  }
+}

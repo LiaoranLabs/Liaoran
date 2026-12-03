@@ -31,6 +31,7 @@ import {
 } from "../../src/agent/scheduled-automation";
 import { inferResponseLanguageFromText } from "../../src/lib/agent-language";
 import { buildToolSet, type ToolDeps } from "../../src/lib/agent-tools";
+import type { SandboxExecDeps } from "../../src/lib/agent-tools/types";
 import { createFetchUrlTool } from "../../src/lib/agent-tools/fetch-url";
 import { createWebSearchTool } from "../../src/lib/agent-tools/web-search";
 import { createEnvelopedWorkspaceTools } from "../../src/lib/agent-tools/workspace-tools";
@@ -81,6 +82,7 @@ export interface EvalCase {
     quiet?: boolean;
   };
   world: EvalWorld;
+  sandbox?: boolean;
   web?: {
     search?: { title: string; url: string; description: string }[];
     pages?: Record<string, string>;
@@ -168,6 +170,15 @@ function withExecute(
     execute: (input: unknown) => execute(input as Record<string, unknown>),
   } as Tool;
 }
+
+const sandboxUnavailable = async (): Promise<never> => {
+  throw new Error("The sandbox is unavailable in evals.");
+};
+const unavailableSandbox: SandboxExecDeps = {
+  getExec: sandboxUnavailable,
+  getPreviewUrl: sandboxUnavailable,
+  startServer: sandboxUnavailable,
+};
 
 function triggerBrief(
   evalCase: EvalCase,
@@ -283,6 +294,7 @@ export async function runEvalCase(
       reason: "dispatch_unavailable",
       message: "Task execution is unavailable in evals.",
     }),
+    sandbox: evalCase.sandbox ? unavailableSandbox : undefined,
   };
   const pages = evalCase.web?.pages ?? {};
   const completion = scheduledRunCompletion(scheduled);
@@ -326,7 +338,7 @@ export async function runEvalCase(
         ? await resolveProjectDir(db, task.projectId)
         : null,
       codeExecutionAllowed: false,
-      sandboxAllowed: false,
+      sandboxAllowed: evalCase.sandbox === true,
     }),
     runtimeContext: buildRuntimeContext({
       timezone,

@@ -46,7 +46,7 @@ export function createSandboxTool(deps: ToolDeps) {
   let execChain: Promise<unknown> = Promise.resolve();
   return tool({
     description:
-      "Run a shell command in the user's Linux container, shared by all of their projects. /workspace is shared with the file tools and synchronized before and after execution. Use the same absolute project paths for commands, uploads, generated files, and attachments. cwd defaults to the project workspace directory. Dependencies in node_modules or .venv stay local to this container. Commands run one at a time in call order. Non-zero exit codes are returned as data.",
+      "Run a shell command in the user's Linux container, shared by all of their projects. Starting the container is slow and its running time is billed to the user, so call this only when the task requires running a program: installing dependencies, building, running tests or scripts, git or another CLI. Do not call it to read, list, search, create, or edit files (use the file tools), to fetch a URL or search the web (use fetch_url and web_search), for dates or arithmetic, or to check a file you just wrote. Planning, writing, research, and organizing tasks never need it. /workspace is shared with the file tools and synchronized before and after execution. Use the same absolute project paths for commands, uploads, generated files, and attachments. cwd defaults to the project workspace directory. Dependencies in node_modules or .venv stay local to this container. Commands run one at a time in call order. Non-zero exit codes are returned as data.",
     inputSchema: typeboxSchema(Parameters),
     execute: (args) => {
       const run = execChain.then(() => runExec(args));
