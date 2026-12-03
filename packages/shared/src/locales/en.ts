@@ -499,6 +499,7 @@ export const en: TranslationDictionary = {
   "email.verify.expiry":
     "This code expires in 10 minutes. If you didn't request it, you can safely ignore this email.",
   "landing.nav.appStore": "App Store",
+  "landing.nav.googlePlay": "Google Play",
   "landing.footer.product": "Product",
   "landing.cta.signedOut": "Get started",
   "landing.cta.signedIn": "Open",
@@ -506,8 +507,7 @@ export const en: TranslationDictionary = {
   "landing.hero.subtitle": "Yet Another TODO List App",
   "landing.hero.secondaryCta": "Compare Liaoran",
   "landing.hero.appStoreCta": "Download on the App Store",
-  "landing.download.title": "Available on the App Store",
-  "landing.download.googlePlaySoon": "Google Play coming soon",
+  "landing.download.title": "Available on the App Store and Google Play",
   "landing.download.qrCaption": "Scan with your iPhone camera",
   "download.browser.title": "Open in your browser to download",
   "download.browser.body":

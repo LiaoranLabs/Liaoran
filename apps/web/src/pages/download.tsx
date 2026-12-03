@@ -1,15 +1,19 @@
-import { LIAORAN_APP_LINKS } from "@liaoran/shared";
 import { useEffect } from "react";
-import { AppleBrandIcon } from "@/components/community-brand-icons";
+import {
+  AppleBrandIcon,
+  GooglePlayBrandIcon,
+} from "@/components/community-brand-icons";
 import { ButtonLink } from "@/components/ui/button";
-import { inWeChat } from "@/lib/app-store-link";
+import { downloadStore, inWeChat } from "@/lib/app-store-link";
 import { useI18n } from "@/lib/i18n";
+
+const { store, href } = downloadStore(window.location.search);
 
 export default function DownloadPage() {
   const { t } = useI18n();
 
   useEffect(() => {
-    if (!inWeChat) window.location.replace(LIAORAN_APP_LINKS.appStore);
+    if (!inWeChat) window.location.replace(href);
   }, []);
 
   return (
@@ -22,12 +26,21 @@ export default function DownloadPage() {
           {t("download.browser.body")}
         </p>
         <ButtonLink
-          href={LIAORAN_APP_LINKS.appStore}
+          href={href}
           size="lg"
           className="h-auto min-h-9 max-w-full whitespace-normal py-2"
         >
-          <AppleBrandIcon className="size-4" />
-          {t("landing.hero.appStoreCta")}
+          {store === "googlePlay" ? (
+            <>
+              <GooglePlayBrandIcon className="size-4" />
+              {t("landing.nav.googlePlay")}
+            </>
+          ) : (
+            <>
+              <AppleBrandIcon className="size-4" />
+              {t("landing.hero.appStoreCta")}
+            </>
+          )}
         </ButtonLink>
       </div>
     </main>

@@ -485,6 +485,7 @@ export const zhCN: TranslationDictionary = {
   "email.verify.expiry":
     "验证码 10 分钟内有效。如果不是你本人操作，忽略这封邮件即可。",
   "landing.nav.appStore": "App Store",
+  "landing.nav.googlePlay": "Google Play",
   "landing.footer.product": "产品",
   "landing.cta.signedOut": "开始",
   "landing.cta.signedIn": "打开",
@@ -492,8 +493,7 @@ export const zhCN: TranslationDictionary = {
   "landing.hero.subtitle": "一个 Todo List App",
   "landing.hero.secondaryCta": "看看对比",
   "landing.hero.appStoreCta": "在 App Store 下载",
-  "landing.download.title": "已上架 App Store",
-  "landing.download.googlePlaySoon": "Google Play 即将上线",
+  "landing.download.title": "已上架 App Store 与 Google Play",
   "landing.download.qrCaption": "用 iPhone 相机扫码下载",
   "download.browser.title": "请在浏览器中打开下载",
   "download.browser.body":

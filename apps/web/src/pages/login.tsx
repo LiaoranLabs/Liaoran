@@ -15,6 +15,7 @@ import {
 import { SocialProviderLogo } from "@/components/auth/social-provider-logo";
 import {
   AppleBrandIcon,
+  GooglePlayBrandIcon,
   DiscordBrandIcon,
   XBrandIcon,
 } from "@/components/community-brand-icons";
@@ -33,7 +34,7 @@ import {
   type SocialAuthProvider,
 } from "@/lib/auth-failure";
 import { APP_VERSION } from "@/lib/app-metadata";
-import { appStoreHref } from "@/lib/app-store-link";
+import { appStoreHref, googlePlayHref } from "@/lib/app-store-link";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
@@ -55,7 +56,12 @@ import {
 import { useRegistrationAgreement } from "@liaoran/shared/hooks/use-registration-agreement";
 import { agreementStorage } from "@/lib/agreement-preference";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ExternalLink, Loader2, QrCode } from "lucide-react";
+import {
+  AlertTriangle,
+  ExternalLink,
+  Loader2,
+  QrCode,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -498,11 +504,11 @@ function LoginLinks({ showCommunity }: { showCommunity: boolean }) {
           rel="noreferrer"
           className={cn(
             appStoreSegmentClassName,
-            "gap-2 pl-4 pr-4 max-sm:rounded-r-full sm:pr-3",
+            "gap-2 pl-4 pr-3",
           )}
         >
           <AppleBrandIcon className="size-3.5" />
-          {t("landing.hero.appStoreCta")}
+          {t("landing.nav.appStore")}
         </a>
         <Popover>
           <PopoverTrigger
@@ -532,6 +538,18 @@ function LoginLinks({ showCommunity }: { showCommunity: boolean }) {
             </PopoverTitle>
           </PopoverContent>
         </Popover>
+        <a
+          href={googlePlayHref}
+          target="_blank"
+          rel="noreferrer"
+          className={cn(
+            appStoreSegmentClassName,
+            "gap-2 border-l border-border pl-3 pr-4",
+          )}
+        >
+          <GooglePlayBrandIcon className="size-3.5" />
+          {t("landing.nav.googlePlay")}
+        </a>
       </div>
       {showCommunity ? (
         <div className="flex items-center gap-4">

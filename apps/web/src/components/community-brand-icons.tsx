@@ -1,4 +1,5 @@
 import appleIconSvg from "@liaoran/shared/assets/stores/apple.svg?raw";
+import googlePlayIconSvg from "@liaoran/shared/assets/stores/google-play.svg?raw";
 import discordIconSvg from "@liaoran/shared/assets/community/discord.svg?raw";
 import githubIconSvg from "@liaoran/shared/assets/community/github.svg?raw";
 import xIconSvg from "@liaoran/shared/assets/community/x.svg?raw";
@@ -13,6 +14,7 @@ const COMMUNITY_ICON_SOURCES = {
   discord: discordIconSvg,
   github: githubIconSvg,
   apple: appleIconSvg,
+  googlePlay: googlePlayIconSvg,
 } as const;
 
 function CommunityBrandIcon({
@@ -47,4 +49,10 @@ export function GitHubBrandIcon(props: BrandIconProps) {
 
 export function AppleBrandIcon(props: BrandIconProps) {
   return <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.apple} {...props} />;
+}
+
+export function GooglePlayBrandIcon(props: BrandIconProps) {
+  return (
+    <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.googlePlay} {...props} />
+  );
 }

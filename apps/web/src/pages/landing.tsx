@@ -14,6 +14,7 @@ import {
 } from "@/components/billing/plan-sections";
 import {
   AppleBrandIcon,
+  GooglePlayBrandIcon,
   DiscordBrandIcon,
   GitHubBrandIcon,
   XBrandIcon,
@@ -25,7 +26,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { TranslationKey } from "@/locales";
-import { appStoreHref } from "@/lib/app-store-link";
+import { appStoreHref, googlePlayHref } from "@/lib/app-store-link";
 import { useI18n } from "@/lib/i18n";
 import { getLandingCtaHref, isExternalHref } from "@/lib/landing-cta";
 import { readCachedSession } from "@/lib/session-cache";
@@ -33,6 +34,9 @@ import "./landing.css";
 
 const inkButtonClassName =
   "inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-sm font-medium text-background transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+const storeButtonClassName =
+  "inline-flex h-11 w-44 items-center justify-center gap-2.5 rounded-full border border-white/20 bg-black text-sm font-medium text-white transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 const quietLinkClassName =
   "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline";
@@ -195,19 +199,25 @@ function LandingDownload() {
                 href={appStoreHref}
                 target="_blank"
                 rel="noreferrer"
-                className={inkButtonClassName}
+                className={storeButtonClassName}
               >
                 <AppleBrandIcon className="size-4" />
                 {t("landing.nav.appStore")}
               </a>
             </li>
             <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border py-5">
-              <span className="text-base font-medium text-muted-foreground">
+              <span className="text-base font-medium text-foreground">
                 Android
               </span>
-              <span className="flex h-11 items-center text-sm text-muted-foreground">
-                {t("landing.download.googlePlaySoon")}
-              </span>
+              <a
+                href={googlePlayHref}
+                target="_blank"
+                rel="noreferrer"
+                className={storeButtonClassName}
+              >
+                <GooglePlayBrandIcon className="size-4" />
+                {t("landing.nav.googlePlay")}
+              </a>
             </li>
           </ul>
         </div>
@@ -359,6 +369,10 @@ function LandingFooter() {
               <FooterLink href={appStoreHref} external>
                 <AppleBrandIcon className="size-3.5" />
                 {t("landing.nav.appStore")}
+              </FooterLink>
+              <FooterLink href={googlePlayHref} external>
+                <GooglePlayBrandIcon className="size-3.5" />
+                {t("landing.nav.googlePlay")}
               </FooterLink>
             </FooterColumn>
             <FooterColumn title={t("settings.community")}>
