@@ -1317,6 +1317,8 @@ export const zhCN: TranslationDictionary = {
   "spaces.namePlaceholder": "团队或公司名称",
   "spaces.createSuccess": "团队已创建。",
   "spaces.invitations": "邀请",
+  "spaces.invitedTo": "受邀加入「{organization}」",
+  "spaces.viewAllInvitations": "查看全部邀请",
   "spaces.accept": "接受邀请",
   "spaces.members": "成员",
   "spaces.invite": "邀请成员",

@@ -4,6 +4,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { personalApi } from "@/api/client";
 import { switchOfflineSpace } from "@/offline/runtime";
@@ -21,6 +22,10 @@ vi.mock("@/api/client", () => ({
 vi.mock("@/offline/runtime", () => ({
   switchOfflineSpace: vi.fn(),
 }));
+vi.mock("@/lib/i18n", () => ({
+  useI18n: () => ({ t: (key: string) => key }),
+}));
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 vi.mock("@/lib/session-context", () => ({
   useProtectedSession: () => ({ user: { id: "person-a" } }),
 }));
@@ -33,7 +38,8 @@ vi.mock("@/lib/space-session", () => ({
 }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useMutation: vi.fn(),
+  useIsMutating: () => 0,
+  useMutation: vi.fn(() => ({ mutate: vi.fn() })),
   useQueryClient: vi.fn(),
 }));
 
@@ -100,7 +106,8 @@ describe("organization invitation acceptance", () => {
     await expect(mutation.mutate("denied")).rejects.toThrow("Invitation unavailable");
     expect(switchOfflineSpace).not.toHaveBeenCalled();
     expect(client.getQueryData(["spaces", "person-a"])).toEqual(previous);
-    expect(client.getQueryState(["spaces", "person-a"])?.isInvalidated).toBe(false);
+    expect(client.getQueryState(["spaces", "person-a"])?.isInvalidated).toBe(true);
+    expect(toast.error).toHaveBeenCalledOnce();
     client.clear();
   });
 

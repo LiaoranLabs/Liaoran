@@ -31,6 +31,8 @@ export const messageKeys = [
   "spaces.namePlaceholder",
   "spaces.createSuccess",
   "spaces.invitations",
+  "spaces.invitedTo",
+  "spaces.viewAllInvitations",
   "spaces.accept",
   "spaces.members",
   "spaces.invite",

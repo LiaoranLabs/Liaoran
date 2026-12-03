@@ -2,7 +2,6 @@ import {
   isOrganizationLimitError,
   nextPlanEntry,
   type OrganizationDetail,
-  type OrganizationInvitation,
   type OrganizationMember,
   type SpaceRole,
   type SpaceSummary,
@@ -34,9 +33,9 @@ import { formatCopy } from "../../lib/i18n-format";
 import { useI18n } from "../../lib/i18n";
 import { useSettingsNavigation } from "../../lib/settings-navigation";
 import {
-  acceptMobileInvitation,
   openPersonalBilling,
   switchMobileSpace,
+  useAcceptMobileInvitation,
   useSpaces,
 } from "../../lib/spaces";
 import { getSpaceSnapshot, useSpaceSnapshot } from "../../stores/space-store";
@@ -87,9 +86,9 @@ export default function OrganizationsSettingsScreen() {
   const { t } = useI18n();
   const { back } = useSettingsNavigation();
   const qc = useQueryClient();
-  const snapshot = useSpaceSnapshot();
-  const { space, userId, switching } = snapshot;
+  const { space, userId, switching } = useSpaceSnapshot();
   const spaces = useSpaces();
+  const { accept, isPending: accepting } = useAcceptMobileInvitation();
   const creation = spaces.data?.organizationCreation;
   const creationBlocked = creation?.allowed === false;
   const [createOpen, setCreateOpen] = useState(false);
@@ -133,7 +132,7 @@ export default function OrganizationsSettingsScreen() {
       );
     },
   });
-  const busy = action.isPending || switching;
+  const busy = action.isPending || switching || accepting;
   const run = (operation: () => Promise<void>) => action.mutate(operation);
   const confirm = (
     title: string,
@@ -154,14 +153,6 @@ export default function OrganizationsSettingsScreen() {
     );
     if (personal) await switchMobileSpace(personal, { clearCurrent: true });
   };
-  const accept = (invitation: OrganizationInvitation) =>
-    run(async () => {
-      if (
-        !(await acceptMobileInvitation(invitation, userId)) &&
-        getSpaceSnapshot().epoch === snapshot.epoch
-      )
-        throw new Error(t("spaces.actionFailed"));
-    });
   const changeRole = (member: OrganizationMember, next: SpaceRole) => {
     const update = async () => {
       try {

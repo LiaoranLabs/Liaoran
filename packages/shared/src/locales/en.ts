@@ -1370,6 +1370,8 @@ export const en: TranslationDictionary = {
   "spaces.namePlaceholder": "Team or company name",
   "spaces.createSuccess": "Team created.",
   "spaces.invitations": "Invitations",
+  "spaces.invitedTo": "Invitation to join {organization}",
+  "spaces.viewAllInvitations": "View all invitations",
   "spaces.accept": "Accept invitation",
   "spaces.members": "Members",
   "spaces.invite": "Invite member",

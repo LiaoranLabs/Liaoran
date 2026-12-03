@@ -22,7 +22,7 @@ export default function SpacesPage() {
   const { user } = useProtectedSession();
   const query = useSpaces();
   const { space } = useCurrentSpace();
-  const acceptance = useAcceptSpaceInvitation();
+  const { accept, isPending: accepting } = useAcceptSpaceInvitation();
   const invitationsRef = useRef<HTMLElement>(null);
   const { hash } = useLocation();
   const invitations = query.data?.invitations ?? [];
@@ -31,14 +31,6 @@ export default function SpacesPage() {
     if (hash === "#invitations")
       invitationsRef.current?.scrollIntoView({ block: "start" });
   }, [hash, invitations.length]);
-
-  async function accept(id: string) {
-    try {
-      await acceptance.mutateAsync(id);
-    } catch (error) {
-      toast.error(formatApiError(error, t("spaces.actionFailed")));
-    }
-  }
 
   async function switchSpace(id: string) {
     try {
@@ -88,8 +80,8 @@ export default function SpacesPage() {
                 </div>
                 <Button
                   size="sm"
-                  disabled={acceptance.isPending}
-                  onClick={() => void accept(invitation.id)}
+                  disabled={accepting}
+                  onClick={() => accept(invitation.id)}
                 >
                   {t("spaces.accept")}
                 </Button>
@@ -141,7 +133,7 @@ export default function SpacesPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={acceptance.isPending}
+                      disabled={accepting}
                       onClick={() => void switchSpace(entry.id)}
                     >
                       {t("spaces.switch")}

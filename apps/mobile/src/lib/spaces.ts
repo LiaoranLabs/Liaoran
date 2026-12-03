@@ -3,7 +3,7 @@ import type {
   SpaceSummary,
   SpacesResponse,
 } from "@liaoran/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { apiForSpace, pauseApiRequests, personalApi } from "../api/client";
 import { bindOfflineUser, localDb, stopOffline } from "../offline/runtime";
@@ -15,15 +15,19 @@ import {
   setSpaceSwitching,
   useSpaceSnapshot,
 } from "../stores/space-store";
+import { showAlert } from "./alerts";
+import { useI18n } from "./i18n";
 import { clearLocalTaskRemindersForAccountChange } from "./local-task-reminders";
 import { pushSettingsRoute } from "./settings-navigation";
 
 let transition: Promise<void> | null = null;
 
+const spacesKey = (userId: string | null) => ["spaces", userId];
+
 export function useSpaces(poll = false) {
   const { userId } = useSpaceSnapshot();
   return useQuery({
-    queryKey: ["spaces", userId],
+    queryKey: spacesKey(userId),
     queryFn: ({ signal }) => personalApi.get<SpacesResponse>("/spaces", signal),
     enabled: !!userId,
     staleTime: 20_000,
@@ -93,7 +97,7 @@ export async function acceptMobileInvitation(
   if (!current()) return false;
   const result = await api.get<SpacesResponse>("/spaces");
   if (!current()) return false;
-  queryClient.setQueryData(["spaces", expectedUserId], result);
+  queryClient.setQueryData(spacesKey(expectedUserId), result);
   const joined = result.spaces.find(
     (entry) =>
       entry.kind === "organization" && entry.id === invitation.organizationId,
@@ -107,6 +111,32 @@ export async function acceptMobileInvitation(
     selected.space.id === joined.id &&
     !selected.switching
   );
+}
+
+export function useAcceptMobileInvitation() {
+  const { userId, epoch } = useSpaceSnapshot();
+  const { t } = useI18n();
+  const mutationKey = ["accept-space-invitation", userId];
+  const isPending = useIsMutating({ mutationKey }) > 0;
+  const { mutate: accept } = useMutation({
+    mutationKey,
+    mutationFn: async (invitation: OrganizationInvitation) => {
+      if (
+        !(await acceptMobileInvitation(invitation, userId)) &&
+        getSpaceSnapshot().epoch === epoch
+      )
+        throw new Error();
+    },
+    onError: (error) => {
+      if (getSpaceSnapshot().userId !== userId) return;
+      showAlert(
+        t("spaces.actionFailed"),
+        error instanceof Error ? error.message : undefined,
+      );
+      return queryClient.invalidateQueries({ queryKey: spacesKey(userId) });
+    },
+  });
+  return { accept, isPending };
 }
 
 export function switchMobileSpace(

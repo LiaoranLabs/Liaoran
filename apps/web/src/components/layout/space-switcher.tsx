@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,16 +16,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useCurrentSpace, useSpaces } from "@/hooks/use-spaces";
+import {
+  useAcceptSpaceInvitation,
+  useCurrentSpace,
+  useSpaces,
+} from "@/hooks/use-spaces";
 import { useProtectedSession } from "@/lib/session-context";
 import { useI18n } from "@/lib/i18n";
+import { formatTranslation } from "@/locales";
 import { switchOfflineSpace } from "@/offline/runtime";
 
 export function SpaceSwitcher() {
   const { user } = useProtectedSession();
   const query = useSpaces();
   const { space } = useCurrentSpace();
-  const { t } = useI18n();
+  const { accept, isPending } = useAcceptSpaceInvitation();
+  const { locale, t } = useI18n();
+  const invitations = query.data?.invitations ?? [];
+  const invitation = invitations.at(0);
+  const invitationCount = invitations.length;
   const Icon = space?.kind === "organization" ? Building2 : UserRound;
   const name =
     space?.kind === "organization" ? space.name : t("spaces.personal");
@@ -47,18 +57,60 @@ export function SpaceSwitcher() {
           <button
             type="button"
             className="flex max-w-52 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={t("spaces.switchSpace")}
+            aria-label={
+              invitationCount > 0
+                ? `${t("spaces.switchSpace")} · ${t("spaces.pendingInvitations")} (${invitationCount})`
+                : t("spaces.switchSpace")
+            }
           />
         }
       >
         <Icon className="size-4 shrink-0" />
-        <span className="max-w-36 truncate">{name}</span>
+        <span className="min-w-0 max-w-36 truncate">{name}</span>
+        {invitationCount > 0 ? (
+          <Badge aria-hidden="true" className="min-w-5 px-1.5">
+            {invitationCount}
+          </Badge>
+        ) : null}
         <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
+        {invitation ? (
+          <>
+            <DropdownMenuItem
+              className="items-start gap-2 bg-primary/10 py-2"
+              disabled={isPending}
+              onClick={() => accept(invitation.id)}
+            >
+              <Mail className="mt-0.5 size-4 text-primary" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-primary">
+                  {t("spaces.accept")}
+                </span>
+                <span className="block break-words text-xs">
+                  {formatTranslation(locale, "spaces.invitedTo", {
+                    organization: invitation.organizationName,
+                  })}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {t(`spaces.${invitation.role}`)}
+                </span>
+              </span>
+            </DropdownMenuItem>
+            {invitationCount > 1 ? (
+              <DropdownMenuItem
+                render={<Link to="/settings/spaces#invitations" />}
+              >
+                {t("spaces.viewAllInvitations")}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {(query.data?.spaces ?? []).map((entry) => (
           <DropdownMenuItem
             key={entry.id}
+            disabled={isPending}
             onClick={() => void selectSpace(entry.id)}
           >
             {entry.kind === "organization" ? (
@@ -73,15 +125,6 @@ export function SpaceSwitcher() {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        {query.data?.invitations.length ? (
-          <DropdownMenuItem render={<Link to="/settings/spaces#invitations" />}>
-            <Mail className="size-4" />
-            {t("spaces.invitations")}
-            <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
-              {query.data.invitations.length}
-            </span>
-          </DropdownMenuItem>
-        ) : null}
         <DropdownMenuItem render={<Link to="/settings/spaces" />}>
           <Settings2 className="size-4" />
           {t("spaces.manageSpaces")}

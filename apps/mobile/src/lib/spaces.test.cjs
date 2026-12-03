@@ -57,6 +57,8 @@ function loadSpaceTransition(pendingCount, role = "editor", options = {}) {
       setSpaceSwitching: (switching) => { current = { ...current, switching }; },
       setSelectedSpace: async (space) => { current = { ...current, space, epoch: current.epoch + 1 }; },
     };
+    if (request === "./alerts") return { showAlert: () => {} };
+    if (request === "./i18n") return { useI18n: () => ({ t: (key) => key }) };
     if (request === "./local-task-reminders") return { clearLocalTaskRemindersForAccountChange: async () => {} };
     if (request === "./settings-navigation") return { pushSettingsRoute: (href) => calls.push(`settings:${href}`) };
     throw new Error(request);

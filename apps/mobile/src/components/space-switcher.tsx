@@ -17,8 +17,13 @@ import {
 import { BottomSheet } from "./bottom-sheet";
 import { Icon } from "./ui/icon";
 import { useI18n } from "../lib/i18n";
+import { formatCopy } from "../lib/i18n-format";
 import { pushSettingsRoute } from "../lib/settings-navigation";
-import { useSpaces, switchMobileSpace } from "../lib/spaces";
+import {
+  switchMobileSpace,
+  useAcceptMobileInvitation,
+  useSpaces,
+} from "../lib/spaces";
 import { showAlert } from "../lib/alerts";
 import { useSpaceSnapshot } from "../stores/space-store";
 
@@ -30,24 +35,34 @@ export function SpaceSwitcher({
   const { t } = useI18n();
   const { space, switching } = useSpaceSnapshot();
   const spaces = useSpaces();
+  const { accept, isPending } = useAcceptMobileInvitation();
+  const busy = switching || isPending;
+  const invitations = spaces.data?.invitations ?? [];
+  const invitation = invitations.at(0);
+  const invitationCount = invitations.length;
   const [open, setOpen] = useState(false);
   const compact = variant === "compact";
   const label =
     space?.kind === "organization" ? space.name : t("spaces.personal");
+  const switchLabel = `${t("spaces.switchSpace")}: ${label}`;
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${t("spaces.switchSpace")}: ${label}`}
-        accessibilityState={{ expanded: open, disabled: switching }}
-        disabled={switching}
+        accessibilityLabel={
+          invitationCount > 0
+            ? `${switchLabel} · ${t("spaces.pendingInvitations")} (${invitationCount})`
+            : switchLabel
+        }
+        accessibilityState={{ expanded: open, disabled: busy }}
+        disabled={busy}
         onPress={() => {
           setOpen(true);
           void spaces.refetch();
         }}
         className={
           compact
-            ? "relative min-h-11 min-w-11 max-w-full flex-row items-center gap-1 rounded-lg active:bg-muted"
+            ? "min-h-11 min-w-11 max-w-full flex-row items-center gap-1 rounded-lg active:bg-muted"
             : "min-h-14 flex-row items-center gap-3 px-4 py-3 active:bg-muted"
         }
       >
@@ -74,14 +89,12 @@ export function SpaceSwitcher({
             </Text>
           </View>
         )}
-        {spaces.data?.invitations.length ? (
-          <View
-            className={
-              compact
-                ? "absolute right-1 top-1 h-2 w-2 rounded-full bg-primary"
-                : "h-2 w-2 rounded-full bg-primary"
-            }
-          />
+        {invitationCount > 0 ? (
+          <View className="min-h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1">
+            <Text className="text-xs font-semibold text-primary-foreground">
+              {invitationCount}
+            </Text>
+          </View>
         ) : null}
         <Icon
           as={ChevronDown}
@@ -102,23 +115,50 @@ export function SpaceSwitcher({
             {t("spaces.switchSpace")}
           </Text>
           {spaces.isLoading ? <ActivityIndicator /> : null}
-          {spaces.data?.invitations.length ? (
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-14 flex-row items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-3 active:bg-muted"
-              onPress={() => {
-                setOpen(false);
-                pushSettingsRoute("/settings/organizations");
-              }}
-            >
-              <Icon as={Mail} size={19} className="text-primary" />
-              <Text className="flex-1 font-medium text-foreground">
-                {t("spaces.invitations")}
-              </Text>
-              <Text className="text-primary">
-                {spaces.data.invitations.length}
-              </Text>
-            </Pressable>
+          {invitation ? (
+            <View className="gap-1 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
+              <View className="flex-row items-center gap-3">
+                <Icon as={Mail} size={19} className="shrink-0 text-primary" />
+                <View className="min-w-0 flex-1">
+                  <Text className="font-medium text-foreground">
+                    {formatCopy(t("spaces.invitedTo"), {
+                      organization: invitation.organizationName,
+                    })}
+                  </Text>
+                  <Text className="text-xs text-muted-foreground">
+                    {t(`spaces.${invitation.role}`)}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy }}
+                  disabled={busy}
+                  className="min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-3 active:opacity-80 disabled:opacity-50"
+                  onPress={() => {
+                    setOpen(false);
+                    accept(invitation);
+                  }}
+                >
+                  <Text className="text-sm font-semibold text-primary-foreground">
+                    {t("spaces.accept")}
+                  </Text>
+                </Pressable>
+              </View>
+              {invitationCount > 1 ? (
+                <Pressable
+                  accessibilityRole="link"
+                  className="min-h-11 self-end justify-center px-3 active:opacity-80"
+                  onPress={() => {
+                    setOpen(false);
+                    pushSettingsRoute("/settings/organizations");
+                  }}
+                >
+                  <Text className="text-sm font-medium text-primary">
+                    {t("spaces.viewAllInvitations")}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
           {spaces.data?.spaces.map((entry) => (
             <Pressable
@@ -126,9 +166,9 @@ export function SpaceSwitcher({
               accessibilityRole="button"
               accessibilityState={{
                 selected: space?.id === entry.id,
-                disabled: switching,
+                disabled: busy,
               }}
-              disabled={switching}
+              disabled={busy}
               className="min-h-14 flex-row items-center gap-3 rounded-xl px-3 py-3 active:bg-muted"
               onPress={() => {
                 setOpen(false);
