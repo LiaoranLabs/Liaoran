@@ -150,8 +150,11 @@ aggregates:
 ```bash
 pnpm --dir apps/cloud db:init:local
 pnpm --dir apps/cloud db:init
-pnpm --dir apps/cloud run deploy
 ```
+
+Run `pnpm --dir apps/cloud run deploy` to publish the Worker and Web with the
+active Sandbox image. Use `pnpm --dir apps/cloud run deploy:full` for a first
+deployment or changes to the Sandbox image or Container configuration.
 
 See `apps/cloud/README.md` for Cloudflare resources, secrets, OAuth, billing,
 PostgreSQL, Durable Objects, and deployment details.

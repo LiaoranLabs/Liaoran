@@ -109,8 +109,9 @@ Cloud 数据库初始化和部署命令在 `apps/cloud` 包下运行。
 ```bash
 pnpm --dir apps/cloud db:init:local
 pnpm --dir apps/cloud db:init
-pnpm --dir apps/cloud run deploy
 ```
+
+日常用 `pnpm --dir apps/cloud run deploy` 发布 Worker 和 Web，复用线上 Sandbox 镜像。首次部署或修改 Sandbox 镜像、容器配置时，运行 `pnpm --dir apps/cloud run deploy:full`。
 
 [查看 Cloud 资源、密钥和部署配置](apps/cloud/README.md)
 

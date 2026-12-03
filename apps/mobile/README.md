@@ -142,14 +142,13 @@ deploying the Worker/Web:
 ```sh
 pnpm --dir apps/cloud db:migrate --status
 pnpm --dir apps/cloud db:migrate
-pnpm --dir apps/cloud run build:web
-pnpm --dir apps/cloud exec wrangler deploy
+pnpm --dir apps/cloud run deploy
 ```
 
-The explicit Wrangler command deploys the generated Web assets with the Worker
-and builds the configured Sandbox container image. It bypasses the package's
-`predeploy` type-generation hook. Complete the Worker rollout before publishing
-the RNW frontend:
+This deploy reuses the active Sandbox image. Use
+`pnpm --dir apps/cloud run deploy:full` when provisioning a new Worker or
+releasing changes to the Sandbox image or Container configuration. Complete the
+Worker rollout before publishing the RNW frontend.
 
 ```sh
 pnpm --dir apps/mobile run deploy:rnw

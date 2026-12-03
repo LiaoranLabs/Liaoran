@@ -820,8 +820,7 @@ pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
 # 3. Initialize or upgrade PostgreSQL (DATABASE_URL must be set).
 pnpm --dir apps/cloud db:migrate
 
-# 4. Deploy the Worker + bundled web app.
-pnpm --dir apps/cloud run deploy
+pnpm --dir apps/cloud run deploy:full
 ```
 
 After deploy:
@@ -989,6 +988,11 @@ RNW, iOS and Android clients. Older Workers ignore team selection, so do not
 mix pre-team and team-aware Worker versions or roll back to a pre-team API
 while team-aware clients are active.
 
+Use `pnpm --dir apps/cloud run deploy` for routine Web and Worker releases,
+including homepage changes. Wrangler reuses the Sandbox image from the active
+deployment. Use `pnpm --dir apps/cloud run deploy:full` for a first deployment
+or to publish changes to the Sandbox image or Container configuration.
+
 ```bash
 export CLOUDFLARE_ACCOUNT_ID="your-account-id"
 # push every secret (one-time, then again whenever a value changes)
@@ -1018,9 +1022,7 @@ pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 pnpm --dir apps/cloud db:migrate --status
 pnpm --dir apps/cloud db:migrate
 
-# build apps/web and deploy the worker
-# (`run` is required — `pnpm deploy` is a pnpm built-in that shadows the script)
-pnpm --dir apps/cloud run deploy
+pnpm --dir apps/cloud run deploy:full
 ```
 
 After the first deploy:
