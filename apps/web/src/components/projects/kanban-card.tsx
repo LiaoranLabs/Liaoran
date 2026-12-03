@@ -26,12 +26,14 @@ import {
   TASK_STATUS_CHIP_TONE,
   TASK_STATUS_LABEL_KEYS,
 } from "@/lib/task-status";
+import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { TaskStatusMenuItems } from "@/components/task/status-menu";
 import { SORTABLE_PLUGINS } from "./dnd";
 
@@ -170,13 +172,13 @@ export function KanbanCard({
           </DropdownMenuContent>
         </DropdownMenu>
         <span
-          className={
-            closed
-              ? "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1"
-              : ""
-          }
+          className={cn(
+            "[&_a]:pointer-events-auto",
+            closed &&
+              "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1",
+          )}
         >
-          {task.title}
+          <InlineMarkdown content={task.title} />
         </span>
       </div>
 
