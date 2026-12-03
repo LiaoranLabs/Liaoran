@@ -492,7 +492,8 @@ export const zhCN: TranslationDictionary = {
   "landing.hero.subtitle": "一个 Todo List App",
   "landing.hero.secondaryCta": "看看对比",
   "landing.hero.appStoreCta": "在 App Store 下载",
-  "landing.download.title": "了然 iPhone 与 iPad 版",
+  "landing.download.title": "已上架 App Store",
+  "landing.download.googlePlaySoon": "Google Play 即将上线",
   "landing.download.qrCaption": "用 iPhone 相机扫码下载",
   "download.browser.title": "请在浏览器中打开下载",
   "download.browser.body":

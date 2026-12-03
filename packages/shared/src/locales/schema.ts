@@ -552,6 +552,7 @@ export const messageKeys = [
   "landing.hero.secondaryCta",
   "landing.hero.appStoreCta",
   "landing.download.title",
+  "landing.download.googlePlaySoon",
   "landing.download.qrCaption",
   "download.browser.title",
   "download.browser.body",

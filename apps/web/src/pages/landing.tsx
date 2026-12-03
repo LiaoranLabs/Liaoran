@@ -181,36 +181,46 @@ function LandingDownload() {
 
   return (
     <section id="download" className="scroll-mt-20 border-b border-border">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[1fr_auto] lg:px-8">
-        <div>
-          <h2 className="landing-display text-balance text-5xl leading-tight text-foreground sm:text-6xl">
+      <div className="mx-auto grid max-w-6xl items-end gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[1fr_auto] lg:px-8">
+        <div className="max-w-2xl">
+          <h2 className="landing-display text-balance text-4xl leading-tight text-foreground sm:text-5xl">
             {t("landing.download.title")}
           </h2>
-          <a
-            href={appStoreHref}
-            target="_blank"
-            rel="noreferrer"
-            className={`${inkButtonClassName} mt-10 h-14 gap-3 px-8 text-base`}
-          >
-            <AppleBrandIcon className="size-5" />
-            {t("landing.hero.appStoreCta")}
-          </a>
+          <ul className="mt-10 border-t border-border">
+            <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border py-5">
+              <span className="text-base font-medium text-foreground">
+                iPhone · iPad
+              </span>
+              <a
+                href={appStoreHref}
+                target="_blank"
+                rel="noreferrer"
+                className={inkButtonClassName}
+              >
+                <AppleBrandIcon className="size-4" />
+                {t("landing.nav.appStore")}
+              </a>
+            </li>
+            <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border py-5">
+              <span className="text-base font-medium text-muted-foreground">
+                Android
+              </span>
+              <span className="flex h-11 items-center text-sm text-muted-foreground">
+                {t("landing.download.googlePlaySoon")}
+              </span>
+            </li>
+          </ul>
         </div>
-        <a
-          href={appStoreHref}
-          target="_blank"
-          rel="noreferrer"
-          className="hidden w-fit flex-col items-center gap-4 rounded-3xl border border-border bg-card p-6 transition-transform duration-200 hover:-translate-y-0.5 sm:flex"
-        >
+        <figure className="hidden shrink-0 flex-col items-center gap-3 lg:flex">
           <img
             src={appStoreQrUrl}
-            alt={t("landing.download.qrCaption")}
-            className="size-48 rounded-xl bg-white lg:size-56"
+            alt=""
+            className="size-36 rounded-2xl border border-border bg-white p-2"
           />
-          <span className="text-sm text-muted-foreground" aria-hidden="true">
+          <figcaption className="text-xs text-muted-foreground">
             {t("landing.download.qrCaption")}
-          </span>
-        </a>
+          </figcaption>
+        </figure>
       </div>
     </section>
   );
