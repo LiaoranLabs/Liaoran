@@ -498,9 +498,8 @@ export const en: TranslationDictionary = {
     "Enter the code below in Liaoran to verify your email and sign in.",
   "email.verify.expiry":
     "This code expires in 10 minutes. If you didn't request it, you can safely ignore this email.",
-  "landing.nav.plans": "Plans",
-  "landing.nav.compare": "Compare",
   "landing.nav.appStore": "App Store",
+  "landing.footer.product": "Product",
   "landing.cta.signedOut": "Get started",
   "landing.cta.signedIn": "Open",
   "landing.hero.title": "Liaoran, Get Things Done",

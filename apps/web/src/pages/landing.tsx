@@ -1,4 +1,8 @@
-import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
+import {
+  DEFAULT_LEGAL_CONFIG,
+  LIAORAN_COMMUNITY_LINKS,
+  legalDocumentPath,
+} from "@liaoran/shared";
 import appStoreQrUrl from "@liaoran/shared/assets/stores/app-store-qr.svg?url";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -11,11 +15,13 @@ import {
 import {
   AppleBrandIcon,
   DiscordBrandIcon,
+  GitHubBrandIcon,
   XBrandIcon,
 } from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LogoMark } from "@/components/logo-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ButtonLink } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { TranslationKey } from "@/locales";
@@ -89,6 +95,18 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
         </Link>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <div className="flex items-center">
+            <ButtonLink
+              href={LIAORAN_COMMUNITY_LINKS.github}
+              target="_blank"
+              rel="noreferrer"
+              variant="ghost"
+              size="icon"
+              aria-label="GitHub"
+              title="GitHub"
+              className={`${headerIconButtonClassName} max-sm:hidden`}
+            >
+              <GitHubBrandIcon className="size-4" />
+            </ButtonLink>
             <LanguageToggle className={headerIconButtonClassName} />
             <ThemeToggle
               triggerVariant="ghost"
@@ -264,56 +282,108 @@ function LandingComparison() {
   );
 }
 
+function FooterColumn({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+        {title}
+      </h2>
+      <ul className="mt-4 space-y-3">{children}</ul>
+    </div>
+  );
+}
+
+function FooterLink({
+  href,
+  external = false,
+  children,
+}: {
+  href: string;
+  external?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <li>
+      <a
+        href={href}
+        target={external ? "_blank" : undefined}
+        rel={external ? "noreferrer" : undefined}
+        className={quietIconLinkClassName}
+      >
+        {children}
+      </a>
+    </li>
+  );
+}
+
 function LandingFooter() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   return (
-    <footer className="border-t border-border bg-background">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-baseline justify-between gap-4 px-4 py-10 sm:px-6 lg:px-8">
-        <span className="landing-display text-2xl text-foreground">
-          {t("brand.displayName")}
-        </span>
-        <div className="flex flex-wrap items-baseline gap-6">
-          <a href="#plans" className={quietLinkClassName}>
-            {t("landing.nav.plans")}
-          </a>
-          <a href="#compare" className={quietLinkClassName}>
-            {t("landing.nav.compare")}
-          </a>
-          <a
-            href={appStoreHref}
-            target="_blank"
-            rel="noreferrer"
-            className={quietIconLinkClassName}
-          >
-            <AppleBrandIcon className="size-3.5" />
-            {t("landing.nav.appStore")}
-          </a>
-          <a
-            href={LIAORAN_COMMUNITY_LINKS.x}
-            target="_blank"
-            rel="noreferrer"
-            className={quietIconLinkClassName}
-          >
-            <XBrandIcon className="size-3.5" />
-            {t("settings.community.x")}
-          </a>
-          <a
-            href={LIAORAN_COMMUNITY_LINKS.discord}
-            target="_blank"
-            rel="noreferrer"
-            className={quietIconLinkClassName}
-          >
-            <DiscordBrandIcon className="size-3.5" />
-            {t("settings.community.discord")}
-          </a>
-          <span
-            className="text-sm text-muted-foreground/70"
-            suppressHydrationWarning
-          >
-            © {new Date().getFullYear()}
-          </span>
+    <footer className="bg-background">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="grid gap-12 py-14 lg:grid-cols-[1fr_auto]">
+          <div>
+            <div className="flex items-center gap-3">
+              <LogoMark label={t("login.logoAlt")} className="size-8" />
+              <span className="landing-display text-2xl text-foreground">
+                {t("brand.displayName")}
+              </span>
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {t("brand.tagline")}
+            </p>
+          </div>
+          <nav className="grid grid-cols-2 gap-x-12 gap-y-10 sm:grid-cols-3 sm:gap-x-20">
+            <FooterColumn title={t("landing.footer.product")}>
+              <FooterLink href="#plans">{t("landing.plans.title")}</FooterLink>
+              <FooterLink href="#compare">
+                {t("landing.compare.title")}
+              </FooterLink>
+              <FooterLink href={appStoreHref} external>
+                <AppleBrandIcon className="size-3.5" />
+                {t("landing.nav.appStore")}
+              </FooterLink>
+            </FooterColumn>
+            <FooterColumn title={t("settings.community")}>
+              <FooterLink href={LIAORAN_COMMUNITY_LINKS.github} external>
+                <GitHubBrandIcon className="size-3.5" />
+                GitHub
+              </FooterLink>
+              <FooterLink href={LIAORAN_COMMUNITY_LINKS.x} external>
+                <XBrandIcon className="size-3.5" />
+                {t("settings.community.x")}
+              </FooterLink>
+              <FooterLink href={LIAORAN_COMMUNITY_LINKS.discord} external>
+                <DiscordBrandIcon className="size-3.5" />
+                {t("settings.community.discord")}
+              </FooterLink>
+            </FooterColumn>
+            <FooterColumn title={t("legal.eyebrow")}>
+              <FooterLink href={legalDocumentPath("privacy", locale)}>
+                {t("privacy.policy")}
+              </FooterLink>
+              <FooterLink href={legalDocumentPath("terms", locale)}>
+                {t("privacy.terms")}
+              </FooterLink>
+              <FooterLink href={`mailto:${DEFAULT_LEGAL_CONFIG.supportEmail}`}>
+                {t("legal.contact")}
+              </FooterLink>
+            </FooterColumn>
+          </nav>
         </div>
+        <p
+          className="border-t border-border py-6 text-xs text-muted-foreground/70"
+          suppressHydrationWarning
+        >
+          © {new Date().getFullYear()} {DEFAULT_LEGAL_CONFIG.operator}
+        </p>
       </div>
     </footer>
   );

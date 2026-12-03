@@ -1,5 +1,6 @@
 import appleIconSvg from "@liaoran/shared/assets/stores/apple.svg?raw";
 import discordIconSvg from "@liaoran/shared/assets/community/discord.svg?raw";
+import githubIconSvg from "@liaoran/shared/assets/community/github.svg?raw";
 import xIconSvg from "@liaoran/shared/assets/community/x.svg?raw";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,7 @@ type BrandIconProps = {
 const COMMUNITY_ICON_SOURCES = {
   x: xIconSvg,
   discord: discordIconSvg,
+  github: githubIconSvg,
   apple: appleIconSvg,
 } as const;
 
@@ -37,6 +39,10 @@ export function XBrandIcon(props: BrandIconProps) {
 
 export function DiscordBrandIcon(props: BrandIconProps) {
   return <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.discord} {...props} />;
+}
+
+export function GitHubBrandIcon(props: BrandIconProps) {
+  return <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.github} {...props} />;
 }
 
 export function AppleBrandIcon(props: BrandIconProps) {

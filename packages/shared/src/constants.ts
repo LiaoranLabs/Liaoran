@@ -27,4 +27,5 @@ export const LIAORAN_APP_LINKS = {
 export const LIAORAN_COMMUNITY_LINKS = {
   x: "https://x.com/LiaoranLabs",
   discord: "https://discord.gg/3FKswCTzFp",
+  github: "https://github.com/LiaoranLabs/Liaoran",
 } as const;

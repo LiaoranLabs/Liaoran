@@ -484,9 +484,8 @@ export const zhCN: TranslationDictionary = {
     "在 Liaoran 中输入下面的验证码完成邮箱验证，验证后即可登录。",
   "email.verify.expiry":
     "验证码 10 分钟内有效。如果不是你本人操作，忽略这封邮件即可。",
-  "landing.nav.plans": "套餐",
-  "landing.nav.compare": "对比",
   "landing.nav.appStore": "App Store",
+  "landing.footer.product": "产品",
   "landing.cta.signedOut": "开始",
   "landing.cta.signedIn": "打开",
   "landing.hero.title": "了然，让事情更简单",
