@@ -508,7 +508,7 @@ export const en: TranslationDictionary = {
   "landing.hero.secondaryCta": "Compare Liaoran",
   "landing.hero.appStoreCta": "Download on the App Store",
   "landing.download.title": "Available on the App Store and Google Play",
-  "landing.download.qrCaption": "Scan with your iPhone camera",
+  "landing.download.qrCaption": "Scan with your phone camera",
   "download.browser.title": "Open in your browser to download",
   "download.browser.body":
     "If the App Store does not open, tap ··· in the top-right corner and choose Open in Default Browser.",

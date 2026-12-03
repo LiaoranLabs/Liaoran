@@ -494,7 +494,7 @@ export const zhCN: TranslationDictionary = {
   "landing.hero.secondaryCta": "看看对比",
   "landing.hero.appStoreCta": "在 App Store 下载",
   "landing.download.title": "已上架 App Store 与 Google Play",
-  "landing.download.qrCaption": "用 iPhone 相机扫码下载",
+  "landing.download.qrCaption": "用手机相机扫码下载",
   "download.browser.title": "请在浏览器中打开下载",
   "download.browser.body":
     "如果无法打开 App Store，请点击右上角的 ···，选择「在默认浏览器中打开」。",
