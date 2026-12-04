@@ -72,6 +72,31 @@ export function taskEventScheduleChange(
   };
 }
 
+export interface RunNowOption {
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+}
+
+export function taskTriggerOptions(
+  current: TaskEvent | null,
+  runNow: RunNowOption | undefined,
+  translate: (key: TranslationKey) => string,
+  onChange: (event: TaskEvent | null) => void,
+): (RunNowOption & { key: string })[] {
+  const options = [null, ...TASK_EVENTS].map((event) => ({
+    key: event ?? "scheduled",
+    label: translate(
+      event ? TASK_EVENT_LABEL_KEYS[event] : "task.trigger.scheduled",
+    ),
+    selected: !runNow?.selected && current === event,
+    onSelect: () => {
+      if (runNow?.selected || current !== event) onChange(event);
+    },
+  }));
+  return runNow ? [{ key: "run-now", ...runNow }, ...options] : options;
+}
+
 export function isTaskEventControlActive(
   task: { status: string; assigneeId?: string | null; trigger?: unknown },
   event: TaskEvent,

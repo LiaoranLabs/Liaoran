@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { Check, UserRound } from "lucide-react";
 import { TASK_EVENTS, TASK_EVENT_MENU_KEYS, type TaskEvent } from "@liaoran/shared";
 import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
@@ -153,22 +153,35 @@ export function OrganizationOwnerChip({
   agents,
   disabled,
   onChange,
+  onSelectionComplete,
 }: {
   assigneeId: string | null;
   agents: readonly AgentSummary[];
   disabled: boolean;
   onChange: (id: string | null) => void;
+  onSelectionComplete: (id: string | null) => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const selectionRef = useRef<string | null | undefined>(undefined);
   const { label, isBot } = useTaskOwnerLabel(assigneeId, agents);
   const select = (id: string | null) => {
     if (disabled) return;
+    selectionRef.current = id;
     onChange(id);
     setOpen(false);
   };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(open) => {
+        if (open || selectionRef.current === undefined) return;
+        const id = selectionRef.current;
+        selectionRef.current = undefined;
+        onSelectionComplete(id);
+      }}
+    >
       <PopoverTrigger
         render={
           <button

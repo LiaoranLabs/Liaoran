@@ -8,6 +8,7 @@ import {
   sortProjectsByOrder,
   type TaskRecurrence,
 } from "@liaoran/shared";
+import type { RunNowOption } from "@liaoran/shared";
 import { ScheduleCalendar, type ScheduleChange } from "./schedule-calendar";
 import type { Project, Section, Task, TaskPriority } from "@liaoran/shared";
 import {
@@ -104,6 +105,8 @@ interface ChipPopoverProps extends ChipVisualProps {
   content: React.ReactNode | ((close: () => void) => React.ReactNode);
 
   contentClassName?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 function ChipPopover({
@@ -115,10 +118,13 @@ function ChipPopover({
   onClear,
   content,
   contentClassName,
+  open,
+  onOpenChange,
 }: ChipPopoverProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const setOpen = onOpenChange ?? setInternalOpen;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open ?? internalOpen} onOpenChange={setOpen}>
       <span className={pillClassName(placeholder)} style={pillStyle(tone, bg)}>
         <PopoverTrigger
           render={
@@ -165,6 +171,9 @@ export interface MetaChipStripProps {
   dueDate: Date | null;
   schedule: TaskAutomationSchedule;
   onScheduleChange: (next: ScheduleChange) => void;
+  scheduleOpen: boolean;
+  onScheduleOpenChange: (open: boolean) => void;
+  runNow?: RunNowOption;
 
   recurrence: TaskRecurrence | null;
   supportsTaskEvents?: boolean;
@@ -196,6 +205,9 @@ export function MetaChipStrip({
   dueDate,
   schedule,
   onScheduleChange,
+  scheduleOpen,
+  onScheduleOpenChange,
+  runNow,
   recurrence,
   supportsTaskEvents = false,
   projectId,
@@ -228,7 +240,10 @@ export function MetaChipStrip({
   );
   const priorityChip = priority ? PRIORITY_DISPLAY[priority] : null;
   const energyChip = energyLevel ? ENERGY_DISPLAY[energyLevel] : null;
-  const hasSchedule = hasTaskSchedule({ ...schedule, dueDate });
+  const hasSchedule = runNow?.selected || hasTaskSchedule({ ...schedule, dueDate });
+  const scheduleLabel = runNow?.selected
+    ? runNow.label
+    : formatTaskAutomationSchedule({ ...schedule, dueDate }, t);
 
   function clearDueDate() {
     onScheduleChange({
@@ -243,18 +258,18 @@ export function MetaChipStrip({
       <div className="flex flex-wrap items-center gap-2">
         <ChipPopover
           icon={Calendar}
-          label={
-            formatTaskAutomationSchedule({ ...schedule, dueDate }, t) ??
-            t("mobile.meta.addDue")
-          }
+          label={scheduleLabel ?? t("mobile.meta.addDue")}
+          open={scheduleOpen}
+          onOpenChange={onScheduleOpenChange}
           placeholder={!hasSchedule}
           onClear={hasSchedule ? clearDueDate : undefined}
-          contentClassName="w-64 p-3"
+          contentClassName="max-h-(--available-height) w-64 overflow-y-auto p-3"
           content={
             <ScheduleCalendar
               value={{ ...schedule, dueDate, recurrence }}
               supportsTaskEvents={supportsTaskEvents}
               onChange={onScheduleChange}
+              runNow={runNow}
             />
           }
         />

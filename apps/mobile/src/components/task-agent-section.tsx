@@ -29,10 +29,8 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
-import { useCallback, useRef } from "react";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -46,6 +44,7 @@ import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
 import { confirmDestructive, showAlert } from "../lib/alerts";
 import { useI18n } from "../lib/i18n";
 import { formatCopy } from "../lib/i18n-format";
+import { useAfterSheetDismiss } from "../lib/use-after-sheet-dismiss";
 import { cn } from "../lib/utils";
 import { lastFinishedRun } from "@liaoran/shared/agent/activity-timeline";
 import { formatRelativeTime } from "@liaoran/shared/util/date-display";
@@ -276,7 +275,7 @@ export function TaskAgentActionSheet({
   const { data: rows = [] } = useAgentTasks(task.id);
   const run = useRunAgent();
   const stop = useStopAgentTask();
-  const pendingScheduleRef = useRef(false);
+  const afterSheet = useAfterSheetDismiss();
   const scope = useSpaceSnapshot();
   const organization = scope.space?.kind === "organization";
 
@@ -291,12 +290,6 @@ export function TaskAgentActionSheet({
   const isBound = !!(
     assignee?.botConfig?.provider && assignee?.botConfig?.model
   );
-
-  const flushSchedule = useCallback(() => {
-    if (!pendingScheduleRef.current) return;
-    pendingScheduleRef.current = false;
-    onSchedule();
-  }, [onSchedule]);
 
   function showRunError(error: unknown) {
     showAlert(
@@ -331,10 +324,8 @@ export function TaskAgentActionSheet({
   function handOverSchedule() {
     if (!secretary) return;
     onPatch({ assigneeId: secretary.id });
-    pendingScheduleRef.current = true;
     onClose();
-
-    if (Platform.OS !== "ios") setTimeout(flushSchedule, 0);
+    afterSheet.defer(onSchedule);
   }
 
   function handOverOnEvent(event: TaskEvent) {
@@ -377,7 +368,7 @@ export function TaskAgentActionSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      onDismiss={flushSchedule}
+      onDismiss={afterSheet.flush}
       maxHeightRatio={organization ? 0.75 : 0.5}
     >
       <ScrollView contentContainerClassName="py-2">

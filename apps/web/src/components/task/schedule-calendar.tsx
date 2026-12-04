@@ -8,8 +8,8 @@ import {
   type TaskScheduleChange,
   getTaskEventTrigger,
   taskEventScheduleChange,
-  TASK_EVENTS,
-  TASK_EVENT_LABEL_KEYS,
+  taskTriggerOptions,
+  type RunNowOption,
 } from "@liaoran/shared";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
@@ -17,19 +17,12 @@ import { InlineCalendar } from "@/components/ui/inline-calendar";
 
 export type ScheduleChange = TaskScheduleChange;
 
-const TRIGGER_OPTIONS = [
-  { event: null, label: "task.trigger.scheduled" },
-  ...TASK_EVENTS.map((event) => ({
-    event,
-    label: TASK_EVENT_LABEL_KEYS[event],
-  })),
-] as const;
-
 interface ScheduleCalendarProps {
   value: TaskAutomationSchedule & { recurrence?: TaskRecurrence | null };
   onChange: (next: ScheduleChange) => void;
   supportsRecurrence?: boolean;
   supportsTaskEvents?: boolean;
+  runNow?: RunNowOption;
 }
 
 export function ScheduleCalendar({
@@ -37,12 +30,19 @@ export function ScheduleCalendar({
   onChange,
   supportsRecurrence = true,
   supportsTaskEvents = false,
+  runNow,
 }: ScheduleCalendarProps) {
   const { t } = useI18n();
   const trigger = getTaskEventTrigger(value.trigger);
   const schedule = taskScheduleForDevice(value);
   const { time, timezone } = schedule;
   const date = taskSchedulePickerDate(schedule);
+  const options = taskTriggerOptions(
+    trigger?.event ?? null,
+    runNow,
+    t,
+    (event) => onChange(taskEventScheduleChange(event)),
+  );
 
   function changeDate(next: Date | null, nextTime: string | null = time): void {
     onChange({
@@ -70,26 +70,23 @@ export function ScheduleCalendar({
           <div className="text-xs text-muted-foreground">
             {t("task.trigger.label")}
           </div>
-          {TRIGGER_OPTIONS.map(({ event, label }) => {
-            const selected = (trigger?.event ?? null) === event;
-            return (
-              <button
-                key={event ?? "scheduled"}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => onChange(taskEventScheduleChange(event))}
-                className={cn(
-                  "flex h-7 w-full items-center rounded-md px-2 text-left text-xs transition-colors",
-                  selected
-                    ? "bg-primary/10 text-primary"
-                    : "text-foreground hover:bg-accent/40",
-                )}
-              >
-                {t(label)}
-              </button>
-            );
-          })}
+          {options.map(({ key, label, selected, onSelect }) => (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={onSelect}
+              className={cn(
+                "flex min-h-7 w-full items-center rounded-md px-2 text-left text-xs transition-colors",
+                selected
+                  ? "bg-primary/10 text-primary"
+                  : "text-foreground hover:bg-accent/40",
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       )}
       {!trigger && (

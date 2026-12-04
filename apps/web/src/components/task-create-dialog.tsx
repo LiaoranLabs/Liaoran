@@ -1,8 +1,10 @@
 import { LiaoranIcon } from "@/components/logo-mark";
 import { useTaskScheduleDraft } from "@liaoran/shared/hooks/use-task-schedule-draft";
+import { objectKey } from "@liaoran/shared/util/object-key";
 import {
   decodeTaskExport,
   prepareTaskImport,
+  refreshLocalData,
   TASK_IMPORT_ERROR_KEYS,
   TASK_IMPORT_WARNING_KEYS,
   TaskImportExportError,
@@ -34,11 +36,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MetaChipStrip } from "@/components/task/meta-chip-strip";
 import { useProjects } from "@/hooks/use-projects";
-import { useAgents } from "@/hooks/use-agents";
+import { useAgents, useRunAgent } from "@/hooks/use-agents";
 import { useCreateTask, useUploadTaskAttachments } from "@/hooks/use-tasks";
 import { useCaptureContext } from "@/lib/use-capture-context";
 import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
+import { localFirstClient } from "@/lib/local-first";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import { useCurrentSpace } from "@/hooks/use-spaces";
@@ -112,10 +115,12 @@ export function TaskCreateDialog() {
   const { t } = useI18n();
   const open = useUiStore((s) => s.quickAddOpen);
   const close = useUiStore((s) => s.closeQuickAdd);
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const requestTaskListFocus = useUiStore((s) => s.requestTaskListFocus);
   const captureContext = useCaptureContext();
 
   const create = useCreateTask();
+  const runAgent = useRunAgent();
   const uploadAttachments = useUploadTaskAttachments();
 
   const { data: parserProjects = [] } = useProjects(true);
@@ -140,9 +145,11 @@ export function TaskCreateDialog() {
   const [assigneeId, setAssigneeId] = useState<string | null>(() =>
     isOrganization ? user.id : null,
   );
-  const { schedule, setSchedule, dueDate, setDueDate } =
+  const { schedule, setSchedule, dueDate, setDueDate, runNow, selectRunNow } =
     useTaskScheduleDraft(null);
-  const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [draftRecurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
+  const recurrence = runNow ? null : draftRecurrence;
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
 
@@ -249,6 +256,7 @@ export function TaskCreateDialog() {
     setTitle("");
     setDescription("");
     setAssigneeId(isOrganization ? user.id : null);
+    setScheduleOpen(false);
     setDueDate(null);
     setRecurrence(null);
     setPriority(null);
@@ -282,6 +290,30 @@ export function TaskCreateDialog() {
       : [];
   const canSubmit =
     savedTitle.length > 0 && importWarnings.length === 0 && !submitting;
+  const assignee = agentsQuery.data?.find(
+    (agent) => agent.id === assigneeId && agent.botConfig != null,
+  );
+  const runNowOption = assignee && !imported
+    ? {
+        label: t("task.trigger.now").replace("{name}", () =>
+          getAgentDisplayName(assignee, t("brand.agentName")),
+        ),
+        selected: runNow,
+        onSelect: () => {
+          selectRunNow();
+          setRecurrence(null);
+          setScheduleOpen(false);
+        },
+      }
+    : undefined;
+
+  function changeAssignee(id: string | null) {
+    setAssigneeId(id);
+    if (!isLiaoranOwned(id, agentsQuery.data ?? [])) {
+      setSchedule((current) => ({ ...current, trigger: null }));
+      setScheduleOpen(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -305,9 +337,12 @@ export function TaskCreateDialog() {
     }
     submittingRef.current = true;
     setSaving(true);
+    setScheduleOpen(false);
+    const agentIdToRun = runNowOption?.selected ? assignee?.id : undefined;
 
+    let task: Task;
     try {
-      const task = await create.mutateAsync({
+      task = await create.mutateAsync({
         title: cleanedTitle,
         status: imported?.status ?? "inbox",
         description: description.trim() ? description.trim() : null,
@@ -321,33 +356,45 @@ export function TaskCreateDialog() {
         labelNames: labelNames.length > 0 ? labelNames : undefined,
         ...(isOrganization || assigneeId ? { assigneeId } : {}),
       });
-
-      if (attachments.length > 0 && task?.id) {
-        try {
-          await uploadAttachments.mutateAsync({
-            taskId: task.id,
-            files: attachments,
-          });
-        } catch (err) {
-          console.warn("attachment upload failed", err);
-          showQuotaAwareErrorToast(
-            t,
-            err,
-            t("task.detail.attachments.uploadError").replace(
-              "{error}",
-              err instanceof Error ? err.message : String(err),
-            ),
-          );
-        }
-      }
-      if (task?.id) {
-        requestTaskListFocus(task.id);
-      }
-      close();
     } catch (err) {
       submittingRef.current = false;
       setSaving(false);
       setError(err instanceof Error ? err.message : t("quickAdd.error"));
+      return;
+    }
+
+    try {
+      if (attachments.length > 0) {
+        await refreshLocalData(localFirstClient);
+        await uploadAttachments.mutateAsync({
+          taskId: task.id,
+          files: attachments,
+        });
+      }
+    } catch (err) {
+      showQuotaAwareErrorToast(
+        t,
+        err,
+        t("task.detail.attachments.uploadError").replace(
+          "{error}",
+          err instanceof Error ? err.message : String(err),
+        ),
+      );
+      return;
+    } finally {
+      requestTaskListFocus(task.id);
+      close();
+    }
+    if (!agentIdToRun) return;
+    try {
+      if (attachments.length === 0) await refreshLocalData(localFirstClient);
+      const run = await runAgent.mutateAsync({
+        agentId: agentIdToRun,
+        taskId: task.id,
+      });
+      openAgentTerminal(run.id);
+    } catch (err) {
+      showQuotaAwareErrorToast(t, err, t("terminal.failed"));
     }
   }
 
@@ -419,6 +466,7 @@ export function TaskCreateDialog() {
       setTitle(input.title);
       setDescription(input.description ?? "");
       setAssigneeId(input.assigneeId ?? (isOrganization ? user.id : null));
+      setScheduleOpen(false);
       setSchedule({
         dueDate: input.dueDate ?? null,
         trigger: input.trigger ?? null,
@@ -504,15 +552,15 @@ export function TaskCreateDialog() {
               projects={projects}
               dueDate={dueDate}
               schedule={schedule}
+              scheduleOpen={scheduleOpen}
+              onScheduleOpenChange={setScheduleOpen}
+              runNow={runNowOption}
               onScheduleChange={(next) => {
                 setSchedule(next);
                 setRecurrence(next.recurrence);
               }}
               recurrence={recurrence}
-              supportsTaskEvents={isLiaoranOwned(
-                assigneeId,
-                agentsQuery.data ?? [],
-              )}
+              supportsTaskEvents={Boolean(assignee)}
               projectId={projectId}
               sectionId={sectionId}
               onPlacementChange={setPlacement}
@@ -530,10 +578,14 @@ export function TaskCreateDialog() {
                     assigneeId={assigneeId}
                     agents={agentsQuery.data ?? []}
                     disabled={submitting || !canWrite}
-                    onChange={(id) => {
-                      if (!isLiaoranOwned(id, agentsQuery.data ?? []))
-                        setSchedule({ ...schedule, trigger: null });
-                      setAssigneeId(id);
+                    onChange={changeAssignee}
+                    onSelectionComplete={(id) => {
+                      if (
+                        !submittingRef.current &&
+                        isLiaoranOwned(id, agentsQuery.data ?? [])
+                      ) {
+                        setScheduleOpen(true);
+                      }
                     }}
                   />
                 ) : !imported && secretary ? (
@@ -541,11 +593,11 @@ export function TaskCreateDialog() {
                     assigned={assigneeId != null}
                     disabled={submitting}
                     name={getAgentDisplayName(secretary, t("brand.agentName"))}
-                    onToggle={() =>
-                      setAssigneeId((current) =>
-                        current == null ? secretary.id : null,
-                      )
-                    }
+                    onToggle={() => {
+                      const id = assigneeId == null ? secretary.id : null;
+                      changeAssignee(id);
+                      if (id) setScheduleOpen(true);
+                    }}
                   />
                 ) : undefined
               }
@@ -582,9 +634,9 @@ export function TaskCreateDialog() {
                 {t("task.detail.attachments.title")}
               </span>
               <ul className="flex flex-col gap-1">
-                {attachments.map((file, i) => (
+                {attachments.map((file) => (
                   <li
-                    key={`${file.name}:${i}`}
+                    key={objectKey(file)}
                     className="flex items-center gap-2 rounded-md border border-border/60 bg-background/40 px-2 py-1 text-xs"
                   >
                     <FileText className="h-3.5 w-3.5 text-muted-foreground" />
@@ -594,7 +646,7 @@ export function TaskCreateDialog() {
                       disabled={submitting}
                       onClick={() =>
                         setAttachments((prev) =>
-                          prev.filter((_, idx) => idx !== i),
+                          prev.filter((item) => item !== file),
                         )
                       }
                       className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
@@ -621,7 +673,9 @@ export function TaskCreateDialog() {
               {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={!canSubmit}>
-              {t("quickAdd.submit")}
+              {t(
+                runNowOption?.selected ? "quickAdd.submitAndRun" : "quickAdd.submit",
+              )}
             </Button>
           </DialogFooter>
         </form>

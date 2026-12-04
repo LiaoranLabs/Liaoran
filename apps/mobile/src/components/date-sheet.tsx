@@ -50,6 +50,7 @@ import {
 } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { TaskEventPicker } from "./task-event-picker";
+import type { RunNowOption } from "@liaoran/shared";
 import { TaskAlarmSwitch } from "./task-alarm-switch";
 import { Icon as UiIcon } from "./ui/icon";
 import { formatTaskDatePickerDate } from "@liaoran/shared/util/date-display";
@@ -82,6 +83,7 @@ interface DateSheetProps {
   recurrence?: TaskRecurrence | null;
   supportsRecurrence?: boolean;
   supportsTaskEvents?: boolean;
+  runNow?: RunNowOption;
   onClose: () => void;
 }
 
@@ -545,6 +547,7 @@ function ThemedDateSheet({
   recurrence,
   supportsRecurrence = true,
   supportsTaskEvents = false,
+  runNow,
   onClose,
   theme,
 }: DateSheetProps & { theme?: Theme }) {
@@ -822,6 +825,15 @@ function ThemedDateSheet({
       {canConfigureTaskEvents && (
         <TaskEventPicker
           value={activeTrigger?.event ?? null}
+          runNow={runNow && {
+            ...runNow,
+            selected: runNow.selected && !draftState.triggerDirty &&
+              !draftState.dateDirty && !draftState.recurrenceDirty,
+            onSelect: () => {
+              runNow.onSelect();
+              onClose();
+            },
+          }}
           onChange={(event) => {
             setDraftState((draft) => ({
               ...draft,

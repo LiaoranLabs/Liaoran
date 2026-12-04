@@ -4,6 +4,7 @@ import {
   createLocalTask,
   decodeTaskExport,
   prepareTaskImport,
+  refreshLocalData,
   TASK_IMPORT_ERROR_KEYS,
   TASK_IMPORT_WARNING_KEYS,
   TaskImportExportError,
@@ -16,15 +17,17 @@ import {
 } from "@liaoran/shared";
 import {
   findSecretaryAgent,
+  getAgentDisplayName,
   isLiaoranOwned,
 } from "@liaoran/shared/agent/display-name";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { objectKey } from "@liaoran/shared/util/object-key";
 import { randomUUID } from "@liaoran/shared/util/uuid";
 import {
   type ParsedToken,
   parseTaskInput,
 } from "@liaoran/shared/task-input/parse-task-input";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   AtSign,
   Calendar,
@@ -56,10 +59,11 @@ import { AttachmentPickerButton } from "../../src/components/attachment-pickers"
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useI18n } from "../../src/lib/i18n";
-import { useAgents } from "../../src/lib/use-agents";
+import { formatCopy } from "../../src/lib/i18n-format";
+import { useAgents, useRunAgent } from "../../src/lib/use-agents";
 import { useSpaceLocalFirstClient } from "../../src/lib/local-first";
-import { useSpaceSnapshot } from "../../src/stores/space-store";
-import { humanOwnerPatch } from "../../src/lib/task-owner";
+import { isCurrentSpace, useSpaceSnapshot } from "../../src/stores/space-store";
+import { showAlert } from "../../src/lib/alerts";
 import { safeBack } from "../../src/lib/navigation";
 import { cn } from "../../src/lib/utils";
 import { MULTILINE_INPUT_ALIGN_TOP } from "../../src/styles/text-metrics";
@@ -235,7 +239,8 @@ function parseProjectId(value: string | string[] | undefined): string | null {
 
 export default function CaptureRoute() {
   const localFirstClient = useSpaceLocalFirstClient();
-  const { space, userId } = useSpaceSnapshot();
+  const scope = useSpaceSnapshot();
+  const { space, userId } = scope;
   const organization = space?.kind === "organization";
   const { t } = useI18n();
   const params = useLocalSearchParams<{
@@ -263,9 +268,10 @@ export default function CaptureRoute() {
   const [projectId, setProjectId] = useState<string | null>(seedProjectId);
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
-  const { schedule, setSchedule, dueDate, setDueDate } =
+  const { schedule, setSchedule, dueDate, setDueDate, runNow, selectRunNow } =
     useTaskScheduleDraft(seedDue);
-  const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
+  const [draftRecurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
+  const recurrence = runNow ? null : draftRecurrence;
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
 
@@ -284,6 +290,7 @@ export default function CaptureRoute() {
   const { importing, imported } = taskImport;
 
   const uploadAttachments = useUploadTaskAttachments();
+  const runAgent = useRunAgent();
   const agentsQuery = useAgents();
   const secretary = useMemo(
     () => findSecretaryAgent(agentsQuery.data ?? []),
@@ -475,6 +482,28 @@ export default function CaptureRoute() {
   const savedTitle = imported ? text.trim() : parsed.title.trim();
   const canSave =
     savedTitle.length > 0 && !importing && importWarnings.length === 0;
+  const assignee = agentsQuery.data?.find(
+    (agent) => agent.id === assigneeId && agent.botConfig != null,
+  );
+  const runNowOption = assignee && imported?.owner !== "liaoran"
+    ? {
+        label: formatCopy(t("task.trigger.now"), {
+          name: getAgentDisplayName(assignee, t("brand.agentName")),
+        }),
+        selected: runNow,
+        onSelect: () => {
+          selectRunNow();
+          setRecurrence(null);
+        },
+      }
+    : undefined;
+
+  function changeAssignee(id: string | null) {
+    setAssigneeId(id);
+    if (!isLiaoranOwned(id, agentsQuery.data ?? [])) {
+      setSchedule((current) => ({ ...current, trigger: null }));
+    }
+  }
 
   function handleSave() {
     if (submittingRef.current || importingRef.current) return;
@@ -505,6 +534,7 @@ export default function CaptureRoute() {
     const capturedLabelNames = [...labelNames];
     const capturedContexts = [...contexts];
     const capturedAttachments = pendingAttachments;
+    const agentIdToRun = runNowOption?.selected ? assignee?.id : undefined;
     void (async () => {
       try {
         await createLocalTask(localFirstClient, {
@@ -529,6 +559,7 @@ export default function CaptureRoute() {
         });
 
         if (capturedAttachments.length > 0) {
+          await refreshLocalData(localFirstClient);
           await uploadAttachments.mutateAsync({
             taskId: id,
             assets: capturedAttachments,
@@ -539,6 +570,32 @@ export default function CaptureRoute() {
           t("mobile.capture.saveFailed"),
           err instanceof Error ? err.message : String(err),
         );
+        return;
+      }
+
+      if (agentIdToRun && isCurrentSpace(scope)) {
+        try {
+          if (capturedAttachments.length === 0) {
+            await refreshLocalData(localFirstClient);
+          }
+          const result = await runAgent.mutateAsync({
+            agentId: agentIdToRun,
+            taskId: id,
+          });
+          if (isCurrentSpace(scope)) {
+            router.push({
+              pathname: "/agents/tasks/[agentTaskId]/terminal",
+              params: { agentTaskId: result.id },
+            });
+          }
+        } catch (error) {
+          if (isCurrentSpace(scope)) {
+            showAlert(
+              t("terminal.failed"),
+              error instanceof Error ? error.message : String(error),
+            );
+          }
+        }
       }
     })();
   }
@@ -587,7 +644,7 @@ export default function CaptureRoute() {
                   : "text-muted text-base"
               }
             >
-              {t("common.save")}
+              {t(runNowOption?.selected ? "quickAdd.submitAndRun" : "common.save")}
             </Text>
           </Pressable>
         </View>
@@ -689,33 +746,15 @@ export default function CaptureRoute() {
             setRecurrence(next.recurrence);
           }}
           recurrence={recurrence}
-          supportsTaskEvents={isLiaoranOwned(
-            assigneeId,
-            agentsQuery.data ?? [],
-          )}
+          supportsTaskEvents={Boolean(assignee)}
+          openScheduleOnAgentAssign
+          runNow={runNowOption}
           contexts={contexts}
           onContextsChange={setContexts}
           labelNames={labelNames}
           onLabelNamesChange={setLabelNames}
           assigneeId={assigneeId}
-          onAssigneeChange={
-            imported?.owner === "liaoran"
-              ? undefined
-              : (next) => {
-                  if (
-                    organization &&
-                    isLiaoranOwned(assigneeId, agentsQuery.data ?? []) &&
-                    !isLiaoranOwned(next, agentsQuery.data ?? [])
-                  ) {
-                    const patch = humanOwnerPatch(next, true);
-                    setSchedule({
-                      ...schedule,
-                      trigger: patch.trigger ?? null,
-                    });
-                  }
-                  setAssigneeId(next);
-                }
-          }
+          onAssigneeChange={imported?.owner === "liaoran" ? undefined : changeAssignee}
           splitLabelContextRow
           chipLayout="grid"
           toolbarExtras={captureToolbarExtras}
@@ -728,9 +767,9 @@ export default function CaptureRoute() {
                 {t("mobile.capture.attachments")}
               </Text>
             </View>
-            {pendingAttachments.map((a, i) => (
+            {pendingAttachments.map((a) => (
               <View
-                key={`${a.uri}:${i}`}
+                key={objectKey(a)}
                 className="flex-row items-center px-4 py-3 border-t border-hairline"
               >
                 <UiIcon
@@ -747,7 +786,7 @@ export default function CaptureRoute() {
                 <Pressable
                   onPress={() =>
                     setPendingAttachments((prev) =>
-                      prev.filter((_, idx) => idx !== i),
+                      prev.filter((item) => item !== a),
                     )
                   }
                   hitSlop={8}

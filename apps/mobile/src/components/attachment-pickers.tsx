@@ -7,11 +7,10 @@ import {
   Upload,
   type LucideIcon,
 } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Platform,
   Pressable,
   Text,
   View,
@@ -20,6 +19,7 @@ import type { UploadAsset } from "../lib/use-task-attachments";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 import { useI18n } from "../lib/i18n";
+import { useAfterSheetDismiss } from "../lib/use-after-sheet-dismiss";
 
 function defaultPhotoName(asset: ImagePicker.ImagePickerAsset): string {
   if (asset.fileName) return asset.fileName;
@@ -106,23 +106,14 @@ export function AttachmentPickerButton({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
 
-  const pendingRef = useRef<(() => Promise<UploadAsset[]>) | null>(null);
-
-  async function runPending() {
-    const fn = pendingRef.current;
-    pendingRef.current = null;
-    if (!fn) return;
-    const assets = await fn();
-    if (assets.length > 0) onAssetsPicked(assets);
-  }
+  const afterSheet = useAfterSheetDismiss();
 
   function handle(fn: () => Promise<UploadAsset[]>) {
-    pendingRef.current = fn;
     setOpen(false);
-
-    if (Platform.OS !== "ios") {
-      setTimeout(runPending, 0);
-    }
+    afterSheet.defer(async () => {
+      const assets = await fn();
+      if (assets.length > 0) onAssetsPicked(assets);
+    });
   }
 
   return (
@@ -164,7 +155,7 @@ export function AttachmentPickerButton({
       <BottomSheet
         open={open}
         onClose={() => setOpen(false)}
-        onDismiss={runPending}
+        onDismiss={afterSheet.flush}
       >
         <View className="py-2">
           <PickerRow

@@ -14,6 +14,7 @@ import { isLiaoranOwned } from "@liaoran/shared/agent/display-name";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
+import type { RunNowOption } from "@liaoran/shared";
 import {
   AtSign,
   Battery,
@@ -36,7 +37,14 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { useMemo, useState, type ReactNode } from "react";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  FlatList,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import {
   findSecretaryAgent,
   getAgentDisplayName,
@@ -46,6 +54,7 @@ import { useOrganizationPeople } from "../lib/use-organization-people";
 import { useSpaceSnapshot } from "../stores/space-store";
 import { TaskOwnerOptions } from "./task-owner-options";
 import { useI18n } from "../lib/i18n";
+import { useAfterSheetDismiss } from "../lib/use-after-sheet-dismiss";
 import type { TranslationKey } from "../locales";
 import { BottomSheet } from "./bottom-sheet";
 import { DateSheet } from "./date-sheet";
@@ -137,6 +146,8 @@ export interface TaskMetaRowsProps {
 
   dueSheetOpen?: boolean;
   onDueSheetOpenChange?: (open: boolean) => void;
+  openScheduleOnAgentAssign?: boolean;
+  runNow?: RunNowOption;
 
   recurrence: TaskRecurrence | null;
   supportsRecurrence?: boolean;
@@ -262,6 +273,8 @@ export function TaskMetaRows({
   duePlaceholder,
   dueSheetOpen,
   onDueSheetOpenChange,
+  openScheduleOnAgentAssign = false,
+  runNow,
   recurrence,
   supportsRecurrence = true,
   supportsTaskEvents = false,
@@ -294,6 +307,7 @@ export function TaskMetaRows({
   const { space } = useSpaceSnapshot();
   const organization = space?.kind === "organization";
   const [ownerOpen, setOwnerOpen] = useState(false);
+  const afterOwnerSheet = useAfterSheetDismiss();
   const people = useOrganizationPeople();
   const showAssignee = onAssigneeChange != null || onAssigneePress != null;
   const { data: agents } = useAgents();
@@ -323,6 +337,19 @@ export function TaskMetaRows({
     t,
   ]);
 
+  function openSchedule() {
+    Keyboard.dismiss();
+    setDateOpen(true);
+  }
+
+  function selectAssignee(id: string | null) {
+    onAssigneeChange?.(id);
+    setOwnerOpen(false);
+    if (!openScheduleOnAgentAssign || !isLiaoranOwned(id, agents ?? [])) return;
+    if (ownerOpen) afterOwnerSheet.defer(openSchedule);
+    else openSchedule();
+  }
+
   function handleAssigneePress() {
     if (space?.role === "viewer") return;
     if (onAssigneePress) {
@@ -333,7 +360,7 @@ export function TaskMetaRows({
       setOwnerOpen(true);
       return;
     }
-    onAssigneeChange?.(assigneeId != null ? null : (secretary?.id ?? null));
+    selectAssignee(assigneeId != null ? null : (secretary?.id ?? null));
   }
 
   const { data: projects } = useProjects(true);
@@ -361,11 +388,11 @@ export function TaskMetaRows({
     ? (ENERGY_OPTIONS.find((o) => o.value === energyLevel) ?? null)
     : null;
 
-  const hasSchedule = hasTaskSchedule({ ...schedule, dueDate });
-  const dueChipLabel =
-    formatTaskAutomationSchedule({ ...schedule, dueDate }, t) ??
-    duePlaceholder ??
-    t("mobile.meta.addDue");
+  const hasSchedule = runNow?.selected || hasTaskSchedule({ ...schedule, dueDate });
+  const dueChipLabel = runNow?.selected
+    ? runNow.label
+    : (formatTaskAutomationSchedule({ ...schedule, dueDate }, t) ??
+      duePlaceholder ?? t("mobile.meta.addDue"));
   const recurrenceLabel =
     dueDate != null && supportsRecurrence && recurrence
       ? formatRecurrenceLabel(recurrence, t)
@@ -537,6 +564,7 @@ export function TaskMetaRows({
         <BottomSheet
           open={ownerOpen}
           onClose={() => setOwnerOpen(false)}
+          onDismiss={afterOwnerSheet.flush}
           maxHeightRatio={0.7}
         >
           <ScrollView contentContainerClassName="py-3">
@@ -544,10 +572,7 @@ export function TaskMetaRows({
               active={ownerOpen}
               assigneeId={assigneeId ?? null}
               includeBots
-              onSelect={(id) => {
-                onAssigneeChange?.(id);
-                setOwnerOpen(false);
-              }}
+              onSelect={selectAssignee}
             />
           </ScrollView>
         </BottomSheet>
@@ -560,6 +585,7 @@ export function TaskMetaRows({
         recurrence={supportsRecurrence ? recurrence : null}
         supportsRecurrence={supportsRecurrence}
         supportsTaskEvents={supportsTaskEvents}
+        runNow={runNow}
         onClose={() => setDateOpen(false)}
       />
       <PriorityPickerSheet
