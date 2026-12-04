@@ -19,7 +19,11 @@ import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
-import { FILTER_NONE_ID, OPEN_TASK_STATUSES } from "@liaoran/shared";
+import {
+  FILTER_NONE_ID,
+  OPEN_TASK_STATUSES,
+  type TaskFilterState,
+} from "@liaoran/shared";
 import type { TaskSortKey } from "@/lib/task-sort";
 import { cn } from "@/lib/utils";
 import type { FilterAxis } from "@/lib/task-filters";
@@ -27,6 +31,10 @@ import type { FilterAxis } from "@/lib/task-filters";
 type ProjectView = "kanban" | "list";
 
 const HIDDEN_FILTER_AXES: FilterAxis[] = ["project", "label", "context"];
+const PROJECT_FILTER_DEFAULTS = {
+  statuses: [...OPEN_TASK_STATUSES, "done"],
+  owner: "all",
+} satisfies Partial<TaskFilterState>;
 
 function resolveProjectView(
   searchParams: URLSearchParams,
@@ -66,20 +74,11 @@ function ProjectDetailContent({ projectId }: { projectId: string }) {
     setSearchParams(next, { replace: true });
   }
 
-  const kanbanDefaults = useMemo(
-    () => ({
-      statuses: [...OPEN_TASK_STATUSES, "done" as const],
-      owner: "all" as const,
-    }),
-    [],
-  );
-  const filterDefaults = view === "kanban" ? kanbanDefaults : undefined;
-
   const filters = useTaskFilters({
     pageKey: `project:${projectId}`,
     tasks,
     lockedScope: { projectId },
-    defaults: filterDefaults,
+    defaults: PROJECT_FILTER_DEFAULTS,
   });
 
   const facetQueryInput = useMemo(
