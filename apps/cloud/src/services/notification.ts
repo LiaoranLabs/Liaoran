@@ -1,4 +1,5 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { TEAM_TASK_UPDATE_KIND } from "@liaoran/shared";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import * as schema from "../db/schema/tenant.ts";
 
 import type { TenantDb as Db } from "../db";
@@ -226,7 +227,16 @@ export async function listNotifications(
   options: ListNotificationsOptions = {},
 ): Promise<NotificationRow[]> {
   const limit = Math.max(options.limit ?? 50, 1);
-  const filters = [isNull(schema.notifications.dismissedAt)];
+  const filters = [
+    isNull(schema.notifications.dismissedAt),
+    sql`(${schema.notifications.kind} <> ${TEAM_TASK_UPDATE_KIND} OR EXISTS (
+      SELECT 1 FROM organization_members m
+      JOIN "user" o ON o.id = m.organization_id
+      WHERE m.organization_id = ${schema.notifications.entityId}
+        AND m.user_id = ${db.userId}
+        AND o.kind = 'organization' AND o.deletion_requested_at IS NULL AND o.deleted_at IS NULL
+    ))`,
+  ];
   if (options.unreadOnly) filters.push(isNull(schema.notifications.readAt));
   if (options.kind) filters.push(eq(schema.notifications.kind, options.kind));
   const rows = (await db

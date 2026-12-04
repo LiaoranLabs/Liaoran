@@ -83,6 +83,7 @@ export async function switchOfflineSpace(
   spaceId: string,
   discardCurrent = false,
   destination = "/inbox",
+  beforeNavigate?: () => Promise<unknown>,
 ): Promise<void> {
   if (isSpaceTransitioning()) return;
   if (!discardCurrent && hasActiveUploads())
@@ -98,6 +99,7 @@ export async function switchOfflineSpace(
     if (discardCurrent && localDb.getPendingOperationCount() === 0)
       await localDb.clear();
     await localDb.flush();
+    await beforeNavigate?.();
     await localDb.unload();
     persistSelectedSpace(userId, spaceId);
     window.location.assign(destination);

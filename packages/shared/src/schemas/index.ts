@@ -285,7 +285,7 @@ export type RevokePushTokenInput = z.infer<typeof RevokePushTokenInput>;
 export const NotificationSchema = z.object({
   id: z.string().uuid(),
   kind: z.string(),
-  taskId: z.string().uuid().nullable(),
+  taskId: z.string().nullable(),
   entityId: z.string().nullable(),
   actorId: z.string().nullable(),
   payload: z.record(z.string(), z.unknown()).nullable(),

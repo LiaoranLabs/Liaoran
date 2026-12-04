@@ -85,6 +85,7 @@ import { searchInputStyles } from "../styles/search-input";
 import { BottomSheet } from "./bottom-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
 import { SpaceSwitcher } from "./space-switcher";
+import { TaskUpdateBell } from "./task-update-bell";
 import { Icon as UiIcon } from "./ui/icon";
 
 type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
@@ -515,6 +516,8 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     });
   }
 
+  const selectedProjectIds = new Set(filters.projectIds);
+  const selectedSectionIds = new Set(filters.sectionIds);
   const projectRows: SelectActionRow[] = [
     {
       key: FILTER_NONE_ID,
@@ -527,7 +530,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     ...sortedProjects.map((project) => ({
       key: project.id,
       label: project.name,
-      selected: filters.projectIds.includes(project.id),
+      selected: selectedProjectIds.has(project.id),
       icon: Folder,
       onPress: () =>
         patchProjectIds(toggleSelected(filters.projectIds, project.id)),
@@ -553,7 +556,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       (section) => ({
         key: section.id,
         label: section.title,
-        selected: filters.sectionIds.includes(section.id),
+        selected: selectedSectionIds.has(section.id),
         icon: Layers,
         onPress: () =>
           patchFilters({
@@ -808,7 +811,9 @@ export const FilterableListHeader = memo(function FilterableListHeader({
         >
           {title}
         </Text>
-        <View className="w-[30%] max-w-40" />
+        <View className="w-[30%] max-w-40 items-end">
+          <TaskUpdateBell />
+        </View>
       </View>
 
       <ScrollView

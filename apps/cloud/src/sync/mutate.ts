@@ -9,6 +9,7 @@ import {
   modelIdFromKey,
   toSyncModelRow,
   type SyncEntityRef,
+  type TaskSyncRow,
 } from "@liaoran/shared";
 import {
   applyMutationBatch,
@@ -22,6 +23,12 @@ import { EntityMutationRejectedError } from "./errors";
 import { findProjectSection } from "../services/task-section";
 import { resolveTaskAssignee, TaskAssigneeError } from "../services/task-assignee";
 import { captureTaskRunOwners, stopHandedOffTaskRuns } from "../services/task-owner-handoff";
+import {
+  trackTeamTaskUpdate,
+  writeTeamTaskNotifications,
+  type TeamTaskActivity,
+  type TeamTaskContext,
+} from "../services/team-task-notification";
 import { createSyncModels, TenantSyncStorage } from "./engine-adapter";
 import {
   assertCanonicalSize,
@@ -109,6 +116,7 @@ async function prepareTransaction(
   storage: PostgresStore,
   tx: TransactionInput,
   actorUserId?: string,
+  teamActivity?: TeamTaskActivity,
 ) {
   let ref: SyncEntityRef;
   try {
@@ -164,6 +172,8 @@ async function prepareTransaction(
   if (tx.action === "DELETE") {
     if (!previous)
       return { skipSyncId: BigInt(await getEntitySyncHead(storage.sql)) };
+    if (ref.entity === "tasks") teamActivity?.updates.delete(tx.modelId);
+    if (ref.entity === "comments") teamActivity?.comments.delete(tx.modelId);
     tx.payload = Object.fromEntries(
       keys.map((key, index) => [key, ref.key[index]!]),
     );
@@ -227,6 +237,12 @@ async function prepareTransaction(
     )
   )
     return { skipSyncId: BigInt(await getEntitySyncHead(storage.sql)) };
+  if (teamActivity && parsed.data.entity === "tasks" && tx.action === "UPDATE" && previous)
+    await trackTeamTaskUpdate(teamActivity.updates, previous as TaskSyncRow, parsed.data.row);
+  if (teamActivity && parsed.data.entity === "comments" &&
+    (tx.action === "INSERT" || teamActivity.comments.has(tx.modelId))) {
+    teamActivity.comments.set(tx.modelId, parsed.data.row);
+  }
   tx.payload = tx.action === "INSERT" ? parsed.data.row : payload;
 }
 
@@ -235,6 +251,7 @@ export async function executeEntityMutation(params: {
   storage: PostgresStore;
   request: MutateInput;
   actorUserId?: string;
+  teamName?: string;
 }) {
   const parsed = SyncMutationRequestSchema.safeParse(params.request);
   if (!parsed.success)
@@ -318,6 +335,7 @@ export async function executeEntityMutation(params: {
           head: receipt.ack_position,
           published: changed.length,
           changed,
+          notificationRecipients: [],
         };
       }
       const [collision, taskOwners] = await Promise.all([
@@ -340,12 +358,17 @@ export async function executeEntityMutation(params: {
           "mutation_identity_conflict",
           409,
         );
+      const { actorUserId, teamName } = params;
+      const spaceId = storage.tenantKey;
+      const team: TeamTaskContext | undefined = teamName !== undefined && actorUserId && spaceId && spaceId !== actorUserId
+        ? { actorId: actorUserId, spaceId, spaceName: teamName, updates: new Map(), comments: new Map() }
+        : undefined;
       const { changes } = await applyMutationBatch(
         new TenantSyncStorage(storage),
         createSyncModels(storage),
         request,
         {
-          beforeTransaction: (tx) => prepareTransaction(storage, tx, params.actorUserId),
+          beforeTransaction: (tx) => prepareTransaction(storage, tx, actorUserId, team),
         },
       );
       await stopHandedOffTaskRuns(storage.sql, taskOwners);
@@ -368,7 +391,10 @@ export async function executeEntityMutation(params: {
         generation,
         head,
       );
-      return { result, head, published: changed.length, changed };
+      const notificationRecipients = team
+        ? await writeTeamTaskNotifications(storage.sql, team)
+        : [];
+      return { result, head, published: changed.length, changed, notificationRecipients };
     });
   } catch (error) {
     if (error instanceof EntityStateTooLargeError)

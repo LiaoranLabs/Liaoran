@@ -27,8 +27,8 @@ export function formatTranslation(
   key: TranslationKey,
   values: Record<string, string>,
 ) {
-  return Object.entries(values).reduce(
-    (text, [name, value]) => text.replaceAll(`{${name}}`, value),
-    translate(locale, key),
+  return translate(locale, key).replace(
+    /\{([^{}]+)\}/g,
+    (placeholder, name: string) => Object.hasOwn(values, name) ? values[name]! : placeholder,
   );
 }

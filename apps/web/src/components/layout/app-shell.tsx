@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet, useNavigate } from "react-router";
+import { Outlet, useNavigate, useSearchParams } from "react-router";
 import { AgentTerminal } from "@/components/agent/agent-terminal";
 import { CommandPalette } from "@/components/command-palette";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts";
@@ -18,11 +18,22 @@ import { useCurrentSpace } from "@/hooks/use-spaces";
 export function AppShell() {
   const { canWrite } = useCurrentSpace();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const taskToOpen = searchParams.get("openTask");
+  const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const openShortcuts = useUiStore((s) => s.openShortcuts);
   useWsConnection();
 
   const { t } = useI18n();
+
+  useEffect(() => {
+    if (!taskToOpen) return;
+    openTaskDetail(taskToOpen);
+    const next = new URLSearchParams(searchParams);
+    next.delete("openTask");
+    setSearchParams(next, { replace: true });
+  }, [openTaskDetail, searchParams, setSearchParams, taskToOpen]);
 
   useEffect(() => {
     function runShortcutAction(action: ShortcutAction) {

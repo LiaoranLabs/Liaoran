@@ -6,6 +6,7 @@ import {
 import { Hono, type Context } from "hono";
 import { PostgresStore } from "../db/postgres";
 import { getAuthedUser } from "../lib/auth";
+import { broadcastToUser } from "../lib/broadcast";
 import { errorMessage, log } from "../lib/log";
 import type { RouteEnv } from "../lib/with-auth";
 import {
@@ -111,7 +112,19 @@ syncRouter.post("/mutate", (c) =>
       });
       return c.json({ error: message }, status);
     }
-    const execution = await executeEntityMutation({ storage, request: body, actorUserId: context.actorUserId });
+    const execution = await executeEntityMutation({
+      storage,
+      request: body,
+      actorUserId: context.actorUserId,
+      teamName: context.kind === "organization" ? context.name : undefined,
+    });
+    if (execution.notificationRecipients.length) {
+      c.executionCtx.waitUntil(Promise.all(
+        [userId, ...execution.notificationRecipients].map((id) =>
+          broadcastToUser(c.env.UserData, id, { type: "notification.changed" }),
+        ),
+      ));
+    }
     const stub = c.env.UserData.get(c.env.UserData.idFromName(userId));
     await stub.afterEntityWrite(
       userId,

@@ -1,28 +1,36 @@
 import {
-  AlertTriangle,
   Bell,
-  Check,
-  Loader2,
+  History,
   MessageSquare,
-  ShieldAlert,
   UserCheck,
 } from "lucide-react";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
-import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { formatApiError } from "@/lib/billing-errors";
 import { useI18n } from "@/lib/i18n";
 import {
   useDismissAllNotifications,
   useDismissNotification,
   useNotifications,
 } from "@/hooks/use-notifications";
+import { useProtectedSession } from "@/lib/session-context";
+import { pageSpaceId } from "@/lib/space-session";
+import { switchOfflineSpace } from "@/offline/runtime";
 import { useUiStore } from "@/stores/ui";
-import { DAY_MS, type Notification } from "@liaoran/shared";
+import {
+  DAY_MS,
+  formatTeamTaskUpdate,
+  TEAM_TASK_UPDATE_KIND,
+  TeamTaskUpdateNotificationSchema,
+  type Locale,
+  type Notification,
+} from "@liaoran/shared";
 import type { TranslationKey } from "@/locales/schema";
 
 function groupNotifications(
@@ -41,22 +49,37 @@ function groupNotifications(
 }
 
 export function NotificationBell() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const { user } = useProtectedSession();
   const { data: allRows = [] } = useNotifications();
 
   const rows = allRows.filter((n) => n.kind !== "agent_run");
   const dismissAll = useDismissAllNotifications();
   const dismiss = useDismissNotification();
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
-  const navigate = useNavigate();
 
   const hasDot = rows.some((r) => r.readAt == null);
 
   const groups = groupNotifications(rows);
 
-  function onClickRow(n: Notification) {
-    dismiss.mutate(n.id);
+  async function onClickRow(n: Notification) {
+    const update = TeamTaskUpdateNotificationSchema.safeParse(n);
+    if (update.success && update.data.payload.spaceId !== pageSpaceId) {
+      try {
+        const params = new URLSearchParams({ openTask: update.data.taskId });
+        await switchOfflineSpace(
+          user.id,
+          update.data.payload.spaceId,
+          false,
+          `/inbox?${params}`,
+          () => dismiss.mutateAsync(n).catch(() => undefined),
+        );
+      } catch (error) {
+        toast.error(formatApiError(error, t("spaces.switchFailed")));
+      }
+      return;
+    }
+    dismiss.mutate(n);
     if (n.taskId) openTaskDetail(n.taskId);
   }
 
@@ -91,7 +114,7 @@ export function NotificationBell() {
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground"
-              onClick={() => dismissAll.mutate()}
+              onClick={() => dismissAll.mutate(rows)}
             >
               {t("liaoran.bell.clearAll")}
             </button>
@@ -112,8 +135,9 @@ export function NotificationBell() {
                 <NotificationRow
                   key={n.id}
                   notification={n}
-                  onClick={() => onClickRow(n)}
-                  onDismiss={() => dismiss.mutate(n.id)}
+                  onClick={() => void onClickRow(n)}
+                  onDismiss={() => dismiss.mutate(n)}
+                  locale={locale}
                   t={t}
                 />
               ))}
@@ -129,70 +153,58 @@ function NotificationRow({
   notification,
   onClick,
   onDismiss,
+  locale,
   t,
 }: {
   notification: Notification;
   onClick: () => void;
   onDismiss: () => void;
+  locale: Locale;
   t: (key: TranslationKey) => string;
 }) {
   const payload = (notification.payload ?? {}) as Record<string, unknown>;
-  const Icon = pickIcon(notification, payload);
-  const iconClass = pickIconClass(notification, payload);
-  const title = pickTitle(notification, payload, t);
+  const Icon = pickIcon(notification);
+  const update = TeamTaskUpdateNotificationSchema.safeParse(notification);
+  const formatted = update.success ? formatTeamTaskUpdate(locale, update.data.payload) : null;
+  const title = formatted?.title ?? pickTitle(notification, payload, t);
 
-  const preview =
+  const preview = formatted?.preview ?? (
     notification.kind === "agent_comment" || notification.kind === "mention"
       ? String(payload.preview ?? "")
-      : "";
+      : "");
   const unread = notification.readAt == null;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-start gap-2 border-t px-3 py-2 text-left text-xs hover:bg-muted/40"
-    >
-      <Icon className={`mt-0.5 h-3.5 w-3.5 ${iconClass}`} />
-      <span className="min-w-0 flex-1">
-        <span
-          className={`block truncate ${unread ? "font-medium" : "text-muted-foreground"}`}
-        >
-          {title}
-        </span>
-        {preview && (
-          <span className="block truncate text-muted-foreground/80">
-            {preview}
+    <div className="flex border-t text-xs hover:bg-muted/40">
+      <button type="button" onClick={onClick} className="flex min-w-0 flex-1 items-start gap-2 py-2 pl-3 text-left">
+        <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate ${unread ? "font-medium" : "text-muted-foreground"}`}>
+            {title}
           </span>
-        )}
-      </span>
-      <span
-        role="button"
-        aria-label="dismiss"
-        className="text-muted-foreground hover:text-foreground"
-
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          e.stopPropagation();
-          onDismiss();
-        }}
+          {preview && (
+            <span className={formatted ? "block break-words text-muted-foreground" : "block truncate text-muted-foreground/80"}>
+              {preview}
+            </span>
+          )}
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label={t("liaoran.bell.dismiss")}
+        className="self-start px-3 py-2 text-muted-foreground hover:text-foreground"
+        onClick={onDismiss}
       >
         ×
-      </span>
-    </button>
+      </button>
+    </div>
   );
 }
 
-function pickIcon(n: Notification, payload: Record<string, unknown>) {
+function pickIcon(n: Notification) {
   if (n.kind === "agent_comment" || n.kind === "mention") return MessageSquare;
   if (n.kind === "task_assigned") return UserCheck;
+  if (n.kind === TEAM_TASK_UPDATE_KIND) return History;
   return Bell;
-}
-
-function pickIconClass(
-  n: Notification,
-  payload: Record<string, unknown>,
-): string {
-  return "text-muted-foreground";
 }
 
 function pickTitle(

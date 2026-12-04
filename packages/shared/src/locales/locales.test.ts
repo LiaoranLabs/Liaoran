@@ -19,7 +19,6 @@ test("Simplified Chinese product and persona copy uses the Chinese brand", () =>
     "onboarding.task.guide.description",
     "onboarding.task.duty.description",
     "task.detail.liaoran.reviewReady",
-    "liaoran.bell.empty",
   ] as const;
 
   for (const key of keys) {
