@@ -2,11 +2,12 @@ import type { AiUsageCost } from "../../lib/ai-provider/pricing/calculate";
 import { calculateAiCredits, type AiCreditRules } from "../../lib/billing/config";
 import {
   SANDBOX_BASELINE_PRICE,
+  SANDBOX_INSTANCE,
   SANDBOX_MODEL,
   type SandboxPriceSnapshot,
 } from "../../lib/billing/sandbox-pricing";
 
-const SPEC = { vcpu: 0.25, diskGb: 4, durableObjectGb: 0.128, estimatedCpuShare: 0.1 };
+const SPEC = { ...SANDBOX_INSTANCE, durableObjectGb: 0.128, estimatedCpuShare: 0.1 };
 export const SANDBOX_BILLING_INTERVAL_MS = 60_000;
 export const SANDBOX_IDLE_TIMEOUT_MS = 10 * 60_000;
 const USAGE_KEY = "liaoran:sandbox-usage";
@@ -60,7 +61,7 @@ function measureWindow(window: SandboxUsageWindow) {
   const cpuSeconds = Math.min(window.cpuSeconds, seconds * SPEC.vcpu);
   const { rates } = window.price ?? SANDBOX_BASELINE_PRICE;
   const totalUsd = cpuSeconds * rates.cpu + seconds * (
-    rates.memory + SPEC.diskGb * rates.disk + SPEC.durableObjectGb * rates.durableObject
+    SPEC.memoryGib * rates.memory + SPEC.diskGb * rates.disk + SPEC.durableObjectGb * rates.durableObject
   );
   return { seconds, cpuSeconds, totalUsd };
 }
@@ -90,7 +91,7 @@ export function priceSandboxUsage(key: string, window: SandboxUsageWindow) {
       cpuSeconds,
       cpuSource: window.cpuSource,
       estimatedCpuSeconds: window.cpuSource === "estimated" ? cpuSeconds : 0,
-      memoryGibSeconds: seconds,
+      memoryGibSeconds: seconds * SPEC.memoryGib,
       diskGbSeconds: seconds * SPEC.diskGb,
       durableObjectGbSeconds: seconds * SPEC.durableObjectGb,
       rates,

@@ -349,11 +349,11 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     await tenant.sql.exec("INSERT INTO credit_wallets (balance, granted) VALUES (1, 1)");
 
     const first = sandboxWindow(now.getTime());
-    const second = { ...first, from: first.to, to: first.to + 60_000, cpuSource: "estimated", costBefore: 0.0002928 };
-    const last = { ...first, from: second.to, to: second.to + 30_000, cpuSeconds: 0.75, costBefore: 0.0005856 };
+    const second = { ...first, from: first.to, to: first.to + 60_000, cpuSource: "estimated", costBefore: 0.0010764 };
+    const last = { ...first, from: second.to, to: second.to + 30_000, cpuSeconds: 0.75, costBefore: 0.0021528 };
     await settle(first);
     const [checkpoint] = await tenant.sql.exec("SELECT ai_credits_used FROM usage_periods");
-    assert.equal(checkpoint.ai_credits_used, 0.000352);
+    assert.equal(checkpoint.ai_credits_used, 0.001292);
 
     await Promise.all([settle(second), settle(second)]);
     await settle(last);
@@ -365,20 +365,20 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(receipts.length, 1);
     const [receipt] = receipts;
     assert.equal(receipt.created_at, now.toISOString());
-    assert.ok(Math.abs(receipt.cost_usd - 0.000732) < 1e-12);
+    assert.ok(Math.abs(receipt.cost_usd - 0.002691) < 1e-12);
     const { sandbox } = receipt.pricing;
     assert.deepEqual(
       [sandbox.from, sandbox.to, sandbox.cpuSource, sandbox.cpuSeconds, sandbox.estimatedCpuSeconds, sandbox.memoryGibSeconds, sandbox.diskGbSeconds, sandbox.credits],
-      [first.from, last.to, "mixed", 3.75, 1.5, 150, 600, 0.000879],
+      [first.from, last.to, "mixed", 3.75, 1.5, 900, 1800, 0.00323],
     );
     assert.ok(Math.abs(sandbox.durableObjectGbSeconds - 19.2) < 1e-12);
     const [period] = await tenant.sql.exec("SELECT ai_credits_used, ai_purchased_credits_used, ai_cost, ai_run_count FROM usage_periods");
     const [wallet] = await tenant.sql.exec("SELECT used::float8 AS used FROM credit_wallets");
     assert.equal(period.ai_run_count, 0);
     assert.equal(period.ai_cost, receipt.cost_usd);
-    assert.equal(period.ai_credits_used.toFixed(6), "0.000879");
-    assert.equal(period.ai_purchased_credits_used.toFixed(6), "0.000779");
-    assert.equal(wallet.used.toFixed(6), "0.000779");
+    assert.equal(period.ai_credits_used.toFixed(6), "0.003230");
+    assert.equal(period.ai_purchased_credits_used.toFixed(6), "0.003130");
+    assert.equal(wallet.used.toFixed(6), "0.003130");
   });
 
   await t.test("Sandbox respects session, quote and billing period boundaries and recognizes legacy receipts", async () => {
@@ -398,8 +398,8 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
 
     const first = { ...legacy, from: legacy.to, to: legacy.to + 60_000 };
     const price = { version: "updated", rates: { cpu: 0.00003, memory: 0.0000025, disk: 0.00000007, durableObject: 0.0000125 } };
-    const second = { ...first, from: first.to, to: first.to + 60_000, price, costBefore: 0.0002928 };
-    const last = { ...second, from: second.to, to: second.to + 60_000, costBefore: 0.0006006 };
+    const second = { ...first, from: first.to, to: first.to + 60_000, price, costBefore: 0.0010764 };
+    const last = { ...second, from: second.to, to: second.to + 60_000, costBefore: 0.0021678 };
     const restarted = { ...sandboxWindow(last.to), price };
     await settle(first);
     await settle(second);
@@ -415,8 +415,8 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.equal(receipts[2].pricing.version, receipts[3].pricing.version);
     const periods = await tenant.sql.exec("SELECT period_start, ai_credits_used FROM usage_periods ORDER BY period_start");
     assert.deepEqual(periods.map(({ period_start }) => period_start), [period.start.toISOString(), period.end.toISOString()]);
-    assert.equal(periods[0].ai_credits_used.toFixed(6), "0.000721");
-    assert.equal(periods[1].ai_credits_used.toFixed(6), "0.000740");
+    assert.equal(periods[0].ai_credits_used.toFixed(6), "0.002602");
+    assert.equal(periods[1].ai_credits_used.toFixed(6), "0.002620");
   });
 
   await t.test("Free teams have zero included Credits and can spend purchased Credits", async () => {

@@ -23,19 +23,19 @@ function fixture(
 }
 
 describe("Sandbox resource prices", () => {
-  it("prices basic allocation, active DO duration and measured CPU with the existing margin", () => {
+  it("prices the standard-2 allocation, active DO duration and measured CPU with the existing margin", () => {
     const price = priceSandboxUsage("wb-user", window());
-    expect(price).toMatchObject({ kind: "sandbox", method: "estimated", provider: "cloudflare", model: "sandbox/basic" });
-    expect(price.totalUsd).toBeCloseTo(0.017568, 10);
-    expect(price.sandbox).toMatchObject({ memoryGibSeconds: 3600, diskGbSeconds: 14400, durableObjectGbSeconds: 460.8, credits: 0.021082 });
-    expect(priceSandboxUsage("key", window({ cpuSeconds: 0 })).sandbox.credits).toBe(0.018922);
-    expect(priceSandboxUsage("key", window({ cpuSeconds: 900 })).sandbox.credits).toBe(0.040522);
+    expect(price).toMatchObject({ kind: "sandbox", method: "estimated", provider: "cloudflare", model: "sandbox/standard-2" });
+    expect(price.totalUsd).toBeCloseTo(0.064584, 10);
+    expect(price.sandbox).toMatchObject({ memoryGibSeconds: 21600, diskGbSeconds: 43200, durableObjectGbSeconds: 460.8, credits: 0.077501 });
+    expect(priceSandboxUsage("key", window({ cpuSeconds: 0 })).sandbox.credits).toBe(0.075341);
+    expect(priceSandboxUsage("key", window({ cpuSeconds: 900 })).sandbox.credits).toBe(0.096941);
   });
 
   it("caps CPU to allocated vCPUs and excludes the model per-run minimum", () => {
-    const full = priceSandboxUsage("key", window({ cpuSeconds: 900 }));
+    const full = priceSandboxUsage("key", window({ cpuSeconds: 3600 }));
     expect(priceSandboxUsage("key", window({ cpuSeconds: 999999 })).totalUsd).toBe(full.totalUsd);
-    expect(priceSandboxUsage("key", window({ rules: { ...rules, minimumUsdPerRun: 10 } })).sandbox.credits).toBe(0.021082);
+    expect(priceSandboxUsage("key", window({ rules: { ...rules, minimumUsdPerRun: 10 } })).sandbox.credits).toBe(0.077501);
     expect(() => priceSandboxUsage("key", window({ to: 0 }))).toThrow();
     expect(() => priceSandboxUsage("key", window({ cpuSeconds: NaN }))).toThrow();
   });
@@ -57,7 +57,7 @@ describe("persistent Sandbox resource meter", () => {
     const [first, next] = f.settle.mock.calls.map(([w]) => priceSandboxUsage("key", w));
     expect(first.version).toBe(SANDBOX_BASELINE_PRICE.version);
     expect(next.version).toBe("updated");
-    expect(next.totalUsd! - first.totalUsd!).toBeCloseTo(0.00015, 10);
+    expect(next.totalUsd! - first.totalUsd!).toBeCloseTo(0.0009, 10);
   });
 
   it("keeps pending and partial usage on the original quotation across a refresh and restart", async () => {
@@ -128,7 +128,7 @@ describe("persistent Sandbox resource meter", () => {
     const f = fixture();
     await f.meter.update(0, null);
     await f.meter.update(60_000, null);
-    expect(f.settle.mock.calls[0][0]).toMatchObject({ cpuSeconds: 1.5, cpuSource: "estimated" });
+    expect(f.settle.mock.calls[0][0]).toMatchObject({ cpuSeconds: 6, cpuSource: "estimated" });
   });
 
   it("rounds cumulative session cost instead of adding rounding for each checkpoint", async () => {
@@ -136,7 +136,7 @@ describe("persistent Sandbox resource meter", () => {
     await f.meter.update(0, sample(0));
     for (let minute = 1; minute <= 60; minute++) await f.meter.update(minute * 60_000, sample(minute * 1.5));
     const charged = f.settle.mock.calls.reduce((sum, [w]) => sum + priceSandboxUsage("key", w).sandbox.credits, 0);
-    expect(charged).toBeCloseTo(0.021082, 8);
+    expect(charged).toBeCloseTo(0.077501, 8);
   });
 
   it("tracks terminal activity separately from billing checkpoints", async () => {

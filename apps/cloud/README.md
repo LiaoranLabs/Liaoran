@@ -628,7 +628,7 @@ already running container at the next checkpoint, after saving its workspace.
 Settlement failures also stop compute and retain pending charges for retry.
 Idle containers stop after ten minutes; active commands and terminals stay active.
 
-The `basic` instance has 0.25 vCPU, 1 GiB memory and 4 GB disk. Rates follow
+The `standard-2` instance has 1 vCPU, 6 GiB memory and 12 GB disk. Rates follow
 [Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/):
 $0.000020/vCPU-second, $0.0000025/GiB-second memory and $0.00000007/GB-second disk.
 CPU uses the container's cgroup counter when available; otherwise it estimates 10%

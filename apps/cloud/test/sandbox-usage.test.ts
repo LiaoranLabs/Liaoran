@@ -53,10 +53,10 @@ describe("Sandbox credit settlement", () => {
     const { details, periods, tasks } = await f.read();
     expect(tasks).toEqual([]);
     expect(details).toHaveLength(1);
-    expect(details[0]).toMatchObject({ agentTaskId: null, provider: "cloudflare", model: "sandbox/basic", pricing: { kind: "sandbox", method: "estimated", sandbox: { credits: 0.000352 } } });
+    expect(details[0]).toMatchObject({ agentTaskId: null, provider: "cloudflare", model: "sandbox/standard-2", pricing: { kind: "sandbox", method: "estimated", sandbox: { credits: 0.001292 } } });
     expect(periods[0]).toMatchObject({ aiInputTokens: 0, aiOutputTokens: 0, aiCacheReadTokens: 0, aiRunCount: 0 });
-    expect(periods[0].aiCreditsUsed).toBeCloseTo(0.000352, 9);
-    expect(periods[0].aiCost).toBeCloseTo(0.0002928, 9);
+    expect(periods[0].aiCreditsUsed).toBeCloseTo(0.001292, 9);
+    expect(periods[0].aiCost).toBeCloseTo(0.0010764, 9);
   });
 
   it("deduplicates concurrent and retried settlement in the ledger and period atomically", async () => {
@@ -65,8 +65,8 @@ describe("Sandbox credit settlement", () => {
     await f.settle();
     const { details, periods } = await f.read();
     expect(details).toHaveLength(1);
-    expect(periods[0].aiCreditsUsed).toBeCloseTo(0.000352, 9);
-    expect(periods[0].aiCost).toBeCloseTo(0.0002928, 9);
+    expect(periods[0].aiCreditsUsed).toBeCloseTo(0.001292, 9);
+    expect(periods[0].aiCost).toBeCloseTo(0.0010764, 9);
   });
 
   it("recovers an acknowledged-lost commit through the persisted meter without charging twice", async () => {
@@ -88,7 +88,7 @@ describe("Sandbox credit settlement", () => {
     await new SandboxUsageMeter(storage, () => f.window.rules, settle, price).close();
     const { details, periods } = await f.read();
     expect(details).toHaveLength(1);
-    expect(periods[0].aiCreditsUsed).toBeCloseTo(0.000352, 9);
+    expect(periods[0].aiCreditsUsed).toBeCloseTo(0.001292, 9);
   });
 
   it("blocks further spending after Sandbox consumes the allowance", async () => {
@@ -103,9 +103,9 @@ describe("Sandbox credit settlement", () => {
     await f.db.insert(schema.creditWallets).values({ balance: 1, granted: 1 });
     await Promise.all([f.settle(), f.settle()]);
     const { wallets, periods } = await f.read();
-    expect(wallets[0].used).toBeCloseTo(0.000252, 9);
-    expect(wallets[0].balance).toBeCloseTo(0.999748, 7);
-    expect(periods[0].aiPurchasedCreditsUsed).toBeCloseTo(0.000252, 9);
+    expect(wallets[0].used).toBeCloseTo(0.001192, 9);
+    expect(wallets[0].balance).toBeCloseTo(0.998808, 7);
+    expect(periods[0].aiPurchasedCreditsUsed).toBeCloseTo(0.001192, 9);
     await expect(assertCanSpendCredits(f.env, f.db.userId, f.db)).resolves.toBeDefined();
   });
 
@@ -115,7 +115,7 @@ describe("Sandbox credit settlement", () => {
     await assertCanSpendCredits(f.env, f.db.userId, f.db, new Date(new Date(original.periodEnd).getTime() + 1000));
     await f.settle();
     const { periods } = await f.read();
-    expect(periods.find((period) => period.id === original.id)!.aiCreditsUsed).toBeCloseTo(0.000352, 9);
+    expect(periods.find((period) => period.id === original.id)!.aiCreditsUsed).toBeCloseTo(0.001292, 9);
     expect(periods.find((period) => period.id !== original.id)!.aiCreditsUsed).toBe(0);
   });
 

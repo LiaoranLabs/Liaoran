@@ -60,7 +60,7 @@ test("OpenRouter-only configuration initializes Sandbox prices and repeated runs
   assert.match(first.stdout, /Sandbox prices only/);
   const [row] = await prices();
   assert.equal(row.provider, "cloudflare");
-  assert.equal(row.model, "sandbox/basic");
+  assert.equal(row.model, "sandbox/standard-2");
   assert.deepEqual(row.pricing, {
     kind: "sandbox",
     rates: { cpu: 0.00002, memory: 0.0000025, disk: 0.00000007, durableObject: 0.0000125 },
@@ -84,7 +84,7 @@ test("custom models are excluded from automatic price synchronization", async ()
     baseUrl: "https://provider.example/v1",
   } });
   assert.match(result.stdout, /Sandbox prices only/);
-  assert.deepEqual((await prices()).map((row) => row.model), ["sandbox/basic"]);
+  assert.deepEqual((await prices()).map((row) => row.model), ["sandbox/standard-2"]);
 });
 
 test("a failed model source still permits Sandbox refresh and reports a failure", async () => {
@@ -97,7 +97,7 @@ test("a failed model source still permits Sandbox refresh and reports a failure"
     },
   }), (error) => {
     assert.match(error.stderr, /Model price source is offline/);
-    assert.match(error.stdout, /cloudflare\/sandbox\/basic/);
+    assert.match(error.stdout, /cloudflare\/sandbox\/standard-2/);
     return error.code === 1;
   });
   const [after] = await prices();

@@ -20,7 +20,7 @@ function source(cpu = "0.000020") {
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
-const count = async () => (await store.sql.exec<{ count: number }>("SELECT count(*)::int AS count FROM ai_models WHERE provider = 'cloudflare' AND model = 'sandbox/basic'"))[0].count;
+const count = async () => (await store.sql.exec<{ count: number }>("SELECT count(*)::int AS count FROM ai_models WHERE provider = 'cloudflare' AND model = 'sandbox/standard-2'"))[0].count;
 
 describe("Cloudflare Sandbox quote source", () => {
   it("reads resource prices from the official documentation fixtures with explicit units", () => {
@@ -87,7 +87,7 @@ describe("Sandbox quotation history", () => {
     expect((await syncSandboxPrices(env)).inserted).toBe(false);
     expect(await count()).toBe(before + 1);
     expect(await readLatestModelPrice(store, {
-      provider: "cloudflare", model: "sandbox/basic", source: "cloudflare",
+      provider: "cloudflare", model: "sandbox/standard-2", source: "cloudflare",
     })).toBeUndefined();
   });
 

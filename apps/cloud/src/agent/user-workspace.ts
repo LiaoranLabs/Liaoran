@@ -165,7 +165,7 @@ export class UserWorkspace extends Agent<Env> {
       backend = new ProjectContainerBackend({
         id: key,
         name: "sandbox",
-        instance: SANDBOX_INSTANCE,
+        instance: SANDBOX_INSTANCE.type,
         container: () => signalFreeContainer(getUserSandbox(this.env, key), signal),
         workspace: {
           binding: "UserWorkspace",
