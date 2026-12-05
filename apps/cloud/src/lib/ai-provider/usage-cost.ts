@@ -3,7 +3,7 @@ import { getAiProvider } from "./index.ts";
 import { calculateUsageCost, type AiUsageCost } from "./pricing/calculate.ts";
 import { resolveModelPrice } from "./pricing/store.ts";
 import { readPricingTarget } from "./pricing/sync.ts";
-import type { AiProviderEnvironment } from "./types.ts";
+import { normalizeAiMode, type AiProviderEnvironment } from "./types.ts";
 import { normalizeUsageReceipt, type AiUsageReceipt } from "./usage-receipt.ts";
 
 export type { AiUsageReceipt } from "./usage-receipt.ts";
@@ -12,7 +12,7 @@ export async function resolveUsageCost(
   env: Pick<Env, "HYPERDRIVE"> & AiProviderEnvironment,
   receipt: AiUsageReceipt,
 ): Promise<AiUsageCost> {
-  const { mode = "normal" } = receipt;
+  const mode = normalizeAiMode(receipt.mode);
   // Normalize first so a failed lookup still retains the available token details.
   let calculation: Parameters<typeof calculateUsageCost>[0] = {
     provider: "unknown",

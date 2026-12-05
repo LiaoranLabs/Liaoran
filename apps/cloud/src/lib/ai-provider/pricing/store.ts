@@ -82,7 +82,7 @@ export async function resolveModelPrice(
 /** Check the configured model's billing rates before inference. */
 export async function checkModelPricing(
   env: PriceEnv,
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ): Promise<PricingTarget & { reason?: string }> {
   const target = readPricingTarget(env, mode);
   if (!getAiProvider(target.provider).usesStoredPrices) return target;

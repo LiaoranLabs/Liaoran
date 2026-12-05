@@ -399,6 +399,98 @@ test("organization task assignment validates real members and preserves human sc
       assert.equal(await workflow.rollRecurrenceAfterExecutionRun(db, { taskId: recurring.id, agentId: botId }), null);
       assert.equal((await tasks.getTask(db, recurring.id)).dueDate, "2026-01-01T00:00:00.000Z");
     });
+
+    await t.test("task Energy selects the model for dispatch and parent and child usage", async () => {
+      const providers = load("apps/cloud/src/lib/ai-providers.ts");
+      const { checkModelPricing } = load("apps/cloud/src/lib/ai-provider/pricing/store.ts");
+      const { resolveUsageCost } = load("apps/cloud/src/lib/ai-provider/usage-cost.ts");
+      const receipts = [];
+      const billing = {
+        async assertCanStartAi(env, _userId, _db, _now, mode) {
+          const { model, reason } = await checkModelPricing(env, mode);
+          if (reason) throw new Error(`${model}: ${reason}`);
+        },
+        async persistStepUsage(_db, _runId, step, _tag, env, mode) {
+          receipts.push(await resolveUsageCost(env, { mode, usage: step.usage }));
+        },
+      };
+      const dispatches = [];
+      const { startAgentExecutionRun } = isolated("apps/cloud/src/services/agent-dispatch.ts", {
+        agents: { getAgentByName: async () => ({ startTask: async (input) => dispatches.push(input) }) },
+        "drizzle-orm": { eq },
+        "../db/schema/tenant": tenantSchema,
+        "../lib/ai-provider/types": load("apps/cloud/src/lib/ai-provider/types.ts"),
+        "../lib/ai-providers": providers,
+        "../lib/billing/ai-usage": billing,
+        "./agent": agents,
+        "./task-workflow": workflow,
+      });
+      const agentDependencies = {
+        "@cloudflare/think": { Think: class {} },
+        "../lib/ai-providers": providers,
+        "../lib/billing/ai-usage": billing,
+        "./scheduled-automation": { shouldSettleTaskStep: () => false },
+      };
+      const { LiaoranTaskAgent } = isolated("apps/cloud/src/agent/liaoran-task-agent.ts", agentDependencies);
+      const { LiaoranSubAgent } = isolated("apps/cloud/src/agent/liaoran-sub-agent.ts", agentDependencies);
+      const modelBinding = (mode) => ({
+        provider: "custom", model: `${mode}-model`, baseUrl: "https://provider.example/v1", apiKey: "test-key",
+      });
+      const levels = ["low", "medium", "high"];
+      const bindings = Object.fromEntries(levels.map((mode) => [mode, modelBinding(mode)]));
+      const makeEnv = (config) => ({ HYPERDRIVE: binding, AI_PROVIDER: JSON.stringify(config) });
+      const env = makeEnv(bindings);
+      const create = (energyLevel) => tasks.createTask(db, { title: "Choose model", assigneeId: botId, energyLevel });
+      const dispatch = (config, task) => startAgentExecutionRun(config, db, {
+        userId: tenantId, agentId: botId, taskId: task.id, brief: "Do the task",
+      });
+      const highTask = await create("high");
+      await assert.rejects(dispatch(env, highTask), /high-model: missing_model_price/);
+      assert.deepEqual(await workflow.listActiveTasksForTask(db, highTask.id), []);
+
+      for (const [index, mode] of levels.entries()) {
+        const { model } = bindings[mode];
+        await globalSql.exec(
+          "INSERT INTO ai_models (provider, model, source, pricing, fetched_at) VALUES ('custom', $1, 'custom', $2, now()::text)",
+          model, { endpoints: [{ provider: "test", tag: "test", models: [model], rates: { input: index + 1, output: 0 } }] },
+        );
+      }
+      for (const level of [...levels, null]) {
+        const mode = level ?? "low";
+        const { model } = bindings[mode];
+        const task = level === "high" ? highTask : await create(level);
+        assert.equal((await dispatch(env, task)).ok, true);
+        const run = dispatches.at(-1);
+        assert.equal(run.aiMode, mode);
+        assert.equal(run.model, model);
+        const parent = Object.assign(Object.create(LiaoranTaskAgent.prototype), { env, turnMeta: run, turnDb: db });
+        const child = Object.assign(Object.create(LiaoranSubAgent.prototype), {
+          env, subMeta: { ...run, parentAgentTaskId: run.agentTaskId }, subDb: db,
+        });
+        for (const runtime of [parent, child]) {
+          assert.equal(runtime.getModel().modelId, model);
+          await runtime.onStepFinish({ usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+          const receipt = receipts.at(-1);
+          assert.deepEqual([receipt.mode, receipt.model, receipt.totalUsd], [mode, model, levels.indexOf(mode) + 1]);
+        }
+      }
+
+      const legacy = makeEnv({ normal: bindings.low, energy: bindings.high });
+      const nested = makeEnv({ normal: bindings.high, energy: bindings });
+      assert.equal(providers.serverConfiguredModel(legacy, "high").modelId, "high-model");
+      assert.equal(providers.serverConfiguredModel(nested).modelId, "low-model");
+      assert.equal(providers.serverConfiguredModel(nested, "medium").modelId, "medium-model");
+      for (const fallback of [legacy, makeEnv({ low: bindings.low, high: bindings.high })]) {
+        assert.equal((await dispatch(fallback, await create("medium"))).ok, true);
+        assert.equal(dispatches.at(-1).aiMode, "low");
+      }
+
+      const savedRun = { ...dispatches.at(-1), aiMode: "normal" };
+      const runtime = Object.assign(Object.create(LiaoranTaskAgent.prototype), { env, turnMeta: savedRun, turnDb: db });
+      assert.equal(runtime.getModel().modelId, "low-model");
+      await runtime.onStepFinish({ usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+      assert.equal(receipts.at(-1).mode, "low");
+    });
   } finally {
     await fixture.drop();
   }

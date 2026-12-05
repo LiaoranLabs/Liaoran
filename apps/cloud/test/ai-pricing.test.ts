@@ -30,7 +30,7 @@ describe("AI pricing preflight", () => {
   const modelEnv = {
     ...env,
     AI_PROVIDER: JSON.stringify({
-      normal: { ...cloudflareBinding, model: "test-model" },
+      low: { ...cloudflareBinding, model: "test-model" },
     }),
   };
   it("uses versioned official prices including explicit zero rates", async () => {
@@ -365,7 +365,7 @@ const model = "@cf/test/model";
 const cfEnv = {
   ...env,
   AI_PROVIDER: JSON.stringify({
-    normal: { ...cloudflareBinding, model, apiKey: "test-token" },
+    low: { ...cloudflareBinding, model, apiKey: "test-token" },
   }),
 };
 const catalog = (input = "0.000002") => ({
@@ -552,7 +552,7 @@ describe("official model prices and ai_models history", () => {
     const selected = {
       ...env,
       AI_PROVIDER: JSON.stringify({
-        normal: { ...cloudflareBinding, model: "openai/gpt-4.1" },
+        low: { ...cloudflareBinding, model: "openai/gpt-4.1" },
       }),
     };
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -620,7 +620,7 @@ const actualModel = "deepseek/deepseek-v4-flash-20260423";
 const orEnv = {
   ...env,
   AI_PROVIDER: JSON.stringify({
-    normal: { provider: "openrouter", model: orModel, apiKey: "test-key" },
+    low: { provider: "openrouter", model: orModel, apiKey: "test-key" },
   }),
 };
 describe("OpenRouter reported billing", () => {

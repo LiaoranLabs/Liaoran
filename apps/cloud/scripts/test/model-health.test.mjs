@@ -23,7 +23,7 @@ function fixture(configuration, respond) {
 
 test("model health sends one small request per distinct configured model", async () => {
   const { checkConfiguredModels, requests } = fixture(
-    { normal: binding("model-a"), energy: binding("model-a") },
+    { low: binding("model-a"), high: binding("model-a") },
     () => ({ text: "pong" }),
   );
   await checkConfiguredModels({});
@@ -36,7 +36,7 @@ test("model health sends one small request per distinct configured model", async
 
 test("model health reports every model that errors or answers with nothing", async () => {
   const { checkConfiguredModels, requests } = fixture(
-    { normal: binding("model-a"), energy: binding("model-b") },
+    { low: binding("model-a"), high: binding("model-b") },
     (model) => {
       if (model === "model-a") throw new Error("Not Found");
       return { text: "  " };

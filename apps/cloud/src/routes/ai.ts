@@ -1,4 +1,3 @@
-import { AiModeSchema } from "../lib/ai-config";
 import { getAgentByName } from "agents";
 import { generateText } from "ai";
 import { Hono } from "hono";
@@ -9,6 +8,7 @@ import {
   requireDispatchBinding,
   serverConfiguredModel,
 } from "../lib/ai-providers";
+import { AiModeSchema, DEFAULT_AI_MODE } from "../lib/ai-provider/types";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import {
   BillingLimitError,
@@ -26,7 +26,7 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
   code: "provider_config_managed",
 } as const;
 const TestModelRequestSchema = z.object({
-  mode: AiModeSchema.default("normal"),
+  mode: AiModeSchema.default(DEFAULT_AI_MODE),
 });
 
 aiRouter.get("/modes", (c) =>

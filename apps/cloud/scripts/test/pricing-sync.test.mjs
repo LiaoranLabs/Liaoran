@@ -55,7 +55,7 @@ async function prices() {
 }
 
 test("OpenRouter-only configuration initializes Sandbox prices and repeated runs keep one version", async () => {
-  const provider = { normal: { provider: "openrouter", model: "test/model", apiKey: "test" } };
+  const provider = { low: { provider: "openrouter", model: "test/model", apiKey: "test" } };
   const first = await sync(provider);
   assert.match(first.stdout, /Sandbox prices only/);
   const [row] = await prices();
@@ -79,7 +79,7 @@ test("Sandbox refresh works without any configured AI model", async () => {
 });
 
 test("custom models are excluded from automatic price synchronization", async () => {
-  const result = await sync({ normal: {
+  const result = await sync({ low: {
     provider: "custom", model: "configured-model", apiKey: "test",
     baseUrl: "https://provider.example/v1",
   } });
@@ -89,10 +89,13 @@ test("custom models are excluded from automatic price synchronization", async ()
 
 test("a failed model source still permits Sandbox refresh and reports a failure", async () => {
   const [before] = await prices();
-  await assert.rejects(sync({ normal: {
-    provider: "cloudflare", model: "@cf/test", apiKey: "test",
-    baseUrl: "https://api.cloudflare.com/client/v4/accounts/test-account/ai",
-  } }), (error) => {
+  await assert.rejects(sync({
+    low: { provider: "openrouter", model: "test/model", apiKey: "test" },
+    high: {
+      provider: "cloudflare", model: "@cf/test", apiKey: "test",
+      baseUrl: "https://api.cloudflare.com/client/v4/accounts/test-account/ai",
+    },
+  }), (error) => {
     assert.match(error.stderr, /Model price source is offline/);
     assert.match(error.stdout, /cloudflare\/sandbox\/basic/);
     return error.code === 1;

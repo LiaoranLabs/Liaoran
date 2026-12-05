@@ -55,7 +55,7 @@ const LATER = new Date("2026-06-06T12:00:01.000Z");
 const startEnv = {
   ...env,
   AI_PROVIDER: JSON.stringify({
-    normal: { ...cloudflareBinding, model: "llama-test" },
+    low: { ...cloudflareBinding, model: "llama-test" },
   }),
 };
 
@@ -132,7 +132,7 @@ async function postTestModel(
     },
     {
       ...routeEnv,
-      AI_PROVIDER: JSON.stringify({ normal: testProvider }),
+      AI_PROVIDER: JSON.stringify({ low: testProvider }),
     },
   );
 }
@@ -432,6 +432,8 @@ describe("billing AI usage", () => {
     "true",
     '{"mode":"invalid"}',
     '{"mode":"decision"}',
+    '{"mode":"normal"}',
+    '{"mode":"energy"}',
     "{",
   ])(
     "rejects invalid model test bodies before inference or billing: %s",
@@ -581,6 +583,7 @@ describe("billing AI usage", () => {
       quotaOverride: { aiCredits: 10 },
     });
     vi.mocked(generateText).mockImplementationOnce(async (options) => {
+      expect(options.model).toMatchObject({ modelId: "llama-test" });
       const step = {
         text: " pong ",
         usage: {
@@ -629,6 +632,8 @@ describe("billing AI usage", () => {
       modelId: "provider-test-model",
     });
     expect(task.totalCost).toBeCloseTo(0.003);
+    const [audit] = await db.select().from(userSchema.aiUsageCosts);
+    expect(audit.pricing.mode).toBe("low");
 
     const usage = await readOnlyUsagePeriod(db);
     expect(usage).toMatchObject({
@@ -1454,7 +1459,7 @@ describe("provider-independent AI costs", () => {
   const pricedEnv = {
     ...env,
     AI_PROVIDER: JSON.stringify({
-      normal: {
+      low: {
         ...cloudflareBinding,
         model: "test-model",
       },
@@ -1463,14 +1468,14 @@ describe("provider-independent AI costs", () => {
   const modelEnv = (model: string) => ({
     ...pricedEnv,
     AI_PROVIDER: JSON.stringify({
-      normal: { ...cloudflareBinding, model },
+      low: { ...cloudflareBinding, model },
     }),
   });
 
   it.each([
-    ["normal", 0.01],
-    ["energy", 0.01],
-    ["normal", 0],
+    ["low", 0.01],
+    ["high", 0.01],
+    ["low", 0],
   ] as const)(
     "settles OpenRouter %s cost %s and applies the credit multiplier once",
     async (mode, cost) => {
@@ -1483,7 +1488,7 @@ describe("provider-independent AI costs", () => {
       };
       const selected = {
         ...env,
-        AI_PROVIDER: JSON.stringify({ normal: binding, energy: binding }),
+        AI_PROVIDER: JSON.stringify({ low: binding, high: binding }),
         AI_CREDIT_RULES_JSON: JSON.stringify({
           costMultiplier: 1.2,
           minimumUsdPerRun: 0,
@@ -1594,7 +1599,7 @@ describe("provider-independent AI costs", () => {
       const failedEnv = {
         ...env,
         AI_PROVIDER: JSON.stringify({
-          normal: {
+          low: {
             provider: "openrouter",
             apiKey: "test-key",
             model: "test/catalog-failure",
@@ -1664,7 +1669,7 @@ describe("provider-independent AI costs", () => {
     const failedEnv = {
       ...env,
       AI_PROVIDER: JSON.stringify({
-        normal: { ...cloudflareBinding, model: "unavailable-model" },
+        low: { ...cloudflareBinding, model: "unavailable-model" },
       }),
     };
     const usage = await priceAiUsage(
@@ -1972,25 +1977,25 @@ describe("provider-independent AI costs", () => {
   );
 });
 
-describe("energy model tests", () => {
-  it("uses and charges the explicitly selected energy model independently", async () => {
+describe("explicit model test mode", () => {
+  it("uses and charges the explicitly selected high model", async () => {
     const { db, token } = await createAuthedRouteFixture();
-    const normal = {
+    const low = {
       ...cloudflareBinding,
-      model: "normal-model",
+      model: "low-model",
       baseUrl: cloudflareBinding.baseUrl,
     };
-    const energy = {
+    const high = {
       ...cloudflareBinding,
-      model: "energy-model",
+      model: "high-model",
       baseUrl: cloudflareBinding.baseUrl,
     };
     vi.mocked(generateText).mockImplementationOnce(async (options) => {
-      expect(options.model).toMatchObject({ modelId: "energy-model" });
+      expect(options.model).toMatchObject({ modelId: "high-model" });
       const step = {
         text: "pong",
         usage: { inputTokens: 1000, outputTokens: 100 },
-        response: { id: "energy-test", modelId: "energy-model" },
+        response: { id: "high-test", modelId: "high-model" },
       };
       await (options.onStepFinish as (step: StepContext) => Promise<void>)(
         step as StepContext,
@@ -2005,19 +2010,19 @@ describe("energy model tests", () => {
           Cookie: `${ACCESS_TOKEN_COOKIE_NAME}=${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ mode: "energy" }),
+        body: JSON.stringify({ mode: "high" }),
       },
       {
         ...env,
-        AI_PROVIDER: JSON.stringify({ normal, energy }),
+        AI_PROVIDER: JSON.stringify({ low, high }),
       },
     );
     expect(await response.json()).toEqual({ ok: true, response: "pong" });
     const [audit] = await db.select().from(userSchema.aiUsageCosts);
     expect(audit.pricing).toMatchObject({
-      mode: "energy",
+      mode: "high",
       provider: "cloudflare",
-      model: "energy-model",
+      model: "high-model",
       totalUsd: 0.012,
     });
   });
@@ -2028,8 +2033,8 @@ beforeEach(async () => {
     "llama-test": { input: 2, output: 2, cache_read: 2 },
     "test-model": { input: 2, output: 4, cache_read: 0.5 },
     "free-model": { input: 0, output: 0 },
-    "normal-model": { input: 1, output: 2 },
-    "energy-model": { input: 10, output: 20 },
+    "low-model": { input: 1, output: 2 },
+    "high-model": { input: 10, output: 20 },
   }))
     await seedModelPrice("cloudflare", model, rates);
 });

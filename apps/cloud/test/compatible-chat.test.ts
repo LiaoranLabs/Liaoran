@@ -17,7 +17,7 @@ function modelEnv(provider: string, extras = {}) {
   return {
     ...bindings,
     AI_PROVIDER: JSON.stringify({
-      normal: {
+      low: {
         provider,
         model: "test-model",
         apiKey: "test-key",

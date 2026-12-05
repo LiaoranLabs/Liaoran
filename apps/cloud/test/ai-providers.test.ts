@@ -15,8 +15,8 @@ import {
 } from "../src/lib/ai-providers";
 import { cloudflareBinding } from "./ai-fixtures";
 
-const providerEnv = (normal: Record<string, unknown>) => ({
-  AI_PROVIDER: JSON.stringify({ normal }),
+const providerEnv = (low: Record<string, unknown>) => ({
+  AI_PROVIDER: JSON.stringify({ low }),
 });
 const openrouter = {
   provider: "openrouter",
@@ -33,11 +33,11 @@ const chatPath = (provider: string) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("server-enforced HTTP providers", () => {
-  it("normalizes defaults and keeps normal and energy modes independent", () => {
+  it("defaults to low and keeps the low and high bindings independent", () => {
     const env = {
       AI_PROVIDER: JSON.stringify({
-        normal: openrouter,
-        energy: {
+        low: openrouter,
+        high: {
           ...cloudflareBinding,
           model: "openai/gpt-4.1",
           baseUrl: cloudflareBinding.baseUrl + "///",
@@ -45,10 +45,10 @@ describe("server-enforced HTTP providers", () => {
       }),
     };
     expect(requireAiBinding(env).baseUrl).toBe("https://openrouter.ai/api/v1");
-    expect(requireAiBinding(env, "energy").baseUrl).toBe(
+    expect(requireAiBinding(env, "high").baseUrl).toBe(
       cloudflareBinding.baseUrl,
     );
-    expect(readAiProviderDefault(env, "energy")).toEqual({
+    expect(readAiProviderDefault(env, "high")).toEqual({
       provider: "cloudflare",
       model: "openai/gpt-4.1",
     });
@@ -61,7 +61,7 @@ describe("server-enforced HTTP providers", () => {
   ])(
     "ignores the retired decision binding without changing runtime or pricing modes: %j",
     (decision) => {
-      const current = { normal: openrouter, energy: cloudflareBinding };
+      const current = { low: openrouter, high: cloudflareBinding };
       const env = { AI_PROVIDER: JSON.stringify({ ...current, decision }) };
       expect(readAiConfiguration(env)).toEqual(
         readAiConfiguration({ AI_PROVIDER: JSON.stringify(current) }),
@@ -76,9 +76,10 @@ describe("server-enforced HTTP providers", () => {
       ]);
     },
   );
-  it("exposes only normal and energy modes and rejects decision requests", () => {
-    expect(AiModeSchema.options).toEqual(["normal", "energy"]);
-    expect(AiModeSchema.safeParse("decision").success).toBe(false);
+  it("exposes the three task Energy levels as model modes", () => {
+    expect(AiModeSchema.options).toEqual(["low", "medium", "high"]);
+    for (const mode of ["normal", "energy", "decision"])
+      expect(AiModeSchema.safeParse(mode).success).toBe(false);
   });
   it.each([
     "typesafe",
@@ -107,18 +108,18 @@ describe("server-enforced HTTP providers", () => {
       { ...openrouter, pricingProvider: "openai" },
       { ...openrouter, pricingModel: "gpt-4.1" },
     ];
-    for (const normal of invalid) {
-      expect(() => readAiConfiguration(providerEnv(normal))).toThrow(
+    for (const low of invalid) {
+      expect(() => readAiConfiguration(providerEnv(low))).toThrow(
         "AI_PROVIDER",
       );
-      expect(requireDispatchBinding(providerEnv(normal)).ok).toBe(false);
+      expect(requireDispatchBinding(providerEnv(low)).ok).toBe(false);
     }
     expect(() =>
       readAiConfiguration({ AI_PROVIDER: '{"apiKey":"SECRET"' }),
     ).not.toThrow("SECRET");
     expect(() =>
       readAiConfiguration({ AI_PROVIDER: JSON.stringify(openrouter) }),
-    ).toThrow("normal");
+    ).toThrow("low");
   });
   it.each(["", "not-json", '{"input":0}', {}])(
     "ignores the retired price override variable: %j",
@@ -171,7 +172,7 @@ describe("server-enforced HTTP providers", () => {
     },
   );
   it.each([cloudflareBinding, openrouter, custom])(
-    "isolates concurrent normal and energy credentials for $provider",
+    "isolates concurrent low and high credentials for $provider",
     async (base) => {
       const fetch = vi
         .spyOn(globalThis, "fetch")
@@ -188,43 +189,43 @@ describe("server-enforced HTTP providers", () => {
           });
         });
       const selected = {
-        normal: {
+        low: {
           ...base,
-          model: "normal-model",
-          apiKey: "normal-key",
+          model: "low-model",
+          apiKey: "low-key",
           baseUrl:
             base.provider === "cloudflare"
-              ? "https://normal.example/accounts/normal/ai"
-              : "https://normal.example/v1",
+              ? "https://low.example/accounts/low/ai"
+              : "https://low.example/v1",
         },
-        energy: {
+        high: {
           ...base,
-          model: "energy-model",
-          apiKey: "energy-key",
+          model: "high-model",
+          apiKey: "high-key",
           baseUrl:
             base.provider === "cloudflare"
-              ? "https://energy.example/accounts/energy/ai"
-              : "https://energy.example/v1",
+              ? "https://high.example/accounts/high/ai"
+              : "https://high.example/v1",
         },
       };
       const env = { AI_PROVIDER: JSON.stringify(selected) };
       // Create both before using either: registry instances must not retain bindings.
       const models = [
         serverConfiguredModel(env),
-        serverConfiguredModel(env, "energy"),
+        serverConfiguredModel(env, "high"),
       ];
       const results = await Promise.all(
         models.map((model) => generateText({ model, prompt: "ping", maxRetries: 0 })),
       );
       expect(results.map((result) => result.text)).toEqual([
-        "normal-model",
-        "energy-model",
+        "low-model",
+        "high-model",
       ]);
       expect(fetch).toHaveBeenCalledTimes(2);
       for (const [url, init] of fetch.mock.calls) {
         const body = JSON.parse(String(init?.body));
         const binding =
-          body.model === "normal-model" ? selected.normal : selected.energy;
+          body.model === "low-model" ? selected.low : selected.high;
         expect(String(url)).toBe(binding.baseUrl + chatPath(base.provider));
         expect(new Headers(init?.headers).get("authorization")).toBe(
           `Bearer ${binding.apiKey}`,

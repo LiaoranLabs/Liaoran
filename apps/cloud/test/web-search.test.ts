@@ -61,7 +61,7 @@ async function fixture(options: { credits?: number; mode?: string } = {}) {
     HYPERDRIVE: postgres,
     AI: { websearch },
     AI_PROVIDER: JSON.stringify({
-      normal: { provider: "openrouter", model: "test", apiKey: "test" },
+      low: { provider: "openrouter", model: "test", apiKey: "test" },
     }),
     BILLING_PLAN_QUOTAS_JSON: { free: quota, pro: quota, max: quota },
     AI_CREDIT_RULES_JSON: {

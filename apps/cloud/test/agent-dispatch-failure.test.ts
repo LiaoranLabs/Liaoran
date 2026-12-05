@@ -37,7 +37,7 @@ function dispatchEnv(
   return {
     ...env,
     AI_PROVIDER: JSON.stringify({
-      normal: {
+      low: {
         provider: "openrouter",
         model: "server-model",
         baseUrl: "https://server-provider.example/v1",
@@ -77,7 +77,7 @@ describe("startAgentExecutionRun DO hand-off failure", () => {
         {
           ...dispatchEnv(),
           AI_PROVIDER: JSON.stringify({
-            normal: { ...cloudflareBinding, model: "unpriced-model" },
+            low: { ...cloudflareBinding, model: "unpriced-model" },
           }),
         },
         db,

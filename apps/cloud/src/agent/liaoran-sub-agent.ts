@@ -11,6 +11,7 @@ import type { LanguageModel, UIMessage } from "ai";
 
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
 import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
+import type { AiMode } from "../lib/ai-config";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import { createBilledWebSearch } from "../lib/billing/web-search-usage";
@@ -48,6 +49,7 @@ export interface SubTaskInput {
   recurringTaskScopeId?: string;
 
   blockedCommentTaskId?: string;
+  aiMode?: AiMode;
   provider: string;
   model: string;
   responseLanguage?: string;
@@ -96,7 +98,7 @@ export class LiaoranSubAgent extends Think<Env> {
   }
 
   override getModel(): LanguageModel {
-    return serverConfiguredModel(this.env);
+    return serverConfiguredModel(this.env, this.subMeta?.aiMode);
   }
 
   override async beforeTurn(ctx: TurnContext): Promise<TurnConfig> {
@@ -121,7 +123,7 @@ export class LiaoranSubAgent extends Think<Env> {
             tenantDb,
             meta.parentAgentTaskId,
           );
-          return [tenantDb, serverConfiguredModel(this.env), row] as const;
+          return [tenantDb, serverConfiguredModel(this.env, meta.aiMode), row] as const;
         }),
         this.getWorkspaceOwner(),
         resolvePlanFeaturesOrNull(this.env.HYPERDRIVE, this.env, meta.userId),
@@ -136,7 +138,7 @@ export class LiaoranSubAgent extends Think<Env> {
       );
     }
 
-    await assertCanStartAi(this.env, meta.userId, db);
+    await assertCanStartAi(this.env, meta.userId, db, new Date(), meta.aiMode);
     const allowedTools = meta.allowedTools.filter((name) =>
       isPlanGateOpen(name, this.turnPlanFeatures),
     );
@@ -161,7 +163,12 @@ export class LiaoranSubAgent extends Think<Env> {
       linkCommentsToRun: false,
       broadcast: (event) =>
         broadcastToUser(this.env.UserData, meta.userId, event),
-      webSearch: createBilledWebSearch(this.env, db, meta.parentAgentTaskId),
+      webSearch: createBilledWebSearch(
+        this.env,
+        db,
+        meta.parentAgentTaskId,
+        meta.aiMode,
+      ),
       dispatchTask: createTaskDispatcher(this.env, db, {
         userId: meta.userId,
         agentId: meta.agentId,
@@ -229,6 +236,7 @@ export class LiaoranSubAgent extends Think<Env> {
       ctx,
       "LiaoranSubAgent",
       this.env,
+      meta.aiMode,
     );
   }
 }

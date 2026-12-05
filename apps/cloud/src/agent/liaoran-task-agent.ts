@@ -54,6 +54,7 @@ import {
 import { typeboxSchema } from "../lib/agent-tools/schema";
 import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
 import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
+import type { AiMode } from "../lib/ai-config";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertTenantAvailable } from "../lib/account-state";
 import { resolveAuth } from "../lib/auth";
@@ -159,6 +160,7 @@ export interface TaskMeta {
   scheduledAutomation?: boolean;
 
   quietScheduledAutomation?: boolean;
+  aiMode?: AiMode;
   provider: string;
   model: string;
   responseLanguage?: string;
@@ -501,9 +503,9 @@ export class LiaoranTaskAgent extends Think<Env> {
             if (!meta)
               throw new Error("Compaction requires task billing context");
             const db = this.turnDb ?? (await this.getRunDb(meta));
-            await assertCanStartAi(this.env, meta.userId, db);
+            await assertCanStartAi(this.env, meta.userId, db, new Date(), meta.aiMode);
             const result = await generateText({
-              model: this.resolveModel(),
+              model: serverConfiguredModel(this.env, meta.aiMode),
               prompt,
               onStepFinish: (step) =>
                 persistStepUsage(
@@ -512,6 +514,7 @@ export class LiaoranTaskAgent extends Think<Env> {
                   step,
                   "LiaoranTaskAgent",
                   this.env,
+                  meta.aiMode,
                 ),
             });
             return result.text;
@@ -589,7 +592,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   override getModel(): LanguageModel {
-    return serverConfiguredModel(this.env);
+    return serverConfiguredModel(this.env, this.turnMeta?.aiMode);
   }
 
   override getSystemPrompt() {
@@ -609,7 +612,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
 
     try {
-      await assertCanStartAi(this.env, meta.userId, db);
+      await assertCanStartAi(this.env, meta.userId, db, new Date(), meta.aiMode);
     } catch (error) {
       if (error instanceof BillingLimitError) {
         log.warn("LiaoranTaskAgent", "AI start blocked by billing", {
@@ -663,7 +666,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       schema: globalSchema,
     });
 
-    const model = serverConfiguredModel(this.env);
+    const model = serverConfiguredModel(this.env, meta.aiMode);
     const [
       userRow,
       agent,
@@ -793,7 +796,12 @@ export class LiaoranTaskAgent extends Think<Env> {
       broadcast: (event) =>
         broadcastToUser(this.env.UserData, meta.userId, event),
 
-      webSearch: createBilledWebSearch(this.env, db, meta.agentTaskId),
+      webSearch: createBilledWebSearch(
+        this.env,
+        db,
+        meta.agentTaskId,
+        meta.aiMode,
+      ),
       dispatchTask: createTaskDispatcher(this.env, db, {
         userId: meta.userId,
         agentId: meta.agentId,
@@ -991,6 +999,7 @@ export class LiaoranTaskAgent extends Think<Env> {
             taskId: meta.taskId,
             recurringTaskScopeId: deps.recurringTaskScopeId,
             blockedCommentTaskId: this.blockedCommentTaskIdFor(meta),
+            aiMode: meta.aiMode,
             provider: meta.provider,
             model: meta.model,
             responseLanguage,
@@ -1225,11 +1234,15 @@ export class LiaoranTaskAgent extends Think<Env> {
       const queued = await this.listSubmissions({
         status: ["pending", "running"],
       });
-      for (const sub of queued) {
-        await this.cancelSubmission(sub.submissionId, "stopped by user").catch(
-          (error) => { drainError ??= error; },
-        );
-      }
+      const failures = await Promise.all(
+        queued.map((sub) =>
+          this.cancelSubmission(sub.submissionId, "stopped by user").then(
+            () => undefined,
+            (error: unknown) => error ?? new Error("Cancel failed"),
+          ),
+        ),
+      );
+      drainError = failures.find((failure) => failure !== undefined);
     } catch (err) {
       drainError = err;
       log.warn("LiaoranTaskAgent", "abort: submission drain failed", {
@@ -1813,7 +1826,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   override async onStepFinish(ctx: StepContext): Promise<void> {
-    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    const meta = this.turnMeta ?? (await this.ctx.storage.get<TaskMeta>(META_KEY));
     if (!meta) return;
     const db = this.turnDb ?? (await this.getRunDb(meta));
     await persistStepUsage(
@@ -1822,6 +1835,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       ctx,
       "LiaoranTaskAgent",
       this.env,
+      meta.aiMode,
     );
     // Settle the explicit completion step before stream delivery or recovery can replay it.
     if (!shouldSettleTaskStep(ctx, this.turnAnyScheduledAutomation)) return;

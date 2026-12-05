@@ -11,7 +11,7 @@ import { aiRouter } from "../src/routes/ai";
 
 const routeEnv = {
   AI_PROVIDER: JSON.stringify({
-    normal: {
+    low: {
       provider: "openrouter",
       model: "server-model",
       baseUrl: "https://server-provider.example/v1",
@@ -79,7 +79,7 @@ describe("server-managed provider routes", () => {
       {
         ...routeEnv,
         AI_PROVIDER: JSON.stringify({
-          normal: {
+          low: {
             provider: "openrouter",
             model: "server-model",
           },

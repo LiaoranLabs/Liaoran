@@ -14,18 +14,18 @@ export async function listModels(
   env: unknown,
 ): Promise<ProviderModel[]> {
   const configuration = readAiConfiguration(env);
-  const binding = configuration.normal;
+  const binding = configuration.low;
   if (binding.provider !== providerName)
     throw new Error("AI provider and model are controlled by AI_PROVIDER");
-  return getAiProvider(binding.provider).listModels(binding, [
-    configuration.normal,
-    ...(configuration.energy ? [configuration.energy] : []),
-  ]);
+  return getAiProvider(binding.provider).listModels(
+    binding,
+    Object.values(configuration),
+  );
 }
 
 export function readAiProviderDefault(
   env: unknown,
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ): { provider: string; model: string } | null {
   try {
     const { provider, model } = requireAiBinding(env, mode);
@@ -76,7 +76,7 @@ const PROVIDER_NOT_CONFIGURED_HTTP = {
 
 export function requireDispatchBinding(
   env: unknown,
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ):
   | { ok: true; provider: string; model: string }
   | {
@@ -91,7 +91,7 @@ export function requireDispatchBinding(
 
 export function serverConfiguredModel(
   env: unknown,
-  mode: "normal" | "energy" = "normal",
+  mode?: AiMode,
 ): LanguageModel {
   const binding = requireAiBinding(env, mode);
   return getAiProvider(binding.provider).createChatModel(binding);

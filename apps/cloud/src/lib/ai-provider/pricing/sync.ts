@@ -25,7 +25,7 @@ function pricingTarget(binding: AiBinding): PricingTarget {
 
 export function readPricingTarget(
   env: unknown,
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ): PricingTarget {
   return pricingTarget(requireAiBinding(env, mode));
 }

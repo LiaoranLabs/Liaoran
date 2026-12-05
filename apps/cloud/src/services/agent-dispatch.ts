@@ -1,11 +1,14 @@
 import { getAgentByName } from "agents";
+import { eq } from "drizzle-orm";
 import {
   SCHEDULED_RUN_FINISH_TOOL,
   SILENT_MARKER,
 } from "../agent/scheduled-automation";
 import type { TaskEvent } from "@liaoran/shared";
 import type { TenantDb } from "../db";
-import { requireDispatchBinding } from "../lib/ai-providers";
+import { tasks } from "../db/schema/tenant";
+import { DEFAULT_AI_MODE, normalizeAiMode } from "../lib/ai-provider/types";
+import { readAiProviderDefault, requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import { log } from "../lib/log";
 import * as agentService from "./agent";
@@ -114,7 +117,14 @@ export async function startAgentExecutionRun(
     quietScheduledAutomation?: boolean;
   },
 ): Promise<AgentRunDispatchResult> {
-  const agent = await agentService.getAgent(db, params.agentId);
+  const [agent, [task]] = await Promise.all([
+    agentService.getAgent(db, params.agentId),
+    db
+      .select({ energyLevel: tasks.energyLevel })
+      .from(tasks)
+      .where(eq(tasks.id, params.taskId))
+      .limit(1),
+  ]);
   if (!agent || !agentService.agentIsRunnable(agent.botConfig)) {
     return {
       ok: false,
@@ -122,7 +132,9 @@ export async function startAgentExecutionRun(
       message: "Agent not found or not runnable",
     };
   }
-  const binding = requireDispatchBinding(env);
+  const level = normalizeAiMode(task?.energyLevel);
+  const aiMode = readAiProviderDefault(env, level) ? level : DEFAULT_AI_MODE;
+  const binding = requireDispatchBinding(env, aiMode);
   if (!binding.ok) {
     return {
       ok: false,
@@ -130,7 +142,7 @@ export async function startAgentExecutionRun(
       message: binding.body.error,
     };
   }
-  await assertCanStartAi(env, params.userId, db);
+  await assertCanStartAi(env, params.userId, db, new Date(), aiMode);
 
   const result = await queueAgentTaskForTask(db, {
     taskId: params.taskId,
@@ -158,6 +170,7 @@ export async function startAgentExecutionRun(
       taskId: params.taskId,
       kind: "task",
       brief: params.brief,
+      aiMode,
       provider: binding.provider,
       model: binding.model,
       responseLanguage: params.responseLanguage,

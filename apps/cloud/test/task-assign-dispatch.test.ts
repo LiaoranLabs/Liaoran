@@ -46,7 +46,7 @@ async function fixture(credits = 1) {
   };
   const env = {
     HYPERDRIVE: postgres,
-    AI_PROVIDER: JSON.stringify({ normal: { provider: "openrouter", model: "test", apiKey: "test" } }),
+    AI_PROVIDER: JSON.stringify({ low: { provider: "openrouter", model: "test", apiKey: "test" } }),
     BILLING_PLAN_QUOTAS_JSON: { free: quota, pro: quota, max: quota },
     AI_CREDIT_RULES_JSON: { costMultiplier: 1.2, minimumUsdPerRun: 0, roundingDecimalPlaces: 6 },
     LiaoranTaskAgent,

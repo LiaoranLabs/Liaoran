@@ -94,7 +94,7 @@ export async function persistStepUsage(
   ctx: StepContext,
   logTag: string,
   env: Env,
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ): Promise<void> {
   const now = new Date();
   const usage = await priceAiUsage(
@@ -124,7 +124,7 @@ export async function priceAiUsage(
   usage: AiTokenUsage | undefined,
   providerMetadata?: unknown,
   requestId?: string,
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ): Promise<NormalizedAiUsage & { pricing: AiUsageCost }> {
   const pricing = await resolveUsageCost(env, {
     mode,
@@ -260,7 +260,7 @@ export async function assertCanStartAi(
   userId: string,
   db: TenantDb,
   now = new Date(),
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ): Promise<AiStartContext> {
   await assertAiConsent(env.HYPERDRIVE, userId);
   const context = await assertCanSpendCredits(env, userId, db, now);

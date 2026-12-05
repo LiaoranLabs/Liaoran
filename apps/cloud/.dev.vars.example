@@ -73,14 +73,13 @@ APPLE_PRIVATE_KEY=
 # APPLE_APP_BUNDLE_IDENTIFIER=com.liaoran.app
 
 # --- AI provider (required for agent runs) ---
-# Only cloudflare and openrouter are supported. Each mode requires model/apiKey;
-# normal is required; energy is optional.
+# cloudflare, openrouter, and custom are supported. Each binding requires model and apiKey.
+# low is required and is the default. medium and high are optional.
 # Cloudflare baseUrl ends in /accounts/YOUR_ACCOUNT_ID/ai; token needs Workers AI Read.
 # Cloudflare uses HTTP, the default AI Gateway and Unified Billing credits.
-# AI_PROVIDER={"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
+# AI_PROVIDER={"low":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
 # OpenRouter defaults to https://openrouter.ai/api/v1; a custom baseUrl ends in /v1.
-# OpenRouter serves normal/energy only.
-# AI_PROVIDER={"normal":{"provider":"openrouter","model":"openai/gpt-4.1","apiKey":"your-openrouter-key"}}
+# AI_PROVIDER={"low":{"provider":"openrouter","model":"openai/gpt-4.1","apiKey":"your-openrouter-key"},"high":{"provider":"openrouter","model":"your-high-model","apiKey":"your-openrouter-key"}}
 # Cloudflare prices sync automatically; OpenRouter bills reported usage.cost.
 # pricingProvider/pricingModel fields are unsupported.
 # The retired AI_PRICING_OVERRIDES_JSON variable is ignored.

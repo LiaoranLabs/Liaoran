@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
+  AiModeSchema,
   AiProviderSchema,
+  normalizeAiMode,
   type AiBinding,
   type AiMode,
 } from "./ai-provider/types.ts";
@@ -32,16 +34,30 @@ const binding = z
       return z.NEVER;
     }
   });
-const configuration = z
+const levels = z
   .object({
-    normal: binding,
-    energy: binding.optional(),
+    low: binding,
+    medium: binding.optional(),
+    high: binding.optional(),
   })
   .strict();
 
-export function readAiConfiguration(
-  env: unknown,
-): z.infer<typeof configuration> {
+const legacyConfiguration = z
+  .object({
+    normal: binding,
+    energy: z
+      .union([binding, z.partialRecord(AiModeSchema, binding)])
+      .optional(),
+  })
+  .strict()
+  .transform(({ normal, energy }) => ({
+    low: normal,
+    ...(energy && "provider" in energy ? { high: energy } : energy),
+  }));
+
+const configuration = z.union([levels, legacyConfiguration]);
+
+export function readAiConfiguration(env: unknown): z.infer<typeof levels> {
   try {
     const values = env as { AI_PROVIDER?: unknown } | null;
     const raw = values?.AI_PROVIDER;
@@ -51,17 +67,18 @@ export function readAiConfiguration(
   } catch {
     // Configuration contains secrets; never include parser excerpts.
     throw new Error(
-      `AI_PROVIDER requires normal and optional energy modes with ${AiProviderSchema.options.join(" or ")}, model, apiKey and a valid baseUrl; legacy providers and pricingProvider/pricingModel fields are unsupported`,
+      `AI_PROVIDER requires low and supports optional medium and high bindings with ${AiProviderSchema.options.join(" or ")}, model, apiKey and a valid baseUrl; legacy providers and pricingProvider/pricingModel fields are unsupported`,
     );
   }
 }
 
 export function requireAiBinding(
   env: unknown,
-  mode: AiMode = "normal",
+  mode?: AiMode,
 ): AiBinding {
-  const selected = readAiConfiguration(env)[mode];
+  const level = normalizeAiMode(mode);
+  const selected = readAiConfiguration(env)[level];
   if (!selected)
-    throw new Error(`AI_PROVIDER.${mode} is not configured on the server`);
+    throw new Error(`AI_PROVIDER.${level} is not configured on the server`);
   return selected;
 }

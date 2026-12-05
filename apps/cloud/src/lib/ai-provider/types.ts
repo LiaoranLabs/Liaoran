@@ -1,7 +1,14 @@
+import { TaskEnergyLevel } from "@liaoran/shared/schemas";
 import { z } from "zod";
 
-export const AiModeSchema = z.enum(["normal", "energy"]);
+export const AiModeSchema = TaskEnergyLevel;
 export type AiMode = z.infer<typeof AiModeSchema>;
+export const DEFAULT_AI_MODE = "low" satisfies AiMode;
+
+export function normalizeAiMode(mode: unknown): AiMode {
+  return AiModeSchema.safeParse(mode).data ?? DEFAULT_AI_MODE;
+}
+
 export const AiProviderSchema = z.enum(["cloudflare", "openrouter", "custom"]);
 export type AiProviderId = z.infer<typeof AiProviderSchema>;
 

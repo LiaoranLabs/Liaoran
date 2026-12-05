@@ -1,5 +1,6 @@
 import { createAIWebSearch, type WebSearchSource } from "agents/websearch";
 import type { TenantDb } from "../../db";
+import type { AiMode } from "../ai-config";
 import { assertCanStartAi, recordAiUsage } from "./ai-usage";
 import { BillingLimitError } from "./errors";
 
@@ -10,6 +11,7 @@ export function createBilledWebSearch(
   env: Env,
   db: TenantDb,
   agentTaskId: string,
+  mode?: AiMode,
 ): WebSearchSource | null {
   if (!env.AI) return null;
   const source = createAIWebSearch({
@@ -20,8 +22,8 @@ export function createBilledWebSearch(
   return {
     provider: source.provider,
     async search(request, options) {
-      await assertCanStartAi(env, db.userId, db);
       const now = new Date();
+      await assertCanStartAi(env, db.userId, db, now, mode);
       const result = await source.search(request, options);
       const requestId = result.metadata.requestId || crypto.randomUUID();
       await recordAiUsage({

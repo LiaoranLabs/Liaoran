@@ -209,7 +209,7 @@ describe("scheduled automation lifecycle contract", () => {
       const readTask = vi.fn(async () => ({ title: "test", description: null }));
       const options = {
         model: serverConfiguredModel({
-          ...env, AI_PROVIDER: JSON.stringify({ normal: cloudflareBinding }),
+          ...env, AI_PROVIDER: JSON.stringify({ low: cloudflareBinding }),
         }),
         prompt: "Read this task once and finish the scheduled occurrence silently.",
         maxRetries: 0,

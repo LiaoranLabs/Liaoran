@@ -288,23 +288,22 @@ Supported providers are `cloudflare`, `openrouter`, and `custom`. Each mode has 
 
 ```json
 {
-  "normal": {
+  "low": {
     "provider": "cloudflare",
     "model": "openai/gpt-4.1",
     "baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai",
     "apiKey": "your-cloudflare-api-token"
   },
-  "energy": {
-    "provider": "openrouter",
-    "model": "your-stronger-model",
-    "apiKey": "your-openrouter-key"
-  }
+  "medium": { "provider": "openrouter", "model": "your-medium-model", "apiKey": "your-openrouter-key" },
+  "high": { "provider": "openrouter", "model": "your-high-model", "apiKey": "your-openrouter-key" }
 }
 ```
 
-- `normal` is required and handles Agents, sub-agents and compaction. Optional
-  `energy` is reserved for explicit model tests. Omit modes you do not use.
-  The retired `decision` configuration field is ignored.
+- `low` is required. Chats and tasks without a configured Energy level use `low`.
+  Set `medium` and `high` to choose models for those task levels. Each dispatch
+  uses its selected level for the Agent, its sub-agents, compaction, and billing.
+- Existing `normal` bindings supply `low`, and an existing single `energy` binding
+  supplies `high`. Existing nested `energy` levels are read as top-level bindings.
 - Every configured mode requires `provider`, `model` and a nonempty `apiKey`.
   Cloudflare also requires `baseUrl`, ending in `/accounts/YOUR_ACCOUNT_ID/ai`.
   OpenRouter defaults to `https://openrouter.ai/api/v1`; its custom root must end
@@ -320,18 +319,18 @@ Supported providers are `cloudflare`, `openrouter`, and `custom`. Each mode has 
   the separate `AI` binding is used only for web search.
 - Billing always uses the configured channel and model's official price. Legacy
   providers (`workers-ai`, `openai-compatible`, `typesafe`, `openai`, `claude`,
-  `ollama`), flat JSON, `pricingProvider` and `pricingModel` are rejected. The retired
+  `ollama`), unkeyed bindings, `pricingProvider` and `pricingModel` are rejected. The retired
   `AI_PRICING_OVERRIDES_JSON` environment variable is ignored and has no effect on billing.
 - Historical `botConfig` provider/model fields remain readable but cannot override
-  the server configuration. Agent responses project normal's effective identity.
+  the server configuration. Agent responses project the `low` model.
   Changes to `AI_PROVIDER` also apply to existing chats and runs.
 - Credentials never appear in API responses, WebSocket broadcasts, Agent metadata
   or UserData. `GET /api/ai/modes` exposes only mode, configured status, provider and
   model. Users cannot store credentials or choose models; provider-settings writes
   return 403.
 - Missing or invalid configuration makes dispatch return 503
-  `provider_not_configured`. `POST /api/ai/test-model` accepts
-  `{ "mode": "normal|energy" }`; an empty body or `{}` defaults to normal.
+  `provider_not_configured`. `POST /api/ai/test-model` accepts `low`, `medium`,
+  or `high` as its `mode`. An empty body or `{}` uses `low`.
   Invalid JSON, non-object bodies and invalid modes return 400 before inference.
   Cloudflare and `custom` require usable prices before inference. OpenRouter requires
   a valid reported cost at settlement. Missing or unpriceable costs fail the operation.
@@ -451,7 +450,7 @@ complete configuration as inference:
 
 ```sh
 export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE'
-export AI_PROVIDER='{"normal":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}'
+export AI_PROVIDER='{"low":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}'
 pnpm --dir apps/cloud db:migrate
 pnpm --dir apps/cloud ai:pricing:sync
 ```
@@ -1087,7 +1086,7 @@ to replace the previous server-side User-Agent routing.
 - **Apple local testing.** Apple Sign in requires an HTTPS Service ID Return URL. Use a tunnel/custom HTTPS dev origin and set `BETTER_AUTH_URL` to that origin; `http://localhost:8787/api/auth/callback/apple` will not work.
 - **Apple client secret shape.** Apple does not issue a permanent OAuth client secret. It requires an ES256 JWT signed with your Apple Developer `.p8` key, with `aud=https://appleid.apple.com`, `sub=APPLE_CLIENT_ID`, and an expiration no more than six months out. The Worker generates a 175-day token from `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY`; `APPLE_CLIENT_SECRET` is only a fallback when those dynamic signing fields are absent.
 - **Apple native iOS token audience.** Native iOS Sign in with Apple returns an identity token for the app bundle id, while web/RNW OAuth uses the Apple Service ID. Set both `APPLE_CLIENT_ID` and `APPLE_APP_BUNDLE_IDENTIFIER`; the Worker config accepts both audiences for Apple id-token sign-in.
-- **Cloudflare model list.** Hosted text models are loaded from the configured account's authenticated model-search API. Configured normal/energy third-party models are included because that API does not list them. A missing or invalid token is an error; there is no static fallback.
+- **Cloudflare model list.** Hosted text models are loaded from the configured account's authenticated model-search API. Configured third-party models are included because that API does not list them. A missing or invalid token is an error; there is no static fallback.
 
 ### Scheduled Agent execution
 
