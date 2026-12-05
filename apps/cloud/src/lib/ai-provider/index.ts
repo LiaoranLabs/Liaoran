@@ -1,4 +1,5 @@
 import { CloudflareProvider } from "./cloudflare.ts";
+import { CustomProvider } from "./custom.ts";
 import { OpenRouterProvider } from "./openrouter.ts";
 import type { AiProviderAdapter } from "./provider.ts";
 import type { AiProviderId } from "./types.ts";
@@ -8,6 +9,7 @@ import type { AiProviderId } from "./types.ts";
 const providers = {
   cloudflare: new CloudflareProvider(),
   openrouter: new OpenRouterProvider(),
+  custom: new CustomProvider(),
 } satisfies { [P in AiProviderId]: AiProviderAdapter & { readonly id: P } };
 
 export function getAiProvider(provider: string): AiProviderAdapter {

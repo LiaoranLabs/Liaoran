@@ -7,8 +7,6 @@ import type {
   ModelPrice,
   ModelPricing,
 } from "./pricing/catalog.ts";
-import type { AiTokenUsage } from "./pricing/calculate.ts";
-import { asRecord } from "./usage-receipt.ts";
 
 export const CLOUDFLARE_API_PATH = /\/accounts\/([a-zA-Z0-9_-]+)\/ai$/;
 
@@ -112,57 +110,4 @@ export async function fetchCloudflarePrices(
     pages = info?.total_pages ?? 1;
   }
   throw new Error(`Cloudflare returned no exact model match for ${model}`);
-}
-
-export function unsupportedUsageReason(
-  usage: AiTokenUsage | undefined,
-  metadata: unknown,
-): string | null {
-  const raw = asRecord(usage?.raw);
-  const providers = asRecord(metadata);
-  const anthropic = asRecord(providers?.anthropic);
-  const openai = asRecord(providers?.openai);
-  const serviceTier =
-    raw?.service_tier ??
-    asRecord(providers?.billing)?.serviceTier ??
-    anthropic?.serviceTier ??
-    openai?.serviceTier;
-  if (
-    serviceTier != null &&
-    serviceTier !== "standard" &&
-    serviceTier !== "default"
-  )
-    return "unsupported_service_tier";
-  const creation = asRecord(raw?.cache_creation);
-  if (
-    typeof creation?.ephemeral_1h_input_tokens === "number" &&
-    creation.ephemeral_1h_input_tokens > 0
-  )
-    return "unsupported_cache_duration";
-  const tools = asRecord(raw?.server_tool_use);
-  if (
-    tools &&
-    Object.values(tools).some((n) => typeof n === "number" && n > 0)
-  )
-    return "unsupported_server_tool_usage";
-  if (
-    (Array.isArray(raw?.iterations) && raw.iterations.length > 0) ||
-    (Array.isArray(anthropic?.iterations) &&
-      anthropic.iterations.length > 0)
-  )
-    return "unsupported_provider_iterations";
-  for (const name of [
-    "prompt_tokens_details",
-    "completion_tokens_details",
-    "input_tokens_details",
-    "output_tokens_details",
-  ]) {
-    const details = asRecord(raw?.[name]);
-    if (
-      typeof details?.audio_tokens === "number" &&
-      details.audio_tokens > 0
-    )
-      return "unsupported_audio_usage";
-  }
-  return null;
 }

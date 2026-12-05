@@ -85,7 +85,7 @@ export async function checkModelPricing(
   mode: AiMode = "normal",
 ): Promise<PricingTarget & { reason?: string }> {
   const target = readPricingTarget(env, mode);
-  if (!getAiProvider(target.provider).modelPrices) return target;
+  if (!getAiProvider(target.provider).usesStoredPrices) return target;
   try {
     const configured = await loadModelPrice(env, target.provider, target.model);
     if (!configured) return { ...target, reason: "missing_model_price" };
@@ -105,7 +105,7 @@ async function loadModelPrice(
 ): Promise<StoredModelPrice | undefined> {
   const targets = readPricingTargets(env);
   const policy = getAiProvider(provider);
-  if (!policy.modelPrices)
+  if (!policy.usesStoredPrices)
     throw new Error("Provider does not use model prices");
   const source = policy.id;
   // Indexed lookup of one model's latest version. No catalog cache or sync-state table.

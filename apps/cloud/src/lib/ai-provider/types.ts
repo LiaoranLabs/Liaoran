@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const AiModeSchema = z.enum(["normal", "energy"]);
 export type AiMode = z.infer<typeof AiModeSchema>;
-export const AiProviderSchema = z.enum(["cloudflare", "openrouter"]);
+export const AiProviderSchema = z.enum(["cloudflare", "openrouter", "custom"]);
 export type AiProviderId = z.infer<typeof AiProviderSchema>;
 
 export interface AiProviderEnvironment {

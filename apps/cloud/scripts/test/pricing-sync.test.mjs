@@ -78,6 +78,15 @@ test("Sandbox refresh works without any configured AI model", async () => {
   assert.equal((await prices()).length, 1);
 });
 
+test("custom models are excluded from automatic price synchronization", async () => {
+  const result = await sync({ normal: {
+    provider: "custom", model: "configured-model", apiKey: "test",
+    baseUrl: "https://provider.example/v1",
+  } });
+  assert.match(result.stdout, /Sandbox prices only/);
+  assert.deepEqual((await prices()).map((row) => row.model), ["sandbox/basic"]);
+});
+
 test("a failed model source still permits Sandbox refresh and reports a failure", async () => {
   const [before] = await prices();
   await assert.rejects(sync({ normal: {

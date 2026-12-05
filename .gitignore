@@ -6,6 +6,7 @@ node-compile-cache/
 .tmp/
 tmp/
 .worktrees/
+/local-tools/
 # Build output
 dist/
 

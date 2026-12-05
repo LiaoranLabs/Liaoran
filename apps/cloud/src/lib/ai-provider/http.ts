@@ -1,4 +1,4 @@
-export function normalizeApiRoot(baseUrl: string, path: RegExp): string {
+export function normalizeApiRoot(baseUrl: string, path?: RegExp): string {
   const normalized = baseUrl.replace(/\/+$/, "");
   const url = new URL(normalized);
   if (
@@ -7,7 +7,7 @@ export function normalizeApiRoot(baseUrl: string, path: RegExp): string {
     url.password ||
     normalized.includes("?") ||
     normalized.includes("#") ||
-    !path.test(url.pathname)
+    (path && !path.test(url.pathname))
   )
     throw new Error("Invalid provider API root");
   return normalized;

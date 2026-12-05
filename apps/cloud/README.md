@@ -284,7 +284,7 @@ shared path for unrelated or sensitive content.
 ### `AI_PROVIDER` — server-enforced AI runtime
 
 A JSON string that controls the provider, model and connection for every AI mode.
-Only `cloudflare` and `openrouter` are supported. Each mode has its own credentials:
+Supported providers are `cloudflare`, `openrouter`, and `custom`. Each mode has its own credentials:
 
 ```json
 {
@@ -308,10 +308,11 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
 - Every configured mode requires `provider`, `model` and a nonempty `apiKey`.
   Cloudflare also requires `baseUrl`, ending in `/accounts/YOUR_ACCOUNT_ID/ai`.
   OpenRouter defaults to `https://openrouter.ai/api/v1`; its custom root must end
-  in `/v1`. Trailing slashes are removed. Roots accept HTTP/HTTPS, without URL
+  in `/v1`. The `custom` provider requires its OpenAI-compatible `baseUrl`.
+  Trailing slashes are removed. Roots accept HTTP/HTTPS, without URL
   credentials, query parameters or fragments.
-- Both providers use HTTP. Normal and energy share the Chat Completions adapter:
-  Cloudflare appends `/v1/chat/completions`; OpenRouter appends `/chat/completions`.
+- Providers use HTTP and share the Chat Completions adapter. Cloudflare appends
+  `/v1/chat/completions`. OpenRouter and `custom` append `/chat/completions`.
   OpenRouter reasoning signatures survive tool calls.
 - Cloudflare uses a token with **Account > Workers AI > Read**, the `default` AI
   Gateway and disabled response caching. Third-party models require Unified Billing
@@ -332,8 +333,8 @@ Only `cloudflare` and `openrouter` are supported. Each mode has its own credenti
   `provider_not_configured`. `POST /api/ai/test-model` accepts
   `{ "mode": "normal|energy" }`; an empty body or `{}` defaults to normal.
   Invalid JSON, non-object bodies and invalid modes return 400 before inference.
-  Cloudflare requires usable prices before inference. OpenRouter requires a valid
-  reported cost at settlement; missing or unpriceable costs fail the operation.
+  Cloudflare and `custom` require usable prices before inference. OpenRouter requires
+  a valid reported cost at settlement. Missing or unpriceable costs fail the operation.
 
 Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PROVIDER`. **Do NOT add `AI_PROVIDER` to `wrangler.jsonc`'s `vars`** — Wrangler treats `vars` and `secrets` as the same namespace at deploy time, so a placeholder var (even `""`) would silently overwrite the secret on every `wrangler deploy`. The reader uses an index access on `unknown`, so the binding doesn't need to appear in `worker-configuration.d.ts` to compile.
 
@@ -342,7 +343,7 @@ Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PR
 ### AI provider architecture
 
 `src/lib/ai-provider/provider.ts` defines the `AiProviderAdapter` interface.
-`OpenRouterProvider` and `CloudflareProvider` implement API-root validation,
+`OpenRouterProvider`, `CloudflareProvider`, and `CustomProvider` implement API-root validation,
 authentication, chat-model creation, model discovery and billing.
 One exhaustive, typed registry in `ai-provider/index.ts` selects the implementation.
 The `ai-config.ts` reader validates the common configuration shape and modes;
@@ -383,9 +384,9 @@ subagents, context compaction and `/api/ai/test-model`:
   `cost_details.upstream_inference_cost` again. Missing, negative, nonnumeric or
   nonfinite costs fail settlement; explicit `0` is valid. There is no fallback
   to estimated prices or automatic generation lookup.
-- **Cloudflare:** calculate USD from actual token usage and official model rates,
-  including cache, reasoning and context tiers. A reported cost field does not
-  override this calculation.
+- **Cloudflare and `custom`:** calculate USD from actual token usage and stored model rates,
+  including cache, reasoning and context tiers. The `custom` provider uses externally maintained
+  `ai_models` rows keyed by `provider = 'custom'`, the configured model, and `source = 'custom'`.
 
 Only configured Cloudflare models are synchronized hourly at minute 17 UTC, through
 first-use lookup, or through the CLI below. Hosted models (`@cf/...`, `@hf/...`) use
@@ -409,9 +410,9 @@ PostgreSQL stores price history in **one table, `ai_models`**:
 | Column | Meaning |
 | --- | --- |
 | `id` | Unique price record ID, retained as the usage pricing version |
-| `provider`, `model` | Configured channel and model, or `cloudflare` / `sandbox/basic` |
+| `provider`, `model` | Configured channel and model (`cloudflare` or `custom`), or `cloudflare` / `sandbox/basic` |
 | `pricing` | Model prices in USD per million tokens, or `{ kind: "sandbox", rates }` in USD per resource-second |
-| `source` | `cloudflare` for new prices; historical sources remain readable |
+| `source` | `cloudflare` for synchronized Cloudflare rates or `custom` for externally maintained rates |
 | `fetched_at` | When the upstream lookup started |
 | `created_at` | When this price version was inserted |
 
@@ -429,11 +430,11 @@ upstream version returned by inference is retained for audit and does not change
 the price identity. Account free allowances and purchase fees are separate from
 task-level inference costs.
 
-Before Cloudflare inference, the latest price row is checked; if none exists,
-the first lookup synchronizes that model. Missing or invalid prices, or a failed
+Before Cloudflare or `custom` inference, the latest price row is checked; only
+Cloudflare synchronizes a missing row on first lookup. Missing or invalid prices, or a failed
 initial lookup, block inference with `billing_config_invalid` (HTTP 500 at API
 entry points). Explicit zero prices are valid. OpenRouter skips this price check;
-entitlement, quota and credit checks still apply to both providers.
+entitlement, quota and credit checks apply to every provider.
 A failed refresh preserves existing rows. Existing audit rows and task costs are
 not recalculated by migration or synchronization. `0001_ai_usage.sql` creates
 `ai_models` directly. Existing completed development databases retain their price
@@ -477,11 +478,11 @@ Hyperdrive local connection override or `HYPERDRIVE.localConnectionString`.
 Existing Workers read the updated prices on their next lookup, without deployment.
 
 Settlement records the configured channel/model pair. Input totals include cache
-reads/writes; output totals include reasoning. The Cloudflare calculator separates
+reads/writes; output totals include reasoning. The token price calculator separates
 these categories before multiplication without rounding individual categories.
-Unsupported extra charges or service tiers fail local Cloudflare calculation;
+Unsupported extra charges or service tiers fail token price calculation.
 OpenRouter's reported total already includes such charges. Invalid token breakdowns
-fail settlement for both providers. Legacy token formats and embedded historical
+fail settlement. Legacy token formats and embedded historical
 prices remain readable.
 
 With the default `AI_USAGE_DETAIL_MODE=all`, `ai_usage_costs` stores one cost detail

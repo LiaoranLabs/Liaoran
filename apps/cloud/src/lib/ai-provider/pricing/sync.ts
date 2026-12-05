@@ -34,7 +34,7 @@ export function readPricingTarget(
 export function readPricingTargets(env: unknown): PricingTarget[] {
   const targets = new Map<string, PricingTarget>();
   for (const binding of Object.values(readAiConfiguration(env))) {
-    if (!getAiProvider(binding.provider).modelPrices) continue;
+    if (!getAiProvider(binding.provider).fetchModelPrices) continue;
     const target = pricingTarget(binding);
     targets.set(JSON.stringify(target), target);
   }
@@ -47,14 +47,14 @@ export async function fetchModelPriceUpdate(
 ): Promise<ModelPriceUpdate> {
   const fetchedAt = new Date().toISOString();
   const provider = getAiProvider(target.provider);
-  if (!provider.modelPrices)
+  if (!provider.fetchModelPrices)
     throw new Error(
-      `AI billing provider ${provider.id} does not use synchronized model prices`,
+      `AI billing provider ${provider.id} has no automatic model price source`,
     );
   const binding = Object.values(readAiConfiguration(env)).find(
     (entry) => entry.provider === target.provider && entry.model === target.model,
   );
   if (!binding) throw new Error("Model pricing requires a configured model");
-  const pricing = await provider.modelPrices.fetch(binding);
+  const pricing = await provider.fetchModelPrices(binding);
   return { ...target, pricing, source: provider.id, fetchedAt };
 }

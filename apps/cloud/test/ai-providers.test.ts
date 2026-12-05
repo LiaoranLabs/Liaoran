@@ -23,6 +23,13 @@ const openrouter = {
   model: "server-model",
   apiKey: "private-key",
 };
+const custom = {
+  ...openrouter,
+  provider: "custom",
+  baseUrl: "https://provider.example/api/v1",
+};
+const chatPath = (provider: string) =>
+  provider === "cloudflare" ? "/v1/chat/completions" : "/chat/completions";
 afterEach(() => vi.restoreAllMocks());
 
 describe("server-enforced HTTP providers", () => {
@@ -128,7 +135,7 @@ describe("server-enforced HTTP providers", () => {
       });
     },
   );
-  it.each([cloudflareBinding, openrouter])(
+  it.each([cloudflareBinding, openrouter, custom])(
     "uses HTTP credentials and preserves request headers for $provider",
     async (binding) => {
       const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -152,9 +159,7 @@ describe("server-enforced HTTP providers", () => {
       expect(result.text).toBe("pong");
       const [url, init] = fetch.mock.calls[0];
       expect(String(url)).toBe(
-        binding.provider === "cloudflare"
-          ? cloudflareBinding.baseUrl + "/v1/chat/completions"
-          : "https://openrouter.ai/api/v1/chat/completions",
+        requireAiBinding(env).baseUrl + chatPath(binding.provider),
       );
       const headers = new Headers(init?.headers);
       expect(headers.get("authorization")).toBe(`Bearer ${binding.apiKey}`);
@@ -165,7 +170,7 @@ describe("server-enforced HTTP providers", () => {
       }
     },
   );
-  it.each([cloudflareBinding, openrouter])(
+  it.each([cloudflareBinding, openrouter, custom])(
     "isolates concurrent normal and energy credentials for $provider",
     async (base) => {
       const fetch = vi
@@ -220,11 +225,7 @@ describe("server-enforced HTTP providers", () => {
         const body = JSON.parse(String(init?.body));
         const binding =
           body.model === "normal-model" ? selected.normal : selected.energy;
-        const suffix =
-          base.provider === "cloudflare"
-            ? "/v1/chat/completions"
-            : "/chat/completions";
-        expect(String(url)).toBe(binding.baseUrl + suffix);
+        expect(String(url)).toBe(binding.baseUrl + chatPath(base.provider));
         expect(new Headers(init?.headers).get("authorization")).toBe(
           `Bearer ${binding.apiKey}`,
         );

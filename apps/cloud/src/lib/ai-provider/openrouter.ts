@@ -17,6 +17,7 @@ const modelCatalogSchema = z.object({
 export class OpenRouterProvider implements AiProviderAdapter {
   readonly id = "openrouter";
   readonly includesCacheWritesInNoCacheTokens = true;
+  readonly usesStoredPrices = false;
 
   normalizeBaseUrl(baseUrl?: string): string {
     return normalizeApiRoot(baseUrl ?? "https://openrouter.ai/api/v1", /\/v1$/);

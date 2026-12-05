@@ -8,7 +8,8 @@ describe("billing provider contracts", () => {
   it("uses per-call reported costs without model-price I/O or retained state", async () => {
     const provider = getAiProvider("openrouter");
     const loadModelPrice = vi.fn<UsageCostContext["loadModelPrice"]>();
-    expect(provider.modelPrices).toBeUndefined();
+    expect(provider.usesStoredPrices).toBe(false);
+    expect(provider.fetchModelPrices).toBeUndefined();
     for (const cost of [0, 0.0123]) {
       const result = await provider.resolveCostSource({
         usage: { ...usage, raw: { cost } },
