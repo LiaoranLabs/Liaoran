@@ -128,7 +128,7 @@ describe("task event log reader", () => {
     await database?.drop();
   });
 
-  it("selects only human task creations and updates within the tenant and cursor bounds", async () => {
+  it("selects human task changes in scope and skips creations already assigned to an agent", async () => {
     const insert = async (
       id,
       kind,
@@ -140,8 +140,14 @@ describe("task event log reader", () => {
       );
       return Number(result.rows[0].position);
     };
+    await client.query(
+      "INSERT INTO agents (id, name, bot_config) VALUES ('agent', 'Automation', '{}'), ('contact', 'Contact', NULL)",
+    );
     const start = await insert("before", "insert");
     const first = await insert("new-task", "insert");
+    await insert("agent-owned", "insert", { document: { assigneeId: "agent" } });
+    const member = await insert("member-owned", "insert", { document: { assigneeId: "member" } });
+    const contact = await insert("contact-owned", "insert", { document: { assigneeId: "contact" } });
     await insert("agent-write", "update", { actor: null });
     await insert("removed", "delete");
     await insert("soft-deleted", "update", {
@@ -149,8 +155,12 @@ describe("task event log reader", () => {
     });
     await insert("comment", "insert", { entity: "comments" });
     await client.query("SELECT set_config('app.tenant_key', 'other', true)");
+    await client.query(
+      "INSERT INTO agents (id, name, bot_config) VALUES ('member', 'Other automation', '{}')",
+    );
     await insert("other-tenant", "insert");
     await client.query("SELECT set_config('app.tenant_key', 'owner', true)");
+    const agentEdit = await insert("agent-owned", "update", { document: { assigneeId: "agent" } });
     const last = await insert("edited-task", "update");
     await insert("after", "insert");
     const sql = {
@@ -163,6 +173,9 @@ describe("task event log reader", () => {
     };
     assert.deepEqual(await readTaskEventChanges(sql, start, last), [
       { position: first, taskId: "new-task", event: "task.created" },
+      { position: member, taskId: "member-owned", event: "task.created" },
+      { position: contact, taskId: "contact-owned", event: "task.created" },
+      { position: agentEdit, taskId: "agent-owned", event: "task.updated" },
       { position: last, taskId: "edited-task", event: "task.updated" },
     ]);
   });

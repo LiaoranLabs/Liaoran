@@ -35,12 +35,18 @@ export async function readTaskEventChanges(
   head: number,
 ): Promise<TaskEventChange[]> {
   return sql.exec<TaskEventChange & Record<string, unknown>>(
-    `SELECT position, record_id AS "taskId", 'task.' || CASE change_kind WHEN 'insert' THEN 'created' ELSE 'updated' END AS event
-     FROM sync_entity_changes
-     WHERE entity = 'tasks' AND position > $1 AND position <= $2
-       AND source_client_id IS NOT NULL AND change_kind IN ('insert', 'update')
-       AND document->>'deletedAt' IS NULL AND document->>'purgedAt' IS NULL
-     ORDER BY position ASC LIMIT ${TASK_EVENT_PAGE_SIZE}`,
+    `SELECT c.position, c.record_id AS "taskId",
+            'task.' || CASE c.change_kind WHEN 'insert' THEN 'created' ELSE 'updated' END AS event
+     FROM sync_entity_changes c
+     WHERE c.entity = 'tasks' AND c.position > $1 AND c.position <= $2
+       AND c.source_client_id IS NOT NULL AND c.change_kind IN ('insert', 'update')
+       AND c.document->>'deletedAt' IS NULL AND c.document->>'purgedAt' IS NULL
+       AND (c.change_kind = 'update' OR NOT EXISTS (
+         SELECT 1 FROM agents a
+         WHERE a.tenant_key = c.tenant_key AND a.id = c.document->>'assigneeId'
+           AND a.bot_config IS NOT NULL
+       ))
+     ORDER BY c.position ASC LIMIT ${TASK_EVENT_PAGE_SIZE}`,
     since,
     head,
   );
@@ -88,18 +94,17 @@ export class TaskEventQueue {
       const cursor = await readCursor(storage, generation);
       const since = cursor.position ?? -1;
       if (head <= since) return false;
-      let queued = false;
       if (cursor.stored && cursor.position === null) {
         const previous = await storage.list({ prefix: PREFIX });
         if (previous.size) await storage.delete([...previous.keys()]);
       }
-      for (const target of targets) {
+      const queued = await Promise.all(targets.map(async (target) => {
         const matched = changes.filter(
           (change) =>
             change.position > since && taskEventTriggerMatches(target, change),
         );
         const last = matched.at(-1);
-        if (!last || !target.assigneeId) continue;
+        if (!last || !target.assigneeId) return false;
         const key = taskEventKey(target.id);
         const stored = await storage.get<QueuedTaskEvent>(key);
         const previous =
@@ -127,13 +132,13 @@ export class TaskEventQueue {
           count: (previous?.count ?? 0) + matched.length,
           readyAt: previous?.readyAt ?? now.toISOString(),
         } satisfies QueuedTaskEvent);
-        queued = true;
-      }
+        return true;
+      }));
       await storage.put(CURSOR_KEY, {
         generation,
         position: head,
       } satisfies TaskEventCursor);
-      return queued;
+      return queued.includes(true);
     });
   }
 
@@ -152,12 +157,12 @@ export class TaskEventQueue {
       const due = [...entries.values()].filter(
         (entry) => Date.parse(entry.readyAt) <= now.getTime(),
       );
-      for (const entry of due) {
-        await storage.put(taskEventKey(entry.taskId), {
-          ...entry,
-          readyAt: new Date(now.getTime() + CLAIM_LEASE_MS).toISOString(),
-        });
-      }
+      const readyAt = new Date(now.getTime() + CLAIM_LEASE_MS).toISOString();
+      await Promise.all(
+        due.map((entry) =>
+          storage.put(taskEventKey(entry.taskId), { ...entry, readyAt }),
+        ),
+      );
       return due;
     });
   }
